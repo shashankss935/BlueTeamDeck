@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CyberShield SOC Simulator v3.1 — Advanced</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&family=Source+Code+Pro:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+:root{
+  --bg0:#050810;--bg1:#0a0f1c;--bg2:#101828;--bg3:#182338;--bg4:#203050;
+  --border:#1a2844;--border2:#2a4065;
+  --tx1:#e6edf7;--tx2:#7d8fb0;--tx3:#4a5f80;
+  --accent:#f0b429;--accent2:#c99420;--accentGlow:rgba(240,180,41,.12);
+  --crit:#ff3d5e;--high:#ff7a2f;--med:#ffd028;--low:#28d47f;--info:#00d4f0;--ok:#10e88c;
+  --purple:#a855f7;--blue:#3b82f6;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Source Code Pro','JetBrains Mono',monospace;background:var(--bg0);color:var(--tx1);overflow:hidden;height:100vh;font-size:13px}
+h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:.03em}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg1)}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--border2)}
+::selection{background:var(--accent);color:#000}
+
+.grid-bg{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.03;
+  background-image:linear-gradient(var(--accent) 1px,transparent 1px),linear-gradient(90deg,var(--accent) 1px,transparent 1px);
+  background-size:40px 40px}
+
+/* ===== Top Bar ===== */
+.top-bar{height:52px;background:var(--bg1);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;z-index:100;position:relative}
+.logo{font-family:'Rajdhani',sans-serif;font-size:21px;font-weight:700;color:var(--accent);letter-spacing:.04em;display:flex;align-items:center;gap:8px}
+.logo .ver{font-size:10px;color:var(--tx3);font-weight:400;margin-left:2px}
+.divider{width:1px;height:24px;background:var(--border)}
+.metric{font-size:11px;color:var(--tx2);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.metric .val{color:var(--tx1);font-weight:600}
+.spacer{flex:1}
+.shift-btn{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000;border:none;padding:6px 16px;border-radius:5px;font-family:'Rajdhani',sans-serif;font-weight:700;font-size:13px;cursor:pointer;letter-spacing:.04em;transition:all .2s;text-transform:uppercase}
+.shift-btn:hover{filter:brightness(1.15);box-shadow:0 0 15px var(--accentGlow)}
+.shift-btn.active{background:var(--crit);color:#fff;animation:shiftPulse 2s infinite}
+@keyframes shiftPulse{0%,100%{box-shadow:0 0 5px var(--crit)}50%{box-shadow:0 0 20px var(--crit)}}
+.score-badge{background:var(--bg3);border:1px solid var(--border);padding:4px 12px;border-radius:5px;font-size:11px;display:flex;align-items:center;gap:6px}
+.score-badge .lvl{color:var(--accent);font-weight:700;font-family:'Rajdhani',sans-serif;font-size:13px}
+.icon-btn{width:32px;height:32px;background:var(--bg3);border:1px solid var(--border);border-radius:5px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .15s;position:relative}
+.icon-btn:hover{color:var(--tx1);border-color:var(--border2);background:var(--bg4)}
+.icon-btn.active{color:var(--accent);border-color:var(--accent)}
+.bell-badge{position:absolute;top:-5px;right:-5px;background:var(--crit);color:#fff;font-size:9px;font-weight:700;min-width:16px;height:16px;border-radius:8px;display:none;align-items:center;justify-content:center;padding:0 3px}
+.bell-badge.show{display:flex}
+
+/* ===== Notification Center Panel ===== */
+.notif-wrap{position:relative}
+.notif-panel{position:absolute;top:42px;right:0;width:370px;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;z-index:1500;box-shadow:0 12px 44px rgba(0,0,0,.65);display:none;overflow:hidden}
+.notif-panel.open{display:block;animation:modalIn .18s ease}
+.np-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.np-head h4{font-size:13px}
+.np-clear{font-size:10px;color:var(--tx3);cursor:pointer;background:none;border:none;font-family:inherit}
+.np-clear:hover{color:var(--crit)}
+.np-modes{padding:10px 14px 6px;border-bottom:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap}
+.np-chip{font-size:10px;padding:4px 10px;border-radius:12px;border:1px solid var(--border);cursor:pointer;color:var(--tx2);background:transparent;font-family:inherit;transition:all .15s;display:flex;gap:5px;align-items:center}
+.np-chip:hover{color:var(--tx1);border-color:var(--tx3)}
+.np-chip.active{background:var(--accent);color:#000;border-color:var(--accent);font-weight:700}
+.np-desc{font-size:10px;color:var(--tx3);padding:8px 14px;line-height:1.5;border-bottom:1px solid var(--border)}
+.np-list{max-height:290px;overflow-y:auto;padding:4px 0}
+.np-item{display:flex;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border);font-size:11px;align-items:flex-start}
+.np-item:hover{background:var(--bg1)}
+.np-item .np-ico{width:8px;height:8px;border-radius:50%;margin-top:4px;flex-shrink:0}
+.np-item .np-t{color:var(--tx1);font-weight:600;font-size:11px}
+.np-item .np-m{color:var(--tx3);font-size:10px;margin-top:1px}
+.np-item .np-time{margin-left:auto;color:var(--tx3);font-size:9px;white-space:nowrap;padding-top:2px}
+.np-empty{padding:26px;text-align:center;color:var(--tx3);font-size:11px}
+
+/* ===== Layout ===== */
+.main-layout{display:flex;height:calc(100vh - 52px);position:relative;z-index:1}
+.sidebar{width:210px;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:8px 0;flex-shrink:0;overflow-y:auto}
+.nav-section{padding:14px 16px 4px;font-size:9px;color:var(--tx3);text-transform:uppercase;letter-spacing:.15em;font-weight:700}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 16px;color:var(--tx2);cursor:pointer;font-size:12px;font-weight:500;transition:all .15s;border-left:3px solid transparent}
+.nav-item:hover{color:var(--tx1);background:var(--bg2)}
+.nav-item.active{color:var(--accent);background:var(--accentGlow);border-left-color:var(--accent)}
+.nav-item i{width:18px;text-align:center;font-size:13px}
+.nav-item .badge{margin-left:auto;font-size:9px;padding:1px 5px;border-radius:3px;background:var(--crit);color:#fff;font-weight:700}
+.nav-item .badge.warn{background:var(--high)}
+.sidebar-bottom{margin-top:auto;padding:12px 16px;border-top:1px solid var(--border)}
+.sb-user{display:flex;align-items:center;gap:8px}
+.sb-user .avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--crit));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#000}
+.sb-user .info .name{font-size:12px;font-weight:600}.sb-user .info .role{font-size:10px;color:var(--tx3)}
+
+.content{flex:1;overflow:hidden;position:relative}
+.view{display:none;height:100%;overflow-y:auto;padding:18px 18px 52px}
+.view.active{display:block;animation:viewIn .3s ease}
+@keyframes viewIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+
+/* ===== Common ===== */
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.card-head{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.card-head h3{font-size:14px;font-weight:600}
+.card-head span{font-size:10px;color:var(--tx3)}
+.card-body{padding:14px 16px}
+.btn{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000;border:none;padding:7px 18px;border-radius:5px;font-family:'Rajdhani',sans-serif;font-weight:700;font-size:12px;cursor:pointer;text-transform:uppercase;letter-spacing:.05em;transition:all .2s}
+.btn:hover{filter:brightness(1.15)}
+.btn.ghost{background:transparent;color:var(--tx2);border:1px solid var(--border)}
+.btn.ghost:hover{color:var(--tx1);border-color:var(--border2);filter:none}
+.btn.danger{background:linear-gradient(135deg,var(--crit),#c42a4a);color:#fff}
+.btn.ok{background:linear-gradient(135deg,var(--ok),#0bb46e);color:#000}
+.empty-state{padding:40px 20px;text-align:center;color:var(--tx3);font-size:12px}
+.empty-state i{font-size:28px;margin-bottom:10px;display:block;opacity:.5}
+
+/* ===== Dashboard ===== */
+.dash-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+.stat-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px;position:relative;overflow:hidden;transition:all .2s}
+.stat-card:hover{border-color:var(--border2);transform:translateY(-2px)}
+.stat-card::after{content:'';position:absolute;top:0;right:0;width:60px;height:60px;border-radius:0 0 0 60px;opacity:.08}
+.stat-card.crit::after{background:var(--crit)}.stat-card.high::after{background:var(--high)}
+.stat-card.med::after{background:var(--med)}.stat-card.ok::after{background:var(--ok)}
+.stat-card.info::after{background:var(--info)}
+.stat-card .label{font-size:10px;color:var(--tx2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.08em}
+.stat-card .value{font-family:'Rajdhani',sans-serif;font-size:30px;font-weight:700;line-height:1}
+.stat-card .sub{font-size:9px;color:var(--tx3);margin-top:4px}
+.dash-panels{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.mini-alert{display:flex;gap:8px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--border);cursor:pointer;font-size:11px}
+.mini-alert:hover{background:var(--bg3)}
+.mini-alert .ma-t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx2)}
+.mini-alert .ma-time{color:var(--tx3);font-size:9px}
+.sys-row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:11px;color:var(--tx2)}
+.sys-row:last-child{border-bottom:none}
+
+/* ===== Alert Triage ===== */
+.triage-layout{display:grid;grid-template-columns:290px 1fr 260px;gap:0;height:calc(100vh - 106px);border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg2)}
+.aq-head{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--bg1)}
+.aq-head h3{font-size:13px}
+.aq-filters{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--border);flex-wrap:wrap;background:var(--bg1)}
+.aq-filter{font-size:10px;padding:3px 8px;border-radius:4px;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--tx2);font-family:inherit;transition:all .15s}
+.aq-filter.active{background:var(--accent);color:#000;border-color:var(--accent);font-weight:700}
+.aq-filter:hover:not(.active){border-color:var(--tx3);color:var(--tx1)}
+.aq-col{display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.aq-list{flex:1;overflow-y:auto}
+.aq-item{padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer;transition:all .1s}
+.aq-item:hover{background:var(--bg2)}
+.aq-item.selected{background:var(--bg3);border-left:3px solid var(--accent)}
+.aq-item .aq-id{font-size:9px;color:var(--tx3);display:flex;align-items:center;gap:4px}
+.aq-item .aq-title{font-size:11px;font-weight:600;margin:3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aq-item .aq-meta{display:flex;gap:6px;align-items:center;font-size:9px;color:var(--tx3)}
+
+.sev-badge{padding:1px 7px;border-radius:3px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-family:'Rajdhani',sans-serif}
+.sev-critical{background:rgba(255,61,94,.15);color:var(--crit);border:1px solid rgba(255,61,94,.3)}
+.sev-high{background:rgba(255,122,47,.15);color:var(--high);border:1px solid rgba(255,122,47,.3)}
+.sev-medium{background:rgba(255,208,40,.15);color:var(--med);border:1px solid rgba(255,208,40,.3)}
+.sev-low{background:rgba(40,212,127,.15);color:var(--low);border:1px solid rgba(40,212,127,.3)}
+.sev-info{background:rgba(0,212,240,.15);color:var(--info);border:1px solid rgba(0,212,240,.3)}
+
+.status-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+.status-new{background:var(--crit);animation:pulse 1.2s infinite;box-shadow:0 0 6px var(--crit)}
+.status-investigating{background:var(--med);animation:pulse 2s infinite}
+.status-classified{background:var(--info)}
+.status-escalated{background:var(--high);box-shadow:0 0 6px var(--high)}
+.status-resolved{background:var(--ok)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* ===== Alert Detail ===== */
+.alert-detail{background:var(--bg0);overflow-y:auto;display:flex;flex-direction:column}
+.ad-header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;background:var(--bg1)}
+.ad-header .ad-title{font-size:15px;font-weight:700;max-width:480px;font-family:'Rajdhani',sans-serif}
+.ad-header .ad-id{font-size:10px;color:var(--tx3)}
+.ad-body{flex:1;padding:14px 18px;overflow-y:auto}
+.ad-section{margin-bottom:14px}
+.ad-section h4{font-size:10px;color:var(--tx3);text-transform:uppercase;letter-spacing:.12em;margin-bottom:6px;font-weight:700}
+.ad-log{background:#000;border:1px solid var(--border);border-radius:6px;padding:12px;font-size:11px;line-height:1.7;color:var(--ok);white-space:pre-wrap;word-break:break-all;max-height:160px;overflow-y:auto;font-family:'JetBrains Mono',monospace}
+.ad-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ad-info-item{background:var(--bg1);border:1px solid var(--border);border-radius:5px;padding:8px 10px;transition:border-color .15s}
+.ad-info-item:hover{border-color:var(--border2)}
+.ad-info-item .k{font-size:8px;color:var(--tx3);text-transform:uppercase;letter-spacing:.1em}
+.ad-info-item .v{font-size:12px;font-weight:600;margin-top:2px;word-break:break-all}
+.ad-mitre{background:var(--bg1);border:1px solid var(--border);border-radius:6px;padding:10px;display:flex;align-items:center;gap:12px}
+.ad-mitre .technique{font-size:14px;font-weight:700;color:var(--accent);font-family:'Rajdhani',sans-serif}
+.ad-mitre .tactic{font-size:11px;color:var(--tx2)}
+.ad-guide{background:linear-gradient(135deg,rgba(240,180,41,.05),rgba(240,180,41,.02));border:1px solid rgba(240,180,41,.2);border-radius:6px;padding:12px;font-size:11px;line-height:1.7}
+.ad-guide strong{color:var(--accent)}
+.ai-suggestion{background:linear-gradient(135deg,rgba(168,85,247,.08),rgba(168,85,247,.03));border:1px solid rgba(168,85,247,.25);border-radius:6px;padding:12px;font-size:11px;line-height:1.7;position:relative}
+.ai-suggestion .ai-label{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--purple);font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.08em}
+
+/* ===== Triage Panel ===== */
+.triage-panel{background:var(--bg1);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto}
+.tp-section{padding:12px 14px;border-bottom:1px solid var(--border)}
+.tp-section h4{font-size:10px;color:var(--tx3);text-transform:uppercase;letter-spacing:.12em;margin-bottom:8px;font-weight:700}
+.tp-btn{display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;border:1px solid var(--border);border-radius:5px;background:transparent;color:var(--tx1);cursor:pointer;font-family:inherit;font-size:11px;transition:all .15s;margin-bottom:5px}
+.tp-btn:hover:not(:disabled){background:var(--bg3);border-color:var(--border2);transform:translateX(2px)}
+.tp-btn:disabled{opacity:.35;cursor:not-allowed}
+.tp-btn.tp-tp:hover:not(:disabled){border-color:var(--crit);color:var(--crit)}
+.tp-btn.tp-fp:hover:not(:disabled){border-color:var(--ok);color:var(--ok)}
+.tp-btn.tp-esc:hover:not(:disabled){border-color:var(--high);color:var(--high)}
+.tp-btn.tp-res:hover:not(:disabled){border-color:var(--ok);color:var(--ok)}
+.tp-btn.tp-inv:hover:not(:disabled){border-color:var(--med);color:var(--med)}
+.tp-select{width:100%;padding:7px 8px;background:var(--bg2);border:1px solid var(--border);border-radius:5px;color:var(--tx1);font-family:inherit;font-size:11px;margin-bottom:5px;cursor:pointer}
+.tp-textarea{width:100%;padding:8px;background:var(--bg2);border:1px solid var(--border);border-radius:5px;color:var(--tx1);font-family:inherit;font-size:11px;resize:vertical;min-height:50px}
+.tp-timeline .tl-item{padding:5px 0;border-bottom:1px solid var(--border);display:flex;gap:8px;font-size:10px}
+.tp-timeline .tl-time{color:var(--tx3);white-space:nowrap;min-width:48px}
+.tp-timeline .tl-action{color:var(--tx2)}
+
+/* ===== Terminal ===== */
+.terminal-wrap{background:#000;display:flex;flex-direction:column;height:calc(100vh - 106px);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.terminal-head{padding:6px 14px;background:var(--bg1);display:flex;align-items:center;gap:8px;font-size:11px;color:var(--tx3);border-bottom:1px solid var(--border)}
+.terminal-head .dots{display:flex;gap:5px}
+.terminal-head .dots span{width:10px;height:10px;border-radius:50%}
+.terminal-output{flex:1;overflow-y:auto;padding:10px 14px;font-size:11px;line-height:1.7;color:var(--low);font-family:'JetBrains Mono',monospace}
+.terminal-output .cmd-line{color:var(--accent)}
+.terminal-output .error{color:var(--crit)}
+.terminal-output .warn{color:var(--med)}
+.terminal-output .info{color:var(--info)}
+.terminal-output .header{color:var(--purple);font-weight:600}
+.terminal-input{display:flex;align-items:center;padding:6px 14px;border-top:1px solid var(--border);background:var(--bg1)}
+.terminal-input .prompt{color:var(--accent);font-size:12px;margin-right:6px;white-space:nowrap}
+.terminal-input input{flex:1;background:transparent;border:none;color:var(--tx1);font-family:'JetBrains Mono',monospace;font-size:12px;outline:none}
+
+/* ===== Incidents ===== */
+.inc-layout{display:grid;grid-template-columns:300px 1fr;gap:0;height:calc(100vh - 106px);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.phase-bar{display:flex;gap:0;margin-bottom:16px;border-radius:8px;overflow:hidden;border:1px solid var(--border)}
+.phase-step{flex:1;padding:10px 6px;text-align:center;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;background:var(--bg2);color:var(--tx3);transition:all .2s;cursor:pointer;font-family:'Rajdhani',sans-serif}
+.phase-step.active{background:var(--accent);color:#000}
+.phase-step.completed{background:rgba(16,232,140,.12);color:var(--ok)}
+.phase-step:hover:not(.active):not(.completed){background:var(--bg3)}
+.inc-item{padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer}
+.inc-item:hover{background:var(--bg2)}
+.inc-item.selected{background:var(--bg3);border-left:3px solid var(--accent)}
+.inc-item .inc-name{font-size:12px;font-weight:600;margin:3px 0}
+.inc-item .inc-meta{font-size:10px;color:var(--tx3)}
+
+/* ===== Network ===== */
+.net-chart-wrap{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:12px}
+.net-chart-wrap canvas{width:100%;height:180px;display:block}
+.net-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px}
+.net-stat{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center}
+.net-stat .ns-val{font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700}
+.net-stat .ns-label{font-size:9px;color:var(--tx3);margin-top:2px;text-transform:uppercase;letter-spacing:.08em}
+.conn-table{width:100%;border-collapse:collapse;font-size:11px}
+.conn-table th{text-align:left;padding:8px 10px;border-bottom:2px solid var(--border);color:var(--tx3);font-size:9px;text-transform:uppercase;letter-spacing:.08em}
+.conn-table td{padding:6px 10px;border-bottom:1px solid var(--border);color:var(--tx2)}
+.conn-table tr:hover td{background:var(--bg2);color:var(--tx1)}
+.conn-table tr.malicious td{color:var(--crit)}
+
+/* ===== MITRE ===== */
+.mitre-matrix{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;font-size:9px}
+.mitre-tactic{background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:4px;text-align:center;font-size:8px;font-weight:700;text-transform:uppercase;color:var(--tx3);min-height:56px;display:flex;align-items:center;justify-content:center;letter-spacing:.03em}
+.mitre-cell{background:var(--bg1);border:1px solid var(--border);border-radius:3px;padding:3px 2px;font-size:8px;color:var(--tx3);cursor:pointer;transition:all .15s;min-height:26px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:'JetBrains Mono',monospace}
+.mitre-cell:hover{border-color:var(--accent);color:var(--tx1)}
+.mitre-cell.detected{background:rgba(255,61,94,.15);border-color:rgba(255,61,94,.4);color:var(--crit);font-weight:700}
+.mitre-cell.active{background:rgba(240,180,41,.15);border-color:rgba(240,180,41,.4);color:var(--accent);font-weight:700}
+.mitre-legend{display:flex;gap:18px;font-size:10px;color:var(--tx3);margin-bottom:12px;align-items:center}
+.mitre-legend .lg{display:flex;align-items:center;gap:6px}
+.mitre-legend .sw{width:12px;height:12px;border-radius:3px}
+
+/* ===== Hunting ===== */
+.hunt-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:10px;cursor:pointer;transition:all .15s}
+.hunt-card:hover{border-color:var(--purple);background:var(--bg3)}
+.hunt-card h4{font-size:13px;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.hunt-card p{font-size:11px;color:var(--tx2);line-height:1.5}
+.hunt-card .difficulty{font-size:9px;padding:2px 6px;border-radius:3px;font-weight:700;text-transform:uppercase}
+.diff-easy{background:rgba(40,212,127,.15);color:var(--low)}
+.diff-medium{background:rgba(255,208,40,.15);color:var(--med)}
+.diff-hard{background:rgba(255,61,94,.15);color:var(--crit)}
+.hunt-progress{height:5px;background:var(--bg4);border-radius:3px;overflow:hidden;margin-top:10px}
+.hunt-progress .fill{height:100%;background:linear-gradient(90deg,var(--purple),var(--blue));transition:width .4s}
+
+/* ===== Achievements ===== */
+.achieve-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.achieve-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px;text-align:center;transition:all .2s}
+.achieve-card.unlocked{border-color:var(--accent)}
+.achieve-card .ach-icon{font-size:28px;margin-bottom:8px;color:var(--tx3)}
+.achieve-card.unlocked .ach-icon{color:var(--accent)}
+.achieve-card .ach-name{font-size:12px;font-weight:700;font-family:'Rajdhani',sans-serif}
+.achieve-card .ach-desc{font-size:10px;color:var(--tx3);margin-top:4px;line-height:1.4}
+.achieve-card.locked{opacity:.45}
+
+/* ===== SIEM ===== */
+.siem-editor{background:#000;border:1px solid var(--border);border-radius:6px;padding:12px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--tx1);min-height:90px;outline:none;white-space:pre;overflow:auto;width:100%;resize:vertical}
+.siem-editor:focus{border-color:var(--accent)}
+.query-result{background:#000;border:1px solid var(--border);border-radius:6px;padding:10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ok);max-height:280px;overflow-y:auto;margin-top:8px}
+.saved-q{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.saved-q .sq{font-size:10px;padding:4px 10px;border-radius:4px;background:var(--bg3);border:1px solid var(--border);color:var(--tx2);cursor:pointer;font-family:inherit;transition:all .15s}
+.saved-q .sq:hover{color:var(--accent);border-color:var(--accent)}
+.result-table{width:100%;border-collapse:collapse;font-size:11px;margin-top:6px}
+.result-table th{text-align:left;padding:6px 8px;color:var(--tx3);border-bottom:1px solid var(--border);font-size:9px;text-transform:uppercase}
+.result-table td{padding:5px 8px;border-bottom:1px solid var(--border);color:var(--tx2)}
+
+/* ===== Forensics ===== */
+.forensics-timeline{position:relative;padding-left:24px}
+.forensics-timeline::before{content:'';position:absolute;left:8px;top:0;bottom:0;width:2px;background:var(--border)}
+.ft-item{position:relative;padding:8px 0 8px 16px}
+.ft-item::before{content:'';position:absolute;left:-21px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--bg3);border:2px solid var(--border)}
+.ft-item.critical::before{background:var(--crit);border-color:var(--crit)}
+.ft-item.high::before{background:var(--high);border-color:var(--high)}
+.ft-item.ok::before{background:var(--ok);border-color:var(--ok)}
+.ft-item .ft-time{font-size:10px;color:var(--tx3)}
+.ft-item .ft-title{font-size:12px;font-weight:600}
+.ft-item .ft-desc{font-size:11px;color:var(--tx2);margin-top:2px;line-height:1.5}
+
+/* ===== Compliance ===== */
+.comp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.comp-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px}
+.comp-card h4{font-size:13px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.comp-bar{height:6px;background:var(--bg4);border-radius:3px;overflow:hidden;margin-bottom:6px}
+.comp-bar-fill{height:100%;border-radius:3px;transition:width .5s}
+.comp-stat{display:flex;justify-content:space-between;font-size:11px;padding:4px 0;border-bottom:1px solid var(--border)}
+
+/* ===== Playbooks ===== */
+.pb-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.pb-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:16px}
+.pb-card h4{font-size:14px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center}
+.pb-card p{font-size:11px;color:var(--tx2);line-height:1.5;margin-bottom:10px}
+.pb-steps{margin-bottom:12px}
+.pb-steps li{padding:3px 0 3px 4px;list-style:none;display:flex;gap:8px;font-size:11px;color:var(--tx2)}
+.pb-steps li i{color:var(--accent);font-size:10px;margin-top:2px}
+
+/* ===== Intel ===== */
+.ti-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ioc-card{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:12px;transition:border-color .15s}
+.ioc-card:hover{border-color:var(--border2)}
+.ioc-card .ioc-type{font-size:8px;text-transform:uppercase;letter-spacing:.12em;color:var(--accent);font-weight:700}
+.ioc-card .ioc-val{font-size:13px;font-weight:600;margin:4px 0;font-family:'JetBrains Mono',monospace;word-break:break-all}
+.ioc-card .ioc-meta{font-size:10px;color:var(--tx3)}
+.ioc-card .ioc-tags{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.ioc-card .ioc-tags span{font-size:9px;padding:1px 5px;border-radius:3px;background:var(--bg3);color:var(--tx2)}
+
+/* ===== Vulns ===== */
+.vuln-table{width:100%;border-collapse:collapse;font-size:11px}
+.vuln-table th{text-align:left;padding:10px 12px;border-bottom:2px solid var(--border);color:var(--tx3);font-size:9px;text-transform:uppercase;letter-spacing:.1em}
+.vuln-table td{padding:8px 12px;border-bottom:1px solid var(--border)}
+.vuln-table tr:hover td{background:var(--bg2)}
+.cvss-badge{padding:2px 8px;border-radius:3px;font-weight:700;font-size:11px;font-family:'Rajdhani',sans-serif}
+.cvss-crit{background:rgba(255,61,94,.15);color:var(--crit)}.cvss-high{background:rgba(255,122,47,.15);color:var(--high)}
+.cvss-med{background:rgba(255,208,40,.15);color:var(--med)}.cvss-low{background:rgba(40,212,127,.15);color:var(--low)}
+
+/* ===== Toasts (POPUP GUARD) ===== */
+.toast-container{position:fixed;top:60px;right:14px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:360px;pointer-events:none}
+.toast{padding:10px 14px;border-radius:6px;font-size:12px;display:flex;align-items:flex-start;gap:10px;animation:toastIn .25s ease;border:1px solid;backdrop-filter:blur(8px);pointer-events:auto;background:var(--bg2)}
+.toast.out{animation:toastOut .25s ease forwards}
+@keyframes toastIn{from{transform:translateX(60px);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes toastOut{to{transform:translateX(60px);opacity:0}}
+.toast.crit{background:rgba(20,8,14,.92);border-color:rgba(255,61,94,.45);color:var(--crit)}
+.toast.high{background:rgba(22,12,6,.92);border-color:rgba(255,122,47,.4);color:var(--high)}
+.toast.ok{background:rgba(6,20,13,.92);border-color:rgba(16,232,140,.35);color:var(--ok)}
+.toast.info{background:rgba(5,16,20,.92);border-color:rgba(0,212,240,.35);color:var(--info)}
+.toast.med{background:rgba(20,17,5,.92);border-color:rgba(255,208,40,.35);color:var(--med)}
+.toast.purple{background:rgba(18,10,24,.92);border-color:rgba(168,85,247,.4);color:var(--purple)}
+.toast .toast-ico{margin-top:1px}
+.toast .toast-body{flex:1;min-width:0}
+.toast .toast-title{font-weight:700;font-size:12px;line-height:1.3}
+.toast .toast-msg{font-size:11px;color:var(--tx2);margin-top:2px;line-height:1.4}
+.toast .toast-close{margin-left:4px;cursor:pointer;opacity:.55;font-size:14px;line-height:1}
+.toast .toast-close:hover{opacity:1}
+.toast.digest{background:rgba(10,15,28,.94);border-color:var(--border2);color:var(--tx2);padding:7px 12px;cursor:pointer;align-items:center}
+.toast.digest:hover{border-color:var(--accent);color:var(--tx1)}
+.toast.digest .d-count{color:var(--accent);font-weight:700}
+
+/* ===== Modal ===== */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:10000;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.active{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:10px;width:580px;max-height:85vh;overflow-y:auto;animation:modalIn .25s ease}
+@keyframes modalIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+.modal-head{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-head h2{font-size:16px}
+.modal-head .modal-close{cursor:pointer;color:var(--tx3);font-size:18px;transition:color .15s}
+.modal-head .modal-close:hover{color:var(--tx1)}
+.modal-body{padding:20px}
+
+/* ===== Quick Bar ===== */
+.quick-bar{position:fixed;bottom:0;left:210px;right:0;height:36px;background:var(--bg1);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;z-index:50}
+.quick-bar .qb-item{font-size:10px;color:var(--tx3);display:flex;align-items:center;gap:4px;cursor:pointer;padding:3px 8px;border-radius:3px;transition:all .15s}
+.quick-bar .qb-item:hover{background:var(--bg3);color:var(--tx1)}
+.quick-bar .qb-item kbd{background:var(--bg3);border:1px solid var(--border);border-radius:2px;padding:0 4px;font-size:9px;font-family:inherit}
+
+.view-title{font-size:18px;margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.view-title i{color:var(--accent)}
+.view-title .sub{font-size:11px;color:var(--tx3);font-weight:400;font-family:'Source Code Pro',monospace}
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+
+<!-- ================= TOP BAR ================= -->
+<div class="top-bar">
+  <div class="logo"><i class="fa-solid fa-shield-halved"></i>CYBERSHIELD<span class="ver">SOC v3.1</span></div>
+  <div class="divider"></div>
+  <div class="metric"><span class="dot" id="threatDot" style="background:var(--ok)"></span>THREAT LEVEL: <span class="val" id="threatLevel">LOW</span></div>
+  <div class="divider"></div>
+  <div class="metric"><i class="fa-solid fa-bolt" style="color:var(--info)"></i>Events/min: <span class="val" id="mEvents">0</span></div>
+  <div class="metric"><i class="fa-solid fa-bell" style="color:var(--med)"></i>Queue: <span class="val" id="mQueue">0</span></div>
+  <div class="metric"><i class="fa-solid fa-fire" style="color:var(--crit)"></i>Open Incidents: <span class="val" id="mIncidents">0</span></div>
+  <div class="spacer"></div>
+  <div class="score-badge"><i class="fa-solid fa-star" style="color:var(--accent)"></i><span id="scoreVal">0</span><span class="lvl" id="lvlName">TRAINEE</span></div>
+
+  <!-- Notification center (NEW: absorbs events instead of popups) -->
+  <div class="notif-wrap">
+    <div class="icon-btn" id="bellBtn" title="Notification center">
+      <i class="fa-solid fa-bell"></i>
+      <span class="bell-badge" id="bellBadge">0</span>
+    </div>
+    <div class="notif-panel" id="notifPanel">
+      <div class="np-head"><h4><i class="fa-solid fa-inbox"></i> Notification Center</h4><button class="np-clear" id="npClear">Clear all</button></div>
+      <div class="np-modes">
+        <button class="np-chip" data-mode="all" title="Every event pops up (capped at 3 on screen)"><i class="fa-solid fa-bullhorn"></i>All</button>
+        <button class="np-chip" data-mode="smart" title="Only Critical/High pop up; the rest are collected here"><i class="fa-solid fa-wand-magic-sparkles"></i>Smart</button>
+        <button class="np-chip" data-mode="critical" title="Only Critical alerts pop up"><i class="fa-solid fa-triangle-exclamation"></i>Critical only</button>
+        <button class="np-chip" data-mode="muted" title="No popups at all — everything is logged here"><i class="fa-solid fa-volume-xmark"></i>Muted</button>
+      </div>
+      <div class="np-desc" id="npDesc"></div>
+      <div class="np-list" id="notifList"><div class="np-empty">No notifications yet</div></div>
+    </div>
+  </div>
+
+  <div class="icon-btn" id="soundBtn" title="Toggle alert sounds"><i class="fa-solid fa-volume-high"></i></div>
+  <button class="shift-btn" id="shiftBtn"><i class="fa-solid fa-play"></i> Start Shift</button>
+</div>
+
+<!-- ================= MAIN ================= -->
+<div class="main-layout">
+  <div class="sidebar">
+    <div class="nav-section">Monitoring</div>
+    <div class="nav-item active" data-view="dash"><i class="fa-solid fa-gauge-high"></i>Dashboard</div>
+    <div class="nav-item" data-view="triage"><i class="fa-solid fa-triangle-exclamation"></i>Alert Triage<span class="badge" id="navTriageBadge">0</span></div>
+    <div class="nav-item" data-view="network"><i class="fa-solid fa-network-wired"></i>Network Monitor</div>
+    <div class="nav-item" data-view="siem"><i class="fa-solid fa-magnifying-glass"></i>SIEM Query</div>
+    <div class="nav-section">Analysis</div>
+    <div class="nav-item" data-view="incidents"><i class="fa-solid fa-fire"></i>Incidents<span class="badge warn" id="navIncBadge" style="display:none">0</span></div>
+    <div class="nav-item" data-view="hunt"><i class="fa-solid fa-crosshairs"></i>Threat Hunting</div>
+    <div class="nav-item" data-view="forensics"><i class="fa-solid fa-microscope"></i>Forensics</div>
+    <div class="nav-item" data-view="mitre"><i class="fa-solid fa-chess-board"></i>MITRE ATT&amp;CK</div>
+    <div class="nav-section">Intel</div>
+    <div class="nav-item" data-view="intel"><i class="fa-solid fa-globe"></i>Threat Intel</div>
+    <div class="nav-item" data-view="vuln"><i class="fa-solid fa-bug"></i>Vulnerabilities</div>
+    <div class="nav-item" data-view="compliance"><i class="fa-solid fa-clipboard-check"></i>Compliance</div>
+    <div class="nav-section">Ops</div>
+    <div class="nav-item" data-view="playbooks"><i class="fa-solid fa-book-open"></i>Playbooks</div>
+    <div class="nav-item" data-view="achievements"><i class="fa-solid fa-trophy"></i>Achievements</div>
+    <div class="nav-item" data-view="terminal"><i class="fa-solid fa-terminal"></i>Terminal</div>
+    <div class="sidebar-bottom">
+      <div class="sb-user">
+        <div class="avatar">A1</div>
+        <div class="info"><div class="name">analyst_01</div><div class="role">Tier-2 SOC Analyst</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="content" id="content">
+    <!-- DASHBOARD -->
+    <div class="view active" id="view-dash">
+      <div class="dash-grid">
+        <div class="stat-card crit"><div class="label">Critical Alerts</div><div class="value" id="sCrit">0</div><div class="sub">in queue</div></div>
+        <div class="stat-card high"><div class="label">Open Incidents</div><div class="value" id="sInc">0</div><div class="sub">active cases</div></div>
+        <div class="stat-card info"><div class="label">Events / Min</div><div class="value" id="sEvt">0</div><div class="sub">ingested</div></div>
+        <div class="stat-card med"><div class="label">Triage Accuracy</div><div class="value" id="sAcc">—</div><div class="sub">correct calls</div></div>
+        <div class="stat-card ok"><div class="label">Detection Score</div><div class="value" id="sScore">0</div><div class="sub" id="sLvl">Trainee</div></div>
+      </div>
+      <div class="dash-panels">
+        <div class="card">
+          <div class="card-head"><h3>Threat Activity</h3><span>last 60s · alerts/min by severity</span></div>
+          <div class="card-body"><canvas id="dashChart" style="width:100%;height:170px;display:block"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Live Alert Feed</h3><span>click to triage</span></div>
+          <div class="card-body" id="dashFeed" style="padding:0;max-height:200px;overflow-y:auto"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>System Status</h3><span>sensor health</span></div>
+          <div class="card-body" id="sysStatus"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ALERT TRIAGE -->
+    <div class="view" id="view-triage">
+      <div class="triage-layout">
+        <div class="aq-col">
+          <div class="aq-head"><h3><i class="fa-solid fa-layer-group"></i> Alert Queue</h3><span class="sev-badge sev-critical" id="aqCount">0</span></div>
+          <div class="aq-filters" id="aqFilters">
+            <button class="aq-filter active" data-f="all">All</button>
+            <button class="aq-filter" data-f="critical">Critical</button>
+            <button class="aq-filter" data-f="high">High</button>
+            <button class="aq-filter" data-f="medium">Medium</button>
+            <button class="aq-filter" data-f="low">Low</button>
+            <button class="aq-filter" data-f="info">Info</button>
+            <button class="aq-filter" data-f="new">New</button>
+          </div>
+          <div class="aq-list" id="aqList"></div>
+        </div>
+        <div class="alert-detail" id="alertDetail"></div>
+        <div class="triage-panel" id="triagePanel"></div>
+      </div>
+    </div>
+
+    <!-- NETWORK -->
+    <div class="view" id="view-network">
+      <div class="net-stats">
+        <div class="net-stat"><div class="ns-val" style="color:var(--info)" id="nIn">0</div><div class="ns-label">Inbound Mbps</div></div>
+        <div class="net-stat"><div class="ns-val" style="color:var(--high)" id="nOut">0</div><div class="ns-label">Outbound Mbps</div></div>
+        <div class="net-stat"><div class="ns-val" style="color:var(--ok)" id="nSess">0</div><div class="ns-label">Active Sessions</div></div>
+        <div class="net-stat"><div class="ns-val" style="color:var(--med)" id="nBlk">0</div><div class="ns-label">Blocked / Min</div></div>
+        <div class="net-stat"><div class="ns-val" style="color:var(--crit)" id="nSusp">0</div><div class="ns-label">Suspicious Flows</div></div>
+      </div>
+      <div class="net-chart-wrap"><canvas id="netChart" style="width:100%;height:180px;display:block"></canvas></div>
+      <div class="card">
+        <div class="card-head"><h3>Active Connections</h3><span>live netflow sampling</span></div>
+        <div class="card-body" style="padding:0"><table class="conn-table" id="connTable"></table></div>
+      </div>
+    </div>
+
+    <!-- SIEM -->
+    <div class="view" id="view-siem">
+      <div class="view-title"><i class="fa-solid fa-magnifying-glass"></i>SIEM Query Console <span class="sub">— CyberShield Query Language (CQL)</span></div>
+      <div class="saved-q" id="savedQueries"></div>
+      <textarea class="siem-editor" id="siemEditor" spellcheck="false">index=alerts severity=critical status=new | stats count by technique</textarea>
+      <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+        <button class="btn" id="runQuery"><i class="fa-solid fa-play"></i> Run Query</button>
+        <span style="font-size:10px;color:var(--tx3)">Try: severity=high · src_ip=10.* · event_type=authentication · technique=T1110</span>
+      </div>
+      <div class="query-result" id="queryResult">// press Run Query to execute</div>
+    </div>
+
+    <!-- INCIDENTS -->
+    <div class="view" id="view-incidents">
+      <div class="inc-layout">
+        <div class="aq-col" style="background:var(--bg1)">
+          <div class="aq-head"><h3><i class="fa-solid fa-fire"></i> Incidents</h3><span class="sev-badge sev-high" id="incCount">0</span></div>
+          <div class="aq-list" id="incList"></div>
+        </div>
+        <div style="overflow-y:auto;padding:16px" id="incDetail"></div>
+      </div>
+    </div>
+
+    <!-- HUNT -->
+    <div class="view" id="view-hunt">
+      <div class="view-title"><i class="fa-solid fa-crosshairs"></i>Threat Hunting <span class="sub">— proactive hypotheses over 30 days of telemetry</span></div>
+      <div id="huntList"></div>
+    </div>
+
+    <!-- FORENSICS -->
+    <div class="view" id="view-forensics">
+      <div class="view-title"><i class="fa-solid fa-microscope"></i>Forensics <span class="sub">— Case CS-1187: Finance Dept Intrusion (reconstructed)</span></div>
+      <div class="card"><div class="card-body"><div class="forensics-timeline" id="ftTimeline"></div></div></div>
+    </div>
+
+    <!-- MITRE -->
+    <div class="view" id="view-mitre">
+      <div class="view-title"><i class="fa-solid fa-chess-board"></i>MITRE ATT&amp;CK Coverage <span class="sub">— techniques observed in your triage light up in red</span></div>
+      <div class="mitre-legend">
+        <div class="lg"><span class="sw" style="background:var(--bg1);border:1px solid var(--border)"></span>Covered</div>
+        <div class="lg"><span class="sw" style="background:rgba(255,61,94,.15);border:1px solid rgba(255,61,94,.4)"></span>Detected in your shift</div>
+        <div class="lg"><span class="sw" style="background:rgba(240,180,41,.15);border:1px solid rgba(240,180,41,.4)"></span>Currently in queue</div>
+        <div class="spacer"></div>
+        <span style="font-size:10px;color:var(--tx3)" id="mitreCov"></span>
+      </div>
+      <div class="mitre-matrix" id="mitreMatrix"></div>
+    </div>
+
+    <!-- INTEL -->
+    <div class="view" id="view-intel">
+      <div class="view-title"><i class="fa-solid fa-globe"></i>Threat Intelligence <span class="sub">— curated IOCs from trusted feeds</span></div>
+      <div class="ti-grid" id="iocGrid"></div>
+    </div>
+
+    <!-- VULN -->
+    <div class="view" id="view-vuln">
+      <div class="view-title"><i class="fa-solid fa-bug"></i>Vulnerability Management <span class="sub">— risk-ranked by CVSS + EPSS</span></div>
+      <div class="card"><div class="card-body" style="padding:0;overflow-x:auto"><table class="vuln-table" id="vulnTable"></table></div></div>
+    </div>
+
+    <!-- COMPLIANCE -->
+    <div class="view" id="view-compliance">
+      <div class="view-title"><i class="fa-solid fa-clipboard-check"></i>Compliance Posture</div>
+      <div class="comp-grid" id="compGrid"></div>
+    </div>
+
+    <!-- PLAYBOOKS -->
+    <div class="view" id="view-playbooks">
+      <div class="view-title"><i class="fa-solid fa-book-open"></i>Response Playbooks <span class="sub">— execute to practice standard IR procedures</span></div>
+      <div class="pb-grid" id="pbGrid"></div>
+    </div>
+
+    <!-- ACHIEVEMENTS -->
+    <div class="view" id="view-achievements">
+      <div class="view-title"><i class="fa-solid fa-trophy"></i>Achievements <span class="sub" id="achSummary"></span></div>
+      <div class="achieve-grid" id="achGrid"></div>
+    </div>
+
+    <!-- TERMINAL -->
+    <div class="view" id="view-terminal">
+      <div class="terminal-wrap">
+        <div class="terminal-head">
+          <div class="dots"><span style="background:#ff5f56"></span><span style="background:#ffbd2e"></span><span style="background:#27c93f"></span></div>
+          <span>analyst_01@cybershield-soc — ir-shell</span>
+          <span style="margin-left:auto">type 'help' for commands</span>
+        </div>
+        <div class="terminal-output" id="termOut"></div>
+        <div class="terminal-input">
+          <span class="prompt">soc&gt;</span>
+          <input id="termIn" autocomplete="off" spellcheck="false" placeholder="help">
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick bar -->
+<div class="quick-bar">
+  <span class="qb-item" data-goto="triage"><kbd>2</kbd> Triage</span>
+  <span class="qb-item" data-goto="network"><kbd>3</kbd> Network</span>
+  <span class="qb-item" data-goto="siem"><kbd>4</kbd> SIEM</span>
+  <span class="qb-item" data-goto="incidents"><kbd>5</kbd> Incidents</span>
+  <span class="qb-item" data-goto="terminal"><kbd>0</kbd> Terminal</span>
+  <span class="qb-item" id="qbNotif"><kbd>N</kbd> Notif mode</span>
+  <span class="qb-item" id="qbSound"><kbd>S</kbd> Sound</span>
+  <span style="margin-left:auto;font-size:10px;color:var(--tx3)" id="shiftClock">SHIFT: 00:00 / 10:00</span>
+</div>
+
+<!-- Toasts -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-head"><h2 id="modalTitle">Title</h2><span class="modal-close" id="modalClose">&times;</span></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   CyberShield SOC Simulator v3.1
+   FIX: "too many popups" → SMART NOTIFICATION MANAGER
+   - Hard cap: max 3 popups visible at any time
+   - Smart mode: only Critical/High alerts pop up;
+     Medium/Low/Info roll into a single digest counter
+   - Burst guard: alert flood → everything but critical
+     is absorbed into the digest
+   - Notification Center (bell): every event is logged there
+     silently, nothing is ever lost
+   - Modes: All / Smart / Critical only / Muted
+   - Sounds are throttled (1 per 1.5s) and follow the same filter
+============================================================ */
+'use strict';
+const $ = id => document.getElementById(id);
+const rnd = (a,b) => Math.floor(Math.random()*(b-a+1))+a;
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+const now = () => new Date().toLocaleTimeString('en-GB');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rip = () => `${rnd(10,192)}.${rnd(0,255)}.${rnd(0,255)}.${rnd(1,254)}`;
+const rint = () => `10.${rnd(0,4)}.${rnd(0,255)}.${rnd(2,250)}`;
+const rhost = () => pick(['FIN-WKS-','HR-LT-','IT-SRV-','DEV-WKS-','DC01-','WEB-','SQL-','ENG-LT-']) + String(rnd(1,220)).padStart(3,'0');
+
+/* ================= STATE ================= */
+const STATE = {
+  running:false, shiftEnd:0, shiftLen:600, elapsed:0,
+  score:0, alerts:[], selectedAlert:null, incidents:[],
+  events:0, evtHistory:[], alertHistory:[],
+  triaged:0, correct:0, wrong:0, mttrSum:0, mttrN:0,
+  queueFilter:'all', sound:true, view:'dash',
+  mitreSeen:new Set(), huntsDone:new Set(), playbooksRun:new Set(),
+  ach:new Set(), campaigns:[], counters:{}
+};
+const LEVELS = [[0,'TRAINEE'],[60,'TIER-1 ANALYST'],[150,'TIER-2 ANALYST'],[300,'THREAT HUNTER'],[500,'SOC LEAD'],[800,'CISO']];
+const levelName = () => { let n='TRAINEE'; for(const [t,l] of LEVELS){ if(STATE.score>=t) n=l; } return n; };
+
+/* ================= NOTIFICATION MANAGER (popup guard) ================= */
+const NOTIF = {
+  mode: 'smart',
+  MAX_VISIBLE: 3,          // hard cap of popups on screen
+  TTL: 4200,               // auto-dismiss (ms)
+  BURST_N: 4, BURST_WIN: 4000,
+  spawns: [],              // timestamps of recent popups (burst detection)
+  log: [], unread: 0,
+  digestEl: null, digestN: 0, digestHideTimer: null,
+
+  MODE_DESC: {
+    all:'ALL MODE — every event pops up (still capped at 3 on screen, extras roll into the digest counter).',
+    smart:'SMART MODE — only Critical & High alerts pop up. Medium/Low/Info events are counted in the digest and logged here. Recommended.',
+    critical:'CRITICAL ONLY — only Critical alerts pop up. Everything else is silent.',
+    muted:'MUTED — zero popups. All events are still logged here in the Notification Center.'
+  },
+
+  /* main entry point — nothing should call toast/spawn directly */
+  push(sev, title, msg, opts={}){
+    this.addLog(sev, title, msg);
+    if(this.mode==='muted') return false;
+    if(this.mode==='critical' && sev!=='critical' && !opts.force) return false;
+    if(this.mode==='smart' && !(sev==='critical'||sev==='high') && !opts.force){
+      return this.digest(sev, title);
+    }
+    // burst guard: too many popups recently → absorb all but critical
+    if(this._isBurst() && sev!=='critical' && !opts.force){
+      return this.digest(sev, title);
+    }
+    this.spawn(sev, title, msg);
+    return true;
+  },
+
+  spawn(sev, title, msg){
+    const c = $('toast-container');
+    // enforce hard cap — remove oldest popup(s) beyond the limit
+    // ('.out' toasts are already animating away, exclude them from the count)
+    while(c.querySelectorAll('.toast:not(.digest):not(.out)').length >= this.MAX_VISIBLE){
+      this._dismiss(c.querySelector('.toast:not(.digest):not(.out)'));
+    }
+    const icons = {critical:'fa-triangle-exclamation',high:'fa-fire',medium:'fa-triangle-exclamation',med:'fa-triangle-exclamation',low:'fa-circle-info',info:'fa-circle-info',ok:'fa-circle-check',purple:'fa-brain'};
+    const el = document.createElement('div');
+    el.className = 'toast ' + sev;
+    el.innerHTML = `<i class="fa-solid ${icons[sev]||'fa-bell'} toast-ico"></i>
+      <div class="toast-body"><div class="toast-title">${esc(title)}</div>${msg?`<div class="toast-msg">${esc(msg)}</div>`:''}</div>
+      <span class="toast-close">&times;</span>`;
+    c.appendChild(el);
+    el.querySelector('.toast-close').onclick = () => this._dismiss(el);
+    // hover = pause auto-dismiss
+    let remaining = this.TTL, t0 = Date.now(), timer = setTimeout(kill, remaining);
+    el.onmouseenter = () => { clearTimeout(timer); remaining = Math.max(600, remaining-(Date.now()-t0)); };
+    el.onmouseleave = () => { t0 = Date.now(); timer = setTimeout(kill, remaining); };
+    function kill(){ if(el.parentNode) NOTIF._dismiss(el); }
+    this.spawns.push(Date.now());
+    Sfx.play(sev);
+  },
+
+  /* single compact counter for everything we chose not to spam */
+  digest(sev, title){
+    this.digestN++;
+    let el = this.digestEl;
+    if(!el || !el.parentNode){
+      const c = $('toast-container');
+      el = document.createElement('div');
+      el.className = 'toast digest';
+      el.title = 'Open notification center';
+      el.onclick = () => { this.openPanel(); this.hideDigest(); };
+      el.innerHTML = `<i class="fa-solid fa-inbox"></i><span><span class="d-count">0</span> lower-priority events collected — <u>view in bell</u></span>`;
+      c.appendChild(el);
+      this.digestEl = el;
+    }
+    el.querySelector('.d-count').textContent = this.digestN;
+    clearTimeout(this.digestHideTimer);
+    this.digestHideTimer = setTimeout(() => this.hideDigest(), 3500);
+    return false;
+  },
+  hideDigest(){
+    if(this.digestEl && this.digestEl.parentNode){
+      this.digestEl.remove();
+    }
+    this.digestEl = null; this.digestN = 0;
+  },
+  _isBurst(){
+    const t = Date.now();
+    this.spawns = this.spawns.filter(x => t-x < this.BURST_WIN);
+    return this.spawns.length >= this.BURST_N;
+  },
+  _dismiss(el){
+    if(!el || !el.parentNode || el.classList.contains('out')) return;
+    el.classList.add('out');
+    el.style.pointerEvents = 'none';
+    setTimeout(() => el.remove(), 240);
+  },
+
+  addLog(sev, title, msg){
+    this.log.unshift({sev, title, msg, time: now()});
+    if(this.log.length > 60) this.log.pop();
+    this.unread++;
+    this.renderBell();
+  },
+  renderBell(){
+    const b = $('bellBadge');
+    b.textContent = this.unread > 99 ? '99+' : this.unread;
+    b.classList.toggle('show', this.unread > 0);
+    if($('notifPanel').classList.contains('open')) this.renderList();
+  },
+  renderList(){
+    const l = $('notifList');
+    if(!this.log.length){ l.innerHTML = '<div class="np-empty">No notifications yet</div>'; return; }
+    const colors = {critical:'var(--crit)',high:'var(--high)',medium:'var(--med)',med:'var(--med)',low:'var(--low)',info:'var(--info)',ok:'var(--ok)',purple:'var(--purple)'};
+    l.innerHTML = this.log.slice(0,40).map(n => `
+      <div class="np-item">
+        <span class="np-ico" style="background:${colors[n.sev]||'var(--tx3)'}"></span>
+        <div><div class="np-t">${esc(n.title)}</div>${n.msg?`<div class="np-m">${esc(n.msg)}</div>`:''}</div>
+        <span class="np-time">${n.time}</span>
+      </div>`).join('');
+  },
+  openPanel(){ $('notifPanel').classList.add('open'); this.renderList(); },
+  closePanel(){ $('notifPanel').classList.remove('open'); },
+  markRead(){ this.unread = 0; this.renderBell(); },
+
+  setMode(m){
+    this.mode = m;
+    document.querySelectorAll('.np-chip').forEach(c => c.classList.toggle('active', c.dataset.mode === m));
+    $('npDesc').textContent = this.MODE_DESC[m];
+    // switch immediately to the new regime
+    this.hideDigest();
+    if(m === 'muted'){
+      document.querySelectorAll('#toast-container .toast').forEach(t => this._dismiss(t));
+    } else if(m !== 'all'){
+      // drop the popups that no longer qualify
+      document.querySelectorAll('#toast-container .toast').forEach(t => {
+        const isCrit = t.classList.contains('crit');
+        const isHigh = t.classList.contains('high');
+        if((m === 'smart' && !isCrit && !isHigh) || (m === 'critical' && !isCrit)) this._dismiss(t);
+      });
+    }
+    if(m !== 'muted'){
+      this.spawn('info', 'Notification mode: ' + m.toUpperCase(), this.MODE_DESC[m].split('—')[1] || '');
+    }
+  },
+  cycleMode(){
+    const order = ['smart','critical','all','muted'];
+    this.setMode(order[(order.indexOf(this.mode)+1) % order.length]);
+  },
+  init(){
+    $('bellBtn').onclick = e => {
+      e.stopPropagation();
+      const p = $('notifPanel');
+      p.classList.contains('open') ? this.closePanel() : (this.openPanel(), this.markRead());
+    };
+    $('notifPanel').onclick = e => e.stopPropagation();
+    document.addEventListener('click', () => this.closePanel());
+    $('npClear').onclick = () => { this.log = []; this.renderList(); };
+    document.querySelectorAll('.np-chip').forEach(c => c.onclick = () => this.setMode(c.dataset.mode));
+    this.setMode('smart');
+  }
+};
+
+/* ================= SOUND (throttled, follows filter) ================= */
+const Sfx = {
+  ctx: null, last: 0,
+  play(sev){
+    if(!STATE.sound) return;
+    if(NOTIF.mode === 'smart' && !(sev==='critical'||sev==='high'||sev==='ok'||sev==='purple')) return;
+    if(NOTIF.mode === 'critical' && sev !== 'critical') return;
+    const t = Date.now();
+    if(t - this.last < 1500) return;          // global rate limit
+    this.last = t;
+    try{
+      this.ctx = this.ctx || new (window.AudioContext||window.webkitAudioContext)();
+      const seq = sev === 'critical' ? [[880,0],[1245,.12]] : sev === 'high' ? [[660,0],[880,.1]] : sev === 'ok' ? [[523,0]] : [[440,0]];
+      seq.forEach(([f,d]) => {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(.06, this.ctx.currentTime + d);
+        g.gain.exponentialRampToValueAtTime(.001, this.ctx.currentTime + d + .18);
+        o.connect(g); g.connect(this.ctx.destination);
+        o.start(this.ctx.currentTime + d); o.stop(this.ctx.currentTime + d + .2);
+      });
+    }catch(e){}
+  }
+};
+
+/* ================= ACHIEVEMENTS ================= */
+const ACHS = [
+  {id:'first_blood', icon:'fa-droplet', name:'First Blood', desc:'Confirm your first true positive'},
+  {id:'eagle_eye', icon:'fa-eye', name:'Eagle Eye', desc:'Confirm 10 true positives'},
+  {id:'fp_slayer', icon:'fa-broom', name:'FP Slayer', desc:'Dismiss 10 false positives'},
+  {id:'incident_cmd', icon:'fa-flag', name:'Incident Commander', desc:'Escalate 3 alerts into incidents'},
+  {id:'containment', icon:'fa-shield-virus', name:'Containment Hero', desc:'Neutralize an attack campaign'},
+  {id:'speed_demon', icon:'fa-gauge-simple-high', name:'Speed Demon', desc:'Triage an alert within 15s of arrival'},
+  {id:'siem_user', icon:'fa-terminal', name:'Query Wizard', desc:'Run 5 SIEM queries'},
+  {id:'hunter', icon:'fa-crosshairs', name:'Threat Hunter', desc:'Complete a threat hunt'},
+  {id:'bookworm', icon:'fa-book', name:'Bookworm', desc:'Execute a response playbook'},
+  {id:'matrix_master', icon:'fa-chess-board', name:'Matrix Master', desc:'View the MITRE ATT&CK matrix'},
+  {id:'full_shift', icon:'fa-medal', name:'Shift Complete', desc:'Finish a full SOC shift'},
+  {id:'level2', icon:'fa-ranking-star', name:'Promotion', desc:'Reach Tier-2 Analyst (150 pts)'}
+];
+function unlock(id){
+  if(STATE.ach.has(id)) return;
+  const a = ACHS.find(x => x.id === id);
+  if(!a) return;
+  STATE.ach.add(id);
+  NOTIF.push('purple', 'Achievement unlocked: ' + a.name, a.desc, {force:true});
+  if(STATE.view === 'achievements') renderAchievements();
+}
+
+/* ================= ALERT TEMPLATES ================= */
+const TEMPLATES = [
+  {t:'SSH Brute Force Attempt', sev:'critical', threat:.8, tech:'T1110.001', tac:'Credential Access', w:8,
+   log:ip=>`sshd[2841]: Failed password for root from ${ip} port ${rnd(40000,60000)} ssh2\nsshd[2841]: Failed password for root from ${ip} port ${rnd(40000,60000)} ssh2\n... 214 failed attempts in 60s`,
+   guide:'Correlate with auth logs, check if any attempt succeeded, block source at firewall, reset exposed credentials.'},
+  {t:'Suspicious PowerShell Encoded Command', sev:'high', threat:.85, tech:'T1059.001', tac:'Execution', w:7,
+   log:()=>`powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3...b2JqAGUAdAArAHQAaABpAHMAKQAK\nParent: WINWORD.EXE\nUser: finance_user`,
+   guide:'Decode the command, isolate host, capture memory, check persistence via scheduled tasks & run keys.'},
+  {t:'Impossible Travel Login', sev:'medium', threat:.5, tech:'T1078', tac:'Initial Access', w:6,
+   log:()=>`Sign-in risk: Atypical travel\nLocation A: Moscow, RU (37.61,55.75) 09:14\nLocation B: Austin, US (30.26,-97.74) 09:22\nUser: sales_johnson`,
+   guide:'Verify with user via out-of-band channel, check MFA fatigue signals, review mailbox forwarding rules.'},
+  {t:'C2 Beacon Traffic Detected', sev:'critical', threat:.95, tech:'T1071', tac:'Command and Control', w:6,
+   log:ip=>`Zeek notice: periodic HTTPS beacons every 30s (jitter ±2s) to ${ip}\nJA3: 72a589da586844d7f0818ce684948eea\nData exfil size: ~40KB/cycle`,
+   guide:'Sinkhole the C2 domain, isolate host, hunt for other beaconing hosts via JA3 hash, preserve packets.'},
+  {t:'Data Exfiltration to Unknown Host', sev:'critical', threat:.9, tech:'T1041', tac:'Exfiltration', w:4,
+   log:ip=>`DLP: 2.3GB transferred to ${ip} (unclassified external)\nProtocol: SFTP\nSource: SQL-PROD-02 / svc_backup`,
+   guide:'Throttle the transfer, snapshot the host, verify data classification, engage legal/privacy per playbook.'},
+  {t:'DNS Tunneling Detected', sev:'high', threat:.75, tech:'T1071.004', tac:'Command and Control', w:4,
+   log:()=>`Long TXT query: aGVsbG8gd29ybGQgc29jIGV4ZmlsdHJhdGlvbg==.t.xbad.eu (len 512)\nUnique subdomains: 1,204/min from 10.3.44.19`,
+   guide:'Block the authoritative NS at resolver, compare query entropy vs baseline, inspect the endpoint process.'},
+  {t:'New Admin Account Created', sev:'critical', threat:.85, tech:'T1136', tac:'Persistence', w:4,
+   log:()=>`EventID 4720: user 'svc_helper' created\nCreator: helpdesk_mike (non-privileged)\nAdded to: Domain Admins (4728) within 4 minutes`,
+   guide:'Disable account immediately, audit creator’s session, check for golden-ticket indicators (KRBTGT 4769).'},
+  {t:'Single Failed Logon', sev:'low', threat:.05, tech:'T1110', tac:'Credential Access', w:10,
+   log:()=>`winlog: EventID 4625, user jdoe, 1 attempt, status 0xC0000064\nWorkstation: FIN-WKS-042`,
+   guide:'Typical user typo. Check history for this user; close if isolated.'},
+  {t:'Port Scan Detected', sev:'medium', threat:.4, tech:'T1046', tac:'Discovery', w:6,
+   log:ip=>`nmap-style SYN scan from ${ip}: 1024 ports in 8s\nTop ports: 22,80,443,3389,5985`,
+   guide:'Determine if internal vuln scanner (authorized). If not, block and hunt lateral movement.'},
+  {t:'Phishing Email Reported', sev:'medium', threat:.7, tech:'T1566', tac:'Initial Access', w:7,
+   log:()=>`User reported: "Invoice_Q3_final.htm" from billing@supp1iers-verify.com\nAttachment SHA256: 9f2b...c81a\n2 other recipients clicked`,
+   guide:'Purge from all mailboxes, sandbox the attachment, reset credentials of clickers, block sender domain.'},
+  {t:'USB Mass Storage Inserted', sev:'info', threat:.15, tech:'T1091', tac:'Initial Access', w:4,
+   log:()=>`EventID 20001: USBSTOR\\GenDisk &Ven_SanDisk\nHost: DEV-WKS-018, user: dev_smith`,
+   guide:'Check DLP policy scope for this host; verify if an exception was filed.'},
+  {t:'SSL Certificate Expiring', sev:'info', threat:.02, tech:'T1556', tac:'Credential Access', w:3,
+   log:()=>`vpn.cybershield.io cert expires in 6 days (Let\'s Encrypt)\nAffected: remote access gateway`,
+   guide:'Routine maintenance — notify infra team, verify auto-renewal job.'},
+  {t:'Anomalous Database Access', sev:'medium', threat:.55, tech:'T1213', tac:'Collection', w:5,
+   log:()=>`Query volume 42x baseline on CUSTOMERS table\nsvc_reporting pulled 180k rows at 02:14 local\nDuration: 7 minutes`,
+   guide:'Confirm with app owner whether a batch job changed; check service account exposure.'},
+  {t:'Scheduled Task Creation', sev:'high', threat:.7, tech:'T1053.005', tac:'Persistence', w:5,
+   log:()=>`EventID 4698: task "\\Microsoft\\Windows\\OneDriveUpd" created\nAction: rundll32.exe shell32.dll,Control_RunDLL\nCreator: HR-LT-117$`,
+   guide:'Baseline the task name (masquerading as OneDrive), pull task XML, isolate if confirmed malicious.'},
+  {t:'Kerberoasting Activity', sev:'critical', threat:.8, tech:'T1558.003', tac:'Credential Access', w:3,
+   log:()=>`RC4-HMAC requests for 7 SPNs in 90s from FIN-WKS-042\nRequestor: finance_user\nEncryption downgrade pattern: YES`,
+   guide:'Rotate SPN passwords, hunt for Rubeus/Mimikatz on host, check privileged service accounts.'},
+  {t:'EDR Agent Tampering', sev:'critical', threat:.9, tech:'T1562.001', tac:'Defense Evasion', w:3,
+   log:()=>`Sensor self-protection: attempt to stop service "CSensor"\nUninstaller hash mismatch\nHost: IT-SRV-009`,
+   guide:'Treat as hands-on-keyboard intrusion. Isolate now, capture triage package, check sibling hosts.'},
+  {t:'Beaconing to Known Malicious IP', sev:'high', threat:.9, tech:'T1071', tac:'Command and Control', w:4,
+   log:ip=>`Threat feed hit: ${ip} (Cobalt Strike team-server, confidence 92%)\n502 connections over 6h from WEB-PRD-03`,
+   guide:'Isolate host, collect process tree for the beacon, search retrospective for the same indicator.'},
+  {t:'Mass File Encryption Activity', sev:'critical', threat:1, tech:'T1486', tac:'Impact', w:2,
+   log:()=>`4,912 files renamed *.locked in 180s on FS-01\nShadow copies deleted (vssadmin delete shadows)\nRansom note: RESTORE-FILES.txt`,
+   guide:'RANSOMWARE PLAYBOOK: isolate segment now, preserve one encrypted sample, do NOT power off, engage IR bridge.'},
+  {t:'Abnormal Outbound Traffic Spike', sev:'medium', threat:.5, tech:'T1048', tac:'Exfiltration', w:5,
+   log:()=>`Netflow: egress 320 Mbps (baseline 40) to AS9009 via port 443\nTop talker: ENG-LT-031`,
+   guide:'Sample the flows, check process owning the sockets, consider rate-limit while investigating.'},
+  {t:'New Windows Service Installed', sev:'medium', threat:.5, tech:'T1543.003', tac:'Persistence', w:4,
+   log:()=>`EventID 7045: "WindowsUpdateHelper" (C:\\Users\\Public\\uh.exe)\nStart: auto, by FIN-WKS-042`,
+   guide:'Uncommon binary path = high suspicion. Hash-check, review the installing process.'},
+  {t:'Firewall Rule Changed by Non-Admin', sev:'high', threat:.8, tech:'T1562.001', tac:'Defense Evasion', w:3,
+   log:()=>`FW-EDGE: rule "allow any > any port 8443" inserted\nBy: contractor_bob (read-only role escalation)\nTicket ref: none`,
+   guide:'Revert rule, audit contractor account, check what used the new path in the last hour.'},
+  {t:'Login from New Country', sev:'low', threat:.3, tech:'T1078', tac:'Initial Access', w:5,
+   log:()=>`Sign-in from Singapore (new country) for ops_chen\nDevice: unmanaged, browser Chrome/131\nMFA: satisfied (push)`,
+   guide:'Verify travel with user; if unexpected, revoke sessions and re-register MFA.'},
+  {t:'Vulnerability Scanner Traffic', sev:'info', threat:.05, tech:'T1046', tac:'Discovery', w:3,
+   log:ip=>`Rapid masscan signature from ${ip} (internal, authorized scanner tag OK)\nCVE-2021-44228 probes on port 9200`,
+   guide:'Matches monthly scan window. Close after confirming scanner IP.'},
+  {t:'WMI Lateral Movement', sev:'high', threat:.8, tech:'T1047', tac:'Lateral Movement', w:3,
+   log:()=>`Wbem: Win32_Process.Create on DC01-INV from HR-LT-117\nCommandLine: cmd /c whoami /all > \\\\10.2.9.11\\share\\o.txt`,
+   guide:'Follow the hop chain both directions, credential dump check on source, reset involved accounts.'},
+  {t:'Antivirus Quarantine Success', sev:'low', threat:.1, tech:'T1203', tac:'Execution', w:4,
+   log:()=>`Defender: Threat "Trojan:Script/Wacatac.B!ml" quarantined\nFile: C:\\Users\\dev\\Downloads\\crack.exe\nAction: removed, machine clean`,
+   guide:'Auto-remediated. Verify no persistence remains, coach the user.'},
+  {t:'Pass-the-Hash Attempt', sev:'critical', threat:.85, tech:'T1550.002', tac:'Lateral Movement', w:3,
+   log:()=>`EventID 4624 LogonType 9 with NTLM for DOMAIN\\svc_sql\nNo prior 4624 for this logon session\nSource: IT-SRV-009 → SQL-PROD-02`,
+   guide:'Isolate both hosts, dump LSASS-related telemetry, rotate svc_sql, check for PsExec artifacts.'}
+];
+const CAMPAIGNS = [
+  {name:'Ransomware Chain', stages:[9,1,13,14,24,17]},
+  {name:'Data Exfiltration Chain', stages:[21,2,12,18,4]}
+];
+
+/* ================= ENGINE ================= */
+const ENGINE = {
+  timer:null, tick:null, id:1000,
+  start(){
+    STATE.running = true; STATE.shiftEnd = Date.now() + STATE.shiftLen*1000; STATE.elapsed = 0;
+    $('shiftBtn').innerHTML = '<i class="fa-solid fa-stop"></i> End Shift';
+    $('shiftBtn').classList.add('active');
+    NOTIF.push('ok', 'Shift started — you are on the clock', 'Triage alerts in the queue. 10:00 shift, KPI: ≥15 triaged, ≥80% accuracy.', {force:true});
+    this.scheduleSpawn(rnd(1200,2500));
+    this.tick = setInterval(() => this.second(), 1000);
+    if(Math.random() < .7) setTimeout(() => this.launchCampaign(), rnd(20000,45000));
+  },
+  stop(){
+    STATE.running = false;
+    clearTimeout(this.timer); clearInterval(this.tick);
+    $('shiftBtn').innerHTML = '<i class="fa-solid fa-play"></i> Start Shift';
+    $('shiftBtn').classList.remove('active');
+    this.shiftReport();
+  },
+  scheduleSpawn(ms){
+    clearTimeout(this.timer);
+    if(!STATE.running) return;
+    this.timer = setTimeout(() => { this.spawnAlert(); this.scheduleSpawn(rnd(2800,7000)); }, ms);
+  },
+  second(){
+    STATE.elapsed++;
+    const remain = Math.max(0, Math.round((STATE.shiftEnd - Date.now())/1000));
+    $('shiftClock').textContent = 'SHIFT: ' + String(Math.floor(remain/60)).padStart(2,'0') + ':' + String(remain%60).padStart(2,'0') + ' / 10:00';
+    // ambient event counter
+    STATE.events += rnd(80,160);
+    STATE.evtHistory.push(STATE.events);
+    if(STATE.evtHistory.length > 300) STATE.evtHistory.shift();
+    const apm = STATE.alertHistory.filter(t => Date.now()-t < 60000).length;
+    STATE.counters.apm = apm;
+    this.updateTopbar();
+    if(remain <= 0) this.stop();
+    if(STATE.elapsed % 5 === 0 && STATE.view === 'dash') drawDashChart();
+    if(STATE.elapsed % 2 === 0 && STATE.view === 'network') drawNetChart(true);
+  },
+  updateTopbar(){
+    const q = STATE.alerts.filter(a => a.status === 'new').length;
+    const crit = STATE.alerts.filter(a => a.sev === 'critical' && a.status === 'new').length;
+    $('mEvents').textContent = rnd(1200,1800).toLocaleString();
+    $('mQueue').textContent = q;
+    $('mIncidents').textContent = STATE.incidents.length;
+    $('threatDot').style.background = crit >= 2 ? 'var(--crit)' : crit >= 1 || STATE.incidents.length ? 'var(--high)' : q > 4 ? 'var(--med)' : 'var(--ok)';
+    $('threatLevel').textContent = crit >= 2 ? 'HIGH' : crit >= 1 || STATE.incidents.length ? 'ELEVATED' : q > 4 ? 'GUARDED' : 'LOW';
+    $('navTriageBadge').textContent = q;
+    $('navTriageBadge').style.display = q ? '' : 'none';
+    const ic = STATE.incidents.filter(i => i.status !== 'closed').length;
+    $('navIncBadge').textContent = ic; $('navIncBadge').style.display = ic ? '' : 'none';
+    $('scoreVal').textContent = STATE.score;
+    $('lvlName').textContent = levelName();
+  },
+  spawnAlert(stageIdx){
+    let tpl;
+    if(stageIdx !== undefined){ tpl = TEMPLATES[stageIdx]; }
+    else { // weighted pick
+      const pool = [];
+      TEMPLATES.forEach((t,i) => { for(let k=0;k<t.w;k++) pool.push(i); });
+      tpl = TEMPLATES[pool[rnd(0,pool.length-1)]];
+    }
+    const a = {
+      id: 'ALT-' + (++this.id),
+      title: tpl.t, sev: tpl.sev, threat: tpl.threat, tech: tpl.tech, tac: tpl.tac,
+      status: 'new', time: new Date(), age: Date.now(),
+      src: rip(), dst: rint(), host: rhost(), user: pick(['finance_user','dev_smith','ops_chen','helpdesk_mike','sales_johnson','svc_backup','contractor_bob']),
+      log: tpl.log(rip()), guide: tpl.guide,
+      ai: this.aiHint(tpl), timeline: [{t: now(), a: 'Alert generated by detection rule ' + pick(['Sigma: ' + tpl.tech, 'UEBA anomaly', 'EDR behavioral', 'Netflow ML'])}]
+    };
+    STATE.alerts.unshift(a);
+    if(STATE.alerts.length > 80) STATE.alerts.pop();
+    STATE.alertHistory.push(Date.now());
+    // POPUP GUARD: the manager decides pop-up vs digest vs silent
+    NOTIF.push(a.sev, a.title, a.id + ' · ' + a.host + ' · ' + a.tech);
+    this.updateTopbar();
+    if(STATE.view === 'triage') renderQueue();
+    if(STATE.view === 'dash') renderDashFeed();
+  },
+  aiHint(tpl){
+    const conf = Math.round((tpl.threat*100 + rnd(-12,12)));
+    const verdict = tpl.threat > .6 ? 'MALICIOUS' : tpl.threat > .3 ? 'SUSPICIOUS' : 'BENIGN';
+    const notes = {
+      critical:'Correlates with active campaign TTPs. Recommend immediate containment.',
+      high:'Behavioral clustering links this to ' + pick(['APT activity','commodity malware','hands-on-keyboard operator']) + '.',
+      medium:'Ambiguous telemetry — verify with asset owner before escalating.',
+      low:'Matches routine IT noise patterns (probability of benign: high).',
+      info:'Informational — track for trend analysis only.'
+    };
+    return `AI confidence: ${Math.max(5,Math.min(99,conf))}% ${verdict}. ${notes[tpl.sev]}`;
+  },
+  launchCampaign(){
+    if(!STATE.running) return;
+    const c = CAMPAIGNS[rnd(0,CAMPAIGNS.length-1)];
+    const camp = {name: c.name, stage: 0, stages: c.stages, id: 'CAMP-' + rnd(100,999), neutralized: false};
+    STATE.campaigns.push(camp);
+    NOTIF.push('purple', 'Campaign detected: ' + camp.name, 'Multi-stage attack pattern emerging — watch the queue.', {force:true});
+    this.advanceCampaign(camp);
+  },
+  advanceCampaign(camp){
+    if(!STATE.running || camp.neutralized || camp.stage >= camp.stages.length) return;
+    this.spawnAlert(camp.stages[camp.stage]);
+    camp.stage++;
+    if(camp.stage < camp.stages.length){
+      setTimeout(() => this.advanceCampaign(camp), rnd(14000,26000));
+    } else if(!camp.neutralized){
+      NOTIF.push('critical', camp.name + ' COMPLETED', 'Attacker reached final stage. Impact on environment.', {force:true});
+      STATE.score = Math.max(0, STATE.score - 20);
+    }
+  },
+  neutralizeCampaigns(alert){
+    // if player escalates/resolves a campaign alert before the end, the chain is cut
+    STATE.campaigns.forEach(c => {
+      if(!c.neutralized && c.stage > 0 && c.stage < c.stages.length){
+        c.neutralized = true;
+        STATE.score += 25;
+        STATE.counters.camp = (STATE.counters.camp||0)+1;
+        NOTIF.push('ok', 'Campaign neutralized: ' + c.name, 'Chain cut at stage ' + c.stage + '/' + c.stages.length + '. +25 bonus', {force:true});
+        unlock('containment');
+      }
+    });
+  },
+  shiftReport(){
+    const acc = STATE.triaged ? Math.round(STATE.correct/STATE.triaged*100) : 0;
+    const grade = STATE.score >= 250 ? 'S' : STATE.score >= 150 ? 'A' : STATE.score >= 80 ? 'B' : STATE.score >= 40 ? 'C' : 'D';
+    unlock('full_shift');
+    openModal('Shift Report — ' + levelName(), `
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px">
+        <div class="net-stat"><div class="ns-val" style="color:var(--accent)">${grade}</div><div class="ns-label">Grade</div></div>
+        <div class="net-stat"><div class="ns-val">${STATE.score}</div><div class="ns-label">Score</div></div>
+        <div class="net-stat"><div class="ns-val">${STATE.triaged}</div><div class="ns-label">Triaged</div></div>
+        <div class="net-stat"><div class="ns-val" style="color:${acc>=80?'var(--ok)':'var(--med)'}">${acc}%</div><div class="ns-label">Accuracy</div></div>
+      </div>
+      <div style="font-size:12px;line-height:1.8;color:var(--tx2)">
+        • True positives confirmed: <b style="color:var(--ok)">${STATE.counters.tp||0}</b><br>
+        • False positives dismissed: <b style="color:var(--info)">${STATE.counters.fp||0}</b><br>
+        • Missed threats (wrong FP): <b style="color:var(--crit)">${STATE.wrong}</b><br>
+        • Incidents opened: <b>${STATE.incidents.length}</b> · Campaigns stopped: <b>${STATE.counters.camp||0}</b><br>
+        • Achievements: <b style="color:var(--accent)">${STATE.ach.size}/${ACHS.length}</b>
+      </div>
+      <div style="margin-top:14px;font-size:11px;color:var(--tx3)">${acc < 80 ? 'TIP: read the AI suggestion + response guide before classifying to push accuracy above 80%.' : 'Excellent judgment — precision at or above target.'}</div>
+    `);
+  }
+};
+
+/* ================= MODAL ================= */
+function openModal(title, html){
+  $('modalTitle').innerHTML = title;
+  $('modalBody').innerHTML = html;
+  $('modalOverlay').classList.add('active');
+}
+$('modalClose').onclick = () => $('modalOverlay').classList.remove('active');
+$('modalOverlay').onclick = e => { if(e.target === $('modalOverlay')) $('modalOverlay').classList.remove('active'); };
+
+/* ================= NAVIGATION ================= */
+function switchView(v){
+  STATE.view = v;
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === v));
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+  $('view-' + v).classList.add('active');
+  if(v === 'dash'){ renderDashFeed(); renderSysStatus(); drawDashChart(); }
+  if(v === 'triage'){ renderQueue(); if(!STATE.selectedAlert) selectAlert((filteredAlerts()[0]||{}).id); else renderAlertDetail(); }
+  if(v === 'incidents') renderIncidents();
+  if(v === 'network'){ renderConns(); drawNetChart(); }
+  if(v === 'siem') renderSavedQueries();
+  if(v === 'hunt') renderHunts();
+  if(v === 'mitre'){ renderMITRE(); unlock('matrix_master'); }
+  if(v === 'intel') renderIntel();
+  if(v === 'vuln') renderVulns();
+  if(v === 'compliance') renderCompliance();
+  if(v === 'playbooks') renderPlaybooks();
+  if(v === 'achievements') renderAchievements();
+  if(v === 'forensics') renderForensics();
+  if(v === 'terminal') $('termIn').focus();
+}
+document.querySelectorAll('.nav-item').forEach(n => n.onclick = () => switchView(n.dataset.view));
+document.querySelectorAll('.qb-item[data-goto]').forEach(q => q.onclick = () => switchView(q.dataset.goto));
+
+/* ================= ALERT QUEUE ================= */
+function filteredAlerts(){
+  const f = STATE.queueFilter;
+  return STATE.alerts.filter(a => f === 'all' ? true : f === 'new' ? a.status === 'new' : a.sev === f);
+}
+function renderQueue(){
+  const list = filteredAlerts();
+  $('aqCount').textContent = STATE.alerts.filter(a=>a.status==='new').length + ' new';
+  if(!list.length){ $('aqList').innerHTML = '<div class="empty-state"><i class="fa-solid fa-inbox"></i>No alerts match this filter</div>'; return; }
+  $('aqList').innerHTML = list.slice(0,50).map(a => `
+    <div class="aq-item ${STATE.selectedAlert===a.id?'selected':''}" onclick="selectAlert('${a.id}')">
+      <div class="aq-id"><span class="status-dot status-${a.status}"></span>${a.id} · ${a.time.toLocaleTimeString('en-GB')}</div>
+      <div class="aq-title">${esc(a.title)}</div>
+      <div class="aq-meta"><span class="sev-badge sev-${a.sev}">${a.sev}</span><span>${esc(a.host)}</span><span>${a.tech}</span></div>
+    </div>`).join('');
+}
+document.querySelectorAll('.aq-filter').forEach(b => b.onclick = () => {
+  STATE.queueFilter = b.dataset.f;
+  document.querySelectorAll('.aq-filter').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  renderQueue();
+});
+
+function selectAlert(id){
+  STATE.selectedAlert = id;
+  const a = STATE.alerts.find(x => x.id === id);
+  if(!a){ $('alertDetail').innerHTML = '<div class="empty-state"><i class="fa-solid fa-hand-pointer"></i>Select an alert from the queue</div>'; $('triagePanel').innerHTML = ''; return; }
+  renderAlertDetail(); renderTriagePanel();
+  if(STATE.view === 'triage') renderQueue();
+}
+
+function renderAlertDetail(){
+  const a = STATE.alerts.find(x => x.id === STATE.selectedAlert);
+  if(!a) return;
+  $('alertDetail').innerHTML = `
+    <div class="ad-header">
+      <div>
+        <div class="ad-id">${a.id} · detected ${a.time.toLocaleTimeString('en-GB')} · <span class="sev-badge sev-${a.sev}">${a.sev}</span></div>
+        <div class="ad-title">${esc(a.title)}</div>
+      </div>
+      <div style="text-align:right;font-size:10px;color:var(--tx3)">status<br><b style="color:var(--tx1);font-size:12px;text-transform:uppercase">${a.status}</b></div>
+    </div>
+    <div class="ad-body">
+      <div class="ad-section"><h4><i class="fa-solid fa-file-lines"></i> Raw Event Log</h4><div class="ad-log">${esc(a.log)}</div></div>
+      <div class="ad-section"><h4><i class="fa-solid fa-circle-info"></i> Entities</h4>
+        <div class="ad-info-grid">
+          <div class="ad-info-item"><div class="k">Source IP</div><div class="v">${a.src}</div></div>
+          <div class="ad-info-item"><div class="k">Destination</div><div class="v">${a.dst}</div></div>
+          <div class="ad-info-item"><div class="k">Host</div><div class="v">${esc(a.host)}</div></div>
+          <div class="ad-info-item"><div class="k">User</div><div class="v">${esc(a.user)}</div></div>
+          <div class="ad-info-item"><div class="k">First Seen</div><div class="v">${a.time.toLocaleTimeString('en-GB')}</div></div>
+          <div class="ad-info-item"><div class="k">Detection</div><div class="v">Sigma / ${a.tech}</div></div>
+        </div>
+      </div>
+      <div class="ad-section"><h4><i class="fa-solid fa-chess-board"></i> MITRE ATT&amp;CK</h4>
+        <div class="ad-mitre"><div class="technique">${a.tech}</div><div><div class="tactic" style="font-weight:700;color:var(--tx1)">${esc(a.tac)}</div><div class="tactic">technique mapping by detection engine</div></div></div>
+      </div>
+      <div class="ad-section"><h4><i class="fa-solid fa-robot"></i> AI Co-Analyst Suggestion</h4>
+        <div class="ai-suggestion"><div class="ai-label"><i class="fa-solid fa-brain"></i> CyberShield AI · ${a.ai.split('.')[0]}</div>${esc(a.ai.split('. ').slice(1).join('. '))}</div>
+      </div>
+      <div class="ad-section"><h4><i class="fa-solid fa-list-check"></i> Response Guide</h4>
+        <div class="ad-guide"><strong>Recommended actions:</strong> ${esc(a.guide)}</div>
+      </div>
+    </div>`;
+}
+
+function renderTriagePanel(){
+  const a = STATE.alerts.find(x => x.id === STATE.selectedAlert);
+  if(!a) return;
+  const done = a.status === 'resolved' || a.status === 'escalated';
+  $('triagePanel').innerHTML = `
+    <div class="tp-section"><h4>Investigation</h4>
+      <button class="tp-btn tp-inv" onclick="triageAction('investigate')" ${a.status!=='new'?'disabled':''}><i class="fa-solid fa-magnifying-glass"></i> Mark Investigating</button>
+    </div>
+    <div class="tp-section"><h4>Classification</h4>
+      <button class="tp-btn tp-tp" onclick="triageAction('tp')" ${done?'disabled':''}><i class="fa-solid fa-check"></i> True Positive — real attack</button>
+      <button class="tp-btn tp-fp" onclick="triageAction('fp')" ${done?'disabled':''}><i class="fa-solid fa-xmark"></i> False Positive — benign</button>
+    </div>
+    <div class="tp-section"><h4>Response</h4>
+      <button class="tp-btn tp-esc" onclick="triageAction('escalate')" ${done?'disabled':''}><i class="fa-solid fa-arrow-up"></i> Escalate → Incident</button>
+      <button class="tp-btn tp-res" onclick="triageAction('resolve')" ${done?'disabled':''}><i class="fa-solid fa-circle-check"></i> Resolve &amp; Close</button>
+    </div>
+    <div class="tp-section"><h4>Assignment</h4>
+      <select class="tp-select" id="assignSel">
+        <option>analyst_01 (you)</option><option>soc-tier1-bot</option><option>ir-team</option><option>net-ops</option>
+      </select>
+      <textarea class="tp-textarea" id="noteArea" placeholder="Investigation notes (optional)…"></textarea>
+    </div>
+    <div class="tp-section"><h4>Case Timeline</h4>
+      <div class="tp-timeline">${a.timeline.map(t => `<div class="tl-item"><span class="tl-time">${t.t}</span><span class="tl-action">${esc(t.a)}</span></div>`).join('')}</div>
+    </div>`;
+}
+
+function triageAction(action){
+  const a = STATE.alerts.find(x => x.id === STATE.selectedAlert);
+  if(!a) return;
+  if(a.real === undefined) a.real = Math.random() < a.threat;
+  const age = (Date.now() - a.age) / 1000;
+  const note = $('noteArea') ? $('noteArea').value.trim() : '';
+  if(note) a.timeline.push({t: now(), a: 'Note: ' + note});
+
+  if(action === 'investigate'){
+    a.status = 'investigating';
+    a.timeline.push({t: now(), a: 'Investigation started by analyst_01'});
+  } else if(action === 'tp'){
+    a.status = 'classified';
+    STATE.triaged++;
+    if(a.real){ STATE.correct++; STATE.score += 10; STATE.counters.tp = (STATE.counters.tp||0)+1;
+      NOTIF.push('ok', a.id + ' confirmed as true positive', '+10 pts — correct classification');
+      unlock('first_blood'); if(STATE.counters.tp >= 10) unlock('eagle_eye');
+      ENGINE.neutralizeCampaigns(a);
+    } else { STATE.wrong++; STATE.score = Math.max(0,STATE.score-5);
+      NOTIF.push('med', a.id + ' was actually benign', 'Over-classification −5 pts. Read the AI hint & guide next time.');
+    }
+    a.timeline.push({t: now(), a: 'Classified TRUE POSITIVE by analyst_01'});
+    STATE.mitreSeen.add(a.tech);
+  } else if(action === 'fp'){
+    a.status = 'resolved';
+    STATE.triaged++;
+    if(!a.real){ STATE.correct++; STATE.score += 5; STATE.counters.fp = (STATE.counters.fp||0)+1;
+      NOTIF.push('ok', a.id + ' dismissed as false positive', '+5 pts — correct dismissal');
+      if(STATE.counters.fp >= 10) unlock('fp_slayer');
+    } else { STATE.wrong++; STATE.score = Math.max(0,STATE.score-15);
+      NOTIF.push('critical', a.id + ' was a REAL threat — missed!', '−15 pts. The attack continues…');
+    }
+    a.timeline.push({t: now(), a: 'Dismissed as FALSE POSITIVE by analyst_01'});
+  } else if(action === 'escalate'){
+    a.status = 'escalated';
+    STATE.triaged++;
+    createIncident(a);
+    if(a.real){ STATE.correct++; STATE.score += 8; ENGINE.neutralizeCampaigns(a); }
+    else { STATE.wrong++; STATE.score = Math.max(0,STATE.score-5); }
+    STATE.counters.esc = (STATE.counters.esc||0)+1;
+    if(STATE.counters.esc >= 3) unlock('incident_cmd');
+    a.timeline.push({t: now(), a: 'ESCALATED to incident by analyst_01'});
+  } else if(action === 'resolve'){
+    a.status = 'resolved';
+    STATE.triaged++;
+    if(a.real){ STATE.correct++; STATE.score += 5; STATE.counters.res = (STATE.counters.res||0)+1; ENGINE.neutralizeCampaigns(a); }
+    else { STATE.correct++; STATE.score += 2; }
+    a.timeline.push({t: now(), a: 'Resolved & closed by analyst_01'});
+  }
+  if(action !== 'investigate'){
+    STATE.mttrSum += age; STATE.mttrN++;
+    if(age < 15 && a.real) unlock('speed_demon');
+  }
+  if(STATE.score >= 150) unlock('level2');
+  ENGINE.updateTopbar();
+  renderAlertDetail(); renderTriagePanel(); renderQueue();
+}
+
+/* ================= INCIDENTS ================= */
+const PHASES = ['Detection & Analysis','Containment','Eradication','Recovery','Post-Incident'];
+function createIncident(a){
+  const inc = {
+    id: 'INC-' + (100 + STATE.incidents.length), name: a.title, sev: a.sev,
+    status: 'open', phase: 0, alerts: [a.id], time: new Date(),
+    timeline: [{t: now(), a: 'Incident opened from ' + a.id}]
+  };
+  STATE.incidents.unshift(inc);
+  NOTIF.push('high', 'Incident ' + inc.id + ' opened', a.title);
+  ENGINE.updateTopbar();
+}
+function renderIncidents(){
+  if(!STATE.incidents.length){ $('incList').innerHTML = '<div class="empty-state"><i class="fa-solid fa-fire-extinguisher"></i>No incidents yet<br><span style="font-size:10px">Escalate an alert to open one</span></div>'; $('incDetail').innerHTML = ''; return; }
+  $('incCount').textContent = STATE.incidents.length;
+  $('incList').innerHTML = STATE.incidents.map(i => `
+    <div class="inc-item ${STATE.selInc===i.id?'selected':''}" onclick="selectInc('${i.id}')">
+      <div class="aq-id">${i.id} · ${i.time.toLocaleTimeString('en-GB')}</div>
+      <div class="inc-name">${esc(i.name)}</div>
+      <div class="inc-meta"><span class="sev-badge sev-${i.sev}">${i.sev}</span> phase ${i.phase+1}/${PHASES.length} · ${i.status}</div>
+    </div>`).join('');
+  if(!STATE.selInc || !STATE.incidents.find(i=>i.id===STATE.selInc)) selectInc(STATE.incidents[0].id);
+  else renderIncDetail();
+}
+function selectInc(id){ STATE.selInc = id; renderIncidents(); renderIncDetail(); }
+function renderIncDetail(){
+  const i = STATE.incidents.find(x => x.id === STATE.selInc);
+  if(!i) return;
+  $('incDetail').innerHTML = `
+    <h3 style="font-size:17px;margin-bottom:2px">${esc(i.name)} <span class="sev-badge sev-${i.sev}" style="margin-left:8px">${i.sev}</span></h3>
+    <div style="font-size:11px;color:var(--tx3);margin-bottom:14px">${i.id} · opened ${i.time.toLocaleTimeString('en-GB')} · commander: analyst_01</div>
+    <div class="phase-bar">${PHASES.map((p,idx) => `
+      <div class="phase-step ${idx===i.phase?'active':''} ${idx<i.phase?'completed':''}" onclick="advanceInc('${i.id}',${idx})">${idx+1}. ${p}</div>`).join('')}
+    </div>
+    <div class="ad-section"><h4><i class="fa-solid fa-link"></i> Linked Alerts</h4>
+      ${i.alerts.map(id => { const a = STATE.alerts.find(x=>x.id===id); return a ? `<div class="mini-alert" onclick="switchView('triage');selectAlert('${a.id}')"><span class="sev-badge sev-${a.sev}">${a.sev}</span><span class="ma-t">${esc(a.title)}</span><span class="ma-time">${a.id}</span></div>` : ''; }).join('')}
+    </div>
+    <div class="ad-section"><h4><i class="fa-solid fa-clock-rotate-left"></i> Incident Log</h4>
+      <div class="tp-timeline">${i.timeline.map(t => `<div class="tl-item"><span class="tl-time">${t.t}</span><span class="tl-action">${esc(t.a)}</span></div>`).join('')}</div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px">
+      ${i.status !== 'closed' ? `<button class="btn ok" onclick="closeInc('${i.id}')"><i class="fa-solid fa-check"></i> Complete Incident</button>` : '<span class="sev-badge sev-low" style="padding:6px 12px">CLOSED</span>'}
+    </div>`;
+}
+function advanceInc(id, idx){
+  const i = STATE.incidents.find(x => x.id === id);
+  if(!i || idx !== i.phase) return;
+  i.phase++;
+  i.timeline.push({t: now(), a: 'Phase completed: ' + PHASES[idx]});
+  STATE.score += 5;
+  NOTIF.push('ok', i.id + ' — ' + PHASES[idx] + ' complete', '+5 pts · now in ' + (PHASES[i.phase] || 'final'));
+  if(i.phase >= PHASES.length) { i.status = 'closed'; STATE.score += 10; }
+  renderIncidents(); renderIncDetail(); ENGINE.updateTopbar();
+}
+function closeInc(id){
+  const i = STATE.incidents.find(x => x.id === id);
+  if(!i) return;
+  i.status = 'closed'; i.phase = PHASES.length;
+  i.timeline.push({t: now(), a: 'Incident closed by analyst_01'});
+  STATE.score += 10;
+  NOTIF.push('ok', 'Incident ' + i.id + ' closed', '+10 pts — well handled');
+  renderIncidents(); renderIncDetail(); ENGINE.updateTopbar();
+}
+
+/* ================= DASHBOARD ================= */
+function renderDashFeed(){
+  const list = STATE.alerts.slice(0,10);
+  $('dashFeed').innerHTML = list.length ? list.map(a => `
+    <div class="mini-alert" onclick="switchView('triage');selectAlert('${a.id}')">
+      <span class="sev-badge sev-${a.sev}">${a.sev.slice(0,4).toUpperCase()}</span>
+      <span class="ma-t">${esc(a.title)}</span><span class="ma-time">${a.time.toLocaleTimeString('en-GB')}</span>
+    </div>`).join('') : '<div class="empty-state" style="padding:20px"><i class="fa-solid fa-satellite-dish"></i>Waiting for telemetry…</div>';
+  const acc = STATE.triaged ? Math.round(STATE.correct/STATE.triaged*100) : 0;
+  const crit = STATE.alerts.filter(a=>a.sev==='critical'&&a.status==='new').length;
+  $('sCrit').textContent = crit; $('sInc').textContent = STATE.incidents.filter(i=>i.status!=='closed').length;
+  $('sEvt').textContent = (STATE.counters.apm*1200 || rnd(900,1400)).toLocaleString();
+  $('sAcc').textContent = STATE.triaged ? acc + '%' : '—';
+  $('sScore').textContent = STATE.score; $('sLvl').textContent = levelName();
+}
+function renderSysStatus(){
+  const rows = [
+    ['SIEM Ingest Pipeline','OPERATIONAL','var(--ok)'],['EDR Fleet (1,204 endpoints)','OPERATIONAL','var(--ok)'],
+    ['Threat Feeds','SYNCED','var(--ok)'],['Sandbox','DEGRADED (queue 12)','var(--med)'],['SOAR Engine','OPERATIONAL','var(--ok)']
+  ];
+  $('sysStatus').innerHTML = rows.map(r => `<div class="sys-row"><span>${r[0]}</span><span style="color:${r[2]}">${r[1]}</span></div>`).join('');
+}
+function drawDashChart(){
+  const cv = $('dashChart'); if(!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr,dpr); ctx.clearRect(0,0,w,h);
+  const nowMs = Date.now(), buckets = 12, span = 60000, bw = (w-20)/buckets;
+  const counts = Array.from({length:buckets},()=>({critical:0,high:0,medium:0,low:0,info:0}));
+  STATE.alerts.forEach(a => {
+    const dt = nowMs - a.time.getTime();
+    if(dt < span){ const b = Math.min(buckets-1, Math.floor(dt/(span/buckets))); if(counts[b][a.sev] !== undefined) counts[b][a.sev]++; }
+  });
+  const maxV = Math.max(2, ...counts.map(c => Object.values(c).reduce((x,y)=>x+y,0)));
+  const colors = {critical:'#ff3d5e',high:'#ff7a2f',medium:'#ffd028',low:'#28d47f',info:'#00d4f0'};
+  for(let b=0;b<buckets;b++){
+    let y = h-16;
+    for(const sev of ['info','low','medium','high','critical']){
+      const v = counts[b][sev]; if(!v) continue;
+      const bh = (v/maxV)*(h-30);
+      ctx.fillStyle = colors[sev];
+      ctx.globalAlpha = .85;
+      ctx.fillRect(10+b*bw+2, y-bh, bw-4, bh);
+      y -= bh;
+    }
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = '#4a5f80'; ctx.font = '9px JetBrains Mono';
+  ctx.fillText('-60s', 10, h-4); ctx.fillText('now', w-26, h-4);
+  ctx.fillText('max ' + maxV + ' alerts/5s', 10, 10);
+}
+
+/* ================= NETWORK ================= */
+const NET = { in:[], out:[], blocked:0 };
+function drawNetChart(update){
+  const cv = $('netChart'); if(!cv) return;
+  if(update || !NET.in.length){
+    NET.in.push(rnd(180,420)); NET.out.push(rnd(30,140));
+    if(NET.in.length > 60) { NET.in.shift(); NET.out.shift(); }
+    $('nIn').textContent = NET.in[NET.in.length-1];
+    $('nOut').textContent = NET.out[NET.out.length-1];
+    $('nSess').textContent = rnd(1200,1900).toLocaleString();
+    $('nBlk').textContent = rnd(2,40);
+    $('nSusp').textContent = STATE.alerts.filter(a=>a.status==='new'&&a.sev!=='info'&&a.sev!=='low').length;
+  }
+  const dpr = window.devicePixelRatio||1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr,dpr); ctx.clearRect(0,0,w,h);
+  const maxV = 500;
+  const line = (arr, color) => {
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+    arr.forEach((v,i) => { const x = 10 + (i/(arr.length-1))*(w-20), y = h-14 - (v/maxV)*(h-28); i ? ctx.lineTo(x,y) : ctx.moveTo(x,y); });
+    ctx.stroke();
+  };
+  ctx.strokeStyle = '#1a2844';
+  for(let i=1;i<4;i++){ const y = (h-14)*i/4; ctx.beginPath(); ctx.moveTo(10,y); ctx.lineTo(w-10,y); ctx.stroke(); }
+  line(NET.in, '#00d4f0'); line(NET.out, '#ff7a2f');
+  ctx.font = '9px JetBrains Mono'; ctx.fillStyle = '#00d4f0'; ctx.fillText('■ inbound', 14, 12);
+  ctx.fillStyle = '#ff7a2f'; ctx.fillText('■ outbound', 80, 12);
+}
+function renderConns(){
+  const proto = ['HTTPS','SSH','DNS','SMB','RDP','SMTP'];
+  const rows = [];
+  for(let i=0;i<10;i++){
+    const mal = Math.random() < .18 && STATE.alerts.length > 3;
+    const src = mal ? (pick(STATE.alerts)||{}).src : rint();
+    rows.push(`<tr class="${mal?'malicious':''}">
+      <td>${rint()}</td><td>${esc(String(src||rip()))}</td><td>${pick(proto)}</td><td>${rnd(2,9800)}</td>
+      <td>${mal?'<i class="fa-solid fa-triangle-exclamation"></i> flagged':'—'}</td></tr>`);
+  }
+  $('connTable').innerHTML = `<tr><th>Source</th><th>Destination</th><th>Proto</th><th>Port</th><th>Reputation</th></tr>` + rows.join('');
+}
+
+/* ================= SIEM ================= */
+const SAVED_Q = [
+  {n:'Critical untriaged', q:'index=alerts severity=critical status=new'},
+  {n:'Brute force', q:'index=alerts technique=T1110 | stats count by src'},
+  {n:'By technique', q:'index=alerts | stats count by technique'},
+  {n:'Auth events', q:'index=alerts event_type=authentication'},
+  {n:'C2 patterns', q:'index=alerts technique=T1071 severity=high'}
+];
+let queryCount = 0;
+function renderSavedQueries(){
+  $('savedQueries').innerHTML = SAVED_Q.map((s,i) => `<span class="sq" onclick="$('siemEditor').value='${esc(s.q)}'">${esc(s.n)}</span>`).join('');
+}
+$('runQuery').onclick = () => {
+  const q = $('siemEditor').value.trim();
+  queryCount++;
+  if(queryCount >= 5) unlock('siem_user');
+  $('queryResult').textContent = '// searching hot + warm buckets…';
+  setTimeout(() => {
+    const toks = q.toLowerCase().match(/(\w+)=([^\s|]+)/g) || [];
+    let rows = STATE.alerts;
+    toks.forEach(t => {
+      const [k,v] = t.split('=');
+      if(k==='severity') rows = rows.filter(a => a.sev === v.toLowerCase());
+      else if(k==='status') rows = rows.filter(a => a.status === v.toLowerCase());
+      else if(k==='technique') rows = rows.filter(a => a.tech.toLowerCase().includes(v.toLowerCase()));
+      else if(k==='src_ip') rows = rows.filter(a => a.src.startsWith(v.replace(/\*$/,'')));
+      else if(k==='event_type') rows = rows.filter(a => (a.title + ' ' + a.log).toLowerCase().includes(v.toLowerCase()));
+    });
+    const isStats = q.includes('| stats');
+    let out;
+    if(isStats){
+      const by = (q.match(/by (\w+)/)||[])[1] || 'severity';
+      const key = by === 'technique' ? 'tech' : by === 'src' ? 'src' : by === 'host' ? 'host' : 'sev';
+      const groups = {};
+      rows.forEach(a => { groups[a[key]] = (groups[a[key]]||0)+1; });
+      out = `<table class="result-table"><tr><th>${by}</th><th>count</th></tr>` +
+        Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([k,v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('') + `</table>`;
+    } else {
+      out = rows.length ? `<table class="result-table"><tr><th>time</th><th>id</th><th>severity</th><th>host</th><th>technique</th></tr>` +
+        rows.slice(0,20).map(a => `<tr><td>${a.time.toLocaleTimeString('en-GB')}</td><td>${a.id}</td><td><span class="sev-badge sev-${a.sev}">${a.sev}</span></td><td>${esc(a.host)}</td><td>${a.tech}</td></tr>`).join('') + `</table>` : '// 0 events matched';
+    }
+    $('queryResult').innerHTML = `// ${rows.length} events matched · ${now()}<br>` + out;
+  }, 400);
+};
+
+/* ================= THREAT HUNTING ================= */
+const HUNTS = [
+  {id:'h1', n:'Beaconing via JA3 hashes', d:'Hunt for endpoints repeating identical TLS fingerprints at fixed intervals across the estate.', diff:'medium', dur:8, tp:.7},
+  {id:'h2', n:'Living-off-the-land binaries', d:'Find certutil/bitsadmin/rundll32 with network egress from user workstations.', diff:'easy', dur:6, tp:.5},
+  {id:'h3', n:'Dormant account wake-ups', d:'Service accounts idle >90 days suddenly authenticating.', diff:'easy', dur:5, tp:.4},
+  {id:'h4', n:'LSASS access by non-SysInternals', d:'Correlate process access masks against signed tool inventory.', diff:'hard', dur:12, tp:.85},
+  {id:'h5', n:'DNS entropy outliers', d:'Statistical detection of high-entropy subdomains per client.', diff:'hard', dur:10, tp:.75},
+  {id:'h6', n:'OAuth app abuse', d:'Recently consented third-party apps with mailbox read scope.', diff:'medium', dur:7, tp:.6}
+];
+function renderHunts(){
+  $('huntList').innerHTML = HUNTS.map(h => `
+    <div class="hunt-card" id="hunt-${h.id}">
+      <h4><i class="fa-solid fa-crosshairs" style="color:var(--purple)"></i> ${esc(h.n)} <span class="difficulty diff-${h.diff}" style="margin-left:auto">${h.diff}</span></h4>
+      <p>${esc(h.d)}</p>
+      ${STATE.huntsDone.has(h.id)
+        ? '<span style="font-size:11px;color:var(--ok)"><i class="fa-solid fa-check"></i> Completed — see notification history</span>'
+        : `<div class="hunt-progress"><div class="fill" id="hfill-${h.id}" style="width:0%"></div></div>
+           <button class="btn ghost" style="margin-top:10px" onclick="startHunt('${h.id}')"><i class="fa-solid fa-play"></i> Start Hunt</button>`}
+    </div>`).join('');
+}
+function startHunt(id){
+  const h = HUNTS.find(x => x.id === id);
+  const found = Math.random() < h.tp;
+  const fill = $('hfill-' + id);
+  const btns = document.querySelectorAll(`#hunt-${id} button`); btns.forEach(b => b.style.display = 'none');
+  let p = 0;
+  const iv = setInterval(() => {
+    p += rnd(8,18); fill.style.width = Math.min(100,p) + '%';
+    if(p >= 100){
+      clearInterval(iv);
+      STATE.huntsDone.add(id);
+      unlock('hunter');
+      if(found){
+        const n = rnd(2,9);
+        STATE.score += 15;
+        NOTIF.push('purple', 'Hunt "' + h.n + '" — ' + n + ' hits', 'Evil twins found across telemetry. Promoted to investigation. +15 pts', {force:true});
+        STATE.alerts.unshift({
+          id:'ALT-' + (++ENGINE.id), title:'Hunt Finding: ' + h.n, sev:'high', threat:.9, tech:'Tactics:' + h.n.split(' ')[0], tac:'Hunt Derived',
+          status:'new', time:new Date(), age:Date.now(), src:rip(), dst:rint(), host:rhost(), user:'hunt_correlation',
+          log:`Hunt query matched ${n} entities\nWindow: last 30 days\nConfidence: ${rnd(70,95)}%`, guide:'Validate each hit, then contain confirmed hosts.', ai:'AI confidence: 90% MALICIOUS. Hunt-derived detections are high signal — validate and escalate.', timeline:[{t:now(),a:'Alert generated by threat hunt "' + h.n + '"'}]
+        });
+        ENGINE.updateTopbar();
+      } else {
+        STATE.score += 5;
+        NOTIF.push('info', 'Hunt "' + h.n + '" — clean', 'No malicious patterns found. Hypothesis recorded. +5 pts');
+      }
+      renderHunts();
+    }
+  }, 500);
+}
+
+/* ================= MITRE ================= */
+const MITRE = [
+  {t:'Recon', techs:[['T1595','Active Scanning'],['T1592','Gather Host Info'],['T1598','Phish for Info']]},
+  {t:'Resource Dev', techs:[['T1583','Acquire Infrastructure'],['T1586','Compromise Accounts'],['T1587','Obtain Capabilities']]},
+  {t:'Initial Access', techs:[['T1566','Phishing'],['T1078','Valid Accounts'],['T1190','Exploit Public App'],['T1133','External Remote']]},
+  {t:'Execution', techs:[['T1059.001','PowerShell'],['T1053','Scheduled Task'],['T1047','WMI'],['T1203','Exploit Client']]},
+  {t:'Persistence', techs:[['T1136','Create Account'],['T1543.003','New Service'],['T1547','Autostart'],['T1053.005','Sched Task 2']]},
+  {t:'Priv Esc', techs:[['T1548','Abuse Elevation'],['T1068','Exploit for Esc']]},
+  {t:'Defense Evasion', techs:[['T1562.001','Impair Defenses'],['T1027','Obfuscation'],['T1070','Indicator Removal']]},
+  {t:'Credential Access', techs:[['T1110.001','Brute Force'],['T1558.003','Kerberoast'],['T1550.002','Pass-the-Hash']]},
+  {t:'Discovery', techs:[['T1046','Network Scan'],['T1087','Account Discovery'],['T1083','File Discovery']]},
+  {t:'Lateral Movement', techs:[['T1021.001','RDP'],['T1550','Alt Auth Material'],['T1570','Tool Transfer']]},
+  {t:'Collection', techs:[['T1213','Data Repos'],['T1113','Screen Capture'],['T1005','Local Data']]},
+  {t:'Command & Control', techs:[['T1071','App Layer Proto'],['T1071.004','DNS'],['T1573','Encrypted Channel']]},
+  {t:'Exfiltration', techs:[['T1041','Over C2'],['T1048','Alt Protocol'],['T1029','Scheduled Transfer']]},
+  {t:'Impact', techs:[['T1486','Ransomware'],['T1489','Service Stop'],['T1490','Inhibit Recovery']]}
+];
+function renderMITRE(){
+  const queued = new Set(STATE.alerts.filter(a=>a.status==='new').map(a=>a.tech));
+  const seen = STATE.mitreSeen;
+  let maxLen = 0;
+  const cols = MITRE.map(m => { maxLen = Math.max(maxLen, m.techs.length); return m; });
+  let html = '';
+  for(const m of cols) html += `<div class="mitre-tactic">${m.t}</div>`;
+  for(let r=0;r<maxLen;r++){
+    for(const m of cols){
+      const tech = m.techs[r];
+      html += tech ? `<div class="mitre-cell ${seen.has(tech[0])?'detected':''} ${queued.has(tech[0])?'active':''}" title="${esc(tech[1])} (${esc(m.t)})" onclick="mitreInfo('${tech[0]}','${esc(tech[1])}','${esc(m.t)}')">${tech[0]}</div>` : '<div class="mitre-cell" style="visibility:hidden"></div>';
+    }
+  }
+  $('mitreMatrix').innerHTML = html;
+  $('mitreCov').textContent = `${seen.size} of ${MITRE.reduce((s,m)=>s+m.techs.length,0)} techniques observed in your triage`;
+}
+function mitreInfo(id, name, tac){
+  const seen = STATE.mitreSeen.has(id);
+  const alerts = STATE.alerts.filter(a => a.tech === id).length;
+  openModal('<i class="fa-solid fa-chess-board" style="color:var(--accent)"></i> ' + id + ' — ' + esc(name), `
+    <div class="ad-mitre" style="margin-bottom:12px"><div class="technique">${id}</div><div><div class="tactic" style="color:var(--tx1);font-weight:700">${esc(name)}</div><div class="tactic">Tactic: ${esc(tac)}</div></div></div>
+    <div style="font-size:12px;line-height:1.8;color:var(--tx2)">
+      • Status in your SOC: <b style="color:${seen?'var(--ok)':'var(--tx3)'}">${seen?'confirmed / observed':'not yet observed'}</b><br>
+      • Alerts mapped to this technique in current queue: <b>${alerts}</b><br>
+      • Detections covering it: Sigma rules, EDR behavioral, netflow ML
+    </div>`);
+}
+
+/* ================= THREAT INTEL ================= */
+const IOCS = [
+  {type:'ipv4', val:'185.220.101.44', meta:'Tor exit node · last seen 2h ago', tags:['TOR','anonymizer']},
+  {type:'domain', val:'supp1iers-verify.com', meta:'Phishing kit "Zeus3" · 3 campaigns', tags:['phishing','active']},
+  {type:'sha256', val:'9f2b7c1a…c81a', meta:'TrickBot loader · AV detect 42/72', tags:['malware','loader']},
+  {type:'ipv4', val:'45.155.205.233', meta:'Cobalt Strike team-server · conf 92%', tags:['c2','cobaltstrike']},
+  {type:'domain', val:'cdn-metrics-sync.io', meta:'AsyncRAT C2 · sinkholed 1d ago', tags:['c2','rat']},
+  {type:'sha256', val:'e3a99f0d…41b7', meta:'LockBit 3.0 encryptor', tags:['ransomware']},
+  {type:'ipv4', val:'103.75.190.11', meta:'Brute-force relay (SSH/Telnet)', tags:['bruteforce']},
+  {type:'email', val:'billing@supp1iers-verify.com', meta:'Spoofed finance domain (typosquat)', tags:['bec','phishing']}
+];
+function renderIntel(){
+  $('iocGrid').innerHTML = IOCs.map(i => `
+    <div class="ioc-card">
+      <div class="ioc-type">${i.type} · indicator</div>
+      <div class="ioc-val">${esc(i.val)}</div>
+      <div class="ioc-meta">${esc(i.meta)}</div>
+      <div class="ioc-tags">${i.tags.map(t => `<span>${t}</span>`).join('')}</div>
+    </div>`).join('');
+}
+
+/* ================= VULNS ================= */
+const VULNS = [
+  {cve:'CVE-2024-21762', cvss:9.8, epss:.96, asset:'VPN-EDGE-01', pb:'patch available', st:'open'},
+  {cve:'CVE-2023-34362', cvss:9.8, epss:.94, asset:'MOVEIT-FS-01', pb:'patch available', st:'open'},
+  {cve:'CVE-2021-44228', cvss:10.0, epss:.97, asset:'ES-LOG-02', pb:'patched', st:'fixed'},
+  {cve:'CVE-2024-3400', cvss:10.0, epss:.92, asset:'PA-FW-02', pb:'patch available', st:'open'},
+  {cve:'CVE-2023-22515', cvss:9.8, epss:.88, asset:'CONFLU-APP-01', pb:'patch available', st:'in-progress'},
+  {cve:'CVE-2022-26134', cvss:9.8, epss:.84, asset:'CONF-WIKI-02', pb:'workaround', st:'open'},
+  {cve:'CVE-2024-21413', cvss:9.8, epss:.65, asset:'EXCHANGE-01', pb:'patch available', st:'open'},
+  {cve:'CVE-2023-4966', cvss:9.4, epss:.91, asset:'NITRO-ADC-01', pb:'patch available', st:'open'},
+  {cve:'CVE-2024-20353', cvss:8.2, epss:.42, asset:'ASA-FW-03', pb:'vendor advisory', st:'in-progress'},
+  {cve:'CVE-2023-2868', cvss:8.8, epss:.77, asset:'BARRA-GW-01', pb:'patched', st:'fixed'}
+];
+function cvssClass(v){ return v >= 9 ? 'cvss-crit' : v >= 7 ? 'cvss-high' : v >= 4 ? 'cvss-med' : 'cvss-low'; }
+function renderVulns(){
+  $('vulnTable').innerHTML = `<tr><th>CVE</th><th>CVSS</th><th>EPSS</th><th>Asset</th><th>Fix</th><th>Status</th><th></th></tr>` +
+    VULNS.map((v,i) => `
+      <tr>
+        <td style="font-family:JetBrains Mono,monospace">${v.cve}</td>
+        <td><span class="cvss-badge ${cvssClass(v.cvss)}">${v.cvss.toFixed(1)}</span></td>
+        <td>${(v.epss*100).toFixed(0)}%</td>
+        <td>${v.asset}</td><td>${v.pb}</td>
+        <td><span class="sev-badge ${v.st==='fixed'?'sev-low':v.st==='in-progress'?'sev-medium':'sev-critical'}">${v.st}</span></td>
+        <td>${v.st!=='fixed' ? `<button class="btn ghost" style="padding:3px 10px;font-size:10px" onclick="fixVuln(${i})">Remediate</button>` : ''}</td>
+      </tr>`).join('');
+}
+function fixVuln(i){
+  VULNS[i].st = 'fixed';
+  STATE.score += 3;
+  NOTIF.push('ok', VULNS[i].cve + ' remediated on ' + VULNS[i].asset, '+3 pts — attack surface reduced');
+  renderVulns(); ENGINE.updateTopbar();
+}
+
+/* ================= COMPLIANCE ================= */
+const COMP = [
+  {n:'ISO 27001:2022', icon:'fa-certificate', pct:78, stats:[['Controls implemented','89/93'],['Open findings','4'],['Last audit','92 days ago']]},
+  {n:'NIST 800-53 (Moderate)', icon:'fa-landmark', pct:71, stats:[['Families at full compliance','212/298'],['POA&M items','11'],['Assessment due','Q3']]},
+  {n:'PCI DSS v4.0', icon:'fa-credit-card', pct:84, stats:[['Requirements met','272/324'],['SAQ status','in progress'],['Attestation','Sep 2025']]}
+];
+function renderCompliance(){
+  $('compGrid').innerHTML = COMP.map((c,i) => `
+    <div class="comp-card">
+      <h4><i class="fa-solid ${c.icon}" style="color:var(--accent)"></i> ${c.n}</h4>
+      <div class="comp-bar"><div class="comp-bar-fill" style="width:${c.pct}%;background:linear-gradient(90deg,var(--accent),var(--ok))"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:10px"><span style="color:var(--tx2)">Posture</span><b style="color:var(--accent)">${c.pct}%</b></div>
+      ${c.stats.map(s => `<div class="comp-stat"><span style="color:var(--tx2)">${s[0]}</span><span>${s[1]}</span></div>`).join('')}
+      <button class="btn ghost" style="margin-top:12px;width:100%" onclick="runAudit(${i})"><i class="fa-solid fa-rotate"></i> Run audit check</button>
+    </div>`).join('');
+}
+function runAudit(i){
+  COMP[i].pct = Math.min(99, COMP[i].pct + rnd(2,6));
+  STATE.score += 2;
+  NOTIF.push('info', COMP[i].n + ' audit check complete', 'Posture improved to ' + COMP[i].pct + '% · +2 pts');
+  renderCompliance(); ENGINE.updateTopbar();
+}
+
+/* ================= PLAYBOOKS ================= */
+const PLAYBOOKS = [
+  {id:'phish', n:'Phishing Response', sev:'medium', d:'User-reported phishing with attachment execution risk.', steps:['Triage user report & extract IOCs','Purge email from all mailboxes','Sandbox attachment & detonate','Reset credentials of clickers','Block sender domain + IOCs','User awareness follow-up']},
+  {id:'ransom', n:'Ransomware Containment', sev:'critical', d:'Mass encryption activity detected on file server.', steps:['Isolate affected segment NOW','Preserve encrypted sample & note','Identify patient zero & entry vector','Block C2 + lateral paths','Restore from clean backups','Post-incident review & report']},
+  {id:'ddos', n:'DDoS Mitigation', sev:'high', d:'Volumetric attack against edge services.', steps:['Confirm attack vectors (UDP/HTTP)','Enable scrubbing / Anycast failover','Rate-limit & geo-fence','Communicate status to stakeholders','Monitor for application-layer follow-up']},
+  {id:'insider', n:'Insider Threat', sev:'high', d:'Suspicious data staging by privileged employee.', steps:['Engage HR & legal (approval chain)','Covert monitoring posture','Preserve evidence chain of custody','Interview & account restriction','Access revocation & offboarding']},
+  {id:'cred', n:'Credential Compromise', sev:'high', d:'Valid accounts observed in criminal markets.', steps:['Force password reset + re-enroll MFA','Review sign-in logs for abuse','Hunt for mailbox rules & consent grants','Scope lateral movement','Report to authorities if PII']}
+];
+function renderPlaybooks(){
+  $('pbGrid').innerHTML = PLAYBOOKS.map(p => `
+    <div class="pb-card">
+      <h4>${esc(p.n)} <span class="sev-badge sev-${p.sev}">${p.sev}</span></h4>
+      <p>${esc(p.d)}</p>
+      <ul class="pb-steps">${p.steps.map(s => `<li><i class="fa-solid fa-angle-right"></i>${esc(s)}</li>`).join('')}</ul>
+      <button class="btn" onclick="execPlaybook('${p.id}')"><i class="fa-solid fa-play"></i> Execute Playbook</button>
+    </div>`).join('');
+}
+function execPlaybook(id){
+  const p = PLAYBOOKS.find(x => x.id === id);
+  openModal('<i class="fa-solid fa-book-open" style="color:var(--accent)"></i> ' + esc(p.n), `
+    <div style="font-size:12px;color:var(--tx2);margin-bottom:14px">${esc(p.d)} — walk through each step.</div>
+    <div id="pbSteps">${p.steps.map((s,i) => `
+      <label style="display:flex;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px;cursor:pointer;font-size:12px">
+        <input type="checkbox" onchange="pbCheck(this)" style="accent-color:var(--accent)"> <b style="color:var(--accent)">${i+1}.</b> ${esc(s)}
+      </label>`).join('')}</div>
+    <div style="margin-top:14px;display:none;font-size:12px;color:var(--ok)" id="pbDone"><i class="fa-solid fa-circle-check"></i> Playbook executed — response documented.</div>`);
+}
+function pbCheck(cb){
+  const all = [...document.querySelectorAll('#pbSteps input')];
+  if(all.length && all.every(c => c.checked)){
+    $('pbDone').style.display = 'block';
+    STATE.score += 8;
+    unlock('bookworm');
+    NOTIF.push('ok', 'Playbook executed end-to-end', '+8 pts — muscle memory built');
+    ENGINE.updateTopbar();
+  }
+}
+
+/* ================= FORENSICS ================= */
+const FORENSICS = [
+  {t:'Day 1 — 02:14', ti:'Initial access: spearphish', d:'finance_user opens "Invoice_Q3_final.htm"; encoded JS drops stage-1 payload to %APPDATA%.', sev:'critical'},
+  {t:'Day 1 — 02:17', ti:'Execution: PowerShell', d:'Encoded command spawns from WINWORD.EXE parent — classic macro abuse (T1059.001).', sev:'high'},
+  {t:'Day 1 — 02:31', ti:'Persistence: scheduled task', d:'Task "\\Microsoft\\Windows\\OneDriveUpd" masquerades as OS component (T1053.005).', sev:'high'},
+  {t:'Day 1 — 04:02', ti:'Credential access: Kerberoasting', d:'RC4 downgrade for 7 SPNs; offline crack of svc_report within 40 minutes.', sev:'critical'},
+  {t:'Day 1 — 06:45', ti:'Discovery: AD recon', d:'BloodHound collection via SharpHound; shortest path to DOMAIN ADMIN mapped.', sev:'high'},
+  {t:'Day 1 — 09:12', ti:'Lateral movement: WMI', d:'Hop from FIN-WKS-042 to IT-SRV-009; credential material harvested.', sev:'high'},
+  {t:'Day 2 — 01:40', ti:'Collection: staging', d:'180k customer rows compressed into 3 RAR volumes at D:\\Temp\\bld\\.', sev:'critical'},
+  {t:'Day 2 — 02:14', ti:'Exfiltration: SFTP', d:'2.3GB pushed to 45.155.205.233 over 7 minutes via svc_backup identity.', sev:'critical'},
+  {t:'Day 2 — 09:30', ti:'Detection: DLP anomaly', d:'SOC alerted on volume anomaly; analyst_01 begins investigation.', sev:'ok'},
+  {t:'Day 2 — 11:05', ti:'Containment', d:'Hosts isolated, credentials rotated, C2 sinkholed. Blast radius: 4 hosts, 180k records.', sev:'ok'}
+];
+function renderForensics(){
+  $('ftTimeline').innerHTML = FORENSICS.map(f => `
+    <div class="ft-item ${f.sev}">
+      <div class="ft-time">${f.t}</div>
+      <div class="ft-title">${esc(f.ti)}</div>
+      <div class="ft-desc">${esc(f.d)}</div>
+    </div>`).join('');
+}
+
+/* ================= ACHIEVEMENTS ================= */
+function renderAchievements(){
+  $('achSummary').textContent = STATE.ach.size + ' / ' + ACHS.length + ' unlocked';
+  $('achGrid').innerHTML = ACHS.map(a => `
+    <div class="achieve-card ${STATE.ach.has(a.id)?'unlocked':'locked'}">
+      <div class="ach-icon"><i class="fa-solid ${a.icon}"></i></div>
+      <div class="ach-name">${a.name}</div>
+      <div class="ach-desc">${a.desc}</div>
+    </div>`).join('');
+}
+
+/* ================= TERMINAL ================= */
+const TERM = {
+  print(html, cls){ $('termOut').innerHTML += `<div class="${cls||''}">${html}</div>`; $('termOut').scrollTop = 1e9; },
+  run(cmd){
+    this.print(`<span class="cmd-line">soc&gt; ${esc(cmd)}</span>`);
+    const [c, ...args] = cmd.trim().split(/\s+/);
+    switch((c||'').toLowerCase()){
+      case 'help': this.print(
+`<span class="header">CyberShield IR-Shell — commands</span>
+  status          shift status & KPIs          alerts [n]     latest n alerts (default 5)
+  triage &lt;id&gt; &lt;action&gt;  actions: tp | fp | esc | res | inv
+  stats           detection scorecard          campaigns      active attack chains
+  ioc             list current IOCs            mitre          techniques you observed
+  hunt            threat hunting summary       vuln           top vulnerabilities
+  whoami / clear / ps / netstat`); break;
+      case 'status': this.print(
+`shift: ${STATE.running?'<span class="warn">ACTIVE</span>':'<span class="info">stopped</span>'} · score <b>${STATE.score}</b> (${levelName()})
+queue: ${STATE.alerts.filter(a=>a.status==='new').length} new · incidents: ${STATE.incidents.length} · accuracy: ${STATE.triaged?Math.round(STATE.correct/STATE.triaged*100)+'%':'—'}
+notification mode: ${NOTIF.mode.toUpperCase()} · popups capped at ${NOTIF.MAX_VISIBLE}`); break;
+      case 'alerts': {
+        const n = parseInt(args[0]) || 5;
+        const list = STATE.alerts.slice(0,n);
+        this.print(list.map(a => `<span class="sev-badge sev-${a.sev}">${a.sev.slice(0,4)}</span> ${a.id} <span class="info">${a.tech}</span> ${esc(a.title)} <span class="warn">[${a.status}]</span>`).join('<br>') || 'queue empty'); break; }
+      case 'triage': {
+        const [id, act] = args;
+        const a = STATE.alerts.find(x => x.id.toLowerCase() === String(id||'').toLowerCase());
+        if(!a){ this.print('usage: triage ALT-1001 tp|fp|esc|res|inv', 'error'); break; }
+        STATE.selectedAlert = a.id; switchView('triage'); selectAlert(a.id);
+        this.print(`${a.id} loaded in triage view — use the panel buttons to act, then verify in UI`); break; }
+      case 'stats': this.print(
+`true positives: ${STATE.counters.tp||0} · false positives: ${STATE.counters.fp||0} · missed threats: ${STATE.wrong}
+triaged: ${STATE.triaged} · avg response: ${STATE.mttrN?Math.round(STATE.mttrSum/STATE.mttrN)+'s':'—'} · achievements: ${STATE.ach.size}/${ACHS.length}`); break;
+      case 'campaigns': this.print(STATE.campaigns.map(c =>
+        `${c.id} ${c.name} — ${c.neutralized?'<span class="info">NEUTRALIZED</span>':c.stage>=c.stages.length?'<span class="error">COMPLETED (impact)':'<span class="warn">stage '+c.stage+'/'+c.stages.length+'</span>'}`).join('<br>') || 'no campaigns observed'); break;
+      case 'ioc': this.print(IOCs.map(i => `<span class="info">[${i.type}]</span> ${esc(i.val)} — ${esc(i.meta)}`).join('<br>')); break;
+      case 'mitre': this.print(STATE.mitreSeen.size ? [...STATE.mitreSeen].map(t => `<span class="warn">${t}</span>`).join(' · ') : 'nothing observed yet — triage some alerts'); break;
+      case 'hunt': this.print(HUNTS.map(h => `${STATE.huntsDone.has(h.id)?'<span class="info">[done]</span>':'[    ]'} ${esc(h.n)} (${h.diff})`).join('<br>')); break;
+      case 'vuln': this.print(VULNS.filter(v=>v.st!=='fixed').slice(0,5).map(v => `<span class="error">${v.cve}</span> ${v.asset} cvss ${v.cvss} epss ${(v.epss*100).toFixed(0)}%`).join('<br>')); break;
+      case 'whoami': this.print('analyst_01 — Tier-2 SOC Analyst, CyberShield SOC. Clearance: BLUE. You have 42 unread emails.'); break;
+      case 'ps': this.print(['PID 2841 sshd','PID 9932 CSensor (EDR)','PID 1204 zeek','PID 4410 cybershield-ai'].map(p=>p).join('<br>') + '<br><span class="warn">1 hidden process without signed parent — investigate</span>'); break;
+      case 'netstat': this.print(['ESTABLISHED 10.2.9.11:445 → 45.155.205.233:8443  <span class="error">flagged</span>','ESTABLISHED 10.2.9.11:53 → 10.0.0.1:53','LISTEN 0.0.0.0:22 sshd'].join('<br>')); break;
+      case 'clear': $('termOut').innerHTML = ''; break;
+      case '': break;
+      default: this.print('unknown command: ' + esc(c) + ' — try help', 'error');
+    }
+  }
+};
+$('termIn').addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ const v = e.target.value; if(v.trim()) TERM.run(v); e.target.value = ''; }
+});
+
+/* ================= CONTROLS & SHORTCUTS ================= */
+$('shiftBtn').onclick = () => STATE.running ? ENGINE.stop() : ENGINE.start();
+function toggleSound(){
+  STATE.sound = !STATE.sound;
+  $('soundBtn').innerHTML = `<i class="fa-solid ${STATE.sound?'fa-volume-high':'fa-volume-xmark'}"></i>`;
+  $('soundBtn').classList.toggle('active', !STATE.sound);
+}
+$('soundBtn').onclick = toggleSound;
+$('qbSound').onclick = toggleSound;
+$('qbNotif').onclick = () => NOTIF.cycleMode();
+document.addEventListener('keydown', e => {
+  if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)) return;
+  const map = {'1':'dash','2':'triage','3':'network','4':'siem','5':'incidents','6':'hunt','7':'mitre','8':'intel','9':'vuln','0':'terminal'};
+  if(map[e.key]) switchView(map[e.key]);
+  else if(e.key.toLowerCase() === 'n') NOTIF.cycleMode();
+  else if(e.key.toLowerCase() === 's') toggleSound();
+  else if(e.key === 'Escape'){ $('modalOverlay').classList.remove('active'); NOTIF.closePanel(); }
+});
+window.addEventListener('resize', () => { if(STATE.view==='dash') drawDashChart(); if(STATE.view==='network') drawNetChart(); });
+
+/* ================= INIT ================= */
+(function init(){
+  NOTIF.init();
+  // seed a starting queue WITHOUT popup spam (muted, then restore smart mode)
+  const prevMode = NOTIF.mode; NOTIF.mode = 'muted';
+  for(let i=0;i<6;i++) ENGINE.spawnAlert();
+  NOTIF.mode = prevMode;
+  ENGINE.updateTopbar();
+  renderDashFeed(); renderSysStatus(); renderConns(); renderMITRE();
+  drawDashChart(); drawNetChart();
+  TERM.print(`<span class="header">CyberShield SOC · IR-Shell v3.1</span>
+Connected to cybershield-soc (node EU-CENTRAL-1). Type <span class="cmd-line">help</span> to list commands.`);
+  // one-time welcome — explains the popup fix (force = bypasses filters once)
+  setTimeout(() => {
+    openModal('<i class="fa-solid fa-shield-halved" style="color:var(--accent)"></i> v3.1 — Popup Guard Active', `
+      <div style="font-size:12px;line-height:1.9;color:var(--tx2)">
+        This build fixes <b style="color:var(--tx1)">"too many popups"</b>. The old version raised a toast for every single alert. Now a notification manager governs everything:
+      </div>
+      <div style="margin:14px 0;font-size:12px;line-height:2.1;color:var(--tx2)">
+        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Max 3 popups</b> on screen — oldest fades out automatically<br>
+        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Smart filter</b> — only Critical/High alerts pop up; Medium/Low/Info roll into one digest counter<br>
+        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Burst guard</b> — alert floods collapse into the digest instead of stacking<br>
+        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Notification Center</b> — the bell icon in the top bar logs <i>everything</i>, nothing is lost<br>
+        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Modes</b> — All / Smart / Critical / <b>Muted</b>, switchable in the bell panel (shortcut: <kbd style="background:var(--bg3);padding:0 5px;border-radius:3px">N</kbd>)<br>
+        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Sounds throttled</b> to 1 per 1.5s and follow the same filter
+      </div>
+      <div style="font-size:11px;color:var(--tx3)">Press <b>Start Shift</b> in the top bar when ready. Current mode: <b style="color:var(--accent)">SMART</b>.</div>`);
+  }, 600);
+})();
+</script>
+</body>
+</html>
