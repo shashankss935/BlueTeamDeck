@@ -1,0 +1,225 @@
+// ============================================================
+// SOC Simulator — Detection & Telemetry Engine (mini-service)
+// Port 3004. Streams to the browser via socket.io and pushes
+// generated alerts into the Next.js platform ingest API.
+// ============================================================
+import { createServer } from 'http'
+import { Server } from 'socket.io'
+import {
+  rr, pick, hex, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
+  MALICIOUS_DOMAINS, type EngineAlert, type ChainContext,
+} from '../../src/lib/soc/shared/ids'
+import {
+  ALERT_TEMPLATES, CHAINS, weightedTemplate, buildAlert,
+} from '../../src/lib/soc/shared/templates'
+
+const PORT = 3004
+const NEXT_INGEST = 'http://localhost:3000/api/soc/ingest'
+
+const httpServer = createServer()
+const io = new Server(httpServer, {
+  path: '/',
+  cors: { origin: '*', methods: ['GET', 'POST'] },
+  pingTimeout: 60000,
+  pingInterval: 25000,
+})
+
+interface IntensitySpec {
+  key: string
+  label: string
+  desc: string
+  alertEvery: [number, number]
+  chainChance: number
+}
+
+const INTENSITIES: Record<string, IntensitySpec> = {
+  calm:   { key: 'calm',   label: 'Calm',     desc: 'Quiet shift — occasional alerts',            alertEvery: [14000, 26000], chainChance: 0.08 },
+  normal: { key: 'normal', label: 'Normal',   desc: 'Standard operations tempo',                  alertEvery: [7000, 14000],  chainChance: 0.14 },
+  busy:   { key: 'busy',   label: 'Busy',     desc: 'High alert volume — prioritize ruthlessly',  alertEvery: [3500, 7000],   chainChance: 0.22 },
+  storm:  { key: 'storm',  label: 'Storm',    desc: 'Alert flood — SOC stress conditions',        alertEvery: [1600, 3600],  chainChance: 0.30 },
+}
+
+let intensity: IntensitySpec = INTENSITIES.normal
+let generated = 0
+const startedAt = Date.now()
+const logBuffer: Array<{ t: number; source: string; level: string; text: string }> = []
+
+// ------------------------------------------------------------
+// Network telemetry state (smoothed random walk)
+// ------------------------------------------------------------
+let netIn = 420
+let netOut = 210
+let netConns = 1840
+let anomalyUntil = 0
+
+function netTick() {
+  const now = Date.now()
+  const hourWave = Math.sin(now / 60000) * 60
+  netIn = Math.max(120, netIn + rr(-45, 45) + hourWave * 0.05)
+  netOut = Math.max(80, netOut + rr(-30, 30))
+  netConns = Math.max(900, netConns + rr(-140, 140))
+  const anomaly = now < anomalyUntil
+  if (anomaly) { netIn += rr(180, 420); netOut += rr(60, 160) }
+  io.emit('net:tick', {
+    t: now,
+    inMbps: Math.round(netIn),
+    outMbps: Math.round(netOut),
+    pps: Math.round((netIn + netOut) * 1024 / 8),
+    conns: netConns,
+    anomaly,
+  })
+}
+
+// ------------------------------------------------------------
+// Log stream lines (firewall / dns / proxy / windows / edr / ids)
+// ------------------------------------------------------------
+const LOG_SOURCES = ['firewall', 'dns', 'proxy', 'windows', 'edr', 'ids'] as const
+
+function makeLogLine(): { t: number; source: string; level: string; text: string } {
+  const src = pick(LOG_SOURCES)
+  const t = Date.now()
+  const ts = new Date(t).toISOString().replace('T', ' ').substring(11, 19)
+  let text = ''
+  let level = 'info'
+  switch (src) {
+    case 'firewall':
+      text = `${ts} fw-edge-${rr(1, 2)} DENY src=${pick(EXTERNAL_IPS)}:${rr(40000, 65000)} dst=${pick(INTERNAL_IPS)}:${pick([22, 23, 445, 3389, 5900])} proto=tcp rule=BLOCK-INBOUND-BAD-GEO count=${rr(1, 30)}`
+      break
+    case 'dns':
+      text = `${ts} resolver qname=${pick(['cdn.jsdelivr.net', 'fonts.gstatic.com', 'api.github.com', 's3.amazonaws.com', 'update.microsoft.com', 'ocsp.digicert.com', 'ntp.ubuntu.com', pick(MALICIOUS_DOMAINS)])} qtype=${pick(['A', 'AAAA', 'HTTPS'])} rcode=NOERROR client=${pick(INTERNAL_IPS)}`
+      break
+    case 'proxy':
+      text = `${ts} proxy ALLOW user=${pick(USERNAMES)} host=${pick(WORKSTATIONS)} url=https://${pick(['teams.microsoft.com', 'slack.com', 'figma.com', 'confluence.corp.example', 'jenkins.corp.example', 'cloud.example'])}/${hex(4)} cat=productive risk=low bytes=${rr(2000, 900000)}`
+      break
+    case 'windows':
+      text = pick([
+        `${ts} 4624 An account logged on: ${pick(USERNAMES)} logon=Interactive src=${pick(INTERNAL_IPS)} proc=winlogon.exe`,
+        `${ts} 4634 Logoff: ${pick(USERNAMES)}`,
+        `${ts} 4688 New process: C:\\Windows\\System32\\svchost.exe -k netsvcs by SYSTEM`,
+        `${ts} 4776 Computer attempted to validate credentials ${pick(USERNAMES)} NTLM`,
+      ])
+      break
+    case 'edr':
+      text = `${ts} edr host=${pick(WORKSTATIONS)} sig= BehavioralIdle low-risk hash=${hex(32)} proc=chrome.exe action=allow score=${rr(1, 29)}`
+      break
+    case 'ids':
+      text = `${ts} ids [1:${rr(2000000, 2300000)}:${rr(1, 9)}] ET INFO ${pick(['TLS SNI observed', 'JA3 hash observed', 'User-Agent observed'])} ${pick(EXTERNAL_IPS)} -> ${pick(INTERNAL_IPS)}`
+      level = 'info'
+      break
+  }
+  return { t, source: src, level, text }
+}
+
+function logTick() {
+  const line = makeLogLine()
+  logBuffer.push(line)
+  if (logBuffer.length > 100) logBuffer.shift()
+  io.emit('log:line', line)
+}
+
+// ------------------------------------------------------------
+// Alert generation (single + chains)
+// ------------------------------------------------------------
+async function pushToPlatform(alert: EngineAlert) {
+  try {
+    await fetch(NEXT_INGEST, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(alert),
+      signal: AbortSignal.timeout(4000),
+    })
+  } catch {
+    // Platform restarting / not ready — skip silently, WS clients still get it
+  }
+}
+
+function emitAlert(alert: EngineAlert) {
+  generated += 1
+  io.emit('alert:new', alert)
+  void pushToPlatform(alert)
+}
+
+function startChain() {
+  const chain = pick(CHAINS)
+  const ctx: ChainContext = {
+    extIP: pick(EXTERNAL_IPS),
+    intIP: pick(INTERNAL_IPS),
+    host: pick(WORKSTATIONS),
+    user: pick(USERNAMES),
+    domain: pick(MALICIOUS_DOMAINS),
+  }
+  const chainId = `CHAIN-${hex(4).toUpperCase()}`
+  anomalyUntil = Date.now() + 60_000 // telemetry follows the story
+  console.log(`[engine] starting chain ${chain.key} (${chain.label})`)
+  let delay = 0
+  for (const step of chain.steps) {
+    const stepDelay = step.delaySec[0] === 0 && delay === 0 ? 0 : rr(step.delaySec[0], step.delaySec[1]) * 1000
+    delay += stepDelay
+    const tmpl = ALERT_TEMPLATES.find((t) => t.key === step.template)
+    if (!tmpl) continue
+    setTimeout(() => {
+      emitAlert(buildAlert(tmpl, ctx, chainId, chain.label))
+    }, delay)
+  }
+}
+
+let alertTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleNextAlert() {
+  const [min, max] = intensity.alertEvery
+  alertTimer = setTimeout(() => {
+    if (Math.random() < intensity.chainChance) {
+      startChain()
+    } else {
+      emitAlert(buildAlert(weightedTemplate()))
+    }
+    scheduleNextAlert()
+  }, rr(min, max))
+}
+
+function setIntensity(key: string): boolean {
+  const spec = INTENSITIES[key]
+  if (!spec) return false
+  intensity = spec
+  io.emit('engine:status', statusPayload())
+  return true
+}
+
+function statusPayload() {
+  return {
+    intensity: intensity.key,
+    intensityLabel: intensity.label,
+    intensities: Object.values(INTENSITIES).map((i) => ({ key: i.key, label: i.label, desc: i.desc })),
+    generated,
+    uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
+    clients: io.engine.clientsCount,
+  }
+}
+
+// ------------------------------------------------------------
+// Socket wiring
+// ------------------------------------------------------------
+io.on('connection', (socket) => {
+  console.log(`[engine] client connected (${socket.id}), total=${io.engine.clientsCount}`)
+  socket.emit('engine:status', statusPayload())
+  socket.emit('log:backlog', logBuffer.slice(-40))
+  socket.on('intensity:set', (key: string) => {
+    if (setIntensity(key)) console.log(`[engine] intensity -> ${key}`)
+  })
+  socket.on('status:req', () => socket.emit('engine:status', statusPayload()))
+  socket.on('disconnect', () => {
+    console.log(`[engine] client left, total=${io.engine.clientsCount}`)
+  })
+})
+
+// ------------------------------------------------------------
+// Boot
+// ------------------------------------------------------------
+netTick()
+setInterval(netTick, 1000)
+setInterval(logTick, 1100)
+scheduleNextAlert()
+
+httpServer.listen(PORT, () => {
+  console.log(`[engine] SOC detection engine listening on :${PORT}`)
+  console.log(`[engine] intensity=${intensity.key} pushing alerts to ${NEXT_INGEST}`)
+})

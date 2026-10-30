@@ -1,0 +1,52 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Singleton analyst career profile (persists across shifts)
+model AnalystProfile {
+  id             String   @id @default("singleton")
+  xp             Int      @default(0)
+  totalTriages   Int      @default(0)
+  correctTriages Int      @default(0)
+  escalations    Int      @default(0)
+  incidentsClosed Int     @default(0)
+  playbooksUsed  Int      @default(0)
+  shiftCount     Int      @default(0)
+  guidedMode     Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Achievement {
+  id         String   @id
+  unlockedAt DateTime @default(now())
+}
+
+model LessonProgress {
+  id          String   @id
+  completedAt DateTime @default(now())
+  quizScore   Int?
+}
+
+// Amended / custom playbook steps ("create and amend playbooks")
+model PlaybookStep {
+  id          String  @id
+  playbookId  String
+  order       Int
+  title       String
+  description String
+  amended     Boolean @default(false)
+}
+
+model VulnAssignment {
+  id         String   @id
+  assignedTo String
+  status     String   @default("Assigned")
+  note       String?
+  updatedAt  DateTime @updatedAt
+}
