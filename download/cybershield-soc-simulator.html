@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CyberShield SOC Simulator v3.2 — Advanced</title>
+<title>CyberShield SOC Simulator v3.3 — Zero Popups</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&family=Source+Code+Pro:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -39,8 +39,7 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 .spacer{flex:1}
 .shift-btn{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000;border:none;padding:6px 16px;border-radius:5px;font-family:'Rajdhani',sans-serif;font-weight:700;font-size:13px;cursor:pointer;letter-spacing:.04em;transition:all .2s;text-transform:uppercase}
 .shift-btn:hover{filter:brightness(1.15);box-shadow:0 0 15px var(--accentGlow)}
-.shift-btn.active{background:var(--crit);color:#fff;animation:shiftPulse 2s infinite}
-@keyframes shiftPulse{0%,100%{box-shadow:0 0 5px var(--crit)}50%{box-shadow:0 0 20px var(--crit)}}
+.shift-btn.active{background:var(--crit);color:#fff}
 .score-badge{background:var(--bg3);border:1px solid var(--border);padding:4px 12px;border-radius:5px;font-size:11px;display:flex;align-items:center;gap:6px}
 .score-badge .lvl{color:var(--accent);font-weight:700;font-family:'Rajdhani',sans-serif;font-size:13px}
 .icon-btn{width:32px;height:32px;background:var(--bg3);border:1px solid var(--border);border-radius:5px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .15s;position:relative}
@@ -57,11 +56,8 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 .np-head h4{font-size:13px}
 .np-clear{font-size:10px;color:var(--tx3);cursor:pointer;background:none;border:none;font-family:inherit}
 .np-clear:hover{color:var(--crit)}
-.np-modes{padding:10px 14px 6px;border-bottom:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap}
-.np-chip{font-size:10px;padding:4px 10px;border-radius:12px;border:1px solid var(--border);cursor:pointer;color:var(--tx2);background:transparent;font-family:inherit;transition:all .15s;display:flex;gap:5px;align-items:center}
-.np-chip:hover{color:var(--tx1);border-color:var(--tx3)}
-.np-chip.active{background:var(--accent);color:#000;border-color:var(--accent);font-weight:700}
-.np-desc{font-size:10px;color:var(--tx3);padding:8px 14px;line-height:1.5;border-bottom:1px solid var(--border)}
+.np-hint{font-size:10px;color:var(--tx3);padding:8px 14px;line-height:1.5;border-bottom:1px solid var(--border);display:flex;gap:7px;align-items:center}
+.np-hint i{color:var(--ok);flex-shrink:0}
 .np-list{max-height:290px;overflow-y:auto;padding:4px 0}
 .np-item{display:flex;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border);font-size:11px;align-items:flex-start}
 .np-item:hover{background:var(--bg1)}
@@ -150,12 +146,11 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 .sev-info{background:rgba(0,212,240,.15);color:var(--info);border:1px solid rgba(0,212,240,.3)}
 
 .status-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
-.status-new{background:var(--crit);animation:pulse 1.2s infinite;box-shadow:0 0 6px var(--crit)}
-.status-investigating{background:var(--med);animation:pulse 2s infinite}
+.status-new{background:var(--crit);box-shadow:0 0 6px var(--crit)}
+.status-investigating{background:var(--med)}
 .status-classified{background:var(--info)}
 .status-escalated{background:var(--high);box-shadow:0 0 6px var(--high)}
 .status-resolved{background:var(--ok)}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 
 /* ===== Alert Detail ===== */
 .alert-detail{background:var(--bg0);overflow-y:auto;display:flex;flex-direction:column}
@@ -337,27 +332,8 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 .tp-btn.tp-own:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
 .owner-tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:3px 10px;border-radius:12px;border:1px solid rgba(240,180,41,.4);background:rgba(240,180,41,.1);color:var(--accent);font-weight:700}
 
-/* ===== Toasts (POPUP GUARD) ===== */
-.toast-container{position:fixed;top:60px;right:14px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:360px;pointer-events:none}
-.toast{padding:10px 14px;border-radius:6px;font-size:12px;display:flex;align-items:flex-start;gap:10px;animation:toastIn .25s ease;border:1px solid;backdrop-filter:blur(8px);pointer-events:auto;background:var(--bg2)}
-.toast.out{animation:toastOut .25s ease forwards}
-@keyframes toastIn{from{transform:translateX(60px);opacity:0}to{transform:translateX(0);opacity:1}}
-@keyframes toastOut{to{transform:translateX(60px);opacity:0}}
-.toast.crit{background:rgba(20,8,14,.92);border-color:rgba(255,61,94,.45);color:var(--crit)}
-.toast.high{background:rgba(22,12,6,.92);border-color:rgba(255,122,47,.4);color:var(--high)}
-.toast.ok{background:rgba(6,20,13,.92);border-color:rgba(16,232,140,.35);color:var(--ok)}
-.toast.info{background:rgba(5,16,20,.92);border-color:rgba(0,212,240,.35);color:var(--info)}
-.toast.med{background:rgba(20,17,5,.92);border-color:rgba(255,208,40,.35);color:var(--med)}
-.toast.purple{background:rgba(18,10,24,.92);border-color:rgba(168,85,247,.4);color:var(--purple)}
-.toast .toast-ico{margin-top:1px}
-.toast .toast-body{flex:1;min-width:0}
-.toast .toast-title{font-weight:700;font-size:12px;line-height:1.3}
-.toast .toast-msg{font-size:11px;color:var(--tx2);margin-top:2px;line-height:1.4}
-.toast .toast-close{margin-left:4px;cursor:pointer;opacity:.55;font-size:14px;line-height:1}
-.toast .toast-close:hover{opacity:1}
-.toast.digest{background:rgba(10,15,28,.94);border-color:var(--border2);color:var(--tx2);padding:7px 12px;cursor:pointer;align-items:center}
-.toast.digest:hover{border-color:var(--accent);color:var(--tx1)}
-.toast.digest .d-count{color:var(--accent);font-weight:700}
+/* (v3.3) Toast popups removed completely — zero-popup build.
+   Every event is logged silently in the Notification Center (bell). */
 
 /* ===== Modal ===== */
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:10000;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
@@ -386,7 +362,7 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 
 <!-- ================= TOP BAR ================= -->
 <div class="top-bar">
-  <div class="logo"><i class="fa-solid fa-shield-halved"></i>CYBERSHIELD<span class="ver">SOC v3.2</span></div>
+  <div class="logo"><i class="fa-solid fa-shield-halved"></i>CYBERSHIELD<span class="ver">SOC v3.3</span></div>
   <div class="divider"></div>
   <div class="metric"><span class="dot" id="threatDot" style="background:var(--ok)"></span>THREAT LEVEL: <span class="val" id="threatLevel">LOW</span></div>
   <div class="divider"></div>
@@ -404,13 +380,7 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
     </div>
     <div class="notif-panel" id="notifPanel">
       <div class="np-head"><h4><i class="fa-solid fa-inbox"></i> Notification Center</h4><button class="np-clear" id="npClear">Clear all</button></div>
-      <div class="np-modes">
-        <button class="np-chip" data-mode="all" title="Every event pops up (capped at 3 on screen)"><i class="fa-solid fa-bullhorn"></i>All</button>
-        <button class="np-chip" data-mode="smart" title="Only Critical/High pop up; the rest are collected here"><i class="fa-solid fa-wand-magic-sparkles"></i>Smart</button>
-        <button class="np-chip" data-mode="critical" title="Only Critical alerts pop up"><i class="fa-solid fa-triangle-exclamation"></i>Critical only</button>
-        <button class="np-chip" data-mode="muted" title="No popups at all — everything is logged here"><i class="fa-solid fa-volume-xmark"></i>Muted</button>
-      </div>
-      <div class="np-desc" id="npDesc"></div>
+      <div class="np-hint"><i class="fa-solid fa-bell-slash"></i> Zero popups — every event is logged here silently. Nothing ever appears on screen.</div>
       <div class="np-list" id="notifList"><div class="np-empty">No notifications yet</div></div>
     </div>
   </div>
@@ -615,13 +585,9 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
   <span class="qb-item" data-goto="siem"><kbd>4</kbd> SIEM</span>
   <span class="qb-item" data-goto="incidents"><kbd>5</kbd> Incidents</span>
   <span class="qb-item" data-goto="terminal"><kbd>0</kbd> Terminal</span>
-  <span class="qb-item" id="qbNotif"><kbd>N</kbd> Notif mode</span>
   <span class="qb-item" id="qbSound"><kbd>S</kbd> Sound</span>
   <span style="margin-left:auto;font-size:10px;color:var(--tx3)" id="shiftClock">SHIFT: 00:00 / 10:00</span>
 </div>
-
-<!-- Toasts -->
-<div class="toast-container" id="toast-container"></div>
 
 <!-- Modal -->
 <div class="modal-overlay" id="modalOverlay">
@@ -633,21 +599,18 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 
 <script>
 /* ============================================================
-   CyberShield SOC Simulator v3.2
-   FIX 1: "popups non stop" → cooldown (≥9s between routine popups, 3s for
-          critical), 60s dedup window (same alert never pops twice), burst guard
-   FIX 2: "no ownership concept" → claim/release alerts; owned alerts get the
-          OWNED badge, and duplicate detections of any open alert are CORRELATED
-          into it (×N) instead of spawning new popups + queue entries
-   - Hard cap: max 3 popups visible at any time
-   - Smart mode: only Critical/High alerts pop up;
-     Medium/Low/Info roll into a single digest counter
-   - Burst guard: alert flood → everything but critical
-     is absorbed into the digest
-   - Notification Center (bell): every event is logged there
-     silently, nothing is ever lost
-   - Modes: All / Smart / Critical only / Muted
-   - Sounds are throttled (1 per 1.5s) and follow the same filter
+   CyberShield SOC Simulator v3.3 — ZERO-POPUP BUILD
+   User request: "remove the popups completely". Done, for real:
+   - There are NO toast popups anywhere in the UI. No digest counter either.
+     The toast container, its CSS and all spawning code were deleted.
+   - Every event (alerts, scores, incidents, campaigns, achievements)
+     is logged silently in the Notification Center — the bell in the top bar.
+     Unread badge shows the count; nothing is ever lost, nothing flashes.
+   - Ownership (v3.2) stays: claim alerts, duplicates correlate as ×N,
+     Mine filter, OWNED badge.
+   - Sound: one short blip for Critical/High only, max 1 per 1.5s,
+     toggle with S or the speaker icon. Everything else is silent.
+   - No flashing elements: status dots and the shift button are static.
 ============================================================ */
 'use strict';
 const $ = id => document.getElementById(id);
@@ -672,114 +635,19 @@ const STATE = {
 const LEVELS = [[0,'TRAINEE'],[60,'TIER-1 ANALYST'],[150,'TIER-2 ANALYST'],[300,'THREAT HUNTER'],[500,'SOC LEAD'],[800,'CISO']];
 const levelName = () => { let n='TRAINEE'; for(const [t,l] of LEVELS){ if(STATE.score>=t) n=l; } return n; };
 
-/* ================= NOTIFICATION MANAGER (popup guard) ================= */
+/* ================= NOTIFICATION CENTER (ZERO POPUPS) ================= */
+/* v3.3: popups are removed completely. push() ONLY writes to the bell log —
+   nothing is rendered on screen, there is no digest counter and no toast
+   container anywhere in the DOM. */
 const NOTIF = {
-  mode: 'smart',
-  MAX_VISIBLE: 3,          // hard cap of popups on screen
-  TTL: 4200,               // auto-dismiss (ms)
-  BURST_N: 4, BURST_WIN: 4000,
-  COOLDOWN: 9000,          // v3.2: min gap between routine popups (critical can cut to 3s)
-  DEDUP_WIN: 60000,        // v3.2: same alert title never pops twice within 60s
-  lastSpawn: 0,            // timestamp of last popup shown
-  seenTitles: {},          // title -> last popup timestamp (non-stop-popup killer)
-  spawns: [],              // timestamps of recent popups (burst detection)
   log: [], unread: 0,
-  digestEl: null, digestN: 0, digestHideTimer: null,
 
-  MODE_DESC: {
-    all:'ALL MODE — every event pops up, capped at 3 on screen, ≥9s apart, repeats suppressed for 60s. Extras roll into the digest counter.',
-    smart:'SMART MODE — only Critical & first-time-High alerts pop up (max 1 per 9s). Repeats, low-priority events and duplicates of alerts you OWN are collected in the digest. Recommended.',
-    critical:'CRITICAL ONLY — only Critical alerts pop up, throttled to 1 per 3s. Everything else is silent.',
-    muted:'MUTED — zero popups. All events are still logged here in the Notification Center.'
-  },
-
-  /* main entry point — nothing should call toast/spawn directly */
+  /* main entry point — the ONLY sanctioned way to record an event.
+     It can never create an on-screen popup, by construction. */
   push(sev, title, msg, opts={}){
     this.addLog(sev, title, msg);
-    if(this.mode==='muted') return false;
-    if(this.mode==='critical' && sev!=='critical' && !opts.force) return false;
-    if(this.mode==='smart' && !(sev==='critical'||sev==='high') && !opts.force){
-      return this.digest(sev, title);
-    }
-    // v3.2 anti-spam: identical alert title never pops twice within DEDUP_WIN
-    if(!opts.force && this.seenTitles[title] && Date.now()-this.seenTitles[title] < this.DEDUP_WIN){
-      return this.digest(sev, title);
-    }
-    // v3.2 cooldown: routine popups wait; criticals may interrupt after 3s
-    const gap = Date.now() - this.lastSpawn;
-    const minGap = sev === 'critical' ? 3000 : this.COOLDOWN;
-    if(!opts.force && gap < minGap){
-      return this.digest(sev, title);
-    }
-    // burst guard: too many popups recently → absorb all but critical
-    if(this._isBurst() && sev!=='critical' && !opts.force){
-      return this.digest(sev, title);
-    }
-    this.seenTitles[title] = Date.now();
-    this.spawn(sev, title, msg);
-    this.lastSpawn = Date.now();
-    return true;
-  },
-
-  spawn(sev, title, msg){
-    const c = $('toast-container');
-    // enforce hard cap — remove oldest popup(s) beyond the limit
-    // ('.out' toasts are already animating away, exclude them from the count)
-    while(c.querySelectorAll('.toast:not(.digest):not(.out)').length >= this.MAX_VISIBLE){
-      this._dismiss(c.querySelector('.toast:not(.digest):not(.out)'));
-    }
-    const icons = {critical:'fa-triangle-exclamation',high:'fa-fire',medium:'fa-triangle-exclamation',med:'fa-triangle-exclamation',low:'fa-circle-info',info:'fa-circle-info',ok:'fa-circle-check',purple:'fa-brain'};
-    const el = document.createElement('div');
-    el.className = 'toast ' + sev;
-    el.innerHTML = `<i class="fa-solid ${icons[sev]||'fa-bell'} toast-ico"></i>
-      <div class="toast-body"><div class="toast-title">${esc(title)}</div>${msg?`<div class="toast-msg">${esc(msg)}</div>`:''}</div>
-      <span class="toast-close">&times;</span>`;
-    c.appendChild(el);
-    el.querySelector('.toast-close').onclick = () => this._dismiss(el);
-    // hover = pause auto-dismiss
-    let remaining = this.TTL, t0 = Date.now(), timer = setTimeout(kill, remaining);
-    el.onmouseenter = () => { clearTimeout(timer); remaining = Math.max(600, remaining-(Date.now()-t0)); };
-    el.onmouseleave = () => { t0 = Date.now(); timer = setTimeout(kill, remaining); };
-    function kill(){ if(el.parentNode) NOTIF._dismiss(el); }
-    this.spawns.push(Date.now());
-    Sfx.play(sev);
-  },
-
-  /* single compact counter for everything we chose not to spam */
-  digest(sev, title){
-    this.digestN++;
-    let el = this.digestEl;
-    if(!el || !el.parentNode){
-      const c = $('toast-container');
-      el = document.createElement('div');
-      el.className = 'toast digest';
-      el.title = 'Open notification center';
-      el.onclick = () => { this.openPanel(); this.hideDigest(); };
-      el.innerHTML = `<i class="fa-solid fa-inbox"></i><span><span class="d-count">0</span> lower-priority events collected — <u>view in bell</u></span>`;
-      c.appendChild(el);
-      this.digestEl = el;
-    }
-    el.querySelector('.d-count').textContent = this.digestN;
-    clearTimeout(this.digestHideTimer);
-    this.digestHideTimer = setTimeout(() => this.hideDigest(), 3500);
+    if(sev === 'critical' || sev === 'high') Sfx.play(sev);
     return false;
-  },
-  hideDigest(){
-    if(this.digestEl && this.digestEl.parentNode){
-      this.digestEl.remove();
-    }
-    this.digestEl = null; this.digestN = 0;
-  },
-  _isBurst(){
-    const t = Date.now();
-    this.spawns = this.spawns.filter(x => t-x < this.BURST_WIN);
-    return this.spawns.length >= this.BURST_N;
-  },
-  _dismiss(el){
-    if(!el || !el.parentNode || el.classList.contains('out')) return;
-    el.classList.add('out');
-    el.style.pointerEvents = 'none';
-    setTimeout(() => el.remove(), 240);
   },
 
   addLog(sev, title, msg){
@@ -809,31 +677,6 @@ const NOTIF = {
   closePanel(){ $('notifPanel').classList.remove('open'); },
   markRead(){ this.unread = 0; this.renderBell(); },
 
-  setMode(m){
-    this.mode = m;
-    document.querySelectorAll('.np-chip').forEach(c => c.classList.toggle('active', c.dataset.mode === m));
-    $('npDesc').textContent = this.MODE_DESC[m];
-    // switch immediately to the new regime
-    this.hideDigest();
-    if(m === 'muted'){
-      document.querySelectorAll('#toast-container .toast').forEach(t => this._dismiss(t));
-    } else if(m !== 'all'){
-      // drop the popups that no longer qualify
-      document.querySelectorAll('#toast-container .toast').forEach(t => {
-        const isCrit = t.classList.contains('crit');
-        const isHigh = t.classList.contains('high');
-        if((m === 'smart' && !isCrit && !isHigh) || (m === 'critical' && !isCrit)) this._dismiss(t);
-      });
-    }
-    if(m !== 'muted'){
-      this.seenTitles['Notification mode: ' + m.toUpperCase()] = 0; // mode notices always allowed
-      this.push('info', 'Notification mode: ' + m.toUpperCase(), this.MODE_DESC[m].split('—')[1] || '', {force:true});
-    }
-  },
-  cycleMode(){
-    const order = ['smart','critical','all','muted'];
-    this.setMode(order[(order.indexOf(this.mode)+1) % order.length]);
-  },
   init(){
     $('bellBtn').onclick = e => {
       e.stopPropagation();
@@ -842,25 +685,22 @@ const NOTIF = {
     };
     $('notifPanel').onclick = e => e.stopPropagation();
     document.addEventListener('click', () => this.closePanel());
-    $('npClear').onclick = () => { this.log = []; this.renderList(); };
-    document.querySelectorAll('.np-chip').forEach(c => c.onclick = () => this.setMode(c.dataset.mode));
-    this.setMode('smart');
+    $('npClear').onclick = () => { this.log = []; this.unread = 0; this.renderBell(); this.renderList(); };
   }
 };
 
-/* ================= SOUND (throttled, follows filter) ================= */
+/* ================= SOUND (Critical/High only, throttled) ================= */
 const Sfx = {
   ctx: null, last: 0,
   play(sev){
     if(!STATE.sound) return;
-    if(NOTIF.mode === 'smart' && !(sev==='critical'||sev==='high'||sev==='ok'||sev==='purple')) return;
-    if(NOTIF.mode === 'critical' && sev !== 'critical') return;
+    if(sev !== 'critical' && sev !== 'high') return;   // silent for everything else
     const t = Date.now();
     if(t - this.last < 1500) return;          // global rate limit
     this.last = t;
     try{
       this.ctx = this.ctx || new (window.AudioContext||window.webkitAudioContext)();
-      const seq = sev === 'critical' ? [[880,0],[1245,.12]] : sev === 'high' ? [[660,0],[880,.1]] : sev === 'ok' ? [[523,0]] : [[440,0]];
+      const seq = sev === 'critical' ? [[880,0],[1245,.12]] : [[660,0],[880,.1]];
       seq.forEach(([f,d]) => {
         const o = this.ctx.createOscillator(), g = this.ctx.createGain();
         o.type = 'sine'; o.frequency.value = f;
@@ -1066,13 +906,13 @@ const ENGINE = {
       NOTIF.addLog('info', a.title + ' — duplicate suppressed', 'merged into ' + twin.id + (twin.owner ? ' (owned by you)' : '') + ' · ×' + (twin.correlated+1));
       if(STATE.view === 'triage') renderQueue();
       this.updateTopbar();
-      return; // no new queue entry, no popup, no digest spam beyond one counter line
+      return; // no new queue entry, no popup — just one correlated log line
     }
     STATE.alerts.unshift(a);
     if(STATE.alerts.length > 80) STATE.alerts.pop();
     STATE.alertHistory.push(Date.now());
-    // POPUP GUARD: the manager decides pop-up vs digest vs silent
-    // (owned/investigating alerts never pop — you already marked them)
+    // ZERO-POPUP BUILD: this lands in the bell only, nothing on screen
+    // (owned/investigating alerts are not even logged as new — you have them)
     if(a.status !== 'investigating' && !a.owner){
       NOTIF.push(a.sev, a.title, a.id + ' · ' + a.host + ' · ' + a.tech);
     }
@@ -1127,22 +967,13 @@ const ENGINE = {
     const acc = STATE.triaged ? Math.round(STATE.correct/STATE.triaged*100) : 0;
     const grade = STATE.score >= 250 ? 'S' : STATE.score >= 150 ? 'A' : STATE.score >= 80 ? 'B' : STATE.score >= 40 ? 'C' : 'D';
     unlock('full_shift');
-    openModal('Shift Report — ' + levelName(), `
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px">
-        <div class="net-stat"><div class="ns-val" style="color:var(--accent)">${grade}</div><div class="ns-label">Grade</div></div>
-        <div class="net-stat"><div class="ns-val">${STATE.score}</div><div class="ns-label">Score</div></div>
-        <div class="net-stat"><div class="ns-val">${STATE.triaged}</div><div class="ns-label">Triaged</div></div>
-        <div class="net-stat"><div class="ns-val" style="color:${acc>=80?'var(--ok)':'var(--med)'}">${acc}%</div><div class="ns-label">Accuracy</div></div>
-      </div>
-      <div style="font-size:12px;line-height:1.8;color:var(--tx2)">
-        • True positives confirmed: <b style="color:var(--ok)">${STATE.counters.tp||0}</b><br>
-        • False positives dismissed: <b style="color:var(--info)">${STATE.counters.fp||0}</b><br>
-        • Missed threats (wrong FP): <b style="color:var(--crit)">${STATE.wrong}</b><br>
-        • Incidents opened: <b>${STATE.incidents.length}</b> · Campaigns stopped: <b>${STATE.counters.camp||0}</b><br>
-        • Achievements: <b style="color:var(--accent)">${STATE.ach.size}/${ACHS.length}</b>
-      </div>
-      <div style="margin-top:14px;font-size:11px;color:var(--tx3)">${acc < 80 ? 'TIP: read the AI suggestion + response guide before classifying to push accuracy above 80%.' : 'Excellent judgment — precision at or above target.'}</div>
-    `);
+    // v3.3: no auto-opened report modal — the report is delivered to the bell
+    NOTIF.push(grade === 'S' || grade === 'A' ? 'ok' : 'info',
+      'Shift complete — grade ' + grade + ' · score ' + STATE.score,
+      'Triaged ' + STATE.triaged + ' · accuracy ' + acc + '% · TP ' + (STATE.counters.tp||0) + ' · FP ' + (STATE.counters.fp||0) +
+      ' · missed ' + STATE.wrong + ' · incidents ' + STATE.incidents.length + ' · campaigns stopped ' + (STATE.counters.camp||0) +
+      ' · achievements ' + STATE.ach.size + '/' + ACHS.length +
+      (acc < 80 ? ' — TIP: read the AI suggestion before classifying to push accuracy above 80%.' : ' — excellent judgment.'));
   }
 };
 
@@ -1821,7 +1652,7 @@ const TERM = {
       case 'status': this.print(
 `shift: ${STATE.running?'<span class="warn">ACTIVE</span>':'<span class="info">stopped</span>'} · score <b>${STATE.score}</b> (${levelName()})
 queue: ${STATE.alerts.filter(a=>a.status==='new').length} new · incidents: ${STATE.incidents.length} · accuracy: ${STATE.triaged?Math.round(STATE.correct/STATE.triaged*100)+'%':'—'}
-notification mode: ${NOTIF.mode.toUpperCase()} · popups capped at ${NOTIF.MAX_VISIBLE} · cooldown ${NOTIF.COOLDOWN/1000}s · dedup ${NOTIF.DEDUP_WIN/1000}s`); break;
+notifications: ${NOTIF.unread} unread in bell · popups: DISABLED (zero-popup build) · sound: ${STATE.sound?'on':'off'}`); break;
       case 'alerts': {
         const n = parseInt(args[0]) || 5;
         const list = STATE.alerts.slice(0,n);
@@ -1863,12 +1694,10 @@ function toggleSound(){
 }
 $('soundBtn').onclick = toggleSound;
 $('qbSound').onclick = toggleSound;
-$('qbNotif').onclick = () => NOTIF.cycleMode();
 document.addEventListener('keydown', e => {
   if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)) return;
   const map = {'1':'dash','2':'triage','3':'network','4':'siem','5':'incidents','6':'hunt','7':'mitre','8':'intel','9':'vuln','0':'terminal'};
   if(map[e.key]) switchView(map[e.key]);
-  else if(e.key.toLowerCase() === 'n') NOTIF.cycleMode();
   else if(e.key.toLowerCase() === 's') toggleSound();
   else if(e.key === 'Escape'){ $('modalOverlay').classList.remove('active'); NOTIF.closePanel(); }
 });
@@ -1877,29 +1706,15 @@ window.addEventListener('resize', () => { if(STATE.view==='dash') drawDashChart(
 /* ================= INIT ================= */
 (function init(){
   NOTIF.init();
-  // seed a starting queue WITHOUT popup spam (muted, then restore smart mode)
-  const prevMode = NOTIF.mode; NOTIF.mode = 'muted';
+  // seed a starting queue — silently, like everything else in the zero-popup build
   for(let i=0;i<6;i++) ENGINE.spawnAlert();
-  NOTIF.mode = prevMode;
+  NOTIF.push('purple', 'Welcome to CyberShield SOC v3.3 — zero popups',
+    'Nothing will ever pop up or flash on screen. Every event lands in this Notification Center (bell, top right). Ownership stays: claim alerts, duplicates correlate as ×N. Press Start Shift when ready.');
   ENGINE.updateTopbar();
   renderDashFeed(); renderSysStatus(); renderConns(); renderMITRE();
   drawDashChart(); drawNetChart();
-  TERM.print(`<span class="header">CyberShield SOC · IR-Shell v3.2</span>
+  TERM.print(`<span class="header">CyberShield SOC · IR-Shell v3.3 (zero-popup build)</span>
 Connected to cybershield-soc (node EU-CENTRAL-1). Type <span class="cmd-line">help</span> to list commands.`);
-  // one-time welcome — explains the popup fix (force = bypasses filters once)
-  setTimeout(() => {
-    openModal('<i class="fa-solid fa-shield-halved" style="color:var(--accent)"></i> v3.2 — Popup Guard + Ownership', `
-      <div style="font-size:12px;line-height:1.9;color:var(--tx2)">
-        Two fixes in this build, straight from your feedback:
-      </div>
-      <div style="margin:12px 0;padding:10px 12px;border:1px solid rgba(255,61,94,.3);border-radius:6px;font-size:12px;line-height:1.8;color:var(--tx2)">
-        <b style="color:var(--crit)">① Popups non-stop →</b> now there is a <b>9s cooldown</b> between routine popups (criticals may interrupt after 3s), the <b>same alert never pops twice in 60s</b>, a burst guard, and a hard cap of 3 on screen.
-      </div>
-      <div style="margin:0 0 14px;padding:10px 12px;border:1px solid rgba(240,180,41,.3);border-radius:6px;font-size:12px;line-height:1.8;color:var(--tx2)">
-        <b style="color:var(--accent)">② No ownership →</b> every alert can now be <b>claimed</b>. Owned alerts carry the amber <b>OWNED</b> badge and land in the <b>Mine</b> filter. Better still, while an alert is open, <b>repeat detections of the same rule are correlated into it (×N badge)</b> — no new popup, no new queue entry. That is what stops the endless stream.
-      </div>
-      <div style="font-size:11px;color:var(--tx3)">Everything still lands in the bell (Notification Center). Modes: All / Smart / Critical / Muted — press <kbd style="background:var(--bg3);padding:0 5px;border-radius:3px">N</kbd> to cycle. Press <b>Start Shift</b> when ready.</div>`);
-  }, 600);
 })();
 </script>
 </body>

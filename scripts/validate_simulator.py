@@ -24,16 +24,28 @@ for i, b in enumerate(blocks):
 
 # structural sanity checks on the HTML itself
 checks = {
-    'toast-container div': html.count('id="toast-container"') == 1,
-    'notif panel': html.count('id="notifPanel"') == 1,
-    'bell button': html.count('id="bellBtn"') == 1,
-    'no leftover markers': 'JSCORE' not in html,
-    'closing html': html.rstrip().endswith('</html>'),
-    'all 14 views present': all(f'id="view-{v}"' in html for v in
+    # zero-popup guarantees: NOTHING may remain of the toast/popup system
+    'toast container removed':        'toast-container' not in html,
+    'no .toast CSS/JS left':          '.toast' not in html,
+    'no toastIn/toastOut keyframes':  'toastIn' not in html and 'toastOut' not in html,
+    'no digest code left':            all(x not in html for x in ['digestN','digestEl','hideDigest','d-count','digest(']),
+    'no mode chips (np-chip)':        'np-chip' not in html,
+    'no mode switching code':         'cycleMode' not in html and 'setMode' not in html and 'MODE_DESC' not in html,
+    'no qbNotif quick-bar item':      'qbNotif' not in html,
+    'no N-key mode shortcut':         "=== 'n'" not in html,
+    'no infinite animations':         'infinite' not in html,
+    'no auto-opened welcome modal':   'Popup Guard' not in html,
+    'no auto-opened shift report':    "'Shift Report — '" not in html,
+    # the silent path that replaces popups
+    'notif panel present':            html.count('id="notifPanel"') == 1,
+    'bell button present':            html.count('id="bellBtn"') == 1,
+    'zero-popup hint in panel':       'Zero popups' in html,
+    'push() logs only (no spawn)':    'push(sev, title, msg, opts={}){\n    this.addLog(sev, title, msg);' in html,
+    # general integrity
+    'no leftover markers':            'JSCORE' not in html,
+    'closing html':                   html.rstrip().endswith('</html>'),
+    'all 14 views present':           all(f'id="view-{v}"' in html for v in
         ['dash','triage','network','siem','incidents','hunt','forensics','mitre','intel','vuln','compliance','playbooks','achievements','terminal']),
-    'popup cap present': 'MAX_VISIBLE: 3' in html,
-    'digest present': 'lower-priority events collected' in html,
-    'modes present': all(m in html for m in ['data-mode="all"','data-mode="smart"','data-mode="critical"','data-mode="muted"']),
 }
 for k, v in checks.items():
     print(('PASS ' if v else 'FAIL ') + k)
