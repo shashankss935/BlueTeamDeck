@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CyberShield SOC Simulator v3.1 — Advanced</title>
+<title>CyberShield SOC Simulator v3.2 — Advanced</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&family=Source+Code+Pro:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -330,6 +330,13 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 .cvss-crit{background:rgba(255,61,94,.15);color:var(--crit)}.cvss-high{background:rgba(255,122,47,.15);color:var(--high)}
 .cvss-med{background:rgba(255,208,40,.15);color:var(--med)}.cvss-low{background:rgba(40,212,127,.15);color:var(--low)}
 
+/* ===== v3.2 Ownership & correlation ===== */
+.owner-chip{font-size:8px;padding:1px 5px;border-radius:3px;background:rgba(240,180,41,.15);color:var(--accent);border:1px solid rgba(240,180,41,.35);font-weight:700;letter-spacing:.08em;text-transform:uppercase;flex-shrink:0}
+.corr-badge{margin-left:auto;background:var(--bg3);border:1px solid var(--border2);color:var(--tx2);border-radius:8px;padding:0 5px;font-size:8px;font-weight:700}
+.aq-item.owned{border-left:3px solid var(--accent);background:linear-gradient(90deg,rgba(240,180,41,.06),transparent)}
+.tp-btn.tp-own:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.owner-tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:3px 10px;border-radius:12px;border:1px solid rgba(240,180,41,.4);background:rgba(240,180,41,.1);color:var(--accent);font-weight:700}
+
 /* ===== Toasts (POPUP GUARD) ===== */
 .toast-container{position:fixed;top:60px;right:14px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:360px;pointer-events:none}
 .toast{padding:10px 14px;border-radius:6px;font-size:12px;display:flex;align-items:flex-start;gap:10px;animation:toastIn .25s ease;border:1px solid;backdrop-filter:blur(8px);pointer-events:auto;background:var(--bg2)}
@@ -379,7 +386,7 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 
 <!-- ================= TOP BAR ================= -->
 <div class="top-bar">
-  <div class="logo"><i class="fa-solid fa-shield-halved"></i>CYBERSHIELD<span class="ver">SOC v3.1</span></div>
+  <div class="logo"><i class="fa-solid fa-shield-halved"></i>CYBERSHIELD<span class="ver">SOC v3.2</span></div>
   <div class="divider"></div>
   <div class="metric"><span class="dot" id="threatDot" style="background:var(--ok)"></span>THREAT LEVEL: <span class="val" id="threatLevel">LOW</span></div>
   <div class="divider"></div>
@@ -480,6 +487,7 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
             <button class="aq-filter" data-f="low">Low</button>
             <button class="aq-filter" data-f="info">Info</button>
             <button class="aq-filter" data-f="new">New</button>
+            <button class="aq-filter" data-f="mine">Mine</button>
           </div>
           <div class="aq-list" id="aqList"></div>
         </div>
@@ -625,8 +633,12 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 
 <script>
 /* ============================================================
-   CyberShield SOC Simulator v3.1
-   FIX: "too many popups" → SMART NOTIFICATION MANAGER
+   CyberShield SOC Simulator v3.2
+   FIX 1: "popups non stop" → cooldown (≥9s between routine popups, 3s for
+          critical), 60s dedup window (same alert never pops twice), burst guard
+   FIX 2: "no ownership concept" → claim/release alerts; owned alerts get the
+          OWNED badge, and duplicate detections of any open alert are CORRELATED
+          into it (×N) instead of spawning new popups + queue entries
    - Hard cap: max 3 popups visible at any time
    - Smart mode: only Critical/High alerts pop up;
      Medium/Low/Info roll into a single digest counter
@@ -666,14 +678,18 @@ const NOTIF = {
   MAX_VISIBLE: 3,          // hard cap of popups on screen
   TTL: 4200,               // auto-dismiss (ms)
   BURST_N: 4, BURST_WIN: 4000,
+  COOLDOWN: 9000,          // v3.2: min gap between routine popups (critical can cut to 3s)
+  DEDUP_WIN: 60000,        // v3.2: same alert title never pops twice within 60s
+  lastSpawn: 0,            // timestamp of last popup shown
+  seenTitles: {},          // title -> last popup timestamp (non-stop-popup killer)
   spawns: [],              // timestamps of recent popups (burst detection)
   log: [], unread: 0,
   digestEl: null, digestN: 0, digestHideTimer: null,
 
   MODE_DESC: {
-    all:'ALL MODE — every event pops up (still capped at 3 on screen, extras roll into the digest counter).',
-    smart:'SMART MODE — only Critical & High alerts pop up. Medium/Low/Info events are counted in the digest and logged here. Recommended.',
-    critical:'CRITICAL ONLY — only Critical alerts pop up. Everything else is silent.',
+    all:'ALL MODE — every event pops up, capped at 3 on screen, ≥9s apart, repeats suppressed for 60s. Extras roll into the digest counter.',
+    smart:'SMART MODE — only Critical & first-time-High alerts pop up (max 1 per 9s). Repeats, low-priority events and duplicates of alerts you OWN are collected in the digest. Recommended.',
+    critical:'CRITICAL ONLY — only Critical alerts pop up, throttled to 1 per 3s. Everything else is silent.',
     muted:'MUTED — zero popups. All events are still logged here in the Notification Center.'
   },
 
@@ -685,11 +701,23 @@ const NOTIF = {
     if(this.mode==='smart' && !(sev==='critical'||sev==='high') && !opts.force){
       return this.digest(sev, title);
     }
+    // v3.2 anti-spam: identical alert title never pops twice within DEDUP_WIN
+    if(!opts.force && this.seenTitles[title] && Date.now()-this.seenTitles[title] < this.DEDUP_WIN){
+      return this.digest(sev, title);
+    }
+    // v3.2 cooldown: routine popups wait; criticals may interrupt after 3s
+    const gap = Date.now() - this.lastSpawn;
+    const minGap = sev === 'critical' ? 3000 : this.COOLDOWN;
+    if(!opts.force && gap < minGap){
+      return this.digest(sev, title);
+    }
     // burst guard: too many popups recently → absorb all but critical
     if(this._isBurst() && sev!=='critical' && !opts.force){
       return this.digest(sev, title);
     }
+    this.seenTitles[title] = Date.now();
     this.spawn(sev, title, msg);
+    this.lastSpawn = Date.now();
     return true;
   },
 
@@ -798,7 +826,8 @@ const NOTIF = {
       });
     }
     if(m !== 'muted'){
-      this.spawn('info', 'Notification mode: ' + m.toUpperCase(), this.MODE_DESC[m].split('—')[1] || '');
+      this.seenTitles['Notification mode: ' + m.toUpperCase()] = 0; // mode notices always allowed
+      this.push('info', 'Notification mode: ' + m.toUpperCase(), this.MODE_DESC[m].split('—')[1] || '', {force:true});
     }
   },
   cycleMode(){
@@ -1019,16 +1048,34 @@ const ENGINE = {
     const a = {
       id: 'ALT-' + (++this.id),
       title: tpl.t, sev: tpl.sev, threat: tpl.threat, tech: tpl.tech, tac: tpl.tac,
-      status: 'new', time: new Date(), age: Date.now(),
+      status: 'new', time: new Date(), age: Date.now(), owner: null, correlated: 0,
       src: rip(), dst: rint(), host: rhost(), user: pick(['finance_user','dev_smith','ops_chen','helpdesk_mike','sales_johnson','svc_backup','contractor_bob']),
       log: tpl.log(rip()), guide: tpl.guide,
       ai: this.aiHint(tpl), timeline: [{t: now(), a: 'Alert generated by detection rule ' + pick(['Sigma: ' + tpl.tech, 'UEBA anomaly', 'EDR behavioral', 'Netflow ML'])}]
     };
+    /* v3.2 CORRELATION: the same detection rule firing again while that alert
+       is still open = the SAME case, not a new one. Merge it into the open
+       alert (so one you OWN) instead of flooding the queue & popups. */
+    const twin = STATE.alerts.find(x =>
+      (x.status === 'new' || x.status === 'investigating') &&
+      x.tech === a.tech);
+    if(twin){
+      twin.correlated++;
+      twin.timeline.push({t: now(), a: `Correlated: duplicate ${a.id} (${a.tech} on ${a.host}) merged into this alert — suppressed, no popup`});
+      if(twin.sev !== 'critical' && (a.sev === 'critical')) twin.sev = 'critical'; // severity ratchet
+      NOTIF.addLog('info', a.title + ' — duplicate suppressed', 'merged into ' + twin.id + (twin.owner ? ' (owned by you)' : '') + ' · ×' + (twin.correlated+1));
+      if(STATE.view === 'triage') renderQueue();
+      this.updateTopbar();
+      return; // no new queue entry, no popup, no digest spam beyond one counter line
+    }
     STATE.alerts.unshift(a);
     if(STATE.alerts.length > 80) STATE.alerts.pop();
     STATE.alertHistory.push(Date.now());
     // POPUP GUARD: the manager decides pop-up vs digest vs silent
-    NOTIF.push(a.sev, a.title, a.id + ' · ' + a.host + ' · ' + a.tech);
+    // (owned/investigating alerts never pop — you already marked them)
+    if(a.status !== 'investigating' && !a.owner){
+      NOTIF.push(a.sev, a.title, a.id + ' · ' + a.host + ' · ' + a.tech);
+    }
     this.updateTopbar();
     if(STATE.view === 'triage') renderQueue();
     if(STATE.view === 'dash') renderDashFeed();
@@ -1135,17 +1182,17 @@ document.querySelectorAll('.qb-item[data-goto]').forEach(q => q.onclick = () => 
 /* ================= ALERT QUEUE ================= */
 function filteredAlerts(){
   const f = STATE.queueFilter;
-  return STATE.alerts.filter(a => f === 'all' ? true : f === 'new' ? a.status === 'new' : a.sev === f);
+  return STATE.alerts.filter(a => f === 'all' ? true : f === 'new' ? a.status === 'new' : f === 'mine' ? a.owner === 'analyst_01' : a.sev === f);
 }
 function renderQueue(){
   const list = filteredAlerts();
   $('aqCount').textContent = STATE.alerts.filter(a=>a.status==='new').length + ' new';
   if(!list.length){ $('aqList').innerHTML = '<div class="empty-state"><i class="fa-solid fa-inbox"></i>No alerts match this filter</div>'; return; }
   $('aqList').innerHTML = list.slice(0,50).map(a => `
-    <div class="aq-item ${STATE.selectedAlert===a.id?'selected':''}" onclick="selectAlert('${a.id}')">
-      <div class="aq-id"><span class="status-dot status-${a.status}"></span>${a.id} · ${a.time.toLocaleTimeString('en-GB')}</div>
+    <div class="aq-item ${STATE.selectedAlert===a.id?'selected':''} ${a.owner?'owned':''}" onclick="selectAlert('${a.id}')">
+      <div class="aq-id"><span class="status-dot status-${a.status}"></span>${a.id} · ${a.time.toLocaleTimeString('en-GB')}${a.correlated?`<span class="corr-badge">×${a.correlated+1}</span>`:''}</div>
       <div class="aq-title">${esc(a.title)}</div>
-      <div class="aq-meta"><span class="sev-badge sev-${a.sev}">${a.sev}</span><span>${esc(a.host)}</span><span>${a.tech}</span></div>
+      <div class="aq-meta"><span class="sev-badge sev-${a.sev}">${a.sev}</span><span>${esc(a.host)}</span><span>${a.tech}</span>${a.owner?'<span class="owner-chip">OWNED</span>':''}</div>
     </div>`).join('');
 }
 document.querySelectorAll('.aq-filter').forEach(b => b.onclick = () => {
@@ -1172,7 +1219,7 @@ function renderAlertDetail(){
         <div class="ad-id">${a.id} · detected ${a.time.toLocaleTimeString('en-GB')} · <span class="sev-badge sev-${a.sev}">${a.sev}</span></div>
         <div class="ad-title">${esc(a.title)}</div>
       </div>
-      <div style="text-align:right;font-size:10px;color:var(--tx3)">status<br><b style="color:var(--tx1);font-size:12px;text-transform:uppercase">${a.status}</b></div>
+      <div style="text-align:right;font-size:10px;color:var(--tx3)">status<br><b style="color:var(--tx1);font-size:12px;text-transform:uppercase">${a.status}</b><br>owner<br><b style="color:${a.owner?'var(--accent)':'var(--tx3)'};font-size:12px;text-transform:uppercase">${a.owner ? (a.owner==='analyst_01' ? 'YOU' : esc(a.owner)) : 'unclaimed'}</b></div>
     </div>
     <div class="ad-body">
       <div class="ad-section"><h4><i class="fa-solid fa-file-lines"></i> Raw Event Log</h4><div class="ad-log">${esc(a.log)}</div></div>
@@ -1184,6 +1231,8 @@ function renderAlertDetail(){
           <div class="ad-info-item"><div class="k">User</div><div class="v">${esc(a.user)}</div></div>
           <div class="ad-info-item"><div class="k">First Seen</div><div class="v">${a.time.toLocaleTimeString('en-GB')}</div></div>
           <div class="ad-info-item"><div class="k">Detection</div><div class="v">Sigma / ${a.tech}</div></div>
+          <div class="ad-info-item"><div class="k">Owner</div><div class="v" style="color:${a.owner?'var(--accent)':'var(--tx3)'}">${a.owner ? (a.owner==='analyst_01'?'YOU (analyst_01)':esc(a.owner)) : 'unclaimed'}</div></div>
+          <div class="ad-info-item"><div class="k">Duplicates Merged</div><div class="v">${a.correlated}</div></div>
         </div>
       </div>
       <div class="ad-section"><h4><i class="fa-solid fa-chess-board"></i> MITRE ATT&amp;CK</h4>
@@ -1203,8 +1252,13 @@ function renderTriagePanel(){
   if(!a) return;
   const done = a.status === 'resolved' || a.status === 'escalated';
   $('triagePanel').innerHTML = `
-    <div class="tp-section"><h4>Investigation</h4>
-      <button class="tp-btn tp-inv" onclick="triageAction('investigate')" ${a.status!=='new'?'disabled':''}><i class="fa-solid fa-magnifying-glass"></i> Mark Investigating</button>
+    <div class="tp-section"><h4>Ownership</h4>
+      ${a.owner
+        ? `<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--accent);margin-bottom:7px"><i class="fa-solid fa-user-check"></i> <span class="owner-tag">${a.owner==='analyst_01'?'OWNED BY YOU':esc(a.owner).toUpperCase()}</span></div>
+           <div style="font-size:10px;color:var(--tx3);line-height:1.5;margin-bottom:7px">Duplicates of this alert are merged here (×${a.correlated+1}) and never pop up again.</div>
+           ${a.owner==='analyst_01' && a.status==='investigating' ? `<button class="tp-btn" onclick="releaseAlert()"><i class="fa-solid fa-user-slash"></i> Release Ownership</button>` : ''}`
+        : `<div style="font-size:10px;color:var(--tx3);line-height:1.5;margin-bottom:7px">Claim it to mark this investigation as yours — it gets the OWNED badge and repeat detections merge into it silently.</div>
+           ${a.status==='new' ? `<button class="tp-btn tp-own" onclick="claimAlert()"><i class="fa-solid fa-user-check"></i> Take Ownership &amp; Investigate</button>` : ''}`}
     </div>
     <div class="tp-section"><h4>Classification</h4>
       <button class="tp-btn tp-tp" onclick="triageAction('tp')" ${done?'disabled':''}><i class="fa-solid fa-check"></i> True Positive — real attack</button>
@@ -1225,16 +1279,36 @@ function renderTriagePanel(){
     </div>`;
 }
 
+/* ---- v3.2 ownership ---- */
+function claimAlert(){
+  const a = STATE.alerts.find(x => x.id === STATE.selectedAlert);
+  if(!a || a.owner) return;
+  a.owner = 'analyst_01';
+  a.status = 'investigating';
+  a.timeline.push({t: now(), a: 'Ownership CLAIMED by analyst_01 — repeat detections on this rule now merge here silently'});
+  renderAlertDetail(); renderTriagePanel(); renderQueue();
+}
+function releaseAlert(){
+  const a = STATE.alerts.find(x => x.id === STATE.selectedAlert);
+  if(!a || a.owner !== 'analyst_01') return;
+  a.owner = null;
+  a.status = 'new';
+  a.timeline.push({t: now(), a: 'Ownership released by analyst_01 — alert back in unassigned queue'});
+  renderAlertDetail(); renderTriagePanel(); renderQueue();
+}
+
 function triageAction(action){
   const a = STATE.alerts.find(x => x.id === STATE.selectedAlert);
   if(!a) return;
   if(a.real === undefined) a.real = Math.random() < a.threat;
+  if(action !== 'investigate' && !a.owner) a.owner = 'analyst_01'; // any decision = you own it
   const age = (Date.now() - a.age) / 1000;
   const note = $('noteArea') ? $('noteArea').value.trim() : '';
   if(note) a.timeline.push({t: now(), a: 'Note: ' + note});
 
   if(action === 'investigate'){
     a.status = 'investigating';
+    if(!a.owner){ a.owner = 'analyst_01'; a.timeline.push({t: now(), a: 'Ownership claimed by analyst_01'}); }
     a.timeline.push({t: now(), a: 'Investigation started by analyst_01'});
   } else if(action === 'tp'){
     a.status = 'classified';
@@ -1747,7 +1821,7 @@ const TERM = {
       case 'status': this.print(
 `shift: ${STATE.running?'<span class="warn">ACTIVE</span>':'<span class="info">stopped</span>'} · score <b>${STATE.score}</b> (${levelName()})
 queue: ${STATE.alerts.filter(a=>a.status==='new').length} new · incidents: ${STATE.incidents.length} · accuracy: ${STATE.triaged?Math.round(STATE.correct/STATE.triaged*100)+'%':'—'}
-notification mode: ${NOTIF.mode.toUpperCase()} · popups capped at ${NOTIF.MAX_VISIBLE}`); break;
+notification mode: ${NOTIF.mode.toUpperCase()} · popups capped at ${NOTIF.MAX_VISIBLE} · cooldown ${NOTIF.COOLDOWN/1000}s · dedup ${NOTIF.DEDUP_WIN/1000}s`); break;
       case 'alerts': {
         const n = parseInt(args[0]) || 5;
         const list = STATE.alerts.slice(0,n);
@@ -1810,23 +1884,21 @@ window.addEventListener('resize', () => { if(STATE.view==='dash') drawDashChart(
   ENGINE.updateTopbar();
   renderDashFeed(); renderSysStatus(); renderConns(); renderMITRE();
   drawDashChart(); drawNetChart();
-  TERM.print(`<span class="header">CyberShield SOC · IR-Shell v3.1</span>
+  TERM.print(`<span class="header">CyberShield SOC · IR-Shell v3.2</span>
 Connected to cybershield-soc (node EU-CENTRAL-1). Type <span class="cmd-line">help</span> to list commands.`);
   // one-time welcome — explains the popup fix (force = bypasses filters once)
   setTimeout(() => {
-    openModal('<i class="fa-solid fa-shield-halved" style="color:var(--accent)"></i> v3.1 — Popup Guard Active', `
+    openModal('<i class="fa-solid fa-shield-halved" style="color:var(--accent)"></i> v3.2 — Popup Guard + Ownership', `
       <div style="font-size:12px;line-height:1.9;color:var(--tx2)">
-        This build fixes <b style="color:var(--tx1)">"too many popups"</b>. The old version raised a toast for every single alert. Now a notification manager governs everything:
+        Two fixes in this build, straight from your feedback:
       </div>
-      <div style="margin:14px 0;font-size:12px;line-height:2.1;color:var(--tx2)">
-        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Max 3 popups</b> on screen — oldest fades out automatically<br>
-        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Smart filter</b> — only Critical/High alerts pop up; Medium/Low/Info roll into one digest counter<br>
-        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Burst guard</b> — alert floods collapse into the digest instead of stacking<br>
-        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Notification Center</b> — the bell icon in the top bar logs <i>everything</i>, nothing is lost<br>
-        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Modes</b> — All / Smart / Critical / <b>Muted</b>, switchable in the bell panel (shortcut: <kbd style="background:var(--bg3);padding:0 5px;border-radius:3px">N</kbd>)<br>
-        <i class="fa-solid fa-check" style="color:var(--ok)"></i> <b>Sounds throttled</b> to 1 per 1.5s and follow the same filter
+      <div style="margin:12px 0;padding:10px 12px;border:1px solid rgba(255,61,94,.3);border-radius:6px;font-size:12px;line-height:1.8;color:var(--tx2)">
+        <b style="color:var(--crit)">① Popups non-stop →</b> now there is a <b>9s cooldown</b> between routine popups (criticals may interrupt after 3s), the <b>same alert never pops twice in 60s</b>, a burst guard, and a hard cap of 3 on screen.
       </div>
-      <div style="font-size:11px;color:var(--tx3)">Press <b>Start Shift</b> in the top bar when ready. Current mode: <b style="color:var(--accent)">SMART</b>.</div>`);
+      <div style="margin:0 0 14px;padding:10px 12px;border:1px solid rgba(240,180,41,.3);border-radius:6px;font-size:12px;line-height:1.8;color:var(--tx2)">
+        <b style="color:var(--accent)">② No ownership →</b> every alert can now be <b>claimed</b>. Owned alerts carry the amber <b>OWNED</b> badge and land in the <b>Mine</b> filter. Better still, while an alert is open, <b>repeat detections of the same rule are correlated into it (×N badge)</b> — no new popup, no new queue entry. That is what stops the endless stream.
+      </div>
+      <div style="font-size:11px;color:var(--tx3)">Everything still lands in the bell (Notification Center). Modes: All / Smart / Critical / Muted — press <kbd style="background:var(--bg3);padding:0 5px;border-radius:3px">N</kbd> to cycle. Press <b>Start Shift</b> when ready.</div>`);
   }, 600);
 })();
 </script>
