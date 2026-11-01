@@ -6,7 +6,6 @@
 
 import { useEffect, useState } from 'react'
 import { useSoc, type SocView } from '@/store/soc-client'
-import { Toaster } from '@/components/ui/sonner'
 import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
+import { NotifBell } from './notif-bell'
 import { DashboardView } from './dashboard-view'
 import { TriageView } from './triage-view'
 import { IncidentsView } from './incidents-view'
@@ -76,7 +76,7 @@ export function SocApp() {
 
   return (
     <div className="dark flex h-screen flex-col overflow-hidden bg-[#05080f] font-sans text-zinc-100">
-      <Toaster theme="dark" position="top-right" richColors closeButton offset={{ top: '118px' }} mobileOffset={{ top: '118px' }} />
+      {/* Zero-popup build: no Toaster, no modals on load — the bell above is the only event outlet */}
 
       {/* ---------- Top bar ---------- */}
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800 bg-[#0a0f1c] px-3 sm:px-4">
@@ -92,7 +92,7 @@ export function SocApp() {
 
         {/* Engine status */}
         <div className="hidden items-center gap-1.5 md:flex" title={engine.connected ? 'Detection engine connected' : 'Detection engine offline — retrying'}>
-          {engine.connected ? <Wifi className="h-3.5 w-3.5 text-emerald-400" /> : <WifiOff className="h-3.5 w-3.5 animate-pulse text-red-400" />}
+          {engine.connected ? <Wifi className="h-3.5 w-3.5 text-emerald-400" /> : <WifiOff className="h-3.5 w-3.5 text-red-400" />}
           <span className={cn('text-[10px] font-semibold uppercase tracking-wider', engine.connected ? 'text-emerald-400' : 'text-red-400')}>
             {engine.connected ? 'Engine Live' : 'Offline'}
           </span>
@@ -132,6 +132,8 @@ export function SocApp() {
             <span className="font-mono text-xs font-bold text-amber-300">{progress!.xp} XP</span>
           </div>
         ) : null}
+
+        <NotifBell />
 
         <Button
           size="sm"
@@ -208,7 +210,7 @@ export function SocApp() {
           {!ready ? (
             <div className="flex h-full items-center justify-center">
               <div className="flex flex-col items-center gap-3 text-zinc-500">
-                <Shield className="h-10 w-10 animate-pulse text-amber-400/60" />
+                <Shield className="h-10 w-10 text-amber-400/60" />
                 <div className="text-sm">Connecting to the SOC platform…</div>
               </div>
             </div>

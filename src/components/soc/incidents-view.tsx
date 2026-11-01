@@ -36,7 +36,7 @@ function PhaseStepper({ inc }: { inc: Incident }) {
           >
             <span className="font-mono">{i + 1}</span>
             <span className="truncate normal-case tracking-normal">{p.name}</span>
-            {done || inc.status === 'Closed' ? <CheckCircle2 className="ml-auto h-3 w-3 shrink-0" /> : active ? <Circle className="ml-auto h-3 w-3 shrink-0 animate-pulse" /> : null}
+            {done || inc.status === 'Closed' ? <CheckCircle2 className="ml-auto h-3 w-3 shrink-0" /> : active ? <Circle className="ml-auto h-3 w-3 shrink-0" /> : null}
           </div>
         )
       })}

@@ -6,13 +6,21 @@
 
 import { create } from 'zustand'
 import { io, type Socket } from 'socket.io-client'
-import { toast } from 'sonner'
 import type { PlatformAlert, Incident, Metrics, Progress, ShiftState } from '@/lib/soc/store'
 import type { Vuln } from '@/lib/soc/intel'
 import type { PlaybookStep } from '@/lib/soc/playbooks'
 
 export interface NetTick { t: number; inMbps: number; outMbps: number; pps: number; conns: number; anomaly: boolean }
 export interface LogLine { t: number; source: string; level: string; text: string }
+
+/* ============================================================
+   Zero-popup notification log — the ONLY event outlet.
+   Nothing ever renders on screen by itself; every event lands
+   in `notifs` and is shown only inside the bell panel.
+   ============================================================ */
+export type NotifSev = 'crit' | 'high' | 'warn' | 'ok' | 'info' | 'achievement'
+export interface NotifEntry { id: number; sev: NotifSev; title: string; msg?: string; t: number }
+let notifSeq = 0
 
 export type SocView =
   | 'dashboard' | 'triage' | 'incidents' | 'network' | 'intel'
@@ -77,6 +85,12 @@ interface SocState {
   logLines: LogLine[]
   engine: EngineStatus
 
+  notifs: NotifEntry[]
+  notifUnread: number
+  pushNotif: (sev: NotifSev, title: string, msg?: string) => void
+  markNotifsRead: () => void
+  clearNotifs: () => void
+
   init: () => void
   refresh: () => Promise<void>
   act: (action: Record<string, unknown>) => Promise<ActionResponse | null>
@@ -87,6 +101,9 @@ interface SocState {
 let socket: Socket | null = null
 let initialized = false
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
+// zero-popup: ids already logged to the bell (dedupes socket vs polling paths)
+const seenAlertIds = new Set<string>()
+let firstRefreshDone = false
 
 function scheduleDebouncedRefresh(refresh: () => Promise<void>) {
   if (refreshTimer) clearTimeout(refreshTimer)
@@ -119,6 +136,16 @@ export const useSoc = create<SocState>((set, get) => ({
   engine: {
     connected: false, intensity: 'normal', intensityLabel: 'Normal', intensities: [], generated: 0, uptimeSec: 0, clients: 0,
   },
+
+  notifs: [],
+  notifUnread: 0,
+  pushNotif: (sev, title, msg) =>
+    set((s) => ({
+      notifs: [{ id: ++notifSeq, sev, title, msg, t: Date.now() }, ...s.notifs].slice(0, 100),
+      notifUnread: s.notifUnread + 1,
+    })),
+  markNotifsRead: () => set({ notifUnread: 0 }),
+  clearNotifs: () => set({ notifs: [], notifUnread: 0 }),
 
   init: () => {
     if (initialized) return
@@ -164,12 +191,14 @@ export const useSoc = create<SocState>((set, get) => ({
       const existing = get().alerts.some((a) => a.id === pa.id)
       if (!existing) {
         set({ alerts: [pa, ...get().alerts] })
-        if (pa.severity === 'Critical' || pa.severity === 'High') {
-          toast[pa.severity === 'Critical' ? 'error' : 'warning'](
-            `${pa.severity} · ${pa.type}`,
-            { description: pa.title, duration: 5000 },
-          )
-        }
+        seenAlertIds.add(pa.id) // logged below — don't double-log on the next refresh
+        // zero-popup: every new alert is logged to the bell silently — no toast, ever
+        const sev: NotifSev =
+          pa.severity === 'Critical' ? 'crit'
+          : pa.severity === 'High' ? 'high'
+          : pa.severity === 'Medium' ? 'warn'
+          : 'info'
+        get().pushNotif(sev, `${pa.severity} · ${pa.type}`, pa.title)
         scheduleDebouncedRefresh(refresh)
       }
     })
@@ -187,6 +216,22 @@ export const useSoc = create<SocState>((set, get) => ({
       const r = await fetch('/api/soc/state', { cache: 'no-store' })
       if (!r.ok) return
       const data = (await r.json()) as FullStateResponse
+      // zero-popup: alerts discovered by polling (no live websocket) are logged too —
+      // first refresh seeds the seen-set silently so the opening queue never floods the bell
+      if (firstRefreshDone) {
+        const fresh = data.alerts.filter((a) => !seenAlertIds.has(a.id))
+        for (const a of fresh) {
+          const sev: NotifSev =
+            a.severity === 'Critical' ? 'crit'
+            : a.severity === 'High' ? 'high'
+            : a.severity === 'Medium' ? 'warn'
+            : 'info'
+          get().pushNotif(sev, `${a.severity} · ${a.type}`, a.title)
+        }
+      }
+      seenAlertIds.clear()
+      for (const a of data.alerts) seenAlertIds.add(a.id)
+      firstRefreshDone = true
       set({
         ready: true,
         alerts: data.alerts,
@@ -222,15 +267,16 @@ export const useSoc = create<SocState>((set, get) => ({
       if (res.shift) patch.shift = res.shift
       if (Object.keys(patch).length) set(patch)
 
-      // toasts
+      // zero-popup: action results are logged to the bell, never popped on screen
       if (res.newAchievements?.length) {
-        for (const a of res.newAchievements) toast.success(`🏆 Achievement: ${a}`, { duration: 6000 })
+        for (const a of res.newAchievements) get().pushNotif('achievement', `Achievement unlocked: ${a}`)
       }
       if (res.message) {
-        if (res.kind === 'good') toast.success(res.message, { duration: 6000 })
-        else if (res.kind === 'bad') toast.error(res.message, { duration: 9000 })
-        else if (res.kind === 'achievement') toast.success(res.message, { duration: 6000 })
-        else toast.info(res.message, { duration: 4000 })
+        const sev: NotifSev =
+          res.kind === 'good' || res.kind === 'achievement' ? 'ok'
+          : res.kind === 'bad' ? 'crit'
+          : 'info'
+        get().pushNotif(sev, res.message)
       }
       if (res.progress) {
         // refresh to pick up playbook amendments etc.
@@ -240,14 +286,14 @@ export const useSoc = create<SocState>((set, get) => ({
       }
       return res
     } catch {
-      toast.error('Action failed — is the platform restarting?')
+      get().pushNotif('crit', 'Action failed — is the platform restarting?')
       return null
     }
   },
 
   setIntensity: (key) => {
     socket?.emit('intensity:set', key)
-    toast.info(`Engine intensity → ${key}`, { description: 'Alert generation rate changes immediately.' })
+    get().pushNotif('info', `Engine intensity → ${key}`, 'Alert generation rate changes immediately.')
   },
 
   resetProgress: async () => {

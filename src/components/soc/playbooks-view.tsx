@@ -14,7 +14,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import {
   BookOpen, CheckCircle2, Circle, Plus, Trash2, Pen, ListChecks, Lightbulb,
 } from 'lucide-react'
@@ -109,37 +108,38 @@ export function PlaybooksView() {
                     {pb.appliesTo.map((a) => <Badge key={a} variant="outline" className="border-zinc-700 text-[9px] text-zinc-400">applies to: {a}</Badge>)}
                   </div>
                 </div>
-                <Dialog open={open} onOpenChange={setOpen}>
-                  <DialogTrigger asChild>
-                    <Button size="sm" className="h-8 gap-1.5 bg-amber-500 text-xs font-bold text-black hover:bg-amber-400">
-                      <Pen className="h-3.5 w-3.5" /> Amend playbook
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="border-zinc-800 bg-zinc-900 sm:max-w-md">
-                    <DialogHeader>
-                      <DialogTitle className="text-sm text-zinc-100">Add a step to “{pb.title}”</DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-3 pt-1">
-                      <div>
-                        <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Step title</div>
-                        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Verify EDR agent health before trusting 'no findings'" className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700" />
-                      </div>
-                      <div>
-                        <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">What to do and why</div>
-                        <Textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="Describe the action, the evidence it produces, and when to skip it…" className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700" />
-                      </div>
-                      <div className="flex items-start gap-2 rounded border border-teal-500/20 bg-teal-500/5 p-2 text-[10px] leading-relaxed text-zinc-500">
-                        <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-teal-400" />
-                        Amended steps persist in the database and are marked as yours — exactly how real SOC runbooks evolve after incidents.
-                      </div>
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs" onClick={() => setOpen(false)}>Cancel</Button>
-                        <Button size="sm" disabled={!title.trim() || !desc.trim()} className="h-8 bg-amber-500 text-xs font-bold text-black hover:bg-amber-400" onClick={() => void addStep()}>Add step (+10 XP)</Button>
-                      </div>
-                    </div>
-                  </DialogContent>
-                </Dialog>
+                <Button
+                  size="sm"
+                  onClick={() => setOpen((o) => !o)}
+                  aria-expanded={open}
+                  className="h-8 gap-1.5 bg-amber-500 text-xs font-bold text-black hover:bg-amber-400"
+                >
+                  <Pen className="h-3.5 w-3.5" /> {open ? 'Close amend form' : 'Amend playbook'}
+                </Button>
               </div>
+
+              {/* zero-popup: the amend form expands inline — no dialog ever covers the page */}
+              {open ? (
+                <div className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/70 p-3">
+                  <div className="text-xs font-bold text-zinc-100">Add a step to “{pb.title}”</div>
+                  <div>
+                    <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Step title</div>
+                    <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Verify EDR agent health before trusting 'no findings'" className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700" />
+                  </div>
+                  <div>
+                    <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">What to do and why</div>
+                    <Textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="Describe the action, the evidence it produces, and when to skip it…" className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700" />
+                  </div>
+                  <div className="flex items-start gap-2 rounded border border-teal-500/20 bg-teal-500/5 p-2 text-[10px] leading-relaxed text-zinc-500">
+                    <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-teal-400" />
+                    Amended steps persist in the database and are marked as yours — exactly how real SOC runbooks evolve after incidents.
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs" onClick={() => setOpen(false)}>Cancel</Button>
+                    <Button size="sm" disabled={!title.trim() || !desc.trim()} className="h-8 bg-amber-500 text-xs font-bold text-black hover:bg-amber-400" onClick={() => void addStep()}>Add step (+10 XP)</Button>
+                  </div>
+                </div>
+              ) : null}
 
               <div>
                 <div className="mb-1 flex items-center justify-between text-[10px] text-zinc-500">
