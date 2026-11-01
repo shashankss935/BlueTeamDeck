@@ -1,0 +1,303 @@
+'use client'
+
+// ============================================================
+// SOC Simulator — client store (zustand) + engine WebSocket
+// ============================================================
+
+import { create } from 'zustand'
+import { io, type Socket } from 'socket.io-client'
+import type { PlatformAlert, Incident, Metrics, Progress, ShiftState } from '@/lib/soc/store'
+import type { Vuln } from '@/lib/soc/intel'
+import type { PlaybookStep } from '@/lib/soc/playbooks'
+
+export interface NetTick { t: number; inMbps: number; outMbps: number; pps: number; conns: number; anomaly: boolean }
+export interface LogLine { t: number; source: string; level: string; text: string }
+
+/* ============================================================
+   Zero-popup notification log — the ONLY event outlet.
+   Nothing ever renders on screen by itself; every event lands
+   in `notifs` and is shown only inside the bell panel.
+   ============================================================ */
+export type NotifSev = 'crit' | 'high' | 'warn' | 'ok' | 'info' | 'achievement'
+export interface NotifEntry { id: number; sev: NotifSev; title: string; msg?: string; t: number }
+let notifSeq = 0
+
+export type SocView =
+  | 'dashboard' | 'triage' | 'incidents' | 'network' | 'intel'
+  | 'vulns' | 'playbooks' | 'terminal' | 'academy' | 'career'
+
+interface EngineStatus {
+  connected: boolean
+  intensity: string
+  intensityLabel: string
+  intensities: Array<{ key: string; label: string; desc: string }>
+  generated: number
+  uptimeSec: number
+  clients: number
+}
+
+interface FullStateResponse {
+  alerts: PlatformAlert[]
+  incidents: Incident[]
+  metrics: Metrics
+  progress: Progress
+  shift: ShiftState
+  vulns: Array<Vuln & { assignedTo?: string; statusOverride?: string; recommendedTeam: string }>
+  playbooks: Array<{ id: string; steps: PlaybookStep[] }>
+  levels: Array<{ min: number; name: string; role: string }>
+}
+
+export interface ActionResponse {
+  ok: boolean
+  message: string
+  kind?: 'good' | 'bad' | 'info' | 'achievement'
+  xpDelta?: number
+  alert?: PlatformAlert
+  incidents?: Incident[]
+  progress?: Progress
+  metrics?: Metrics
+  newAchievements?: string[]
+  shift?: ShiftState
+}
+
+interface SocState {
+  ready: boolean
+  view: SocView
+  setView: (v: SocView) => void
+
+  alerts: PlatformAlert[]
+  incidents: Incident[]
+  metrics: Metrics | null
+  progress: Progress | null
+  shift: ShiftState | null
+  vulns: FullStateResponse['vulns']
+  playbooks: FullStateResponse['playbooks']
+  levels: FullStateResponse['levels']
+
+  selectedAlertId: string | null
+  selectAlert: (id: string | null) => void
+  selectedIncidentId: string | null
+  selectIncident: (id: string | null) => void
+  triageFilter: string
+  setTriageFilter: (f: string) => void
+
+  netHistory: NetTick[]
+  logLines: LogLine[]
+  engine: EngineStatus
+
+  notifs: NotifEntry[]
+  notifUnread: number
+  pushNotif: (sev: NotifSev, title: string, msg?: string) => void
+  markNotifsRead: () => void
+  clearNotifs: () => void
+
+  init: () => void
+  refresh: () => Promise<void>
+  act: (action: Record<string, unknown>) => Promise<ActionResponse | null>
+  setIntensity: (key: string) => void
+  resetProgress: () => Promise<void>
+}
+
+let socket: Socket | null = null
+let initialized = false
+let refreshTimer: ReturnType<typeof setTimeout> | null = null
+// zero-popup: ids already logged to the bell (dedupes socket vs polling paths)
+const seenAlertIds = new Set<string>()
+let firstRefreshDone = false
+
+function scheduleDebouncedRefresh(refresh: () => Promise<void>) {
+  if (refreshTimer) clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(() => { refreshTimer = null; void refresh() }, 2500)
+}
+
+export const useSoc = create<SocState>((set, get) => ({
+  ready: false,
+  view: 'dashboard',
+  setView: (v) => set({ view: v }),
+
+  alerts: [],
+  incidents: [],
+  metrics: null,
+  progress: null,
+  shift: null,
+  vulns: [],
+  playbooks: [],
+  levels: [],
+
+  selectedAlertId: null,
+  selectAlert: (id) => set({ selectedAlertId: id }),
+  selectedIncidentId: null,
+  selectIncident: (id) => set({ selectedIncidentId: id }),
+  triageFilter: 'all',
+  setTriageFilter: (f) => set({ triageFilter: f }),
+
+  netHistory: [],
+  logLines: [],
+  engine: {
+    connected: false, intensity: 'normal', intensityLabel: 'Normal', intensities: [], generated: 0, uptimeSec: 0, clients: 0,
+  },
+
+  notifs: [],
+  notifUnread: 0,
+  pushNotif: (sev, title, msg) =>
+    set((s) => ({
+      notifs: [{ id: ++notifSeq, sev, title, msg, t: Date.now() }, ...s.notifs].slice(0, 100),
+      notifUnread: s.notifUnread + 1,
+    })),
+  markNotifsRead: () => set({ notifUnread: 0 }),
+  clearNotifs: () => set({ notifs: [], notifUnread: 0 }),
+
+  init: () => {
+    if (initialized) return
+    initialized = true
+    const refresh = get().refresh
+
+    socket = io('/?XTransformPort=3004', {
+      transports: ['websocket', 'polling'],
+      forceNew: true,
+      reconnection: true,
+      reconnectionAttempts: 20,
+      reconnectionDelay: 1500,
+      timeout: 10000,
+    })
+
+    socket.on('connect', () => set({ engine: { ...get().engine, connected: true } }))
+    socket.on('disconnect', () => set({ engine: { ...get().engine, connected: false } }))
+
+    socket.on('net:tick', (tick: NetTick) => {
+      const hist = [...get().netHistory, tick]
+      if (hist.length > 90) hist.shift()
+      set({ netHistory: hist })
+    })
+
+    socket.on('log:line', (line: LogLine) => {
+      const lines = [...get().logLines, line]
+      if (lines.length > 120) lines.shift()
+      set({ logLines: lines })
+    })
+
+    socket.on('log:backlog', (lines: LogLine[]) => {
+      if (Array.isArray(lines) && lines.length) set({ logLines: lines.slice(-120) })
+    })
+
+    socket.on('alert:new', (alert: PlatformAlert) => {
+      // prepend locally with platform defaults
+      const pa: PlatformAlert = {
+        ...alert,
+        status: 'New',
+        triageNotes: [],
+        timeline: [{ at: alert.createdAt, by: 'system', text: `Alert created by ${alert.source} detection` }],
+      }
+      const existing = get().alerts.some((a) => a.id === pa.id)
+      if (!existing) {
+        set({ alerts: [pa, ...get().alerts] })
+        seenAlertIds.add(pa.id) // logged below — don't double-log on the next refresh
+        // zero-popup: every new alert is logged to the bell silently — no toast, ever
+        const sev: NotifSev =
+          pa.severity === 'Critical' ? 'crit'
+          : pa.severity === 'High' ? 'high'
+          : pa.severity === 'Medium' ? 'warn'
+          : 'info'
+        get().pushNotif(sev, `${pa.severity} · ${pa.type}`, pa.title)
+        scheduleDebouncedRefresh(refresh)
+      }
+    })
+
+    socket.on('engine:status', (st: Partial<EngineStatus>) => {
+      set({ engine: { ...get().engine, ...st } })
+    })
+
+    void refresh()
+    setInterval(() => { void refresh() }, 10000)
+  },
+
+  refresh: async () => {
+    try {
+      const r = await fetch('/api/soc/state', { cache: 'no-store' })
+      if (!r.ok) return
+      const data = (await r.json()) as FullStateResponse
+      // zero-popup: alerts discovered by polling (no live websocket) are logged too —
+      // first refresh seeds the seen-set silently so the opening queue never floods the bell
+      if (firstRefreshDone) {
+        const fresh = data.alerts.filter((a) => !seenAlertIds.has(a.id))
+        for (const a of fresh) {
+          const sev: NotifSev =
+            a.severity === 'Critical' ? 'crit'
+            : a.severity === 'High' ? 'high'
+            : a.severity === 'Medium' ? 'warn'
+            : 'info'
+          get().pushNotif(sev, `${a.severity} · ${a.type}`, a.title)
+        }
+      }
+      seenAlertIds.clear()
+      for (const a of data.alerts) seenAlertIds.add(a.id)
+      firstRefreshDone = true
+      set({
+        ready: true,
+        alerts: data.alerts,
+        incidents: data.incidents,
+        metrics: data.metrics,
+        progress: data.progress,
+        shift: data.shift,
+        vulns: data.vulns,
+        playbooks: data.playbooks,
+        levels: data.levels,
+      })
+    } catch {
+      // server warming up — retry on next interval
+    }
+  },
+
+  act: async (action) => {
+    try {
+      const r = await fetch('/api/soc/action', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(action),
+      })
+      const res = (await r.json()) as ActionResponse
+      // merge deltas
+      const patch: Partial<SocState> = {}
+      if (res.alert) {
+        patch.alerts = get().alerts.map((a) => (a.id === res.alert!.id ? res.alert! : a))
+      }
+      if (res.incidents) patch.incidents = res.incidents
+      if (res.progress) patch.progress = res.progress
+      if (res.metrics) patch.metrics = res.metrics
+      if (res.shift) patch.shift = res.shift
+      if (Object.keys(patch).length) set(patch)
+
+      // zero-popup: action results are logged to the bell, never popped on screen
+      if (res.newAchievements?.length) {
+        for (const a of res.newAchievements) get().pushNotif('achievement', `Achievement unlocked: ${a}`)
+      }
+      if (res.message) {
+        const sev: NotifSev =
+          res.kind === 'good' || res.kind === 'achievement' ? 'ok'
+          : res.kind === 'bad' ? 'crit'
+          : 'info'
+        get().pushNotif(sev, res.message)
+      }
+      if (res.progress) {
+        // refresh to pick up playbook amendments etc.
+        if (action.type === 'playbook-add-step' || action.type === 'playbook-remove-step' || action.type === 'reset') {
+          void get().refresh()
+        }
+      }
+      return res
+    } catch {
+      get().pushNotif('crit', 'Action failed — is the platform restarting?')
+      return null
+    }
+  },
+
+  setIntensity: (key) => {
+    socket?.emit('intensity:set', key)
+    get().pushNotif('info', `Engine intensity → ${key}`, 'Alert generation rate changes immediately.')
+  },
+
+  resetProgress: async () => {
+    await get().act({ type: 'reset' })
+    await get().refresh()
+  },
+}))
