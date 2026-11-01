@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CyberShield SOC Simulator v3.4 — Zero Popups</title>
+<title>CyberShield SOC Simulator v3.5 — Fully Zero-Popup</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&family=Source+Code+Pro:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -51,7 +51,7 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 /* ===== Notification Center Panel ===== */
 .notif-wrap{position:relative}
 .notif-panel{position:absolute;top:42px;right:0;width:370px;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;z-index:1500;box-shadow:0 12px 44px rgba(0,0,0,.65);display:none;overflow:hidden}
-.notif-panel.open{display:block;animation:modalIn .18s ease}
+.notif-panel.open{display:block;animation:panelIn .18s ease}
 .np-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
 .np-head h4{font-size:13px}
 .np-clear{font-size:10px;color:var(--tx3);cursor:pointer;background:none;border:none;font-family:inherit}
@@ -366,16 +366,16 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 /* (v3.3) Toast popups removed completely — zero-popup build.
    Every event is logged silently in the Notification Center (bell). */
 
-/* ===== Modal ===== */
-.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:10000;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
-.modal-overlay.active{display:flex}
-.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:10px;width:580px;max-height:85vh;overflow-y:auto;animation:modalIn .25s ease}
-@keyframes modalIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
-.modal-head{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
-.modal-head h2{font-size:16px}
-.modal-head .modal-close{cursor:pointer;color:var(--tx3);font-size:18px;transition:color .15s}
-.modal-head .modal-close:hover{color:var(--tx1)}
-.modal-body{padding:20px}
+/* ===== (v3.5) Screen-covering overlays removed completely — inline detail panels only ===== */
+@keyframes panelIn{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+.mitre-info{margin-top:14px;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:14px 16px;display:none}
+.mitre-info h4{font-size:13px;color:var(--tx1);display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.mitre-info .mi-close{margin-left:auto;cursor:pointer;color:var(--tx3);font-size:16px}
+.mitre-info .mi-close:hover{color:var(--tx1)}
+.pb-run{margin-top:12px;border-top:1px dashed var(--border2);padding-top:10px;display:none}
+.pb-run label{display:flex;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px;cursor:pointer;font-size:12px}
+.pb-run label:hover{border-color:var(--accent)}
+.pb-done{display:none;margin-top:10px;font-size:12px;color:var(--ok)}
 
 /* ===== Quick Bar ===== */
 .quick-bar{position:fixed;bottom:0;left:210px;right:0;height:36px;background:var(--bg1);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;z-index:50}
@@ -393,7 +393,7 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
 
 <!-- ================= TOP BAR ================= -->
 <div class="top-bar">
-  <div class="logo"><i class="fa-solid fa-shield-halved"></i>CYBERSHIELD<span class="ver">SOC v3.4</span></div>
+  <div class="logo"><i class="fa-solid fa-shield-halved"></i>CYBERSHIELD<span class="ver">SOC v3.5</span></div>
   <div class="divider"></div>
   <div class="metric"><span class="dot" id="threatDot" style="background:var(--ok)"></span>THREAT LEVEL: <span class="val" id="threatLevel">LOW</span></div>
   <div class="divider"></div>
@@ -565,6 +565,7 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
         <span style="font-size:10px;color:var(--tx3)" id="mitreCov"></span>
       </div>
       <div class="mitre-matrix" id="mitreMatrix"></div>
+      <div class="mitre-info" id="mitreInfoBox"></div>
     </div>
 
     <!-- INTEL -->
@@ -635,18 +636,12 @@ h1,h2,h3,h4,h5{font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:
   <span style="margin-left:auto;font-size:10px;color:var(--tx3)" id="shiftClock">SHIFT: 00:00 / 10:00</span>
 </div>
 
-<!-- Modal -->
-<div class="modal-overlay" id="modalOverlay">
-  <div class="modal">
-    <div class="modal-head"><h2 id="modalTitle">Title</h2><span class="modal-close" id="modalClose">&times;</span></div>
-    <div class="modal-body" id="modalBody"></div>
-  </div>
-</div>
+<!-- (v3.5) Screen-covering dialogs removed completely — every detail renders inline in its view. Nothing ever covers the screen. -->
 
 <script>
 /* ============================================================
-   CyberShield SOC Simulator v3.4 — ZERO-POPUP · LEARNING LEVELS · ATLAS AI
-   - Zero popups (v3.3 kept): everything lands in the bell silently.
+   CyberShield SOC Simulator v3.5 — FULLY ZERO-POPUP · LEARNING LEVELS · ATLAS AI
+   - Zero popups (v3.5 final): bell-only events + inline panels; nothing ever covers the screen.
    - NEW: EASY / MEDIUM / HARD learning levels — spawn tempo, template pool,
      scoring multipliers, AI verbosity and campaign rate all scale by level.
    - NEW: ATLAS Gen-5 AI — difficulty-aware hints (GUIDED / STANDARD / COVERT),
@@ -1223,15 +1218,6 @@ const ENGINE = {
   }
 };
 
-/* ================= MODAL ================= */
-function openModal(title, html){
-  $('modalTitle').innerHTML = title;
-  $('modalBody').innerHTML = html;
-  $('modalOverlay').classList.add('active');
-}
-$('modalClose').onclick = () => $('modalOverlay').classList.remove('active');
-$('modalOverlay').onclick = e => { if(e.target === $('modalOverlay')) $('modalOverlay').classList.remove('active'); };
-
 /* ================= NAVIGATION ================= */
 function switchView(v){
   STATE.view = v;
@@ -1760,15 +1746,20 @@ function renderMITRE(){
   $('mitreCov').textContent = `${seen.size} of ${MITRE.reduce((s,m)=>s+m.techs.length,0)} techniques observed in your triage`;
 }
 function mitreInfo(id, name, tac){
+  // v3.5: inline panel below the matrix instead of a covering overlay
   const seen = STATE.mitreSeen.has(id);
   const alerts = STATE.alerts.filter(a => a.tech === id).length;
-  openModal('<i class="fa-solid fa-chess-board" style="color:var(--accent)"></i> ' + id + ' — ' + esc(name), `
-    <div class="ad-mitre" style="margin-bottom:12px"><div class="technique">${id}</div><div><div class="tactic" style="color:var(--tx1);font-weight:700">${esc(name)}</div><div class="tactic">Tactic: ${esc(tac)}</div></div></div>
+  const box = $('mitreInfoBox');
+  box.style.display = 'block';
+  box.innerHTML = `
+    <h4><i class="fa-solid fa-chess-board" style="color:var(--accent)"></i> ${id} — ${esc(name)}<span class="mi-close" onclick="$('mitreInfoBox').style.display='none'" title="Hide">&times;</span></h4>
     <div style="font-size:12px;line-height:1.8;color:var(--tx2)">
+      • Tactic: <b style="color:var(--tx1)">${esc(tac)}</b><br>
       • Status in your SOC: <b style="color:${seen?'var(--ok)':'var(--tx3)'}">${seen?'confirmed / observed':'not yet observed'}</b><br>
       • Alerts mapped to this technique in current queue: <b>${alerts}</b><br>
+      • KB record: run <b>kb ${id}</b> in the terminal for kill-chain / NIST / mitigations<br>
       • Detections covering it: Sigma rules, EDR behavioral, netflow ML
-    </div>`);
+    </div>`;
 }
 
 /* ================= THREAT INTEL ================= */
@@ -1864,23 +1855,35 @@ function renderPlaybooks(){
       <h4>${esc(p.n)} <span class="sev-badge sev-${p.sev}">${p.sev}</span></h4>
       <p>${esc(p.d)}</p>
       <ul class="pb-steps">${p.steps.map(s => `<li><i class="fa-solid fa-angle-right"></i>${esc(s)}</li>`).join('')}</ul>
-      <button class="btn" onclick="execPlaybook('${p.id}')"><i class="fa-solid fa-play"></i> Execute Playbook</button>
+      <div class="pb-run" id="pbRun-${p.id}"></div>
+      <button class="btn pb-exec" onclick="execPlaybook('${p.id}')"><i class="fa-solid fa-play"></i> Execute Playbook</button>
     </div>`).join('');
 }
 function execPlaybook(id){
+  // v3.5: walkthrough expands inside the card — no covering overlay
   const p = PLAYBOOKS.find(x => x.id === id);
-  openModal('<i class="fa-solid fa-book-open" style="color:var(--accent)"></i> ' + esc(p.n), `
-    <div style="font-size:12px;color:var(--tx2);margin-bottom:14px">${esc(p.d)} — walk through each step.</div>
-    <div id="pbSteps">${p.steps.map((s,i) => `
-      <label style="display:flex;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:6px;margin-bottom:6px;cursor:pointer;font-size:12px">
-        <input type="checkbox" onchange="pbCheck(this)" style="accent-color:var(--accent)"> <b style="color:var(--accent)">${i+1}.</b> ${esc(s)}
-      </label>`).join('')}</div>
-    <div style="margin-top:14px;display:none;font-size:12px;color:var(--ok)" id="pbDone"><i class="fa-solid fa-circle-check"></i> Playbook executed — response documented.</div>`);
+  const run = $('pbRun-' + id);
+  const card = run.closest('.pb-card');
+  const btn = card.querySelector('.pb-exec');
+  if(run.style.display === 'block'){
+    run.style.display = 'none';
+    card.querySelector('.pb-steps').style.display = '';
+    btn.innerHTML = '<i class="fa-solid fa-play"></i> Execute Playbook';
+    return;
+  }
+  if(!run.innerHTML){
+    run.innerHTML = `<div style="font-size:11px;color:var(--tx2);margin-bottom:8px">${esc(p.d)} — check each step as you walk it.</div>` +
+      p.steps.map((s,i) => `<label><input type="checkbox" onchange="pbCheck(this,'${id}')" style="accent-color:var(--accent)"> <b style="color:var(--accent)">${i+1}.</b> ${esc(s)}</label>`).join('') +
+      `<div class="pb-done" id="pbDone-${id}"><i class="fa-solid fa-circle-check"></i> Playbook executed — response documented.</div>`;
+  }
+  run.style.display = 'block';
+  card.querySelector('.pb-steps').style.display = 'none';
+  btn.innerHTML = '<i class="fa-solid fa-chevron-up"></i> Close walkthrough';
 }
-function pbCheck(cb){
-  const all = [...document.querySelectorAll('#pbSteps input')];
+function pbCheck(cb, id){
+  const all = [...document.querySelectorAll('#pbRun-' + id + ' input')];
   if(all.length && all.every(c => c.checked)){
-    $('pbDone').style.display = 'block';
+    $('pbDone-' + id).style.display = 'block';
     STATE.score += 8;
     unlock('bookworm');
     NOTIF.push('ok', 'Playbook executed end-to-end', '+8 pts — muscle memory built');
@@ -2000,7 +2003,7 @@ document.addEventListener('keydown', e => {
   const map = {'1':'dash','2':'triage','3':'network','4':'siem','5':'incidents','6':'hunt','7':'mitre','8':'intel','9':'vuln','0':'terminal'};
   if(map[e.key]) switchView(map[e.key]);
   else if(e.key.toLowerCase() === 's') toggleSound();
-  else if(e.key === 'Escape'){ $('modalOverlay').classList.remove('active'); NOTIF.closePanel(); }
+  else if(e.key === 'Escape'){ NOTIF.closePanel(); }
 });
 window.addEventListener('resize', () => { if(STATE.view==='dash') drawDashChart(); if(STATE.view==='network') drawNetChart(); });
 
@@ -2015,12 +2018,12 @@ window.addEventListener('resize', () => { if(STATE.view==='dash') drawDashChart(
   });
   // seed a starting queue — silently, like everything else in the zero-popup build
   for(let i=0;i<6;i++) ENGINE.spawnAlert();
-  NOTIF.push('purple', 'Welcome to CyberShield SOC v3.4 — learn your way up',
-    'Pick a LEVEL in the top bar: EASY (ATLAS guides every call), MEDIUM (standard SOC), HARD (expert flood, score ×1.5). ATLAS Gen-5 maps every alert to MITRE ATT&CK®, Cyber Kill Chain® and NIST CSF 2.0, and pushes intel bulletins to this bell. Zero popups, as always.');
+  NOTIF.push('purple', 'Welcome to CyberShield SOC v3.5 — learn your way up',
+    'Pick a LEVEL in the top bar: EASY (ATLAS guides every call), MEDIUM (standard SOC), HARD (expert flood, score ×1.5). ATLAS Gen-5 maps every alert to MITRE ATT&CK®, Cyber Kill Chain® and NIST CSF 2.0, and pushes intel bulletins to this bell. v3.5: the last covering dialogs are gone — details now open inline. Zero popups, completely.');
   ENGINE.updateTopbar();
   renderDashFeed(); renderSysStatus(); renderConns(); renderMITRE(); renderIntel();
   drawDashChart(); drawNetChart();
-  TERM.print(`<span class="header">CyberShield SOC · IR-Shell v3.4 (zero-popup build · ATLAS Gen-5)</span>
+  TERM.print(`<span class="header">CyberShield SOC · IR-Shell v3.5 (fully zero-popup · ATLAS Gen-5)</span>
 Connected to cybershield-soc (node EU-CENTRAL-1). Type <span class="cmd-line">help</span> to list commands. Try <span class="cmd-line">trends</span> or <span class="cmd-line">kb T1078.004</span>.`);
 })();
 </script>

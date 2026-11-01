@@ -42,6 +42,12 @@ checks = {
     'zero-popup hint in panel':       'Zero popups' in html,
     'push() logs only (no spawn)':    'push(sev, title, msg, opts={}){\n    this.addLog(sev, title, msg);' in html,
     # general integrity
+    # v3.5: the LAST covering dialogs removed — inline detail panels only
+    'no modal code at all':           'modal' not in html.lower(),
+    'no openModal callers':           'openModal' not in html,
+    'no fullscreen dimmer overlay':   'backdrop-filter' not in html and 'z-index:10000' not in html,
+    'mitre inline info panel':        'id="mitreInfoBox"' in html and 'function mitreInfo' in html,
+    'playbook walkthrough inline':    'pbRun-${p.id}' in html and 'pbDone-${id}' in html and 'pb-exec' in html,
     'no leftover markers':            'JSCORE' not in html,
     'closing html':                   html.rstrip().endswith('</html>'),
     'all 14 views present':           all(f'id="view-{v}"' in html for v in
