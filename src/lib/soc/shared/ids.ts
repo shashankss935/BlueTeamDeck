@@ -8,6 +8,25 @@ export type Severity = 'Critical' | 'High' | 'Medium' | 'Low' | 'Info'
 export type GroundTruth = 'True Positive' | 'False Positive' | 'Benign True Positive'
 export type AlertStatus = 'New' | 'Investigating' | 'Classified' | 'Escalated' | 'Resolved'
 
+// 10-category alert catalogue
+export type AlertCategory =
+  | 'Email Security'
+  | 'Identity Security'
+  | 'Endpoint Security'
+  | 'Network Security'
+  | 'Web Security'
+  | 'Cloud Security'
+  | 'Data Security'
+  | 'Insider Threat'
+  | 'Vulnerability'
+  | 'Persistence'
+
+export const ALERT_CATEGORIES: AlertCategory[] = [
+  'Email Security', 'Identity Security', 'Endpoint Security', 'Network Security',
+  'Web Security', 'Cloud Security', 'Data Security', 'Insider Threat',
+  'Vulnerability', 'Persistence',
+]
+
 export interface IntelHit {
   source: string
   verdict: string
@@ -19,6 +38,135 @@ export interface Enrichment {
   srcASN: string
   intelHits: IntelHit[]
   whoisAge: string
+  /* v10 enrichment additions */
+  enrichedAt?: string          // when the enrichment lookup ran (ISO)
+  detectionConfidence?: string // High / Medium / Low
+  ipReputation?: string        // verdict for the source IP
+  domainReputation?: string    // verdict for the primary domain (if any)
+  fileHashReputation?: string  // verdict for the primary file hash (if any)
+  intelProvider?: string       // primary TI provider consulted
+}
+
+export interface LogEntry { source: string; ts: string; text: string; level?: string }
+export interface EventEntry { id: string; ts: string; name: string; details: string }
+export interface ProcessEntry { pid: string; name: string; cmd: string; parent?: string; user?: string; note?: string }
+export interface ConnectionEntry { ts: string; proto: string; src: string; dst: string; dstPort: number; info: string; verdict?: string }
+export interface DnsEntry { ts: string; query: string; qtype: string; answer: string; verdict?: string }
+
+export interface AuthEntry { ts: string; user: string; result: 'success' | 'failure'; method: string; src: string; geo?: string; note?: string }
+export interface SessionEntry { id: string; startedAt: string; status: 'active' | 'revoked' | 'expired'; src: string; geo: string; device: string; trust: string }
+export interface MfaEntry { ts: string; method: string; result: string; note?: string }
+export interface OAuthGrant { app: string; scope: string; grantedAt: string; verdict: string }
+
+export interface EmailMeta {
+  from: string
+  fromName?: string
+  replyTo?: string
+  subject: string
+  messageId: string
+  recipients: string[]
+  cc?: string[]
+  spf: string
+  dkim: string
+  dmarc: string
+  deliveryStatus: string
+  attachments: Array<{ name: string; type: string; size: string; sha256: string; sandboxVerdict: string }>
+  urls: Array<{ url: string; verdict: string }>
+}
+
+export interface IdentityMeta {
+  accountType: string          // user / service / privileged admin
+  privilegeLevel: string
+  authHistory: AuthEntry[]     // last 30 days sign-ins (sample)
+  sessions: SessionEntry[]
+  mfa: { method: string; registered: string; events: MfaEntry[] }
+  riskSignals: string[]
+  oauthGrants?: OAuthGrant[]
+  privilegedActivity?: string[]
+  passwordChangedAt?: string
+  mfaChangedAt?: string
+}
+
+export interface EndpointMeta {
+  deviceId: string
+  os: string
+  agentVersion: string
+  loggedInUser: string
+  processTree: ProcessEntry[]
+  files: Array<{ path: string; sha256: string; verdict: string; action: string }>
+  registry?: Array<{ key: string; value: string; verdict: string }>
+  persistence?: string[]
+  sandboxVerdict?: string
+}
+
+export interface NetworkMeta {
+  connections: ConnectionEntry[]
+  dns?: DnsEntry[]
+  ja3?: string
+  userAgent?: string
+  bytesIn?: number
+  bytesOut?: number
+  beacon?: { intervalSec: number; jitterPct: number; count: number }
+}
+
+export interface FileMeta {
+  name: string
+  type: string
+  size: string
+  sha256: string
+  verdict: string
+  sandbox: { score: number; behaviors: string[] }
+  droppedPath?: string
+}
+
+export interface CloudMeta {
+  provider: string
+  account: string
+  apiCalls: Array<{ ts: string; call: string; resource: string; verdict: string }>
+  resources?: string[]
+}
+
+export interface MitreEntry {
+  id: string
+  name: string
+  tactic: string
+  subTechnique?: string
+  explanation: string
+}
+
+export interface ResponsePlan {
+  investigate: string[]
+  contain: string[]
+  eradicate: string[]
+  recover: string[]
+  escalate: string
+  closure: string
+}
+
+// Why this alert is correlated to its campaign — confirmed vs suspected
+export interface CorrelationEvidence {
+  field: string      // e.g. 'source IP', 'C2 domain', 'file hash'
+  value: string
+  confirmed: boolean
+  note: string
+}
+
+export interface TimelineEvent { ts: string; actor: string; event: string; details?: string }
+
+export interface AlertEvidence {
+  logs: LogEntry[]               // raw detection logs (multi-source)
+  events: EventEntry[]           // related endpoint/directory/OS events
+  attackTimeline: TimelineEvent[]// pre-detection attack activity
+  mitre: MitreEntry[]
+  response: ResponsePlan
+  checklist: string[]            // evidence-collection checklist for this alert type
+  email?: EmailMeta
+  identity?: IdentityMeta
+  endpoint?: EndpointMeta
+  network?: NetworkMeta
+  file?: FileMeta
+  cloud?: CloudMeta
+  correlation?: CorrelationEvidence[]
 }
 
 export interface EngineAlert {
@@ -47,6 +195,18 @@ export interface EngineAlert {
   chainId?: string
   chainLabel?: string
   createdAt: string
+  /* v10 investigation-model additions (optional — buildAlert fills defaults) */
+  category?: AlertCategory
+  detectionRule?: string
+  detectionConfidence?: string
+  eventTime?: string            // original security event time (UTC)
+  lastUpdated?: string          // last enrichment/update time (UTC)
+  assetRole?: string
+  networkZone?: string
+  deviceInfo?: string
+  relatedUsers?: string[]
+  relatedAssets?: string[]
+  evidence?: AlertEvidence
 }
 
 export interface ChainContext {
@@ -74,6 +234,10 @@ export function hex(len: number): string {
 
 export function nowIso(): string {
   return new Date().toISOString()
+}
+
+export function isoMinus(iso: string, sec: number): string {
+  return new Date(new Date(iso).getTime() - sec * 1000).toISOString()
 }
 
 // ---------- realistic address pools (RFC 5737 documentation ranges) ----------
@@ -157,12 +321,17 @@ export function makeAlertId(): string {
   return `ALR-${ymd}-${String(alertSeq).padStart(4, '0')}`
 }
 
-export function enrichmentFor(kind: keyof typeof INTEL_HITS): Enrichment {
+// overrides let templates keep the event-provided geo consistent with enrichment
+// (data-quality rule: never contradict the raw log's own GeoIP field)
+export function enrichmentFor(
+  kind: keyof typeof INTEL_HITS,
+  overrides?: { srcGeo?: string; srcASN?: string; whoisAge?: string },
+): Enrichment {
   return {
-    srcGeo: pick(GEO_LOCATIONS),
-    srcASN: pick(ASNS),
+    srcGeo: overrides?.srcGeo ?? pick(GEO_LOCATIONS),
+    srcASN: overrides?.srcASN ?? pick(ASNS),
     intelHits: INTEL_HITS[kind],
-    whoisAge: `${rr(2, 90)} days`,
+    whoisAge: overrides?.whoisAge ?? `${rr(2, 90)} days`,
   }
 }
 

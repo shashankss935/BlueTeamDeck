@@ -76,6 +76,10 @@ interface SocState {
 
   selectedAlertId: string | null
   selectAlert: (id: string | null) => void
+  triageNavStack: string[]
+  pushTriageNav: (id: string) => void
+  popTriageNav: () => string | null
+  clearTriageNav: () => void
   selectedIncidentId: string | null
   selectIncident: (id: string | null) => void
   triageFilter: string
@@ -126,6 +130,16 @@ export const useSoc = create<SocState>((set, get) => ({
 
   selectedAlertId: null,
   selectAlert: (id) => set({ selectedAlertId: id }),
+  triageNavStack: [],
+  pushTriageNav: (id) => set((s) => ({ triageNavStack: [...s.triageNavStack.slice(-5), id] })),
+  popTriageNav: () => {
+    const st = get().triageNavStack
+    if (!st.length) return null
+    const prev = st[st.length - 1]
+    set({ triageNavStack: st.slice(0, -1) })
+    return prev
+  },
+  clearTriageNav: () => set({ triageNavStack: [] }),
   selectedIncidentId: null,
   selectIncident: (id) => set({ selectedIncidentId: id }),
   triageFilter: 'all',
@@ -187,6 +201,10 @@ export const useSoc = create<SocState>((set, get) => ({
         status: 'New',
         triageNotes: [],
         timeline: [{ at: alert.createdAt, by: 'system', text: `Alert created by ${alert.source} detection` }],
+        viewedTabs: [],
+        peerOpened: false,
+        checklistDone: [],
+        containment: [],
       }
       const existing = get().alerts.some((a) => a.id === pa.id)
       if (!existing) {

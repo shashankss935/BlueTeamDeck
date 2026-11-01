@@ -1,25 +1,35 @@
 'use client'
 
 // ============================================================
-// SOC Simulator — Alert Triage (queue | detail | actions)
+// SOC Simulator — Alert Triage v10 (queue | investigation | actions)
+// Left: filterable, searchable, sortable queue with campaign chips
+// Centre: context-sensitive tabbed investigation workspace
+// Right: evidence checklist, classification, severity adjustment,
+//        containment, escalation, closure summary + score
 // ============================================================
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, useEffect } from 'react'
 import { useSoc } from '@/store/soc-client'
-import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState, timeAgo, fmtClock, sourceColor } from './bits'
+import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState, timeAgo, fmtClock, sourceColor, SEV_ORDER } from './bits'
+import {
+  LogsTab, TimelineTab, EmailTab, IdentityTab, EndpointTab, NetworkTab, CloudTab,
+  IntelTab, MitreTab, RelatedTab, ScoreCard, ChecklistPanel, Cell,
+} from './triage-tabs'
 import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Radar, FileSearch, ArrowUpRight, CheckCircle2, StickyNote, Lightbulb, Crosshair,
-  Link2, MapPin, Globe, SearchCheck, BookOpen,
+  Link2, SearchCheck, BookOpen, Search, ChevronLeft, ShieldCheck, SlidersHorizontal,
+  Inbox, ArrowLeftRight,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
-import type { GroundTruth } from '@/lib/soc/shared/ids'
+import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -30,14 +40,7 @@ const FILTERS = [
   { id: 'resolved', label: 'Resolved' },
 ]
 
-function InfoCell({ k, v, tone }: { k: string; v: string; tone?: string }) {
-  return (
-    <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
-      <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-600">{k}</div>
-      <div className={cn('mt-0.5 truncate font-mono text-xs font-semibold', tone ?? 'text-zinc-200')} title={v}>{v}</div>
-    </div>
-  )
-}
+// ---------------- queue item ----------------
 
 function QueueItem({ a, selected, onClick }: { a: PlatformAlert; selected: boolean; onClick: () => void }) {
   return (
@@ -52,7 +55,7 @@ function QueueItem({ a, selected, onClick }: { a: PlatformAlert; selected: boole
         <span className="font-mono text-[9px] text-zinc-600">{a.id}</span>
         {a.chainId ? (
           <span className="inline-flex items-center gap-0.5 rounded border border-fuchsia-500/30 bg-fuchsia-500/10 px-1 text-[9px] font-semibold text-fuchsia-300" title={`Correlated campaign: ${a.chainLabel}`}>
-            <Link2 className="h-2.5 w-2.5" /> chain
+            <Link2 className="h-2.5 w-2.5" /> campaign
           </span>
         ) : null}
         <span className="ml-auto font-mono text-[9px] text-zinc-600">{timeAgo(a.createdAt)}</span>
@@ -62,192 +65,240 @@ function QueueItem({ a, selected, onClick }: { a: PlatformAlert; selected: boole
         <SeverityBadge s={a.severity} />
         <StatusBadge s={a.status} />
         <span className={cn('font-mono text-[9px]', sourceColor(a.source))}>{a.source}</span>
+        {a.relatedAssets?.length ? (
+          <span className="font-mono text-[9px] text-zinc-600" title="affected assets">{a.relatedAssets.length} asset{a.relatedAssets.length > 1 ? 's' : ''}</span>
+        ) : null}
       </div>
     </button>
   )
 }
 
-function DetailPane({ alert, guided }: { alert: PlatformAlert; guided: boolean }) {
-  const allAlerts = useSoc((s) => s.alerts)
-  const chainPeers = useMemo(
-    () => allAlerts.filter((x) => x.chainId && x.chainId === alert.chainId && x.id !== alert.id).slice(0, 4),
-    [allAlerts, alert.chainId, alert.id],
-  )
+// ---------------- overview tab ----------------
+
+function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boolean }) {
   return (
     <div className="space-y-4">
-      {/* headline */}
+      {/* identification */}
       <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[10px] text-zinc-500">{alert.id}</span>
-          <SeverityBadge s={alert.severity} />
-          <StatusBadge s={alert.status} />
-          <span className={cn('font-mono text-[10px]', sourceColor(alert.source))}>{alert.source} · {alert.type}</span>
-          <span className="ml-auto font-mono text-[10px] text-zinc-500">{fmtClock(alert.createdAt)}</span>
-        </div>
-        <h2 className="mt-1.5 text-base font-bold leading-snug text-zinc-100">{alert.title}</h2>
-        <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{alert.description}</p>
-      </div>
-
-      {/* chain correlation */}
-      {alert.chainId && chainPeers.length ? (
-        <div className="rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/5 p-3">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-fuchsia-300">
-            <Link2 className="h-3.5 w-3.5" /> Correlated campaign — {alert.chainLabel}
-          </div>
-          <div className="mt-1.5 space-y-1">
-            {chainPeers.map((p) => (
-              <div key={p.id} className="flex items-center gap-2 text-[11px]">
-                <span className="font-mono text-zinc-500">{p.id}</span>
-                <span className="truncate text-zinc-400">{p.title}</span>
-                <StatusBadge s={p.status} />
-              </div>
-            ))}
-          </div>
-          <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
-            These alerts share attacker infrastructure — triage them as one story, not isolated events. Chain awareness is what separates Tier 1 operators from ticket-closers.
-          </p>
-        </div>
-      ) : null}
-
-      {/* connection grid */}
-      <div>
-        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Connection & context</div>
+        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Alert identification</div>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          <InfoCell k="Source IP" v={alert.srcIP} tone="text-orange-300" />
-          <InfoCell k="Dest IP" v={alert.dstIP} tone="text-zinc-200" />
-          <InfoCell k="Src Port" v={alert.srcPort != null ? String(alert.srcPort) : '—'} />
-          <InfoCell k="Dst Port" v={alert.dstPort != null ? String(alert.dstPort) : '—'} />
-          <InfoCell k="Protocol" v={alert.protocol} />
-          <InfoCell k="Host" v={alert.hostname} />
-          <InfoCell k="User" v={alert.username} />
-          <InfoCell k="Asset role" v={alert.source} />
+          <Cell k="Alert ID" v={a.id} tone="text-amber-300" />
+          <Cell k="Detection source" v={a.source} mono={false} />
+          <Cell k="Detection rule" v={a.detectionRule ?? '—'} />
+          <Cell k="Category" v={a.category ?? '—'} mono={false} />
+          <Cell k="Created (UTC)" v={a.createdAt.replace('T', ' ').substring(0, 19) + 'Z'} />
+          <Cell k="Original event (UTC)" v={a.eventTime ? a.eventTime.replace('T', ' ').substring(0, 19) + 'Z' : '—'} />
+          <Cell k="Last updated (UTC)" v={a.lastUpdated ? a.lastUpdated.replace('T', ' ').substring(0, 19) + 'Z' : '—'} />
+          <Cell k="Detection confidence" v={a.detectionConfidence ?? '—'} tone="text-amber-300" />
         </div>
+        <p className="mt-1 text-[10px] text-zinc-600">Detection (created) and original event time are shown separately — the event always precedes detection latency.</p>
       </div>
 
-      {/* enrichment */}
+      {/* description */}
       <div>
-        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Enrichment (auto)</div>
-        <div className="grid gap-1.5 sm:grid-cols-2">
-          <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
-            <div className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider text-zinc-600"><MapPin className="h-3 w-3" /> Geo / ASN</div>
-            <div className="mt-1 text-xs text-zinc-300">{alert.enrichment.srcGeo}</div>
-            <div className="font-mono text-[10px] text-zinc-500">{alert.enrichment.srcASN}</div>
-            <div className="font-mono text-[10px] text-zinc-600">domain age: {alert.enrichment.whoisAge}</div>
-          </div>
-          <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
-            <div className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider text-zinc-600"><Globe className="h-3 w-3" /> Threat intel</div>
-            {alert.enrichment.intelHits.map((h, i) => (
-              <div key={i} className="mt-1 text-[11px] leading-snug">
-                <span className="font-semibold text-zinc-300">{h.source}:</span>{' '}
-                <span className={h.verdict.includes('no hits') || h.verdict.includes('clean') ? 'text-emerald-400' : 'text-red-400'}>{h.verdict}</span>{' '}
-                <span className="text-zinc-600">({h.confidence})</span>
-              </div>
+        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">What happened</div>
+        <p className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">{a.description}</p>
+      </div>
+
+      {/* connection & asset context */}
+      <div>
+        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Connection & asset context</div>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <Cell k="Source IP" v={a.srcIP} tone="text-orange-300" />
+          <Cell k="Dest IP" v={a.dstIP} />
+          <Cell k="Src Port" v={a.srcPort ?? '—'} />
+          <Cell k="Dst Port" v={a.dstPort ?? '—'} />
+          <Cell k="Protocol" v={a.protocol} />
+          <Cell k="Host" v={a.hostname} />
+          <Cell k="User" v={a.username} />
+          <Cell k="Network zone" v={a.networkZone ?? '—'} mono={false} />
+          <Cell k="Asset role" v={a.assetRole ?? '—'} mono={false} />
+          <Cell k="Device" v={a.deviceInfo ?? '—'} mono={false} />
+        </div>
+        {(a.relatedUsers?.length || a.relatedAssets?.length) ? (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {a.relatedUsers?.map((u) => (
+              <span key={u} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">user: {u}</span>
+            ))}
+            {a.relatedAssets?.map((x) => (
+              <span key={x} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">asset: {x}</span>
             ))}
           </div>
-        </div>
+        ) : null}
       </div>
 
-      {/* raw log */}
-      <div>
-        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Raw detection log</div>
-        <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-md border border-zinc-800 bg-black/60 p-3 font-mono text-[11px] leading-relaxed text-yellow-200/90">
-{alert.rawLog}
-        </pre>
-      </div>
-
-      {/* MITRE */}
-      <div className="flex items-center gap-3 rounded-md border border-amber-500/25 bg-amber-500/5 px-3 py-2.5">
-        <Crosshair className="h-5 w-5 shrink-0 text-amber-400" />
-        <div className="min-w-0">
-          <div className="font-mono text-xs font-bold text-amber-300">{alert.mitreId} — {alert.mitreName}</div>
-          <div className="text-[11px] text-zinc-400">Tactic: {alert.mitreTactic}</div>
-        </div>
-      </div>
-
-      {/* guided hints */}
-      {guided && !alert.classification ? (
+      {/* guided hint */}
+      {guided && !a.classification ? (
         <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-300">
             <Lightbulb className="h-3.5 w-3.5" /> Triage guide (Guided mode)
           </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{alert.triageGuide}</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{a.triageGuide}</p>
         </div>
       ) : null}
 
-      {/* post-decision learning card */}
-      {alert.classification ? (
+      {/* learning card */}
+      {a.classification ? (
         <div className={cn(
           'rounded-lg border p-3',
-          alert.classification === alert.groundTruth ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-red-500/30 bg-red-500/5',
+          a.classification === a.groundTruth ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-red-500/30 bg-red-500/5',
         )}>
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
             <SearchCheck className="h-3.5 w-3.5 text-zinc-400" />
             <span className="text-zinc-400">Your call:</span>
-            <GroundTruthBadge g={alert.classification} />
+            <GroundTruthBadge g={a.classification} />
             <span className="text-zinc-500">·</span>
             <span className="text-zinc-400">Answer:</span>
-            <GroundTruthBadge g={alert.groundTruth} />
-            <span className={cn('ml-auto font-mono text-[10px]', alert.classification === alert.groundTruth ? 'text-emerald-400' : 'text-red-400')}>
-              {alert.classification === alert.groundTruth ? 'CORRECT' : 'REVIEW'}
+            <GroundTruthBadge g={a.groundTruth} />
+            <span className={cn('ml-auto font-mono text-[10px]', a.classification === a.groundTruth ? 'text-emerald-400' : 'text-red-400')}>
+              {a.classification === a.groundTruth ? 'CORRECT' : 'REVIEW'}
             </span>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-400"><span className="font-semibold text-zinc-300">Why:</span> {alert.why}</p>
+          <p className="mt-2 text-xs leading-relaxed text-zinc-400"><span className="font-semibold text-zinc-300">Why:</span> {a.why}</p>
         </div>
       ) : null}
 
-      {/* recommended actions (guided) */}
-      {guided && alert.groundTruth === 'True Positive' ? (
+      {/* response plan reference (guided) */}
+      {guided && a.evidence ? (
         <div>
-          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Response actions (reference)</div>
-          <ol className="space-y-1">
-            {alert.actions.map((a, i) => (
-              <li key={i} className="flex gap-2 rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px] leading-snug text-zinc-400">
-                <span className="font-mono font-bold text-amber-400/80">{i + 1}</span> {a}
-              </li>
-            ))}
-          </ol>
-          <p className="mt-1.5 text-[10px] text-zinc-600">Shown in Guided mode. Execute them by escalating/resolving appropriately.</p>
-        </div>
-      ) : null}
-
-      {/* notes + timeline */}
-      {alert.triageNotes.length ? (
-        <div>
-          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Investigation notes</div>
-          <div className="space-y-1">
-            {alert.triageNotes.map((n, i) => (
-              <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px] text-zinc-300">
-                <span className="font-mono text-[9px] text-zinc-600">{fmtClock(n.at)} · {n.by}</span>
-                <div>{n.text}</div>
+          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Response plan (NIST-aligned reference)</div>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {([
+              ['Investigate', a.evidence.response.investigate],
+              ['Contain', a.evidence.response.contain],
+              ['Eradicate', a.evidence.response.eradicate],
+              ['Recover', a.evidence.response.recover],
+            ] as const).map(([phase, items]) => (
+              <div key={phase} className="rounded-md border border-zinc-800 bg-zinc-900/50 px-2.5 py-2">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-amber-400/80">{phase}</div>
+                <ul className="mt-1 space-y-0.5">
+                  {items.slice(0, 3).map((x, i) => (
+                    <li key={i} className="text-[11px] leading-snug text-zinc-400">• {x}</li>
+                  ))}
+                </ul>
               </div>
             ))}
           </div>
+          <p className="mt-1 text-[10px] leading-relaxed text-zinc-600"><span className="font-semibold text-zinc-500">Escalation:</span> {a.evidence.response.escalate}</p>
+          <p className="mt-0.5 text-[10px] leading-relaxed text-zinc-600"><span className="font-semibold text-zinc-500">Closure requires:</span> {a.evidence.response.closure}</p>
         </div>
       ) : null}
-
-      <div>
-        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Alert timeline</div>
-        <div className="space-y-1 border-l border-zinc-800 pl-3">
-          {alert.timeline.map((t, i) => (
-            <div key={i} className="relative text-[11px] leading-snug">
-              <span className="absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full bg-zinc-600" />
-              <span className="font-mono text-[9px] text-zinc-600">{fmtClock(t.at)}</span>{' '}
-              <span className="text-zinc-600">{t.by}:</span> <span className="text-zinc-400">{t.text}</span>
-            </div>
-          ))}
-        </div>
-      </div>
     </div>
   )
 }
 
-function ActionsPane({ alert }: { alert: PlatformAlert }) {
-  const { act, progress } = useSoc()
+// ---------------- notes tab ----------------
+
+function NotesTab({ a }: { a: PlatformAlert }) {
+  return (
+    <div className="space-y-3">
+      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-600">Investigation notes ({a.triageNotes.length})</div>
+      {a.triageNotes.length ? (
+        <div className="space-y-1.5">
+          {a.triageNotes.map((n, i) => (
+            <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px] text-zinc-300">
+              <span className="font-mono text-[9px] text-zinc-600">{fmtClock(n.at)} · {n.by}</span>
+              <div>{n.text}</div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState title="No notes yet" hint="Document what you checked and what you concluded — use the Add note box in the Actions pane." />
+      )}
+      {a.closureSummary ? (
+        <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Closure summary</div>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-300">{a.closureSummary}</p>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// ---------------- detail pane with context-sensitive tabs ----------------
+
+function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident }: {
+  alert: PlatformAlert
+  guided: boolean
+  all: PlatformAlert[]
+  onOpenPeer: (id: string) => void
+  onCreateIncident: () => void
+}) {
+  const { act } = useSoc()
+  const ev = a.evidence
+  const hasPeers = !!a.chainId && all.some((x) => x.chainId === a.chainId)
+
+  // context-sensitive tab list — never render empty/irrelevant tabs
+  const tabs = useMemo(() => {
+    const t: Array<{ id: string; label: string }> = [{ id: 'overview', label: 'Overview' }]
+    t.push({ id: 'logs', label: 'Logs' })
+    if (ev?.email) t.push({ id: 'email', label: 'Email' })
+    if (ev?.identity) t.push({ id: 'identity', label: 'Identity' })
+    if (ev?.endpoint) t.push({ id: 'endpoint', label: 'Endpoint' })
+    if (ev?.network) t.push({ id: 'network', label: 'Network' })
+    if (ev?.cloud) t.push({ id: 'cloud', label: 'Cloud' })
+    t.push({ id: 'timeline', label: 'Timeline' })
+    t.push({ id: 'intel', label: 'Threat Intel' })
+    t.push({ id: 'mitre', label: 'MITRE' })
+    if (hasPeers) t.push({ id: 'related', label: `Campaign (${all.filter((x) => x.chainId === a.chainId).length})` })
+    t.push({ id: 'notes', label: `Notes (${a.triageNotes.length})` })
+    return t
+  }, [ev, hasPeers, all, a.chainId, a.triageNotes.length])
+
+  // track evidence viewing server-side (drives investigation scoring)
+  const tracked = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    tracked.current = new Set()
+  }, [a.id])
+  function handleTabChange(id: string) {
+    if (!tracked.current.has(id)) {
+      tracked.current.add(id)
+      void act({ type: 'track-view', alertId: a.id, tab: id })
+    }
+  }
+
+  return (
+    <Tabs key={a.id} defaultValue="overview" onValueChange={handleTabChange}>
+      <TabsList className="flex h-9 w-full flex-wrap items-center gap-1 overflow-x-auto bg-zinc-900/80 py-1">
+        {tabs.map((t) => (
+          <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>
+        ))}
+      </TabsList>
+
+      <div className="mt-3">
+        <TabsContent value="overview"><OverviewTab alert={a} guided={guided} /></TabsContent>
+        <TabsContent value="logs"><LogsTab a={a} /></TabsContent>
+        {ev?.email ? <TabsContent value="email"><EmailTab e={ev.email} /></TabsContent> : null}
+        {ev?.identity ? <TabsContent value="identity"><IdentityTab e={ev.identity} /></TabsContent> : null}
+        {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} /></TabsContent> : null}
+        {ev?.network ? <TabsContent value="network"><NetworkTab e={ev.network} /></TabsContent> : null}
+        {ev?.cloud ? <TabsContent value="cloud"><CloudTab e={ev.cloud} /></TabsContent> : null}
+        <TabsContent value="timeline"><TimelineTab a={a} /></TabsContent>
+        <TabsContent value="intel"><IntelTab a={a} /></TabsContent>
+        <TabsContent value="mitre"><MitreTab a={a} /></TabsContent>
+        {hasPeers ? (
+          <TabsContent value="related">
+            <RelatedTab a={a} all={all} onOpenPeer={onOpenPeer} onCreateIncident={onCreateIncident} />
+          </TabsContent>
+        ) : null}
+        <TabsContent value="notes"><NotesTab a={a} /></TabsContent>
+      </div>
+    </Tabs>
+  )
+}
+
+// ---------------- actions pane ----------------
+
+function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
+  const { act } = useSoc()
   const [tier, setTier] = useState('1')
   const [note, setNote] = useState('')
+  const [newSev, setNewSev] = useState<string>('unchanged')
+  const [sevJust, setSevJust] = useState('')
+  const [summary, setSummary] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const done = alert.status === 'Resolved'
+  const done = a.status === 'Resolved'
 
   async function run(action: Record<string, unknown>) {
     if (busy) return
@@ -256,52 +307,128 @@ function ActionsPane({ alert }: { alert: PlatformAlert }) {
     setBusy(false)
   }
 
+  async function runSeverity() {
+    if (busy || newSev === 'unchanged') return
+    setBusy(true)
+    const r = await act({ type: 'adjust-severity', alertId: a.id, severity: newSev, justification: sevJust })
+    if (r?.ok) { setNewSev('unchanged'); setSevJust('') }
+    setBusy(false)
+  }
+
   return (
     <div className="space-y-4">
+      {/* 1 investigate */}
       <div>
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">1 · Investigate</div>
         <Button
-          variant="outline" size="sm" disabled={busy || done || alert.status !== 'New'}
+          variant="outline" size="sm" disabled={busy || done || a.status !== 'New'}
           className="h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-yellow-500/50 hover:text-yellow-300"
-          onClick={() => void run({ type: 'investigate', alertId: alert.id })}
+          onClick={() => void run({ type: 'investigate', alertId: a.id })}
         >
           <FileSearch className="h-3.5 w-3.5" /> Begin investigation
         </Button>
-        <p className="mt-1 text-[10px] leading-relaxed text-zinc-600">Read the log, check enrichment, query context — then classify.</p>
+        <div className="mt-2">
+          <ChecklistPanel a={a} onToggle={(item) => void run({ type: 'check-item', alertId: a.id, item })} />
+        </div>
+        <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-600">Work the checklist against the evidence tabs — every tab you open is scored.</p>
       </div>
 
+      {/* 2 classify */}
       <div>
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">2 · Classify</div>
         <div className="space-y-1.5">
           {(['True Positive', 'False Positive', 'Benign True Positive'] as GroundTruth[]).map((g) => (
             <Button
-              key={g} variant="outline" size="sm" disabled={busy || done || !!alert.classification}
+              key={g} variant="outline" size="sm" disabled={busy || done || !!a.classification}
               className={cn(
                 'h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs',
                 g === 'True Positive' && 'hover:border-red-500/60 hover:text-red-300',
                 g === 'False Positive' && 'hover:border-zinc-400/60 hover:text-zinc-200',
                 g === 'Benign True Positive' && 'hover:border-teal-500/60 hover:text-teal-300',
               )}
-              onClick={() => void run({ type: 'classify', alertId: alert.id, classification: g })}
+              onClick={() => void run({ type: 'classify', alertId: a.id, classification: g })}
             >
               {g === 'True Positive' ? <Radar className="h-3.5 w-3.5 text-red-400" /> : g === 'False Positive' ? <CheckCircle2 className="h-3.5 w-3.5 text-zinc-400" /> : <BookOpen className="h-3.5 w-3.5 text-teal-400" />}
               {g}
             </Button>
           ))}
         </div>
-        {alert.classification ? (
+        {a.classification ? (
           <div className="mt-1.5 rounded border border-zinc-800 bg-zinc-900/50 px-2 py-1.5 text-[10px] text-zinc-500">
-            Classified: <span className="font-semibold text-zinc-300">{alert.classification}</span> — see the learning card in the detail pane.
+            Classified: <span className="font-semibold text-zinc-300">{a.classification}</span>
           </div>
         ) : null}
       </div>
 
+      {/* severity adjustment */}
+      <div>
+        <div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-600">
+          <SlidersHorizontal className="h-3 w-3" /> Severity adjustment
+        </div>
+        {a.severityAdjust ? (
+          <div className="rounded border border-zinc-800 bg-zinc-900/50 px-2 py-1.5 text-[10px] text-zinc-400">
+            {a.severityAdjust.from} → <span className="font-semibold text-zinc-200">{a.severityAdjust.to}</span> — {a.severityAdjust.justification}
+          </div>
+        ) : (
+          <>
+            <Select value={newSev} onValueChange={setNewSev} disabled={busy || done}>
+              <SelectTrigger className="h-8 w-full border-zinc-700 bg-zinc-900 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent className="border-zinc-700 bg-zinc-900">
+                <SelectItem value="unchanged" className="text-xs">Keep {a.severity}</SelectItem>
+                {SEV_ORDER.filter((s) => s !== a.severity).map((s) => (
+                  <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Textarea
+              value={sevJust} onChange={(e) => setSevJust(e.target.value)} rows={2}
+              placeholder="Justification (required) — e.g. 'asset is a lab VM, no prod data'"
+              className="mt-1.5 border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700"
+            />
+            <Button
+              variant="outline" size="sm" disabled={busy || done || newSev === 'unchanged' || sevJust.trim().length < 10}
+              onClick={() => void runSeverity()}
+              className="mt-1.5 h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/60 hover:text-amber-300"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" /> Apply severity change
+            </Button>
+          </>
+        )}
+      </div>
+
+      {/* containment */}
+      {a.evidence && !done ? (
+        <div>
+          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Containment (simulated)</div>
+          <div className="space-y-1">
+            {a.evidence.response.contain.map((c, i) => {
+              const executed = a.containment.includes(c)
+              return (
+                <button
+                  key={i}
+                  disabled={busy || done || executed}
+                  onClick={() => void run({ type: 'contain', alertId: a.id, action: c })}
+                  className={cn(
+                    'flex w-full items-start gap-2 rounded border px-2.5 py-1.5 text-left text-[11px] leading-snug transition-colors',
+                    executed ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-300' : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:border-orange-500/50 hover:text-orange-200',
+                  )}
+                >
+                  {executed ? <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-emerald-400" /> : <Crosshair className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />}
+                  <span>{c}</span>
+                  {executed ? <span className="ml-auto shrink-0 font-mono text-[9px] uppercase">done</span> : null}
+                </button>
+              )
+            })}
+          </div>
+          <p className="mt-1 text-[10px] leading-relaxed text-zinc-600">Containment on a false positive costs XP — verify first, then act.</p>
+        </div>
+      ) : null}
+
+      {/* 3 escalate */}
       <div>
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">3 · Escalate</div>
         <Select value={tier} onValueChange={setTier} disabled={busy || done}>
-          <SelectTrigger className="h-8 w-full border-zinc-700 bg-zinc-900 text-xs">
-            <SelectValue />
-          </SelectTrigger>
+          <SelectTrigger className="h-8 w-full border-zinc-700 bg-zinc-900 text-xs"><SelectValue /></SelectTrigger>
           <SelectContent className="border-zinc-700 bg-zinc-900">
             <SelectItem value="1" className="text-xs">Tier 2 — Senior Analyst</SelectItem>
             <SelectItem value="2" className="text-xs">Tier 3 — IR Team (opens incident)</SelectItem>
@@ -309,7 +436,7 @@ function ActionsPane({ alert }: { alert: PlatformAlert }) {
           </SelectContent>
         </Select>
         <Button
-          variant="outline" size="sm" disabled={busy || done} onClick={() => void run({ type: 'escalate', alertId: alert.id, tier: parseInt(tier) })}
+          variant="outline" size="sm" disabled={busy || done} onClick={() => void run({ type: 'escalate', alertId: a.id, tier: parseInt(tier) })}
           className="mt-1.5 h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-orange-500/60 hover:text-orange-300"
         >
           <ArrowUpRight className="h-3.5 w-3.5" /> Escalate
@@ -317,17 +444,38 @@ function ActionsPane({ alert }: { alert: PlatformAlert }) {
         <p className="mt-1 text-[10px] leading-relaxed text-zinc-600">Escalating a Critical true positive to IR/CSIRT earns bonus XP. Over-escalating benign noise burns emergency capacity.</p>
       </div>
 
+      {/* 4 resolve */}
       <div>
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">4 · Resolve</div>
+        {!done ? (
+          <>
+            <Textarea
+              value={summary} onChange={(e) => setSummary(e.target.value)} rows={3}
+              placeholder="Closure summary (30+ chars): what happened, what you did, outcome."
+              className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700"
+            />
+            <Button
+              variant="outline" size="sm" disabled={busy || !a.classification || summary.trim().length < 30}
+              onClick={() => void run({ type: 'closure-summary', alertId: a.id, summary })}
+              className="mt-1.5 h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-zinc-400 hover:text-zinc-100"
+            >
+              <StickyNote className="h-3.5 w-3.5" /> Save closure summary
+            </Button>
+          </>
+        ) : null}
         <Button
-          variant="outline" size="sm" disabled={busy || done} onClick={() => void run({ type: 'resolve', alertId: alert.id })}
-          className="h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-emerald-500/60 hover:text-emerald-300"
+          variant="outline" size="sm" disabled={busy || done || !a.classification} onClick={() => void run({ type: 'resolve', alertId: a.id })}
+          className={cn('h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs', !done && 'hover:border-emerald-500/60 hover:text-emerald-300')}
         >
-          <CheckCircle2 className="h-3.5 w-3.5" /> Mark resolved
+          <CheckCircle2 className="h-3.5 w-3.5" /> {done ? 'Resolved' : 'Mark resolved'}
         </Button>
-        <p className="mt-1 text-[10px] leading-relaxed text-zinc-600">Requires classification first — closures without disposition destroy triage-quality data.</p>
+        {!a.classification && !done ? (
+          <p className="mt-1 text-[10px] leading-relaxed text-zinc-600">Requires classification first — closures without disposition destroy triage-quality data.</p>
+        ) : null}
+        {done ? <div className="mt-2"><ScoreCard a={a} /></div> : null}
       </div>
 
+      {/* note */}
       <div>
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Add note</div>
         <Textarea
@@ -335,7 +483,7 @@ function ActionsPane({ alert }: { alert: PlatformAlert }) {
           className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700"
         />
         <Button
-          variant="outline" size="sm" disabled={busy || !note.trim()} onClick={() => { void run({ type: 'note', alertId: alert.id, text: note.trim() }); setNote('') }}
+          variant="outline" size="sm" disabled={busy || !note.trim()} onClick={() => { void run({ type: 'note', alertId: a.id, text: note.trim() }); setNote('') }}
           className="mt-1.5 h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-zinc-400 hover:text-zinc-100"
         >
           <StickyNote className="h-3.5 w-3.5" /> Save note (+1 XP)
@@ -345,29 +493,154 @@ function ActionsPane({ alert }: { alert: PlatformAlert }) {
   )
 }
 
+// ---------------- main view ----------------
+
 export function TriageView() {
-  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act } = useSoc()
+  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav } = useSoc()
+  const [search, setSearch] = useState('')
+  const [sevFilter, setSevFilter] = useState('all')
+  const [sourceFilter, setSourceFilter] = useState('all')
+  const [catFilter, setCatFilter] = useState('all')
+  const [sort, setSort] = useState('priority')
+  const guided = progress?.guidedMode ?? true
+
+  const sources = useMemo(() => [...new Set(alerts.map((a) => a.source))].sort(), [alerts])
+  const categories = useMemo(() => [...new Set(alerts.map((a) => a.category).filter(Boolean))].sort() as string[], [alerts])
 
   const filtered = useMemo(() => {
+    let list = [...alerts]
     switch (triageFilter) {
-      case 'new': return alerts.filter((a) => a.status === 'New')
-      case 'investigating': return alerts.filter((a) => a.status === 'Investigating')
-      case 'classified': return alerts.filter((a) => a.status === 'Classified')
-      case 'escalated': return alerts.filter((a) => a.status === 'Escalated')
-      case 'resolved': return alerts.filter((a) => a.status === 'Resolved')
-      default: return alerts
+      case 'new': list = list.filter((a) => a.status === 'New'); break
+      case 'investigating': list = list.filter((a) => a.status === 'Investigating'); break
+      case 'classified': list = list.filter((a) => a.status === 'Classified'); break
+      case 'escalated': list = list.filter((a) => a.status === 'Escalated'); break
+      case 'resolved': list = list.filter((a) => a.status === 'Resolved'); break
     }
-  }, [alerts, triageFilter])
+    if (sevFilter !== 'all') list = list.filter((a) => a.severity === sevFilter)
+    if (sourceFilter !== 'all') list = list.filter((a) => a.source === sourceFilter)
+    if (catFilter !== 'all') list = list.filter((a) => a.category === catFilter)
+    const q = search.trim().toLowerCase()
+    if (q) {
+      list = list.filter((a) =>
+        a.id.toLowerCase().includes(q)
+        || a.title.toLowerCase().includes(q)
+        || a.username.toLowerCase().includes(q)
+        || a.hostname.toLowerCase().includes(q)
+        || a.srcIP.toLowerCase().includes(q)
+        || a.dstIP.toLowerCase().includes(q)
+        || (a.chainId ?? '').toLowerCase().includes(q)
+        || (a.chainLabel ?? '').toLowerCase().includes(q),
+      )
+    }
+    if (sort === 'priority') {
+      list.sort((x, y) => {
+        const sev = SEV_ORDER.indexOf(x.severity) - SEV_ORDER.indexOf(y.severity)
+        if (sev !== 0) return sev
+        const st = ['New', 'Investigating', 'Classified', 'Escalated'].indexOf(x.status) - ['New', 'Investigating', 'Classified', 'Escalated'].indexOf(y.status)
+        if (st !== 0) return st
+        return y.createdAt.localeCompare(x.createdAt)
+      })
+    } else if (sort === 'newest') {
+      list.sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+    } else if (sort === 'oldest') {
+      list.sort((x, y) => x.createdAt.localeCompare(y.createdAt))
+    } else if (sort === 'campaign') {
+      list.sort((x, y) => (x.chainId ?? 'zzz').localeCompare(y.chainId ?? 'zzz') || y.createdAt.localeCompare(x.createdAt))
+    }
+    return list
+  }, [alerts, triageFilter, sevFilter, sourceFilter, catFilter, search, sort])
 
   const selected = alerts.find((a) => a.id === selectedAlertId) ?? null
-  const guided = progress?.guidedMode ?? true
+
+  // open a campaign peer while keeping the current investigation recoverable
+  function openPeer(id: string) {
+    if (!selected) return
+    if (selected.chainId) void act({ type: 'open-peer', alertId: selected.id })
+    pushTriageNav(selected.id)
+    selectAlert(id)
+  }
+  function back() {
+    const prev = popTriageNav()
+    if (prev) selectAlert(prev)
+  }
+  function createIncident() {
+    if (selected?.chainId) void act({ type: 'campaign-incident', chainId: selected.chainId })
+  }
+
+  const filterBar = (
+    <>
+      <div className="relative">
+        <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
+        <Input
+          value={search} onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search ID, IP, user, host, campaign…"
+          className="h-8 border-zinc-700 bg-zinc-900 pl-7 text-xs placeholder:text-zinc-700"
+        />
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id} onClick={() => setTriageFilter(f.id)}
+            className={cn(
+              'rounded px-2 py-1 text-[10px] font-semibold transition-colors',
+              triageFilter === f.id ? 'bg-amber-500 text-black' : 'bg-zinc-800/70 text-zinc-400 hover:text-zinc-200',
+            )}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        <Select value={sevFilter} onValueChange={setSevFilter}>
+          <SelectTrigger className="h-7 border-zinc-800 bg-zinc-900 text-[10px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-zinc-700 bg-zinc-900">
+            <SelectItem value="all" className="text-[11px]">All severities</SelectItem>
+            {SEV_ORDER.map((s) => <SelectItem key={s} value={s} className="text-[11px]">{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={sourceFilter} onValueChange={setSourceFilter}>
+          <SelectTrigger className="h-7 border-zinc-800 bg-zinc-900 text-[10px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-zinc-700 bg-zinc-900">
+            <SelectItem value="all" className="text-[11px]">All sources</SelectItem>
+            {sources.map((s) => <SelectItem key={s} value={s} className="text-[11px]">{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={catFilter} onValueChange={setCatFilter}>
+          <SelectTrigger className="h-7 border-zinc-800 bg-zinc-900 text-[10px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-zinc-700 bg-zinc-900">
+            <SelectItem value="all" className="text-[11px]">All categories</SelectItem>
+            {categories.map((c) => <SelectItem key={c} value={c} className="text-[11px]">{c}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={sort} onValueChange={setSort}>
+          <SelectTrigger className="h-7 border-zinc-800 bg-zinc-900 text-[10px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-zinc-700 bg-zinc-900">
+            <SelectItem value="priority" className="text-[11px]">Sort: priority</SelectItem>
+            <SelectItem value="newest" className="text-[11px]">Sort: newest</SelectItem>
+            <SelectItem value="oldest" className="text-[11px]">Sort: oldest</SelectItem>
+            <SelectItem value="campaign" className="text-[11px]">Sort: campaign</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </>
+  )
+
+  const queueList = (
+    <>
+      {filtered.length ? (
+        filtered.map((a) => <QueueItem key={a.id} a={a} selected={a.id === selectedAlertId} onClick={() => selectAlert(a.id)} />)
+      ) : (
+        <EmptyState icon={<Inbox className="h-8 w-8" />} title="No alerts match" hint="Adjust filters or search — new detections arrive continuously from the engine." />
+      )}
+    </>
+  )
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold text-zinc-100">Alert Triage</h1>
-          <p className="text-xs text-zinc-500">Read → enrich → query → classify → act. Accuracy and judgment earn XP.</p>
+          <p className="text-xs text-zinc-500">Evidence-driven investigation workspace: read → enrich → correlate → classify → contain → resolve. Scored on methodology, not clicks.</p>
         </div>
         <div className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-1.5">
           <Lightbulb className={cn('h-3.5 w-3.5', guided ? 'text-teal-400' : 'text-zinc-600')} />
@@ -382,41 +655,49 @@ export function TriageView() {
       </div>
 
       {/* Desktop 3-pane */}
-      <div className="hidden gap-3 xl:grid xl:grid-cols-[300px_minmax(0,1fr)_270px]">
+      <div className="hidden gap-3 xl:grid xl:grid-cols-[310px_minmax(0,1fr)_290px]">
         <div className="flex max-h-[calc(100vh-190px)] flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40">
-          <div className="border-b border-zinc-800 p-2.5">
-            <div className="flex flex-wrap gap-1">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.id} onClick={() => setTriageFilter(f.id)}
-                  className={cn(
-                    'rounded px-2 py-1 text-[10px] font-semibold transition-colors',
-                    triageFilter === f.id ? 'bg-amber-500 text-black' : 'bg-zinc-800/70 text-zinc-400 hover:text-zinc-200',
-                  )}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <ScrollArea className="min-h-0 flex-1">
-            {filtered.length ? (
-              filtered.map((a) => <QueueItem key={a.id} a={a} selected={a.id === selectedAlertId} onClick={() => selectAlert(a.id)} />)
-            ) : (
-              <EmptyState title="No alerts in this filter" hint="New detections arrive continuously from the engine." />
-            )}
-          </ScrollArea>
+          <div className="space-y-2 border-b border-zinc-800 p-2.5">{filterBar}</div>
+          <ScrollArea className="min-h-0 flex-1">{queueList}</ScrollArea>
           <div className="border-t border-zinc-800 px-3 py-1.5 text-[10px] text-zinc-600">{filtered.length} alerts</div>
         </div>
 
         <div className="max-h-[calc(100vh-190px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-          {selected ? <DetailPane alert={selected} guided={guided} /> : (
-            <EmptyState icon={<Radar className="h-10 w-10" />} title="Select an alert from the queue" hint="Work top-down: Critical and ongoing first. Use filters to manage the flow." />
+          {selected ? (
+            <>
+              {/* headline + breadcrumb for peer navigation */}
+              <div className="mb-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[10px] text-zinc-500">{selected.id}</span>
+                  <SeverityBadge s={selected.severity} />
+                  <StatusBadge s={selected.status} />
+                  <span className={cn('font-mono text-[10px]', sourceColor(selected.source))}>{selected.source} · {selected.type}</span>
+                  {selected.chainId ? (
+                    <span className="inline-flex items-center gap-0.5 rounded border border-fuchsia-500/30 bg-fuchsia-500/10 px-1.5 text-[9px] font-semibold text-fuchsia-300">
+                      <Link2 className="h-2.5 w-2.5" /> {selected.chainLabel}
+                    </span>
+                  ) : null}
+                  <span className="ml-auto font-mono text-[10px] text-zinc-500">{fmtClock(selected.createdAt)}</span>
+                </div>
+                <h2 className="text-base font-bold leading-snug text-zinc-100">{selected.title}</h2>
+                {triageNavStack.length ? (
+                  <button onClick={back} className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-400 hover:border-amber-500/50 hover:text-amber-300">
+                    <ChevronLeft className="h-3 w-3" /> Back to investigation of {triageNavStack[triageNavStack.length - 1]}
+                  </button>
+                ) : null}
+              </div>
+              <DetailPane
+                alert={selected} guided={guided} all={alerts}
+                onOpenPeer={openPeer} onCreateIncident={createIncident}
+              />
+            </>
+          ) : (
+            <EmptyState icon={<Radar className="h-10 w-10" />} title="Select an alert from the queue" hint="Work top-down: Critical and ongoing first. Use the priority sort and filters to manage the flow." />
           )}
         </div>
 
         <div className="max-h-[calc(100vh-190px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-3.5">
-          {selected ? <ActionsPane alert={selected} /> : <EmptyState title="Actions appear here" hint="Investigate → classify → escalate/resolve." />}
+          {selected ? <ActionsPane alert={selected} /> : <EmptyState title="Actions appear here" hint="Investigate → classify → contain → escalate/resolve." />}
         </div>
       </div>
 
@@ -429,30 +710,22 @@ export function TriageView() {
             <TabsTrigger value="actions" className="text-xs">Actions</TabsTrigger>
           </TabsList>
           <TabsContent value="queue" className="mt-2">
-            <div className="flex flex-wrap gap-1 pb-2">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.id} onClick={() => setTriageFilter(f.id)}
-                  className={cn(
-                    'rounded px-2 py-1 text-[10px] font-semibold transition-colors',
-                    triageFilter === f.id ? 'bg-amber-500 text-black' : 'bg-zinc-800/70 text-zinc-400',
-                  )}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40">
-              {filtered.length ? (
-                filtered.map((a) => <QueueItem key={a.id} a={a} selected={a.id === selectedAlertId} onClick={() => selectAlert(a.id)} />)
-              ) : (
-                <EmptyState title="No alerts in this filter" />
-              )}
-            </div>
+            <div className="space-y-2 pb-2">{filterBar}</div>
+            <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40">{queueList}</div>
           </TabsContent>
           <TabsContent value="detail" className="mt-2">
             <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-              {selected ? <DetailPane alert={selected} guided={guided} /> : <EmptyState title="Pick an alert from the Queue tab first" />}
+              {selected ? (
+                <>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[10px] text-zinc-500">{selected.id}</span>
+                    <SeverityBadge s={selected.severity} />
+                    <StatusBadge s={selected.status} />
+                  </div>
+                  <h2 className="mb-2 text-sm font-bold text-zinc-100">{selected.title}</h2>
+                  <DetailPane alert={selected} guided={guided} all={alerts} onOpenPeer={openPeer} onCreateIncident={createIncident} />
+                </>
+              ) : <EmptyState title="Pick an alert from the Queue tab first" />}
             </div>
           </TabsContent>
           <TabsContent value="actions" className="mt-2">

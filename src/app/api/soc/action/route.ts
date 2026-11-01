@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import type { GroundTruth } from '@/lib/soc/shared/ids'
+import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
 import type { VulnStatus } from '@/lib/soc/intel'
 import {
   classifyAlert, escalateAlert, resolveAlert, startInvestigation, addNote, deleteAlert,
@@ -8,6 +8,8 @@ import {
   assignVuln, setVulnStatus,
   completeLesson, completeQuiz,
   shiftAction, setGuidedMode, resetProgress,
+  trackView, openPeerAlert, checkListItem, executeContainment,
+  adjustSeverity, saveClosureSummary, createCampaignIncident,
 } from '@/lib/soc/store'
 
 export const dynamic = 'force-dynamic'
@@ -19,6 +21,13 @@ type Action =
   | { type: 'alert-delete'; alertId: string }
   | { type: 'escalate'; alertId: string; tier: number }
   | { type: 'resolve'; alertId: string }
+  | { type: 'track-view'; alertId: string; tab: string }
+  | { type: 'open-peer'; alertId: string }
+  | { type: 'check-item'; alertId: string; item: string }
+  | { type: 'contain'; alertId: string; action: string }
+  | { type: 'adjust-severity'; alertId: string; severity: string; justification: string }
+  | { type: 'closure-summary'; alertId: string; summary: string }
+  | { type: 'campaign-incident'; chainId: string }
   | { type: 'incident-step'; incidentId: string; stepId: string }
   | { type: 'incident-lessons'; incidentId: string; lessons: string }
   | { type: 'incident-close'; incidentId: string }
@@ -48,6 +57,13 @@ export async function POST(req: NextRequest) {
       case 'alert-delete': return NextResponse.json(deleteAlert(body.alertId))
       case 'escalate': return NextResponse.json(await escalateAlert(body.alertId, body.tier))
       case 'resolve': return NextResponse.json(await resolveAlert(body.alertId))
+      case 'track-view': return NextResponse.json(trackView(body.alertId, body.tab))
+      case 'open-peer': return NextResponse.json(openPeerAlert(body.alertId))
+      case 'check-item': return NextResponse.json(checkListItem(body.alertId, body.item))
+      case 'contain': return NextResponse.json(await executeContainment(body.alertId, body.action))
+      case 'adjust-severity': return NextResponse.json(await adjustSeverity(body.alertId, body.severity as Severity, body.justification))
+      case 'closure-summary': return NextResponse.json(await saveClosureSummary(body.alertId, body.summary))
+      case 'campaign-incident': return NextResponse.json(await createCampaignIncident(body.chainId))
       case 'incident-step': return NextResponse.json(await incidentStep(body.incidentId, body.stepId))
       case 'incident-lessons': return NextResponse.json(await incidentLessons(body.incidentId, body.lessons))
       case 'incident-close': return NextResponse.json(await incidentClose(body.incidentId))

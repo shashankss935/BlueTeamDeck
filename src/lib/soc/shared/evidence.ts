@@ -1,0 +1,951 @@
+// ============================================================
+// SOC Simulator — evidence builder (v10 investigation model)
+// Generates the per-alert investigation bundle: raw logs, related
+// events, category-specific evidence (email / identity / endpoint /
+// network / cloud), MITRE mapping, response plan, correlation
+// evidence and the analyst checklist. Dependency-free: also used
+// by the detection engine mini-service.
+// ============================================================
+
+import {
+  type AlertCategory, type AlertEvidence, type ChainContext, type Enrichment,
+  type EventEntry, type LogEntry, type TimelineEvent, type ResponsePlan,
+  type MitreEntry, type CorrelationEvidence,
+  rr, pick, hex, isoMinus,
+  HOSTNAMES, USERNAMES, MALICIOUS_DOMAINS,
+} from './ids'
+
+export interface AlertContentLite {
+  type: string
+  source: string
+  severity: 'Critical' | 'High' | 'Medium' | 'Low' | 'Info'
+  title: string
+  description: string
+  srcIP: string
+  dstIP: string
+  protocol: string
+  hostname: string
+  username: string
+  rawLog: string
+  mitreId: string
+  mitreName: string
+  mitreTactic: string
+  enrichment: Enrichment
+}
+
+export interface EvidenceInput {
+  key: string
+  a: AlertContentLite
+  ctx?: ChainContext
+  chainId?: string
+  chainLabel?: string
+  createdAt: string // detection time (ISO)
+}
+
+// ---------------- helpers ----------------
+
+function domainFrom(raw: string): string {
+  for (const d of MALICIOUS_DOMAINS) if (raw.includes(d)) return d
+  const m = /(?:hxxp:\/\/|https?:\/\/)?([a-z0-9][a-z0-9-]*\.(?:com|net|org|xyz|info|top))/.exec(raw)
+  return m ? m[1] : pick(MALICIOUS_DOMAINS)
+}
+
+function hashFrom(raw: string): string | null {
+  const m = /[a-f0-9]{64}/.exec(raw)
+  return m ? m[0] : null
+}
+
+const sha = () => hex(64)
+
+function ev(id: string, offsetSec: number, createdAt: string, name: string, details: string): EventEntry {
+  return { id, ts: isoMinus(createdAt, offsetSec), name, details }
+}
+
+function tl(offsetSec: number, createdAt: string, actor: string, event: string, details?: string): TimelineEvent {
+  return { ts: isoMinus(createdAt, offsetSec), actor, event, details }
+}
+
+function log(source: string, offsetSec: number, createdAt: string, text: string, level?: string): LogEntry {
+  return { source, ts: isoMinus(createdAt, offsetSec), text, level }
+}
+
+// ---------------- response plans per category ----------------
+
+function responseFor(cat: AlertCategory, a: AlertContentLite): ResponsePlan {
+  const h = a.hostname, u = a.username, s = a.srcIP
+  const base: Record<AlertCategory, ResponsePlan> = {
+    'Email Security': {
+      investigate: [
+        `Identify ALL recipients of the message from the gateway transaction log (not just the first batch)`,
+        `Determine who opened the email and who clicked the link or launched the attachment (proxy + endpoint telemetry)`,
+        `Search endpoint telemetry for the attachment hash and payload domain across the whole estate`,
+        `Check whether any user submitted credentials to a linked page`,
+        `Review gateway logs for related campaigns from the same sender infrastructure`,
+      ],
+      contain: [
+        `Purge all copies of the message from every mailbox (gateway search & destroy)`,
+        `Block the sender domain, payload URL and attachment hash at gateway, proxy and DNS`,
+        `Isolate any endpoint showing payload execution via EDR (keep running for memory evidence)`,
+      ],
+      eradicate: [
+        `Remove dropped payloads, scheduled tasks and run keys from affected hosts`,
+        `Reset credentials for every user who opened/clicked — assume harvested until proven otherwise`,
+        `Re-check mail flow rules for attacker-created forwarding`,
+      ],
+      recover: [
+        `Restore impacted mailboxes/users from clean state and re-enable accounts after reset`,
+        `Re-scan affected endpoints and confirm EDR agents healthy and reporting`,
+        `Heightened monitoring on the sender domain for re-registration (typosquat watch)`,
+      ],
+      escalate: `Escalate to Tier 2/IR immediately if payload EXECUTION or C2 contact is confirmed on any endpoint, or if a privileged mailbox is involved.`,
+      closure: `Closure requires: recipient list, open/click/execution status per recipient, IOC block list (sender, URL, hash), purge confirmation, and credentials-reset log.`,
+    },
+    'Identity Security': {
+      investigate: [
+        `Compare BOTH sign-in sessions: IPs, devices, tokens, MFA claims and geolocation`,
+        `Pull the last 30 days of authentication history for the account (${u}) — baseline vs anomaly`,
+        `Inspect device details and device-trust state for each session`,
+        `Examine MFA registration events — look for re-registration or new methods`,
+        `Audit OAuth grants, mailbox rules and password/MFA changes made recently`,
+        `Identify what the suspicious session ACCESSED — mail, files, admin portals`,
+      ],
+      contain: [
+        `Revoke ALL sessions and refresh tokens for the account immediately`,
+        `Force password reset and re-register MFA`,
+        `Block the source IP ${s} at the identity provider and edge`,
+      ],
+      eradicate: [
+        `Remove attacker-created OAuth grants, inbox rules and app passwords`,
+        `Restore original MFA methods and verify recovery contact info unchanged`,
+        `Hunt the initial compromise vector (AiTM phish, token theft, password spray)`,
+      ],
+      recover: [
+        `Re-enable the account with new credentials + MFA and monitor first 72h sign-ins`,
+        `Check for lateral accounts with the same compromise pattern`,
+        `Review conditional-access policies — enforce device trust for privileged roles`,
+      ],
+      escalate: `Escalate to IR immediately for privileged/admin accounts, any sign of mailbox-rule exfil, or multiple affected accounts.`,
+      closure: `Closure requires: session comparison table, auth-history verdict, containment proof (session revocation + reset), OAuth/inbox-rule audit result and root cause.`,
+    },
+    'Endpoint Security': {
+      investigate: [
+        `Collect the full process tree on ${h} — parent chain, command lines, integrity levels`,
+        `Pull the file hashes and sandbox verdicts for every dropped/written artifact`,
+        `Review registry persistence (Run keys, scheduled tasks, services) created in the window`,
+        `Check network connections from the host — C2 beacons, unusual destinations`,
+        `Determine scope: search EDR estate for the same hashes/TTPs on other hosts`,
+      ],
+      contain: [
+        `Network-isolate ${h} via EDR (keep the OS running to preserve memory evidence)`,
+        `Block the payload hash and C2 infrastructure at proxy/DNS/firewall`,
+        `Capture memory and triage package before remediation`,
+      ],
+      eradicate: [
+        `Delete implants, dropped files, persistence artifacts and rogue accounts`,
+        `Rotate credentials used on or exposed from ${h} (prioritize ${u})`,
+        `Close the initial access vector or you WILL be re-compromised`,
+      ],
+      recover: [
+        `Rebuild from verified-clean image if system binaries were touched`,
+        `Validate EDR agent, logging and monitoring restored and reporting`,
+        `Heightened monitoring for re-compromise with the same TTPs`,
+      ],
+      escalate: `Escalate to IR for ransomware behavior, credential theft tooling, or any sign of lateral movement beyond ${h}.`,
+      closure: `Closure requires: process tree, artifact list + verdicts, persistence check result, containment timestamp, scope statement (1 host vs estate) and credentials rotated.`,
+    },
+    'Network Security': {
+      investigate: [
+        `Pull full flow records for ${s} — first seen, last seen, protocol mix, byte/packet profile`,
+        `Resolve and reputation-check every domain contacted; capture DNS query patterns`,
+        `Fingerprint the traffic (JA3, user-agent, beacon interval/jitter) against known tooling`,
+        `Identify ALL internal hosts that contacted the same infrastructure`,
+        `Capture PCAP of live channels BEFORE blocking`,
+      ],
+      contain: [
+        `Block ${s} and associated domains at firewall, proxy and DNS resolver`,
+        `Quarantine affected hosts at the NAC/EDR level`,
+        `Sinkhole the C2 domain if you control DNS`,
+      ],
+      eradicate: [
+        `Remove the implant causing the traffic (endpoint team follow-up on each beaconing host)`,
+        `Hunt historically for the same infrastructure across 30/60/90-day log retention`,
+        `Block sibling infrastructure (netblocks, registrant, certificate serial)`,
+      ],
+      recover: [
+        `Re-enable connectivity gradually with monitor rules for the blocked indicators`,
+        `Confirm beaconing has ceased on all previously affected hosts`,
+        `Feed extracted IOCs to the SIEM and TI platform`,
+      ],
+      escalate: `Escalate to IR if beaconing correlates with an active implant on a critical asset, or if DDoS saturates a service tier.`,
+      closure: `Closure requires: flow evidence, infrastructure block list, host-by-host beacon status, PCAP reference and detection-rule tuning notes.`,
+    },
+    'Web Security': {
+      investigate: [
+        `Extract the full request set from ${s}: URLs, parameters, user-agents, response codes`,
+        `Determine whether any exploit attempt RETURNED 200/500 (probe vs success)`,
+        `Review application + DB logs on ${h} for matching timestamps and errors`,
+        `Check whether data was read/modified, or only probed`,
+        `Search for other sources running the same pattern (tooling fingerprints)`,
+      ],
+      contain: [
+        `Block the source IP and signatures at the WAF/CDN edge`,
+        `Rate-limit or geo-fence the affected endpoint if appropriate`,
+        `If exploitation is CONFIRMED: isolate ${h} and engage the application owner`,
+      ],
+      eradicate: [
+        `Patch the vulnerable parameter/endpoint (input validation, parameterized queries)`,
+        `Remove any webshell or injected content the scan/attack wrote`,
+        `Rotate any DB/application credentials the exploit could reach`,
+      ],
+      recover: [
+        `Re-test the fixed endpoint with the same payload (regression)`,
+        `Validate WAF rule coverage (attack should now be blocked, not just alerted)`,
+        `Heightened monitoring on ${h} for 7 days`,
+      ],
+      escalate: `Escalate to AppSec/IR on confirmed data access, webshell persistence or authentication bypass.`,
+      closure: `Closure requires: request/response evidence, exploitation vs probe verdict, patch/WAF fix reference and re-test result.`,
+    },
+    'Cloud Security': {
+      investigate: [
+        `Pull the full CloudTrail/API event stream for the identity from first-seen time`,
+        `Compare the API calls against the account's baseline — what is NEW behavior?`,
+        `Enumerate what the identity could reach: roles, policies, resource inventory`,
+        `Check for credential discovery (listing keys, secrets, SSM parameters) and staging`,
+        `Determine whether data was accessed, copied or made public`,
+      ],
+      contain: [
+        `Disable/rotate the exposed credential or access key immediately`,
+        `Revoke active sessions/token for the cloud identity`,
+        `Restrict the exposed resource (bucket/account policy) and enable access logs`,
+      ],
+      eradicate: [
+        `Remove attacker-created resources (users, keys, roles, instances, functions)`,
+        `Delete unauthorized IAM policy attachments and trust relationships`,
+        `Find and fix the leak source (committed key, exposed secret, phishing)`,
+      ],
+      recover: [
+        `Restore the resource configuration from known-good (IaC re-apply)`,
+        `Validate CloudTrail/Config/logging agents are intact and complete`,
+        `Scan the estate for other keys committed in the same location`,
+      ],
+      escalate: `Escalate to IR if data was accessed from an unrecognized network, admin roles were assumed, or logging was tampered with.`,
+      closure: `Closure requires: API event timeline, resource-access verdict, key-rotation proof, leak-source fix and guardrail change (e.g. block public buckets).`,
+    },
+    'Data Security': {
+      investigate: [
+        `Identify the EXACT files/data types moved and their sensitivity classification`,
+        `Establish the direction and destination: internal, sanctioned SaaS, or external`,
+        `Correlate with job schedules, change tickets and the user's role (${u})`,
+        `Review the user's recent activity: downloads, uploads, USB, print, cloud sync`,
+        `Determine whether the transfer is ongoing RIGHT NOW`,
+      ],
+      contain: [
+        `Suspend the transfer/channel (DLP block, disable sync client, cut the flow)`,
+        `Revoke the session/token used for the transfer`,
+        `If insider-suspected: preserve evidence first, then restrict access — do NOT tip off`,
+      ],
+      eradicate: [
+        `Request deletion/DMCA takedown if data landed on an external service`,
+        `Remove unauthorized access paths (personal cloud accounts, USB exceptions)`,
+        `Close the policy gap that allowed the transfer`,
+      ],
+      recover: [
+        `Re-classify and re-protect the affected data set (labels, encryption, access review)`,
+        `Confirm normal business data flows are restored for legitimate processes`,
+        `Tune the DLP policy: destination-awareness, volume baselines`,
+      ],
+      escalate: `Escalate to HR/Legal/IR immediately for confirmed insider exfiltration, regulated data (PII/PCI) or ongoing loss.`,
+      closure: `Closure requires: data inventory moved, destination verdict (sanctioned vs external), volume, policy fix and, for insider cases, HR/Legal engagement record.`,
+    },
+    'Insider Threat': {
+      investigate: [
+        `Build the activity timeline for ${u} over the last 30 days — downloads, USB, uploads, access outside role`,
+        `Correlate with HR signals: notice period, performance plan, role change (via SOC manager)`,
+        `Verify authorization: is any of the activity covered by a change ticket or approved process?`,
+        `Identify exactly what data was touched and its classification`,
+        `Preserve evidence (EDR, mail, proxy, DLP) with chain-of-custody before any action`,
+      ],
+      contain: [
+        `Coordinate with HR/Legal BEFORE restricting access — order of operations matters`,
+        `Disable USB mass-storage / personal cloud for the user's endpoints`,
+        `Revoke privileged sessions at the end of a planned access window`,
+      ],
+      eradicate: [
+        `Remove access paths and exceptions the insider used`,
+        `Recover or verify deletion of copied data where legally possible`,
+        `Revoke API tokens and personal-device registrations`,
+      ],
+      recover: [
+        `Transfer the user's responsibilities and access to their manager (business continuity)`,
+        `Complete the access review of every system the account could reach`,
+        `Document the case for HR/Legal with the evidence package`,
+      ],
+      escalate: `MANDATORY escalation to the SOC manager + HR/Legal on any confirmed insider activity — never confront the employee yourself.`,
+      closure: `Closure requires: HR case reference, evidence package with chain-of-custody, data-impact statement and access-review completion.`,
+    },
+    'Vulnerability': {
+      investigate: [
+        `Validate the finding on ${h}: version banner, proof-of-concept check, reachability`,
+        `Check asset criticality and exposure: internet-facing? contains sensitive data?`,
+        `Review whether active exploitation exists in the wild (CISA KEV, vendor advisories)`,
+        `Identify compensating controls (WAF rule, segmentation, EDR coverage)`,
+      ],
+      contain: [
+        `Apply virtual patch/WAF rule for internet-facing systems where feasible`,
+        `Restrict network access to the vulnerable service`,
+      ],
+      eradicate: [
+        `Deploy the vendor patch or upgrade; verify version post-change`,
+        `For unsupported systems: segment, replace or formally risk-accept with expiry`,
+      ],
+      recover: [
+        `Rescan to confirm remediation; re-run the exploitation check`,
+        `Update the vulnerability register and SLA clocks`,
+      ],
+      escalate: `Escalate to IT/AppSec owners per SLA: Critical/KEV = 24-48h, High = 7-14 days, per the vulnerability policy.`,
+      closure: `Closure requires: patch/fix reference, post-remediation scan evidence and owner sign-off.`,
+    },
+    'Persistence': {
+      investigate: [
+        `Collect the artifact: task/service/run-key/account — creator, creation time, ACLs, binary path`,
+        `Analyze the binary/script: hash, signature, sandbox detonation, C2 endpoints`,
+        `Determine WHO/WHAT created it: correlate with deploy jobs, admins, prior alerts`,
+        `Hunt the same artifact across the estate (EDR + SIEM retro-hunt)`,
+        `Check for sibling persistence (attackers rarely plant only one)`,
+      ],
+      contain: [
+        `Disable the task/service/account WITHOUT deleting (preserve forensic state)`,
+        `Isolate ${h} if the binary is unsigned/malicious`,
+        `Block the binary hash and C2 infrastructure`,
+      ],
+      eradicate: [
+        `Delete the persistence artifact after evidence capture`,
+        `Remove any additional implants the binary dropped`,
+        `Rotate credentials exposed on the host`,
+      ],
+      recover: [
+        `Verify the host is clean (full EDR scan + manual check of autoruns)`,
+        `Monitor for re-creation of the same artifact — re-creation means active attacker`,
+        `Add the artifact pattern to detection content`,
+      ],
+      escalate: `Escalate to IR immediately if the creator is an external/unknown principal, or the artifact is on a server/DC.`,
+      closure: `Closure requires: artifact details, creator attribution, estate-wide hunt result, removal proof and detection gap note.`,
+    },
+  }
+  return base[cat]
+}
+
+// ---------------- checklists per category ----------------
+
+function checklistFor(cat: AlertCategory): string[] {
+  const map: Record<AlertCategory, string[]> = {
+    'Email Security': [
+      'Identify all recipients',
+      'Determine who opened the email',
+      'Find who clicked the link / opened the attachment',
+      'Search endpoints for the attachment hash',
+      'Check for credential submission',
+      'Review related campaigns from same sender',
+    ],
+    'Identity Security': [
+      'Compare the two sign-in sessions',
+      'Review 30-day authentication history',
+      'Inspect device details & trust state',
+      'Examine MFA registration events',
+      'Review OAuth grants & mailbox rules',
+      'Determine privileged activity in session',
+    ],
+    'Endpoint Security': [
+      'Collect full process tree',
+      'Hash & sandbox all dropped artifacts',
+      'Check registry / task / service persistence',
+      'Review network connections from host',
+      'Scope: search estate for same hashes',
+    ],
+    'Network Security': [
+      'Pull full flow records for the source',
+      'Reputation-check contacted domains',
+      'Fingerprint traffic (JA3 / beacon interval)',
+      'Identify all internal hosts involved',
+      'Capture PCAP before blocking',
+    ],
+    'Web Security': [
+      'Extract full request set (URLs, params, UA)',
+      'Check for exploit success (200/500 responses)',
+      'Correlate app & DB logs',
+      'Search for same-pattern sources',
+    ],
+    'Cloud Security': [
+      'Pull full API/CloudTrail event stream',
+      'Compare against account baseline',
+      'Enumerate reachable roles & resources',
+      'Check for credential/staging discovery',
+      'Determine data access & exposure',
+    ],
+    'Data Security': [
+      'Identify exact data types moved',
+      'Determine destination & direction',
+      'Correlate with schedules & tickets',
+      'Review user recent activity',
+      'Confirm transfer ongoing status',
+    ],
+    'Insider Threat': [
+      'Build 30-day user activity timeline',
+      'Correlate HR signals via SOC manager',
+      'Verify authorization (tickets/process)',
+      'Identify data touched & classification',
+      'Preserve evidence with chain-of-custody',
+    ],
+    'Vulnerability': [
+      'Validate the finding on the asset',
+      'Check asset criticality & exposure',
+      'Review active exploitation (KEV)',
+      'Identify compensating controls',
+    ],
+    'Persistence': [
+      'Collect artifact details (creator, ACLs, path)',
+      'Analyze the binary (hash, sandbox)',
+      'Attribute the creator (deploy job vs attacker)',
+      'Estate-wide retro-hunt for artifact',
+      'Check for sibling persistence',
+    ],
+  }
+  return map[cat]
+}
+
+// ---------------- category metadata (defaults per key) ----------------
+
+interface KeyMeta {
+  category: AlertCategory
+  rule: string
+  zone: string
+  role: string
+  confidence: string
+  device?: string
+}
+
+const KEY_META: Record<string, KeyMeta> = {
+  'ssh-bruteforce': { category: 'Network Security', rule: 'AUTH-SSH-FAIL-THRESHOLD', zone: 'DMZ', role: 'Internet-facing server', confidence: 'High', device: 'Linux server / OpenSSH 9.x' },
+  'password-spray': { category: 'Identity Security', rule: 'IAM-SPRAY-MULTIUSER', zone: 'Identity plane', role: 'Identity provider (SSO)', confidence: 'High', device: 'Entra ID / ADFS federation' },
+  'phishing-attachment': { category: 'Email Security', rule: 'EGW-SANDBOX-MACRO-NET', zone: 'Email perimeter', role: 'Email security gateway', confidence: 'High', device: 'mail-gateway (SEG appliance)' },
+  'phishing-url-click': { category: 'Email Security', rule: 'PROXY-CRED-PHISH-POST', zone: 'Internet egress', role: 'User workstation', confidence: 'High', device: 'Windows 11 23H2 workstation' },
+  'malware-dropper': { category: 'Endpoint Security', rule: 'EDR-BEHAVIOR-DROPPER', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 23H2 workstation' },
+  'c2-beacon': { category: 'Network Security', rule: 'NDR-BEACON-JITTER', zone: 'Internet egress', role: 'User workstation (beaconing)', confidence: 'High', device: 'Windows 11 23H2 workstation' },
+  'dns-tunneling': { category: 'Network Security', rule: 'DNS-TUNNEL-ENTROPY', zone: 'Internal DNS', role: 'DNS resolver client', confidence: 'Medium', device: 'Corporate resolver upstream' },
+  'ransomware': { category: 'Endpoint Security', rule: 'EDR-RANSOM-CANARY', zone: 'Internal corporate', role: 'File server (high value)', confidence: 'High', device: 'Windows Server 2022 file server' },
+  'lateral-wmi': { category: 'Endpoint Security', rule: 'SIEM-LATERAL-WMI-REMOTE', zone: 'Internal corporate', role: 'Server fleet (admin plane)', confidence: 'Medium', device: 'Windows Server fleet (WMI)' },
+  'lateral-psexec': { category: 'Endpoint Security', rule: 'EDR-PSEXEC-REMOTE-SVC', zone: 'Internal corporate', role: 'Server fleet (admin plane)', confidence: 'High', device: 'Windows Server fleet (SMB)' },
+  'impossible-travel': { category: 'Identity Security', rule: 'IAM-IMPOSSIBLE-TRAVEL', zone: 'Identity plane', role: 'Identity provider (SSO)', confidence: 'High', device: 'Entra ID sign-in telemetry' },
+  'kerberoasting': { category: 'Identity Security', rule: 'SIEM-KRB-RC4-BULK', zone: 'Internal corporate', role: 'Domain controller', confidence: 'High', device: 'Windows Server 2022 DC' },
+  'data-exfil': { category: 'Data Security', rule: 'DLP-EXFIL-VOL-EXT', zone: 'Internet egress', role: 'Workstation / data host', confidence: 'High', device: 'Windows 11 workstation (DLP agent)' },
+  'sqli': { category: 'Web Security', rule: 'WAF-SQLI-UNION-SELECT', zone: 'DMZ', role: 'Public web application', confidence: 'High', device: 'nginx + app tier (WAF fronted)' },
+  'port-scan': { category: 'Network Security', rule: 'IDS-SCAN-PORTSWEEP', zone: 'DMZ', role: 'Internet-facing segment', confidence: 'Medium', device: 'IDS sensor (span port)' },
+  'ddos': { category: 'Network Security', rule: 'NDR-VOL-DDOS-SYN', zone: 'Edge', role: 'Edge / load balancer', confidence: 'High', device: 'Edge router + scrubbing' },
+  'cloud-key': { category: 'Cloud Security', rule: 'CLOUDTRAIL-FROM-NEW-ASN', zone: 'Cloud control plane', role: 'CI/CD service identity', confidence: 'High', device: 'AWS account (CloudTrail)' },
+  'container-escape': { category: 'Cloud Security', rule: 'K8S-PRIV-POD-HOSTMOUNT', zone: 'Cloud workload', role: 'Kubernetes node', confidence: 'High', device: 'K8s node (containerd)' },
+  'supply-chain': { category: 'Vulnerability', rule: 'SCA-MALICIOUS-DEP', zone: 'Build pipeline', role: 'CI/CD build runner', confidence: 'Medium', device: 'Jenkins runner (SCA scan)' },
+  'insider-usb': { category: 'Insider Threat', rule: 'DLP-USB-MASSCOPY', zone: 'Internal corporate', role: 'User workstation', confidence: 'Medium', device: 'Windows 11 laptop (DLP agent)' },
+  'priv-esc': { category: 'Endpoint Security', rule: 'SIEM-TOKEN-MANIP-SEDEBUG', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation' },
+  'oauth-abuse': { category: 'Identity Security', rule: 'IAM-OAUTH-ILLEGAL-GRANT', zone: 'Identity plane', role: 'SaaS mailbox (OAuth)', confidence: 'High', device: 'M365 / Graph API' },
+  'authorized-scan': { category: 'Network Security', rule: 'IDS-SCAN-PORTSWEEP', zone: 'Internal corporate', role: 'Vulnerability-management subnet', confidence: 'Medium', device: 'Nessus scanner (allowlisted)' },
+  'batch-logins': { category: 'Identity Security', rule: 'AUTH-VOL-07', zone: 'Internal corporate', role: 'Batch processing server', confidence: 'Medium', device: 'Linux batch server' },
+  'pentest': { category: 'Web Security', rule: 'WAF-SQLI-UNION-SELECT', zone: 'DMZ', role: 'Public web application', confidence: 'High', device: 'nginx + app tier (WAF fronted)' },
+  'backup-exfil-lookalike': { category: 'Data Security', rule: 'DLP-EXFIL-VOL-EXT', zone: 'Internal corporate', role: 'Database server', confidence: 'Low', device: 'Windows Server 2022 DB host' },
+  'marketing-blast': { category: 'Email Security', rule: 'EGW-PHISH-URL-09', zone: 'Email perimeter', role: 'Email security gateway', confidence: 'Low', device: 'mail-gateway (SEG appliance)' },
+  // ---- new v10 templates ----
+  'bec': { category: 'Email Security', rule: 'EGW-BEC-DISPLAYNAME-LOOKALIKE', zone: 'Email perimeter', role: 'Email security gateway', confidence: 'Medium', device: 'mail-gateway (SEG appliance)' },
+  'email-spoofing': { category: 'Email Security', rule: 'EGW-SPF-FAIL-EXEC', zone: 'Email perimeter', role: 'Email security gateway', confidence: 'High', device: 'mail-gateway (SEG appliance)' },
+  'mfa-fatigue': { category: 'Identity Security', rule: 'IAM-MFA-PUSH-BOMBING', zone: 'Identity plane', role: 'Identity provider (SSO)', confidence: 'High', device: 'Entra ID sign-in telemetry' },
+  'suspicious-powershell': { category: 'Endpoint Security', rule: 'EDR-PS-ENCODED-SCRIPTBLOCK', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (Sysmon)' },
+  'persistence-sched-task': { category: 'Persistence', rule: 'EDR-SCHEDTASK-SUSPICIOUS-CREATOR', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation' },
+  'registry-autorun': { category: 'Persistence', rule: 'EDR-RUNKEY-NEW-VALUE', zone: 'Internal corporate', role: 'User workstation', confidence: 'Medium', device: 'Windows 11 workstation (Sysmon)' },
+  'rogue-account': { category: 'Persistence', rule: 'SIEM-NEW-ADMIN-OUTOFBAND', zone: 'Internal corporate', role: 'Domain controller', confidence: 'High', device: 'Windows Server 2022 DC' },
+  'xss': { category: 'Web Security', rule: 'WAF-XSS-SCRIPT-INJECT', zone: 'DMZ', role: 'Public web application', confidence: 'Medium', device: 'nginx + app tier (WAF fronted)' },
+  'api-abuse': { category: 'Web Security', rule: 'APIGW-ENUM-SCRAPE-401', zone: 'DMZ', role: 'Public API gateway', confidence: 'Medium', device: 'API gateway (rate-limited)' },
+  'cloud-suspicious-login': { category: 'Cloud Security', rule: 'CLOUDTRAIL-CONSOLE-NEW-GEO', zone: 'Cloud control plane', role: 'Cloud console identity', confidence: 'High', device: 'AWS console (CloudTrail)' },
+  'public-storage': { category: 'Cloud Security', rule: 'CLOUD-BUCKET-PUBLIC-ACL', zone: 'Cloud storage', role: 'Object storage bucket', confidence: 'High', device: 'S3 bucket (CSPM scan)' },
+  'mass-download': { category: 'Data Security', rule: 'DLP-DOWNLOAD-BULK-BASELINE', zone: 'Internal corporate', role: 'File server client', confidence: 'Medium', device: 'Windows 11 workstation (DLP agent)' },
+  'insider-privilege': { category: 'Insider Threat', rule: 'UEBA-PRIVILEGE-OUT-OF-ROLE', zone: 'Internal corporate', role: 'User workstation / admin plane', confidence: 'Medium', device: 'Windows Server admin plane' },
+}
+
+// ---------------- chain correlation evidence ----------------
+
+function chainCorrelation(a: AlertContentLite, ctx: ChainContext | undefined, chainLabel: string | undefined): CorrelationEvidence[] {
+  const d = domainFrom(a.rawLog)
+  const out: CorrelationEvidence[] = []
+  if (ctx) {
+    out.push({ field: 'source/actor IP', value: ctx.extIP, confirmed: true, note: 'Same external IP observed across this campaign — confirmed relationship.' })
+    if (a.rawLog.includes(ctx.domain)) {
+      out.push({ field: 'attacker domain', value: ctx.domain, confirmed: true, note: 'Payload/C2 domain shared across the campaign alerts.' })
+    }
+    out.push({ field: 'target host', value: ctx.host, confirmed: true, note: 'Same internal host referenced by the campaign steps.' })
+    out.push({ field: 'target user', value: ctx.user, confirmed: true, note: 'Same user identity involved across campaign steps.' })
+  } else {
+    out.push({ field: 'asset', value: a.hostname, confirmed: true, note: 'Same asset involved in the related alerts.' })
+  }
+  if (chainLabel) {
+    out.push({ field: 'campaign', value: chainLabel, confirmed: true, note: 'Engine-emitted multi-stage sequence — step order implies progression.' })
+  }
+  out.push({ field: 'time window', value: 'single detection burst', confirmed: false, note: 'Suspected relationship: alerts fired close together. Timing alone does NOT prove the same actor.' })
+  return out
+}
+
+// ---------------- main builder ----------------
+
+export function buildEvidence(inp: EvidenceInput): AlertEvidence {
+  const { key, a, ctx, chainId, chainLabel, createdAt } = inp
+  const meta = KEY_META[key]
+  const category: AlertCategory = meta?.category ?? 'Network Security'
+  const d = domainFrom(a.rawLog)
+  const h64 = hashFrom(a.rawLog)
+  const u = a.username, h = a.hostname, s = a.srcIP, dst = a.dstIP
+
+  const logs: LogEntry[] = [log(a.source, 0, createdAt, a.rawLog)]
+  const events: EventEntry[] = []
+  const attackTimeline: TimelineEvent[] = []
+  const mitre: MitreEntry[] = [{
+    id: a.mitreId, name: a.mitreName, tactic: a.mitreTactic,
+    explanation: `${a.source} rule "${meta?.rule ?? 'detection'}" maps to this technique: ${a.mitreName} under the ${a.mitreTactic} tactic.`,
+  }]
+  const response = responseFor(category, a)
+  const checklist = checklistFor(category)
+  let email: AlertEvidence['email']
+  let identity: AlertEvidence['identity']
+  let endpoint: AlertEvidence['endpoint']
+  let network: AlertEvidence['network']
+  let file: AlertEvidence['file']
+  let cloud: AlertEvidence['cloud']
+  let relatedUsers: string[] = []
+  let relatedAssets: string[] = []
+
+  // ============ EMAIL ============
+  if (key === 'phishing-attachment' || key === 'bec' || key === 'email-spoofing' || key === 'marketing-blast') {
+    const recipients: string[] = []
+    const pool = [...USERNAMES]
+    const n = key === 'bec' ? 2 : key === 'email-spoofing' ? rr(6, 14) : key === 'marketing-blast' ? 40 : 16
+    for (let i = 0; i < Math.min(n, pool.length); i++) recipients.push(pool.splice(rr(0, pool.length - 1), 1)[0] + '@corp.example')
+    const attachName = key === 'bec' ? 'Invoice_Q4-remittance.pdf' : key === 'email-spoofing' ? '—' : key === 'marketing-blast' ? 'newsletter-q3.pdf' : 'PasswordReset.docm'
+    const atype = key === 'phishing-attachment' ? 'Macro-enabled document (OOXML)' : key === 'bec' ? 'PDF (embedded link)' : 'PDF'
+    const sandbox = key === 'phishing-attachment' ? 'MALICIOUS — macro spawns powershell download' : key === 'bec' ? 'clean file, link points to look-alike domain' : key === 'marketing-blast' ? 'clean' : 'not executed (gateway stripped)'
+    email = {
+      from: key === 'bec' ? `"Jonathan Frasier (CEO)" <j.frasier@corp-ceo.net>` : key === 'email-spoofing' ? `it-support@${d}` : key === 'marketing-blast' ? 'marketing@corp.example' : `"IT-Helpdesk" <it-helpdesk@${d}>`,
+      replyTo: key === 'bec' ? 'payments.urgent@proton.me' : key === 'email-spoofing' ? `helpdesk@${d}` : undefined,
+      subject: key === 'bec' ? 'URGENT: Process this wire before 3PM — confidential' : key === 'email-spoofing' ? 'Action required: mailbox quota exceeded' : key === 'marketing-blast' ? 'Your Q3 newsletter' : 'Urgent: Password reset required within 24h',
+      messageId: `<${hex(12)}.${hex(8)}@${key === 'marketing-blast' ? 'corp.example' : d}>`,
+      recipients,
+      cc: key === 'bec' ? ['accounts.payable@corp.example'] : undefined,
+      spf: key === 'marketing-blast' ? 'pass (aligned: corp.example)' : 'fail (sending IP not in SPF)',
+      dkim: key === 'marketing-blast' ? 'pass (d=corp.example)' : 'none — no signature present',
+      dmarc: key === 'marketing-blast' ? 'pass' : 'fail — policy p=none (QUARANTINE RECOMMENDED)',
+      deliveryStatus: key === 'email-spoofing' ? 'quarantined by gateway, 1 user released it' : 'delivered to all recipients before verdict',
+      attachments: key === 'email-spoofing' ? [] : [{
+        name: attachName, type: atype, size: key === 'phishing-attachment' ? '48.2 KB' : '182.7 KB',
+        sha256: h64 ?? sha(), sandboxVerdict: sandbox,
+      }],
+      urls: key === 'bec'
+        ? [{ url: `hxxps://corp-ceo-verify.com/wire?id=${hex(6)}`, verdict: 'credential/transaction fraud page — newly registered' }]
+        : key === 'marketing-blast'
+          ? [{ url: 'https://go.corp.example/q3-news', verdict: 'benign — corporate UTM shortener' }]
+          : [{ url: `hxxp://${d}/gate.php`, verdict: 'payload download / C2 gate — active phishing infra' }],
+    }
+    logs.push(log('Email Gateway', 2, createdAt, `${isoMinus(createdAt, 2)} SEG delivery: mailfrom=<${email.from}> rcpt_count=${recipients.length} auth_results="spf=${key === 'marketing-blast' ? 'pass' : 'fail'} dkim=${key === 'marketing-blast' ? 'pass' : 'none'} dmarc=${key === 'marketing-blast' ? 'pass' : 'fail'}" verdict=${key === 'marketing-blast' ? 'deliver' : key === 'email-spoofing' ? 'quarantine' : 'deliver(late-detect)'} queue_id="${hex(10).toUpperCase()}"`))
+    events.push(ev('SEG-4471', 3, createdAt, 'Gateway verdict flip — retro detection', `Sandbox detonation completed AFTER delivery (typical 60-120s detonation delay). Retro verdict: ${sandbox}. Retro-purge task created for ${recipients.length} mailboxes.`))
+    events.push(ev('DIR-2201', 40, createdAt, 'Directory: recipient resolution', `Distribution/expansion resolved ${recipients.length} unique mailboxes across 3 departments — purge list attached to this alert.`))
+    attackTimeline.push(
+      tl(120, createdAt, 'attacker', 'Email sent from compromised/look-alike infrastructure', `SPF ${key === 'marketing-blast' ? 'aligned' : 'fail'}; message passed perimeter on reputation score`),
+      tl(100, createdAt, 'system', 'Sandbox detonation started', 'Attachment queued for dynamic analysis'),
+      tl(0, createdAt, 'system', 'Gateway detection fired', 'Sandbox verdict flipped to malicious; alert raised'),
+    )
+    if (key === 'phishing-attachment') {
+      file = {
+        name: 'PasswordReset.docm', type: 'Macro-enabled OOXML document', size: '48.2 KB', sha256: h64 ?? sha(),
+        verdict: 'Malicious — drops second stage', droppedPath: `C:\\Users\\${u}\\AppData\\Roaming\\Microsoft\\Templates\\svchost_update.exe`,
+        sandbox: { score: 98, behaviors: ['WMI query for AV product (anti-analysis)', 'Creates scheduled task for persistence', 'Downloads payload from hxxp://' + d + '/gate.php', 'Injects into regsvr32.exe'] },
+      }
+      endpoint = {
+        deviceId: `WS-${hex(6).toUpperCase()}`, os: 'Windows 11 23H2 (build 22631)', agentVersion: 'EDR 7.4.2',
+        loggedInUser: u,
+        processTree: [
+          { pid: '4108', name: 'WINWORD.EXE', cmd: '"C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE" /n "PasswordReset.docm"', user: u, note: 'Opened the malicious attachment' },
+          { pid: '5212', name: 'powershell.exe', cmd: 'powershell -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3...', parent: 'WINWORD.EXE (4108)', user: u, note: 'Spawned by document macro — encoded downloader' },
+          { pid: '3312', name: 'svchost_update.exe', cmd: '"C:\\Users\\...\\Templates\\svchost_update.exe"', parent: 'powershell.exe (5212)', user: u, note: 'Dropped payload — currently under analysis' },
+        ],
+        files: [{ path: `C:\\Users\\${u}\\AppData\\Roaming\\Microsoft\\Templates\\svchost_update.exe`, sha256: sha(), verdict: 'Trojan.Dropper (ConfuserEx packed)', action: 'quarantined by EDR on 1 of 3 hosts' }],
+        registry: [{ key: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\OneDriveSyncUpdate', value: '"...\\svchost_update.exe"', verdict: 'persistence added by payload' }],
+        persistence: ['HKCU Run key: OneDriveSyncUpdate', 'Scheduled task: \\Microsoft\\Windows\\DiskDiagnostic\\diag_update (created by macro)'],
+        sandboxVerdict: 'Malicious (score 98/100)',
+      }
+      network = {
+        connections: [
+          { ts: isoMinus(createdAt, 55), proto: 'TCP', src: '10.0.2.55', dst: a.srcIP, dstPort: 80, info: `HTTP GET /gate.php — payload download (${d})`, verdict: 'C2/payload — malicious' },
+          { ts: isoMinus(createdAt, 40), proto: 'TCP', src: '10.0.2.55', dst: a.srcIP, dstPort: 443, info: 'TLS beacon, JA3 matches Cobalt Strike default', verdict: 'C2 — confirmed by JA3+intel' },
+        ],
+        dns: [{ ts: isoMinus(createdAt, 60), query: d, qtype: 'A', answer: a.srcIP, verdict: 'malicious — freshly registered' }],
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) powershell/7.3',
+        bytesIn: 2_411_904, bytesOut: 184_320,
+      }
+      mitre.push(
+        { id: 'T1204.002', name: 'User Execution: Malicious File', tactic: 'Execution', subTechnique: '.002', explanation: 'Requires a user to open the macro document — check who actually opened it.' },
+        { id: 'T1059.001', name: 'Command and Scripting Interpreter: PowerShell', tactic: 'Execution', subTechnique: '.001', explanation: 'Encoded PowerShell spawned by the macro performs the payload download.' },
+        { id: 'T1547.001', name: 'Boot or Logon Autostart Execution: Registry Run Keys', tactic: 'Persistence', subTechnique: '.001', explanation: 'Payload wrote an HKCU Run key for persistence (see Endpoint evidence).' },
+      )
+      relatedUsers = [u, ...recipients.slice(0, 4).map((r) => r.split('@')[0])]
+      relatedAssets = [h, '10.0.2.55 (executing host)']
+    }
+    if (key === 'bec') {
+      mitre.push({ id: 'T1534', name: 'Internal Spearphishing', tactic: 'Lateral Movement', explanation: 'Display-name spoofing of an executive to exploit internal trust for payment fraud.' })
+      attackTimeline.push(tl(45, createdAt, 'attacker', 'Follow-up email sent', 'Attacker replied to own thread pressuring urgency ("before 3PM")'))
+      relatedUsers = recipients.map((r) => r.split('@')[0])
+      relatedAssets = [h]
+    }
+    if (key === 'email-spoofing') {
+      mitre.push({ id: 'T1656', name: 'Impersonation', tactic: 'Initial Access', explanation: 'Direct domain spoofing with SPF fail — no compromise of the real domain required.' })
+    }
+  }
+
+  // ============ IDENTITY / IAM ============
+  if (key === 'impossible-travel' || key === 'mfa-fatigue' || key === 'password-spray' || key === 'oauth-abuse' || key === 'batch-logins') {
+    const geo = a.enrichment.srcGeo
+    const homeGeo = 'Ashburn, US (HQ)'
+    const isFatigue = key === 'mfa-fatigue'
+    const isSpray = key === 'password-spray'
+    const isOauth = key === 'oauth-abuse'
+    identity = {
+      accountType: isSpray ? 'multiple user accounts (spray)' : u.startsWith('svc_') ? 'service account' : u === 'admin' ? 'privileged admin' : 'standard user',
+      privilegeLevel: u === 'admin' ? 'Tier-0 equivalent (Global Admin, VPN admin)' : isSpray ? 'mixed — 3 of 40 accounts are privileged' : 'standard user + mailbox owner',
+      authHistory: [
+        { ts: isoMinus(createdAt, 600), user: u, result: 'success', method: isFatigue ? 'password + push MFA' : 'password + Windows Hello', src: '10.0.1.15', geo: homeGeo, note: 'baseline — corp device, trusted location' },
+        { ts: isoMinus(createdAt, 2592000 - 7200), user: u, result: 'success', method: 'password + push MFA', src: '10.0.1.22', geo: homeGeo, note: '30d history: 100% HQ or VPN egress until today' },
+        { ts: isoMinus(createdAt, 432000), user: u, result: 'success', method: 'password + push MFA', src: 'vpn-gateway NAT', geo: 'Frankfurt, DE (VPN)', note: 'approved business trip — matches HR travel record' },
+        ...(isSpray ? [
+          { ts: isoMinus(createdAt, 300), user: 'multiple (40 users)', result: 'failure' as const, method: 'password', src: s, geo, note: '1-3 attempts per user — spray pattern below per-user lockout' },
+          { ts: isoMinus(createdAt, 240), user: '3 users', result: 'success' as const, method: 'password (no MFA on legacy protocol)', src: s, geo, note: '3 accounts lacked MFA/CA enforcement — compromised' },
+        ] : [
+          { ts: isoMinus(createdAt, isFatigue ? 200 : 480), user: u, result: 'success' as const, method: isFatigue ? 'password (MFA push sent, user DENIED 6 times)' : 'password + satisfied_by_claim (AiTM token)', src: s, geo, note: isFatigue ? 'attacker knows the password — relies on MFA push fatigue' : 'MFA bypassed via stolen session token' },
+        ]),
+      ],
+      sessions: isOauth ? [
+        { id: `SES-${hex(6).toUpperCase()}`, startedAt: isoMinus(createdAt, 7200), status: 'active', src: s, geo, device: 'unknown (Graph API client)', trust: 'unmanaged' },
+        { id: `SES-${hex(6).toUpperCase()}`, startedAt: isoMinus(createdAt, 600), status: 'active', src: '10.0.1.15', geo: homeGeo, device: 'CORP-LT-4411', trust: 'hybrid-joined, compliant' },
+      ] : [
+        { id: `SES-${hex(6).toUpperCase()}`, startedAt: isoMinus(createdAt, isFatigue ? 900 : 480), status: 'active', src: s, geo, device: isFatigue ? 'iPhone (push target) — attacker-initiated' : 'unknown device, no device claim', trust: 'unmanaged / untrusted' },
+        { id: `SES-${hex(6).toUpperCase()}`, startedAt: isoMinus(createdAt, 600), status: 'active', src: '10.0.1.15', geo: homeGeo, device: 'CORP-LT-4411 (Windows 11, Intune compliant)', trust: 'hybrid-joined, compliant' },
+      ],
+      mfa: {
+        method: isFatigue ? 'Push notification (Microsoft Authenticator)' : u === 'admin' ? 'FIDO2 key + Authenticator fallback' : 'Push notification',
+        registered: isoMinus(createdAt, 7776000),
+        events: isFatigue
+          ? Array.from({ length: 8 }, (_, i) => ({ ts: isoMinus(createdAt, 600 - i * 30), method: 'push', result: i < 7 ? 'DENIED by user' : 'APPROVED (8th push — user fatigued)', note: i === 7 ? 'approval 30s after 7 denials — classic fatigue outcome' : undefined }))
+          : isSpray
+            ? [{ ts: isoMinus(createdAt, 240), method: 'n/a — legacy protocol', result: 'MFA NOT enforced on IMAP/basic auth', note: 'gap in conditional access' }]
+            : [{ ts: isoMinus(createdAt, isFatigue ? 0 : 480), method: 'claim-based (AiTM token replay)', result: 'satisfied without interactive MFA', note: 'token minted from a real push the user approved elsewhere' }],
+      },
+      riskSignals: [
+        isSpray ? 'distributed low-and-slow attempts across 40 accounts' : 'unfamiliar sign-in location (no 30-day history)',
+        isSpray ? 'successes on legacy protocol without MFA' : 'new device_id + no device compliance claim',
+        isSpray ? 'single source ASN across all attempts' : `${isFatigue ? '8 MFA pushes in 4 minutes, 7 denied then 1 approved' : 'MFA satisfied_by_claim — token replay pattern'}`,
+        'sign-in risk score: HIGH (heuristic + ML ensemble)',
+      ],
+      oauthGrants: isOauth ? [
+        { app: '"Mail Sync Backup" (unverified, single-tenant)', scope: 'Mail.ReadWrite, Mail.Send, Contacts.Read', grantedAt: isoMinus(createdAt, 5400), verdict: 'illicit consent — attacker-controlled app' },
+        { app: 'Microsoft Teams (first-party)', scope: 'baseline', grantedAt: isoMinus(createdAt, 2592000), verdict: 'legitimate' },
+      ] : undefined,
+      privilegedActivity: u === 'admin' ? [
+        'Created new admin account "svc_helper2" + assigned Global Reader',
+        'Downloaded /audit/logs export (14 MB)',
+        'Modified CA policy: excluded "svc_helper2" from MFA',
+      ] : isOauth ? ['Mailbox inbox rule created: move messages from "finance" to RSS Feeds', 'Bulk message read via Graph API (2,341 items)'] : undefined,
+      passwordChangedAt: isSpray ? undefined : isoMinus(createdAt, 86400 * 90),
+      mfaChangedAt: isFatigue ? undefined : isoMinus(createdAt, 7776000),
+    }
+    logs.push(log('Identity Provider', 1, createdAt, `${isoMinus(createdAt, 1)} SignInLogs: user=${u} result=${isSpray ? 'spray (multi-user)' : 'success'} src=${s} geo="${geo}" device="${identity.sessions[0].device}" mfa="${identity.mfa.events[identity.mfa.events.length - 1].result}" risk=high tokens_active=2 correlation_id=${hex(12)}`))
+    events.push(
+      ev('EID-8610', 5, createdAt, 'Sign-in risk detection', `Entra ID Identity Protection flagged ${isSpray ? 'password spray across 40 accounts (3 succeeded)' : 'unfamiliar sign-in properties + atypical travel'} for ${u}. Risk level: HIGH.`),
+      ev('EID-8615', 4, createdAt, 'Token issuance anomaly', isFatigue ? '8 push attempts in 4 minutes; approval followed 7 denials — MFA fatigue signature.' : 'Refresh token minted from AiTM replay — device claim absent. Sessions remain ACTIVE until revoked.'),
+      ev('DIR-2245', 30, createdAt, 'Privileged activity (admin only)', u === 'admin' ? 'New account svc_helper2 created during suspicious session' : 'No privileged changes detected for this account'),
+    )
+    attackTimeline.push(
+      tl(3600, createdAt, 'attacker', isSpray ? 'Spray campaign began from anonymizer ASN' : 'Initial access obtained (AiTM phish / leaked credential)', isSpray ? '40 accounts, 1-3 attempts each' : 'Credential + session token in attacker hands'),
+      tl(600, createdAt, 'user', 'Legitimate sign-in from HQ', 'Baseline session — corp device, trusted network'),
+      tl(isFatigue ? 200 : 480, createdAt, 'attacker', 'Suspicious sign-in from ' + geo, isFatigue ? 'Password correct; 7 MFA denials, then approval' : 'MFA bypassed via token replay'),
+      tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'IAM rule'),
+    )
+    if (key === 'impossible-travel') {
+      mitre.push(
+        { id: 'T1078.004', name: 'Valid Accounts: Cloud Accounts', tactic: 'Defense Evasion', subTechnique: '.004', explanation: 'Attacker is using the REAL account with a replayed session token — avoids tripping password checks.' },
+        { id: 'T1621', name: 'Multi-Factor Authentication Request Generation', tactic: 'Credential Access', explanation: 'Applies to the MFA-fatigue variant: repeated push generation to wear the user down.' },
+      )
+    }
+    relatedUsers = isSpray ? ['3 compromised users (see auth history)'] : [u]
+    relatedAssets = ['azure-ad / SSO tenant', h]
+  }
+
+  // ============ ENDPOINT (EDR) ============
+  if (key === 'malware-dropper' || key === 'ransomware' || key === 'lateral-psexec' || key === 'lateral-wmi' || key === 'priv-esc' || key === 'suspicious-powershell') {
+    const isRw = key === 'ransomware'
+    const isPs = key === 'suspicious-powershell'
+    const isLat = key === 'lateral-wmi' || key === 'lateral-psexec'
+    endpoint = {
+      deviceId: `WS-${hex(6).toUpperCase()}`,
+      os: isRw ? 'Windows Server 2022 (file server)' : 'Windows 11 23H2 (build 22631)',
+      agentVersion: 'EDR 7.4.2',
+      loggedInUser: u,
+      processTree: isRw ? [
+        { pid: '8120', name: 'svchost_update.exe', cmd: '"C:\\Users\\...\\Templates\\svchost_update.exe"', user: u, note: 'dropper from phishing campaign' },
+        { pid: '8844', name: 'cmd.exe', cmd: 'cmd.exe /c vssadmin delete shadows /all /quiet', parent: 'svchost_update.exe (8120)', user: u, note: 'shadow copy deletion — ransomware staging' },
+        { pid: '9012', name: 'encrypt_worker.exe', cmd: 'encrypt_worker.exe --mode fast --skip-docs C:\\Shares\\Finance', parent: 'cmd.exe (8844)', user: u, note: 'MASS FILE WRITE: 14,203 files modified in 4 min' },
+      ] : isPs ? [
+        { pid: '6220', name: 'explorer.exe', cmd: 'explorer.exe', user: u },
+        { pid: '7014', name: 'WINWORD.EXE', cmd: 'WINWORD.EXE /n "QuarterlyReport.docm"', parent: 'explorer.exe (6220)', user: u, note: 'delivery vector' },
+        { pid: '7288', name: 'powershell.exe', cmd: 'powershell -nop -w hidden -enc SQBFAFgAIAAo...', parent: 'WINWORD.EXE (7014)', user: u, note: 'encoded scriptblock — flag source' },
+        { pid: '7312', name: 'net.exe', cmd: 'net group "Domain Admins" /domain', parent: 'powershell.exe (7288)', user: u, note: 'discovery — AD group enumeration' },
+      ] : isLat ? [
+        { pid: '3120', name: 'wmiexec/psexec pattern', cmd: key === 'lateral-wmi' ? 'wmiprvse.exe -Embedding (remote WMI exec from 10.0.2.55)' : 'PSEXESVC.exe installed as service by 10.0.2.55', user: 'SYSTEM', note: 'remote execution from compromised workstation' },
+        { pid: '3400', name: 'cmd.exe', cmd: 'cmd.exe /c whoami >> \\\\ attacker-share\\out.txt', parent: 'wmiprvse.exe (3120)', user: 'SYSTEM', note: 'command output exfil to admin share' },
+      ] : [
+        { pid: '4108', name: 'WINWORD.EXE', cmd: 'WINWORD.EXE /n "PasswordReset.docm"', user: u },
+        { pid: '5212', name: 'powershell.exe', cmd: 'powershell -nop -w hidden -enc SQBFAFgA...', parent: 'WINWORD.EXE (4108)', user: u },
+        { pid: '3312', name: 'svchost_update.exe', cmd: '"...\\Templates\\svchost_update.exe"', parent: 'powershell.exe (5212)', user: u, note: key === 'priv-esc' ? 'requested SeDebugPrivilege — token manipulation' : 'dropped payload' },
+      ],
+      files: isRw
+        ? [{ path: 'C:\\Shares\\Finance\\*.xlsx → *.frsr', sha256: sha(), verdict: 'encrypted in place (AES-256 + RSA pub key)', action: 'EDR killed encrypt_worker at 23% share coverage' }]
+        : [{ path: `C:\\Users\\${u}\\AppData\\Roaming\\Microsoft\\Templates\\svchost_update.exe`, sha256: sha(), verdict: 'Trojan.Dropper (ConfuserEx)', action: 'quarantined' }],
+      registry: [{ key: 'HKCU\\...\\Run\\OneDriveSyncUpdate', value: '"...\\svchost_update.exe"', verdict: 'persistence' }],
+      persistence: isRw ? ['Scheduled task: \\Ransomware\\encrypt (created 09:41)', 'Volume shadow copies DELETED (vssadmin)'] : ['HKCU Run key: OneDriveSyncUpdate'],
+      sandboxVerdict: isRw ? 'Ransomware (score 100/100 — canary file touched)' : 'Malicious (score 96/100)',
+    }
+    network = {
+      connections: isRw
+        ? [{ ts: isoMinus(createdAt, 120), proto: 'SMB', src: h, dst: '10.0.2.10', dstPort: 445, info: 'lateral SMB touch on db-server-02 admin shares', verdict: 'lateral movement attempt' }]
+        : [{ ts: isoMinus(createdAt, 30), proto: 'TCP', src: h, dst: s, dstPort: 443, info: `TLS to ${d || 'C2 infrastructure'}`, verdict: 'C2 — pending confirmation' }],
+      dns: d ? [{ ts: isoMinus(createdAt, 90), query: d, qtype: 'A', answer: s, verdict: 'malicious' }] : undefined,
+    }
+    logs.push(log('EDR', 1, createdAt, `${isoMinus(createdAt, 1)} edr host=${h} user=${u} detection=${meta?.rule} severity=${a.severity} proc=${isRw ? 'encrypt_worker.exe' : 'powershell.exe'} action=${isRw ? 'terminated' : 'monitored'} filehash=${h64 ?? sha()} first_seen=${isoMinus(createdAt, 300)}`))
+    events.push(
+      ev('SYS-4688', 300, createdAt, 'Windows Event 4688 — process creation', `${isRw ? 'encrypt_worker.exe' : 'powershell.exe -enc …'} spawned by parent WINWORD.EXE on ${h} (Sysmon EID 1: hash, parent chain captured).`),
+      ev('SYS-3', 240, createdAt, 'Sysmon EID 3 — network connection', `Connection to ${s}:${isRw ? 445 : 443} initiated by ${u}.`),
+      ev('SYS-11', 200, createdAt, 'Sysmon EID 11 — file write', isRw ? 'Mass file modification: 14,203 writes/4min on C:\\Shares\\Finance (canary touched at 09:44:12)' : 'Payload written to AppData\\Roaming\\Microsoft\\Templates\\'),
+      ev('SYS-13', 190, createdAt, 'Sysmon EID 13 — registry set', 'Run key OneDriveSyncUpdate created (persistence).'),
+    )
+    attackTimeline.push(
+      tl(3600, createdAt, 'attacker', isLat ? 'Initial foothold on workstation (from earlier phishing alert)' : 'Initial access via phishing payload', 'Prior chain alert references this host'),
+      tl(300, createdAt, 'attacker', 'Payload execution on ' + h, isRw ? 'Dropper launched encrypt_worker' : 'Encoded PowerShell execution'),
+      tl(240, createdAt, 'attacker', isRw ? 'Shadow copies deleted; encryption started' : 'Discovery + persistence established', 'vssadmin delete shadows /all'),
+      tl(0, createdAt, 'system', 'EDR detection fired', meta?.rule ?? 'EDR rule'),
+    )
+    if (isRw) {
+      mitre.push(
+        { id: 'T1490', name: 'Inhibit System Recovery', tactic: 'Impact', explanation: 'vssadmin delete shadows — hallmark ransomware preparation.' },
+        { id: 'T1486', name: 'Data Encrypted for Impact', tactic: 'Impact', explanation: 'Mass in-place encryption with extension change.' },
+      )
+    } else if (isPs) {
+      mitre.push({ id: 'T1027', name: 'Obfuscated Files or Information', tactic: 'Defense Evasion', explanation: 'Base64-encoded (-enc) scriptblock hides the payload from string-based detection.' })
+    } else if (isLat) {
+      mitre.push({ id: 'T1021.006', name: 'Remote Services: Windows Remote Management', tactic: 'Lateral Movement', subTechnique: isLat ? '.006' : undefined, explanation: 'WMI/PsExec remote execution to pivot from the initial foothold.' })
+    } else if (key === 'priv-esc') {
+      mitre.push({ id: 'T1134', name: 'Access Token Manipulation', tactic: 'Privilege Escalation', explanation: 'SeDebugPrivilege request + token duplication indicates privilege escalation tooling.' })
+    }
+    relatedUsers = [u]
+    relatedAssets = [h, ...(isRw ? ['10.0.2.10 (db-server-02 — lateral SMB)'] : [])]
+  }
+
+  // ============ NETWORK / NDR / IDS / DNS ============
+  if (key === 'c2-beacon' || key === 'port-scan' || key === 'dns-tunneling' || key === 'ddos' || key === 'ssh-bruteforce' || key === 'authorized-scan') {
+    const isBeacon = key === 'c2-beacon'
+    const isScan = key === 'port-scan' || key === 'authorized-scan'
+    const isDns = key === 'dns-tunneling'
+    const isBf = key === 'ssh-bruteforce'
+    const isDdos = key === 'ddos'
+    network = {
+      connections: isBeacon
+        ? Array.from({ length: 6 }, (_, i) => ({ ts: isoMinus(createdAt, (6 - i) * 60), proto: 'TCP', src: h, dst: s, dstPort: 443, info: `TLS heartbeat #${i + 1}, ${rr(180, 220)}B up / ${rr(20, 60)}B down`, verdict: 'beacon pattern' }))
+        : isBf
+          ? Array.from({ length: 5 }, (_, i) => ({ ts: isoMinus(createdAt, (10 - i) * 12), proto: 'SSH', src: s, dst, dstPort: 22, info: `auth attempt ${i + 1}: ${i < 4 ? 'failure (invalid password)' : 'SUCCESS as root'}`, verdict: i === 4 ? 'compromise confirmed' : 'brute force' }))
+          : isDdos
+            ? [{ ts: isoMinus(createdAt, 60), proto: 'TCP', src: 'multi-source (48,112 unique)', dst, dstPort: 443, info: 'SYN flood: 3.4 Mpps, 41 Gbps aggregate', verdict: 'volumetric DDoS' }]
+            : [{ ts: isoMinus(createdAt, 60), proto: 'TCP', src: s, dst, dstPort: rr(20, 9000), info: isDns ? 'DNS over TCP — oversized TXT responses' : `probe/sweep traffic (${isScan ? 'allowlisted scanner' : 'unknown scanner'})`, verdict: isScan ? 'benign — authorized scanner' : 'suspicious' }],
+      dns: isDns
+        ? Array.from({ length: 4 }, (_, i) => ({ ts: isoMinus(createdAt, (5 - i) * 30), query: `${hex(24)}.data.${d}`, qtype: 'TXT', answer: `TXT len=${rr(180, 253)}`, verdict: 'high-entropy subdomains — tunneling' }))
+        : isBeacon ? [{ ts: isoMinus(createdAt, 300), query: d, qtype: 'A', answer: s, verdict: 'known C2' }] : undefined,
+      ja3: isBeacon ? 'a0e9f5b6c2d1e8f7a3b2c1d0e9f8a7b6 (Cobalt Strike default profile)' : undefined,
+      beacon: isBeacon ? { intervalSec: 60, jitterPct: rr(2, 8), count: rr(14, 90) } : undefined,
+      bytesIn: isBeacon ? 84_224 : isDdos ? 0 : rr(900_000, 42_000_000),
+      bytesOut: isBeacon ? 1_203_200 : isDdos ? 0 : rr(120_000, 4_200_000),
+    }
+    logs.push(log(isBf ? 'SIEM (auth)' : isDns ? 'DNS Security' : 'NDR/IDS', 1, createdAt, a.rawLog))
+    if (isBf) {
+      logs.push(log('SSH daemon (target)', 0, createdAt, `${isoMinus(createdAt, 0)} sshd[1321]: Failed password for root from ${s} port ${rr(40000, 60000)} ssh2 — 214 failures in 6m, then: Accepted password for root from ${s}`))
+      events.push(
+        ev('AUTH-4768', 360, createdAt, 'Kerberos/SSH auth storm', `214 SSH failures from ${s} against root/admin/deploy within 6 minutes — threshold rule fired on #180.`),
+        ev('AUTH-4624', 12, createdAt, 'Successful logon AFTER failures', `Accepted password for ROOT from ${s} — brute force succeeded. This escalates the alert from noise to confirmed compromise.`),
+      )
+      attackTimeline.push(
+        tl(420, createdAt, 'attacker', 'SSH brute force started', 'Password list against root/admin/deploy'),
+        tl(12, createdAt, 'attacker', 'Successful root authentication', 'Compromise of internet-facing server'),
+        tl(0, createdAt, 'system', 'SIEM correlation fired', meta?.rule ?? 'auth threshold'),
+      )
+      mitre.push({ id: 'T1110.001', name: 'Brute Force: Password Guessing', tactic: 'Credential Access', subTechnique: '.001', explanation: 'Repeated password guesses over SSH; the successful logon is the critical escalation signal.' })
+      relatedAssets = [dst]
+    }
+    if (isBeacon) {
+      events.push(
+        ev('NDR-3311', 300, createdAt, 'Beacon model triggered', `Periodic TLS flows ${h} → ${s}:443 every ~60s ±${network.beacon?.jitterPct}% jitter over 90 min. Model score 0.97.`),
+        ev('PROXY-1182', 280, createdAt, 'Proxy corroboration', 'Egress to fresh domain (registered ' + a.enrichment.whoisAge + '), category uncategorized, no prior org history.'),
+      )
+      attackTimeline.push(
+        tl(5400, createdAt, 'attacker', 'Implant beaconing started (post-exploitation)', 'Follows earlier dropper execution on ' + h),
+        tl(300, createdAt, 'system', 'NDR beacon model fired', 'Low-jitter periodic pattern'),
+        tl(0, createdAt, 'system', 'Alert raised', meta?.rule ?? 'NDR rule'),
+      )
+      mitre.push({ id: 'T1071.001', name: 'Application Layer Protocol: Web Protocols', tactic: 'Command and Control', subTechnique: '.001', explanation: 'HTTPS beaconing to C2 over TLS 443 blends with normal web traffic.' })
+      relatedAssets = [h]
+    }
+    if (isScan) {
+      attackTimeline.push(
+        tl(300, createdAt, isScan && key === 'authorized-scan' ? 'scanner (authorized)' : 'attacker', 'Port sweep began', `${rr(20, 100)} ports probed`),
+        tl(0, createdAt, 'system', 'IDS signature fired', meta?.rule ?? 'IDS rule'),
+      )
+      if (key === 'port-scan') mitre.push({ id: 'T1595', name: 'Active Scanning', tactic: 'Reconnaissance', explanation: 'External reconnaissance probing the internet-facing surface — often the first step of a chain.' })
+      relatedAssets = [dst]
+    }
+    if (isDns) {
+      events.push(ev('DNS-5510', 300, createdAt, 'Tunnel detection', 'TXT query entropy 7.2 bits/char; 1,842 unique subdomains under ' + d + ' in 90 min — encoded data channel.'))
+      mitre.push({ id: 'T1071.004', name: 'Application Layer Protocol: DNS', tactic: 'Command and Control', subTechnique: '.004', explanation: 'DNS TXT queries carry encoded C2 traffic / exfil — classic tunneling.' })
+      relatedAssets = [h]
+    }
+    if (isDdos) {
+      attackTimeline.push(tl(120, createdAt, 'attacker', 'Volumetric attack started', '48k-source SYN flood'), tl(0, createdAt, 'system', 'Scrubbing engaged', 'Auto-mitigation at edge'))
+    }
+  }
+
+  // ============ WEB / WAF ============
+  if (key === 'sqli' || key === 'xss' || key === 'api-abuse' || key === 'pentest') {
+    const isSqli = key === 'sqli'
+    network = {
+      connections: [{ ts: isoMinus(createdAt, 30), proto: 'HTTPS', src: s, dst, dstPort: 443, info: `${rr(20, 90)} malicious requests in ${rr(2, 9)} min`, verdict: key === 'pentest' ? 'authorized red team' : 'attack traffic' }],
+      userAgent: isSqli ? 'sqlmap/1.8' : key === 'api-abuse' ? 'python-requests/2.31' : 'Mozilla/5.0 (X11; Linux x86_64) BurpSuite',
+    }
+    events.push(
+      ev('WAF-9910', 60, createdAt, 'WAF rule matches', `${rr(20, 90)} requests matched ${meta?.rule}; blocked=${key === 'pentest' ? 'true' : isSqli ? 'true (2 slipped: 502 backend errors)' : 'true'}`),
+      ev('APP-500', 40, createdAt, 'Backend errors', isSqli ? 'Two requests produced HTTP 500 + MySQL syntax error in app log — payload REACHED the database layer' : 'No backend errors — probes were blocked at edge'),
+    )
+    attackTimeline.push(
+      tl(300, createdAt, 'attacker', 'Target enumeration', 'Directory brute-force / parameter mapping'),
+      tl(60, createdAt, 'attacker', isSqli ? 'SQL injection attempts began' : 'Injection probes began', meta?.rule ?? 'WAF rule'),
+      tl(0, createdAt, 'system', 'WAF alert fired', meta?.rule ?? 'WAF rule'),
+    )
+    if (isSqli) mitre.push({ id: 'T1190', name: 'Exploit Public-Facing Application', tactic: 'Initial Access', explanation: 'Direct exploitation attempt against the internet-facing app; 500 errors suggest partial success — verify with DB logs.' })
+    relatedAssets = [h]
+  }
+
+  // ============ CLOUD ============
+  if (key === 'cloud-key' || key === 'container-escape' || key === 'cloud-suspicious-login' || key === 'public-storage') {
+    const isKey = key === 'cloud-key'
+    const isStore = key === 'public-storage'
+    cloud = {
+      provider: isStore ? 'AWS S3 (CSPM)' : 'AWS (CloudTrail)',
+      account: isKey ? 'ci-deploy-prod (access key AKIA…' + hex(4).toUpperCase() + ')' : isStore ? 'prod-data-lake' : 'corp-admin (IAM user)',
+      apiCalls: isKey
+        ? [
+          { ts: isoMinus(createdAt, 3600), call: 'ListBuckets', resource: 'all regions', verdict: 'discovery — new ASN for this key' },
+          { ts: isoMinus(createdAt, 3500), call: 'GetSecretValue', resource: 'prod/secrets/db-credentials', verdict: 'credential access — CRITICAL' },
+          { ts: isoMinus(createdAt, 3400), call: 'PutBucketPolicy', resource: 'prod-data-lake', verdict: 'persistence/impact — attempted public grant' },
+        ]
+        : isStore
+          ? [
+            { ts: isoMinus(createdAt, 7200), call: 'PutBucketAcl public-read', resource: 'prod-data-lake/crm-exports/*', verdict: 'CRITICAL — 1.2M customer records exposed' },
+            { ts: isoMinus(createdAt, 3600), call: 'ListObjects', resource: 'prod-data-lake/crm-exports/', verdict: 'unknown principal — external enumeration' },
+          ]
+          : [
+            { ts: isoMinus(createdAt, 2400), call: 'ConsoleLogin', resource: 'corp-admin', verdict: 'from ' + a.enrichment.srcGeo + ' — new geo, no MFA' },
+            { ts: isoMinus(createdAt, 2300), call: 'CreateAccessKey', resource: 'user/corp-admin', verdict: 'persistence — new key minted' },
+            { ts: isoMinus(createdAt, 2200), call: 'AttachUserPolicy AdministratorAccess', resource: 'user/new-relic-monitor', verdict: 'privilege escalation' },
+          ],
+      resources: isStore ? ['s3://prod-data-lake/crm-exports/ (1.2M rows, PII)', 's3://prod-data-lake/finance/'] : ['secretsmanager:prod/*', 's3://prod-data-lake', 'iam:user/corp-admin'],
+    }
+    logs.push(log(isStore ? 'CSPM' : 'CloudTrail', 1, createdAt, a.rawLog))
+    events.push(
+      ev('CT-4410', 3500, createdAt, 'CloudTrail: anomaly', isKey ? 'Access key used from new ASN (AS' + rr(10000, 65000) + ') with no prior 90-day history — CI keys never call GetSecretValue.' : 'ConsoleLogin from new geo without MFA; CreateAccessKey within 2 min — takeover pattern.'),
+      ev('CSPM-220', 60, createdAt, 'Posture drift detected', isStore ? 'Bucket ACL changed to public-read — CSPM auto-flagged within 60s.' : 'IAM drift: AdministratorAccess attached to monitoring role.'),
+    )
+    attackTimeline.push(
+      tl(7200, createdAt, 'attacker', isKey ? 'Leaked CI key found (public repo commit)' : 'Initial cloud access', isKey ? 'Key committed to public GitHub 3 days ago' : 'Credential stuffing / session theft'),
+      tl(3500, createdAt, 'attacker', isKey ? 'Discovery + secret access with stolen key' : 'Privilege escalation + persistence', 'GetSecretValue on prod DB credentials'),
+      tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'cloud rule'),
+    )
+    if (isKey) mitre.push(
+      { id: 'T1528', name: 'Steal Application Access Token', tactic: 'Credential Access', explanation: 'Static cloud keys committed to a public repo — attacker used them directly.' },
+      { id: 'T1078.004', name: 'Valid Accounts: Cloud Accounts', tactic: 'Defense Evasion', subTechnique: '.004', explanation: 'Valid key = legitimate-looking API calls; detection relies on behavior baselines.' },
+    )
+    relatedAssets = ['AWS account prod', ...(cloud.resources ?? []).slice(0, 2)]
+  }
+
+  // ============ DATA / DLP / INSIDER ============
+  if (key === 'data-exfil' || key === 'insider-usb' || key === 'mass-download' || key === 'insider-privilege' || key === 'backup-exfil-lookalike') {
+    const isInsider = key === 'insider-usb' || key === 'insider-privilege'
+    network = {
+      connections: key === 'backup-exfil-lookalike'
+        ? [{ ts: isoMinus(createdAt, 7200), proto: 'TCP', src: h, dst: '10.0.9.20', dstPort: 10000, info: '128 GB to internal backup vault — job BACKUP-' + rr(100, 999) + ' OK', verdict: 'benign — sanctioned vault' }]
+        : [{ ts: isoMinus(createdAt, 600), proto: 'HTTPS', src: h, dst: s, dstPort: 443, info: `${rr(200, 900)} MB ${isInsider ? 'to personal cloud drive' : 'outbound — no business justification on file'}`, verdict: 'suspected exfil channel' }],
+      dns: [{ ts: isoMinus(createdAt, 660), query: isInsider ? 'sync.personal-drive.example' : d, qtype: 'A', answer: s, verdict: isInsider ? 'unsanctioned SaaS' : 'uncategorized' }],
+      userAgent: isInsider ? 'Mozilla/5.0 personal-drive-sync/3.2' : 'curl/8.4',
+    }
+    endpoint = {
+      deviceId: `WS-${hex(6).toUpperCase()}`, os: 'Windows 11 23H2', agentVersion: 'EDR 7.4.2 + DLP 5.1', loggedInUser: u,
+      processTree: key === 'insider-privilege'
+        ? [
+          { pid: '5120', name: 'powershell.exe', cmd: 'Add-ADGroupMember -Identity "Domain Admins" -Members npatel', user: u, note: 'self-granted Domain Admin — outside change process' },
+          { pid: '5150', name: 'mmc.exe', cmd: 'dsa.msc (ADUC)', parent: 'powershell.exe (5120)', user: u, note: 'admin console from workstation (tiering violation)' },
+        ]
+        : [
+          { pid: '4402', name: 'explorer.exe', cmd: 'explorer.exe', user: u },
+          { pid: '4510', name: 'robocopy.exe', cmd: 'robocopy \\\\file-server-01\\Finance E:\\PersonalBackup /E /Z', parent: 'explorer.exe (4402)', user: u, note: '12.4 GB copied to USB volume — DLP flagged' },
+        ],
+      files: [{ path: 'E:\\PersonalBackup\\Finance\\', sha256: '—', verdict: 'sensitive: payroll, M&A drafts (classification: CONFIDENTIAL)', action: 'DLP blocked further copies; 12.4 GB already moved' }],
+      registry: undefined,
+      persistence: undefined,
+    }
+    events.push(
+      ev('DLP-8810', 600, createdAt, 'DLP rule match', `${isInsider ? 'USB mass-copy' : 'Cloud upload'} of CONFIDENTIAL data by ${u}: ${rr(200, 900)} MB. Policy: DATA-EXFIL-VOL. Action: ${isInsider ? 'block + alert' : 'alert only (monitor mode)'}.`),
+      ev('UEBA-2210', 540, createdAt, 'UEBA anomaly', isInsider ? 'User activity 8.2σ above personal baseline; HR notice-period flag active (via SOC manager channel).' : 'Volume 6.1σ above host baseline; destination has no business record.'),
+      ...(key === 'insider-privilege' ? [ev('DIR-4728', 520, createdAt, 'AD group membership change', 'npatel added to Domain Admins by npatel (self-service — no change ticket CHG-* found)')] : []),
+    )
+    attackTimeline.push(
+      tl(86400 * 7, createdAt, 'insider', 'Behavior drift begins', isInsider ? 'Late-night logins, access outside role (30-day UEBA window)' : 'Reconnaissance of file shares'),
+      tl(900, createdAt, 'insider', 'Bulk data staged', isInsider ? '12.4 GB to USB' : 'Archive created on disk'),
+      tl(600, createdAt, 'insider', 'Transfer initiated', isInsider ? 'USB copy' : 'Upload to external destination'),
+      tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'DLP rule'),
+    )
+    relatedUsers = [u]
+    relatedAssets = [h, 'file-server-01 (source share)']
+    if (key === 'insider-privilege') mitre.push({ id: 'T1098', name: 'Account Manipulation', tactic: 'Persistence', explanation: 'Self-added group membership is both privilege escalation and persistence.' })
+  }
+
+  // ============ VULNERABILITY / SCA ============
+  if (key === 'supply-chain') {
+    events.push(
+      ev('SCA-1102', 300, createdAt, 'SCA scan finding', `Dependency "${pick(['event-source-polyfill', 'node-ipc-like', 'colors-hex'])}@${rr(1, 9)}.${rr(0, 9)}.${rr(0, 9)}" matches malicious-package feed; build ${rr(1000, 9999)} quarantined.`),
+      ev('CI-8870', 240, createdAt, 'Pipeline containment', 'Artifact promotion BLOCKED at staging gate; artifact digest recorded for estate hunt.'),
+    )
+    attackTimeline.push(
+      tl(259200, createdAt, 'attacker', 'Package published / account takeover of maintainer', 'Typosquat or hijacked publish token'),
+      tl(3600, createdAt, 'system', 'SCA scan during build', 'Dependency resolved from registry'),
+      tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'SCA rule'),
+    )
+  }
+
+  // correlation evidence for chains
+  const correlation = chainId ? chainCorrelation(a, ctx, chainLabel) : undefined
+
+  return {
+    logs, events, attackTimeline, mitre, response, checklist,
+    email, identity, endpoint, network, file, cloud,
+    ...(correlation ? { correlation } : {}),
+  }
+}
+
+// ---------------- meta resolver (used by buildAlert) ----------------
+
+export function metaForKey(key: string): KeyMeta | undefined {
+  return KEY_META[key]
+}

@@ -1,0 +1,725 @@
+'use client'
+
+// ============================================================
+// SOC Simulator — Alert Triage: context-sensitive evidence tabs
+// Each tab renders only when the alert actually carries that
+// evidence type (email / identity / endpoint / network / cloud /
+// intel / mitre / timeline / related / notes / score).
+// ============================================================
+
+import type { PlatformAlert } from '@/lib/soc/store'
+import type {
+  CloudMeta, EmailMeta, EndpointMeta, IdentityMeta, NetworkMeta,
+  ConnectionEntry, AuthEntry, SessionEntry, LogEntry, EventEntry,
+} from '@/lib/soc/shared/ids'
+import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState } from './bits'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import {
+  Globe, ShieldAlert, Fingerprint, GitBranch, Clock, FolderOpen, Server,
+  KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
+  Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair,
+} from 'lucide-react'
+
+// ---------- primitives ----------
+
+export function Cell({ k, v, tone, mono = true }: { k: string; v?: string | number | null; tone?: string; mono?: boolean }) {
+  return (
+    <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
+      <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-600">{k}</div>
+      <div className={cn('mt-0.5 truncate text-xs font-semibold', mono && 'font-mono', tone ?? 'text-zinc-200')} title={v != null ? String(v) : undefined}>
+        {v == null || v === '' ? '—' : String(v)}
+      </div>
+    </div>
+  )
+}
+
+function SectionTitle({ icon, children, tone }: { icon?: React.ReactNode; children: React.ReactNode; tone?: string }) {
+  return (
+    <div className={cn('flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider', tone ?? 'text-zinc-600')}>
+      {icon}{children}
+    </div>
+  )
+}
+
+function VerdictPill({ v }: { v: string }) {
+  const bad = /malic|c2|phish|hostile|fraud|exposed|critical|illicit|untrusted|benign scanner|unsanctioned|trojan|ransom/i.test(v)
+  const good = /clean|pass|legitimate|benign(?! scanner)|sanctioned|compliant|no hits|n\/a/i.test(v)
+  return (
+    <span className={cn(
+      'inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold',
+      bad ? 'border-red-500/30 bg-red-500/10 text-red-300'
+        : good ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+        : 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300',
+    )}>{v}</span>
+  )
+}
+
+const fmtTs = (iso: string) => `${new Date(iso).toISOString().replace('T', ' ').substring(0, 19)}Z`
+
+// ---------- raw logs + related events ----------
+
+export function LogsTab({ a }: { a: PlatformAlert }) {
+  const logs: LogEntry[] = a.evidence?.logs ?? [{ source: a.source, ts: a.createdAt, text: a.rawLog }]
+  const events: EventEntry[] = a.evidence?.events ?? []
+  return (
+    <div className="space-y-4">
+      <div>
+        <SectionTitle icon={<FolderOpen className="h-3 w-3" />}>Raw detection logs ({logs.length})</SectionTitle>
+        <div className="mt-1.5 space-y-2">
+          {logs.map((l, i) => (
+            <div key={i} className="overflow-hidden rounded-md border border-zinc-800">
+              <div className="flex items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5 py-1">
+                <span className="font-mono text-[10px] font-bold text-yellow-300/90">{l.source}</span>
+                <span className="font-mono text-[9px] text-zinc-600">{fmtTs(l.ts)}</span>
+              </div>
+              <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all bg-black/60 p-2.5 font-mono text-[11px] leading-relaxed text-yellow-200/90">{l.text}</pre>
+            </div>
+          ))}
+        </div>
+      </div>
+      {events.length ? (
+        <div>
+          <SectionTitle icon={<Layers className="h-3 w-3" />}>Related events ({events.length})</SectionTitle>
+          <div className="mt-1.5 space-y-1.5">
+            {events.map((e, i) => (
+              <div key={i} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[10px] font-bold text-sky-300">{e.id}</span>
+                  <span className="text-xs font-semibold text-zinc-200">{e.name}</span>
+                  <span className="ml-auto font-mono text-[9px] text-zinc-600">{fmtTs(e.ts)}</span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{e.details}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// ---------- attack timeline (merged with analyst timeline) ----------
+
+export function TimelineTab({ a }: { a: PlatformAlert }) {
+  const attack = a.evidence?.attackTimeline ?? []
+  const analyst = a.timeline
+  return (
+    <div className="space-y-4">
+      {attack.length ? (
+        <div>
+          <SectionTitle icon={<Clock className="h-3 w-3" />}>Attack timeline (reconstructed from telemetry)</SectionTitle>
+          <div className="mt-1.5 space-y-1.5 border-l border-zinc-800 pl-3">
+            {[...attack].sort((x, y) => x.ts.localeCompare(y.ts)).map((t, i) => (
+              <div key={i} className="relative text-[11px] leading-snug">
+                <span className={cn('absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full', t.actor === 'attacker' ? 'bg-red-500' : t.actor === 'insider' ? 'bg-orange-400' : t.actor === 'user' ? 'bg-sky-400' : 'bg-zinc-500')} />
+                <span className="font-mono text-[9px] text-zinc-600">{fmtTs(t.ts)}</span>{' '}
+                <span className={cn('font-semibold', t.actor === 'attacker' ? 'text-red-400' : t.actor === 'insider' ? 'text-orange-400' : 'text-zinc-400')}>{t.actor}</span>
+                <span className="text-zinc-300"> — {t.event}</span>
+                {t.details ? <div className="text-zinc-600">{t.details}</div> : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <div>
+        <SectionTitle>Investigation & analyst timeline</SectionTitle>
+        <div className="mt-1.5 space-y-1 border-l border-zinc-800 pl-3">
+          {analyst.map((t, i) => (
+            <div key={i} className="relative text-[11px] leading-snug">
+              <span className="absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full bg-amber-400/70" />
+              <span className="font-mono text-[9px] text-zinc-600">{fmtTs(t.at)}</span>{' '}
+              <span className="text-zinc-600">{t.by}:</span> <span className="text-zinc-400">{t.text}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------- email evidence ----------
+
+export function EmailTab({ e }: { e: EmailMeta }) {
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<Mail className="h-3 w-3" />}>Email metadata</SectionTitle>
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+        <Cell k="From" v={e.from} />
+        {e.replyTo ? <Cell k="Reply-To" v={e.replyTo} tone="text-red-300" /> : null}
+        <Cell k="Message-ID" v={e.messageId} />
+        <Cell k="Delivery" v={e.deliveryStatus} tone="text-yellow-300" mono={false} />
+      </div>
+      <div>
+        <SectionTitle>Subject</SectionTitle>
+        <div className="mt-1 rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-xs font-semibold text-zinc-200">{e.subject}</div>
+      </div>
+      <div className="grid gap-1.5 sm:grid-cols-3">
+        <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-600">SPF</div>
+          <div className="mt-0.5 text-xs"><VerdictPill v={e.spf} /></div>
+        </div>
+        <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-600">DKIM</div>
+          <div className="mt-0.5 text-xs"><VerdictPill v={e.dkim} /></div>
+        </div>
+        <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-600">DMARC</div>
+          <div className="mt-0.5 text-xs"><VerdictPill v={e.dmarc} /></div>
+        </div>
+      </div>
+      <div>
+        <SectionTitle>Recipients ({e.recipients.length})</SectionTitle>
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {e.recipients.map((r) => (
+            <span key={r} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">{r}</span>
+          ))}
+          {e.cc?.map((r) => (
+            <span key={r} className="rounded border border-yellow-500/30 bg-yellow-500/10 px-1.5 py-0.5 font-mono text-[10px] text-yellow-300">CC {r}</span>
+          ))}
+        </div>
+      </div>
+      {e.attachments.length ? (
+        <div>
+          <SectionTitle icon={<FileWarning className="h-3 w-3" />}>Attachments ({e.attachments.length})</SectionTitle>
+          <div className="mt-1.5 space-y-1.5">
+            {e.attachments.map((at, i) => (
+              <div key={i} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-bold text-zinc-200">{at.name}</span>
+                  <span className="text-[10px] text-zinc-500">{at.type} · {at.size}</span>
+                  <span className="ml-auto"><VerdictPill v={at.sandboxVerdict} /></span>
+                </div>
+                <div className="mt-1 break-all font-mono text-[10px] text-zinc-500">sha256: {at.sha256}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {e.urls.length ? (
+        <div>
+          <SectionTitle icon={<ExternalLink className="h-3 w-3" />}>URLs ({e.urls.length})</SectionTitle>
+          <div className="mt-1.5 space-y-1.5">
+            {e.urls.map((u, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+                <span className="break-all font-mono text-[11px] text-zinc-300">{u.url}</span>
+                <span className="ml-auto"><VerdictPill v={u.verdict} /></span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// ---------- identity evidence ----------
+
+function AuthRow({ x }: { x: AuthEntry }) {
+  return (
+    <div className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+      <div className="flex flex-wrap items-center gap-2">
+        {x.result === 'success'
+          ? <CircleCheck className="h-3 w-3 text-emerald-400" />
+          : <CircleX className="h-3 w-3 text-red-400" />}
+        <span className="font-mono font-semibold text-zinc-200">{x.user}</span>
+        <span className="text-zinc-500">{x.method}</span>
+        <span className="ml-auto font-mono text-[9px] text-zinc-600">{fmtTs(x.ts)}</span>
+      </div>
+      <div className="mt-0.5 text-zinc-500">{x.src} · {x.geo ?? '—'}</div>
+      {x.note ? <div className="mt-0.5 text-zinc-600">{x.note}</div> : null}
+    </div>
+  )
+}
+
+function SessionRow({ x }: { x: SessionEntry }) {
+  return (
+    <div className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <KeyRound className="h-3 w-3 text-zinc-500" />
+        <span className="font-mono font-semibold text-zinc-200">{x.id}</span>
+        <span className={cn(
+          'rounded border px-1 text-[9px] font-bold uppercase',
+          x.status === 'active' ? 'border-red-500/30 bg-red-500/10 text-red-300' : 'border-zinc-700 bg-zinc-800 text-zinc-400',
+        )}>{x.status}</span>
+        <span className="ml-auto font-mono text-[9px] text-zinc-600">since {fmtTs(x.startedAt)}</span>
+      </div>
+      <div className="mt-0.5 text-zinc-500">{x.src} · {x.geo} · {x.device}</div>
+      <div className="text-zinc-600">trust: {x.trust}</div>
+    </div>
+  )
+}
+
+export function IdentityTab({ e }: { e: IdentityMeta }) {
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<Fingerprint className="h-3 w-3" />}>Account context</SectionTitle>
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        <Cell k="Account type" v={e.accountType} mono={false} />
+        <Cell k="Privilege level" v={e.privilegeLevel} mono={false} />
+        <Cell k="MFA method" v={e.mfa.method} mono={false} />
+        <Cell k="MFA registered" v={e.mfa.registered ? fmtTs(e.mfa.registered) : '—'} />
+        {e.passwordChangedAt ? <Cell k="Password changed" v={fmtTs(e.passwordChangedAt)} /> : null}
+        {e.mfaChangedAt ? <Cell k="MFA changed" v={fmtTs(e.mfaChangedAt)} /> : null}
+      </div>
+
+      <div>
+        <SectionTitle icon={<Smartphone className="h-3 w-3" />}>MFA events ({e.mfa.events.length})</SectionTitle>
+        <div className="mt-1.5 space-y-1">
+          {e.mfa.events.map((m, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+              <span className={cn('font-semibold', m.result.includes('DENIED') ? 'text-emerald-400' : m.result.includes('APPROVED') || m.result.includes('satisfied') ? 'text-red-300' : 'text-yellow-300')}>{m.result}</span>
+              <span className="text-zinc-500">{m.method}</span>
+              <span className="ml-auto font-mono text-[9px] text-zinc-600">{fmtTs(m.ts)}</span>
+              {m.note ? <div className="w-full text-zinc-600">{m.note}</div> : null}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <SectionTitle>Active sessions ({e.sessions.length})</SectionTitle>
+        <div className="mt-1.5 space-y-1">{e.sessions.map((s, i) => <SessionRow key={i} x={s} />)}</div>
+      </div>
+
+      <div>
+        <SectionTitle icon={<Clock className="h-3 w-3" />}>Authentication history (30-day sample)</SectionTitle>
+        <div className="mt-1.5 space-y-1">{e.authHistory.map((x, i) => <AuthRow key={i} x={x} />)}</div>
+      </div>
+
+      <div>
+        <SectionTitle icon={<AlertTriangle className="h-3 w-3" />}>Risk signals</SectionTitle>
+        <ul className="mt-1.5 space-y-1">
+          {e.riskSignals.map((r, i) => (
+            <li key={i} className="flex gap-1.5 rounded border border-red-500/20 bg-red-500/5 px-2.5 py-1.5 text-[11px] text-zinc-300">
+              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-red-400" />{r}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {e.oauthGrants?.length ? (
+        <div>
+          <SectionTitle icon={<ShieldAlert className="h-3 w-3" />}>OAuth grants</SectionTitle>
+          <div className="mt-1.5 space-y-1">
+            {e.oauthGrants.map((g, i) => (
+              <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-zinc-200">{g.app}</span>
+                  <span className="ml-auto"><VerdictPill v={g.verdict} /></span>
+                </div>
+                <div className="text-zinc-500">scope: {g.scope} · granted {fmtTs(g.grantedAt)}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {e.privilegedActivity?.length ? (
+        <div>
+          <SectionTitle icon={<KeyRound className="h-3 w-3" />}>Privileged activity in session</SectionTitle>
+          <ul className="mt-1.5 space-y-1">
+            {e.privilegedActivity.map((p, i) => (
+              <li key={i} className="rounded border border-orange-500/20 bg-orange-500/5 px-2.5 py-1.5 text-[11px] text-zinc-300">{p}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// ---------- endpoint evidence ----------
+
+export function EndpointTab({ e }: { e: EndpointMeta }) {
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<Server className="h-3 w-3" />}>Device context</SectionTitle>
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        <Cell k="Device ID" v={e.deviceId} />
+        <Cell k="OS" v={e.os} mono={false} />
+        <Cell k="EDR agent" v={e.agentVersion} />
+        <Cell k="Logged-in user" v={e.loggedInUser} />
+        {e.sandboxVerdict ? <Cell k="Sandbox verdict" v={e.sandboxVerdict} tone="text-red-300" mono={false} /> : null}
+      </div>
+
+      <div>
+        <SectionTitle icon={<GitBranch className="h-3 w-3" />}>Process tree</SectionTitle>
+        <div className="mt-1.5 space-y-1.5">
+          {e.processTree.map((p, i) => (
+            <div key={i} className={cn('rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2', i > 0 && 'ml-4')}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[10px] text-zinc-600">PID {p.pid}</span>
+                <span className="font-mono text-xs font-bold text-amber-300">{p.name}</span>
+                {p.user ? <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1 text-[9px] text-zinc-400">{p.user}</span> : null}
+                {p.parent ? <span className="font-mono text-[9px] text-zinc-600">← parent {p.parent}</span> : null}
+              </div>
+              <div className="mt-1 break-all font-mono text-[10px] leading-relaxed text-zinc-400">{p.cmd}</div>
+              {p.note ? <div className="mt-0.5 text-[10px] text-zinc-500">{p.note}</div> : null}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <SectionTitle icon={<FileWarning className="h-3 w-3" />}>Files</SectionTitle>
+        <div className="mt-1.5 space-y-1.5">
+          {e.files.map((f, i) => (
+            <div key={i} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+              <div className="break-all font-mono text-[11px] text-zinc-300">{f.path}</div>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <VerdictPill v={f.verdict} />
+                <span className="text-[10px] text-zinc-500">{f.action}</span>
+              </div>
+              <div className="mt-1 break-all font-mono text-[9px] text-zinc-600">sha256: {f.sha256}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {e.registry?.length ? (
+        <div>
+          <SectionTitle icon={<FolderOpen className="h-3 w-3" />}>Registry artifacts</SectionTitle>
+          <div className="mt-1.5 space-y-1.5">
+            {e.registry.map((r, i) => (
+              <div key={i} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+                <div className="break-all font-mono text-[11px] text-zinc-300">{r.key}</div>
+                <div className="break-all font-mono text-[10px] text-zinc-500">= {r.value}</div>
+                <div className="mt-1"><VerdictPill v={r.verdict} /></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {e.persistence?.length ? (
+        <div>
+          <SectionTitle icon={<ShieldAlert className="h-3 w-3" />}>Persistence mechanisms</SectionTitle>
+          <ul className="mt-1.5 space-y-1">
+            {e.persistence.map((p, i) => (
+              <li key={i} className="rounded border border-red-500/20 bg-red-500/5 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300">{p}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// ---------- network evidence ----------
+
+export function NetworkTab({ e }: { e: NetworkMeta }) {
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<Network className="h-3 w-3" />}>Network connections ({e.connections.length})</SectionTitle>
+      <div className="overflow-x-auto rounded-md border border-zinc-800">
+        <table className="w-full text-[11px]">
+          <thead>
+            <tr className="border-b border-zinc-800 bg-zinc-900 text-left text-[9px] uppercase tracking-wider text-zinc-600">
+              <th className="px-2.5 py-1.5">Time (UTC)</th>
+              <th className="px-2.5 py-1.5">Proto</th>
+              <th className="px-2.5 py-1.5">Source</th>
+              <th className="px-2.5 py-1.5">Destination</th>
+              <th className="px-2.5 py-1.5">Info</th>
+              <th className="px-2.5 py-1.5">Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            {e.connections.map((c: ConnectionEntry, i) => (
+              <tr key={i} className="border-b border-zinc-800/60 bg-zinc-900/40">
+                <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-zinc-500">{fmtTs(c.ts)}</td>
+                <td className="px-2.5 py-1.5 font-mono text-zinc-300">{c.proto}</td>
+                <td className="px-2.5 py-1.5 font-mono text-orange-300">{c.src}</td>
+                <td className="px-2.5 py-1.5 font-mono text-zinc-300">{c.dst}:{c.dstPort}</td>
+                <td className="px-2.5 py-1.5 text-zinc-400">{c.info}</td>
+                <td className="px-2.5 py-1.5">{c.verdict ? <VerdictPill v={c.verdict} /> : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {e.dns?.length ? (
+        <div>
+          <SectionTitle icon={<Globe className="h-3 w-3" />}>DNS queries</SectionTitle>
+          <div className="mt-1.5 space-y-1">
+            {e.dns.map((q, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+                <span className="font-mono text-zinc-300">{q.query}</span>
+                <span className="rounded border border-zinc-700 px-1 text-[9px] text-zinc-500">{q.qtype}</span>
+                <span className="font-mono text-zinc-500">→ {q.answer}</span>
+                {q.verdict ? <span className="ml-auto"><VerdictPill v={q.verdict} /></span> : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        {e.ja3 ? <Cell k="JA3 fingerprint" v={e.ja3} tone="text-fuchsia-300" /> : null}
+        {e.userAgent ? <Cell k="User agent" v={e.userAgent} /> : null}
+        {e.bytesIn != null ? <Cell k="Bytes in" v={`${(e.bytesIn / 1024).toFixed(0)} KB`} /> : null}
+        {e.bytesOut != null ? <Cell k="Bytes out" v={`${(e.bytesOut / 1024).toFixed(0)} KB`} /> : null}
+        {e.beacon ? <Cell k="Beacon interval" v={`${e.beacon.intervalSec}s ±${e.beacon.jitterPct}% (${e.beacon.count} obs)`} tone="text-red-300" /> : null}
+      </div>
+    </div>
+  )
+}
+
+// ---------- cloud evidence ----------
+
+export function CloudTab({ e }: { e: CloudMeta }) {
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<Globe className="h-3 w-3" />}>Cloud context</SectionTitle>
+      <div className="grid grid-cols-2 gap-1.5">
+        <Cell k="Provider" v={e.provider} mono={false} />
+        <Cell k="Identity / account" v={e.account} />
+      </div>
+      <div>
+        <SectionTitle>API calls ({e.apiCalls.length})</SectionTitle>
+        <div className="mt-1.5 space-y-1">
+          {e.apiCalls.map((c, i) => (
+            <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-bold text-fuchsia-300">{c.call}</span>
+                <span className="ml-auto font-mono text-[9px] text-zinc-600">{fmtTs(c.ts)}</span>
+              </div>
+              <div className="mt-0.5 text-zinc-500">{c.resource}</div>
+              <div className="mt-1"><VerdictPill v={c.verdict} /></div>
+            </div>
+          ))}
+        </div>
+      </div>
+      {e.resources?.length ? (
+        <div>
+          <SectionTitle>Reachable resources</SectionTitle>
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {e.resources.map((r) => (
+              <span key={r} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">{r}</span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// ---------- threat intel ----------
+
+export function IntelTab({ a }: { a: PlatformAlert }) {
+  const en = a.enrichment
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<Globe className="h-3 w-3" />}>Threat intelligence enrichment</SectionTitle>
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        <Cell k="GeoIP (source)" v={en.srcGeo} />
+        <Cell k="ASN" v={en.srcASN} />
+        <Cell k="Domain age" v={en.whoisAge} />
+        <Cell k="Enriched at (UTC)" v={en.enrichedAt ? fmtTs(en.enrichedAt) : '—'} />
+        <Cell k="Detection confidence" v={a.detectionConfidence ?? '—'} tone="text-amber-300" />
+        <Cell k="IP reputation" v={en.ipReputation ?? (en.intelHits[0]?.verdict ?? '—')} mono={false} tone={/clean|no hits/i.test(en.intelHits[0]?.verdict ?? '') ? 'text-emerald-300' : 'text-red-300'} />
+        {en.domainReputation ? <Cell k="Domain reputation" v={en.domainReputation} mono={false} /> : null}
+        {en.fileHashReputation ? <Cell k="Hash reputation" v={en.fileHashReputation} mono={false} /> : null}
+        {en.intelProvider ? <Cell k="Primary TI provider" v={en.intelProvider} mono={false} /> : null}
+      </div>
+      <div className="space-y-1">
+        {en.intelHits.map((h, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+            <ShieldCheck className="h-3 w-3 text-zinc-500" />
+            <span className="font-semibold text-zinc-300">{h.source}</span>
+            <VerdictPill v={h.verdict} />
+            <span className="text-zinc-600">confidence: {h.confidence}</span>
+          </div>
+        ))}
+      </div>
+      <p className="rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-[10px] leading-relaxed text-zinc-600">
+        Note: telemetry uses RFC 5737 documentation ranges and a simulated TI feed — verdicts are synthetic and must not be attributed to real-world infrastructure.
+      </p>
+    </div>
+  )
+}
+
+// ---------- MITRE ----------
+
+export function MitreTab({ a }: { a: PlatformAlert }) {
+  const techniques = a.evidence?.mitre ?? [{
+    id: a.mitreId, name: a.mitreName, tactic: a.mitreTactic,
+    explanation: `${a.source} rule maps to this technique.`,
+  }]
+  return (
+    <div className="space-y-2">
+      <SectionTitle icon={<Crosshair className="h-3 w-3" />}>MITRE ATT&CK mapping ({techniques.length})</SectionTitle>
+      {techniques.map((t, i) => (
+        <div key={i} className={cn('rounded-md border p-3', i === 0 ? 'border-amber-500/25 bg-amber-500/5' : 'border-zinc-800 bg-zinc-900/60')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={cn('font-mono text-xs font-bold', i === 0 ? 'text-amber-300' : 'text-zinc-300')}>{t.id}</span>
+            <span className={cn('text-xs font-semibold', i === 0 ? 'text-amber-200' : 'text-zinc-200')}>{t.name}</span>
+            {i === 0 ? <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[9px] font-bold uppercase text-amber-300">primary</span> : null}
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1.5 text-[10px]">
+            <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-0.5 text-zinc-400">Tactic: {t.tactic}</span>
+            {t.subTechnique ? <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-0.5 text-zinc-400">Sub-technique: {t.subTechnique}</span> : null}
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{t.explanation}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ---------- campaign / correlation ----------
+
+export function RelatedTab({ a, all, onOpenPeer, onCreateIncident }: {
+  a: PlatformAlert
+  all: PlatformAlert[]
+  onOpenPeer: (id: string) => void
+  onCreateIncident: () => void
+}) {
+  const peers = all.filter((x) => x.chainId && x.chainId === a.chainId)
+  const solo = peers.length <= 1
+  const corr = a.evidence?.correlation ?? []
+  const firstSeen = peers.length ? peers.reduce((m, p) => (p.createdAt < m ? p.createdAt : m), peers[0].createdAt) : a.createdAt
+  const lastSeen = peers.length ? peers.reduce((m, p) => (p.createdAt > m ? p.createdAt : m), peers[0].createdAt) : a.createdAt
+  const assets = new Set<string>([a.hostname])
+  const users = new Set<string>([a.username])
+  for (const p of peers) { assets.add(p.hostname); if (p.username) users.add(p.username) }
+
+  if (solo) {
+    return <EmptyState icon={<Link2 className="h-8 w-8" />} title="No correlated alerts" hint="No shared indicators with other open alerts right now. The correlation engine groups only on campaign evidence — a shared generic indicator alone is never enough." />
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/5 p-3">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-fuchsia-300">
+          <Link2 className="h-3.5 w-3.5" /> Campaign — {a.chainLabel}
+          <span className="rounded border border-fuchsia-500/40 bg-fuchsia-500/10 px-1.5 py-0.5 font-mono text-[10px]">{a.chainId}</span>
+          <Button size="sm" variant="outline" className="ml-auto h-7 border-fuchsia-500/40 bg-transparent text-[11px] text-fuchsia-300 hover:bg-fuchsia-500/10" onClick={onCreateIncident}>
+            Open as single incident
+          </Button>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <Cell k="Alerts in campaign" v={peers.length} tone="text-fuchsia-300" />
+          <Cell k="First observed" v={fmtTs(firstSeen)} />
+          <Cell k="Last observed" v={fmtTs(lastSeen)} />
+          <Cell k="Affected assets / users" v={`${assets.size} / ${users.size}`} />
+        </div>
+      </div>
+
+      <div>
+        <SectionTitle>Campaign alerts (click to investigate without losing this one)</SectionTitle>
+        <div className="mt-1.5 space-y-1">
+          {[...peers].sort((x, y) => x.createdAt.localeCompare(y.createdAt)).map((p) => (
+            <button
+              key={p.id}
+              onClick={() => onOpenPeer(p.id)}
+              className={cn(
+                'flex w-full flex-wrap items-center gap-2 rounded border px-2.5 py-1.5 text-left text-[11px] transition-colors',
+                p.id === a.id ? 'border-amber-500/40 bg-amber-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5',
+              )}
+            >
+              <span className="font-mono text-[10px] text-zinc-500">{p.id}</span>
+              <span className="truncate text-zinc-300">{p.title}</span>
+              <span className="ml-auto flex items-center gap-1.5">
+                <SeverityBadge s={p.severity} />
+                <StatusBadge s={p.status} />
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {corr.length ? (
+        <div>
+          <SectionTitle icon={<Scale className="h-3 w-3" />}>Why these alerts are correlated</SectionTitle>
+          <div className="mt-1.5 space-y-1">
+            {corr.map((c, i) => (
+              <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-zinc-300">{c.field}</span>
+                  <span className="break-all font-mono text-zinc-400">{c.value}</span>
+                  <span className={cn(
+                    'ml-auto rounded border px-1 text-[9px] font-bold uppercase',
+                    c.confirmed ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-yellow-500/40 bg-yellow-500/10 text-yellow-300',
+                  )}>{c.confirmed ? 'confirmed' : 'suspected'}</span>
+                </div>
+                <div className="mt-0.5 text-zinc-600">{c.note}</div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-600">
+            Correlation discipline: a shared IP alone does not prove the same attacker — confirmed links share multiple strong indicators (infrastructure + identity + payload); suspected links rely on timing or single generic indicators.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+// ---------- score card ----------
+
+export function ScoreCard({ a }: { a: PlatformAlert }) {
+  const s = a.investigationScore
+  if (!s) return null
+  return (
+    <div className="rounded-lg border border-teal-500/30 bg-teal-500/5 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Trophy className="h-4 w-4 text-teal-300" />
+        <span className="text-sm font-bold text-teal-200">Investigation score</span>
+        <span className="ml-auto font-mono text-xl font-bold text-teal-300">{s.total}<span className="text-xs text-zinc-500">/100</span></span>
+      </div>
+      <div className="mt-2 space-y-1">
+        {s.lines.map((l, i) => (
+          <div key={i} className="text-[11px]">
+            <div className="flex items-center gap-2">
+              <span className="text-zinc-300">{l.label}</span>
+              <span className="ml-auto font-mono text-zinc-500">{l.got}/{l.max}</span>
+            </div>
+            <div className="mt-0.5 h-1 overflow-hidden rounded bg-zinc-800">
+              <div
+                className={cn('h-full rounded', l.got / l.max >= 0.75 ? 'bg-emerald-400' : l.got / l.max >= 0.4 ? 'bg-yellow-400' : 'bg-red-400')}
+                style={{ width: `${l.max ? Math.round((l.got / l.max) * 100) : 0}%` }}
+              />
+            </div>
+            <div className="mt-0.5 text-[10px] text-zinc-600">{l.note}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ---------- checklist ----------
+
+export function ChecklistPanel({ a, onToggle }: { a: PlatformAlert; onToggle: (item: string) => void }) {
+  const items = a.evidence?.checklist ?? []
+  if (!items.length) return null
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-600">Evidence checklist</div>
+        <span className="font-mono text-[10px] text-zinc-500">{a.checklistDone.length}/{items.length}</span>
+      </div>
+      <div className="space-y-1">
+        {items.map((item) => {
+          const done = a.checklistDone.includes(item)
+          return (
+            <label
+              key={item}
+              className={cn(
+                'flex cursor-pointer items-start gap-2 rounded border px-2 py-1.5 text-[11px] leading-snug transition-colors',
+                done ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-200' : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:border-zinc-600',
+              )}
+              onClick={() => onToggle(item)}
+            >
+              <Checkbox checked={done} className="mt-0.5 data-[state=checked]:border-emerald-500 data-[state=checked]:bg-emerald-500" />
+              <span className={done ? 'line-through opacity-80' : ''}>{item}</span>
+            </label>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
