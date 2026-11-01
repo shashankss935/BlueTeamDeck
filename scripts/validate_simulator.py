@@ -52,6 +52,20 @@ checks = {
     'closing html':                   html.rstrip().endswith('</html>'),
     'all 14 views present':           all(f'id="view-{v}"' in html for v in
         ['dash','triage','network','siem','incidents','hunt','forensics','mitre','intel','vuln','compliance','playbooks','achievements','terminal']),
+    # v3.6 SOC ACADEMY — professional curriculum, fully inline (zero popups)
+    'academy view + root present':    'id="view-academy"' in html and 'id="acaRoot"' in html,
+    'academy nav + quick-bar wired':  'data-view="academy"' in html and 'data-goto="academy"' in html,
+    'academy switchView + key A':     "if(v === 'academy') renderAcademy();" in html and "switchView('academy');" in html,
+    'academy tracks complete':        all(c in html for c in ["code:'SOC-100'","code:'SOC-201'","code:'SOC-301'","code:'SOC-401'","code:'SOC-501'"]),
+    'academy lesson volume (22)':     html.count("{ id:'") >= 22,
+    'academy quiz volume (66)':       html.count("a:") >= 96 and html.count("why:") >= 96,
+    'academy exams present (5)':      html.count('exam:[') == 5,
+    'academy glossary present':       'glossary:[' in html and 'acaGlossSearch' in html,
+    'academy engine functions':       all(f in html for f in ['function renderAcademy()','function acaAnswer','function acaExamSubmit','function acaRead','function acaSave']),
+    'academy state + persistence':    'academy:{read:new Set()' in html and 'csoc_academy' in html,
+    'academy achievements (4)':       all(f in html for f in ["id:'student'","id:'scholar'","id:'graduate'","id:'valedictorian'"]),
+    'terminal academy command':       "case 'academy':" in html,
+    'version bumped to v3.6':         'v3.6 — SOC Academy Edition' in html and 'SOC v3.6' in html,
     # v3.4 difficulty + ATLAS AI + frameworks
     '3 difficulty chips':             html.count('class="diff-chip') == 3,
     'DIFFS config present':           "DIFFS = {" in html and "mode:'COVERT'" in html,
