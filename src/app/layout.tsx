@@ -13,20 +13,21 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CyberRange SOC — Security Operations Training Platform",
+  title: "CyberShield SOC Simulator v3.6 — SOC Academy Edition",
   description:
-    "Job-ready Security Operations Center simulator: live alert triage, escalation to incident response, NIST 800-61 lifecycle, threat intel, network monitoring, vulnerability management, playbooks and an analyst academy.",
+    "Zero-popup SOC simulator: live alert triage, incidents, threat hunting, forensics, MITRE ATT&CK, threat intel, vulnerabilities, playbooks, SIEM terminal and a 5-track professional SOC Academy (L1/L2/L3).",
   keywords: [
     "SOC", "security operations center", "alert triage", "incident response",
     "SIEM", "threat intelligence", "cybersecurity training", "blue team",
+    "MITRE ATT&CK", "SOC analyst L1 L2 L3",
   ],
   icons: {
     icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",
   },
   openGraph: {
-    title: "CyberRange SOC — Analyst Training Platform",
-    description: "Real-time SOC simulation: triage, escalate, respond, and level up from Trainee to SOC Architect.",
-    siteName: "CyberRange SOC",
+    title: "CyberShield SOC Simulator v3.6 — SOC Academy Edition",
+    description: "Learn the SOC ladder from L1 triage to L3 threat hunting: 22 lessons, 66 quiz questions, 5 certification exams — all inline, zero popups.",
+    siteName: "CyberShield SOC Simulator",
     type: "website",
   },
 };
