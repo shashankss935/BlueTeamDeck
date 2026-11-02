@@ -22,6 +22,7 @@ export const ACHIEVEMENTS: Array<{ id: string; title: string; desc: string; icon
   { id: 'scholar-l2', title: 'L2 Certified — Investigator', desc: 'Pass the Medium certification exam (SOC Investigator, 100 questions)', icon: 'award', xp: 120 },
   { id: 'scholar-l3', title: 'L3 Certified — Specialist', desc: 'Pass the Hard certification exam (SOC Specialist, 100 questions)', icon: 'medal', xp: 160 },
   { id: 'scholar-all', title: 'Valedictorian', desc: 'Pass all three certification exams — Easy, Medium and Hard', icon: 'crown', xp: 200 },
+  { id: 'path-graduate', title: 'Path Graduate', desc: 'Complete a full Academy learning path — every lesson read, every knowledge check and rewind quiz passed', icon: 'route', xp: 80 },
   { id: 'shift-complete', title: 'Shift Survivor', desc: 'Work a full shift and end it', icon: 'coffee', xp: 30 },
   { id: 'storm-rider', title: 'Storm Rider', desc: 'Keep triage accuracy above 80% during a Storm-intensity shift', icon: 'zap', xp: 100 },
   { id: 'level-analyst', title: 'Analyst', desc: 'Reach the Analyst rank', icon: 'shield', xp: 0 },

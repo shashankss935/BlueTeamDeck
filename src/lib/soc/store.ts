@@ -10,6 +10,9 @@ import { VULNS, VULN_TEAMS, type Vuln, type VulnStatus } from '@/lib/soc/intel'
 import { PLAYBOOKS, playbookStepsFor, type PlaybookStep } from '@/lib/soc/playbooks'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
 import { SOC_EXAMS, examById, examKey, isExamPassed } from '@/lib/soc/academy-exams'
+import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
+import { trackExtras } from '@/lib/soc/academy-modules'
+import { lessonKcKey, rewindKey, LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PASS_PCT } from '@/lib/soc/academy-quiz-types'
 
 export interface TriageNote { at: string; by: string; text: string }
 export interface TimelineEntry { at: string; by: string; text: string }
@@ -927,6 +930,7 @@ export async function completeLesson(lessonId: string): Promise<ActionResult> {
   s.progress.xp += 8
   await db.lessonProgress.create({ data: { id: lessonId } }).catch(() => {})
   await checkScholarAchievements()
+  await checkPathGraduate()
   await persistProfile()
   return { ok: true, kind: 'good', xpDelta: 8, message: 'Lesson complete. +8 XP' }
 }
@@ -950,9 +954,30 @@ export async function completeQuiz(moduleId: string, score: number, total: numbe
     update: { quizScore: score },
   }).catch(() => {})
   await checkScholarAchievements()
+  await checkPathGraduate()
   await persistProfile()
   const perfect = score === total
-  return { ok: true, kind: perfect ? 'achievement' : 'good', xpDelta: xp, message: `Exam scored ${score}/${total}.${xp > 0 ? ` +${xp} XP` : ''}${perfect ? ' — perfect run!' : ''}` }
+  const noun = moduleId.startsWith('exam:') ? 'Exam' : moduleId.startsWith('rewind:') ? 'Rewind quiz' : 'Knowledge check'
+  return { ok: true, kind: perfect ? 'achievement' : 'good', xpDelta: xp, message: `${noun} scored ${score}/${total}.${xp > 0 ? ` +${xp} XP` : ''}${perfect ? ' — perfect run!' : ''}` }
+}
+
+/** Learning-path completion (TryHackMe-style): every lesson read, every
+ *  knowledge check and rewind quiz passed → 'path-graduate' achievement. */
+async function checkPathGraduate(): Promise<void> {
+  const s = store()
+  const kcPass = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)
+  const rewindPass = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)
+  for (const track of ACADEMY_TRACKS) {
+    const extras = trackExtras(track.code)
+    if (!extras) continue
+    const lessonsOk = track.lessons.every((l) => s.progress.lessonsDone.includes(l.id))
+    if (!lessonsOk) continue
+    const kcsOk = track.lessons.every((l) => (s.progress.quizScores[lessonKcKey(l.id)] ?? 0) >= kcPass)
+    if (!kcsOk) continue
+    const rewindsOk = extras.modules.every((m) => (s.progress.quizScores[rewindKey(m.id)] ?? 0) >= rewindPass)
+    if (!rewindsOk) continue
+    await unlock('path-graduate')
+  }
 }
 
 async function checkScholarAchievements(): Promise<void> {

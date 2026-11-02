@@ -9,6 +9,7 @@ import { io, type Socket } from 'socket.io-client'
 import type { PlatformAlert, Incident, Metrics, Progress, ShiftState } from '@/lib/soc/store'
 import type { Vuln } from '@/lib/soc/intel'
 import type { PlaybookStep } from '@/lib/soc/playbooks'
+import type { TrainingSelection } from '@/lib/soc/training/types'
 
 export interface NetTick { t: number; inMbps: number; outMbps: number; pps: number; conns: number; anomaly: boolean }
 export interface LogLine { t: number; source: string; level: string; text: string }
@@ -64,6 +65,10 @@ interface SocState {
   ready: boolean
   view: SocView
   setView: (v: SocView) => void
+
+  /** Academy "Practice in the SOC" lab preset — consumed once by the Training Lab on mount */
+  trainingPreset: TrainingSelection | null
+  setTrainingPreset: (p: TrainingSelection | null) => void
 
   alerts: PlatformAlert[]
   incidents: Incident[]
@@ -123,6 +128,9 @@ export const useSoc = create<SocState>((set, get) => ({
   ready: false,
   view: 'dashboard',
   setView: (v) => set({ view: v }),
+
+  trainingPreset: null,
+  setTrainingPreset: (p) => set({ trainingPreset: p }),
 
   alerts: [],
   incidents: [],

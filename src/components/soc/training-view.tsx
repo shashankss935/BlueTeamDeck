@@ -8,6 +8,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react'
+import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScenarioWorkspace } from './training/scenario-workspace'
@@ -52,6 +53,8 @@ interface StateResp {
 }
 
 export function TrainingView() {
+  const trainingPreset = useSoc((s) => s.trainingPreset)
+  const setTrainingPreset = useSoc((s) => s.setTrainingPreset)
   const [state, setState] = useState<StateResp | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -89,6 +92,19 @@ export function TrainingView() {
   }, [])
 
   useEffect(() => { void loadAll() }, [loadAll])
+
+  // Academy "Practice in the SOC" deep-link — apply the preset once, then clear it
+  useEffect(() => {
+    if (!trainingPreset) return
+    setLevel(trainingPreset.level)
+    setMode(trainingPreset.mode)
+    setCats(trainingPreset.categories)
+    setDifficulty(trainingPreset.difficulty)
+    setLength(trainingPreset.length)
+    setSkills(trainingPreset.skills ?? [])
+    setPathId(trainingPreset.pathId)
+    setTrainingPreset(null)
+  }, [trainingPreset, setTrainingPreset])
 
   async function start(selection: TrainingSelection) {
     setBusy(true)

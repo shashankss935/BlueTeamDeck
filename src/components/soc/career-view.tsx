@@ -14,7 +14,7 @@ import { Progress } from '@/components/ui/progress'
 import {
   Trophy, TrendingUp, RotateCcw, Award, Target, Brain, Flame,
   BookOpen, Wrench, Siren, Radar, Crosshair, Network, Lock, Shield, ShieldCheck,
-  GraduationCap, Dumbbell,
+  GraduationCap, Dumbbell, Star, Route,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
@@ -30,6 +30,8 @@ const ACH_ICONS: Record<string, typeof Trophy> = {
   droplet: Target, brain: Brain, flame: Flame, 'arrow-up': TrendingUp, phone: Siren,
   medal: Award, pen: BookOpen, book: BookOpen, wrench: Wrench, graduation: Trophy,
   award: Trophy, coffee: Trophy, zap: Flame, shield: Shield, 'shield-check': ShieldCheck, crown: Trophy,
+  'book-open': BookOpen, certificate: Award, dumbbell: Dumbbell, star: Star, crosshair: Crosshair,
+  route: Route,
 }
 
 const SKILLS = [

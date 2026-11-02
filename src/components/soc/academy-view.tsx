@@ -2,17 +2,30 @@
 
 // ============================================================
 // CyberRange SOC — Academy
-// Career curriculum: L1 → L2 → L3 deep lesson tracks (pure
-// reading, no per-lesson quizzes) + ONE certification exam
-// program: Easy / Medium / Hard, 100 questions each, taken in
-// the Exam Center. Expanded field glossary.
+// TryHackMe/LetsDefend-style learning platform:
+//   Career paths → modules → lessons with server-graded
+//   Knowledge Checks (+ hints), per-module Topic Rewind quizzes,
+//   hands-on SOC labs that launch the Training Lab with a
+//   preset, and per-track capstone exercises — plus the ONE
+//   certification exam program: Easy / Medium / Hard, 100
+//   questions each. Expanded field glossary.
+// Quiz answers/explanations live ONLY in the server-side bank;
+// the grading API strips them from every GET and reveals them
+// exclusively after submission.
 // ============================================================
 
 import { useEffect, useMemo, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { ACADEMY_TRACKS, TOTAL_LESSONS, TOTAL_MINUTES } from '@/lib/soc/academy-curriculum'
+import { trackExtras, type AcademyModule, type TrackExtras } from '@/lib/soc/academy-modules'
 import { SOC_EXAMS, passMark, examKey, isExamPassed, DIFFICULTY_STYLES } from '@/lib/soc/academy-exams'
 import type { AcademyTrack, SocExam } from '@/lib/soc/academy-types'
+import {
+  LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PASS_PCT,
+  lessonKcKey, rewindKey,
+  type QuizQuestionView, type QuizGradeResult,
+} from '@/lib/soc/academy-quiz-types'
+import { modeSpec } from '@/lib/soc/training/types'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { Panel, EmptyState } from './bits'
 import { Button } from '@/components/ui/button'
@@ -23,6 +36,7 @@ import { Input } from '@/components/ui/input'
 import {
   GraduationCap, ChevronLeft, CheckCircle2, Circle, Trophy, BookOpen, Clock,
   Lightbulb, Award, Search, FileSignature, RotateCcw, Timer, Target, ListChecks,
+  FlaskConical, Route, Play, Puzzle, RefreshCw, HelpCircle, ChevronRight,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -120,28 +134,327 @@ function Markdown({ text }: { text: string }) {
   )
 }
 
-// ---------- lesson reader (pure reading — no quiz, no per-track exam) ----------
-function TrackReader({ track, onBack, onOpenExam }: { track: AcademyTrack; onBack: () => void; onOpenExam: (id: 'easy' | 'medium' | 'hard') => void }) {
+// ---------- learning-path helpers (client-side status mirror of server rule) ----------
+const KC_PASS = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)   // = 2 — all correct
+const REWIND_PASS = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)  // = 3 — all correct
+
+export interface PathStatus {
+  complete: boolean
+  lessonsOk: boolean
+  kcsOk: boolean
+  rewindsOk: boolean
+  kcsPassed: number
+  rewindsPassed: number
+}
+
+export function pathStatus(track: AcademyTrack, extras: TrackExtras | undefined, done: string[], scores: Record<string, number>): PathStatus {
+  const kcsPassed = track.lessons.filter((l) => (scores[lessonKcKey(l.id)] ?? 0) >= KC_PASS).length
+  const rewindsPassed = extras ? extras.modules.filter((m) => (scores[rewindKey(m.id)] ?? 0) >= REWIND_PASS).length : 0
+  const lessonsOk = track.lessons.every((l) => done.includes(l.id))
+  const kcsOk = kcsPassed === track.lessons.length
+  const rewindsOk = extras ? rewindsPassed === extras.modules.length : true
+  return { complete: lessonsOk && kcsOk && rewindsOk, lessonsOk, kcsOk, rewindsOk, kcsPassed, rewindsPassed }
+}
+
+/** module (and position) a lesson belongs to */
+function moduleOfLesson(extras: TrackExtras | undefined, lessonId: string): { mod: AcademyModule; idx: number } | null {
+  if (!extras) return null
+  for (let idx = 0; idx < extras.modules.length; idx++) {
+    if (extras.modules[idx].lessonIds.includes(lessonId)) return { mod: extras.modules[idx], idx }
+  }
+  return null
+}
+
+// ---------- server-graded quiz (knowledge check + rewind quiz) ----------
+interface QuizPostResponse {
+  ok: boolean
+  score: number
+  total: number
+  passMark: number
+  passed: boolean
+  results: QuizGradeResult[]
+  xpDelta: number
+  message: string
+}
+
+function KnowledgeCheck({ kind, id, compact }: { kind: 'lesson' | 'rewind'; id: string; compact?: boolean }) {
+  const { progress, refresh } = useSoc()
+  const [questions, setQuestions] = useState<QuizQuestionView[] | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [answers, setAnswers] = useState<Record<number, number>>({})
+  const [result, setResult] = useState<QuizPostResponse | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [showHint, setShowHint] = useState<Record<number, boolean>>({})
+  const [retaking, setRetaking] = useState(false)
+
+  const key = kind === 'rewind' ? rewindKey(id) : lessonKcKey(id)
+  const best = progress?.quizScores?.[key]
+  const total = questions?.length ?? 0
+  const passMarkQ = Math.ceil(total * QUIZ_PASS_PCT)
+  const bestPassed = best != null && total > 0 && best >= passMarkQ
+  const allAnswered = questions != null && questions.every((_, i) => answers[i] != null)
+
+  useEffect(() => {
+    let alive = true
+    setQuestions(null); setAnswers({}); setResult(null); setShowHint({}); setRetaking(false); setLoadError(false)
+    fetch(`/api/soc/academy/quiz?kind=${kind}&id=${encodeURIComponent(id)}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('quiz fetch failed'))))
+      .then((d: { questions: QuizQuestionView[] }) => { if (alive) setQuestions(d.questions) })
+      .catch(() => { if (alive) setLoadError(true) })
+    return () => { alive = false }
+  }, [kind, id])
+
+  async function submit() {
+    if (!questions || !allAnswered) return
+    setBusy(true)
+    try {
+      const ordered = questions.map((_, i) => answers[i] ?? -1)
+      const r = await fetch('/api/soc/academy/quiz', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, id, answers: ordered }),
+      })
+      const d = (await r.json()) as QuizPostResponse
+      if (d?.ok) { setResult(d); void refresh() }
+    } finally { setBusy(false) }
+  }
+
+  const title = kind === 'rewind' ? 'Topic Rewind Quiz' : 'Knowledge Check'
+  const accent = kind === 'rewind' ? 'text-teal-300' : 'text-amber-300'
+  const icon = kind === 'rewind' ? <Route className={cn('h-4 w-4', accent)} /> : <HelpCircle className={cn('h-4 w-4', accent)} />
+
+  return (
+    <div className={cn('mt-4 rounded-lg border p-3', kind === 'rewind' ? 'border-teal-500/25 bg-teal-500/5' : 'border-zinc-800 bg-zinc-900/40')}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {icon}
+          <span className={cn('text-xs font-bold', accent)}>{title}</span>
+          <span className="text-[10px] text-zinc-600">{kind === 'rewind' ? 'mixed across the module — pass to close it out' : 'answer both, learn from the explanations'}</span>
+        </div>
+        <div className="flex items-center gap-1.5 text-[10px]">
+          {bestPassed ? (
+            <span className="flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-px font-bold text-emerald-400"><CheckCircle2 className="h-3 w-3" /> passed · best {best}/{total}</span>
+          ) : best != null ? (
+            <span className="rounded bg-amber-500/15 px-1.5 py-px font-bold text-amber-400">best {best}/{total} — retry to pass</span>
+          ) : (
+            <span className="rounded bg-zinc-800 px-1.5 py-px text-zinc-500">not attempted</span>
+          )}
+        </div>
+      </div>
+
+      {/* loading / error states */}
+      {!questions && !loadError ? (
+        <p className="mt-3 text-[11px] text-zinc-600">Loading questions…</p>
+      ) : null}
+      {loadError ? (
+        <p className="mt-3 text-[11px] text-red-400">Could not load this quiz — check your connection and reopen the lesson.</p>
+      ) : null}
+
+      {/* retake entry when already passed */}
+      {questions && bestPassed && !result && !retaking ? (
+        <div className="mt-3 flex items-center justify-between rounded-md border border-emerald-500/25 bg-emerald-500/5 px-3 py-2">
+          <span className="text-[11px] text-emerald-300">You already nailed this one. New questions are not needed — but you can re-run it anytime.</span>
+          <Button size="sm" variant="outline" className="h-7 shrink-0 border-zinc-700 bg-zinc-900 px-2 text-[10.5px] hover:text-zinc-100" onClick={() => setRetaking(true)}>
+            <RefreshCw className="mr-1 h-3 w-3" /> Retake
+          </Button>
+        </div>
+      ) : null}
+
+      {/* questions */}
+      {questions && (!bestPassed || retaking || result) ? (
+        <div className="mt-3 space-y-3">
+          {questions.map((q, qi) => {
+            const res = result?.results[qi]
+            return (
+              <div key={qi} className="rounded-md border border-zinc-800 bg-black/30 p-2.5">
+                <div className="text-[11.5px] font-semibold leading-snug text-zinc-200">
+                  <span className="mr-1.5 font-mono text-[10px] text-zinc-500">Q{qi + 1}.</span>{q.q}
+                </div>
+                <div className="mt-2 space-y-1">
+                  {q.options.map((o, oi) => {
+                    const chosen = answers[qi] === oi
+                    const isAnswer = res ? res.answerIndex === oi : false
+                    const isWrongPick = res ? chosen && !res.correct : false
+                    return (
+                      <button
+                        key={oi}
+                        disabled={!!result || busy}
+                        onClick={() => setAnswers((a) => ({ ...a, [qi]: oi }))}
+                        className={cn(
+                          'flex w-full items-start gap-2 rounded border px-2 py-1.5 text-left text-[11px] leading-snug transition-colors',
+                          result
+                            ? isAnswer ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                              : isWrongPick ? 'border-red-500/40 bg-red-500/10 text-red-300'
+                              : 'border-zinc-800 text-zinc-500'
+                            : chosen ? 'border-amber-500/50 bg-amber-500/10 text-amber-200'
+                              : 'border-zinc-800 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200',
+                        )}
+                      >
+                        <span className={cn('font-mono text-[10px] font-bold', chosen && !result ? 'text-amber-400' : 'opacity-70')}>{String.fromCharCode(65 + oi)}</span>
+                        <span className="flex-1">{o}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                {!result && q.hint ? (
+                  <div className="mt-1.5">
+                    {showHint[qi] ? (
+                      <p className="flex items-start gap-1.5 rounded border border-amber-500/20 bg-amber-500/5 px-2 py-1 text-[10.5px] text-amber-300/90">
+                        <Lightbulb className="mt-0.5 h-3 w-3 shrink-0" /> {q.hint}
+                      </p>
+                    ) : (
+                      <button className="text-[10px] font-semibold text-zinc-500 hover:text-amber-300" onClick={() => setShowHint((h) => ({ ...h, [qi]: true }))}>
+                        + show hint
+                      </button>
+                    )}
+                  </div>
+                ) : null}
+                {res ? (
+                  <p className="mt-2 rounded border border-zinc-800/70 bg-zinc-900/60 p-2 text-[11px] leading-relaxed text-zinc-400">
+                    <span className={cn('font-semibold', res.correct ? 'text-emerald-400' : 'text-red-400')}>{res.correct ? 'Correct — ' : 'Why: '}</span>
+                    {res.explain}
+                  </p>
+                ) : null}
+              </div>
+            )
+          })}
+
+          {/* footer */}
+          {result ? (
+            <div className={cn('flex flex-wrap items-center justify-between gap-2 rounded-md border p-2.5',
+              result.passed ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5')}>
+              <span className={cn('text-[11px] font-bold', result.passed ? 'text-emerald-300' : 'text-amber-300')}>
+                {result.score}/{result.total} {result.passed ? '— passed ✓' : `— pass needs ${result.passMark}/${result.total}`}
+                {result.xpDelta > 0 ? <span className="ml-1 font-normal text-zinc-400">+{result.xpDelta} XP</span> : null}
+              </span>
+              {!result.passed || bestPassed === false ? (
+                <Button size="sm" variant="outline" className="h-7 border-zinc-700 bg-zinc-900 px-2 text-[10.5px] hover:text-zinc-100"
+                  onClick={() => { setAnswers({}); setResult(null); setShowHint({}) }}>
+                  <RotateCcw className="mr-1 h-3 w-3" /> Retry — best score is kept
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" className="h-7 border-zinc-700 bg-zinc-900 px-2 text-[10.5px] hover:text-zinc-100"
+                  onClick={() => { setAnswers({}); setResult(null); setShowHint({}) }}>
+                  <RotateCcw className="mr-1 h-3 w-3" /> Run it again
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] text-zinc-600">{allAnswered ? 'ready to submit — graded on the server' : 'answer every question to submit'}</span>
+              <Button size="sm" disabled={!allAnswered || busy} className="h-8 bg-amber-500 px-3 text-[11px] font-bold text-black hover:bg-amber-400" onClick={() => void submit()}>
+                Submit answers
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
+      {!compact ? null : null}
+    </div>
+  )
+}
+
+// ---------- hands-on SOC lab card (Launches Training Lab with preset) ----------
+function LabCard({ lab, title, tone = 'amber' }: { lab: AcademyModule['lab']; title: string; tone?: 'amber' | 'teal' | 'red' }) {
+  const { setTrainingPreset, setView } = useSoc()
+  const toneCls = tone === 'teal'
+    ? 'border-teal-500/30 bg-teal-500/5 hover:border-teal-500/50'
+    : tone === 'red'
+      ? 'border-red-500/30 bg-red-500/5 hover:border-red-500/50'
+      : 'border-amber-500/30 bg-amber-500/5 hover:border-amber-500/50'
+  const toneText = tone === 'teal' ? 'text-teal-300' : tone === 'red' ? 'text-red-300' : 'text-amber-300'
+  return (
+    <div className={cn('mt-3 rounded-lg border p-3 transition-colors', toneCls)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className={cn('flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider', toneText)}>
+            <FlaskConical className="h-3.5 w-3.5" /> Hands-on lab — practice in the SOC
+          </div>
+          <p className="mt-1 text-[11px] leading-snug text-zinc-300">{title}</p>
+          <p className="mt-0.5 font-mono text-[9.5px] text-zinc-600">
+            {lab.level} · {modeSpec(lab.mode).name} · {lab.difficulty} · {lab.length} · {lab.categories.join(', ')}
+          </p>
+        </div>
+        <Button size="sm" className={cn('h-8 shrink-0 text-[11px] font-bold text-black', tone === 'red' ? 'bg-red-500 hover:bg-red-400' : tone === 'teal' ? 'bg-teal-500 hover:bg-teal-400' : 'bg-amber-500 hover:bg-amber-400')}
+          onClick={() => { setTrainingPreset(lab); setView('training') }}>
+          <Play className="mr-1 h-3.5 w-3.5" /> Open Training Lab
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+// ---------- module rewind: recap takeaways + rewind quiz + module lab ----------
+function ModuleRewind({ track, mod, modIdx, count }: { track: AcademyTrack; mod: AcademyModule; modIdx: number; count: number }) {
+  const lessons = mod.lessonIds.map((id) => track.lessons.find((l) => l.id === id)).filter(Boolean) as AcademyTrack['lessons']
+  const takeaways = lessons.flatMap((l) => l.tips.slice(0, 1))
+  return (
+    <div className="mt-6 rounded-lg border border-teal-500/25 bg-teal-500/[0.03] p-3">
+      <div className="flex items-center gap-2">
+        <Route className="h-4 w-4 text-teal-300" />
+        <span className="text-xs font-bold text-teal-300">Topic Rewind — Module {modIdx + 1}/{count}: {mod.title}</span>
+      </div>
+      <p className="mt-1 text-[10.5px] text-zinc-500">Before moving on, lock in the key field lessons from this module:</p>
+      <div className="mt-2 space-y-1.5">
+        {takeaways.map((t, i) => (
+          <p key={i} className="flex gap-2 text-[11px] leading-relaxed text-zinc-300">
+            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-400" />
+            <span>{t}</span>
+          </p>
+        ))}
+      </div>
+      <KnowledgeCheck kind="rewind" id={mod.id} />
+      <LabCard lab={mod.lab} title={mod.labTitle} tone="teal" />
+    </div>
+  )
+}
+
+// ---------- capstone card (end of track) ----------
+function CapstoneCard({ capstone }: { capstone: TrackExtras['capstone'] }) {
+  return (
+    <div className="mt-6 rounded-lg border border-red-500/30 bg-red-500/[0.04] p-3">
+      <div className="flex items-center gap-2">
+        <Puzzle className="h-4 w-4 text-red-300" />
+        <span className="text-xs font-bold text-red-300">Capstone Challenge</span>
+        <span className="rounded bg-red-500/15 px-1.5 py-px text-[9px] font-bold uppercase text-red-300">no hand-holding</span>
+      </div>
+      <p className="mt-1.5 text-[11px] font-semibold text-zinc-200">{capstone.title}</p>
+      <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{capstone.blurb}</p>
+      <LabCard lab={capstone.lab} title="Everything from this path, under real shift conditions." tone="red" />
+    </div>
+  )
+}
+
+// ---------- lesson reader (reading + knowledge checks + module rewinds + labs) ----------
+function TrackReader({ track, onBack, onOpenExam, initialLessonId }: { track: AcademyTrack; onBack: () => void; onOpenExam: (id: 'easy' | 'medium' | 'hard') => void; initialLessonId?: string }) {
   const { act, progress } = useSoc()
-  const [lessonIdx, setLessonIdx] = useState(0)
+  const extras = trackExtras(track.code)
+  const [lessonIdx, setLessonIdx] = useState(() => {
+    const i = initialLessonId ? track.lessons.findIndex((l) => l.id === initialLessonId) : -1
+    return i >= 0 ? i : 0
+  })
   const lesson = track.lessons[lessonIdx]
   const done = progress?.lessonsDone ?? []
+  const scores = progress?.quizScores ?? {}
+  const status = pathStatus(track, extras, done, scores)
 
+  const modInfo = moduleOfLesson(extras, lesson.id)
+  const isModuleEnd = !!modInfo && modInfo.mod.lessonIds[modInfo.mod.lessonIds.length - 1] === lesson.id
+  const isTrackEnd = lessonIdx === track.lessons.length - 1
   const lessonMd = lesson.sections.map((s) => `## ${s.h}\n\n${s.md}`).join('\n\n')
   const lessonsDoneCount = track.lessons.filter((l) => done.includes(l.id)).length
-  const certified = isExamPassed(
-    SOC_EXAMS.find((e) => e.id === track.examId)!,
-    progress?.quizScores?.[examKey(SOC_EXAMS.find((e) => e.id === track.examId)!)],
-  )
+  const exam = SOC_EXAMS.find((e) => e.id === track.examId)!
+  const certified = isExamPassed(exam, scores[examKey(exam)])
+  const globalIdxOf = (id: string) => track.lessons.findIndex((l) => l.id === id)
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={onBack}>
-          <ChevronLeft className="mr-1 h-3.5 w-3.5" /> All tracks
+          <ChevronLeft className="mr-1 h-3.5 w-3.5" /> All paths
         </Button>
         <div className="flex items-center gap-2 text-[10px] text-zinc-500">
-          <Badge variant="outline" className={cn('border text-[9px] uppercase', TIER_STYLES[track.tier])}>{track.tier} track</Badge>
+          <Badge variant="outline" className={cn('border text-[9px] uppercase', TIER_STYLES[track.tier])}>{track.tier} path</Badge>
+          {status.complete ? <span className="flex items-center gap-1 rounded bg-teal-500/15 px-1.5 py-px font-bold text-teal-400"><Route className="h-3 w-3" /> PATH COMPLETE</span> : null}
           {certified ? <span className="flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-px font-bold text-emerald-400"><Award className="h-3 w-3" /> CERTIFIED</span> : null}
         </div>
       </div>
@@ -160,24 +473,58 @@ function TrackReader({ track, onBack, onOpenExam }: { track: AcademyTrack; onBac
           </div>
         </div>
 
-        {/* lesson tabs */}
-        <div className="mt-3 flex flex-wrap gap-1">
-          {track.lessons.map((l, i) => (
-            <button
-              key={l.id}
-              onClick={() => setLessonIdx(i)}
-              className={cn(
-                'flex items-center gap-1.5 rounded px-2.5 py-1.5 text-[11px] font-medium transition-colors',
-                lessonIdx === i ? 'bg-amber-500 text-black' : done.includes(l.id) ? 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25' : 'bg-zinc-800/70 text-zinc-400 hover:text-zinc-200',
-              )}
-            >
-              {done.includes(l.id) ? <CheckCircle2 className="h-3 w-3" /> : <Circle className="h-3 w-3" />}
-              {i + 1}
-            </button>
-          ))}
+        {/* module-grouped lesson map (TryHackMe path-outline style) */}
+        <div className="mt-3 space-y-2 rounded-lg border border-zinc-800 bg-black/20 p-2.5">
+          {(extras?.modules ?? []).map((mod, mi) => {
+            const modKcOk = mod.lessonIds.every((id) => (scores[lessonKcKey(id)] ?? 0) >= KC_PASS)
+            const modRewindOk = (scores[rewindKey(mod.id)] ?? 0) >= REWIND_PASS
+            const modLessonsDone = mod.lessonIds.filter((id) => done.includes(id)).length
+            return (
+              <div key={mod.id}>
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                    <Route className="h-3 w-3 text-zinc-600" /> Module {mi + 1} — {mod.title}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[9px] text-zinc-600">
+                    {modLessonsDone}/{mod.lessonIds.length} read
+                    {modKcOk ? <CheckCircle2 className="h-3 w-3 text-amber-400" /> : null}
+                    {modRewindOk ? <CheckCircle2 className="h-3 w-3 text-teal-400" /> : null}
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {mod.lessonIds.map((id) => {
+                    const i = globalIdxOf(id)
+                    return (
+                      <button
+                        key={id}
+                        onClick={() => setLessonIdx(i)}
+                        className={cn(
+                          'flex items-center gap-1.5 rounded px-2.5 py-1.5 text-[11px] font-medium transition-colors',
+                          lessonIdx === i ? 'bg-amber-500 text-black' : done.includes(id) ? 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25' : 'bg-zinc-800/70 text-zinc-400 hover:text-zinc-200',
+                        )}
+                        title={track.lessons[i].title}
+                      >
+                        {done.includes(id) ? <CheckCircle2 className="h-3 w-3" /> : <Circle className="h-3 w-3" />}
+                        {i + 1}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
         </div>
 
-        <ScrollArea className="mt-4 max-h-[calc(100vh-360px)] pr-2">
+        {/* module context */}
+        {modInfo ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
+            <span className="rounded bg-zinc-800/80 px-1.5 py-px font-bold text-zinc-300">Module {modInfo.idx + 1}/{extras!.modules.length}</span>
+            <span className="font-semibold text-zinc-400">{modInfo.mod.title}</span>
+            <span className="text-zinc-600">— {modInfo.mod.blurb}</span>
+          </div>
+        ) : null}
+
+        <ScrollArea className="mt-3 max-h-[calc(100vh-360px)] pr-2">
           <article>
             <h3 className="mb-2 text-sm font-bold text-zinc-100">{lesson.title}</h3>
             <Markdown text={lessonMd} />
@@ -191,6 +538,26 @@ function TrackReader({ track, onBack, onOpenExam }: { track: AcademyTrack; onBac
                   </p>
                 ))}
               </div>
+            ) : null}
+
+            {/* server-graded knowledge check for this lesson */}
+            <KnowledgeCheck kind="lesson" id={lesson.id} />
+
+            {/* module rewind at the end of every module */}
+            {isModuleEnd && modInfo ? (
+              <ModuleRewind track={track} mod={modInfo.mod} modIdx={modInfo.idx} count={extras!.modules.length} />
+            ) : null}
+
+            {/* capstone + certification at the end of the track */}
+            {isTrackEnd && extras ? (
+              <>
+                <CapstoneCard capstone={extras.capstone} />
+                {status.complete ? (
+                  <div className="mt-3 flex items-center gap-2 rounded-lg border border-teal-500/30 bg-teal-500/5 p-3 text-[11px] text-teal-300">
+                    <Route className="h-4 w-4" /> Learning path complete — every lesson read, every knowledge check and rewind quiz passed. Finish the {exam.difficulty} certification exam to be fully certified at this tier.
+                  </div>
+                ) : null}
+              </>
             ) : null}
 
             <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-3">
@@ -595,9 +962,13 @@ function Glossary() {
 }
 
 // ---------- main view ----------
+type AcademyTab = 'paths' | 'exams' | 'glossary'
+
 export function AcademyView() {
   const { progress } = useSoc()
+  const [tab, setTab] = useState<AcademyTab>('paths')
   const [trackCode, setTrackCode] = useState<string | null>(null)
+  const [startLessonId, setStartLessonId] = useState<string | undefined>(undefined)
   const [examId, setExamId] = useState<'easy' | 'medium' | 'hard' | null>(null)
   const done = progress?.lessonsDone ?? []
   const scores = progress?.quizScores ?? {}
@@ -608,11 +979,46 @@ export function AcademyView() {
   }
   if (trackCode) {
     const track = ACADEMY_TRACKS.find((t) => t.code === trackCode)
-    if (track) return <TrackReader track={track} onBack={() => setTrackCode(null)} onOpenExam={(id) => setExamId(id)} />
+    if (track) {
+      return <TrackReader track={track} initialLessonId={startLessonId} onBack={() => { setTrackCode(null); setStartLessonId(undefined) }} onOpenExam={(id) => setExamId(id)} />
+    }
   }
 
   const lessonsRead = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => done.includes(l.id)).length, 0)
   const examsPassed = SOC_EXAMS.filter((e) => isExamPassed(e, scores[examKey(e)])).length
+  const kcsPassed = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => (scores[lessonKcKey(l.id)] ?? 0) >= KC_PASS).length, 0)
+  const rewindsPassed = ACADEMY_TRACKS.reduce((s, t) => {
+    const extras = trackExtras(t.code)
+    return s + (extras ? extras.modules.filter((m) => (scores[rewindKey(m.id)] ?? 0) >= REWIND_PASS).length : 0)
+  }, 0)
+  const totalModules = ACADEMY_TRACKS.reduce((s, t) => s + (trackExtras(t.code)?.modules.length ?? 0), 0)
+  const pathsComplete = ACADEMY_TRACKS.filter((t) => pathStatus(t, trackExtras(t.code), done, scores).complete).length
+
+  // "Continue where you left off" — first lesson not read, else first unpassed rewind (jump to its last lesson)
+  const continueStep = (() => {
+    for (const t of ACADEMY_TRACKS) {
+      const extras = trackExtras(t.code)
+      const st = pathStatus(t, extras, done, scores)
+      if (st.complete) continue
+      const nextLesson = t.lessons.find((l) => !done.includes(l.id))
+      if (nextLesson) {
+        const mi = moduleOfLesson(extras, nextLesson.id)
+        return { track: t, lessonId: nextLesson.id, label: mi ? `Module ${mi.idx + 1} · ${nextLesson.title}` : nextLesson.title }
+      }
+      const modPending = extras?.modules.find((m) => (scores[rewindKey(m.id)] ?? 0) < REWIND_PASS)
+      if (modPending) {
+        const lastId = modPending.lessonIds[modPending.lessonIds.length - 1]
+        return { track: t, lessonId: lastId, label: `Topic Rewind · ${modPending.title}` }
+      }
+    }
+    return null
+  })()
+
+  const TABS: Array<{ id: AcademyTab; label: string; icon: typeof BookOpen }> = [
+    { id: 'paths', label: 'Learning Paths', icon: Route },
+    { id: 'exams', label: 'Certification Exams', icon: FileSignature },
+    { id: 'glossary', label: 'Field Glossary', icon: BookOpen },
+  ]
 
   return (
     <div className="space-y-4">
@@ -621,108 +1027,160 @@ export function AcademyView() {
           <GraduationCap className="h-5 w-5 text-amber-400" /> SOC Academy
         </h1>
         <p className="text-xs text-zinc-500">
-          Career curriculum — L1 Foundations → L2 Investigation → L3 Hunting &amp; Detection Engineering. {TOTAL_LESSONS} deep lessons (~{TOTAL_MINUTES} min), one certification exam program: Easy / Medium / Hard, 100 questions each.
+          Career curriculum — L1 Foundations → L2 Investigation → L3 Hunting &amp; Detection Engineering. {TOTAL_LESSONS} lessons in {totalModules} modules (~{TOTAL_MINUTES} min) with knowledge checks, rewind quizzes and hands-on SOC labs, capped by one certification exam program: Easy / Medium / Hard, 100 questions each.
         </p>
       </div>
 
-      <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-        <div className="flex-1">
-          <div className="mb-1 flex justify-between text-[10px] text-zinc-500">
-            <span>{lessonsRead}/{TOTAL_LESSONS} lessons read · {examsPassed}/{SOC_EXAMS.length} certifications earned</span>
-            <span>quiz-free curriculum — prove it in the Exam Center</span>
-          </div>
-          <Progress value={(lessonsRead / TOTAL_LESSONS) * 100} className="h-1.5 bg-zinc-800" />
-        </div>
+      {/* tabs */}
+      <div className="flex gap-1.5">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={cn(
+              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors',
+              tab === t.id ? 'bg-amber-500 text-black' : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200',
+            )}
+          >
+            <t.icon className="h-3.5 w-3.5" /> {t.label}
+          </button>
+        ))}
       </div>
 
-      {/* curriculum tracks */}
-      <div>
-        <h2 className="mb-2 flex items-center gap-2 text-sm font-bold text-zinc-100">
-          <BookOpen className="h-4 w-4 text-amber-400" /> Career curriculum
-          <span className="text-[10px] font-normal text-zinc-600">study each level, then certify at the matching exam</span>
-        </h2>
-        <div className="grid gap-3 lg:grid-cols-3">
-          {ACADEMY_TRACKS.map((t) => {
-            const lessonsDone = t.lessons.filter((l) => done.includes(l.id)).length
-            const mins = t.lessons.reduce((s, l) => s + l.mins, 0)
-            const exam = SOC_EXAMS.find((e) => e.id === t.examId)!
-            const certified = isExamPassed(exam, scores[examKey(exam)])
-            return (
-              <button
-                key={t.code}
-                onClick={() => setTrackCode(t.code)}
-                className={cn(
-                  'group flex flex-col rounded-lg border p-4 text-left transition-all hover:-translate-y-0.5',
-                  certified ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/50 hover:border-amber-500/40',
-                )}
-              >
-                <div className="flex items-start justify-between">
-                  <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-px font-mono text-[10px] font-bold text-amber-300">{t.code}</span>
-                  <Badge variant="outline" className={cn('border text-[9px] uppercase', certified ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : TIER_STYLES[t.tier])}>
-                    {certified ? 'CERTIFIED' : `${t.tier} track`}
-                  </Badge>
+      {tab === 'paths' ? (
+        <>
+          {/* overall progress */}
+          <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
+            <div className="flex-1">
+              <div className="mb-1 flex justify-between text-[10px] text-zinc-500">
+                <span>{lessonsRead}/{TOTAL_LESSONS} lessons read · {kcsPassed}/{TOTAL_LESSONS} knowledge checks passed · {rewindsPassed}/{totalModules} rewinds · {examsPassed}/{SOC_EXAMS.length} certifications · {pathsComplete}/{ACADEMY_TRACKS.length} paths complete</span>
+                <span>quizzes are graded on the server — answers never ship to the browser</span>
+              </div>
+              <Progress value={(lessonsRead / TOTAL_LESSONS) * 100} className="h-1.5 bg-zinc-800" />
+            </div>
+          </div>
+
+          {/* continue banner */}
+          {continueStep ? (
+            <button
+              onClick={() => { setTrackCode(continueStep.track.code); setStartLessonId(continueStep.lessonId) }}
+              className="group flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-left transition-colors hover:border-amber-400"
+            >
+              <div className="flex items-center gap-2.5">
+                <Play className="h-4 w-4 shrink-0 text-amber-400" />
+                <div>
+                  <div className="text-[11px] font-bold text-amber-200">Continue {continueStep.track.code} — {continueStep.track.name}</div>
+                  <div className="text-[10px] text-zinc-500">up next: {continueStep.label}</div>
                 </div>
-                <div className="mt-2.5 text-sm font-bold text-zinc-100 group-hover:text-amber-200">{t.name}</div>
-                <p className="mt-1 flex-1 text-[11px] leading-relaxed text-zinc-500">{t.blurb}</p>
-                <div className="mt-3">
-                  <div className="mb-1 flex justify-between text-[9px] text-zinc-600">
-                    <span>{t.lessons.length} lessons · ~{mins} min</span>
-                    <span>{lessonsDone}/{t.lessons.length}</span>
-                  </div>
-                  <Progress value={(lessonsDone / t.lessons.length) * 100} className="h-1 bg-zinc-800" />
-                  <div className="mt-1.5 flex justify-between text-[9px] text-zinc-600">
-                    <span>certifies at: {exam.difficulty} exam</span>
-                    <span>{certified ? 'passed ✓' : scores[examKey(exam)] != null ? `best ${scores[examKey(exam)]}/${exam.questions.length}` : 'not attempted'}</span>
-                  </div>
-                </div>
-              </button>
-            )
-          })}
-        </div>
-      </div>
+              </div>
+              <span className="flex items-center gap-1 text-[11px] font-bold text-amber-300 group-hover:text-amber-200">
+                Resume <ChevronRight className="h-3.5 w-3.5" />
+              </span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-[11px] text-emerald-300">
+              <Award className="h-4 w-4" /> Every learning path is complete — keep certifying in the Exam Center or run the capstones again.
+            </div>
+          )}
+
+          {/* learning paths */}
+          <div>
+            <h2 className="mb-2 flex items-center gap-2 text-sm font-bold text-zinc-100">
+              <Route className="h-4 w-4 text-amber-400" /> Career learning paths
+              <span className="text-[10px] font-normal text-zinc-600">modules → lessons → knowledge checks → rewind quiz → hands-on lab → capstone</span>
+            </h2>
+            <div className="grid gap-3 lg:grid-cols-3">
+              {ACADEMY_TRACKS.map((t) => {
+                const extras = trackExtras(t.code)
+                const st = pathStatus(t, extras, done, scores)
+                const lessonsDone = t.lessons.filter((l) => done.includes(l.id)).length
+                const mins = t.lessons.reduce((s, l) => s + l.mins, 0)
+                const exam = SOC_EXAMS.find((e) => e.id === t.examId)!
+                const certified = isExamPassed(exam, scores[examKey(exam)])
+                const modulesN = extras?.modules.length ?? 0
+                return (
+                  <button
+                    key={t.code}
+                    onClick={() => { setTrackCode(t.code); setStartLessonId(undefined) }}
+                    className={cn(
+                      'group flex flex-col rounded-lg border p-4 text-left transition-all hover:-translate-y-0.5',
+                      st.complete ? 'border-teal-500/30 bg-teal-500/5' : 'border-zinc-800 bg-zinc-900/50 hover:border-amber-500/40',
+                    )}
+                  >
+                    <div className="flex items-start justify-between">
+                      <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-px font-mono text-[10px] font-bold text-amber-300">{t.code}</span>
+                      <div className="flex gap-1">
+                        {st.complete ? <Badge variant="outline" className="border border-teal-500/40 bg-teal-500/10 text-[9px] uppercase text-teal-300">PATH COMPLETE</Badge> : null}
+                        <Badge variant="outline" className={cn('border text-[9px] uppercase', certified ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : TIER_STYLES[t.tier])}>
+                          {certified ? 'CERTIFIED' : `${t.tier} path`}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="mt-2.5 text-sm font-bold text-zinc-100 group-hover:text-amber-200">{t.name}</div>
+                    <p className="mt-1 flex-1 text-[11px] leading-relaxed text-zinc-500">{t.blurb}</p>
+                    <div className="mt-3">
+                      <div className="mb-1 flex justify-between text-[9px] text-zinc-600">
+                        <span>{modulesN} modules · {t.lessons.length} lessons · ~{mins} min · capstone exercise</span>
+                        <span>{lessonsDone}/{t.lessons.length}</span>
+                      </div>
+                      <Progress value={(lessonsDone / t.lessons.length) * 100} className="h-1 bg-zinc-800" />
+                      <div className="mt-1.5 flex justify-between text-[9px] text-zinc-600">
+                        <span>checks {st.kcsPassed}/{t.lessons.length} · rewinds {st.rewindsPassed}/{modulesN}</span>
+                        <span>certifies at: {exam.difficulty} exam</span>
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </>
+      ) : null}
 
       {/* exam center */}
-      <div>
-        <h2 className="mb-2 flex items-center gap-2 text-sm font-bold text-zinc-100">
-          <Trophy className="h-4 w-4 text-amber-400" /> Exam Center
-          <span className="text-[10px] font-normal text-zinc-600">one program, three levels — 100 questions each, pass at 70%</span>
-        </h2>
-        <div className="grid gap-3 lg:grid-cols-3">
-          {SOC_EXAMS.map((exam) => {
-            const best = scores[examKey(exam)]
-            const certified = isExamPassed(exam, best)
-            return (
-              <button
-                key={exam.id}
-                onClick={() => setExamId(exam.id)}
-                className={cn(
-                  'group flex flex-col rounded-lg border p-4 text-left transition-all hover:-translate-y-0.5',
-                  certified ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/50 hover:border-amber-500/40',
-                )}
-              >
-                <div className="flex items-start justify-between">
-                  <FileSignature className={cn('h-5 w-5', certified ? 'text-emerald-400' : 'text-zinc-600 group-hover:text-amber-400')} />
-                  <Badge variant="outline" className={cn('border text-[9px] uppercase', certified ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : DIFFICULTY_STYLES[exam.difficulty])}>
-                    {certified ? 'CERTIFIED' : exam.difficulty}
-                  </Badge>
-                </div>
-                <div className="mt-2 text-sm font-bold text-zinc-100 group-hover:text-amber-200">{exam.name}</div>
-                <p className="mt-1 flex-1 text-[11px] leading-relaxed text-zinc-500">{exam.blurb}</p>
-                <div className="mt-3 flex items-center justify-between border-t border-zinc-800 pt-2 text-[10px]">
-                  <span className="text-zinc-600">{exam.questions.length} questions · pass {passMark(exam)}</span>
-                  <span className={cn('font-bold', certified ? 'text-emerald-400' : best != null ? (best >= passMark(exam) ? 'text-emerald-400' : 'text-amber-400') : 'text-zinc-600')}>
-                    {certified ? `certified · ${best}/${exam.questions.length}` : best != null ? `best ${best}/${exam.questions.length}` : 'not attempted'}
-                  </span>
-                </div>
-              </button>
-            )
-          })}
+      {tab === 'exams' ? (
+        <div>
+          <h2 className="mb-2 flex items-center gap-2 text-sm font-bold text-zinc-100">
+            <Trophy className="h-4 w-4 text-amber-400" /> Exam Center
+            <span className="text-[10px] font-normal text-zinc-600">one program, three levels — 100 questions each, pass at 70%</span>
+          </h2>
+          <div className="grid gap-3 lg:grid-cols-3">
+            {SOC_EXAMS.map((exam) => {
+              const best = scores[examKey(exam)]
+              const certified = isExamPassed(exam, best)
+              return (
+                <button
+                  key={exam.id}
+                  onClick={() => setExamId(exam.id)}
+                  className={cn(
+                    'group flex flex-col rounded-lg border p-4 text-left transition-all hover:-translate-y-0.5',
+                    certified ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/50 hover:border-amber-500/40',
+                  )}
+                >
+                  <div className="flex items-start justify-between">
+                    <FileSignature className={cn('h-5 w-5', certified ? 'text-emerald-400' : 'text-zinc-600 group-hover:text-amber-400')} />
+                    <Badge variant="outline" className={cn('border text-[9px] uppercase', certified ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : DIFFICULTY_STYLES[exam.difficulty])}>
+                      {certified ? 'CERTIFIED' : exam.difficulty}
+                    </Badge>
+                  </div>
+                  <div className="mt-2 text-sm font-bold text-zinc-100 group-hover:text-amber-200">{exam.name}</div>
+                  <p className="mt-1 flex-1 text-[11px] leading-relaxed text-zinc-500">{exam.blurb}</p>
+                  <div className="mt-3 flex items-center justify-between border-t border-zinc-800 pt-2 text-[10px]">
+                    <span className="text-zinc-600">{exam.questions.length} questions · pass {passMark(exam)}</span>
+                    <span className={cn('font-bold', certified ? 'text-emerald-400' : best != null ? (best >= passMark(exam) ? 'text-emerald-400' : 'text-amber-400') : 'text-zinc-600')}>
+                      {certified ? `certified · ${best}/${exam.questions.length}` : best != null ? `best ${best}/${exam.questions.length}` : 'not attempted'}
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
         </div>
-      </div>
+      ) : null}
+
+      {tab === 'glossary' ? <Glossary /> : null}
 
       {ACADEMY_TRACKS.length === 0 ? <EmptyState title="No tracks" /> : null}
-
-      <Glossary />
     </div>
   )
 }
