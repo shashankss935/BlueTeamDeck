@@ -84,6 +84,8 @@ interface SocState {
   selectIncident: (id: string | null) => void
   triageFilter: string
   setTriageFilter: (f: string) => void
+  queueSearch: string
+  setQueueSearch: (q: string) => void
 
   netHistory: NetTick[]
   logLines: LogLine[]
@@ -173,6 +175,8 @@ export const useSoc = create<SocState>((set, get) => ({
   selectIncident: (id) => set({ selectedIncidentId: id }),
   triageFilter: 'all',
   setTriageFilter: (f) => set({ triageFilter: f }),
+  queueSearch: '',
+  setQueueSearch: (q) => set({ queueSearch: q }),
 
   netHistory: [],
   logLines: [],

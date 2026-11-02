@@ -3,7 +3,7 @@ import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
 import type { VulnStatus } from '@/lib/soc/intel'
 import {
   classifyAlert, escalateAlert, resolveAlert, startInvestigation, addNote, deleteAlert,
-  incidentStep, incidentLessons, incidentClose,
+  incidentStep, incidentLessons, incidentClose, incidentComment,
   playbookStepDone, playbookAddStep, playbookRemoveStep,
   assignVuln, setVulnStatus,
   completeLesson, completeQuiz,
@@ -30,6 +30,7 @@ type Action =
   | { type: 'campaign-incident'; chainId: string }
   | { type: 'incident-step'; incidentId: string; stepId: string }
   | { type: 'incident-lessons'; incidentId: string; lessons: string }
+  | { type: 'incident-comment'; incidentId: string; text: string }
   | { type: 'incident-close'; incidentId: string }
   | { type: 'playbook-step'; playbookId: string; stepId: string }
   | { type: 'playbook-add-step'; playbookId: string; title: string; description: string }
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
       case 'campaign-incident': return NextResponse.json(await createCampaignIncident(body.chainId))
       case 'incident-step': return NextResponse.json(await incidentStep(body.incidentId, body.stepId))
       case 'incident-lessons': return NextResponse.json(await incidentLessons(body.incidentId, body.lessons))
+      case 'incident-comment': return NextResponse.json(incidentComment(body.incidentId, body.text))
       case 'incident-close': return NextResponse.json(await incidentClose(body.incidentId))
       case 'playbook-step': return NextResponse.json(await playbookStepDone(body.playbookId, body.stepId))
       case 'playbook-add-step': return NextResponse.json(await playbookAddStep(body.playbookId, body.title, body.description))

@@ -153,6 +153,25 @@ export interface CorrelationEvidence {
 
 export interface TimelineEvent { ts: string; actor: string; event: string; details?: string }
 
+// v12 — typed investigation entity (Sentinel/Defender XDR style)
+export type AlertEntityType =
+  | 'account' | 'host' | 'ip' | 'domain' | 'file' | 'process'
+  | 'mailbox' | 'cloud-account' | 'container'
+export interface AlertEntity {
+  type: AlertEntityType
+  value: string
+  role?: string      // 'primary account' / 'source' / 'target' / 'artifact' …
+  detail?: string    // short supplementary info (sha256 prefix, geo, cmd)
+}
+
+// v12 — preset SIEM hunt query shipped with every alert
+export interface HuntQuery {
+  engine: 'Splunk SPL' | 'Sentinel KQL' | 'Pivot'
+  label: string
+  query: string
+  finds: string      // what running this query teaches / reveals
+}
+
 export interface AlertEvidence {
   logs: LogEntry[]               // raw detection logs (multi-source)
   events: EventEntry[]           // related endpoint/directory/OS events
@@ -207,6 +226,12 @@ export interface EngineAlert {
   relatedUsers?: string[]
   relatedAssets?: string[]
   evidence?: AlertEvidence
+  /* v12 SIEM/XDR product-realism additions */
+  productVendor?: string        // Splunk / Microsoft / AWS …
+  productName?: string          // 'Splunk Enterprise Security — correlation search'
+  riskScore?: number            // Splunk RBA-style 0-100 risk score
+  entities?: AlertEntity[]      // typed entities for Sentinel-style pivoting
+  huntQueries?: HuntQuery[]     // preset SPL/KQL queries for this detection
 }
 
 export interface ChainContext {

@@ -12,7 +12,9 @@ import type { PlatformAlert } from '@/lib/soc/store'
 import type {
   CloudMeta, EmailMeta, EndpointMeta, IdentityMeta, NetworkMeta,
   ConnectionEntry, AuthEntry, SessionEntry, LogEntry, EventEntry,
+  AlertEntity, HuntQuery,
 } from '@/lib/soc/shared/ids'
+import { huntQueriesFor } from '@/lib/soc/shared/siem'
 import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState } from './bits'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -21,6 +23,7 @@ import {
   Globe, ShieldAlert, Fingerprint, GitBranch, Clock, FolderOpen, Server,
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
   Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair, Bot,
+  Cloud, Search,
 } from 'lucide-react'
 
 // ---------- primitives ----------
@@ -721,6 +724,135 @@ export function ChecklistPanel({ a, onToggle }: { a: PlatformAlert; onToggle: (i
           )
         })}
       </div>
+    </div>
+  )
+}
+
+// ---------- v12: Sentinel-style entity pivot ----------
+
+const ENTITY_ICON: Record<string, React.ReactNode> = {
+  account: <Fingerprint className="h-3 w-3" />,
+  host: <Server className="h-3 w-3" />,
+  ip: <Globe className="h-3 w-3" />,
+  domain: <Globe className="h-3 w-3" />,
+  file: <FileWarning className="h-3 w-3" />,
+  process: <Crosshair className="h-3 w-3" />,
+  mailbox: <Mail className="h-3 w-3" />,
+  'cloud-account': <Cloud className="h-3 w-3" />,
+  container: <Layers className="h-3 w-3" />,
+}
+const ENTITY_COLOR: Record<string, string> = {
+  account: 'text-sky-300', host: 'text-amber-300', ip: 'text-orange-300',
+  domain: 'text-red-300', file: 'text-fuchsia-300', process: 'text-violet-300',
+  mailbox: 'text-teal-300', 'cloud-account': 'text-emerald-300', container: 'text-zinc-300',
+}
+
+function entityMatches(a: PlatformAlert, type: string, value: string): boolean {
+  const v = value.toLowerCase()
+  if (type === 'account') return a.username.toLowerCase() === v || (a.relatedUsers ?? []).some((u) => u.toLowerCase() === v)
+  if (type === 'host') return a.hostname.toLowerCase() === v || (a.relatedAssets ?? []).some((x) => x.toLowerCase() === v)
+  if (type === 'ip') return a.srcIP === value || a.dstIP === value
+  if (type === 'domain') return a.rawLog.toLowerCase().includes(v)
+  if (type === 'file' || type === 'process') return a.rawLog.toLowerCase().includes(v)
+  return a.rawLog.toLowerCase().includes(v)
+}
+
+export function EntitiesTab({ a, all, onPivot }: { a: PlatformAlert; all: PlatformAlert[]; onPivot: (value: string) => void }) {
+  const fallback: AlertEntity[] = []
+  if (!a.entities?.length) {
+    if (a.username) fallback.push({ type: 'account', value: a.username, role: 'primary account' })
+    if (a.hostname) fallback.push({ type: 'host', value: a.hostname, role: 'primary asset' })
+    if (a.srcIP) fallback.push({ type: 'ip', value: a.srcIP, role: 'source' })
+    if (a.dstIP) fallback.push({ type: 'ip', value: a.dstIP, role: 'target' })
+  }
+  const entities = a.entities?.length ? a.entities : fallback
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<Fingerprint className="h-3 w-3" />}>
+        Entities ({entities.length}) — click a value to pivot the queue onto it
+      </SectionTitle>
+      <div className="space-y-1.5">
+        {entities.map((e, i) => {
+          const related = all.filter((x) => x.id !== a.id && entityMatches(x, e.type, e.value)).length
+          return (
+            <div key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
+              <span className={cn('shrink-0', ENTITY_COLOR[e.type] ?? 'text-zinc-400')}>{ENTITY_ICON[e.type] ?? <Layers className="h-3 w-3" />}</span>
+              <span className="rounded border border-zinc-700/70 bg-zinc-800/60 px-1 text-[9px] font-bold uppercase tracking-wide text-zinc-500">{e.type}</span>
+              <button
+                onClick={() => onPivot(e.value)}
+                className="break-all font-mono text-[11px] font-semibold text-zinc-200 underline-offset-2 hover:text-amber-300 hover:underline"
+                title="Pivot: filter the alert queue on this entity"
+              >{e.value}</button>
+              {e.role ? <span className="text-[10px] text-zinc-600">{e.role}</span> : null}
+              {e.detail ? <span className="break-all font-mono text-[9px] text-zinc-600">{e.detail}</span> : null}
+              <span className="ml-auto shrink-0">
+                {related > 0 ? (
+                  <button
+                    onClick={() => onPivot(e.value)}
+                    className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300 hover:bg-amber-500/20"
+                  >pivoted in {related} other alert{related > 1 ? 's' : ''}</button>
+                ) : (
+                  <span className="rounded border border-zinc-800 px-1.5 py-0.5 text-[9px] text-zinc-600">only in this alert</span>
+                )}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      <p className="rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-[10px] leading-relaxed text-zinc-600">
+        Entity-centric investigation (the Sentinel/Defender model): you do not investigate alerts one by one — you pick the strongest entity
+        (external IP, file hash, account) and pivot it across every telemetry source. The count badge tells you instantly whether the story is bigger than this one alert.
+      </p>
+    </div>
+  )
+}
+
+// ---------- v12: SIEM hunt queries (SPL / KQL) ----------
+
+const ENGINE_BADGE: Record<string, string> = {
+  'Splunk SPL': 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+  'Sentinel KQL': 'border-sky-500/40 bg-sky-500/10 text-sky-300',
+  'Pivot': 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+}
+
+export function HuntTab({ a }: { a: PlatformAlert }) {
+  const [copied, setCopied] = useState<string | null>(null)
+  const queries = a.huntQueries?.length ? a.huntQueries : huntQueriesFor(a)
+
+  async function copy(q: HuntQuery) {
+    try {
+      await navigator.clipboard.writeText(q.query)
+      setCopied(q.label)
+      setTimeout(() => setCopied(null), 1600)
+    } catch { /* clipboard unavailable */ }
+  }
+
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<Search className="h-3 w-3" />}>
+        SIEM hunt queries ({queries.length}) — real SPL & KQL for this detection
+      </SectionTitle>
+      <p className="rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-[10px] leading-relaxed text-zinc-500">
+        These are the exact query patterns you would run in <span className="text-emerald-400">Splunk</span> (Search &amp; Reporting) or{' '}
+        <span className="text-sky-400">Microsoft Sentinel</span> (Logs / Advanced Hunting) against this alert — with this alert&apos;s real values
+        already substituted. Copy them, learn the syntax: &quot;I pivoted on the indicator in Splunk/KQL&quot; is the single most cited skill in SOC interviews.
+      </p>
+      {queries.map((q, i) => (
+        <div key={i} className="overflow-hidden rounded-md border border-zinc-800">
+          <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5 py-1.5">
+            <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide', ENGINE_BADGE[q.engine] ?? 'border-zinc-700 bg-zinc-800 text-zinc-400')}>{q.engine}</span>
+            <span className="text-[11px] font-semibold text-zinc-300">{q.label}</span>
+            <button
+              onClick={() => void copy(q)}
+              className="ml-auto rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-400 hover:border-amber-500/50 hover:text-amber-300"
+            >{copied === q.label ? 'copied ✓' : 'copy'}</button>
+          </div>
+          <pre className="overflow-x-auto whitespace-pre bg-black/60 p-2.5 font-mono text-[10.5px] leading-relaxed text-emerald-200/90">{q.query}</pre>
+          <div className="border-t border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-[10px] leading-relaxed text-zinc-500">
+            <span className="font-semibold text-zinc-400">What this finds:</span> {q.finds}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

@@ -14,7 +14,10 @@ import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState, timeAgo, fmtC
 import {
   LogsTab, TimelineTab, EmailTab, IdentityTab, EndpointTab, NetworkTab, CloudTab,
   IntelTab, MitreTab, RelatedTab, ScoreCard, ChecklistPanel, Cell, AiAnalystTab,
+  EntitiesTab, HuntTab,
 } from './triage-tabs'
+import { riskTone, productFor } from '@/lib/soc/shared/siem'
+import type { AlertEntity } from '@/lib/soc/shared/ids'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -25,7 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Radar, FileSearch, ArrowUpRight, CheckCircle2, StickyNote, Lightbulb, Crosshair,
   Link2, SearchCheck, BookOpen, Search, ChevronLeft, ShieldCheck, SlidersHorizontal,
-  Inbox, ArrowLeftRight,
+  Inbox, ArrowLeftRight, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
@@ -40,9 +43,14 @@ const FILTERS = [
   { id: 'resolved', label: 'Resolved' },
 ]
 
+// fallback risk score when the alert predates the v12 product-realism engine
+const RISK_FALLBACK: Record<string, number> = { Critical: 88, High: 72, Medium: 46, Low: 20, Info: 8 }
+const riskOf = (a: { riskScore?: number; severity: string }) => a.riskScore ?? RISK_FALLBACK[a.severity] ?? 30
+
 // ---------------- queue item ----------------
 
 function QueueItem({ a, selected, onClick }: { a: PlatformAlert; selected: boolean; onClick: () => void }) {
+  const risk = riskOf(a)
   return (
     <button
       onClick={onClick}
@@ -64,10 +72,9 @@ function QueueItem({ a, selected, onClick }: { a: PlatformAlert; selected: boole
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         <SeverityBadge s={a.severity} />
         <StatusBadge s={a.status} />
-        <span className={cn('font-mono text-[9px]', sourceColor(a.source))}>{a.source}</span>
-        {a.relatedAssets?.length ? (
-          <span className="font-mono text-[9px] text-zinc-600" title="affected assets">{a.relatedAssets.length} asset{a.relatedAssets.length > 1 ? 's' : ''}</span>
-        ) : null}
+        <span className={cn('rounded border px-1 font-mono text-[9px] font-bold', riskTone(risk))} title="Risk score (Splunk RBA-style: severity + intel + asset criticality + confidence)">R:{risk}</span>
+        <span className={cn('font-mono text-[9px]', sourceColor(a.source))} title={`${a.productVendor ?? ''} — ${a.productName ?? a.source}`}>{a.productVendor ? `${a.productVendor} · ${a.source}` : a.source}</span>
+        <span className="font-mono text-[9px] text-zinc-600" title="MITRE ATT&CK technique">{a.mitreId}</span>
       </div>
     </button>
   )
@@ -76,6 +83,7 @@ function QueueItem({ a, selected, onClick }: { a: PlatformAlert; selected: boole
 // ---------------- overview tab ----------------
 
 function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boolean }) {
+  const prod = productFor(a.source)
   return (
     <div className="space-y-4">
       {/* identification */}
@@ -83,15 +91,15 @@ function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boole
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Alert identification</div>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           <Cell k="Alert ID" v={a.id} tone="text-amber-300" />
-          <Cell k="Detection source" v={a.source} mono={false} />
+          <Cell k="Detection product" v={a.productName ?? `${prod.vendor} — ${a.source}`} mono={false} />
           <Cell k="Detection rule" v={a.detectionRule ?? '—'} />
+          <Cell k="Risk score (RBA)" v={`${riskOf(a)} / 100`} tone="text-amber-300" />
           <Cell k="Category" v={a.category ?? '—'} mono={false} />
           <Cell k="Created (UTC)" v={a.createdAt.replace('T', ' ').substring(0, 19) + 'Z'} />
           <Cell k="Original event (UTC)" v={a.eventTime ? a.eventTime.replace('T', ' ').substring(0, 19) + 'Z' : '—'} />
-          <Cell k="Last updated (UTC)" v={a.lastUpdated ? a.lastUpdated.replace('T', ' ').substring(0, 19) + 'Z' : '—'} />
           <Cell k="Detection confidence" v={a.detectionConfidence ?? '—'} tone="text-amber-300" />
         </div>
-        <p className="mt-1 text-[10px] text-zinc-600">Detection (created) and original event time are shown separately — the event always precedes detection latency.</p>
+        <p className="mt-1 text-[10px] text-zinc-600">Risk score is Splunk risk-based-alerting style: severity + threat-intel verdict + asset criticality + detection confidence. Original event time precedes detection latency.</p>
       </div>
 
       {/* description */}
@@ -217,12 +225,13 @@ function NotesTab({ a }: { a: PlatformAlert }) {
 
 // ---------------- detail pane with context-sensitive tabs ----------------
 
-function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident }: {
+function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident, onPivot }: {
   alert: PlatformAlert
   guided: boolean
   all: PlatformAlert[]
   onOpenPeer: (id: string) => void
   onCreateIncident: () => void
+  onPivot: (value: string) => void
 }) {
   const { act } = useSoc()
   const ev = a.evidence
@@ -231,6 +240,7 @@ function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident }: {
   // context-sensitive tab list — never render empty/irrelevant tabs
   const tabs = useMemo(() => {
     const t: Array<{ id: string; label: string }> = [{ id: 'overview', label: 'Overview' }]
+    t.push({ id: 'entities', label: 'Entities' })
     t.push({ id: 'logs', label: 'Logs' })
     if (ev?.email) t.push({ id: 'email', label: 'Email' })
     if (ev?.identity) t.push({ id: 'identity', label: 'Identity' })
@@ -239,6 +249,7 @@ function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident }: {
     if (ev?.cloud) t.push({ id: 'cloud', label: 'Cloud' })
     t.push({ id: 'timeline', label: 'Timeline' })
     t.push({ id: 'intel', label: 'Threat Intel' })
+    t.push({ id: 'hunt', label: 'Hunt (SPL/KQL)' })
     t.push({ id: 'mitre', label: 'MITRE' })
     t.push({ id: 'ai', label: 'AI Analyst' })
     if (hasPeers) t.push({ id: 'related', label: `Campaign (${all.filter((x) => x.chainId === a.chainId).length})` })
@@ -269,6 +280,7 @@ function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident }: {
 
       <div className="mt-3">
         <TabsContent value="overview"><OverviewTab alert={a} guided={guided} /></TabsContent>
+        <TabsContent value="entities"><EntitiesTab a={a} all={all} onPivot={onPivot} /></TabsContent>
         <TabsContent value="logs"><LogsTab a={a} /></TabsContent>
         {ev?.email ? <TabsContent value="email"><EmailTab e={ev.email} /></TabsContent> : null}
         {ev?.identity ? <TabsContent value="identity"><IdentityTab e={ev.identity} /></TabsContent> : null}
@@ -277,6 +289,7 @@ function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident }: {
         {ev?.cloud ? <TabsContent value="cloud"><CloudTab e={ev.cloud} /></TabsContent> : null}
         <TabsContent value="timeline"><TimelineTab a={a} /></TabsContent>
         <TabsContent value="intel"><IntelTab a={a} /></TabsContent>
+        <TabsContent value="hunt"><HuntTab a={a} /></TabsContent>
         <TabsContent value="mitre"><MitreTab a={a} /></TabsContent>
         <TabsContent value="ai"><AiAnalystTab a={a} /></TabsContent>
         {hasPeers ? (
@@ -499,8 +512,9 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
 // ---------------- main view ----------------
 
 export function TriageView() {
-  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav } = useSoc()
-  const [search, setSearch] = useState('')
+  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav, queueSearch, setQueueSearch } = useSoc()
+  const search = queueSearch
+  const setSearch = setQueueSearch
   const [sevFilter, setSevFilter] = useState('all')
   const [sourceFilter, setSourceFilter] = useState('all')
   const [catFilter, setCatFilter] = useState('all')
@@ -532,13 +546,18 @@ export function TriageView() {
         || a.srcIP.toLowerCase().includes(q)
         || a.dstIP.toLowerCase().includes(q)
         || (a.chainId ?? '').toLowerCase().includes(q)
-        || (a.chainLabel ?? '').toLowerCase().includes(q),
+        || (a.chainLabel ?? '').toLowerCase().includes(q)
+        || (a.detectionRule ?? '').toLowerCase().includes(q)
+        || (a.productVendor ?? '').toLowerCase().includes(q)
+        || (a.productName ?? '').toLowerCase().includes(q)
+        || (a.entities ?? []).some((e) => e.value.toLowerCase().includes(q) || e.type.includes(q)),
       )
     }
     if (sort === 'priority') {
+      // Splunk RBA-style: risk score first, then open status, then recency
       list.sort((x, y) => {
-        const sev = SEV_ORDER.indexOf(x.severity) - SEV_ORDER.indexOf(y.severity)
-        if (sev !== 0) return sev
+        const rk = riskOf(y) - riskOf(x)
+        if (rk !== 0) return rk
         const st = ['New', 'Investigating', 'Classified', 'Escalated'].indexOf(x.status) - ['New', 'Investigating', 'Classified', 'Escalated'].indexOf(y.status)
         if (st !== 0) return st
         return y.createdAt.localeCompare(x.createdAt)
@@ -569,14 +588,31 @@ export function TriageView() {
   function createIncident() {
     if (selected?.chainId) void act({ type: 'campaign-incident', chainId: selected.chainId })
   }
+  // Sentinel-style entity pivot: focus the queue on one entity value
+  function pivot(value: string) {
+    setQueueSearch(value)
+    setTriageFilter('all')
+  }
+  const selectedEntities: AlertEntity[] = selected?.entities ?? []
 
   const filterBar = (
     <>
+      {search ? (
+        <button
+          onClick={() => setSearch('')}
+          className="flex w-full items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-left text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20"
+          title="Clear the pivot and show the full queue"
+        >
+          <Crosshair className="h-3 w-3 shrink-0" />
+          <span className="truncate">Pivot: {search}</span>
+          <X className="ml-auto h-3 w-3 shrink-0" />
+        </button>
+      ) : null}
       <div className="relative">
         <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
         <Input
           value={search} onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search ID, IP, user, host, campaign…"
+          placeholder="Search ID, IP, user, host, entity, product…"
           className="h-8 border-zinc-700 bg-zinc-900 pl-7 text-xs placeholder:text-zinc-700"
         />
       </div>
@@ -674,7 +710,8 @@ export function TriageView() {
                   <span className="font-mono text-[10px] text-zinc-500">{selected.id}</span>
                   <SeverityBadge s={selected.severity} />
                   <StatusBadge s={selected.status} />
-                  <span className={cn('font-mono text-[10px]', sourceColor(selected.source))}>{selected.source} · {selected.type}</span>
+                  <span className={cn('rounded border px-1 font-mono text-[10px] font-bold', riskTone(riskOf(selected)))} title="Risk score (Splunk RBA-style)">risk {riskOf(selected)}</span>
+                  <span className={cn('font-mono text-[10px]', sourceColor(selected.source))}>{selected.productVendor ?? ''}{selected.productVendor ? ' · ' : ''}{selected.source} · {selected.type}</span>
                   {selected.chainId ? (
                     <span className="inline-flex items-center gap-0.5 rounded border border-fuchsia-500/30 bg-fuchsia-500/10 px-1.5 text-[9px] font-semibold text-fuchsia-300">
                       <Link2 className="h-2.5 w-2.5" /> {selected.chainLabel}
@@ -683,6 +720,23 @@ export function TriageView() {
                   <span className="ml-auto font-mono text-[10px] text-zinc-500">{fmtClock(selected.createdAt)}</span>
                 </div>
                 <h2 className="text-base font-bold leading-snug text-zinc-100">{selected.title}</h2>
+                <div className="flex flex-wrap items-center gap-1 text-[10px] text-zinc-500">
+                  <span className="font-semibold">{selected.productName ?? 'Detection product unavailable'}</span>
+                  {selected.detectionRule ? <><span className="text-zinc-700">·</span><span className="font-mono">rule {selected.detectionRule}</span></> : null}
+                </div>
+                {selectedEntities.length ? (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">Entities:</span>
+                    {selectedEntities.slice(0, 6).map((e) => (
+                      <button
+                        key={`${e.type}:${e.value}`}
+                        onClick={() => pivot(e.value)}
+                        className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-amber-500/50 hover:text-amber-300"
+                        title={`Pivot the queue on this ${e.type}`}
+                      >{e.type === 'account' ? 'user:' : e.type === 'host' ? 'host:' : `${e.type.slice(0, 3)}:`} {e.value}</button>
+                    ))}
+                  </div>
+                ) : null}
                 {triageNavStack.length ? (
                   <button onClick={back} className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-400 hover:border-amber-500/50 hover:text-amber-300">
                     <ChevronLeft className="h-3 w-3" /> Back to investigation of {triageNavStack[triageNavStack.length - 1]}
@@ -691,7 +745,7 @@ export function TriageView() {
               </div>
               <DetailPane
                 alert={selected} guided={guided} all={alerts}
-                onOpenPeer={openPeer} onCreateIncident={createIncident}
+                onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot}
               />
             </>
           ) : (
@@ -726,7 +780,7 @@ export function TriageView() {
                     <StatusBadge s={selected.status} />
                   </div>
                   <h2 className="mb-2 text-sm font-bold text-zinc-100">{selected.title}</h2>
-                  <DetailPane alert={selected} guided={guided} all={alerts} onOpenPeer={openPeer} onCreateIncident={createIncident} />
+                  <DetailPane alert={selected} guided={guided} all={alerts} onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot} />
                 </>
               ) : <EmptyState title="Pick an alert from the Queue tab first" />}
             </div>

@@ -12,6 +12,7 @@ import {
   USERNAMES, MALICIOUS_DOMAINS, enrichmentFor, makeAlertId,
 } from './ids'
 import { buildEvidence, metaForKey } from './evidence'
+import { productFor, riskScoreFor, entitiesForAlert, huntQueriesFor } from './siem'
 
 export type AlertContent = Omit<EngineAlert, 'id' | 'createdAt'>
 
@@ -834,6 +835,16 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
   const createdAt = new Date().toISOString()
   const meta = metaForKey(t.key)
   const evidence = buildEvidence({ key: t.key, a: content, ctx, chainId, chainLabel, createdAt })
+  const prod = productFor(content.source)
+  const riskScore = riskScoreFor({
+    severity: content.severity,
+    confidence: meta?.confidence,
+    intelVerdict: content.enrichment.intelHits.map((h) => h.verdict).join(' '),
+    chain: !!chainId,
+    assetRole: meta?.role,
+  })
+  const entities = entitiesForAlert({ ...content, endpoint: evidence.endpoint, file: evidence.file, email: evidence.email, cloud: evidence.cloud })
+  const huntQueries = huntQueriesFor({ ...content, category: meta?.category, detectionRule: meta?.rule, entities })
   return {
     ...content,
     id: `${makeAlertId()}-${hex(3)}`,
@@ -862,5 +873,10 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
       detectionConfidence: meta?.confidence,
       intelProvider: content.enrichment.intelHits[0]?.source,
     },
+    productVendor: prod.vendor,
+    productName: prod.product,
+    riskScore,
+    entities,
+    huntQueries,
   }
 }
