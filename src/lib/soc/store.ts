@@ -9,7 +9,7 @@ import type { EngineAlert, GroundTruth, Severity, AlertStatus } from '@/lib/soc/
 import { VULNS, VULN_TEAMS, type Vuln, type VulnStatus } from '@/lib/soc/intel'
 import { PLAYBOOKS, playbookStepsFor, type PlaybookStep } from '@/lib/soc/playbooks'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
-import { ACADEMY_TRACKS, EXAM_PASS_MARGIN } from '@/lib/soc/academy-tracks'
+import { SOC_EXAMS, examById, examKey, isExamPassed } from '@/lib/soc/academy-exams'
 
 export interface TriageNote { at: string; by: string; text: string }
 export interface TimelineEntry { at: string; by: string; text: string }
@@ -890,17 +890,19 @@ export async function completeLesson(lessonId: string): Promise<ActionResult> {
   return { ok: true, kind: 'good', xpDelta: 8, message: 'Lesson complete. +8 XP' }
 }
 
-export async function completeQuiz(moduleId: string, score: number, total: number): Promise<ActionResult> {
+export async function completeQuiz(moduleId: string, score: number, total: number, xpPerCorrect = 6): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
   const prior = s.progress.quizScores[moduleId]
+  const exam = moduleId.startsWith('exam:') ? examById(moduleId.slice(5)) : undefined
+  const per = exam?.xpPerCorrect ?? xpPerCorrect
   if (prior != null && prior >= score) {
     return { ok: true, kind: 'info', message: `Scored ${score}/${total} — your best remains ${prior}/${total}.` }
   }
   s.progress.quizScores[moduleId] = score
-  const xp = score * 6
-  s.progress.xp += xp
-  // quiz completion also marks module lessons complete prerequisites
+  // only the improvement over the previous best pays XP
+  const xp = (score - (prior ?? 0)) * per
+  if (xp > 0) s.progress.xp += xp
   await db.lessonProgress.upsert({
     where: { id: `${moduleId}:quiz` },
     create: { id: `${moduleId}:quiz`, quizScore: score },
@@ -908,24 +910,23 @@ export async function completeQuiz(moduleId: string, score: number, total: numbe
   }).catch(() => {})
   await checkScholarAchievements()
   await persistProfile()
-  return { ok: true, kind: score === total ? 'achievement' : 'good', xpDelta: xp, message: `Quiz scored ${score}/${total}. +${xp} XP${score === total ? ' — perfect run!' : ''}` }
+  const perfect = score === total
+  return { ok: true, kind: perfect ? 'achievement' : 'good', xpDelta: xp, message: `Exam scored ${score}/${total}.${xp > 0 ? ` +${xp} XP` : ''}${perfect ? ' — perfect run!' : ''}` }
 }
 
 async function checkScholarAchievements(): Promise<void> {
   const s = store()
-  const lessonQuizIds = new Set(ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => l.id)))
-  const anyLessonQuiz = Object.keys(s.progress.quizScores).some((k) => lessonQuizIds.has(k))
-  if (anyLessonQuiz) await unlock('scholar-1')
-  const anyExamPassed = ACADEMY_TRACKS.some((t) => {
-    const best = s.progress.quizScores[t.code + ':exam']
-    return best != null && best >= t.exam.length - EXAM_PASS_MARGIN
-  })
-  if (anyExamPassed) await unlock('scholar-track')
-  const allCertified = ACADEMY_TRACKS.every((t) => {
-    const best = s.progress.quizScores[t.code + ':exam']
-    return best != null && best >= t.exam.length - EXAM_PASS_MARGIN
-  })
-  if (allCertified) await unlock('scholar-all')
+  const lessonsDone = s.progress.lessonsDone.length
+  if (lessonsDone >= 1) await unlock('scholar-1')
+  if (lessonsDone >= 10) await unlock('scholar-10')
+  const examAch: Record<string, string> = { easy: 'scholar-l1', medium: 'scholar-l2', hard: 'scholar-l3' }
+  for (const exam of SOC_EXAMS) {
+    if (isExamPassed(exam, s.progress.quizScores[examKey(exam)])) {
+      await unlock(examAch[exam.id])
+    }
+  }
+  const allPassed = SOC_EXAMS.every((e) => isExamPassed(e, s.progress.quizScores[examKey(e)]))
+  if (allPassed) await unlock('scholar-all')
 }
 
 // ---------------- shift ----------------

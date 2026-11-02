@@ -1,0 +1,45 @@
+// ============================================================
+// CyberRange SOC — Certification exam program
+// One exam per career level: Easy (L1), Medium (L2), Hard (L3).
+// Single program replacing per-lesson quizzes and per-track
+// certification exams.
+// ============================================================
+import type { SocExam } from './academy-types'
+import { EASY_EXAM } from './academy-exam-easy'
+import { MEDIUM_EXAM } from './academy-exam-medium'
+import { HARD_EXAM } from './academy-exam-hard'
+
+export const SOC_EXAMS: SocExam[] = [EASY_EXAM, MEDIUM_EXAM, HARD_EXAM]
+
+export const TOTAL_EXAM_QUESTIONS = SOC_EXAMS.reduce((s, e) => s + e.questions.length, 0)
+
+export function examById(id: string): SocExam | undefined {
+  return SOC_EXAMS.find((e) => e.id === id)
+}
+
+/** storage key used in progress.quizScores, e.g. 'exam:easy' */
+export function examKey(exam: SocExam): string {
+  return `exam:${exam.id}`
+}
+
+/** number of correct answers required to pass */
+export function passMark(exam: SocExam): number {
+  return Math.ceil(exam.questions.length * exam.passPct)
+}
+
+/** did the best stored score pass this exam? */
+export function isExamPassed(exam: SocExam, bestScore: number | undefined | null): boolean {
+  return bestScore != null && bestScore >= passMark(exam)
+}
+
+/** XP earned for a new attempt — only the improvement over the best pays */
+export function examXpDelta(exam: SocExam, score: number, priorBest: number | null | undefined): number {
+  const prev = priorBest ?? 0
+  return score > prev ? (score - prev) * exam.xpPerCorrect : 0
+}
+
+export const DIFFICULTY_STYLES: Record<string, string> = {
+  Easy: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+  Medium: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  Hard: 'border-red-500/40 bg-red-500/10 text-red-300',
+}

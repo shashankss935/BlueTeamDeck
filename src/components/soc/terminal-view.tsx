@@ -8,7 +8,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { MITRE_LOOKUP, IOCS } from '@/lib/soc/intel'
 import { levelFor } from '@/lib/soc/academy'
-import { ACADEMY_TRACKS, FIELD_GLOSSARY, EXAM_PASS_MARGIN } from '@/lib/soc/academy-tracks'
+import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
+import { SOC_EXAMS, examKey, isExamPassed, passMark } from '@/lib/soc/academy-exams'
+import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { TerminalSquare } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
@@ -197,19 +199,33 @@ export function TerminalView() {
 
       case 'academy': {
         if (!progress) { out('Progress not loaded yet.', 'err'); break }
-        const lessonIds = new Set(ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => l.id)))
-        const totalLessons = [...lessonIds].length
+        const totalLessons = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0)
         const read = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length, 0)
-        const quizPassed = Object.keys(progress.quizScores).filter((k) => lessonIds.has(k)).length
-        out('SOC Academy — professional curriculum (Foundation → L1 → L2 → L3 → Careers):')
+        const certs = SOC_EXAMS.filter((e) => isExamPassed(e, progress.quizScores[examKey(e)])).length
+        out('SOC Academy — career curriculum (L1 Foundations → L2 Investigation → L3 Hunting):')
         ACADEMY_TRACKS.forEach((t) => {
           const r = t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length
-          const q = t.lessons.filter((l) => progress.quizScores[l.id] != null).length
-          const best = progress.quizScores[t.code + ':exam']
-          const cert = best != null && best >= t.exam.length - EXAM_PASS_MARGIN
-          out(`  ${t.code.padEnd(8)} ${t.name.padEnd(34)} lessons ${r}/${t.lessons.length}  checks ${q}/${t.lessons.length}  exam ${cert ? 'CERTIFIED' : best != null ? `best ${best}/${t.exam.length}` : 'pending'}`)
+          out(`  ${t.code.padEnd(8)} ${t.name.padEnd(46)} lessons ${r}/${t.lessons.length}`)
         })
-        out(`\nOverall: ${read}/${totalLessons} lessons read · ${quizPassed}/${totalLessons} knowledge checks passed · open the Academy view to study.`)
+        out('\nCertification exams (Exam Center, 100 questions each, pass at 70%):')
+        SOC_EXAMS.forEach((e) => {
+          const best = progress.quizScores[examKey(e)]
+          const cert = isExamPassed(e, best)
+          out(`  ${e.difficulty.padEnd(7)} ${e.name.padEnd(28)} ${cert ? 'CERTIFIED' : best != null ? `best ${best}/${e.questions.length} (need ${passMark(e)})` : `not attempted (need ${passMark(e)}/${e.questions.length})`}`)
+        })
+        out(`\nOverall: ${read}/${totalLessons} lessons read · ${certs}/3 certifications earned · open the Academy view to study and take exams.`)
+        break
+      }
+
+      case 'exams': {
+        if (!progress) { out('Progress not loaded yet.', 'err'); break }
+        out('Certification exam program — one exam per level, 100 questions each:')
+        SOC_EXAMS.forEach((e) => {
+          const best = progress.quizScores[examKey(e)]
+          const cert = isExamPassed(e, best)
+          out(`  ${e.difficulty.padEnd(7)} ${e.name} — ${e.questions.length} questions · pass ${passMark(e)} · ${cert ? `CERTIFIED (best ${best}/${e.questions.length})` : best != null ? `best ${best}/${e.questions.length}` : 'not attempted'}`)
+        })
+        out('Take exams in the Academy view → Exam Center.')
         break
       }
 

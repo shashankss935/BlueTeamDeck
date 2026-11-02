@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
+import { SOC_EXAMS, examKey, isExamPassed } from '@/lib/soc/academy-exams'
 import { Panel } from './bits'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -132,7 +133,7 @@ export function CareerView() {
               { ok: progress.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
               { ok: progress.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
               { ok: (progress.lessonsDone?.length ?? 0) >= 5, text: 'Completed Academy coursework (5+ lessons)' },
-              { ok: Object.keys(progress.quizScores ?? {}).length >= 2, text: 'Passed 2+ knowledge checks' },
+              { ok: SOC_EXAMS.some((e) => isExamPassed(e, (progress.quizScores ?? {})[examKey(e)])), text: 'Earned a certification (Easy / Medium / Hard exam)' },
               { ok: progress.achievements.length >= 3, text: 'Unlocked 3+ achievements' },
             ].map((c) => (
               <div key={c.text} className={cn('flex items-center gap-2 rounded border px-2.5 py-2 text-[11px]', c.ok ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300' : 'border-zinc-800 bg-zinc-900/40 text-zinc-500')}>
