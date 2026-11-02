@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  @page { size: 900px 560px; margin: 0; }
+  html, body { margin: 0; padding: 0; background: #ffffff; }
+  .canvas {
+    position: relative; width: 900px; height: 560px; background: #ffffff;
+    font-family: 'DejaVu Sans', Arial, sans-serif;
+  }
+  .node {
+    position: absolute; box-sizing: border-box;
+    background: #e4ecf5; border: 1.5px solid #1a4a7a; border-radius: 8px;
+    padding: 12px 14px; display: flex; flex-direction: column; justify-content: center;
+  }
+  .node .t { font-size: 20px; font-weight: 700; color: #142840; line-height: 1.25; }
+  .node .d { font-size: 16px; color: #5a7a96; line-height: 1.35; margin-top: 5px; }
+  .container {
+    position: absolute; box-sizing: border-box;
+    background: #f5f8fc; border: 2px dashed #2d7ab3; border-radius: 10px;
+  }
+  .container .cl {
+    position: absolute; top: 10px; left: 0; right: 0; text-align: center;
+    font-size: 20px; font-weight: 700; color: #1a4a7a;
+  }
+  svg.wires { position: absolute; inset: 0; width: 900px; height: 560px; }
+  .wlabel {
+    position: absolute; font-size: 15px; color: #2d7ab3; background: #ffffff;
+    padding: 1px 5px; font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <svg class="wires" viewBox="0 0 900 560">
+    <defs>
+      <marker id="ah" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+        <polygon points="0 0, 9 3.5, 0 7" fill="#2d7ab3"/>
+      </marker>
+      <marker id="ah2" markerWidth="9" markerHeight="7" refX="1" refY="3.5" orient="auto">
+        <polygon points="9 0, 0 3.5, 9 7" fill="#2d7ab3"/>
+      </marker>
+    </defs>
+    <!-- Browser -> Next.js app -->
+    <line x1="212" y1="265" x2="278" y2="265" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ah)"/>
+    <!-- API routes -> Z-AI LLM -->
+    <line x1="582" y1="160" x2="678" y2="135" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ah)"/>
+    <!-- Prisma -> SQLite -->
+    <line x1="582" y1="395" x2="678" y2="390" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ah)"/>
+    <!-- Proxy <-> Engine (detour around container left edge) -->
+    <path d="M 308 280 L 245 280 L 245 435 L 212 435" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-start="url(#ah2)" marker-end="url(#ah)"/>
+  </svg>
+
+  <!-- Nodes -->
+  <div class="node" style="left:30px; top:210px; width:182px; height:110px;">
+    <div class="t">SOC Analyst UI</div>
+    <div class="d">React 19 + Zustand + Tailwind 4</div>
+  </div>
+
+  <div class="container" style="left:280px; top:40px; width:330px; height:420px;">
+    <div class="cl">Next.js 16 App Server · :3000</div>
+  </div>
+  <div class="node" style="left:310px; top:110px; width:270px; height:90px; background:#ffffff;">
+    <div class="t">REST API Routes</div>
+    <div class="d">/api/soc/state · action · ingest · alert · ai-assist</div>
+  </div>
+  <div class="node" style="left:310px; top:240px; width:270px; height:80px; background:#ffffff;">
+    <div class="t">Same-Origin Engine Proxy</div>
+    <div class="d">/engine/ routes to 127.0.0.1:3004</div>
+  </div>
+  <div class="node" style="left:310px; top:355px; width:270px; height:80px; background:#ffffff;">
+    <div class="t">Prisma ORM</div>
+    <div class="d">progress · XP · achievements · playbooks</div>
+  </div>
+
+  <div class="node" style="left:680px; top:90px; width:190px; height:90px; border-color:#2d7ab3; background:#eef3fa;">
+    <div class="t">GLM AI Mentor</div>
+    <div class="d">z-ai-web-dev-sdk (LLM)</div>
+  </div>
+  <div class="node" style="left:680px; top:350px; width:190px; height:80px;">
+    <div class="t">SQLite Database</div>
+    <div class="d">db/custom.db (Prisma)</div>
+  </div>
+  <div class="node" style="left:30px; top:380px; width:182px; height:110px; border-color:#2d7ab3; background:#eef3fa;">
+    <div class="t">Detection Engine</div>
+    <div class="d">socket.io mini-service, port 3004</div>
+  </div>
+
+  <!-- Wire labels -->
+  <div class="wlabel" style="left:214px; top:240px;">HTTP</div>
+  <div class="wlabel" style="left:596px; top:118px;">coaching</div>
+  <div class="wlabel" style="left:596px; top:366px;">SQL</div>
+  <div class="wlabel" style="left:186px; top:452px;">socket.io polling</div>
+</div>
+</body>
+</html>
