@@ -971,10 +971,28 @@ export interface FullState {
   levels: typeof import('@/lib/soc/academy').LEVELS
 }
 
+// Full alert detail (evidence blob included) — served on demand by
+// /api/soc/alert/[id] when the analyst opens the alert in triage.
+export async function getAlertById(id: string): Promise<PlatformAlert | null> {
+  await loadPersisted()
+  const s = store()
+  return s.alerts.get(id) ?? null
+}
+
 export async function getFullState(): Promise<FullState> {
   await loadPersisted()
   const s = store()
-  const alerts = s.alertOrder.map((id) => s.alerts.get(id)!).filter(Boolean)
+  // Wire diet: ship the newest 100 alerts WITHOUT the heavy `evidence` blob
+  // (logs / attack timeline / correlation / checklist — ~70% of the payload).
+  // Full detail is fetched on demand from /api/soc/alert/[id] on open.
+  // Keeps the bootstrap payload small so the app connects fast on slow links.
+  const alerts = s.alertOrder
+    .slice(0, 100)
+    .map((id) => {
+      const a = s.alerts.get(id)
+      return a ? { ...a, evidence: undefined } : null
+    })
+    .filter(Boolean) as PlatformAlert[]
   const { LEVELS } = await import('@/lib/soc/academy')
   return {
     alerts,

@@ -97,6 +97,7 @@ interface SocState {
 
   init: () => void
   refresh: () => Promise<void>
+  loadAlertDetail: (id: string) => Promise<void>
   act: (action: Record<string, unknown>) => Promise<ActionResponse | null>
   setIntensity: (key: string) => void
   resetProgress: () => Promise<void>
@@ -105,6 +106,8 @@ interface SocState {
 let socket: Socket | null = null
 let initialized = false
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
+// alert ids whose full detail (evidence blob) has already been fetched
+const detailFetched = new Set<string>()
 // zero-popup: ids already logged to the bell (dedupes socket vs polling paths)
 const seenAlertIds = new Set<string>()
 let firstRefreshDone = false
@@ -129,7 +132,33 @@ export const useSoc = create<SocState>((set, get) => ({
   levels: [],
 
   selectedAlertId: null,
-  selectAlert: (id) => set({ selectedAlertId: id }),
+  selectAlert: (id) => {
+    set({ selectedAlertId: id })
+    if (id) void get().loadAlertDetail(id)
+  },
+
+  // Lazy-load the heavy evidence blob for one alert from /api/soc/alert/[id].
+  loadAlertDetail: async (id) => {
+    if (detailFetched.has(id)) return
+    detailFetched.add(id)
+    try {
+      const ctrl = new AbortController()
+      const abortTimer = setTimeout(() => ctrl.abort(), 15000)
+      const r = await fetch(`/api/soc/alert/${id}`, { cache: 'no-store', signal: ctrl.signal })
+      clearTimeout(abortTimer)
+      if (!r.ok) {
+        detailFetched.delete(id) // allow retry on next open
+        return
+      }
+      const full = (await r.json()) as PlatformAlert
+      if (!full?.evidence) return
+      set((s) => ({
+        alerts: s.alerts.map((a) => (a.id === id ? { ...a, evidence: full.evidence } : a)),
+      }))
+    } catch {
+      detailFetched.delete(id) // allow retry on next open
+    }
+  },
   triageNavStack: [],
   pushTriageNav: (id) => set((s) => ({ triageNavStack: [...s.triageNavStack.slice(-5), id] })),
   popTriageNav: () => {
@@ -226,12 +255,24 @@ export const useSoc = create<SocState>((set, get) => ({
     })
 
     void refresh()
-    setInterval(() => { void refresh() }, 10000)
+    // Poll: every 3s until the first successful refresh (so a flaky/slow link
+    // recovers quickly instead of hanging on "Connecting"), then every 10s.
+    let lastRefreshAt = Date.now()
+    setInterval(() => {
+      const now = Date.now()
+      if (get().ready && now - lastRefreshAt < 10000) return
+      lastRefreshAt = now
+      void refresh()
+    }, 3000)
   },
 
   refresh: async () => {
     try {
-      const r = await fetch('/api/soc/state', { cache: 'no-store' })
+      // hard 15s cap — a stalled tunnel must never block the boot forever
+      const ctrl = new AbortController()
+      const abortTimer = setTimeout(() => ctrl.abort(), 15000)
+      const r = await fetch('/api/soc/state', { cache: 'no-store', signal: ctrl.signal })
+      clearTimeout(abortTimer)
       if (!r.ok) return
       const data = (await r.json()) as FullStateResponse
       // zero-popup: alerts discovered by polling (no live websocket) are logged too —
@@ -250,9 +291,22 @@ export const useSoc = create<SocState>((set, get) => ({
       seenAlertIds.clear()
       for (const a of data.alerts) seenAlertIds.add(a.id)
       firstRefreshDone = true
+      // The wire ships alerts WITHOUT the evidence blob (wire diet). Merge any
+      // evidence we already lazy-loaded back in, and keep the currently open
+      // alert in the list even if it aged off the newest-100 wire window.
+      const prevAlerts = get().alerts
+      const openId = get().selectedAlertId
+      let merged = data.alerts.map((w) => {
+        const prev = prevAlerts.find((a) => a.id === w.id)
+        return prev?.evidence ? { ...w, evidence: prev.evidence } : w
+      })
+      if (openId && !merged.some((a) => a.id === openId)) {
+        const keep = prevAlerts.find((a) => a.id === openId)
+        if (keep) merged = [keep, ...merged]
+      }
       set({
         ready: true,
-        alerts: data.alerts,
+        alerts: merged,
         incidents: data.incidents,
         metrics: data.metrics,
         progress: data.progress,
