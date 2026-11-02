@@ -6,6 +6,7 @@
 // monitoring, vulnerability management, containment & IR.
 // ============================================================
 import type { ExamQuestion, SocExam } from './academy-types'
+import { balanceExam } from './exam-balance'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- Windows deep-dive & Sysmon (12) ----
@@ -129,7 +130,7 @@ const QUESTIONS: ExamQuestion[] = [
   { topic: 'Containment & IR', q: 'During a major incident, the communication rule is…', options: ['Silence until fully solved', 'Fixed cadence updates even if "no change, still scoping, next update at HH:MM"', 'Only good news', 'Communicate only by DM'], answer: 1, explain: 'Cadence beats completeness; silence breeds rumor; everything lives in the war-room channel, never scattered DMs.' },
 ]
 
-export const MEDIUM_EXAM: SocExam = {
+const MEDIUM_EXAM_RAW: SocExam = {
   id: 'medium',
   name: 'SOC Investigator Certification',
   difficulty: 'Medium',
@@ -139,3 +140,6 @@ export const MEDIUM_EXAM: SocExam = {
   xpPerCorrect: 5,
   questions: QUESTIONS,
 }
+
+// Deterministically spread the answer key across A/B/C/D (stable across reloads).
+export const MEDIUM_EXAM: SocExam = balanceExam(MEDIUM_EXAM_RAW)

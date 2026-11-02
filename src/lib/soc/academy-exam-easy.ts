@@ -5,6 +5,7 @@
 // logs, SIEM, triage, common attacks, email, IR, tooling, intel.
 // ============================================================
 import type { ExamQuestion, SocExam } from './academy-types'
+import { balanceExam } from './exam-balance'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- SOC & roles (10) ----
@@ -130,7 +131,7 @@ const QUESTIONS: ExamQuestion[] = [
   { topic: 'Threat Intel & MITRE', q: 'During scoping, ATT&CK works as…', options: ['A legal contract', 'A systematic checklist: how in (Initial Access), how they stay (Persistence), how they hide (Defense Evasion), where they go (Lateral Movement)', 'A ticket template', 'A password policy'], answer: 1, explain: 'Walking the tactics converts "I don\'t know what else to check" into a complete, repeatable investigation sweep.' },
 ]
 
-export const EASY_EXAM: SocExam = {
+const EASY_EXAM_RAW: SocExam = {
   id: 'easy',
   name: 'SOC Foundations Certification',
   difficulty: 'Easy',
@@ -140,3 +141,6 @@ export const EASY_EXAM: SocExam = {
   xpPerCorrect: 3,
   questions: QUESTIONS,
 }
+
+// Deterministically spread the answer key across A/B/C/D (stable across reloads).
+export const EASY_EXAM: SocExam = balanceExam(EASY_EXAM_RAW)

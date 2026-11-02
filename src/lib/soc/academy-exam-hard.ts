@@ -7,6 +7,7 @@
 // SOC architecture & automation.
 // ============================================================
 import type { ExamQuestion, SocExam } from './academy-types'
+import { balanceExam } from './exam-balance'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- threat hunting (12) ----
@@ -130,7 +131,7 @@ const QUESTIONS: ExamQuestion[] = [
   { topic: 'SOC Architecture', q: 'Post-deploy monitoring of a new detection should watch…', options: ['Nothing — it passed CI', 'Firing rate vs expectation, FP confirmations, and analyst disposition feedback', 'Only CPU usage', 'The rule author\'s calendar'], answer: 1, explain: 'CI proves the rule matches data; production proves the data matches reality. Disposition feedback is the sensor\'s error signal.' },
 ]
 
-export const HARD_EXAM: SocExam = {
+const HARD_EXAM_RAW: SocExam = {
   id: 'hard',
   name: 'SOC Specialist Certification',
   difficulty: 'Hard',
@@ -140,3 +141,6 @@ export const HARD_EXAM: SocExam = {
   xpPerCorrect: 8,
   questions: QUESTIONS,
 }
+
+// Deterministically spread the answer key across A/B/C/D (stable across reloads).
+export const HARD_EXAM: SocExam = balanceExam(HARD_EXAM_RAW)
