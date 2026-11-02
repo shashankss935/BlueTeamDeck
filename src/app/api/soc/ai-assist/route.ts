@@ -10,7 +10,7 @@ export const maxDuration = 60
 // so the mentor teaches HOW to decide instead of spoiling the answer.
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as { alertId?: string; question?: string }
+    const body = (await req.json()) as { alertId?: string; question?: string; level?: 'L1' | 'L2' | 'L3' }
     if (!body.alertId) return NextResponse.json({ error: 'alertId required' }, { status: 400 })
 
     const a = await getAlertById(body.alertId)
@@ -47,7 +47,15 @@ export async function POST(req: Request) {
         : null,
     }
 
+    const levelStyles: Record<string, string> = {
+      L1: 'The trainee is an L1 (Tier 1) analyst. EXPLAIN how to investigate: name the exact tabs and artifacts to open, teach the TP/FP/Benign-TP distinction with the authorization-evidence angle, and keep every explanation concrete and step-by-step.',
+      L2: 'The trainee is an L2 (Tier 2) incident investigator. HELP CONNECT evidence: push them to correlate across sources, rebuild the timeline, distinguish observed from inferred stages, and scope every affected entity. Less hand-holding, more questions that direct the next pivot.',
+      L3: 'The trainee is an L3 senior analyst / threat hunter. CHALLENGE assumptions: probe their hypothesis quality, critique detection logic and tuning options, surface blind spots and benign lookalikes, and hold them to senior reporting standards (assumptions, limitations, residual risk).',
+    }
+
     const system = `You are the AI mentor inside CyberRange SOC, a security-operations-center training simulator. You are a senior SOC analyst (15 years experience, GCIH/GCFA) coaching a trainee who is triaging an alert.
+
+${levelStyles[body.level ?? 'L1'] ?? levelStyles.L1}
 
 Rules:
 - NEVER state the alert's final verdict (true/false positive) as a fact — that is the trainee's graded decision. Teach HOW to decide: what would confirm the suspicion, what would rule it out.

@@ -13,6 +13,7 @@ import {
 } from './ids'
 import { buildEvidence, metaForKey } from './evidence'
 import { productFor, riskScoreFor, entitiesForAlert, huntQueriesFor } from './siem'
+import { levelsForKey } from './level-fit'
 
 export type AlertContent = Omit<EngineAlert, 'id' | 'createdAt'>
 
@@ -747,6 +748,109 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
       enrichment: enrichmentFor('clean'),
     }),
   },
+  // ---- v13 benign-lookalike expansion (FP / BTP practice set) ----
+  {
+    key: 'software-update-powershell', type: 'Script Blocked', source: 'EDR', severity: 'Medium', weight: 5,
+    gen: () => ({
+      type: 'Script Blocked', source: 'EDR', severity: 'Medium',
+      title: 'Encoded PowerShell execution from management agent',
+      description: `EDR flagged an encoded PowerShell command on ${pick(WORKSTATIONS)} launched by the RMM management service. The script decodes to a software-update installation routine and the activity falls inside the ${pick(['Tuesday', 'Wednesday', 'Thursday'])} patch window; publisher is the internal software-distribution service account.`,
+      srcIP: pick(INTERNAL_IPS), dstIP: pick(INTERNAL_IPS), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: pick(WORKSTATIONS), username: 'svc_rmm',
+      rawLog: `{"ts":"${logTs(5)}","event":"4688","host":"${pick(WORKSTATIONS)}","parent":"rmm-agent.exe","proc":"powershell.exe","cmd":"-enc ${hex(48)}","decoded":"Install-SoftwareUpdate -Package '2026-${rr(1, 12)}-cumulative' -Source 'dist.corp.example'","publisher":"svc_rmm","change_window":"patch-tuesday","signature":"dist.corp.example verified"}`,
+      mitreId: 'T1059.001', mitreName: 'Command & Scripting Interpreter: PowerShell', mitreTactic: 'Execution',
+      groundTruth: 'Benign True Positive',
+      triageGuide: 'Encoded PowerShell always deserves scrutiny — now identify the ACTOR behind it. Which parent process launched it, what does the decoded payload do, who signed the package, and does the timing match an approved change window?',
+      why: 'The behavior pattern (encoded PowerShell from a user-writable context) is exactly what malware abuses — but here the parent is the RMM agent, the decoded payload is a signed update routine, and the timing matches the approved patch window. Authorized administration: benign true positive.',
+      actions: ['Verify the parent process is the RMM agent', 'Decode the command and match it to the change record', 'Confirm the package signature and distribution source', 'Add the RMM script pattern to the EDR allowlist to stop repeat alerts'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'new-hire-anomaly', type: 'UEBA Anomaly', source: 'UEBA', severity: 'Medium', weight: 4,
+    gen: () => ({
+      type: 'UEBA Anomaly', source: 'UEBA', severity: 'Medium',
+      title: 'First-time sign-in pattern for new account',
+      description: `UEBA flagged a ${rr(2, 6)}-day-old account signing in from a new device and ${pick(['a new city', 'a new ISP', 'a new device class'])} within its first week. No baseline exists yet — the model scores the deviation high because everything is "first time".`,
+      srcIP: ext(), dstIP: int(), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: 'login.microsoftonline.com', username: pick(['npatel', 'rwong', 'kchen']),
+      rawLog: `{"ts":"${logTs(9)}","event":"signin","upn":"${pick(['npatel', 'rwong', 'kchen'])}@corp.example","account_age_days":${rr(2, 6)},"mfa":"satisfied (FIDO2)","device":"compliant, Intune-enrolled","risk":"first_use_baseline_absent","location":"${pick(['Austin, US', 'Manchester, UK', 'Pune, IN'])}","result":"success"}`,
+      mitreId: 'T1078.004', mitreName: 'Valid Accounts: Cloud Accounts', mitreTactic: 'Defense Evasion',
+      groundTruth: 'False Positive',
+      triageGuide: 'New accounts break every baseline by definition. Check: account age, MFA method and result, device compliance state, and whether HR/joiner records match the start date. Decide with that context.',
+      why: 'The anomaly is an artifact of a missing baseline, not of compromise: brand-new account, satisfied phishing-resistant MFA, compliant enrolled device, and a start date matching HR records. A UEBA cold-start false positive.',
+      actions: ['Verify account start date against HR joiner records', 'Confirm MFA method and device compliance', 'Close as False Positive (baseline cold-start)', 'Consider a 14-day new-hire UEBA grace window'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'vpn-geo-change', type: 'Impossible Travel', source: 'IAM', severity: 'High', weight: 4,
+    gen: () => ({
+      type: 'Impossible Travel', source: 'IAM', severity: 'High',
+      title: 'Sign-in from new country for remote-work user',
+      description: `Impossible-travel detection fired for ${pick(USERNAMES)}: previous sign-in ${pick(['Frankfurt, DE', 'Amsterdam, NL', 'Dublin, IE'])}, current sign-in ${pick(['Chicago, US', 'Austin, US', 'Toronto, CA'])}, gap ${rr(9, 40)} hours. MFA was satisfied each time and the new geo matches an active travel request.`,
+      srcIP: ext(), dstIP: int(), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: 'vpn-gateway', username: pick(USERNAMES),
+      rawLog: `{"ts":"${logTs(15)}","event":"signin","user":"${pick(USERNAMES)}","prev_geo":"${pick(['Frankfurt, DE', 'Amsterdam, NL'])}","curr_geo":"${pick(['Chicago, US', 'Austin, US'])}","delta_h":${rr(9, 40)},"mfa":"push approved","device":"known device hash","travel_request":"TRV-${rr(1000, 9999)} active","risk_engine":"impossible_travel"}`,
+      mitreId: 'T1078', mitreName: 'Valid Accounts', mitreTactic: 'Defense Evasion',
+      groundTruth: 'False Positive',
+      triageGuide: 'Impossible travel is a high-value signal — but geography can be legitimate. Corroborate: MFA result, device familiarity, and whether an approved travel request covers the location change. A real takeover usually shows DENIED MFA or unknown devices.',
+      why: 'The geo jump is real but explained: known device hash, satisfied MFA, and an active travel request matching the destination. With phishing-resistant MFA and device binding, a stolen-credential takeover is unlikely — travel-context false positive.',
+      actions: ['Corroborate the travel request with the user or manager', 'Verify device hash and MFA results', 'Close as False Positive (approved travel)', 'Feed travel windows into the risk engine to cut repeat noise'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'admin-psexec-legit', type: 'Remote Execution', source: 'EDR', severity: 'Medium', weight: 4,
+    gen: () => ({
+      type: 'Remote Execution', source: 'EDR', severity: 'Medium',
+      title: 'PsExec-style remote service creation between servers',
+      description: `EDR flagged remote service creation (PAExec/PsExec pattern) from ${pick(['bastion-host', 'monitoring-01'])} to ${pick(HOSTNAMES)}: an admin-account context deployed a patch service binary. Activity timestamp falls inside change record CHG-${rr(1000, 9999)} "quarterly server patching".`,
+      srcIP: pick(INTERNAL_IPS), dstIP: pick(INTERNAL_IPS), srcPort: eport(), dstPort: 445, protocol: 'SMB',
+      hostname: pick(HOSTNAMES), username: 'patch_admin',
+      rawLog: `{"ts":"${logTs(7)}","event":"7045","host":"${pick(HOSTNAMES)}","service":"PAExec-${rr(1000, 9999)}","image":"\\\\${pick(['bastion-host', 'monitoring-01'])}\\admin$\\paexec.exe","account":"corp\\\\patch_admin","parent":"services.exe","change":"CHG-${rr(1000, 9999)} quarterly patching","window":"approved 01:00-04:00"}`,
+      mitreId: 'T1021.002', mitreName: 'Remote Services: SMB/Windows Admin Shares', mitreTactic: 'Lateral Movement',
+      groundTruth: 'Benign True Positive',
+      triageGuide: 'Remote service creation is the classic attacker lateral-movement move AND the classic admin patching tool. Discriminate: source host (jump server or random workstation?), account (patch admin or user?), timing (change window or not?), and the binary path.',
+      why: 'Every artifact fits authorized administration: the source is the patching jump host, the account is the dedicated patch service, the timing and target match an approved change record. Real lateral movement rarely walks this cleanly — benign true positive with documentation.',
+      actions: ['Verify source host is the patching jump server', 'Match the change record and window', 'Confirm the account is the dedicated patch service', 'Document as Benign True Positive with the CHG reference'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'saas-oauth-approved', type: 'OAuth Grant', source: 'IAM', severity: 'Low', weight: 3,
+    gen: () => ({
+      type: 'OAuth Grant', source: 'IAM', severity: 'Low',
+      title: 'New third-party OAuth grant with broad mailbox scope',
+      description: `Identity protection flagged a new OAuth consent: ${pick(['DocuSign', 'Adobe Acrobat Sign', 'Zoom Scheduler'])} granted Mail.ReadWrite + Files.Read by ${rr(3, 40)} users. The app publisher is verified and the grant follows a procurement-approved rollout (ticket SD-${rr(1000, 9999)}).`,
+      srcIP: int(), dstIP: int(), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: 'login.microsoftonline.com', username: `${rr(3, 40)} users`,
+      rawLog: `{"ts":"${logTs(11)}","event":"consent","app":"${pick(['DocuSign', 'Adobe Acrobat Sign'])}","publisher":"verified","scopes":["Mail.ReadWrite","Files.Read"],"grants":${rr(3, 40)},"procurement":"SD-${rr(1000, 9999)} approved","tenant_restriction":"n/a","risk":"new_grant_pattern"}`,
+      mitreId: 'T1098.001', mitreName: 'Account Manipulation: Additional Cloud Roles', mitreTactic: 'Persistence',
+      groundTruth: 'False Positive',
+      triageGuide: 'Illicit OAuth grants are a real persistence vector — the question is whether THIS grant is sanctioned. Check: publisher verification, the procurement/approval ticket, scope necessity, and whether rollout matches the planned user set.',
+      why: 'The grant pattern matches the flagged persistence technique, but the publisher is verified, scopes match the product function, and the rollout follows an approved procurement ticket. Sanctioned SaaS rollout — false positive, with the app added to the approved list.',
+      actions: ['Verify the procurement/approval ticket', 'Confirm publisher verification and scope necessity', 'Close as False Positive (sanctioned rollout)', 'Add the app to the approved OAuth allowlist'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'devtools-api-testing', type: 'API Abuse', source: 'WAF', severity: 'Low', weight: 3,
+    gen: () => ({
+      type: 'API Abuse', source: 'WAF', severity: 'Low',
+      title: 'Enumeration-pattern requests from internal range',
+      description: `API gateway flagged ${rr(200, 900)} rapid sequential requests (401/403 responses) against /api/v2/orders from ${pick(INTERNAL_IPS)} with a curl user-agent. The source subnet is the engineering range and the pattern matches sprint release testing.`,
+      srcIP: '172.16.0.10', dstIP: pick(INTERNAL_IPS), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: 'api-gateway-01', username: 'svc_cicd',
+      rawLog: `ts=${logTs(6)} apigw src=172.16.0.10 ua="curl/8.5.0" path="/api/v2/orders?id=${rr(1, 99)}" rate=${rr(200, 900)}/10m resp="401/403" auth="staging key" owner="eng-release" sprint="rel-${rr(1, 30)}" window="deploy qa"`,
+      mitreId: 'T1595.002', mitreName: 'Active Scanning: Vulnerability Scanning', mitreTactic: 'Reconnaissance',
+      groundTruth: 'False Positive',
+      triageGuide: 'Enumeration patterns from INSIDE the network change the question: who owns the source, is the traffic authenticated, and does the timing match release activity? External scanners and internal developers look identical until you check ownership.',
+      why: 'The source is the engineering release subnet, the auth material is a staging key, and the pattern matches the deploy/QA window of the current release sprint. Developer testing that tripped the enumeration heuristic — false positive, worth an allowlist rule for the staging key.',
+      actions: ['Confirm source subnet ownership with engineering', 'Match the request window to the release calendar', 'Close as False Positive (developer QA testing)', 'Allowlist the staging key with a rate cap for future sprints'],
+      enrichment: enrichmentFor('scanner'),
+    }),
+  },
 ]
 
 export const ALERT_TEMPLATES: AlertTemplate[] = [...ATTACK_TEMPLATES, ...CATALOGUE_TEMPLATES, ...NOISE_TEMPLATES]
@@ -852,6 +956,8 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
     chainLabel,
     createdAt,
     category: meta?.category,
+    templateKey: t.key,
+    levels: levelsForKey(t.key),
     detectionRule: meta?.rule,
     detectionConfidence: meta?.confidence,
     // original event time slightly precedes detection — shown separately (data quality rule)

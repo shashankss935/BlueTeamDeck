@@ -3,6 +3,9 @@
 // ============================================================
 
 export const ACHIEVEMENTS: Array<{ id: string; title: string; desc: string; icon: string; xp: number }> = [
+  { id: 'first-scenario', title: 'Training Day', desc: 'Complete your first Training Lab scenario', icon: 'dumbbell', xp: 20 },
+  { id: 'scenario-ace', title: 'Scenario Ace', desc: 'Score 85%+ on a Training Lab scenario', icon: 'star', xp: 40 },
+  { id: 'scenario-l3', title: 'Hunter Qualified', desc: 'Score 65%+ on an L3 (senior) scenario', icon: 'crosshair', xp: 50 },
   { id: 'first-triage', title: 'First Blood', desc: 'Complete your first alert classification', icon: 'droplet', xp: 10 },
   { id: 'correct-10', title: 'Pattern Recognizer', desc: '10 correct classifications', icon: 'brain', xp: 30 },
   { id: 'streak-5', title: 'On Fire', desc: '5 correct classifications in a row', icon: 'flame', xp: 25 },

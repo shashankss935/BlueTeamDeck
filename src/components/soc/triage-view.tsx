@@ -28,11 +28,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Radar, FileSearch, ArrowUpRight, CheckCircle2, StickyNote, Lightbulb, Crosshair,
   Link2, SearchCheck, BookOpen, Search, ChevronLeft, ShieldCheck, SlidersHorizontal,
-  Inbox, ArrowLeftRight, X,
+  Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
+import type { AnalystLevel } from '@/lib/soc/training/types'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -43,14 +44,26 @@ const FILTERS = [
   { id: 'resolved', label: 'Resolved' },
 ]
 
+// v13 — analyst-level training focus: the queue can be filtered to alerts
+// SUITABLE for the chosen level, and the workspace adapts its coaching.
+type LevelFocus = 'all' | AnalystLevel
+const LEVEL_FOCUS: LevelFocus[] = ['all', 'L1', 'L2', 'L3']
+const LEVEL_HINTS: Record<Exclude<LevelFocus, 'all'>, string> = {
+  L1: 'Fundamentals: phishing, brute force, malware, obvious noise — guided method, hints on.',
+  L2: 'Correlation work: identity attacks, persistence, lateral movement, campaign scoping.',
+  L3: 'Hunting-grade: C2, tunneling, Kerberoasting, cloud keys — no guides, hunt-first workflow.',
+}
+const levelsOf = (a: PlatformAlert): string[] => (a.levels?.length ? a.levels : ['L1', 'L2', 'L3'])
+
 // fallback risk score when the alert predates the v12 product-realism engine
 const RISK_FALLBACK: Record<string, number> = { Critical: 88, High: 72, Medium: 46, Low: 20, Info: 8 }
 const riskOf = (a: { riskScore?: number; severity: string }) => a.riskScore ?? RISK_FALLBACK[a.severity] ?? 30
 
 // ---------------- queue item ----------------
 
-function QueueItem({ a, selected, onClick }: { a: PlatformAlert; selected: boolean; onClick: () => void }) {
+function QueueItem({ a, selected, onClick, level }: { a: PlatformAlert; selected: boolean; onClick: () => void; level: LevelFocus }) {
   const risk = riskOf(a)
+  const fits = levelsOf(a)
   return (
     <button
       onClick={onClick}
@@ -66,6 +79,11 @@ function QueueItem({ a, selected, onClick }: { a: PlatformAlert; selected: boole
             <Link2 className="h-2.5 w-2.5" /> campaign
           </span>
         ) : null}
+        {level !== 'all' && fits.includes(level) ? (
+          <span className="inline-flex items-center gap-0.5 rounded border border-teal-500/30 bg-teal-500/10 px-1 text-[9px] font-bold text-teal-300" title={`Recommended for ${level} training`}>
+            <GraduationCap className="h-2.5 w-2.5" /> {level} fit
+          </span>
+        ) : null}
         <span className="ml-auto font-mono text-[9px] text-zinc-600">{timeAgo(a.createdAt)}</span>
       </div>
       <div className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-zinc-200">{a.title}</div>
@@ -75,6 +93,7 @@ function QueueItem({ a, selected, onClick }: { a: PlatformAlert; selected: boole
         <span className={cn('rounded border px-1 font-mono text-[9px] font-bold', riskTone(risk))} title="Risk score (Splunk RBA-style: severity + intel + asset criticality + confidence)">R:{risk}</span>
         <span className={cn('font-mono text-[9px]', sourceColor(a.source))} title={`${a.productVendor ?? ''} — ${a.productName ?? a.source}`}>{a.productVendor ? `${a.productVendor} · ${a.source}` : a.source}</span>
         <span className="font-mono text-[9px] text-zinc-600" title="MITRE ATT&CK technique">{a.mitreId}</span>
+        <span className="ml-auto font-mono text-[9px] text-zinc-700" title="Suitable analyst levels">{fits.join('/')}</span>
       </div>
     </button>
   )
@@ -225,9 +244,10 @@ function NotesTab({ a }: { a: PlatformAlert }) {
 
 // ---------------- detail pane with context-sensitive tabs ----------------
 
-function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident, onPivot }: {
+function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident, onPivot }: {
   alert: PlatformAlert
   guided: boolean
+  level: LevelFocus
   all: PlatformAlert[]
   onOpenPeer: (id: string) => void
   onCreateIncident: () => void
@@ -271,7 +291,8 @@ function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident, onPiv
   }
 
   return (
-    <Tabs key={a.id} defaultValue="overview" onValueChange={handleTabChange}>
+    <Tabs key={a.id} defaultValue={level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : 'overview'} onValueChange={handleTabChange}>
+      {level !== 'all' ? <div className="mb-2"><LevelCoach level={level} guided={guided} a={a} /></div> : null}
       <TabsList className="flex h-9 w-full flex-wrap items-center gap-1 overflow-x-auto bg-zinc-900/80 py-1">
         {tabs.map((t) => (
           <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>
@@ -333,6 +354,9 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
 
   return (
     <div className="space-y-4">
+      {/* v13: level-adapted practice — graded decision script for this exact alert */}
+      <PracticeButton alertId={a.id} />
+
       {/* 1 investigate */}
       <div>
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">1 · Investigate</div>
@@ -509,6 +533,121 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
   )
 }
 
+// ---------------- v13 level coach + practice entry ----------------
+
+const LEVEL_METHOD: Record<Exclude<LevelFocus, 'all'>, { icon: typeof Route; title: string; steps: string[] }> = {
+  L1: {
+    icon: BookOpen,
+    title: 'L1 method — the first five minutes',
+    steps: [
+      'READ the alert: what fired, on which asset and account, at what confidence.',
+      'ENRICH: asset role, threat intel on the indicator, authentication history.',
+      'EXAMINE the raw log and the category evidence tabs before any judgment.',
+      'DECIDE the disposition: True Positive / False Positive / Benign True Positive.',
+      'DOCUMENT what you checked and escalate with your evidence attached.',
+    ],
+  },
+  L2: {
+    icon: Users,
+    title: 'L2 method — correlate and scope',
+    steps: [
+      'CORRELATE: open the Campaign tab — shared IP/domain/hash/user across alerts.',
+      'PIVOT on the strongest entity and rebuild the process tree and attack timeline.',
+      'SCOPE: every affected host, account and external infrastructure — nothing more, nothing less.',
+      'DISTINGUISH observed stages from inferred stages in your assessment.',
+      'RECOMMEND containment proportionate to confirmed (not assumed) impact.',
+    ],
+  },
+  L3: {
+    icon: Flame,
+    title: 'L3 method — hunt and validate',
+    steps: [
+      'HYPOTHESIS first: what would this technique look like across the estate?',
+      'QUERY: use the Hunt tab — SPL/KQL templates, then adapt them yourself.',
+      'VALIDATE the detection: would the rule fire on the benign lookalike too?',
+      'TUNE: propose threshold/allowlist changes that keep true-positive coverage.',
+      'DOCUMENT assumptions, limitations and residual risk — senior reports carry caveats.',
+    ],
+  },
+}
+
+function LevelCoach({ level, guided, a }: { level: LevelFocus; guided: boolean; a: PlatformAlert }) {
+  if (level === 'all') return null
+  const m = LEVEL_METHOD[level]
+  const Icon = m.icon
+  const pointer = level === 'L1'
+    ? `Start with the Logs tab — the raw record behind rule ${a.detectionRule ?? a.id} — then check the ${a.category ?? 'evidence'} tabs.`
+    : level === 'L2'
+      ? `Open the Entities tab and pivot: ${a.entities?.slice(0, 2).map((e) => e.value).join(', ') || `${a.username} / ${a.hostname}`}.`
+      : `Hunt tab ships ${a.huntQueries?.length ?? 0} real SPL/KQL queries for ${a.mitreId} — run the pivot, then write your own variant.`
+  return (
+    <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-300">
+        <Icon className="h-3.5 w-3.5" /> {m.title}
+      </div>
+      <ol className="mt-1.5 space-y-0.5">
+        {m.steps.map((s, i) => (
+          <li key={i} className="text-[11px] leading-snug text-zinc-400"><span className="mr-1 font-mono text-teal-500/70">{i + 1}.</span>{s}</li>
+        ))}
+      </ol>
+      <p className="mt-1.5 border-t border-teal-500/15 pt-1.5 text-[10px] leading-relaxed text-zinc-500">
+        <span className="font-semibold text-teal-400/80">This alert:</span> {pointer}
+      </p>
+      {level === 'L1' && guided && a.triageGuide ? (
+        <p className="mt-1 text-[10px] leading-relaxed text-zinc-400"><span className="font-semibold text-teal-400/80">Triage guide:</span> {a.triageGuide}</p>
+      ) : null}
+    </div>
+  )
+}
+
+function PracticeButton({ alertId }: { alertId: string }) {
+  const { setView } = useSoc()
+  const [busy, setBusy] = useState<AnalystLevel | null>(null)
+  async function start(level: AnalystLevel) {
+    setBusy(level)
+    try {
+      const r = await fetch('/api/soc/training', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'start-alert', alertId, level }),
+      })
+      if (r.ok) setView('training')
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-300">
+        <GraduationCap className="h-3.5 w-3.5" /> Practice this alert — pick your level
+      </div>
+      <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
+        Generates a graded decision script for this exact alert: evidence selection, pivots, disposition, containment and a written report. Grading is server-side; wrong answers teach.
+      </p>
+      <div className="mt-2 grid grid-cols-3 gap-1.5">
+        {(['L1', 'L2', 'L3'] as AnalystLevel[]).map((lvl) => (
+          <Button
+            key={lvl} size="sm" variant="outline" disabled={busy !== null}
+            onClick={() => void start(lvl)}
+            className={cn(
+              'h-8 border-zinc-700 bg-zinc-900 text-xs font-bold',
+              lvl === 'L1' && 'hover:border-teal-500/60 hover:text-teal-300',
+              lvl === 'L2' && 'hover:border-amber-500/60 hover:text-amber-300',
+              lvl === 'L3' && 'hover:border-fuchsia-500/60 hover:text-fuchsia-300',
+            )}
+          >
+            {busy === lvl ? '…' : lvl}
+          </Button>
+        ))}
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[9px] text-zinc-600">
+        <span><span className="text-teal-400">L1</span> guided triage</span>
+        <span><span className="text-amber-400">L2</span> correlation & scoping</span>
+        <span><span className="text-fuchsia-400">L3</span> hunting & detection</span>
+      </div>
+    </div>
+  )
+}
+
 // ---------------- main view ----------------
 
 export function TriageView() {
@@ -520,6 +659,19 @@ export function TriageView() {
   const [catFilter, setCatFilter] = useState('all')
   const [sort, setSort] = useState('priority')
   const guided = progress?.guidedMode ?? true
+  // v13: analyst-level focus — persisted locally, changes queue filtering + coaching
+  // (lazy initializer reads localStorage — safe on client components)
+  const [level, setLevel] = useState<LevelFocus>(() => {
+    try {
+      const saved = window.localStorage.getItem('soc-triage-level')
+      if (saved === 'L1' || saved === 'L2' || saved === 'L3' || saved === 'all') return saved
+    } catch { /* private mode / SSR */ }
+    return 'all'
+  })
+  function changeLevel(v: LevelFocus) {
+    setLevel(v)
+    try { window.localStorage.setItem('soc-triage-level', v) } catch { /* private mode */ }
+  }
 
   const sources = useMemo(() => [...new Set(alerts.map((a) => a.source))].sort(), [alerts])
   const categories = useMemo(() => [...new Set(alerts.map((a) => a.category).filter(Boolean))].sort() as string[], [alerts])
@@ -536,6 +688,10 @@ export function TriageView() {
     if (sevFilter !== 'all') list = list.filter((a) => a.severity === sevFilter)
     if (sourceFilter !== 'all') list = list.filter((a) => a.source === sourceFilter)
     if (catFilter !== 'all') list = list.filter((a) => a.category === catFilter)
+    // v13: level-suitable queue — alerts recommended for the chosen level first
+    if (level !== 'all') {
+      list = list.filter((a) => levelsOf(a).includes(level))
+    }
     const q = search.trim().toLowerCase()
     if (q) {
       list = list.filter((a) =>
@@ -570,7 +726,7 @@ export function TriageView() {
       list.sort((x, y) => (x.chainId ?? 'zzz').localeCompare(y.chainId ?? 'zzz') || y.createdAt.localeCompare(x.createdAt))
     }
     return list
-  }, [alerts, triageFilter, sevFilter, sourceFilter, catFilter, search, sort])
+  }, [alerts, triageFilter, sevFilter, sourceFilter, catFilter, search, sort, level])
 
   const selected = alerts.find((a) => a.id === selectedAlertId) ?? null
 
@@ -667,9 +823,9 @@ export function TriageView() {
   const queueList = (
     <>
       {filtered.length ? (
-        filtered.map((a) => <QueueItem key={a.id} a={a} selected={a.id === selectedAlertId} onClick={() => selectAlert(a.id)} />)
+        filtered.map((a) => <QueueItem key={a.id} a={a} level={level} selected={a.id === selectedAlertId} onClick={() => selectAlert(a.id)} />)
       ) : (
-        <EmptyState icon={<Inbox className="h-8 w-8" />} title="No alerts match" hint="Adjust filters or search — new detections arrive continuously from the engine." />
+        <EmptyState icon={<Inbox className="h-8 w-8" />} title={level !== 'all' ? `No ${level}-suitable alerts right now` : 'No alerts match'} hint={level !== 'all' ? 'The engine generates level-tagged alerts continuously — or switch to All to see the full queue.' : 'Adjust filters or search — new detections arrive continuously from the engine.'} />
       )}
     </>
   )
@@ -691,6 +847,30 @@ export function TriageView() {
             className="data-[state=checked]:bg-teal-500"
           />
         </div>
+      </div>
+
+      {/* v13: analyst level selector — filters the queue to level-suitable alerts and adapts coaching */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400">
+          <GraduationCap className="h-3.5 w-3.5 text-teal-400" />
+          <span className="uppercase tracking-wider">Train at level</span>
+        </div>
+        <div className="flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5" role="group" aria-label="Analyst level">
+          {LEVEL_FOCUS.map((l) => (
+            <button
+              key={l}
+              onClick={() => changeLevel(l)}
+              title={l === 'all' ? 'Show the full live queue' : LEVEL_HINTS[l]}
+              className={cn(
+                'rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors',
+                level === l ? 'bg-teal-500 text-black' : 'text-zinc-500 hover:text-zinc-200',
+              )}
+            >
+              {l === 'all' ? 'All' : l}
+            </button>
+          ))}
+        </div>
+        <span className="text-[10px] text-zinc-600">{level === 'all' ? 'Full live queue — every level, every source.' : LEVEL_HINTS[level]} Practice any alert at a chosen level with the button in the Actions pane.</span>
       </div>
 
       {/* Desktop 3-pane */}
@@ -744,7 +924,7 @@ export function TriageView() {
                 ) : null}
               </div>
               <DetailPane
-                alert={selected} guided={guided} all={alerts}
+                alert={selected} guided={guided} level={level} all={alerts}
                 onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot}
               />
             </>
@@ -780,7 +960,7 @@ export function TriageView() {
                     <StatusBadge s={selected.status} />
                   </div>
                   <h2 className="mb-2 text-sm font-bold text-zinc-100">{selected.title}</h2>
-                  <DetailPane alert={selected} guided={guided} all={alerts} onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot} />
+                  <DetailPane alert={selected} guided={guided} level={level} all={alerts} onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot} />
                 </>
               ) : <EmptyState title="Pick an alert from the Queue tab first" />}
             </div>

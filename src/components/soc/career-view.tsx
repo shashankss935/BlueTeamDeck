@@ -4,7 +4,7 @@
 // SOC Simulator — Career Progress report
 // ============================================================
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
 import { SOC_EXAMS, examKey, isExamPassed } from '@/lib/soc/academy-exams'
@@ -14,8 +14,17 @@ import { Progress } from '@/components/ui/progress'
 import {
   Trophy, TrendingUp, RotateCcw, Award, Target, Brain, Flame,
   BookOpen, Wrench, Siren, Radar, Crosshair, Network, Lock, Shield, ShieldCheck,
+  GraduationCap, Dumbbell,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
+import { SKILLS as TRAINING_SKILLS, skillName } from '@/lib/soc/training/types'
+
+interface TrainingProfile {
+  skills: Partial<Record<SkillId, { got: number; max: number; pct: number }>>
+  attempts: number
+  avgPct: number
+}
 
 const ACH_ICONS: Record<string, typeof Trophy> = {
   droplet: Target, brain: Brain, flame: Flame, 'arrow-up': TrendingUp, phone: Siren,
@@ -33,6 +42,18 @@ const SKILLS = [
 export function CareerView() {
   const { progress, metrics, alerts, resetProgress } = useSoc()
   const [confirmReset, setConfirmReset] = useState(false)
+  // v13: training-lab skill profile, readiness and attempt history
+  const [tProfile, setTProfile] = useState<TrainingProfile | null>(null)
+  const [tReadiness, setTReadiness] = useState<LevelReadiness[]>([])
+  const [tHistory, setTHistory] = useState<AttemptSummary[]>([])
+
+  useEffect(() => {
+    fetch('/api/soc/training?view=readiness', { cache: 'no-store' }).then((r) => r.json() as Promise<{ readiness: LevelReadiness[] }>).then((r) => setTReadiness(r.readiness ?? [])).catch(() => setTReadiness([]))
+    fetch('/api/soc/training?view=history', { cache: 'no-store' }).then((r) => r.json() as Promise<{ history: AttemptSummary[] }>).then((r) => setTHistory(r.history ?? [])).catch(() => setTHistory([]))
+    fetch('/api/soc/training?view=history&limit=100', { cache: 'no-store' }).catch(() => null)
+    // skill profile comes embedded in readiness-adjacent endpoint — reuse recommend view
+    fetch('/api/soc/training?view=profile', { cache: 'no-store' }).then((r) => r.json() as Promise<TrainingProfile>).then((p) => setTProfile(p)).catch(() => setTProfile(null))
+  }, [])
 
   if (!progress) return null
   const level = levelFor(progress.xp)
@@ -147,6 +168,70 @@ export function CareerView() {
           </p>
         </Panel>
       </div>
+
+      {/* v13 — training-lab performance */}
+      <Panel title="Training Lab performance" right={<span className="text-[10px] text-zinc-600">graded decision scripts · server-side scoring</span>}>
+        {!tProfile || tProfile.attempts === 0 ? (
+          <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+            <Dumbbell className="h-4 w-4 text-teal-400" />
+            No Training Lab attempts yet — open the Training Lab and run a scored scenario to build your skill profile.
+          </div>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div>
+              <div className="mb-2 flex items-center justify-between text-[11px]">
+                <span className="text-zinc-400">Skill-by-skill accuracy ({tProfile.attempts} graded scenario{tProfile.attempts === 1 ? '' : 's'})</span>
+                <span className="font-mono text-zinc-500">avg {tProfile.avgPct}%</span>
+              </div>
+              <div className="space-y-2">
+                {TRAINING_SKILLS.map((s) => {
+                  const v = tProfile.skills[s.id]
+                  const pct = v?.pct ?? 0
+                  return (
+                    <div key={s.id}>
+                      <div className="mb-0.5 flex justify-between text-[10px]">
+                        <span className="text-zinc-400">{skillName(s.id)}</span>
+                        <span className={cn('font-mono', pct >= 75 ? 'text-emerald-400' : pct >= 50 ? 'text-teal-400' : pct > 0 ? 'text-yellow-400' : 'text-zinc-600')}>
+                          {v ? `${pct}% (${v.got}/${v.max})` : 'not graded yet'}
+                        </span>
+                      </div>
+                      <Progress value={pct} className="h-1.5 bg-zinc-800" />
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Level readiness (competency thresholds)</div>
+                <div className="space-y-1.5">
+                  {tReadiness.map((r) => (
+                    <div key={r.level} className={cn('rounded border px-2.5 py-1.5', r.ready ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/50')}>
+                      <div className="flex items-center gap-2 text-[11px] font-semibold">
+                        <GraduationCap className={cn('h-3.5 w-3.5', r.ready ? 'text-emerald-400' : 'text-zinc-600')} />
+                        <span className="font-mono">{r.level}</span>
+                        {r.ready ? <span className="text-emerald-400">READY</span> : <span className="text-zinc-500">in progress — {r.lines.filter((x) => !x.met).length} criteria open</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Recent graded scenarios</div>
+                <div className="max-h-40 space-y-1 overflow-y-auto pr-1">
+                  {tHistory.slice(0, 6).map((h) => (
+                    <div key={h.id} className="flex items-center gap-2 rounded border border-zinc-800/70 bg-zinc-900/60 px-2 py-1">
+                      <span className="rounded bg-zinc-800 px-1 font-mono text-[9px] font-bold text-zinc-300">{h.level}</span>
+                      <span className="min-w-0 flex-1 truncate text-[10px] text-zinc-400">{h.title}</span>
+                      <span className={cn('font-mono text-[10px] font-bold', h.pct >= 80 ? 'text-emerald-400' : h.pct >= 50 ? 'text-teal-400' : 'text-red-400')}>{h.pct}%</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </Panel>
 
       {/* achievements */}
       <Panel title={`Achievements (${progress.achievements.length}/${ACHIEVEMENTS.length})`}>

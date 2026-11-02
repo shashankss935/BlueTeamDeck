@@ -1,0 +1,586 @@
+'use client'
+
+// ============================================================
+// CyberRange SOC — Training scenario workspace (v13)
+// Alert evidence tabs (reused from triage) + the graded decision
+// script + completion report. Correct answers live server-side;
+// this UI only renders DTOs.
+// ============================================================
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSoc } from '@/store/soc-client'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  LogsTab, TimelineTab, EmailTab, IdentityTab, EndpointTab, NetworkTab, CloudTab,
+  IntelTab, MitreTab, EntitiesTab, HuntTab, AiAnalystTab, Cell,
+} from '../triage-tabs'
+import { SeverityBadge } from '../bits'
+import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertEntity } from '@/lib/soc/shared/ids'
+import type {
+  DecisionDTO, ScenarioReport, ScenarioInstance,
+} from '@/lib/soc/training/types'
+import { difficultySpec, lengthSpec, modeSpec, skillName } from '@/lib/soc/training/types'
+import { cn } from '@/lib/utils'
+import {
+  GraduationCap, Lightbulb, CheckCircle2, XCircle, AlertTriangle, ChevronUp, ChevronDown,
+  Send, Flag, ArrowLeft, Trophy, Target, BookMarked, Sparkles, TrendingUp,
+} from 'lucide-react'
+
+/* ---------------- helpers ---------------- */
+
+function ScenarioAlertSummary({ a, role }: { a: PlatformAlert; role: string }) {
+  return (
+    <div className="rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-mono text-[9px] text-zinc-600">{a.id}</span>
+        <SeverityBadge s={a.severity} />
+        <span className="rounded border border-teal-500/30 bg-teal-500/10 px-1 text-[9px] font-bold uppercase text-teal-300">{role}</span>
+        <span className="font-mono text-[9px] text-zinc-600">{a.productVendor ? `${a.productVendor} · ` : ''}{a.source} · {a.type}</span>
+      </div>
+      <div className="mt-1 text-xs font-medium leading-snug text-zinc-200">{a.title}</div>
+      <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-zinc-500">{a.description}</p>
+    </div>
+  )
+}
+
+/* ---------------- decision input renderers ---------------- */
+
+function OptionCard({ label, detail, selected, onClick, disabled, tone }: {
+  label: string; detail?: string; selected: boolean; onClick: () => void; disabled?: boolean; tone?: string
+}) {
+  return (
+    <button
+      onClick={onClick} disabled={disabled}
+      className={cn(
+        'w-full rounded-md border p-2.5 text-left text-[11px] leading-snug transition-colors',
+        selected
+          ? tone ?? 'border-teal-400/60 bg-teal-500/10 text-zinc-100'
+          : 'border-zinc-800 bg-zinc-900/60 text-zinc-300 hover:border-zinc-600 hover:bg-zinc-900',
+        disabled && 'cursor-not-allowed opacity-60',
+      )}
+    >
+      <div className="font-medium">{label}</div>
+      {detail ? <div className="mt-0.5 font-mono text-[10px] text-zinc-500">{detail}</div> : null}
+    </button>
+  )
+}
+
+function DecisionInput({ d, onSubmit, busy }: { d: DecisionDTO; onSubmit: (answer: unknown) => void; busy: boolean }) {
+  // NOTE: parent remounts this component per decision (key={d.id}), so local
+  // state naturally resets — no effect-based reset needed.
+  const [single, setSingle] = useState<string>('')
+  const [multi, setMulti] = useState<string[]>([])
+  const [order, setOrder] = useState<string[]>(d.options?.map((o) => o.id) ?? [])
+  const [text, setText] = useState('')
+
+  const isMulti = d.kind === 'evidence-select' || d.kind === 'scope-select' || d.kind === 'containment-select'
+    || d.kind === 'related-select' || d.kind === 'findings' || d.kind === 'rule-review'
+
+  if (d.kind === 'classify') {
+    const tones: Record<string, string> = {
+      'True Positive': 'border-red-400/60 bg-red-500/10',
+      'False Positive': 'border-zinc-300/50 bg-zinc-500/10',
+      'Benign True Positive': 'border-teal-400/60 bg-teal-500/10',
+    }
+    return (
+      <div className="space-y-1.5">
+        {d.options?.map((o) => (
+          <OptionCard key={o.id} label={o.label} detail={o.detail} selected={single === o.id} tone={tones[o.id]}
+            onClick={() => { setSingle(o.id); onSubmit(o.id) }} disabled={busy} />
+        ))}
+        {!d.options ? (
+          <>
+            <OptionCard label="True Positive — malicious activity" selected={single === 'True Positive'} tone={tones['True Positive']} onClick={() => { setSingle('True Positive'); onSubmit('True Positive') }} disabled={busy} />
+            <OptionCard label="False Positive — detection logic is wrong" selected={single === 'False Positive'} tone={tones['False Positive']} onClick={() => { setSingle('False Positive'); onSubmit('False Positive') }} disabled={busy} />
+            <OptionCard label="Benign True Positive — real but authorized" selected={single === 'Benign True Positive'} tone={tones['Benign True Positive']} onClick={() => { setSingle('Benign True Positive'); onSubmit('Benign True Positive') }} disabled={busy} />
+          </>
+        ) : null}
+      </div>
+    )
+  }
+
+  if (d.kind === 'summary') {
+    const ok = text.trim().length >= (d.minLength ?? 60)
+    return (
+      <div className="space-y-2">
+        <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder={d.placeholder ?? 'Write your conclusion…'} className="border-zinc-700 bg-zinc-900 text-xs" />
+        <div className="flex items-center justify-between">
+          <span className={cn('font-mono text-[10px]', ok ? 'text-emerald-400' : 'text-zinc-600')}>{text.trim().length}/{d.minLength ?? 60} chars</span>
+          <Button size="sm" disabled={!ok || busy} onClick={() => onSubmit(text.trim())} className="h-7 bg-teal-600 text-xs text-white hover:bg-teal-500">
+            <Send className="mr-1 h-3 w-3" /> Submit report
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (d.kind === 'timeline-order') {
+    const items = d.options ?? []
+    const move = (idx: number, dir: -1 | 1) => {
+      const next = [...order]
+      const j = idx + dir
+      if (j < 0 || j >= next.length) return
+      ;[next[idx], next[j]] = [next[j], next[idx]]
+      setOrder(next)
+    }
+    const label = (id: string) => items.find((o) => o.id === id)?.label ?? id
+    return (
+      <div className="space-y-2">
+        <div className="space-y-1">
+          {order.map((id, idx) => (
+            <div key={id} className="flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/60 px-2 py-1.5">
+              <span className="font-mono text-[10px] text-teal-400">{idx + 1}.</span>
+              <span className="flex-1 text-[11px] leading-snug text-zinc-300">{label(id)}</span>
+              <button onClick={() => move(idx, -1)} className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200" aria-label="Move earlier"><ChevronUp className="h-3.5 w-3.5" /></button>
+              <button onClick={() => move(idx, 1)} className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200" aria-label="Move later"><ChevronDown className="h-3.5 w-3.5" /></button>
+            </div>
+          ))}
+        </div>
+        <Button size="sm" disabled={busy} onClick={() => onSubmit(order)} className="h-7 w-full bg-teal-600 text-xs text-white hover:bg-teal-500">
+          <Send className="mr-1 h-3 w-3" /> Submit timeline
+        </Button>
+      </div>
+    )
+  }
+
+  if (isMulti) {
+    const toggle = (id: string) => setMulti((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]))
+    return (
+      <div className="space-y-2">
+        <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+          {d.options?.map((o) => (
+            <OptionCard key={o.id} label={o.label} detail={o.detail} selected={multi.includes(o.id)} onClick={() => toggle(o.id)} disabled={busy}
+              tone="border-teal-400/60 bg-teal-500/10 text-zinc-100" />
+          ))}
+        </div>
+        <Button
+          size="sm" disabled={multi.length < (d.minSelections ?? 1) || busy}
+          onClick={() => onSubmit(multi)}
+          className="h-7 w-full bg-teal-600 text-xs text-white hover:bg-teal-500"
+        >
+          <Send className="mr-1 h-3 w-3" /> Submit {multi.length} selection{multi.length === 1 ? '' : 's'}
+        </Button>
+      </div>
+    )
+  }
+
+  // default: single choice
+  return (
+    <div className="space-y-1.5">
+      {d.options?.map((o) => (
+        <OptionCard key={o.id} label={o.label} detail={o.detail} selected={single === o.id}
+          onClick={() => { setSingle(o.id); onSubmit(o.id) }} disabled={busy} />
+      ))}
+    </div>
+  )
+}
+
+/* ---------------- feedback card ---------------- */
+
+function FeedbackCard({ d }: { d: DecisionDTO }) {
+  if (!d.feedback) return null
+  const f = d.feedback
+  const icon = f.verdict === 'correct'
+    ? <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+    : f.verdict === 'partial'
+      ? <AlertTriangle className="h-4 w-4 text-yellow-400" />
+      : <XCircle className="h-4 w-4 text-red-400" />
+  const tone = f.verdict === 'correct'
+    ? 'border-emerald-500/30 bg-emerald-500/5'
+    : f.verdict === 'partial'
+      ? 'border-yellow-500/30 bg-yellow-500/5'
+      : 'border-red-500/30 bg-red-500/5'
+  return (
+    <div className={cn('rounded-lg border p-3', tone)}>
+      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+        {icon}
+        <span className="text-zinc-200">{f.headline}</span>
+        <span className="ml-auto font-mono text-[10px] text-zinc-500">+{d.earned ?? 0} / {d.points} pts</span>
+      </div>
+      <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{f.explanation}</p>
+      {f.evidenceRefs.filter(Boolean).length ? (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {f.evidenceRefs.filter(Boolean).map((r, i) => (
+            <span key={i} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{r}</span>
+          ))}
+        </div>
+      ) : null}
+      {f.missed.length ? (
+        <div className="mt-1.5 rounded border border-zinc-800 bg-zinc-900/60 p-2">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-yellow-500/80">A complete answer also included</div>
+          <ul className="mt-1 space-y-0.5">
+            {f.missed.map((m, i) => <li key={i} className="text-[10px] leading-snug text-zinc-400">• {m}</li>)}
+          </ul>
+        </div>
+      ) : null}
+      {f.skillNotes.length ? (
+        <div className="mt-1.5 flex flex-wrap gap-x-3 text-[9px] text-zinc-600">
+          {f.skillNotes.map((s, i) => <span key={i}><span className="font-semibold text-zinc-500">{skillName(s.skill)}:</span> {s.note}</span>)}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/* ---------------- report card ---------------- */
+
+export function ReportCard({ report, onBack, onRetry, onFollow }: {
+  report: ScenarioReport
+  onBack: () => void
+  onRetry: () => void
+  onFollow: (sel: ScenarioReport['nextUp'][number]['selection']) => void
+}) {
+  const tone = report.pct >= 85 ? 'text-emerald-400' : report.pct >= 65 ? 'text-teal-400' : report.pct >= 40 ? 'text-yellow-400' : 'text-red-400'
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/50 p-4">
+        <Trophy className={cn('h-8 w-8', tone)} />
+        <div>
+          <div className="text-lg font-bold text-zinc-100">{report.pct}% <span className="text-sm font-normal text-zinc-500">· {report.title}</span></div>
+          <div className="text-[11px] text-zinc-500">{report.score}/{report.maxScore} points · {Math.round(report.durationSec / 60)} min · {report.selection.level} · {modeSpec(report.selection.mode).name} · {difficultySpec(report.selection.difficulty).name}</div>
+        </div>
+        <Button size="sm" variant="outline" onClick={onBack} className="ml-auto border-zinc-700 bg-zinc-900 text-xs">
+          <ArrowLeft className="mr-1 h-3 w-3" /> Learning Center
+        </Button>
+        <Button size="sm" variant="outline" onClick={onRetry} className="border-zinc-700 bg-zinc-900 text-xs">Retry same setup</Button>
+      </div>
+
+      <p className={cn('rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 text-xs leading-relaxed text-zinc-300', 'border-l-2 border-l-teal-500/60')}>{report.verdictLine}</p>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500"><Target className="h-3 w-3" /> Skill breakdown</div>
+          <div className="space-y-2">
+            {Object.entries(report.skillScores).map(([k, v]) => {
+              const pct = v && v.max ? Math.round((v.got / v.max) * 100) : 0
+              return (
+                <div key={k}>
+                  <div className="flex justify-between text-[10px] text-zinc-400"><span>{skillName(k as never)}</span><span className="font-mono">{pct}%</span></div>
+                  <div className="mt-0.5 h-1.5 overflow-hidden rounded bg-zinc-800">
+                    <div className={cn('h-full rounded', pct >= 80 ? 'bg-emerald-500' : pct >= 50 ? 'bg-teal-500' : pct >= 30 ? 'bg-yellow-500' : 'bg-red-500')} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+        <div className="space-y-3">
+          {report.mistakes.length ? (
+            <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-3">
+              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-red-400/80">Decisions to review</div>
+              <ul className="space-y-0.5">{report.mistakes.map((m, i) => <li key={i} className="text-[10px] leading-snug text-zinc-400">• {m}</li>)}</ul>
+            </div>
+          ) : null}
+          {report.missedEvidence.length ? (
+            <div className="rounded-lg border border-yellow-500/20 bg-yellow-500/5 p-3">
+              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-yellow-500/80">Missed evidence</div>
+              <ul className="space-y-0.5">{report.missedEvidence.map((m, i) => <li key={i} className="text-[10px] leading-snug text-zinc-400">• {m}</li>)}</ul>
+            </div>
+          ) : null}
+          {report.correctEvidence.length ? (
+            <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
+              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-emerald-400/80">Correctly identified</div>
+              <div className="flex flex-wrap gap-1">{report.correctEvidence.map((m, i) => <span key={i} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{m}</span>)}</div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
+        <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-teal-300"><Sparkles className="h-3.5 w-3.5" /> Recommended next — targeted at your weakest skills</div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {report.nextUp.map((n, i) => (
+            <button key={i} onClick={() => onFollow(n.selection)} className="rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 text-left transition-colors hover:border-teal-500/50">
+              <div className="text-[11px] font-semibold text-zinc-200">{n.label}</div>
+              <div className="mt-0.5 text-[10px] leading-snug text-zinc-500">{n.reason}</div>
+              <div className="mt-1 font-mono text-[9px] text-teal-400/70">{n.selection.level} · {modeSpec(n.selection.mode).name} · {difficultySpec(n.selection.difficulty).name}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- main workspace ---------------- */
+
+export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
+  instance: ScenarioInstance & { decisions: DecisionDTO[] }
+  onAbandon: () => void
+  onBack: () => void
+}) {
+  const [alerts, setAlerts] = useState<Record<string, PlatformAlert>>({})
+  const [focusId, setFocusId] = useState<string>(instance.primaryAlertId)
+  const [busy, setBusy] = useState(false)
+  const [hints, setHints] = useState<Record<string, string[]>>({})
+  const [report, setReport] = useState<ScenarioReport | null>(null)
+  const [decisions, setDecisions] = useState<DecisionDTO[]>(instance.decisions)
+  const { refresh } = useSoc()
+
+  const sel = instance.selection
+  const answered = decisions.filter((d) => d.answered)
+  const current = decisions.find((d) => !d.answered)
+  const totalPts = decisions.reduce((s, d) => s + d.points, 0)
+  const earnedPts = answered.reduce((s, d) => s + (d.earned ?? 0), 0)
+  const allAnswered = !current
+
+  const loadAlert = useCallback(async (id: string) => {
+    if (alerts[id]) return
+    try {
+      const r = await fetch(`/api/soc/alert/${id}`, { cache: 'no-store' })
+      if (!r.ok) return
+      const a = (await r.json()) as PlatformAlert
+      setAlerts((m) => ({ ...m, [id]: a }))
+    } catch { /* ignore */ }
+  }, [alerts])
+
+  useEffect(() => { void loadAlert(focusId) }, [focusId, loadAlert])
+  useEffect(() => {
+    for (const q of instance.queue) if (q.role !== 'noise') void loadAlert(q.alertId)
+  }, [instance.id, instance.queue, loadAlert])
+
+  async function submitAnswer(d: DecisionDTO, answer: unknown) {
+    setBusy(true)
+    try {
+      const r = await fetch('/api/soc/training', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'decide', decisionId: d.id, answer }),
+      })
+      const res = (await r.json()) as { ok: boolean; decision?: DecisionDTO }
+      if (res.ok && res.decision) {
+        setDecisions((list) => list.map((x) => (x.id === res.decision!.id ? res.decision! : x)))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function requestHint(d: DecisionDTO) {
+    setBusy(true)
+    try {
+      const r = await fetch('/api/soc/training', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'hint', decisionId: d.id }),
+      })
+      const res = (await r.json()) as { ok: boolean; hint?: string; used?: number }
+      if (res.ok && res.hint) {
+        setHints((h) => ({ ...h, [d.id]: [...(h[d.id] ?? []), res.hint!] }))
+        setDecisions((list) => list.map((x) => (x.id === d.id ? { ...x, hintsRevealed: res.used } : x)))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function complete() {
+    setBusy(true)
+    try {
+      const r = await fetch('/api/soc/training', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'complete' }),
+      })
+      const res = (await r.json()) as { ok: boolean; report?: ScenarioReport }
+      if (res.ok && res.report) setReport(res.report)
+      void refresh()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const focus = alerts[focusId]
+  const ev = focus?.evidence
+
+  const alertTabs = useMemo(() => {
+    if (!focus) return []
+    const t: Array<{ id: string; label: string }> = [{ id: 'overview', label: 'Overview' }, { id: 'entities', label: 'Entities' }, { id: 'logs', label: 'Logs' }]
+    if (ev?.email) t.push({ id: 'email', label: 'Email' })
+    if (ev?.identity) t.push({ id: 'identity', label: 'Identity' })
+    if (ev?.endpoint) t.push({ id: 'endpoint', label: 'Endpoint' })
+    if (ev?.network) t.push({ id: 'network', label: 'Network' })
+    if (ev?.cloud) t.push({ id: 'cloud', label: 'Cloud' })
+    t.push({ id: 'timeline', label: 'Timeline' }, { id: 'intel', label: 'Threat Intel' }, { id: 'hunt', label: 'Hunt (SPL/KQL)' }, { id: 'mitre', label: 'MITRE' }, { id: 'ai', label: 'AI Analyst' })
+    return t
+  }, [focus, ev])
+
+  if (report) {
+    return (
+      <ReportCard
+        report={report}
+        onBack={onBack}
+        onRetry={() => { setReport(null); onBack() }}
+        onFollow={(selection) => { onBack(); void fetch('/api/soc/training', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'start', selection }) }).then(() => window.location.reload()) }}
+      />
+    )
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* header */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
+        <GraduationCap className="h-5 w-5 text-teal-400" />
+        <div className="min-w-0">
+          <div className="truncate text-sm font-bold text-zinc-100">Training scenario · {instance.scenarioKey}</div>
+          <div className="flex flex-wrap gap-1 text-[9px]">
+            {[sel.level, modeSpec(sel.mode).name, difficultySpec(sel.difficulty).name, lengthSpec(sel.length).name, `${sel.categories[0] ?? 'all categories'}`].map((c, i) => (
+              <span key={i} className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-teal-300/80">{c}</span>
+            ))}
+          </div>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <div className="text-right">
+            <div className="font-mono text-sm font-bold text-teal-300">{answered.length}/{decisions.length} <span className="text-[10px] text-zinc-600">decisions</span></div>
+            <div className="font-mono text-[10px] text-zinc-500">{earnedPts}/{totalPts} pts</div>
+          </div>
+          <Button size="sm" variant="outline" onClick={onAbandon} className="h-7 border-zinc-700 bg-zinc-900 text-[10px] text-zinc-400 hover:border-red-500/50 hover:text-red-300">
+            <Flag className="mr-1 h-3 w-3" /> Abandon
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_400px]">
+        {/* LEFT: alert evidence */}
+        <div className="space-y-3">
+          {/* scenario queue */}
+          <div>
+            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Scenario queue ({instance.queue.length}) — click to examine evidence</div>
+            <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+              {instance.queue.map((q) => {
+                const a = alerts[q.alertId]
+                return a ? (
+                  <button key={q.alertId} onClick={() => setFocusId(q.alertId)} className={cn('w-full text-left', focusId === q.alertId && 'ring-1 ring-teal-400/60 rounded-md')}>
+                    <ScenarioAlertSummary a={a} role={q.role} />
+                  </button>
+                ) : (
+                  <div key={q.alertId} className="rounded-md border border-zinc-800 bg-zinc-900/40 p-2.5 text-[10px] text-zinc-600">loading {q.alertId}…</div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* evidence tabs for focused alert */}
+          {focus ? (
+            <Tabs defaultValue={sel.level === 'L3' ? 'hunt' : 'overview'}>
+              <TabsList className="flex h-9 w-full flex-wrap items-center gap-1 overflow-x-auto bg-zinc-900/80 py-1">
+                {alertTabs.map((t) => (
+                  <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>
+                ))}
+              </TabsList>
+              <div className="mt-3">
+                <TabsContent value="overview">
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                      <Cell k="Alert ID" v={focus.id} tone="text-amber-300" />
+                      <Cell k="Severity" v={focus.severity} />
+                      <Cell k="Detection rule" v={focus.detectionRule ?? '—'} />
+                      <Cell k="Risk score" v={`${focus.riskScore ?? '—'}/100`} tone="text-amber-300" />
+                      <Cell k="Source IP" v={focus.srcIP} tone="text-orange-300" />
+                      <Cell k="Dest IP" v={focus.dstIP} />
+                      <Cell k="Host" v={focus.hostname} />
+                      <Cell k="User" v={focus.username} />
+                    </div>
+                    <p className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">{focus.description}</p>
+                    <pre className="max-h-44 overflow-auto whitespace-pre-wrap rounded-md border border-zinc-800 bg-black/40 px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-400">{focus.rawLog}</pre>
+                  </div>
+                </TabsContent>
+                <TabsContent value="entities"><EntitiesTab a={focus} all={Object.values(alerts)} onPivot={(v) => setFocusId(focusId)} /></TabsContent>
+                <TabsContent value="logs"><LogsTab a={focus} /></TabsContent>
+                {ev?.email ? <TabsContent value="email"><EmailTab e={ev.email} /></TabsContent> : null}
+                {ev?.identity ? <TabsContent value="identity"><IdentityTab e={ev.identity} /></TabsContent> : null}
+                {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} /></TabsContent> : null}
+                {ev?.network ? <TabsContent value="network"><NetworkTab e={ev.network} /></TabsContent> : null}
+                {ev?.cloud ? <TabsContent value="cloud"><CloudTab e={ev.cloud} /></TabsContent> : null}
+                <TabsContent value="timeline"><TimelineTab a={focus} /></TabsContent>
+                <TabsContent value="intel"><IntelTab a={focus} /></TabsContent>
+                <TabsContent value="hunt"><HuntTab a={focus} /></TabsContent>
+                <TabsContent value="mitre"><MitreTab a={focus} /></TabsContent>
+                <TabsContent value="ai"><AiAnalystTab a={focus} /></TabsContent>
+              </div>
+            </Tabs>
+          ) : (
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-6 text-center text-xs text-zinc-600">Loading alert evidence…</div>
+          )}
+        </div>
+
+        {/* RIGHT: decision rail */}
+        <div className="space-y-3">
+          <ScrollArea className="max-h-[calc(100vh-220px)] pr-2">
+            {/* progress */}
+            <div className="mb-3 h-1.5 overflow-hidden rounded bg-zinc-800">
+              <div className="h-full bg-teal-500 transition-all" style={{ width: `${(answered.length / Math.max(1, decisions.length)) * 100}%` }} />
+            </div>
+
+            {/* answered history */}
+            <div className="mb-3 space-y-2">
+              {answered.map((d) => (
+                <details key={d.id} className="rounded-lg border border-zinc-800 bg-zinc-900/40">
+                  <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-[11px]">
+                    <span className={cn(
+                      'h-1.5 w-1.5 rounded-full',
+                      d.verdict === 'correct' ? 'bg-emerald-400' : d.verdict === 'partial' ? 'bg-yellow-400' : 'bg-red-400',
+                    )} />
+                    <span className="font-mono text-[9px] text-zinc-600">step {d.step}</span>
+                    <span className="truncate text-zinc-400">{d.kind.replace(/-/g, ' ')}</span>
+                    <span className="ml-auto font-mono text-[9px] text-zinc-600">+{d.earned ?? 0}/{d.points}</span>
+                  </summary>
+                  <div className="px-2 pb-2"><FeedbackCard d={d} /></div>
+                </details>
+              ))}
+            </div>
+
+            {/* current decision */}
+            {current ? (
+              <div className="rounded-lg border border-teal-500/30 bg-teal-500/[0.04] p-3">
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-teal-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-teal-300">STEP {current.step}/{decisions.length}</span>
+                  <span className="font-mono text-[9px] text-zinc-600">{current.kind.replace(/-/g, ' ')} · {current.points} pts</span>
+                  {current.hintsRevealed ? <span className="font-mono text-[9px] text-yellow-500/70">hints used {current.hintsRevealed}</span> : null}
+                </div>
+                <p className="mt-2 text-xs font-semibold leading-snug text-zinc-100">{current.prompt}</p>
+                {current.context ? <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">{current.context}</p> : null}
+
+                {/* hints */}
+                {(hints[current.id]?.length ?? 0) < current.hints.length ? (
+                  <button
+                    onClick={() => void requestHint(current)}
+                    disabled={busy}
+                    className="mt-2 inline-flex items-center gap-1 rounded border border-yellow-500/30 bg-yellow-500/10 px-2 py-1 text-[10px] font-semibold text-yellow-400 hover:bg-yellow-500/20"
+                  >
+                    <Lightbulb className="h-3 w-3" /> Request hint ({(hints[current.id]?.length ?? 0)}/{current.hints.length})
+                  </button>
+                ) : null}
+                {(hints[current.id] ?? []).map((h, i) => (
+                  <p key={i} className="mt-1.5 rounded border border-yellow-500/20 bg-yellow-500/5 px-2 py-1.5 text-[10px] leading-relaxed text-zinc-400"><span className="font-semibold text-yellow-500/80">Hint {i + 1}:</span> {h}</p>
+                ))}
+
+                <div className="mt-2.5">
+                  <DecisionInput key={current.id} d={current} onSubmit={(answer) => void submitAnswer(current, answer)} busy={busy} />
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {current.skills.map((s) => (
+                    <span key={s} className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[9px] text-zinc-500" title={skillName(s)}>{skillName(s)}</span>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300"><BookMarked className="h-4 w-4" /> All decisions complete</div>
+                <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">Submit to score the investigation, see the skill breakdown and get your next recommendation.</p>
+                <Button size="sm" disabled={busy} onClick={() => void complete()} className="mt-2 h-8 w-full bg-teal-600 text-xs font-bold text-white hover:bg-teal-500">
+                  <TrendingUp className="mr-1 h-3.5 w-3.5" /> Submit investigation & grade
+                </Button>
+              </div>
+            )}
+
+            {allAnswered && !current ? null : (
+              <p className="mt-2 text-center text-[9px] text-zinc-700">Grading is server-side — investigate the evidence before you decide.</p>
+            )}
+          </ScrollArea>
+        </div>
+      </div>
+    </div>
+  )
+}

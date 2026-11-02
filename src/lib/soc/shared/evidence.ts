@@ -466,6 +466,13 @@ const KEY_META: Record<string, KeyMeta> = {
   'public-storage': { category: 'Cloud Security', rule: 'CLOUD-BUCKET-PUBLIC-ACL', zone: 'Cloud storage', role: 'Object storage bucket', confidence: 'High', device: 'S3 bucket (CSPM scan)' },
   'mass-download': { category: 'Data Security', rule: 'DLP-DOWNLOAD-BULK-BASELINE', zone: 'Internal corporate', role: 'File server client', confidence: 'Medium', device: 'Windows 11 workstation (DLP agent)' },
   'insider-privilege': { category: 'Insider Threat', rule: 'UEBA-PRIVILEGE-OUT-OF-ROLE', zone: 'Internal corporate', role: 'User workstation / admin plane', confidence: 'Medium', device: 'Windows Server admin plane' },
+  // ---- v13 benign-lookalike expansion ----
+  'software-update-powershell': { category: 'Endpoint Security', rule: 'EDR-PS-ENCODED-SCRIPTBLOCK', zone: 'Internal corporate', role: 'User workstation', confidence: 'Low', device: 'Windows 11 workstation (RMM-managed)' },
+  'new-hire-anomaly': { category: 'Identity Security', rule: 'UEBA-COLDSTART-ANOMALY', zone: 'Identity plane', role: 'Identity provider (SSO)', confidence: 'Low', device: 'Entra ID sign-in telemetry' },
+  'vpn-geo-change': { category: 'Identity Security', rule: 'IAM-IMPOSSIBLE-TRAVEL', zone: 'Identity plane', role: 'Remote access (VPN/SSO)', confidence: 'Low', device: 'Entra ID sign-in telemetry' },
+  'admin-psexec-legit': { category: 'Endpoint Security', rule: 'EDR-PSEXEC-REMOTE-SVC', zone: 'Internal corporate', role: 'Server fleet (admin plane)', confidence: 'Low', device: 'Windows Server fleet (SMB)' },
+  'saas-oauth-approved': { category: 'Identity Security', rule: 'IAM-OAUTH-ILLEGAL-GRANT', zone: 'Identity plane', role: 'SaaS mailbox (OAuth)', confidence: 'Low', device: 'M365 / Graph API' },
+  'devtools-api-testing': { category: 'Web Security', rule: 'APIGW-ENUM-SCRAPE-401', zone: 'DMZ', role: 'Public API gateway', confidence: 'Low', device: 'API gateway (rate-limited)' },
 }
 
 // ---------------- chain correlation evidence ----------------

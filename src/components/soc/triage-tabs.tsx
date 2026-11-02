@@ -864,6 +864,19 @@ export function AiAnalystTab({ a }: { a: PlatformAlert }) {
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  // v13: coaching depth follows the analyst level (persisted locally)
+  const [level, setLevel] = useState<'L1' | 'L2' | 'L3'>(() => {
+    try {
+      const saved = window.localStorage.getItem('soc-ai-level')
+      if (saved === 'L1' || saved === 'L2' || saved === 'L3') return saved
+    } catch { /* SSR / private mode */ }
+    return 'L1'
+  })
+
+  function changeLevel(l: 'L1' | 'L2' | 'L3') {
+    setLevel(l)
+    try { window.localStorage.setItem('soc-ai-level', l) } catch { /* ignore */ }
+  }
 
   async function ask(q?: string) {
     setBusy(true)
@@ -872,7 +885,7 @@ export function AiAnalystTab({ a }: { a: PlatformAlert }) {
       const r = await fetch('/api/soc/ai-assist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alertId: a.id, question: q }),
+        body: JSON.stringify({ alertId: a.id, question: q, level }),
       })
       const d = (await r.json()) as { reply?: string; error?: string }
       if (!r.ok || !d.reply) throw new Error(d.error || 'AI assistant unavailable')
@@ -882,6 +895,12 @@ export function AiAnalystTab({ a }: { a: PlatformAlert }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  const LEVEL_LABEL: Record<string, string> = {
+    L1: 'L1 — explain how to investigate',
+    L2: 'L2 — help me connect the evidence',
+    L3: 'L3 — challenge my assumptions',
   }
 
   return (
@@ -895,7 +914,7 @@ export function AiAnalystTab({ a }: { a: PlatformAlert }) {
         </div>
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
           disabled={busy}
@@ -904,6 +923,23 @@ export function AiAnalystTab({ a }: { a: PlatformAlert }) {
         >
           {busy ? 'Thinking…' : reply ? 'Re-analyze alert' : 'Ask the AI Analyst'}
         </Button>
+        {/* v13: coaching depth — the mentor adapts to the analyst level */}
+        <div className="flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5" role="group" aria-label="AI coaching level">
+          {(['L1', 'L2', 'L3'] as const).map((l) => (
+            <button
+              key={l}
+              onClick={() => changeLevel(l)}
+              title={LEVEL_LABEL[l]}
+              className={cn(
+                'rounded px-2 py-1 text-[10px] font-bold transition-colors',
+                level === l ? 'bg-violet-500 text-white' : 'text-zinc-500 hover:text-zinc-200',
+              )}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <span className="text-[9px] text-zinc-600">mentor style: {LEVEL_LABEL[level]}</span>
       </div>
 
       <div className="flex gap-2">

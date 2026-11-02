@@ -232,6 +232,9 @@ export interface EngineAlert {
   riskScore?: number            // Splunk RBA-style 0-100 risk score
   entities?: AlertEntity[]      // typed entities for Sentinel-style pivoting
   huntQueries?: HuntQuery[]     // preset SPL/KQL queries for this detection
+  /* v13 training additions */
+  templateKey?: string          // source template key — drives level suitability
+  levels?: string[]             // analyst levels this alert is suitable for (L1/L2/L3)
 }
 
 export interface ChainContext {

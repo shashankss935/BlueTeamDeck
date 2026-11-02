@@ -1,0 +1,572 @@
+// ============================================================
+// CyberRange SOC — Training engine (v13)
+// Scenario instances, alert generation from the template library,
+// decision flow, skill-based assessment, readiness assessment,
+// recommendations and Prisma persistence. Server-only.
+// ============================================================
+
+import { db } from '@/lib/db'
+import type { PlatformAlert } from '@/lib/soc/store'
+import { ingestAlert, getAlertRaw, getAlertsByChain } from '@/lib/soc/store'
+import { ALERT_TEMPLATES, CHAINS, buildAlert, type AlertTemplate } from '@/lib/soc/shared/templates'
+import { metaForKey } from '@/lib/soc/shared/evidence'
+import {
+  pick, rr, hex, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES, MALICIOUS_DOMAINS,
+  type ChainContext,
+} from '@/lib/soc/shared/ids'
+import type {
+  AnalystLevel, DecisionDef, DecisionDTO, LearningMode, NextRecommendation,
+  ScenarioInstance, ScenarioReport, ScenarioLength, ScenarioSpecDTO, SkillId,
+  SkillScore, TrainingSelection, LevelReadiness, ReadinessLine, AttemptSummary, TrainingCategoryId,
+} from './types'
+import { LEVELS, TRAINING_CATEGORIES, difficultySpec, skillName } from './types'
+import { compileScript, gradeDecision, toDecisionDTO, type CompiledSet } from './decisions'
+import { grantTrainingRewards } from '@/lib/soc/store'
+
+/* ---------------- catalog ---------------- */
+
+// single source of truth for level suitability lives in shared/level-fit.ts
+// (also used by buildAlert to stamp `levels` on every generated alert)
+import { LEVEL_FIT as LEVEL_FIT_MAP, levelsForKey } from '@/lib/soc/shared/level-fit'
+const LEVEL_FIT = LEVEL_FIT_MAP as Record<string, AnalystLevel[]>
+
+const CHAIN_FIT: Record<string, AnalystLevel[]> = {
+  'recon-to-breach': ['L2', 'L3'], 'phish-to-c2': ['L1', 'L2'], 'ransomware-kill-chain': ['L2', 'L3'],
+  'insider-departure': ['L1', 'L2'], 'cloud-key-chain': ['L2', 'L3'],
+  'identity-abuse': ['L2', 'L3'], 'cloud-takeover': ['L2', 'L3'],
+}
+
+function categoriesForTemplate(key: string): TrainingCategoryId[] {
+  const meta = metaForKey(key)
+  if (!meta) return ['dns-network']
+  return TRAINING_CATEGORIES.filter((c) => c.systemCategories.includes(meta.category) || c.templateKeys.includes(key)).map((c) => c.id)
+}
+
+function objectivesFor(key: string, level: AnalystLevel): string[] {
+  const meta = metaForKey(key)
+  const cat = meta?.category ?? 'Network Security'
+  const byCat: Record<string, string[]> = {
+    'Email Security': ['Analyze sender authentication and payload artifacts', 'Determine delivery blast radius', 'Disposition phishing vs bulk-mail lookalikes'],
+    'Identity Security': ['Read authentication patterns for attack signatures', 'Separate spray/brute-force/fatigue from automation', 'Judge account compromise scope'],
+    'Endpoint Security': ['Read the process tree for execution lineage', 'Identify persistence and escalation behavior', 'Choose proportionate endpoint containment'],
+    'Network Security': ['Interpret connection timing and destination patterns', 'Recognize C2 / scanning / tunneling signatures', 'Disposition authorized scanner traffic correctly'],
+    'Cloud Security': ['Review control-plane API activity', 'Validate identity and key abuse', 'Scope cloud asset exposure'],
+    'Data Security': ['Weigh volume against destination and job context', 'Distinguish exfiltration from backup activity', 'Scope data access'],
+    'Insider Threat': ['Detect out-of-role behavior', 'Correlate staging and egress', 'Balance privacy and evidence'],
+    'Web Security': ['Parse WAF telemetry for attack toolkits', 'Separate authorized testing from attacks', 'Assess application exposure'],
+    'Vulnerability': ['Triage dependency/supply-chain findings', 'Prioritize by exploitability', 'Drive remediation'],
+    'Persistence': ['Enumerate persistence mechanisms', 'Attribute to hands-on-keyboard activity', 'Plan eradication'],
+  }
+  const base = byCat[cat] ?? ['Investigate the detection end-to-end']
+  if (level === 'L1') return [base[0], 'Classify the alert with evidence', 'Document a triage summary']
+  if (level === 'L2') return [base[0], base[1] ?? 'Correlate related activity', 'Scope the incident and recommend containment']
+  return [base[2] ?? base[0], 'Validate the detection and identify tuning gaps', 'Produce a senior-level assessment with residual risk']
+}
+
+function skillsForTemplate(key: string): SkillId[] {
+  const meta = metaForKey(key)
+  switch (meta?.category) {
+    case 'Email Security': return ['classification', 'evidence', 'intel', 'reporting']
+    case 'Identity Security': return ['classification', 'logs', 'pivoting', 'fp-analysis']
+    case 'Endpoint Security': return ['process-tree', 'evidence', 'containment', 'timeline']
+    case 'Network Security': return ['queries', 'evidence', 'intel', 'fp-analysis']
+    case 'Cloud Security': return ['logs', 'pivoting', 'scoping']
+    case 'Data Security': return ['evidence', 'fp-analysis', 'scoping']
+    case 'Insider Threat': return ['evidence', 'scoping', 'fp-analysis']
+    case 'Web Security': return ['logs', 'fp-analysis', 'intel']
+    case 'Vulnerability': return ['intel', 'detection-tuning']
+    case 'Persistence': return ['process-tree', 'timeline', 'containment']
+    default: return ['classification', 'evidence']
+  }
+}
+
+export function scenarioCatalog(): ScenarioSpecDTO[] {
+  const out: ScenarioSpecDTO[] = []
+  for (const t of ALERT_TEMPLATES) {
+    const meta = metaForKey(t.key)
+    const sample = t.gen()
+    out.push({
+      key: t.key, kind: 'single', title: sample.title,
+      brief: sample.description.split('. ').slice(0, 2).join('. ') + '.',
+      categories: categoriesForTemplate(t.key),
+      severity: t.severity,
+      levels: LEVEL_FIT[t.key] ?? ['L1', 'L2', 'L3'],
+      modes: ['guided', 'independent', 'shift', 'hunt', 'detection'],
+      lengths: (sample.severity === 'Critical' ? ['standard', 'full', 'extended'] : ['quick', 'standard', 'full']) as ScenarioLength[],
+      objectives: objectivesFor(t.key, 'L1'),
+      skills: skillsForTemplate(t.key),
+    })
+    void meta
+  }
+  for (const c of CHAINS) {
+    const first = ALERT_TEMPLATES.find((t) => t.key === c.steps[0].template)
+    out.push({
+      key: c.key, kind: 'chain', title: `Campaign: ${c.label}`,
+      brief: `Multi-stage campaign (${c.steps.length} correlated detections): ${c.steps.map((s) => s.template.replace(/-/g, ' ')).join(' → ')}.`,
+      categories: ['multi-stage', ...categoriesForTemplate(c.steps[0].template)],
+      severity: 'Critical',
+      levels: CHAIN_FIT[c.key] ?? ['L2', 'L3'],
+      modes: ['ir', 'guided', 'independent', 'hunt'],
+      lengths: ['standard', 'full', 'extended'],
+      objectives: ['Correlate the campaign across telemetry', 'Reconstruct the attack timeline', 'Scope affected assets and recommend containment'],
+      skills: ['pivoting', 'timeline', 'scoping', 'containment', 'reporting'],
+    })
+    void first
+  }
+  return out
+}
+
+function templateByKey(key: string): AlertTemplate | undefined {
+  return ALERT_TEMPLATES.find((t) => t.key === key)
+}
+
+function pickScenarioKey(sel: TrainingSelection): { key: string; kind: 'single' | 'chain' } {
+  const catalog = scenarioCatalog()
+  const catSet = new Set(sel.categories)
+  const matches = catalog.filter((s) =>
+    s.levels.includes(sel.level)
+    && s.modes.includes(sel.mode)
+    && s.lengths.includes(sel.length)
+    && (sel.categories.length === 0 || s.categories.some((c) => catSet.has(c))),
+  )
+  const pool = matches.length ? matches : catalog.filter((s) => s.levels.includes(sel.level) && s.modes.includes(sel.mode))
+  const chosen = pick(pool.length ? pool : catalog)
+  return { key: chosen.key, kind: chosen.kind }
+}
+
+function makeCtx(): ChainContext {
+  return {
+    extIP: pick(EXTERNAL_IPS), intIP: pick(INTERNAL_IPS),
+    host: pick(WORKSTATIONS), user: pick(USERNAMES), domain: pick(MALICIOUS_DOMAINS),
+  }
+}
+
+function generateNoise(n: number, avoidKey: string): PlatformAlert[] {
+  const out: PlatformAlert[] = []
+  // bias noise toward benign/FP templates ~50% — realistic queue, FP practice
+  const benignPool = ALERT_TEMPLATES.filter((t) => {
+    const gt = t.gen().groundTruth
+    return gt !== 'True Positive' && t.key !== avoidKey
+  })
+  const all = ALERT_TEMPLATES.filter((t) => t.key !== avoidKey)
+  for (let i = 0; i < n; i++) {
+    const t = Math.random() < 0.5 && benignPool.length ? pick(benignPool) : pick(all)
+    out.push(ingestAlert(buildAlert(t, makeCtx())).alert as PlatformAlert)
+  }
+  return out
+}
+
+/* ---------------- instance store ---------------- */
+
+interface TrainingStore {
+  instance: ScenarioInstance | null
+  report: ScenarioReport | null
+}
+const g = globalThis as unknown as { __socTraining?: TrainingStore }
+function tstore(): TrainingStore {
+  if (!g.__socTraining) g.__socTraining = { instance: null, report: null }
+  return g.__socTraining
+}
+
+// DTO projection lives in decisions.ts (single source of truth for leak protection)
+const toDTO = toDecisionDTO
+
+/* ---------------- start ---------------- */
+
+export interface StartResult {
+  instance: ScenarioInstance
+  decisions: DecisionDTO[]
+}
+
+export function startScenario(sel: TrainingSelection): StartResult {
+  const { key, kind } = pickScenarioKey(sel)
+  const ctx = makeCtx()
+  const chainDef = kind === 'chain' ? CHAINS.find((c) => c.key === key) : undefined
+  const chainId = kind === 'chain' ? `TRAIN-${hex(4).toUpperCase()}` : undefined
+  const chainLabel = chainDef?.label
+
+  const t = templateByKey(kind === 'chain' ? chainDef!.steps[0].template : key)
+  if (!t) throw new Error(`scenario template missing: ${key}`)
+
+  const primary = ingestAlert(buildAlert(t, ctx, chainId, chainLabel)).alert as PlatformAlert
+  const chain: PlatformAlert[] = []
+  if (chainDef) {
+    for (const step of chainDef.steps.slice(1)) {
+      const st = templateByKey(step.template)
+      if (st) chain.push(ingestAlert(buildAlert(st, ctx, chainId, chainLabel)).alert as PlatformAlert)
+    }
+  }
+  const [nMin, nMax] = difficultySpec(sel.difficulty).noiseAlerts
+  const noise = generateNoise(rr(nMin, nMax), t.key)
+
+  const instance: ScenarioInstance = {
+    id: `SCN-${Date.now()}-${hex(3)}`,
+    scenarioKey: key,
+    selection: sel,
+    startedAt: new Date().toISOString(),
+    queue: [
+      { alertId: primary.id, role: 'primary' as const },
+      ...chain.map((a) => ({ alertId: a.id, role: 'chain' as const })),
+      ...noise.map((a) => ({ alertId: a.id, role: 'noise' as const })),
+    ],
+    primaryAlertId: primary.id,
+    decisions: [],
+    hintsUsed: 0,
+    status: 'active',
+  }
+
+  const compiled = compileScript({ alerts: { primary, chain, noise }, selection: sel })
+  instance.decisions = compiled
+  // abandon any prior scenario
+  const st = tstore()
+  st.report = null
+  st.instance = instance
+  return { instance, decisions: instance.decisions.map(toDTO) }
+}
+
+/** Start a decision-script practice run on an alert the analyst already has
+ *  open in triage (the "Practice this alert at L1/L2/L3" entry point). */
+export function startFromAlert(alertId: string, level: AnalystLevel, mode: LearningMode = 'guided', difficulty: TrainingSelection['difficulty'] = 'standard', length: ScenarioLength = 'standard'): StartResult {
+  const a = getAlertRaw(alertId)
+  if (!a) throw new Error('alert not found')
+  const chain = a.chainId ? getAlertsByChain(a.chainId).filter((x) => x.id !== a.id) : []
+  const tplKey = guessTemplateKey(a) ?? ''
+  const cats = categoriesForTemplate(a.chainId ? 'c2-beacon' : tplKey)
+  const sel: TrainingSelection = {
+    level, mode, categories: cats.slice(0, 1), difficulty, length,
+    skills: skillsForTemplate(tplKey), pathId: undefined,
+  }
+  const instance: ScenarioInstance = {
+    id: `SCN-${Date.now()}-${hex(3)}`,
+    scenarioKey: tplKey || 'adhoc',
+    selection: sel,
+    startedAt: new Date().toISOString(),
+    queue: [
+      { alertId: a.id, role: 'primary' as const },
+      ...chain.slice(0, 4).map((x) => ({ alertId: x.id, role: 'chain' as const })),
+    ],
+    primaryAlertId: a.id,
+    decisions: [],
+    hintsUsed: 0,
+    status: 'active',
+  }
+  const noise = difficultySpec(difficulty).noiseAlerts
+  const compiled = compileScript({
+    alerts: { primary: a as PlatformAlert, chain: chain.slice(0, 4) as PlatformAlert[], noise: noise[1] ? generateNoise(1, tplKey) : [] },
+    selection: sel,
+  })
+  instance.decisions = compiled
+  const st = tstore()
+  st.report = null
+  st.instance = instance
+  return { instance, decisions: instance.decisions.map(toDTO) }
+}
+
+function guessTemplateKey(a: PlatformAlert): string | undefined {
+  return a.templateKey ?? ALERT_TEMPLATES.find((t) => t.type === a.type && t.source === a.source)?.key
+}
+
+/* ---------------- runtime ---------------- */
+
+export function getScenarioState(): { instance: Omit<ScenarioInstance, 'decisions'> & { decisions: DecisionDTO[] }; report: ScenarioReport | null } | null {
+  const st = tstore()
+  if (!st.instance) return null
+  const { decisions, ...rest } = st.instance
+  return { instance: { ...rest, decisions: decisions.map(toDTO) }, report: st.report }
+}
+
+export function decide(decisionId: string, answer: unknown): { ok: boolean; message: string; decision?: DecisionDTO; completed?: boolean } {
+  const st = tstore()
+  const inst = st.instance
+  if (!inst || inst.status !== 'active') return { ok: false, message: 'No active scenario' }
+  const d = inst.decisions.find((x) => x.id === decisionId)
+  if (!d) return { ok: false, message: 'Decision not found' }
+  if (d.answered) return { ok: false, message: 'Decision already answered' }
+  const alert = inst.queue.find((q) => q.alertId === d.alertId)
+  const alertObj = alert ? getAlertRaw(alert.alertId) : undefined
+  const result = gradeDecision(d, answer, alertObj)
+  d.answered = true
+  d.verdict = result.feedback.verdict
+  d.earned = result.earned
+  d.feedback = result.feedback
+  return { ok: true, message: result.feedback.headline, decision: toDTO(d) }
+}
+
+export function requestHint(decisionId: string): { ok: boolean; hint?: string; used: number; message?: string } {
+  const st = tstore()
+  const inst = st.instance
+  if (!inst || inst.status !== 'active') return { ok: false, used: 0, message: 'No active scenario' }
+  const d = inst.decisions.find((x) => x.id === decisionId)
+  if (!d) return { ok: false, used: 0, message: 'Decision not found' }
+  d.hintsRevealed ??= 0
+  if (d.hintsRevealed >= d.hints.length) return { ok: true, used: d.hintsRevealed, message: 'No more hints for this decision.' }
+  const hint = d.hints[d.hintsRevealed]
+  d.hintsRevealed += 1
+  inst.hintsUsed += 1
+  return { ok: true, hint, used: d.hintsRevealed }
+}
+
+/* ---------------- completion & assessment ---------------- */
+
+function scoreInstance(inst: ScenarioInstance): { score: number; maxScore: number; skillScores: Partial<Record<SkillId, SkillScore>> } {
+  let score = 0, maxScore = 0
+  const skillAgg: Partial<Record<SkillId, { got: number; max: number }>> = {}
+  for (const d of inst.decisions) {
+    const max = d.points
+    let got = 0
+    if (d.answered && d.earned != null) {
+      got = d.earned
+      // hint penalty applied proportionally to hints revealed
+      const penalty = d.hintPenalty ?? 0
+      got = Math.round(got * Math.max(0.5, 1 - penalty * (d.hintsRevealed ?? 0)))
+    }
+    score += got
+    maxScore += max
+    for (const s of d.skills) {
+      const agg = (skillAgg[s] ??= { got: 0, max: 0 })
+      agg.got += got
+      agg.max += max
+    }
+  }
+  const skillScores: Partial<Record<SkillId, SkillScore>> = {}
+  for (const [k, v] of Object.entries(skillAgg)) skillScores[k as SkillId] = v
+  return { score, maxScore, skillScores }
+}
+
+function scenarioTitle(key: string): string {
+  const cat = scenarioCatalog().find((s) => s.key === key)
+  return cat?.title ?? key
+}
+
+export async function completeScenario(): Promise<{ ok: boolean; report?: ScenarioReport; message?: string }> {
+  const st = tstore()
+  const inst = st.instance
+  if (!inst) return { ok: false, message: 'No active scenario' }
+  if (inst.status !== 'active') return { ok: false, message: 'Scenario already completed' }
+  inst.status = 'completed'
+  inst.completedAt = new Date().toISOString()
+
+  const { score, maxScore, skillScores } = scoreInstance(inst)
+  const pct = maxScore ? Math.round((score / maxScore) * 100) : 0
+
+  // feedback aggregates
+  const correctEvidence: string[] = []
+  const missedEvidence: string[] = []
+  const unsupported: string[] = []
+  const mistakes: string[] = []
+  const strengths: string[] = []
+  for (const d of inst.decisions) {
+    if (!d.feedback) continue
+    if (d.feedback.verdict === 'correct') {
+      correctEvidence.push(...d.feedback.evidenceRefs.slice(0, 2))
+      if (d.feedback.evidenceRefs.length) strengths.push(`${d.kind}: ${d.feedback.evidenceRefs[0]}`)
+    }
+    missedEvidence.push(...d.feedback.missed.slice(0, 2))
+    if (d.feedback.verdict === 'incorrect') mistakes.push(`${d.kind.replace(/-/g, ' ')}: ${d.feedback.headline}`)
+    if (d.feedback.verdict === 'partial') unsupported.push(`${d.kind.replace(/-/g, ' ')} — ${d.feedback.headline}`)
+  }
+
+  // rewards: XP scaled by level multiplier; achievements via the main store
+  const mult = inst.selection.level === 'L3' ? 1.5 : inst.selection.level === 'L2' ? 1.25 : 1
+  const xp = Math.round((pct / 100) * 25 * mult)
+  const achievements = await grantTrainingRewards(xp, pct, inst.selection.level)
+
+  const durationSec = Math.max(1, Math.round((new Date(inst.completedAt).getTime() - new Date(inst.startedAt).getTime()) / 1000))
+  const recs = await recommendNext(skillScores, inst.selection)
+
+  const report: ScenarioReport = {
+    scenarioKey: inst.scenarioKey,
+    title: scenarioTitle(inst.scenarioKey),
+    selection: inst.selection,
+    score, maxScore, pct, durationSec,
+    skillScores,
+    correctEvidence: Array.from(new Set(correctEvidence)).slice(0, 8),
+    missedEvidence: Array.from(new Set(missedEvidence)).slice(0, 8),
+    unsupportedConclusions: unsupported.slice(0, 5),
+    mistakes: mistakes.slice(0, 5),
+    strengths: strengths.slice(0, 4),
+    nextUp: recs,
+    verdictLine: pct >= 85
+      ? 'Investigator-grade work — evidence-driven, proportionate and well documented.'
+      : pct >= 65
+        ? 'Solid investigation. Tighten evidence selection and scoping to reach investigator grade.'
+        : pct >= 40
+          ? 'The method is forming — work the evidence tabs before deciding, and document as you go.'
+          : 'Slow down: read the raw evidence first, then decide. Accuracy beats speed at every tier.',
+  }
+  st.report = report
+
+  // persist attempt
+  try {
+    await db.trainingAttempt.create({
+      data: {
+        id: inst.id,
+        scenarioKey: inst.scenarioKey,
+        level: inst.selection.level,
+        mode: inst.selection.mode,
+        difficulty: inst.selection.difficulty,
+        length: inst.selection.length,
+        categories: JSON.stringify(inst.selection.categories),
+        skills: JSON.stringify(inst.selection.skills),
+        score, maxScore,
+        skillScores: JSON.stringify(skillScores),
+        decisions: JSON.stringify(inst.decisions.map((d) => ({ id: d.id, kind: d.kind, verdict: d.verdict, earned: d.earned, max: d.points, skills: d.skills, hintsUsed: d.hintsRevealed ?? 0 }))),
+        hintsUsed: inst.hintsUsed,
+        durationSec,
+      },
+    })
+  } catch (e) {
+    console.error('[training] attempt persist failed', e)
+  }
+
+  void achievements
+  return { ok: true, report }
+}
+
+export function abandonScenario(): { ok: boolean; message: string } {
+  const st = tstore()
+  if (!st.instance || st.instance.status !== 'active') return { ok: false, message: 'No active scenario' }
+  st.instance.status = 'abandoned'
+  st.instance = null
+  return { ok: true, message: 'Scenario abandoned — nothing was graded.' }
+}
+
+/* ---------------- profile, readiness, recommendations ---------------- */
+
+export interface SkillProfile { skills: Partial<Record<SkillId, SkillScore & { pct: number }>>; attempts: number; avgPct: number }
+
+export async function skillProfile(): Promise<SkillProfile> {
+  const rows = await db.trainingAttempt.findMany({ orderBy: { completedAt: 'asc' } }).catch(() => [])
+  const agg: Partial<Record<SkillId, { got: number; max: number }>> = {}
+  let totalGot = 0, totalMax = 0
+  rows.forEach((r, i) => {
+    const w = 1 + (i / Math.max(1, rows.length)) * 0.5 // recency weighting
+    try {
+      const ss = JSON.parse(r.skillScores) as Partial<Record<SkillId, SkillScore>>
+      for (const [k, v] of Object.entries(ss)) {
+        const a = (agg[k as SkillId] ??= { got: 0, max: 0 })
+        a.got += v.got * w
+        a.max += v.max * w
+      }
+      totalGot += r.score * w; totalMax += r.maxScore * w
+    } catch { /* corrupt row — skip */ }
+  })
+  const skills: Partial<Record<SkillId, SkillScore & { pct: number }>> = {}
+  for (const [k, v] of Object.entries(agg)) {
+    skills[k as SkillId] = { got: Math.round(v.got), max: Math.round(v.max), pct: v.max ? Math.round((v.got / v.max) * 100) : 0 }
+  }
+  return { skills, attempts: rows.length, avgPct: totalMax ? Math.round((totalGot / totalMax) * 100) : 0 }
+}
+
+export async function history(limit = 20): Promise<AttemptSummary[]> {
+  const rows = await db.trainingAttempt.findMany({ orderBy: { completedAt: 'desc' }, take: limit }).catch(() => [])
+  return rows.map((r) => {
+    let weakest: SkillId[] = [], strongest: SkillId[] = []
+    try {
+      const ss = Object.entries(JSON.parse(r.skillScores) as Record<string, SkillScore>)
+        .map(([k, v]) => ({ id: k as SkillId, pct: v.max ? v.got / v.max : 0 }))
+        .sort((a, b) => a.pct - b.pct)
+      weakest = ss.slice(0, 2).map((x) => x.id)
+      strongest = ss.slice(-2).reverse().map((x) => x.id)
+    } catch { /* ignore */ }
+    return {
+      id: r.id, scenarioKey: r.scenarioKey, title: scenarioTitle(r.scenarioKey),
+      level: r.level as AnalystLevel, mode: r.mode as LearningMode, difficulty: r.difficulty as TrainingSelection['difficulty'],
+      score: r.score, maxScore: r.maxScore, pct: r.maxScore ? Math.round((r.score / r.maxScore) * 100) : 0,
+      durationSec: r.durationSec, hintsUsed: r.hintsUsed, completedAt: r.completedAt.toISOString(),
+      weakestSkills: weakest, strongestSkills: strongest,
+    }
+  })
+}
+
+const READINESS_SKILLS: Record<AnalystLevel, SkillId[]> = {
+  L1: ['classification', 'evidence', 'fp-analysis', 'containment', 'reporting'],
+  L2: ['pivoting', 'timeline', 'scoping', 'containment', 'reporting'],
+  L3: ['queries', 'detection-tuning', 'intel', 'timeline', 'reporting'],
+}
+const READINESS_THRESHOLD: Record<AnalystLevel, { pct: number; attempts: number; levelAttempts: number }> = {
+  L1: { pct: 65, attempts: 3, levelAttempts: 2 },
+  L2: { pct: 60, attempts: 5, levelAttempts: 2 },
+  L3: { pct: 55, attempts: 7, levelAttempts: 2 },
+}
+
+export async function readiness(): Promise<LevelReadiness[]> {
+  const profile = await skillProfile()
+  const rows = await db.trainingAttempt.findMany({ select: { level: true } }).catch(() => [])
+  const levelCounts: Record<string, number> = {}
+  for (const r of rows) levelCounts[r.level] = (levelCounts[r.level] ?? 0) + 1
+
+  const out: LevelReadiness[] = []
+  let prerequisiteMet = true
+  for (const lvl of LEVELS) {
+    const th = READINESS_THRESHOLD[lvl.id]
+    const lines: ReadinessLine[] = []
+    let allSkillsMet = true
+    for (const s of READINESS_SKILLS[lvl.id]) {
+      const v = profile.skills[s]
+      const pct = v?.pct ?? 0
+      const met = pct >= th.pct
+      if (!met) allSkillsMet = false
+      lines.push({
+        label: skillName(s),
+        current: v ? `${pct}%` : 'no data',
+        threshold: `${th.pct}%`,
+        met,
+        detail: v ? `${v.got}/${v.max} points across attempts` : 'Complete scenarios that grade this skill',
+      })
+    }
+    const attemptsMet = profile.attempts >= th.attempts
+    const levelAttemptsMet = (levelCounts[lvl.id] ?? 0) >= th.levelAttempts
+    lines.unshift(
+      { label: 'Scenarios completed', current: String(profile.attempts), threshold: String(th.attempts), met: attemptsMet, detail: 'Graded decision points build the evidence base' },
+      { label: `${lvl.id} scenarios`, current: String(levelCounts[lvl.id] ?? 0), threshold: String(th.levelAttempts), met: levelAttemptsMet, detail: 'Practice at the level itself' },
+    )
+    const ready = prerequisiteMet && allSkillsMet && attemptsMet && levelAttemptsMet
+    out.push({ level: lvl.id, ready, lines, unlockedBy: lvl.id === 'L2' ? 'L1' : lvl.id === 'L3' ? 'L2' : undefined })
+    // chain: the next level only evaluates as ready when this one is ready too
+    if (!ready) prerequisiteMet = false
+  }
+  return out
+}
+
+const SKILL_RECOMMENDATIONS: Partial<Record<SkillId, NextRecommendation>> = {
+  'process-tree': { label: 'Endpoint deep-dive: process-tree investigation', reason: 'Process-tree analysis is below target — read lineage on a dropper case.', selection: { level: 'L2', mode: 'guided', categories: ['malware'], difficulty: 'standard', length: 'standard', skills: ['process-tree'] } },
+  logs: { label: 'Log investigation drill: authentication forensics', reason: 'Log interpretation needs reps — work a brute-force case end-to-end.', selection: { level: 'L1', mode: 'guided', categories: ['bruteforce'], difficulty: 'standard', length: 'standard', skills: ['logs'] } },
+  queries: { label: 'Threat hunting lab: query writing', reason: 'Query quality is the L3 gate — hunt C2 with self-chosen queries.', selection: { level: 'L3', mode: 'hunt', categories: ['c2'], difficulty: 'intermediate', length: 'full', skills: ['queries'] } },
+  scoping: { label: 'Incident response: campaign scoping', reason: 'Incident scoping missed entities — scope a multi-stage campaign.', selection: { level: 'L2', mode: 'ir', categories: ['multi-stage'], difficulty: 'intermediate', length: 'full', skills: ['scoping'] } },
+  timeline: { label: 'IR exercise: timeline reconstruction', reason: 'Timeline ordering broke down — rebuild a kill-chain sequence.', selection: { level: 'L2', mode: 'ir', categories: ['multi-stage'], difficulty: 'standard', length: 'standard', skills: ['timeline'] } },
+  'fp-analysis': { label: 'FP judgment drill: lookalike dispositions', reason: 'FP analysis needs sharper authorization checks — practice on lookalikes.', selection: { level: 'L1', mode: 'shift', categories: ['bruteforce', 'exfil'], difficulty: 'intermediate', length: 'standard', skills: ['fp-analysis'] } },
+  'detection-tuning': { label: 'Detection engineering lab: rule tuning', reason: 'Tuning choices lost coverage or precision — tune a noisy rule.', selection: { level: 'L3', mode: 'detection', categories: ['dns-network'], difficulty: 'intermediate', length: 'standard', skills: ['detection-tuning'] } },
+  containment: { label: 'Containment proportionality drill', reason: 'Containment overreach/paralysis — practice proportionate response.', selection: { level: 'L1', mode: 'guided', categories: ['ransomware'], difficulty: 'standard', length: 'standard', skills: ['containment'] } },
+  pivoting: { label: 'Entity-pivot drill: identity attack chain', reason: 'Pivot choices missed connectors — follow the identity chain.', selection: { level: 'L2', mode: 'guided', categories: ['auth-anomalies'], difficulty: 'intermediate', length: 'standard', skills: ['pivoting'] } },
+  reporting: { label: 'Reporting drill: evidence-based triage summary', reason: 'Reports lacked artifacts/verdict — practice structured documentation.', selection: { level: 'L1', mode: 'guided', categories: ['phishing'], difficulty: 'standard', length: 'quick', skills: ['reporting'] } },
+  intel: { label: 'Intel-weighting drill: C2 infrastructure', reason: 'Threat-intel evaluation needs calibration — weigh reputation correctly.', selection: { level: 'L3', mode: 'hunt', categories: ['c2'], difficulty: 'standard', length: 'standard', skills: ['intel'] } },
+  classification: { label: 'Shift simulation: mixed queue triage', reason: 'Classification accuracy builds fastest on a mixed queue.', selection: { level: 'L1', mode: 'shift', categories: [], difficulty: 'standard', length: 'standard', skills: ['classification'] } },
+  evidence: { label: 'Evidence-selection drill: decisive artifacts', reason: 'Evidence picks included non-decisive items — practice discrimination.', selection: { level: 'L1', mode: 'guided', categories: ['phishing'], difficulty: 'standard', length: 'quick', skills: ['evidence'] } },
+}
+
+export async function recommendNext(currentSkills?: Partial<Record<SkillId, SkillScore>>, lastSelection?: TrainingSelection): Promise<NextRecommendation[]> {
+  let profile: SkillProfile | null = null
+  if (!currentSkills) profile = await skillProfile()
+  const source = currentSkills ?? profile?.skills ?? {}
+  const ranked = Object.entries(source)
+    .map(([k, v]) => ({ id: k as SkillId, pct: v && v.max ? v.got / v.max : 0 }))
+    .filter((x) => x.pct < 0.85)
+    .sort((a, b) => a.pct - b.pct)
+    .slice(0, 2)
+  const out: NextRecommendation[] = []
+  for (const w of ranked) {
+    const rec = SKILL_RECOMMENDATIONS[w.id]
+    if (rec) out.push({ ...rec, reason: `${rec.reason} (current skill level: ${Math.round(w.pct * 100)}%)` })
+  }
+  if (out.length < 2) {
+    const level = lastSelection?.level ?? 'L1'
+    const fallback: NextRecommendation = level === 'L3'
+      ? { label: 'Extended hunt: multi-stage intrusion', reason: 'Keep sharpening hunting at full length.', selection: { level: 'L3', mode: 'hunt', categories: ['multi-stage'], difficulty: 'advanced', length: 'extended', skills: ['queries', 'timeline'] } }
+      : level === 'L2'
+        ? { label: 'Full incident: kill-chain investigation', reason: 'Build correlation and scoping depth.', selection: { level: 'L2', mode: 'ir', categories: ['multi-stage'], difficulty: 'intermediate', length: 'full', skills: ['scoping', 'timeline'] } }
+        : { label: 'Guided triage: phishing case', reason: 'Bank reps on the core L1 workflow.', selection: { level: 'L1', mode: 'guided', categories: ['phishing'], difficulty: 'standard', length: 'standard', skills: ['classification', 'evidence'] } }
+    out.push(fallback)
+  }
+  return out.slice(0, 3)
+}

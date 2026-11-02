@@ -24,7 +24,7 @@ let notifSeq = 0
 
 export type SocView =
   | 'dashboard' | 'triage' | 'incidents' | 'network' | 'intel'
-  | 'vulns' | 'playbooks' | 'terminal' | 'academy' | 'career'
+  | 'vulns' | 'playbooks' | 'terminal' | 'academy' | 'career' | 'training'
 
 interface EngineStatus {
   connected: boolean

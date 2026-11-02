@@ -1022,6 +1022,29 @@ export async function getAlertById(id: string): Promise<PlatformAlert | null> {
   return a ? redactAlert(a) : null
 }
 
+// v13 training-engine accessors — raw (server-side) alert access without the
+// redaction wrapper: the training grader legitimately needs the ground truth.
+export function getAlertRaw(id: string): PlatformAlert | null {
+  return store().alerts.get(id) ?? null
+}
+export function getAlertsByChain(chainId: string): PlatformAlert[] {
+  const s = store()
+  return s.alertOrder.map((id) => s.alerts.get(id)!).filter((x) => x && x.chainId === chainId)
+}
+
+// v13 — training rewards: XP (level-multiplied) + achievements on completion
+export async function grantTrainingRewards(xp: number, pct: number, level: string): Promise<string[]> {
+  await loadPersisted()
+  const s = store()
+  s.progress.xp += Math.max(0, xp)
+  const news: string[] = []
+  const first = await unlock('first-scenario'); if (first) news.push(first)
+  if (pct >= 85) { const t = await unlock('scenario-ace'); if (t) news.push(t) }
+  if (level === 'L3' && pct >= 65) { const t = await unlock('scenario-l3'); if (t) news.push(t) }
+  await persistProfile()
+  return news
+}
+
 export async function getFullState(): Promise<FullState> {
   await loadPersisted()
   const s = store()

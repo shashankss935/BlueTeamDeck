@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff,
+  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -25,6 +25,7 @@ import { PlaybooksView } from './playbooks-view'
 import { TerminalView } from './terminal-view'
 import { AcademyView } from './academy-view'
 import { CareerView } from './career-view'
+import { TrainingView } from './training-view'
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
   { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, group: 'Operations' },
@@ -35,6 +36,7 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
   { id: 'vulns', label: 'Vulnerabilities', icon: Bug, group: 'Intelligence' },
   { id: 'playbooks', label: 'Playbooks', icon: BookOpen, group: 'Process' },
   { id: 'terminal', label: 'SIEM Terminal', icon: Terminal, group: 'Process' },
+  { id: 'training', label: 'Training Lab', icon: Dumbbell, group: 'Learn' },
   { id: 'academy', label: 'Academy', icon: GraduationCap, group: 'Learn' },
   { id: 'career', label: 'Career Progress', icon: TrendingUp, group: 'Learn' },
 ]
@@ -226,6 +228,7 @@ export function SocApp() {
               {view === 'terminal' ? <TerminalView /> : null}
               {view === 'academy' ? <AcademyView /> : null}
               {view === 'career' ? <CareerView /> : null}
+              {view === 'training' ? <TrainingView /> : null}
             </div>
           )}
         </main>
