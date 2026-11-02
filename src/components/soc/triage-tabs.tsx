@@ -7,6 +7,7 @@
 // intel / mitre / timeline / related / notes / score).
 // ============================================================
 
+import { useState } from 'react'
 import type { PlatformAlert } from '@/lib/soc/store'
 import type {
   CloudMeta, EmailMeta, EndpointMeta, IdentityMeta, NetworkMeta,
@@ -19,7 +20,7 @@ import { cn } from '@/lib/utils'
 import {
   Globe, ShieldAlert, Fingerprint, GitBranch, Clock, FolderOpen, Server,
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
-  Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair,
+  Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair, Bot,
 } from 'lucide-react'
 
 // ---------- primitives ----------
@@ -720,6 +721,97 @@ export function ChecklistPanel({ a, onToggle }: { a: PlatformAlert; onToggle: (i
           )
         })}
       </div>
+    </div>
+  )
+}
+
+// ---------- AI analyst ----------
+
+export function AiAnalystTab({ a }: { a: PlatformAlert }) {
+  const [reply, setReply] = useState<string | null>(null)
+  const [question, setQuestion] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  async function ask(q?: string) {
+    setBusy(true)
+    setErr(null)
+    try {
+      const r = await fetch('/api/soc/ai-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alertId: a.id, question: q }),
+      })
+      const d = (await r.json()) as { reply?: string; error?: string }
+      if (!r.ok || !d.reply) throw new Error(d.error || 'AI assistant unavailable')
+      setReply(d.reply)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'AI request failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-start gap-2.5 rounded border border-violet-500/25 bg-violet-500/5 px-3 py-2.5">
+        <Bot className="mt-0.5 h-4 w-4 shrink-0 text-violet-400" />
+        <div className="text-[11px] leading-relaxed text-zinc-400">
+          <span className="font-semibold text-violet-300">AI Analyst</span> — your on-shift mentor.
+          It walks you through the investigation but never reveals the verdict: the classification
+          decision is yours and it is what you are graded on.
+        </div>
+      </div>
+
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={() => void ask()}
+          className="h-8 bg-violet-600 px-3 text-[11px] hover:bg-violet-500"
+        >
+          {busy ? 'Thinking…' : reply ? 'Re-analyze alert' : 'Ask the AI Analyst'}
+        </Button>
+      </div>
+
+      <div className="flex gap-2">
+        <input
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && question.trim() && !busy) void ask(question)
+          }}
+          placeholder="Ask a follow-up — e.g. how do I confirm the source host is compromised?"
+          className="h-8 flex-1 rounded border border-zinc-800 bg-zinc-900/70 px-2.5 text-[11px] text-zinc-300 placeholder:text-zinc-600 focus:border-violet-500/50 focus:outline-none"
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy || !question.trim()}
+          onClick={() => void ask(question)}
+          className="h-8 border-zinc-700 px-3 text-[11px] hover:border-violet-500/50"
+        >
+          Send
+        </Button>
+      </div>
+
+      {err ? (
+        <div className="rounded border border-red-500/30 bg-red-500/5 px-3 py-2 text-[11px] text-red-300">{err}</div>
+      ) : null}
+
+      {busy ? (
+        <div className="space-y-1.5 rounded border border-zinc-800 bg-zinc-900/50 p-3">
+          <div className="h-2 w-2/3 animate-pulse rounded bg-zinc-800" />
+          <div className="h-2 w-full animate-pulse rounded bg-zinc-800" />
+          <div className="h-2 w-5/6 animate-pulse rounded bg-zinc-800" />
+        </div>
+      ) : null}
+
+      {reply && !busy ? (
+        <div className="whitespace-pre-wrap rounded border border-zinc-800 bg-zinc-900/50 px-3 py-2.5 text-[11px] leading-relaxed text-zinc-300">
+          {reply}
+        </div>
+      ) : null}
     </div>
   )
 }

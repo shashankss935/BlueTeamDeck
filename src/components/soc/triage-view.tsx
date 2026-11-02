@@ -13,7 +13,7 @@ import { useSoc } from '@/store/soc-client'
 import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState, timeAgo, fmtClock, sourceColor, SEV_ORDER } from './bits'
 import {
   LogsTab, TimelineTab, EmailTab, IdentityTab, EndpointTab, NetworkTab, CloudTab,
-  IntelTab, MitreTab, RelatedTab, ScoreCard, ChecklistPanel, Cell,
+  IntelTab, MitreTab, RelatedTab, ScoreCard, ChecklistPanel, Cell, AiAnalystTab,
 } from './triage-tabs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -240,6 +240,7 @@ function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident }: {
     t.push({ id: 'timeline', label: 'Timeline' })
     t.push({ id: 'intel', label: 'Threat Intel' })
     t.push({ id: 'mitre', label: 'MITRE' })
+    t.push({ id: 'ai', label: 'AI Analyst' })
     if (hasPeers) t.push({ id: 'related', label: `Campaign (${all.filter((x) => x.chainId === a.chainId).length})` })
     t.push({ id: 'notes', label: `Notes (${a.triageNotes.length})` })
     return t
@@ -251,6 +252,7 @@ function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident }: {
     tracked.current = new Set()
   }, [a.id])
   function handleTabChange(id: string) {
+    if (id === 'ai') return // AI mentor is coaching, not evidence — not scored
     if (!tracked.current.has(id)) {
       tracked.current.add(id)
       void act({ type: 'track-view', alertId: a.id, tab: id })
@@ -276,6 +278,7 @@ function DetailPane({ alert: a, guided, all, onOpenPeer, onCreateIncident }: {
         <TabsContent value="timeline"><TimelineTab a={a} /></TabsContent>
         <TabsContent value="intel"><IntelTab a={a} /></TabsContent>
         <TabsContent value="mitre"><MitreTab a={a} /></TabsContent>
+        <TabsContent value="ai"><AiAnalystTab a={a} /></TabsContent>
         {hasPeers ? (
           <TabsContent value="related">
             <RelatedTab a={a} all={all} onOpenPeer={onOpenPeer} onCreateIncident={onCreateIncident} />

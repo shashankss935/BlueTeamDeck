@@ -195,8 +195,12 @@ export const useSoc = create<SocState>((set, get) => ({
     initialized = true
     const refresh = get().refresh
 
-    socket = io('/?XTransformPort=3004', {
-      transports: ['websocket', 'polling'],
+    // Engine socket via the same-origin /engine/ proxy (Next rewrites ->
+    // 127.0.0.1:3004). Polling transport survives every proxy/tunnel; the
+    // engine pushes ticks continuously so it behaves like realtime.
+    socket = io({
+      path: '/engine/',
+      transports: ['polling'],
       forceNew: true,
       reconnection: true,
       reconnectionAttempts: 20,
