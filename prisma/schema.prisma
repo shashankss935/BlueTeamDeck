@@ -50,3 +50,22 @@ model VulnAssignment {
   note       String?
   updatedAt  DateTime @updatedAt
 }
+
+// v13 — completed training-lab scenario attempts (skill-based assessment)
+model TrainingAttempt {
+  id          String   @id
+  scenarioKey String
+  level       String   // L1 | L2 | L3
+  mode        String   // guided | independent | shift | ir | hunt | detection
+  difficulty  String   // standard | intermediate | advanced | expert
+  length      String   // quick | standard | full | extended
+  categories  String   // JSON string[]
+  skills      String   // JSON SkillId[]
+  score       Int      // earned points
+  maxScore    Int      // max possible points
+  skillScores String   // JSON { [skillId]: { got, max } }
+  decisions   String   // JSON [{ id, kind, verdict, earned, max, skills, hintsUsed }]
+  hintsUsed   Int      @default(0)
+  durationSec Int      @default(0)
+  completedAt DateTime @default(now())
+}

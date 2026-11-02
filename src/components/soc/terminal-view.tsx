@@ -168,7 +168,12 @@ export function TerminalView() {
         if (!rest) { out('Usage: vt <hash-substring>', 'err'); break }
         const a = alerts.find((x) => x.rawLog.toLowerCase().includes(rest.toLowerCase()))
         if (a) {
-          out(`${rest} (from ${a.id})\n  detections: ${a.groundTruth === 'True Positive' ? '42/72 — MALICIOUS' : '0/72 — clean'}\n  family: ${a.type}\n  first seen: today (this session)\n  related alert: ${a.id} — ${a.title}`)
+          // v13: verdict-neutral pre-classification — multi-engine consensus is
+          // only revealed once the analyst has committed a disposition.
+          const detections = a.classification
+            ? (a.classificationCorrect ? '42/72 — MALICIOUS' : '0/72 — no consensus on this sample')
+            : 'analysis queued across 72 engines — consensus pending (re-run after disposition)'
+          out(`${rest} (from ${a.id})\n  detections: ${detections}\n  family: ${a.type}\n  first seen: today (this session)\n  related alert: ${a.id} — ${a.title}`)
         } else {
           out(`${rest} — hash not observed in this session's telemetry.`, 'err')
         }

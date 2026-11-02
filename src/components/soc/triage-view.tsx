@@ -149,7 +149,7 @@ function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boole
       {a.classification ? (
         <div className={cn(
           'rounded-lg border p-3',
-          a.classification === a.groundTruth ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-red-500/30 bg-red-500/5',
+          a.classificationCorrect ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-red-500/30 bg-red-500/5',
         )}>
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
             <SearchCheck className="h-3.5 w-3.5 text-zinc-400" />
@@ -158,8 +158,8 @@ function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boole
             <span className="text-zinc-500">·</span>
             <span className="text-zinc-400">Answer:</span>
             <GroundTruthBadge g={a.groundTruth} />
-            <span className={cn('ml-auto font-mono text-[10px]', a.classification === a.groundTruth ? 'text-emerald-400' : 'text-red-400')}>
-              {a.classification === a.groundTruth ? 'CORRECT' : 'REVIEW'}
+            <span className={cn('ml-auto font-mono text-[10px]', a.classificationCorrect ? 'text-emerald-400' : 'text-red-400')}>
+              {a.classificationCorrect ? 'CORRECT' : 'REVIEW'}
             </span>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-zinc-400"><span className="font-semibold text-zinc-300">Why:</span> {a.why}</p>

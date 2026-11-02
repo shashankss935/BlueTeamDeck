@@ -36,6 +36,20 @@ export interface PlatformAlert extends EngineAlert {
   severityAdjust?: SeverityAdjust
   closureSummary?: string
   investigationScore?: ScoreBreakdown
+  classificationCorrect?: boolean  // v13: server-judged — replaces client-side `classification === groundTruth`
+}
+
+// ---------------- v13 answer-leak protection ----------------
+// Hidden grading truth (groundTruth / why) must never reach the client before
+// the analyst has committed a classification. Once classified, the verdict is
+// already revealed by the grading feedback, so the full record ships again.
+export function redactAlert<T extends PlatformAlert>(a: T): T {
+  if (a.classification) return a
+  return {
+    ...a,
+    groundTruth: undefined as unknown as T['groundTruth'],
+    why: undefined as unknown as T['why'],
+  }
 }
 
 export interface IncidentStep { id: string; title: string; description: string; done: boolean }
@@ -332,6 +346,7 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
   if (a.classification) return { ok: false, message: `Already classified as ${a.classification}` }
   const now = new Date().toISOString()
   a.classification = classification
+  a.classificationCorrect = classification === a.groundTruth
   a.classifiedAt = now
   a.status = 'Classified'
   a.timeline.push({ at: now, by: 'you', text: `Classified as ${classification}` })
@@ -396,12 +411,14 @@ export async function escalateAlert(alertId: string, tier: number): Promise<Acti
   let message = `Escalated to ${tierName}. +5 XP`
   let kind: ActionOutcome['kind'] = 'info'
 
-  // escalation judgment scoring
-  if (a.classification !== a.groundTruth && a.groundTruth === 'True Positive' && !a.classification) {
-    // escalated without classifying a TP — acceptable practice, small note
-    message = `Escalated to ${tierName} (unclassified). Tip: classify first so Tier 2 inherits your conclusion. +5 XP`
-  }
-  if (a.groundTruth === 'True Positive' && a.severity === 'Critical' && tier >= 2) {
+  // v13: escalation judgment scoring — never discloses the hidden verdict while
+  // the alert is unclassified (the old copy leaked TP/FP in the message).
+  if (!a.classification) {
+    message = `Escalated to ${tierName} (unclassified). Tip: classify first so Tier 2 inherits your documented conclusion. +5 XP`
+  } else if (a.classification !== a.groundTruth) {
+    xp -= 5; kind = 'bad'
+    message = `Escalation was based on a wrong classification (${a.classification} vs ${a.groundTruth}). Re-verify before escalating next time. ${a.why}`
+  } else if (a.groundTruth === 'True Positive' && a.severity === 'Critical' && tier >= 2) {
     xp += 20; kind = 'good'
     message = `Right call — a Critical true positive belongs with ${tierName}. +25 XP`
   } else if (a.groundTruth === 'True Positive' && a.severity === 'High' && tier >= 1) {
@@ -409,7 +426,7 @@ export async function escalateAlert(alertId: string, tier: number): Promise<Acti
     message = `Good escalation — High true positive handled by ${tierName}. +15 XP`
   } else if ((a.groundTruth === 'False Positive' || a.groundTruth === 'Benign True Positive') && tier >= 3) {
     xp -= 10; kind = 'bad'
-    message = `Over-escalation — ${a.groundTruth} alerts do not need the CSIRT. This burns emergency capacity. -5 XP. ${a.why}`
+    message = `Over-escalation — a ${a.groundTruth} does not need the CSIRT. This burns emergency capacity. -5 XP. ${a.why}`
   }
   s.progress.xp = Math.max(0, s.progress.xp + xp)
 
@@ -594,6 +611,16 @@ export async function executeContainment(alertId: string, action: string): Promi
   const now = new Date().toISOString()
   a.containment.push(action)
   a.timeline.push({ at: now, by: 'you', text: `Containment: ${action}` })
+  // v13: verdict never disclosed pre-classification — disruptive actions on an
+  // unverified alert are penalized with process feedback, not the answer.
+  if (!a.classification) {
+    s.progress.xp = Math.max(0, s.progress.xp - 2)
+    await persistProfile()
+    return {
+      ok: true, kind: 'info', xpDelta: -2, alert: a,
+      message: `Containment executed on an UNCLASSIFIED alert (-2 XP). Verify evidence first — disruptive action before verification is a documented SOC process error.`,
+    }
+  }
   if (a.groundTruth === 'True Positive') {
     s.progress.xp += 5
     await persistProfile()
@@ -603,7 +630,7 @@ export async function executeContainment(alertId: string, action: string): Promi
   await persistProfile()
   return {
     ok: true, kind: 'bad', xpDelta: -3, alert: a,
-    message: `Containment executed but this alert is typically ${a.groundTruth} — verify before taking disruptive action. -3 XP`,
+    message: `Containment executed but your classification (${a.classification}) says this is ${a.groundTruth} — disruptive action on a non-malicious alert has operational cost. -3 XP`,
   }
 }
 
@@ -990,7 +1017,9 @@ export interface FullState {
 export async function getAlertById(id: string): Promise<PlatformAlert | null> {
   await loadPersisted()
   const s = store()
-  return s.alerts.get(id) ?? null
+  const a = s.alerts.get(id)
+  // v13: hidden verdict fields are stripped until the analyst classifies
+  return a ? redactAlert(a) : null
 }
 
 export async function getFullState(): Promise<FullState> {
@@ -1004,7 +1033,8 @@ export async function getFullState(): Promise<FullState> {
     .slice(0, 100)
     .map((id) => {
       const a = s.alerts.get(id)
-      return a ? { ...a, evidence: undefined } : null
+      // v13: strip the evidence blob (wire diet) AND the hidden grading truth
+      return a ? redactAlert({ ...a, evidence: undefined }) : null
     })
     .filter(Boolean) as PlatformAlert[]
   const { LEVELS } = await import('@/lib/soc/academy')
