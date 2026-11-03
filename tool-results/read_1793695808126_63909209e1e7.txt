@@ -1,0 +1,712 @@
+     1→'use client'
+     2→
+     3→// ============================================================
+     4→// SOC Simulator — Threat Intelligence workbench (v2)
+     5→// Multi-provider IOC enrichment, live-alert pivoting, campaign
+     6→// tracking and a clickable ATT&CK coverage matrix.
+     7→// ============================================================
+     8→
+     9→import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+    10→import { useSoc } from '@/store/soc-client'
+    11→import { IOCS, CAMPAIGNS, MITRE_MATRIX, MITRE_LOOKUP, type Ioc } from '@/lib/soc/intel'
+    12→import {
+    13→  detectIocKind, enrichIoc, LOOKUP_SAMPLES,
+    14→  type EnrichResult, type ProviderResult,
+    15→} from '@/lib/soc/intel-enrich'
+    16→import { Panel, KpiCard, SeverityBadge, timeAgo } from './bits'
+    17→import { Input } from '@/components/ui/input'
+    18→import { Button } from '@/components/ui/button'
+    19→import { ScrollArea } from '@/components/ui/scroll-area'
+    20→import { Search, Crosshair, Globe, Skull, CheckCircle2, Info, ShieldAlert, AlertTriangle,
+    21→  Radar, ChevronRight, Eye, Ban, Activity, Link2, Server } from 'lucide-react'
+    22→import { cn } from '@/lib/utils'
+    23→
+    24→// ---------------- shared styling helpers ----------------
+    25→
+    26→function coverageColor(c: number): string {
+    27→  if (c >= 75) return 'bg-emerald-500/70'
+    28→  if (c >= 55) return 'bg-yellow-500/70'
+    29→  if (c >= 35) return 'bg-orange-500/70'
+    30→  return 'bg-red-500/70'
+    31→}
+    32→
+    33→const VERDICT_STYLE: Record<string, { banner: string; text: string; bar: string }> = {
+    34→  Malicious: { banner: 'border-red-500/40 bg-red-500/10', text: 'text-red-300', bar: 'bg-red-500' },
+    35→  Suspicious: { banner: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-300', bar: 'bg-amber-500' },
+    36→  Clean: { banner: 'border-emerald-500/40 bg-emerald-500/10', text: 'text-emerald-300', bar: 'bg-emerald-500' },
+    37→  Unknown: { banner: 'border-zinc-700 bg-zinc-800/60', text: 'text-zinc-300', bar: 'bg-zinc-600' },
+    38→}
+    39→
+    40→function VerdictIcon({ v, className }: { v: string; className?: string }) {
+    41→  const cls = className ?? 'h-5 w-5'
+    42→  if (v === 'Malicious') return <ShieldAlert className={cn(cls, 'text-red-400')} />
+    43→  if (v === 'Suspicious') return <AlertTriangle className={cn(cls, 'text-amber-400')} />
+    44→  if (v === 'Clean') return <CheckCircle2 className={cn(cls, 'text-emerald-400')} />
+    45→  return <Info className={cn(cls, 'text-zinc-400')} />
+    46→}
+    47→
+    48→const PROVIDER_PILL: Record<string, string> = {
+    49→  malicious: 'border-red-500/40 bg-red-500/10 text-red-300',
+    50→  suspicious: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+    51→  clean: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+    52→  info: 'border-zinc-700 bg-zinc-800/70 text-zinc-300',
+    53→}
+    54→
+    55→function ScoreBar({ score, verdict }: { score: number; verdict: string }) {
+    56→  return (
+    57→    <div className="min-w-36 flex-1">
+    58→      <div className="mb-1 flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+    59→        <span>threat score</span>
+    60→        <span className="font-mono text-[10px] text-zinc-300">{score}/100</span>
+    61→      </div>
+    62→      <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+    63→        <div className={cn('h-full rounded-full transition-all duration-700', VERDICT_STYLE[verdict]?.bar ?? 'bg-zinc-600')} style={{ width: `${Math.max(2, score)}%` }} />
+    64→      </div>
+    65→    </div>
+    66→  )
+    67→}
+    68→
+    69→// ---------------- enrichment result pieces ----------------
+    70→
+    71→function ProviderCard({ p, revealed }: { p: ProviderResult; revealed: boolean }) {
+    72→  if (!revealed) {
+    73→    return (
+    74→      <div className="animate-pulse rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
+    75→        <div className="flex items-center gap-2">
+    76→          <div className="h-2.5 w-24 rounded bg-zinc-800" />
+    77→          <div className="ml-auto h-3.5 w-14 rounded bg-zinc-800" />
+    78→        </div>
+    79→        <div className="mt-2 h-2 w-3/4 rounded bg-zinc-800/80" />
+    80→        <div className="mt-1.5 h-2 w-1/2 rounded bg-zinc-800/60" />
+    81→      </div>
+    82→    )
+    83→  }
+    84→  return (
+    85→    <div className="rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
+    86→      <div className="flex flex-wrap items-center gap-2">
+    87→        <Server className="h-3 w-3 text-zinc-500" />
+    88→        <span className="text-xs font-bold text-zinc-200">{p.provider}</span>
+    89→        <span className={cn('ml-auto rounded border px-1.5 py-px text-[9px] font-bold uppercase tracking-wider', PROVIDER_PILL[p.status])}>{p.status}</span>
+    90→        <span className="font-mono text-[9px] text-zinc-600">{p.latencyMs}ms</span>
+    91→      </div>
+    92→      <div className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{p.summary}</div>
+    93→      <div className="mt-1.5 space-y-0.5">
+    94→        {p.details.map((d) => (
+    95→          <div key={d.k} className="flex gap-2 text-[10px] leading-snug">
+    96→            <span className="w-28 shrink-0 text-zinc-600">{d.k}</span>
+    97→            <span className="min-w-0 flex-1 break-words text-zinc-400">{d.v}</span>
+    98→          </div>
+    99→        ))}
+   100→      </div>
+   101→    </div>
+   102→  )
+   103→}
+   104→
+   105→function CuratedHitCard({ h }: { h: Ioc }) {
+   106→  return (
+   107→    <div className="rounded-md border border-red-500/30 bg-red-500/5 p-3">
+   108→      <div className="flex flex-wrap items-center gap-2">
+   109→        <span className="rounded border border-red-500/40 px-1.5 py-px text-[9px] font-bold uppercase text-red-300">{h.type}</span>
+   110→        <span className="font-mono text-xs font-bold text-zinc-100">{h.value}</span>
+   111→        <span className="ml-auto text-[10px] text-zinc-500">confidence <span className={cn('font-bold', h.confidence === 'High' ? 'text-red-400' : 'text-yellow-400')}>{h.confidence}</span></span>
+   112→      </div>
+   113→      <div className="mt-1.5 text-[11px] text-zinc-300">{h.notes}</div>
+   114→      <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] text-zinc-500">
+   115→        <span>source: {h.source}</span>
+   116→        <span>· first seen {h.firstSeen}</span>
+   117→        <span>· last seen {h.lastSeen}</span>
+   118→        <span>· campaign: <span className="font-semibold text-fuchsia-300">{h.campaign}</span></span>
+   119→        {h.tags.map((t) => <span key={t} className="rounded bg-zinc-800 px-1.5 py-px text-zinc-400">{t}</span>)}
+   120→      </div>
+   121→    </div>
+   122→  )
+   123→}
+   124→
+   125→function RelatedAlertRow({ id, title, severity, createdAt, onOpen }: {
+   126→  id: string; title: string; severity: string; createdAt: string; onOpen: (id: string) => void
+   127→}) {
+   128→  return (
+   129→    <button
+   130→      onClick={() => onOpen(id)}
+   131→      className="flex w-full items-center gap-2 rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-left transition-colors hover:border-amber-500/40"
+   132→    >
+   133→      <SeverityBadge s={severity} />
+   134→      <span className="min-w-0 flex-1 truncate text-[11px] text-zinc-300">{title}</span>
+   135→      <span className="font-mono text-[9px] text-zinc-600">{id}</span>
+   136→      <span className="hidden text-[9px] text-zinc-600 sm:inline">{timeAgo(createdAt)}</span>
+   137→      <ChevronRight className="h-3 w-3 shrink-0 text-zinc-600" />
+   138→    </button>
+   139→  )
+   140→}
+   141→
+   142→// ---------------- ATT&CK technique resolution (pure, module-level) ----------------
+   143→
+   144→interface TechRef { id: string; name: string; tactic: string; description: string; coverage?: number }
+   145→
+   146→/** Resolve a technique id (parent or sub-technique) to a displayable reference. */
+   147→function resolveTechRef(rawId: string | null): TechRef | null {
+   148→  if (!rawId) return null
+   149→  const up = rawId.trim().toUpperCase()
+   150→  if (!up.startsWith('T')) return null
+   151→  const dict = MITRE_LOOKUP[up]
+   152→  for (const col of MITRE_MATRIX) {
+   153→    const t = col.techniques.find((x) => x.id === up)
+   154→    if (t) return { id: up, name: t.name, tactic: col.tactic, description: dict?.description ?? '', coverage: t.detectionCoverage }
+   155→  }
+   156→  // sub-technique fallback: T1566.002 resolves to its parent T1566
+   157→  const parent = up.split('.')[0]
+   158→  if (parent !== up) {
+   159→    const pdict = MITRE_LOOKUP[parent]
+   160→    for (const col of MITRE_MATRIX) {
+   161→      const t = col.techniques.find((x) => x.id === parent)
+   162→      if (t) {
+   163→        return {
+   164→          id: up, name: pdict?.name ?? t.name, tactic: col.tactic,
+   165→          description: pdict?.description ?? `Sub-technique of ${parent} (${t.name}).`,
+   166→          coverage: t.detectionCoverage,
+   167→        }
+   168→      }
+   169→    }
+   170→    if (pdict) return { id: up, name: pdict.name, tactic: pdict.tactic, description: pdict.description }
+   171→  }
+   172→  if (dict) return { id: up, name: dict.name, tactic: dict.tactic, description: dict.description }
+   173→  return null
+   174→}
+   175→
+   176→// ---------------- IOC enrichment lookup (presentational) ----------------
+   177→
+   178→const KIND_CHIP: Record<string, string> = {
+   179→  IP: 'border-sky-500/40 text-sky-300', IPv6: 'border-sky-500/40 text-sky-300',
+   180→  Domain: 'border-fuchsia-500/40 text-fuchsia-300', URL: 'border-lime-500/40 text-lime-300',
+   181→  Hash: 'border-orange-500/40 text-orange-300', Email: 'border-teal-500/40 text-teal-300',
+   182→}
+   183→
+   184→function IntelLookup({ q, onQChange, phase, result, visible, onRun, onOpenAlert }: {
+   185→  q: string
+   186→  onQChange: (v: string) => void
+   187→  phase: 'idle' | 'running' | 'done'
+   188→  result: EnrichResult | null
+   189→  visible: number
+   190→  onRun: (value: string) => void
+   191→  onOpenAlert: (id: string) => void
+   192→}) {
+   193→  const detected = q.trim() ? detectIocKind(q) : null
+   194→  const vs = result ? VERDICT_STYLE[result.verdict] : null
+   195→  const busy = phase === 'running'
+   196→
+   197→  return (
+   198→    <Panel
+   199→      title={<span className="flex items-center gap-2"><Radar className="h-4 w-4 text-amber-400" /> IOC enrichment lookup</span>}
+   200→      right={<span className="text-[10px] text-zinc-600">simulated OTX · VirusTotal · AbuseIPDB · GreyNoise · WHOIS · PassiveDNS</span>}
+   201→    >
+   202→      <div className="flex gap-2">
+   203→        <div className="relative flex-1">
+   204→          <Input
+   205→            value={q}
+   206→            onChange={(e) => onQChange(e.target.value)}
+   207→            onKeyDown={(e) => { if (e.key === 'Enter') onRun(q) }}
+   208→            placeholder="Paste an IP, domain, hash, URL or email from your alerts…"
+   209→            className="h-9 border-zinc-700 bg-zinc-900 pr-24 font-mono text-xs placeholder:text-zinc-700"
+   210→          />
+   211→          {detected && detected !== 'Unknown' ? (
+   212→            <span className={cn('absolute right-2 top-1/2 -translate-y-1/2 rounded border bg-zinc-900 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider', KIND_CHIP[detected])}>
+   213→              {detected}
+   214→            </span>
+   215→          ) : null}
+   216→        </div>
+   217→        <Button size="sm" disabled={busy} className="h-9 gap-1.5 bg-amber-500 text-black hover:bg-amber-400 disabled:opacity-50" onClick={() => onRun(q)}>
+   218→          <Search className="h-3.5 w-3.5" /> {busy ? 'Querying…' : 'Enrich'}
+   219→        </Button>
+   220→      </div>
+   221→
+   222→      {/* sample chips */}
+   223→      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+   224→        <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">try:</span>
+   225→        {LOOKUP_SAMPLES.map((s) => (
+   226→          <button
+   227→            key={s.value}
+   228→            onClick={() => onRun(s.value)}
+   229→            className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 transition-colors hover:border-amber-500/40 hover:text-amber-300"
+   230→          >
+   231→            {s.label}: <span className="text-zinc-300">{s.value}</span>
+   232→          </button>
+   233→        ))}
+   234→      </div>
+   235→
+   236→      {result && phase !== 'idle' ? (
+   237→        <div className="mt-3 space-y-2.5">
+   238→          {/* verdict banner */}
+   239→          <div className={cn('flex flex-wrap items-center gap-3 rounded-md border p-3', vs?.banner)}>
+   240→            <VerdictIcon v={result.verdict} />
+   241→            <div className="min-w-0">
+   242→              <div className={cn('text-sm font-bold', vs?.text)}>
+   243→                {result.internal ? 'Internal address' : result.verdict}
+   244→                <span className="ml-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{result.kind}</span>
+   245→              </div>
+   246→              <div className="text-[11px] text-zinc-400">
+   247→                {result.internal
+   248→                  ? 'Private RFC 1918 space — reputation lookups do not apply'
+   249→                  : result.verdict === 'Malicious'
+   250→                    ? 'High-confidence hostile indicator — context below supports escalation'
+   251→                    : result.verdict === 'Suspicious'
+   252→                      ? 'Mixed signals — correlate with behaviour before classifying'
+   253→                      : 'No reputation hits — a data point, not a clean bill of health'}
+   254→              </div>
+   255→            </div>
+   256→            <ScoreBar score={result.score} verdict={result.verdict} />
+   257→          </div>
+   258→
+   259→          {/* GeoIP context */}
+   260→          {result.geo ? (
+   261→            <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-[10px] text-zinc-400">
+   262→              <span className="flex items-center gap-1"><Globe className="h-3 w-3 text-zinc-600" /> {result.geo.city}, {result.geo.country}</span>
+   263→              <span className="flex items-center gap-1"><Link2 className="h-3 w-3 text-zinc-600" /> {result.geo.asn} — {result.geo.org}</span>
+   264→              <span className="flex items-center gap-1"><Server className="h-3 w-3 text-zinc-600" /> {result.geo.usage}</span>
+   265→            </div>
+   266→          ) : null}
+   267→
+   268→          {/* curated intel hits */}
+   269→          {result.curatedHits.map((h) => <CuratedHitCard key={h.id} h={h} />)}
+   270→
+   271→          {/* provider cards */}
+   272→          <div className="grid gap-2 md:grid-cols-2">
+   273→            {result.providers.map((p, i) => <ProviderCard key={p.provider} p={p} revealed={i < visible} />)}
+   274→          </div>
+   275→
+   276→          {/* recommendations */}
+   277→          {result.recommendations.length ? (
+   278→            <div className="rounded-md border border-zinc-800 bg-zinc-900/40 p-3">
+   279→              <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+   280→                <Ban className="h-3 w-3" /> recommended next steps
+   281→              </div>
+   282→              <ul className="mt-1.5 space-y-1">
+   283→                {result.recommendations.map((rec, i) => (
+   284→                  <li key={i} className="flex gap-2 text-[11px] leading-relaxed text-zinc-300">
+   285→                    <span className="mt-0.5 font-mono text-[9px] font-bold text-amber-400">{i + 1}.</span> {rec}
+   286→                  </li>
+   287→                ))}
+   288→              </ul>
+   289→            </div>
+   290→          ) : null}
+   291→
+   292→          {/* related live alerts */}
+   293→          {result.relatedAlerts.length ? (
+   294→            <div className="rounded-md border border-amber-500/25 bg-amber-500/5 p-3">
+   295→              <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-amber-300/90">
+   296→                <Eye className="h-3 w-3" /> seen in your live session — {result.relatedAlerts.length} alert{result.relatedAlerts.length > 1 ? 's' : ''} (click to pivot)
+   297→              </div>
+   298→              <div className="mt-1.5 space-y-1">
+   299→                {result.relatedAlerts.map((a) => (
+   300→                  <RelatedAlertRow key={a.id} {...a} onOpen={onOpenAlert} />
+   301→                ))}
+   302→              </div>
+   303→            </div>
+   304→          ) : null}
+   305→
+   306→          {/* analyst tip */}
+   307→          {result.tip ? (
+   308→            <p className="flex gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-[10px] leading-relaxed text-zinc-500">
+   309→              <Info className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" /> {result.tip}
+   310→            </p>
+   311→          ) : null}
+   312→        </div>
+   313→      ) : phase === 'idle' ? (
+   314→        <p className="mt-3 text-[11px] leading-relaxed text-zinc-600">
+   315→          Tip: copy an external IP, C2 domain or file hash from one of your triage alerts and enrich it here — reputation + live-session pivots in one shot. Same indicator always returns the same profile (cached intel).
+   316→        </p>
+   317→      ) : null}
+   318→    </Panel>
+   319→  )
+   320→}
+   321→
+   322→// ---------------- IOC feed ----------------
+   323→
+   324→function IocFeed({ onPick }: { onPick: (value: string) => void }) {
+   325→  const [typeFilter, setTypeFilter] = useState('all')
+   326→  const [text, setText] = useState('')
+   327→
+   328→  const filtered = useMemo(() => {
+   329→    const q = text.trim().toLowerCase()
+   330→    return IOCS.filter((i) => {
+   331→      if (typeFilter !== 'all' && i.type.toLowerCase() !== typeFilter) return false
+   332→      if (!q) return true
+   333→      return i.value.toLowerCase().includes(q) || i.tags.some((t) => t.toLowerCase().includes(q)) || i.campaign.toLowerCase().includes(q) || i.source.toLowerCase().includes(q)
+   334→    })
+   335→  }, [typeFilter, text])
+   336→
+   337→  return (
+   338→    <Panel
+   339→      title={<span className="flex items-center gap-2"><Activity className="h-4 w-4 text-amber-400" /> IOC feed</span>}
+   340→      right={<span className="text-[10px] text-zinc-600">{filtered.length} / {IOCS.length} indicators · click a row to enrich</span>}
+   341→      className="lg:col-span-2"
+   342→    >
+   343→      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+   344→        {['all', 'ip', 'domain', 'hash', 'url', 'email'].map((f) => (
+   345→          <button
+   346→            key={f} onClick={() => setTypeFilter(f)}
+   347→            className={cn('rounded px-2 py-1 text-[10px] font-bold uppercase transition-colors', typeFilter === f ? 'bg-amber-500 text-black' : 'bg-zinc-800 text-zinc-500 hover:text-zinc-300')}
+   348→          >
+   349→            {f}
+   350→          </button>
+   351→        ))}
+   352→        <Input
+   353→          value={text} onChange={(e) => setText(e.target.value)}
+   354→          placeholder="filter feed…"
+   355→          className="ml-auto h-7 w-40 border-zinc-800 bg-zinc-900 text-[11px] placeholder:text-zinc-700"
+   356→        />
+   357→      </div>
+   358→      <ScrollArea className="max-h-96 pr-1">
+   359→        <table className="w-full text-left text-[11px]">
+   360→          <thead>
+   361→            <tr className="border-b border-zinc-800 text-[9px] uppercase tracking-wider text-zinc-600">
+   362→              <th className="pb-1.5 pr-2 font-semibold">Type</th>
+   363→              <th className="pb-1.5 pr-2 font-semibold">Indicator</th>
+   364→              <th className="pb-1.5 pr-2 font-semibold">Tags</th>
+   365→              <th className="pb-1.5 pr-2 font-semibold">Campaign</th>
+   366→              <th className="pb-1.5 font-semibold">Conf.</th>
+   367→            </tr>
+   368→          </thead>
+   369→          <tbody>
+   370→            {filtered.map((i) => (
+   371→              <tr
+   372→                key={i.id}
+   373→                onClick={() => onPick(i.value)}
+   374→                className="cursor-pointer border-b border-zinc-800/50 align-top transition-colors hover:bg-amber-500/5"
+   375→              >
+   376→                <td className="py-2 pr-2"><span className="rounded border border-zinc-700 px-1.5 py-px text-[9px] font-bold uppercase text-zinc-400">{i.type}</span></td>
+   377→                <td className="py-2 pr-2 font-mono text-zinc-200">{i.value}</td>
+   378→                <td className="py-2 pr-2">
+   379→                  <div className="flex flex-wrap gap-1">
+   380→                    {i.tags.map((t) => <span key={t} className="rounded bg-red-500/10 px-1.5 py-px text-[9px] font-semibold text-red-400">{t}</span>)}
+   381→                  </div>
+   382→                </td>
+   383→                <td className="py-2 pr-2 text-[10px] text-fuchsia-300">{i.campaign}</td>
+   384→                <td className="py-2">
+   385→                  <span className={cn('font-semibold', i.confidence === 'High' ? 'text-red-400' : 'text-yellow-400')}>{i.confidence}</span>
+   386→                </td>
+   387→              </tr>
+   388→            ))}
+   389→            {filtered.length === 0 ? (
+   390→              <tr><td colSpan={5} className="py-4 text-center text-[11px] text-zinc-600">No indicators match the filter.</td></tr>
+   391→            ) : null}
+   392→          </tbody>
+   393→        </table>
+   394→      </ScrollArea>
+   395→    </Panel>
+   396→  )
+   397→}
+   398→
+   399→// ---------------- campaign tracking ----------------
+   400→
+   401→function CampaignCards({ onTechnique }: { onTechnique: (id: string) => void }) {
+   402→  return (
+   403→    <Panel title={<span className="flex items-center gap-2"><Skull className="h-4 w-4 text-fuchsia-400" /> Campaign tracking</span>}>
+   404→      <div className="space-y-2">
+   405→        {CAMPAIGNS.map((c) => {
+   406→          const iocs = IOCS.filter((i) => i.campaign === c.name)
+   407→          const lastSeen = iocs.reduce((m, i) => (i.lastSeen > m ? i.lastSeen : m), iocs[0]?.lastSeen ?? '')
+   408→          return (
+   409→            <div key={c.id} className="rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
+   410→              <div className="flex items-center gap-2">
+   411→                <span className="text-xs font-bold text-zinc-100">{c.name}</span>
+   412→                <span className={cn('ml-auto rounded px-1.5 py-px text-[9px] font-bold', c.status === 'Active' ? 'bg-red-500/15 text-red-400' : 'bg-zinc-500/15 text-zinc-400')}>{c.status}</span>
+   413→              </div>
+   414→              <div className="mt-1 text-[10px] text-zinc-500">{c.actor} · {c.motivation}</div>
+   415→              <div className="mt-1 flex flex-wrap gap-x-3 text-[9px] uppercase tracking-wider text-zinc-600">
+   416→                <span>{iocs.length} linked IOCs</span>
+   417→                <span>last seen {lastSeen}</span>
+   418→              </div>
+   419→              <div className="mt-1 text-[11px] leading-relaxed text-zinc-400">{c.summary}</div>
+   420→              <div className="mt-1.5 flex flex-wrap items-center gap-1">
+   421→                <span className="text-[9px] uppercase text-zinc-600">TTPs:</span>
+   422→                {c.ttps.map((t) => (
+   423→                  <button
+   424→                    key={t}
+   425→                    onClick={() => onTechnique(t)}
+   426→                    title={MITRE_LOOKUP[t]?.name ?? t}
+   427→                    className="rounded bg-amber-500/10 px-1.5 py-px font-mono text-[9px] font-bold text-amber-300 transition-colors hover:bg-amber-500/25"
+   428→                  >
+   429→                    {t}
+   430→                  </button>
+   431→                ))}
+   432→              </div>
+   433→              {iocs.length ? (
+   434→                <div className="mt-1.5 flex flex-wrap gap-1">
+   435→                  {iocs.map((i) => (
+   436→                    <span key={i.id} className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-px font-mono text-[9px] text-zinc-500" title={`${i.type} · ${i.tags.join(', ')}`}>
+   437→                      {i.value}
+   438→                    </span>
+   439→                  ))}
+   440→                </div>
+   441→              ) : null}
+   442→            </div>
+   443→          )
+   444→        })}
+   445→      </div>
+   446→    </Panel>
+   447→  )
+   448→}
+   449→
+   450→// ---------------- ATT&CK coverage matrix ----------------
+   451→
+   452→function AttackPanel({ selected, onSelect, onOpenAlert }: {
+   453→  selected: string | null
+   454→  onSelect: (id: string | null) => void
+   455→  onOpenAlert: (id: string) => void
+   456→}) {
+   457→  const alerts = useSoc((s) => s.alerts)
+   458→  const [query, setQuery] = useState('')
+   459→
+   460→  const stats = useMemo(() => {
+   461→    const all = MITRE_MATRIX.flatMap((c) => c.techniques)
+   462→    const avg = Math.round(all.reduce((s, t) => s + t.detectionCoverage, 0) / all.length)
+   463→    const tacticAvg = MITRE_MATRIX.map((c) => ({
+   464→      tactic: c.tactic,
+   465→      avg: Math.round(c.techniques.reduce((s, t) => s + t.detectionCoverage, 0) / c.techniques.length),
+   466→    }))
+   467→    const weakest = [...tacticAvg].sort((a, b) => a.avg - b.avg)[0]
+   468→    const strongest = [...tacticAvg].sort((a, b) => b.avg - a.avg)[0]
+   469→    return { avg, weakest, strongest, total: all.length }
+   470→  }, [])
+   471→
+   472→  const sightings = useMemo(() => {
+   473→    const m = new Map<string, number>()
+   474→    for (const a of alerts) {
+   475→      const mid = (a.mitreId ?? '').toUpperCase()
+   476→      if (!mid.startsWith('T')) continue
+   477→      for (const col of MITRE_MATRIX) {
+   478→        for (const t of col.techniques) {
+   479→          if (mid === t.id || mid.startsWith(t.id + '.')) m.set(t.id, (m.get(t.id) ?? 0) + 1)
+   480→        }
+   481→      }
+   482→    }
+   483→    return m
+   484→  }, [alerts])
+   485→
+   486→  // same technique family — either direction (T1566 ↔ T1566.002)
+   487→  const sightingsFor = useCallback((tid: string) => {
+   488→    const up = tid.toUpperCase()
+   489→    return alerts.filter((a) => {
+   490→      const mid = (a.mitreId ?? '').toUpperCase()
+   491→      return mid === up || mid.startsWith(up + '.') || up.startsWith(mid + '.')
+   492→    })
+   493→  }, [alerts])
+   494→
+   495→  const detail = resolveTechRef(selected)
+   496→
+   497→  const qUp = query.trim().toUpperCase()
+   498→  const queryResolved = qUp.startsWith('T') ? resolveTechRef(qUp) : null
+   499→
+   500→  function submitQuery() {
+   501→    const up = query.trim().toUpperCase()
+   502→    if (!up.startsWith('T')) return
+   503→    if (MITRE_LOOKUP[up] || MITRE_MATRIX.some((c) => c.techniques.some((t) => t.id === up))) onSelect(up)
+   504→  }
+   505→
+   506→  const detailSightings = detail ? sightingsFor(detail.id) : []
+   507→
+   508→  return (
+   509→    <Panel
+   510→      title={<span className="flex items-center gap-2"><Crosshair className="h-4 w-4 text-amber-400" /> MITRE ATT&CK — detection coverage</span>}
+   511→      right={<span className="text-[10px] text-zinc-600">amber ring = seen in your live session · click any technique</span>}
+   512→    >
+   513→      {/* summary */}
+   514→      <div className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-[10px] text-zinc-500">
+   515→        <span>portfolio average: <span className="font-mono font-bold text-zinc-300">{stats.avg}%</span> across {stats.total} techniques</span>
+   516→        <span>strongest tactic: <span className="font-semibold text-emerald-400">{stats.strongest.tactic} ({stats.strongest.avg}%)</span></span>
+   517→        <span>weakest tactic: <span className="font-semibold text-red-400">{stats.weakest.tactic} ({stats.weakest.avg}%)</span> — prioritise detections here</span>
+   518→      </div>
+   519→
+   520→      {/* matrix grid */}
+   521→      <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+   522→        {MITRE_MATRIX.map((col) => (
+   523→          <div key={col.tactic} className="min-w-0">
+   524→            <div className="mb-1 truncate text-[9px] font-bold uppercase tracking-wider text-zinc-500" title={col.tactic}>{col.tactic}</div>
+   525→            <div className="space-y-1">
+   526→              {col.techniques.map((t) => {
+   527→                const seen = sightings.get(t.id) ?? 0
+   528→                const isSel = selected === t.id
+   529→                return (
+   530→                  <button
+   531→                    key={t.id}
+   532→                    onClick={() => onSelect(isSel ? null : t.id)}
+   533→                    className={cn(
+   534→                      'block w-full rounded border px-1.5 py-1.5 text-left transition-all',
+   535→                      isSel ? 'border-amber-400 ring-1 ring-amber-400' : 'border-zinc-800/60 hover:border-zinc-600',
+   536→                      seen > 0 && !isSel ? 'ring-1 ring-amber-500/60' : '',
+   537→                      coverageColor(t.detectionCoverage),
+   538→                    )}
+   539→                    title={`${t.id} ${t.name} — ${t.detectionCoverage}% coverage${seen ? ` · ${seen} live alert${seen > 1 ? 's' : ''}` : ''}`}
+   540→                  >
+   541→                    <div className="flex items-center justify-between gap-1">
+   542→                      <span className="font-mono text-[9px] font-bold text-black/70">{t.id}</span>
+   543→                      {seen > 0 ? <span className="rounded bg-black/30 px-1 font-mono text-[8px] font-bold text-amber-200">{seen}</span> : null}
+   544→                    </div>
+   545→                    <div className="truncate text-[9px] font-semibold leading-tight text-black/80">{t.name}</div>
+   546→                    <div className="text-[9px] font-bold text-black/60">{t.detectionCoverage}%</div>
+   547→                  </button>
+   548→                )
+   549→              })}
+   550→            </div>
+   551→          </div>
+   552→        ))}
+   553→      </div>
+   554→
+   555→      {/* legend + technique lookup */}
+   556→      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-zinc-800 pt-3">
+   557→        <div className="flex items-center gap-1.5 text-[10px] text-zinc-500">
+   558→          <span className="h-2.5 w-2.5 rounded bg-red-500/70" /> &lt;35%
+   559→          <span className="ml-2 h-2.5 w-2.5 rounded bg-orange-500/70" /> 35-54%
+   560→          <span className="ml-2 h-2.5 w-2.5 rounded bg-yellow-500/70" /> 55-74%
+   561→          <span className="ml-2 h-2.5 w-2.5 rounded bg-emerald-500/70" /> 75%+
+   562→        </div>
+   563→        <div className="ml-auto flex gap-2">
+   564→          <Input
+   565→            value={query} onChange={(e) => setQuery(e.target.value)}
+   566→            onKeyDown={(e) => { if (e.key === 'Enter') submitQuery() }}
+   567→            placeholder="Technique lookup (e.g. T1110)"
+   568→            className="h-8 w-44 border-zinc-700 bg-zinc-900 font-mono text-xs placeholder:text-zinc-700"
+   569→          />
+   570→          <Button size="sm" variant="outline" className="h-8 gap-1 border-zinc-700 bg-zinc-900 px-2.5 text-[11px] hover:border-amber-500/50 hover:text-amber-300" onClick={submitQuery}>
+   571→            <Search className="h-3 w-3" /> Look up
+   572→          </Button>
+   573→        </div>
+   574→      </div>
+   575→      {qUp.startsWith('T') && !queryResolved ? (
+   576→        <p className="mt-2 text-[11px] text-zinc-600"><Globe className="mr-1 inline h-3 w-3" />Not in the local technique dictionary — try T1110, T1566, T1078, T1486, T1071…</p>
+   577→      ) : null}
+   578→
+   579→      {/* technique detail drawer */}
+   580→      {detail ? (
+   581→        <div className="mt-3 rounded-md border border-amber-500/25 bg-amber-500/5 p-3">
+   582→          <div className="flex flex-wrap items-center gap-2">
+   583→            <span className="font-mono text-xs font-bold text-amber-300">{detail.id}</span>
+   584→            <span className="text-xs font-bold text-zinc-100">{detail.name}</span>
+   585→            <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-zinc-400">{detail.tactic}</span>
+   586→            <button onClick={() => onSelect(null)} className="ml-auto text-[10px] text-zinc-500 hover:text-zinc-300">close</button>
+   587→          </div>
+   588→          <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-300">{detail.description || 'No local description — consult MITRE ATT&CK documentation.'}</p>
+   589→          {detail.coverage != null ? (
+   590→            <div className="mt-2 flex items-center gap-2">
+   591→              <div className="h-1.5 w-40 overflow-hidden rounded-full bg-zinc-800">
+   592→                <div className={cn('h-full rounded-full', coverageColor(detail.coverage))} style={{ width: `${detail.coverage}%` }} />
+   593→              </div>
+   594→              <span className="text-[10px] text-zinc-500">detection coverage <span className="font-mono font-bold text-zinc-300">{detail.coverage}%</span></span>
+   595→            </div>
+   596→          ) : null}
+   597→          <div className="mt-2">
+   598→            <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">live sightings ({detailSightings.length})</div>
+   599→            {detailSightings.length ? (
+   600→              <div className="mt-1 space-y-1">
+   601→                {detailSightings.slice(0, 5).map((a) => (
+   602→                  <RelatedAlertRow key={a.id} id={a.id} title={a.title} severity={a.severity} createdAt={a.createdAt} onOpen={onOpenAlert} />
+   603→                ))}
+   604→                {detailSightings.length > 5 ? <div className="text-[10px] text-zinc-600">+{detailSightings.length - 5} more in triage</div> : null}
+   605→              </div>
+   606→            ) : (
+   607→              <p className="mt-1 text-[10px] text-zinc-600">No live alerts map to this technique right now — either quiet, or a genuine detection gap (check the coverage % above).</p>
+   608→            )}
+   609→          </div>
+   610→        </div>
+   611→      ) : null}
+   612→    </Panel>
+   613→  )
+   614→}
+   615→
+   616→// ---------------- main view ----------------
+   617→
+   618→export function IntelView() {
+   619→  const alerts = useSoc((s) => s.alerts)
+   620→  const selectAlert = useSoc((s) => s.selectAlert)
+   621→  const setView = useSoc((s) => s.setView)
+   622→
+   623→  // lookup state lives here so the IOC feed / samples / triage pivots all
+   624→  // trigger enrichment from plain event handlers (no effects, no cascades)
+   625→  const [lookupQ, setLookupQ] = useState('')
+   626→  const [phase, setPhase] = useState<'idle' | 'running' | 'done'>('idle')
+   627→  const [result, setResult] = useState<EnrichResult | null>(null)
+   628→  const [visible, setVisible] = useState(0)
+   629→  const timers = useRef<number[]>([])
+   630→
+   631→  const [selectedTech, setSelectedTech] = useState<string | null>(null)
+   632→  const attackRef = useRef<HTMLDivElement>(null)
+   633→
+   634→  const clearTimers = useCallback(() => {
+   635→    for (const t of timers.current) window.clearTimeout(t)
+   636→    timers.current = []
+   637→  }, [])
+   638→
+   639→  useEffect(() => () => clearTimers(), [clearTimers])
+   640→
+   641→  const runLookup = useCallback((value: string) => {
+   642→    const query = value.trim()
+   643→    if (!query) return
+   644→    clearTimers()
+   645→    const res = enrichIoc(query, alerts)
+   646→    setLookupQ(query)
+   647→    setResult(res)
+   648→    setPhase('running')
+   649→    setVisible(0)
+   650→    // staged provider reveal — simulates parallel fan-out to TI providers
+   651→    res.providers.forEach((_, i) => {
+   652→      timers.current.push(window.setTimeout(() => setVisible(i + 1), 300 + i * 320))
+   653→    })
+   654→    timers.current.push(window.setTimeout(() => setPhase('done'), 380 + res.providers.length * 320))
+   655→  }, [alerts, clearTimers])
+   656→
+   657→  const openAlert = useCallback((id: string) => {
+   658→    selectAlert(id)
+   659→    setView('triage')
+   660→  }, [selectAlert, setView])
+   661→
+   662→  const onTechnique = useCallback((id: string) => {
+   663→    setSelectedTech(id)
+   664→    attackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+   665→  }, [])
+   666→
+   667→  // alerts whose raw data touches a known IOC — the intel-relevant slice of the shift
+   668→  const intelMatched = useMemo(() => {
+   669→    const vals = IOCS.map((i) => i.value.toLowerCase())
+   670→    return alerts.filter((a) => {
+   671→      const hay = `${a.srcIP ?? ''} ${a.dstIP ?? ''} ${a.rawLog ?? ''}`.toLowerCase()
+   672→      return vals.some((v) => hay.includes(v))
+   673→    }).length
+   674→  }, [alerts])
+   675→
+   676→  const activeCampaigns = CAMPAIGNS.filter((c) => c.status === 'Active').length
+   677→  const allTech = useMemo(() => MITRE_MATRIX.flatMap((c) => c.techniques), [])
+   678→  const avgCoverage = useMemo(() => Math.round(allTech.reduce((s, t) => s + t.detectionCoverage, 0) / allTech.length), [allTech])
+   679→
+   680→  return (
+   681→    <div className="space-y-4">
+   682→      <div>
+   683→        <h1 className="text-xl font-bold text-zinc-100">Threat Intelligence</h1>
+   684→        <p className="text-xs text-zinc-500">Indicators, campaigns and ATT&CK coverage — the context layer that turns raw alerts into decisions. Enrich an indicator, pivot into the matching alerts, then act on the recommendations.</p>
+   685→      </div>
+   686→
+   687→      {/* KPI strip */}
+   688→      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+   689→        <KpiCard label="Intel indicators" value={IOCS.length} sub="curated platform feed" icon={<Radar className="h-4 w-4" />} />
+   690→        <KpiCard label="Tracked campaigns" value={CAMPAIGNS.length} sub={`${activeCampaigns} active now`} tone={activeCampaigns ? 'text-fuchsia-300' : undefined} icon={<Skull className="h-4 w-4" />} />
+   691→        <KpiCard label="ATT&CK coverage" value={`${avgCoverage}%`} sub="avg detection confidence" icon={<Crosshair className="h-4 w-4" />} />
+   692→        <KpiCard label="Intel-matched alerts" value={intelMatched} sub="live alerts touching known IOCs" tone={intelMatched ? 'text-amber-300' : 'text-zinc-300'} icon={<Link2 className="h-4 w-4" />} />
+   693→      </div>
+   694→
+   695→      <IntelLookup
+   696→        q={lookupQ} onQChange={setLookupQ}
+   697→        phase={phase} result={result} visible={visible}
+   698→        onRun={runLookup} onOpenAlert={openAlert}
+   699→      />
+   700→
+   701→      <div className="grid gap-3 lg:grid-cols-3">
+   702→        <IocFeed onPick={runLookup} />
+   703→        <CampaignCards onTechnique={onTechnique} />
+   704→      </div>
+   705→
+   706→      <div ref={attackRef}>
+   707→        <AttackPanel selected={selectedTech} onSelect={setSelectedTech} onOpenAlert={openAlert} />
+   708→      </div>
+   709→    </div>
+   710→  )
+   711→}
+   712→
