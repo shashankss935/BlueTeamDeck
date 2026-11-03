@@ -341,7 +341,7 @@ export function NetworkView() {
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-zinc-500">
                   <span>campaign: <span className="font-semibold text-amber-300/90">{ioc.campaign}</span></span>
                   <span>source: {ioc.source}</span>
-                  {refs.slice(0, 2).map((r) => <span key={r} className="font-mono">{r}</span>)}
+                  {refs.slice(0, 2).map((r, i) => <span key={`${ioc.id}-ref-${i}`} className="font-mono">{r}</span>)}
                 </div>
               </div>
             ))}
