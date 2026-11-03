@@ -1,5 +1,5 @@
 // ============================================================
-// CyberRange SOC — Training Lab / Investigation School (v17)
+// CyberRange SOC — Training Lab / Investigation School (v18)
 //
 // Structured lessons that teach HOW to investigate with each of
 // the platform's 9 operational modules — written so a fresher
@@ -876,11 +876,13 @@ export interface LabProgress {
   quiz: Record<string, boolean>
   /** one-time certification bonuses */
   certified: Record<string, boolean>
+  /** investigation-method guided-case stages solved, key = stage id */
+  methodStages: Record<string, boolean>
   xp: number
 }
 
 export function emptyLabProgress(): LabProgress {
-  return { primer: {}, primerQuiz: {}, missions: {}, quiz: {}, certified: {}, xp: 0 }
+  return { primer: {}, primerQuiz: {}, missions: {}, quiz: {}, certified: {}, methodStages: {}, xp: 0 }
 }
 
 export function loadLabProgress(): LabProgress {

@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — Training Lab / Investigation School (v17)
+// CyberRange SOC — Training Lab / Investigation School (v18)
 //
 // Fresher-first: a Day-0 primer (what is a SOC, what is an alert,
 // the attacker recipe, the shared vocabulary, the module map, the
@@ -25,6 +25,7 @@ import {
   saveLabProgress, totalMissionCount, totalQuizCount,
 } from '@/lib/soc/training/module-lessons'
 import type { ModuleLesson, PrimerCard } from '@/lib/soc/training/module-lessons'
+import { InvestigationMethod } from '@/components/soc/training/investigation-method'
 import {
   Award, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
   Compass, ExternalLink, GraduationCap, Lightbulb, MapPin, MousePointerClick, Sparkles,
@@ -46,18 +47,22 @@ export function ModuleLessons() {
   const [openLesson, setOpenLesson] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
 
-  // localStorage is only safe after mount (client component behind ready gate)
+  // localStorage is only safe after mount (client component behind ready gate);
+  // 'soc-lab-progress' keeps this view in sync with the method track below
   useEffect(() => {
-    setProgress(loadLabProgress())
-    setLoaded(true)
+    const reload = () => setProgress(loadLabProgress())
+    reload()
+    window.addEventListener('soc-lab-progress', reload)
+    return () => window.removeEventListener('soc-lab-progress', reload)
   }, [])
 
   function mutate(fn: (p: ReturnType<typeof loadLabProgress>) => ReturnType<typeof loadLabProgress>) {
-    setProgress((cur) => {
-      const next = fn(cur)
-      saveLabProgress(next)
-      return next
-    })
+    // eager read-modify-write: React may run lazy updaters during render, so
+    // persistence + the sibling-sync event must never live inside the updater
+    const next = fn(loadLabProgress())
+    saveLabProgress(next)
+    setProgress(next)
+    window.dispatchEvent(new Event('soc-lab-progress'))
   }
 
   function toggleMission(lesson: ModuleLesson, missionId: string, xp: number) {
@@ -398,6 +403,9 @@ export function ModuleLessons() {
         </div>
       </div>
 
+      {/* the investigation method — how a real case works + guided case + study system */}
+      <InvestigationMethod />
+
       {/* overall mastery */}
       <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-3">
         <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
@@ -423,8 +431,8 @@ export function ModuleLessons() {
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
         <p className="text-[11px] leading-relaxed text-zinc-400">
           {primerDone
-            ? 'Day 0 complete — you know what a SOC, an alert and the attacker recipe are. Now pick any module: every lesson starts with a plain-words beginner box, then walks the real investigation workflow with deep-links into the live tool.'
-            : 'Brand new? Start with the Day 0 track above — zero knowledge assumed. Then pick any of the nine modules: each lesson opens with a plain-words beginner box and a safe first look before anything technical appears.'}
+            ? 'Day 0 complete — you know what a SOC, an alert and the attacker recipe are. Next: the investigation method above teaches how a real case runs end-to-end (with a guided case you solve yourself), then pick any module — every lesson starts with a plain-words beginner box and deep-links into the live tool.'
+            : 'Brand new? Start with the Day 0 track above — zero knowledge assumed. Then walk the investigation method: seven steps every real case follows, a guided case where you make every call, and the practice system for learning investigation properly. After that, any of the nine modules opens with its own beginner box.'}
         </p>
       </div>
 
