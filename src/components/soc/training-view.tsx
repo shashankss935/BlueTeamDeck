@@ -1,10 +1,15 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — Training Lab / Learning Center (v13)
-// Choose level → mode → categories → difficulty → length → skills
-// → path, then run the graded scenario workspace. Recommendations
-// target the weakest skills; readiness explains the level ladder.
+// CyberRange SOC — Training Lab (v16)
+// Two wings:
+//   • Investigation School — teaches each of the 9 SOC modules:
+//     what it is for, how an investigation flows through it,
+//     vocabulary, hands-on live missions, knowledge check.
+//   • Scenario Lab — choose level → mode → categories → difficulty
+//     → length → skills → path, then run the graded scenario
+//     workspace. Recommendations target the weakest skills;
+//     readiness explains the level ladder.
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react'
@@ -12,6 +17,7 @@ import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScenarioWorkspace } from './training/scenario-workspace'
+import { ModuleLessons } from './training/module-lessons'
 import type {
   AnalystLevel, AttemptSummary, DecisionDTO, LearningMode, LevelReadiness,
   NextRecommendation, ScenarioInstance, ScenarioLength, SkillId, TrainingSelection,
@@ -72,6 +78,7 @@ export function TrainingView() {
   const [pathId, setPathId] = useState<string | undefined>(undefined)
   const [libSearch, setLibSearch] = useState('')
   const [showLib, setShowLib] = useState(false)
+  const [tab, setTab] = useState<'school' | 'lab'>('school')
 
   const loadAll = useCallback(async () => {
     setLoading(true)
@@ -146,13 +153,34 @@ export function TrainingView() {
 
   return (
     <div className="space-y-4">
-      {/* header */}
+      {/* header + wing tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100"><GraduationCap className="h-5 w-5 text-teal-400" /> Training Lab</h1>
-          <p className="text-xs text-zinc-500">Choose how you train — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.</p>
+          <p className="text-xs text-zinc-500">
+            {tab === 'school'
+              ? 'Investigation School — learn what each SOC module is for and how to investigate with it: workflow, vocabulary, hands-on live missions, knowledge check.'
+              : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
+          </p>
+        </div>
+        <div className="flex gap-1 rounded-lg border border-zinc-800 bg-zinc-900/60 p-1">
+          <button
+            onClick={() => setTab('school')}
+            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors', tab === 'school' ? 'bg-teal-600 text-white' : 'text-zinc-500 hover:text-zinc-200')}
+          >
+            <BookOpen className="h-3.5 w-3.5" /> Investigation School
+          </button>
+          <button
+            onClick={() => setTab('lab')}
+            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors', tab === 'lab' ? 'bg-teal-600 text-white' : 'text-zinc-500 hover:text-zinc-200')}
+          >
+            <Play className="h-3.5 w-3.5" /> Scenario Lab
+          </button>
         </div>
       </div>
+
+      {tab === 'school' ? <ModuleLessons /> : (
+      <>
 
       {/* recommendation banner */}
       {recommendations.length ? (
@@ -384,6 +412,8 @@ export function TrainingView() {
         </button>
         {showLib ? <LibraryBrowser search={libSearch} setSearch={setLibSearch} onPick={(sel) => void start(sel)} /> : null}
       </section>
+      </>
+      )}
     </div>
   )
 }
