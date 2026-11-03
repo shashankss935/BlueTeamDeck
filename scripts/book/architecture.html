@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 900px; background: #ffffff;
+    font-family: 'Helvetica Neue', Arial, 'Noto Sans SC', sans-serif;
+    color: #142840; padding: 18px 20px 20px;
+  }
+  .canvas { width: 860px; margin: 0 auto; position: relative; }
+  .band {
+    border: 1.5px solid #c0d0e2; border-radius: 10px;
+    background: #f5f8fc; padding: 14px 16px 16px; position: relative;
+  }
+  .band-title {
+    font-size: 15px; font-weight: 700; letter-spacing: 1.5px;
+    color: #1a4a7a; text-transform: uppercase; margin-bottom: 10px;
+  }
+  .row { display: flex; gap: 14px; }
+  .node {
+    flex: 1 1 0; background: #ffffff; border: 1.5px solid #c0d0e2;
+    border-radius: 8px; padding: 10px 12px; min-width: 0;
+  }
+  .node h4 { font-size: 18px; font-weight: 700; color: #142840; margin-bottom: 4px; }
+  .node p { font-size: 14px; line-height: 1.45; color: #5a7a96; }
+  .node.dark { background: #1a4a7a; border-color: #1a4a7a; }
+  .node.dark h4 { color: #ffffff; }
+  .node.dark p { color: #cfe0ef; }
+  .node.accent { border-color: #2d7ab3; background: #eef5fb; }
+  .engine .node { border-color: #2d7ab3; background: #eef5fb; }
+  /* fixed-height gap lanes between bands: arrows + tags live ONLY here */
+  .gap { position: relative; height: 84px; width: 100%; }
+  .gap svg { position: absolute; left: 0; top: 0; }
+  .tag {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    font-size: 14px; font-weight: 600; color: #1a4a7a;
+    background: #edf2f9; border: 1px solid #c0d0e2; border-radius: 12px;
+    padding: 3px 11px; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div class="canvas" id="cv">
+  <div class="band">
+    <div class="band-title">Browser (one page, client-side)</div>
+    <div class="row">
+      <div class="node"><h4>SocApp shell + 12 views</h4><p>src/components/soc/* — dashboard, triage, incidents, network, intel, detections, vulns, playbooks, terminal, training, academy, career</p></div>
+      <div class="node"><h4>zustand store</h4><p>src/store/soc-client.ts — socket.io client (path /engine/, polling transport), 3-10s HTTP polling fallback, delta-merge of action outcomes</p></div>
+    </div>
+  </div>
+
+  <div class="gap">
+    <svg width="860" height="84" viewBox="0 0 860 84">
+      <defs>
+        <marker id="arr" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 z" fill="#2d7ab3"/>
+        </marker>
+      </defs>
+      <line x1="120" y1="0" x2="120" y2="80" stroke="#2d7ab3" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="640" y1="0" x2="640" y2="80" stroke="#2d7ab3" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+    </svg>
+    <div class="tag" style="left:145px;">HTTP fetch /api/soc/*</div>
+    <div class="tag" style="left:455px;">socket.io /engine/ (proxy to :3004)</div>
+  </div>
+
+  <div class="band">
+    <div class="band-title">Next.js 16 server :3000 (state, grading, persistence)</div>
+    <div class="row">
+      <div class="node accent"><h4>13 API routes /api/soc/*</h4><p>state, action (32 types), alert/[id], ingest, training, academy/quiz, ai-assist, intel/*, vm/tick, vuln/*</p></div>
+      <div class="node dark"><h4>store.ts singleton (1,735 ln)</h4><p>alerts (cap 300), incidents, shift, metrics; act() dispatcher; redactAlert until classification</p></div>
+      <div class="node dark"><h4>training/engine.ts</h4><p>scenario lifecycle + server-side grading; instance in globalThis.__socTraining</p></div>
+      <div class="node"><h4>SQLite via Prisma 6</h4><p>db/custom.db — 7 models: AnalystProfile, Achievement, LessonProgress, PlaybookStep, VulnAssignment, ScanRun, TrainingAttempt</p></div>
+    </div>
+  </div>
+
+  <div class="gap">
+    <svg width="860" height="84" viewBox="0 0 860 84">
+      <defs>
+        <marker id="arr2" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 z" fill="#2d7ab3"/>
+        </marker>
+      </defs>
+      <line x1="170" y1="84" x2="170" y2="4" stroke="#2d7ab3" stroke-width="2" marker-end="url(#arr2)"/>
+    </svg>
+    <div class="tag" style="left:200px;">POST /api/soc/ingest (every generated alert, 4s timeout)</div>
+  </div>
+
+  <div class="band engine">
+    <div class="band-title">soc-engine — Bun microservice :3004 (stateless, memory only)</div>
+    <div class="row">
+      <div class="node"><h4>Alert generator</h4><p>imports ALERT_TEMPLATES (46) + CHAINS (7) directly from src/lib/soc/shared/templates.ts — single source of truth</p></div>
+      <div class="node"><h4>Telemetry + log stream</h4><p>net:tick 1/s random walk, log:line 1.1/s (firewall, dns, proxy, windows, edr, ids), 40-line backlog</p></div>
+      <div class="node"><h4>4 intensities</h4><p>calm 14-26s / normal 7-14s / busy 3.5-7s / storm 1.6-3.6s; chain chance 8-30%</p></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
