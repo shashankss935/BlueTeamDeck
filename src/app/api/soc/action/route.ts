@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
-import type { VulnStatus } from '@/lib/soc/intel'
+import type { VmScanType, VmStatus } from '@/lib/soc/vuln-mgmt'
 import {
   classifyAlert, escalateAlert, resolveAlert, startInvestigation, addNote, deleteAlert,
   incidentStep, incidentLessons, incidentClose, incidentComment,
   playbookStepDone, playbookAddStep, playbookRemoveStep,
-  assignVuln, setVulnStatus,
+  vmAssign, vmSetStatus, vmNote, vmRiskAccept, vmFalsePositive, vmScanStart, vmScanCancel,
   completeLesson, completeQuiz,
   shiftAction, setGuidedMode, resetProgress,
   trackView, openPeerAlert, checkListItem, executeContainment,
   adjustSeverity, saveClosureSummary, createCampaignIncident,
   redactAlert,
 } from '@/lib/soc/store'
+import type { ActionOutcome } from '@/lib/soc/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,8 +37,13 @@ type Action =
   | { type: 'playbook-step'; playbookId: string; stepId: string }
   | { type: 'playbook-add-step'; playbookId: string; title: string; description: string }
   | { type: 'playbook-remove-step'; stepId: string }
-  | { type: 'vuln-assign'; vulnId: string; team: string }
-  | { type: 'vuln-status'; vulnId: string; status: VulnStatus }
+  | { type: 'vm-assign'; findingId: string; team: string }
+  | { type: 'vm-status'; findingId: string; status: VmStatus }
+  | { type: 'vm-note'; findingId: string; text: string }
+  | { type: 'vm-risk-accept'; findingId: string; justification: string; days: number; approver: string }
+  | { type: 'vm-fp'; findingId: string; justification: string }
+  | { type: 'vm-scan-start'; zone: string; scanType: VmScanType }
+  | { type: 'vm-scan-cancel'; scanId: string }
   | { type: 'lesson-complete'; lessonId: string }
   | { type: 'quiz-complete'; moduleId: string; score: number; total: number }
   | { type: 'shift'; action: 'start' | 'end' }
@@ -54,7 +60,7 @@ export async function POST(req: NextRequest) {
   try {
     // v13: every action result that carries an alert goes through redactAlert —
     // hidden grading truth never leaves the server pre-classification.
-    const ship = (r: Record<string, unknown>) => {
+    const ship = (r: ActionOutcome) => {
       if (r && typeof r === 'object' && r.alert) r.alert = redactAlert(r.alert as never)
       return NextResponse.json(r)
     }
@@ -79,8 +85,13 @@ export async function POST(req: NextRequest) {
       case 'playbook-step': return ship(await playbookStepDone(body.playbookId, body.stepId))
       case 'playbook-add-step': return ship(await playbookAddStep(body.playbookId, body.title, body.description))
       case 'playbook-remove-step': return ship(await playbookRemoveStep(body.stepId))
-      case 'vuln-assign': return ship(await assignVuln(body.vulnId, body.team))
-      case 'vuln-status': return ship(await setVulnStatus(body.vulnId, body.status))
+      case 'vm-assign': return ship(await vmAssign(body.findingId, body.team))
+      case 'vm-status': return ship(await vmSetStatus(body.findingId, body.status))
+      case 'vm-note': return ship(await vmNote(body.findingId, body.text))
+      case 'vm-risk-accept': return ship(await vmRiskAccept(body.findingId, body.justification, body.days, body.approver))
+      case 'vm-fp': return ship(await vmFalsePositive(body.findingId, body.justification))
+      case 'vm-scan-start': return ship(await vmScanStart(body.zone, body.scanType))
+      case 'vm-scan-cancel': return ship(await vmScanCancel(body.scanId))
       case 'lesson-complete': return ship(await completeLesson(body.lessonId))
       case 'quiz-complete': return ship(await completeQuiz(body.moduleId, body.score, body.total))
       case 'shift': return ship(await shiftAction(body.action))

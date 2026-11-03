@@ -6,8 +6,7 @@
 
 import { create } from 'zustand'
 import { io, type Socket } from 'socket.io-client'
-import type { PlatformAlert, Incident, Metrics, Progress, ShiftState } from '@/lib/soc/store'
-import type { Vuln } from '@/lib/soc/intel'
+import type { PlatformAlert, Incident, Metrics, Progress, ShiftState, VmWireState, VmFindingDetail } from '@/lib/soc/store'
 import type { PlaybookStep } from '@/lib/soc/playbooks'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 
@@ -43,7 +42,7 @@ interface FullStateResponse {
   metrics: Metrics
   progress: Progress
   shift: ShiftState
-  vulns: Array<Vuln & { assignedTo?: string; statusOverride?: string; recommendedTeam: string }>
+  vm: VmWireState
   playbooks: Array<{ id: string; steps: PlaybookStep[] }>
   levels: Array<{ min: number; name: string; role: string }>
 }
@@ -75,7 +74,8 @@ interface SocState {
   metrics: Metrics | null
   progress: Progress | null
   shift: ShiftState | null
-  vulns: FullStateResponse['vulns']
+  vm: VmWireState | null
+  vmDetail: Record<string, VmFindingDetail>
   playbooks: FullStateResponse['playbooks']
   levels: FullStateResponse['levels']
 
@@ -105,6 +105,8 @@ interface SocState {
   init: () => void
   refresh: () => Promise<void>
   loadAlertDetail: (id: string) => Promise<void>
+  loadVulnDetail: (id: string) => Promise<VmFindingDetail | null>
+  vmTick: () => Promise<void>
   act: (action: Record<string, unknown>) => Promise<ActionResponse | null>
   setIntensity: (key: string) => void
   resetProgress: () => Promise<void>
@@ -117,7 +119,18 @@ let refreshTimer: ReturnType<typeof setTimeout> | null = null
 const detailFetched = new Set<string>()
 // zero-popup: ids already logged to the bell (dedupes socket vs polling paths)
 const seenAlertIds = new Set<string>()
+// VM engine events (scan completions, verification verdicts, risk expiries)
+const seenVmEventIds = new Set<string>()
 let firstRefreshDone = false
+
+function drainVmEvents(vm: VmWireState, pushNotif: (sev: 'ok' | 'info' | 'crit', title: string) => void): void {
+  for (const ev of vm.events ?? []) {
+    if (seenVmEventIds.has(ev.id)) continue
+    seenVmEventIds.add(ev.id)
+    if (!firstRefreshDone) continue // seed silently on boot
+    pushNotif(ev.kind === 'ok' ? 'ok' : ev.kind === 'crit' ? 'crit' : 'info', ev.text)
+  }
+}
 
 function scheduleDebouncedRefresh(refresh: () => Promise<void>) {
   if (refreshTimer) clearTimeout(refreshTimer)
@@ -137,7 +150,8 @@ export const useSoc = create<SocState>((set, get) => ({
   metrics: null,
   progress: null,
   shift: null,
-  vulns: [],
+  vm: null,
+  vmDetail: {},
   playbooks: [],
   levels: [],
 
@@ -169,6 +183,34 @@ export const useSoc = create<SocState>((set, get) => ({
       detailFetched.delete(id) // allow retry on next open
     }
   },
+  // Lazy-load the heavy finding detail (plugin output / references / activity)
+  // from /api/soc/vuln/[id] — same wire-diet pattern as alert evidence.
+  loadVulnDetail: async (id) => {
+    try {
+      const r = await fetch(`/api/soc/vuln/${encodeURIComponent(id)}`, { cache: 'no-store' })
+      if (!r.ok) return null
+      const detail = (await r.json()) as VmFindingDetail
+      set((s) => ({ vmDetail: { ...s.vmDetail, [id]: detail } }))
+      return detail
+    } catch {
+      return null
+    }
+  },
+
+  // Fast VM-only poll (2s) used while scans are running — advances the
+  // simulated scan clock and returns just the VM section.
+  vmTick: async () => {
+    try {
+      const r = await fetch('/api/soc/vm/tick', { cache: 'no-store' })
+      if (!r.ok) return
+      const vm = (await r.json()) as VmWireState
+      drainVmEvents(vm, (sev, title) => get().pushNotif(sev, title))
+      set({ vm })
+    } catch {
+      // transient — next poll recovers
+    }
+  },
+
   triageNavStack: [],
   pushTriageNav: (id) => set((s) => ({ triageNavStack: [...s.triageNavStack.slice(-5), id] })),
   popTriageNav: () => {
@@ -327,10 +369,11 @@ export const useSoc = create<SocState>((set, get) => ({
         metrics: data.metrics,
         progress: data.progress,
         shift: data.shift,
-        vulns: data.vulns,
+        vm: data.vm,
         playbooks: data.playbooks,
         levels: data.levels,
       })
+      if (data.vm) drainVmEvents(data.vm, (sev, title) => get().pushNotif(sev, title))
     } catch {
       // server warming up — retry on next interval
     }
@@ -367,8 +410,9 @@ export const useSoc = create<SocState>((set, get) => ({
         get().pushNotif(sev, res.message)
       }
       if (res.progress) {
-        // refresh to pick up playbook amendments etc.
-        if (action.type === 'playbook-add-step' || action.type === 'playbook-remove-step' || action.type === 'reset') {
+        // refresh to pick up playbook amendments, VM lifecycle changes and scans
+        if (action.type === 'playbook-add-step' || action.type === 'playbook-remove-step' || action.type === 'reset'
+          || (typeof action.type === 'string' && action.type.startsWith('vm-'))) {
           void get().refresh()
         }
       }

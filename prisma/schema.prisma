@@ -43,12 +43,37 @@ model PlaybookStep {
   amended     Boolean @default(false)
 }
 
+// v2 vulnerability management — per-finding lifecycle state (assignment,
+// workflow status, activity log, risk acceptance, verification attempts)
 model VulnAssignment {
-  id         String   @id
-  assignedTo String
-  status     String   @default("Assigned")
-  note       String?
-  updatedAt  DateTime @updatedAt
+  id               String    @id
+  assignedTo       String
+  status           String    @default("Assigned")
+  note             String?
+  activity         String?   // JSON VmActivity[]
+  riskBy           String?
+  riskJustification String?
+  riskExpiresAt    DateTime?
+  fpJustification  String?
+  verifiedAt       DateTime?
+  attempts         Int       @default(0)
+  discoveredAt     DateTime?
+  updatedAt        DateTime  @updatedAt
+}
+
+// v2 vulnerability management — simulated zone / verification scan runs
+model ScanRun {
+  id              String    @id
+  zone            String
+  type            String    // discovery | credentialed | verification
+  status          String    // running | completed | cancelled
+  targetAssets    String    @default("[]") // JSON string[]
+  targetFindingId String?
+  startedAt       DateTime
+  durationMs      Int       @default(20000)
+  completedAt     DateTime?
+  newFindings     String    @default("[]")  // JSON finding ids
+  newResolved     String    @default("[]")  // JSON finding ids
 }
 
 // v13 — completed training-lab scenario attempts (skill-based assessment)

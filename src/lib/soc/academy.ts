@@ -16,6 +16,8 @@ export const ACHIEVEMENTS: Array<{ id: string; title: string; desc: string; icon
   { id: 'playbook-author', title: 'Playbook Author', desc: 'Amend a playbook with your own step', icon: 'pen', xp: 40 },
   { id: 'playbook-runner', title: 'By The Book', desc: 'Complete all steps of a playbook run', icon: 'book', xp: 30 },
   { id: 'vuln-triage', title: 'Patch Master', desc: 'Correctly prioritize and assign 5 vulnerabilities', icon: 'wrench', xp: 30 },
+  { id: 'vuln-verified', title: 'Patch Proven', desc: 'Close a finding with a verification re-scan — the scanner, not the checkbox, decides', icon: 'check-circle', xp: 40 },
+  { id: 'vuln-sweep', title: 'Full Sweep', desc: 'Complete a scan in all five network zones', icon: 'radar', xp: 50 },
   { id: 'scholar-1', title: 'Student of the Craft', desc: 'Complete your first Academy lesson', icon: 'graduation', xp: 40 },
   { id: 'scholar-10', title: 'Deep Reader', desc: 'Complete 10 Academy lessons', icon: 'book-open', xp: 60 },
   { id: 'scholar-l1', title: 'L1 Certified — Foundations', desc: 'Pass the Easy certification exam (SOC Foundations, 100 questions)', icon: 'certificate', xp: 80 },

@@ -6,7 +6,13 @@
 
 import { db } from '@/lib/db'
 import type { EngineAlert, GroundTruth, Severity, AlertStatus } from '@/lib/soc/shared/ids'
-import { VULNS, VULN_TEAMS, type Vuln, type VulnStatus } from '@/lib/soc/intel'
+import {
+  VM_ASSETS, VM_ZONES, VM_SCANNERS, VM_TEAMS, buildFindings, computeVmMetrics,
+  isResolved, scanDurationMs, scanProgress, verificationOutcome, vprScore, cvssVectorChips,
+  VM_TRANSITIONS,
+  type VmActivity, type VmAsset, type VmCatalog, type VmMetrics, type VmSeverity,
+  type VmScanRun, type VmScanType, type VmScanner, type VmStatus, type VmTier, type VmZone,
+} from '@/lib/soc/vuln-mgmt'
 import { PLAYBOOKS, playbookStepsFor, type PlaybookStep } from '@/lib/soc/playbooks'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
 import { SOC_EXAMS, examById, examKey, isExamPassed } from '@/lib/soc/academy-exams'
@@ -155,6 +161,18 @@ function nextIncidentId(): string {
   return `INC-2026-${String(incidentSeq).padStart(4, '0')}`
 }
 
+// ---------------- v2 vulnerability management ----------------
+export interface VmFindingOverride {
+  status?: VmStatus
+  assignedTo?: string
+  activity?: VmActivity[]
+  risk?: { by: string; justification: string; expiresAt: string }
+  fp?: string
+  attempts?: number
+  discoveredAt?: string
+  verifiedAt?: string
+}
+
 function freshPhases(): IncidentPhase[] {
   return PHASE_DEFS.map((p) => ({
     name: p.name,
@@ -171,13 +189,23 @@ interface SocStore {
   shift: ShiftState
   playbookStepState: Record<string, string[]> // playbookId -> completed step ids (session)
   playbookRuns: Record<string, boolean>       // playbookId -> fully completed once
-  vulnState: Record<string, { assignedTo?: string; status?: VulnStatus; note?: string }>
+  vm: {
+    findingState: Record<string, VmFindingOverride> // FND-#### -> lifecycle overrides
+    scans: VmScanRun[]
+    scanSeq: number
+    scansSeeded: boolean
+    events: Array<{ id: string; kind: 'ok' | 'info' | 'crit'; text: string }>
+  }
   selectedAlertFallback?: string | null
   loaded: boolean
   loadingPromise?: Promise<void>
 }
 
 const g = globalThis as unknown as { __socStore?: SocStore }
+
+function freshVmState() {
+  return { findingState: {}, scans: [], scanSeq: 41, scansSeeded: false, events: [] as Array<{ id: string; kind: 'ok' | 'info' | 'crit'; text: string }> }
+}
 
 function store(): SocStore {
   if (!g.__socStore) {
@@ -193,9 +221,12 @@ function store(): SocStore {
       shift: { active: false, triageDuringShift: 0, correctDuringShift: 0 },
       playbookStepState: {},
       playbookRuns: {},
-      vulnState: {},
+      vm: freshVmState(),
       loaded: false,
     }
+  } else if (!g.__socStore.vm) {
+    // module hot-reload / legacy singleton — backfill the v2 VM section
+    g.__socStore.vm = freshVmState()
   }
   return g.__socStore
 }
@@ -206,12 +237,13 @@ async function loadPersisted(): Promise<void> {
   if (s.loaded || s.loadingPromise) return s.loadingPromise
   s.loadingPromise = (async () => {
     try {
-      const [profile, achievements, lessons, pbSteps, vulnAssigns] = await Promise.all([
+      const [profile, achievements, lessons, pbSteps, vulnAssigns, scanRuns] = await Promise.all([
         db.analystProfile.findUnique({ where: { id: 'singleton' } }),
         db.achievement.findMany(),
         db.lessonProgress.findMany(),
         db.playbookStep.findMany(),
         db.vulnAssignment.findMany(),
+        db.scanRun.findMany(),
       ])
       if (profile) {
         s.progress.xp = profile.xp
@@ -226,7 +258,37 @@ async function loadPersisted(): Promise<void> {
       s.progress.achievements = achievements.map((a) => ({ id: a.id, unlockedAt: a.unlockedAt.toISOString() }))
       s.progress.lessonsDone = lessons.map((l) => l.id)
       for (const l of lessons) if (l.quizScore != null) s.progress.quizScores[l.id.replace(/:quiz$/, '')] = l.quizScore
-      for (const v of vulnAssigns) s.vulnState[v.id] = { assignedTo: v.assignedTo, status: v.status as VulnStatus, note: v.note ?? undefined }
+      // v2 VM lifecycle state (new finding ids FND-####; legacy v1..v12 rows simply don't match)
+      for (const v of vulnAssigns) {
+        s.vm.findingState[v.id] = {
+          status: v.status as VmStatus,
+          assignedTo: v.assignedTo === 'Unassigned' ? undefined : v.assignedTo,
+          activity: v.activity ? (JSON.parse(v.activity) as VmActivity[]) : undefined,
+          risk: v.riskBy && v.riskJustification && v.riskExpiresAt
+            ? { by: v.riskBy, justification: v.riskJustification, expiresAt: v.riskExpiresAt.toISOString() }
+            : undefined,
+          fp: v.fpJustification ?? undefined,
+          attempts: v.attempts,
+          discoveredAt: v.discoveredAt?.toISOString(),
+          verifiedAt: v.verifiedAt?.toISOString(),
+        }
+      }
+      for (const r of scanRuns) {
+        s.vm.scans.push({
+          id: r.id, zone: r.zone, type: r.type as VmScanType, status: r.status as VmScanRun['status'],
+          targetAssets: JSON.parse(r.targetAssets) as string[], targetFindingId: r.targetFindingId ?? undefined,
+          startedAt: r.startedAt.toISOString(), durationMs: r.durationMs,
+          completedAt: r.completedAt?.toISOString(),
+          newFindingIds: JSON.parse(r.newFindings) as string[], resolvedFindingIds: JSON.parse(r.newResolved) as string[],
+        })
+      }
+      s.vm.scans.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
+      const maxSeq = s.vm.scans.reduce((m, r) => {
+        const n = parseInt(r.id.split('-').pop() ?? '0', 10)
+        return Number.isFinite(n) ? Math.max(m, n) : m
+      }, 41)
+      s.vm.scanSeq = Math.max(s.vm.scanSeq, maxSeq)
+      s.vm.scansSeeded = scanRuns.length > 0
       // playbook amendments are read on demand in getPlaybooks()
     } catch (e) {
       console.error('[soc-store] persistence load failed', e)
@@ -856,69 +918,590 @@ export async function playbookRemoveStep(stepId: string): Promise<ActionResult> 
   return { ok: true, kind: 'info', message: 'Custom step removed.' }
 }
 
-// ---------------- vulnerabilities ----------------
-function recommendedTeam(v: Vuln): string {
-  if (/k8s|container/i.test(v.host)) return 'Cloud Platform'
-  if (/vpn|firewall|gateway-net/i.test(v.host)) return 'Infra & Network'
-  if (/ci-runner|jenkins/i.test(v.host)) return 'AppSec Engineering'
-  if (/bastion|wks-|desktop/i.test(v.host)) return 'Endpoint Engineering'
-  return 'AppSec Engineering'
+// ---------------- vulnerability management (v2) ----------------
+// Tenable/Qualys-grade lifecycle: asset inventory, scanner fleet, zone scans,
+// CVSS 3.1 + EPSS/KEV threat context, workflow state machine and
+// verification re-scans. Ground rules:
+//  - the catalog is deterministic (stable FND-#### ids)
+//  - only lifecycle overrides persist (VulnAssignment) — the matrix regenerates
+//  - 'Fixed' can only be reached through a verification re-scan
+
+interface VmRuntimeFinding {
+  cat: VmCatalog
+  status: VmStatus
+  assignedTo?: string
+  activity: VmActivity[]
+  risk?: { by: string; justification: string; expiresAt: string }
+  fp?: string
+  attempts: number
+  discoveredAt?: string
+  verifiedAt?: string
+  active: boolean
 }
 
-export async function assignVuln(vulnId: string, team: string): Promise<ActionResult> {
-  await loadPersisted()
+/** Resolve catalog + persisted overrides into authoritative runtime findings. */
+function vmRuntime(): VmRuntimeFinding[] {
   const s = store()
-  const v = VULNS.find((x) => x.id === vulnId)
-  if (!v) return { ok: false, message: 'Vulnerability not found' }
-  const st = (s.vulnState[vulnId] ??= {})
-  st.assignedTo = team
-  st.status = 'Assigned'
-  await db.vulnAssignment.upsert({
-    where: { id: vulnId },
-    create: { id: vulnId, assignedTo: team, status: 'Assigned' },
-    update: { assignedTo: team, status: 'Assigned' },
-  }).catch(() => {})
-  const rec = recommendedTeam(v)
-  if (team === rec) {
-    s.progress.xp += 5
-    await checkVulnAchievements()
-    return { ok: true, kind: 'good', xpDelta: 5, message: `Assigned to ${team} — correct owner for ${v.host}. +5 XP` }
+  return buildFindings(new Date()).map((cat) => {
+    const ini = cat.finding.initial
+    const ov = s.vm.findingState[cat.finding.id]
+    return {
+      cat,
+      status: ov?.status ?? ini.status,
+      assignedTo: ov?.assignedTo ?? ini.assignedTo,
+      activity: ov?.activity ?? ini.activity,
+      risk: ov?.risk ?? ini.risk,
+      fp: ov?.fp ?? ini.fp,
+      attempts: ov?.attempts ?? ini.attempts,
+      discoveredAt: ov?.discoveredAt,
+      verifiedAt: ov?.verifiedAt,
+      active: !cat.finding.dormant || !!ov?.discoveredAt,
+    }
+  })
+}
+
+/** Mutable per-finding override (created on first touch from initial state). */
+function vmOverrideFor(cat: VmCatalog): VmFindingOverride {
+  const s = store()
+  let ov = s.vm.findingState[cat.finding.id]
+  if (!ov) {
+    const ini = cat.finding.initial
+    ov = {
+      status: ini.status,
+      assignedTo: ini.assignedTo,
+      activity: ini.activity,
+      risk: ini.risk,
+      fp: ini.fp,
+      attempts: ini.attempts,
+      verifiedAt: cat.finding.resolvedAt,
+    }
+    s.vm.findingState[cat.finding.id] = ov
   }
-  return { ok: true, kind: 'info', message: `Assigned to ${team}. Consider: ${v.host} is typically owned by ${rec}.` }
+  return ov
 }
 
-async function checkVulnAchievements(): Promise<void> {
+function persistFinding(id: string, ov: VmFindingOverride): void {
+  const data = {
+    assignedTo: ov.assignedTo ?? 'Unassigned',
+    status: ov.status ?? 'Open',
+    activity: ov.activity ? JSON.stringify(ov.activity.slice(-80)) : undefined,
+    riskBy: ov.risk?.by,
+    riskJustification: ov.risk?.justification,
+    riskExpiresAt: ov.risk ? new Date(ov.risk.expiresAt) : undefined,
+    fpJustification: ov.fp,
+    attempts: ov.attempts ?? 0,
+    discoveredAt: ov.discoveredAt ? new Date(ov.discoveredAt) : undefined,
+    verifiedAt: ov.verifiedAt ? new Date(ov.verifiedAt) : undefined,
+  }
+  void db.vulnAssignment.upsert({ where: { id }, create: { id, ...data }, update: data })
+    .catch((e) => console.error('[soc-store] vm persist failed', e))
+}
+
+function persistScan(run: VmScanRun): void {
+  void db.scanRun.upsert({
+    where: { id: run.id },
+    create: {
+      id: run.id, zone: run.zone, type: run.type, status: run.status,
+      targetAssets: JSON.stringify(run.targetAssets), targetFindingId: run.targetFindingId,
+      startedAt: new Date(run.startedAt), durationMs: run.durationMs,
+      completedAt: run.completedAt ? new Date(run.completedAt) : undefined,
+      newFindings: JSON.stringify(run.newFindingIds), newResolved: JSON.stringify(run.resolvedFindingIds),
+    },
+    update: {
+      status: run.status, targetAssets: JSON.stringify(run.targetAssets),
+      completedAt: run.completedAt ? new Date(run.completedAt) : undefined,
+      newFindings: JSON.stringify(run.newFindingIds), newResolved: JSON.stringify(run.resolvedFindingIds),
+    },
+  }).catch((e) => console.error('[soc-store] scan persist failed', e))
+}
+
+function vmEvent(kind: 'ok' | 'info' | 'crit', text: string): void {
   const s = store()
-  const assignedCount = Object.values(s.vulnState).filter((v) => v.assignedTo).length
-  if (assignedCount >= 5) await unlock('vuln-triage')
+  s.vm.events.push({ id: `vme-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, kind, text })
+  if (s.vm.events.length > 40) s.vm.events.splice(0, s.vm.events.length - 40)
+}
+
+function queueVmReward(xp: number, achievementId?: string): void {
+  const s = store()
+  if (xp) s.progress.xp += xp
+  void persistProfile()
+  if (achievementId) void unlock(achievementId).then(() => persistProfile())
+}
+
+// -------- wire model (state payload — plugin output stays server-side) --------
+
+export interface VmFindingWire {
+  id: string
+  checkId: string
+  cve?: string
+  title: string
+  family: string
+  severity: VmSeverity
+  cvss: number
+  vector?: string
+  isPolicy: boolean
+  epss?: number
+  epssTrend?: 'rising' | 'stable' | 'falling'
+  kev?: boolean
+  kevSince?: string
+  exploitMaturity?: 'Weaponized' | 'POC' | 'None'
+  cwe?: string
+  assetId: string
+  hostname: string
+  ip: string
+  os: string
+  kind: string
+  zone: string
+  tier: VmTier
+  ownerTeam: string
+  internetFacing: boolean
+  credential: string
+  port: string
+  proto: string
+  status: VmStatus
+  assignedTo?: string
+  vpr: number
+  slaDays: number
+  ageDays: number
+  dueInDays: number
+  firstSeen: string
+  lastSeen: string
+  resolvedAt?: string
+  verifiedAt?: string
+  attempts: number
+  verification: 'none' | 'pending' | 'verified' | 'regressed'
+  campaign?: string
+  solutionType: string
+  credentialedOnly: boolean
+}
+
+export interface VmWireState {
+  findings: VmFindingWire[]
+  assets: VmAsset[]
+  zones: VmZone[]
+  scanners: VmScanner[]
+  scans: VmScanRun[]
+  metrics: VmMetrics
+  teams: string[]
+  events: Array<{ id: string; kind: 'ok' | 'info' | 'crit'; text: string }>
+}
+
+function vmToWire(rf: VmRuntimeFinding): VmFindingWire {
+  const { cat } = rf
+  const c = cat.check
+  const a = cat.asset
+  const firstSeen = rf.discoveredAt ?? cat.finding.firstSeen
+  const ageDays = Math.round(((Date.now() - new Date(firstSeen).getTime()) / 86400000) * 10) / 10
+  return {
+    id: cat.finding.id,
+    checkId: c.id,
+    cve: c.cve,
+    title: c.title,
+    family: c.family,
+    severity: cat.severity,
+    cvss: cat.cvss,
+    vector: cat.vector,
+    isPolicy: !c.cve,
+    epss: c.epss,
+    epssTrend: c.epssTrend,
+    kev: c.kev,
+    kevSince: c.kevSince,
+    exploitMaturity: c.exploitMaturity,
+    cwe: c.cwe,
+    assetId: a.id, hostname: a.hostname, ip: a.ip, os: a.os, kind: a.kind, zone: a.zone,
+    tier: a.tier, ownerTeam: a.ownerTeam, internetFacing: a.internetFacing, credential: a.credential,
+    port: cat.finding.port, proto: cat.finding.proto,
+    status: rf.status,
+    assignedTo: rf.assignedTo,
+    vpr: vprScore({ cvss: cat.cvss, epss: c.epss, kev: c.kev, exploitMaturity: c.exploitMaturity, internetFacing: a.internetFacing, tier: a.tier, ageDays, slaDays: cat.slaDays, status: rf.status }),
+    slaDays: cat.slaDays,
+    ageDays,
+    dueInDays: Math.round((cat.slaDays - ageDays) * 10) / 10,
+    firstSeen,
+    lastSeen: cat.finding.lastSeen,
+    resolvedAt: rf.status === 'Fixed' ? (rf.verifiedAt ?? cat.finding.resolvedAt) : undefined,
+    verifiedAt: rf.verifiedAt,
+    attempts: rf.attempts,
+    verification: rf.status === 'Fix-Pending-Verification' ? 'pending' : rf.verifiedAt ? 'verified' : rf.attempts > 0 ? 'regressed' : 'none',
+    campaign: c.campaign,
+    solutionType: c.solutionType,
+    credentialedOnly: cat.finding.credentialedOnly,
+  }
+}
+
+// -------- scan simulation --------
+
+function startVerificationScan(cat: VmCatalog): VmScanRun {
+  const s = store()
+  s.vm.scanSeq += 1
+  const run: VmScanRun = {
+    id: `SCN-2026-${String(s.vm.scanSeq).padStart(4, '0')}`,
+    zone: cat.asset.zone,
+    type: 'verification',
+    status: 'running',
+    targetAssets: [cat.asset.id],
+    targetFindingId: cat.finding.id,
+    startedAt: new Date().toISOString(),
+    durationMs: scanDurationMs('verification', 1),
+    newFindingIds: [],
+    resolvedFindingIds: [],
+  }
+  s.vm.scans.unshift(run)
+  persistScan(run)
+  return run
+}
+
+function completeScanSync(run: VmScanRun, now: Date): void {
+  const s = store()
+  run.status = 'completed'
+  run.completedAt = now.toISOString()
+  if (run.type === 'verification' && run.targetFindingId) {
+    const cat = buildFindings(now).find((c) => c.finding.id === run.targetFindingId)
+    const ov = cat ? s.vm.findingState[run.targetFindingId] : undefined
+    if (cat && ov && ov.status === 'Fix-Pending-Verification') {
+      const outcome = verificationOutcome(cat.finding.id, cat.check.id, ov.attempts ?? 0, cat.check)
+      const base = ov.activity ?? cat.finding.initial.activity
+      if (outcome === 'verified') {
+        ov.status = 'Fixed'
+        ov.verifiedAt = now.toISOString()
+        ov.activity = [...base, { at: now.toISOString(), by: 'system', text: `Verification scan ${run.id} confirmed the fix — the plugin no longer detects the vulnerable version. Finding closed as Fixed.` }]
+        run.resolvedFindingIds = [run.targetFindingId]
+        queueVmReward(15, 'vuln-verified')
+        vmEvent('ok', `Verification scan ${run.id}: fix VERIFIED — ${cat.check.cve ?? cat.check.title} closed as Fixed. +15 XP`)
+      } else {
+        ov.status = 'Reopened'
+        ov.attempts = (ov.attempts ?? 0) + 1
+        ov.activity = [...base, { at: now.toISOString(), by: 'system', text: `Verification scan ${run.id} STILL DETECTS the vulnerable version — the fix did not take effect (was the service restarted? was the right component patched?). Finding reopened.` }]
+        vmEvent('crit', `Verification scan ${run.id}: fix FAILED verification — ${cat.check.cve ?? cat.check.title} reopened`)
+      }
+      persistFinding(run.targetFindingId, ov)
+    }
+  } else {
+    // zone scan — dormant findings on targeted assets become visible
+    const discovered: string[] = []
+    for (const cat of buildFindings(now)) {
+      if (!cat.finding.dormant) continue
+      if (!run.targetAssets.includes(cat.asset.id)) continue
+      if (cat.finding.credentialedOnly && run.type !== 'credentialed') continue
+      if (s.vm.findingState[cat.finding.id]?.discoveredAt) continue
+      const ov = vmOverrideFor(cat)
+      ov.status = 'Open'
+      ov.discoveredAt = now.toISOString()
+      ov.activity = [...(ov.activity ?? []), { at: now.toISOString(), by: 'system', text: `Discovered by ${run.type} scan ${run.id} (${VM_ZONES.find((z) => z.id === run.zone)?.name ?? run.zone}).` }]
+      discovered.push(cat.finding.id)
+      persistFinding(cat.finding.id, ov)
+    }
+    run.newFindingIds = discovered
+    queueVmReward(5)
+    vmEvent('ok', `Scan ${run.id} completed — ${discovered.length} new finding${discovered.length === 1 ? '' : 's'} discovered. +5 XP`)
+    const zones = new Set(s.vm.scans.filter((r) => r.status === 'completed' && r.type !== 'verification').map((r) => r.zone))
+    if (VM_ZONES.every((z) => zones.has(z.id))) queueVmReward(0, 'vuln-sweep')
+  }
+  persistScan(run)
+}
+
+/** Advance the simulated world on read: complete scans, expire risk acceptances. */
+let vmTicking = false
+export function vmTick(): void {
+  const s = store()
+  if (vmTicking) return
+  vmTicking = true
+  try {
+    const now = new Date()
+    for (const run of s.vm.scans) {
+      if (run.status !== 'running') continue
+      if (scanProgress(run, now) < 100) continue
+      completeScanSync(run, now)
+    }
+    for (const cat of buildFindings(now)) {
+      const ov = s.vm.findingState[cat.finding.id]
+      const status = ov?.status ?? cat.finding.initial.status
+      if (status !== 'Risk-Accepted') continue
+      const exp = (ov?.risk ?? cat.finding.initial.risk)?.expiresAt
+      if (exp && new Date(exp).getTime() <= now.getTime()) {
+        const o = ov ?? vmOverrideFor(cat)
+        o.status = 'Reopened'
+        o.activity = [...(o.activity ?? cat.finding.initial.activity), { at: now.toISOString(), by: 'system', text: 'Risk acceptance EXPIRED — finding reopened automatically. The window bought time, not safety.' }]
+        persistFinding(cat.finding.id, o)
+        vmEvent('crit', `Risk acceptance expired — ${cat.check.cve ?? cat.check.title} on ${cat.asset.hostname} reopened`)
+      }
+    }
+    // 3) recovery — a finding awaiting verification whose scan vanished (server
+    // restart mid-scan) gets its verification re-queued automatically
+    const liveVerify = new Set(
+      s.vm.scans.filter((r) => r.status === 'running' && r.type === 'verification' && r.targetFindingId).map((r) => r.targetFindingId!),
+    )
+    for (const cat of buildFindings(now)) {
+      const ov = s.vm.findingState[cat.finding.id]
+      if ((ov?.status ?? cat.finding.initial.status) !== 'Fix-Pending-Verification') continue
+      if (liveVerify.has(cat.finding.id)) continue
+      startVerificationScan(cat)
+      vmEvent('info', `Recovered: verification re-scan re-queued for ${cat.check.cve ?? cat.check.title} on ${cat.asset.hostname} (the original scan was interrupted)`)
+    }
+  } finally {
+    vmTicking = false
+  }
+}
+
+/** Seed the scan history once (matches the story the findings tell). */
+function seedScanHistory(): void {
+  const s = store()
+  if (s.vm.scansSeeded) return
+  s.vm.scansSeeded = true
+  const cats = buildFindings(new Date())
+  const mk = (id: string, zone: string, type: VmScanType, daysAgo: number): VmScanRun => {
+    const targetAssets = VM_ASSETS.filter((a) => a.zone === zone).map((a) => a.id)
+    const started = Date.now() - daysAgo * 86400000
+    const dur = scanDurationMs(type, targetAssets.length)
+    const newIds = cats.filter((c) => c.finding.initial.activity.some((x) => x.text.includes(id))).map((c) => c.finding.id)
+    return {
+      id, zone, type, status: 'completed', targetAssets,
+      startedAt: new Date(started).toISOString(), durationMs: dur,
+      completedAt: new Date(started + dur).toISOString(),
+      newFindingIds: newIds, resolvedFindingIds: [],
+    }
+  }
+  const runs = [
+    mk('SCN-2026-0030', 'infra', 'discovery', 33),
+    mk('SCN-2026-0033', 'core', 'discovery', 26),
+    mk('SCN-2026-0037', 'devops', 'credentialed', 12),
+    mk('SCN-2026-0041', 'external', 'discovery', 5),
+  ]
+  s.vm.scans = [...runs, ...s.vm.scans]
+  for (const r of runs) persistScan(r)
+}
+
+// -------- VM actions --------
+
+async function checkVmAchievements(): Promise<void> {
+  const s = store()
+  const assigned = Object.values(s.vm.findingState).filter((v) => v.assignedTo).length
+  if (assigned >= 5) await unlock('vuln-triage')
   await persistProfile()
 }
 
-export async function setVulnStatus(vulnId: string, status: VulnStatus): Promise<ActionResult> {
+export async function vmAssign(findingId: string, team: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
-  const v = VULNS.find((x) => x.id === vulnId)
-  if (!v) return { ok: false, message: 'Vulnerability not found' }
-  const st = (s.vulnState[vulnId] ??= {})
-  st.status = status
-  await db.vulnAssignment.upsert({
-    where: { id: vulnId },
-    create: { id: vulnId, assignedTo: st.assignedTo ?? 'Unassigned', status },
-    update: { status },
-  }).catch(() => {})
-  if (status === 'Patched' || status === 'Risk-Accepted') {
+  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  if (!cat) return { ok: false, message: 'Finding not found' }
+  const ov = vmOverrideFor(cat)
+  if (isResolved(ov.status ?? 'Open')) return { ok: false, kind: 'bad', message: 'This finding is closed — assignment no longer applies.' }
+  ov.assignedTo = team
+  if ((ov.status ?? 'Open') === 'Open') ov.status = 'Assigned'
+  ov.activity = [...(ov.activity ?? []), { at: new Date().toISOString(), by: 'you', text: `Assigned to ${team}` }]
+  persistFinding(findingId, ov)
+  const rec = cat.asset.ownerTeam
+  if (team === rec) {
     s.progress.xp += 5
-    return { ok: true, kind: 'good', xpDelta: 5, message: `Marked ${status}. +5 XP${status === 'Patched' ? ' — remember: verify with a rescan.' : ' — risk acceptance requires sign-off and an expiry date.'}` }
+    await checkVmAchievements()
+    return { ok: true, kind: 'good', xpDelta: 5, progress: s.progress, message: `Assigned to ${team} — correct owner for ${cat.asset.hostname}. +5 XP` }
   }
+  return { ok: true, kind: 'info', message: `Assigned to ${team}. Consider: ${cat.asset.hostname} (${cat.asset.kind}) is owned by ${rec}.` }
+}
+
+export async function vmSetStatus(findingId: string, status: VmStatus): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  if (!cat) return { ok: false, message: 'Finding not found' }
+  const ov = vmOverrideFor(cat)
+  const cur = ov.status ?? 'Open'
+  if (cur === status) return { ok: true, kind: 'info', message: `Already ${status}.` }
+  if (isResolved(cur)) return { ok: false, kind: 'bad', message: 'This finding is closed — Fixed and False-Positive are terminal states.' }
+  if (status === 'Risk-Accepted') return { ok: false, kind: 'bad', message: 'Risk acceptance needs a justification and an expiry — use the Risk-Accept dialog.' }
+  if (status === 'False-Positive') return { ok: false, kind: 'bad', message: 'A false-positive claim needs evidence — use the False-Positive dialog.' }
+  if (status === 'Fixed') return { ok: false, kind: 'bad', message: 'Fixed can only be set by a verification re-scan — mark the fix and let the scanner prove it.' }
+  if (status === 'Reopened') return { ok: false, kind: 'bad', message: 'Reopened is set by the system — a failed verification or an expired risk acceptance.' }
+  if (status === 'Remediating' && !ov.assignedTo) return { ok: false, kind: 'bad', message: 'Assign an owner first — remediation without an owner is how findings rot for 200 days.' }
+  if (status === 'Fix-Pending-Verification') {
+    if (cur !== 'Remediating') return { ok: false, kind: 'bad', message: 'Only findings in remediation can be submitted for verification.' }
+    ov.status = 'Fix-Pending-Verification'
+    ov.activity = [...(ov.activity ?? []), { at: new Date().toISOString(), by: 'you', text: 'Remediation performed — submitted for verification re-scan.' }]
+    persistFinding(findingId, ov)
+    const run = startVerificationScan(cat)
+    return { ok: true, kind: 'good', message: `Fix submitted — verification scan ${run.id} is running (~${Math.round(run.durationMs / 1000)}s). The scanner decides, not the checkbox.` }
+  }
+  if (!(VM_TRANSITIONS[cur] ?? []).includes(status)) {
+    return { ok: false, kind: 'bad', message: `Illegal lifecycle transition ${cur} → ${status}.` }
+  }
+  ov.status = status
+  if (status === 'Open') ov.assignedTo = undefined
+  ov.activity = [...(ov.activity ?? []), { at: new Date().toISOString(), by: 'you', text: `Status → ${status}` }]
+  persistFinding(findingId, ov)
   return { ok: true, kind: 'info', message: `Status set to ${status}.` }
 }
 
-export function vulnList(): Array<Vuln & { assignedTo?: string; statusOverride?: VulnStatus; recommendedTeam: string }> {
+export async function vmNote(findingId: string, text: string): Promise<ActionResult> {
+  await loadPersisted()
+  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  if (!cat) return { ok: false, message: 'Finding not found' }
+  const t = text.trim()
+  if (!t) return { ok: false, message: 'Empty note.' }
+  const ov = vmOverrideFor(cat)
+  ov.activity = [...(ov.activity ?? []), { at: new Date().toISOString(), by: 'you', text: `Note: ${t.slice(0, 500)}` }]
+  persistFinding(findingId, ov)
+  return { ok: true, kind: 'info', message: 'Note added to the finding activity log.' }
+}
+
+export async function vmRiskAccept(findingId: string, justification: string, days: number, approver: string): Promise<ActionResult> {
+  await loadPersisted()
   const s = store()
-  return VULNS.map((v) => {
-    const st = s.vulnState[v.id]
-    return { ...v, assignedTo: st?.assignedTo, statusOverride: st?.status, recommendedTeam: recommendedTeam(v) }
-  })
+  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  if (!cat) return { ok: false, message: 'Finding not found' }
+  const ov = vmOverrideFor(cat)
+  const cur = ov.status ?? 'Open'
+  if (isResolved(cur)) return { ok: false, kind: 'bad', message: 'This finding is closed.' }
+  if (cur === 'Fix-Pending-Verification') return { ok: false, kind: 'bad', message: 'A verification scan is in flight — let it finish.' }
+  const j = justification.trim()
+  if (j.length < 25) return { ok: false, kind: 'bad', message: 'A risk acceptance needs a real justification (25+ characters) — "we will fix it later" is not a decision.' }
+  const d = Math.max(7, Math.min(365, Math.round(days)))
+  const by = approver.trim() || 'SOC analyst'
+  ov.status = 'Risk-Accepted'
+  ov.risk = { by, justification: j, expiresAt: new Date(Date.now() + d * 86400000).toISOString() }
+  ov.activity = [...(ov.activity ?? []), { at: new Date().toISOString(), by: 'you', text: `Risk accepted by ${by} for ${d} days: "${j}"` }]
+  persistFinding(findingId, ov)
+  s.progress.xp += 5
+  return { ok: true, kind: 'good', xpDelta: 5, progress: s.progress, message: `Risk accepted for ${d} days — it reopens automatically on expiry, so the debt stays visible. +5 XP` }
+}
+
+export async function vmFalsePositive(findingId: string, justification: string): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  if (!cat) return { ok: false, message: 'Finding not found' }
+  const ov = vmOverrideFor(cat)
+  const cur = ov.status ?? 'Open'
+  if (isResolved(cur)) return { ok: false, kind: 'bad', message: 'This finding is already closed.' }
+  const j = justification.trim()
+  if (j.length < 25) return { ok: false, kind: 'bad', message: 'A false positive needs evidence (25+ characters) — what did you verify? Package version? Compensating control?' }
+  ov.status = 'False-Positive'
+  ov.fp = j
+  ov.activity = [...(ov.activity ?? []), { at: new Date().toISOString(), by: 'you', text: `Marked false positive: "${j}"` }]
+  persistFinding(findingId, ov)
+  s.progress.xp += 5
+  return { ok: true, kind: 'good', xpDelta: 5, progress: s.progress, message: 'Marked false positive with evidence — the plugin owner should hear about this. +5 XP' }
+}
+
+export async function vmScanStart(zone: string, type: VmScanType): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const z = VM_ZONES.find((x) => x.id === zone)
+  if (!z) return { ok: false, message: 'Unknown zone.' }
+  if (type === 'verification') return { ok: false, kind: 'bad', message: 'Verification scans are launched from a finding, not the scan console.' }
+  const targets = VM_ASSETS.filter((a) => a.zone === zone).map((a) => a.id)
+  if (!targets.length) return { ok: false, message: 'Zone has no assets.' }
+  if (s.vm.scans.filter((r) => r.status === 'running').length >= 2) {
+    return { ok: false, kind: 'bad', message: 'Both healthy scan slots are busy — wait for a running scan to finish (scanner-03 is degraded and out of rotation).' }
+  }
+  s.vm.scanSeq += 1
+  const run: VmScanRun = {
+    id: `SCN-2026-${String(s.vm.scanSeq).padStart(4, '0')}`,
+    zone, type, status: 'running', targetAssets: targets,
+    startedAt: new Date().toISOString(), durationMs: scanDurationMs(type, targets.length),
+    newFindingIds: [], resolvedFindingIds: [],
+  }
+  s.vm.scans.unshift(run)
+  persistScan(run)
+  return {
+    ok: true, kind: 'info',
+    message: `${type === 'credentialed' ? 'Credentialed' : 'Discovery'} scan ${run.id} started on ${z.name} — ${targets.length} assets, ~${Math.round(run.durationMs / 1000)}s.${type === 'discovery' ? ' Note: uncredentialed scans cannot see local/credentialed checks.' : ''}`,
+  }
+}
+
+export async function vmScanCancel(scanId: string): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const run = s.vm.scans.find((r) => r.id === scanId)
+  if (!run) return { ok: false, message: 'Scan not found.' }
+  if (run.status !== 'running') return { ok: false, kind: 'bad', message: 'Scan already finished.' }
+  run.status = 'cancelled'
+  persistScan(run)
+  return { ok: true, kind: 'info', message: `Scan ${run.id} cancelled.` }
+}
+
+// -------- VM state export / detail / CSV --------
+
+export async function vmStateExport(): Promise<VmWireState> {
+  await loadPersisted()
+  seedScanHistory()
+  vmTick()
+  const s = store()
+  const findings = vmRuntime().filter((f) => f.active).map(vmToWire)
+  const metrics = computeVmMetrics(
+    findings.map((f) => ({
+      id: f.id, severity: f.severity, cvss: f.cvss, kev: !!f.kev, exploitMaturity: f.exploitMaturity,
+      assetId: f.assetId, hostname: f.hostname, tier: f.tier, internetFacing: f.internetFacing,
+      status: f.status, ageDays: f.ageDays, slaDays: f.slaDays, firstSeen: f.firstSeen,
+      resolvedAt: f.resolvedAt, dormant: false, vpr: f.vpr,
+    })),
+    VM_ASSETS,
+    s.vm.scans,
+  )
+  return {
+    findings,
+    assets: VM_ASSETS,
+    zones: VM_ZONES,
+    scanners: VM_SCANNERS,
+    scans: [...s.vm.scans].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1)).slice(0, 30),
+    metrics,
+    teams: VM_TEAMS,
+    events: s.vm.events.slice(-15),
+  }
+}
+
+export interface VmFindingDetail extends VmFindingWire {
+  description: string
+  solution: string
+  solutionType: string
+  references: string[]
+  pluginOutput: string[]
+  activity: VmActivity[]
+  risk?: { by: string; justification: string; expiresAt: string }
+  fp?: string
+  recommendedTeam: string
+  vectorChips?: Array<{ code: string; label: string }>
+  transitions: VmStatus[]
+}
+
+export async function getVmFindingDetail(id: string): Promise<VmFindingDetail | null> {
+  await loadPersisted()
+  vmTick()
+  const rf = vmRuntime().find((f) => f.cat.finding.id === id)
+  if (!rf || !rf.active) return null
+  const { cat } = rf
+  const c = cat.check
+  return {
+    ...vmToWire(rf),
+    description: c.description,
+    solution: c.solution,
+    solutionType: c.solutionType,
+    references: c.references,
+    pluginOutput: c.pluginOutput.map((l) =>
+      l.replace(/\{host\}/g, cat.asset.hostname).replace(/\{ip\}/g, cat.asset.ip).replace(/\{port\}/g, cat.finding.port),
+    ),
+    activity: rf.activity,
+    risk: rf.risk,
+    fp: rf.fp,
+    recommendedTeam: cat.asset.ownerTeam,
+    vectorChips: cat.vector ? cvssVectorChips(cat.vector) : undefined,
+    transitions: VM_TRANSITIONS[rf.status] ?? [],
+  }
+}
+
+export async function vmExportCsv(): Promise<string> {
+  const st = await vmStateExport()
+  const esc = (v: unknown) => {
+    const t = String(v ?? '')
+    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
+  }
+  const header = ['id', 'cve', 'title', 'severity', 'cvss', 'epss_pct', 'kev', 'exploit_maturity', 'asset', 'ip', 'tier', 'owner_team', 'zone', 'exposure', 'port', 'status', 'assigned_to', 'vpr', 'sla_days', 'age_days', 'due_in_days', 'first_seen', 'last_seen', 'resolved_at']
+  const rows = st.findings.map((f) => [
+    f.id, f.cve ?? '', f.title, f.severity, f.cvss, f.epss ?? '', f.kev ? 'KEV' : '', f.exploitMaturity ?? '',
+    f.hostname, f.ip, f.tier, f.ownerTeam, f.zone, f.internetFacing ? 'internet' : 'internal', `${f.port}/${f.proto}`,
+    f.status, f.assignedTo ?? '', f.vpr, f.slaDays, f.ageDays, f.dueInDays, f.firstSeen, f.lastSeen, f.resolvedAt ?? '',
+  ])
+  return [header, ...rows].map((r) => r.map(esc).join(',')).join('\r\n')
 }
 
 // ---------------- academy ----------------
@@ -1032,7 +1615,7 @@ export interface FullState {
   metrics: Metrics
   progress: Progress
   shift: ShiftState
-  vulns: ReturnType<typeof vulnList>
+  vm: VmWireState
   playbooks: Array<{ id: string; steps: PlaybookStep[] }>
   levels: typeof import('@/lib/soc/academy').LEVELS
 }
@@ -1092,7 +1675,7 @@ export async function getFullState(): Promise<FullState> {
     metrics: computeMetrics(),
     progress: s.progress,
     shift: s.shift,
-    vulns: vulnList(),
+    vm: await vmStateExport(),
     playbooks: await getPlaybooks(),
     levels: LEVELS,
   }
@@ -1107,6 +1690,7 @@ export async function resetProgress(): Promise<ActionResult> {
       db.lessonProgress.deleteMany(),
       db.playbookStep.deleteMany(),
       db.vulnAssignment.deleteMany(),
+      db.scanRun.deleteMany(),
     ])
   } catch (e) {
     console.error('[soc-store] reset failed', e)
@@ -1116,7 +1700,7 @@ export async function resetProgress(): Promise<ActionResult> {
     playbooksUsed: 0, shiftCount: 0, guidedMode: true, streak: 0, bestStreak: 0,
     achievements: [], lessonsDone: [], quizScores: {},
   }
-  s.vulnState = {}
+  s.vm = freshVmState()
   s.playbookStepState = {}
   s.playbookRuns = {}
   // full fresh shift: clear live operational state too (engine re-fills the queue immediately)
@@ -1127,4 +1711,4 @@ export async function resetProgress(): Promise<ActionResult> {
   return { ok: true, kind: 'info', message: 'Full reset — career cleared, queue fresh. The engine is already generating new alerts.' }
 }
 
-export { VULN_TEAMS }
+export { VM_TEAMS }
