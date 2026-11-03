@@ -1,0 +1,935 @@
+     1→// ============================================================
+     2→// CyberRange SOC — Training Lab / Investigation School (v17)
+     3→//
+     4→// Structured lessons that teach HOW to investigate with each of
+     5→// the platform's 9 operational modules — written so a fresher
+     6→// with ZERO security knowledge can follow: every lesson carries
+     7→// a plain-language beginner box (story + analogy + first look),
+     8→// and a Day-0 primer track explains SOC, alerts, attackers and
+     9→// the shared vocabulary before any module is touched.
+    10→//
+    11→// Pure data + localStorage progress — zero payload impact, same
+    12→// pattern as the IOA verdict store. Deep-links use the same view
+    13→// ids the navigation already knows, so every workflow step can
+    14→// drop the learner straight into the real tool.
+    15→// ============================================================
+    16→
+    17→import type { LucideIcon } from 'lucide-react'
+    18→import {
+    19→  LayoutDashboard, ShieldAlert, Flame, Radar, Crosshair, ScanSearch, Bug, ClipboardList, Terminal,
+    20→} from 'lucide-react'
+    21→
+    22→/* ============================================================
+    23→   Types
+    24→   ============================================================ */
+    25→
+    26→/** Views a lesson can deep-link into — mirrors SocView in the store. */
+    27→export type LessonViewId =
+    28→  | 'dashboard' | 'triage' | 'incidents' | 'network' | 'intel'
+    29→  | 'detections' | 'vulns' | 'playbooks' | 'terminal'
+    30→
+    31→export interface LessonConcept {
+    32→  term: string
+    33→  /** Plain-language explanation — no jargon walls. */
+    34→  plain: string
+    35→  /** Why the analyst cares, in one sentence. */
+    36→  why: string
+    37→}
+    38→
+    39→export interface LessonStep {
+    40→  title: string
+    41→  /** The concrete action, imperative voice. */
+    42→  action: string
+    43→  /** What this step proves or rules out. */
+    44→  detail: string
+    45→  /** Optional module to jump to for this step. */
+    46→  linkTo?: LessonViewId
+    47→}
+    48→
+    49→export interface LessonMission {
+    50→  id: string
+    51→  title: string
+    52→  /** How to complete it on the live platform. */
+    53→  howto: string
+    54→  xp: number
+    55→}
+    56→
+    57→export interface LessonQuiz {
+    58→  q: string
+    59→  options: string[]
+    60→  answer: number
+    61→  explain: string
+    62→}
+    63→
+    64→/** Fresher-first context — assume the reader has never heard of a SOC. */
+    65→export interface LessonBeginner {
+    66→  /** What this module is, in plain story form a non-technical person gets. */
+    67→  story: string
+    68→  /** A everyday-life analogy that carries the whole concept. */
+    69→  analogy: string
+    70→  /** The safest possible first action inside the module — read-only, no wrong clicks. */
+    71→  firstLook: string
+    72→}
+    73→
+    74→/** Day-0 primer card — pre-module, zero-knowledge orientation. */
+    75→export interface PrimerCard {
+    76→  id: string
+    77→  title: string
+    78→  /** 3-5 plain sentences. No jargon, or jargon explained the moment it appears. */
+    79→  plain: string
+    80→  /** One everyday analogy that does the heavy lifting. */
+    81→  analogy: string
+    82→  /** Tiny check — pass it to move on. */
+    83→  check: { q: string; options: string[]; answer: number; explain: string }
+    84→}
+    85→
+    86→export interface ModuleLesson {
+    87→  id: string
+    88→  viewId: LessonViewId
+    89→  icon: LucideIcon
+    90→  name: string
+    91→  group: 'Operations' | 'Intelligence' | 'Process'
+    92→  tagline: string
+    93→  beginner: LessonBeginner
+    94→  /** Why the module exists in the SOC workflow. */
+    95→  mission: string
+    96→  concepts: LessonConcept[]
+    97→  steps: LessonStep[]
+    98→  missions: LessonMission[]
+    99→  quiz: LessonQuiz[]
+   100→  pitfalls: string[]
+   101→  proTips: string[]
+   102→  related: string[]
+   103→}
+   104→
+   105→/* ============================================================
+   106→   Day-0 primer — for readers who have never touched security
+   107→   ============================================================ */
+   108→
+   109→export const START_HERE: PrimerCard[] = [
+   110→  {
+   111→    id: 'p1-soc',
+   112→    title: 'What is a SOC — and why does it exist?',
+   113→    plain: 'Companies are attacked digitally every single day: thieves stealing data, vandals locking files for ransom, spies copying secrets. A SOC (Security Operations Center) is the team of people whose whole job is to notice those attacks fast, decide whether each one is real, stop it, and write down what happened. You are joining that team as an analyst.',
+   114→    analogy: 'Think hospital emergency room, but for a company\'s digital health. Patients arrive (alerts), a nurse triages severity (that is you, day one), doctors operate on the serious cases (incident responders).',
+   115→    check: {
+   116→      q: 'A SOC\'s main job is…',
+   117→      options: ['Building and repairing the company\'s laptops', 'Noticing attacks early, deciding if they are real, and stopping them', 'Writing and hosting the company website'],
+   118→      answer: 1,
+   119→      explain: 'The SOC watches, decides and responds. Laptop repair is IT support; the website is marketing/engineering — different rooms, different jobs.',
+   120→    },
+   121→  },
+   122→  {
+   123→    id: 'p2-alert',
+   124→    title: 'What is an alert?',
+   125→    plain: 'Security tools watch everything all the time: who logs in, which emails arrive, what files get opened, what data crosses the network. When something LOOKS suspicious, the tool rings a bell — that bell is an alert. Here is the secret nobody tells you: most bells are false alarms. Your entire job is telling the real fires from the burnt toast.',
+   126→    analogy: 'A smoke detector. It cannot tell a real fire from burnt toast or birthday candles — it just shouts when it smells smoke. Deciding which shout matters is exactly what an analyst does.',
+   127→    check: {
+   128→      q: 'Most alerts turn out to be…',
+   129→      options: ['Confirmed attacks', 'False alarms or harmless activity', 'Spam email'],
+   130→      answer: 1,
+   131→      explain: 'In a real SOC the overwhelming majority of alerts are noise or authorized activity — which is why skillful triage (telling them apart) is so valuable.',
+   132→    },
+   133→  },
+   134→  {
+   135→    id: 'p3-attacker',
+   136→    title: 'What attackers actually do (the recipe)',
+   137→    plain: 'Nearly every attack follows the same recipe: GET IN (a fake email, a weak password, an unlocked door) → LOOK AROUND (pretend to belong, find valuable files) → SPREAD (steal keys to open more doors) → TAKE SOMETHING (copy out data, or lock everything and demand ransom). Each step can trip a detector — that is where your alerts come from.',
+   138→    analogy: 'A burglar: walks around the house, tries windows, picks one lock, and grabs the valuables. They almost never teleport straight to the safe — the journey leaves traces at every step.',
+   139→    check: {
+   140→      q: 'Which is the attacker\'s recipe in order?',
+   141→      options: ['Steal data → get in → look around', 'Get in → look around → spread → steal or lock', 'Look around → write a report → leave politely'],
+   142→      answer: 1,
+   143→      explain: 'Entry first, then discovery, then spread, then the payload. Knowing the order lets you guess what the attacker will do NEXT — and watch that door.',
+   144→    },
+   145→  },
+   146→  {
+   147→    id: 'p4-words',
+   148→    title: 'The words you will see on day one',
+   149→    plain: 'Alert — one bell from a security tool. Severity — how bad it would be if real: Critical, High, Medium, Low, Info. True Positive — a real attack. False Positive — a false alarm. IP address — a device\'s phone number on the network, like 10.0.2.55. Port — which door on that device, like 22 for the SSH door. SIEM — the big dashboard that collects all these bells in one place. MITRE ATT&CK — the encyclopedia that numbers every attacker trick, like T1566 = phishing.',
+   150→    analogy: 'These are the kitchen words of a restaurant — mise en place, sauté, order up. You will hear them every hour, so learn them once and everything else gets easier.',
+   151→    check: {
+   152→      q: '10.0.2.55 is…',
+   153→      options: ['An IP address — a device\'s address on the network', 'A port — a door number on one device', 'A password hash'],
+   154→      answer: 0,
+   155→      explain: 'Four numbers separated by dots = an IP address. A port would be a single number after a colon, like 10.0.2.55:22.',
+   156→    },
+   157→  },
+   158→  {
+   159→    id: 'p5-map',
+   160→    title: 'How the 9 modules fit together',
+   161→    plain: 'Read this platform left to right, like one shift: Command Center (what is burning?) → Alert Triage (look at each bell, decide) → Incidents (the case file when bells connect) → Network Monitor (the CCTV of the wire) → Threat Intel (who is behind it) → IOA Detections (alarms that fire on behavior) → Vulnerabilities (our own unlocked doors) → Playbooks (the wall plan for each emergency) → SIEM Terminal (ask any question by typing).',
+   162→    analogy: 'A hospital tour: reception board (Command Center), triage nurse (Alert Triage), patient file (Incidents), X-ray (Network Monitor), records lookup (Threat Intel), symptoms-not-yet-diagnosable monitor (IOA), health inspection (Vulnerabilities), treatment protocol binder (Playbooks), and the phone that reaches every department (Terminal).',
+   163→    check: {
+   164→      q: 'You start your shift by…',
+   165→      options: ['Exporting data from the SIEM Terminal', 'Reading the Command Center to see what is burning', 'Patching vulnerabilities yourself'],
+   166→      answer: 1,
+   167→      explain: 'Orient before acting: the Command Center tells you where you are needed. Patching is the vulnerability management team\'s process, not your first action.',
+   168→    },
+   169→  },
+   170→  {
+   171→    id: 'p6-loop',
+   172→    title: 'What you do all day: the analyst loop',
+   173→    plain: 'The whole job is one loop: LOOK (new alerts arrive) → READ (the evidence inside the alert — never judge by the title) → DECIDE (real attack, false alarm, or real-but-authorized) → ACT (contain it if real, escalate it if too big) → WRITE (notes so the next shift inherits your thinking). Speed comes with months; correctness comes first — this platform grades your accuracy against what really happened.',
+   174→    analogy: 'A chef\'s rhythm: check the orders (LOOK), read the ticket fully (READ), trust the recipe (DECIDE), cook it (ACT), and wipe the station for the next cook (WRITE). Rushing the ticket ruins the dish.',
+   175→    check: {
+   176→      q: 'You classify an alert based on…',
+   177→      options: ['Its title — titles are written to summarize', 'Its evidence — what the data actually shows', 'How many other alerts are waiting'],
+   178→      answer: 1,
+   179→      explain: 'Evidence is the ground truth. Titles are machine-written summaries and queue pressure is never a reason to guess.',
+   180→    },
+   181→  },
+   182→]
+   183→
+   184→export const PRIMER_XP = 10
+   185→
+   186→/* ============================================================
+   187→   Lesson pack — one per operational module
+   188→   ============================================================ */
+   189→
+   190→export const MODULE_LESSONS: ModuleLesson[] = [
+   191→  // ----------------------------------------------------------
+   192→  {
+   193→    id: 'command-center',
+   194→    viewId: 'dashboard',
+   195→    icon: LayoutDashboard,
+   196→    name: 'Command Center',
+   197→    group: 'Operations',
+   198→    tagline: 'Your 30-second situational picture before you touch anything.',
+   199→    beginner: {
+   200→      story: 'A SOC analyst\'s day starts by looking at a wall of numbers, not by clicking on alarms. Those numbers answer: is anything on fire right now, and where should I look first?',
+   201→      analogy: 'You are the night guard of a big castle. Before walking the walls, you climb the tallest tower for 30 seconds: which beacon is lit, where is the smoke, what changed since yesterday? That tower is the Command Center.',
+   202→      firstLook: 'Start the shift, then read the four big number cards and nothing else. On your first visit every other panel can wait — numbers first, panic never.',
+   203→    },
+   204→    mission:
+   205→      'Every shift starts here. The Command Center answers three questions in under a minute: what is burning right now, what changed since you last looked, and where is your attention needed first. Junior analysts who skip this step chase whichever alert shouted loudest instead of the one that matters most.',
+   206→    concepts: [
+   207→      { term: 'Open alerts', plain: 'Alerts that still need an analyst decision — nothing more.', why: 'The queue only shrinks when you classify; growth here is your workload.' },
+   208→      { term: 'Critical open', plain: 'Unattended Critical-severity alerts.', why: 'These are your SLA clock — every minute unattended is breach risk.' },
+   209→      { term: 'Severity mix', plain: 'The proportion of Critical/High/Medium/Low in the current window.', why: 'A sudden shift toward Critical usually means a real campaign, not noise.' },
+   210→      { term: 'Top attack types', plain: 'Which detection categories dominate the stream.', why: 'One type spiking above its baseline is the fastest campaign tell.' },
+   211→      { term: 'Analyst standing', plain: 'Your accuracy score and XP on this platform.', why: 'Accuracy measures how often your classifications match ground truth.' },
+   212→      { term: 'Shift state', plain: 'Whether the sensor stream is armed and for how long.', why: 'No shift, no fresh telemetry — start the shift before judging volume.' },
+   213→    ],
+   214→    steps: [
+   215→      { title: 'Arm the sensors', action: 'Press START SHIFT so the engine streams live telemetry.', detail: 'Metrics and the alert stream stay frozen until a shift is running.', linkTo: 'dashboard' },
+   216→      { title: 'Read the KPI row left to right', action: 'Note open alerts, Critical open, active incidents and accuracy.', detail: 'You are comparing against a mental baseline — any number moving fast is a flag.' },
+   217→      { title: 'Check the time-sensitive panel', action: 'Identify the Critical/High alert that has waited the longest.', detail: 'Age is the triage priority: oldest Critical first, newest noise last.' },
+   218→      { title: 'Scan severity mix and top attack types', action: 'Look for a category or severity spiking above its normal share.', detail: 'A phishing spike at 09:00 on a Monday is campaign-shaped, not random.' },
+   219→      { title: 'Correlate with the wire', action: 'Glance at live network throughput for a matching surge.', detail: 'Alert spike + bandwidth spike = something is actually happening.' },
+   220→      { title: 'Commit to a starting point', action: 'Jump into Alert Triage with the oldest Critical.', detail: 'The Command Center is for orientation — never classify from it.', linkTo: 'triage' },
+   221→    ],
+   222→    missions: [
+   223→      { id: 'cc-shift', title: 'Start a shift', howto: 'Press START SHIFT in the top bar and watch the alert stream go live.', xp: 10 },
+   224→      { id: 'cc-kpis', title: 'Read the KPI row', howto: 'Note how many alerts are open and how many are Critical right now.', xp: 10 },
+   225→      { id: 'cc-attack', title: 'Name the top attack type', howto: 'Find the Top attack types panel and identify the current leader.', xp: 10 },
+   226→      { id: 'cc-standing', title: 'Check your analyst standing', howto: 'Find your accuracy percentage and XP on the dashboard.', xp: 10 },
+   227→    ],
+   228→    quiz: [
+   229→      {
+   230→        q: 'Critical open is climbing while your accuracy is dropping. What is the most disciplined next move?',
+   231→        options: [
+   232→          'Clear the queue fast — bulk-classify the Low alerts',
+   233→          'Stop and re-orient: open the oldest Critical and investigate it properly',
+   234→          'Wait for more alerts so the pattern becomes obvious',
+   235→          'Start a new shift to reset the metrics',
+   236→        ],
+   237→        answer: 1,
+   238→        explain: 'Accuracy drops when you guess. Re-orienting on the single most important alert — oldest Critical — rebuilds both the queue and your accuracy.',
+   239→      },
+   240→      {
+   241→        q: 'What is the Command Center NOT designed for?',
+   242→        options: [
+   243→          'Spotting a spike in one attack category',
+   244→          'Making the final classification decision on an alert',
+   245→          'Seeing live network throughput',
+   246→          'Checking how many incidents are active',
+   247→        ],
+   248→        answer: 1,
+   249→        explain: 'Classification needs evidence, which lives in Alert Triage. The Command Center orients you; it never replaces the investigation itself.',
+   250→      },
+   251→    ],
+   252→    pitfalls: [
+   253→      'Chasing the newest alert instead of the oldest Critical — recency is not priority.',
+   254→      'Judging alert volume before starting the shift — the stream was frozen.',
+   255→      'Treating a phishing spike as routine: check whether the same lure recurs across identities first.',
+   256→    ],
+   257→    proTips: [
+   258→      'Build a fixed scan order — KPI row, time-sensitive, severity mix, wire — and run it the same way every time.',
+   259→      'A healthy baseline is the best detector: you can only spot "weird" if you know "normal".',
+   260→      'Use the Command Center after big escalations too — incidents move the KPIs instantly.',
+   261→    ],
+   262→    related: ['alert-triage', 'network-monitor'],
+   263→  },
+   264→
+   265→  // ----------------------------------------------------------
+   266→  {
+   267→    id: 'alert-triage',
+   268→    viewId: 'triage',
+   269→    icon: ShieldAlert,
+   270→    name: 'Alert Triage',
+   271→    group: 'Operations',
+   272→    tagline: 'The assembly line: investigate → classify → contain → escalate.',
+   273→    beginner: {
+   274→      story: 'Machines watch everything in a company and ring a bell when something looks suspicious. Those bells are alerts. Someone has to look at each bell and decide: real problem or false alarm? That someone is you, and Alert Triage is where you do it.',
+   275→      analogy: 'A smoke detector went off. Was it a real fire, burnt toast, or birthday candles? You would check the kitchen (evidence) before calling the fire brigade (escalation) — never the other way around.',
+   276→      firstLook: 'Open the oldest Critical alert and simply READ its evidence block from top to bottom. Do not press any verdict button yet — today you are only learning to read.',
+   277→    },
+   278→    mission:
+   279→      'Triage is where alerts become decisions. Every alert gets read, judged on evidence, classified true positive / false positive / benign, contained if it is real, and escalated when it is beyond your tier. This is the single skill that defines a SOC analyst — and the platform grades you on matching ground truth, so method beats speed.',
+   280→    concepts: [
+   281→      { term: 'Alert anatomy', plain: 'Every alert carries evidence, a MITRE technique tag, sensor source and a risk score.', why: 'You classify from the evidence, never from the title.' },
+   282→      { term: 'Risk score (RBA)', plain: 'Splunk-style Risk-Based Alerting: severity + intel verdict + asset criticality + detection confidence.', why: 'A High on a domain controller outranks a Critical on a kiosk.' },
+   283→      { term: 'Classification', plain: 'True positive, false positive, or benign true positive.', why: 'Benign TP = real behavior, authorized purpose (a pentest, a admin script). Getting this right is the accuracy metric.' },
+   284→      { term: 'Escalation tiers', plain: 'L2 investigation, IR team, CSIRT — chosen when escalating.', why: 'Escalating a Critical TP earns bonus XP; escalating noise burns emergency capacity.' },
+   285→      { term: 'Guided mode', plain: 'A toggle that walks you through the investigate steps in order.', why: 'Keep it on until the workflow is muscle memory.' },
+   286→      { term: 'Notes', plain: 'Free-text documentation attached to the alert.', why: 'Your notes are what the next analyst — and the auditor — reads.' },
+   287→    ],
+   288→    steps: [
+   289→      { title: 'Filter the queue', action: 'Sort by severity and open the oldest Critical or High.', detail: 'Status tabs (including Escalated) let you find alerts mid-lifecycle.', linkTo: 'triage' },
+   290→      { title: 'Read the evidence first', action: 'Study the evidence block and the MITRE technique before forming any opinion.', detail: 'The title is a summary written by a machine — evidence is the ground truth.' },
+   291→      { title: 'Interrogate the risk score', action: 'Open the RBA components: what makes this alert score what it scores?', detail: 'High score on a critical asset + intel hit = drop everything else.' },
+   292→      { title: 'Follow the investigation steps', action: 'Work through the guided investigation checklist on the alert.', detail: 'Each step rules something in or out — that is the whole method.' },
+   293→      { title: 'Classify with justification', action: 'Choose TP / FP / benign TP once the evidence supports it.', detail: 'Ground truth grading compares your call against what really happened.' },
+   294→      { title: 'Contain if it is real', action: 'Apply the containment action the alert suggests (isolate, block, disable).', detail: 'Containment without classification is guessing with extra steps.' },
+   295→      { title: 'Escalate what is beyond you', action: 'Escalate Critical TPs with your evidence attached, choosing the right tier.', detail: 'A good escalation opens a real incident downstream — see the Incidents lesson.' },
+   296→    ],
+   297→    missions: [
+   298→      { id: 'at-open', title: 'Open an alert and read its technique', howto: 'Pick any alert in the queue and find its MITRE ATT&CK technique tag in the detail pane.', xp: 10 },
+   299→      { id: 'at-risk', title: 'Decompose a risk score', howto: 'Find the RBA risk score panel and identify its components for one alert.', xp: 10 },
+   300→      { id: 'at-classify', title: 'Classify an alert', howto: 'Take one alert through evidence → classification and see the ground truth verdict.', xp: 15 },
+   301→      { id: 'at-escalate', title: 'Escalate a true positive', howto: 'Escalate a Critical TP to the IR team with your evidence attached.', xp: 20 },
+   302→      { id: 'at-guided', title: 'Run one alert in guided mode', howto: 'Toggle guided mode on and complete the full investigation flow for one alert.', xp: 10 },
+   303→    ],
+   304→    quiz: [
+   305→      {
+   306→        q: 'An alert shows real malware activity, but the endpoint belongs to the red team and runs an authorized exercise. How do you classify?',
+   307→        options: ['True positive', 'False positive', 'Benign true positive', 'Escalate instead of classifying'],
+   308→        answer: 2,
+   309→        explain: 'The detection correctly fired (real behavior) but the activity is authorized — the textbook benign true positive. Calling it a FP would mark the detection logic wrong.',
+   310→      },
+   311→      {
+   312→        q: 'Which alert do you work first?',
+   313→        options: [
+   314→          'Critical on a guest Wi-Fi tablet, 2 minutes old',
+   315→          'High on a domain controller, 40 minutes old, 2 intel hits',
+   316→          'Medium on a print server, 10 minutes old',
+   317→          'Whichever is at the top of the queue',
+   318→        ],
+   319→        answer: 1,
+   320→        explain: 'RBA thinking: intel hits + crown-jewel asset + age. Severity alone is not priority — context multiplies it.',
+   321→      },
+   322→      {
+   323→        q: 'What does escalating an alert do downstream?',
+   324→        options: [
+   325→          'Closes the alert permanently',
+   326→          'Nothing — it just marks it as read',
+   327→          'Opens a real incident for the IR/CSIRT workflow',
+   328→          'Re-runs the detection with more sensors',
+   329→        ],
+   330→        answer: 2,
+   331→        explain: 'A justified escalation of a Critical/High TP opens an incident — which is why escalation quality shows up in the Incidents module.',
+   332→      },
+   333→    ],
+   334→    pitfalls: [
+   335→      'Classifying from the alert title — the title is bait; the evidence is the truth.',
+   336→      'Escalating everything Critical: over-escalation burns IR capacity and shows up in your standing.',
+   337→      'Skipping the notes. Undocumented classifications are lost knowledge for the next shift.',
+   338→    ],
+   339→    proTips: [
+   340→      'Say the classification out loud before clicking: "the evidence shows X, therefore Y" — it catches gut-feel mistakes.',
+   341→      'Use the pivot/related-alerts view: one alert is an event, five similar alerts are a campaign.',
+   342→      'Escalation evidence is a gift to the next tier — write it as if you will be off shift in five minutes.',
+   343→    ],
+   344→    related: ['incidents', 'command-center', 'playbooks'],
+   345→  },
+   346→
+   347→  // ----------------------------------------------------------
+   348→  {
+   349→    id: 'incidents',
+   350→    viewId: 'incidents',
+   351→    icon: Flame,
+   352→    name: 'Incidents',
+   353→    group: 'Operations',
+   354→    tagline: 'When one alert becomes a story — scope, timeline, handoff.',
+   355→    beginner: {
+   356→      story: 'One alarm is a moment. Five alarms in the same hallway within ten minutes is a story: someone is in the building. An incident is that story written down properly — what happened first, what got touched, what is still unknown.',
+   357→      analogy: 'One broken window is a note to the landlord. A broken window, an open back door and missing laptops is a police report. Incidents are the police report of the digital world.',
+   358→      firstLook: 'Open any incident and read its timeline from the top like a short story. Your only goal: be able to say out loud what the attacker did first.',
+   359→    },
+   360→    mission:
+   361→      'An incident is what happens when multiple alerts stop being coincidences. This module holds the case file: the correlated attack story, the scope of what was touched, and the timeline the IR team will work from. Analysts do not create incidents directly — a well-justified triage escalation opens one — but reading incident files teaches what a complete investigation looks like.',
+   362→    concepts: [
+   363→      { term: 'Incident', plain: 'A confirmed, ongoing or completed attack tracked as one case.', why: 'Incidents outlive individual alerts and drive the response.' },
+   364→      { term: 'Attack story', plain: 'The ordered timeline of attacker activity built from linked alerts.', why: 'Sequence matters: initial access → execution → exfil reads differently than the reverse.' },
+   365→      { term: 'Scope', plain: 'Every host, account and data set the attacker touched.', why: 'Under-scoping is how "cleaned" machines get reinfected in a week.' },
+   366→      { term: 'Linked alerts', plain: 'The individual detections that feed the incident.', why: 'Each link is a piece of evidence you may need to re-examine.' },
+   367→      { term: 'Handoff', plain: 'Passing the case to IR/CSIRT with timeline and evidence.', why: 'L1 hands off; L2 investigates; knowing what IR needs makes you promotable.' },
+   368→    ],
+   369→    steps: [
+   370→      { title: 'Get yourself an incident', action: 'Escalate a Critical true positive in Alert Triage to open one.', detail: 'Incidents are earned, not declared — the justification quality shows here.', linkTo: 'triage' },
+   371→      { title: 'Open the case file', action: 'Select the incident and read its summary header first.', detail: 'Severity, status and ownership tell you how hot this case is.', linkTo: 'incidents' },
+   372→      { title: 'Read the attack story in order', action: 'Walk the timeline oldest to newest — what happened first, then what?', detail: 'The first event is patient zero; the last event shows where the attacker is now.' },
+   373→      { title: 'Build the scope mentally', action: 'List every host and account that appears in the timeline.', detail: 'Every name on that list needs containment or a clean bill of health.' },
+   374→      { title: 'Check the linked alerts', action: 'Open each linked alert and verify the evidence supports the story.', detail: 'One weak link in the chain can change the whole incident narrative.' },
+   375→      { title: 'Draft the handoff', action: 'Summarize: what happened, what is affected, what was contained, what is unknown.', detail: '"Unknowns" are legitimate — IR prefers honest gaps over confident guesses.' },
+   376→    ],
+   377→    missions: [
+   378→      { id: 'in-open', title: 'Open an incident case file', howto: 'Select an incident (escalate one in Triage if none exist yet) and read its header.', xp: 10 },
+   379→      { id: 'in-story', title: 'Reconstruct the attack story', howto: 'Walk the timeline oldest → newest and name the first attacker action you find.', xp: 15 },
+   380→      { id: 'in-scope', title: 'List the scope', howto: 'Count how many distinct hosts and accounts appear in the incident timeline.', xp: 15 },
+   381→      { id: 'in-links', title: 'Inspect a linked alert', howto: 'Open one alert linked inside the incident and check its evidence against the story.', xp: 10 },
+   382→    ],
+   383→    quiz: [
+   384→      {
+   385→        q: 'Three Critical alerts fire on different hosts within 10 minutes. What does that pattern suggest?',
+   386→        options: [
+   387→          'Three unrelated coincidences — classify each independently',
+   388→          'A possible coordinated campaign — look for a shared source, lure or technique',
+   389→          'A sensor malfunction',
+   390→          'An automatic incident — no analysis needed',
+   391→        ],
+   392→        answer: 1,
+   393→        explain: 'Correlation is the analyst instinct: shared infrastructure, technique or timing turns three alerts into one incident with one root cause.',
+   394→      },
+   395→      {
+   396→        q: 'Why does the attack timeline order matter so much?',
+   397→        options: [
+   398→          'It is only for report formatting',
+   399→          'Sequence reveals the attacker path: entry point, spread direction and current position',
+   400→          'Older alerts are automatically less severe',
+   401→          'It does not — scope matters, not order',
+   402→        ],
+   403→        answer: 1,
+   404→        explain: 'The order tells you where patient zero is, which way the attacker moved, and therefore where containment must start.',
+   405→      },
+   406→    ],
+   407→    pitfalls: [
+   408→      'Reading only the newest event — attackers cover tracks; the story starts at the first anomaly.',
+   409→      'Scoping only the "noisy" host: the quiet host that received the second-stage payload is the real one.',
+   410→      'Handing off without unknowns — IR trusts a case file that admits gaps more than one that pretends certainty.',
+   411→    ],
+   412→    proTips: [
+   413→      'Think in attacker objectives, not alert types: "they wanted credentials" explains phishing + kerberoasting + brute force at once.',
+   414→      'The incident timeline is also your detection-gap map: every step the attacker took undetected is a rule you should propose.',
+   415→      'Re-read closed incidents a week later — it is the cheapest training data you will ever get.',
+   416→    ],
+   417→    related: ['alert-triage', 'ioa-detections'],
+   418→  },
+   419→
+   420→  // ----------------------------------------------------------
+   421→  {
+   422→    id: 'network-monitor',
+   423→    viewId: 'network',
+   424→    icon: Radar,
+   425→    name: 'Network Monitor',
+   426→    group: 'Operations',
+   427→    tagline: 'The wire does not lie — flows, ports, DNS and IDS on one pane.',
+   428→    beginner: {
+   429→      story: 'Attackers can delete files and fake logs on a computer, but they cannot delete the road they drove on. Every attack travels across the network and leaves tire tracks. This module is the highway CCTV room.',
+   430→      analogy: 'Think of the company network as streets and every device as a house with a house number (IP address) and doors (ports). This module shows who is walking down which street, at what speed, entering which doors.',
+   431→      firstLook: 'Just WATCH the live throughput numbers for 30 seconds without touching anything. That is what "normal" feels like — every future judgement is measured against this feeling.',
+   432→    },
+   433→    mission:
+   434→      'Endpoint telemetry can be tampered with; the network cannot. The Network Monitor shows who is actually talking to whom: throughput, top talkers, port activity, DNS queries, IDS signatures and — critically — IOC sightings where live traffic matches the threat-intel database. When endpoint evidence is missing or contradictory, the wire is your second witness.',
+   435→    concepts: [
+   436→      { term: 'Flow', plain: 'A conversation between two IPs/ports with bytes, packets and a count.', why: 'Flows show direction and volume — the anatomy of any C2 or exfil channel.' },
+   437→      { term: 'Top talker', plain: 'The source/destination pair moving the most traffic.', why: 'Exfiltration loves to hide inside the top talkers list.' },
+   438→      { term: 'Beaconing', plain: 'Regular, low-jitter periodic outbound connections.', why: 'Malware phones home on a schedule; humans do not.' },
+   439→      { term: 'DNS as a channel', plain: 'Abnormal DNS query volume or long subdomains.', why: 'DNS crosses firewalls by design — attackers hide data inside it.' },
+   440→      { term: 'IDS event', plain: 'A signature-based network detection (Suricata/Snort style).', why: 'Known attack patterns get caught here before endpoint agents notice.' },
+   441→      { term: 'IOC sighting', plain: 'Live traffic matching a known-bad indicator from the intel DB.', why: 'This is the network vouching for — or accusing — an IP in real time.' },
+   442→    ],
+   443→    steps: [
+   444→      { title: 'Establish the baseline', action: 'Read throughput (in/out Mbps, packets/sec, conns) for 30 seconds.', detail: '"Normal" here is your reference for every anomaly that follows.', linkTo: 'network' },
+   445→      { title: 'Rank the talkers', action: 'Check top talkers external → internal and internal → external.', detail: 'One internal host dominating outbound traffic is a classic beacon or exfil shape.' },
+   446→      { title: 'Audit the ports', action: 'Scan destination port activity for services that should not exist (23/telnet, 4444, 8443 on workstations).', detail: 'Port context is asset context: 3389 on a server is Tuesday, on a printer it is an incident.' },
+   447→      { title: 'Inspect the DNS sensor', action: 'Look for query bursts, NXDOMAIN floods or absurdly long labels.', detail: 'DNS tunneling shoves exfiltrated data into subdomains — length and volume give it away.' },
+   448→      { title: 'Read IDS events', action: 'Open the IDS buffer and note which signatures fired and from where.', detail: 'IDS events give you exact packet-level evidence to pivot on.' },
+   449→      { title: 'Cross-match IOCs', action: 'Check IOC sightings — which live traffic hits known-bad indicators?', detail: 'Each sighting names the campaign; pivot that IP into Threat Intel next.' },
+   450→    ],
+   451→    missions: [
+   452→      { id: 'nw-baseline', title: 'Read the wire baseline', howto: 'Watch the live throughput panel and note the normal Mbps and conns range.', xp: 10 },
+   453→      { id: 'nw-talker', title: 'Identify the top external talker', howto: 'Find who the platform flags as the top external → internal source right now.', xp: 10 },
+   454→      { id: 'nw-port', title: 'Spot an unusual port', howto: 'Find a destination port in the activity list that does not belong on typical workstations.', xp: 15 },
+   455→      { id: 'nw-sighting', title: 'Catch an IOC sighting', howto: 'Wait for or find an IOC sighting card and read which campaign it belongs to.', xp: 20 },
+   456→    ],
+   457→    quiz: [
+   458→      {
+   459→        q: 'An internal workstation makes a connection to the same external IP every 60 seconds, ±2 seconds jitter, small payloads. What is this?',
+   460→        options: ['Normal NTP sync', 'C2 beaconing', 'A backup job', 'DNS caching'],
+   461→        answer: 1,
+   462→        explain: 'Periodic + low jitter + small payloads = machine-timed check-ins. Human traffic is bursty; backup jobs are huge and scheduled by the hour.',
+   463→      },
+   464→      {
+   465→        q: 'Why is DNS such a common exfiltration channel?',
+   466→        options: [
+   467→          'It is the fastest protocol',
+   468→          'It is almost always allowed through firewalls, and data fits inside query names',
+   469→          'It encrypts the payload automatically',
+   470→          'Only DNS servers can see it',
+   471→        ],
+   472→        answer: 1,
+   473→        explain: 'DNS must work for the network to function, so it is rarely blocked — attackers encode stolen data into subdomains and let recursive resolvers carry it out.',
+   474→      },
+   475→    ],
+   476→    pitfalls: [
+   477→      'Reading network evidence without asset context — a weird port on a legitimate service host may be its actual job.',
+   478→      'Stopping at the first IOC sighting: one sighting is a lead, a pattern of sightings is a case.',
+   479→      'Ignoring outbound direction — inbound attacks make noise, outbound exfil makes money for the attacker.',
+   480→    ],
+   481→    proTips: [
+   482→      'Correlate timing: an alert spike at 11:47 and a throughput spike at 11:47 are the same event seen twice.',
+   483→      'Sort talkers by sessions, not bytes — beacons are small but relentless.',
+   484→      'When endpoint and network disagree, trust the network and re-image the endpoint.',
+   485→    ],
+   486→    related: ['threat-intel', 'command-center', 'siem-terminal'],
+   487→  },
+   488→
+   489→  // ----------------------------------------------------------
+   490→  {
+   491→    id: 'threat-intel',
+   492→    viewId: 'intel',
+   493→    icon: Crosshair,
+   494→    name: 'Threat Intel',
+   495→    group: 'Intelligence',
+   496→    tagline: 'From artifact to adversary: who, what, how confident.',
+   497→    beginner: {
+   498→      story: 'You just found a stranger\'s footprint. Is it the postman, a burglar, or nobody important? Threat Intel is the "known troublemakers" album: does this footprint match someone we know, what have they done before, and how sure are we?',
+   499→      analogy: 'A suspicious car parked on your street means little. Learning it was seen outside three burgled houses last week means everything. Same car — added context changes the whole decision.',
+   500→      firstLook: 'Take one IP address from any alert, type it into the intel search, and read the verdict stack from top to bottom. Reading results is 100% safe — you cannot break anything by looking.',
+   501→    },
+   502→    mission:
+   503→      'Threat Intel turns a bare IP or hash into a story with a name on it: tracked campaigns, actor infrastructure, verdicts from multiple providers and the ATT&CK techniques that campaign favors. Enrichment is how you decide whether an indicator deserves a block, a hunt or a shrug — and the intel-matched alert view shows exactly where your telemetry already crossed known-bad infrastructure.',
+   504→    concepts: [
+   505→      { term: 'IOC', plain: 'Indicator of Compromise — a specific artifact: IP, domain, URL, hash.', why: 'IOCs answer "have I seen this exact bad thing?" — fast but perishable.' },
+   506→      { term: 'Campaign', plain: 'A tracked cluster of activity with shared infrastructure and goals.', why: 'Campaign context predicts what the attacker will try next.' },
+   507→      { term: 'Enrichment', plain: 'GeoIP, WHOIS, VirusTotal-style verdicts layered onto an indicator.', why: 'A raw IP is a fact; enrichment is judgement.' },
+   508→      { term: 'Live providers', plain: 'Real-time lookups vs the static local database.', why: 'Freshness matters: infrastructure older than ~90 days is often burned or repurposed.' },
+   509→      { term: 'Intel-matched alerts', plain: 'Alerts whose artifacts already hit the indicator database.', why: 'This is where intel becomes actionable in YOUR environment, not the world\'s.' },
+   510→      { term: 'Verdict confidence', plain: 'How sure the sources are that an indicator is malicious.', why: 'Blocking on low confidence breaks business; blocking on high confidence stops attacks.' },
+   511→    ],
+   512→    steps: [
+   513→      { title: 'Start from what you have', action: 'Take a suspicious IP from Network Monitor or an alert and run intel on it.', detail: 'Every investigation question starts as an artifact question.', linkTo: 'intel' },
+   514→      { title: 'Read the verdict stack', action: 'Review each provider verdict, its age and its confidence.', detail: 'One paranoid source is a lead; five agreeing sources are a verdict.' },
+   515→      { title: 'Pull the campaign context', action: 'Identify the tracked campaign behind the indicator and its preferred techniques.', detail: 'Campaign pages tell you what comes next in the kill chain.' },
+   516→      { title: 'Check your own exposure', action: 'Open intel-matched alerts: where did YOUR telemetry touch this infrastructure?', detail: 'Global intel is trivia; matched alerts are your incident.' },
+   517→      { title: 'Note ATT&CK coverage', action: 'See which techniques the intel database maps to this adversary.', detail: 'Technique knowledge turns a block into a hunt.' },
+   518→      { title: 'Decide and document', action: 'Choose: block, hunt, monitor — and record the reasoning.', detail: 'Enrichment without a decision is just bookmarking.' },
+   519→    ],
+   520→    missions: [
+   521→      { id: 'ti-query', title: 'Enrich an indicator', howto: 'Query any IP or domain in the intel search and read its verdict stack.', xp: 10 },
+   522→      { id: 'ti-campaign', title: 'Open a tracked campaign', howto: 'Find the campaigns panel and read one campaign\'s preferred techniques.', xp: 10 },
+   523→      { id: 'ti-matched', title: 'Trace an intel-matched alert', howto: 'Open an intel-matched alert and identify which indicator it hit.', xp: 15 },
+   524→      { id: 'ti-terminal', title: 'Query intel from the terminal', howto: 'In the SIEM Terminal run: intel <ip> and compare with the UI result.', xp: 15 },
+   525→    ],
+   526→    quiz: [
+   527→      {
+   528→        q: 'An indicator was last seen active 8 months ago and one source flags it malicious. What do you do?',
+   529→        options: [
+   530→          'Block it immediately — better safe',
+   531→          'Treat it as low-confidence/stale: monitor and hunt, verify with more sources before blocking',
+   532→          'Ignore it completely — old IOCs are worthless',
+   533→          'Escalate to IR',
+   534→        ],
+   535→        answer: 1,
+   536→        explain: 'Old infrastructure gets recycled into legit services. Stale + single-source = hunt, not block. Blocking it may break a business service that now owns the IP.',
+   537→      },
+   538→      {
+   539→        q: 'What makes intel-matched alerts more valuable than the raw indicator database?',
+   540→        options: [
+   541→          'They are newer indicators',
+   542→          'They show where YOUR environment actually touched known-bad infrastructure',
+   543→          'They come from paid providers only',
+   544→          'They are automatically blocked',
+   545→        ],
+   546→        answer: 1,
+   547→        explain: 'The database describes the world; matched alerts describe your network. That intersection is where investigations start.',
+   548→      },
+   549→    ],
+   550→    pitfalls: [
+   551→      'Treating every malicious verdict as equally urgent — confidence and freshness are part of the verdict.',
+   552→      'Blocking without enrichment: the shared hosting IP you block today might host a business service tomorrow.',
+   553→      'Reading intel without checking your own telemetry — knowing a campaign exists changes nothing until you find it in YOUR logs.',
+   554→    ],
+   555→    proTips: [
+   556→      'Pivot in chains: sighting → indicator → campaign → techniques → hunt for the NEXT technique in that chain.',
+   557→      'The best IOC age question: "could this IP have changed owners since the verdict?" If yes, re-verify.',
+   558→      'Use intel to explain, not to decide: intel says who, evidence says what actually happened here.',
+   559→    ],
+   560→    related: ['network-monitor', 'ioa-detections', 'siem-terminal'],
+   561→  },
+   562→
+   563→  // ----------------------------------------------------------
+   564→  {
+   565→    id: 'ioa-detections',
+   566→    viewId: 'detections',
+   567→    icon: ScanSearch,
+   568→    name: 'IOA Detections',
+   569→    group: 'Intelligence',
+   570→    tagline: 'Catch behavior in progress, not just artifacts after the fact.',
+   571→    beginner: {
+   572→      story: 'Catching a thief by their face fails when they wear a new mask every day. Catching them by their BEHAVIOR — checking windows, testing doors, moving at 3 a.m. — works even with a brand-new face. That is what this module does for computers.',
+   573→      analogy: 'A shoplifter you have never met still behaves like every shoplifter: enters, watches the staff, pockets, walks fast. Behavior gives them away when their face (the malware file) is unknown.',
+   574→      firstLook: 'Open the detection with the highest SCORE and read its event chain like a story, oldest line first. Each line is one thing the attacker did, in order.',
+   575→    },
+   576→    mission:
+   577→      'IOCs answer "have I seen this bad artifact before?" — IOAs answer "is something BEHAVING like an attack right now, even if every artifact is brand new?". The correlation engine sequences and thresholds live telemetry the way a SIEM analytics pack does: authentication failure storms that eventually succeed, phishing that becomes execution, staging that becomes exfil. Your confirm/dismiss verdicts tune the pack — that is detection engineering, done live.',
+   578→    concepts: [
+   579→      { term: 'IOC vs IOA', plain: 'IOC = static artifact (bad IP/hash). IOA = behavioral pattern (what the attacker does).', why: 'New malware beats IOC lists every time; behavior is much harder to disguise.' },
+   580→      { term: 'Correlation rule', plain: 'A rule that sequences or thresholds events: A then B within N minutes.', why: 'Single alerts are noisy; chains are signals — that is why SIEMs exist.' },
+   581→      { term: 'Confidence score', plain: 'Severity + intel hits + chain depth rolled into 0–100.', why: 'Score decides what you open first, exactly like RBA in triage.' },
+   582→      { term: 'Event chain', plain: 'The correlated events, oldest → newest, behind one detection.', why: 'The chain IS the investigation — read it like a story.' },
+   583→      { term: 'Analyst verdict', plain: 'Confirm (real behavior) or dismiss (noise) on each detection.', why: 'Verdicts are ground truth for tuning — the feedback loop of detection engineering.' },
+   584→      { term: 'Rule tuning', plain: 'Enable/disable rules and set sensitivity (quiet/balanced/aggressive).', why: 'A detection pack that cries wolf is worth less than a smaller accurate one.' },
+   585→    ],
+   586→    steps: [
+   587→      { title: 'Scan the feed by score', action: 'Open IOA Detections and read the highest-confidence detections first.', detail: 'Peak score tells you whether anything deserves immediate attention.', linkTo: 'detections' },
+   588→      { title: 'Read the event chain', action: 'Expand the top detection and walk its correlated events oldest → newest.', detail: 'Each event shows time, severity, technique and what it contributed to the story.' },
+   589→      { title: 'Use the how-to-confirm guidance', action: 'Read the rule\'s MITRE-backed confirmation checklist.', detail: 'Each rule ships the exact verification steps a senior would run.' },
+   590→      { title: 'Deep-link to evidence', action: 'Open the contributing alert in Alert Triage for full evidence.', detail: 'Detections point; triage proves.', linkTo: 'triage' },
+   591→      { title: 'Give a verdict', action: 'Confirm real behavior or dismiss noise — with the rationale in mind.', detail: 'Your verdicts are the labeled training data for the whole pack.' },
+   592→      { title: 'Tune the pack', action: 'Adjust one rule\'s sensitivity or disable a rule that fires pure noise.', detail: 'Watch how the feed changes — that is detection engineering in miniature.' },
+   593→    ],
+   594→    missions: [
+   595→      { id: 'ioa-expand', title: 'Expand a detection', howto: 'Open the top-scored detection and read its full correlated event chain.', xp: 10 },
+   596→      { id: 'ioa-verdict', title: 'Give a verdict', howto: 'Confirm one real detection or dismiss one noisy detection.', xp: 15 },
+   597→      { id: 'ioa-link', title: 'Pivot to evidence', howto: 'Use Open in Alert Triage from a detection and verify one contributing alert.', xp: 10 },
+   598→      { id: 'ioa-tune', title: 'Tune a rule', howto: 'Change one rule\'s sensitivity or toggle a rule and observe the feed difference.', xp: 15 },
+   599→      { id: 'ioa-export', title: 'Export the feed', howto: 'Export the current detections as CSV — this is your shift report raw material.', xp: 10 },
+   600→    ],
+   601→    quiz: [
+   602→      {
+   603→        q: 'Why does a behavioral (IOA) rule catch attacks that IOC matching misses?',
+   604→        options: [
+   605→          'It runs on faster hardware',
+   606→          'It matches the sequence/threshold of actions, which stays similar even when every artifact is new',
+   607→          'It blocks the attacker automatically',
+   608→          'It only uses vendor feeds',
+   609→        ],
+   610→        answer: 1,
+   611→        explain: 'Attackers rotate infrastructure and binaries constantly, but the BEHAVIOR (burst of failures → success, stage → upload) is constrained by their goal. Behavior ages well; artifacts do not.',
+   612→      },
+   613→      {
+   614→        q: 'What is the detection-engineering value of your confirm/dismiss verdicts?',
+   615→        options: [
+   616→          'They delete the alert from the database',
+   617→          'They label matches as true/false positive — the ground truth used to tune rule thresholds',
+   618→          'They change the alert severity',
+   619→          'They send the detection to the vendor',
+   620→        ],
+   621→        answer: 1,
+   622→        explain: 'Detection engineering is a feedback loop: unlabeled detections are noise; labeled ones become the tuning signal that separates signal from noise.',
+   623→      },
+   624→    ],
+   625→    pitfalls: [
+   626→      'Reading only the score — a 60-score chain on a domain controller can beat a 90 on a kiosk.',
+   627→      'Dismissing a chain because ONE event looks benign; chains are guilty as a sequence, not per event.',
+   628→      'Tuning rules until the feed is empty — silence feels like success until the breach report.',
+   629→    ],
+   630→    proTips: [
+   631→      'Read chains as sentences: subject (entity) + verb (technique) + object (target) — they read remarkably like the attacker\'s intent.',
+   632→      'Export the CSV at end of shift: it is the skeleton of your shift report and your evidence of coverage.',
+   633→      'When a rule fires constantly, tune sensitivity before disabling — you keep the coverage and lose the noise.',
+   634→    ],
+   635→    related: ['alert-triage', 'threat-intel', 'siem-terminal'],
+   636→  },
+   637→
+   638→  // ----------------------------------------------------------
+   639→  {
+   640→    id: 'vulnerabilities',
+   641→    viewId: 'vulns',
+   642→    icon: Bug,
+   643→    name: 'Vulnerabilities',
+   644→    group: 'Intelligence',
+   645→    tagline: 'Know where they will get in before they try.',
+   646→    beginner: {
+   647→      story: 'Everything so far reacts to attacks that already happened. This module is the opposite: walk your own castle and count the unlocked windows BEFORE the thief arrives.',
+   648→      analogy: 'A fire brigade reacts to fires; a safety inspector walks the building and writes down which exits are blocked. This module is the safety inspector for computers — it lists every unlocked door, ranked by which one a thief would actually use.',
+   649→      firstLook: 'Open the KEV panel. "KEV" is the official list of doors thieves are using on OTHER castles right now — if such a door exists on yours, it goes to the top of your list.',
+   650→    },
+   651→    mission:
+   652→      'Alerts tell you about attacks that already happened; vulnerability management tells you where the next one will land. This module prioritizes exposure: KEV-listed flaws that are exploited in the wild, VPR risk scores per asset, SLA clocks that are already breached, and the scanner fleet that finds all of it. SOC analysts who understand exposure stop being reactive — they can predict which alerts they will see next week.',
+   653→    concepts: [
+   654→      { term: 'Finding', plain: 'A confirmed weakness on a specific asset from a scan.', why: 'Findings are the raw material — unverified findings are rumors.' },
+   655→      { term: 'VPR', plain: 'Vulnerability Priority Rating — exploit-likelihood-weighted severity per finding.', why: 'CVSS says "how bad if exploited"; VPR says "how likely exploited soon".' },
+   656→      { term: 'CISA KEV', plain: 'Known Exploited Vulnerabilities — flaws with confirmed in-the-wild exploitation.', why: 'KEV + present in your estate = work it today, not this quarter.' },
+   657→      { term: 'SLA clock', plain: 'The remediation deadline per severity.', why: 'Breached SLAs are the audit findings that get CISOs fired.' },
+   658→      { term: 'Scan types', plain: 'Discovery (fast, surface) vs credentialed (slow, deep, authenticated).', why: 'Credentialed scans see inside the OS; discovery only sees the door.' },
+   659→      { term: 'MTTR', plain: 'Mean time to remediate verified fixes.', why: 'The one number that shows whether the program actually works.' },
+   660→    ],
+   661→    steps: [
+   662→      { title: 'Work KEV first', action: 'Open the KEV exploited-in-the-wild panel — anything present in your estate is top priority.', detail: 'KEV means someone, somewhere is exploiting it RIGHT NOW.', linkTo: 'vulns' },
+   663→      { title: 'Rank by VPR', action: 'Check top risky assets by aggregated VPR.', detail: 'One asset concentrating risk is a better story than a thousand scattered lows.' },
+   664→      { title: 'Respect the clock', action: 'Filter findings by SLA breached — those are already incidents of process.', detail: 'A breached SLA needs escalation even if the flaw never gets exploited.' },
+   665→      { title: 'Launch a scan', action: 'Start a credentialed scan on your riskiest zone.', detail: 'Discovery finds doors; credentialed scans see which keys are missing.', },
+   666→      { title: 'Verify and track the fix', action: 'Follow a finding through verification to closure and watch MTTR move.', detail: 'Unverified patches are wishes; verified ones are controls.' },
+   667→      { title: 'Connect exposure to detection', action: 'Pick one open KEV finding and predict which alert it will produce when exploited.', detail: 'This is the L3 skill: exposure today is tomorrow\'s alert queue.' },
+   668→    ],
+   669→    missions: [
+   670→      { id: 'vl-kev', title: 'Hunt the KEV list', howto: 'Open the KEV panel and identify whether any exploited-in-the-wild finding is open in your estate.', xp: 15 },
+   671→      { id: 'vl-risky', title: 'Name the riskiest asset', howto: 'Find the top asset by aggregated VPR in the top risky assets panel.', xp: 10 },
+   672→      { id: 'vl-scan', title: 'Launch a scan', howto: 'Start a discovery scan on one zone and watch it progress in scan history.', xp: 10 },
+   673→      { id: 'vl-cred', title: 'Compare scan depth', howto: 'Start (or read about) a credentialed scan and note what it sees that discovery cannot.', xp: 15 },
+   674→    ],
+   675→    quiz: [
+   676→      {
+   677→        q: 'Two findings, same CVSS 9.8: one is CISA KEV-listed, one is not. Which first and why?',
+   678→        options: [
+   679→          'Either — same severity score',
+   680→          'The KEV one: confirmed in-the-wild exploitation multiplies urgency regardless of score',
+   681→          'The non-KEV one: KEV entries are usually outdated',
+   682→          'Whichever has the older scan date',
+   683→        ],
+   684→        answer: 1,
+   685→        explain: 'CVSS measures theoretical impact; KEV measures demonstrated exploitation. "Being exploited now" beats "could be exploited someday" every time.',
+   686→      },
+   687→      {
+   688→        q: 'What does a credentialed scan see that a discovery scan cannot?',
+   689→        options: [
+   690→          'More network ports',
+   691→          'Inside-the-OS detail: missing patches, local config, installed software',
+   692→          'Wireless networks',
+   693→          'Nothing — they are the same depth',
+   694→        ],
+   695→        answer: 1,
+   696→        explain: 'Discovery maps the surface from outside. Credentialed scans authenticate and read the system\'s actual state — that is where the real exposures live.',
+   697→      },
+   698→    ],
+   699→    pitfalls: [
+   700→      'Working the queue by CVE count instead of VPR/KEV — 200 low findings on kiosks lose to 1 KEV on a jump host.',
+   701→      'Treating "patched" as "fixed" without verification — the patch that failed silently is the classic audit surprise.',
+   702→      'Ignoring SLA clocks because "nothing happened" — the breach of process IS the incident.',
+   703→    ],
+   704→    proTips: [
+   705→      'Read the vulnerability module like an attacker: which three findings would you chain? Defend exactly that chain.',
+   706→      'Every alert you triage has a root cause — trace it back: was the exploited weakness already a finding you could have visited?',
+   707→      'Scan coverage gaps are findings too: the zone you never scan is the zone you never defend.',
+   708→    ],
+   709→    related: ['alert-triage', 'command-center', 'playbooks'],
+   710→  },
+   711→
+   712→  // ----------------------------------------------------------
+   713→  {
+   714→    id: 'playbooks',
+   715→    viewId: 'playbooks',
+   716→    icon: ClipboardList,
+   717→    name: 'Playbooks',
+   718→    group: 'Process',
+   719→    tagline: 'Don\'t improvise at 3 a.m. — follow the pre-approved script.',
+   720→    beginner: {
+   721→      story: 'When a fire alarm rings, you do not invent an evacuation plan on the spot — you follow the one on the wall. Playbooks are those wall plans for cyber attacks, written calmly by people who thought it through.',
+   722→      analogy: 'A recipe. A new cook follows it step by step; a head chef still follows it but knows why each step exists. Nobody cooking for guests improvises the oven temperature.',
+   723→      firstLook: 'Search the library for "phishing" and read any runbook\'s first three steps. Notice how specific they are — that specificity is decades of other people\'s mistakes.',
+   724→    },
+   725→    mission:
+   726→      'A playbook is an organization\'s best thinking about an attack type, written when everyone was calm and reviewed by everyone who matters. Under pressure, the runbook is what stands between a controlled response and an improvised mess. This module teaches you to find the right runbook fast, follow containment in the approved order, and document deviations instead of hiding them.',
+   727→    concepts: [
+   728→      { term: 'Runbook', plain: 'A step-by-step pre-approved response procedure for one attack type.', why: 'It encodes legal, business and technical constraints you cannot see at 3 a.m.' },
+   729→      { term: 'Containment order', plain: 'The sequence: e.g. isolate BEFORE wiping, preserve evidence BEFORE rebooting.', why: 'Wrong order destroys evidence or tips off the attacker — order is the value.' },
+   730→      { term: 'Decision points', plain: 'Places where the runbook says "if X then branch A, else branch B".', why: 'Analysts still think — the runbook constrains, not replaces, judgement.' },
+   731→      { term: 'Custom steps', plain: 'Organization-specific additions to a base runbook.', why: 'Generic runbooks assume generic companies; yours is not generic.' },
+   732→      { term: 'Library coverage', plain: 'Which attack types have a runbook and which do not.', why: 'An uncovered attack type is a documented gap — report it, do not wing it.' },
+   733→    ],
+   734→    steps: [
+   735→      { title: 'Match the alert type', action: 'Search the runbook library for the attack type of the alert you are working.', detail: 'Match on technique, not on product name — T1566 is phishing whatever sensor saw it.', linkTo: 'playbooks' },
+   736→      { title: 'Read BEFORE acting', action: 'Read the whole runbook once before executing step one.', detail: 'Step 7 usually changes how you should have done step 2 — evidence preservation especially.' },
+   737→      { title: 'Follow the containment order exactly', action: 'Execute steps in order; note each completed step.', detail: 'The order is reviewed by IR, legal and the business — deviation is a decision, not a shortcut.' },
+   738→      { title: 'Honor the decision points', action: 'At each branch, check the condition honestly and pick the stated path.', detail: 'Decision points exist because both branches are real — the runbook already considered them.' },
+   739→      { title: 'Document deviations', action: 'If reality forces a deviation, write down what and why.', detail: 'An undocumented deviation is indistinguishable from a mistake.' },
+   740→      { title: 'Flag coverage gaps', action: 'When no runbook matches your case, say so — gaps are improvement backlog.', detail: 'The library coverage panel shows exactly where the organization is unprepared.' },
+   741→    ],
+   742→    missions: [
+   743→      { id: 'pb-find', title: 'Find the right runbook', howto: 'Search the library for a runbook matching an alert type you recently triaged.', xp: 10 },
+   744→      { id: 'pb-read', title: 'Read containment order', howto: 'Open a runbook and identify the first three steps of its containment sequence.', xp: 10 },
+   745→      { id: 'pb-gap', title: 'Audit library coverage', howto: 'Check the library coverage panel and name one attack type with no runbook.', xp: 15 },
+   746→      { id: 'pb-custom', title: 'Understand custom steps', howto: 'Find where custom steps attach to a runbook and what they are for.', xp: 10 },
+   747→    ],
+   748→    quiz: [
+   749→      {
+   750→        q: 'The runbook says isolate-then-preserve-then-wipe. A colleague reboots the machine first "to clear the malware". What got lost?',
+   751→        options: [
+   752→          'Nothing — rebooting is always safe',
+   753→          'Volatile memory evidence and possibly the attacker\'s current session state',
+   754→          'Only time',
+   755→          'The network configuration',
+   756→        ],
+   757→        answer: 1,
+   758→        explain: 'Memory holds the live malware, injected code and active connections. Reboot first = destroy the richest evidence source and let the attacker restart clean.',
+   759→      },
+   760→      {
+   761→        q: 'No runbook exists for the attack you are handling. Best practice?',
+   762→        options: [
+   763→          'Improvise confidently — you are the analyst on duty',
+   764→          'Follow the nearest related runbook where it is safe, document every deviation, and report the coverage gap',
+   765→          'Do nothing until a runbook is written',
+   766→          'Close the alert as unhandled',
+   767→        ],
+   768→        answer: 1,
+   769→        explain: 'Related runbooks still encode safe defaults (isolate, preserve, escalate). Improvisation is sometimes necessary — undocumented improvisation is never okay.',
+   770→      },
+   771→    ],
+   772→    pitfalls: [
+   773→      'Skimming only the first steps — evidence-preservation steps deeper in the runbook change the whole approach.',
+   774→      'Treating decision points as suggestions; they are the reviewed judgement of people who thought about this longer.',
+   775→      'Never reporting coverage gaps — the next analyst will hit the same hole at a worse hour.',
+   776→    ],
+   777→    proTips: [
+   778→      'Read the runbook for an attack type BEFORE it fires — 15 minutes of calm reading is worth more than an hour of panic.',
+   779→      'Copy the runbook\'s step names into your triage notes; your documentation instantly aligns with the org\'s language.',
+   780→      'When you deviate, write the deviation as a proposal: "deviated because X; suggest the runbook add branch Y".',
+   781→    ],
+   782→    related: ['alert-triage', 'incidents', 'vulnerabilities'],
+   783→  },
+   784→
+   785→  // ----------------------------------------------------------
+   786→  {
+   787→    id: 'siem-terminal',
+   788→    viewId: 'terminal',
+   789→    icon: Terminal,
+   790→    name: 'SIEM Terminal',
+   791→    group: 'Process',
+   792→    tagline: 'The power tool: query, pivot and export at keyboard speed.',
+   793→    beginner: {
+   794→      story: 'Everything you learn in the other eight modules can also be asked as a typed question. Type "what alerts are open", press enter, get the answer instantly. The terminal is that simple — just questions and answers.',
+   795→      analogy: 'Point-and-click menus are a bicycle; the terminal is a motorcycle. Same road, much faster — and like riding, you start with training wheels: one command at a time.',
+   796→      firstLook: 'Type help and press Enter. Read the list that appears. That list is the entire syllabus — every command is one of the modules you already met.',
+   797→    },
+   798→    mission:
+   799→      'The UI is optimized for reading one thing at a time; the terminal is optimized for asking many questions fast. Every module above is reachable as a command here — alerts, search, intel, ioc, ioa, mitre, vulns, net, incidents, plus enrichment like geoip, whois and vt, and export for reporting. L2/L3 analysts live here because keyboard-speed pivoting is what turns a hunch into a conclusion before the attacker finishes lunch.',
+   800→    concepts: [
+   801→      { term: 'Query mindset', plain: 'One question per command; chains of commands = an investigation.', why: 'Small composable queries beat one giant dashboard hunt.' },
+   802→      { term: 'Pivot', plain: 'Taking an artifact from one result into the next command (alert → IP → intel → geoip).', why: 'Pivoting IS the L2 investigation loop.' },
+   803→      { term: 'Export', plain: 'Dumping current results for reports or offline analysis.', why: 'Shift reports and escalations need artifacts, not screenshots.' },
+   804→      { term: 'help', plain: 'The built-in command list — always current.', why: 'Nobody memorizes everything; seniors just know help exists.' },
+   805→      { term: 'Enrichment commands', plain: 'geoip, whois, vt — context without leaving the keyboard.', why: 'Every context switch costs focus; the terminal keeps you in the flow.' },
+   806→      { term: 'MITRE lookup', plain: 'mitre T1566-style queries resolve technique IDs to explanations.', why: 'Technique IDs are the shared language of every tool in this platform.' },
+   807→    ],
+   808→    steps: [
+   809→      { title: 'Learn the lay of the land', action: 'Run: help', detail: 'Skim the command list — everything else in this lesson is one of these.', linkTo: 'terminal' },
+   810→      { title: 'Query the queue', action: 'Run: alerts — then narrow with the severity flag it suggests.', detail: 'Notice how much faster filtering is than clicking through the UI.' },
+   811→      { title: 'Search across telemetry', action: 'Run: search <a term from a recent alert, e.g. a username or IP>.', detail: 'Search crosses sources — the UI shows one alert; search shows every trace.' },
+   812→      { title: 'Enrich without switching apps', action: 'Run: intel <ip>, then geoip <ip>, then whois <domain>.', detail: 'Three context answers in ten seconds — that is the terminal advantage.' },
+   813→      { title: 'Check behavior and technique', action: 'Run: ioa, then mitre <technique id from an alert>.', detail: 'The terminal reaches the IOA engine and the ATT&CK knowledge base directly.' },
+   814→      { title: 'Export your work', action: 'Run: export and read what it produces.', detail: 'End-of-shift reports start with a clean export, not a notepad screenshot.' },
+   815→    ],
+   816→    missions: [
+   817→      { id: 'st-help', title: 'Get oriented', howto: 'Run help and read the full command list once.', xp: 10 },
+   818→      { id: 'st-alerts', title: 'Filter alerts from the CLI', howto: 'Run alerts and then a filtered variant to narrow by severity.', xp: 10 },
+   819→      { id: 'st-intel', title: 'Enrich at keyboard speed', howto: 'Run intel on one IP, then geoip on the same IP — compare the answers.', xp: 15 },
+   820→      { id: 'st-ioa', title: 'Query the IOA engine', howto: 'Run ioa and read the current behavioral detections from the CLI.', xp: 10 },
+   821→      { id: 'st-mitre', title: 'Resolve a technique', howto: 'Run mitre with a technique ID taken from any alert in triage.', xp: 15 },
+   822→      { id: 'st-export', title: 'Export results', howto: 'Run export and confirm you can produce a report artifact from the terminal.', xp: 10 },
+   823→    ],
+   824→    quiz: [
+   825→      {
+   826→        q: 'What is "pivoting" in terminal-driven investigation?',
+   827→        options: [
+   828→          'Rotating between dark and light UI theme',
+   829→          'Taking an artifact from one result (an IP from an alert) as the input of the next command (intel/geoip)',
+   830→          'Switching from one SOC module to another in the navigation',
+   831→          'Exporting data to CSV',
+   832→        ],
+   833→        answer: 1,
+   834→        explain: 'Each command\'s output feeds the next command\'s input. Alert → IP → intel → campaign → search for the campaign\'s other IOCs — that chain is a pivot path.',
+   835→      },
+   836→      {
+   837→        q: 'When is the terminal the better tool than the module UIs?',
+   838→        options: [
+   839→          'Never — UIs are always superior',
+   840→          'When you need many small, chained questions answered fast across sources',
+   841→          'Only when the UI is broken',
+   842→          'When you want to avoid reading evidence',
+   843→        ],
+   844→        answer: 1,
+   845→        explain: 'UIs excel at reading one case deeply; the terminal excels at breadth and speed — many small queries chained into a conclusion.',
+   846→      },
+   847→    ],
+   848→    pitfalls: [
+   849→      'Copy-pasting command output into reports without reading it — the terminal prints ground truth, including things that contradict your theory.',
+   850→      'Forgetting help exists and guessing command syntax until frustration wins.',
+   851→      'Using one-off queries without writing down the command — your query history is your investigation log.',
+   852→    ],
+   853→    proTips: [
+   854→      'Build a personal pivot chain and rehearse it: alert → search → intel → geoip → ioa → export takes under a minute when smooth.',
+   855→      'The terminal reaches every module — when a UI feels slow, ask "what would this be as a command?"',
+   856→      'Keep one terminal open while working triage; the moment you wonder "where else did this IP appear", you are one keystroke from the answer.',
+   857→    ],
+   858→    related: ['threat-intel', 'network-monitor', 'alert-triage'],
+   859→  },
+   860→]
+   861→
+   862→/* ============================================================
+   863→   Progress store (localStorage — payload-free, like IOA verdicts)
+   864→   ============================================================ */
+   865→
+   866→const LAB_KEY = 'soc-lab-lesson-progress-v1'
+   867→
+   868→export interface LabProgress {
+   869→  /** Day-0 primer cards marked read, key = primer id */
+   870→  primer: Record<string, boolean>
+   871→  /** Day-0 primer checks passed once, key = primer id */
+   872→  primerQuiz: Record<string, boolean>
+   873→  /** mission completions, key `${lessonId}:${missionId}` */
+   874→  missions: Record<string, boolean>
+   875→  /** quiz questions answered correctly once, key `${lessonId}:${quizIndex}` */
+   876→  quiz: Record<string, boolean>
+   877→  /** one-time certification bonuses */
+   878→  certified: Record<string, boolean>
+   879→  xp: number
+   880→}
+   881→
+   882→export function emptyLabProgress(): LabProgress {
+   883→  return { primer: {}, primerQuiz: {}, missions: {}, quiz: {}, certified: {}, xp: 0 }
+   884→}
+   885→
+   886→export function loadLabProgress(): LabProgress {
+   887→  if (typeof window === 'undefined') return emptyLabProgress()
+   888→  try {
+   889→    return { ...emptyLabProgress(), ...(JSON.parse(window.localStorage.getItem(LAB_KEY) ?? '{}') as Partial<LabProgress>) }
+   890→  } catch {
+   891→    return emptyLabProgress()
+   892→  }
+   893→}
+   894→
+   895→export function saveLabProgress(p: LabProgress): void {
+   896→  try { window.localStorage.setItem(LAB_KEY, JSON.stringify(p)) } catch { /* private mode */ }
+   897→}
+   898→
+   899→/** True the first time a mission is checked (guards double XP awards). */
+   900→export function firstMission(p: LabProgress, lessonId: string, missionId: string): boolean {
+   901→  return !p.missions[`${lessonId}:${missionId}`]
+   902→}
+   903→
+   904→export function totalMissionCount(): number {
+   905→  return MODULE_LESSONS.reduce((n, l) => n + l.missions.length, 0)
+   906→}
+   907→
+   908→export function totalQuizCount(): number {
+   909→  return MODULE_LESSONS.reduce((n, l) => n + l.quiz.length, 0)
+   910→}
+   911→
+   912→/** A lesson is certified when every mission is done and every quiz answer was correct. */
+   913→export function lessonCertified(p: LabProgress, lesson: ModuleLesson): boolean {
+   914→  const missionsOk = lesson.missions.every((m) => p.missions[`${lesson.id}:${m.id}`])
+   915→  const quizOk = lesson.quiz.every((_, i) => p.quiz[`${lesson.id}:${i}`])
+   916→  return missionsOk && quizOk
+   917→}
+   918→
+   919→export function lessonMissionsDone(p: LabProgress, lesson: ModuleLesson): number {
+   920→  return lesson.missions.filter((m) => p.missions[`${lesson.id}:${m.id}`]).length
+   921→}
+   922→
+   923→export function labCertifiedCount(p: LabProgress): number {
+   924→  return MODULE_LESSONS.filter((l) => lessonCertified(p, l)).length
+   925→}
+   926→
+   927→/** Day-0 graduation: every primer check passed. */
+   928→export function primerGraduated(p: LabProgress): boolean {
+   929→  return START_HERE.every((c) => p.primerQuiz[c.id])
+   930→}
+   931→
+   932→export function primerChecksPassed(p: LabProgress): number {
+   933→  return START_HERE.filter((c) => p.primerQuiz[c.id]).length
+   934→}
+   935→
