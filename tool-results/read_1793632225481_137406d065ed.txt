@@ -1,0 +1,1053 @@
+     1→// ============================================================
+     2→// SOC Simulator — server-side platform store (singleton)
+     3→// Holds live alerts/incidents, applies user actions, scores
+     4→// performance, persists career progress via Prisma.
+     5→// ============================================================
+     6→
+     7→import { db } from '@/lib/db'
+     8→import type { EngineAlert, GroundTruth, Severity, AlertStatus } from '@/lib/soc/shared/ids'
+     9→import { VULNS, VULN_TEAMS, type Vuln, type VulnStatus } from '@/lib/soc/intel'
+    10→import { PLAYBOOKS, playbookStepsFor, type PlaybookStep } from '@/lib/soc/playbooks'
+    11→import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
+    12→import { SOC_EXAMS, examById, examKey, isExamPassed } from '@/lib/soc/academy-exams'
+    13→
+    14→export interface TriageNote { at: string; by: string; text: string }
+    15→export interface TimelineEntry { at: string; by: string; text: string }
+    16→
+    17→export interface SeverityAdjust { from: Severity; to: Severity; justification: string; at: string }
+    18→export interface ScoreLine { label: string; max: number; got: number; note: string }
+    19→export interface ScoreBreakdown { total: number; lines: ScoreLine[]; at: string }
+    20→
+    21→export interface PlatformAlert extends EngineAlert {
+    22→  status: AlertStatus
+    23→  classification?: GroundTruth
+    24→  classifiedAt?: string
+    25→  escalationTier?: number // 1=Tier2, 2=Tier3/IR, 3=CSIRT
+    26→  escalatedAt?: string
+    27→  resolvedAt?: string
+    28→  investigationStartedAt?: string
+    29→  triageNotes: TriageNote[]
+    30→  timeline: TimelineEntry[]
+    31→  /* v10 investigation model */
+    32→  viewedTabs: string[]        // evidence tabs the analyst opened (drives scoring)
+    33→  peerOpened: boolean         // opened a correlated campaign peer
+    34→  checklistDone: string[]     // evidence-collection checklist items ticked
+    35→  containment: string[]       // containment actions executed in the simulation
+    36→  severityAdjust?: SeverityAdjust
+    37→  closureSummary?: string
+    38→  investigationScore?: ScoreBreakdown
+    39→}
+    40→
+    41→export interface IncidentStep { id: string; title: string; description: string; done: boolean }
+    42→export interface IncidentPhase { name: string; steps: IncidentStep[] }
+    43→
+    44→export interface Incident {
+    45→  id: string
+    46→  title: string
+    47→  severity: Severity
+    48→  status: 'Open' | 'In Progress' | 'Closed'
+    49→  phaseIdx: number
+    50→  phases: IncidentPhase[]
+    51→  relatedAlerts: string[]
+    52→  createdBy: string
+    53→  createdAt: string
+    54→  closedAt?: string
+    55→  timeline: TimelineEntry[]
+    56→  lessons: string
+    57→}
+    58→
+    59→export interface Progress {
+    60→  xp: number
+    61→  totalTriages: number
+    62→  correctTriages: number
+    63→  escalations: number
+    64→  incidentsClosed: number
+    65→  playbooksUsed: number
+    66→  shiftCount: number
+    67→  guidedMode: boolean
+    68→  streak: number
+    69→  bestStreak: number
+    70→  achievements: Array<{ id: string; unlockedAt: string }>
+    71→  lessonsDone: string[]
+    72→  quizScores: Record<string, number>
+    73→}
+    74→
+    75→export interface ShiftState {
+    76→  active: boolean
+    77→  startedAt?: string
+    78→  endedAt?: string
+    79→  triageDuringShift: number
+    80→  correctDuringShift: number
+    81→}
+    82→
+    83→export interface Metrics {
+    84→  mttdSec: number | null
+    85→  mttrSec: number | null
+    86→  accuracy: number
+    87→  openAlerts: number
+    88→  activeIncidents: number
+    89→  bySeverity: Record<string, number>
+    90→  byStatus: Record<string, number>
+    91→  bySource: Record<string, number>
+    92→}
+    93→
+    94→export interface ActionOutcome {
+    95→  ok: boolean
+    96→  message: string
+    97→  kind?: 'good' | 'bad' | 'info' | 'achievement'
+    98→  xpDelta?: number
+    99→  alert?: PlatformAlert
+   100→  incidents?: Incident[]
+   101→  progress?: Progress
+   102→  metrics?: Metrics
+   103→  newAchievements?: string[]
+   104→  shift?: ShiftState
+   105→}
+   106→
+   107→// ---------------- incident phase templates ----------------
+   108→const PHASE_DEFS: Array<{ name: string; steps: Array<[string, string]> }> = [
+   109→  { name: 'Detection & Analysis', steps: [
+   110→    ['Gather evidence', 'Collect the alert payload, raw logs and enrichment. Query for related activity: same IPs/users/hosts across sources.'],
+   111→    ['Determine scope', 'Which assets, accounts and data are involved? Is the activity historical or ONGOING?'],
+   112→    ['Assess severity & notify', 'Set incident severity based on asset criticality + confirmed impact. Notify stakeholders per the severity matrix.'],
+   113→  ]},
+   114→  { name: 'Containment', steps: [
+   115→    ['Isolate affected systems', 'Network-isolate via EDR/switching. Keep hosts RUNNING to preserve memory evidence.'],
+   116→    ['Block attacker infrastructure', 'Block IOCs (IPs, domains, hashes) at firewall, proxy, DNS — after capturing PCAP of live channels.'],
+   117→    ['Preserve forensic evidence', 'Memory capture, disk triage packages, log snapshots. Begin the evidence chain-of-custody log.'],
+   118→  ]},
+   119→  { name: 'Eradication', steps: [
+   120→    ['Remove malware & persistence', 'Delete implants, backdoors, rogue accounts/keys, scheduled tasks and run keys. Verify nothing remains.'],
+   121→    ['Close the initial access vector', 'Patch the exploited vulnerability, purge the phish, rotate the leaked keys — or you will be re-compromised.'],
+   122→    ['Rotate compromised credentials', 'All accounts/sessions/tokens active on affected hosts, prioritizing privileged identities.'],
+   123→  ]},
+   124→  { name: 'Recovery', steps: [
+   125→    ['Restore from clean state', 'Rebuild or restore from VERIFIED-clean backups. Do not trust partial cleanup for critical assets.'],
+   126→    ['Validate integrity', 'Confirm systems behave normally, data is intact, monitoring agents are reinstalled and reporting.'],
+   127→    ['Heightened monitoring', 'Watch for re-compromise: same TTPs, same infra, unusual auth. Attackers often still hold access.'],
+   128→  ]},
+   129→  { name: 'Post-Incident', steps: [
+   130→    ['Document lessons learned', 'Blameless review: timeline, root cause, what detection/response did well or missed.'],
+   131→    ['Feed improvements back', 'Detection rules tuned/written, playbooks amended, VM tickets raised — close the continual-improvement loop.'],
+   132→  ]},
+   133→]
+   134→
+   135→let incidentSeq = 0
+   136→function nextIncidentId(): string {
+   137→  incidentSeq += 1
+   138→  return `INC-2026-${String(incidentSeq).padStart(4, '0')}`
+   139→}
+   140→
+   141→function freshPhases(): IncidentPhase[] {
+   142→  return PHASE_DEFS.map((p) => ({
+   143→    name: p.name,
+   144→    steps: p.steps.map(([title, description], i) => ({ id: `s-${p.name.slice(0, 4).replace(/[^A-Za-z]/g, '')}-${i}`, title, description, done: false })),
+   145→  }))
+   146→}
+   147→
+   148→// ---------------- global singleton ----------------
+   149→interface SocStore {
+   150→  alerts: Map<string, PlatformAlert>
+   151→  alertOrder: string[]
+   152→  incidents: Incident[]
+   153→  progress: Progress
+   154→  shift: ShiftState
+   155→  playbookStepState: Record<string, string[]> // playbookId -> completed step ids (session)
+   156→  playbookRuns: Record<string, boolean>       // playbookId -> fully completed once
+   157→  vulnState: Record<string, { assignedTo?: string; status?: VulnStatus; note?: string }>
+   158→  selectedAlertFallback?: string | null
+   159→  loaded: boolean
+   160→  loadingPromise?: Promise<void>
+   161→}
+   162→
+   163→const g = globalThis as unknown as { __socStore?: SocStore }
+   164→
+   165→function store(): SocStore {
+   166→  if (!g.__socStore) {
+   167→    g.__socStore = {
+   168→      alerts: new Map(),
+   169→      alertOrder: [],
+   170→      incidents: [],
+   171→      progress: {
+   172→        xp: 0, totalTriages: 0, correctTriages: 0, escalations: 0, incidentsClosed: 0,
+   173→        playbooksUsed: 0, shiftCount: 0, guidedMode: true, streak: 0, bestStreak: 0,
+   174→        achievements: [], lessonsDone: [], quizScores: {},
+   175→      },
+   176→      shift: { active: false, triageDuringShift: 0, correctDuringShift: 0 },
+   177→      playbookStepState: {},
+   178→      playbookRuns: {},
+   179→      vulnState: {},
+   180→      loaded: false,
+   181→    }
+   182→  }
+   183→  return g.__socStore
+   184→}
+   185→
+   186→// ---------------- persistence ----------------
+   187→async function loadPersisted(): Promise<void> {
+   188→  const s = store()
+   189→  if (s.loaded || s.loadingPromise) return s.loadingPromise
+   190→  s.loadingPromise = (async () => {
+   191→    try {
+   192→      const [profile, achievements, lessons, pbSteps, vulnAssigns] = await Promise.all([
+   193→        db.analystProfile.findUnique({ where: { id: 'singleton' } }),
+   194→        db.achievement.findMany(),
+   195→        db.lessonProgress.findMany(),
+   196→        db.playbookStep.findMany(),
+   197→        db.vulnAssignment.findMany(),
+   198→      ])
+   199→      if (profile) {
+   200→        s.progress.xp = profile.xp
+   201→        s.progress.totalTriages = profile.totalTriages
+   202→        s.progress.correctTriages = profile.correctTriages
+   203→        s.progress.escalations = profile.escalations
+   204→        s.progress.incidentsClosed = profile.incidentsClosed
+   205→        s.progress.playbooksUsed = profile.playbooksUsed
+   206→        s.progress.shiftCount = profile.shiftCount
+   207→        s.progress.guidedMode = profile.guidedMode
+   208→      }
+   209→      s.progress.achievements = achievements.map((a) => ({ id: a.id, unlockedAt: a.unlockedAt.toISOString() }))
+   210→      s.progress.lessonsDone = lessons.map((l) => l.id)
+   211→      for (const l of lessons) if (l.quizScore != null) s.progress.quizScores[l.id.replace(/:quiz$/, '')] = l.quizScore
+   212→      for (const v of vulnAssigns) s.vulnState[v.id] = { assignedTo: v.assignedTo, status: v.status as VulnStatus, note: v.note ?? undefined }
+   213→      // playbook amendments are read on demand in getPlaybooks()
+   214→    } catch (e) {
+   215→      console.error('[soc-store] persistence load failed', e)
+   216→    } finally {
+   217→      s.loaded = true
+   218→    }
+   219→  })()
+   220→  return s.loadingPromise
+   221→}
+   222→
+   223→async function persistProfile(): Promise<void> {
+   224→  const s = store()
+   225→  const p = s.progress
+   226→  try {
+   227→    await db.analystProfile.upsert({
+   228→      where: { id: 'singleton' },
+   229→      create: {
+   230→        id: 'singleton', xp: p.xp, totalTriages: p.totalTriages, correctTriages: p.correctTriages,
+   231→        escalations: p.escalations, incidentsClosed: p.incidentsClosed, playbooksUsed: p.playbooksUsed,
+   232→        shiftCount: p.shiftCount, guidedMode: p.guidedMode,
+   233→      },
+   234→      update: {
+   235→        xp: p.xp, totalTriages: p.totalTriages, correctTriages: p.correctTriages,
+   236→        escalations: p.escalations, incidentsClosed: p.incidentsClosed, playbooksUsed: p.playbooksUsed,
+   237→        shiftCount: p.shiftCount, guidedMode: p.guidedMode,
+   238→      },
+   239→    })
+   240→  } catch (e) {
+   241→    console.error('[soc-store] profile persist failed', e)
+   242→  }
+   243→}
+   244→
+   245→async function unlock(achievementId: string): Promise<string | null> {
+   246→  const s = store()
+   247→  if (s.progress.achievements.some((a) => a.id === achievementId)) return null
+   248→  const meta = ACHIEVEMENTS.find((a) => a.id === achievementId)
+   249→  if (!meta) return null
+   250→  const at = new Date().toISOString()
+   251→  s.progress.achievements.push({ id: achievementId, unlockedAt: at })
+   252→  s.progress.xp += meta.xp
+   253→  try { await db.achievement.create({ data: { id: achievementId } }) } catch { /* already there */ }
+   254→  return meta.title
+   255→}
+   256→
+   257→// ---------------- ingest ----------------
+   258→export function ingestAlert(a: EngineAlert): { stored: boolean; alert: PlatformAlert } {
+   259→  const s = store()
+   260→  if (s.alerts.has(a.id)) return { stored: false, alert: s.alerts.get(a.id)! }
+   261→  // v12 migration: when the upgraded engine delivers its first product-realistic
+   262→  // alert (risk score + entities + hunt queries), sweep legacy alerts generated by
+   263→  // previous engine builds — they would render with empty product/risk metadata.
+   264→  if (a.evidence && a.productName) {
+   265→    const legacy = s.alertOrder.filter((id) => {
+   266→      const x = s.alerts.get(id)
+   267→      return !x?.evidence || !x?.productName
+   268→    })
+   269→    if (legacy.length) {
+   270→      for (const id of legacy) s.alerts.delete(id)
+   271→      s.alertOrder = s.alertOrder.filter((id) => s.alerts.has(id))
+   272→    }
+   273→  }
+   274→  const pa: PlatformAlert = {
+   275→    ...a,
+   276→    status: 'New',
+   277→    triageNotes: [],
+   278→    timeline: [{ at: a.createdAt, by: 'system', text: `Alert created by ${a.source} detection` }],
+   279→    viewedTabs: [],
+   280→    peerOpened: false,
+   281→    checklistDone: [],
+   282→    containment: [],
+   283→  }
+   284→  s.alerts.set(a.id, pa)
+   285→  s.alertOrder.unshift(a.id)
+   286→  // capacity control
+   287→  if (s.alertOrder.length > 300) {
+   288→    const overflow = s.alertOrder.splice(250)
+   289→    for (const id of overflow) s.alerts.delete(id)
+   290→  }
+   291→  return { stored: true, alert: pa }
+   292→}
+   293→
+   294→// ---------------- metrics ----------------
+   295→export function computeMetrics(): Metrics {
+   296→  const s = store()
+   297→  const alerts = [...s.alerts.values()]
+   298→  const bySeverity: Record<string, number> = {}
+   299→  const byStatus: Record<string, number> = {}
+   300→  const bySource: Record<string, number> = {}
+   301→  let mttdSum = 0, mttdN = 0, mttrSum = 0, mttrN = 0
+   302→  let openAlerts = 0
+   303→  for (const a of alerts) {
+   304→    bySeverity[a.severity] = (bySeverity[a.severity] ?? 0) + 1
+   305→    byStatus[a.status] = (byStatus[a.status] ?? 0) + 1
+   306→    bySource[a.source] = (bySource[a.source] ?? 0) + 1
+   307→    if (a.status !== 'Resolved') openAlerts += 1
+   308→    if (a.classifiedAt) { mttdSum += new Date(a.classifiedAt).getTime() - new Date(a.createdAt).getTime(); mttdN += 1 }
+   309→    if (a.resolvedAt) { mttrSum += new Date(a.resolvedAt).getTime() - new Date(a.createdAt).getTime(); mttrN += 1 }
+   310→  }
+   311→  return {
+   312→    mttdSec: mttdN ? Math.round(mttdSum / mttdN / 1000) : null,
+   313→    mttrSec: mttrN ? Math.round(mttrSum / mttrN / 1000) : null,
+   314→    accuracy: s.progress.totalTriages ? Math.round((s.progress.correctTriages / s.progress.totalTriages) * 100) : 0,
+   315→    openAlerts,
+   316→    activeIncidents: s.incidents.filter((i) => i.status !== 'Closed').length,
+   317→    bySeverity, byStatus, bySource,
+   318→  }
+   319→}
+   320→
+   321→// ---------------- severity helpers ----------------
+   322→const XP_BY_SEV: Record<Severity, number> = { Critical: 25, High: 15, Medium: 10, Low: 5, Info: 5 }
+   323→
+   324→// ---------------- actions ----------------
+   325→type ActionResult = ActionOutcome
+   326→
+   327→export async function classifyAlert(alertId: string, classification: GroundTruth): Promise<ActionResult> {
+   328→  await loadPersisted()
+   329→  const s = store()
+   330→  const a = s.alerts.get(alertId)
+   331→  if (!a) return { ok: false, message: 'Alert not found' }
+   332→  if (a.classification) return { ok: false, message: `Already classified as ${a.classification}` }
+   333→  const now = new Date().toISOString()
+   334→  a.classification = classification
+   335→  a.classifiedAt = now
+   336→  a.status = 'Classified'
+   337→  a.timeline.push({ at: now, by: 'you', text: `Classified as ${classification}` })
+   338→  s.progress.totalTriages += 1
+   339→  if (s.shift.active) s.shift.triageDuringShift += 1
+   340→
+   341→  const correct = classification === a.groundTruth
+   342→  if (correct) {
+   343→    s.progress.correctTriages += 1
+   344→    if (s.shift.active) s.shift.correctDuringShift += 1
+   345→    s.progress.streak += 1
+   346→    s.progress.bestStreak = Math.max(s.progress.bestStreak, s.progress.streak)
+   347→    let xp = XP_BY_SEV[a.severity]
+   348→    if (s.progress.streak >= 3) xp += 5
+   349→    s.progress.xp += xp
+   350→    const out: ActionResult = {
+   351→      ok: true, kind: 'good', xpDelta: xp, alert: a,
+   352→      message: `Correct — ${classification}. +${xp} XP${s.progress.streak >= 3 ? ` (streak x${s.progress.streak})` : ''}`,
+   353→    }
+   354→    await checkTriageAchievements(out)
+   355→    return out
+   356→  }
+   357→  s.progress.streak = 0
+   358→  const penalty = a.severity === 'Critical' ? -15 : a.severity === 'High' ? -10 : a.severity === 'Medium' ? -5 : -3
+   359→  s.progress.xp = Math.max(0, s.progress.xp + penalty)
+   360→  return {
+   361→    ok: true, kind: 'bad', xpDelta: penalty, alert: a,
+   362→    message: `Incorrect — this was a ${a.groundTruth}, not ${classification}. ${a.why}`,
+   363→  }
+   364→}
+   365→
+   366→async function checkTriageAchievements(out: ActionResult): Promise<void> {
+   367→  const s = store()
+   368→  const news: string[] = []
+   369→  const t1 = await unlock('first-triage'); if (t1) news.push(t1)
+   370→  if (s.progress.correctTriages >= 10) { const t = await unlock('correct-10'); if (t) news.push(t) }
+   371→  if (s.progress.streak >= 5) { const t = await unlock('streak-5'); if (t) news.push(t) }
+   372→  if (s.progress.streak >= 10) { const t = await unlock('streak-10'); if (t) news.push(t) }
+   373→  const lvl = levelFor(s.progress.xp).name
+   374→  if (lvl === 'Analyst') { const t = await unlock('level-analyst'); if (t) news.push(t) }
+   375→  if (lvl === 'Senior Analyst') { const t = await unlock('level-senior'); if (t) news.push(t) }
+   376→  if (lvl === 'Lead Analyst') { const t = await unlock('level-lead'); if (t) news.push(t) }
+   377→  if (news.length) { out.newAchievements = news; out.kind = 'achievement' }
+   378→  await persistProfile()
+   379→}
+   380→
+   381→export async function escalateAlert(alertId: string, tier: number): Promise<ActionResult> {
+   382→  await loadPersisted()
+   383→  const s = store()
+   384→  const a = s.alerts.get(alertId)
+   385→  if (!a) return { ok: false, message: 'Alert not found' }
+   386→  if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
+   387→  const now = new Date().toISOString()
+   388→  const tierName = tier === 1 ? 'Tier 2 (Senior Analyst)' : tier === 2 ? 'Tier 3 (IR Team)' : 'CSIRT (Emergency)'
+   389→  a.status = 'Escalated'
+   390→  a.escalationTier = tier
+   391→  a.escalatedAt = now
+   392→  a.timeline.push({ at: now, by: 'you', text: `Escalated to ${tierName}` })
+   393→  s.progress.escalations += 1
+   394→
+   395→  let xp = 5
+   396→  let message = `Escalated to ${tierName}. +5 XP`
+   397→  let kind: ActionOutcome['kind'] = 'info'
+   398→
+   399→  // escalation judgment scoring
+   400→  if (a.classification !== a.groundTruth && a.groundTruth === 'True Positive' && !a.classification) {
+   401→    // escalated without classifying a TP — acceptable practice, small note
+   402→    message = `Escalated to ${tierName} (unclassified). Tip: classify first so Tier 2 inherits your conclusion. +5 XP`
+   403→  }
+   404→  if (a.groundTruth === 'True Positive' && a.severity === 'Critical' && tier >= 2) {
+   405→    xp += 20; kind = 'good'
+   406→    message = `Right call — a Critical true positive belongs with ${tierName}. +25 XP`
+   407→  } else if (a.groundTruth === 'True Positive' && a.severity === 'High' && tier >= 1) {
+   408→    xp += 10; kind = 'good'
+   409→    message = `Good escalation — High true positive handled by ${tierName}. +15 XP`
+   410→  } else if ((a.groundTruth === 'False Positive' || a.groundTruth === 'Benign True Positive') && tier >= 3) {
+   411→    xp -= 10; kind = 'bad'
+   412→    message = `Over-escalation — ${a.groundTruth} alerts do not need the CSIRT. This burns emergency capacity. -5 XP. ${a.why}`
+   413→  }
+   414→  s.progress.xp = Math.max(0, s.progress.xp + xp)
+   415→
+   416→  // Tier 3+ creates an incident
+   417→  if (tier >= 2) {
+   418→    const inc: Incident = {
+   419→      id: nextIncidentId(),
+   420→      title: `${a.type}: ${a.title}`,
+   421→      severity: a.severity,
+   422→      status: 'Open',
+   423→      phaseIdx: 0,
+   424→      phases: freshPhases(),
+   425→      relatedAlerts: [a.id],
+   426→      createdBy: 'you',
+   427→      createdAt: now,
+   428→      timeline: [
+   429→        { at: now, by: 'you', text: `Incident opened from escalation of ${a.id}` },
+   430→        { at: now, by: 'system', text: `Severity: ${a.severity} · Source alert: ${a.id}` },
+   431→      ],
+   432→      lessons: '',
+   433→    }
+   434→    s.incidents.unshift(inc)
+   435→  }
+   436→  const out: ActionResult = { ok: true, kind, xpDelta: xp, alert: a, message, incidents: s.incidents }
+   437→  const t = await unlock('first-escalation'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
+   438→  if (a.groundTruth === 'True Positive' && a.severity === 'Critical' && tier >= 2) {
+   439→    const t2 = await unlock('good-escalation'); if (t2) { (out.newAchievements ??= []).push(t2); out.kind = 'achievement' }
+   440→  }
+   441→  await persistProfile()
+   442→  return out
+   443→}
+   444→
+   445→export async function resolveAlert(alertId: string): Promise<ActionResult> {
+   446→  await loadPersisted()
+   447→  const s = store()
+   448→  const a = s.alerts.get(alertId)
+   449→  if (!a) return { ok: false, message: 'Alert not found' }
+   450→  if (a.status === 'Resolved') return { ok: false, message: 'Already resolved' }
+   451→  if (!a.classification) return { ok: false, kind: 'bad', message: 'Classify the alert before resolving — closures without classification destroy triage quality data.' }
+   452→  const now = new Date().toISOString()
+   453→  a.status = 'Resolved'
+   454→  a.resolvedAt = now
+   455→  a.timeline.push({ at: now, by: 'you', text: 'Resolved' })
+   456→  // ---- v10: 100-point investigation scoring (rubric-driven, not click-to-win) ----
+   457→  const score = computeInvestigationScore(a)
+   458→  a.investigationScore = score
+   459→  const bonus = score.total >= 85 ? 15 : score.total >= 70 ? 8 : score.total >= 50 ? 3 : 0
+   460→  s.progress.xp += 3 + bonus
+   461→  await persistProfile()
+   462→  return {
+   463→    ok: true, kind: bonus >= 8 ? 'good' : 'info', xpDelta: 3 + bonus, alert: a,
+   464→    message: `Resolved — investigation score ${score.total}/100 (+${3 + bonus} XP${bonus ? `, incl. ${bonus} quality bonus` : ''}). See the score breakdown in the detail pane.`,
+   465→  }
+   466→}
+   467→
+   468→// ---------------- v10 investigation scoring (100 pts) ----------------
+   469→// Rubric: classification 15 · evidence collection 20 · log analysis 15 ·
+   470→// correlation 15 · MITRE 10 · containment 15 · report 10
+   471→export function computeInvestigationScore(a: PlatformAlert): ScoreBreakdown {
+   472→  const viewed = new Set(a.viewedTabs)
+   473→  const hasPeers = !!a.chainId
+   474→  const lines: ScoreLine[] = []
+   475→
+   476→  // 1. classification correctness — 15
+   477→  lines.push({
+   478→    label: 'Alert classification', max: 15,
+   479→    got: a.classification === a.groundTruth ? 15 : 0,
+   480→    note: a.classification === a.groundTruth ? 'Correct disposition' : `Misclassified (answer: ${a.groundTruth})`,
+   481→  })
+   482→
+   483→  // 2. evidence collection breadth — 20 (4 pts per evidence area examined)
+   484→  const areas = ['logs', 'events', 'intel', 'secdata', 'timeline'] // secdata = email/identity/endpoint/network/cloud
+   485→  const seenAreas = new Set<string>()
+   486→  if (viewed.has('logs')) seenAreas.add('logs')
+   487→  if (viewed.has('logs') && a.evidence?.events.length) seenAreas.add('events')
+   488→  if (viewed.has('intel')) seenAreas.add('intel')
+   489→  if (['email', 'identity', 'endpoint', 'network', 'cloud'].some((t) => viewed.has(t))) seenAreas.add('secdata')
+   490→  if (viewed.has('timeline')) seenAreas.add('timeline')
+   491→  lines.push({
+   492→    label: 'Evidence collection', max: 20, got: seenAreas.size * 4,
+   493→    note: `${seenAreas.size}/5 evidence areas examined (logs, events, intel, technical evidence, timeline)`,
+   494→  })
+   495→
+   496→  // 3. log analysis — 15 (raw logs 8 + related events 7)
+   497→  lines.push({
+   498→    label: 'Log analysis', max: 15,
+   499→    got: (viewed.has('logs') ? 8 : 0) + (viewed.has('logs') && a.evidence?.events.length ? 7 : 0),
+   500→    note: viewed.has('logs') ? 'Raw detection log opened' : 'Raw log never opened',
+   501→  })
+   502→
+   503→  // 4. correlation — 15 (related tab 8 + peer opened 7; n/a for solo alerts)
+   504→  if (hasPeers) {
+   505→    lines.push({
+   506→      label: 'Attack correlation', max: 15,
+   507→      got: (viewed.has('related') ? 8 : 0) + (a.peerOpened ? 7 : 0),
+   508→      note: a.peerOpened ? 'Campaign peer investigated' : viewed.has('related') ? 'Campaign seen, peers not opened' : 'Campaign correlation not examined',
+   509→    })
+   510→  } else {
+   511→    lines.push({ label: 'Attack correlation', max: 15, got: 15, note: 'n/a — no correlated alerts for this detection (auto-credit)' })
+   512→  }
+   513→
+   514→  // 5. MITRE mapping — 10
+   515→  lines.push({
+   516→    label: 'MITRE ATT&CK review', max: 10, got: viewed.has('mitre') ? 10 : 0,
+   517→    note: viewed.has('mitre') ? 'Technique mapping reviewed' : 'MITRE tab not opened',
+   518→  })
+   519→
+   520→  // 6. containment decisions — 15 (behavior differs by disposition)
+   521→  const tp = a.groundTruth === 'True Positive'
+   522→  const fp = a.groundTruth === 'False Positive'
+   523→  let containGot: number, containNote: string
+   524→  if (tp) {
+   525→    if (a.containment.length >= 1) { containGot = 15; containNote = 'Containment executed on a true positive' }
+   526→    else if (a.status === 'Escalated' || a.escalationTier) { containGot = 8; containNote = 'Escalated — containment handed to IR' }
+   527→    else { containGot = 0; containNote = 'True positive resolved with NO containment or escalation' }
+   528→  } else if (fp) {
+   529→    containGot = a.containment.length === 0 ? 15 : 5
+   530→    containNote = a.containment.length === 0 ? 'Correct: no containment on a false positive' : 'Containment executed on a false positive — documented overreaction'
+   531→  } else {
+   532→    containGot = a.containment.length >= 1 || a.escalationTier ? 12 : 8
+   533→    containNote = a.containment.length >= 1 || a.escalationTier ? 'Benign TP handled proportionately' : 'Benign TP — consider light containment or monitoring note'
+   534→  }
+   535→  lines.push({ label: 'Containment decisions', max: 15, got: containGot, note: containNote })
+   536→
+   537→  // 7. investigation report — 10 (notes 5 each up to 10; closure summary adds 2, capped)
+   538→  const notePts = Math.min(10, a.triageNotes.length * 5) + (a.closureSummary ? 2 : 0)
+   539→  lines.push({
+   540→    label: 'Investigation report', max: 10, got: Math.min(10, notePts),
+   541→    note: a.triageNotes.length ? `${a.triageNotes.length} note(s) documented${a.closureSummary ? ' + closure summary' : ''}` : 'No notes — undocumented investigations cannot be audited',
+   542→  })
+   543→
+   544→  const total = lines.reduce((sum, l) => sum + l.got, 0)
+   545→  return { total: Math.min(100, total), lines, at: new Date().toISOString() }
+   546→}
+   547→
+   548→// ---------------- v10 investigation actions ----------------
+   549→
+   550→export function trackView(alertId: string, tab: string): ActionResult {
+   551→  const s = store()
+   552→  const a = s.alerts.get(alertId)
+   553→  if (!a) return { ok: false, message: 'Alert not found' }
+   554→  if (!a.viewedTabs.includes(tab)) {
+   555→    a.viewedTabs.push(tab)
+   556→    a.timeline.push({ at: new Date().toISOString(), by: 'you', text: `Examined ${tab} evidence` })
+   557→  }
+   558→  return { ok: true, kind: 'info', alert: a, message: '' }
+   559→}
+   560→
+   561→export function openPeerAlert(alertId: string): ActionResult {
+   562→  const s = store()
+   563→  const a = s.alerts.get(alertId)
+   564→  if (!a) return { ok: false, message: 'Alert not found' }
+   565→  a.peerOpened = true
+   566→  return { ok: true, kind: 'info', alert: a, message: '' }
+   567→}
+   568→
+   569→export function checkListItem(alertId: string, item: string): ActionResult {
+   570→  const s = store()
+   571→  const a = s.alerts.get(alertId)
+   572→  if (!a) return { ok: false, message: 'Alert not found' }
+   573→  if (a.checklistDone.includes(item)) {
+   574→    a.checklistDone = a.checklistDone.filter((x) => x !== item)
+   575→    return { ok: true, kind: 'info', alert: a, message: '' }
+   576→  }
+   577→  a.checklistDone.push(item)
+   578→  a.timeline.push({ at: new Date().toISOString(), by: 'you', text: `Checklist: ${item}` })
+   579→  const capped = a.checklistDone.length <= 4
+   580→  if (capped) s.progress.xp += 1
+   581→  return {
+   582→    ok: true, kind: 'good', xpDelta: capped ? 1 : 0, alert: a,
+   583→    message: capped ? `Evidence step ticked (+1 XP): ${item}` : `Evidence step ticked: ${item}`,
+   584→  }
+   585→}
+   586→
+   587→export async function executeContainment(alertId: string, action: string): Promise<ActionResult> {
+   588→  await loadPersisted()
+   589→  const s = store()
+   590→  const a = s.alerts.get(alertId)
+   591→  if (!a) return { ok: false, message: 'Alert not found' }
+   592→  if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
+   593→  if (a.containment.includes(action)) return { ok: false, message: 'Action already executed' }
+   594→  const now = new Date().toISOString()
+   595→  a.containment.push(action)
+   596→  a.timeline.push({ at: now, by: 'you', text: `Containment: ${action}` })
+   597→  if (a.groundTruth === 'True Positive') {
+   598→    s.progress.xp += 5
+   599→    await persistProfile()
+   600→    return { ok: true, kind: 'good', xpDelta: 5, alert: a, message: `Containment executed (+5 XP): ${action}` }
+   601→  }
+   602→  s.progress.xp = Math.max(0, s.progress.xp - 3)
+   603→  await persistProfile()
+   604→  return {
+   605→    ok: true, kind: 'bad', xpDelta: -3, alert: a,
+   606→    message: `Containment executed but this alert is typically ${a.groundTruth} — verify before taking disruptive action. -3 XP`,
+   607→  }
+   608→}
+   609→
+   610→export async function adjustSeverity(alertId: string, to: Severity, justification: string): Promise<ActionResult> {
+   611→  await loadPersisted()
+   612→  const s = store()
+   613→  const a = s.alerts.get(alertId)
+   614→  if (!a) return { ok: false, message: 'Alert not found' }
+   615→  if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
+   616→  if (to === a.severity) return { ok: false, message: 'Severity unchanged' }
+   617→  if (justification.trim().length < 10) return { ok: false, kind: 'bad', message: 'Severity changes require a written justification (10+ chars) — undocumented downgrades are an audit finding.' }
+   618→  const from = a.severity
+   619→  a.severity = to
+   620→  a.severityAdjust = { from, to, justification: justification.trim(), at: new Date().toISOString() }
+   621→  a.timeline.push({ at: new Date().toISOString(), by: 'you', text: `Severity adjusted ${from} → ${to}: ${justification.trim().substring(0, 60)}` })
+   622→  s.progress.xp += 2
+   623→  await persistProfile()
+   624→  return { ok: true, kind: 'good', xpDelta: 2, alert: a, message: `Severity adjusted ${from} → ${to} with justification (+2 XP).` }
+   625→}
+   626→
+   627→export async function saveClosureSummary(alertId: string, summary: string): Promise<ActionResult> {
+   628→  await loadPersisted()
+   629→  const s = store()
+   630→  const a = s.alerts.get(alertId)
+   631→  if (!a) return { ok: false, message: 'Alert not found' }
+   632→  if (summary.trim().length < 30) return { ok: false, kind: 'bad', message: 'Closure summary needs 30+ chars — state what happened, what you did and the outcome.' }
+   633→  a.closureSummary = summary.trim()
+   634→  a.timeline.push({ at: new Date().toISOString(), by: 'you', text: 'Closure summary recorded' })
+   635→  return { ok: true, kind: 'good', alert: a, message: 'Closure summary saved — include it before resolving.' }
+   636→}
+   637→
+   638→export async function createCampaignIncident(chainId: string): Promise<ActionResult> {
+   639→  await loadPersisted()
+   640→  const s = store()
+   641→  const related = s.alertOrder.map((id) => s.alerts.get(id)!).filter((x) => x && x.chainId === chainId)
+   642→  if (!related.length) return { ok: false, message: 'No alerts found for this campaign' }
+   643→  const label = related[0].chainLabel ?? 'Correlated campaign'
+   644→  const now = new Date().toISOString()
+   645→  const inc: Incident = {
+   646→    id: nextIncidentId(),
+   647→    title: `Campaign: ${label}`,
+   648→    severity: related.reduce((worst, x) => (['Critical', 'High', 'Medium', 'Low', 'Info'].indexOf(x.severity) < ['Critical', 'High', 'Medium', 'Low', 'Info'].indexOf(worst.severity) ? x : worst), related[0]).severity,
+   649→    status: 'Open',
+   650→    phaseIdx: 0,
+   651→    phases: freshPhases(),
+   652→    relatedAlerts: related.map((x) => x.id),
+   653→    createdBy: 'you',
+   654→    createdAt: now,
+   655→    timeline: [
+   656→      { at: now, by: 'you', text: `Campaign incident opened from ${related.length} correlated alerts (${chainId})` },
+   657→      { at: now, by: 'system', text: `Alerts: ${related.map((x) => x.id).join(', ')}` },
+   658→    ],
+   659→    lessons: '',
+   660→  }
+   661→  s.incidents.unshift(inc)
+   662→  s.progress.xp += 10
+   663→  const out: ActionResult = { ok: true, kind: 'good', xpDelta: 10, incidents: s.incidents, message: `Incident ${inc.id} created from ${related.length} correlated alerts (+10 XP). Manage it in the Incidents module.` }
+   664→  const t = await unlock('first-escalation'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
+   665→  await persistProfile()
+   666→  return out
+   667→}
+   668→
+   669→export async function startInvestigation(alertId: string): Promise<ActionResult> {
+   670→  await loadPersisted()
+   671→  const s = store()
+   672→  const a = s.alerts.get(alertId)
+   673→  if (!a) return { ok: false, message: 'Alert not found' }
+   674→  if (a.status !== 'New') return { ok: false, message: 'Investigation already started' }
+   675→  const now = new Date().toISOString()
+   676→  a.status = 'Investigating'
+   677→  a.investigationStartedAt = now
+   678→  a.timeline.push({ at: now, by: 'you', text: 'Investigation started' })
+   679→  return { ok: true, kind: 'info', alert: a, message: 'Investigation started — remember: verify before you classify.' }
+   680→}
+   681→
+   682→export async function addNote(alertId: string, text: string): Promise<ActionResult> {
+   683→  await loadPersisted()
+   684→  const s = store()
+   685→  const a = s.alerts.get(alertId)
+   686→  if (!a) return { ok: false, message: 'Alert not found' }
+   687→  const now = new Date().toISOString()
+   688→  a.triageNotes.push({ at: now, by: 'you', text })
+   689→  a.timeline.push({ at: now, by: 'you', text: `Note: ${text.substring(0, 80)}` })
+   690→  s.progress.xp += 1
+   691→  return { ok: true, kind: 'good', xpDelta: 1, alert: a, message: 'Investigation note added. +1 XP — good documentation habit.' }
+   692→}
+   693→
+   694→// Queue hygiene: remove a duplicate / malformed / test artifact from the store
+   695→export function deleteAlert(alertId: string): ActionResult {
+   696→  const s = store()
+   697→  if (!s.alerts.has(alertId)) return { ok: false, message: 'Alert not found' }
+   698→  s.alerts.delete(alertId)
+   699→  s.alertOrder = s.alertOrder.filter((id) => id !== alertId)
+   700→  if (s.selectedAlertFallback === alertId) s.selectedAlertFallback = null
+   701→  return { ok: true, kind: 'info', message: `Alert ${alertId} removed from the queue (duplicate/junk cleanup).` }
+   702→}
+   703→
+   704→export async function incidentStep(incidentId: string, stepId: string): Promise<ActionResult> {
+   705→  await loadPersisted()
+   706→  const s = store()
+   707→  const inc = s.incidents.find((i) => i.id === incidentId)
+   708→  if (!inc) return { ok: false, message: 'Incident not found' }
+   709→  if (inc.status === 'Closed') return { ok: false, message: 'Incident is closed' }
+   710→  const phase = inc.phases[inc.phaseIdx]
+   711→  const step = phase?.steps.find((st) => st.id === stepId)
+   712→  if (!step) return { ok: false, message: 'Step not in the current phase' }
+   713→  if (step.done) return { ok: false, message: 'Step already done' }
+   714→  const now = new Date().toISOString()
+   715→  step.done = true
+   716→  inc.status = 'In Progress'
+   717→  inc.timeline.push({ at: now, by: 'you', text: `${phase.name}: ${step.title}` })
+   718→  s.progress.xp += 2
+   719→  // advance phase when all steps done
+   720→  let message = `Step complete: ${step.title}. +2 XP`
+   721→  if (phase.steps.every((st) => st.done)) {
+   722→    if (inc.phaseIdx < inc.phases.length - 1) {
+   723→      inc.phaseIdx += 1
+   724→      message = `Phase "${phase.name}" complete — advancing to ${inc.phases[inc.phaseIdx].name}. +2 XP`
+   725→    }
+   726→  }
+   727→  await persistProfile()
+   728→  return { ok: true, kind: 'good', xpDelta: 2, incidents: s.incidents, message }
+   729→}
+   730→
+   731→export async function incidentLessons(incidentId: string, lessons: string): Promise<ActionResult> {
+   732→  await loadPersisted()
+   733→  const s = store()
+   734→  const inc = s.incidents.find((i) => i.id === incidentId)
+   735→  if (!inc) return { ok: false, message: 'Incident not found' }
+   736→  inc.lessons = lessons
+   737→  return { ok: true, kind: 'info', incidents: s.incidents, message: 'Lessons learned saved.' }
+   738→}
+   739→
+   740→// v12 — analyst activity comment on an incident (Sentinel-style incident notes)
+   741→export function incidentComment(incidentId: string, text: string): ActionResult {
+   742→  const s = store()
+   743→  const inc = s.incidents.find((i) => i.id === incidentId)
+   744→  if (!inc) return { ok: false, message: 'Incident not found' }
+   745→  const t = text.trim()
+   746→  if (t.length < 3) return { ok: false, kind: 'bad', message: 'Comment is too short.' }
+   747→  inc.timeline.push({ at: new Date().toISOString(), by: 'you', text: t })
+   748→  return { ok: true, kind: 'good', incidents: s.incidents, message: 'Activity comment posted — investigation documentation is scored in the post-incident review.' }
+   749→}
+   750→
+   751→export async function incidentClose(incidentId: string): Promise<ActionResult> {
+   752→  await loadPersisted()
+   753→  const s = store()
+   754→  const inc = s.incidents.find((i) => i.id === incidentId)
+   755→  if (!inc) return { ok: false, message: 'Incident not found' }
+   756→  const last = inc.phases[inc.phases.length - 1]
+   757→  if (inc.phaseIdx < inc.phases.length - 1 || !last.steps.every((st) => st.done)) {
+   758→    return { ok: false, kind: 'bad', message: 'Cannot close: complete all phases (especially Post-Incident) first. Closing early is how attackers stay in.' }
+   759→  }
+   760→  if (inc.lessons.trim().length < 20) {
+   761→    return { ok: false, kind: 'bad', message: 'Post-incident review requires lessons learned (20+ chars) — this is the continual-improvement engine of the SOC.' }
+   762→  }
+   763→  const now = new Date().toISOString()
+   764→  inc.status = 'Closed'
+   765→  inc.closedAt = now
+   766→  inc.timeline.push({ at: now, by: 'you', text: 'Incident closed after full lifecycle' })
+   767→  s.progress.incidentsClosed += 1
+   768→  s.progress.xp += 30
+   769→  const out: ActionResult = { ok: true, kind: 'good', xpDelta: 30, incidents: s.incidents, message: 'Incident closed — full NIST lifecycle completed. +30 XP' }
+   770→  const t = await unlock('incident-cdr'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
+   771→  await persistProfile()
+   772→  return out
+   773→}
+   774→
+   775→// ---------------- playbooks ----------------
+   776→export async function getPlaybooks(): Promise<Array<{ id: string; steps: PlaybookStep[] }>> {
+   777→  await loadPersisted()
+   778→  const amendments = await db.playbookStep.findMany().catch(() => [])
+   779→  return PLAYBOOKS.map((pb) => ({
+   780→    id: pb.id,
+   781→    steps: playbookStepsFor(pb, amendments.filter((a) => a.playbookId === pb.id)),
+   782→  }))
+   783→}
+   784→
+   785→export async function playbookStepDone(playbookId: string, stepId: string): Promise<ActionResult> {
+   786→  await loadPersisted()
+   787→  const s = store()
+   788→  const list = (s.playbookStepState[playbookId] ??= [])
+   789→  if (!list.includes(stepId)) list.push(stepId)
+   790→  const books = await getPlaybooks()
+   791→  const book = books.find((b) => b.id === playbookId)
+   792→  const doneAll = book ? book.steps.every((st) => list.includes(st.id)) : false
+   793→  let message = 'Playbook step checked. +1 XP'
+   794→  let xp = 1
+   795→  if (doneAll && !s.playbookRuns[playbookId]) {
+   796→    s.playbookRuns[playbookId] = true
+   797→    s.progress.playbooksUsed += 1
+   798→    xp += 20
+   799→    message = 'Playbook fully executed. +21 XP — runbooks build muscle memory.'
+   800→  }
+   801→  s.progress.xp += xp
+   802→  const out: ActionResult = { ok: true, kind: 'good', xpDelta: xp, message }
+   803→  if (doneAll) { const t = await unlock('playbook-runner'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' } }
+   804→  await persistProfile()
+   805→  return out
+   806→}
+   807→
+   808→export async function playbookAddStep(playbookId: string, title: string, description: string): Promise<ActionResult> {
+   809→  await loadPersisted()
+   810→  const s = store()
+   811→  const existing = await db.playbookStep.findMany({ where: { playbookId } }).catch(() => [])
+   812→  const order = existing.length ? Math.max(...existing.map((e) => e.order)) + 1 : 99
+   813→  await db.playbookStep.create({
+   814→    data: { id: `pb-${playbookId}-custom-${Date.now()}`, playbookId, order, title, description, amended: true },
+   815→  })
+   816→  s.progress.xp += 10
+   817→  const out: ActionResult = { ok: true, kind: 'good', xpDelta: 10, message: `Step "${title}" added to the playbook. +10 XP — amending runbooks is exactly how SOC process improves.` }
+   818→  const t = await unlock('playbook-author'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
+   819→  await persistProfile()
+   820→  return out
+   821→}
+   822→
+   823→export async function playbookRemoveStep(stepId: string): Promise<ActionResult> {
+   824→  await loadPersisted()
+   825→  try { await db.playbookStep.delete({ where: { id: stepId } }) } catch { return { ok: false, message: 'Step not found' } }
+   826→  return { ok: true, kind: 'info', message: 'Custom step removed.' }
+   827→}
+   828→
+   829→// ---------------- vulnerabilities ----------------
+   830→function recommendedTeam(v: Vuln): string {
+   831→  if (/k8s|container/i.test(v.host)) return 'Cloud Platform'
+   832→  if (/vpn|firewall|gateway-net/i.test(v.host)) return 'Infra & Network'
+   833→  if (/ci-runner|jenkins/i.test(v.host)) return 'AppSec Engineering'
+   834→  if (/bastion|wks-|desktop/i.test(v.host)) return 'Endpoint Engineering'
+   835→  return 'AppSec Engineering'
+   836→}
+   837→
+   838→export async function assignVuln(vulnId: string, team: string): Promise<ActionResult> {
+   839→  await loadPersisted()
+   840→  const s = store()
+   841→  const v = VULNS.find((x) => x.id === vulnId)
+   842→  if (!v) return { ok: false, message: 'Vulnerability not found' }
+   843→  const st = (s.vulnState[vulnId] ??= {})
+   844→  st.assignedTo = team
+   845→  st.status = 'Assigned'
+   846→  await db.vulnAssignment.upsert({
+   847→    where: { id: vulnId },
+   848→    create: { id: vulnId, assignedTo: team, status: 'Assigned' },
+   849→    update: { assignedTo: team, status: 'Assigned' },
+   850→  }).catch(() => {})
+   851→  const rec = recommendedTeam(v)
+   852→  if (team === rec) {
+   853→    s.progress.xp += 5
+   854→    await checkVulnAchievements()
+   855→    return { ok: true, kind: 'good', xpDelta: 5, message: `Assigned to ${team} — correct owner for ${v.host}. +5 XP` }
+   856→  }
+   857→  return { ok: true, kind: 'info', message: `Assigned to ${team}. Consider: ${v.host} is typically owned by ${rec}.` }
+   858→}
+   859→
+   860→async function checkVulnAchievements(): Promise<void> {
+   861→  const s = store()
+   862→  const assignedCount = Object.values(s.vulnState).filter((v) => v.assignedTo).length
+   863→  if (assignedCount >= 5) await unlock('vuln-triage')
+   864→  await persistProfile()
+   865→}
+   866→
+   867→export async function setVulnStatus(vulnId: string, status: VulnStatus): Promise<ActionResult> {
+   868→  await loadPersisted()
+   869→  const s = store()
+   870→  const v = VULNS.find((x) => x.id === vulnId)
+   871→  if (!v) return { ok: false, message: 'Vulnerability not found' }
+   872→  const st = (s.vulnState[vulnId] ??= {})
+   873→  st.status = status
+   874→  await db.vulnAssignment.upsert({
+   875→    where: { id: vulnId },
+   876→    create: { id: vulnId, assignedTo: st.assignedTo ?? 'Unassigned', status },
+   877→    update: { status },
+   878→  }).catch(() => {})
+   879→  if (status === 'Patched' || status === 'Risk-Accepted') {
+   880→    s.progress.xp += 5
+   881→    return { ok: true, kind: 'good', xpDelta: 5, message: `Marked ${status}. +5 XP${status === 'Patched' ? ' — remember: verify with a rescan.' : ' — risk acceptance requires sign-off and an expiry date.'}` }
+   882→  }
+   883→  return { ok: true, kind: 'info', message: `Status set to ${status}.` }
+   884→}
+   885→
+   886→export function vulnList(): Array<Vuln & { assignedTo?: string; statusOverride?: VulnStatus; recommendedTeam: string }> {
+   887→  const s = store()
+   888→  return VULNS.map((v) => {
+   889→    const st = s.vulnState[v.id]
+   890→    return { ...v, assignedTo: st?.assignedTo, statusOverride: st?.status, recommendedTeam: recommendedTeam(v) }
+   891→  })
+   892→}
+   893→
+   894→// ---------------- academy ----------------
+   895→export async function completeLesson(lessonId: string): Promise<ActionResult> {
+   896→  await loadPersisted()
+   897→  const s = store()
+   898→  if (s.progress.lessonsDone.includes(lessonId)) return { ok: true, kind: 'info', message: 'Lesson already completed.' }
+   899→  s.progress.lessonsDone.push(lessonId)
+   900→  s.progress.xp += 8
+   901→  await db.lessonProgress.create({ data: { id: lessonId } }).catch(() => {})
+   902→  await checkScholarAchievements()
+   903→  await persistProfile()
+   904→  return { ok: true, kind: 'good', xpDelta: 8, message: 'Lesson complete. +8 XP' }
+   905→}
+   906→
+   907→export async function completeQuiz(moduleId: string, score: number, total: number, xpPerCorrect = 6): Promise<ActionResult> {
+   908→  await loadPersisted()
+   909→  const s = store()
+   910→  const prior = s.progress.quizScores[moduleId]
+   911→  const exam = moduleId.startsWith('exam:') ? examById(moduleId.slice(5)) : undefined
+   912→  const per = exam?.xpPerCorrect ?? xpPerCorrect
+   913→  if (prior != null && prior >= score) {
+   914→    return { ok: true, kind: 'info', message: `Scored ${score}/${total} — your best remains ${prior}/${total}.` }
+   915→  }
+   916→  s.progress.quizScores[moduleId] = score
+   917→  // only the improvement over the previous best pays XP
+   918→  const xp = (score - (prior ?? 0)) * per
+   919→  if (xp > 0) s.progress.xp += xp
+   920→  await db.lessonProgress.upsert({
+   921→    where: { id: `${moduleId}:quiz` },
+   922→    create: { id: `${moduleId}:quiz`, quizScore: score },
+   923→    update: { quizScore: score },
+   924→  }).catch(() => {})
+   925→  await checkScholarAchievements()
+   926→  await persistProfile()
+   927→  const perfect = score === total
+   928→  return { ok: true, kind: perfect ? 'achievement' : 'good', xpDelta: xp, message: `Exam scored ${score}/${total}.${xp > 0 ? ` +${xp} XP` : ''}${perfect ? ' — perfect run!' : ''}` }
+   929→}
+   930→
+   931→async function checkScholarAchievements(): Promise<void> {
+   932→  const s = store()
+   933→  const lessonsDone = s.progress.lessonsDone.length
+   934→  if (lessonsDone >= 1) await unlock('scholar-1')
+   935→  if (lessonsDone >= 10) await unlock('scholar-10')
+   936→  const examAch: Record<string, string> = { easy: 'scholar-l1', medium: 'scholar-l2', hard: 'scholar-l3' }
+   937→  for (const exam of SOC_EXAMS) {
+   938→    if (isExamPassed(exam, s.progress.quizScores[examKey(exam)])) {
+   939→      await unlock(examAch[exam.id])
+   940→    }
+   941→  }
+   942→  const allPassed = SOC_EXAMS.every((e) => isExamPassed(e, s.progress.quizScores[examKey(e)]))
+   943→  if (allPassed) await unlock('scholar-all')
+   944→}
+   945→
+   946→// ---------------- shift ----------------
+   947→export async function shiftAction(action: 'start' | 'end'): Promise<ActionResult> {
+   948→  await loadPersisted()
+   949→  const s = store()
+   950→  if (action === 'start') {
+   951→    if (s.shift.active) return { ok: false, message: 'Shift already active' }
+   952→    s.shift = { active: true, startedAt: new Date().toISOString(), triageDuringShift: 0, correctDuringShift: 0 }
+   953→    return { ok: true, kind: 'good', message: 'Shift started — the alert stream is live. Watch the queue: Critical and ongoing items first.' }
+   954→  }
+   955→  if (!s.shift.active) return { ok: false, message: 'No active shift' }
+   956→  s.shift.active = false
+   957→  s.shift.endedAt = new Date().toISOString()
+   958→  s.progress.shiftCount += 1
+   959→  const out: ActionResult = {
+   960→    ok: true, kind: 'info',
+   961→    message: `Shift ended — ${s.shift.correctDuringShift}/${s.shift.triageDuringShift} correct triages this shift.`,
+   962→  }
+   963→  const t = await unlock('shift-complete'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
+   964→  await persistProfile()
+   965→  return out
+   966→}
+   967→
+   968→export async function setGuidedMode(enabled: boolean): Promise<ActionResult> {
+   969→  await loadPersisted()
+   970→  const s = store()
+   971→  s.progress.guidedMode = enabled
+   972→  await persistProfile()
+   973→  return { ok: true, kind: 'info', message: enabled ? 'Guided mode ON — hints and why-explanations shown.' : 'Guided mode OFF — exam conditions. Trust your methodology.' }
+   974→}
+   975→
+   976→// ---------------- state export ----------------
+   977→export interface FullState {
+   978→  alerts: PlatformAlert[]
+   979→  incidents: Incident[]
+   980→  metrics: Metrics
+   981→  progress: Progress
+   982→  shift: ShiftState
+   983→  vulns: ReturnType<typeof vulnList>
+   984→  playbooks: Array<{ id: string; steps: PlaybookStep[] }>
+   985→  levels: typeof import('@/lib/soc/academy').LEVELS
+   986→}
+   987→
+   988→// Full alert detail (evidence blob included) — served on demand by
+   989→// /api/soc/alert/[id] when the analyst opens the alert in triage.
+   990→export async function getAlertById(id: string): Promise<PlatformAlert | null> {
+   991→  await loadPersisted()
+   992→  const s = store()
+   993→  return s.alerts.get(id) ?? null
+   994→}
+   995→
+   996→export async function getFullState(): Promise<FullState> {
+   997→  await loadPersisted()
+   998→  const s = store()
+   999→  // Wire diet: ship the newest 100 alerts WITHOUT the heavy `evidence` blob
+  1000→  // (logs / attack timeline / correlation / checklist — ~70% of the payload).
+  1001→  // Full detail is fetched on demand from /api/soc/alert/[id] on open.
+  1002→  // Keeps the bootstrap payload small so the app connects fast on slow links.
+  1003→  const alerts = s.alertOrder
+  1004→    .slice(0, 100)
+  1005→    .map((id) => {
+  1006→      const a = s.alerts.get(id)
+  1007→      return a ? { ...a, evidence: undefined } : null
+  1008→    })
+  1009→    .filter(Boolean) as PlatformAlert[]
+  1010→  const { LEVELS } = await import('@/lib/soc/academy')
+  1011→  return {
+  1012→    alerts,
+  1013→    incidents: s.incidents,
+  1014→    metrics: computeMetrics(),
+  1015→    progress: s.progress,
+  1016→    shift: s.shift,
+  1017→    vulns: vulnList(),
+  1018→    playbooks: await getPlaybooks(),
+  1019→    levels: LEVELS,
+  1020→  }
+  1021→}
+  1022→
+  1023→export async function resetProgress(): Promise<ActionResult> {
+  1024→  const s = store()
+  1025→  try {
+  1026→    await Promise.all([
+  1027→      db.analystProfile.deleteMany(),
+  1028→      db.achievement.deleteMany(),
+  1029→      db.lessonProgress.deleteMany(),
+  1030→      db.playbookStep.deleteMany(),
+  1031→      db.vulnAssignment.deleteMany(),
+  1032→    ])
+  1033→  } catch (e) {
+  1034→    console.error('[soc-store] reset failed', e)
+  1035→  }
+  1036→  s.progress = {
+  1037→    xp: 0, totalTriages: 0, correctTriages: 0, escalations: 0, incidentsClosed: 0,
+  1038→    playbooksUsed: 0, shiftCount: 0, guidedMode: true, streak: 0, bestStreak: 0,
+  1039→    achievements: [], lessonsDone: [], quizScores: {},
+  1040→  }
+  1041→  s.vulnState = {}
+  1042→  s.playbookStepState = {}
+  1043→  s.playbookRuns = {}
+  1044→  // full fresh shift: clear live operational state too (engine re-fills the queue immediately)
+  1045→  s.alerts.clear()
+  1046→  s.alertOrder = []
+  1047→  s.incidents = []
+  1048→  incidentSeq = 0
+  1049→  return { ok: true, kind: 'info', message: 'Full reset — career cleared, queue fresh. The engine is already generating new alerts.' }
+  1050→}
+  1051→
+  1052→export { VULN_TEAMS }
+  1053→

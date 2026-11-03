@@ -1,0 +1,719 @@
+     1→// ============================================================
+     2→// SOC Simulator — Academy curriculum
+     3→// Job-ready learning modules with quizzes (XP-earning).
+     4→// ============================================================
+     5→
+     6→export interface QuizQuestion {
+     7→  q: string
+     8→  options: string[]
+     9→  answer: number
+    10→  explain: string
+    11→}
+    12→
+    13→export interface Lesson {
+    14→  id: string
+    15→  title: string
+    16→  minutes: number
+    17→  content: string // markdown-lite: paragraphs, ## headings, - bullets, `code`
+    18→}
+    19→
+    20→export interface AcademyModule {
+    21→  id: string
+    22→  title: string
+    23→  icon: string
+    24→  level: 'Beginner' | 'Intermediate' | 'Advanced'
+    25→  desc: string
+    26→  lessons: Lesson[]
+    27→  quiz: QuizQuestion[]
+    28→}
+    29→
+    30→export const ACADEMY_MODULES: AcademyModule[] = [
+    31→  {
+    32→    id: 'm-soc', title: 'SOC Fundamentals & Tier Model', icon: 'shield', level: 'Beginner',
+    33→    desc: 'What a SOC actually does, the Tier 1/2/3 analyst roles, and the metrics that drive improvement.',
+    34→    lessons: [
+    35→      {
+    36→        id: 'm-soc-l1', title: 'What a Security Operations Center is', minutes: 4,
+    37→        content: `A SOC is the team + platform that monitors, detects, triages and responds to security threats across an organization.
+    38→
+    39→## The mission
+    40→Reduce the time between a compromise happening and the organization knowing about it. Attackers need minutes to exploit; defenders traditionally needed **months** to notice. The SOC exists to collapse that gap.
+    41→
+    42→## The platform stack
+    43→- **SIEM** (Splunk, Sentinel, Elastic) — centralizes logs, correlates events, fires alerts
+    44→- **EDR/XDR** (CrowdStrike, Defender, SentinelOne) — endpoint telemetry + response actions
+    45→- **NDR** — network detection (Zeek, Darktrace-style)
+    46→- **TI feeds** — indicators and context from OSINT/commercial sources
+    47→- **SOAR** — automation of repetitive playbook steps
+    48→- **Ticketing/IRM** — the system of record for incidents
+    49→
+    50→## The tiers
+    51→- **Tier 1 — Alert analyst**: first contact. Triage queue, validate, classify, escalate. Volume-driven. Your job: separate signal from noise FAST, with documentation good enough that Tier 2 never re-does your work.
+    52→- **Tier 2 — Incident responder**: deep investigation on escalations. Correlation across sources, scoping, containment decisions.
+    53→- **Tier 3 — Threat hunter / detection engineer**: proactive. Hypothesis-driven hunting, detection engineering, malware analysis, purple-teaming.
+    54→- **SOC lead / manager**: metrics, staffing, reporting to CISO, maturity programs.
+    55→
+    56→## The improvement loop
+    57→Good SOCs run a virtuous cycle: detections fire → analysts triage → false positives feed **rule tuning** → true positives feed **playbooks** → hunts feed **new detections**. This simulator is built around exactly that loop.`,
+    58→      },
+    59→      {
+    60→        id: 'm-soc-l2', title: 'Metrics that matter: MTTD, MTTR, and friends', minutes: 4,
+    61→        content: `SOC performance is measured, and interviewers love these terms:
+    62→
+    63→## Core metrics
+    64→- **MTTD** — Mean Time to Detect. From compromise (or alert) to the SOC knowing. Industry median is often quoted in days/weeks; elite programs measure in minutes.
+    65→- **MTTR** — Mean Time to Respond/Resolve. From detection to containment/remediation.
+    66→- **MTTA** — Mean Time to Acknowledge. Alert fired → analyst opened it. Measures staffing/queue health.
+    67→- **False positive rate** — % of alerts that were benign noise. High FP rate burns analysts and creates alert fatigue — the real killer (missed true positives hidden in noise).
+    68→- **Escalation rate** — % of alerts escalated. Too low = Tier 1 resolving things they should not; too high = Tier 1 is a rubber stamp.
+    69→
+    70→## The alert fatigue problem
+    71→A SOC receiving 10,000 alerts/day with 40% FP rate buries real intrusions. The remediation is **rule tuning** (the FP workflows you practice in this simulator), **alert aggregation/correlation**, and **automation** of known-benign patterns.
+    72→
+    73→## Continual improvement frameworks
+    74→Mature SOCs formalize improvement with:
+    75→- **Post-incident reviews** (blameless) — every incident leaves behind lessons
+    76→- **Detection coverage mapping** against MITRE ATT&CK (see the Threat Intel module here)
+    77→- **Purple teaming** — red + blue jointly validating detections
+    78→- **Maturity models** (e.g., SOC-CMM) to benchmark people/process/tech`,
+    79→      },
+    80→      {
+    81→        id: 'm-soc-l3', title: 'A day in the life of a Tier 1 analyst', minutes: 3,
+    82→        content: `What you will actually DO in the job — and what this simulator trains:
+    83→
+    84→## Shift start
+    85→- Handover read: open incidents, watch items, ongoing attacks from the previous shift
+    86→- Check queue depth and SLA timers (new Critical alerts = first)
+    87→- Verify data sources are healthy (a dead log source is itself an incident — attackers know this)
+    88→
+    89→## Triage rhythm
+    90→For each alert, the loop is: **read the alert → check enrichment (IP geo, intel, asset criticality) → query for context (user history, related alerts) → decide: FP / benign / true positive → act (close with notes, or escalate)**.
+    91→
+    92→The best Tier 1s write notes like: *"Src 45.155.205.99 → 92 failed SSH on svc accounts, 0 success, IP on AbuseIPDB. Blocked at edge, watchlisted. Closing as TP-attack-blocked."* — an escalator can act immediately.
+    93→
+    94→## Handover
+    95→End of shift: document open items, in-progress investigations, anything weird you noticed but could not prove. Un-communicated gut feelings are lost detections.
+    96→
+    97→## Career path
+    98→Tier 1 (0-2 yrs) → Tier 2 IR (2-4 yrs) → Tier 3 hunting / detection engineering / DFIR specialist (4+ yrs), branching into security engineering, architecture, or management.`,
+    99→      },
+   100→    ],
+   101→    quiz: [
+   102→      { q: 'What is the PRIMARY mission of a SOC?', options: ['Prevent all attacks from reaching the network', 'Minimize the gap between compromise and detection/response', 'Manage firewalls and antivirus licenses', 'Write compliance reports'], answer: 1, explain: 'Prevention inevitably fails somewhere; the SOC exists to detect and respond quickly, collapsing the attacker dwell time.' },
+   103→      { q: 'MTTR measures...', options: ['Mean Time To Report — weekly reporting cadence', 'Mean Time To Respond/Resolve — detection to containment', 'Maximum Tolerable Ticket Rate', 'Manual Threat Triage Ratio'], answer: 1, explain: 'MTTR = from detection (or alert) to containment/resolution. Shorter MTTR = less damage.' },
+   104→      { q: 'A Tier 1 analyst sees 500 alerts/day, 60% false positives. The BEST structural fix is:', options: ['Work overtime to clear the queue', 'Silence the noisiest rules immediately', 'Feed FP patterns into rule tuning + correlation, tracked over time', 'Escalate everything to Tier 2'], answer: 2, explain: 'Alert fatigue is fixed at the root by tuning rules with documented FP analysis — not by heroics, muting, or rubber-stamping escalations.' },
+   105→      { q: 'Which pairing is correct?', options: ['Tier 1: threat hunting; Tier 3: triage', 'Tier 1: triage & classification; Tier 2: deep investigation/IR; Tier 3: hunting & detection engineering', 'Tier 2: firewall changes; Tier 3: helpdesk', 'All tiers do identical work'], answer: 1, explain: 'Classic tier model: T1 triages/classifies, T2 investigates/responds, T3 hunts and engineers detections.' },
+   106→    ],
+   107→  },
+   108→  {
+   109→    id: 'm-triage', title: 'Alert Triage Methodology', icon: 'filter', level: 'Beginner',
+   110→    desc: 'The core skill: reading alerts, verifying them, and classifying with the right taxonomy.',
+   111→    lessons: [
+   112→      {
+   113→        id: 'm-triage-l1', title: 'Reading an alert like a pro', minutes: 5,
+   114→        content: `Every alert, regardless of tool, carries the same anatomy. Train yourself to extract in order:
+   115→
+   116→## The anatomy
+   117→- **Who/what**: source IP/hostname/user/process
+   118→- **Against what**: destination IP/hostname/port/URL
+   119→- **When**: timestamp + duration + is it ongoing?
+   120→- **What happened**: the detection logic that fired (rule name, threshold)
+   121→- **Confidence**: vendor severity, score, intel matches
+   122→- **Context**: asset criticality, user role, historical baseline
+   123→
+   124→## The first 30 seconds
+   125→1. Is this ONGOING (attacker active now) or historical?
+   126→2. What asset? A Domain Controller beats a test VM.
+   127→3. External→internal or internal→internal (lateral) or internal→external (exfil/C2)?
+   128→4. What does enrichment say: geo, ASN, intel, domain age?
+   129→
+   130→## Classification taxonomy (use it precisely)
+   131→- **True Positive (TP)** — real malicious activity → act/escalate
+   132→- **False Positive (FP)** — detection logic error; the activity never happened as described (e.g., "brute force" that was actually a batch job's successful logins)
+   133→- **Benign True Positive (BTP)** — the activity really happened and the detection is CORRECT, but it is authorized (pentest, vulnerability scan, admin work). Close it as benign with the authorization reference.
+   134→
+   135→Sloppy analysts close BTPs as "FP", which destroys detection quality data. The distinction matters: an FP means FIX THE RULE; a BTP means DOCUMENT THE EXCEPTION.
+   136→
+   137→## Documentation standard
+   138→Every closure needs: what you saw, what you checked, what you concluded, what you did. Future-you and the escalator both depend on it.`,
+   139→      },
+   140→      {
+   141→        id: 'm-triage-l2', title: 'Investigation pivots and context queries', minutes: 5,
+   142→        content: `Triage is pivoting: start from one indicator, follow the chain until the story closes.
+   143→
+   144→## Standard pivots
+   145→- **IP** → whois/ASN/geo → intel feeds → firewall history → DNS/SNI seen → other alerts with same IP
+   146→- **User** → recent auth history (success/fail, geo, device) → mailbox rules → OAuth grants → privilege changes
+   147→- **Host** → process tree → network connections → persistence (autoruns, cron, run keys) → recent file writes
+   148→- **Hash** → VirusTotal/MalwareBazaar → first/last seen → sibling files on fleet
+   149→- **Domain** → registration age (young = suspicious) → passive DNS → hosting → certificate transparency logs
+   150→
+   151→## Correlation questions that catch real attackers
+   152→- Did a FAILED pattern turn into a SUCCESS later? (brute force → valid creds)
+   153→- Same external IP touching multiple internal assets?
+   154→- New process/network behavior for THIS host vs ITS OWN baseline (not fleet baseline)?
+   155→- Timing just after a phish/user-report?
+   156→
+   157→## Example: the SIEM query mindset
+   158→Splunk SPL:
+   159→\`\`\`
+   160→index=auth action=failure user="jsmith"
+   161→| stats count by src_ip, user
+   162→| where count > 20
+   163→\`\`\`
+   164→Microsoft Sentinel KQL:
+   165→\`\`\`
+   166→SigninLogs
+   167→| where ResultType == "50053" or ResultType == "50126"
+   168→| summarize attempts=count() by IPAddress, UserPrincipalName
+   169→| where attempts > 20
+   170→\`\`\`
+   171→Python (pandas) over exported logs:
+   172→\`\`\`
+   173→import pandas as pd
+   174→df = pd.read_json("auth.json")
+   175→fails = df[df.action == "failure"]
+   176→sus = fails.groupby(["src_ip", "user"]).size().sort_values(ascending=False)
+   177→print(sus[sus > 20])
+   178→\`\`\`
+   179→
+   180→Notice: three languages, same investigative QUESTION. Tools change; the thinking transfers.`,
+   181→      },
+   182→      {
+   183→        id: 'm-triage-l3', title: 'Escalation judgment — when and to whom', minutes: 4,
+   184→        content: `Escalating well is a skill: too early wastes senior time, too late lets intrusions grow.
+   185→
+   186→## Escalate NOW criteria (any one suffices)
+   187→- Confirmed compromise indicators: malware detonated, C2 beacon, ransomware, credential theft confirmed
+   188→- Critical asset involved (DC, Tier-0, crown-jewel DB)
+   189→- Active/ongoing attack (not historical)
+   190→- Data egress confirmed or strongly suspected
+   191→- Privileged account compromise
+   192→- You have hit the limit of your access/tools/knowledge — with a well-documented handoff
+   193→
+   194→## Escalate to whom
+   195→- **Tier 2** — needs deeper investigation, multi-source correlation
+   196→- **Tier 3 / IR team** — confirmed intrusion, advanced attacker, forensics required
+   197→- **CSIRT / SEV-1 bridge** — ransomware, breach with regulatory clock, active data destruction
+   198→
+   199→## The escalation package
+   200→A good escalation includes: alert IDs + timestamps, what you verified (queries run, results), affected assets/accounts, actions already taken, current status (ongoing?), your assessment + urgency. Tier 2 should never redo your work — only go deeper.
+   201→
+   202→## Anti-patterns
+   203→- Escalating everything (you become noise)
+   204→- Closing things you do not understand because the queue is long (how intrusions hide)
+   205→- "Resolved" without classification or notes
+   206→- Powering off compromised hosts (destroys evidence)`,
+   207→      },
+   208→    ],
+   209→    quiz: [
+   210→      { q: 'An IDS alert shows heavy port scanning from 10.0.3.100. You verify it is the scheduled Nessus scanner. Correct classification?', options: ['False Positive', 'True Positive', 'Benign True Positive', 'Duplicate'], answer: 2, explain: 'The detection is accurate (real scan traffic) but authorized — Benign True Positive. FP would mean the scan never happened as detected.' },
+   211→      { q: '"Brute force" alert: 800 logins by svc_batch, ALL SUCCESSFUL, matching the nightly ETL schedule. This is:', options: ['True Positive — block the account', 'False Positive — rule cannot distinguish automation from attack', 'Benign — scanners are always fine', 'Impossible to classify'], answer: 1, explain: 'The described attack (guessing) did not occur — valid credentials doing scheduled work. Classic tuning FP: add failure-rate condition.' },
+   212→      { q: 'Which finding justifies IMMEDIATE escalation to IR rather than more solo investigation?', options: ['A single failed login from an external IP', 'Periodic C2 beaconing from an internal host', 'A port scan blocked at the firewall', 'One phishing email in quarantine'], answer: 1, explain: 'C2 beaconing = confirmed compromise with an active implant. That is incident response territory immediately.' },
+   213→      { q: 'The BEST escalation note includes:', options: ['Just the alert ID', 'Alert IDs, verification steps and results, affected assets, actions taken, current status and urgency', '"Looks bad, please check"', 'A copy of the raw log only'], answer: 1, explain: 'Tier 2 must build on your work, not repeat it. Verification evidence + actions taken + status = a handoff that scales.' },
+   214→    ],
+   215→  },
+   216→  {
+   217→    id: 'm-ir', title: 'Incident Response — NIST Lifecycle', icon: 'siren', level: 'Intermediate',
+   218→    desc: 'The NIST SP 800-61 phases, severity tiers, and how incidents actually get driven to closure.',
+   219→    lessons: [
+   220→      {
+   221→        id: 'm-ir-l1', title: 'The four NIST phases', minutes: 4,
+   222→        content: `NIST SP 800-61 defines the canonical IR lifecycle — the vocabulary of every IR interview:
+   223→
+   224→## 1. Preparation
+   225→Before anything happens: playbooks written and rehearsed, logging/retention configured, contacts trees current, forensic readiness, IR retainers, tabletop exercises. This is 80% of successful response.
+   226→
+   227→## 2. Detection & Analysis
+   228→Alerts fire, analysts triage (everything from the Triage module), incidents get declared with severity. Key deliverables: initial scope, timeline, and a hypothesis of attack path.
+   229→
+   230→## 3. Containment, Eradication & Recovery
+   231→- **Containment** — stop the bleeding: isolate hosts, revoke credentials, block infra. Choose timing carefully: premature action tips off attackers; late action spreads damage.
+   232→- **Eradication** — remove the threat: malware, persistence, backdoors, attacker accounts. Verify COMPLETELY — partial eradication = re-infection.
+   233→- **Recovery** — restore service from clean states, validate integrity, heightened monitoring for re-compromise.
+   234→
+   235→## 4. Post-Incident Activity
+   236→Blameless review: timeline, root cause, what detection missed, response gaps, actions with owners and dates. Feed everything back into Preparation. This loop — which you practice in the Incidents module of this simulator — is what "continual improvement" means in a SOC.`,
+   237→      },
+   238→      {
+   239→        id: 'm-ir-l2', title: 'Severity, declaring, and driving an incident', minutes: 4,
+   240→        content: `Declaring an incident correctly sets urgency, staffing, and who gets woken up.
+   241→
+   242→## Severity model (typical)
+   243→- **SEV-1 Critical** — ransomware, confirmed breach with data theft, DC compromise, active destruction. → All-hands bridge NOW, exec + legal notified.
+   244→- **SEV-2 High** — confirmed compromise of server/user, C2, privilege escalation without (yet) data theft. → IR engages within the hour.
+   245→- **SEV-3 Medium** — credible suspicion, isolated malware contained by EDR, policy violations with risk. → Same-day investigation.
+   246→- **SEV-4 Low** — minor policy violations, single blocked attacks. → Queue-based handling.
+   247→
+   248→## The incident commander pattern
+   249→Large incidents need ONE person directing (comms, decisions, priorities) — not the best technical analyst necessarily, but the one who holds the whole picture. Scribes keep the timeline. Subject experts execute.
+   250→
+   251→## Driving to closure
+   252→An incident closes when: threat eradicated, service restored, evidence preserved, stakeholders informed, and post-incident actions logged. "The alerts stopped" is NOT closure — attackers go quiet when they notice you.
+   253→
+   254→## Regulatory clocks (know they exist)
+   255→GDPR: 72h to notify supervisory authority for personal-data breaches. Sector rules (HIPAA, PCI) have their own clocks. Legal joins early on SEV-1/2 with data involvement.`,
+   256→      },
+   257→      {
+   258→        id: 'm-ir-l3', title: 'Evidence handling basics', minutes: 3,
+   259→        content: `Even Tier 1 actions affect evidence. Do no harm:
+   260→
+   261→## Order of volatility (capture first what disappears first)
+   262→1. Memory/RAM (gone on power-off — why you ISOLATE, not shut down)
+   263→2. Network state (connections, PCAP)
+   264→3. Running processes
+   265→4. Disk (files, logs)
+   266→5. Backups/archives
+   267→
+   268→## Practical rules
+   269→- Isolate via network, keep the host RUNNING (memory + encryption keys preserved)
+   270→- Capture the PCAP BEFORE blocking the C2 IP
+   271→- Work on copies/images, never the original
+   272→- Log every action you take with timestamps (chain of custody)
+   273→- Write blockers for disks in serious cases
+   274→- Do not "have a look" by running tools that modify the system more than necessary
+   275→
+   276→## Why you care
+   277→Ransomware negotiation, litigation, insurance claims, law enforcement handover, and post-incident forensics all depend on evidence integrity. Sloppy early response is unrecoverable later.`,
+   278→      },
+   279→    ],
+   280→    quiz: [
+   281→      { q: 'Correct NIST phase order:', options: ['Detect → Prepare → Contain → Review', 'Preparation → Detection & Analysis → Containment/Eradication/Recovery → Post-Incident', 'Contain → Detect → Eradicate → Forget', 'Prepare → Eradicate → Detect → Recover'], answer: 1, explain: 'NIST SP 800-61: Preparation, Detection & Analysis, Containment/Eradication/Recovery, Post-Incident Activity.' },
+   282→      { q: 'You confirm live ransomware encrypting a file server. FIRST action?', options: ['Power off the server immediately', 'Isolate it from the network but keep it running, and declare SEV-1', 'Wait for the morning shift', 'Email the attacker\'s address in the ransom note'], answer: 1, explain: 'Power-off destroys memory evidence and can make encryption unrecoverable. Isolate + declare SEV-1, protect backups next.' },
+   283→      { q: 'Which is the strongest reason an incident should NOT be closed when "alerts stopped"?', options: ['Alerts stopping means it is definitely over', 'Attackers go quiet deliberately when they notice defenders — quiet is not clean', 'Incidents can never be closed', 'The SIEM is probably broken'], answer: 1, explain: 'Silence is not resolution. Closure requires eradication verified, service restored, evidence preserved, stakeholders informed.' },
+   284→      { q: '"Order of volatility" tells you to capture ___ first:', options: ['Disk images', 'RAM/memory', 'Email archives', 'Annual backups'], answer: 1, explain: 'Memory vanishes at power-off; disks persist. Hence isolate-but-keep-running.' },
+   285→    ],
+   286→  },
+   287→  {
+   288→    id: 'm-net', title: 'Networking for SOC Analysts', icon: 'network', level: 'Intermediate',
+   289→    desc: 'The protocols, ports and traffic patterns you must read fluently to dispatch events fast.',
+   290→    lessons: [
+   291→      {
+   292→        id: 'm-net-l1', title: 'Ports and protocols that matter daily', minutes: 5,
+   293→        content: `You cannot triage what you cannot read. Memorize these:
+   294→
+   295→## Identity & remote access (attack targets)
+   296→- **22 SSH** — brute force / valid-account target; also admin tunneling abuse
+   297→- **3389 RDP** — lateral movement favorite;暴露 to internet = near-certain abuse
+   298→- **5985/5986 WinRM**, **135 RPC/WMI** — remote execution channels (T1047)
+   299→- **445 SMB** — PsExec-style lateral movement + ransomware propagation
+   300→- **88 Kerberos**, **389/636 LDAP** — Kerberoasting, domain recon
+   301→- **8866 etc. management UIs** — firewall/VPN appliance admin
+   302→
+   303→## Web & egress
+   304→- **80/443 HTTP(S)** — everything hides here: C2, exfil, phishing callbacks
+   305→- **53 DNS** — tunneling/C2 channel; UDP, tiny records
+   306→- **25/587 SMTP** — phishing delivery; internal relay abuse
+   307→- **3306/5432 MySQL/Postgres**, **1433 MSSQL**, **6379 Redis**, **27017 Mongo** — DB direct hits
+   308→- **1080 SOCKS** — proxy abuse; tunnels
+   309→
+   310→## The questions that dispatch events
+   311→Seeing src/dst/port/proto, ask:
+   312→- Direction: inbound (attack surface), internal↔internal (lateral), outbound (C2/exfil)?
+   313→- Is this port normal FOR THIS ASSET PAIR? (baseline beats port-number prejudice)
+   314→- Volume & timing: bulk + off-hours = exfil candidates; metronomic = beaconing
+   315→
+   316→## Reading a flow record
+   317→\`src=10.0.2.55:52314 dst=203.0.113.45:443 proto=TCP bytes=38214/912 duration=60s\`
+   318→Translates to: workstation opened an outbound TLS session, sent 38KB, received <1KB, exactly a minute. That shape — big out, small in, clockwork timing — is how beacons look before you even see the domain.`,
+   319→      },
+   320→      {
+   321→        id: 'm-net-l2', title: 'Traffic patterns: beaconing, exfil, scanning, tunneling', minutes: 5,
+   322→        content: `Four patterns solve most network-side triage:
+   323→
+   324→## Beaconing (C2)
+   325→- **Regularity with jitter**: 60s ± 20%; human traffic is bursty, malware is metronomic
+   326→- **Size asymmetry**: small requests, chunky responses (commands in, loot/staging out)
+   327→- Detection: interval variance analysis, JA3 fingerprinting, domain age
+   328→- Note: software updaters poll too — verify by domain reputation + process on host
+   329→
+   330→## Exfiltration
+   331→- Volume above the host's own baseline, off-hours, to unfamiliar storage/cloud endpoints
+   332→- DLP classifiers + destination reputation decide severity
+   333→- Watch DNS-tunnel exfil: many high-entropy TXT subdomains (data encoded in the query names)
+   334→
+   335→## Scanning / recon
+   336→- Sequential ports, one/few sources, SYN without completion (half-open)
+   337→- Internal scanning = pentest OR compromised internal host doing discovery — verify with change records
+   338→
+   339→## Lateral movement signatures
+   340→- Workstation→workstation on 3389/445/5985 (rarely legitimate)
+   341→- Workstation→server WMI/PsExec outside change windows
+   342→- New admin-share access patterns (ADMIN$, IPC$)
+   343→- Authentication anomalies just before the movement (pass-the-hash shows odd logon types)
+   344→
+   345→## Quick reference: what each flow shape suggests
+   346→| Shape | Likely meaning |
+   347→| --- | --- |
+   348→| Metronomic small-out/large-in, TLS | C2 beacon |
+   349→| One-time huge out, off-hours | Exfil or backup (check destination class!) |
+   350→| Many SYNs, many ports, one src | Scanning |
+   351→| Internal→internal on admin ports | Lateral movement / admin work — verify ticket |`,
+   352→      },
+   353→      {
+   354→        id: 'm-net-l3', title: 'Reading raw logs without fear', minutes: 4,
+   355→        content: `Raw logs intimidate newcomers; they are actually the MOST honest source. Patterns:
+   356→
+   357→## Syslog style (Linux, firewalls)
+   358→\`Jun 30 14:22:01 fw-edge-1: DENY src=203.0.113.45:51234 dst=10.0.1.15:22 proto=tcp rule=BLOCK-INBOUND\`
+   359→Timestamp → device → action → 5-tuple → policy. Extract: who, where, what, allowed or denied?
+   360→
+   361→## Windows Event IDs worth memorizing
+   362→- **4624/4625** logon success/failure (Logon Type 3 = network, 10 = RDP, 2 = interactive)
+   363→- **4688** process creation (with command line if auditing enabled — gold)
+   364→- **4720** user account created; **4728/4732** group membership changes (privilege changes)
+   365→- **7045** service installed (PsExec signature)
+   366→- **1102** audit log cleared (defense evasion — always suspicious)
+   367→
+   368→## JSON logs (cloud, EDR)
+   369→Key/value pairs; find the identity fields (user/principal), action (event/verb), source (IP/agent), and result. Then pivot as usual.
+   370→
+   371→## The 3-pass reading method
+   372→1. **Skim**: timestamp range, actor, action, result
+   373→2. **Extract**: the 5-tuple + identity + outcome into your notes
+   374→3. **Pivot**: query for everything else involving those indicators (other times, other assets)
+   375→
+   376→This is exactly what the Terminal module in this simulator drills: \`search 185.220.101.34\` → all events → decide.`,
+   377→      },
+   378→    ],
+   379→    quiz: [
+   380→      { q: 'Metronomic outbound TLS every 60s ± 20% jitter from a workstation, small requests / chunky responses. Best hypothesis?', options: ['Software update service', 'C2 beaconing', 'DNS amplification', 'Printer discovery'], answer: 1, explain: 'Regularity + jitter + size asymmetry is the classic beacon profile. Verify with domain intel + host process before blocking.' },
+   381→      { q: 'Internal workstation → internal server on port 135 (WMI) with "net group Domain Admins" commands. Most likely?', options: ['Normal Windows behavior, close it', 'Lateral movement / attacker recon', 'Time sync protocol', 'Antivirus update'], answer: 1, explain: 'Workstation-initiated WMI to a server running privilege-discovery commands is attacker reconnaissance post-foothold.' },
+   382→      { q: 'Which Windows event ID = "audit log cleared"?', options: ['4624', '1102', '7045', '4720'], answer: 1, explain: '1102 — security log cleared; a hallmark of defense evasion. 4624=success logon, 7045=service install, 4720=user created.' },
+   383→      { q: '500 DNS TXT queries with 60-char high-entropy subdomains to one young domain suggests:', options: ['Normal certificate pinning', 'DNS tunneling (C2 or exfil)', 'IPv6 transition', 'Email routing'], answer: 1, explain: 'Encoded data in query names over TXT records is DNS tunneling — a covert channel bypassing egress filters.' },
+   384→    ],
+   385→  },
+   386→  {
+   387→    id: 'm-ti', title: 'Threat Intelligence & MITRE ATT&CK', icon: 'crosshair', level: 'Intermediate',
+   388→    desc: 'IOCs vs TTPs, intelligence-driven triage, and mapping detections to ATT&CK.',
+   389→    lessons: [
+   390→      {
+   391→        id: 'm-ti-l1', title: 'IOC vs TTP — and why TTPs win', minutes: 4,
+   392→        content: `Threat intelligence has a shelf-life hierarchy:
+   393→
+   394→## The pyramid of pain (David Bianco)
+   395→- **Hash** (trivial to change — attacker recompiles): hours of value
+   396→- **IP / domain** (rotate cheaply): days
+   397→- **Network/host artifacts** (tool output patterns): weeks
+   398→- **Tools** (specific malware families): months
+   399→- **TTPs — tactics, techniques, procedures** (how the human operates): years
+   400→
+   401→Blocking one IP is a transaction. Detecting a TECHNIQUE (e.g., "OAuth grants followed by mail-rule creation") degrades every campaign that uses it.
+   402→
+   403→## Intelligence types by audience
+   404→- **Strategic** — trends/actors for C-level decisions
+   405→- **Operational** — campaigns, imminent threats, sector targeting
+   406→- **Tactical** — TTPs for defenders/detection engineers
+   407→- **Technical** — the actual IOCs for blocking/hunting
+   408→
+   409→## Using TI correctly in triage
+   410→TI answers "is this indicator known-bad?" — it NEVER answers "is this alert real?" A clean IP can host a fresh phishing kit (young domains are negative-space signals). Absence of intel ≠ absence of threat. Conversely intel hits on stale indicators can be noise. Correlate age + confidence + context.`,
+   411→      },
+   412→      {
+   413→        id: 'm-ti-l2', title: 'MITRE ATT&CK for daily work', minutes: 5,
+   414→        content: `ATT&CK is the shared language of offensive behavior. 14 tactics from Reconnaissance to Impact; each contains techniques (e.g., T1110 Brute Force) and sub-techniques (T1110.003 Password Spraying).
+   415→
+   416→## Why you use it daily
+   417→- **Alert mapping** tells you WHERE in the kill chain you caught the adversary → what happens next if you do nothing
+   418→- **Coverage mapping** reveals blind spots (great heatmap in the Threat Intel module here)
+   419→- **Hunting hypotheses** start from un-covered techniques
+   420→- **Interview vocabulary** — "map this incident to ATT&CK" is a standard question
+   421→
+   422→## The chain logic (examples you saw in alerts)
+   423→- Phishing (T1566) → User Execution (T1204) → PowerShell (T1059.001) → C2 (T1071.001) → Exfil (T1048) → Impact (T1486)
+   424→- Recon (T1046) → Exploit (T1190) → Valid Accounts (T1078) → Lateral (T1021) → Kerberoasting (T1558.003) → Domain dominance
+   425→
+   426→## Detection coverage discipline
+   427→For each technique ask: do we have a detection? a playbook? telemetry at all? Track gaps as backlog items. "We only see lateral movement AFTER it succeeds" is a finding, not a fact of life.
+   428→
+   429→## Tactic quick-recall
+   430→Recon → Resource Dev → Initial Access → Execution → Persistence → Priv Esc → Defense Evasion → Credential Access → Discovery → Lateral → Collection → C2 → Exfil → Impact.`,
+   431→      },
+   432→      {
+   433→        id: 'm-ti-l3', title: 'Campaign tracking and attribution basics', minutes: 3,
+   434→        content: `Campaigns connect incidents into stories: same TTPs + infrastructure + targets = one adversary operation.
+   435→
+   436→## Tracking artifacts
+   437→- Shared infrastructure (domains on same registrar/name servers, certs, hosting)
+   438→- Overlapping TTP sequences (the order of techniques is a fingerprint)
+   439→- Targeting patterns (sector, geography, role)
+   440→- Timing/timezone clues in operations
+   441→
+   442→## Attribution caution
+   443→Names like "Fancy Bear" come from vendors, not courtrooms. In your SOC notes, track by BEHAVIOR CLUSTER ("the crew that phishes HR then abuses OAuth"), because infrastructure names change faster than behaviors. Attribution is intelligence agencies' job; yours is response.
+   444→
+   445→## Feeding your own intel
+   446→Every incident you close produces IOCs + TTP observations. Submit to internal intel: "we saw X, watch for Y". A SOC that only consumes intel but never produces it stays dependent. The platform's Threat Intel module lets you browse campaigns and IOCs exactly like a CTI tool.`,
+   447→      },
+   448→    ],
+   449→    quiz: [
+   450→      { q: 'Per the Pyramid of Pain, which indicator hurts the attacker MOST when you detect it?', options: ['A malware file hash', 'An IP address', 'A domain name', 'A TTP (technique/procedure)'], answer: 3, explain: 'TTPs require the adversary to change how they operate — expensive and slow. Hashes/IPs/domains rotate cheaply.' },
+   451→      { q: 'Threat intel shows NO hits for a domain in an alert. You conclude:', options: ['Definitely safe', 'Nothing — absence of intel is not absence of threat; check domain age and context', 'Block everything anyway', 'The intel feed is broken'], answer: 1, explain: 'New infrastructure (days old) is often the strongest negative signal — feeds have not caught up yet.' },
+   452→      { q: 'T1110.003 maps to:', options: ['Phishing with attachments', 'Password spraying', 'Ransomware encryption', 'WMI execution'], answer: 1, explain: 'T1110 Brute Force; .003 = Password Spraying (few attempts against many accounts).' },
+   453→      { q: 'The PRIMARY value of mapping detections to ATT&CK is:', options: ['Impressing auditors with diagrams', 'Revealing kill-chain position and coverage gaps systematically', 'Slowing down attackers', 'Vendor compliance'], answer: 1, explain: 'ATT&CK mapping turns "what do we catch?" into a measurable, gap-aware system that drives hunting and engineering.' },
+   454→    ],
+   455→  },
+   456→  {
+   457→    id: 'm-vuln', title: 'Vulnerability Management', icon: 'shield-alert', level: 'Intermediate',
+   458→    desc: 'CVSS, EPSS and KEV — and how real programs prioritize when everything is "critical".',
+   459→    lessons: [
+   460→      {
+   461→        id: 'm-vuln-l1', title: 'CVSS is not priority', minutes: 4,
+   462→        content: `Every scanner shouts "CRITICAL". Good programs prioritize on exploitation reality:
+   463→
+   464→## CVSS (base score)
+   465→Severity of the FLAW in isolation: attack vector/complexity, privileges required, impact (C/I/A). Range 0-10. Its weakness: says nothing about whether anyone actually exploits it.
+   466→
+   467→## EPSS (Exploit Prediction Scoring System)
+   468→Probability (0-100%) the vulnerability gets exploited in the wild in ~30 days. A CVSS 9.8 with 2% EPSS is often LOWER priority than a 7.5 at 90% EPSS.
+   469→
+   470→## CISA KEV (Known Exploited Vulnerabilities)
+   471→The authoritative "already being exploited" catalog. KEV entries jump queues regardless of CVSS.
+   472→
+   473→## The other multipliers
+   474→- **Asset criticality** (Tier-0 domain infra vs test VM)
+   475→- **Exposure** (internet-facing vs internal-only)
+   476→- **Lateral paths** (internal but adjacent to crown jewels)
+   477→- **Compensating controls** (WAF blocks the exploit path → effective severity drops)
+   478→
+   479→## Prioritization formula (what this simulator scores)
+   480→\`Priority = f(KEV?, EPSS, CVSS, exposure, asset tier, SLA-breach)\`
+   481→In practice: KEV + internet + Tier-0 = today. Internal + low EPSS = next patch window.
+   482→
+   483→## SLA model (typical)
+   484→Critical 7 days · High 30 · Medium 90 · Low 180. Breaches become risk-acceptance decisions with sign-off — never silent aging.`,
+   485→      },
+   486→      {
+   487→        id: 'm-vuln-l2', title: 'Running the remediation workflow', minutes: 4,
+   488→        content: `Vulnerability management is a logistics process, not a scanner license.
+   489→
+   490→## The lifecycle
+   491→1. **Discover** — authenticated scanning, CSPM for cloud, SBOM for dependencies
+   492→2. **Prioritize** — the formula from lesson 1
+   493→3. **Assign** — to the team that OWNS the asset (never to "security" generically)
+   494→4. **Remediate** — patch, upgrade, config fix, or compensating control
+   495→5. **Verify** — rescan; no verification = no closure
+   496→6. **Report & accept** — dashboards for trend; formal risk acceptance for what will not be fixed
+   497→
+   498→## Assignment judgment (the skill)
+   499→- Network appliance CVE → Infra/Network team
+   500→- Application framework CVE → AppSec + service owner
+   501→- Cloud service config → Cloud platform team
+   502→- Endpoint library CVE → Endpoint engineering
+   503→- Detection gap for unpatchable → SOC detection engineering
+   504→
+   505→## Chasing without annoying
+   506→SLA dashboards, escalation ladders (7d → owner, 14d → manager, 30d → CISO), and ALWAYS offering compensating controls as an alternative. You are the risk conscience, not the police.
+   507→
+   508→## Metrics
+   509→Mean-time-to-remediate by severity, SLA compliance %, recurrence rate (same vuln back = process failure), coverage % (assets actually being scanned).`,
+   510→      },
+   511→      {
+   512→        id: 'm-vuln-l3', title: 'When vulnerability meets incident', minutes: 3,
+   513→        content: `The moment an unpatched box gets attacked, vulnerability management becomes IR.
+   514→
+   515→## The classic arc (watch for it in this simulator's chains)
+   516→Scanner flags VPN CVE (open, aging) → attacker exploits it → impossible-travel / suspicious login alerts → C2 → ransomware. The open vulnerability was the incident waiting to happen.
+   517→
+   518→## Your triage duties at the intersection
+   519→- Attack on a host with a KNOWN OPEN matching CVE → near-confirmed exploit; escalate immediately
+   520→- After any incident: was the entry vector a known open vuln? Whose SLA did it breach? Feed the finding into the post-incident report (this is how VM programs get budget)
+   521→- During incidents: pull the victim's vuln inventory FIRST — it usually explains the "how"
+   522→
+   523→## Supply-chain flavor
+   524→Dependency CVEs (Log4Shell-class) need SBOM inventory to even know WHERE you are exposed. "Do we use Log4j anywhere?" is a question you must be able to answer in minutes, not weeks — that is the argument for SBOM discipline.`,
+   525→      },
+   526→    ],
+   527→    quiz: [
+   528→      { q: 'Vuln A: CVSS 9.8, EPSS 3%, internal test VM. Vuln B: CVSS 7.5, EPSS 91%, KEV, internet-facing. Which first?', options: ['A — higher CVSS always wins', 'B — real exploitation probability + exposure', 'Whichever was found first', 'Both never — they are equal'], answer: 1, explain: 'EPSS + KEV + exposure beats raw CVSS: B is being actively exploited and reachable; A is theoretical.' },
+   529→      { q: 'A "critical" on the VPN gateway is 10 days past its 7-day SLA. The correct posture is:', options: ['Silently extend the deadline', 'Treat as formal risk acceptance with sign-off + compensating controls, escalated to management', 'Delete the finding from the report', 'Wait for the attacker to prove it matters'], answer: 1, explain: 'SLA breaches must become explicit, signed risk decisions with compensating controls — never silent aging.' },
+   530→      { q: 'Internet attack hits a host whose vuln scan shows the matching CVE open. Your triage should:', options: ['Assume coincidence', 'Treat as likely successful exploitation and escalate for IR-level investigation', 'Close as scanner noise', 'Re-run the scanner first'], answer: 1, explain: 'Known open vuln matching the observed attack is the strongest compromise indicator — go straight to escalation.' },
+   531→      { q: 'Typical SLA for a Critical severity finding:', options: ['24 hours', '7 days', '90 days', '1 year'], answer: 1, explain: 'Industry standard: Critical ≈ 7 days, High ≈ 30, Medium ≈ 90, Low ≈ 180 — with breach escalation paths.' },
+   532→    ],
+   533→  },
+   534→  {
+   535→    id: 'm-tools', title: 'SIEM, Querying & the Multi-Language Toolbox', icon: 'terminal', level: 'Advanced',
+   536→    desc: 'SPL, KQL, Python and a peek at Java/.NET in security engineering — the languages of the trade.',
+   537→    lessons: [
+   538→      {
+   539→        id: 'm-tools-l1', title: 'Query languages you will actually use', minutes: 5,
+   540→        content: `Every SIEM is a query engine over logs. The syntax differs; the MENTAL MODEL is identical: filter → aggregate → threshold → enrich.
+   541→
+   542→## Splunk SPL
+   543→\`\`\`
+   544→index=proxy dst_ip=203.0.113.45
+   545→| stats count, sum(bytes_out) as exfil by src_ip, user
+   546→| where count > 50 AND exfil > 100000000
+   547→\`\`\`
+   548→
+   549→## Microsoft Sentinel KQL
+   550→\`\`\`
+   551→DeviceNetworkEvents
+   552→| where RemoteIP == "203.0.113.45"
+   553→| summarize attempts = count(), out = sum(BytesSent) by DeviceName, InitiatingProcessFileName
+   554→| where attempts > 50 and out > 100000000
+   555→\`\`\`
+   556→
+   557→## Elastic (Lucene/KQL + ES|QL)
+   558→\`\`\`
+   559→event.dataset: "firewall" and destination.ip: "203.0.113.45"
+   560→\`\`\`
+   561→
+   562→## Same question, every tool
+   563→"Show me everything involving this IP, grouped by source, with volumes, filtered to suspicious." Once you internalize filter→aggregate→threshold, switching tools is syntax homework.`,
+   564→      },
+   565→      {
+   566→        id: 'm-tools-l2', title: 'Python: the SOC scripting language', minutes: 5,
+   567→        content: `Python is the glue of security operations — enrichment, automation, analysis.
+   568→
+   569→## Log analysis with pandas
+   570→\`\`\`
+   571→import pandas as pd
+   572→
+   573→df = pd.read_json("auth_logs.json")
+   574→# Failed vs succeeded per source — the brute-force question
+   575→piv = df.pivot_table(index="src_ip", columns="result",
+   576→                     values="user", aggfunc="count", fill_value=0)
+   577→print(piv[piv["failure"] > 50].sort_values("failure", ascending=False))
+   578→\`\`\`
+   579→
+   580→## Beacon detection sketch (interval regularity)
+   581→\`\`\`
+   582→import statistics
+   583→times = sorted(conn_timestamps)
+   584→intervals = [b - a for a, b in zip(times, times[1:])]
+   585→if intervals and statistics.pstdev(intervals) / statistics.mean(intervals) < 0.25:
+   586→    print("Low jitter — beacon candidate (CV < 0.25)")
+   587→\`\`\`
+   588→
+   589→## Enrichment automation
+   590→\`\`\`
+   591→import requests
+   592→def check_ip(ip):
+   593→    r = requests.get(f"https://api.abuseipdb.example/v1/check",
+   594→                     params={"ip": ip}, headers=API_HEADERS, timeout=5)
+   595→    d = r.json()
+   596→    return {"score": d["abuseConfidenceScore"], "country": d["countryCode"]}
+   597→\`\`\`
+   598→
+   599→These are exactly the patterns the simulator's Terminal recreates interactively.`,
+   600→      },
+   601→      {
+   602→        id: 'm-tools-l3', title: 'Where Java and .NET live in security', minutes: 4,
+   603→        content: `You asked about the full toolbox — here is the honest map of languages across a security career:
+   604→
+   605→## Where each language earns its keep
+   606→- **Python** — triage scripts, enrichment, log analysis, tool glue, SOAR custom steps. The #1 security language.
+   607→- **PowerShell / Bash** — endpoint response, Windows forensics artifacts, log collection. Daily driver for DFIR.
+   608→- **SQL** — every SIEM is a database; every analyst writes SQL-adjacent queries daily.
+   609→- **Java** — large SIEM platforms (Elastic-based tooling, custom Kafka/Logstash processing pipelines), building detection microservices at enterprise scale.
+   610→- **C# / .NET** — Windows-native tooling: EDR agent components, Active Directory security tools (BloodHound-style collectors), Azure automation.
+   611→- **Go** — modern security tooling (Kubernetes security, eBPF-based sensors, cloud-native agents).
+   612→- **JavaScript/TypeScript** — dashboards, SOAR UIs, API integrations (this very simulator is TypeScript).
+   613→
+   614→## What employers actually ask for (Tier 1/2 postings)
+   615→Reading SPL/KQL fluently + basic Python scripting + networking fundamentals + one IR framework + clear documentation. That is precisely this simulator's curriculum.
+   616→
+   617→## The deeper engineering path
+   618→Detection-as-code (YARA/Sigma rules in CI/CD), SOAR development, data engineering for telemetry pipelines — where the Java/.NET/Go skills compound.`,
+   619→      },
+   620→    ],
+   621→    quiz: [
+   622→      { q: 'The universal mental model for SIEM queries is:', options: ['Read every log line manually', 'Filter → aggregate → threshold → enrich', 'Export to CSV and open Excel', 'Restart the SIEM nightly'], answer: 1, explain: 'Every query language implements the same pipeline; syntax is transferable detail.' },
+   623→      { q: 'You must quickly analyze 10M exported auth events offline. Best tool?', options: ['Notepad', 'Python with pandas', 'Screenshots', 'A printed report'], answer: 1, explain: 'Pandas is the standard for programmatic log analysis at scale — pivot tables, filtering, statistics.' },
+   624→      { q: 'Low coefficient-of-variation in connection intervals suggests:', options: ['Human browsing', 'Beaconing (machine-driven C2)', 'Load balancer health checks only', 'Nothing'], answer: 1, explain: 'Machine-timed callbacks have low jitter variance; human traffic is bursty. A core C2 heuristic.' },
+   625→      { q: 'In enterprise security engineering, .NET/C# is MOST associated with:', options: ['Android-only apps', 'Windows-native tooling, EDR components, AD security tooling', 'Web page styling', 'Database storage only'], answer: 1, explain: 'C#/.NET dominates Windows-native security engineering: agents, AD tooling, Azure automation.' },
+   626→    ],
+   627→  },
+   628→  {
+   629→    id: 'm-career', title: 'Job-Readiness: Interviews & Growth', icon: 'briefcase', level: 'Beginner',
+   630→    desc: 'How to convert simulator practice into interviews, resumes and role progression.',
+   631→    lessons: [
+   632→      {
+   633→        id: 'm-career-l1', title: 'The interview loop for SOC roles', minutes: 4,
+   634→        content: `What actually gets asked in Tier 1/2 SOC interviews:
+   635→
+   636→## Guaranteed question archetypes
+   637→- "Walk me through triaging this alert" (they hand you a scenario — exactly this simulator's Triage module)
+   638→- "What is the difference between FP and benign-true-positive?" (taxonomy precision)
+   639→- "When do you escalate?" (judgment + the escalation package content)
+   640→- "Explain the IR lifecycle" (NIST phases, in order, with examples)
+   641→- "A user clicked a phishing link — what do you do, in what order?" (sequence matters: contain creds first)
+   642→- Port/protocol rapid-fire: 22? 53? 445? 3389?
+   643→- "Map this attack to ATT&CK" (technique IDs + tactics)
+   644→
+   645→## Behavioral rounds
+   646→- Documentation quality (bring an example write-up)
+   647→- Handling a flood (prioritization logic: ongoing > critical asset > volume)
+   648→- Asking for help appropriately (escalation is a strength with good handoffs)
+   649→
+   650→## Your simulator advantage
+   651→You can SAY: "I've triaged hundreds of simulated alerts including multi-stage attack chains — phishing to C2 to ransomware — with a documented accuracy score." Then TALK them through a chain: what fired first, what you checked, how you correlated, when you escalated. Concrete beats theoretical every time.`,
+   652→      },
+   653→      {
+   654→        id: 'm-career-l2', title: 'Resume & portfolio positioning', minutes: 3,
+   655→        content: `How to present this practice honestly and effectively:
+   656→
+   657→## Resume lines that work
+   658→- "Practiced end-to-end alert triage (classification taxonomy, enrichment, escalation) on a simulated enterprise SOC with live multi-stage attack chains"
+   659→- "Executed NIST 800-61 incident response workflows: containment → eradication → recovery → post-incident review"
+   660→- "Worked a vulnerability prioritization queue using CVSS + EPSS + KEV with SLA tracking"
+   661→- Pair with real fundamentals: networking basics, one query language, home lab (Wireshark + Zeek + a free SIEM)
+   662→
+   663→## Certifications ladder (typical order)
+   664→1. **Security+** (foundation, HR filter) → 2. **CySA+ / BTL1** (analyst workflow) → 3. **Splunk Core / SC-200** (tool-specific) → 4. **GCIH / GCIA** (deeper IR/network) → 5. **GREM / GCFA** (specialization)
+   665→
+   666→## The portfolio trio that beats certificates
+   667→1. A public writeup: triage one incident end-to-end with timeline and queries
+   668→2. A home lab: SIEM ingesting your own traffic, with detections you wrote
+   669→3. This simulator's career report: accuracy, MTTD trend, playbook amendments you authored
+   670→
+   671→## Where Juniors stall (avoid these)
+   672→Only consuming content without DOING; never writing documentation; memorizing acronyms without scenarios; ignoring networking fundamentals because "the tools do it".`,
+   673→      },
+   674→    ],
+   675→    quiz: [
+   676→      { q: 'In an interview you are handed: "C2 beaconing detected on a workstation — walk me through it." Best structure?', options: ['Say "block the IP" and stop', 'Verify (regularity/jitter/JA3) → capture PCAP → isolate host → declare incident → hunt fleet → document', 'Reboot the machine', 'Escalate to the CEO immediately'], answer: 1, explain: 'The ordered, evidence-preserving workflow — the exact C2 playbook from this simulator — is what interviewers want to hear.' },
+   677→      { q: 'The strongest junior-SOC portfolio evidence is:', options: ['A list of videos watched', 'A written end-to-end triage walkthrough + home lab with self-written detections', 'Memorizing port numbers only', 'A large LinkedIn network'], answer: 1, explain: 'Demonstrated DOING: documentation, queries, detections built — not consumption metrics.' },
+   678→      { q: 'Most sensible certification order for a new analyst:', options: ['GREM → Security+ → Security+', 'Security+ → CySA+/BTL1 → tool cert (SC-200/Splunk) → GCIH', 'No certifications ever', 'Random selection'], answer: 1, explain: 'Foundation → analyst workflow → tool depth → specialization. Matches hiring ladders.' },
+   679→    ],
+   680→  },
+   681→]
+   682→
+   683→export const ACHIEVEMENTS: Array<{ id: string; title: string; desc: string; icon: string; xp: number }> = [
+   684→  { id: 'first-triage', title: 'First Blood', desc: 'Complete your first alert classification', icon: 'droplet', xp: 10 },
+   685→  { id: 'correct-10', title: 'Pattern Recognizer', desc: '10 correct classifications', icon: 'brain', xp: 30 },
+   686→  { id: 'streak-5', title: 'On Fire', desc: '5 correct classifications in a row', icon: 'flame', xp: 25 },
+   687→  { id: 'streak-10', title: 'Unerring', desc: '10 correct classifications in a row', icon: 'target', xp: 50 },
+   688→  { id: 'first-escalation', title: 'Chain of Command', desc: 'Your first escalation to a higher tier', icon: 'arrow-up', xp: 15 },
+   689→  { id: 'good-escalation', title: 'Right Call', desc: 'Escalate a Critical true positive to the IR team', icon: 'phone', xp: 40 },
+   690→  { id: 'incident-cdr', title: 'Incident Commander', desc: 'Drive an incident through all NIST phases to closure', icon: 'medal', xp: 80 },
+   691→  { id: 'playbook-author', title: 'Playbook Author', desc: 'Amend a playbook with your own step', icon: 'pen', xp: 40 },
+   692→  { id: 'playbook-runner', title: 'By The Book', desc: 'Complete all steps of a playbook run', icon: 'book', xp: 30 },
+   693→  { id: 'vuln-triage', title: 'Patch Master', desc: 'Correctly prioritize and assign 5 vulnerabilities', icon: 'wrench', xp: 30 },
+   694→  { id: 'scholar-1', title: 'Student of the Craft', desc: 'Pass any Academy lesson knowledge check', icon: 'graduation', xp: 40 },
+   695→  { id: 'scholar-track', title: 'Certified Analyst', desc: 'Pass a track certification exam (SOC-100 → SOC-501)', icon: 'certificate', xp: 60 },
+   696→  { id: 'scholar-all', title: 'Valedictorian', desc: 'Certify on every Academy track', icon: 'award', xp: 150 },
+   697→  { id: 'shift-complete', title: 'Shift Survivor', desc: 'Work a full shift and end it', icon: 'coffee', xp: 30 },
+   698→  { id: 'storm-rider', title: 'Storm Rider', desc: 'Keep triage accuracy above 80% during a Storm-intensity shift', icon: 'zap', xp: 100 },
+   699→  { id: 'level-analyst', title: 'Analyst', desc: 'Reach the Analyst rank', icon: 'shield', xp: 0 },
+   700→  { id: 'level-senior', title: 'Senior Analyst', desc: 'Reach the Senior Analyst rank', icon: 'shield-check', xp: 0 },
+   701→  { id: 'level-lead', title: 'Lead Analyst', desc: 'Reach the Lead Analyst rank', icon: 'crown', xp: 0 },
+   702→]
+   703→
+   704→export const LEVELS = [
+   705→  { min: 0, name: 'Trainee', role: 'SOC Analyst Trainee' },
+   706→  { min: 100, name: 'Junior Analyst', role: 'Tier 1 SOC Analyst' },
+   707→  { min: 300, name: 'Analyst', role: 'Tier 1+ SOC Analyst' },
+   708→  { min: 600, name: 'Senior Analyst', role: 'Tier 2 Incident Responder' },
+   709→  { min: 1000, name: 'Lead Analyst', role: 'Tier 2/3 Lead' },
+   710→  { min: 1600, name: 'SOC Architect', role: 'Detection Engineering Lead' },
+   711→]
+   712→
+   713→export function levelFor(xp: number) {
+   714→  let cur = LEVELS[0]
+   715→  for (const l of LEVELS) if (xp >= l.min) cur = l
+   716→  const next = LEVELS.find((l) => l.min > xp)
+   717→  return { ...cur, next }
+   718→}
+   719→
