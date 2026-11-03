@@ -1,29 +1,59 @@
 'use client'
 
 // ============================================================
-// SOC Simulator — Command Center (dashboard)
+// SOC Simulator — Command Center v2 (v14, SOC-manager grade)
+// KPIs, SLA breach watchlist, top attack types, live stream,
+// severity mix, network, shift-handover summary and queue
+// health — the dashboard a SOC lead actually runs the floor
+// from.
 // ============================================================
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { KpiCard, Panel, SeverityBadge, StatusBadge, EmptyState, timeAgo, fmtDur, fmtClock, sourceColor } from './bits'
 import { levelFor } from '@/lib/soc/academy'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Progress } from '@/components/ui/progress'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, BarChart, Bar,
 } from 'recharts'
 import {
   Flame, Radar, Timer, Target, TrendingUp, ChevronRight, Zap, ShieldCheck,
+  AlarmClock, Hourglass, Activity, ClipboardList,
 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import type { PlatformAlert } from '@/lib/soc/store'
 
 const SEV_COLORS: Record<string, string> = {
   Critical: '#f87171', High: '#fb923c', Medium: '#facc15', Low: '#34d399', Info: '#2dd4bf',
 }
 
+// SOC response-time targets (minutes) — mirrors industry-grade queue SLAs
+const SLA_MIN: Record<string, number> = { Critical: 30, High: 240, Medium: 1440 }
+
+interface SlaRow {
+  alert: PlatformAlert
+  ageMin: number
+  slaMin: number
+  pct: number
+  breached: boolean
+}
+
+function ageMinutes(a: PlatformAlert): number {
+  return (Date.now() - new Date(a.createdAt).getTime()) / 60000
+}
+
 export function DashboardView() {
   const { alerts, metrics, progress, incidents, netHistory, engine, setView, act, shift } = useSoc()
+
+  // keep relative ages fresh
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const iv = setInterval(() => setTick((t) => t + 1), 15000)
+    return () => clearInterval(iv)
+  }, [])
 
   const sevData = useMemo(() => {
     const by = metrics?.bySeverity ?? {}
@@ -34,6 +64,29 @@ export function DashboardView() {
     const by = metrics?.bySource ?? {}
     return Object.entries(by).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 8)
   }, [metrics])
+
+  // v14: top attack types across the session (what is actually hitting us)
+  const typeData = useMemo(() => {
+    const by = new Map<string, number>()
+    for (const a of alerts) by.set(a.type, (by.get(a.type) ?? 0) + 1)
+    return [...by.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 7)
+  }, [alerts])
+
+  // v14: SLA watchlist — open Critical/High sorted by most-aged
+  const slaRows = useMemo<SlaRow[]>(() => {
+    const open = alerts.filter((a) => !['Resolved'].includes(a.status) && SLA_MIN[a.severity])
+    return open
+      .map((a) => {
+        const slaMin = SLA_MIN[a.severity]
+        const ageMin = ageMinutes(a)
+        const pct = Math.min(100, (ageMin / slaMin) * 100)
+        return { alert: a, ageMin, slaMin, pct, breached: ageMin >= slaMin }
+      })
+      .sort((x, y) => y.pct - x.pct)
+      .slice(0, 5)
+  }, [alerts])
+
+  const slaBreaches = slaRows.filter((r) => r.breached).length
 
   const timeline = useMemo(() => {
     // bucket alerts per 15s for last 5 min
@@ -55,6 +108,16 @@ export function DashboardView() {
   const activeIncidents = incidents.filter((i) => i.status !== 'Closed')
   const critical = alerts.filter((a) => a.severity === 'Critical' && a.status !== 'Resolved').length
   const high = alerts.filter((a) => a.severity === 'High' && a.status !== 'Resolved').length
+
+  // v14: queue health — open ratio + oldest open alert
+  const queueHealth = useMemo(() => {
+    const open = alerts.filter((a) => !['Resolved'].includes(a.status)).length
+    const ratio = alerts.length ? Math.round((open / alerts.length) * 100) : 0
+    const oldest = alerts
+      .filter((a) => !['Resolved'].includes(a.status))
+      .reduce<PlatformAlert | null>((acc, a) => (!acc || new Date(a.createdAt) < new Date(acc.createdAt) ? a : acc), null)
+    return { open, ratio, oldest }
+  }, [alerts])
 
   const netData = netHistory.slice(-60).map((n) => ({
     t: new Date(n.t).toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' }),
@@ -85,12 +148,46 @@ export function DashboardView() {
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard label="Critical open" value={critical} tone="text-red-400" sub="act now" icon={<Flame className="h-4 w-4 text-red-500/50" />} />
-        <KpiCard label="High open" value={high} tone="text-orange-400" sub="investigate < 1h" />
+        <KpiCard label="High open" value={high} tone="text-orange-400" sub="investigate < 4h" />
         <KpiCard label="Open alerts" value={metrics?.openAlerts ?? 0} sub={`${alerts.length} total seen`} icon={<Radar className="h-4 w-4 text-zinc-600" />} />
         <KpiCard label="Active incidents" value={metrics?.activeIncidents ?? 0} tone="text-orange-300" sub={`${progress?.incidentsClosed ?? 0} closed`} />
         <KpiCard label="MTTD" value={fmtDur(metrics?.mttdSec ?? null)} sub="detect→classify" icon={<Timer className="h-4 w-4 text-zinc-600" />} />
         <KpiCard label="Accuracy" value={`${metrics?.accuracy ?? 0}%`} tone={(metrics?.accuracy ?? 0) >= 80 ? 'text-emerald-400' : 'text-yellow-400'} sub={`${progress?.correctTriages ?? 0}/${progress?.totalTriages ?? 0} correct`} icon={<Target className="h-4 w-4 text-zinc-600" />} />
       </div>
+
+      {/* v14: SLA watchlist */}
+      <Panel
+        title={
+          <span className="flex items-center gap-2">
+            <AlarmClock className="h-4 w-4 text-amber-400" /> SLA watchlist
+            <span className="text-[10px] font-normal text-zinc-500">Critical 30 min · High 4 h · Medium 24 h — time-to-triage targets</span>
+          </span>
+        }
+        right={slaBreaches ? <span className="rounded bg-red-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-red-300">{slaBreaches} breached</span> : <span className="text-[10px] text-emerald-400">all within SLA</span>}
+      >
+        {slaRows.length ? (
+          <div className="space-y-2">
+            {slaRows.map((r) => (
+              <button
+                key={r.alert.id}
+                onClick={() => setView('triage')}
+                className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-left transition-colors hover:border-amber-500/40"
+              >
+                <SeverityBadge s={r.alert.severity} />
+                <span className="min-w-0 flex-1 truncate text-xs text-zinc-200">{r.alert.title}</span>
+                <span className={cn('shrink-0 font-mono text-[10px] font-bold', r.breached ? 'text-red-400' : r.pct > 60 ? 'text-orange-300' : 'text-zinc-400')}>
+                  {r.breached ? '⚠ BREACHED' : ''} {r.ageMin < 60 ? `${Math.round(r.ageMin)}m` : `${Math.floor(r.ageMin / 60)}h ${Math.round(r.ageMin % 60)}m`} / {r.slaMin < 60 ? `${r.slaMin}m` : `${r.slaMin / 60}h`}
+                </span>
+                <div className="h-1 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800">
+                  <div className={cn('h-full rounded-full', r.breached ? 'bg-red-500' : r.pct > 60 ? 'bg-orange-400' : 'bg-emerald-400')} style={{ width: `${r.pct}%` }} />
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <EmptyState icon={<ShieldCheck className="h-7 w-7" />} title="No time-sensitive alerts open" hint="Critical and High alerts land here with live SLA countdowns." />
+        )}
+      </Panel>
 
       {/* charts row */}
       <div className="grid gap-3 lg:grid-cols-3">
@@ -141,7 +238,48 @@ export function DashboardView() {
         </Panel>
       </div>
 
-      {/* network + sources */}
+      {/* v14: queue health strip */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+          <Hourglass className="h-5 w-5 shrink-0 text-amber-400" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between text-[11px]">
+              <span className="text-zinc-400">Queue backlog</span>
+              <span className="font-mono font-bold text-zinc-100">{queueHealth.ratio}% open</span>
+            </div>
+            <Progress value={queueHealth.ratio} className="mt-1.5 h-1.5 bg-zinc-800" />
+            <div className="mt-1 text-[10px] text-zinc-600">{queueHealth.open} of {alerts.length} alerts awaiting resolution</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+          <Activity className="h-5 w-5 shrink-0 text-teal-400" />
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] text-zinc-400">Oldest open alert</div>
+            <div className="truncate text-xs font-semibold text-zinc-200">{queueHealth.oldest ? queueHealth.oldest.title : '—'}</div>
+            <div className="text-[10px] text-zinc-600">{queueHealth.oldest ? `${timeAgo(queueHealth.oldest.createdAt)} · ${queueHealth.oldest.severity}` : 'queue is clear'}</div>
+          </div>
+        </div>
+        {/* v14: shift handover summary */}
+        <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+          <ClipboardList className={cn('h-5 w-5 shrink-0', shift?.active ? 'text-emerald-400' : 'text-zinc-600')} />
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] text-zinc-400">Shift handover</div>
+            {shift?.active ? (
+              <>
+                <div className="text-xs font-semibold text-zinc-200">On shift since {shift.startedAt ? fmtClock(shift.startedAt) : '—'}</div>
+                <div className="text-[10px] text-zinc-600">triaged {shift.triageDuringShift} · correct {shift.correctDuringShift} — logs into the handover report</div>
+              </>
+            ) : (
+              <>
+                <div className="text-xs font-semibold text-zinc-200">Off shift · {progress?.shiftCount ?? 0} completed</div>
+                <div className="text-[10px] text-zinc-600">start a shift to track triage against handover metrics</div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* network + attack types + analyst */}
       <div className="grid gap-3 lg:grid-cols-3">
         <Panel title="Network throughput (live)" right={<span className="text-[10px] text-zinc-600">Mbps</span>}>
           <div className="h-40">
@@ -156,6 +294,24 @@ export function DashboardView() {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+        </Panel>
+
+        {/* v14: top attack types */}
+        <Panel title="Top attack types" right={<span className="text-[10px] text-zinc-600">session total</span>}>
+          {typeData.length ? (
+            <div className="h-40">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={typeData} layout="vertical" margin={{ top: 0, right: 8, left: 8, bottom: 0 }}>
+                  <XAxis type="number" hide />
+                  <YAxis type="category" dataKey="name" width={120} tick={{ fill: '#a1a1aa', fontSize: 9 }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
+                  <Bar dataKey="count" fill="#fb923c" radius={[0, 3, 3, 0]} barSize={12} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <EmptyState title="No alerts classified yet" />
+          )}
         </Panel>
 
         <Panel title="Alerts by sensor">
@@ -174,9 +330,11 @@ export function DashboardView() {
             <EmptyState title="Waiting for sensor data" />
           )}
         </Panel>
+      </div>
 
-        {/* career mini */}
-        <Panel title="Analyst standing">
+      {/* career mini */}
+      <div className="grid gap-3 lg:grid-cols-3">
+        <Panel title="Analyst standing" className="lg:col-span-1">
           {progress && level ? (
             <div className="flex h-40 flex-col justify-center gap-2">
               <div className="flex items-baseline justify-between">
@@ -204,11 +362,9 @@ export function DashboardView() {
             </div>
           ) : null}
         </Panel>
-      </div>
 
-      {/* recent alerts + incidents */}
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Panel title="Recent alerts" right={<Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-zinc-500 hover:text-amber-300" onClick={() => setView('triage')}>open triage <ChevronRight className="ml-0.5 h-3 w-3" /></Button>}>
+        {/* recent alerts (wide) */}
+        <Panel className="lg:col-span-2" title="Recent alerts" right={<Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-zinc-500 hover:text-amber-300" onClick={() => setView('triage')}>open triage <ChevronRight className="ml-0.5 h-3 w-3" /></Button>}>
           <ScrollArea className="max-h-72 pr-2">
             {recent.length ? (
               <div className="space-y-1">
@@ -220,6 +376,7 @@ export function DashboardView() {
                   >
                     <SeverityBadge s={a.severity} />
                     <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{a.title}</span>
+                    <StatusBadge s={a.status} />
                     <span className={`shrink-0 font-mono text-[10px] ${sourceColor(a.source)}`}>{a.source}</span>
                     <span className="shrink-0 font-mono text-[10px] text-zinc-600">{fmtClock(a.createdAt)}</span>
                   </button>
@@ -230,33 +387,34 @@ export function DashboardView() {
             )}
           </ScrollArea>
         </Panel>
-
-        <Panel title="Active incidents" right={<Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-zinc-500 hover:text-amber-300" onClick={() => setView('incidents')}>incident room <ChevronRight className="ml-0.5 h-3 w-3" /></Button>}>
-          <ScrollArea className="max-h-72 pr-2">
-            {activeIncidents.length ? (
-              <div className="space-y-2">
-                {activeIncidents.slice(0, 6).map((i) => (
-                  <button key={i.id} onClick={() => setView('incidents')} className="w-full rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 text-left transition-colors hover:border-orange-500/40">
-                    <div className="flex items-center gap-2">
-                      <SeverityBadge s={i.severity} />
-                      <span className="font-mono text-[10px] text-zinc-500">{i.id}</span>
-                      <span className="ml-auto text-[10px] text-zinc-500">{timeAgo(i.createdAt)}</span>
-                    </div>
-                    <div className="mt-1 truncate text-xs font-medium text-zinc-200">{i.title}</div>
-                    <div className="mt-1 flex items-center gap-1.5 text-[10px] text-zinc-500">
-                      <span className="font-semibold text-amber-300/90">{i.phases[i.phaseIdx]?.name}</span>
-                      <span>· phase {i.phaseIdx + 1}/{i.phases.length}</span>
-                      <span className="ml-auto">{i.phases.reduce((s, p) => s + p.steps.filter((st) => st.done).length, 0)}/{i.phases.reduce((s, p) => s + p.steps.length, 0)} steps</span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title="No active incidents" hint="Escalate a Critical/High true positive to Tier 3 or CSIRT to open one." />
-            )}
-          </ScrollArea>
-        </Panel>
       </div>
+
+      {/* active incidents */}
+      <Panel title="Active incidents" right={<Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-zinc-500 hover:text-amber-300" onClick={() => setView('incidents')}>incident room <ChevronRight className="ml-0.5 h-3 w-3" /></Button>}>
+        <ScrollArea className="max-h-72 pr-2">
+          {activeIncidents.length ? (
+            <div className="grid gap-2 md:grid-cols-2">
+              {activeIncidents.slice(0, 6).map((i) => (
+                <button key={i.id} onClick={() => setView('incidents')} className="w-full rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 text-left transition-colors hover:border-orange-500/40">
+                  <div className="flex items-center gap-2">
+                    <SeverityBadge s={i.severity} />
+                    <span className="font-mono text-[10px] text-zinc-500">{i.id}</span>
+                    <span className="ml-auto text-[10px] text-zinc-500">{timeAgo(i.createdAt)}</span>
+                  </div>
+                  <div className="mt-1 truncate text-xs font-medium text-zinc-200">{i.title}</div>
+                  <div className="mt-1 flex items-center gap-1.5 text-[10px] text-zinc-500">
+                    <span className="font-semibold text-amber-300/90">{i.phases[i.phaseIdx]?.name}</span>
+                    <span>· phase {i.phaseIdx + 1}/{i.phases.length}</span>
+                    <span className="ml-auto">{i.phases.reduce((s, p) => s + p.steps.filter((st) => st.done).length, 0)}/{i.phases.reduce((s, p) => s + p.steps.length, 0)} steps</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title="No active incidents" hint="Escalate a Critical/High true positive to Tier 3 or CSIRT to open one." />
+          )}
+        </ScrollArea>
+      </Panel>
     </div>
   )
 }

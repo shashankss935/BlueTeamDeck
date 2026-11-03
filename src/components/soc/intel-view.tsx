@@ -385,13 +385,19 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
   // recent lookups — persisted locally so the analyst can re-run pivots fast
   const [recent, setRecent] = useState<string[]>([])
   useEffect(() => {
-    try { setRecent(JSON.parse(localStorage.getItem('soc-intel-recent') ?? '[]') as string[]) } catch { /* private mode */ }
+    const id = window.setTimeout(() => {
+      try { setRecent(JSON.parse(localStorage.getItem('soc-intel-recent') ?? '[]') as string[]) } catch { /* private mode */ }
+    }, 0)
+    return () => window.clearTimeout(id)
   }, [])
 
   // rotating status lines while real internet providers answer
   const [step, setStep] = useState(0)
   useEffect(() => {
-    if (!busy) { setStep(0); return }
+    if (!busy) {
+      const id = window.setTimeout(() => setStep(0), 0)
+      return () => window.clearTimeout(id)
+    }
     const t = window.setInterval(() => setStep((s) => (s + 1) % BUSY_STEPS.length), 1100)
     return () => window.clearInterval(t)
   }, [busy])

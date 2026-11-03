@@ -1,20 +1,26 @@
 'use client'
 
 // ============================================================
-// SOC Simulator — Career Progress report
+// SOC Simulator — Career Progress v2 (v14)
+// Development record with skill radar, certification
+// showcase, downloadable career report and the full
+// achievement wall. Progress persists in the database.
 // ============================================================
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
-import { SOC_EXAMS, examKey, isExamPassed } from '@/lib/soc/academy-exams'
+import { SOC_EXAMS, examKey, isExamPassed, passMark } from '@/lib/soc/academy-exams'
 import { Panel } from './bits'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import {
+  RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, ResponsiveContainer, Tooltip,
+} from 'recharts'
+import {
   Trophy, TrendingUp, RotateCcw, Award, Target, Brain, Flame,
-  BookOpen, Wrench, Siren, Radar, Crosshair, Network, Lock, Shield, ShieldCheck,
-  GraduationCap, Dumbbell, Star, Route,
+  BookOpen, Wrench, Siren, Radar as RadarIcon, Crosshair, Lock, Shield, ShieldCheck,
+  GraduationCap, Dumbbell, Star, Route, Download, Medal,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
@@ -35,7 +41,7 @@ const ACH_ICONS: Record<string, typeof Trophy> = {
 }
 
 const SKILLS = [
-  { id: 'triage', label: 'Alert Triage', icon: Radar, test: (p: { totalTriages: number; correctTriages: number }) => p.totalTriages > 0 ? (p.correctTriages / Math.max(1, p.totalTriages)) * Math.min(1, p.totalTriages / 15) : 0 },
+  { id: 'triage', label: 'Alert Triage', icon: RadarIcon, test: (p: { totalTriages: number; correctTriages: number }) => p.totalTriages > 0 ? (p.correctTriages / Math.max(1, p.totalTriages)) * Math.min(1, p.totalTriages / 15) : 0 },
   { id: 'escalation', label: 'Escalation Judgment', icon: Siren, test: (p: { escalations: number }) => Math.min(1, p.escalations / 8) },
   { id: 'ir', label: 'Incident Response', icon: Lock, test: (p: { incidentsClosed: number }) => Math.min(1, p.incidentsClosed / 3) },
   { id: 'playbooks', label: 'Process & Playbooks', icon: BookOpen, test: (p: { playbooksUsed: number }) => Math.min(1, p.playbooksUsed / 4) },
@@ -52,8 +58,6 @@ export function CareerView() {
   useEffect(() => {
     fetch('/api/soc/training?view=readiness', { cache: 'no-store' }).then((r) => r.json() as Promise<{ readiness: LevelReadiness[] }>).then((r) => setTReadiness(r.readiness ?? [])).catch(() => setTReadiness([]))
     fetch('/api/soc/training?view=history', { cache: 'no-store' }).then((r) => r.json() as Promise<{ history: AttemptSummary[] }>).then((r) => setTHistory(r.history ?? [])).catch(() => setTHistory([]))
-    fetch('/api/soc/training?view=history&limit=100', { cache: 'no-store' }).catch(() => null)
-    // skill profile comes embedded in readiness-adjacent endpoint — reuse recommend view
     fetch('/api/soc/training?view=profile', { cache: 'no-store' }).then((r) => r.json() as Promise<TrainingProfile>).then((p) => setTProfile(p)).catch(() => setTProfile(null))
   }, [])
 
@@ -69,13 +73,88 @@ export function CareerView() {
     { label: 'Intel pivots available', value: `${alerts.filter((a) => a.enrichment.intelHits.some((h) => !h.verdict.includes('no hits') && !h.verdict.includes('clean'))).length} enriched`, pct: 1, hint: 'Alerts with real intel context to practice pivoting' },
   ]
 
+  // v14: radar chart data — session skills + academy + training lab
+  // (plain computation — progress is guaranteed non-null here, and the cost
+  // is trivial; a useMemo after the early return would break hook order)
+  const radarData = (() => {
+    const base = SKILLS.map((s) => ({ axis: s.label, pct: Math.round(s.test(progress) * 100) }))
+    base.push({ axis: 'Knowledge (Academy)', pct: Math.min(100, Math.round((progress.lessonsDone.length / 30) * 100)) })
+    base.push({ axis: 'Certification', pct: Math.round((SOC_EXAMS.filter((e) => isExamPassed(e, progress.quizScores[examKey(e)])).length / SOC_EXAMS.length) * 100) })
+    base.push({ axis: 'Training Lab', pct: tProfile && tProfile.attempts > 0 ? Math.round(tProfile.avgPct) : 0 })
+    const triageAxis = base.find((b) => b.axis === 'Alert Triage')
+    if (triageAxis) triageAxis.pct = Math.max(triageAxis.pct, metrics?.accuracy ?? 0)
+    return base
+  })()
+
+  // v14: certifications
+  const certs = SOC_EXAMS.map((e) => {
+    const best = progress.quizScores[examKey(e)]
+    return { exam: e, best, passed: isExamPassed(e, best) }
+  })
+  const certsEarned = certs.filter((c) => c.passed).length
+
+  // v14: downloadable career report
+  function exportReport() {
+    const lines = [
+      'CYBERRANGE SOC — ANALYST CAREER REPORT',
+      `Generated: ${new Date().toISOString()}`,
+      '',
+      `Rank: ${level.name} (${level.role}) — ${progress.xp} XP`,
+      level.next ? `Next: ${level.next.name} in ${level.next.min - progress.xp} XP` : 'Maximum rank achieved',
+      '',
+      'PERFORMANCE',
+      `  Triage accuracy      : ${metrics?.accuracy ?? 0}% (${progress.correctTriages}/${progress.totalTriages} correct)`,
+      `  Best streak          : ${progress.bestStreak}`,
+      `  Escalations          : ${progress.escalations}`,
+      `  Incidents closed     : ${progress.incidentsClosed}`,
+      `  Playbooks used       : ${progress.playbooksUsed}`,
+      `  Shifts completed     : ${progress.shiftCount}`,
+      '',
+      'SKILLS',
+      ...SKILLS.map((s) => `  ${s.label.padEnd(24)} ${Math.round(s.test(progress) * 100)}%`),
+      `  Knowledge (Academy)   ${Math.min(100, Math.round((progress.lessonsDone.length / 30) * 100))}%  (${progress.lessonsDone.length} lessons)`,
+      `  Training Lab          ${tProfile && tProfile.attempts > 0 ? Math.round(tProfile.avgPct) + '%' : 'no attempts yet'}`,
+      '',
+      'CERTIFICATIONS',
+      ...certs.map((c) => `  ${c.exam.name.padEnd(28)} ${c.passed ? 'PASS ✔' : c.best != null ? `best ${c.best}/${c.exam.questions.length} (pass ${passMark(c.exam)})` : 'not attempted'}`),
+      '',
+      'ACHIEVEMENTS',
+      ...progress.achievements.map((a) => `  ✔ ${a.title}`),
+      '',
+      'JOB-READINESS CHECKLIST',
+      ...[
+        { ok: progress.totalTriages >= 20, text: 'Triaged 20+ alerts with documented dispositions' },
+        { ok: progress.correctTriages >= 15, text: 'Demonstrated classification accuracy (15+ correct)' },
+        { ok: progress.escalations >= 3, text: 'Practiced escalation judgment with handoffs' },
+        { ok: progress.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
+        { ok: progress.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
+        { ok: (progress.lessonsDone?.length ?? 0) >= 5, text: 'Completed Academy coursework (5+ lessons)' },
+        { ok: certsEarned >= 1, text: 'Earned a certification (Easy / Medium / Hard exam)' },
+      ].map((c) => `  [${c.ok ? 'x' : ' '}] ${c.text}`),
+      '',
+      'Generated by CyberRange SOC training platform — https://example.local',
+    ]
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `career-report-${new Date().toISOString().slice(0, 10)}.txt`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
-          <TrendingUp className="h-5 w-5 text-amber-400" /> Career Progress
-        </h1>
-        <p className="text-xs text-zinc-500">Your analyst development record — XP, rank, achievements and the skill matrix hiring managers ask about. Progress persists in the database across sessions.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
+            <TrendingUp className="h-5 w-5 text-amber-400" /> Career Progress
+          </h1>
+          <p className="text-xs text-zinc-500">Your analyst development record — XP, rank, skills, certifications and achievements. Progress persists in the database across sessions.</p>
+        </div>
+        <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/50 hover:text-amber-300" onClick={exportReport}>
+          <Download className="mr-1.5 h-3.5 w-3.5" /> Export report (.txt)
+        </Button>
       </div>
 
       {/* rank card */}
@@ -118,58 +197,103 @@ export function CareerView() {
         ))}
       </div>
 
+      {/* v14: radar + skill matrix side by side */}
       <div className="grid gap-3 lg:grid-cols-2">
-        {/* skill matrix */}
-        <Panel title="Skill matrix" right={<span className="text-[10px] text-zinc-600">computed from your actions</span>}>
-          <div className="space-y-3">
-            {SKILLS.map((s) => {
-              const pct = Math.round(s.test(progress) * 100)
-              return (
-                <div key={s.id}>
-                  <div className="mb-1 flex items-center gap-2 text-xs">
-                    <s.icon className="h-3.5 w-3.5 text-amber-400/80" />
-                    <span className="text-zinc-300">{s.label}</span>
-                    <span className={cn('ml-auto font-mono font-bold', pct >= 75 ? 'text-emerald-400' : pct >= 40 ? 'text-yellow-400' : 'text-zinc-500')}>{pct}%</span>
-                  </div>
-                  <Progress value={pct} className="h-1.5 bg-zinc-800" />
-                </div>
-              )
-            })}
-            <div className="border-t border-zinc-800 pt-2">
-              {practical.map((p) => (
-                <div key={p.label} className="flex items-center justify-between py-1 text-[11px]">
-                  <span className="text-zinc-500" title={p.hint}>{p.label}</span>
-                  <span className="font-mono text-zinc-300">{p.value}</span>
-                </div>
-              ))}
-            </div>
+        <Panel title="Skill radar" right={<span className="text-[10px] text-zinc-600">SOC competency profile</span>}>
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <RadarChart data={radarData} outerRadius="72%">
+                <PolarGrid stroke="#27272a" />
+                <PolarAngleAxis dataKey="axis" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+                <PolarRadiusAxis domain={[0, 100]} tick={{ fill: '#52525b', fontSize: 8 }} axisLine={false} />
+                <Radar dataKey="pct" stroke="#fbbf24" fill="#fbbf24" fillOpacity={0.25} strokeWidth={1.5} />
+                <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} formatter={(v: number | string) => `${v}%`} />
+              </RadarChart>
+            </ResponsiveContainer>
           </div>
-        </Panel>
-
-        {/* job readiness checklist */}
-        <Panel title="Job-readiness checklist (interview talking points)">
-          <div className="space-y-1.5">
-            {[
-              { ok: progress.totalTriages >= 20, text: 'Triaged 20+ alerts with documented dispositions' },
-              { ok: progress.correctTriages >= 15, text: 'Demonstrated classification accuracy (15+ correct)' },
-              { ok: progress.escalations >= 3, text: 'Practiced escalation judgment with handoffs' },
-              { ok: progress.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
-              { ok: progress.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
-              { ok: (progress.lessonsDone?.length ?? 0) >= 5, text: 'Completed Academy coursework (5+ lessons)' },
-              { ok: SOC_EXAMS.some((e) => isExamPassed(e, (progress.quizScores ?? {})[examKey(e)])), text: 'Earned a certification (Easy / Medium / Hard exam)' },
-              { ok: progress.achievements.length >= 3, text: 'Unlocked 3+ achievements' },
-            ].map((c) => (
-              <div key={c.text} className={cn('flex items-center gap-2 rounded border px-2.5 py-2 text-[11px]', c.ok ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300' : 'border-zinc-800 bg-zinc-900/40 text-zinc-500')}>
-                {c.ok ? <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> : <Shield className="h-3.5 w-3.5 shrink-0 opacity-50" />}
-                {c.text}
+          <div className="border-t border-zinc-800 pt-2">
+            {practical.map((p) => (
+              <div key={p.label} className="flex items-center justify-between py-1 text-[11px]">
+                <span className="text-zinc-500" title={p.hint}>{p.label}</span>
+                <span className="font-mono text-zinc-300">{p.value}</span>
               </div>
             ))}
           </div>
-          <p className="mt-2.5 text-[10px] leading-relaxed text-zinc-600">
-            Interview gold: pick one attack chain you handled (e.g. phishing → malware → C2), and narrate what fired, what you verified, how you correlated, and when you escalated. Concrete beats theoretical.
-          </p>
         </Panel>
+
+        <div className="space-y-3">
+          {/* skill matrix (bars) */}
+          <Panel title="Skill breakdown" right={<span className="text-[10px] text-zinc-600">computed from your actions</span>}>
+            <div className="space-y-3">
+              {SKILLS.map((s) => {
+                const pct = Math.round(s.test(progress) * 100)
+                return (
+                  <div key={s.id}>
+                    <div className="mb-1 flex items-center gap-2 text-xs">
+                      <s.icon className="h-3.5 w-3.5 text-amber-400/80" />
+                      <span className="text-zinc-300">{s.label}</span>
+                      <span className={cn('ml-auto font-mono font-bold', pct >= 75 ? 'text-emerald-400' : pct >= 40 ? 'text-yellow-400' : 'text-zinc-500')}>{pct}%</span>
+                    </div>
+                    <Progress value={pct} className="h-1.5 bg-zinc-800" />
+                  </div>
+                )
+              })}
+            </div>
+          </Panel>
+
+          {/* v14: certification showcase */}
+          <Panel title="Certifications" right={<span className="text-[10px] text-zinc-600">{certsEarned}/{SOC_EXAMS.length} earned</span>}>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {certs.map(({ exam, best, passed }) => (
+                <div
+                  key={exam.difficulty}
+                  className={cn(
+                    'flex flex-col items-center gap-1.5 rounded-lg border p-3 text-center',
+                    passed ? 'border-amber-500/40 bg-amber-500/10' : 'border-zinc-800 bg-zinc-900/40',
+                  )}
+                >
+                  <Medal className={cn('h-6 w-6', passed ? 'text-amber-300' : 'text-zinc-700')} />
+                  <div className={cn('text-[11px] font-bold', passed ? 'text-amber-200' : 'text-zinc-400')}>{exam.name}</div>
+                  <div className="text-[9px] text-zinc-500">
+                    {passed
+                      ? `CERTIFIED · best ${best}/${exam.questions.length}`
+                      : best != null
+                        ? `best ${best}/${exam.questions.length} · pass ${passMark(exam)}`
+                        : `${exam.questions.length} questions · pass ${passMark(exam)}`}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-zinc-600">
+              Exams are 100 questions each in the Academy Exam Center — pass mark 70%. Certified exams stay on your record.
+            </p>
+          </Panel>
+        </div>
       </div>
+
+      {/* job readiness checklist */}
+      <Panel title="Job-readiness checklist (interview talking points)">
+        <div className="grid gap-1.5 md:grid-cols-2">
+          {[
+            { ok: progress.totalTriages >= 20, text: 'Triaged 20+ alerts with documented dispositions' },
+            { ok: progress.correctTriages >= 15, text: 'Demonstrated classification accuracy (15+ correct)' },
+            { ok: progress.escalations >= 3, text: 'Practiced escalation judgment with handoffs' },
+            { ok: progress.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
+            { ok: progress.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
+            { ok: (progress.lessonsDone?.length ?? 0) >= 5, text: 'Completed Academy coursework (5+ lessons)' },
+            { ok: SOC_EXAMS.some((e) => isExamPassed(e, (progress.quizScores ?? {})[examKey(e)])), text: 'Earned a certification (Easy / Medium / Hard exam)' },
+            { ok: progress.achievements.length >= 3, text: 'Unlocked 3+ achievements' },
+          ].map((c) => (
+            <div key={c.text} className={cn('flex items-center gap-2 rounded border px-2.5 py-2 text-[11px]', c.ok ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300' : 'border-zinc-800 bg-zinc-900/40 text-zinc-500')}>
+              {c.ok ? <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> : <Shield className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+              {c.text}
+            </div>
+          ))}
+        </div>
+        <p className="mt-2.5 text-[10px] leading-relaxed text-zinc-600">
+          Interview gold: pick one attack chain you handled (e.g. phishing → malware → C2), and narrate what fired, what you verified, how you correlated, and when you escalated. Concrete beats theoretical.
+        </p>
+      </Panel>
 
       {/* v13 — training-lab performance */}
       <Panel title="Training Lab performance" right={<span className="text-[10px] text-zinc-600">graded decision scripts · server-side scoring</span>}>

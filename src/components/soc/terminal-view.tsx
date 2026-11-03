@@ -1,23 +1,28 @@
 'use client'
 
 // ============================================================
-// SOC Simulator — SIEM query terminal (interactive console)
+// SOC Simulator — SIEM query terminal v2 (v14)
+// Splunk/Sentinel-grade console: richer query surface (vulns,
+// live intel lookups, network top-talkers, playbooks, shift
+// control, CSV export), tab completion and quick-command
+// chips. Everything still runs against the live store.
 // ============================================================
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { MITRE_LOOKUP, IOCS } from '@/lib/soc/intel'
 import { levelFor } from '@/lib/soc/academy'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import { SOC_EXAMS, examKey, isExamPassed, passMark } from '@/lib/soc/academy-exams'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
-import { TerminalSquare } from 'lucide-react'
+import { PLAYBOOKS } from '@/lib/soc/playbooks'
+import { TerminalSquare, CircleDot } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
 
-interface Line { kind: 'in' | 'out' | 'err' | 'sys'; text: string }
+interface Line { kind: 'in' | 'out' | 'err' | 'sys' | 'good'; text: string }
 
-const HELP = `SOC query terminal — available commands:
+const HELP = `SOC query terminal v2 — available commands:
 
   help                        this help
   alerts [flags]              list alerts
@@ -25,33 +30,50 @@ const HELP = `SOC query terminal — available commands:
       --status <New|Investigating|Classified|Escalated|Resolved>
       -n <count>              limit (default 15)
   search <indicator>          search alerts by IP / user / host / hash / keyword
+  intel <ip|domain|hash|url>  LIVE internet reputation lookup (VT/AbuseIPDB/Shodan/...)
+  vulns [flags]               vulnerability management findings
+      --sev <Critical|High|Medium|Low>   --kev   --sla (breached only)   -n <count>
+  net                         network top-talkers + anomaly status (sensor buffer)
   incidents                   list incidents with phase progress
+  playbooks                   runbook library with live-queue match counts
+  shift                       shift status — "shift start" / "shift end" to toggle
+  export                      download the current alert queue as CSV
   stats                       queue + performance statistics
   geoip <ip>                  geolocate an IP (enrichment)
   whois <domain>              domain age/reputation summary
-  vt <hash>                   simulated VirusTotal lookup
-  ioc <value>                 search the intel IOC database
+  vt <hash>                   multi-engine consensus view
+  ioc <value>                 search the curated IOC database
   mitre <technique>           ATT&CK technique reference (e.g. mitre T1110)
   academy                     your SOC Academy curriculum progress
   glossary [term]             search the field glossary (e.g. glossary dcsync)
+  history                     last 15 commands
   level                       your analyst standing
   clear                       clear the screen
 
-Try:  search 10.0.2.55  |  alerts --sev Critical  |  mitre T1486  |  glossary aitm`
+Try:  intel 185.220.101.34  |  vulns --kev  |  net  |  shift start`
+
+const COMMANDS = [
+  'help', 'alerts', 'search', 'intel', 'vulns', 'net', 'incidents', 'playbooks',
+  'shift', 'export', 'stats', 'geoip', 'whois', 'vt', 'ioc', 'mitre', 'academy',
+  'glossary', 'history', 'level', 'whoami', 'clear', 'exams',
+]
+
+const QUICK_CHIPS = ['intel 185.220.101.34', 'vulns --kev', 'alerts --sev Critical', 'net', 'playbooks', 'shift', 'stats', 'mitre T1486']
 
 export function TerminalView() {
-  const { alerts, incidents, metrics, progress } = useSoc()
+  const { alerts, incidents, metrics, progress, shift, vm, logLines, act } = useSoc()
   const [lines, setLines] = useState<Line[]>([
-    { kind: 'sys', text: 'CyberRange SOC — query console v1.0' },
-    { kind: 'sys', text: 'Type "help" for commands. Query the live alert store just like Splunk/Sentinel.' },
+    { kind: 'sys', text: 'CyberRange SOC — query console v2.0' },
+    { kind: 'sys', text: 'Live alert store + VM findings + internet intel. Type "help" for the command surface.' },
   ])
   const [input, setInput] = useState('')
   const [history, setHistory] = useState<string[]>([])
   const [hIdx, setHIdx] = useState(-1)
+  const [busy, setBusy] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [lines.length])
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [lines.length, busy])
   useEffect(() => { inputRef.current?.focus() }, [])
 
   function out(text: string, kind: Line['kind'] = 'out') {
@@ -64,11 +86,44 @@ export function TerminalView() {
     return `${a.id}  [${a.severity.toUpperCase().padEnd(8)}] ${a.status.padEnd(13)} ${a.srcIP} -> ${a.dstIP}:${a.dstPort ?? '-'}  ${a.type}${cls}${esc}\n      ${a.title}`
   }
 
-  function exec(cmdline: string) {
+  function downloadAlertsCsv() {
+    const rows = [
+      ['id', 'created_at', 'severity', 'status', 'type', 'src_ip', 'dst_ip', 'dst_port', 'username', 'hostname', 'mitre', 'title'],
+      ...alerts.map((a) => [a.id, a.createdAt, a.severity, a.status, a.type, a.srcIP, a.dstIP, String(a.dstPort ?? ''), a.username ?? '', a.hostname ?? '', a.mitreId ?? '', a.title]),
+    ]
+    const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    const a = document.createElement('a')
+    a.href = url; a.download = `soc-alerts-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`; a.click()
+    URL.revokeObjectURL(url)
+    out(`Alert queue exported: ${alerts.length} rows → ${a.download}`, 'good')
+  }
+
+  function netSummary(): string {
+    // parse the live sensor buffer for top talkers
+    const agg = new Map<string, number>()
+    let anomalies = 0
+    for (const l of logLines) {
+      const m = l.text.match(/(?:src|client)=([\d.]+)/)
+      if (m && !/^10\.|^192\.168\./.test(m[1])) agg.set(m[1], (agg.get(m[1]) ?? 0) + 1)
+      if (/DENY|BLOCK/.test(l.text)) anomalies++
+    }
+    const top = [...agg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6)
+    const iocIps = new Set(IOCS.filter((i) => i.type === 'IP').map((i) => i.value))
+    if (!top.length) return 'Sensor buffer empty — wait a few seconds for telemetry.'
+    return (
+      `Network (last ${logLines.length} sensor lines):\n` +
+      `  denied/blocked events : ${anomalies}\n` +
+      `  top external talkers  :\n` +
+      top.map(([ip, n]) => `    ${ip.padEnd(18)} ${String(n).padStart(3)} events${iocIps.has(ip) ? '  ← IOC MATCH (run: intel ' + ip + ')' : ''}`).join('\n')
+    )
+  }
+
+  async function exec(cmdline: string) {
     const cmd = cmdline.trim()
     if (!cmd) return
     setLines((l) => [...l, { kind: 'in', text: cmd }])
-    setHistory((h) => [cmd, ...h].slice(0, 50))
+    setHistory((h) => [cmd, ...h].slice(0, 100))
     setHIdx(-1)
 
     const [name, ...args] = cmd.split(/\s+/)
@@ -114,6 +169,84 @@ export function TerminalView() {
         break
       }
 
+      // v14: LIVE internet reputation lookup via the intel engine
+      case 'intel': {
+        if (!rest) { out('Usage: intel <ip|domain|hash|url> — queries live sources (ip-api, Shodan, Tor, Feodo, FireHOL, OpenPhish, EPSS, NVD + keyed VT/AbuseIPDB)', 'err'); break }
+        setBusy(true)
+        out(`ↆ querying live internet sources for "${rest}" …`, 'sys')
+        try {
+          const r = await fetch(`/api/soc/intel/lookup?q=${encodeURIComponent(rest)}`, { cache: 'no-store' })
+          const data = (await r.json()) as {
+            result?: {
+              kind: string; verdict: string; score: number; coverageNote?: string
+              providers?: Array<{ name: string; verdict: string; data?: unknown; keyRequired?: boolean; queried?: boolean }>
+              signals?: string[]; elapsedMs?: number; relatedAlerts?: Array<{ id: string; title: string; severity: string }>
+            }
+            error?: string
+          }
+          if (data.error || !data.result) { out(`Lookup failed: ${data.error ?? 'no result'}`, 'err'); break }
+          const res = data.result
+          const tone = /malicious|high/i.test(res.verdict) ? 'err' : /suspicious|caution|elevated/i.test(res.verdict) ? 'out' : 'good'
+          out(
+            `INTEL REPORT — ${res.query} (${res.kind})\n` +
+            `  verdict : ${res.verdict}\n` +
+            `  score   : ${res.score}/100\n` +
+            (res.coverageNote ? `  coverage: ${res.coverageNote}\n` : '') +
+            `  latency : ${res.elapsedMs ?? '?'}ms`,
+            tone,
+          )
+          if (res.providers?.length) {
+            out('  providers:')
+            for (const p of res.providers.slice(0, 10)) {
+              out(`    ${p.queried === false ? '◌' : '●'} ${p.name.padEnd(18)} ${p.verdict.split('\n')[0]}`)
+            }
+          }
+          if (res.signals?.length) {
+            out('  signals:')
+            res.signals.slice(0, 8).forEach((s) => out(`    • ${s}`))
+          }
+          if (res.relatedAlerts?.length) {
+            out('  related alerts in this session:')
+            res.relatedAlerts.slice(0, 5).forEach((a) => out(`    ${a.id} [${a.severity}] ${a.title}`))
+          }
+          out('  full report: open the Threat Intel view for the interactive workbench.', 'sys')
+        } catch {
+          out('Lookup failed — network unreachable. Try again or use "ioc" for the curated DB.', 'err')
+        }
+        setBusy(false)
+        break
+      }
+
+      // v14: VM findings straight from the terminal
+      case 'vulns': {
+        if (!vm) { out('VM state not loaded yet.', 'err'); break }
+        let sev = '', kevOnly = false, slaOnly = false, n = 15
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '--sev') sev = (args[i + 1] ?? '').toLowerCase()
+          else if (args[i] === '--kev') kevOnly = true
+          else if (args[i] === '--sla') slaOnly = true
+          else if (args[i] === '-n') n = parseInt(args[i + 1] ?? '15') || 15
+        }
+        let list = vm.findings.filter((f) => f.status !== 'Patched' && f.status !== 'Risk-Accepted')
+        if (sev) list = list.filter((f) => f.severity.toLowerCase() === sev)
+        if (kevOnly) list = list.filter((f) => f.kev)
+        if (slaOnly) list = list.filter((f) => f.dueInDays <= 0)
+        if (!list.length) { out('No findings match (try: vulns --sev Critical / --kev / --sla).', 'err'); break }
+        out(`${Math.min(n, list.length)} of ${list.length} open findings:\n`)
+        list.slice(0, n).forEach((f) => {
+          out(
+            `${(f.cve ?? f.checkId).padEnd(18)} CVSS ${String(f.cvss).padEnd(4)} ${(f.severity.padEnd(8))} ${f.kev ? 'KEV ' : '    '} EPSS ${String(f.epss ?? '—').padEnd(5)} ${f.hostname.padEnd(16)} ${f.status}\n` +
+            `      ${f.title}${f.dueInDays <= 0 ? '  ⚠ SLA BREACHED' : `  due in ${f.dueInDays}d`}`
+          )
+        })
+        break
+      }
+
+      // v14: network summary
+      case 'net':
+        out(netSummary())
+        break
+
       case 'incidents': {
         if (!incidents.length) { out('No incidents. Escalate a Critical/High true positive to Tier 3 or CSIRT to open one.', 'err'); break }
         incidents.forEach((i) => {
@@ -123,6 +256,48 @@ export function TerminalView() {
         })
         break
       }
+
+      // v14: runbook listing with live-queue matches
+      case 'playbooks': {
+        out(`Runbook library — ${PLAYBOOKS.length} playbooks:\n`)
+        for (const p of PLAYBOOKS) {
+          const matches = alerts.filter((a) => a.status !== 'Resolved' && p.appliesTo.some((w) => a.type.toLowerCase().includes(w.toLowerCase()))).length
+          out(`  ${p.id.padEnd(16)} ${p.severity.padEnd(8)} ${String(p.steps.length).padStart(2)} steps  ${matches > 0 ? `${matches} OPEN MATCH${matches > 1 ? 'ES' : ''}` : 'no open matches'}\n      ${p.title}`)
+        }
+        out('\nOpen the Playbooks view to execute or amend.')
+        break
+      }
+
+      // v14: shift control
+      case 'shift': {
+        const sub = rest.trim().toLowerCase()
+        if (sub === 'start' || sub === 'end') {
+          setBusy(true)
+          const res = await act({ type: 'shift', action: sub })
+          setBusy(false)
+          if (res?.ok) out(res.message, 'good')
+          else out(res?.message ?? 'Shift action failed.', 'err')
+        } else {
+          out(
+            shift?.active
+              ? `ON SHIFT since ${shift.startedAt ? new Date(shift.startedAt).toLocaleTimeString([], { hour12: false }) : '—'} · triaged ${shift.triageDuringShift} · correct ${shift.correctDuringShift}\n  use "shift end" to close the shift and log the handover.`
+              : 'Off shift. Use "shift start" to open a monitored shift — triage during a shift counts toward handover metrics.'
+          )
+        }
+        break
+      }
+
+      // v14: CSV export
+      case 'export':
+        downloadAlertsCsv()
+        break
+
+      // v14: command history
+      case 'history':
+        if (!history.length) { out('History is empty.', 'err'); break }
+        out('Last commands (newest first):')
+        history.slice(0, 15).forEach((h, i) => out(`  ${String(i + 1).padStart(2)}. ${h}`))
+        break
 
       case 'stats': {
         const by = metrics?.bySeverity ?? {}
@@ -145,12 +320,12 @@ export function TerminalView() {
         const a = alerts.find((x) => x.srcIP === rest || x.dstIP === rest)
         const geo = a?.enrichment
         if (geo) {
-          out(`${rest}\n  geo : ${geo.srcGeo}\n  ASN : ${geo.srcASN}\n  intel: ${geo.intelHits.map((h) => `${h.source}=${h.verdict}`).join('; ')}`)
+          out(`${rest}\n  geo : ${geo.srcGeo}\n  ASN : ${geo.srcASN}\n  intel: ${geo.intelHits.map((h) => `${h.source}=${h.verdict}`).join('; ')}\n  tip : for a LIVE lookup with full reputation, run: intel ${rest}`)
         } else {
           const hit = IOCS.find((i) => i.value === rest)
           out(hit
             ? `${rest} — known-bad (${hit.tags.join(', ')}) · source ${hit.source} · campaign ${hit.campaign}`
-            : `${rest} — no session data. Search it first ("search ${rest}") or try the Threat Intel lookup.`, 'err')
+            : `${rest} — no session data. Try "intel ${rest}" for a live internet lookup.`, 'err')
         }
         break
       }
@@ -160,7 +335,7 @@ export function TerminalView() {
         const hit = IOCS.find((i) => i.type === 'Domain' && i.value.includes(rest))
         out(hit
           ? `${hit.value}\n  registrar data: flagged by ${hit.source} (${hit.confidence} confidence)\n  tags: ${hit.tags.join(', ')}\n  campaign: ${hit.campaign}\n  note: ${hit.notes}`
-          : `${rest} — not in local intel. Young domains (<30d) with no intel are themselves a risk signal.`, 'err')
+          : `${rest} — not in local intel. Run "intel ${rest}" for a live RDAP/crt.sh/reputation lookup — young domains (<30d) with no intel are themselves a risk signal.`, 'err')
         break
       }
 
@@ -175,7 +350,7 @@ export function TerminalView() {
             : 'analysis queued across 72 engines — consensus pending (re-run after disposition)'
           out(`${rest} (from ${a.id})\n  detections: ${detections}\n  family: ${a.type}\n  first seen: today (this session)\n  related alert: ${a.id} — ${a.title}`)
         } else {
-          out(`${rest} — hash not observed in this session's telemetry.`, 'err')
+          out(`${rest} — hash not observed in this session's telemetry. Run "intel ${rest}" to check it against live sources (CIRCL hashlookup + keyed VT).`, 'err')
         }
         break
       }
@@ -257,30 +432,77 @@ export function TerminalView() {
     }
   }
 
+  // v14: tab completion — complete the first token against the command list
+  function complete() {
+    const parts = input.split(/\s+/)
+    if (parts.length <= 1) {
+      const matches = COMMANDS.filter((c) => c.startsWith(parts[0].toLowerCase()))
+      if (matches.length === 1) { setInput(matches[0] + ' '); return }
+      if (matches.length > 1) { out(`$ ${input}\n  ${matches.join('   ')}`, 'sys'); setInput(matches[0].startsWith(parts[0]) ? matches[0] : input); return }
+    } else {
+      // second-token hints per command
+      const hints: Record<string, string[]> = {
+        alerts: ['--sev', '--status', '-n'],
+        vulns: ['--sev', '--kev', '--sla', '-n'],
+        shift: ['start', 'end'],
+        mitre: ['T1110', 'T1566', 'T1078', 'T1059', 'T1486'],
+        intel: IOCS.slice(0, 5).map((i) => i.value),
+        search: IOCS.slice(0, 3).map((i) => i.value),
+      }
+      const pool = hints[parts[0].toLowerCase()]
+      if (pool) {
+        const tok = parts[parts.length - 1].toLowerCase()
+        const m = pool.find((p) => p.toLowerCase().startsWith(tok) && p.toLowerCase() !== tok)
+        if (m) setInput([...parts.slice(0, -1), m].join(' '))
+      }
+    }
+  }
+
+  const sysLines = useMemo(() => lines.length, [lines])
+
   return (
     <div className="space-y-3">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
-          <TerminalSquare className="h-5 w-5 text-amber-400" /> SIEM Terminal
-        </h1>
-        <p className="text-xs text-zinc-500">Query the live alert store the way you would query Splunk (SPL) or Sentinel (KQL) — filter, pivot, enrich.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
+            <TerminalSquare className="h-5 w-5 text-amber-400" /> SIEM Terminal
+          </h1>
+          <p className="text-xs text-zinc-500">Query the live store the way you would query Splunk (SPL) or Sentinel (KQL) — filter, pivot, enrich, export. Tab completes commands.</p>
+        </div>
+        <div className="flex items-center gap-3 text-[10px] text-zinc-600">
+          <span className="flex items-center gap-1"><CircleDot className="h-3 w-3 text-emerald-400" /> {sysLines} lines</span>
+          {busy ? <span className="text-amber-300">● working…</span> : null}
+        </div>
+      </div>
+
+      {/* v14 quick chips */}
+      <div className="flex flex-wrap gap-1.5">
+        {QUICK_CHIPS.map((c) => (
+          <button
+            key={c}
+            onClick={() => { setInput(''); void exec(c) }}
+            className="rounded border border-zinc-800 bg-zinc-900/60 px-2 py-1 font-mono text-[10px] text-zinc-400 transition-colors hover:border-amber-500/50 hover:text-amber-300"
+          >
+            {c}
+          </button>
+        ))}
       </div>
 
       <div
-        className="flex h-[calc(100vh-220px)] min-h-[420px] flex-col overflow-hidden rounded-lg border border-zinc-800 bg-black/70"
+        className="flex h-[calc(100vh-300px)] min-h-[420px] flex-col overflow-hidden rounded-lg border border-zinc-800 bg-black/70"
         onClick={() => inputRef.current?.focus()}
       >
         <div className="flex items-center gap-2 border-b border-zinc-800 bg-zinc-900/80 px-3 py-2">
           <span className="h-2.5 w-2.5 rounded-full bg-red-500/70" />
           <span className="h-2.5 w-2.5 rounded-full bg-yellow-500/70" />
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/70" />
-          <span className="ml-2 font-mono text-[10px] text-zinc-500">soc-query — session live</span>
+          <span className="ml-2 font-mono text-[10px] text-zinc-500">soc-query — session live · v2</span>
         </div>
         <div className="flex-1 overflow-y-auto p-3 font-mono text-[12px] leading-relaxed">
           {lines.map((l, i) => (
             <div key={i} className={cn(
               'whitespace-pre-wrap break-all',
-              l.kind === 'in' ? 'text-amber-300' : l.kind === 'err' ? 'text-red-400' : l.kind === 'sys' ? 'text-zinc-600' : 'text-zinc-300',
+              l.kind === 'in' ? 'text-amber-300' : l.kind === 'err' ? 'text-red-400' : l.kind === 'sys' ? 'text-zinc-600' : l.kind === 'good' ? 'text-emerald-300' : 'text-zinc-300',
             )}>
               {l.kind === 'in' ? '➜ ' : ''}{l.text}
             </div>
@@ -294,7 +516,8 @@ export function TerminalView() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') { exec(input); setInput('') }
+              if (e.key === 'Enter') { void exec(input); setInput('') }
+              else if (e.key === 'Tab') { e.preventDefault(); complete() }
               else if (e.key === 'ArrowUp') {
                 e.preventDefault()
                 const ni = Math.min(hIdx + 1, history.length - 1)
@@ -307,7 +530,7 @@ export function TerminalView() {
               }
             }}
             className="flex-1 bg-transparent font-mono text-xs text-zinc-100 outline-none placeholder:text-zinc-700"
-            placeholder='try: help · search <ip> · alerts --sev Critical · stats · mitre T1110'
+            placeholder='try: intel <ip> · vulns --kev · net · playbooks · shift start · export · Tab to complete'
             spellCheck={false}
             autoComplete="off"
             aria-label="SIEM query input"
