@@ -1,0 +1,595 @@
+     1→// ============================================================
+     2→// CyberRange SOC — Training Lab domain model (v13)
+     3→// Analyst levels, learning modes, scenario selection, decision
+     4→// points, skill-based assessment and readiness. Shared by the
+     5→// server (compiler / grader / engine) and the Learning Center UI.
+     6→// ============================================================
+     7→
+     8→import type { AlertCategory, GroundTruth, Severity } from '@/lib/soc/shared/ids'
+     9→
+    10→/* ---------------- analyst levels ---------------- */
+    11→
+    12→export type AnalystLevel = 'L1' | 'L2' | 'L3'
+    13→
+    14→export interface LevelSpec {
+    15→  id: AnalystLevel
+    16→  title: string
+    17→  role: string
+    18→  target: string
+    19→  does: string[]            // what the learner actually does at this level
+    20→  gradedSkills: SkillId[]   // skills emphasized in assessment
+    21→}
+    22→
+    23→/* ---------------- learning modes ---------------- */
+    24→
+    25→export type LearningMode =
+    26→  | 'guided'        // step-by-step tasks, hints, explanations
+    27→  | 'independent'   // no step guidance — free investigation, graded submission
+    28→  | 'shift'         // SOC shift: prioritized queue of mixed TP/FP/benign alerts
+    29→  | 'ir'            // incident response exercise on a multi-stage campaign
+    30→  | 'hunt'          // threat hunting lab: hypothesis → queries → findings
+    31→  | 'detection'     // detection engineering lab: rule review + tuning
+    32→
+    33→export interface ModeSpec {
+    34→  id: LearningMode
+    35→  name: string
+    36→  blurb: string
+    37→  levels: AnalystLevel[]        // compatible levels
+    38→  recommended: AnalystLevel     // recommended level badge
+    39→  icon: string                  // lucide icon hint for the UI
+    40→}
+    41→
+    42→/* ---------------- difficulty & length ---------------- */
+    43→
+    44→export type Difficulty = 'standard' | 'intermediate' | 'advanced' | 'expert'
+    45→
+    46→export interface DifficultySpec {
+    47→  id: Difficulty
+    48→  name: string
+    49→  blurb: string
+    50→  noiseAlerts: [number, number]  // extra distractor alerts added to the queue
+    51→  hintPenalty: number            // score multiplier per hint used (0 = free)
+    52→  decoyRate: number              // 0-1 — probability each decision carries extra decoy options
+    53→  summaryMinLen: number          // minimum written-summary length
+    54→}
+    55→
+    56→export type ScenarioLength = 'quick' | 'standard' | 'full' | 'extended'
+    57→
+    58→export interface LengthSpec {
+    59→  id: ScenarioLength
+    60→  name: string
+    61→  minutes: string
+    62→  decisionCap: number   // max decisions compiled into the scenario
+    63→  extraDecisions: number // decisions added beyond the level baseline
+    64→}
+    65→
+    66→/* ---------------- skills ---------------- */
+    67→
+    68→export type SkillId =
+    69→  | 'classification' | 'evidence' | 'process-tree' | 'logs' | 'pivoting'
+    70→  | 'queries' | 'scoping' | 'timeline' | 'intel' | 'containment'
+    71→  | 'fp-analysis' | 'detection-tuning' | 'reporting'
+    72→
+    73→export interface SkillSpec {
+    74→  id: SkillId
+    75→  name: string
+    76→  desc: string
+    77→}
+    78→
+    79→export const SKILLS: SkillSpec[] = [
+    80→  { id: 'classification', name: 'Alert classification', desc: 'TP / FP / Benign-TP disposition with the right reasoning' },
+    81→  { id: 'evidence', name: 'Evidence interpretation', desc: 'Picking the artifacts that actually decide the verdict' },
+    82→  { id: 'process-tree', name: 'Process-tree analysis', desc: 'Reading lineage, parents and odd children on the endpoint' },
+    83→  { id: 'logs', name: 'Log investigation', desc: 'Working raw logs, event IDs and filters' },
+    84→  { id: 'pivoting', name: 'Entity pivoting', desc: 'Following accounts, hosts, IPs, hashes across sources' },
+    85→  { id: 'queries', name: 'Query writing', desc: 'Choosing and adapting SPL/KQL logic to test a hypothesis' },
+    86→  { id: 'scoping', name: 'Incident scoping', desc: 'Enumerating affected assets, accounts and data' },
+    87→  { id: 'timeline', name: 'Timeline reconstruction', desc: 'Ordering events into a defensible attack story' },
+    88→  { id: 'intel', name: 'Threat-intel evaluation', desc: 'Weighting IOC reputation and campaign context correctly' },
+    89→  { id: 'containment', name: 'Containment decisions', desc: 'Proportionate action — no overreach, no paralysis' },
+    90→  { id: 'fp-analysis', name: 'False-positive analysis', desc: 'Separating tuning gaps, authorized activity and attacks' },
+    91→  { id: 'detection-tuning', name: 'Detection tuning', desc: 'Improving precision without losing coverage' },
+    92→  { id: 'reporting', name: 'Incident reporting', desc: 'Evidence-based written conclusions an auditor can follow' },
+    93→]
+    94→
+    95→/* ---------------- selection ---------------- */
+    96→
+    97→export interface TrainingSelection {
+    98→  level: AnalystLevel
+    99→  mode: LearningMode
+   100→  categories: string[]   // TrainingCategoryId[], 1+ — scenario seeded from one of them
+   101→  difficulty: Difficulty
+   102→  length: ScenarioLength
+   103→  skills: SkillId[]      // practice objectives (recommendation weighting)
+   104→  pathId?: string        // optional training path context
+   105→}
+   106→
+   107→/* ---------------- scenario catalog ---------------- */
+   108→
+   109→export interface ScenarioSpecDTO {
+   110→  key: string                 // template key or chain key
+   111→  kind: 'single' | 'chain'
+   112→  title: string
+   113→  brief: string               // analyst-visible brief (no verdict meta)
+   114→  categories: string[]
+   115→  severity: Severity
+   116→  levels: AnalystLevel[]
+   117→  modes: LearningMode[]
+   118→  lengths: ScenarioLength[]
+   119→  objectives: string[]
+   120→  skills: SkillId[]
+   121→}
+   122→
+   123→/* ---------------- decisions ---------------- */
+   124→
+   125→export type DecisionKind =
+   126→  | 'prioritize' | 'classify' | 'evidence-select' | 'entity-pivot'
+   127→  | 'related-select' | 'timeline-order' | 'scope-select' | 'query-select'
+   128→  | 'containment-select' | 'escalate' | 'summary' | 'hypothesis'
+   129→  | 'findings' | 'tune' | 'rule-review'
+   130→
+   131→export interface DecisionOption {
+   132→  id: string
+   133→  label: string
+   134→  detail?: string
+   135→}
+   136→
+   137→export interface DecisionFeedback {
+   138→  verdict: 'correct' | 'partial' | 'incorrect'
+   139→  headline: string
+   140→  explanation: string          // the reasoning — wrong answers teach
+   141→  evidenceRefs: string[]       // concrete evidence references
+   142→  missed: string[]             // what a complete answer would have included
+   143→  skillNotes: Array<{ skill: SkillId; note: string }>
+   144→}
+   145→
+   146→export interface DecisionDTO {
+   147→  id: string
+   148→  kind: DecisionKind
+   149→  step: number                 // 1-based position in the scenario script
+   150→  prompt: string
+   151→  context?: string             // method guidance shown under the prompt
+   152→  alertId?: string             // the alert this decision concerns
+   153→  options?: DecisionOption[]   // pre-shuffled; correct answers NEVER in the DTO
+   154→  minSelections?: number
+   155→  maxSelections?: number
+   156→  minLength?: number           // for written answers
+   157→  placeholder?: string
+   158→  skills: SkillId[]
+   159→  points: number
+   160→  hints: string[]              // progressive hints (revealed one at a time server-side)
+   161→  hintsRevealed?: number
+   162→  answered?: boolean
+   163→  verdict?: 'correct' | 'partial' | 'incorrect'   // only set after grading
+   164→  earned?: number
+   165→  feedback?: DecisionFeedback  // only set after grading
+   166→}
+   167→
+   168→export interface DecisionDef extends DecisionDTO {
+   169→  // server-only grading material — never serialized to the client
+   170→  correct?: unknown            // shape depends on kind
+   171→  grading?: 'exact' | 'set' | 'order' | 'text' | 'classify' | 'escalate'
+   172→  alertGroundTruth?: GroundTruth
+   173→  hintPenalty?: number
+   174→}
+   175→
+   176→/* ---------------- scenario instance ---------------- */
+   177→
+   178→export interface ScenarioQueueItem {
+   179→  alertId: string
+   180→  role: 'primary' | 'chain' | 'noise'
+   181→}
+   182→
+   183→export interface ScenarioInstance {
+   184→  id: string
+   185→  scenarioKey: string
+   186→  selection: TrainingSelection
+   187→  startedAt: string
+   188→  queue: ScenarioQueueItem[]
+   189→  primaryAlertId: string
+   190→  decisions: DecisionDef[]
+   191→  hintsUsed: number
+   192→  status: 'active' | 'completed' | 'abandoned'
+   193→  completedAt?: string
+   194→}
+   195→
+   196→/* ---------------- assessment ---------------- */
+   197→
+   198→export interface SkillScore { got: number; max: number }
+   199→
+   200→export interface ScenarioReport {
+   201→  scenarioKey: string
+   202→  title: string
+   203→  selection: TrainingSelection
+   204→  score: number
+   205→  maxScore: number
+   206→  pct: number
+   207→  durationSec: number
+   208→  skillScores: Partial<Record<SkillId, SkillScore>>
+   209→  correctEvidence: string[]
+   210→  missedEvidence: string[]
+   211→  unsupportedConclusions: string[]
+   212→  mistakes: string[]
+   213→  strengths: string[]
+   214→  nextUp: NextRecommendation[]
+   215→  verdictLine: string
+   216→}
+   217→
+   218→export interface NextRecommendation {
+   219→  label: string
+   220→  reason: string
+   221→  selection: TrainingSelection
+   222→}
+   223→
+   224→/* ---------------- readiness ---------------- */
+   225→
+   226→export interface ReadinessLine {
+   227→  label: string
+   228→  current: string
+   229→  threshold: string
+   230→  met: boolean
+   231→  detail: string
+   232→}
+   233→
+   234→export interface LevelReadiness {
+   235→  level: AnalystLevel
+   236→  ready: boolean
+   237→  lines: ReadinessLine[]
+   238→  unlockedBy?: AnalystLevel   // prerequisite level readiness
+   239→}
+   240→
+   241→/* ---------------- training paths ---------------- */
+   242→
+   243→export interface TrainingPath {
+   244→  id: string
+   245→  name: string
+   246→  blurb: string
+   247→  levels: AnalystLevel[]
+   248→  prerequisites: string[]        // path ids
+   249→  objectives: string[]
+   250→  categories: string[]
+   251→  modes: LearningMode[]
+   252→  sequence: number               // suggested scenario count to complete the path
+   253→}
+   254→
+   255→/* ---------------- history ---------------- */
+   256→
+   257→export interface AttemptSummary {
+   258→  id: string
+   259→  scenarioKey: string
+   260→  title: string
+   261→  level: AnalystLevel
+   262→  mode: LearningMode
+   263→  difficulty: string
+   264→  score: number
+   265→  maxScore: number
+   266→  pct: number
+   267→  durationSec: number
+   268→  hintsUsed: number
+   269→  completedAt: string
+   270→  weakestSkills: SkillId[]
+   271→  strongestSkills: SkillId[]
+   272→}
+   273→
+   274→export const LEVELS: LevelSpec[] = [
+   275→  {
+   276→    id: 'L1',
+   277→    title: 'SOC Analyst — Operational Triage',
+   278→    role: 'Tier 1 · first human eyes on every alert',
+   279→    target: 'Entry-level analysts handling real SOC alert queues',
+   280→    does: [
+   281→      'Judge severity, confidence and risk on live detections',
+   282→      'Read raw event logs, process trees, DNS and network evidence',
+   283→      'Pivot on accounts, hosts, IPs and file hashes',
+   284→      'Run guided SPL/KQL-inspired queries from templates',
+   285→      'Classify true positive / false positive / inconclusive',
+   286→      'Scope, escalate with context and write evidence-based triage notes',
+   287→    ],
+   288→    gradedSkills: ['classification', 'evidence', 'fp-analysis', 'containment', 'reporting'],
+   289→  },
+   290→  {
+   291→    id: 'L2',
+   292→    title: 'Incident Investigator — Correlation & Scoping',
+   293→    role: 'Tier 2 · answers "what actually happened, how far did it spread"',
+   294→    target: 'Analysts moving from triage to investigation',
+   295→    does: [
+   296→      'Correlate related alerts across multiple telemetry sources',
+   297→      'Reconstruct process trees and full attack timelines',
+   298→      'Pivot across users, hosts, processes, IPs and hashes unaided',
+   299→      'Investigate persistence, privilege escalation, lateral movement, impact',
+   300→      'Determine incident scope and recommend containment',
+   301→      'Produce evidence-supported incident assessments',
+   302→    ],
+   303→    gradedSkills: ['pivoting', 'timeline', 'scoping', 'containment', 'reporting'],
+   304→  },
+   305→  {
+   306→    id: 'L3',
+   307→    title: 'Senior Analyst — Threat Hunting & Detection Engineering',
+   308→    role: 'Tier 3 · hunts what no rule caught, fixes what every rule misses',
+   309→    target: 'Senior analysts, threat hunters and detection engineers',
+   310→    does: [
+   311→      'Develop and test hunting hypotheses independently',
+   312→      'Search large historical telemetry with self-written queries',
+   313→      'Reconstruct multi-stage attacks across hosts and identities',
+   314→      'Validate detection rules against malicious and benign activity',
+   315→      'Identify false positives, blind spots and tune correlation logic',
+   316→      'Produce senior-level hunt reports and detection recommendations',
+   317→    ],
+   318→    gradedSkills: ['queries', 'detection-tuning', 'intel', 'timeline', 'reporting'],
+   319→  },
+   320→]
+   321→
+   322→export const MODES: ModeSpec[] = [
+   323→  {
+   324→    id: 'guided', name: 'Guided Investigation',
+   325→    blurb: 'Step-by-step tasks with contextual hints and explanations — learn the method while doing the work.',
+   326→    levels: ['L1', 'L2', 'L3'], recommended: 'L1', icon: 'route',
+   327→  },
+   328→  {
+   329→    id: 'independent', name: 'Independent Investigation',
+   330→    blurb: 'No step instructions. You choose which evidence to inspect, document findings and submit a conclusion.',
+   331→    levels: ['L1', 'L2', 'L3'], recommended: 'L2', icon: 'compass',
+   332→  },
+   333→  {
+   334→    id: 'shift', name: 'SOC Shift Simulation',
+   335→    blurb: 'A live queue of competing alerts — true positives, false positives and noise. Prioritize, triage, escalate, debrief.',
+   336→    levels: ['L1', 'L2'], recommended: 'L1', icon: 'shift',
+   337→  },
+   338→  {
+   339→    id: 'ir', name: 'Incident Response Exercise',
+   340→    blurb: 'One multi-stage incident: correlate the campaign, scope it, contain it and run the response decisions.',
+   341→    levels: ['L2', 'L3'], recommended: 'L2', icon: 'siren',
+   342→  },
+   343→  {
+   344→    id: 'hunt', name: 'Threat Hunting Lab',
+   345→    blurb: 'Start from a hypothesis or indicator, hunt the telemetry, build the evidence trail — find what no alert caught.',
+   346→    levels: ['L2', 'L3'], recommended: 'L3', icon: 'crosshair',
+   347→  },
+   348→  {
+   349→    id: 'detection', name: 'Detection Engineering Lab',
+   350→    blurb: 'Inspect a detection rule, test it against benign lookalikes, then tune thresholds and windows for precision.',
+   351→    levels: ['L2', 'L3'], recommended: 'L3', icon: 'sliders',
+   352→  },
+   353→]
+   354→
+   355→export const DIFFICULTIES: DifficultySpec[] = [
+   356→  { id: 'standard', name: 'Standard', blurb: 'Clear evidence, manageable volume. Learn the method.', noiseAlerts: [0, 1], hintPenalty: 0, decoyRate: 0.15, summaryMinLen: 80 },
+   357→  { id: 'intermediate', name: 'Intermediate', blurb: 'Multiple related events, limited ambiguity.', noiseAlerts: [1, 2], hintPenalty: 0.05, decoyRate: 0.35, summaryMinLen: 120 },
+   358→  { id: 'advanced', name: 'Advanced', blurb: 'Incomplete evidence, competing hypotheses, cross-source correlation.', noiseAlerts: [2, 3], hintPenalty: 0.1, decoyRate: 0.55, summaryMinLen: 160 },
+   359→  { id: 'expert', name: 'Expert', blurb: 'Complex chains, noisy telemetry, benign lookalikes, detection gaps.', noiseAlerts: [3, 5], hintPenalty: 0.15, decoyRate: 0.75, summaryMinLen: 200 },
+   360→]
+   361→
+   362→export const LENGTHS: LengthSpec[] = [
+   363→  { id: 'quick', name: 'Quick Drill', minutes: '5–10 min', decisionCap: 4, extraDecisions: 0 },
+   364→  { id: 'standard', name: 'Standard Investigation', minutes: '15–30 min', decisionCap: 6, extraDecisions: 0 },
+   365→  { id: 'full', name: 'Full Incident', minutes: '30–60 min', decisionCap: 8, extraDecisions: 1 },
+   366→  { id: 'extended', name: 'Extended Hunt', minutes: '45–90 min', decisionCap: 10, extraDecisions: 2 },
+   367→]
+   368→
+   369→export const TRAINING_CATEGORIES: Array<{
+   370→  id: string; name: string; blurb: string; systemCategories: AlertCategory[]
+   371→  templateKeys: string[]; chainKeys?: string[]; icon: string
+   372→}> = [
+   373→  {
+   374→    id: 'phishing', name: 'Phishing & Email Security', icon: 'mail',
+   375→    blurb: 'Malicious attachments, credential-harvesting links, BEC and bulk-mail lookalikes.',
+   376→    systemCategories: ['Email Security'],
+   377→    templateKeys: ['phishing-attachment', 'phishing-url-click', 'bec', 'email-spoofing', 'marketing-blast'],
+   378→    chainKeys: ['phish-to-c2', 'identity-abuse'],
+   379→  },
+   380→  {
+   381→    id: 'malware', name: 'Malware & Endpoint Detection', icon: 'bug',
+   382→    blurb: 'Droppers, injected processes, canary-file ransomware — EDR behavioral detections.',
+   383→    systemCategories: ['Endpoint Security'],
+   384→    templateKeys: ['malware-dropper', 'ransomware', 'suspicious-powershell'],
+   385→    chainKeys: ['ransomware-kill-chain'],
+   386→  },
+   387→  {
+   388→    id: 'scripting', name: 'Suspicious PowerShell & Scripting', icon: 'terminal',
+   389→    blurb: 'Encoded scriptblocks, LOLBins, living-off-the-land execution chains.',
+   390→    systemCategories: ['Endpoint Security'],
+   391→    templateKeys: ['suspicious-powershell', 'priv-esc', 'lateral-wmi'],
+   392→  },
+   393→  {
+   394→    id: 'ransomware', name: 'Ransomware & Destructive Activity', icon: 'lock',
+   395→    blurb: 'Canary triggers, shadow-copy deletion, mass encryption — the highest-stakes endpoint cases.',
+   396→    systemCategories: ['Endpoint Security'],
+   397→    templateKeys: ['ransomware'],
+   398→    chainKeys: ['ransomware-kill-chain'],
+   399→  },
+   400→  {
+   401→    id: 'auth-anomalies', name: 'Authentication Anomalies', icon: 'key-round',
+   402→    blurb: 'Impossible travel, MFA fatigue, token abuse and first-time country sign-ins.',
+   403→    systemCategories: ['Identity Security'],
+   404→    templateKeys: ['impossible-travel', 'mfa-fatigue', 'oauth-abuse', 'cloud-suspicious-login'],
+   405→    chainKeys: ['cloud-takeover'],
+   406→  },
+   407→  {
+   408→    id: 'bruteforce', name: 'Password Spraying & Brute Force', icon: 'hammer',
+   409→    blurb: 'SSH guessing, spray campaigns — and the batch-job lookalikes that waste analyst time.',
+   410→    systemCategories: ['Identity Security', 'Network Security'],
+   411→    templateKeys: ['ssh-bruteforce', 'password-spray', 'batch-logins'],
+   412→    chainKeys: ['recon-to-breach'],
+   413→  },
+   414→  {
+   415→    id: 'priv-esc', name: 'Privilege Escalation', icon: 'arrow-up-circle',
+   416→    blurb: 'SeDebugPrivilege token manipulation, Kerberoasting, out-of-role privilege use.',
+   417→    systemCategories: ['Endpoint Security', 'Identity Security'],
+   418→    templateKeys: ['priv-esc', 'kerberoasting', 'insider-privilege'],
+   419→  },
+   420→  {
+   421→    id: 'persistence', name: 'Persistence Mechanisms', icon: 'anchor',
+   422→    blurb: 'Scheduled tasks, Run keys, rogue admin accounts — hands-on-keyboard fingerprints.',
+   423→    systemCategories: ['Persistence'],
+   424→    templateKeys: ['persistence-sched-task', 'registry-autorun', 'rogue-account'],
+   425→  },
+   426→  {
+   427→    id: 'lateral', name: 'Lateral Movement', icon: 'move-horizontal',
+   428→    blurb: 'PsExec services, remote WMI, admin-plane hops between servers.',
+   429→    systemCategories: ['Endpoint Security'],
+   430→    templateKeys: ['lateral-psexec', 'lateral-wmi'],
+   431→    chainKeys: ['ransomware-kill-chain', 'recon-to-breach'],
+   432→  },
+   433→  {
+   434→    id: 'dns-network', name: 'Suspicious DNS & Network', icon: 'network',
+   435→    blurb: 'DNS tunneling, port sweeps, volumetric floods — and the authorized scanners among them.',
+   436→    systemCategories: ['Network Security'],
+   437→    templateKeys: ['dns-tunneling', 'port-scan', 'ddos', 'authorized-scan'],
+   438→    chainKeys: ['recon-to-breach'],
+   439→  },
+   440→  {
+   441→    id: 'c2', name: 'Command & Control', icon: 'radio',
+   442→    blurb: 'Beaconing with jitter, JA3 fingerprints, malleable C2 profiles.',
+   443→    systemCategories: ['Network Security'],
+   444→    templateKeys: ['c2-beacon', 'dns-tunneling'],
+   445→    chainKeys: ['phish-to-c2', 'recon-to-breach', 'ransomware-kill-chain'],
+   446→  },
+   447→  {
+   448→    id: 'exfil', name: 'Data Staging & Exfiltration', icon: 'upload-cloud',
+   449→    blurb: 'Bulk egress, cloud uploads, USB staging — and the backup-job lookalikes.',
+   450→    systemCategories: ['Data Security'],
+   451→    templateKeys: ['data-exfil', 'mass-download', 'insider-usb', 'backup-exfil-lookalike'],
+   452→    chainKeys: ['insider-departure', 'cloud-key-chain'],
+   453→  },
+   454→  {
+   455→    id: 'cloud', name: 'Cloud Security & Identity', icon: 'cloud',
+   456→    blurb: 'Leaked CI keys, public buckets, container escapes, console takeovers.',
+   457→    systemCategories: ['Cloud Security'],
+   458→    templateKeys: ['cloud-key', 'container-escape', 'public-storage', 'cloud-suspicious-login'],
+   459→    chainKeys: ['cloud-key-chain', 'cloud-takeover'],
+   460→  },
+   461→  {
+   462→    id: 'admin', name: 'Suspicious Administrative Activity', icon: 'shield-alert',
+   463→    blurb: 'Out-of-band admin accounts, off-hours changes, admin-plane anomalies.',
+   464→    systemCategories: ['Identity Security', 'Insider Threat'],
+   465→    templateKeys: ['rogue-account', 'insider-privilege', 'batch-logins'],
+   466→  },
+   467→  {
+   468→    id: 'insider', name: 'Insider Threat', icon: 'user-x',
+   469→    blurb: 'USB staging, privilege out of role, departing-employee exfiltration.',
+   470→    systemCategories: ['Insider Threat', 'Data Security'],
+   471→    templateKeys: ['insider-usb', 'insider-privilege', 'data-exfil'],
+   472→    chainKeys: ['insider-departure'],
+   473→  },
+   474→  {
+   475→    id: 'vuln-exploit', name: 'Vulnerability Exploitation', icon: 'shield-off',
+   476→    blurb: 'SQLi and XSS against public apps, malicious dependencies in the build.',
+   477→    systemCategories: ['Web Security', 'Vulnerability'],
+   478→    templateKeys: ['sqli', 'xss', 'api-abuse', 'supply-chain', 'pentest'],
+   479→  },
+   480→  {
+   481→    id: 'lotl', name: 'Living-off-the-Land', icon: 'land-plot',
+   482→    blurb: 'Native admin tooling abused: PowerShell, WMI, PsExec, rundll32.',
+   483→    systemCategories: ['Endpoint Security'],
+   484→    templateKeys: ['suspicious-powershell', 'lateral-wmi', 'lateral-psexec', 'priv-esc'],
+   485→  },
+   486→  {
+   487→    id: 'multi-stage', name: 'Multi-Stage Attack Campaigns', icon: 'git-branch',
+   488→    blurb: 'Full intrusion chains: recon → access → execution → C2 → impact.',
+   489→    systemCategories: ['Network Security', 'Endpoint Security', 'Email Security'],
+   490→    templateKeys: ['phishing-url-click', 'malware-dropper', 'c2-beacon'],
+   491→    chainKeys: ['recon-to-breach', 'phish-to-c2', 'ransomware-kill-chain', 'cloud-takeover', 'identity-abuse', 'cloud-key-chain', 'insider-departure'],
+   492→  },
+   493→]
+   494→
+   495→export const TRAINING_PATHS: TrainingPath[] = [
+   496→  {
+   497→    id: 'foundations', name: 'SOC Analyst Foundations',
+   498→    blurb: 'The L1 core: triage method, classification judgment, escalation discipline and documentation.',
+   499→    levels: ['L1'], prerequisites: [],
+   500→    objectives: ['Run the five-question triage method on any alert', 'Classify TP/FP/BTP with evidence', 'Escalate with context'],
+   501→    categories: ['phishing', 'bruteforce', 'auth-anomalies', 'dns-network'], modes: ['guided', 'independent', 'shift'], sequence: 6,
+   502→  },
+   503→  {
+   504→    id: 'edr', name: 'Endpoint Detection & Response',
+   505→    blurb: 'Process trees, droppers, persistence and EDR containment — read an endpoint like an incident responder.',
+   506→    levels: ['L1', 'L2'], prerequisites: ['foundations'],
+   507→    objectives: ['Read process lineage', 'Identify persistence', 'Choose proportionate containment'],
+   508→    categories: ['malware', 'persistence', 'scripting', 'lotl'], modes: ['guided', 'independent'], sequence: 5,
+   509→  },
+   510→  {
+   511→    id: 'siem', name: 'SIEM Investigation & Querying',
+   512→    blurb: 'Think in SPL/KQL: pivot queries, field extraction and hunting workflows inside the SIEM.',
+   513→    levels: ['L1', 'L2', 'L3'], prerequisites: ['foundations'],
+   514→    objectives: ['Write pivot queries', 'Choose the right query per hypothesis', 'Interpret result patterns'],
+   515→    categories: ['dns-network', 'bruteforce', 'c2'], modes: ['guided', 'hunt'], sequence: 5,
+   516→  },
+   517→  {
+   518→    id: 'identity', name: 'Identity & Authentication Security',
+   519→    blurb: 'Spray, fatigue, token abuse and OAuth grants — defend the identity plane.',
+   520→    levels: ['L1', 'L2'], prerequisites: ['foundations'],
+   521→    objectives: ['Detect spray vs brute force patterns', 'Judge MFA fatigue sequences', 'Scope identity compromise'],
+   522→    categories: ['auth-anomalies', 'bruteforce', 'priv-esc', 'admin'], modes: ['guided', 'independent', 'ir'], sequence: 5,
+   523→  },
+   524→  {
+   525→    id: 'network', name: 'Network Threat Detection',
+   526→    blurb: 'Beaconing, tunneling, floods and scans — separate adversary traffic from authorized scanners.',
+   527→    levels: ['L1', 'L2'], prerequisites: ['foundations'],
+   528→    objectives: ['Recognize C2 timing patterns', 'Analyze DNS anomalies', 'Disposition scanner traffic correctly'],
+   529→    categories: ['dns-network', 'c2'], modes: ['guided', 'independent', 'detection'], sequence: 5,
+   530→  },
+   531→  {
+   532→    id: 'ransomware-path', name: 'Malware & Ransomware Investigation',
+   533→    blurb: 'From dropper to encryption: kill-chain investigation, impact scoping and recovery decisions.',
+   534→    levels: ['L2', 'L3'], prerequisites: ['edr'],
+   535→    objectives: ['Trace the full kill chain', 'Scope encrypted assets', 'Sequence containment and recovery'],
+   536→    categories: ['ransomware', 'malware', 'lateral'], modes: ['ir', 'independent'], sequence: 4,
+   537→  },
+   538→  {
+   539→    id: 'ir-path', name: 'Incident Response & Recovery',
+   540→    blurb: 'NIST lifecycle under pressure: correlate campaigns, scope, contain, eradicate, recover, review.',
+   541→    levels: ['L2', 'L3'], prerequisites: ['foundations', 'edr'],
+   542→    objectives: ['Correlate multi-alert campaigns', 'Scope incidents completely', 'Justify containment sequencing'],
+   543→    categories: ['multi-stage', 'ransomware', 'exfil', 'cloud'], modes: ['ir'], sequence: 4,
+   544→  },
+   545→  {
+   546→    id: 'hunting', name: 'Threat Hunting',
+   547→    blurb: 'Hypothesis-driven hunting: query the past for what no alert caught, and document the trail.',
+   548→    levels: ['L2', 'L3'], prerequisites: ['siem'],
+   549→    objectives: ['Form testable hypotheses', 'Select discriminating queries', 'Build an evidence trail from raw telemetry'],
+   550→    categories: ['c2', 'persistence', 'lotl', 'exfil'], modes: ['hunt'], sequence: 4,
+   551→  },
+   552→  {
+   553→    id: 'detection-eng', name: 'Detection Engineering',
+   554→    blurb: 'Rule review, benign lookalikes, threshold tuning and coverage mapping — make detections precise.',
+   555→    levels: ['L3'], prerequisites: ['hunting'],
+   556→    objectives: ['Test rules against benign activity', 'Tune without coverage loss', 'Document detection gaps'],
+   557→    categories: ['bruteforce', 'dns-network', 'phishing', 'scripting'], modes: ['detection'], sequence: 4,
+   558→  },
+   559→  {
+   560→    id: 'advanced-ir', name: 'Advanced Multi-Stage Incident Investigation',
+   561→    blurb: 'Capstone: full intrusion chains across identities, endpoints and cloud at expert difficulty.',
+   562→    levels: ['L3'], prerequisites: ['ir-path', 'hunting'],
+   563→    objectives: ['Reconstruct end-to-end attacks', 'Separate observed from inferred stages', 'Produce senior-level assessments'],
+   564→    categories: ['multi-stage'], modes: ['ir', 'hunt'], sequence: 4,
+   565→  },
+   566→]
+   567→
+   568→/* ---------------- helpers shared by UI + server ---------------- */
+   569→
+   570→export function modeSpec(id: LearningMode): ModeSpec {
+   571→  return MODES.find((m) => m.id === id) ?? MODES[0]
+   572→}
+   573→export function difficultySpec(id: Difficulty): DifficultySpec {
+   574→  return DIFFICULTIES.find((d) => d.id === id) ?? DIFFICULTIES[0]
+   575→}
+   576→export function lengthSpec(id: ScenarioLength): LengthSpec {
+   577→  return LENGTHS.find((l) => l.id === id) ?? LENGTHS[1]
+   578→}
+   579→export function categorySpec(id: string) {
+   580→  return TRAINING_CATEGORIES.find((c) => c.id === id) ?? TRAINING_CATEGORIES[0]
+   581→}
+   582→export function pathSpec(id: string): TrainingPath | undefined {
+   583→  return TRAINING_PATHS.find((p) => p.id === id)
+   584→}
+   585→export function skillName(id: SkillId): string {
+   586→  return SKILLS.find((s) => s.id === id)?.name ?? id
+   587→}
+   588→
+   589→export const DECISION_POINTS_MAX: Record<DecisionKind, number> = {
+   590→  classify: 20, 'evidence-select': 15, 'entity-pivot': 10, 'related-select': 15,
+   591→  'timeline-order': 10, 'scope-select': 15, 'query-select': 10,
+   592→  'containment-select': 15, escalate: 10, summary: 20, prioritize: 10,
+   593→  hypothesis: 10, findings: 15, tune: 15, 'rule-review': 10,
+   594→}
+   595→

@@ -1,0 +1,446 @@
+     1→// ============================================================
+     2→// CyberRange SOC — Training Lab / Investigation School (v18)
+     3→//
+     4→// THE INVESTIGATION METHOD — how a real investigation works from
+     5→// the moment an alert lands to the moment the case is closed,
+     6→// modeled on how the industry actually teaches it:
+     7→//
+     8→//   · the 7-step SOC investigation workflow (validate → scope →
+     9→//     collect → reconstruct the timeline → map to ATT&CK →
+    10→//     document → report & respond) as run by real security teams
+    11→//   · the SANS PICERL incident-response lifecycle that wraps
+    12→//     around every investigation
+    13→//   · the LetsDefend-style guided case: you play the analyst,
+    14→//     make every call, get corrected on the spot
+    15→//   · the TryHackMe-style learning loop: watch → do → explain →
+    16→//     repeat, in small steps with a check after each one
+    17→//
+    18→// Pure data — rendered by investigation-method.tsx. Progress is
+    19→// stored in the same localStorage blob as the rest of the school
+    20→// (LabProgress.methodStages), so the main payload stays flat.
+    21→// ============================================================
+    22→
+    23→import type { LabProgress, LessonViewId } from './module-lessons'
+    24→
+    25→/* ============================================================
+    26→   Types
+    27→   ============================================================ */
+    28→
+    29→export interface MethodStep {
+    30→  id: string
+    31→  name: string
+    32→  /** The one question this step answers. */
+    33→  question: string
+    34→  /** Plain-words explanation — fresher readable. */
+    35→  plain: string
+    36→  /** Everyday analogy that carries the step. */
+    37→  analogy: string
+    38→  /** The concrete moves, imperative voice. */
+    39→  actions: string[]
+    40→  /** The named pro technique this step uses. */
+    41→  technique: string
+    42→  /** Where on this platform you practice the step. */
+    43→  practice: { viewId: LessonViewId; label: string }
+    44→}
+    45→
+    46→export interface CaseChoice {
+    47→  text: string
+    48→  /** Exactly one correct choice per stage. */
+    49→  ok?: boolean
+    50→  /** Shown inline when picked — wrong picks teach too. */
+    51→  feedback: string
+    52→}
+    53→
+    54→export interface CaseStage {
+    55→  id: string
+    56→  /** Method step this stage exercises. */
+    57→  step: string
+    58→  /** Step badge shown in the wizard, e.g. VALIDATE. */
+    59→  badge: string
+    60→  title: string
+    61→  /** What just landed on your desk. */
+    62→  story: string
+    63→  /** The screen the learner 'sees' — log lines, tool output. */
+    64→  evidence: string[]
+    65→  prompt: string
+    66→  choices: CaseChoice[]
+    67→  /** What a real analyst would add — shown after solving. */
+    68→  teach: string
+    69→}
+    70→
+    71→export interface StudyCard {
+    72→  id: string
+    73→  title: string
+    74→  plain: string
+    75→  /** The concrete practice habit. */
+    76→  drill: string
+    77→}
+    78→
+    79→/* ============================================================
+    80→   The 7-step investigation method
+    81→   ============================================================ */
+    82→
+    83→export const METHOD_STEPS: MethodStep[] = [
+    84→  {
+    85→    id: 'validate',
+    86→    name: 'Validate the alert',
+    87→    question: 'Is this real?',
+    88→    plain: 'An alert is a rumor, not a fact. Before spending anyone\'s time, enrich it: what is this destination, who owns this account, has this host acted strangely before, did other tools fire on the same moment? Only then do you judge. Skipping this step is how analysts either dismiss real attacks or panic over nothing.',
+    89→    analogy: 'A smoke detector went off. You don\'t call the fire brigade yet and you don\'t rip the battery out — you walk over, look at the kitchen, smell the air, and check whether dinner is just burning. That walk-over is validation.',
+    90→    actions: [
+    91→      'Read the full alert body — never the title alone.',
+    92→      'Enrich the key fact (IP, domain, hash, user) against threat intel and reputation.',
+    93→      'Check the asset and account for unusual recent behavior.',
+    94→      'Search for other alerts that fired around the same host or user.',
+    95→    ],
+    96→    technique: 'The first-15-minutes loop: enrich → check behavior → search for related alerts. Run it the same way every time so it becomes reflex.',
+    97→    practice: { viewId: 'triage', label: 'Alert Triage' },
+    98→  },
+    99→  {
+   100→    id: 'scope',
+   101→    name: 'Determine the scope',
+   102→    question: 'How big is this?',
+   103→    plain: 'One confirmed fact is a thread; scope is pulling it to see what it is attached to. Which accounts logged into this host? Which other hosts did those accounts touch? What data lives on all of it? Scope keeps growing and shrinking as evidence accumulates — you revisit it constantly, not once.',
+   104→    analogy: 'You found one ant in the kitchen. Before spraying anything, you follow the trail: where is the nest, how many entry points, which rooms are touched. One ant tells you almost nothing by itself.',
+   105→    actions: [
+   106→      'Start from the one confirmed artifact (host, account, file, IP).',
+   107→      'Ask which accounts touched it, then where else those accounts went.',
+   108→      'Identify what data the affected systems can reach.',
+   109→      'Update the scope every time new evidence arrives.',
+   110→    ],
+   111→    technique: 'The pivot recipe: from each confirmed fact, ask "which / what / where else?" — every answer becomes the next query.',
+   112→    practice: { viewId: 'terminal', label: 'SIEM Terminal' },
+   113→  },
+   114→  {
+   115→    id: 'collect',
+   116→    name: 'Collect the evidence',
+   117→    question: 'What proof do I have?',
+   118→    plain: 'Evidence disappears — some of it in seconds. Collect it in order of volatility: the things that vanish on reboot or logout first (memory, live connections), the logs that survive longer next, and durable artifacts last. Preserve before you analyze; analyze a copy, never the only copy.',
+   119→    analogy: 'Crime-scene tape goes up before the detectives start theorizing. Footprints in snow melt, so they are photographed first; the locked safe isn\'t going anywhere.',
+   120→    actions: [
+   121→      'Grab the most volatile evidence first: memory, running processes, live connections.',
+   122→      'Then network flows, VPN and identity logs, then disk and file artifacts.',
+   123→      'Record where each piece came from and when you took it.',
+   124→      'Never investigate on the original — work from copies.',
+   125→    ],
+   126→    technique: 'Order of volatility: things that vanish fastest get collected first, no exceptions.',
+   127→    practice: { viewId: 'network', label: 'Network Monitor' },
+   128→  },
+   129→  {
+   130→    id: 'timeline',
+   131→    name: 'Reconstruct the timeline',
+   132→    question: 'What happened, and in what order?',
+   133→    plain: 'Stitch every relevant event from every source into one chronological story, all on one clock. This is the core skill of investigation: single events look harmless — a PDF opened, a script ran, a connection made — but in sequence they form an attack chain that no single alert shows.',
+   134→    analogy: 'CCTV from three different cameras with the wrong clocks. Line the timestamps up and suddenly the footage tells one clear story of how the thief moved through the building.',
+   135→    actions: [
+   136→      'Normalize all timestamps to one timezone (UTC is the convention).',
+   137→      'Order events: initial access → execution → persistence → C2 → spread → objective.',
+   138→      'Mark each event with its source (EDR, firewall, identity log…).',
+   139→      'Look for gaps — missing minutes usually mean logging blind spots, not quiet attackers.',
+   140→    ],
+   141→    technique: 'Single chronology: one story, one clock, every source — entries that look benign alone reveal the chain together.',
+   142→    practice: { viewId: 'detections', label: 'IOA Detections' },
+   143→  },
+   144→  {
+   145→    id: 'map',
+   146→    name: 'Map it and find the root cause',
+   147→    question: 'How did they do it — and why did it work?',
+   148→    plain: 'Translate each behavior into the shared attacker vocabulary (MITRE ATT&CK tactics and techniques) so everyone from your teammate to the CISO understands instantly. Then chase the root cause with the 5 Whys — the malware is rarely the real problem; the policy gap that let it in usually is.',
+   149→    analogy: 'A burglar came in through a window. Naming the burglar\'s moves is the mapping; asking why the window was open, then why it was never fixed, then why nobody checks the windows — that is the 5 Whys.',
+   150→    actions: [
+   151→      'Tag each timeline event with its ATT&CK tactic (Initial Access, Execution, Persistence, C2…).',
+   152→      'Ask "why?" up to five times until the answer is systemic, not an incident.',
+   153→      'Separate what the attacker did from why they could.',
+   154→      'Feed both into the report — the fix must address the root cause.',
+   155→    ],
+   156→    technique: 'The 5 Whys: "why" five times turns a symptom (malware on a laptop) into a cause (no attachment sandboxing policy).',
+   157→    practice: { viewId: 'intel', label: 'Threat Intel' },
+   158→  },
+   159→  {
+   160→    id: 'document',
+   161→    name: 'Document as you go',
+   162→    question: 'What did I find?',
+   163→    plain: 'Write while you work, not after. Contemporaneous notes with timestamps and file hashes make your findings defensible — to your lead, to auditors, to regulators, sometimes to courts. Notes written days later are the first thing torn apart in review.',
+   164→    analogy: 'A pilot\'s logbook is filled in flight, not reconstructed a week later. Nobody trusts a memory, everybody trusts a logbook.',
+   165→    actions: [
+   166→      'Timestamp every observation in UTC as you observe it.',
+   167→      'Record exact values: hashes, IPs, ports, account names, rule ids.',
+   168→      'Write your reasoning, not just your conclusion — why you ruled things out matters.',
+   169→      'Keep the notes where the next shift can find them, not in your head.',
+   170→    ],
+   171→    technique: 'Contemporaneous notes: if it isn\'t written down with a timestamp, it didn\'t happen.',
+   172→    practice: { viewId: 'incidents', label: 'Incidents' },
+   173→  },
+   174→  {
+   175→    id: 'respond',
+   176→    name: 'Report and respond',
+   177→    question: 'What happens now?',
+   178→    plain: 'The investigation hands a story to the response: what was detected, the confirmed scope, the timeline, the root cause, and the corrective actions. Response then follows the lifecycle — contain first, eradicate second, recover third — and the whole loop ends in lessons learned that make the next investigation faster.',
+   179→    analogy: 'The detective\'s report closes the case file and hands it to the prosecutor. Containment is the arrest, eradication is removing every accomplice, recovery is repairing the damage, lessons learned is the debrief that upgrades security for next time.',
+   180→    actions: [
+   181→      'Report: detection method, scope, timeline, root cause, corrective actions.',
+   182→      'Contain first — isolate hosts, disable sessions — before anything destructive.',
+   183→      'Eradicate (remove persistence, patch the entry point), then recover on evidence, not impatience.',
+   184→      'Close with lessons learned: what slowed detection, what gets fixed, who owns it.',
+   185→    ],
+   186→    technique: 'SANS PICERL: Prepare → Identify → Contain → Eradicate → Recover → Lessons Learned — investigation feeds Identification; response runs the rest.',
+   187→    practice: { viewId: 'playbooks', label: 'Playbooks' },
+   188→  },
+   189→]
+   190→
+   191→/* ============================================================
+   192→   Guided practice case — play the analyst, make every call
+   193→   ============================================================ */
+   194→
+   195→export const CASE_ID = 'case-001'
+   196→export const CASE_TITLE = 'The Sunday-Night Beacon'
+   197→export const CASE_STAGE_XP = 10
+   198→export const CASE_BONUS_XP = 50
+   199→
+   200→export const CASE_SIM: CaseStage[] = [
+   201→  {
+   202→    id: 's1-validate',
+   203→    step: 'validate',
+   204→    badge: 'VALIDATE',
+   205→    title: 'Sunday, 23:15 — the alert lands',
+   206→    story: 'You are the on-call analyst. The queue pops one new alert. Nothing else is burning. What is your first move?',
+   207→    evidence: [
+   208→      'ALERT  #4471 · severity HIGH · host FIN-WS-07',
+   209→      'rule: "Possible periodic beacon — outbound TLS every 60s"',
+   210→      'dest:  185.234.219.14:443  (first seen tonight, 23:12 UTC)',
+   211→      'user:  sarah.k (Finance) · process: unknown parent',
+   212→      '—',
+   213→      'Your options as written on the queue:',
+   214→      '  A. Close it as noise — periodic connections happen all the time',
+   215→      '  B. Enrich the destination and check the host\'s recent history first',
+   216→      '  C. Wipe FIN-WS-07 immediately — better safe than sorry',
+   217→      '  D. Forward the alert to IT support and move on',
+   218→    ],
+   219→    prompt: 'First move?',
+   220→    choices: [
+   221→      { text: 'A — Close it as noise; periodic connections are normal', feedback: 'That is judging by the title. You have enriched nothing, checked no history — and "first seen tonight" plus an unknown parent process are exactly the details noise does not have. Re-open the alert and look.' },
+   222→      { text: 'B — Enrich the destination and the host\'s history, then decide', ok: true, feedback: 'Correct. A 60-second rhythm to an IP never seen before tonight is worth one enrichment pass before any verdict — and it costs you two minutes, not an incident.' },
+   223→      { text: 'C — Wipe the machine immediately', feedback: 'Too destructive, too early — and you would vaporize every volatile clue: memory, connections, scheduled tasks. You also do not yet know it is malicious. Wiping before validating destroys the evidence you will wish you had.' },
+   224→      { text: 'D — Forward it to IT support', feedback: 'That is not triage, that is avoidance. Nobody enriched it, nobody scoped it — you just moved the rumor to another desk. IT support has no SIEM access; you do.' },
+   225→    ],
+   226→    teach: 'This is step 1 of the real-world workflow: validate before judging. The first-15-minutes loop — enrich the key fact, check the asset\'s recent behavior, search for related alerts — decides whether the next hour is a five-minute close-out or an incident call.',
+   227→  },
+   228→  {
+   229→    id: 's2-scope',
+   230→    step: 'scope',
+   231→    badge: 'SCOPE',
+   232→    title: 'Enrichment comes back ugly',
+   233→    story: 'The destination resolves to a known command-and-control (C2) node tagged by threat intel, and FIN-WS-07 turns out to be a finance workstation — a high-value asset. The alert is now a confirmed true positive. What is the scoping question?',
+   234→    evidence: [
+   235→      'ENRICH  185.234.219.14',
+   236→      '  intel: C2 node · tagged by 3 feeds · confidence 92',
+   237→      '  first seen by our sensors: tonight 23:12 UTC',
+   238→      'ASSET  FIN-WS-07',
+   239→      '  role: Finance workstation · data: payment files',
+   240→      '  last clean baseline: 6 days ago',
+   241→      '—',
+   242→      'Pick the next query:',
+   243→      '  A. Which accounts logged into FIN-WS-07 in the last 24h — and where else did they go?',
+   244→      '  B. Who wrote this detection rule?',
+   245→      '  C. Nothing — one alert equals one host, case closed',
+   246→      '  D. Reboot FIN-WS-07 to interrupt the beacon',
+   247→    ],
+   248→    prompt: 'The alert is confirmed. How do you scope it?',
+   249→    choices: [
+   250→      { text: 'A — Pivot: which accounts touched this host, and where else did they go?', ok: true, feedback: 'Exactly. Accounts are the attacker\'s keys — from one confirmed host you pull the accounts, then follow those accounts to every other door they opened. That is the whole scope spiral.' },
+   251→      { text: 'B — Find who wrote the detection rule', feedback: 'Rule tuning matters — later. It does not answer "how big is this?", which is the only question that matters right now.' },
+   252→      { text: 'C — One alert, one host, done', feedback: 'The most expensive mistake in investigation. Beacons are the attacker\'s phone-home; the entry may be hours or days old and other systems may already be touched. Assuming small is how breaches get missed.' },
+   253→      { text: 'D — Reboot to break the beacon', feedback: 'Rebooting erases memory and live connections — the two most valuable evidence types you have — and tells the attacker (if a human is watching) that they are detected. Never reboot before collection.' },
+   254→    ],
+   255→    teach: 'Step 2 — scope. The pivot recipe: start from the one confirmed artifact, ask "which accounts touched it?", then "where else did those accounts go?", then "what data can all of it reach?". Scope is revisited constantly as evidence accumulates — never declared done once.',
+   256→  },
+   257→  {
+   258→    id: 's3-collect',
+   259→    step: 'collect',
+   260→    badge: 'COLLECT',
+   261→    title: 'IR approves preservation — you are on the clock',
+   262→    story: 'The incident commander approves evidence collection on FIN-WS-07. Live response is connected. Everything you can name gets grabbed — but the ORDER matters, because the attacker may reboot or the machine may crash at any moment.',
+   263→    evidence: [
+   264→      'LIVE RESPONSE · FIN-WS-07 · connected',
+   265→      'available to collect:',
+   266→      '  1. memory capture + current network connections',
+   267→      '  2. running processes + scheduled tasks',
+   268→      '  3. EDR event history (30 days retained)',
+   269→      '  4. firewall & VPN logs (90 days retained)',
+   270→      '  5. disk image (persists for months)',
+   271→      '—',
+   272→      'What do you grab FIRST?',
+   273→    ],
+   274→    prompt: 'What gets collected first?',
+   275→    choices: [
+   276→      { text: 'Memory capture and live network connections', ok: true, feedback: 'Correct — volatile first. The moment that machine reboots, memory and live connections are gone forever. Disk images can wait hours; memory cannot wait minutes.' },
+   277→      { text: 'The disk image — it persists for months anyway', feedback: 'Wrong order, right instinct. Yes the disk survives — that is exactly why it can wait. Collecting the durable thing while the perishable thing dies is the classic fresher error.' },
+   278→      { text: 'The user\'s browser history', feedback: 'Interesting for the entry story, but it is durable and small compared to what is evaporating in RAM right now. Volatility decides the order, not curiosity.' },
+   279→      { text: 'Nothing — EDR retains everything anyway', feedback: 'EDR history is real but it is not everything: full memory contents, unlogged connections and in-memory-only malware exist only right now. "The tool keeps it" is how evidence gaps are born.' },
+   280→    ],
+   281→    teach: 'Step 3 — collect, in the order of volatility: memory and live state first (seconds), then network and identity logs (days–months), then disk (months). Preserve before you analyze, and analyze copies — never the originals.',
+   282→  },
+   283→  {
+   284→    id: 's4-timeline',
+   285→    step: 'timeline',
+   286→    badge: 'TIMELINE',
+   287→    title: 'Five events, one story',
+   288→    story: 'Collection is done. From EDR, email and identity logs you pull five events on FIN-WS-07. Individually each one looks survivable. Put them in order and the story writes itself.',
+   289→    evidence: [
+   290→      'E1  22:41:12  sarah.k opens "invoice_2026.pdf" from mail attachment',
+   291→      'E2  22:43:38  powershell.exe spawned by WINWORD.EXE, fetches payload',
+   292→      'E3  22:46:05  scheduled task "SysUpdate" created (survives reboot)',
+   293→      'E4  23:12:44  first outbound TLS to 185.234.219.14:443 — beacon starts',
+   294→      'E5  23:59:02  sarah.k session authenticates to file server FS-01',
+   295→      '—',
+   296→      'Which sequence is the true story?',
+   297→    ],
+   298→    prompt: 'Reconstruct the chain — which order is correct?',
+   299→    choices: [
+   300→      { text: 'E1 → E2 → E3 → E4 → E5', ok: true, feedback: 'Correct: mail opened → script spawned by the document reader → persistence planted → beacon phone-home → lateral movement to the file server. A complete attack chain, and every link is now on your timeline.' },
+   301→      { text: 'E4 → E1 → E2 → E3 → E5', feedback: 'The beacon cannot start at 23:12:44… before the document was even opened at 22:41:12. Effects never precede causes. Check each timestamp against the chain logic.' },
+   302→      { text: 'E1 → E4 → E2 → E3 → E5', feedback: 'Close, but the beacon fires before the payload is fetched — nothing has been installed yet, so there is nothing to beacon. E2 (the fetch) must precede E4.' },
+   303→      { text: 'E2 → E1 → E3 → E4 → E5', feedback: 'PowerShell spawning from WINWORD.EXE at 22:43:38 requires the document to be open first — a document cannot spawn a script before it is opened. E1 leads.' },
+   304→    ],
+   305→    teach: 'Step 4 — timeline. One chronology, one clock (UTC), every source. Notice how nothing here is alarming alone: opening a PDF is normal, a script is normal, a connection is normal. The CHAIN is the crime — which is why timeline reconstruction is called the core skill of investigation.',
+   306→  },
+   307→  {
+   308→    id: 's5-map',
+   309→    step: 'map',
+   310→    badge: 'MAP',
+   311→    title: 'Your lead asks for the ATT&CK mapping',
+   312→    story: 'The incident commander wants the behaviors translated into the shared vocabulary before the response call. Your timeline reads: document opened → script spawned → persistence task → C2 beacon → new authentication to FS-01.',
+   313→    evidence: [
+   314→      'MITRE ATT&CK — pick the tactic sequence for the chain:',
+   315→      '  Initial Access · Execution · Persistence ·',
+   316→      '  Command and Control · Lateral Movement ·',
+   317→      '  Discovery · Collection · Exfiltration · Impact',
+   318→      '—',
+   319→      '  A. Persistence → Command and Control → Lateral Movement',
+   320→      '  B. Initial Access → Exfiltration → Impact',
+   321→      '  C. Discovery → Collection → Exfiltration',
+   322→      '  D. Skip mapping — it is paperwork for auditors',
+   323→    ],
+   324→    prompt: 'Which tactic sequence matches the chain?',
+   325→    choices: [
+   326→      { text: 'A — Persistence → C2 → Lateral Movement', ok: true, feedback: 'Correct: the scheduled task is Persistence, the beacon is Command and Control, the FS-01 authentication is Lateral Movement. Three tactics, instantly understood by any analyst in the world.' },
+   327→      { text: 'B — Initial Access → Exfiltration → Impact', feedback: 'Initial Access did happen (the phishing mail), but nothing here shows data leaving (Exfiltration) or damage/encryption (Impact). Mapping must follow the evidence, not the fear.' },
+   328→      { text: 'C — Discovery → Collection → Exfiltration', feedback: 'No enumeration commands, no file staging, no outbound data. This sequence would describe an attacker doing recon before stealing — not what your timeline shows.' },
+   329→      { text: 'D — Skip the mapping', feedback: 'The mapping is not paperwork — it is the translation layer that makes your findings actionable: playbooks, blocking decisions and the response call all key off tactic names. It takes three minutes and saves thirty.' },
+   330→    ],
+   331→    teach: 'Step 5 — map, then root-cause. ATT&CK tags make findings universally readable. Then the 5 Whys: why did the attachment reach the user? (no attachment sandboxing) → why not? (policy gap) → that policy gap, not the malware, is the root cause your report must carry.',
+   332→  },
+   333→  {
+   334→    id: 's6-document',
+   335→    step: 'document',
+   336→    badge: 'DOCUMENT',
+   337→    title: 'Write the note that survives review',
+   338→    story: 'The case is heading for escalation. Your lead will paste your notes into the incident record, where auditors — and possibly regulators — will read them months from now. Four candidate notes are on your screen.',
+   339→    evidence: [
+   340→      '  A. "Looks like malware on FIN-WS-07. Escalated."',
+   341→      '  B. "22:41 UTC sarah.k opened invoice_2026.pdf (hash 9f2c…) ·',
+   342→      '      22:43 powershell spawned by WINWORD.EXE · 22:46 task SysUpdate',
+   343→      '      created · 23:12 C2 185.234.219.14:443 · verdict: true positive."',
+   344→      '  C. "I\'ll remember the details, I\'ll write everything up on Friday."',
+   345→      '  D. One screenshot of the alert card.',
+   346→    ],
+   347→    prompt: 'Which note is defensible?',
+   348→    choices: [
+   349→      { text: 'B — Timestamped events with exact values and a verdict', ok: true, feedback: 'Correct. UTC timestamps, exact indicators, the reasoning trail — a stranger can reconstruct your investigation from this note alone. That is the standard.' },
+   350→      { text: 'A — "Looks like malware. Escalated."', feedback: 'No timestamps, no indicators, no evidence — nothing verifiable. "Looks like" is an opinion; the record needs observations. This note would be torn apart in any review.' },
+   351→      { text: 'C — Write it all up on Friday', feedback: 'Memory decays within hours and Friday-you has three more incidents in between. Contemporaneous means written while it happens — days-later notes are where details die.' },
+   352→      { text: 'D — Just a screenshot of the alert', feedback: 'A screenshot captures the alert\'s claim, not your investigation. No timeline, no values you verified, no scope. It is a starting point masquerading as documentation.' },
+   353→    ],
+   354→    teach: 'Step 6 — document as you go. Contemporaneous notes with timestamps and hashes make findings defensible to leads, auditors, regulators and courts. The habit costs seconds per observation and saves the entire case when memory fails — which it always does.',
+   355→  },
+   356→  {
+   357→    id: 's7-respond',
+   358→    step: 'respond',
+   359→    badge: 'RESPOND',
+   360→    title: 'The verdict call',
+   361→    story: 'Scope is confirmed: FIN-WS-07 only, one user account, no other host beacons, FS-01 authentication was read-only access. The incident commander asks for your verdict and recommended next move.',
+   362→    evidence: [
+   363→      'CASE SUMMARY — CASE-001',
+   364→      '  verdict input: confirmed C2 · persistence task · 1 account · 1 host',
+   365→      '  playbook available: "C2 Beacon — contain, eradicate, recover"',
+   366→      '—',
+   367→      '  A. True positive — isolate FIN-WS-07, disable sarah.k\'s sessions,',
+   368→      '     follow the C2 playbook, hand the timeline to IR',
+   369→      '  B. False positive — close it and move on',
+   370→      '  C. Write to management and wait for instructions before acting',
+   371→      '  D. Delete the scheduled task yourself and call it resolved',
+   372→    ],
+   373→    prompt: 'Your verdict and next move?',
+   374→    choices: [
+   375→      { text: 'A — True positive: contain, follow the playbook, hand off', ok: true, feedback: 'Correct on every axis: verdict matches evidence, containment comes first, the playbook governs the response, and the timeline hands IR everything they need. This is what a complete investigation closing looks like.' },
+   376→      { text: 'B — False positive', feedback: 'The evidence says the opposite: confirmed C2 infrastructure, a persistence mechanism, lateral authentication. Closing it invites the attacker to keep the keys they planted. The evidence decides, not the hope.' },
+   377→      { text: 'C — Report and wait', feedback: 'Reporting is part of it, but every minute of waiting is attacker time on a finance workstation with payment files. Containment decisions are pre-authorized in playbooks precisely so analysts never have to wait.' },
+   378→      { text: 'D — Delete the task and declare victory', feedback: 'Two failures in one: containment never happened (the beacon and the account are still live), and eradication without containment is bailing water while the hole is open. Solo-hero fixes also skip the record — response is a playbook, not improvisation.' },
+   379→    ],
+   380→    teach: 'Step 7 — report and respond. SANS PICERL runs from here: Contain (isolate host, kill sessions) → Eradicate (remove persistence, close the mail entry point, rotate credentials) → Recover (rebuild from clean, monitor) → Lessons Learned (why did detection take 4 hours? fix that). The loop closes; next investigation starts faster.',
+   381→  },
+   382→]
+   383→
+   384→/* ============================================================
+   385→   How to learn investigation properly — the practice system
+   386→   ============================================================ */
+   387→
+   388→export const STUDY_CARDS: StudyCard[] = [
+   389→  {
+   390→    id: 'loop',
+   391→    title: 'Learn in loops, not lines',
+   392→    plain: 'Reading about investigation builds vocabulary, not skill. Every guided course worth taking — TryHackMe rooms, LetsDefend alerts, CyberDefenders cases — follows the same loop: watch a small step, DO it yourself immediately, explain it back in your own words, repeat on a new alert. Skill lives in the reps, not the reading.',
+   393→    drill: 'After each lesson here, redo its workflow on a DIFFERENT alert without re-reading anything. If you stall, that is the gap — reread only that part.',
+   394→  },
+   395→  {
+   396→    id: 'five-ws',
+   397→    title: 'Ask the 5Ws + H of every alert',
+   398→    plain: 'Reporters and investigators share one habit: before any conclusion, answer Who (which account?), What (exactly which process, file, connection?), When (UTC timestamp?), Where (which hosts, which networks?), Why (why did this trigger — what behavior?) and How (how did it get there?). If you cannot answer all six, you are not ready for a verdict.',
+   399→    drill: 'Before every verdict, write the six answers in one line each. Any line you cannot fill becomes your next query.',
+   400→  },
+   401→  {
+   402→    id: 'hypothesis',
+   403→    title: 'Investigate like a scientist',
+   404→    plain: 'Strong analysts work hypothesis-driven: "I believe FIN-WS-07 is beaconing to C2, because the destination is tagged and the timing is periodic. What would prove me WRONG?" — then they hunt for the disproof. Trying to break your own theory is what separates investigation from confirmation bias.',
+   405→    drill: 'Before opening any alert, write your guess and one thing that would falsify it. Then go look for that thing first.',
+   406→  },
+   407→  {
+   408→    id: 'reps',
+   409→    title: 'Daily reps beat marathons',
+   410→    plain: 'One alert triaged end-to-end every day builds more skill than a twelve-hour weekend binge — pattern recognition is a compound-interest asset. Working analysts who read published case write-ups weekly absorb hundreds of "attack stories" they later recognize instantly in live alerts.',
+   411→    drill: 'One full alert triage daily on this platform; one real incident write-up read weekly; one timeline rebuilt from scratch weekly.',
+   412→  },
+   413→  {
+   414→    id: 'handoff',
+   415→    title: 'Master the handoff story',
+   416→    plain: 'L1 analysts do not work alone — every serious case ends in a handoff to L2, IR or engineering, and the quality of that handoff is your reputation. The professional format never changes: VERDICT (what I concluded) → EVIDENCE (the facts) → TIMELINE (the story) → CONFIDENCE (how sure, and why) → NEXT STEP (what I recommend).',
+   417→    drill: 'Say every case close-out out loud in that exact order — even to yourself. It becomes automatic, and your escalations become the ones leads trust.',
+   418→  },
+   419→  {
+   420→    id: 'traps',
+   421→    title: 'The three fresher traps',
+   422→    plain: 'Trap one: tutorial-hopping — collecting courses, finishing none, building no reps. Trap two: verdict-first — deciding "this is malware" in the first ten seconds, then only collecting proof that agrees. Trap three: skipping documentation because it "slows you down" — undocumented work is unusable work, which means it might as well not have happened.',
+   423→    drill: 'Catch yourself once per shift: "am I in a loop, am I proving a verdict, is it written down?" All three noes is a bad shift.',
+   424→  },
+   425→]
+   426→
+   427→/* ============================================================
+   428→   Case progress helpers
+   429→   ============================================================ */
+   430→
+   431→/** Stages of the guided case solved so far. */
+   432→export function caseStagesSolved(p: LabProgress): number {
+   433→  return CASE_SIM.filter((s) => p.methodStages[s.id]).length
+   434→}
+   435→
+   436→/** True when every case stage was solved at least once. */
+   437→export function caseClosed(p: LabProgress): boolean {
+   438→  return CASE_SIM.every((s) => p.methodStages[s.id])
+   439→}
+   440→
+   441→/** Index of the first unsolved stage (for resuming the wizard). */
+   442→export function firstUnsolvedStage(p: LabProgress): number {
+   443→  const i = CASE_SIM.findIndex((s) => !p.methodStages[s.id])
+   444→  return i === -1 ? CASE_SIM.length - 1 : i
+   445→}
+   446→
