@@ -1,0 +1,818 @@
+     1→     1→// ============================================================
+     2→     2→// SOC Simulator — REAL-TIME threat intelligence engine
+     3→     3→// (server-only: fans out to live internet sources)
+     4→     4→//
+     5→     5→// Live, keyless sources:
+     6→     6→//   · ip-api.com            — geo / ASN / ISP / hosting / proxy  (IP)
+     7→     7→//   · Shodan InternetDB     — open ports, hostnames, vulns, tags (IP)
+     8→     8→//   · Tor Project bulk list — real Tor exit nodes                (IP)
+     9→     9→//   · Feodo Tracker         — live abuse.ch C2 IP blocklist      (IP)
+    10→    10→//   · FireHOL level-1       — aggregated criminal IP blocklist   (IP)
+    11→    11→//   · Google DNS (DoH)      — real A / AAAA / MX resolution      (Domain/URL/Email)
+    12→    12→//   · RDAP                  — real registration date / registrar (Domain/URL)
+    13→    13→//   · crt.sh                — certificate transparency history   (Domain/URL)
+    14→    14→//   · OpenPhish community   — live phishing URL feed             (Domain/URL/Email)
+    15→    15→//   · NVD                   — real CVE records incl. CISA KEV    (CVE)
+    16→    16→//   · FIRST EPSS            — real exploitation probability      (CVE)
+    17→    17→// Optional (API key in .env):
+    18→    18→//   · VirusTotal v3         — VIRUSTOTAL_API_KEY   (IP/Domain/URL/Hash)
+    19→    19→//   · AbuseIPDB v2          — ABUSEIPDB_API_KEY    (IP)
+    20→    20→//
+    21→    21→// Blocklists & results are cached in memory with TTLs; every provider
+    22→    22→// runs under a hard timeout so one slow source never blocks the page.
+    23→    23→// The deterministic simulator (intel-enrich.ts) is kept as fallback and
+    24→    24→// as the scenario layer for engine-linked hostile indicators — its cards
+    25→    25→// are clearly labelled SIM while live data is labelled LIVE.
+    26→    26→// ============================================================
+    27→    27→
+    28→    28→import { IOCS, type Ioc } from './intel'
+    29→    29→import { EXTERNAL_IPS, MALICIOUS_DOMAINS } from './shared/ids'
+    30→    30→import {
+    31→    31→  enrichIoc, detectIocKind, isInternalIp,
+    32→    32→  recommendationsFor, tipFor,
+    33→    33→  type EnrichResult, type IocKind, type ProviderResult, type Verdict, type RelatedAlert,
+    34→    34→} from './intel-enrich'
+    35→    35→
+    36→    36→// ---------- wire types ----------
+    37→    37→
+    38→    38→export interface LiveProviderResult extends ProviderResult {
+    39→    39→  live: boolean
+    40→    40→  raw?: string // truncated raw JSON for the expandable viewer
+    41→    41→}
+    42→    42→
+    43→    43→export interface IntelCapabilities {
+    44→    44→  virustotal: boolean
+    45→    45→  abuseipdb: boolean
+    46→    46→}
+    47→    47→
+    48→    48→export interface RealGeo {
+    49→    49→  city: string; country: string; isp: string; asn: string; org: string
+    50→    50→  proxy: boolean; hosting: boolean
+    51→    51→}
+    52→    52→
+    53→    53→export interface RealDns { resolved: boolean; a: string[]; aaaa: string[]; mx: string[] }
+    54→    54→
+    55→    55→export interface RealDomainAge {
+    56→    56→  created: string | null; registrar: string | null
+    57→    57→  ageDays: number | null; statuses: string[]
+    58→    58→}
+    59→    59→
+    60→    60→export interface RealShodan { ports: number[]; hostnames: string[]; vulns: string[]; tags: string[] }
+    61→    61→
+    62→    62→export interface RealCve {
+    63→    63→  id: string; cvss: number | null; cvssVector: string; severity: string
+    64→    64→  published: string; updated: string; kev: boolean; kevAdded: string | null
+    65→    65→  epss: number | null; epssPercentile: number | null
+    66→    66→  description: string; refs: string[]; cwe: string
+    67→    67→}
+    68→    68→
+    69→    69→export interface LookupResult extends Omit<EnrichResult, 'providers' | 'geo'> {
+    70→    70→  providers: LiveProviderResult[]
+    71→    71→  live: boolean          // at least one live source answered
+    72→    72→  degraded: boolean      // live was attempted but every source failed
+    73→    73→  elapsedMs: number
+    74→    74→  capabilities: IntelCapabilities
+    75→    75→  signals: string[]      // human-readable real-world hit reasons
+    76→    76→  geo?: RealGeo
+    77→    77→  dns?: RealDns
+    78→    78→  domainAge?: RealDomainAge
+    79→    79→  shodan?: RealShodan
+    80→    80→  cve?: RealCve
+    81→    81→}
+    82→    82→
+    83→    83→// ---------- generic helpers ----------
+    84→    84→
+    85→    85→const UA = 'CyberRange-SOC-Academy/1.0 (SOC analyst training platform)'
+    86→    86→
+    87→    87→async function xfetch(url: string, init: RequestInit = {}, timeoutMs = 5500): Promise<Response> {
+    88→    88→  const ctl = new AbortController()
+    89→    89→  const t = setTimeout(() => ctl.abort(), timeoutMs)
+    90→    90→  try {
+    91→    91→    return await fetch(url, {
+    92→    92→      ...init,
+    93→    93→      signal: ctl.signal,
+    94→    94→      headers: { 'user-agent': UA, ...(init.headers ?? {}) },
+    95→    95→      cache: 'no-store',
+    96→    96→    })
+    97→    97→  } finally {
+    98→    98→    clearTimeout(t)
+    99→    99→  }
+   100→   100→}
+   101→   101→
+   102→   102→// TTL cache — module-level, survives across requests in the server process
+   103→   103→const mem = new Map<string, { v: unknown; exp: number }>()
+   104→   104→async function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+   105→   105→  const hit = mem.get(key)
+   106→   106→  if (hit && hit.exp > Date.now()) return hit.v as T
+   107→   107→  const v = await loader()
+   108→   108→  mem.set(key, { v, exp: Date.now() + ttlMs })
+   109→   109→  return v
+   110→   110→}
+   111→   111→
+   112→   112→// token bucket — keeps us inside each provider's free-tier limits
+   113→   113→const buckets = new Map<string, { tokens: number; last: number }>()
+   114→   114→function takeToken(key: string, perMin: number): boolean {
+   115→   115→  const now = Date.now()
+   116→   116→  const b = buckets.get(key) ?? { tokens: perMin, last: now }
+   117→   117→  const refilled = Math.min(perMin, b.tokens + ((now - b.last) / 60_000) * perMin)
+   118→   118→  if (refilled < 1) { buckets.set(key, { tokens: refilled, last: now }); return false }
+   119→   119→  buckets.set(key, { tokens: refilled - 1, last: now })
+   120→   120→  return true
+   121→   121→}
+   122→   122→
+   123→   123→function hostOf(v: string): string {
+   124→   124→  try {
+   125→   125→    const u = new URL(v.includes('://') ? v : `http://${v}`)
+   126→   126→    return u.hostname.toLowerCase()
+   127→   127→  } catch {
+   128→   128→    return v.toLowerCase().split('/')[0]
+   129→   129→  }
+   130→   130→}
+   131→   131→
+   132→   132→function truncateRaw(obj: unknown, max = 2200): string | undefined {
+   133→   133→  try {
+   134→   134→    const s = JSON.stringify(obj)
+   135→   135→    return s.length > max ? s.slice(0, max) + ' …(truncated)' : s
+   136→   136→  } catch { return undefined }
+   137→   137→}
+   138→   138→
+   139→   139→// ---------- blocklists (cached feeds) ----------
+   140→   140→
+   141→   141→async function getTorExits(): Promise<Set<string>> {
+   142→   142→  return cached('bl:tor', 6 * 3600_000, async () => {
+   143→   143→    const r = await xfetch('https://check.torproject.org/torbulkexitlist', {}, 8000)
+   144→   144→    const txt = await r.text()
+   145→   145→    return new Set(txt.split('\n').map((l) => l.trim()).filter((l) => /^\d+\.\d+\.\d+\.\d+$/.test(l)))
+   146→   146→  })
+   147→   147→}
+   148→   148→
+   149→   149→async function getFeodoC2(): Promise<Map<string, { port: string; malware: string; status: string }>> {
+   150→   150→  return cached('bl:feodo', 30 * 60_000, async () => {
+   151→   151→    const r = await xfetch('https://feodotracker.abuse.ch/downloads/ipblocklist.json', {}, 8000)
+   152→   152→    const arr = (await r.json()) as Array<{ ip_address: string; port: number | string; malware: string; status: string }>
+   153→   153→    const m = new Map<string, { port: string; malware: string; status: string }>()
+   154→   154→    for (const row of arr) m.set(row.ip_address, { port: String(row.port), malware: row.malware, status: row.status })
+   155→   155→    return m
+   156→   156→  })
+   157→   157→}
+   158→   158→
+   159→   159→// FireHOL level-1 → CIDR ranges as [startInt, endInt]
+   160→   160→function ipToInt(ip: string): number {
+   161→   161→  const p = ip.split('.').map(Number)
+   162→   162→  return ((p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0
+   163→   163→}
+   164→   164→async function getFirehol(): Promise<Array<[number, number]>> {
+   165→   165→  return cached('bl:firehol', 6 * 3600_000, async () => {
+   166→   166→    const r = await xfetch('https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_level1.netset', {}, 8000)
+   167→   167→    const txt = await r.text()
+   168→   168→    const out: Array<[number, number]> = []
+   169→   169→    for (const line of txt.split('\n')) {
+   170→   170→      const l = line.trim()
+   171→   171→      if (!l || l.startsWith('#')) continue
+   172→   172→      const [base, bits] = l.split('/')
+   173→   173→      if (!base || !/^\d+\.\d+\.\d+\.\d+$/.test(base)) continue
+   174→   174→      const mask = bits ? parseInt(bits, 10) : 32
+   175→   175→      const start = ipToInt(base)
+   176→   176→      const size = mask === 0 ? 4294967296 : 2 ** (32 - mask)
+   177→   177→      out.push([start, start + size - 1])
+   178→   178→    }
+   179→   179→    return out
+   180→   180→  })
+   181→   181→}
+   182→   182→
+   183→   183→async function getOpenPhish(): Promise<{ urls: Set<string>; hosts: Set<string> }> {
+   184→   184→  return cached('bl:openphish', 6 * 3600_000, async () => {
+   185→   185→    const r = await xfetch('https://openphish.com/feed.txt', {}, 9000)
+   186→   186→    const txt = await r.text()
+   187→   187→    const urls = new Set<string>()
+   188→   188→    const hosts = new Set<string>()
+   189→   189→    for (const line of txt.split('\n')) {
+   190→   190→      const u = line.trim()
+   191→   191→      if (!u || !u.startsWith('http')) continue
+   192→   192→      urls.add(u)
+   193→   193→      try { hosts.add(new URL(u).hostname.toLowerCase()) } catch { /* skip */ }
+   194→   194→    }
+   195→   195→    return { urls, hosts }
+   196→   196→  })
+   197→   197→}
+   198→   198→
+   199→   199→function inFirehol(ranges: Array<[number, number]>, ip: string): boolean {
+   200→   200→  if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return false
+   201→   201→  const n = ipToInt(ip)
+   202→   202→  for (const [a, b] of ranges) if (n >= a && n <= b) return true
+   203→   203→  return false
+   204→   204→}
+   205→   205→
+   206→   206→// ---------- provider fetchers (each returns a card or null on failure) ----------
+   207→   207→
+   208→   208→async function pIpApi(ip: string): Promise<LiveProviderResult | null> {
+   209→   209→  if (!takeToken('ip-api', 40)) return null
+   210→   210→  try {
+   211→   211→    const r = await xfetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,message,country,city,isp,org,as,asnum,proxy,hosting`)
+   212→   212→    const j = await r.json()
+   213→   213→    if (j.status !== 'success') return null
+   214→   214→    return {
+   215→   215→      provider: 'ip-api GeoIP & ASN', live: true, status: 'info',
+   216→   216→      summary: `${j.city ?? '—'}, ${j.country ?? '—'} — ${j.isp ?? 'unknown ISP'}${j.hosting ? ' · datacenter/hosting' : ''}${j.proxy ? ' · anonymizer/proxy flag' : ''}`,
+   217→   217→      details: [
+   218→   218→        { k: 'Country / city', v: `${j.country ?? '—'} / ${j.city ?? '—'}` },
+   219→   219→        { k: 'ASN', v: j.as ? `${j.as}` : String(j.asnum ?? '—') },
+   220→   220→        { k: 'ISP / org', v: `${j.isp ?? '—'} / ${j.org ?? '—'}` },
+   221→   221→        { k: 'Flags', v: `hosting: ${j.hosting ? 'yes' : 'no'} · proxy: ${j.proxy ? 'yes' : 'no'}` },
+   222→   222→      ],
+   223→   223→      latencyMs: 0, raw: truncateRaw(j),
+   224→   224→    }
+   225→   225→  } catch { return null }
+   226→   226→}
+   227→   227→
+   228→   228→async function pShodan(ip: string): Promise<{ card: LiveProviderResult; data: RealShodan } | null> {
+   229→   229→  try {
+   230→   230→    const r = await xfetch(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`, {}, 6000)
+   231→   231→    if (r.status === 404) {
+   232→   232→      return { card: { provider: 'Shodan InternetDB', live: true, status: 'info', summary: 'No Shodan scan data for this address (not an internet-facing host, or not yet scanned)', details: [{ k: 'Coverage', v: 'none' }], latencyMs: 0 }, data: { ports: [], hostnames: [], vulns: [], tags: [] } }
+   233→   233→    }
+   234→   234→    const j = await r.json()
+   235→   235→    const data: RealShodan = {
+   236→   236→      ports: (j.ports ?? []).slice(0, 15),
+   237→   237→      hostnames: (j.hostnames ?? []).slice(0, 8),
+   238→   238→      vulns: (j.vulns ?? []).slice(0, 12),
+   239→   239→      tags: j.tags ?? [],
+   240→   240→    }
+   241→   241→    const bits = [
+   242→   242→      data.ports.length ? `open ports ${data.ports.join(', ')}` : 'no open ports seen',
+   243→   243→      data.vulns.length ? `${data.vulns.length} published CVEs on the banner` : null,
+   244→   244→      data.tags.length ? `tags: ${data.tags.join(', ')}` : null,
+   245→   245→    ].filter(Boolean)
+   246→   246→    return {
+   247→   247→      card: {
+   248→   248→        provider: 'Shodan InternetDB', live: true, status: data.vulns.length >= 3 ? 'suspicious' : 'info',
+   249→   249→        summary: bits.length ? bits.join(' — ') : 'Scanned by Shodan but minimal exposed surface',
+   250→   250→        details: [
+   251→   251→          { k: 'Open ports', v: data.ports.length ? data.ports.join(', ') : '—' },
+   252→   252→          { k: 'Hostnames', v: data.hostnames.length ? data.hostnames.join(', ') : '—' },
+   253→   253→          { k: 'Software CVEs', v: data.vulns.length ? data.vulns.join(', ') : '—' },
+   254→   254→          ...(data.tags.length ? [{ k: 'Tags', v: data.tags.join(', ') }] : []),
+   255→   255→        ],
+   256→   256→        latencyMs: 0, raw: truncateRaw(j),
+   257→   257→      },
+   258→   258→      data,
+   259→   259→    }
+   260→   260→  } catch { return null }
+   261→   261→}
+   262→   262→
+   263→   263→async function pTor(ip: string): Promise<LiveProviderResult | null> {
+   264→   264→  try {
+   265→   265→    const set = await getTorExits()
+   266→   266→    const is = set.has(ip)
+   267→   267→    if (!is) return null
+   268→   268→    return {
+   269→   269→      provider: 'Tor Exit List (torproject.org)', live: true, status: 'suspicious',
+   270→   270→      summary: 'Confirmed Tor exit node — traffic may come from ANY anonymous user, not a single actor',
+   271→   271→      details: [
+   272→   272→        { k: 'Listed', v: 'yes — official Tor bulk exit list' },
+   273→   273→        { k: 'Meaning', v: 'anonymity infrastructure; combine with behaviour before judging' },
+   274→   274→      ],
+   275→   275→      latencyMs: 0,
+   276→   276→    }
+   277→   277→  } catch { return null }
+   278→   278→}
+   279→   279→
+   280→   280→async function pFeodo(ip: string): Promise<LiveProviderResult | null> {
+   281→   281→  try {
+   282→   282→    const m = await getFeodoC2()
+   283→   283→    const hit = m.get(ip)
+   284→   284→    if (!hit) return null
+   285→   285→    return {
+   286→   286→      provider: 'Feodo Tracker (abuse.ch)', live: true, status: 'malicious',
+   287→   287→      summary: `Live botnet C2 — ${hit.malware || 'botnet'} on port ${hit.port}, currently ${hit.status}`,
+   288→   288→      details: [
+   289→   289→        { k: 'Malware family', v: hit.malware || 'botnet C2' },
+   290→   290→        { k: 'C2 port', v: hit.port },
+   291→   291→        { k: 'Status', v: hit.status },
+   292→   292→        { k: 'Feed', v: 'feodotracker.abuse.ch recommended blocklist' },
+   293→   293→      ],
+   294→   294→      latencyMs: 0,
+   295→   295→    }
+   296→   296→  } catch { return null }
+   297→   297→}
+   298→   298→
+   299→   299→async function pFirehol(ip: string): Promise<LiveProviderResult | null> {
+   300→   300→  try {
+   301→   301→    const ranges = await getFirehol()
+   302→   302→    if (!inFirehol(ranges, ip)) return null
+   303→   303→    return {
+   304→   304→      provider: 'FireHOL Level-1', live: true, status: 'malicious',
+   305→   305→      summary: 'IP is on the FireHOL level-1 criminal blocklist (aggregates Spamhaus DROP/EDROP, DShield, malware C2s)',
+   306→   306→      details: [
+   307→   307→        { k: 'List', v: 'firehol_level1 (attack/criminal sources, near-zero false positives)' },
+   308→   308→        { k: 'Advice', v: 'block at perimeter; any contact FROM it is likely hostile' },
+   309→   309→      ],
+   310→   310→      latencyMs: 0,
+   311→   311→    }
+   312→   312→  } catch { return null }
+   313→   313→}
+   314→   314→
+   315→   315→async function pAbuseIpdb(ip: string, key: string): Promise<LiveProviderResult | null> {
+   316→   316→  if (!key || !takeToken('abuseipdb', 40)) return null
+   317→   317→  try {
+   318→   318→    const r = await xfetch(`https://api.abuseipdb.com/api/v2/check?ipAddress=${encodeURIComponent(ip)}&maxAgeInDays=90`, { headers: { Key: key, Accept: 'application/json' } })
+   319→   319→    if (!r.ok) return null
+   320→   320→    const j = await r.json()
+   321→   321→    const d = j?.data
+   322→   322→    if (!d) return null
+   323→   323→    const conf = d.abuseConfidenceScore ?? 0
+   324→   324→    return {
+   325→   325→      provider: 'AbuseIPDB', live: true, status: conf >= 55 ? 'malicious' : conf >= 25 ? 'suspicious' : 'clean',
+   326→   326→      summary: conf >= 55
+   327→   327→        ? `High abuse confidence (${conf}/100) from ${d.totalReports ?? 0} community reports`
+   328→   328→        : conf >= 25
+   329→   329→          ? `Moderate abuse reports (${conf}/100) — verify before trusting`
+   330→   330→          : `Little or no abuse reported (${conf}/100)`,
+   331→   331→      details: [
+   332→   332→        { k: 'Abuse confidence', v: `${conf}/100` },
+   333→   333→        { k: 'Reports (90d)', v: String(d.totalReports ?? 0) },
+   334→   334→        { k: 'Usage type', v: d.usageType ?? '—' },
+   335→   335→        { k: 'Tor exit', v: d.isTor ? 'yes' : 'no' },
+   336→   336→      ],
+   337→   337→      latencyMs: 0, raw: truncateRaw(d),
+   338→   338→    }
+   339→   339→  } catch { return null }
+   340→   340→}
+   341→   341→
+   342→   342→async function pDns(host: string): Promise<{ card: LiveProviderResult; data: RealDns } | null> {
+   343→   343→  try {
+   344→   344→    const grab = async (type: string) => {
+   345→   345→      const r = await xfetch(`https://dns.google/resolve?name=${encodeURIComponent(host)}&type=${type}`, {}, 4500)
+   346→   346→      const j = await r.json()
+   347→   347→      return ((j.Answer ?? []) as Array<{ type: number; data: string }>).map((x) => x.data)
+   348→   348→    }
+   349→   349→    const [a, aaaa, mx] = await Promise.all([grab('A'), grab('AAAA'), grab('MX')])
+   350→   350→    const data: RealDns = { resolved: a.length > 0 || aaaa.length > 0, a: a.slice(0, 6), aaaa: aaaa.slice(0, 3), mx: mx.slice(0, 4) }
+   351→   351→    return {
+   352→   352→      card: {
+   353→   353→        provider: 'Google DNS (DoH)', live: true, status: data.resolved ? 'info' : 'suspicious',
+   354→   354→        summary: data.resolved
+   355→   355→          ? `Resolves${data.a.length ? ` to ${data.a.join(', ')}` : ''}${data.mx.length ? ` — mail via ${data.mx.length} MX record${data.mx.length > 1 ? 's' : ''}` : ''}`
+   356→   356→          : 'Does not resolve (NXDOMAIN / dead) — common for sinkholed, expired or rotated infrastructure',
+   357→   357→        details: [
+   358→   358→          { k: 'A', v: data.a.length ? data.a.join(', ') : '—' },
+   359→   359→          { k: 'AAAA', v: data.aaaa.length ? data.aaaa.join(', ') : '—' },
+   360→   360→          { k: 'MX', v: data.mx.length ? data.mx.join(' · ') : '—' },
+   361→   361→        ],
+   362→   362→        latencyMs: 0,
+   363→   363→      },
+   364→   364→      data,
+   365→   365→    }
+   366→   366→  } catch { return null }
+   367→   367→}
+   368→   368→
+   369→   369→async function pRdap(host: string): Promise<{ card: LiveProviderResult; data: RealDomainAge } | null> {
+   370→   370→  try {
+   371→   371→    // .com/.net via Verisign RDAP; everything else via the rdap.org bootstrap redirect
+   372→   372→    const url = /\.com$|\.net$/i.test(host)
+   373→   373→      ? `https://rdap.verisign.com/${host.endsWith('.com') ? 'com' : 'net'}/v1/domain/${encodeURIComponent(host)}`
+   374→   374→      : `https://rdap.org/domain/${encodeURIComponent(host)}`
+   375→   375→    const r = await xfetch(url, {}, 7000)
+   376→   376→    if (r.status === 404) return { card: { provider: 'RDAP (WHOIS)', live: true, status: 'suspicious', summary: 'Domain is NOT registered (or was just dropped) — no authoritative registration record', details: [{ k: 'Registered', v: 'no record found' }], latencyMs: 0 }, data: { created: null, registrar: null, ageDays: null, statuses: ['not found'] } }
+   377→   377→    if (!r.ok) return null
+   378→   378→    const j = await r.json()
+   379→   379→    const created = Array.isArray(j.events) ? j.events.find((e: { eventAction: string }) => e.eventAction === 'registration')?.eventDate ?? null : null
+   380→   380→    const registrar = Array.isArray(j.entities)
+   381→   381→      ? j.entities.find((e: { roles: string[] }) => e.roles?.includes('registrar'))?.vcardArray?.[1]?.find((f: string[]) => f[0] === 'fn')?.[3] ?? null
+   382→   382→      : null
+   383→   383→    const ageDays = created ? Math.floor((Date.now() - new Date(created).getTime()) / 86_400_000) : null
+   384→   384→    const data: RealDomainAge = { created, registrar, ageDays, statuses: (j.status ?? []).slice(0, 5) }
+   385→   385→    const status: ProviderResult['status'] = ageDays !== null && ageDays <= 30 ? 'suspicious' : ageDays !== null && ageDays <= 120 ? 'info' : 'info'
+   386→   386→    return {
+   387→   387→      card: {
+   388→   388→        provider: 'RDAP (WHOIS)', live: true, status,
+   389→   389→        summary: ageDays === null
+   390→   390→          ? `Registration data present (created ${created ?? 'unknown'})`
+   391→   391→          : ageDays <= 30
+   392→   392→            ? `Registered only ${ageDays} days ago — FRESH infrastructure, the classic phishing/malware signal`
+   393→   393→            : ageDays <= 400
+   394→   394→              ? `Domain age ${ageDays} days — relatively young; check history before trusting`
+   395→   395→              : `Long-lived domain (${Math.floor(ageDays / 365)}y ${Math.floor((ageDays % 365) / 30)}mo) — age lends credibility`,
+   396→   396→        details: [
+   397→   397→          { k: 'Created', v: created ?? '—' },
+   398→   398→          { k: 'Age', v: ageDays !== null ? `${ageDays} days` : '—' },
+   399→   399→          { k: 'Registrar', v: registrar ?? '—' },
+   400→   400→          { k: 'Status flags', v: data.statuses.length ? data.statuses.join(', ') : '—' },
+   401→   401→        ],
+   402→   402→        latencyMs: 0, raw: truncateRaw({ created, registrar, statuses: j.status }),
+   403→   403→      },
+   404→   404→      data,
+   405→   405→    }
+   406→   406→  } catch { return null }
+   407→   407→}
+   408→   408→
+   409→   409→async function pCrtsh(host: string): Promise<LiveProviderResult | null> {
+   410→   410→  try {
+   411→   411→    const r = await xfetch(`https://crt.sh/?q=%25.${encodeURIComponent(host)}&output=json`, {}, 5000)
+   412→   412→    if (!r.ok) return null
+   413→   413→    const arr = await r.json()
+   414→   414→    if (!Array.isArray(arr)) return null
+   415→   415→    const dates = arr.map((c: { entry_timestamp: string }) => c.entry_timestamp).sort()
+   416→   416→    const first = dates[0]
+   417→   417→    const issuers = Array.from(new Set(arr.slice(-40).map((c: { issuer_name: string }) => String(c.issuer_name).match(/O=([^,]+)/)?.[1] ?? 'unknown'))).slice(0, 4)
+   418→   418→    const ageDays = first ? Math.floor((Date.now() - new Date(first).getTime()) / 86_400_000) : null
+   419→   419→    return {
+   420→   420→      provider: 'crt.sh Certificate History', live: true, status: 'info',
+   421→   421→      summary: `${arr.length} certificate${arr.length === 1 ? '' : 's'} logged — first seen ${first ? `${ageDays} days ago (${first.slice(0, 10)})` : '—'}`,
+   422→   422→      details: [
+   423→   423→        { k: 'Certificates', v: String(arr.length) },
+   424→   424→        { k: 'First cert', v: first ? first.slice(0, 10) : '—' },
+   425→   425→        { k: 'Recent issuers', v: issuers.join(' · ') || '—' },
+   426→   426→      ],
+   427→   427→      latencyMs: 0,
+   428→   428→    }
+   429→   429→  } catch { return null }
+   430→   430→}
+   431→   431→
+   432→   432→async function pOpenPhish(indicator: string, host: string): Promise<LiveProviderResult | null> {
+   433→   433→  try {
+   434→   434→    const feed = await getOpenPhish()
+   435→   435→    const urlHit = indicator.startsWith('http') && feed.urls.has(indicator)
+   436→   436→    const hostHit = feed.hosts.has(host)
+   437→   437→    if (!urlHit && !hostHit) return null
+   438→   438→    return {
+   439→   439→      provider: 'OpenPhish', live: true, status: 'malicious',
+   440→   440→      summary: urlHit
+   441→   441→        ? 'URL is on the live OpenPhish phishing feed (active phishing page right now)'
+   442→   442→        : 'Host appears on the live OpenPhish phishing feed — currently hosting phishing content',
+   443→   443→      details: [
+   444→   444→        { k: 'Feed', v: 'openphish.com community feed (real-time)' },
+   445→   445→        { k: 'Match', v: urlHit ? 'exact URL' : 'hostname' },
+   446→   446→        { k: 'Advice', v: 'block + purge mail + reset any credentials entered on it' },
+   447→   447→      ],
+   448→   448→      latencyMs: 0,
+   449→   449→    }
+   450→   450→  } catch { return null }
+   451→   451→}
+   452→   452→
+   453→   453→// ---------- VirusTotal (optional key) ----------
+   454→   454→
+   455→   455→function vtStatsCard(provider: string, stats: Record<string, number>, kindLabel: string, extra: Array<{ k: string; v: string }>, raw: unknown): LiveProviderResult {
+   456→   456→  const mal = stats.malicious ?? 0
+   457→   457→  const sus = stats.suspicious ?? 0
+   458→   458→  const total = mal + sus + (stats.harmless ?? 0) + (stats.undetected ?? 0)
+   459→   459→  const status: ProviderResult['status'] = mal >= 5 ? 'malicious' : mal + sus >= 1 ? 'suspicious' : 'clean'
+   460→   460→  return {
+   461→   461→    provider, live: true, status,
+   462→   462→    summary: total
+   463→   463→      ? mal >= 5
+   464→   464→        ? `${mal}/${total} engines flag this ${kindLabel} as malicious`
+   465→   465→        : mal + sus >= 1
+   466→   466→          ? `Only ${mal + sus}/${total} engines flag it — weak / mixed signal`
+   467→   467→          : `0/${total} detections — not flagged by any engine`
+   468→   468→      : 'No analysis statistics returned',
+   469→   469→    details: [
+   470→   470→      { k: 'Detections', v: `${mal} malicious · ${sus} suspicious / ${total}` },
+   471→   471→      ...extra,
+   472→   472→    ],
+   473→   473→    latencyMs: 0, raw: truncateRaw(raw),
+   474→   474→  }
+   475→   475→}
+   476→   476→
+   477→   477→async function pVt(kind: IocKind, value: string, key: string): Promise<LiveProviderResult | null> {
+   478→   478→  if (!key || !takeToken('vt', 4)) return null
+   479→   479→  try {
+   480→   480→    let path = ''
+   481→   481→    let label = kind.toLowerCase()
+   482→   482→    if (kind === 'IP') path = `ip_addresses/${value}`
+   483→   483→    else if (kind === 'Domain') path = `domains/${value}`
+   484→   484→    else if (kind === 'Hash') path = `files/${value}`
+   485→   485→    else if (kind === 'URL') {
+   486→   486→      const id = Buffer.from(value).toString('base64').replace(/=+$/, '')
+   487→   487→      path = `urls/${id}`
+   488→   488→      label = 'url'
+   489→   489→    } else return null
+   490→   490→    const r = await xfetch(`https://www.virustotal.com/api/v3/${path}`, { headers: { 'x-apikey': key } }, 7000)
+   491→   491→    if (!r.ok) {
+   492→   492→      if (r.status === 404) return { provider: 'VirusTotal', live: true, status: 'clean', summary: 'Not in the VirusTotal corpus (never submitted / fresh indicator)', details: [{ k: 'Note', v: 'absence of data ≠ safe — fresh infrastructure is common' }], latencyMs: 0 }
+   493→   493→      if (r.status === 401 || r.status === 403) return { provider: 'VirusTotal', live: false, status: 'info', summary: 'API key rejected — check VIRUSTOTAL_API_KEY', details: [], latencyMs: 0 }
+   494→   494→      return null
+   495→   495→    }
+   496→   496→    const j = await r.json()
+   497→   497→    const attrs = j?.data?.attributes ?? {}
+   498→   498→    const stats = attrs.last_analysis_stats ?? {}
+   499→   499→    const extra: Array<{ k: string; v: string }> = [{ k: 'Last scanned', v: attrs.last_analysis_date ? new Date(attrs.last_analysis_date * 1000).toISOString().slice(0, 10) : '—' }]
+   500→   500→    if (kind === 'Hash') {
+   501→   501→      const cls = attrs.popular_threat_classification?.suggested_threat_label
+   502→   502→      if (cls) extra.push({ k: 'Family label', v: cls })
+   503→   503→      const names = (attrs.names ?? []).slice(0, 3)
+   504→   504→      if (names.length) extra.push({ k: 'Also known as', v: names.join(', ') })
+   505→   505→    }
+   506→   506→    if (kind === 'IP' && attrs.country) extra.push({ k: 'VT country', v: attrs.country })
+   507→   507→    if (kind === 'IP' && typeof attrs.reputation === 'number') extra.push({ k: 'VT reputation', v: String(attrs.reputation) })
+   508→   508→    if (kind === 'Domain' && attrs.categories) extra.push({ k: 'Categories', v: Object.values(attrs.categories).slice(0, 3).join(', ') })
+   509→   509→    return vtStatsCard('VirusTotal', stats, label, extra, { stats, id: j?.data?.id, label: attrs.popular_threat_classification?.suggested_threat_label })
+   510→   510→  } catch { return null }
+   511→   511→}
+   512→   512→
+   513→   513→// ---------- NVD / EPSS (CVE) ----------
+   514→   514→
+   515→   515→function cvssSeverity(score: number | null): string {
+   516→   516→  if (score === null) return '—'
+   517→   517→  if (score >= 9) return 'Critical'
+   518→   518→  if (score >= 7) return 'High'
+   519→   519→  if (score >= 4) return 'Medium'
+   520→   520→  return 'Low'
+   521→   521→}
+   522→   522→
+   523→   523→async function pNvd(cve: string): Promise<{ card: LiveProviderResult; data: RealCve } | null> {
+   524→   524→  if (!takeToken('nvd', 4)) return null
+   525→   525→  try {
+   526→   526→    const r = await xfetch(`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(cve)}`, {}, 9000)
+   527→   527→    if (!r.ok) return null
+   528→   528→    const j = await r.json()
+   529→   529→    const v = j?.vulnerabilities?.[0]?.cve
+   530→   530→    if (!v) return { card: { provider: 'NVD (NIST)', live: true, status: 'info', summary: 'CVE id exists in syntax but has no NVD record (rejected/reserved)', details: [{ k: 'Record', v: 'not published' }], latencyMs: 0 }, data: { id: cve, cvss: null, cvssVector: '', severity: '—', published: '', updated: '', kev: false, kevAdded: null, epss: null, epssPercentile: null, description: 'No published NVD record for this identifier.', refs: [], cwe: '' } }
+   531→   531→    const desc = (v.descriptions ?? []).find((d: { lang: string }) => d.lang === 'en')?.value ?? ''
+   532→   532→    const v31 = (v.metrics?.cvssMetricV31 ?? v.metrics?.cvssMetricV30 ?? [])[0]?.cvssData
+   533→   533→    const v2 = (v.metrics?.cvssMetricV2 ?? [])[0]?.cvssData
+   534→   534→    const cvss = v31?.baseScore ?? v2?.baseScore ?? null
+   535→   535→    const kev = !!v.cisaExploitAdd
+   536→   536→    const data: RealCve = {
+   537→   537→      id: v.id, cvss, cvssVector: v31?.vectorString ?? v2?.vectorString ?? '',
+   538→   538→      severity: cvssSeverity(cvss),
+   539→   539→      published: v.published?.slice(0, 10) ?? '', updated: v.lastModified?.slice(0, 10) ?? '',
+   540→   540→      kev, kevAdded: v.cisaExploitAdd?.slice(0, 10) ?? null,
+   541→   541→      epss: null, epssPercentile: null,
+   542→   542→      description: desc.length > 600 ? desc.slice(0, 600) + ' …' : desc,
+   543→   543→      refs: (v.references ?? []).map((x: { url: string }) => x.url).slice(0, 5),
+   544→   544→      cwe: (v.weaknesses ?? [])[0]?.description?.[0]?.value ?? '—',
+   545→   545→    }
+   546→   546→    return {
+   547→   547→      card: {
+   548→   548→        provider: 'NVD (NIST)', live: true, status: kev ? 'malicious' : (cvss ?? 0) >= 9 ? 'suspicious' : 'info',
+   549→   549→        summary: `${data.severity} (CVSS ${cvss ?? '—'}) — ${kev ? 'ON the CISA Known Exploited Vulnerabilities catalog — exploited IN THE WILD' : desc.slice(0, 110)}`,
+   550→   550→        details: [
+   551→   551→          { k: 'CVSS v3.1', v: `${cvss ?? '—'} ${data.cvssVector ?? ''}` },
+   552→   552→          { k: 'CISA KEV', v: kev ? `LISTED — added ${data.kevAdded}` : 'not listed' },
+   553→   553→          { k: 'CWE', v: data.cwe },
+   554→   554→          { k: 'Published / updated', v: `${data.published} / ${data.updated}` },
+   555→   555→        ],
+   556→   556→        latencyMs: 0, raw: truncateRaw(v, 1800),
+   557→   557→      },
+   558→   558→      data,
+   559→   559→    }
+   560→   560→  } catch { return null }
+   561→   561→}
+   562→   562→
+   563→   563→async function pEpss(cve: string): Promise<{ card: LiveProviderResult; epss: number | null; pct: number | null }> {
+   564→   564→  try {
+   565→   565→    const r = await xfetch(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cve)}`, {}, 6000)
+   566→   566→    const j = await r.json()
+   567→   567→    const d = j?.data?.[0]
+   568→   568→    const epss = d ? Number(d.epss) : null
+   569→   569→    const pct = d ? Number(d.percentile) : null
+   570→   570→    if (epss === null || Number.isNaN(epss)) return { card: null as unknown as LiveProviderResult, epss: null, pct: null }
+   571→   571→    const p = Math.round(epss * 1000) / 10
+   572→   572→    const card: LiveProviderResult = {
+   573→   573→      provider: 'FIRST EPSS', live: true, status: p >= 30 ? 'malicious' : p >= 10 ? 'suspicious' : 'info',
+   574→   574→      summary: `${p}% probability of exploitation in the next 30 days (percentile ${pct !== null && !Number.isNaN(pct) ? Math.round(pct * 100) : '—'})`,
+   575→   575→      details: [
+   576→   576→        { k: 'EPSS score', v: `${epss}` },
+   577→   577→        { k: 'Percentile', v: pct !== null && !Number.isNaN(pct) ? `${Math.round(pct * 100)}% of all CVEs score lower` : '—' },
+   578→   578→        { k: 'Model', v: 'FIRST.org — machine-learned from real-world exploit telemetry' },
+   579→   579→      ],
+   580→   580→      latencyMs: 0,
+   581→   581→    }
+   582→   582→    return { card, epss, pct }
+   583→   583→  } catch { return { card: null as unknown as LiveProviderResult, epss: null, pct: null } }
+   584→   584→}
+   585→   585→
+   586→   586→// ---------- live orchestration ----------
+   587→   587→
+   588→   588→export function intelCapabilities(): IntelCapabilities {
+   589→   589→  return {
+   590→   590→    virustotal: !!process.env.VIRUSTOTAL_API_KEY,
+   591→   591→    abuseipdb: !!process.env.ABUSEIPDB_API_KEY,
+   592→   592→  }
+   593→   593→}
+   594→   594→
+   595→   595→interface LiveCore {
+   596→   596→  score: number
+   597→   597→  signals: string[]
+   598→   598→  providers: LiveProviderResult[]
+   599→   599→  geo?: RealGeo
+   600→   600→  dns?: RealDns
+   601→   601→  domainAge?: RealDomainAge
+   602→   602→  shodan?: RealShodan
+   603→   603→  cve?: RealCve
+   604→   604→  anyLive: boolean
+   605→   605→}
+   606→   606→
+   607→   607→async function runLive(query: string, kind: IocKind, caps: IntelCapabilities): Promise<LiveCore> {
+   608→   608→  const providers: LiveProviderResult[] = []
+   609→   609→  const signals: string[] = []
+   610→   610→  let score = 0
+   611→   611→  const out: LiveCore = { score: 0, signals, providers, anyLive: false }
+   612→   612→
+   613→   613→  const host = kind === 'URL' ? hostOf(query) : kind === 'Email' ? (query.split('@')[1] ?? '') : query
+   614→   614→
+   615→   615→  const push = (p: LiveProviderResult | null) => { if (p) providers.push(p) }
+   616→   616→
+   617→   617→  if (kind === 'IP' || kind === 'IPv6') {
+   618→   618→    const [geo, shodan, tor, feodo, firehol, abuse, vt] = await Promise.allSettled([
+   619→   619→      pIpApi(query),
+   620→   620→      kind === 'IP' ? pShodan(query) : Promise.resolve(null),
+   621→   621→      kind === 'IP' ? pTor(query) : Promise.resolve(null),
+   622→   622→      kind === 'IP' ? pFeodo(query) : Promise.resolve(null),
+   623→   623→      kind === 'IP' ? pFirehol(query) : Promise.resolve(null),
+   624→   624→      caps.abuseipdb ? pAbuseIpdb(query, process.env.ABUSEIPDB_API_KEY ?? '') : Promise.resolve(null),
+   625→   625→      caps.virustotal ? pVt(kind, query, process.env.VIRUSTOTAL_API_KEY ?? '') : Promise.resolve(null),
+   626→   626→    ])
+   627→   627→    if (geo.status === 'fulfilled' && geo.value) {
+   628→   628→      push(geo.value)
+   629→   629→      try { const raw = JSON.parse(geo.value.raw ?? '{}'); out.geo = { city: raw.city ?? '—', country: raw.country ?? '—', isp: raw.isp ?? '—', asn: raw.as ?? '—', org: raw.org ?? '—', proxy: !!raw.proxy, hosting: !!raw.hosting } } catch { /* raw truncation edge */ }
+   630→   630→    }
+   631→   631→    if (shodan.status === 'fulfilled' && shodan.value) { push(shodan.value.card); out.shodan = shodan.value.data; if (shodan.value.data.vulns.length) { signals.push(`Exposed software with ${shodan.value.data.vulns.length} published CVEs`); score += Math.min(20, shodan.value.data.vulns.length * 7) } }
+   632→   632→    if (tor.status === 'fulfilled' && tor.value) { push(tor.value); signals.push('Tor exit node (official Tor Project list)'); score += 22 }
+   633→   633→    if (feodo.status === 'fulfilled' && feodo.value) { push(feodo.value); signals.push('Live botnet C2 (Feodo Tracker)'); score += 72 }
+   634→   634→    if (firehol.status === 'fulfilled' && firehol.value) { push(firehol.value); signals.push('Criminal blocklist (FireHOL level-1)'); score += 62 }
+   635→   635→    if (abuse.status === 'fulfilled' && abuse.value) { push(abuse.value); if (abuse.value.status === 'malicious') { score += 35; signals.push('High AbuseIPDB abuse confidence') } else if (abuse.value.status === 'suspicious') score += 12 }
+   636→   636→    if (vt.status === 'fulfilled' && vt.value) { push(vt.value); const m = /(\d+)\/\d+ engines/.exec(vt.value.summary); if (m && vt.value.status === 'malicious') { score += 45; signals.push('VirusTotal engine consensus: malicious') } else if (m && vt.value.status === 'suspicious') score += 10 }
+   637→   637→  } else if (kind === 'Domain' || kind === 'URL' || kind === 'Email') {
+   638→   638→    const target = kind === 'Email' ? host : query
+   639→   639→    const [dns, rdap, crt, phish, vt] = await Promise.allSettled([
+   640→   640→      kind === 'Email' ? Promise.resolve(null) : pDns(host),
+   641→   641→      kind === 'Email' ? Promise.resolve(null) : pRdap(host),
+   642→   642→      kind === 'Email' ? Promise.resolve(null) : pCrtsh(host),
+   643→   643→      pOpenPhish(target, host),
+   644→   644→      caps.virustotal ? pVt(kind === 'Email' ? 'Domain' : kind, kind === 'Email' ? host : query, process.env.VIRUSTOTAL_API_KEY ?? '') : Promise.resolve(null),
+   645→   645→    ])
+   646→   646→    if (dns.status === 'fulfilled' && dns.value) { push(dns.value.card); out.dns = dns.value.data; if (!dns.value.data.resolved) { score += 14; signals.push('Domain no longer resolves (dead/sinkholed)') } }
+   647→   647→    if (rdap.status === 'fulfilled' && rdap.value) {
+   648→   648→      push(rdap.value.card); out.domainAge = rdap.value.data
+   649→   649→      const age = rdap.value.data.ageDays
+   650→   650→      if (age !== null && age <= 30) { score += 30; signals.push(`Domain registered only ${age} days ago (fresh infrastructure)`) }
+   651→   651→      else if (age !== null && age <= 120) { score += 12; signals.push(`Young domain (${age} days)`) }
+   652→   652→    }
+   653→   653→    if (crt.status === 'fulfilled' && crt.value) {
+   654→   654→      push(crt.value)
+   655→   655→      const m = /first seen (\d+) days ago/.exec(crt.value.summary)
+   656→   656→      if (m && Number(m[1]) <= 30) { score += 12; signals.push(`First certificate issued only ${m[1]} days ago`) }
+   657→   657→    }
+   658→   658→    if (phish.status === 'fulfilled' && phish.value) { push(phish.value); signals.push('Listed on the live OpenPhish feed'); score += 70 }
+   659→   659→    if (vt.status === 'fulfilled' && vt.value) { push(vt.value); if (vt.value.status === 'malicious') { score += 45; signals.push('VirusTotal engine consensus: malicious') } else if (vt.value.status === 'suspicious') score += 10 }
+   660→   660→  } else if (kind === 'Hash') {
+   661→   661→    const vt = await pVt('Hash', query, process.env.VIRUSTOTAL_API_KEY ?? '').catch(() => null)
+   662→   662→    if (vt) {
+   663→   663→      push(vt)
+   664→   664→      if (vt.status === 'malicious') { score += 70; signals.push('VirusTotal: malware detection consensus') }
+   665→   665→      else if (vt.status === 'clean') signals.push('Hash known to VirusTotal with 0 detections')
+   666→   666→      const label = vt.details.find((d) => d.k === 'Family label')?.v
+   667→   667→      if (label) signals.push(`Family: ${label}`)
+   668→   668→    } else if (!caps.virustotal) {
+   669→   669→      push({
+   670→   670→        provider: 'VirusTotal', live: false, status: 'info',
+   671→   671→        summary: 'VirusTotal API key not configured — file hash reputation requires a key',
+   672→   672→        details: [
+   673→   673→          { k: 'How to enable', v: 'add VIRUSTOTAL_API_KEY=… to the project .env (free tier: 4 lookups/min)' },
+   674→   674→          { k: 'Meanwhile', v: 'scenario (SIM) cards below still provide the teaching verdict' },
+   675→   675→        ],
+   676→   676→        latencyMs: 0,
+   677→   677→      })
+   678→   678→    }
+   679→   679→  } else if (kind === 'CVE') {
+   680→   680→    const [nvd, epss] = await Promise.allSettled([pNvd(query), pEpss(query)])
+   681→   681→    if (nvd.status === 'fulfilled' && nvd.value) { push(nvd.value.card); out.cve = { ...nvd.value.data } }
+   682→   682→    if (epss.status === 'fulfilled' && epss.value.card) { push(epss.value.card); if (out.cve) { out.cve.epss = epss.value.epss; out.cve.epssPercentile = epss.value.pct } }
+   683→   683→    if (out.cve) {
+   684→   684→      if (out.cve.kev) { signals.push('CISA KEV — known exploited in the wild'); score += 60 }
+   685→   685→      if (out.cve.epss !== null && out.cve.epss >= 0.5) { score += 30; signals.push(`EPSS ≥ 50% (${Math.round(out.cve.epss * 1000) / 10}%)`) }
+   686→   686→      else if (out.cve.epss !== null && out.cve.epss >= 0.15) { score += 12; signals.push(`EPSS ${Math.round(out.cve.epss * 1000) / 10}%`) }
+   687→   687→      else if (out.cve.epss === 0) signals.push('EPSS ~0% — no observed exploitation')
+   688→   688→    }
+   689→   689→  }
+   690→   690→
+   691→   691→  out.anyLive = providers.some((p) => p.live)
+   692→   692→  out.score = Math.max(0, Math.min(100, Math.round(score)))
+   693→   693→  return out
+   694→   694→}
+   695→   695→
+   696→   696→// ---------- curated / scenario merge ----------
+   697→   697→
+   698→   698→function curatedHits(query: string): Ioc[] {
+   699→   699→  const q = query.trim().toLowerCase()
+   700→   700→  if (!q) return []
+   701→   701→  return IOCS.filter((i) => {
+   702→   702→    const v = i.value.toLowerCase()
+   703→   703→    return v === q || v.includes(q) || q.includes(v)
+   704→   704→  })
+   705→   705→}
+   706→   706→
+   707→   707→const ENGINE_BAD_IPS = new Set<string>(EXTERNAL_IPS)
+   708→   708→const ENGINE_BAD_DOMAINS = new Set<string>(MALICIOUS_DOMAINS)
+   709→   709→
+   710→   710→function verdictFromScore(score: number): Verdict {
+   711→   711→  if (score >= 70) return 'Malicious'
+   712→   712→  if (score >= 35) return 'Suspicious'
+   713→   713→  return 'Clean'
+   714→   714→}
+   715→   715→
+   716→   716→// ---------- main entry ----------
+   717→   717→
+   718→   718→export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[]): Promise<LookupResult> {
+   719→   719→  const t0 = Date.now()
+   720→   720→  const query = rawQuery.trim()
+   721→   721→  const kind = detectIocKind(query)
+   722→   722→  const caps = intelCapabilities()
+   723→   723→  const hits = curatedHits(query)
+   724→   724→  const hostile =
+   725→   725→    (kind === 'IP' && ENGINE_BAD_IPS.has(query)) ||
+   726→   726→    ((kind === 'Domain' || kind === 'URL' || kind === 'Email') && ENGINE_BAD_DOMAINS.has(hostOf(kind === 'Email' ? `http://${query.split('@')[1] ?? query}` : query)))
+   727→   727→
+   728→   728→  const sim = enrichIoc(query, [])
+   729→   729→  const simProviders: LiveProviderResult[] = sim.providers.map((p) => ({ ...p, live: false }))
+   730→   730→
+   731→   731→  // unparseable / internal — the simulator already handles both as teaching moments
+   732→   732→  if (kind === 'Unknown' || (kind === 'IP' && isInternalIp(query))) {
+   733→   733→    return {
+   734→   734→      ...sim,
+   735→   735→      geo: undefined,
+   736→   736→      providers: simProviders,
+   737→   737→      live: false, degraded: false,
+   738→   738→      elapsedMs: Date.now() - t0,
+   739→   739→      capabilities: caps,
+   740→   740→      signals: [],
+   741→   741→      relatedAlerts: relatedAlerts.length ? relatedAlerts : sim.relatedAlerts,
+   742→   742→    }
+   743→   743→  }
+   744→   744→
+   745→   745→  let live: LiveCore
+   746→   746→  try {
+   747→   747→    live = await runLive(query, kind, caps)
+   748→   748→  } catch {
+   749→   749→    live = { score: 0, signals: [], providers: [], anyLive: false }
+   750→   750→  }
+   751→   751→
+   752→   752→  const degraded = !live.anyLive
+   753→   753→
+   754→   754→  // ---- combined verdict ----
+   755→   755→  let score = live.score
+   756→   756→  const signals = [...live.signals]
+   757→   757→  if (hits.length > 0 && hits[0].confidence === 'High') {
+   758→   758→    // platform intel ground truth (scenario campaigns) — authoritative
+   759→   759→    score = Math.max(score, 88)
+   760→   760→    signals.push('Platform intel feed: high-confidence hostile indicator')
+   761→   761→  } else if (hits.length > 0 && hits[0].confidence === 'Medium') {
+   762→   762→    score = Math.max(score, 58)
+   763→   763→    signals.push('Platform intel feed: medium-confidence match')
+   764→   764→  }
+   765→   765→  // scenario coherence: engine-linked hostile infra stays at least Suspicious
+   766→   766→  if ((hostile || hits.length > 0) && score < 45 && kind !== 'CVE') {
+   767→   767→    score = 45
+   768→   768→    signals.push('Engine scenario flags this indicator as hostile infrastructure')
+   769→   769→  }
+   770→   770→  const verdict: Verdict = kind === 'CVE'
+   771→   771→    ? (live.cve?.kev ? 'Malicious' : (live.cve?.epss ?? 0) >= 0.3 || (live.cve?.cvss ?? 0) >= 9 ? 'Suspicious' : 'Clean')
+   772→   772→    : verdictFromScore(score)
+   773→   773→
+   774→   774→  // ---- providers: live first, then SIM cards when they add scenario context ----
+   775→   775→  const providers: LiveProviderResult[] = [...live.providers]
+   776→   776→  if (hits.length > 0 || hostile || degraded || kind === 'Email') providers.push(...simProviders)
+   777→   777→
+   778→   778→  // ---- recommendations & tip ----
+   779→   779→  let recommendations = recommendationsFor(verdict, kind)
+   780→   780→  if (kind === 'CVE') {
+   781→   781→    recommendations = live.cve?.kev
+   782→   782→      ? [
+   783→   783→          'KEV-listed: patch within the CISA deadline — this is exploited NOW, not theoretically',
+   784→   784→          'Check your attack surface: is any asset running the affected version? (Shodan / EASM scan)',
+   785→   785→          'Apply vendor mitigations immediately if patching cannot happen today',
+   786→   786→        ]
+   787→   787→      : [
+   788→   788→          'Cross-check EPSS: high probability = prioritise, low = schedule normally despite scary CVSS',
+   789→   789→          'Verify the affected component actually exists in your estate before alarming anyone',
+   790→   790→          'Track vendor advisories — CVSS alone never sets patch priority',
+   791→   791→        ]
+   792→   792→  }
+   793→   793→  const tip = kind === 'CVE'
+   794→   794→    ? 'Teaching point: CVSS measures impact in the abstract, EPSS measures exploitation in reality, KEV means it is happening NOW. Priority = KEV > EPSS > CVSS — never patch purely by CVSS order.'
+   795→   795→    : tipFor(verdict, kind)
+   796→   796→
+   797→   797→  return {
+   798→   798→    query, kind, verdict, score,
+   799→   799→    known: hits.length > 0,
+   800→   800→    curatedHits: hits,
+   801→   801→    internal: false,
+   802→   802→    geo: live.geo,
+   803→   803→    dns: live.dns,
+   804→   804→    domainAge: live.domainAge,
+   805→   805→    shodan: live.shodan,
+   806→   806→    cve: live.cve,
+   807→   807→    providers,
+   808→   808→    recommendations,
+   809→   809→    relatedAlerts: relatedAlerts,
+   810→   810→    tip,
+   811→   811→    live: live.anyLive,
+   812→   812→    degraded,
+   813→   813→    elapsedMs: Date.now() - t0,
+   814→   814→    capabilities: caps,
+   815→   815→    signals,
+   816→   816→  }
+   817→   817→}
+   818→   818→
