@@ -7,7 +7,7 @@
 // ============================================================
 
 import type { PlatformAlert } from '@/lib/soc/store'
-import type { DecisionDef, DecisionFeedback } from './types'
+import type { DecisionDef, DecisionDTO, DecisionFeedback } from './types'
 import type {
   AnalystLevel, LearningMode, ScenarioLength, Difficulty,
   SkillId, TrainingSelection,
@@ -21,9 +21,9 @@ import { pick, rr } from '@/lib/soc/shared/ids'
    ============================================================ */
 
 let optSeq = 0
-function opt(label: string, detail?: string): { id: string; label: string; detail?: string } {
+function opt(label: string, detail?: string | { detail: string }): { id: string; label: string; detail?: string } {
   optSeq += 1
-  return { id: `o${optSeq}`, label, detail }
+  return { id: `o${optSeq}`, label, detail: typeof detail === 'string' ? detail : detail?.detail }
 }
 
 function shuffleWith<T>(items: T[], decoys: T[]): T[] {
@@ -89,7 +89,7 @@ const T = DECISION_POINTS_MAX
 /** Server DTO projection — strips all grading material before anything leaves
  *  the process. This is the ONLY sanctioned way to ship a decision to the UI. */
 export function toDecisionDTO(d: DecisionDef): DecisionDTO {
-  const { correct, grading, alertGroundTruth, hintPenalty, ...dto } = d as Record<string, unknown>
+  const { correct, grading, alertGroundTruth, hintPenalty, ...dto } = d as unknown as Record<string, unknown>
   void correct; void grading; void alertGroundTruth; void hintPenalty
   return JSON.parse(JSON.stringify(dto)) as DecisionDTO
 }

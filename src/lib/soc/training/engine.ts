@@ -17,7 +17,7 @@ import {
 import type {
   AnalystLevel, DecisionDef, DecisionDTO, LearningMode, NextRecommendation,
   ScenarioInstance, ScenarioReport, ScenarioLength, ScenarioSpecDTO, SkillId,
-  SkillScore, TrainingSelection, LevelReadiness, ReadinessLine, AttemptSummary, TrainingCategoryId,
+  SkillScore, TrainingSelection, LevelReadiness, ReadinessLine, AttemptSummary,
 } from './types'
 import { LEVELS, TRAINING_CATEGORIES, difficultySpec, skillName } from './types'
 import { compileScript, gradeDecision, toDecisionDTO, type CompiledSet } from './decisions'
@@ -36,7 +36,7 @@ const CHAIN_FIT: Record<string, AnalystLevel[]> = {
   'identity-abuse': ['L2', 'L3'], 'cloud-takeover': ['L2', 'L3'],
 }
 
-function categoriesForTemplate(key: string): TrainingCategoryId[] {
+function categoriesForTemplate(key: string): string[] {
   const meta = metaForKey(key)
   if (!meta) return ['dns-network']
   return TRAINING_CATEGORIES.filter((c) => c.systemCategories.includes(meta.category) || c.templateKeys.includes(key)).map((c) => c.id)
@@ -283,7 +283,7 @@ export function decide(decisionId: string, answer: unknown): { ok: boolean; mess
   if (!d) return { ok: false, message: 'Decision not found' }
   if (d.answered) return { ok: false, message: 'Decision already answered' }
   const alert = inst.queue.find((q) => q.alertId === d.alertId)
-  const alertObj = alert ? getAlertRaw(alert.alertId) : undefined
+  const alertObj = (alert ? getAlertRaw(alert.alertId) : undefined) ?? undefined
   const result = gradeDecision(d, answer, alertObj)
   d.answered = true
   d.verdict = result.feedback.verdict

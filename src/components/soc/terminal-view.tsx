@@ -178,8 +178,8 @@ export function TerminalView() {
           const r = await fetch(`/api/soc/intel/lookup?q=${encodeURIComponent(rest)}`, { cache: 'no-store' })
           const data = (await r.json()) as {
             result?: {
-              kind: string; verdict: string; score: number; coverageNote?: string
-              providers?: Array<{ name: string; verdict: string; data?: unknown; keyRequired?: boolean; queried?: boolean }>
+              kind: string; verdict: string; score: number; query: string; coverageNote?: string
+              providers?: Array<{ provider: string; status: string; summary: string; details?: Array<{ k: string; v: string }>; latencyMs?: number; live?: boolean; pill?: string }>
               signals?: string[]; elapsedMs?: number; relatedAlerts?: Array<{ id: string; title: string; severity: string }>
             }
             error?: string
@@ -198,7 +198,7 @@ export function TerminalView() {
           if (res.providers?.length) {
             out('  providers:')
             for (const p of res.providers.slice(0, 10)) {
-              out(`    ${p.queried === false ? '◌' : '●'} ${p.name.padEnd(18)} ${p.verdict.split('\n')[0]}`)
+              out(`    ${p.live === false ? '◌' : '●'} ${(p.provider ?? 'source').padEnd(22)} ${String(p.summary ?? '').split('\n')[0]}`)
             }
           }
           if (res.signals?.length) {
@@ -227,7 +227,7 @@ export function TerminalView() {
           else if (args[i] === '--sla') slaOnly = true
           else if (args[i] === '-n') n = parseInt(args[i + 1] ?? '15') || 15
         }
-        let list = vm.findings.filter((f) => f.status !== 'Patched' && f.status !== 'Risk-Accepted')
+        let list = vm.findings.filter((f) => f.status !== 'Fixed' && f.status !== 'Risk-Accepted')
         if (sev) list = list.filter((f) => f.severity.toLowerCase() === sev)
         if (kevOnly) list = list.filter((f) => f.kev)
         if (slaOnly) list = list.filter((f) => f.dueInDays <= 0)

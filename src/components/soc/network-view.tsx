@@ -265,7 +265,7 @@ export function NetworkView() {
             disabled={!flows.length}
             onClick={() => downloadCsv(`flows-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`, [
               ['time', 'source_ip', 'src_port', 'dest_ip', 'dest_port', 'action', 'sensor', 'rule', 'count'],
-              ...flows.map((f) => [new Date(f.t).toISOString(), f.src, f.sport, f.dst, f.dport, f.action, f.source, f.rule ?? '', f.count ?? 1]),
+              ...flows.map((f) => [new Date(f.t).toISOString(), f.src, f.sport, f.dst, f.dport, f.action, f.source, f.rule ?? '', String(f.count ?? 1)]),
             ])}
           >
             <Download className="mr-1.5 h-3.5 w-3.5" /> Export flows (CSV)
