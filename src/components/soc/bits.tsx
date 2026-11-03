@@ -6,7 +6,34 @@
 
 import { cn } from '@/lib/utils'
 import type { Severity, AlertStatus, GroundTruth } from '@/lib/soc/shared/ids'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+
+// ============================================================
+// v20 interaction primitives — count-up numbers, hover lift,
+// panel glow. Pure client JS, no dependencies.
+// ============================================================
+
+/** Animates a number from its previous value to the new one (eased, rAF). */
+export function useCountUp(target: number, duration = 550): number {
+  const [value, setValue] = useState(target)
+  const prevRef = useRef(target)
+  useEffect(() => {
+    const from = prevRef.current
+    prevRef.current = target
+    if (from === target) return
+    let raf = 0
+    const t0 = performance.now()
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - t0) / duration)
+      const eased = 1 - Math.pow(1 - p, 3)
+      setValue(Math.round(from + (target - from) * eased))
+      if (p < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, duration])
+  return value
+}
 
 export const SEV_ORDER: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Info']
 
@@ -69,13 +96,20 @@ export function GroundTruthBadge({ g }: { g: GroundTruth }) {
 export function KpiCard({ label, value, sub, tone, icon }: {
   label: string; value: ReactNode; sub?: string; tone?: string; icon?: ReactNode
 }) {
+  // numeric values tick up/down instead of hard-swapping
+  const numeric = typeof value === 'number' ? value : null
+  const counted = useCountUp(numeric ?? 0)
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+    <div className="card-hover rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
       <div className="flex items-start justify-between">
         <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">{label}</div>
-        {icon ? <div className="text-zinc-600">{icon}</div> : null}
+        {icon ? (
+          <div className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-white/[0.04]">{icon}</div>
+        ) : null}
       </div>
-      <div className={cn('mt-1 font-mono text-2xl font-bold tabular-nums', tone ?? 'text-zinc-100')}>{value}</div>
+      <div className={cn('mt-1 font-mono text-2xl font-bold tabular-nums', tone ?? 'text-zinc-100')}>
+        {numeric != null ? counted : value}
+      </div>
       {sub ? <div className="mt-0.5 text-[11px] text-zinc-500">{sub}</div> : null}
     </div>
   )
@@ -85,9 +119,11 @@ export function Panel({ title, right, children, className }: {
   title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string
 }) {
   return (
-    <div className={cn('rounded-lg border border-zinc-800 bg-zinc-900/40', className)}>
+    <div className={cn('panel-hover rounded-lg border border-zinc-800 bg-zinc-900/40', className)}>
       {title ? (
-        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
+        <div className="relative flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
+          {/* neon hairline accent along the header */}
+          <span aria-hidden className="absolute inset-x-0 bottom-[-1px] h-px bg-gradient-to-r from-cyan-400/50 via-violet-400/25 to-transparent" />
           <h3 className="text-sm font-semibold text-zinc-200">{title}</h3>
           {right}
         </div>
@@ -99,7 +135,7 @@ export function Panel({ title, right, children, className }: {
 
 export function EmptyState({ icon, title, hint }: { icon?: ReactNode; title: string; hint?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
+    <div className="animate-fade-up flex flex-col items-center justify-center gap-2 p-8 text-center">
       {icon ? <div className="text-zinc-700">{icon}</div> : null}
       <div className="text-sm font-medium text-zinc-400">{title}</div>
       {hint ? <div className="max-w-sm text-xs text-zinc-600">{hint}</div> : null}

@@ -139,7 +139,12 @@ export function TrainingView() {
   const selection: TrainingSelection = { level, mode, categories: cats, difficulty, length, skills, pathId }
 
   if (loading) {
-    return <div className="flex h-64 items-center justify-center text-sm text-zinc-600">Loading Training Lab…</div>
+    return (
+      <div className="flex h-64 items-center justify-center gap-3 text-sm text-zinc-500">
+        <span className="h-2 w-2 animate-ping rounded-full bg-cyan-400" />
+        Loading Training Lab…
+      </div>
+    )
   }
 
   // active scenario → workspace
@@ -179,19 +184,20 @@ export function TrainingView() {
         </div>
       </div>
 
-      {tab === 'school' ? <ModuleLessons /> : (
+      {tab === 'school' ? <ModuleLessons key="school" /> : (
+      <div key="lab" className="stagger-children space-y-4">
       <>
 
       {/* recommendation banner */}
       {recommendations.length ? (
-        <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-teal-300"><Sparkles className="h-3.5 w-3.5" /> Recommended for you — targeted at your weakest skills</div>
+        <div className="rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300"><Sparkles className="h-3.5 w-3.5" /> Recommended for you — targeted at your weakest skills</div>
           <div className="grid gap-2 sm:grid-cols-3">
             {recommendations.map((r, i) => (
-              <button key={i} disabled={busy} onClick={() => void start(r.selection)} className="rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 text-left transition-colors hover:border-teal-500/50">
+              <button key={i} disabled={busy} onClick={() => void start(r.selection)} className="card-hover press rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 text-left transition-colors">
                 <div className="text-[11px] font-semibold text-zinc-200">{r.label}</div>
                 <div className="mt-0.5 text-[10px] leading-snug text-zinc-500">{r.reason}</div>
-                <div className="mt-1 font-mono text-[9px] text-teal-400/70">{r.selection.level} · {modeSpec(r.selection.mode).name}</div>
+                <div className="mt-1 font-mono text-[9px] text-cyan-400/70">{r.selection.level} · {modeSpec(r.selection.mode).name}</div>
               </button>
             ))}
           </div>
@@ -201,14 +207,14 @@ export function TrainingView() {
       {/* STEP 1 — level */}
       <section>
         <SectionTitle n={1} title="Choose your analyst level" />
-        <div className="grid gap-2 md:grid-cols-3">
+        <div className="stagger-children grid gap-2 md:grid-cols-3">
           {(['L1', 'L2', 'L3'] as AnalystLevel[]).map((l) => {
             const rdy = readiness.find((x) => x.level === l)
             const active = level === l
             return (
               <button
                 key={l} onClick={() => setLevel(l)}
-                className={cn('rounded-lg border p-3 text-left transition-colors', active ? LEVEL_TONE[l] : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-600')}
+                className={cn('press rounded-lg border p-3 text-left transition-all', active ? cn(LEVEL_TONE[l], 'shadow-[0_0_18px_rgba(34,211,238,0.12)]') : 'card-hover border-zinc-800 bg-zinc-900/40')}
               >
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-sm font-black">{l}</span>
@@ -228,7 +234,7 @@ export function TrainingView() {
       {/* STEP 2 — mode */}
       <section>
         <SectionTitle n={2} title="Choose a learning mode" />
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger-children grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {modesForLevel.map((m) => {
             const active = mode === m.id
             return (
@@ -236,10 +242,10 @@ export function TrainingView() {
                 key={m.id}
                 onClick={() => setMode(m.id)}
                 title={m.compatible ? m.blurb : `${m.name} is designed for ${m.levels.join('/')} — selecting it anyway will still work but the decision script fits ${m.recommended} best.`}
-                className={cn('rounded-lg border p-3 text-left transition-colors', active ? 'border-teal-500/50 bg-teal-500/5' : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-600', !m.compatible && 'opacity-60')}
+                className={cn('press rounded-lg border p-3 text-left transition-all', active ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_16px_rgba(34,211,238,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40', !m.compatible && 'opacity-60')}
               >
                 <div className="flex items-center gap-2 text-[11px] font-semibold text-zinc-200">
-                  <Icon name={m.icon} className="h-3.5 w-3.5 text-teal-400" />
+                  <Icon name={m.icon} className={cn('h-3.5 w-3.5', active ? 'text-cyan-300' : 'text-teal-400')} />
                   {m.name}
                   {m.recommended === level ? <span className="ml-auto rounded bg-teal-500/15 px-1 text-[9px] font-bold text-teal-300">rec.</span> : null}
                 </div>
@@ -262,9 +268,9 @@ export function TrainingView() {
                 key={c.id}
                 onClick={() => setCats((cur) => (cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id]))}
                 title={c.blurb}
-                className={cn('rounded-md border p-2 text-left transition-colors', active ? 'border-teal-500/50 bg-teal-500/10' : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-600')}
+                className={cn('press rounded-md border p-2 text-left transition-all', active ? 'border-cyan-400/60 bg-cyan-400/10 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.2)]' : 'card-hover border-zinc-800 bg-zinc-900/40')}
               >
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold text-zinc-200"><Icon name={c.icon} className="h-3 w-3 text-teal-400" /> {c.name}</div>
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold"><Icon name={c.icon} className={cn('h-3 w-3', active ? 'text-cyan-300' : 'text-teal-400')} /> {c.name}</div>
               </button>
             )
           })}
@@ -279,7 +285,7 @@ export function TrainingView() {
           <div className="space-y-1">
             {DIFFICULTIES.map((d) => (
               <button key={d.id} onClick={() => setDifficulty(d.id)} title={d.blurb}
-                className={cn('w-full rounded-md border px-2.5 py-1.5 text-left transition-colors', difficulty === d.id ? 'border-teal-500/50 bg-teal-500/10' : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-600')}>
+                className={cn('press w-full rounded-md border px-2.5 py-1.5 text-left transition-all', difficulty === d.id ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_12px_rgba(34,211,238,0.15)]' : 'hover:border-zinc-600 border-zinc-800 bg-zinc-900/40')}>
                 <span className="text-[11px] font-semibold text-zinc-200">{d.name}</span>
                 <span className="ml-2 text-[9px] text-zinc-500">{d.blurb}</span>
               </button>
@@ -291,7 +297,7 @@ export function TrainingView() {
           <div className="space-y-1">
             {LENGTHS.map((l) => (
               <button key={l.id} onClick={() => setLength(l.id)} title={`${l.decisionCap} decision points max`}
-                className={cn('w-full rounded-md border px-2.5 py-1.5 text-left transition-colors', length === l.id ? 'border-teal-500/50 bg-teal-500/10' : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-600')}>
+                className={cn('press w-full rounded-md border px-2.5 py-1.5 text-left transition-all', length === l.id ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_12px_rgba(34,211,238,0.15)]' : 'hover:border-zinc-600 border-zinc-800 bg-zinc-900/40')}>
                 <span className="text-[11px] font-semibold text-zinc-200">{l.name}</span>
                 <span className="ml-2 font-mono text-[9px] text-zinc-500">{l.minutes}</span>
               </button>
@@ -304,7 +310,7 @@ export function TrainingView() {
           <div className="flex flex-wrap gap-1">
             {SKILLS.map((s) => (
               <button key={s.id} onClick={() => setSkills((cur) => (cur.includes(s.id) ? cur.filter((x) => x !== s.id) : [...cur, s.id]))} title={s.desc}
-                className={cn('rounded-full border px-2 py-0.5 text-[9px] font-semibold transition-colors', skills.includes(s.id) ? 'border-teal-500/50 bg-teal-500/15 text-teal-300' : 'border-zinc-800 bg-zinc-900/40 text-zinc-500 hover:text-zinc-300')}>
+                className={cn('press rounded-full border px-2 py-0.5 text-[9px] font-semibold transition-all', skills.includes(s.id) ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.2)]' : 'border-zinc-800 bg-zinc-900/40 text-zinc-500 hover:text-zinc-300')}>
                 {s.name}
               </button>
             ))}
@@ -315,14 +321,14 @@ export function TrainingView() {
       {/* STEP 7 — training paths */}
       <section>
         <SectionTitle n={7} title="Training path (optional)" />
-        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="stagger-children grid gap-1.5 sm:grid-cols-2 lg:grid-cols-5">
           {TRAINING_PATHS.map((p) => {
             const prereqOk = p.prerequisites.every((pr) => history.some((h) => pathSpecHist(pr, h)))
             const active = pathId === p.id
             return (
               <button key={p.id} onClick={() => { setPathId(active ? undefined : p.id); setLevel(p.levels[0]); setMode(p.modes[0]); setCats(p.categories.slice(0, 2)) }}
                 title={p.blurb}
-                className={cn('rounded-md border p-2.5 text-left transition-colors', active ? 'border-amber-500/50 bg-amber-500/10' : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-600')}>
+                className={cn('press rounded-md border p-2.5 text-left transition-all', active ? 'border-amber-500/60 bg-amber-500/10 shadow-[0_0_14px_rgba(251,191,36,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40')}>
                 <div className="flex items-center gap-1 text-[10px] font-semibold text-zinc-200">
                   <Route className="h-3 w-3 text-amber-400" /> {p.name}
                 </div>
@@ -342,10 +348,10 @@ export function TrainingView() {
       </section>
 
       {/* start */}
-      <div className="sticky bottom-3 flex flex-wrap items-center gap-3 rounded-lg border border-teal-500/30 bg-[#0a0f1c]/95 p-3 shadow-lg backdrop-blur">
+      <div className="edge-gradient sticky bottom-3 flex flex-wrap items-center gap-3 rounded-lg p-3 shadow-[0_0_30px_rgba(34,211,238,0.12)] backdrop-blur">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold text-zinc-100">
-            Ready: <span className="text-teal-300">{level}</span> · {modeSpec(mode).name} · {difficultySpec(difficulty).name} · {lengthSpec(length).name}
+            Ready: <span className="text-cyan-300">{level}</span> · {modeSpec(mode).name} · {difficultySpec(difficulty).name} · {lengthSpec(length).name}
             {path ? <span className="text-amber-400"> · {path.name}</span> : null}
           </div>
           <div className="text-[10px] text-zinc-500">
@@ -356,7 +362,7 @@ export function TrainingView() {
         </div>
         <Button
           disabled={busy} onClick={() => void start(selection)}
-          className="h-9 bg-teal-600 px-5 text-sm font-bold text-white hover:bg-teal-500"
+          className="press h-9 bg-gradient-to-r from-cyan-500 to-violet-500 px-5 text-sm font-bold text-white shadow-[0_0_18px_rgba(34,211,238,0.35)] hover:from-cyan-400 hover:to-violet-400"
         >
           <Play className="mr-1.5 h-4 w-4" /> {busy ? 'Generating…' : 'Start scenario'}
         </Button>
@@ -364,7 +370,7 @@ export function TrainingView() {
 
       {/* history + readiness */}
       <section className="grid gap-3 lg:grid-cols-2">
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+        <div className="panel-hover rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
           <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500"><History className="h-3 w-3" /> Recent attempts</div>
           {history.length ? (
             <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
@@ -383,7 +389,7 @@ export function TrainingView() {
             <p className="text-[11px] text-zinc-600">No attempts yet — your first scored scenario builds the readiness baseline.</p>
           )}
         </div>
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+        <div className="panel-hover rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
           <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500"><Trophy className="h-3 w-3" /> Level readiness</div>
           <div className="space-y-2">
             {readiness.map((r) => (
@@ -413,6 +419,7 @@ export function TrainingView() {
         {showLib ? <LibraryBrowser search={libSearch} setSearch={setLibSearch} onPick={(sel) => void start(sel)} /> : null}
       </section>
       </>
+      </div>
       )}
     </div>
   )
@@ -429,7 +436,7 @@ function pathSpecHist(pathId: string, attempt: AttemptSummary): boolean {
 function SectionTitle({ n, title }: { n: number; title: string }) {
   return (
     <div className="mb-1.5 mt-1 flex items-center gap-1.5">
-      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-teal-500/15 font-mono text-[9px] font-bold text-teal-300">{n}</span>
+      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-cyan-400/15 font-mono text-[9px] font-bold text-cyan-300">{n}</span>
       <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">{title}</span>
     </div>
   )
@@ -452,7 +459,7 @@ function LibraryBrowser({ search, setSearch, onPick }: { search: string; setSear
       <div className="grid max-h-72 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((c) => (
           <button key={c.key} onClick={() => onPick({ level: (c.levels[0] as AnalystLevel) ?? 'L1', mode: 'guided', categories: c.categories.slice(0, 1) as TrainingSelection['categories'], difficulty: 'standard', length: 'standard', skills: [] })}
-            className="rounded-md border border-zinc-800 bg-zinc-900/40 p-2.5 text-left transition-colors hover:border-teal-500/40">
+            className="card-hover press rounded-md border border-zinc-800 bg-zinc-900/40 p-2.5 text-left transition-colors">
             <div className="flex items-center gap-1.5 text-[10px] font-semibold text-zinc-200">
               <span className="rounded bg-zinc-800 px-1 font-mono text-[8px] text-zinc-400">{c.levels.join('/')}</span>
               <span className={cn('rounded px-1 font-mono text-[8px]', c.kind === 'chain' ? 'bg-fuchsia-500/15 text-fuchsia-300' : 'bg-zinc-800 text-zinc-400')}>{c.kind}</span>

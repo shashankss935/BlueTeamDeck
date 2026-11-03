@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { KpiCard, Panel, SeverityBadge, StatusBadge, EmptyState, timeAgo, fmtDur, fmtClock, sourceColor } from './bits'
+import { useLabXp } from './use-lab-xp'
 import { levelFor } from '@/lib/soc/academy'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -47,6 +48,7 @@ function ageMinutes(a: PlatformAlert): number {
 
 export function DashboardView() {
   const { alerts, metrics, progress, incidents, netHistory, engine, setView, act, shift } = useSoc()
+  const labXp = useLabXp()
 
   // keep relative ages fresh
   const [, setTick] = useState(0)
@@ -103,7 +105,7 @@ export function DashboardView() {
     }))
   }, [alerts])
 
-  const level = progress ? levelFor(progress.xp) : null
+  const level = progress ? levelFor(progress.xp + labXp) : null
   const recent = alerts.slice(0, 12)
   const activeIncidents = incidents.filter((i) => i.status !== 'Closed')
   const critical = alerts.filter((a) => a.severity === 'Critical' && a.status !== 'Resolved').length
@@ -136,17 +138,17 @@ export function DashboardView() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/50 hover:text-amber-300" onClick={() => setView('triage')}>
+          <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => setView('triage')}>
             <Radar className="mr-1.5 h-3.5 w-3.5" /> Go triage
           </Button>
-          <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/50 hover:text-amber-300" onClick={() => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' })}>
+          <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-violet-400/50 hover:text-violet-300" onClick={() => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' })}>
             <Zap className="mr-1.5 h-3.5 w-3.5" /> {shift?.active ? 'End shift' : 'Start shift'}
           </Button>
         </div>
       </div>
 
       {/* KPI row */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="stagger-children grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard label="Critical open" value={critical} tone="text-red-400" sub="act now" icon={<Flame className="h-4 w-4 text-red-500/50" />} />
         <KpiCard label="High open" value={high} tone="text-orange-400" sub="investigate < 4h" />
         <KpiCard label="Open alerts" value={metrics?.openAlerts ?? 0} sub={`${alerts.length} total seen`} icon={<Radar className="h-4 w-4 text-zinc-600" />} />
@@ -197,15 +199,15 @@ export function DashboardView() {
               <AreaChart data={timeline} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gAlerts" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#fbbf24" stopOpacity={0.5} />
-                    <stop offset="100%" stopColor="#fbbf24" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.45} />
+                    <stop offset="100%" stopColor="#22d3ee" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="#27272a" strokeDasharray="2 4" vertical={false} />
-                <XAxis dataKey="t" tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={{ stroke: '#27272a' }} interval={4} />
-                <YAxis tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: '#a1a1aa' }} />
-                <Area type="monotone" dataKey="alerts" stroke="#fbbf24" strokeWidth={1.5} fill="url(#gAlerts)" />
+                <CartesianGrid stroke="#1b2745" strokeDasharray="2 4" vertical={false} />
+                <XAxis dataKey="t" tick={{ fill: '#7d8db0', fontSize: 10 }} tickLine={false} axisLine={{ stroke: '#1b2745' }} interval={4} />
+                <YAxis tick={{ fill: '#7d8db0', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: '#aebbd8' }} />
+                <Area type="monotone" dataKey="alerts" stroke="#22d3ee" strokeWidth={1.5} fill="url(#gAlerts)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -239,7 +241,7 @@ export function DashboardView() {
       </div>
 
       {/* v14: queue health strip */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="stagger-children grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
           <Hourglass className="h-5 w-5 shrink-0 text-amber-400" />
           <div className="min-w-0 flex-1">
@@ -280,17 +282,17 @@ export function DashboardView() {
       </div>
 
       {/* network + attack types + analyst */}
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="stagger-children grid gap-3 lg:grid-cols-3">
         <Panel title="Network throughput (live)" right={<span className="text-[10px] text-zinc-600">Mbps</span>}>
           <div className="h-40">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={netData} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-                <CartesianGrid stroke="#27272a" strokeDasharray="2 4" vertical={false} />
-                <XAxis dataKey="t" tick={{ fill: '#71717a', fontSize: 9 }} tickLine={false} axisLine={{ stroke: '#27272a' }} interval={9} />
-                <YAxis tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} />
-                <Area type="monotone" dataKey="in" stroke="#2dd4bf" strokeWidth={1.5} fill="#2dd4bf" fillOpacity={0.08} />
-                <Area type="monotone" dataKey="out" stroke="#fbbf24" strokeWidth={1.5} fill="#fbbf24" fillOpacity={0.08} />
+                <CartesianGrid stroke="#1b2745" strokeDasharray="2 4" vertical={false} />
+                <XAxis dataKey="t" tick={{ fill: '#7d8db0', fontSize: 9 }} tickLine={false} axisLine={{ stroke: '#1b2745' }} interval={9} />
+                <YAxis tick={{ fill: '#7d8db0', fontSize: 10 }} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} />
+                <Area type="monotone" dataKey="in" stroke="#22d3ee" strokeWidth={1.5} fill="#22d3ee" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="out" stroke="#a78bfa" strokeWidth={1.5} fill="#a78bfa" fillOpacity={0.08} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -303,9 +305,9 @@ export function DashboardView() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={typeData} layout="vertical" margin={{ top: 0, right: 8, left: 8, bottom: 0 }}>
                   <XAxis type="number" hide />
-                  <YAxis type="category" dataKey="name" width={120} tick={{ fill: '#a1a1aa', fontSize: 9 }} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
-                  <Bar dataKey="count" fill="#fb923c" radius={[0, 3, 3, 0]} barSize={12} />
+                  <YAxis type="category" dataKey="name" width={120} tick={{ fill: '#aebbd8', fontSize: 9 }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
+                  <Bar dataKey="count" fill="#a78bfa" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -320,9 +322,9 @@ export function DashboardView() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={srcData} layout="vertical" margin={{ top: 0, right: 8, left: 8, bottom: 0 }}>
                   <XAxis type="number" hide />
-                  <YAxis type="category" dataKey="name" width={86} tick={{ fill: '#a1a1aa', fontSize: 10 }} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
-                  <Bar dataKey="count" fill="#fbbf24" radius={[0, 3, 3, 0]} barSize={12} />
+                  <YAxis type="category" dataKey="name" width={86} tick={{ fill: '#aebbd8', fontSize: 10 }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
+                  <Bar dataKey="count" fill="#22d3ee" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -338,17 +340,17 @@ export function DashboardView() {
           {progress && level ? (
             <div className="flex h-40 flex-col justify-center gap-2">
               <div className="flex items-baseline justify-between">
-                <span className="text-sm font-bold text-amber-300">{level.name}</span>
-                <span className="font-mono text-xs text-zinc-400">{progress.xp} XP</span>
+                <span className="text-sm font-bold text-cyan-300">{level.name}</span>
+                <span className="font-mono text-xs text-zinc-400">{progress.xp + labXp} XP{labXp ? <span className="text-[10px] text-cyan-400/80"> · +{labXp} school</span> : null}</span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+              <div className="xp-shimmer h-1.5 overflow-hidden rounded-full bg-zinc-800">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-300 transition-all"
-                  style={{ width: `${level.next ? Math.min(100, ((progress.xp - level.min) / (level.next.min - level.min)) * 100) : 100}%` }}
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-700"
+                  style={{ width: `${level.next ? Math.min(100, ((progress.xp + labXp - level.min) / (level.next.min - level.min)) * 100) : 100}%` }}
                 />
               </div>
               <div className="text-[10px] text-zinc-500">
-                {level.next ? `${level.next.min - progress.xp} XP to ${level.next.name} (${level.next.role})` : 'Top rank achieved'}
+                {level.next ? `${level.next.min - progress.xp - labXp} XP to ${level.next.name} (${level.next.role})` : 'Top rank achieved'}
               </div>
               <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
                 <div className="text-zinc-500">Streak <span className="font-mono font-bold text-zinc-200">{progress.streak}</span></div>
@@ -356,7 +358,7 @@ export function DashboardView() {
                 <div className="text-zinc-500">Escalations <span className="font-mono font-bold text-zinc-200">{progress.escalations}</span></div>
                 <div className="text-zinc-500">Achievements <span className="font-mono font-bold text-zinc-200">{progress.achievements.length}</span></div>
               </div>
-              <Button size="sm" variant="ghost" className="mt-1 h-7 justify-start px-2 text-xs text-zinc-400 hover:text-amber-300" onClick={() => setView('career')}>
+              <Button size="sm" variant="ghost" className="press mt-1 h-7 justify-start px-2 text-xs text-zinc-400 hover:text-cyan-300" onClick={() => setView('career')}>
                 <TrendingUp className="mr-1 h-3.5 w-3.5" /> View career report
               </Button>
             </div>
@@ -372,7 +374,7 @@ export function DashboardView() {
                   <button
                     key={a.id}
                     onClick={() => setView('triage')}
-                    className="flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-left transition-colors hover:bg-zinc-800/50"
+                    className="press flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-left transition-colors hover:bg-zinc-800/50"
                   >
                     <SeverityBadge s={a.severity} />
                     <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{a.title}</span>
@@ -395,7 +397,7 @@ export function DashboardView() {
           {activeIncidents.length ? (
             <div className="grid gap-2 md:grid-cols-2">
               {activeIncidents.slice(0, 6).map((i) => (
-                <button key={i.id} onClick={() => setView('incidents')} className="w-full rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 text-left transition-colors hover:border-orange-500/40">
+                <button key={i.id} onClick={() => setView('incidents')} className="card-hover w-full rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 text-left transition-colors">
                   <div className="flex items-center gap-2">
                     <SeverityBadge s={i.severity} />
                     <span className="font-mono text-[10px] text-zinc-500">{i.id}</span>

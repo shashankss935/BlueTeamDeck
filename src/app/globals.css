@@ -210,7 +210,108 @@ body::before {
 }
 ::-webkit-scrollbar-thumb:hover { background: #38496f; }
 
+/* ============================================================
+   MOTION & INTERACTION LAYER (v20 — "advanced site" pass)
+   Entrance choreography, micro-interactions, reward juice.
+   Pure CSS — no JS libraries, no payload growth.
+   ============================================================ */
+
+/* --- entrance: fade-up (views, cards, panels) --- */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up { animation: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* stagger direct children of a grid/stack on mount */
+.stagger-children > * { animation: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stagger-children > *:nth-child(1)  { animation-delay: 0.03s; }
+.stagger-children > *:nth-child(2)  { animation-delay: 0.08s; }
+.stagger-children > *:nth-child(3)  { animation-delay: 0.13s; }
+.stagger-children > *:nth-child(4)  { animation-delay: 0.18s; }
+.stagger-children > *:nth-child(5)  { animation-delay: 0.23s; }
+.stagger-children > *:nth-child(6)  { animation-delay: 0.28s; }
+.stagger-children > *:nth-child(7)  { animation-delay: 0.33s; }
+.stagger-children > *:nth-child(8)  { animation-delay: 0.38s; }
+.stagger-children > *:nth-child(9)  { animation-delay: 0.43s; }
+.stagger-children > *:nth-child(10) { animation-delay: 0.48s; }
+.stagger-children > *:nth-child(11) { animation-delay: 0.53s; }
+.stagger-children > *:nth-child(12) { animation-delay: 0.58s; }
+
+/* --- entrance: scale-in (banners, popovers) --- */
+@keyframes scale-in {
+  from { opacity: 0; transform: translate(-50%, -10px) scale(0.92); }
+  to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+.animate-scale-in { animation: scale-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* --- micro-interaction: card lift + cyan focus glow on hover --- */
+.card-hover {
+  transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.card-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(34, 211, 238, 0.35);
+  box-shadow: 0 10px 28px -10px rgba(34, 211, 238, 0.18), 0 0 0 1px rgba(34, 211, 238, 0.06);
+}
+
+/* quieter variant for large panels: border brighten + ambient glow */
+.panel-hover { transition: border-color 0.25s ease, box-shadow 0.25s ease; }
+.panel-hover:hover {
+  border-color: rgba(148, 163, 184, 0.24);
+  box-shadow: 0 0 28px -14px rgba(34, 211, 238, 0.3);
+}
+
+/* button / row press feedback */
+.press { transition: transform 0.1s ease; }
+.press:active { transform: scale(0.97); }
+
+/* --- reward juice --- */
+/* shimmering sweep across progress bars */
+.xp-shimmer { position: relative; overflow: hidden; }
+.xp-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  animation: xp-sweep 2.2s ease-in-out infinite;
+}
+@keyframes xp-sweep {
+  0%   { transform: translateX(-100%); }
+  55%  { transform: translateX(100%); }
+  100% { transform: translateX(100%); }
+}
+
+/* floating "+N XP" that rises and dissolves */
+@keyframes xp-float {
+  0%   { opacity: 0; transform: translateY(6px) scale(0.8); }
+  18%  { opacity: 1; transform: translateY(0) scale(1); }
+  70%  { opacity: 1; transform: translateY(-14px); }
+  100% { opacity: 0; transform: translateY(-24px); }
+}
+.xp-float { animation: xp-float 2.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* gradient-bordered hero chrome (rank-up banner, featured cards) */
+.edge-gradient {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(rgba(11, 18, 34, 0.94), rgba(11, 18, 34, 0.94)) padding-box,
+    linear-gradient(120deg, rgba(34, 211, 238, 0.65), rgba(167, 139, 250, 0.65), rgba(232, 121, 249, 0.45)) border-box;
+}
+
+/* breathing glow for "live" badges */
+@keyframes glow-breathe {
+  0%, 100% { box-shadow: 0 0 10px rgba(34, 211, 238, 0.25); }
+  50%      { box-shadow: 0 0 22px rgba(34, 211, 238, 0.55); }
+}
+.animate-glow-breathe { animation: glow-breathe 2.6s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   body::before { animation: none; }
   .animate-pulse-soft { animation: none; }
+  .animate-fade-up, .animate-scale-in, .xp-float, .animate-glow-breathe { animation: none; }
+  .stagger-children > * { animation: none; }
+  .xp-shimmer::after { animation: none; opacity: 0; }
+  .card-hover:hover, .press:active { transform: none; }
 }

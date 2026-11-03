@@ -9,6 +9,7 @@
 
 import { useEffect, useState, useMemo } from 'react'
 import { useSoc } from '@/store/soc-client'
+import { useLabXp } from './use-lab-xp'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
 import { SOC_EXAMS, examKey, isExamPassed, passMark } from '@/lib/soc/academy-exams'
 import { Panel } from './bits'
@@ -49,6 +50,7 @@ const SKILLS = [
 
 export function CareerView() {
   const { progress, metrics, alerts, resetProgress } = useSoc()
+  const labXp = useLabXp()
   const [confirmReset, setConfirmReset] = useState(false)
   // v13: training-lab skill profile, readiness and attempt history
   const [tProfile, setTProfile] = useState<TrainingProfile | null>(null)
@@ -62,7 +64,7 @@ export function CareerView() {
   }, [])
 
   if (!progress) return null
-  const level = levelFor(progress.xp)
+  const level = levelFor(progress.xp + labXp)
   const unlocked = new Set(progress.achievements.map((a) => a.id))
 
   // practical skills observed from the session
@@ -160,22 +162,25 @@ export function CareerView() {
       </div>
 
       {/* rank card */}
-      <div className="rounded-lg border border-amber-500/25 bg-gradient-to-br from-amber-500/10 via-zinc-900/40 to-zinc-900/40 p-5">
+      <div className="edge-gradient rounded-lg p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-500/70">Current rank</div>
-            <div className="mt-0.5 text-2xl font-bold text-amber-300">{level.name}</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300/80">Current rank</div>
+            <div className="text-neon-gradient mt-0.5 text-2xl font-black">{level.name}</div>
             <div className="text-xs text-zinc-400">{level.role}</div>
           </div>
           <div className="text-right">
-            <div className="font-mono text-3xl font-bold text-zinc-100">{progress.xp}<span className="text-sm text-zinc-500"> XP</span></div>
+            <div className="font-mono text-3xl font-bold text-zinc-100">{progress.xp + labXp}<span className="text-sm text-zinc-500"> XP</span></div>
             <div className="mt-0.5 text-[11px] text-zinc-500">
-              {level.next ? `${level.next.min - progress.xp} XP → ${level.next.name} (${level.next.role})` : 'Maximum rank — Architect'}
+              {labXp ? <span className="text-cyan-400/80">incl. +{labXp} Investigation School · </span> : null}
+              {level.next ? `${level.next.min - progress.xp - labXp} XP → ${level.next.name} (${level.next.role})` : 'Maximum rank — Architect'}
             </div>
           </div>
         </div>
         <div className="mt-3">
-          <Progress value={level.next ? ((progress.xp - level.min) / (level.next.min - level.min)) * 100 : 100} className="h-2 bg-zinc-800" />
+          <div className="xp-shimmer h-2 overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-700" style={{ width: `${level.next ? Math.min(100, Math.max(3, ((progress.xp + labXp - level.min) / (level.next.min - level.min)) * 100)) : 100}%` }} />
+          </div>
           <div className="mt-1.5 flex justify-between text-[10px] text-zinc-600">
             <span>{level.min} XP</span>
             {level.next ? <span>{level.next.min} XP</span> : <span>∞</span>}
