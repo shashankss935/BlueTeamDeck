@@ -1,11 +1,12 @@
 // ============================================================
-// CyberRange SOC — Training Lab / Investigation School (v16)
+// CyberRange SOC — Training Lab / Investigation School (v17)
 //
 // Structured lessons that teach HOW to investigate with each of
-// the platform's 9 operational modules: what the module is for,
-// how a real investigation flows through it, the vocabulary a
-// junior analyst needs, hands-on missions on the LIVE telemetry,
-// a knowledge check, and the pitfalls that burn new hires.
+// the platform's 9 operational modules — written so a fresher
+// with ZERO security knowledge can follow: every lesson carries
+// a plain-language beginner box (story + analogy + first look),
+// and a Day-0 primer track explains SOC, alerts, attackers and
+// the shared vocabulary before any module is touched.
 //
 // Pure data + localStorage progress — zero payload impact, same
 // pattern as the IOA verdict store. Deep-links use the same view
@@ -60,6 +61,28 @@ export interface LessonQuiz {
   explain: string
 }
 
+/** Fresher-first context — assume the reader has never heard of a SOC. */
+export interface LessonBeginner {
+  /** What this module is, in plain story form a non-technical person gets. */
+  story: string
+  /** A everyday-life analogy that carries the whole concept. */
+  analogy: string
+  /** The safest possible first action inside the module — read-only, no wrong clicks. */
+  firstLook: string
+}
+
+/** Day-0 primer card — pre-module, zero-knowledge orientation. */
+export interface PrimerCard {
+  id: string
+  title: string
+  /** 3-5 plain sentences. No jargon, or jargon explained the moment it appears. */
+  plain: string
+  /** One everyday analogy that does the heavy lifting. */
+  analogy: string
+  /** Tiny check — pass it to move on. */
+  check: { q: string; options: string[]; answer: number; explain: string }
+}
+
 export interface ModuleLesson {
   id: string
   viewId: LessonViewId
@@ -67,6 +90,7 @@ export interface ModuleLesson {
   name: string
   group: 'Operations' | 'Intelligence' | 'Process'
   tagline: string
+  beginner: LessonBeginner
   /** Why the module exists in the SOC workflow. */
   mission: string
   concepts: LessonConcept[]
@@ -77,6 +101,87 @@ export interface ModuleLesson {
   proTips: string[]
   related: string[]
 }
+
+/* ============================================================
+   Day-0 primer — for readers who have never touched security
+   ============================================================ */
+
+export const START_HERE: PrimerCard[] = [
+  {
+    id: 'p1-soc',
+    title: 'What is a SOC — and why does it exist?',
+    plain: 'Companies are attacked digitally every single day: thieves stealing data, vandals locking files for ransom, spies copying secrets. A SOC (Security Operations Center) is the team of people whose whole job is to notice those attacks fast, decide whether each one is real, stop it, and write down what happened. You are joining that team as an analyst.',
+    analogy: 'Think hospital emergency room, but for a company\'s digital health. Patients arrive (alerts), a nurse triages severity (that is you, day one), doctors operate on the serious cases (incident responders).',
+    check: {
+      q: 'A SOC\'s main job is…',
+      options: ['Building and repairing the company\'s laptops', 'Noticing attacks early, deciding if they are real, and stopping them', 'Writing and hosting the company website'],
+      answer: 1,
+      explain: 'The SOC watches, decides and responds. Laptop repair is IT support; the website is marketing/engineering — different rooms, different jobs.',
+    },
+  },
+  {
+    id: 'p2-alert',
+    title: 'What is an alert?',
+    plain: 'Security tools watch everything all the time: who logs in, which emails arrive, what files get opened, what data crosses the network. When something LOOKS suspicious, the tool rings a bell — that bell is an alert. Here is the secret nobody tells you: most bells are false alarms. Your entire job is telling the real fires from the burnt toast.',
+    analogy: 'A smoke detector. It cannot tell a real fire from burnt toast or birthday candles — it just shouts when it smells smoke. Deciding which shout matters is exactly what an analyst does.',
+    check: {
+      q: 'Most alerts turn out to be…',
+      options: ['Confirmed attacks', 'False alarms or harmless activity', 'Spam email'],
+      answer: 1,
+      explain: 'In a real SOC the overwhelming majority of alerts are noise or authorized activity — which is why skillful triage (telling them apart) is so valuable.',
+    },
+  },
+  {
+    id: 'p3-attacker',
+    title: 'What attackers actually do (the recipe)',
+    plain: 'Nearly every attack follows the same recipe: GET IN (a fake email, a weak password, an unlocked door) → LOOK AROUND (pretend to belong, find valuable files) → SPREAD (steal keys to open more doors) → TAKE SOMETHING (copy out data, or lock everything and demand ransom). Each step can trip a detector — that is where your alerts come from.',
+    analogy: 'A burglar: walks around the house, tries windows, picks one lock, and grabs the valuables. They almost never teleport straight to the safe — the journey leaves traces at every step.',
+    check: {
+      q: 'Which is the attacker\'s recipe in order?',
+      options: ['Steal data → get in → look around', 'Get in → look around → spread → steal or lock', 'Look around → write a report → leave politely'],
+      answer: 1,
+      explain: 'Entry first, then discovery, then spread, then the payload. Knowing the order lets you guess what the attacker will do NEXT — and watch that door.',
+    },
+  },
+  {
+    id: 'p4-words',
+    title: 'The words you will see on day one',
+    plain: 'Alert — one bell from a security tool. Severity — how bad it would be if real: Critical, High, Medium, Low, Info. True Positive — a real attack. False Positive — a false alarm. IP address — a device\'s phone number on the network, like 10.0.2.55. Port — which door on that device, like 22 for the SSH door. SIEM — the big dashboard that collects all these bells in one place. MITRE ATT&CK — the encyclopedia that numbers every attacker trick, like T1566 = phishing.',
+    analogy: 'These are the kitchen words of a restaurant — mise en place, sauté, order up. You will hear them every hour, so learn them once and everything else gets easier.',
+    check: {
+      q: '10.0.2.55 is…',
+      options: ['An IP address — a device\'s address on the network', 'A port — a door number on one device', 'A password hash'],
+      answer: 0,
+      explain: 'Four numbers separated by dots = an IP address. A port would be a single number after a colon, like 10.0.2.55:22.',
+    },
+  },
+  {
+    id: 'p5-map',
+    title: 'How the 9 modules fit together',
+    plain: 'Read this platform left to right, like one shift: Command Center (what is burning?) → Alert Triage (look at each bell, decide) → Incidents (the case file when bells connect) → Network Monitor (the CCTV of the wire) → Threat Intel (who is behind it) → IOA Detections (alarms that fire on behavior) → Vulnerabilities (our own unlocked doors) → Playbooks (the wall plan for each emergency) → SIEM Terminal (ask any question by typing).',
+    analogy: 'A hospital tour: reception board (Command Center), triage nurse (Alert Triage), patient file (Incidents), X-ray (Network Monitor), records lookup (Threat Intel), symptoms-not-yet-diagnosable monitor (IOA), health inspection (Vulnerabilities), treatment protocol binder (Playbooks), and the phone that reaches every department (Terminal).',
+    check: {
+      q: 'You start your shift by…',
+      options: ['Exporting data from the SIEM Terminal', 'Reading the Command Center to see what is burning', 'Patching vulnerabilities yourself'],
+      answer: 1,
+      explain: 'Orient before acting: the Command Center tells you where you are needed. Patching is the vulnerability management team\'s process, not your first action.',
+    },
+  },
+  {
+    id: 'p6-loop',
+    title: 'What you do all day: the analyst loop',
+    plain: 'The whole job is one loop: LOOK (new alerts arrive) → READ (the evidence inside the alert — never judge by the title) → DECIDE (real attack, false alarm, or real-but-authorized) → ACT (contain it if real, escalate it if too big) → WRITE (notes so the next shift inherits your thinking). Speed comes with months; correctness comes first — this platform grades your accuracy against what really happened.',
+    analogy: 'A chef\'s rhythm: check the orders (LOOK), read the ticket fully (READ), trust the recipe (DECIDE), cook it (ACT), and wipe the station for the next cook (WRITE). Rushing the ticket ruins the dish.',
+    check: {
+      q: 'You classify an alert based on…',
+      options: ['Its title — titles are written to summarize', 'Its evidence — what the data actually shows', 'How many other alerts are waiting'],
+      answer: 1,
+      explain: 'Evidence is the ground truth. Titles are machine-written summaries and queue pressure is never a reason to guess.',
+    },
+  },
+]
+
+export const PRIMER_XP = 10
 
 /* ============================================================
    Lesson pack — one per operational module
@@ -91,6 +196,11 @@ export const MODULE_LESSONS: ModuleLesson[] = [
     name: 'Command Center',
     group: 'Operations',
     tagline: 'Your 30-second situational picture before you touch anything.',
+    beginner: {
+      story: 'A SOC analyst\'s day starts by looking at a wall of numbers, not by clicking on alarms. Those numbers answer: is anything on fire right now, and where should I look first?',
+      analogy: 'You are the night guard of a big castle. Before walking the walls, you climb the tallest tower for 30 seconds: which beacon is lit, where is the smoke, what changed since yesterday? That tower is the Command Center.',
+      firstLook: 'Start the shift, then read the four big number cards and nothing else. On your first visit every other panel can wait — numbers first, panic never.',
+    },
     mission:
       'Every shift starts here. The Command Center answers three questions in under a minute: what is burning right now, what changed since you last looked, and where is your attention needed first. Junior analysts who skip this step chase whichever alert shouted loudest instead of the one that matters most.',
     concepts: [
@@ -160,6 +270,11 @@ export const MODULE_LESSONS: ModuleLesson[] = [
     name: 'Alert Triage',
     group: 'Operations',
     tagline: 'The assembly line: investigate → classify → contain → escalate.',
+    beginner: {
+      story: 'Machines watch everything in a company and ring a bell when something looks suspicious. Those bells are alerts. Someone has to look at each bell and decide: real problem or false alarm? That someone is you, and Alert Triage is where you do it.',
+      analogy: 'A smoke detector went off. Was it a real fire, burnt toast, or birthday candles? You would check the kitchen (evidence) before calling the fire brigade (escalation) — never the other way around.',
+      firstLook: 'Open the oldest Critical alert and simply READ its evidence block from top to bottom. Do not press any verdict button yet — today you are only learning to read.',
+    },
     mission:
       'Triage is where alerts become decisions. Every alert gets read, judged on evidence, classified true positive / false positive / benign, contained if it is real, and escalated when it is beyond your tier. This is the single skill that defines a SOC analyst — and the platform grades you on matching ground truth, so method beats speed.',
     concepts: [
@@ -237,6 +352,11 @@ export const MODULE_LESSONS: ModuleLesson[] = [
     name: 'Incidents',
     group: 'Operations',
     tagline: 'When one alert becomes a story — scope, timeline, handoff.',
+    beginner: {
+      story: 'One alarm is a moment. Five alarms in the same hallway within ten minutes is a story: someone is in the building. An incident is that story written down properly — what happened first, what got touched, what is still unknown.',
+      analogy: 'One broken window is a note to the landlord. A broken window, an open back door and missing laptops is a police report. Incidents are the police report of the digital world.',
+      firstLook: 'Open any incident and read its timeline from the top like a short story. Your only goal: be able to say out loud what the attacker did first.',
+    },
     mission:
       'An incident is what happens when multiple alerts stop being coincidences. This module holds the case file: the correlated attack story, the scope of what was touched, and the timeline the IR team will work from. Analysts do not create incidents directly — a well-justified triage escalation opens one — but reading incident files teaches what a complete investigation looks like.',
     concepts: [
@@ -305,6 +425,11 @@ export const MODULE_LESSONS: ModuleLesson[] = [
     name: 'Network Monitor',
     group: 'Operations',
     tagline: 'The wire does not lie — flows, ports, DNS and IDS on one pane.',
+    beginner: {
+      story: 'Attackers can delete files and fake logs on a computer, but they cannot delete the road they drove on. Every attack travels across the network and leaves tire tracks. This module is the highway CCTV room.',
+      analogy: 'Think of the company network as streets and every device as a house with a house number (IP address) and doors (ports). This module shows who is walking down which street, at what speed, entering which doors.',
+      firstLook: 'Just WATCH the live throughput numbers for 30 seconds without touching anything. That is what "normal" feels like — every future judgement is measured against this feeling.',
+    },
     mission:
       'Endpoint telemetry can be tampered with; the network cannot. The Network Monitor shows who is actually talking to whom: throughput, top talkers, port activity, DNS queries, IDS signatures and — critically — IOC sightings where live traffic matches the threat-intel database. When endpoint evidence is missing or contradictory, the wire is your second witness.',
     concepts: [
@@ -369,6 +494,11 @@ export const MODULE_LESSONS: ModuleLesson[] = [
     name: 'Threat Intel',
     group: 'Intelligence',
     tagline: 'From artifact to adversary: who, what, how confident.',
+    beginner: {
+      story: 'You just found a stranger\'s footprint. Is it the postman, a burglar, or nobody important? Threat Intel is the "known troublemakers" album: does this footprint match someone we know, what have they done before, and how sure are we?',
+      analogy: 'A suspicious car parked on your street means little. Learning it was seen outside three burgled houses last week means everything. Same car — added context changes the whole decision.',
+      firstLook: 'Take one IP address from any alert, type it into the intel search, and read the verdict stack from top to bottom. Reading results is 100% safe — you cannot break anything by looking.',
+    },
     mission:
       'Threat Intel turns a bare IP or hash into a story with a name on it: tracked campaigns, actor infrastructure, verdicts from multiple providers and the ATT&CK techniques that campaign favors. Enrichment is how you decide whether an indicator deserves a block, a hunt or a shrug — and the intel-matched alert view shows exactly where your telemetry already crossed known-bad infrastructure.',
     concepts: [
@@ -438,6 +568,11 @@ export const MODULE_LESSONS: ModuleLesson[] = [
     name: 'IOA Detections',
     group: 'Intelligence',
     tagline: 'Catch behavior in progress, not just artifacts after the fact.',
+    beginner: {
+      story: 'Catching a thief by their face fails when they wear a new mask every day. Catching them by their BEHAVIOR — checking windows, testing doors, moving at 3 a.m. — works even with a brand-new face. That is what this module does for computers.',
+      analogy: 'A shoplifter you have never met still behaves like every shoplifter: enters, watches the staff, pockets, walks fast. Behavior gives them away when their face (the malware file) is unknown.',
+      firstLook: 'Open the detection with the highest SCORE and read its event chain like a story, oldest line first. Each line is one thing the attacker did, in order.',
+    },
     mission:
       'IOCs answer "have I seen this bad artifact before?" — IOAs answer "is something BEHAVING like an attack right now, even if every artifact is brand new?". The correlation engine sequences and thresholds live telemetry the way a SIEM analytics pack does: authentication failure storms that eventually succeed, phishing that becomes execution, staging that becomes exfil. Your confirm/dismiss verdicts tune the pack — that is detection engineering, done live.',
     concepts: [
@@ -508,6 +643,11 @@ export const MODULE_LESSONS: ModuleLesson[] = [
     name: 'Vulnerabilities',
     group: 'Intelligence',
     tagline: 'Know where they will get in before they try.',
+    beginner: {
+      story: 'Everything so far reacts to attacks that already happened. This module is the opposite: walk your own castle and count the unlocked windows BEFORE the thief arrives.',
+      analogy: 'A fire brigade reacts to fires; a safety inspector walks the building and writes down which exits are blocked. This module is the safety inspector for computers — it lists every unlocked door, ranked by which one a thief would actually use.',
+      firstLook: 'Open the KEV panel. "KEV" is the official list of doors thieves are using on OTHER castles right now — if such a door exists on yours, it goes to the top of your list.',
+    },
     mission:
       'Alerts tell you about attacks that already happened; vulnerability management tells you where the next one will land. This module prioritizes exposure: KEV-listed flaws that are exploited in the wild, VPR risk scores per asset, SLA clocks that are already breached, and the scanner fleet that finds all of it. SOC analysts who understand exposure stop being reactive — they can predict which alerts they will see next week.',
     concepts: [
@@ -577,6 +717,11 @@ export const MODULE_LESSONS: ModuleLesson[] = [
     name: 'Playbooks',
     group: 'Process',
     tagline: 'Don\'t improvise at 3 a.m. — follow the pre-approved script.',
+    beginner: {
+      story: 'When a fire alarm rings, you do not invent an evacuation plan on the spot — you follow the one on the wall. Playbooks are those wall plans for cyber attacks, written calmly by people who thought it through.',
+      analogy: 'A recipe. A new cook follows it step by step; a head chef still follows it but knows why each step exists. Nobody cooking for guests improvises the oven temperature.',
+      firstLook: 'Search the library for "phishing" and read any runbook\'s first three steps. Notice how specific they are — that specificity is decades of other people\'s mistakes.',
+    },
     mission:
       'A playbook is an organization\'s best thinking about an attack type, written when everyone was calm and reviewed by everyone who matters. Under pressure, the runbook is what stands between a controlled response and an improvised mess. This module teaches you to find the right runbook fast, follow containment in the approved order, and document deviations instead of hiding them.',
     concepts: [
@@ -645,6 +790,11 @@ export const MODULE_LESSONS: ModuleLesson[] = [
     name: 'SIEM Terminal',
     group: 'Process',
     tagline: 'The power tool: query, pivot and export at keyboard speed.',
+    beginner: {
+      story: 'Everything you learn in the other eight modules can also be asked as a typed question. Type "what alerts are open", press enter, get the answer instantly. The terminal is that simple — just questions and answers.',
+      analogy: 'Point-and-click menus are a bicycle; the terminal is a motorcycle. Same road, much faster — and like riding, you start with training wheels: one command at a time.',
+      firstLook: 'Type help and press Enter. Read the list that appears. That list is the entire syllabus — every command is one of the modules you already met.',
+    },
     mission:
       'The UI is optimized for reading one thing at a time; the terminal is optimized for asking many questions fast. Every module above is reachable as a command here — alerts, search, intel, ioc, ioa, mitre, vulns, net, incidents, plus enrichment like geoip, whois and vt, and export for reporting. L2/L3 analysts live here because keyboard-speed pivoting is what turns a hunch into a conclusion before the attacker finishes lunch.',
     concepts: [
@@ -716,6 +866,10 @@ export const MODULE_LESSONS: ModuleLesson[] = [
 const LAB_KEY = 'soc-lab-lesson-progress-v1'
 
 export interface LabProgress {
+  /** Day-0 primer cards marked read, key = primer id */
+  primer: Record<string, boolean>
+  /** Day-0 primer checks passed once, key = primer id */
+  primerQuiz: Record<string, boolean>
   /** mission completions, key `${lessonId}:${missionId}` */
   missions: Record<string, boolean>
   /** quiz questions answered correctly once, key `${lessonId}:${quizIndex}` */
@@ -726,7 +880,7 @@ export interface LabProgress {
 }
 
 export function emptyLabProgress(): LabProgress {
-  return { missions: {}, quiz: {}, certified: {}, xp: 0 }
+  return { primer: {}, primerQuiz: {}, missions: {}, quiz: {}, certified: {}, xp: 0 }
 }
 
 export function loadLabProgress(): LabProgress {
@@ -768,4 +922,13 @@ export function lessonMissionsDone(p: LabProgress, lesson: ModuleLesson): number
 
 export function labCertifiedCount(p: LabProgress): number {
   return MODULE_LESSONS.filter((l) => lessonCertified(p, l)).length
+}
+
+/** Day-0 graduation: every primer check passed. */
+export function primerGraduated(p: LabProgress): boolean {
+  return START_HERE.every((c) => p.primerQuiz[c.id])
+}
+
+export function primerChecksPassed(p: LabProgress): number {
+  return START_HERE.filter((c) => p.primerQuiz[c.id]).length
 }

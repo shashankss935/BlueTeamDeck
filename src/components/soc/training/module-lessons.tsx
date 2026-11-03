@@ -1,14 +1,18 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — Training Lab / Investigation School (v16)
+// CyberRange SOC — Training Lab / Investigation School (v17)
 //
-// Interactive module lessons: pick a module → learn its mission,
-// walk the investigation workflow (with live deep-links into the
-// real tool), absorb key concepts, complete hands-on missions on
-// the live telemetry, pass the knowledge check, avoid the
-// pitfalls. Progress + XP persist in localStorage; certification
-// requires every mission checked and every quiz answer correct.
+// Fresher-first: a Day-0 primer (what is a SOC, what is an alert,
+// the attacker recipe, the shared vocabulary, the module map, the
+// analyst loop) for readers with ZERO security knowledge, then
+// interactive module lessons: pick a module → beginner box (story
+// + analogy + safe first look), walk the investigation workflow
+// (with live deep-links into the real tool), absorb key concepts,
+// complete hands-on missions on the live telemetry, pass the
+// knowledge check, avoid the pitfalls. Progress + XP persist in
+// localStorage; certification requires every mission checked and
+// every quiz answer correct.
 // ============================================================
 
 import { useEffect, useMemo, useState } from 'react'
@@ -16,13 +20,15 @@ import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
-  MODULE_LESSONS, emptyLabProgress, firstMission, labCertifiedCount, lessonCertified,
-  lessonMissionsDone, loadLabProgress, saveLabProgress, totalMissionCount, totalQuizCount,
+  MODULE_LESSONS, PRIMER_XP, START_HERE, emptyLabProgress, firstMission, labCertifiedCount,
+  lessonCertified, lessonMissionsDone, loadLabProgress, primerChecksPassed, primerGraduated,
+  saveLabProgress, totalMissionCount, totalQuizCount,
 } from '@/lib/soc/training/module-lessons'
-import type { ModuleLesson } from '@/lib/soc/training/module-lessons'
+import type { ModuleLesson, PrimerCard } from '@/lib/soc/training/module-lessons'
 import {
-  Award, BookOpen, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, ExternalLink,
-  GraduationCap, Lightbulb, MapPin, Target, TriangleAlert, Zap,
+  Award, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
+  Compass, ExternalLink, GraduationCap, Lightbulb, MapPin, MousePointerClick, Sparkles,
+  Target, TriangleAlert, Zap,
 } from 'lucide-react'
 
 const GROUPS = ['Operations', 'Intelligence', 'Process'] as const
@@ -86,6 +92,25 @@ export function ModuleLessons() {
     pushNotif('ok', 'Knowledge check passed', `+15 XP — Investigation School · ${lesson.name}.`)
   }
 
+  // ---- Day-0 primer ----
+  const [primerIdx, setPrimerIdx] = useState(0)
+  const [primerWrong, setPrimerWrong] = useState(false)
+
+  function answerPrimer(card: PrimerCard, choice: number) {
+    if (progress.primerQuiz[card.id]) return
+    if (choice !== card.check.answer) {
+      setPrimerWrong(true)
+      return
+    }
+    setPrimerWrong(false)
+    const graduatedBefore = primerGraduated(progress)
+    mutate((p) => ({ ...p, primerQuiz: { ...p.primerQuiz, [card.id]: true }, primer: { ...p.primer, [card.id]: true }, xp: p.xp + PRIMER_XP }))
+    pushNotif('ok', 'Primer check passed', `+${PRIMER_XP} XP — Day 0 · ${card.title}.`)
+    if (!graduatedBefore && START_HERE.every((c) => c.id === card.id || progress.primerQuiz[c.id])) {
+      pushNotif('achievement', 'Day 0 complete — you know the basics', 'Every primer check passed. The 9 module lessons are now open to you — start with Command Center.')
+    }
+  }
+
   const lesson = useMemo(() => MODULE_LESSONS.find((l) => l.id === openLesson) ?? null, [openLesson])
   const certifiedCount = labCertifiedCount(progress)
   const missionsDone = Object.values(progress.missions).filter(Boolean).length
@@ -119,6 +144,25 @@ export function ModuleLessons() {
           <div className="mt-3 flex items-start gap-2 rounded-md border border-teal-500/20 bg-teal-500/5 p-2.5">
             <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-400" />
             <p className="text-[11px] leading-relaxed text-zinc-300">{lesson.mission}</p>
+          </div>
+        </div>
+
+        {/* fresher-first box — assume zero knowledge */}
+        <div className="rounded-lg border border-sky-500/30 bg-sky-500/[0.05] p-4">
+          <h3 className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-300"><Sparkles className="h-3 w-3" /> Brand new to security? Read this first</h3>
+          <div className="mt-2 space-y-2.5">
+            <div className="flex gap-2.5">
+              <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+              <p className="text-[11px] leading-relaxed text-zinc-300"><span className="font-semibold text-sky-300">In plain words: </span>{lesson.beginner.story}</p>
+            </div>
+            <div className="flex gap-2.5">
+              <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <p className="text-[11px] leading-relaxed text-zinc-400"><span className="font-semibold text-amber-300">Think of it like: </span>{lesson.beginner.analogy}</p>
+            </div>
+            <div className="flex gap-2.5 rounded-md border border-sky-500/20 bg-sky-500/[0.06] p-2.5">
+              <MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+              <p className="text-[11px] leading-relaxed text-zinc-300"><span className="font-semibold text-sky-300">Your safe first look (cannot break anything): </span>{lesson.beginner.firstLook}</p>
+            </div>
           </div>
         </div>
 
@@ -270,8 +314,90 @@ export function ModuleLessons() {
   }
 
   // ---------------- module grid ----------------
+  const primer = START_HERE[Math.min(primerIdx, START_HERE.length - 1)]
+  const primerDone = primerGraduated(progress)
+  const primerPassed = primerChecksPassed(progress)
+  const primerSolved = progress.primerQuiz[primer.id] ?? false
+
   return (
     <div className="space-y-4">
+      {/* Day-0 primer — zero-knowledge orientation */}
+      <div className={cn('rounded-lg border p-4', primerDone ? 'border-emerald-500/30 bg-emerald-500/[0.04]' : 'border-sky-500/30 bg-sky-500/[0.04]')}>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider', primerDone ? 'bg-emerald-500/15 text-emerald-300' : 'bg-sky-500/15 text-sky-300')}>
+            <Compass className="h-3.5 w-3.5" /> Day 0 · Start here
+          </span>
+          <span className="text-[10px] text-zinc-500">never touched security? this track assumes zero knowledge</span>
+          {primerDone ? (
+            <span className="ml-auto flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> DAY 0 COMPLETE</span>
+          ) : (
+            <span className="ml-auto font-mono text-[10px] text-zinc-500">{primerPassed}/{START_HERE.length} checks passed</span>
+          )}
+        </div>
+
+        {/* progress dots */}
+        <div className="mt-3 flex items-center gap-1.5">
+          {START_HERE.map((c, i) => (
+            <button key={c.id} onClick={() => { setPrimerIdx(i); setPrimerWrong(false) }} title={c.title}
+              className={cn('h-1.5 rounded-full transition-all', i === primerIdx ? 'w-8 bg-sky-400' : progress.primerQuiz[c.id] ? 'w-3 bg-emerald-400/70' : 'w-3 bg-zinc-700 hover:bg-zinc-600')} />
+          ))}
+          <span className="ml-2 font-mono text-[9px] text-zinc-600">step {primerIdx + 1} of {START_HERE.length}</span>
+        </div>
+
+        <h4 className="mt-2.5 text-sm font-bold text-zinc-100">{primer.title}</h4>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-300">{primer.plain}</p>
+        <div className="mt-2.5 flex gap-2.5 rounded-md border border-amber-500/20 bg-amber-500/[0.05] p-2.5">
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+          <p className="text-[11px] leading-relaxed text-zinc-400"><span className="font-semibold text-amber-300">Everyday analogy: </span>{primer.analogy}</p>
+        </div>
+
+        {/* check */}
+        <div className="mt-3 rounded-md border border-zinc-800 bg-zinc-900/70 p-3">
+          <div className="text-[11px] font-semibold text-zinc-200">Quick check · {primer.check.q}</div>
+          <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
+            {primer.check.options.map((opt, oi) => {
+              const isAnswer = oi === primer.check.answer
+              return (
+                <button key={oi} disabled={primerSolved} onClick={() => answerPrimer(primer, oi)}
+                  className={cn(
+                    'rounded-md border px-2.5 py-1.5 text-left text-[10px] leading-snug transition-colors',
+                    primerSolved && isAnswer ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200',
+                    primerSolved && !isAnswer && 'opacity-50',
+                  )}>
+                  {String.fromCharCode(65 + oi)}. {opt}
+                  {primerSolved && isAnswer ? <Check className="ml-1.5 inline h-3 w-3" /> : null}
+                </button>
+              )
+            })}
+          </div>
+          {primerSolved ? (
+            <p className="mt-2 text-[10px] leading-relaxed text-emerald-300/90">{primer.check.explain}</p>
+          ) : primerWrong ? (
+            <p className="mt-2 text-[10px] leading-relaxed text-yellow-400/90">Not quite — re-read the card above and try again. Wrong picks cost nothing here.</p>
+          ) : (
+            <p className="mt-2 text-[9px] text-zinc-600">+{PRIMER_XP} XP for a correct answer. Wrong answers cost nothing — just try again.</p>
+          )}
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-between">
+          <Button size="sm" variant="outline" className="h-7 gap-1 border-zinc-700 px-2.5 text-[10px] text-zinc-400" disabled={primerIdx === 0}
+            onClick={() => { setPrimerIdx((i) => Math.max(0, i - 1)); setPrimerWrong(false) }}>
+            <ChevronLeft className="h-3 w-3" /> Previous
+          </Button>
+          {primerIdx < START_HERE.length - 1 ? (
+            <Button size="sm" variant="outline" className="h-7 gap-1 border-sky-500/40 px-2.5 text-[10px] font-semibold text-sky-300 hover:bg-sky-500/10"
+              onClick={() => { setPrimerIdx((i) => Math.min(START_HERE.length - 1, i + 1)); setPrimerWrong(false) }}>
+              Next step <ChevronRight className="h-3 w-3" />
+            </Button>
+          ) : (
+            <Button size="sm" className="h-7 gap-1 bg-teal-600 px-2.5 text-[10px] font-bold text-white hover:bg-teal-500"
+              onClick={() => setOpenLesson('command-center')}>
+              <Compass className="h-3 w-3" /> Day 0 done — open Command Center lesson
+            </Button>
+          )}
+        </div>
+      </div>
+
       {/* overall mastery */}
       <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-3">
         <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
@@ -296,10 +422,9 @@ export function ModuleLessons() {
       {/* intro strip */}
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
         <p className="text-[11px] leading-relaxed text-zinc-400">
-          Nine modules run this SOC. Each lesson teaches what the module is <span className="font-semibold text-zinc-200">for</span>, how a real investigation
-          <span className="font-semibold text-zinc-200"> flows</span> through it, the <span className="font-semibold text-zinc-200">vocabulary</span> you need,
-          and hands-on <span className="font-semibold text-zinc-200">missions on the live telemetry</span> — every workflow step deep-links straight into the real tool.
-          Complete all missions and pass the knowledge check to certify the module.
+          {primerDone
+            ? 'Day 0 complete — you know what a SOC, an alert and the attacker recipe are. Now pick any module: every lesson starts with a plain-words beginner box, then walks the real investigation workflow with deep-links into the live tool.'
+            : 'Brand new? Start with the Day 0 track above — zero knowledge assumed. Then pick any of the nine modules: each lesson opens with a plain-words beginner box and a safe first look before anything technical appears.'}
         </p>
       </div>
 
