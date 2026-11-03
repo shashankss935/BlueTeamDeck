@@ -507,6 +507,27 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
   const h64 = hashFrom(a.rawLog)
   const u = a.username, h = a.hostname, s = a.srcIP, dst = a.dstIP
 
+  /* ---- gold-standard campaign clock ----
+   * For campaign-built alerts ctx.stageEventTs is the canonical time THIS
+   * stage's main event happened (the training engine derives it from the
+   * chain's step delays). Stage artifacts anchor on it, so every stage of a
+   * campaign tells the same chronological story. Singles anchor on createdAt
+   * exactly as before. evt(sec) = `sec` seconds before the stage event
+   * (negative sec = after it). */
+  const anchor = ctx?.stageEventTs ?? createdAt
+  const stageOffsetSec = ctx?.stageEventTs
+    ? Math.max(1, Math.round((Date.parse(createdAt) - Date.parse(ctx.stageEventTs)) / 1000))
+    : null
+  const evt = (sec: number): string => isoMinus(anchor, sec)
+  // time `sec` AFTER the stage's canonical event (campaign alerts) — or `sec`
+  // BEFORE detection for singles. Both always land in the past vs createdAt.
+  const after = (sec: number): string => stageOffsetSec != null ? isoMinus(anchor, -sec) : isoMinus(createdAt, sec)
+  // one sha256 per generated binary per alert — reused across every artifact
+  // that references it (EDR log, file metadata) so hashes never contradict
+  // each other. Campaign chains pin it via ctx.dropperSha so the SAME binary
+  // hash appears in the phishing stage (dropped file) and the dropper stage.
+  const fileSha = ctx?.dropperSha ?? h64 ?? sha()
+
   const logs: LogEntry[] = [log(a.source, 0, createdAt, a.rawLog)]
   const events: EventEntry[] = []
   const attackTimeline: TimelineEvent[] = []
@@ -528,9 +549,16 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
   // ============ EMAIL ============
   if (key === 'phishing-attachment' || key === 'bec' || key === 'email-spoofing' || key === 'marketing-blast') {
     const recipients: string[] = []
+    // data quality: the Email tab is the authoritative purge list — it must
+    // agree with the raw log's recipients=<N> field (the description points
+    // analysts here). Real usernames first, synthetic extras beyond the pool.
+    const rawCount = key === 'phishing-attachment'
+      ? parseInt(/recipients=(\d+)/.exec(a.rawLog)?.[1] ?? '16', 10)
+      : undefined
+    const n = key === 'bec' ? 2 : key === 'email-spoofing' ? rr(6, 14) : key === 'marketing-blast' ? 40 : rawCount ?? 16
     const pool = [...USERNAMES]
-    const n = key === 'bec' ? 2 : key === 'email-spoofing' ? rr(6, 14) : key === 'marketing-blast' ? 40 : 16
     for (let i = 0; i < Math.min(n, pool.length); i++) recipients.push(pool.splice(rr(0, pool.length - 1), 1)[0] + '@corp.example')
+    for (let i = recipients.length; i < n; i++) recipients.push(`user${String(i + 1).padStart(2, '0')}@corp.example`)
     const attachName = key === 'bec' ? 'Invoice_Q4-remittance.pdf' : key === 'email-spoofing' ? '—' : key === 'marketing-blast' ? 'newsletter-q3.pdf' : 'PasswordReset.docm'
     const atype = key === 'phishing-attachment' ? 'Macro-enabled document (OOXML)' : key === 'bec' ? 'PDF (embedded link)' : 'PDF'
     const sandbox = key === 'phishing-attachment' ? 'MALICIOUS — macro spawns powershell download' : key === 'bec' ? 'clean file, link points to look-alike domain' : key === 'marketing-blast' ? 'clean' : 'not executed (gateway stripped)'
@@ -559,9 +587,15 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     events.push(ev('SEG-4471', 3, createdAt, 'Gateway verdict flip — retro detection', `Sandbox detonation completed AFTER delivery (typical 60-120s detonation delay). Retro verdict: ${sandbox}. Retro-purge task created for ${recipients.length} mailboxes.`))
     events.push(ev('DIR-2201', 40, createdAt, 'Directory: recipient resolution', `Distribution/expansion resolved ${recipients.length} unique mailboxes across 3 departments — purge list attached to this alert.`))
     attackTimeline.push(
-      tl(120, createdAt, 'attacker', 'Email sent from compromised/look-alike infrastructure', `SPF ${key === 'marketing-blast' ? 'aligned' : 'fail'}; message passed perimeter on reputation score`),
-      tl(100, createdAt, 'system', 'Sandbox detonation started', 'Attachment queued for dynamic analysis'),
-      tl(0, createdAt, 'system', 'Gateway detection fired', 'Sandbox verdict flipped to malicious; alert raised'),
+      // gold-standard campaign clock: stage 1 = delivery. Sent → delivered
+      // (the stage event) → retro verdict → alert. Singles keep legacy offsets.
+      stageOffsetSec != null && ctx?.campaignBaseTs
+        ? { ts: isoMinus(ctx.campaignBaseTs, 120), actor: 'attacker', event: 'Email sent from compromised/look-alike infrastructure', details: `SPF ${key === 'marketing-blast' ? 'aligned' : 'fail'}; message passed perimeter on reputation score` }
+        : tl(120, createdAt, 'attacker', 'Email sent from compromised/look-alike infrastructure', `SPF ${key === 'marketing-blast' ? 'aligned' : 'fail'}; message passed perimeter on reputation score`),
+      stageOffsetSec != null && ctx?.campaignBaseTs
+        ? { ts: ctx.campaignBaseTs, actor: 'attacker', event: `Delivered to ${recipients.length} mailboxes (campaign stage ${ctx.campaignStep}/${ctx.campaignSteps})`, details: 'Purge list = Email evidence tab' }
+        : tl(100, createdAt, 'system', 'Sandbox detonation started', 'Attachment queued for dynamic analysis'),
+      tl(0, createdAt, 'system', 'Gateway detection alert raised', 'Sandbox verdict flipped to malicious; alert raised'),
     )
     if (key === 'phishing-attachment') {
       file = {
@@ -577,17 +611,19 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
           { pid: '5212', name: 'powershell.exe', cmd: 'powershell -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3...', parent: 'WINWORD.EXE (4108)', user: u, note: 'Spawned by document macro — encoded downloader' },
           { pid: '3312', name: 'svchost_update.exe', cmd: '"C:\\Users\\...\\Templates\\svchost_update.exe"', parent: 'powershell.exe (5212)', user: u, note: 'Dropped payload — currently under analysis' },
         ],
-        files: [{ path: `C:\\Users\\${u}\\AppData\\Roaming\\Microsoft\\Templates\\svchost_update.exe`, sha256: sha(), verdict: 'Trojan.Dropper (ConfuserEx packed)', action: 'quarantined by EDR on 1 of 3 hosts' }],
+        files: [{ path: `C:\\Users\\${u}\\AppData\\Roaming\\Microsoft\\Templates\\svchost_update.exe`, sha256: ctx?.dropperSha ?? sha(), verdict: 'Trojan.Dropper (ConfuserEx packed)', action: 'quarantined by EDR on 1 of 3 hosts' }],
         registry: [{ key: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\OneDriveSyncUpdate', value: '"...\\svchost_update.exe"', verdict: 'persistence added by payload' }],
         persistence: ['HKCU Run key: OneDriveSyncUpdate', 'Scheduled task: \\Microsoft\\Windows\\DiskDiagnostic\\diag_update (created by macro)'],
         sandboxVerdict: 'Malicious (score 98/100)',
       }
       network = {
         connections: [
-          { ts: isoMinus(createdAt, 55), proto: 'TCP', src: '10.0.2.55', dst: a.srcIP, dstPort: 80, info: `HTTP GET /gate.php — payload download (${d})`, verdict: 'C2/payload — malicious' },
-          { ts: isoMinus(createdAt, 40), proto: 'TCP', src: '10.0.2.55', dst: a.srcIP, dstPort: 443, info: 'TLS beacon, JA3 matches Cobalt Strike default', verdict: 'C2 — confirmed by JA3+intel' },
+          // victim workstation (ctx.intIP — NOT a hardcoded IP) downloads the
+          // payload AFTER delivery (campaign: delivery+35s; singles: pre-detection)
+          { ts: after(20), proto: 'TCP', src: ctx?.intIP ?? '10.0.2.55', dst: a.srcIP, dstPort: 80, info: `HTTP GET /gate.php — payload download (${d})`, verdict: 'C2/payload — malicious' },
+          { ts: after(35), proto: 'TCP', src: ctx?.intIP ?? '10.0.2.55', dst: a.srcIP, dstPort: 443, info: 'TLS beacon, JA3 matches Cobalt Strike default', verdict: 'C2 — confirmed by JA3+intel' },
         ],
-        dns: [{ ts: isoMinus(createdAt, 60), query: d, qtype: 'A', answer: a.srcIP, verdict: 'malicious — freshly registered' }],
+        dns: [{ ts: after(5), query: d, qtype: 'A', answer: a.srcIP, verdict: 'malicious — freshly registered' }],
         userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) powershell/7.3',
         bytesIn: 2_411_904, bytesOut: 184_320,
       }
@@ -715,29 +751,36 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
         { pid: '3312', name: 'svchost_update.exe', cmd: '"...\\Templates\\svchost_update.exe"', parent: 'powershell.exe (5212)', user: u, note: key === 'priv-esc' ? 'requested SeDebugPrivilege — token manipulation' : 'dropped payload' },
       ],
       files: isRw
-        ? [{ path: 'C:\\Shares\\Finance\\*.xlsx → *.frsr', sha256: sha(), verdict: 'encrypted in place (AES-256 + RSA pub key)', action: 'EDR killed encrypt_worker at 23% share coverage' }]
-        : [{ path: `C:\\Users\\${u}\\AppData\\Roaming\\Microsoft\\Templates\\svchost_update.exe`, sha256: sha(), verdict: 'Trojan.Dropper (ConfuserEx)', action: 'quarantined' }],
+        ? [{ path: 'C:\\Shares\\Finance\\*.xlsx → *.frsr', sha256: '—', verdict: 'encrypted in place (AES-256 + RSA pub key)', action: 'EDR killed encrypt_worker at 23% share coverage' }]
+        : [{ path: `C:\\Users\\${u}\\AppData\\Roaming\\Microsoft\\Templates\\svchost_update.exe`, sha256: fileSha, verdict: 'Trojan.Dropper (ConfuserEx)', action: 'quarantined' }],
       registry: [{ key: 'HKCU\\...\\Run\\OneDriveSyncUpdate', value: '"...\\svchost_update.exe"', verdict: 'persistence' }],
       persistence: isRw ? ['Scheduled task: \\Ransomware\\encrypt (created 09:41)', 'Volume shadow copies DELETED (vssadmin)'] : ['HKCU Run key: OneDriveSyncUpdate'],
       sandboxVerdict: isRw ? 'Ransomware (score 100/100 — canary file touched)' : 'Malicious (score 96/100)',
     }
     network = {
       connections: isRw
-        ? [{ ts: isoMinus(createdAt, 120), proto: 'SMB', src: h, dst: '10.0.2.10', dstPort: 445, info: 'lateral SMB touch on db-server-02 admin shares', verdict: 'lateral movement attempt' }]
-        : [{ ts: isoMinus(createdAt, 30), proto: 'TCP', src: h, dst: s, dstPort: 443, info: `TLS to ${d || 'C2 infrastructure'}`, verdict: 'C2 — pending confirmation' }],
-      dns: d ? [{ ts: isoMinus(createdAt, 90), query: d, qtype: 'A', answer: s, verdict: 'malicious' }] : undefined,
+        ? [{ ts: after(120), proto: 'SMB', src: ctx?.intIP ?? h, dst: '10.0.2.10', dstPort: 445, info: 'lateral SMB touch on db-server-02 admin shares', verdict: 'lateral movement attempt' }]
+        : [{ ts: after(30), proto: 'TCP', src: ctx?.intIP ?? h, dst, dstPort: 443, info: `TLS to ${d || 'C2 infrastructure'}`, verdict: 'C2 — pending confirmation' }],
+      // data quality: the C2 domain resolves to the C2 IP (dst) — never to the victim
+      dns: d ? [{ ts: after(45), query: d, qtype: 'A', answer: dst, verdict: 'malicious' }] : undefined,
     }
-    logs.push(log('EDR', 1, createdAt, `${isoMinus(createdAt, 1)} edr host=${h} user=${u} detection=${meta?.rule} severity=${a.severity} proc=${isRw ? 'encrypt_worker.exe' : 'powershell.exe'} action=${isRw ? 'terminated' : 'monitored'} filehash=${h64 ?? sha()} first_seen=${isoMinus(createdAt, 300)}`))
+    logs.push(log('EDR', 1, createdAt, `${isoMinus(createdAt, 1)} edr host=${h} user=${u} detection=${meta?.rule} severity=${a.severity} proc=${isRw ? 'encrypt_worker.exe' : 'powershell.exe'} action=${isRw ? 'terminated' : 'monitored'} filehash=${fileSha} first_seen=${evt(0)}`))
     events.push(
-      ev('SYS-4688', 300, createdAt, 'Windows Event 4688 — process creation', `${isRw ? 'encrypt_worker.exe' : 'powershell.exe -enc …'} spawned by parent WINWORD.EXE on ${h} (Sysmon EID 1: hash, parent chain captured).`),
-      ev('SYS-3', 240, createdAt, 'Sysmon EID 3 — network connection', `Connection to ${s}:${isRw ? 445 : 443} initiated by ${u}.`),
-      ev('SYS-11', 200, createdAt, 'Sysmon EID 11 — file write', isRw ? 'Mass file modification: 14,203 writes/4min on C:\\Shares\\Finance (canary touched at 09:44:12)' : 'Payload written to AppData\\Roaming\\Microsoft\\Templates\\'),
-      ev('SYS-13', 190, createdAt, 'Sysmon EID 13 — registry set', 'Run key OneDriveSyncUpdate created (persistence).'),
+      { id: 'SYS-4688', ts: after(5), name: 'Windows Event 4688 — process creation', details: `${isRw ? 'encrypt_worker.exe' : 'powershell.exe -enc …'} spawned by parent WINWORD.EXE on ${h} (Sysmon EID 1: hash, parent chain captured).` },
+      { id: 'SYS-3', ts: after(30), name: 'Sysmon EID 3 — network connection', details: `Connection to ${isRw ? '10.0.2.10' : dst}:${isRw ? 445 : 443} initiated by ${u}.` },
+      { id: 'SYS-11', ts: after(15), name: 'Sysmon EID 11 — file write', details: isRw ? 'Mass file modification: 14,203 writes/4min on C:\\Shares\\Finance (canary touched at 09:44:12)' : 'Payload written to AppData\\Roaming\\Microsoft\\Templates\\' },
+      { id: 'SYS-13', ts: after(35), name: 'Sysmon EID 13 — registry set', details: 'Run key OneDriveSyncUpdate created (persistence).' },
     )
     attackTimeline.push(
-      tl(3600, createdAt, 'attacker', isLat ? 'Initial foothold on workstation (from earlier phishing alert)' : 'Initial access via phishing payload', 'Prior chain alert references this host'),
-      tl(300, createdAt, 'attacker', 'Payload execution on ' + h, isRw ? 'Dropper launched encrypt_worker' : 'Encoded PowerShell execution'),
-      tl(240, createdAt, 'attacker', isRw ? 'Shadow copies deleted; encryption started' : 'Discovery + persistence established', 'vssadmin delete shadows /all'),
+      stageOffsetSec != null && ctx?.campaignBaseTs
+        ? { ts: ctx.campaignBaseTs, actor: 'attacker', event: 'Initial access via phishing payload', details: `Campaign stage 1 delivery — correlated email alert (this is stage ${ctx.campaignStep}/${ctx.campaignSteps})` }
+        : tl(3600, createdAt, 'attacker', isLat ? 'Initial foothold on workstation (from earlier phishing alert)' : 'Initial access via phishing payload', 'Prior chain alert references this host'),
+      stageOffsetSec != null
+        ? { ts: evt(0), actor: 'attacker', event: 'Payload execution on ' + h, details: isRw ? 'Dropper launched encrypt_worker' : 'Encoded PowerShell execution' }
+        : tl(300, createdAt, 'attacker', 'Payload execution on ' + h, isRw ? 'Dropper launched encrypt_worker' : 'Encoded PowerShell execution'),
+      stageOffsetSec != null
+        ? { ts: after(40), actor: 'attacker', event: isRw ? 'Shadow copies deleted; encryption started' : 'Discovery + persistence established', details: 'vssadmin delete shadows /all' }
+        : tl(240, createdAt, 'attacker', isRw ? 'Shadow copies deleted; encryption started' : 'Discovery + persistence established', 'vssadmin delete shadows /all'),
       tl(0, createdAt, 'system', 'EDR detection fired', meta?.rule ?? 'EDR rule'),
     )
     if (isRw) {
@@ -765,7 +808,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     const isDdos = key === 'ddos'
     network = {
       connections: isBeacon
-        ? Array.from({ length: 6 }, (_, i) => ({ ts: isoMinus(createdAt, (6 - i) * 60), proto: 'TCP', src: h, dst: s, dstPort: 443, info: `TLS heartbeat #${i + 1}, ${rr(180, 220)}B up / ${rr(20, 60)}B down`, verdict: 'beacon pattern' }))
+        ? Array.from({ length: 6 }, (_, i) => ({ ts: isoMinus(createdAt, (6 - i) * 60), proto: 'TCP', src: ctx?.intIP ?? h, dst, dstPort: 443, info: `TLS heartbeat #${i + 1}, ${rr(180, 220)}B up / ${rr(20, 60)}B down`, verdict: 'beacon pattern' }))
         : isBf
           ? Array.from({ length: 5 }, (_, i) => ({ ts: isoMinus(createdAt, (10 - i) * 12), proto: 'SSH', src: s, dst, dstPort: 22, info: `auth attempt ${i + 1}: ${i < 4 ? 'failure (invalid password)' : 'SUCCESS as root'}`, verdict: i === 4 ? 'compromise confirmed' : 'brute force' }))
           : isDdos
@@ -773,7 +816,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
             : [{ ts: isoMinus(createdAt, 60), proto: 'TCP', src: s, dst, dstPort: rr(20, 9000), info: isDns ? 'DNS over TCP — oversized TXT responses' : `probe/sweep traffic (${isScan ? 'allowlisted scanner' : 'unknown scanner'})`, verdict: isScan ? 'benign — authorized scanner' : 'suspicious' }],
       dns: isDns
         ? Array.from({ length: 4 }, (_, i) => ({ ts: isoMinus(createdAt, (5 - i) * 30), query: `${hex(24)}.data.${d}`, qtype: 'TXT', answer: `TXT len=${rr(180, 253)}`, verdict: 'high-entropy subdomains — tunneling' }))
-        : isBeacon ? [{ ts: isoMinus(createdAt, 300), query: d, qtype: 'A', answer: s, verdict: 'known C2' }] : undefined,
+        : isBeacon ? [{ ts: after(0), query: d, qtype: 'A', answer: dst, verdict: 'known C2' }] : undefined,
       ja3: isBeacon ? 'a0e9f5b6c2d1e8f7a3b2c1d0e9f8a7b6 (Cobalt Strike default profile)' : undefined,
       beacon: isBeacon ? { intervalSec: 60, jitterPct: rr(2, 8), count: rr(14, 90) } : undefined,
       bytesIn: isBeacon ? 84_224 : isDdos ? 0 : rr(900_000, 42_000_000),
@@ -795,12 +838,15 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
       relatedAssets = [dst]
     }
     if (isBeacon) {
+      const dwellMin = Math.max(2, Math.round((stageOffsetSec ?? 5400) / 60))
       events.push(
-        ev('NDR-3311', 300, createdAt, 'Beacon model triggered', `Periodic TLS flows ${h} → ${s}:443 every ~60s ±${network.beacon?.jitterPct}% jitter over 90 min. Model score 0.97.`),
+        ev('NDR-3311', 300, createdAt, 'Beacon model triggered', `Periodic TLS flows ${ctx?.intIP ?? h} → ${dst}:443 every ~60s ±${network.beacon?.jitterPct}% jitter over ${dwellMin} min. Model score 0.97.`),
         ev('PROXY-1182', 280, createdAt, 'Proxy corroboration', 'Egress to fresh domain (registered ' + a.enrichment.whoisAge + '), category uncategorized, no prior org history.'),
       )
       attackTimeline.push(
-        tl(5400, createdAt, 'attacker', 'Implant beaconing started (post-exploitation)', 'Follows earlier dropper execution on ' + h),
+        stageOffsetSec != null
+          ? { ts: anchor, actor: 'attacker', event: 'Implant beaconing started (post-exploitation)', details: `Follows dropper execution on ${h} — campaign stage ${ctx?.campaignStep}/${ctx?.campaignSteps}` }
+          : tl(5400, createdAt, 'attacker', 'Implant beaconing started (post-exploitation)', 'Follows earlier dropper execution on ' + h),
         tl(300, createdAt, 'system', 'NDR beacon model fired', 'Low-jitter periodic pattern'),
         tl(0, createdAt, 'system', 'Alert raised', meta?.rule ?? 'NDR rule'),
       )
@@ -823,6 +869,43 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     if (isDdos) {
       attackTimeline.push(tl(120, createdAt, 'attacker', 'Volumetric attack started', '48k-source SYN flood'), tl(0, createdAt, 'system', 'Scrubbing engaged', 'Auto-mitigation at edge'))
     }
+  }
+
+  // ============ PHISHING CLICK (proxy) ============
+  // Gold-standard stage 2: the credential-phish click. Ties the campaign
+  // story together — the SAME victim user/host from the delivery stage now
+  // submits credentials to the SAME attacker domain, which resolves to the
+  // SAME external IP the later payload/C2 stages use.
+  if (key === 'phishing-url-click') {
+    const story = stageOffsetSec != null
+    const clickBytesIn = parseInt(/bytes_in=(\d+)/.exec(a.rawLog)?.[1] ?? '900', 10)
+    const clickBytesOut = parseInt(/bytes_out=(\d+)/.exec(a.rawLog)?.[1] ?? '2600', 10)
+    network = {
+      connections: [
+        { ts: after(5), proto: 'TCP', src: ctx?.intIP ?? s, dst, dstPort: 443, info: `TLS POST https://${d}/login — form submission (${clickBytesIn}B up / ${clickBytesOut}B down)`, verdict: 'credential submission to look-alike page' },
+      ],
+      // the look-alike domain resolves to the attacker IP (dst) — one
+      // infrastructure across the whole campaign
+      dns: [{ ts: evt(10), query: d, qtype: 'A', answer: dst, verdict: 'newly registered look-alike domain' }],
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126',
+      bytesIn: clickBytesOut, bytesOut: clickBytesIn,
+    }
+    logs.push(log('Web Proxy', 1, createdAt, `${isoMinus(createdAt, 1)} PROXY alert user=${u} host=${h} url="https://${d}/login" category="credential_theft" intel="PhishTank,OpenPhish" action=alert`))
+    events.push(
+      { id: 'PROXY-1140', ts: after(5), name: 'Proxy: credential-phish POST flagged', details: `POST to known phishing domain ${d} with a password field submitted from ${ctx?.intIP ?? s} (${h}).` },
+      { id: 'DNS-2201', ts: evt(10), name: 'Resolver: look-alike domain resolved', details: `${d} → ${dst} (registered ${a.enrichment.whoisAge}, no prior org history).` },
+    )
+    attackTimeline.push(
+      story && ctx?.campaignBaseTs
+        ? { ts: ctx.campaignBaseTs, actor: 'attacker', event: 'Phishing email delivered (campaign stage 1)', details: `Look-alike sender reached user ${u}` }
+        : tl(300, createdAt, 'attacker', 'Phishing email delivered', `Look-alike sender reached ${u}`),
+      story
+        ? { ts: anchor, actor: 'user', event: `User ${u} clicked the link and submitted credentials`, details: `POST to ${d}/login from ${ctx?.intIP ?? s} — credentials considered harvested` }
+        : tl(60, createdAt, 'user', 'Link clicked, credentials submitted', `POST to ${d}/login`),
+      tl(0, createdAt, 'system', 'Proxy detection raised', meta?.rule ?? 'proxy rule'),
+    )
+    relatedUsers = [u]
+    relatedAssets = [h]
   }
 
   // ============ WEB / WAF ============
@@ -943,6 +1026,13 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
 
   // correlation evidence for chains
   const correlation = chainId ? chainCorrelation(a, ctx, chainLabel) : undefined
+
+  // defensive chronology guarantees (gold-standard data-quality rule): no
+  // artifact may be timestamped after the detection instant, and every
+  // chronology reads in order regardless of builder branch order
+  attackTimeline.sort((x, y) => x.ts.localeCompare(y.ts))
+  events.sort((x, y) => x.ts.localeCompare(y.ts))
+  logs.sort((x, y) => x.ts.localeCompare(y.ts))
 
   return {
     logs, events, attackTimeline, mitre, response, checklist,

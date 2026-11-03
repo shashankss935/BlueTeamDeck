@@ -243,6 +243,18 @@ export interface ChainContext {
   host: string
   user: string
   domain: string
+  /* ---- gold-standard campaign threading (optional) ----
+   * The training engine sets these when it builds a multi-stage chain so that
+   * EVERY stage's evidence describes the SAME underlying story: one victim
+   * (host/user), one attacker infrastructure (extIP/domain), one payload
+   * binary (dropperSha) and one coherent campaign clock (stageEventTs is the
+   * canonical time this stage's event happened; campaignBaseTs is stage 1).
+   * Singles/noise alerts leave them undefined and behave exactly as before. */
+  dropperSha?: string        // sha256 of the dropped/executed second-stage binary
+  campaignStep?: number      // 1-based stage position in the chain
+  campaignSteps?: number     // total stages
+  stageEventTs?: string      // ISO — when THIS stage's main event happened
+  campaignBaseTs?: string    // ISO — when stage 1 happened (delivery / first touch)
 }
 
 // ---------- RNG helpers ----------

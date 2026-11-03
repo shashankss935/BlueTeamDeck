@@ -1,0 +1,129 @@
+// ============================================================
+// CyberRange SOC — training API contract tests (bun:test)
+// Regression coverage for the ACTUAL route handlers (not just
+// the engine): the scenario-start responses must never carry
+// hidden grading fields (correct / grading / alertGroundTruth /
+// hintPenalty) anywhere in the JSON, decide/hint/complete keep
+// the DTO contract, and GET views stay leak-free.
+// Run: bun test tests/
+// ============================================================
+import { describe, expect, test } from 'bun:test'
+import { NextRequest } from 'next/server'
+import { GET, POST } from '../src/app/api/soc/training/route'
+
+const BASE = 'http://localhost:3000/api/soc/training'
+
+/** deep-walk a JSON value and collect every object KEY */
+function allKeys(v: unknown, out: Set<string> = new Set()): Set<string> {
+  if (Array.isArray(v)) for (const x of v) allKeys(x, out)
+  else if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      out.add(k)
+      allKeys(x, out)
+    }
+  }
+  return out
+}
+
+const GRADING_KEYS = ['correct', 'grading', 'alertGroundTruth', 'hintPenalty']
+
+function req(method: 'GET' | 'POST', url: string, body?: unknown): NextRequest {
+  return new NextRequest(BASE + url, {
+    method,
+    ...(body !== undefined
+      ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }
+      : {}),
+  }) as NextRequest
+}
+
+const SEL = { level: 'L2', mode: 'ir', categories: ['multi-stage'], difficulty: 'standard', length: 'full', skills: [] }
+
+describe('training API contract: POST /api/soc/training', () => {
+  test('start returns ok + instance + decisions with ZERO grading keys anywhere', async () => {
+    const res = await POST(req('POST', '', { type: 'start', selection: SEL }))
+    expect(res.status).toBe(200)
+    const json = await res.json() as Record<string, unknown>
+    expect(json.ok).toBe(true)
+    expect((json.instance as Record<string, unknown>).decisions).toBeTruthy()
+    expect(Array.isArray(json.decisions)).toBe(true)
+    const keys = allKeys(json)
+    for (const banned of GRADING_KEYS) expect(keys.has(banned)).toBeFalse()
+  })
+
+  test('start validates level+mode (400 on missing)', async () => {
+    const res = await POST(req('POST', '', { type: 'start', selection: {} }))
+    expect(res.status).toBe(400)
+  })
+
+  test('start-alert works and stays leak-free', async () => {
+    // start a scenario first so the store has an alert to practice on
+    const start = await (await POST(req('POST', '', { type: 'start', selection: SEL }))).json() as { instance: { queue: Array<{ alertId: string }> } }
+    const alertId = start.instance.queue[0].alertId
+    const res = await POST(req('POST', '', { type: 'start-alert', alertId, level: 'L1', mode: 'guided' }))
+    expect(res.status).toBe(200)
+    const json = await res.json() as Record<string, unknown>
+    expect(json.ok).toBe(true)
+    for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
+  })
+
+  test('decide grades server-side and returns a DTO without grading material', async () => {
+    const start = await (await POST(req('POST', '', { type: 'start', selection: SEL }))).json() as { decisions: Array<{ id: string; prompt: string; hints: string[]; points: number }> }
+    expect(start.decisions.length).toBeGreaterThan(0)
+    expect(start.decisions[0].prompt).toBeTruthy()
+    expect(start.decisions[0].hints.length).toBeGreaterThan(0)
+    const res = await POST(req('POST', '', { type: 'decide', decisionId: start.decisions[0].id, answer: 'deliberately-wrong-answer' }))
+    const json = await res.json() as { ok: boolean; decision?: Record<string, unknown>; allAnswered?: boolean }
+    expect(json.ok).toBe(true)
+    expect(json.decision!.answered).toBe(true)
+    expect(json.decision!.verdict).toBe('incorrect')
+    expect(json.allAnswered).toBeDefined()
+    for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
+  })
+
+  test('hint reveals progressively without leaking the answer', async () => {
+    await POST(req('POST', '', { type: 'start', selection: SEL }))
+    // pick an unanswered decision
+    const state = await (await GET(req('GET', '?view=state'))).json() as { instance: { decisions: Array<{ id: string; answered?: boolean; hints: string[] }> } }
+    const d = state.instance.decisions.find((x) => !x.answered)!
+    const res = await POST(req('POST', '', { type: 'hint', decisionId: d.id }))
+    const json = await res.json() as { ok: boolean; hint?: string; used?: number }
+    expect(json.ok).toBe(true)
+    expect(json.hint).toBeTruthy()
+    expect(json.used).toBe(1)
+    for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
+  })
+
+  test('unknown action and invalid JSON → 400, unknown decision → ok:false', async () => {
+    expect((await POST(req('POST', '', { type: 'nope' }))).status).toBe(400)
+    const bad = new NextRequest(BASE, { method: 'POST', body: 'not-json', headers: { 'content-type': 'application/json' } })
+    expect((await POST(bad)).status).toBe(400)
+    const r = await (await POST(req('POST', '', { type: 'decide', decisionId: 'missing-id', answer: 1 }))).json() as { ok: boolean }
+    expect(r.ok).toBe(false)
+  })
+
+  test('abandon closes the scenario', async () => {
+    await POST(req('POST', '', { type: 'start', selection: SEL }))
+    const json = await (await POST(req('POST', '', { type: 'abandon' }))).json() as { ok: boolean }
+    expect(json.ok).toBe(true)
+  })
+})
+
+describe('training API contract: GET /api/soc/training', () => {
+  test('state view is DTO-projected (no grading keys)', async () => {
+    await POST(req('POST', '', { type: 'start', selection: SEL }))
+    const json = await (await GET(req('GET', '?view=state'))).json() as Record<string, unknown>
+    expect(json.instance).toBeTruthy()
+    for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
+  })
+
+  test('catalog view carries specs, never grading material', async () => {
+    const json = await (await GET(req('GET', '?view=catalog'))).json() as { catalog: Array<{ key: string; levels: string[]; modes: string[] }> }
+    expect(json.catalog.length).toBeGreaterThan(40) // singles + chains
+    expect(json.catalog.some((c) => c.key === 'phish-to-c2')).toBe(true)
+    for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
+  })
+
+  test('unknown view → 400', async () => {
+    expect((await GET(req('GET', '?view=bogus'))).status).toBe(400)
+  })
+})

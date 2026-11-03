@@ -105,17 +105,25 @@ export function CommandPalette({ open, setOpen, items }: {
     )
   })()
 
-  useEffect(() => {
-    if (open) {
-      setQuery('')
-      setActive(0)
-      // focus after mount so the scale-in doesn't eat the caret
-      const t = setTimeout(() => inputRef.current?.focus(), 30)
-      return () => clearTimeout(t)
-    }
-  }, [open])
+  // render-adjust pattern (react.dev/you-might-not-need-an-effect): reset the
+  // palette's local state when it (re)opens and clamp the cursor on a new query
+  const [prevOpen, setPrevOpen] = useState(open)
+  const [prevQuery, setPrevQuery] = useState(query)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) { setQuery(''); setActive(0) }
+  }
+  if (query !== prevQuery) {
+    setPrevQuery(query)
+    setActive(0)
+  }
 
-  useEffect(() => { setActive(0) }, [query])
+  useEffect(() => {
+    if (!open) return
+    // focus after mount so the scale-in doesn't eat the caret
+    const t = setTimeout(() => inputRef.current?.focus(), 30)
+    return () => clearTimeout(t)
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -249,17 +257,20 @@ export function Confetti({ fire }: { fire: number | null }) {
 
   useEffect(() => {
     if (fire == null) return
-    const next = Array.from({ length: 30 }, (_, i) => ({
-      id: fire * 100 + i,
-      tx: Math.round((Math.random() - 0.5) * 460),
-      ty: Math.round(60 + Math.random() * 300),
-      rot: Math.round((Math.random() - 0.5) * 900),
-      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-      delay: Math.round(Math.random() * 120),
-    }))
-    setBits(next)
-    const t = setTimeout(() => setBits([]), 1800)
-    return () => clearTimeout(t)
+    let t: ReturnType<typeof setTimeout> | undefined
+    // schedule outside the effect body (async setState — lint-clean)
+    const raf = requestAnimationFrame(() => {
+      setBits(Array.from({ length: 30 }, (_, i) => ({
+        id: fire * 100 + i,
+        tx: Math.round((Math.random() - 0.5) * 460),
+        ty: Math.round(60 + Math.random() * 300),
+        rot: Math.round((Math.random() - 0.5) * 900),
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        delay: Math.round(Math.random() * 120),
+      })))
+      t = setTimeout(() => setBits([]), 1800)
+    })
+    return () => { cancelAnimationFrame(raf); if (t) clearTimeout(t) }
   }, [fire])
 
   if (bits.length === 0) return null
@@ -319,7 +330,7 @@ export function Tilt({ children, className, max = 5 }: {
 export function useTypewriter(text: string, speed = 26) {
   const [n, setN] = useState(0)
   useEffect(() => {
-    setN(0)
+    // types once on mount from the initial 0 — no sync setState in the body
     const t = setInterval(() => {
       setN((cur) => {
         if (cur >= text.length) { clearInterval(t); return cur }

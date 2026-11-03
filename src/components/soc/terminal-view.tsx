@@ -19,6 +19,7 @@ import { PLAYBOOKS } from '@/lib/soc/playbooks'
 import { evaluateIoa, loadRuleConfigs } from '@/lib/soc/ioa'
 import { TerminalSquare, CircleDot } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { runSiemQuery, QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
 import type { PlatformAlert } from '@/lib/soc/store'
 
 interface Line { kind: 'in' | 'out' | 'err' | 'sys' | 'good'; text: string }
@@ -48,19 +49,39 @@ const HELP = `SOC query terminal v2 — available commands:
   mitre <technique>           ATT&CK technique reference (e.g. mitre T1110)
   academy                     your SOC Academy curriculum progress
   glossary [term]             search the field glossary (e.g. glossary dcsync)
+  query <SPL>                 bounded SPL-style search over the generated events
   history                     last 15 commands
   level                       your analyst standing
   clear                       clear the screen
 
-Try:  intel 185.220.101.34  |  vulns --kev  |  net  |  shift start`
+Try:  intel 185.220.101.34  |  query index=* | stats count by severity  |  vulns --kev  |  net  |  shift start`
+
+const QUERY_HELP = `query — bounded SPL-style pipeline over the generated alert events
+
+  query index=* | stats count by severity
+  query host=hr-wks-12 | table _time,type,severity | head 20
+  query "Cobalt Strike" | stats count by host
+  query user=svc_backup risk>60 | sort -risk | head 10
+  query index=edr | dedup host | table host,type
+
+  terms     field=value  (= != > < >= <=),  "quoted phrases",  bare keywords (AND)
+  fields    host user src_ip dst_ip dst_port severity status type source
+            category protocol mitre_id mitre_tactic chain classification
+            risk template id title _time
+  index=    edr ndr dns email iam proxy siem cloud dlp waf k8s ueba cspm sca  (* = all)
+  commands  | stats count|dc|sum|avg|min|max(field) [as alias] by f1,f2
+            | where <terms>   | sort [+|-]field   | head N   | tail N
+            | dedup field     | table f1,f2       | fields f1,f2
+  bounds    max ${QUERY_LIMITS.maxQueryLength} chars, ${QUERY_LIMITS.maxStages} pipeline stages, ${QUERY_LIMITS.maxRows} rows, ${QUERY_LIMITS.maxGroups} groups
+  note      terms are ANDed; grading meta is not queryable — you see what an analyst sees`
 
 const COMMANDS = [
-  'help', 'alerts', 'search', 'intel', 'vulns', 'net', 'incidents', 'playbooks',
+  'help', 'alerts', 'search', 'query', 'spl', 'intel', 'vulns', 'net', 'incidents', 'playbooks',
   'shift', 'export', 'stats', 'geoip', 'whois', 'vt', 'ioc', 'ioa', 'mitre', 'academy',
   'glossary', 'history', 'level', 'whoami', 'clear', 'exams',
 ]
 
-const QUICK_CHIPS = ['intel 185.220.101.34', 'vulns --kev', 'alerts --sev Critical', 'net', 'playbooks', 'ioa', 'shift', 'stats', 'mitre T1486']
+const QUICK_CHIPS = ['intel 185.220.101.34', 'vulns --kev', 'alerts --sev Critical', 'query index=* | stats count by severity', 'net', 'playbooks', 'ioa', 'shift', 'stats', 'mitre T1486']
 
 export function TerminalView() {
   const { alerts, incidents, metrics, progress, shift, vm, logLines, act } = useSoc()
@@ -168,6 +189,23 @@ export function TerminalView() {
         out(`${hits.length} alert(s) match "${rest}":\n`)
         hits.slice(0, 20).forEach((a) => out(printAlert(a)))
         if (hits.length > 20) out(`… and ${hits.length - 20} more (refine with search + alerts flags)`)
+        break
+      }
+
+      // v22: bounded SPL-style query over the generated alert events
+      case 'query':
+      case 'spl': {
+        if (!rest) { out(QUERY_HELP, 'sys'); break }
+        const res = runSiemQuery(alerts, rest)
+        if (!res.ok) { out(`query error: ${res.error}`, 'err'); break }
+        if (!res.rows.length) { out(`0 events matched (${res.meta.scanned} scanned) — widen the search expression.`, 'err'); break }
+        const cols = res.columns.slice(0, 8)
+        const cell = (v: string | number | undefined) => String(v ?? '').replace(/\s+/g, ' ').slice(0, 42)
+        const widths = cols.map((c) => Math.min(Math.max(c.length, ...res.rows.slice(0, 50).map((r) => cell(r[c]).length)), 42))
+        const line = (r?: Record<string, string | number>) => cols.map((c, i) => (r ? cell(r[c]) : c).padEnd(widths[i])).join('  ')
+        out(line())
+        res.rows.forEach((r) => out(line(r)))
+        out(`\n${res.meta.matched} matched · showing ${res.meta.returned}${res.meta.truncated ? ` (truncated at ${QUERY_LIMITS.maxRows})` : ''} · ${res.meta.scanned} scanned · ${res.meta.elapsedMs}ms · ${res.meta.stages.join(' → ')}`, 'sys')
         break
       }
 

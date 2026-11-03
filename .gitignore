@@ -54,3 +54,4 @@ server.log
 /skills/
 # runtime intel API keys (user-set at runtime, never commit)
 data/
+tool-results/

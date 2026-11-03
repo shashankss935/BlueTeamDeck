@@ -150,10 +150,13 @@ export function SocApp() {
     const prev = prevRank.current
     prevRank.current = totalLevel.name
     if (prev && prev !== totalLevel.name) {
-      setRankUp(totalLevel.name)
-      setConfettiFire(Date.now())
+      // schedule outside the effect body (async setState — lint-clean)
+      const raf = requestAnimationFrame(() => {
+        setRankUp(totalLevel.name)
+        setConfettiFire(Date.now())
+      })
       const t = setTimeout(() => setRankUp(null), 5000)
-      return () => clearTimeout(t)
+      return () => { cancelAnimationFrame(raf); clearTimeout(t) }
     }
   }, [juiceActive, totalLevel, setRankUp, setConfettiFire])
 

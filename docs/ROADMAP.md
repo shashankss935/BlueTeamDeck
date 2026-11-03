@@ -1,21 +1,16 @@
 # ROADMAP.md — Prioritized Future Work
 
 > Built strictly from findings in this inspection (2026-11-04, git `d9535e1`). "Mandatory" = correctness/security/regression risk; "Optional" = product enhancement.
+> **UPDATE 2026-11-04 (post-fix pass): R1, R2, R4, R6 and R9 are DONE** — verified by `bun test tests/` (106 pass incl. `training-api.test.ts`, `evidence-consistency.test.ts`, `siem-query.test.ts`), `npm run lint` → 0 errors, `npm run build` passing with `ignoreBuildErrors` removed, and a live browser check of the terminal `query` command and a phish-to-c2 campaign (shared payload hash, campaign clock, C2 DNS resolving to the attacker IP).
 
 ## 1. Critical correctness & security fixes — **Mandatory**
 
-### R1. Close the ground-truth leak in training start responses
-- **Why:** any API consumer can read every answer key (`correct`, `grading`, `alertGroundTruth`) — invalidates the entire grading premise.
-- **Current state:** `src/app/api/soc/training/route.ts:50-51,61` returns raw `instance` (`instance.decisions = DecisionDef[]`, `engine.ts:219`).
-- **Files:** `route.ts` (+ new test).
-- **Acceptance:** `JSON.stringify(startResponse)` contains no `"correct"`/`"grading"`/`"alertGroundTruth"` keys; add automated test; `bun test tests/` still ≥56 pass.
-- **Risk:** none — shipped UI already ignores the start body.
+### R1. Close the ground-truth leak in training start responses — ✅ DONE (2026-11-04)
+- **Fix shipped:** `engine.ts` now returns a sanitized `ClientScenarioInstance` (`sanitizeInstance()` — decisions map through `toDecisionDTO`) for `startScenario`/`startFromAlert`; raw `DecisionDef[]` never crosses the API.
+- **Regression test:** `tests/training-api.test.ts` drives the REAL route handlers (`POST start`, `start-alert`, `decide`, `hint`, `GET state`, `GET catalog`) and deep-scans every JSON key for `correct`/`grading`/`alertGroundTruth`/`hintPenalty`.
 
-### R2. Fix the 5 lint errors (`react-hooks/set-state-in-effect`)
-- **Why:** repo claims lint-clean; these mask future real violations and break CI adoption.
-- **Files:** `src/components/soc/interaction.tsx:110,118,260,322`, `soc-app.tsx:153`.
-- **Acceptance:** `npm run lint` → 0 errors; ⌘K palette, confetti, typewriter, rank-up still behave (agent-browser smoke).
-- **Risk:** low; watch for double-render behavior with React 19.
+### R2. Fix the 5 lint errors (`react-hooks/set-state-in-effect`) — ✅ DONE (2026-11-04)
+- **Fix shipped:** render-adjust pattern for palette reset (`interaction.tsx`), rAF-scheduled setState for Confetti + rank-up (`interaction.tsx`, `soc-app.tsx`), typewriter no longer resets state in the effect body. `npm run lint` → 0 errors; palette/confetti/typewriter verified in browser.
 
 ### R3. Gate `/api/soc/ingest` with a shared token (engine ↔ platform)
 - **Why:** anonymous alert injection spoofs the training environment.
@@ -23,11 +18,8 @@
 - **Acceptance:** POST without token → 401; engine alerts still flow (browser shows new alerts).
 - **Risk:** deployment coupling — engine must be restarted with the new env.
 
-### R4. Turn `typescript.ignoreBuildErrors` off
-- **Why:** `tsc` is clean today; the flag only hides future breakage.
-- **Files:** `next.config.ts`.
-- **Acceptance:** `npm run build` passes with the flag removed.
-- **Risk:** low now; keep `tsc --noEmit` in the loop.
+### R4. Turn `typescript.ignoreBuildErrors` off — ✅ DONE (2026-11-04)
+- **Fix shipped:** flag removed from `next.config.ts`; `npm run build` passes with type-checking enabled (verified).
 
 ### R5. Duplicate-`complete` guard (minor correctness)
 - **Why:** calling `complete` twice inserts two `TrainingAttempt` rows (same instance id).
@@ -36,11 +28,11 @@
 
 ## 2. Evidence integrity & scenario realism — **Mandatory (trust of the product)**
 
-### R6. Evidence-consistency test harness
-- **Why:** the whole teaching value rests on "one canonical event source"; currently nothing asserts it.
-- **Current state:** consistency is structural (single `makeCtx` + `buildEvidence`), untested; noise alerts share nothing by design.
-- **Files:** new `tests/evidence-consistency.test.ts` (start N scenarios per template via direct `engine.ts` calls; assert host/user/IP/timestamp ordering coherent across `logs`/`endpoint.processTree`/`network`/`identity`/`attackTimeline`; assert chain steps share `chainId` + ctx).
-- **Acceptance:** 46/46 templates pass; any future template PR runs the same check.
+### R6. Evidence-consistency test harness — ✅ DONE (2026-11-04, supersedes the original spec)
+- **Fix shipped:** `tests/evidence-consistency.test.ts` (20 tests). The GOLD-STANDARD campaign **phish-to-c2** is now genuinely coherent, not just asserted: `engine.buildCampaign()` threads ONE story ctx (victim host/user, one attacker IP/domain, one `dropperSha`) plus a campaign clock (`stageEventTs` per stage, ascending, ending before detection) through `buildAlert` → `buildEvidence`. Every stage's artifacts anchor on the same clock; `eventTime` = the stage's canonical time.
+- **Also fixed along the way (all caught by the new tests):** C2/dropper DNS resolved to the victim's own IP (now the attacker IP); dropper beacon connected to itself (now `dst = attacker IP`); hardcoded `10.0.2.55` replaced with `ctx.intIP`; email purge list disagreed with the raw log `recipients=N`; EDR-log filehash could contradict `endpoint.files[0].sha256` (single `fileSha` per binary); 9 benign templates leaked the verdict label in analyst-visible `actions` ("Close as False Positive"); `pentest` leaked "Correct disposition: Benign True Positive" in `why`/actions; attackTimeline/events/logs are now chronologically sorted by construction.
+- **Universal invariants:** every template × every chain — parseable timestamps never after detection, sorted chronology, unique pids + resolvable parent refs, no grading meta in analyst-visible text.
+- **Note (remaining, by design):** `queue.role` ('primary'/'chain'/'noise') is still shipped and displayed — a UI product decision, not a grading field.
 
 ### R7. Template version stamping for attempts
 - **Why:** attempts store `scenarioKey` only; template edits silently change what old reports refer to.
@@ -56,12 +48,11 @@
 
 ## 3. Core investigation & query functionality — **High value**
 
-### R9. Make the SIEM terminal queries real (bounded)
-- **Why:** `huntQueriesFor` generates SPL/KQL per alert (`siem.ts:138-268`) but the terminal is a cosmetic stream; the biggest realism gap vs. LetsDefend-style products.
-- **Current state:** terminal-view renders `log:line` socket feed; no query execution.
-- **Files:** `terminal-view.tsx`, new `/api/soc/query` that greps the in-memory alert corpus (`store.ts` alerts' `rawLog` + evidence logs) with a tiny whitelist parser (index/timehost/severity filters only).
-- **Acceptance:** a hunt query listed on an alert returns ≥ its own source events; unknown syntax → helpful error; no string eval.
-- **Tests:** route test executing canned queries against a seeded store.
+### R9. Make the SIEM terminal queries real (bounded) — ✅ DONE (2026-11-04)
+- **Fix shipped:** `src/lib/soc/shared/siem-query.ts` — a dependency-free bounded SPL-style engine over the generated alert events (field ops `= != > < >= <=`, quoted keywords, `index=` aliases, `stats count|dc|sum|avg|min|max [as] by`, `where`, `sort`, `head`, `tail`, `dedup`, `table`, `fields`). Hard caps: 500 chars, 6 stages, 200 rows, 50 groups; descriptive errors; no eval; grading meta structurally unreachable (row allowlist).
+- **Wired:** `terminal-view.tsx` `query`/`spl` command + help + quick chip (client-side over the live store — the redacted client alerts cannot leak answers either).
+- **Tests:** `tests/siem-query.test.ts` (20 tests) incl. bounds enforcement, error handling and a no-leak guarantee. Verified live in the browser: `query index=* | stats count by severity`.
+- **Remaining (optional):** an `/api/soc/query` route + evidence-log-level search (the current surface covers top-level alert fields + rawLog text).
 
 ## 4. L1/L2/L3 training quality
 

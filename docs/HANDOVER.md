@@ -116,7 +116,7 @@ Not exercised (see TESTING_AND_SECURITY.md for why/how): AI mentor round-trip, l
 
 ## 6. Non-negotiable invariants for future work
 
-1. **Server-side grading authority.** `DecisionDef.correct/grading/alertGroundTruth` (`src/lib/soc/training/types.ts:168-174`) must never be serialized to the client. Note the **known exception** documented in TRAINING_ENGINE.md §7 (start responses currently leak raw `instance.decisions` — fix pending).
+1. **Server-side grading authority.** `DecisionDef.correct/grading/alertGroundTruth` (`src/lib/soc/training/types.ts:168-174`) must never be serialized to the client. Enforced since 2026-11-04: `sanitizeInstance()` in `training/engine.ts` is the only sanctioned projection; `tests/training-api.test.ts` deep-scans the real route handlers.
 2. **`redactAlert()`** (`src/lib/soc/store.ts:55-62`) must keep stripping `groundTruth`/`why` until classification.
 3. **Persistence boundary:** alerts/incidents/shift/notifications are intentionally memory-only (reset on restart); profile/achievements/lessons/playbook-steps/VM-lifecycle/scan-runs/training-attempts persist via Prisma. Don't "fix" one into the other without a product decision.
 4. **Socket path `/engine/`** requires `skipTrailingSlashRedirect: true` in `next.config.ts` and the route-handler proxy — don't replace with a rewrite.
@@ -126,10 +126,24 @@ Not exercised (see TESTING_AND_SECURITY.md for why/how): AI mentor round-trip, l
 ## 7. Key risks (details in TESTING_AND_SECURITY.md)
 
 - **No auth anywhere** incl. `/api/soc/action` (31 mutation types) and `reset`; single global profile; `/api/soc/ingest` accepts anonymous alerts.
-- **Ground-truth leak** in `POST /api/soc/training` start responses (`route.ts:50-51,61`).
-- `next.config.ts` sets `typescript.ignoreBuildErrors: true` — `tsc` clean today, but the guard is off.
+- ~~**Ground-truth leak** in `POST /api/soc/training` start responses~~ **FIXED 2026-11-04** (`sanitizeInstance()` + route-level regression tests).
+- ~~`next.config.ts` sets `typescript.ignoreBuildErrors: true`~~ **REMOVED 2026-11-04** — type-check now gates `npm run build`.
 - Alerts/incidents lost on restart (by design, but must be stated in any product claim).
 
 ## 8. Where to go next
 
 Read in this order: **ARCHITECTURE.md** (how it runs) → **TRAINING_ENGINE.md** (how scenarios work) → **API_AND_DATA_MODELS.md** (contracts) → **FEATURE_STATUS.md** (what exists) → **TESTING_AND_SECURITY.md** (what's proven/broken) → **ROADMAP.md** (what to do) → **AI_CODING_GUIDE.md** (rules of engagement).
+
+---
+
+## 9. Post-fix update — 2026-11-04 (the ChatGPT fix list, all five shipped)
+
+| # | Fix | Where | Proof |
+|---|---|---|---|
+| 1 | **Secure the training response** — hidden grading fields (`correct`/`grading`/`alertGroundTruth`/`hintPenalty`) stripped from scenario-start via `sanitizeInstance()`; contract pinned by driving the REAL route handlers | `training/engine.ts`, `tests/training-api.test.ts` (10 tests) | live `POST start` JSON contains none of the 4 keys; 106/106 tests |
+| 2 | **One gold-standard investigation** — `engine.buildCampaign()` threads ONE story through every stage: shared victim host/user, one attacker IP/domain, one `dropperSha`, campaign clock (`stageEventTs` ascending, pre-detection) | `engine.ts`, `templates.ts`, `evidence.ts`, `ids.ts` | live phish-to-c2: dropped-file hash == dropper rawLog == dropper file hash; C2 domain → attacker IP; beacon dwell == campaign clock |
+| 3 | **Evidence-consistency tests** — 20 tests: gold campaign coherence, all 7 chains' clocks, universal invariants (timestamps ≤ detection, sorted chronology, process-tree integrity, benign coherence, no verdict leaks in description/actions) | `tests/evidence-consistency.test.ts` | caught & fixed 10 real contradictions (DNS→self, hardcoded IPs, recipient mismatch, hash drift, verdict-label leaks) |
+| 4 | **Bounded SIEM query execution** — dependency-free SPL-style engine over generated events (`stats/where/sort/head/tail/dedup/table/fields`, `index=` aliases), wired into the terminal as `query`/`spl` + chip | `shared/siem-query.ts`, `terminal-view.tsx`, `tests/siem-query.test.ts` (20 tests) | browser: `query index=* | stats count by severity` renders a live table |
+| 5 | **Quality gates** — `typescript.ignoreBuildErrors` removed (build type-checks); 5 `set-state-in-effect` lint errors fixed (render-adjust + rAF patterns) | `next.config.ts`, `interaction.tsx`, `soc-app.tsx` | `npm run build` passes with gate on; `npm run lint` → 0 errors |
+
+Suite is now **106 tests / 0 fail** across 5 files; lint 0; build green. Remaining top risks unchanged: no auth, open ingest, duplicate `complete` (ROADMAP R3/R5).

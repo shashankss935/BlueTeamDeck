@@ -2,10 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  /* config options here */
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  // TypeScript errors now FAIL the build (quality gate — was ignoreBuildErrors: true).
+  // Keep `npx tsc --noEmit` clean before committing.
   reactStrictMode: false,
   // The socket.io engine proxy lives at /engine/[[...path]] — the engine.io
   // client always requests "/engine/" (with trailing slash), which Next would

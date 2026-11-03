@@ -173,29 +173,75 @@ const toDTO = toDecisionDTO
 
 /* ---------------- start ---------------- */
 
+/** Client-safe projection of a scenario instance: `decisions` ship as DTOs
+ *  (correct/grading/alertGroundTruth/hintPenalty stripped). The STORED instance
+ *  keeps grading material for server-side grading — ONLY this projection and
+ *  getScenarioState() may ever cross the API boundary. */
+export type ClientScenarioInstance = Omit<ScenarioInstance, 'decisions'> & { decisions: DecisionDTO[] }
+export function sanitizeInstance(inst: ScenarioInstance): ClientScenarioInstance {
+  return { ...inst, decisions: inst.decisions.map(toDTO) }
+}
+
 export interface StartResult {
-  instance: ScenarioInstance
+  instance: ClientScenarioInstance
   decisions: DecisionDTO[]
+}
+
+export interface CampaignBuild {
+  chainId: string
+  chainLabel: string
+  ctx: ChainContext
+  primary: PlatformAlert
+  chain: PlatformAlert[]
+}
+
+/** Build one complete multi-stage campaign with a SHARED story: one victim
+ *  (host/user), one attacker infrastructure (extIP/domain), one payload
+ *  binary (dropperSha) and a coherent campaign clock — each stage's
+ *  stageEventTs derives from the chain's step delays, ending before the
+ *  detection instant. Exported so tests exercise the exact same code path. */
+export function buildCampaign(chainKey: string): CampaignBuild {
+  const chainDef = CHAINS.find((c) => c.key === chainKey)
+  if (!chainDef) throw new Error(`unknown chain: ${chainKey}`)
+  const chainId = `TRAIN-${hex(4).toUpperCase()}`
+  const baseCtx: ChainContext = { ...makeCtx(), dropperSha: hex(64) }
+  const stageOffsets: number[] = [0]
+  let cum = 0
+  for (const step of chainDef.steps.slice(1)) {
+    cum += (step.delaySec[0] + step.delaySec[1]) / 2
+    stageOffsets.push(cum)
+  }
+  const campaignBaseTs = new Date(Date.now() - Math.max(cum + 2, 3) * 60000).toISOString()
+  const stepCtx = (i: number): ChainContext => ({
+    ...baseCtx,
+    campaignStep: i + 1,
+    campaignSteps: chainDef.steps.length,
+    campaignBaseTs,
+    stageEventTs: new Date(Date.parse(campaignBaseTs) + stageOffsets[i] * 60000).toISOString(),
+  })
+  const first = templateByKey(chainDef.steps[0].template)
+  if (!first) throw new Error(`scenario template missing: ${chainDef.steps[0].template}`)
+  const primary = ingestAlert(buildAlert(first, stepCtx(0), chainId, chainDef.label)).alert as PlatformAlert
+  const chain: PlatformAlert[] = []
+  for (let i = 1; i < chainDef.steps.length; i++) {
+    const st = templateByKey(chainDef.steps[i].template)
+    if (st) chain.push(ingestAlert(buildAlert(st, stepCtx(i), chainId, chainDef.label)).alert as PlatformAlert)
+  }
+  return { chainId, chainLabel: chainDef.label, ctx: baseCtx, primary, chain }
 }
 
 export function startScenario(sel: TrainingSelection): StartResult {
   const { key, kind } = pickScenarioKey(sel)
-  const ctx = makeCtx()
   const chainDef = kind === 'chain' ? CHAINS.find((c) => c.key === key) : undefined
-  const chainId = kind === 'chain' ? `TRAIN-${hex(4).toUpperCase()}` : undefined
-  const chainLabel = chainDef?.label
 
   const t = templateByKey(kind === 'chain' ? chainDef!.steps[0].template : key)
   if (!t) throw new Error(`scenario template missing: ${key}`)
 
-  const primary = ingestAlert(buildAlert(t, ctx, chainId, chainLabel)).alert as PlatformAlert
-  const chain: PlatformAlert[] = []
-  if (chainDef) {
-    for (const step of chainDef.steps.slice(1)) {
-      const st = templateByKey(step.template)
-      if (st) chain.push(ingestAlert(buildAlert(st, ctx, chainId, chainLabel)).alert as PlatformAlert)
-    }
-  }
+  // chains: one shared story per campaign (gold-standard coherence); singles:
+  // plain ctx, exactly as before
+  const camp = chainDef ? buildCampaign(key) : undefined
+  const primary = camp ? camp.primary : ingestAlert(buildAlert(t, makeCtx())).alert as PlatformAlert
+  const chain = camp ? camp.chain : []
   const [nMin, nMax] = difficultySpec(sel.difficulty).noiseAlerts
   const noise = generateNoise(rr(nMin, nMax), t.key)
 
@@ -221,7 +267,10 @@ export function startScenario(sel: TrainingSelection): StartResult {
   const st = tstore()
   st.report = null
   st.instance = instance
-  return { instance, decisions: instance.decisions.map(toDTO) }
+  // NOTE: the raw instance (with grading material) stays server-side only;
+  // the response carries the sanitized projection.
+  const clientInstance = sanitizeInstance(instance)
+  return { instance: clientInstance, decisions: clientInstance.decisions }
 }
 
 /** Start a decision-script practice run on an alert the analyst already has
@@ -259,7 +308,8 @@ export function startFromAlert(alertId: string, level: AnalystLevel, mode: Learn
   const st = tstore()
   st.report = null
   st.instance = instance
-  return { instance, decisions: instance.decisions.map(toDTO) }
+  const clientInstance = sanitizeInstance(instance)
+  return { instance: clientInstance, decisions: clientInstance.decisions }
 }
 
 function guessTemplateKey(a: PlatformAlert): string | undefined {

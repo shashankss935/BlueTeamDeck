@@ -34,23 +34,23 @@ CVSS 3.1 base score engine (9 vector tests + malformed rejection + zero-impact) 
 ### Claim audit vs. previously reported status
 | Claim | Observed now |
 |---|---|
-| "16/16 tests passing" | **Stale.** Suite is now **56/56** (VM suite added 40). |
-| "Lint clean" | **Stale/false at HEAD.** `npm run lint` → **5 errors** (below). |
+| "16/16 tests passing" | **Stale.** Suite is now **106/106** across 5 files (VM suite +40; 2026-11-04 fix pass added training-api, evidence-consistency, siem-query suites). |
+| "Lint clean" | **Was stale at the 2026-11-04 inspection (5 errors) — FIXED same day:** `npm run lint` → **0 errors** (see ROADMAP R2). |
 | "Browser E2E: L2 Incident Response campaign, 83% report" | **Corroborated by DB:** `TrainingAttempt` row `identity-abuse`, level `L2`, mode `ir`, score **95/115 = 82.6%**, completed 2026-11-02. E2E itself not re-run (would require scripted browser playthrough). |
 | "Training attempts persisted in the database" | **Confirmed:** 2 rows in `TrainingAttempt`; `AnalystProfile.xp=179`; 2 achievements. |
-| Build/type claims | `npx tsc --noEmit` exit 0; `npm run build` passed (run earlier the same day on this tree). |
+| Build/type claims | `npx tsc --noEmit` exit 0; `npm run build` passed (re-verified 2026-11-04 **with `ignoreBuildErrors` removed** — type-check now gates the build). |
 
-### Lint errors at HEAD (observed; not fixed — this task is documentation-only)
+### Lint errors at HEAD (FIXED 2026-11-04 — kept for the record)
 ```
 src/components/soc/interaction.tsx:110,118,260,322  react-hooks/set-state-in-effect
 src/components/soc/soc-app.tsx:153                  react-hooks/set-state-in-effect
 ```
-All five are synchronous `setState` inside `useEffect` (CommandPalette reset, Confetti setBits, Typewriter, rank-up). No runtime misbehavior observed in browser testing. Introduced by v20/v21 interaction work. Fix pattern: derive state during render, use `useSyncExternalStore`, or move the side effect behind an event/`queueMicrotask`.
+All five were synchronous `setState` inside `useEffect` (CommandPalette reset, Confetti setBits, Typewriter, rank-up). Fixed same day via the render-adjust pattern (palette reset) and rAF-scheduled setState (Confetti, rank-up, typewriter reset dropped). `npm run lint` → 0 errors; palette/confetti/typewriter re-verified in the browser.
 
-### Missing coverage (prioritized)
-1. **API-level tests** — zero tests hit a route handler; grading leaks (TRAINING_ENGINE §7) would not be caught by unit tests alone.
+### Missing coverage (prioritized — 1 & 3 closed 2026-11-04)
+1. ~~**API-level tests**~~ — **CLOSED:** `tests/training-api.test.ts` drives the real route handlers (start/start-alert/decide/hint/state/catalog) and deep-scans responses for grading keys.
 2. Per-decision-type end-to-end grading through `POST /api/soc/training` (unit graders exist for 6 of 15 kinds' math; the other 9 kinds' option generation is only indirectly covered by script tests).
-3. Scenario **evidence consistency** (same host/IP/timestamps across tabs) — no test parses generated evidence.
+3. ~~Scenario **evidence consistency**~~ — **CLOSED:** `tests/evidence-consistency.test.ts` (20 tests) + the gold-standard phish-to-c2 campaign story (shared ctx/payload hash + campaign clock in `engine.buildCampaign`).
 4. Restart/persistence round-trip (persist → new process → hydrate).
 5. Duplicate/concurrent `decide`/`complete` submissions.
 6. AI route failure modes (no mock test), prompt-injection resistance.
@@ -66,13 +66,13 @@ Legend: **Confirmed** = verified by reading code/running app; **Potential** = pl
 | ID | Severity | Finding | Evidence | Impact | Fix |
 |---|---|---|---|---|---|
 | S1 | **High** | No authentication/authorization on any route, incl. destructive `reset` and all 31 mutation actions; no middleware; next-auth installed but never imported; no user models | grep across `src/app/api`, `src/` (zero session refs); `prisma/schema.prisma` | anyone with network access can read state, mutate progress, wipe profile, inject alerts | add middleware + session (next-auth is already a dependency), or at minimum a shared token env var checked in each route |
-| S2 | **High** | Ground-truth leak: `POST /api/soc/training` start responses embed raw `DecisionDef[]` (answer keys) in `instance.decisions` | `src/app/api/soc/training/route.ts:50-51,61`; `training/engine.ts:219`; `types.ts:168-174` | any client can read every correct answer (in-app UI ignores it; API consumers won't) | one-line: `NextResponse.json({ ok:true, instance:{...r.instance, decisions:r.decisions}, decisions:r.decisions })` + add a regression test asserting `"correct" not in JSON.stringify(start response)` |
+| S2 | **High** | Ground-truth leak: `POST /api/soc/training` start responses embed raw `DecisionDef[]` (answer keys) in `instance.decisions` | `src/app/api/soc/training/route.ts:50-51,61`; `training/engine.ts:219`; `types.ts:168-174` | any client can read every correct answer (in-app UI ignores it; API consumers won't) | **FIXED 2026-11-04:** `sanitizeInstance()` DTO projection in `engine.ts` + `tests/training-api.test.ts` deep-key scan on the real handlers |
 | S3 | **Medium** | `/api/soc/ingest` accepts anonymous arbitrary alerts (only `id`/`title` type-checked) | `ingest/route.ts:11-13` | queue spoofing/flooding; fake alerts displayed to the learner | shared secret header between engine and platform (engine already hardcodes the upstream URL — add token there too) |
 | S4 | **Medium** | No rate limiting anywhere (only outbound TI token buckets) | grep `rateLimit` in `src/` + `mini-services` | AI route cost abuse, ingest flooding, brute-reset | per-IP token bucket middleware; cap AI route per session |
 | S5 | **Medium** | Engine socket.io binds `cors: origin:'*'`; any website in the analyst's browser could open a socket to :3004 **if** that port is network-reachable (in sandbox/prod it is behind the same-origin proxy, so exposure depends on deployment) | `mini-services/soc-engine/index.ts:20-25` | cross-site socket control of intensity; telemetry sniffing | restrict CORS to the app origin; bind 127.0.0.1 (already the case for the proxy path) |
 | S6 | **Low** | Single global `AnalystProfile` singleton — multi-user deployments share/clobber XP; also `TrainingAttempt` has no user column | `schema.prisma:11-22` | cross-user data mixing if ever deployed multi-tenant | add user dimension or document single-player explicitly |
 | S7 | **Low** | `dangerouslySetInnerHTML` with hand-rolled escape (`inline()` escapes `&<>` then injects its own tags) fed by **static in-repo curriculum text**; shadcn chart CSS-var injection | `src/components/soc/academy-view.tsx:51-56,95,110,124,130`; `src/components/ui/chart.tsx:83` | currently no untrusted input reaches it; becomes XSS if curriculum ever becomes user-editable | keep curriculum static or switch to a real markdown sanitizer |
-| S8 | **Low** | `typescript.ignoreBuildErrors: true` and ~30 disabled eslint rules (incl. `no-explicit-any`) | `next.config.ts`, `eslint.config.mjs` | type regressions can ship in prod builds | set `ignoreBuildErrors:false` (tsc is clean today) and re-enable rules incrementally |
+| S8 | **Low** | `typescript.ignoreBuildErrors: true` and ~30 disabled eslint rules (incl. `no-explicit-any`) | `next.config.ts`, `eslint.config.mjs` | type regressions can ship in prod builds | `ignoreBuildErrors` **removed 2026-11-04** (build verified); eslint relaxation re-enable remains open |
 | S9 | **Info** | AI system prompt sent with `role:'assistant'` instead of `'system'`; no explicit client timeout (route `maxDuration=60` only) | `ai-assist/route.ts:71-78` | minor behavioral/cost implications | use `role:'system'`; add AbortController timeout |
 | S10 | **Info** | Runtime TI keys stored in `data/intel-keys.json` (mode 0600, gitignored); only masked hints leave the server | `intel-keys.ts:70-124` | OK as designed; ensure `data/` is never mounted into a public asset path | keep as-is; document backup policy |
 
@@ -86,9 +86,9 @@ Legend: **Confirmed** = verified by reading code/running app; **Potential** = pl
 ## 3. How to verify the findings yourself
 
 ```bash
-# tests (expect: 56 pass)
+# tests (expect: 106 pass across 5 files)
 bun test tests/
-# lint (expect: 5 set-state-in-effect errors)
+# lint (expect: 0 errors — was 5, fixed 2026-11-04)
 npm run lint
 # types (expect: exit 0)
 npx tsc --noEmit

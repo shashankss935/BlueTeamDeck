@@ -1,0 +1,425 @@
+// ============================================================
+// SOC Simulator — bounded SIEM query engine (v22)
+// A real, bounded SPL-style query interface over the GENERATED
+// alert set. Replaces cosmetic-only terminal behavior: pivots on
+// hosts/users/IPs/domains now return the actual matching events,
+// so investigations are meaningful and unit-testable.
+//
+// Design rules (bounded by contract, not by trust):
+//   • pure function, zero dependencies, server- or client-safe
+//   • explicit allowlist of fields/commands — nothing eval'd
+//   • hard caps: query length, pipeline stages, result rows,
+//     aggregation groups (see QUERY_LIMITS)
+//   • errors are descriptive strings — never throws
+//   • only the fields in QueryRow leave the alert; grading meta
+//     (groundTruth, why, triageGuide) is structurally unreachable
+// ============================================================
+
+export interface QueryableAlert {
+  id: string
+  severity: string
+  status: string
+  type: string
+  source: string
+  category?: string
+  srcIP: string
+  dstIP: string
+  dstPort: number | null
+  protocol: string
+  hostname?: string
+  username?: string
+  rawLog: string
+  mitreId?: string
+  mitreName?: string
+  mitreTactic?: string
+  chainId?: string
+  chainLabel?: string
+  classification?: string
+  riskScore?: number
+  templateKey?: string
+  title: string
+  createdAt: string
+  eventTime?: string
+}
+
+export interface QueryRow {
+  id: string
+  _time: string
+  severity: string
+  status: string
+  type: string
+  source: string
+  category: string
+  host: string
+  user: string
+  src_ip: string
+  dst_ip: string
+  dst_port: string
+  protocol: string
+  mitre_id: string
+  mitre_tactic: string
+  chain: string
+  classification: string
+  risk: number
+  template: string
+  title: string
+}
+
+export interface QueryResult {
+  ok: boolean
+  error?: string
+  columns: string[]
+  rows: Array<Record<string, string | number>>
+  meta: {
+    scanned: number
+    matched: number
+    returned: number
+    truncated: boolean
+    stages: string[]
+    elapsedMs: number
+  }
+}
+
+export const QUERY_LIMITS = {
+  maxQueryLength: 500,   // characters
+  maxStages: 6,          // pipeline commands after the search expression
+  maxRows: 200,          // rows returned
+  maxGroups: 50,         // stats groups kept
+} as const
+
+/* ---------------- field surface ---------------- */
+
+const FIELD_ALIASES: Record<string, keyof QueryRow> = {
+  host: 'host', hostname: 'host',
+  user: 'user', username: 'user', account: 'user',
+  src: 'src_ip', src_ip: 'src_ip', sourceip: 'src_ip',
+  dst: 'dst_ip', dest: 'dst_ip', dest_ip: 'dst_ip', dst_ip: 'dst_ip',
+  port: 'dst_port', dst_port: 'dst_port', dest_port: 'dst_port',
+  sev: 'severity', severity: 'severity',
+  status: 'status',
+  type: 'type',
+  source: 'source', sensor: 'source',
+  category: 'category', cat: 'category',
+  proto: 'protocol', protocol: 'protocol',
+  mitre: 'mitre_id', mitre_id: 'mitre_id', technique: 'mitre_id',
+  tactic: 'mitre_tactic',
+  chain: 'chain', campaign: 'chain',
+  class: 'classification', classification: 'classification',
+  risk: 'risk', risk_score: 'risk',
+  template: 'template', rule: 'template',
+  id: 'id', alert_id: 'id',
+  title: 'title',
+  time: '_time', _time: '_time', created: '_time',
+}
+
+// index= is the SIEM index metaphor — mapped onto the alert SOURCE
+const INDEX_ALIASES: Record<string, string> = {
+  edr: 'EDR', endpoint: 'EDR',
+  ndr: 'NDR', network: 'NDR', ids: 'NDR', ips: 'NDR',
+  dns: 'DNS Security',
+  email: 'Email Gateway', mail: 'Email Gateway', seg: 'Email Gateway',
+  iam: 'IAM', identity: 'IAM', idp: 'IAM',
+  proxy: 'Web Proxy',
+  siem: 'SIEM', auth: 'SIEM',
+  cloud: 'CloudTrail',
+  dlp: 'DLP',
+  waf: 'WAF',
+  k8s: 'K8s Audit', kubernetes: 'K8s Audit',
+  ueba: 'UEBA',
+  cspm: 'CSPM',
+  sca: 'SCA',
+}
+
+const NUMERIC_FIELDS = new Set<keyof QueryRow>(['risk', 'dst_port'])
+
+function rowOf(a: QueryableAlert): QueryRow {
+  return {
+    id: a.id,
+    _time: a.createdAt,
+    severity: a.severity,
+    status: a.status,
+    type: a.type,
+    source: a.source,
+    category: a.category ?? '',
+    host: a.hostname ?? '',
+    user: a.username ?? '',
+    src_ip: a.srcIP ?? '',
+    dst_ip: a.dstIP ?? '',
+    dst_port: a.dstPort == null ? '' : String(a.dstPort),
+    protocol: a.protocol ?? '',
+    mitre_id: a.mitreId ?? '',
+    mitre_tactic: a.mitreTactic ?? '',
+    chain: a.chainLabel ?? a.chainId ?? '',
+    classification: a.classification ?? '',
+    risk: a.riskScore ?? 0,
+    template: a.templateKey ?? '',
+    title: a.title,
+  }
+}
+
+/* ---------------- search expression ---------------- */
+
+interface Term { field?: keyof QueryRow; op: '=' | '!=' | '>' | '<' | '>=' | '<='; value: string; raw: string }
+
+/** tokenize on whitespace but keep "quoted phrases" intact */
+function tokenize(expr: string): string[] {
+  const out: string[] = []
+  let cur = ''
+  let quoted = false
+  for (const ch of expr) {
+    if (ch === '"') { quoted = !quoted; continue }
+    if (/\s/.test(ch) && !quoted) {
+      if (cur) { out.push(cur); cur = '' }
+      continue
+    }
+    cur += ch
+  }
+  if (cur) out.push(cur)
+  if (quoted) throw new Error('unbalanced quotes in search expression')
+  return out
+}
+
+function parseTerm(tok: string): Term {
+  const m = /^([a-zA-Z_]+)(!=|>=|<=|=|>|<)(.*)$/.exec(tok)
+  if (m) {
+    const fieldRaw = m[1].toLowerCase()
+    if (fieldRaw === 'index') return { op: '=', value: m[2], raw: tok } // special-cased in match
+    if (FIELD_ALIASES[fieldRaw]) return { field: FIELD_ALIASES[fieldRaw], op: m[2] as Term['op'], value: m[3], raw: tok }
+    // looks like field=value but the field is unknown — fail loudly (bounded,
+    // teachable) instead of silently keyword-matching
+    throw new Error(`unknown field "${m[1]}" — run "query" without arguments for the field list`)
+  }
+  return { op: '=', value: tok, raw: tok } // keyword term (rawLog/title scan)
+}
+
+function cmp(a: number, b: number, op: Term['op']): boolean {
+  switch (op) {
+    case '>': return a > b
+    case '<': return a < b
+    case '>=': return a >= b
+    case '<=': return a <= b
+    default: return false
+  }
+}
+
+function matchTerm(r: QueryRow, logText: string, t: Term, indexSource?: string): boolean {
+  if (t.raw.toLowerCase().startsWith('index=') || t.raw.toLowerCase().startsWith('index!=')) {
+    const want = t.raw.slice(6).toLowerCase()
+    if (want === '*') return true
+    const mapped = INDEX_ALIASES[want]
+    if (!mapped) return false // unknown index matches nothing (documented)
+    return t.raw[5] === '!' ? r.source !== mapped : r.source === mapped
+  }
+  if (!t.field) {
+    // keyword: scan machine-readable surfaces of the generated event
+    const hay = `${r.title} ${r.type} ${r.host} ${r.user} ${r.src_ip} ${r.dst_ip} ${r.template} ${r.chain} ${logText}`.toLowerCase()
+    return hay.includes(t.value.toLowerCase())
+  }
+  const actual = r[t.field]
+  if (t.op === '=') return t.value === '*' ? String(actual).length > 0 : String(actual).toLowerCase() === t.value.toLowerCase()
+  if (t.op === '!=') return String(actual).toLowerCase() !== t.value.toLowerCase()
+  const an = Number(actual), bn = Number(t.value)
+  if (Number.isNaN(an) || Number.isNaN(bn)) return false
+  return cmp(an, bn, t.op)
+}
+
+/* ---------------- pipeline commands ---------------- */
+
+type Row = Record<string, string | number>
+
+const AGGS = ['count', 'dc', 'sum', 'avg', 'min', 'max'] as const
+type Agg = (typeof AGGS)[number]
+
+interface StatsSpec { agg: Agg; field?: string; as: string; by: string[] }
+
+function parseStatsAgg(spec: string, by: string[]): StatsSpec {
+  const m = /^(count|dc|sum|avg|min|max)(?:\s*\(\s*([a-zA-Z_]+|\*)?\s*\))?(?:\s+as\s+([a-zA-Z_0-9]+))?$/i.exec(spec.trim())
+  if (!m) throw new Error(`stats: expected count/dc/sum/avg/min/max(field) [as alias] in "${spec.trim()}"`)
+  const agg = m[1].toLowerCase() as Agg
+  const rawField = m[2] && m[2] !== '*' ? m[2].toLowerCase() : undefined
+  let field: string | undefined
+  if (rawField) {
+    if (!(rawField in FIELD_ALIASES)) throw new Error(`stats: unknown field "${rawField}"`)
+    field = String(FIELD_ALIASES[rawField])
+  }
+  if (agg !== 'count' && !field) throw new Error(`stats: ${agg}() needs a field`)
+  const as = m[3] ?? (agg === 'count' && !field ? 'count' : `${agg}_${field ?? 'all'}`)
+  return { agg, field, as, by }
+}
+
+function parseStats(args: string): { specs: StatsSpec[]; by: string[] } {
+  // stats count | stats count by sev | stats sum(risk) as total, dc(host) as hosts by host
+  const [aggPart, byPart] = args.split(/\s+by\s+/i)
+  const by = (byPart ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean).map((f) => {
+    if (!(f in FIELD_ALIASES) && f !== 'index') throw new Error(`stats: unknown field "${f}"`)
+    return f === 'index' ? 'source' : String(FIELD_ALIASES[f])
+  })
+  const specs = aggPart.split(',').map((s) => s.trim()).filter(Boolean).map((s) => parseStatsAgg(s, by))
+  if (!specs.length) throw new Error('stats: needs at least one aggregation')
+  return { specs, by }
+}
+
+function computeStats(rows: Row[], specs: StatsSpec[], by: string[]): Row[] {
+  const groups = new Map<string, { g: Row; n: number; vals: Map<string, Array<string | number>> }>()
+  for (const r of rows) {
+    const key = by.length ? by.map((f) => String(r[f] ?? '')).join(' § ') : '__all__'
+    if (!groups.has(key) && groups.size >= QUERY_LIMITS.maxGroups) continue // bounded groups
+    const e = groups.get(key) ?? { g: Object.fromEntries(by.map((f) => [f, String(r[f] ?? '')])) as Row, n: 0, vals: new Map() }
+    e.n += 1
+    for (const spec of specs) {
+      if (spec.field) {
+        const arr = e.vals.get(spec.as) ?? []
+        arr.push(r[spec.field]) // raw values — dc needs strings, sums need numbers
+        e.vals.set(spec.as, arr)
+      }
+    }
+    groups.set(key, e)
+  }
+  return [...groups.values()].map(({ g, n, vals }) => {
+    const out: Row = { ...g }
+    for (const spec of specs) {
+      let v: string | number = n
+      if (spec.agg !== 'count') {
+        const raw = spec.field ? vals.get(spec.as) ?? [] : []
+        if (spec.agg === 'dc') v = new Set(raw.map((x) => String(x))).size
+        else {
+          const arr = raw.map((x) => Number(x)).filter((x) => !Number.isNaN(x))
+          if (spec.agg === 'sum') v = arr.reduce((s, x) => s + x, 0)
+          else if (spec.agg === 'avg') v = arr.length ? Math.round((arr.reduce((s, x) => s + x, 0) / arr.length) * 10) / 10 : 0
+          else if (spec.agg === 'min') v = arr.length ? Math.min(...arr) : 0
+          else if (spec.agg === 'max') v = arr.length ? Math.max(...arr) : 0
+        }
+      }
+      out[spec.as] = v
+    }
+    return out
+  })
+}
+
+/* ---------------- main entry ---------------- */
+
+export function runSiemQuery(alerts: QueryableAlert[], rawQuery: string): QueryResult {
+  const t0 = Date.now()
+  const scanned = alerts.length
+  const fail = (error: string): QueryResult => ({ ok: false, error, columns: [], rows: [], meta: { scanned, matched: 0, returned: 0, truncated: false, stages: [], elapsedMs: Date.now() - t0 } })
+
+  const query = (rawQuery ?? '').trim()
+  if (!query) return fail('empty query — try: query index=* | stats count by severity')
+  if (query.length > QUERY_LIMITS.maxQueryLength) return fail(`query too long (${query.length} chars, max ${QUERY_LIMITS.maxQueryLength})`)
+
+  const parts = query.split('|').map((p) => p.trim()).filter(Boolean)
+  const [searchExpr, ...commands] = parts
+  if (commands.length > QUERY_LIMITS.maxStages) return fail(`too many pipeline stages (${commands.length}, max ${QUERY_LIMITS.maxStages})`)
+
+  let terms: Term[]
+  try {
+    terms = tokenize(searchExpr).map(parseTerm)
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : 'invalid search expression')
+  }
+
+  // map alerts to rows once; keep rawLog aside for keyword matching
+  const withLogs = alerts.map((a) => ({ row: rowOf(a), log: a.rawLog }))
+  let rows: Row[] = withLogs
+    .filter(({ row, log }) => terms.every((t) => matchTerm(row, log, t)))
+    .map(({ row }) => row as unknown as Row)
+  const matched = rows.length
+  const stages: string[] = [`search (${matched} matches)`]
+
+  try {
+    for (const cmd of commands) {
+      const sp = cmd.indexOf(' ')
+      const name = (sp === -1 ? cmd : cmd.slice(0, sp)).toLowerCase()
+      const args = sp === -1 ? '' : cmd.slice(sp + 1).trim()
+      stages.push(name)
+
+      switch (name) {
+        case 'stats': {
+          const { specs, by } = parseStats(args)
+          rows = computeStats(rows, specs, by)
+          break
+        }
+        case 'where': {
+          const ts = tokenize(args).map(parseTerm)
+          rows = rows.filter((r) => ts.every((t) => matchTerm(r as unknown as QueryRow, '', t)))
+          break
+        }
+        case 'sort': {
+          const keys = args.split(',').map((s) => s.trim()).filter(Boolean).map((k) => {
+            const desc = k.startsWith('-')
+            const f = desc ? k.slice(1).trim().toLowerCase() : k.replace(/^\+/, '').trim().toLowerCase()
+            const field = f === 'count' || f.startsWith('count') || Object.values(FIELD_ALIASES).includes(f as keyof QueryRow)
+              ? f
+              : FIELD_ALIASES[f]
+              ? String(FIELD_ALIASES[f])
+              : f
+            if (!field) throw new Error(`sort: unknown field "${f}"`)
+            return { field, desc }
+          })
+          if (!keys.length) throw new Error('sort: needs at least one field')
+          rows = [...rows].sort((a, b) => {
+            for (const { field, desc } of keys) {
+              const av = a[field], bv = b[field]
+              const an = Number(av), bn = Number(bv)
+              const c = !Number.isNaN(an) && !Number.isNaN(bn) ? an - bn : String(av).localeCompare(String(bv))
+              if (c !== 0) return desc ? -c : c
+            }
+            return 0
+          })
+          break
+        }
+        case 'head':
+        case 'tail': {
+          const n = Math.max(1, Math.min(QUERY_LIMITS.maxRows, parseInt(args, 10) || 10))
+          rows = name === 'head' ? rows.slice(0, n) : rows.slice(-n)
+          break
+        }
+        case 'dedup': {
+          const fs = args.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean).map((f) => {
+            if (!(f in FIELD_ALIASES)) throw new Error(`dedup: unknown field "${f}"`)
+            return String(FIELD_ALIASES[f])
+          })
+          if (!fs.length) throw new Error('dedup: needs at least one field')
+          const seen = new Set<string>()
+          rows = rows.filter((r) => {
+            const k = fs.map((f) => String(r[f] ?? '')).join(' § ')
+            if (seen.has(k)) return false
+            seen.add(k)
+            return true
+          })
+          break
+        }
+        case 'table':
+        case 'fields': {
+          const fs = args.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+          if (!fs.length) throw new Error(`${name}: needs at least one field`)
+          rows = rows.map((r) => {
+            const out: Row = {}
+            for (const f of fs) {
+              if (f in r) { out[f] = r[f]; continue }
+              if (f === 'index') { out[f] = r.source; continue }
+              if (f in FIELD_ALIASES) { out[String(FIELD_ALIASES[f])] = r[String(FIELD_ALIASES[f])]; continue }
+              throw new Error(`${name}: unknown field "${f}"`)
+            }
+            return out
+          })
+          break
+        }
+        default:
+          throw new Error(`unknown command "| ${name}" — allowed: stats, where, sort, head, tail, dedup, table, fields`)
+      }
+    }
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : 'pipeline error')
+  }
+
+  const truncated = rows.length > QUERY_LIMITS.maxRows
+  const outRows = rows.slice(0, QUERY_LIMITS.maxRows)
+  const columns = outRows.length ? [...new Set(outRows.flatMap((r) => Object.keys(r)))] : []
+  return {
+    ok: true,
+    columns,
+    rows: outRows,
+    meta: { scanned, matched, returned: outRows.length, truncated, stages, elapsedMs: Date.now() - t0 },
+  }
+}
