@@ -16,6 +16,7 @@ import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import { SOC_EXAMS, examKey, isExamPassed, passMark } from '@/lib/soc/academy-exams'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { PLAYBOOKS } from '@/lib/soc/playbooks'
+import { evaluateIoa, loadRuleConfigs } from '@/lib/soc/ioa'
 import { TerminalSquare, CircleDot } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
@@ -43,6 +44,7 @@ const HELP = `SOC query terminal v2 — available commands:
   whois <domain>              domain age/reputation summary
   vt <hash>                   multi-engine consensus view
   ioc <value>                 search the curated IOC database
+  ioa                         behavioral IOA detections correlated from the live stream
   mitre <technique>           ATT&CK technique reference (e.g. mitre T1110)
   academy                     your SOC Academy curriculum progress
   glossary [term]             search the field glossary (e.g. glossary dcsync)
@@ -54,11 +56,11 @@ Try:  intel 185.220.101.34  |  vulns --kev  |  net  |  shift start`
 
 const COMMANDS = [
   'help', 'alerts', 'search', 'intel', 'vulns', 'net', 'incidents', 'playbooks',
-  'shift', 'export', 'stats', 'geoip', 'whois', 'vt', 'ioc', 'mitre', 'academy',
+  'shift', 'export', 'stats', 'geoip', 'whois', 'vt', 'ioc', 'ioa', 'mitre', 'academy',
   'glossary', 'history', 'level', 'whoami', 'clear', 'exams',
 ]
 
-const QUICK_CHIPS = ['intel 185.220.101.34', 'vulns --kev', 'alerts --sev Critical', 'net', 'playbooks', 'shift', 'stats', 'mitre T1486']
+const QUICK_CHIPS = ['intel 185.220.101.34', 'vulns --kev', 'alerts --sev Critical', 'net', 'playbooks', 'ioa', 'shift', 'stats', 'mitre T1486']
 
 export function TerminalView() {
   const { alerts, incidents, metrics, progress, shift, vm, logLines, act } = useSoc()
@@ -361,6 +363,29 @@ export function TerminalView() {
         const hits = IOCS.filter((i) => i.value.toLowerCase().includes(q) || i.tags.some((t) => t.toLowerCase().includes(q)))
         if (!hits.length) { out(`No IOCs match "${rest}".`, 'err'); break }
         hits.forEach((h) => out(`${h.value.padEnd(30)} [${h.type}] ${h.tags.join(',')} — ${h.notes} (${h.campaign})`))
+        break
+      }
+
+      case 'ioa': {
+        // v15: behavioral correlation — same engine + rule pack that drive the IOA Detections view
+        const matches = evaluateIoa(alerts, { configs: loadRuleConfigs() })
+        if (!matches.length) {
+          out('No behavioral detections in the current window.', 'sys')
+          out('IOA rules need sequences (fail-burst → login, lure → click). Try BUSY/STORM intensity or "shift start", then re-run.', 'sys')
+          break
+        }
+        const filter = rest.toLowerCase()
+        const shown = filter ? matches.filter((m) => m.ruleId.includes(filter) || m.entity.toLowerCase().includes(filter) || m.mitre.id.toLowerCase() === filter) : matches
+        if (!shown.length) { out(`No IOA matches for "${rest}".`, 'err'); break }
+        out(`${shown.length} behavioral detection${shown.length === 1 ? '' : 's'} (Indicators of Attack — live correlation):\n`)
+        shown.slice(0, 10).forEach((m) => {
+          out(
+            `  [${m.severity.padEnd(8)}] score ${String(m.score).padEnd(3)} ${m.mitre.id.padEnd(10)} ${m.ruleName}\n` +
+            `      entity: ${m.entity}  ·  ${m.detail ?? ''}\n` +
+            `      ${m.events.length} correlated events · last ${new Date(m.lastSeen).toLocaleTimeString([], { hour12: false })}`,
+          )
+        })
+        out('\n  full workbench: open the IOA Detections view — rule pack, coverage and verdicts live there.', 'sys')
         break
       }
 

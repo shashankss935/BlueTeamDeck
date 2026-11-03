@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell,
+  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -26,6 +26,7 @@ import { TerminalView } from './terminal-view'
 import { AcademyView } from './academy-view'
 import { CareerView } from './career-view'
 import { TrainingView } from './training-view'
+import { DetectionsView } from './detections-view'
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
   { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, group: 'Operations' },
@@ -33,6 +34,7 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
   { id: 'incidents', label: 'Incidents', icon: Flame, group: 'Operations' },
   { id: 'network', label: 'Network Monitor', icon: Activity, group: 'Operations' },
   { id: 'intel', label: 'Threat Intel', icon: Crosshair, group: 'Intelligence' },
+  { id: 'detections', label: 'IOA Detections', icon: ScanSearch, group: 'Intelligence' },
   { id: 'vulns', label: 'Vulnerabilities', icon: Bug, group: 'Intelligence' },
   { id: 'playbooks', label: 'Playbooks', icon: BookOpen, group: 'Process' },
   { id: 'terminal', label: 'SIEM Terminal', icon: Terminal, group: 'Process' },
@@ -223,6 +225,7 @@ export function SocApp() {
               {view === 'incidents' ? <IncidentsView /> : null}
               {view === 'network' ? <NetworkView /> : null}
               {view === 'intel' ? <IntelView /> : null}
+              {view === 'detections' ? <DetectionsView /> : null}
               {view === 'vulns' ? <VulnsView /> : null}
               {view === 'playbooks' ? <PlaybooksView /> : null}
               {view === 'terminal' ? <TerminalView /> : null}
