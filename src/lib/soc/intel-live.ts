@@ -8,15 +8,29 @@
 //   · Tor Project bulk list — real Tor exit nodes                (IP)
 //   · Feodo Tracker         — live abuse.ch C2 IP blocklist      (IP)
 //   · FireHOL level-1       — aggregated criminal IP blocklist   (IP)
+//   · ipsum aggregate       — ~80 public blocklists in one feed  (IP)
+//   · SANS dShield          — attack reports + threat-feed count (IP)
+//   · StopForumSpam         — community spam/abuse reports       (IP)
+//   · blocklist.de          — fail2ban abuse reports             (IP)
+//   · ProxyCheck.io         — proxy/VPN + fraud risk score       (IP)
+//   · AlienVault OTX        — community threat-intel pulses      (IP/Domain/URL)
 //   · Google DNS (DoH)      — real A / AAAA / MX resolution      (Domain/URL/Email)
 //   · RDAP                  — real registration date / registrar (Domain/URL)
 //   · crt.sh                — certificate transparency history   (Domain/URL)
 //   · OpenPhish community   — live phishing URL feed             (Domain/URL/Email)
+//   · CIRCL hashlookup      — known-file datasets (NSRL…)        (Hash)
 //   · NVD                   — real CVE records incl. CISA KEV    (CVE)
 //   · FIRST EPSS            — real exploitation probability      (CVE)
-// Optional (API key in .env):
+// Optional (free API key — set via the in-app "API keys" panel or .env):
 //   · VirusTotal v3         — VIRUSTOTAL_API_KEY   (IP/Domain/URL/Hash)
 //   · AbuseIPDB v2          — ABUSEIPDB_API_KEY    (IP)
+//   · GreyNoise community   — GREYNOISE_API_KEY    (IP)
+//   · AlienVault OTX        — OTX_API_KEY          (higher rate limit)
+//
+// VERDICT HONESTY: when a key-required source is NOT configured it is
+// shown as "not queried" (never silently skipped), and with zero hits
+// on keyless-only coverage the verdict is "No Hits (limited)", never
+// "Clean" — absence of evidence is not evidence of absence.
 //
 // Blocklists & results are cached in memory with TTLs; every provider
 // runs under a hard timeout so one slow source never blocks the page.
@@ -27,6 +41,7 @@
 
 import { IOCS, type Ioc } from './intel'
 import { EXTERNAL_IPS, MALICIOUS_DOMAINS } from './shared/ids'
+import { getIntelKey } from './intel-keys'
 import {
   enrichIoc, detectIocKind, isInternalIp,
   recommendationsFor, tipFor,
@@ -37,12 +52,16 @@ import {
 
 export interface LiveProviderResult extends ProviderResult {
   live: boolean
+  pill?: 'sim' | 'nokey' // how a non-live card should render (teaching SIM vs unconfigured source)
   raw?: string // truncated raw JSON for the expandable viewer
 }
 
 export interface IntelCapabilities {
   virustotal: boolean
   abuseipdb: boolean
+  otx: boolean
+  greynoise: boolean
+  coverage: 'full' | 'partial' | 'keyless' // reputation-key coverage
 }
 
 export interface RealGeo {
@@ -73,6 +92,10 @@ export interface LookupResult extends Omit<EnrichResult, 'providers' | 'geo'> {
   elapsedMs: number
   capabilities: IntelCapabilities
   signals: string[]      // human-readable real-world hit reasons
+  scoreBreakdown: Array<{ label: string; points: number }>
+  coverage: IntelCapabilities['coverage']
+  coverageNote: string   // honest statement of what was / wasn't queried
+  deepLinks: Array<{ label: string; url: string }>
   geo?: RealGeo
   dns?: RealDns
   domainAge?: RealDomainAge
@@ -203,6 +226,25 @@ function inFirehol(ranges: Array<[number, number]>, ip: string): boolean {
   return false
 }
 
+// ipsum — ~140k IPs currently listed on 1-10+ of ~80 public blocklists
+async function getIpsum(): Promise<Map<string, number>> {
+  return cached('bl:ipsum', 6 * 3600_000, async () => {
+    const r = await xfetch('https://raw.githubusercontent.com/stamparm/ipsum/master/ipsum.txt', {}, 15000)
+    const txt = await r.text()
+    const m = new Map<string, number>()
+    for (const line of txt.split('\n')) {
+      const l = line.trim()
+      if (!l || l.startsWith('#')) continue
+      const tab = l.indexOf('\t')
+      if (tab < 1) continue
+      const ip = l.slice(0, tab)
+      const n = Number(l.slice(tab + 1).trim())
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) m.set(ip, Number.isFinite(n) ? n : 0)
+    }
+    return m
+  })
+}
+
 // ---------- provider fetchers (each returns a card or null on failure) ----------
 
 async function pIpApi(ip: string): Promise<LiveProviderResult | null> {
@@ -312,27 +354,260 @@ async function pFirehol(ip: string): Promise<LiveProviderResult | null> {
   } catch { return null }
 }
 
+async function pIpsum(ip: string): Promise<LiveProviderResult | null> {
+  try {
+    const m = await getIpsum()
+    const lvl = m.get(ip) ?? 0
+    if (!lvl) return null
+    return {
+      provider: 'ipsum (blocklist aggregate)', live: true,
+      status: lvl >= 3 ? 'malicious' : lvl === 2 ? 'suspicious' : 'info',
+      summary: `Currently seen on ${lvl} public blocklist${lvl === 1 ? '' : 's'} (ipsum aggregates ~80 community feeds)`,
+      details: [
+        { k: 'Blocklists', v: `${lvl} of ~80` },
+        { k: 'Reading', v: lvl >= 3 ? 'level 3+ is treated as malicious by the feed author' : 'low level — weak signal, verify with behaviour' },
+      ],
+      latencyMs: 0,
+    }
+  } catch { return null }
+}
+
+async function pDshield(ip: string): Promise<LiveProviderResult | null> {
+  if (!takeToken('dshield', 25)) return null
+  try {
+    const r = await xfetch(`https://isc.sans.edu/api/ip/${encodeURIComponent(ip)}?json`, {}, 6500)
+    if (!r.ok) return null
+    const j = await r.json()
+    const d = j?.ip
+    if (!d) return null
+    const attacks = Number(d.attacks ?? 0) || 0
+    const feeds = Number(d.count ?? 0) || 0
+    return {
+      provider: 'SANS dShield (ISC)', live: true,
+      status: feeds >= 1 || attacks >= 100 ? 'suspicious' : attacks >= 1 ? 'info' : 'clean',
+      summary: feeds || attacks
+        ? `${attacks} attack event${attacks === 1 ? '' : 's'} recorded by ISC sensors · listed on ${feeds} threat feed${feeds === 1 ? '' : 's'}`
+        : 'No attack reports or threat-feed listings in the dShield community dataset',
+      details: [
+        { k: 'Attack events', v: String(attacks) },
+        { k: 'Threat feeds', v: String(feeds) },
+        ...(d.network ? [{ k: 'Network', v: String(d.network) }] : []),
+        ...(d.cloud ? [{ k: 'Cloud provider', v: String(d.cloud) }] : []),
+        ...(d.asabusecontact ? [{ k: 'Abuse contact', v: String(d.asabusecontact) }] : []),
+      ],
+      latencyMs: 0,
+    }
+  } catch { return null }
+}
+
+async function pStopForumSpam(ip: string): Promise<LiveProviderResult | null> {
+  if (!takeToken('sfs', 30)) return null
+  try {
+    const r = await xfetch(`https://api.stopforumspam.org/api?ip=${encodeURIComponent(ip)}&json`, {}, 6000)
+    if (!r.ok) return null
+    const j = await r.json()
+    const d = j?.ip
+    if (!d) return null
+    const appears = !!d.appears
+    const freq = Number(d.frequency ?? 0) || 0
+    const conf = Number(d.confidence ?? 0) || 0
+    return {
+      provider: 'StopForumSpam', live: true,
+      status: freq >= 25 ? 'suspicious' : appears ? 'info' : 'clean',
+      summary: appears
+        ? `Reported ${freq} time${freq === 1 ? '' : 's'} for spam/abuse by the SFS community${conf ? ` (confidence ${(conf * 100).toFixed(0)}%)` : ''}`
+        : 'Never reported for spam/abuse by the StopForumSpam community',
+      details: [
+        { k: 'Reports', v: String(freq) },
+        ...(conf ? [{ k: 'Confidence', v: `${(conf * 100).toFixed(0)}%` }] : []),
+        ...(d.asn ? [{ k: 'ASN', v: `AS${d.asn}` }] : []),
+      ],
+      latencyMs: 0,
+    }
+  } catch { return null }
+}
+
+async function pBlocklistDe(ip: string): Promise<LiveProviderResult | null> {
+  if (!takeToken('blocklistde', 30)) return null
+  try {
+    const r = await xfetch(`https://api.blocklist.de/api.php?ip=${encodeURIComponent(ip)}`, {}, 6000)
+    if (!r.ok) return null
+    const txt = await r.text()
+    const attacks = Number(/attacks:\s*(\d+)/.exec(txt)?.[1] ?? 0)
+    const reports = Number(/reports:\s*(\d+)/.exec(txt)?.[1] ?? 0)
+    return {
+      provider: 'blocklist.de', live: true, status: reports > 0 ? 'suspicious' : 'clean',
+      summary: reports || attacks
+        ? `${reports} abuse report${reports === 1 ? '' : 's'} · ${attacks} recorded attack${attacks === 1 ? '' : 's'} from fail2ban reporters worldwide`
+        : 'No abuse reports from the fail2ban community for this address',
+      details: [
+        { k: 'Reports', v: String(reports) },
+        { k: 'Attacks', v: String(attacks) },
+      ],
+      latencyMs: 0,
+    }
+  } catch { return null }
+}
+
+async function pProxyCheck(ip: string): Promise<LiveProviderResult | null> {
+  if (!takeToken('proxycheck', 20)) return null
+  try {
+    const r = await xfetch(`https://proxycheck.io/v2/${encodeURIComponent(ip)}?risk=1&vpn=1&asn=1&seen=1`, {}, 6500)
+    if (!r.ok) return null
+    const j = await r.json()
+    const d = j?.[ip]
+    if (!d || j.status !== 'ok') return null
+    const risk = Number(d.risk ?? 0) || 0
+    const proxy = d.proxy === 'yes'
+    return {
+      provider: 'ProxyCheck.io', live: true,
+      status: risk >= 66 || proxy ? 'suspicious' : risk >= 34 ? 'info' : 'clean',
+      summary: proxy
+        ? `Active ${d.type ?? 'proxy/VPN'} endpoint detected — fraud risk ${risk}/100`
+        : risk > 0
+          ? `Fraud risk score ${risk}/100 (0 = clean, 100 = botnet C2)`
+          : 'Not a proxy/VPN — no fraud-risk signal (risk 0)',
+      details: [
+        { k: 'Risk score', v: `${risk}/100` },
+        { k: 'Proxy / VPN', v: proxy ? `yes — ${d.type ?? 'unknown type'}` : 'no' },
+        ...(d.provider ? [{ k: 'Provider', v: String(d.provider) }] : []),
+        ...(d.seen ? [{ k: 'Last seen active', v: String(d.seen).slice(0, 10) }] : []),
+      ],
+      latencyMs: 0,
+    }
+  } catch { return null }
+}
+
+// AlienVault OTX — pulse counts work keyless (rate-limited); a key raises limits
+async function pOtx(kind: 'IP' | 'Domain' | 'URL', value: string): Promise<LiveProviderResult | null> {
+  if (!takeToken('otx', 25)) return null
+  try {
+    const type = kind === 'IP' ? 'IPv4' : kind === 'Domain' ? 'domain' : 'url'
+    const r = await xfetch(`https://otx.alienvault.com/api/v1/indicators/${type}/${encodeURIComponent(value)}/general`, {}, 7000)
+    if (!r.ok) return null
+    const j = await r.json()
+    const pulseInfo = j?.pulse_info ?? {}
+    const pulses = Number(pulseInfo.count ?? 0) || 0
+    const rep = typeof j?.reputation === 'number' ? j.reputation : null
+    const names = ((pulseInfo.pulses ?? []) as Array<{ name?: string; adversary?: string }>)
+      .slice(0, 3)
+      .map((p) => (p.adversary ? `${p.name} (${p.adversary})` : p.name))
+      .filter(Boolean) as string[]
+    const fams = Object.keys(j?.malware_families ?? {}).slice(0, 4)
+    return {
+      provider: 'AlienVault OTX', live: true,
+      status: pulses >= 3 || (rep !== null && rep < 0) ? 'malicious' : pulses >= 1 ? 'suspicious' : 'clean',
+      summary: pulses
+        ? `Referenced in ${pulses} community threat-intel pulse${pulses > 1 ? 's' : ''}${names.length ? ` — e.g. "${names[0]}"` : ''}`
+        : `No community pulses reference this ${kind.toLowerCase()} in OTX`,
+      details: [
+        { k: 'Pulses', v: String(pulses) },
+        ...(names.length ? [{ k: 'Pulse names', v: names.join(' · ') }] : []),
+        ...(fams.length ? [{ k: 'Malware families', v: fams.join(', ') }] : []),
+        ...(rep !== null ? [{ k: 'OTX reputation', v: String(rep) }] : []),
+      ],
+      latencyMs: 0,
+      raw: truncateRaw({ pulses, reputation: rep, names }),
+    }
+  } catch { return null }
+}
+
+async function pGreyNoise(ip: string, key: string): Promise<LiveProviderResult | null> {
+  if (!key) return null
+  try {
+    const r = await xfetch(`https://api.greynoise.io/v3/community/${encodeURIComponent(ip)}`, { headers: { Authorization: `Bearer ${key}` } }, 6000)
+    if (!r.ok) return null
+    const j = await r.json()
+    const cls = j?.classification as string | undefined
+    if (!cls || cls === 'unknown') return null
+    return {
+      provider: 'GreyNoise', live: true, status: cls === 'malicious' ? 'malicious' : 'info',
+      summary: cls === 'malicious'
+        ? `KNOWN MALICIOUS internet-wide scanner — ${j.name ?? j.actor ?? 'unclassified actor'}${j.last_seen ? `, last seen ${String(j.last_seen).slice(0, 10)}` : ''}`
+        : `Common benign business service (${j.name ?? j.actor ?? 'known-good'}) — its scan noise can be safely deprioritised`,
+      details: [
+        { k: 'Classification', v: cls },
+        ...(j.name ? [{ k: 'Name', v: String(j.name) }] : []),
+        ...(j.actor ? [{ k: 'Actor', v: String(j.actor) }] : []),
+        ...(j.last_seen ? [{ k: 'Last seen', v: String(j.last_seen) }] : []),
+      ],
+      latencyMs: 0,
+    }
+  } catch { return null }
+}
+
+// CIRCL hashlookup — known-file datasets (NSRL, trusted installers); keyless
+async function pHashLookup(hash: string): Promise<LiveProviderResult | null> {
+  try {
+    const algo = hash.length === 32 ? 'md5' : hash.length === 40 ? 'sha1' : 'sha256'
+    const r = await xfetch(`https://hashlookup.circl.lu/lookup/${algo}/${encodeURIComponent(hash.toLowerCase())}`, {}, 6500)
+    if (r.status === 404) {
+      return {
+        provider: 'CIRCL hashlookup', live: true, status: 'info',
+        summary: 'Not in the CIRCL known-file datasets (NSRL + trusted installers) — an unknown file, not necessarily malware',
+        details: [{ k: 'Known file', v: 'no record' }], latencyMs: 0,
+      }
+    }
+    if (!r.ok) return null
+    const j = await r.json()
+    const knownBad = j?.KnownMalicious
+    return {
+      provider: 'CIRCL hashlookup', live: true, status: knownBad ? 'malicious' : 'clean',
+      summary: knownBad
+        ? `Known-MALICIOUS file — flagged by ${knownBad}`
+        : 'Known file in trusted reference datasets (part of legitimate software/installers)',
+      details: [
+        { k: 'Known malicious', v: knownBad ? String(knownBad) : 'no' },
+        ...(j?.FileName ? [{ k: 'File name', v: String(j.FileName) }] : []),
+        ...(j?.ProductCode?.ApplicationType ? [{ k: 'Application type', v: String(j.ProductCode.ApplicationType) }] : []),
+      ],
+      latencyMs: 0,
+    }
+  } catch { return null }
+}
+
+// honest "not queried" card — shown when a key-required source is skipped
+function noKeyCard(provider: string, what: string, previewUrl: string | null): LiveProviderResult {
+  return {
+    provider, live: false, pill: 'nokey', status: 'info',
+    summary: `Not queried — no API key configured yet. This source is SKIPPED, so treat the overall verdict as limited, not clean.`,
+    details: [
+      { k: 'What you are missing', v: what },
+      { k: 'How to enable', v: 'click "API keys" above the results → paste a free key → re-run (takes effect instantly, no restart)' },
+      ...(previewUrl ? [{ k: 'Manual check', v: previewUrl }] : []),
+    ],
+    latencyMs: 0,
+  }
+}
+
 async function pAbuseIpdb(ip: string, key: string): Promise<LiveProviderResult | null> {
   if (!key || !takeToken('abuseipdb', 40)) return null
   try {
     const r = await xfetch(`https://api.abuseipdb.com/api/v2/check?ipAddress=${encodeURIComponent(ip)}&maxAgeInDays=90`, { headers: { Key: key, Accept: 'application/json' } })
+    if (r.status === 401 || r.status === 403) return { provider: 'AbuseIPDB', live: false, status: 'info', summary: 'API key rejected — re-check the AbuseIPDB key in the "API keys" panel', details: [], latencyMs: 0 }
+    if (r.status === 429) return { provider: 'AbuseIPDB', live: false, status: 'info', summary: 'AbuseIPDB rate limit reached (free tier: 1,000/day) — retry later', details: [], latencyMs: 0 }
     if (!r.ok) return null
     const j = await r.json()
     const d = j?.data
     if (!d) return null
     const conf = d.abuseConfidenceScore ?? 0
     return {
-      provider: 'AbuseIPDB', live: true, status: conf >= 55 ? 'malicious' : conf >= 25 ? 'suspicious' : 'clean',
+      provider: 'AbuseIPDB', live: true, status: conf >= 55 ? 'malicious' : conf >= 25 ? 'suspicious' : conf >= 1 ? 'info' : 'clean',
       summary: conf >= 55
         ? `High abuse confidence (${conf}/100) from ${d.totalReports ?? 0} community reports`
         : conf >= 25
           ? `Moderate abuse reports (${conf}/100) — verify before trusting`
-          : `Little or no abuse reported (${conf}/100)`,
+          : conf >= 1
+            ? `Low abuse confidence (${conf}/100) from ${d.totalReports ?? 0} report${d.totalReports === 1 ? '' : 's'} — a caution, not a verdict`
+            : `No abuse reported (${conf}/100) by the AbuseIPDB community`,
       details: [
-        { k: 'Abuse confidence', v: `${conf}/100` },
+        { k: 'Abuse confidence', v: `${conf}/100${conf >= 55 ? ' — HIGH' : conf >= 25 ? ' — caution' : ''}` },
         { k: 'Reports (90d)', v: String(d.totalReports ?? 0) },
+        { k: 'Distinct reporters', v: String(d.numDistinctUsers ?? '—') },
         { k: 'Usage type', v: d.usageType ?? '—' },
-        { k: 'Tor exit', v: d.isTor ? 'yes' : 'no' },
+        { k: 'ISP / domain', v: `${d.isp ?? '—'}${d.domain ? ` · ${d.domain}` : ''}` },
+        { k: 'Location', v: `${d.city ?? '—'}, ${d.countryName ?? d.countryCode ?? '—'}` },
+        { k: 'Last reported', v: d.lastReportedAt ?? '—' },
       ],
       latencyMs: 0, raw: truncateRaw(d),
     }
@@ -490,7 +765,8 @@ async function pVt(kind: IocKind, value: string, key: string): Promise<LiveProvi
     const r = await xfetch(`https://www.virustotal.com/api/v3/${path}`, { headers: { 'x-apikey': key } }, 7000)
     if (!r.ok) {
       if (r.status === 404) return { provider: 'VirusTotal', live: true, status: 'clean', summary: 'Not in the VirusTotal corpus (never submitted / fresh indicator)', details: [{ k: 'Note', v: 'absence of data ≠ safe — fresh infrastructure is common' }], latencyMs: 0 }
-      if (r.status === 401 || r.status === 403) return { provider: 'VirusTotal', live: false, status: 'info', summary: 'API key rejected — check VIRUSTOTAL_API_KEY', details: [], latencyMs: 0 }
+      if (r.status === 401 || r.status === 403) return { provider: 'VirusTotal', live: false, status: 'info', summary: 'API key rejected — re-check the VirusTotal key in the "API keys" panel', details: [], latencyMs: 0 }
+      if (r.status === 429) return { provider: 'VirusTotal', live: false, status: 'info', summary: 'VirusTotal free-tier rate limit reached (4 lookups/min) — retry in about a minute', details: [], latencyMs: 0 }
       return null
     }
     const j = await r.json()
@@ -586,15 +862,20 @@ async function pEpss(cve: string): Promise<{ card: LiveProviderResult; epss: num
 // ---------- live orchestration ----------
 
 export function intelCapabilities(): IntelCapabilities {
+  const virustotal = !!getIntelKey('virustotal')
+  const abuseipdb = !!getIntelKey('abuseipdb')
+  const otx = !!getIntelKey('otx')
+  const greynoise = !!getIntelKey('greynoise')
   return {
-    virustotal: !!process.env.VIRUSTOTAL_API_KEY,
-    abuseipdb: !!process.env.ABUSEIPDB_API_KEY,
+    virustotal, abuseipdb, otx, greynoise,
+    coverage: virustotal && abuseipdb ? 'full' : virustotal || abuseipdb ? 'partial' : 'keyless',
   }
 }
 
 interface LiveCore {
   score: number
   signals: string[]
+  breakdown: Array<{ label: string; points: number }>
   providers: LiveProviderResult[]
   geo?: RealGeo
   dns?: RealDns
@@ -604,86 +885,183 @@ interface LiveCore {
   anyLive: boolean
 }
 
+// parse the "X malicious · Y suspicious / Z" detail line off a VT card
+function vtDetections(card: LiveProviderResult): { mal: number; sus: number; total: number } {
+  const m = /(\d+) malicious · (\d+) suspicious \/ (\d+)/.exec(card.details.find((d) => d.k === 'Detections')?.v ?? '')
+  return m ? { mal: Number(m[1]), sus: Number(m[2]), total: Number(m[3]) } : { mal: 0, sus: 0, total: 0 }
+}
+
 async function runLive(query: string, kind: IocKind, caps: IntelCapabilities): Promise<LiveCore> {
   const providers: LiveProviderResult[] = []
   const signals: string[] = []
+  const breakdown: Array<{ label: string; points: number }> = []
   let score = 0
-  const out: LiveCore = { score: 0, signals, providers, anyLive: false }
+  const out: LiveCore = { score: 0, signals, breakdown, providers, anyLive: false }
+  const addScore = (label: string, points: number) => {
+    if (points > 0) { score += points; breakdown.push({ label, points }) }
+  }
 
   const host = kind === 'URL' ? hostOf(query) : kind === 'Email' ? (query.split('@')[1] ?? '') : query
 
   const push = (p: LiveProviderResult | null) => { if (p) providers.push(p) }
 
   if (kind === 'IP' || kind === 'IPv6') {
-    const [geo, shodan, tor, feodo, firehol, abuse, vt] = await Promise.allSettled([
+    const isV4 = kind === 'IP'
+    const [geo, shodan, tor, feodo, firehol, ipsum, dshield, sfs, blde, proxychk, abuse, vt, otx, gn] = await Promise.allSettled([
       pIpApi(query),
-      kind === 'IP' ? pShodan(query) : Promise.resolve(null),
-      kind === 'IP' ? pTor(query) : Promise.resolve(null),
-      kind === 'IP' ? pFeodo(query) : Promise.resolve(null),
-      kind === 'IP' ? pFirehol(query) : Promise.resolve(null),
-      caps.abuseipdb ? pAbuseIpdb(query, process.env.ABUSEIPDB_API_KEY ?? '') : Promise.resolve(null),
-      caps.virustotal ? pVt(kind, query, process.env.VIRUSTOTAL_API_KEY ?? '') : Promise.resolve(null),
+      isV4 ? pShodan(query) : Promise.resolve(null),
+      isV4 ? pTor(query) : Promise.resolve(null),
+      isV4 ? pFeodo(query) : Promise.resolve(null),
+      isV4 ? pFirehol(query) : Promise.resolve(null),
+      isV4 ? pIpsum(query) : Promise.resolve(null),
+      isV4 ? pDshield(query) : Promise.resolve(null),
+      isV4 ? pStopForumSpam(query) : Promise.resolve(null),
+      isV4 ? pBlocklistDe(query) : Promise.resolve(null),
+      isV4 ? pProxyCheck(query) : Promise.resolve(null),
+      caps.abuseipdb ? pAbuseIpdb(query, getIntelKey('abuseipdb') ?? '') : Promise.resolve(null),
+      caps.virustotal ? pVt(kind, query, getIntelKey('virustotal') ?? '') : Promise.resolve(null),
+      isV4 ? pOtx('IP', query) : Promise.resolve(null),
+      isV4 && caps.greynoise ? pGreyNoise(query, getIntelKey('greynoise') ?? '') : Promise.resolve(null),
     ])
     if (geo.status === 'fulfilled' && geo.value) {
       push(geo.value)
       try { const raw = JSON.parse(geo.value.raw ?? '{}'); out.geo = { city: raw.city ?? '—', country: raw.country ?? '—', isp: raw.isp ?? '—', asn: raw.as ?? '—', org: raw.org ?? '—', proxy: !!raw.proxy, hosting: !!raw.hosting } } catch { /* raw truncation edge */ }
     }
-    if (shodan.status === 'fulfilled' && shodan.value) { push(shodan.value.card); out.shodan = shodan.value.data; if (shodan.value.data.vulns.length) { signals.push(`Exposed software with ${shodan.value.data.vulns.length} published CVEs`); score += Math.min(20, shodan.value.data.vulns.length * 7) } }
-    if (tor.status === 'fulfilled' && tor.value) { push(tor.value); signals.push('Tor exit node (official Tor Project list)'); score += 22 }
-    if (feodo.status === 'fulfilled' && feodo.value) { push(feodo.value); signals.push('Live botnet C2 (Feodo Tracker)'); score += 72 }
-    if (firehol.status === 'fulfilled' && firehol.value) { push(firehol.value); signals.push('Criminal blocklist (FireHOL level-1)'); score += 62 }
-    if (abuse.status === 'fulfilled' && abuse.value) { push(abuse.value); if (abuse.value.status === 'malicious') { score += 35; signals.push('High AbuseIPDB abuse confidence') } else if (abuse.value.status === 'suspicious') score += 12 }
-    if (vt.status === 'fulfilled' && vt.value) { push(vt.value); const m = /(\d+)\/\d+ engines/.exec(vt.value.summary); if (m && vt.value.status === 'malicious') { score += 45; signals.push('VirusTotal engine consensus: malicious') } else if (m && vt.value.status === 'suspicious') score += 10 }
+    if (shodan.status === 'fulfilled' && shodan.value) {
+      push(shodan.value.card); out.shodan = shodan.value.data
+      if (shodan.value.data.vulns.length) { addScore(`${shodan.value.data.vulns.length} CVEs exposed on the host`, Math.min(20, shodan.value.data.vulns.length * 7)) }
+    }
+    if (tor.status === 'fulfilled' && tor.value) { push(tor.value); signals.push('Tor exit node (official Tor Project list)'); addScore('Tor exit node', 22) }
+    if (feodo.status === 'fulfilled' && feodo.value) { push(feodo.value); signals.push('Live botnet C2 (Feodo Tracker)'); addScore('Live botnet C2 (Feodo Tracker)', 72) }
+    if (firehol.status === 'fulfilled' && firehol.value) { push(firehol.value); signals.push('Criminal blocklist (FireHOL level-1)'); addScore('Criminal blocklist (FireHOL L1)', 62) }
+    if (ipsum.status === 'fulfilled' && ipsum.value) {
+      push(ipsum.value)
+      const lvl = Number(/on (\d+) public blocklists?/.exec(ipsum.value.summary)?.[1] ?? 1)
+      const pts = lvl >= 5 ? 70 : lvl === 4 ? 55 : lvl === 3 ? 40 : lvl === 2 ? 18 : 8
+      signals.push(`On ${lvl} public blocklist${lvl === 1 ? '' : 's'} (ipsum aggregate)`)
+      addScore(`ipsum: ${lvl} blocklists`, pts)
+    }
+    if (dshield.status === 'fulfilled' && dshield.value) {
+      push(dshield.value)
+      const feeds = Number(dshield.value.details.find((d) => d.k === 'Threat feeds')?.v ?? 0)
+      const attacks = Number(dshield.value.details.find((d) => d.k === 'Attack events')?.v ?? 0)
+      if (feeds >= 1) addScore(`dShield: ${feeds} threat feed${feeds > 1 ? 's' : ''}`, Math.min(32, feeds * 8))
+      if (attacks >= 100) addScore(`dShield: ${attacks} attack events`, 15)
+    }
+    if (sfs.status === 'fulfilled' && sfs.value) {
+      push(sfs.value)
+      const freq = Number(sfs.value.details.find((d) => d.k === 'Reports')?.v ?? 0)
+      if (freq >= 25) addScore(`StopForumSpam: ${freq} reports`, 25)
+      else if (freq >= 5) addScore(`StopForumSpam: ${freq} reports`, 12)
+      else if (freq >= 1) addScore('StopForumSpam: listed', 6)
+    }
+    if (blde.status === 'fulfilled' && blde.value) {
+      push(blde.value)
+      const reports = Number(blde.value.details.find((d) => d.k === 'Reports')?.v ?? 0)
+      if (reports > 0) { addScore(`blocklist.de: ${reports} abuse reports`, 14); signals.push(`Abuse reports on blocklist.de (${reports})`) }
+    }
+    if (proxychk.status === 'fulfilled' && proxychk.value) {
+      push(proxychk.value)
+      const risk = Number(proxychk.value.details.find((d) => d.k === 'Risk score')?.v ?? '0/100') || 0
+      const proxy = /yes/.test(proxychk.value.details.find((d) => d.k === 'Proxy / VPN')?.v ?? 'no')
+      if (risk >= 66) addScore(`ProxyCheck risk ${risk}/100`, 30)
+      else if (risk >= 34) addScore(`ProxyCheck risk ${risk}/100`, 15)
+      else if (risk > 0) addScore(`ProxyCheck risk ${risk}/100`, 6)
+      if (proxy) addScore('Active proxy/VPN endpoint', 8)
+    }
+    if (abuse.status === 'fulfilled' && abuse.value) {
+      push(abuse.value)
+      const conf = Number(/(\d+)\/100/.exec(abuse.value.details.find((d) => d.k === 'Abuse confidence')?.v ?? '')?.[1] ?? 0)
+      if (conf >= 55) { addScore(`AbuseIPDB confidence ${conf}/100`, 35); signals.push('High AbuseIPDB abuse confidence') }
+      else if (conf >= 25) { addScore(`AbuseIPDB confidence ${conf}/100`, 12); signals.push(`AbuseIPDB abuse confidence ${conf}%`) }
+      else if (conf >= 1) { addScore(`AbuseIPDB low confidence ${conf}/100`, 5); signals.push(`AbuseIPDB: ${conf}% abuse confidence — a caution, not a verdict`) }
+    }
+    if (vt.status === 'fulfilled' && vt.value) {
+      push(vt.value)
+      const { mal, sus } = vtDetections(vt.value)
+      if (mal >= 5) { addScore(`VirusTotal: ${mal} engines malicious`, 45 + Math.min(20, mal)); signals.push(`VirusTotal: ${mal} engines flag this as malicious`) }
+      else if (mal >= 1) { addScore(`VirusTotal: ${mal} engine${mal > 1 ? 's' : ''} flagged`, 18); signals.push(`VirusTotal: ${mal} engine${mal > 1 ? 's' : ''} flag this as malicious`) }
+      else if (sus >= 1) addScore('VirusTotal: suspicious-only votes', 8)
+    }
+    if (otx.status === 'fulfilled' && otx.value) {
+      push(otx.value)
+      const pulses = Number(otx.value.details.find((d) => d.k === 'Pulses')?.v ?? 0)
+      if (pulses >= 3) { addScore(`OTX: ${pulses} community pulses`, 40); signals.push(`Referenced in ${pulses} AlienVault OTX pulses`) }
+      else if (pulses >= 1) { addScore(`OTX: ${pulses} community pulse${pulses > 1 ? 's' : ''}`, 18); signals.push(`Referenced in ${pulses} AlienVault OTX pulse${pulses > 1 ? 's' : ''}`) }
+    }
+    if (gn.status === 'fulfilled' && gn.value) {
+      push(gn.value)
+      if (gn.value.status === 'malicious') { addScore('GreyNoise: known malicious scanner', 35); signals.push('GreyNoise: confirmed malicious internet scanner') }
+    }
+    // honesty: never silently skip the flagship reputation sources
+    if (!caps.virustotal) push(noKeyCard('VirusTotal', '92-engine verdict, community score, last-scan date — the industry-standard first check', `https://www.virustotal.com/gui/ip-address/${query}`))
+    if (!caps.abuseipdb && isV4) push(noKeyCard('AbuseIPDB', 'abuse confidence score + recent community reports (e.g. "11% · 6 reports"), usage type, ISP', `https://www.abuseipdb.com/check/${query}`))
   } else if (kind === 'Domain' || kind === 'URL' || kind === 'Email') {
     const target = kind === 'Email' ? host : query
-    const [dns, rdap, crt, phish, vt] = await Promise.allSettled([
+    const [dns, rdap, crt, phish, otx, vt] = await Promise.allSettled([
       kind === 'Email' ? Promise.resolve(null) : pDns(host),
       kind === 'Email' ? Promise.resolve(null) : pRdap(host),
       kind === 'Email' ? Promise.resolve(null) : pCrtsh(host),
       pOpenPhish(target, host),
-      caps.virustotal ? pVt(kind === 'Email' ? 'Domain' : kind, kind === 'Email' ? host : query, process.env.VIRUSTOTAL_API_KEY ?? '') : Promise.resolve(null),
+      pOtx(kind === 'Email' ? 'Domain' : kind === 'URL' ? 'URL' : 'Domain', kind === 'Email' ? host : query),
+      caps.virustotal ? pVt(kind === 'Email' ? 'Domain' : kind, kind === 'Email' ? host : query, getIntelKey('virustotal') ?? '') : Promise.resolve(null),
     ])
-    if (dns.status === 'fulfilled' && dns.value) { push(dns.value.card); out.dns = dns.value.data; if (!dns.value.data.resolved) { score += 14; signals.push('Domain no longer resolves (dead/sinkholed)') } }
+    if (dns.status === 'fulfilled' && dns.value) { push(dns.value.card); out.dns = dns.value.data; if (!dns.value.data.resolved) { addScore('Domain no longer resolves (dead/sinkholed)', 14); signals.push('Domain no longer resolves (dead/sinkholed)') } }
     if (rdap.status === 'fulfilled' && rdap.value) {
       push(rdap.value.card); out.domainAge = rdap.value.data
       const age = rdap.value.data.ageDays
-      if (age !== null && age <= 30) { score += 30; signals.push(`Domain registered only ${age} days ago (fresh infrastructure)`) }
-      else if (age !== null && age <= 120) { score += 12; signals.push(`Young domain (${age} days)`) }
+      if (age !== null && age <= 30) { addScore(`Fresh domain — registered ${age} days ago`, 30); signals.push(`Domain registered only ${age} days ago (fresh infrastructure)`) }
+      else if (age !== null && age <= 120) addScore(`Young domain (${age} days)`, 12)
     }
     if (crt.status === 'fulfilled' && crt.value) {
       push(crt.value)
       const m = /first seen (\d+) days ago/.exec(crt.value.summary)
-      if (m && Number(m[1]) <= 30) { score += 12; signals.push(`First certificate issued only ${m[1]} days ago`) }
+      if (m && Number(m[1]) <= 30) { addScore(`First certificate only ${m[1]} days old`, 12); signals.push(`First certificate issued only ${m[1]} days ago`) }
     }
-    if (phish.status === 'fulfilled' && phish.value) { push(phish.value); signals.push('Listed on the live OpenPhish feed'); score += 70 }
-    if (vt.status === 'fulfilled' && vt.value) { push(vt.value); if (vt.value.status === 'malicious') { score += 45; signals.push('VirusTotal engine consensus: malicious') } else if (vt.value.status === 'suspicious') score += 10 }
+    if (phish.status === 'fulfilled' && phish.value) { push(phish.value); signals.push('Listed on the live OpenPhish feed'); addScore('Live phishing feed (OpenPhish)', 70) }
+    if (otx.status === 'fulfilled' && otx.value) {
+      push(otx.value)
+      const pulses = Number(otx.value.details.find((d) => d.k === 'Pulses')?.v ?? 0)
+      if (pulses >= 3) { addScore(`OTX: ${pulses} community pulses`, 40); signals.push(`Referenced in ${pulses} AlienVault OTX pulses`) }
+      else if (pulses >= 1) { addScore(`OTX: ${pulses} community pulse${pulses > 1 ? 's' : ''}`, 18); signals.push(`Referenced in ${pulses} AlienVault OTX pulse${pulses > 1 ? 's' : ''}`) }
+    }
+    if (vt.status === 'fulfilled' && vt.value) {
+      push(vt.value)
+      const { mal, sus } = vtDetections(vt.value)
+      if (mal >= 5) { addScore(`VirusTotal: ${mal} engines malicious`, 45 + Math.min(20, mal)); signals.push(`VirusTotal: ${mal} engines flag this as malicious`) }
+      else if (mal >= 1) { addScore(`VirusTotal: ${mal} engine${mal > 1 ? 's' : ''} flagged`, 18); signals.push(`VirusTotal: ${mal} engine${mal > 1 ? 's' : ''} flag this as malicious`) }
+      else if (sus >= 1) addScore('VirusTotal: suspicious-only votes', 8)
+    }
+    if (!caps.virustotal) push(noKeyCard('VirusTotal', '92-engine verdict, categories, DNS history, subdomains', `https://www.virustotal.com/gui/${kind === 'URL' ? `search/${encodeURIComponent(query)}` : `domain/${host}`}`))
   } else if (kind === 'Hash') {
-    const vt = await pVt('Hash', query, process.env.VIRUSTOTAL_API_KEY ?? '').catch(() => null)
-    if (vt) {
-      push(vt)
-      if (vt.status === 'malicious') { score += 70; signals.push('VirusTotal: malware detection consensus') }
-      else if (vt.status === 'clean') signals.push('Hash known to VirusTotal with 0 detections')
-      const label = vt.details.find((d) => d.k === 'Family label')?.v
+    const [hl, vt] = await Promise.allSettled([
+      pHashLookup(query),
+      caps.virustotal ? pVt('Hash', query, getIntelKey('virustotal') ?? '') : Promise.resolve(null),
+    ])
+    if (hl.status === 'fulfilled' && hl.value) {
+      push(hl.value)
+      if (hl.value.status === 'malicious') { addScore('Known-malicious file (CIRCL datasets)', 60); signals.push('Known-malicious per CIRCL hashlookup') }
+      else if (hl.value.status === 'clean') signals.push('Known-good file (NSRL / trusted installers)')
+    }
+    if (vt.status === 'fulfilled' && vt.value) {
+      push(vt.value)
+      const { mal } = vtDetections(vt.value)
+      if (mal >= 2) { addScore(`VirusTotal: ${mal} engines detect malware`, 70); signals.push('VirusTotal: malware detection consensus') }
+      else if (mal === 1) { addScore('VirusTotal: 1 engine flagged', 25); signals.push('VirusTotal: single-engine detection — often a generic heuristic') }
+      else signals.push('Hash known to VirusTotal with 0 detections')
+      const label = vt.value.details.find((d) => d.k === 'Family label')?.v
       if (label) signals.push(`Family: ${label}`)
     } else if (!caps.virustotal) {
-      push({
-        provider: 'VirusTotal', live: false, status: 'info',
-        summary: 'VirusTotal API key not configured — file hash reputation requires a key',
-        details: [
-          { k: 'How to enable', v: 'add VIRUSTOTAL_API_KEY=… to the project .env (free tier: 4 lookups/min)' },
-          { k: 'Meanwhile', v: 'scenario (SIM) cards below still provide the teaching verdict' },
-        ],
-        latencyMs: 0,
-      })
+      push(noKeyCard('VirusTotal', 'engine detections, malware family labels, first/last submission', `https://www.virustotal.com/gui/file/${query}`))
     }
   } else if (kind === 'CVE') {
     const [nvd, epss] = await Promise.allSettled([pNvd(query), pEpss(query)])
     if (nvd.status === 'fulfilled' && nvd.value) { push(nvd.value.card); out.cve = { ...nvd.value.data } }
     if (epss.status === 'fulfilled' && epss.value.card) { push(epss.value.card); if (out.cve) { out.cve.epss = epss.value.epss; out.cve.epssPercentile = epss.value.pct } }
     if (out.cve) {
-      if (out.cve.kev) { signals.push('CISA KEV — known exploited in the wild'); score += 60 }
-      if (out.cve.epss !== null && out.cve.epss >= 0.5) { score += 30; signals.push(`EPSS ≥ 50% (${Math.round(out.cve.epss * 1000) / 10}%)`) }
-      else if (out.cve.epss !== null && out.cve.epss >= 0.15) { score += 12; signals.push(`EPSS ${Math.round(out.cve.epss * 1000) / 10}%`) }
+      if (out.cve.kev) { addScore('CISA KEV — exploited in the wild', 60); signals.push('CISA KEV — known exploited in the wild') }
+      if (out.cve.epss !== null && out.cve.epss >= 0.5) { addScore(`EPSS ≥ 50% (${Math.round(out.cve.epss * 1000) / 10}%)`, 30); signals.push(`EPSS ≥ 50% (${Math.round(out.cve.epss * 1000) / 10}%)`) }
+      else if (out.cve.epss !== null && out.cve.epss >= 0.15) addScore(`EPSS ${Math.round(out.cve.epss * 1000) / 10}%`, 12)
       else if (out.cve.epss === 0) signals.push('EPSS ~0% — no observed exploitation')
     }
   }
@@ -710,7 +1088,50 @@ const ENGINE_BAD_DOMAINS = new Set<string>(MALICIOUS_DOMAINS)
 function verdictFromScore(score: number): Verdict {
   if (score >= 70) return 'Malicious'
   if (score >= 35) return 'Suspicious'
-  return 'Clean'
+  if (score >= 12) return 'Low Risk'
+  return 'No Hits'
+}
+
+function deepLinksFor(kind: IocKind, query: string): Array<{ label: string; url: string }> {
+  const vt = 'https://www.virustotal.com/gui/'
+  switch (kind) {
+    case 'IP':
+    case 'IPv6':
+      return [
+        { label: 'VirusTotal', url: `${vt}ip-address/${query}` },
+        { label: 'AbuseIPDB', url: `https://www.abuseipdb.com/check/${query}` },
+        { label: 'Shodan', url: `https://www.shodan.io/host/${query}` },
+        { label: 'OTX', url: `https://otx.alienvault.com/indicator/ip/${query}` },
+      ]
+    case 'Domain':
+    case 'Email': {
+      const d = kind === 'Email' ? query.split('@')[1] ?? '' : query
+      return [
+        { label: 'VirusTotal', url: `${vt}domain/${d}` },
+        { label: 'OTX', url: `https://otx.alienvault.com/indicator/domain/${d}` },
+        { label: 'urlscan.io', url: `https://urlscan.io/domain/${d}` },
+      ]
+    }
+    case 'URL':
+      return [
+        { label: 'VirusTotal', url: `${vt}search/${encodeURIComponent(query)}` },
+        { label: 'urlscan.io', url: `https://urlscan.io/search/#${encodeURIComponent(query)}` },
+      ]
+    case 'Hash': {
+      const algo = query.length === 64 ? 'sha256' : query.length === 40 ? 'sha1' : 'md5'
+      return [
+        { label: 'VirusTotal', url: `${vt}file/${query}` },
+        { label: 'MalwareBazaar', url: `https://bazaar.abuse.ch/browse.php?search=${algo}:${query}` },
+      ]
+    }
+    case 'CVE':
+      return [
+        { label: 'NVD', url: `https://nvd.nist.gov/vuln/detail/${query}` },
+        { label: 'CISA KEV', url: 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog' },
+      ]
+    default:
+      return []
+  }
 }
 
 // ---------- main entry ----------
@@ -738,6 +1159,10 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
       elapsedMs: Date.now() - t0,
       capabilities: caps,
       signals: [],
+      scoreBreakdown: [],
+      coverage: caps.coverage,
+      coverageNote: kind === 'Unknown' ? 'Input could not be parsed as an indicator type.' : 'Internal RFC 1918 space — external reputation lookups do not apply.',
+      deepLinks: [],
       relatedAlerts: relatedAlerts.length ? relatedAlerts : sim.relatedAlerts,
     }
   }
@@ -746,7 +1171,7 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
   try {
     live = await runLive(query, kind, caps)
   } catch {
-    live = { score: 0, signals: [], providers: [], anyLive: false }
+    live = { score: 0, signals: [], breakdown: [], providers: [], anyLive: false }
   }
 
   const degraded = !live.anyLive
@@ -768,8 +1193,17 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
     signals.push('Engine scenario flags this indicator as hostile infrastructure')
   }
   const verdict: Verdict = kind === 'CVE'
-    ? (live.cve?.kev ? 'Malicious' : (live.cve?.epss ?? 0) >= 0.3 || (live.cve?.cvss ?? 0) >= 9 ? 'Suspicious' : 'Clean')
+    ? (live.cve?.kev ? 'Malicious' : (live.cve?.epss ?? 0) >= 0.3 || (live.cve?.cvss ?? 0) >= 9 ? 'Suspicious' : 'Low Risk')
     : verdictFromScore(score)
+
+  // ---- honest coverage statement: which key-required sources were NOT queried ----
+  const missing: string[] = []
+  if (!caps.virustotal) missing.push('VirusTotal')
+  if (!caps.abuseipdb && (kind === 'IP' || kind === 'IPv6')) missing.push('AbuseIPDB')
+  if (!caps.greynoise && (kind === 'IP' || kind === 'IPv6')) missing.push('GreyNoise')
+  const coverageNote = missing.length === 0
+    ? 'Full reputation coverage — VirusTotal, AbuseIPDB and GreyNoise all queried live.'
+    : `LIMITED coverage — ${missing.join(' + ')} not queried (no key). Score uses keyless feeds only${verdict === 'No Hits' ? '; this indicator may still be flagged on the sources below' : ''}.`
 
   // ---- providers: live first, then SIM cards when they add scenario context ----
   const providers: LiveProviderResult[] = [...live.providers]
@@ -813,5 +1247,9 @@ export async function lookupIntel(rawQuery: string, relatedAlerts: RelatedAlert[
     elapsedMs: Date.now() - t0,
     capabilities: caps,
     signals,
+    scoreBreakdown: live.breakdown,
+    coverage: caps.coverage,
+    coverageNote,
+    deepLinks: deepLinksFor(kind, kind === 'Email' ? query.split('@')[1] ?? query : query),
   }
 }

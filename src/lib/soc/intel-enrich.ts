@@ -22,7 +22,7 @@ import type { Severity } from './shared/ids'
 
 export type IocKind = 'IP' | 'IPv6' | 'Domain' | 'URL' | 'Hash' | 'Email' | 'CVE' | 'Unknown'
 export type ProviderStatus = 'malicious' | 'suspicious' | 'clean' | 'info'
-export type Verdict = 'Malicious' | 'Suspicious' | 'Clean' | 'Unknown'
+export type Verdict = 'Malicious' | 'Suspicious' | 'Low Risk' | 'No Hits' | 'Clean' | 'Unknown'
 
 export interface ProviderResult {
   provider: string
@@ -462,11 +462,18 @@ export function recommendationsFor(verdict: Verdict, kind: IocKind): string[] {
       'Rate-limit and monitor the indicator; alert on repeated contact attempts',
     ]
   }
-  if (verdict === 'Clean') {
+  if (verdict === 'Clean' || verdict === 'No Hits') {
     return [
       'Keep monitoring — absence of intel is NOT absence of threat',
       'Validate with context: does the asset pair, port and timing make sense?',
       'Fresh infrastructure often has no reputation history yet — check domain age',
+    ]
+  }
+  if (verdict === 'Low Risk') {
+    return [
+      'Weak signals only — note the indicator but do not escalate on reputation alone',
+      'Check the deep links (VirusTotal / AbuseIPDB pages) for the raw community view',
+      'Re-check after any behavioural alert: soft reputation + behaviour = escalate',
     ]
   }
   if (verdict === 'Unknown') {
@@ -482,7 +489,8 @@ export function tipFor(verdict: Verdict, kind: IocKind): string {
       : 'Teaching point: a high-confidence intel hit turns your alert into a probable incident. Attach this context when you classify — it is your strongest escalation evidence.'
   }
   if (verdict === 'Suspicious') return 'Teaching point: mixed reputation signals are where analysts earn their pay. Reputation is probabilistic — behaviour (beaconing, process tree, auth anomalies) is what actually classifies the alert.'
-  if (verdict === 'Clean') return 'Teaching point: "no hits" is a data point, not a clean bill of health. Newest C2 infrastructure has zero reputation history — that is WHY threat actors rotate infrastructure.'
+  if (verdict === 'Clean' || verdict === 'No Hits') return 'Teaching point: "no hits" is a data point, not a clean bill of health. Newest C2 infrastructure has zero reputation history — that is WHY threat actors rotate infrastructure.'
+  if (verdict === 'Low Risk') return 'Teaching point: low-and-slow indicators (a few abuse reports, one OTX pulse, a datacenter host) are exactly where tunnel vision bites — never round "11% abuse score" up to malicious, nor down to clean.'
   return ''
 }
 

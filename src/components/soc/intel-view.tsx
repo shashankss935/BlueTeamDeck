@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Search, Crosshair, Globe, Skull, CheckCircle2, Info, ShieldAlert, AlertTriangle,
-  Radar, ChevronRight, Eye, Ban, Activity, Link2, Server, Wifi, WifiOff, Clock, KeyRound } from 'lucide-react'
+  Radar, ChevronRight, Eye, Ban, Activity, Link2, Server, Wifi, WifiOff, Clock, KeyRound, ExternalLink, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // ---------------- shared styling helpers ----------------
@@ -33,6 +33,8 @@ function coverageColor(c: number): string {
 const VERDICT_STYLE: Record<string, { banner: string; text: string; bar: string }> = {
   Malicious: { banner: 'border-red-500/40 bg-red-500/10', text: 'text-red-300', bar: 'bg-red-500' },
   Suspicious: { banner: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-300', bar: 'bg-amber-500' },
+  'Low Risk': { banner: 'border-yellow-500/40 bg-yellow-500/10', text: 'text-yellow-300', bar: 'bg-yellow-500' },
+  'No Hits': { banner: 'border-zinc-600/60 bg-zinc-800/50', text: 'text-zinc-300', bar: 'bg-zinc-500' },
   Clean: { banner: 'border-emerald-500/40 bg-emerald-500/10', text: 'text-emerald-300', bar: 'bg-emerald-500' },
   Unknown: { banner: 'border-zinc-700 bg-zinc-800/60', text: 'text-zinc-300', bar: 'bg-zinc-600' },
 }
@@ -41,6 +43,7 @@ function VerdictIcon({ v, className }: { v: string; className?: string }) {
   const cls = className ?? 'h-5 w-5'
   if (v === 'Malicious') return <ShieldAlert className={cn(cls, 'text-red-400')} />
   if (v === 'Suspicious') return <AlertTriangle className={cn(cls, 'text-amber-400')} />
+  if (v === 'Low Risk') return <ShieldCheck className={cn(cls, 'text-yellow-400')} />
   if (v === 'Clean') return <CheckCircle2 className={cn(cls, 'text-emerald-400')} />
   return <Info className={cn(cls, 'text-zinc-400')} />
 }
@@ -89,6 +92,10 @@ function ProviderCard({ p, revealed }: { p: LiveProviderResult; revealed: boolea
         {p.live ? (
           <span className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-emerald-300">
             <LiveDot /> live
+          </span>
+        ) : p.pill === 'nokey' ? (
+          <span className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-amber-300">
+            <KeyRound className="h-2.5 w-2.5" /> key needed
           </span>
         ) : (
           <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-amber-300">sim</span>
@@ -208,11 +215,119 @@ function LiveDot() {
 // rotating status lines shown while the real provider fan-out runs
 const BUSY_STEPS = [
   'Detecting indicator type…',
-  'Querying reputation feeds (VirusTotal · AbuseIPDB)…',
-  'Checking live blocklists — Tor · FeodoTracker · FireHOL · OpenPhish…',
+  'Querying reputation (VirusTotal · AbuseIPDB · OTX · blocklists)…',
+  'Checking live feeds — Tor · FeodoTracker · FireHOL · ipsum · dShield · ProxyCheck…',
   'Resolving DNS + pulling RDAP registration + certificate history…',
   'Enriching geo/ASN context + pivoting your live alert pool…',
 ]
+
+// ---------------- runtime API-key panel ----------------
+
+interface IntelKeyStatus {
+  id: string
+  label: string
+  env: string
+  signupUrl: string
+  kinds: string
+  blurb: string
+  active: boolean
+  hint: string | null
+  source: 'runtime' | 'env' | null
+}
+
+const KEY_CHIPS = [
+  { id: 'virustotal', label: 'VirusTotal' },
+  { id: 'abuseipdb', label: 'AbuseIPDB' },
+  { id: 'otx', label: 'OTX' },
+  { id: 'greynoise', label: 'GreyNoise' },
+] as const
+
+function KeySettingsPanel({ onSaved, onClose }: { onSaved: () => void; onClose: () => void }) {
+  const [keys, setKeys] = useState<IntelKeyStatus[]>([])
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    let dead = false
+    fetch('/api/soc/intel/keys')
+      .then((r) => r.json())
+      .then((d) => { if (!dead && d?.keys) setKeys(d.keys as IntelKeyStatus[]) })
+      .catch(() => { /* panel stays empty */ })
+    return () => { dead = true }
+  }, [])
+
+  const save = async (id: string, clear = false) => {
+    setBusy(id)
+    setMsg(null)
+    try {
+      const r = await fetch('/api/soc/intel/keys', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id, value: clear ? '' : (drafts[id] ?? '') }),
+      })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d?.error ?? 'Save failed')
+      setKeys(d.keys as IntelKeyStatus[])
+      setDrafts((x) => ({ ...x, [id]: '' }))
+      setMsg(clear ? 'Key removed — takes effect on the next search.' : 'Key saved and already active — re-run your search to query this source.')
+      onSaved()
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Save failed')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="mt-2 rounded-md border border-amber-500/25 bg-amber-500/[0.04] p-3">
+      <div className="flex items-center gap-1.5">
+        <KeyRound className="h-3.5 w-3.5 text-amber-400" />
+        <span className="text-xs font-bold text-zinc-100">Reputation API keys</span>
+        <button onClick={onClose} className="ml-auto text-[10px] text-zinc-500 hover:text-zinc-300">close</button>
+      </div>
+      <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
+        Paste a free key per source — each key is stored only on this server (<span className="font-mono">data/intel-keys.json</span>, gitignored, never sent to the browser) and becomes active from the next search. No restart needed.
+      </p>
+      {msg ? <p className="mt-1.5 rounded bg-zinc-900 px-2 py-1 text-[10px] text-emerald-300">{msg}</p> : null}
+      <div className="mt-2 space-y-2">
+        {keys.map((k) => (
+          <div key={k.id} className="rounded border border-zinc-800 bg-zinc-900/70 p-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold text-zinc-200">{k.label}</span>
+              <span className="text-[9px] uppercase tracking-wider text-zinc-600">{k.kinds}</span>
+              {k.active ? (
+                <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-px text-[9px] font-bold text-emerald-300">active {k.hint} · {k.source === 'env' ? '.env' : 'runtime'}</span>
+              ) : (
+                <span className="rounded border border-zinc-700 px-1.5 py-px text-[9px] font-bold text-zinc-500">not configured</span>
+              )}
+              <a href={k.signupUrl} target="_blank" rel="noreferrer" className="ml-auto text-[10px] text-cyan-400/80 underline decoration-cyan-500/30 hover:text-cyan-300">get free key ↗</a>
+            </div>
+            <p className="mt-0.5 text-[10px] text-zinc-500">{k.blurb}</p>
+            <div className="mt-1.5 flex gap-1.5">
+              <Input
+                type="password"
+                value={drafts[k.id] ?? ''}
+                onChange={(e) => setDrafts((x) => ({ ...x, [k.id]: e.target.value }))}
+                placeholder={k.active ? `replace ${k.hint ?? 'current key'}` : 'paste API key…'}
+                className="h-7 flex-1 border-zinc-800 bg-zinc-900 font-mono text-[11px] placeholder:text-zinc-700"
+              />
+              <Button size="sm" disabled={busy === k.id || !(drafts[k.id] ?? '').trim()} className="h-7 gap-1 bg-amber-500 px-2.5 text-[10px] font-bold text-black hover:bg-amber-400 disabled:opacity-40" onClick={() => save(k.id)}>
+                {busy === k.id ? '…' : 'Save'}
+              </Button>
+              {k.active && k.source === 'runtime' ? (
+                <Button size="sm" variant="outline" disabled={busy === k.id} className="h-7 border-zinc-700 bg-zinc-900 px-2.5 text-[10px] text-zinc-400 hover:border-red-500/50 hover:text-red-300" onClick={() => save(k.id, true)}>
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ))}
+        {keys.length === 0 ? <p className="text-[10px] text-zinc-600">Loading key slots…</p> : null}
+      </div>
+    </div>
+  )
+}
 
 // CVE deep-dive card — real NVD record + FIRST EPSS + CISA KEV status
 function CveDetailCard({ cve }: { cve: NonNullable<LookupResult['cve']> }) {
@@ -256,6 +371,17 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
   const vs = result ? VERDICT_STYLE[result.verdict] : null
   const busy = phase === 'running'
 
+  // runtime API-key coverage — fetched so the strip works before the first search
+  const [keyStatuses, setKeyStatuses] = useState<IntelKeyStatus[]>([])
+  const [showKeys, setShowKeys] = useState(false)
+  const refreshKeys = useCallback(() => {
+    fetch('/api/soc/intel/keys')
+      .then((r) => r.json())
+      .then((d) => { if (d?.keys) setKeyStatuses(d.keys as IntelKeyStatus[]) })
+      .catch(() => { /* strip simply shows defaults */ })
+  }, [])
+  useEffect(() => { refreshKeys() }, [refreshKeys])
+
   // recent lookups — persisted locally so the analyst can re-run pivots fast
   const [recent, setRecent] = useState<string[]>([])
   useEffect(() => {
@@ -273,7 +399,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
   return (
     <Panel
       title={<span className="flex items-center gap-2"><Radar className="h-4 w-4 text-amber-400" /> Real-time IOC search</span>}
-      right={<span className="text-[10px] text-zinc-600">live internet: ip-api · Shodan · Tor Project · FeodoTracker · FireHOL · Google DNS · RDAP · crt.sh · OpenPhish · NVD · EPSS</span>}
+      right={<span className="text-[10px] text-zinc-600">live internet: ip-api · Shodan · Tor · FeodoTracker · FireHOL · ipsum · dShield · OTX · ProxyCheck · StopForumSpam · blocklist.de · Google DNS · RDAP · crt.sh · OpenPhish · hashlookup · NVD · EPSS</span>}
     >
       <div className="flex gap-2">
         <div className="relative flex-1">
@@ -319,22 +445,36 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
         </div>
       ) : null}
 
-      {/* live source status + optional-key hints */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] text-zinc-600">
+      {/* live source status + reputation-key coverage strip */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9px] text-zinc-600">
         <span className="flex items-center gap-1 text-emerald-400/80"><LiveDot /> connected to the live internet</span>
-        <span className="flex items-center gap-1">
-          <KeyRound className="h-2.5 w-2.5" />
-          VirusTotal: {result?.capabilities.virustotal
-            ? <span className="font-bold text-emerald-400">key active</span>
-            : <span className="text-zinc-500">set <span className="font-mono">VIRUSTOTAL_API_KEY</span> in .env to enable</span>}
-        </span>
-        <span className="flex items-center gap-1">
-          <KeyRound className="h-2.5 w-2.5" />
-          AbuseIPDB: {result?.capabilities.abuseipdb
-            ? <span className="font-bold text-emerald-400">key active</span>
-            : <span className="text-zinc-500">optional <span className="font-mono">ABUSEIPDB_API_KEY</span></span>}
-        </span>
+        {KEY_CHIPS.map((c) => {
+          const on = keyStatuses.find((k) => k.id === c.id)?.active
+          return (
+            <button
+              key={c.id}
+              onClick={() => setShowKeys(true)}
+              title={on ? `${c.label}: key active` : `${c.label}: no key yet — click to configure`}
+              className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
+                on ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/30 bg-amber-500/[0.06] text-amber-300/80 hover:border-amber-500/60')}
+            >
+              <KeyRound className="h-2.5 w-2.5" /> {c.label}: {on ? 'live' : 'add key'}
+            </button>
+          )
+        })}
+        <button
+          onClick={() => setShowKeys((v) => !v)}
+          className="ml-auto flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-zinc-300 transition-colors hover:border-amber-500/50 hover:text-amber-300"
+        >
+          <KeyRound className="h-2.5 w-2.5" /> API keys
+        </button>
       </div>
+      {showKeys ? (
+        <KeySettingsPanel
+          onSaved={() => { refreshKeys(); if (q.trim() && phase === 'done') onRun(q) }}
+          onClose={() => setShowKeys(false)}
+        />
+      ) : null}
 
       {error ? (
         <div className="mt-2 flex items-center gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
@@ -380,7 +520,9 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
                     ? 'High-confidence hostile indicator — context below supports escalation'
                     : result.verdict === 'Suspicious'
                       ? 'Mixed signals — correlate with behaviour before classifying'
-                      : 'No reputation hits — a data point, not a clean bill of health'}
+                      : result.verdict === 'Low Risk'
+                        ? 'Only weak/soft signals — a caution, not a verdict; check the breakdown below'
+                        : 'No reputation hits — and key sources may not have been queried (see coverage note)'}
               </div>
             </div>
             {result.live && !result.internal ? (
@@ -396,12 +538,44 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
             <ScoreBar score={result.score} verdict={result.verdict} />
           </div>
 
+          {/* honest coverage statement — what was NOT queried */}
+          {result.coverageNote && result.coverage !== 'full' ? (
+            <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/[0.06] px-3 py-2 text-[10px] leading-relaxed text-amber-200/90">
+              <KeyRound className="mt-0.5 h-3 w-3 shrink-0 text-amber-400" /> {result.coverageNote}
+              <button onClick={() => setShowKeys(true)} className="ml-auto shrink-0 rounded border border-amber-500/40 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-300 hover:bg-amber-500/15">add keys</button>
+            </div>
+          ) : null}
+
           {/* real-world signals pulled from the live feeds */}
           {result.signals.length ? (
             <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/[0.04] px-3 py-2">
               <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-400/80">real-world signals:</span>
               {result.signals.map((s, i) => (
                 <span key={i} className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-200/90">{s}</span>
+              ))}
+            </div>
+          ) : null}
+
+          {/* transparent score breakdown — which signal contributed which points */}
+          {result.scoreBreakdown?.length ? (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">score breakdown:</span>
+              {result.scoreBreakdown.map((b, i) => (
+                <span key={i} className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                  {b.label} <span className="font-bold text-amber-400">+{b.points}</span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          {/* one-click manual verification on the source websites */}
+          {result.deepLinks?.length ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">open in:</span>
+              {result.deepLinks.map((l) => (
+                <a key={l.label} href={l.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 text-[10px] text-zinc-300 transition-colors hover:border-amber-500/40 hover:text-amber-300">
+                  <ExternalLink className="h-2.5 w-2.5" /> {l.label}
+                </a>
               ))}
             </div>
           ) : null}
@@ -491,7 +665,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
         </div>
       ) : phase === 'idle' ? (
         <p className="mt-3 text-[11px] leading-relaxed text-zinc-600">
-          Tip: paste any indicator — an external IP, C2 domain, file hash, suspicious URL or CVE id — and the platform queries real internet threat sources in real time, merges your curated campaign intel, and pivots the result into your live alert pool. Blocklist feeds (Tor, Feodo C2, FireHOL, OpenPhish) are cached with short TTLs, exactly like a production TI cache.
+          Tip: paste any indicator — an external IP, C2 domain, file hash, suspicious URL or CVE id — and the platform queries real internet threat sources in real time, merges your curated campaign intel, and pivots the result into your live alert pool. Reputation keys (VirusTotal, AbuseIPDB, GreyNoise, OTX) can be pasted at runtime via the <span className="font-semibold text-zinc-500">API keys</span> button — they activate instantly, no restart. Keyless sources stay keyless; unqueried sources are always shown as “key needed”, never silently skipped.
         </p>
       ) : null}
     </Panel>
