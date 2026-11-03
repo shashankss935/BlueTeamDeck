@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { Tilt } from '../interaction'
 import { loadLabProgress, saveLabProgress, emptyLabProgress } from '@/lib/soc/training/module-lessons'
 import type { LabProgress } from '@/lib/soc/training/module-lessons'
 import {
@@ -88,10 +89,10 @@ export function InvestigationMethod() {
 
   return (
     <div className="space-y-4">
-      {/* ============ the 7-step method ============ */}
-      <section className="glow-cyan rounded-lg border border-cyan-500/25 bg-cyan-500/[0.03] p-4">
+      {/* ============ the 7-step method — v21 3D tilt hero ============ */}
+      <Tilt className="glow-cyan rounded-lg border border-cyan-500/25 bg-cyan-500/[0.03] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-cyan-500/20 to-violet-500/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-200 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.25)]">
+          <span className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-cyan-500/20 to-violet-500/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-200 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.25)]">
             <Route className="h-3.5 w-3.5" /> The investigation method
           </span>
           <span className="text-[10px] text-zinc-500">how a real case works, start to finish — modeled on the industry 7-step workflow + SANS PICERL</span>
@@ -155,12 +156,12 @@ export function InvestigationMethod() {
             </div>
           )
         })()}
-      </section>
+      </Tilt>
 
       {/* ============ guided practice case ============ */}
       <section className="glow-violet rounded-lg border border-violet-500/25 bg-violet-500/[0.03] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300 shadow-[inset_0_0_0_1px_rgba(167,139,250,0.25)]">
+          <span className="flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300 shadow-[inset_0_0_0_1px_rgba(232,121,249,0.25)]">
             <FlaskConical className="h-3.5 w-3.5" /> Guided practice case
           </span>
           <span className="font-mono text-[10px] text-zinc-400">{CASE_ID.toUpperCase()} · {CASE_TITLE}</span>
@@ -251,7 +252,7 @@ export function InvestigationMethod() {
                   <span className="font-semibold">What a real analyst adds: </span>{stage.teach}
                 </p>
                 {curIdx < CASE_SIM.length - 1 ? (
-                  <Button size="sm" className="h-7 gap-1 bg-gradient-to-r from-cyan-500 to-violet-500 px-3 text-[10px] font-bold text-white hover:from-cyan-400 hover:to-violet-400 shadow-[0_0_14px_rgba(167,139,250,0.3)]"
+                  <Button size="sm" className="h-7 gap-1 bg-gradient-to-r from-cyan-500 to-violet-500 px-3 text-[10px] font-bold text-white hover:from-cyan-400 hover:to-violet-400 shadow-[0_0_14px_rgba(232,121,249,0.3)]"
                     onClick={() => { setStageIdx(curIdx + 1); setWrongPick(null) }}>
                     Next stage: {CASE_SIM[curIdx + 1].badge.toLowerCase()} <ChevronDown className="h-3 w-3 rotate-[-90deg]" />
                   </Button>

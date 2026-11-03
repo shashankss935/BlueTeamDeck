@@ -199,15 +199,15 @@ export function DashboardView() {
               <AreaChart data={timeline} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gAlerts" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#22d3ee" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#a78bfa" stopOpacity={0.45} />
+                    <stop offset="100%" stopColor="#a78bfa" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="#1b2745" strokeDasharray="2 4" vertical={false} />
                 <XAxis dataKey="t" tick={{ fill: '#7d8db0', fontSize: 10 }} tickLine={false} axisLine={{ stroke: '#1b2745' }} interval={4} />
                 <YAxis tick={{ fill: '#7d8db0', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: '#aebbd8' }} />
-                <Area type="monotone" dataKey="alerts" stroke="#22d3ee" strokeWidth={1.5} fill="url(#gAlerts)" />
+                <Area type="monotone" dataKey="alerts" stroke="#a78bfa" strokeWidth={1.5} fill="url(#gAlerts)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -291,8 +291,8 @@ export function DashboardView() {
                 <XAxis dataKey="t" tick={{ fill: '#7d8db0', fontSize: 9 }} tickLine={false} axisLine={{ stroke: '#1b2745' }} interval={9} />
                 <YAxis tick={{ fill: '#7d8db0', fontSize: 10 }} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} />
-                <Area type="monotone" dataKey="in" stroke="#22d3ee" strokeWidth={1.5} fill="#22d3ee" fillOpacity={0.08} />
-                <Area type="monotone" dataKey="out" stroke="#a78bfa" strokeWidth={1.5} fill="#a78bfa" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="in" stroke="#a78bfa" strokeWidth={1.5} fill="#a78bfa" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="out" stroke="#e879f9" strokeWidth={1.5} fill="#e879f9" fillOpacity={0.08} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -307,7 +307,7 @@ export function DashboardView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" width={120} tick={{ fill: '#aebbd8', fontSize: 9 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
-                  <Bar dataKey="count" fill="#a78bfa" radius={[0, 3, 3, 0]} barSize={12} />
+                  <Bar dataKey="count" fill="#e879f9" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -324,7 +324,7 @@ export function DashboardView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" width={86} tick={{ fill: '#aebbd8', fontSize: 10 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
-                  <Bar dataKey="count" fill="#22d3ee" radius={[0, 3, 3, 0]} barSize={12} />
+                  <Bar dataKey="count" fill="#a78bfa" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

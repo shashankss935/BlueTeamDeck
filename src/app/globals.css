@@ -122,36 +122,60 @@
 }
 
 /* ============================================================
-   NEON SOC THEME (v19)
-   Research-informed re-skin: rich navy surfaces instead of flat
-   gray (2026 dark-dashboard practice), aurora glow backdrop,
-   electric cyan→violet identity, glass panels, gamer XP feel.
-   Overriding the zinc scale recolors every surface in the app
-   without touching 500+ component classes.
+   ULTRAVIOLET THEME (v21)
+   Third identity in the series (zinc/teal → navy/cyan → this):
+   violet-black canvas, electric violet + fuchsia + gold accents,
+   acid-lime XP pops. Implemented as a @theme remap so every
+   legacy `cyan-*` class renders violet, every `violet-*` renders
+   fuchsia, every `teal-*` renders emerald — zero component churn.
+   Amber stays amber on purpose: purple-and-gold is the identity.
    ============================================================ */
 
 @theme {
-  /* navy-tinted neutrals (was neutral gray) */
-  --color-zinc-950: #060a14;
-  --color-zinc-900: #0b1222;
-  --color-zinc-800: #18233f;
-  --color-zinc-700: #263658;
-  --color-zinc-600: #38496f;
-  --color-zinc-500: #5a6c94;
-  --color-zinc-400: #8496ba;
-  --color-zinc-300: #aebbd8;
-  --color-zinc-200: #d2dcec;
-  --color-zinc-100: #e7edf7;
+  /* violet-black neutrals (was navy in v19, neutral gray before) */
+  --color-zinc-950: #08050f;
+  --color-zinc-900: #0e0a1c;
+  --color-zinc-800: #1b1430;
+  --color-zinc-700: #2a1f4d;
+  --color-zinc-600: #3d2e66;
+  --color-zinc-500: #6a5a96;
+  --color-zinc-400: #9487bd;
+  --color-zinc-300: #b9aedb;
+  --color-zinc-200: #d5cdee;
+  --color-zinc-100: #ebe6f7;
 
-  /* neon identity accents */
-  --color-neon-cyan: #22d3ee;
-  --color-neon-violet: #a78bfa;
-  --color-neon-pink: #e879f9;
+  /* legacy cyan classes → electric violet */
+  --color-cyan-100: #ede9fe;
+  --color-cyan-200: #ddd6fe;
+  --color-cyan-300: #c4b5fd;
+  --color-cyan-400: #a78bfa;
+  --color-cyan-500: #8b5cf6;
+  --color-cyan-600: #7c3aed;
+  --color-cyan-700: #6d28d9;
+
+  /* legacy violet classes → hot fuchsia */
+  --color-violet-300: #f0abfc;
+  --color-violet-400: #e879f9;
+  --color-violet-500: #d946ef;
+  --color-violet-600: #c026d3;
+
+  /* legacy teal classes (benign/success semantics) → emerald */
+  --color-teal-200: #a7f3d0;
+  --color-teal-300: #6ee7b7;
+  --color-teal-400: #34d399;
+  --color-teal-500: #10b981;
+  --color-teal-600: #059669;
+
+  /* named identity tokens */
+  --color-neon-violet: #8b5cf6;
+  --color-neon-fuchsia: #d946ef;
+  --color-neon-lime: #a3e635;
+  --color-neon-gold: #fbbf24;
 }
 
 /* slow aurora glow behind everything — panels with alpha pick it up */
 body {
-  background: #060a14;
+  background: #08050f;
 }
 body::before {
   content: '';
@@ -160,10 +184,10 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(42% 38% at 72% 18%, rgba(139, 92, 246, 0.16), transparent 70%),
-    radial-gradient(38% 32% at 18% 82%, rgba(34, 211, 238, 0.11), transparent 70%),
-    radial-gradient(30% 26% at 88% 76%, rgba(232, 121, 249, 0.07), transparent 70%),
-    radial-gradient(30% 30% at 40% 30%, rgba(59, 130, 246, 0.08), transparent 70%);
+    radial-gradient(42% 38% at 72% 18%, rgba(217, 70, 239, 0.13), transparent 70%),
+    radial-gradient(38% 32% at 18% 82%, rgba(139, 92, 246, 0.15), transparent 70%),
+    radial-gradient(30% 26% at 88% 76%, rgba(59, 130, 246, 0.09), transparent 70%),
+    radial-gradient(28% 28% at 40% 30%, rgba(251, 191, 36, 0.05), transparent 70%);
   animation: aurora-drift 40s ease-in-out infinite alternate;
 }
 @keyframes aurora-drift {
@@ -179,9 +203,9 @@ body::before {
 }
 .animate-pulse-soft { animation: pulse-soft 2.4s ease-in-out infinite; }
 
-/* gradient headline utility */
+/* gradient headline utility — violet → fuchsia → gold */
 .text-neon-gradient {
-  background-image: linear-gradient(100deg, #67e8f9 0%, #a78bfa 55%, #e879f9 100%);
+  background-image: linear-gradient(100deg, #c4b5fd 0%, #e879f9 52%, #fcd34d 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -189,29 +213,29 @@ body::before {
 
 /* glass panel utility (frosted look with proper tint, per glassmorphism practice) */
 .glass {
-  background: rgba(11, 18, 34, 0.62);
+  background: rgba(14, 10, 28, 0.62);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-color: rgba(148, 163, 184, 0.10);
+  border-color: rgba(196, 181, 253, 0.10);
 }
 
-/* neon glow ring used on hero cards */
-.glow-cyan { box-shadow: 0 0 32px rgba(34, 211, 238, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
-.glow-violet { box-shadow: 0 0 32px rgba(167, 139, 250, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+/* neon glow rings used on hero cards */
+.glow-cyan { box-shadow: 0 0 32px rgba(139, 92, 246, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+.glow-violet { box-shadow: 0 0 32px rgba(217, 70, 239, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
 
 /* scrollbar + selection in theme */
-::selection { background: rgba(34, 211, 238, 0.28); }
+::selection { background: rgba(139, 92, 246, 0.32); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #263658;
-  border: 2px solid #060a14;
+  background: #2a1f4d;
+  border: 2px solid #08050f;
   border-radius: 8px;
 }
-::-webkit-scrollbar-thumb:hover { background: #38496f; }
+::-webkit-scrollbar-thumb:hover { background: #3d2e66; }
 
 /* ============================================================
-   MOTION & INTERACTION LAYER (v20 — "advanced site" pass)
+   MOTION & INTERACTION LAYER (v20+)
    Entrance choreography, micro-interactions, reward juice.
    Pure CSS — no JS libraries, no payload growth.
    ============================================================ */
@@ -245,21 +269,28 @@ body::before {
 }
 .animate-scale-in { animation: scale-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* --- micro-interaction: card lift + cyan focus glow on hover --- */
+/* --- entrance: command palette (drops from top center) --- */
+@keyframes palette-in {
+  from { opacity: 0; transform: translateY(-10px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-palette-in { animation: palette-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* --- micro-interaction: card lift + violet focus glow on hover --- */
 .card-hover {
   transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.25s ease;
 }
 .card-hover:hover {
   transform: translateY(-2px);
-  border-color: rgba(34, 211, 238, 0.35);
-  box-shadow: 0 10px 28px -10px rgba(34, 211, 238, 0.18), 0 0 0 1px rgba(34, 211, 238, 0.06);
+  border-color: rgba(139, 92, 246, 0.40);
+  box-shadow: 0 10px 28px -10px rgba(139, 92, 246, 0.22), 0 0 0 1px rgba(139, 92, 246, 0.08);
 }
 
 /* quieter variant for large panels: border brighten + ambient glow */
 .panel-hover { transition: border-color 0.25s ease, box-shadow 0.25s ease; }
 .panel-hover:hover {
-  border-color: rgba(148, 163, 184, 0.24);
-  box-shadow: 0 0 28px -14px rgba(34, 211, 238, 0.3);
+  border-color: rgba(196, 181, 253, 0.24);
+  box-shadow: 0 0 28px -14px rgba(139, 92, 246, 0.35);
 }
 
 /* button / row press feedback */
@@ -292,20 +323,159 @@ body::before {
 }
 .xp-float { animation: xp-float 2.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* gradient-bordered hero chrome (rank-up banner, featured cards) */
+/* gradient-bordered hero chrome (rank-up banner, featured cards) — violet→fuchsia→gold */
 .edge-gradient {
   border: 1px solid transparent;
   background:
-    linear-gradient(rgba(11, 18, 34, 0.94), rgba(11, 18, 34, 0.94)) padding-box,
-    linear-gradient(120deg, rgba(34, 211, 238, 0.65), rgba(167, 139, 250, 0.65), rgba(232, 121, 249, 0.45)) border-box;
+    linear-gradient(rgba(14, 10, 28, 0.94), rgba(14, 10, 28, 0.94)) padding-box,
+    linear-gradient(120deg, rgba(139, 92, 246, 0.70), rgba(217, 70, 239, 0.60), rgba(251, 191, 36, 0.40)) border-box;
 }
 
 /* breathing glow for "live" badges */
 @keyframes glow-breathe {
-  0%, 100% { box-shadow: 0 0 10px rgba(34, 211, 238, 0.25); }
-  50%      { box-shadow: 0 0 22px rgba(34, 211, 238, 0.55); }
+  0%, 100% { box-shadow: 0 0 10px rgba(139, 92, 246, 0.30); }
+  50%      { box-shadow: 0 0 22px rgba(217, 70, 239, 0.55); }
 }
 .animate-glow-breathe { animation: glow-breathe 2.6s ease-in-out infinite; }
+
+/* ============================================================
+   ADVANCED INTERACTION KIT (v21)
+   Cursor-following spotlight, per-card glow, click ripples,
+   rotating conic rings, live ticker, confetti, 3D tilt,
+   CSS tooltips. Zero dependencies.
+   ============================================================ */
+
+/* --- app-shell cursor spotlight (vars set by useCursorFX) --- */
+.spotlight-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 30%), rgba(139, 92, 246, 0.075), transparent 65%);
+}
+
+/* --- per-card cursor glow (Linear/Vercel style) --- */
+.card-spotlight { position: relative; }
+.card-spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(167, 139, 250, 0.12), transparent 65%);
+}
+.card-spotlight:hover::before { opacity: 1; }
+
+/* --- click ripple (span injected by the delegated listener) --- */
+.ripple-span {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0);
+  background: radial-gradient(circle, rgba(196, 181, 253, 0.35), rgba(139, 92, 246, 0.16) 55%, transparent 70%);
+  animation: ripple-go 0.55s ease-out forwards;
+}
+@keyframes ripple-go {
+  to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+
+/* --- rotating conic gradient ring (logo, live badges) --- */
+@property --ring-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+.ring-conic { position: relative; }
+.ring-conic::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(from var(--ring-angle), #8b5cf6, #d946ef, #fbbf24, #8b5cf6);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: ring-spin 4s linear infinite;
+}
+@keyframes ring-spin { to { --ring-angle: 360deg; } }
+
+/* --- live ticker marquee --- */
+.ticker { overflow: hidden; }
+.ticker-track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  animation: ticker-slide 46s linear infinite;
+}
+.ticker:hover .ticker-track { animation-play-state: paused; }
+@keyframes ticker-slide { to { transform: translateX(-50%); } }
+
+/* --- confetti burst (rank-up celebration) --- */
+.confetti-layer {
+  position: fixed;
+  left: 50%;
+  top: 64px;
+  z-index: 49;
+  pointer-events: none;
+}
+.confetti-bit {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  height: 11px;
+  border-radius: 2px;
+  animation: confetti-fall 1.5s cubic-bezier(0.15, 0.6, 0.4, 1) forwards;
+}
+@keyframes confetti-fall {
+  0%   { transform: translate(0, 0) rotate(0deg) scaleY(1); opacity: 1; }
+  70%  { opacity: 1; }
+  100% { transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scaleY(0.6); opacity: 0; }
+}
+
+/* --- 3D tilt (pointer-driven, glare via card-spotlight) --- */
+.tilt {
+  transform-style: preserve-3d;
+  transition: transform 0.18s ease-out;
+  will-change: transform;
+}
+
+/* --- typewriter caret for boot text --- */
+.type-caret::after {
+  content: '▊';
+  margin-left: 3px;
+  color: #a78bfa;
+  animation: caret-blink 1s steps(1) infinite;
+}
+@keyframes caret-blink { 50% { opacity: 0; } }
+
+/* --- CSS-only tooltip --- */
+.tip { position: relative; }
+.tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%) scale(0.94);
+  white-space: nowrap;
+  background: rgba(20, 14, 38, 0.96);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: #d5cdee;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 4px 8px;
+  border-radius: 6px;
+  box-shadow: 0 8px 20px -8px rgba(139, 92, 246, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: 70;
+}
+.tip:hover::after { opacity: 1; transform: translateX(-50%) scale(1); }
 
 @media (prefers-reduced-motion: reduce) {
   body::before { animation: none; }
@@ -314,4 +484,9 @@ body::before {
   .stagger-children > * { animation: none; }
   .xp-shimmer::after { animation: none; opacity: 0; }
   .card-hover:hover, .press:active { transform: none; }
+  .ring-conic::before { animation: none; }
+  .ticker-track { animation: none; }
+  .confetti-bit { animation: none; opacity: 0; }
+  .tilt { transition: none; }
+  .type-caret::after { animation: none; }
 }

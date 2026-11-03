@@ -13,6 +13,7 @@ import { useLabXp } from './use-lab-xp'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
 import { SOC_EXAMS, examKey, isExamPassed, passMark } from '@/lib/soc/academy-exams'
 import { Panel } from './bits'
+import { Tilt } from './interaction'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import {
@@ -161,8 +162,8 @@ export function CareerView() {
         </Button>
       </div>
 
-      {/* rank card */}
-      <div className="edge-gradient rounded-lg p-5">
+      {/* rank card — v21 3D tilt + cursor glare */}
+      <Tilt className="edge-gradient rounded-lg p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300/80">Current rank</div>
@@ -186,7 +187,7 @@ export function CareerView() {
             {level.next ? <span>{level.next.min} XP</span> : <span>∞</span>}
           </div>
         </div>
-      </div>
+      </Tilt>
 
       {/* stats grid */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
