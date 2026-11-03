@@ -156,8 +156,8 @@ export function TrainingView() {
       {/* header + wing tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100"><GraduationCap className="h-5 w-5 text-teal-400" /> Training Lab</h1>
-          <p className="text-xs text-zinc-500">
+          <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-zinc-100"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400/25 to-violet-500/25 shadow-[0_0_14px_rgba(34,211,238,0.2)]"><GraduationCap className="h-4 w-4 text-cyan-300" /></span> Training <span className="text-neon-gradient">Lab</span></h1>
+          <p className="mt-0.5 text-xs text-zinc-400">
             {tab === 'school'
               ? 'Investigation School — learn what each SOC module is for and how to investigate with it: workflow, vocabulary, hands-on live missions, knowledge check.'
               : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
@@ -166,13 +166,13 @@ export function TrainingView() {
         <div className="flex gap-1 rounded-lg border border-zinc-800 bg-zinc-900/60 p-1">
           <button
             onClick={() => setTab('school')}
-            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors', tab === 'school' ? 'bg-teal-600 text-white' : 'text-zinc-500 hover:text-zinc-200')}
+            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'school' ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-white shadow-[0_0_14px_rgba(34,211,238,0.3)]' : 'text-zinc-500 hover:text-zinc-200')}
           >
             <BookOpen className="h-3.5 w-3.5" /> Investigation School
           </button>
           <button
             onClick={() => setTab('lab')}
-            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors', tab === 'lab' ? 'bg-teal-600 text-white' : 'text-zinc-500 hover:text-zinc-200')}
+            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'lab' ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-white shadow-[0_0_14px_rgba(34,211,238,0.3)]' : 'text-zinc-500 hover:text-zinc-200')}
           >
             <Play className="h-3.5 w-3.5" /> Scenario Lab
           </button>

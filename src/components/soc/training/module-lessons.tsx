@@ -34,8 +34,8 @@ import {
 
 const GROUPS = ['Operations', 'Intelligence', 'Process'] as const
 const GROUP_TONE: Record<string, string> = {
-  Operations: 'border-teal-500/40 bg-teal-500/5 text-teal-300',
-  Intelligence: 'border-amber-500/40 bg-amber-500/5 text-amber-300',
+  Operations: 'border-cyan-500/40 bg-cyan-500/5 text-cyan-300',
+  Intelligence: 'border-violet-500/40 bg-violet-500/5 text-violet-300',
   Process: 'border-fuchsia-500/40 bg-fuchsia-500/5 text-fuchsia-300',
 }
 
@@ -408,11 +408,11 @@ export function ModuleLessons() {
 
       {/* overall mastery */}
       <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-3">
-        <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
-          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-teal-300"><Award className="h-3 w-3" /> Modules certified</div>
+        <div className="glow-cyan rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-3">
+          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-cyan-300"><Award className="h-3 w-3" /> Modules certified</div>
           <div className="mt-1 text-2xl font-black text-zinc-100">{certifiedCount}<span className="text-sm font-bold text-zinc-600">/{MODULE_LESSONS.length}</span></div>
           <div className="mt-1 h-1 overflow-hidden rounded-full bg-zinc-800">
-            <div className="h-full rounded-full bg-teal-400 transition-all" style={{ width: `${(certifiedCount / MODULE_LESSONS.length) * 100}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all" style={{ width: `${(certifiedCount / MODULE_LESSONS.length) * 100}%` }} />
           </div>
         </div>
         <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
@@ -420,9 +420,9 @@ export function ModuleLessons() {
           <div className="mt-1 text-2xl font-black text-zinc-100">{missionsDone}<span className="text-sm font-bold text-zinc-600">/{totalMissionCount()}</span></div>
           <div className="mt-1 text-[9px] text-zinc-600">hands-on tasks on the live platform telemetry</div>
         </div>
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
-          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-500"><Zap className="h-3 w-3" /> Lab XP</div>
-          <div className="mt-1 text-2xl font-black text-amber-400">{progress.xp}</div>
+        <div className="glow-violet rounded-lg border border-violet-500/25 bg-violet-500/5 p-3">
+          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-violet-300"><Zap className="h-3 w-3" /> Lab XP</div>
+          <div className="text-neon-gradient mt-1 text-2xl font-black">{progress.xp}</div>
           <div className="mt-1 text-[9px] text-zinc-600">{totalQuizCount()} knowledge-check questions across the school</div>
         </div>
       </div>
@@ -449,9 +449,9 @@ export function ModuleLessons() {
               const cert = lessonCertified(progress, l)
               return (
                 <button key={l.id} onClick={() => setOpenLesson(l.id)}
-                  className={cn('rounded-lg border p-3 text-left transition-colors', cert ? 'border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-400' : 'border-zinc-800 bg-zinc-900/40 hover:border-teal-500/50')}>
+                  className={cn('rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5', cert ? 'border-emerald-500/40 bg-emerald-500/5 shadow-[0_0_18px_rgba(52,211,153,0.08)] hover:border-emerald-400' : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-[0_0_18px_rgba(34,211,238,0.08)]')}>
                   <div className="flex items-center gap-2">
-                    <l.icon className={cn('h-4 w-4', cert ? 'text-emerald-400' : 'text-teal-400')} />
+                    <l.icon className={cn('h-4 w-4', cert ? 'text-emerald-400' : 'text-cyan-400')} />
                     <span className="text-[11px] font-bold text-zinc-100">{l.name}</span>
                     {cert ? <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-emerald-400" /> : null}
                   </div>

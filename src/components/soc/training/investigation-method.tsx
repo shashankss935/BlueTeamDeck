@@ -89,9 +89,9 @@ export function InvestigationMethod() {
   return (
     <div className="space-y-4">
       {/* ============ the 7-step method ============ */}
-      <section className="rounded-lg border border-teal-500/25 bg-teal-500/[0.03] p-4">
+      <section className="glow-cyan rounded-lg border border-cyan-500/25 bg-cyan-500/[0.03] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-teal-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-teal-300">
+          <span className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-cyan-500/20 to-violet-500/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-200 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.25)]">
             <Route className="h-3.5 w-3.5" /> The investigation method
           </span>
           <span className="text-[10px] text-zinc-500">how a real case works, start to finish — modeled on the industry 7-step workflow + SANS PICERL</span>
@@ -158,9 +158,9 @@ export function InvestigationMethod() {
       </section>
 
       {/* ============ guided practice case ============ */}
-      <section className="rounded-lg border border-amber-500/25 bg-amber-500/[0.03] p-4">
+      <section className="glow-violet rounded-lg border border-violet-500/25 bg-violet-500/[0.03] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+          <span className="flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300 shadow-[inset_0_0_0_1px_rgba(167,139,250,0.25)]">
             <FlaskConical className="h-3.5 w-3.5" /> Guided practice case
           </span>
           <span className="font-mono text-[10px] text-zinc-400">{CASE_ID.toUpperCase()} · {CASE_TITLE}</span>
@@ -176,7 +176,7 @@ export function InvestigationMethod() {
         <div className="mt-3 flex items-center gap-1.5">
           {CASE_SIM.map((s, i) => (
             <button key={s.id} onClick={() => { setStageIdx(i); setWrongPick(null) }} title={s.title}
-              className={cn('h-1.5 rounded-full transition-all', i === curIdx ? 'w-8 bg-amber-400' : progress.methodStages[s.id] ? 'w-3 bg-emerald-400/70' : 'w-3 bg-zinc-700 hover:bg-zinc-600')} />
+              className={cn('h-1.5 rounded-full transition-all', i === curIdx ? 'w-8 bg-violet-400' : progress.methodStages[s.id] ? 'w-3 bg-emerald-400/70' : 'w-3 bg-zinc-700 hover:bg-zinc-600')} />
           ))}
           <span className="ml-2 font-mono text-[9px] text-zinc-600">stage {curIdx + 1} of {CASE_SIM.length}</span>
         </div>
@@ -192,7 +192,7 @@ export function InvestigationMethod() {
                 onClick={() => { setStageIdx(0); setWrongPick(null) }}>
                 <RefreshCw className="h-3 w-3" /> Review from stage 1
               </Button>
-              <Button size="sm" variant="outline" className="h-6 gap-1 border-amber-500/40 px-2 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/10"
+              <Button size="sm" variant="outline" className="h-6 gap-1 border-violet-500/40 px-2 text-[10px] font-semibold text-violet-300 hover:bg-violet-500/10"
                 onClick={() => setView('triage')}>
                 <ExternalLink className="h-3 w-3" /> Run it live in Alert Triage →
               </Button>
@@ -201,7 +201,7 @@ export function InvestigationMethod() {
         ) : stage ? (
           <div className="mt-3 rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300">{stage.badge}</span>
+              <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-violet-300">{stage.badge}</span>
               <span className="text-[11px] font-bold text-zinc-100">{stage.title}</span>
               {stageSolved ? <span className="ml-auto flex items-center gap-1 text-[9px] font-bold text-emerald-400"><CheckCircle2 className="h-3 w-3" /> SOLVED</span> : null}
             </div>
@@ -215,7 +215,7 @@ export function InvestigationMethod() {
             </div>
 
             <div className="mt-2.5 flex items-start gap-1.5 text-[11px] font-semibold text-zinc-200">
-              <ShieldQuestion className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" /> {stage.prompt}
+              <ShieldQuestion className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-400" /> {stage.prompt}
             </div>
             <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
               {stage.choices.map((c, ci) => {
@@ -225,7 +225,7 @@ export function InvestigationMethod() {
                     onClick={() => answerStage(stage, ci)}
                     className={cn(
                       'rounded-md border px-2.5 py-1.5 text-left text-[10px] leading-snug transition-colors',
-                      stageSolved && c.ok ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-amber-500/50 hover:text-zinc-200',
+                      stageSolved && c.ok ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-violet-500/50 hover:text-zinc-200',
                       stageSolved && !c.ok && 'opacity-40',
                       showWrong && 'border-red-500/50 bg-red-500/10 text-red-300',
                     )}>
@@ -251,7 +251,7 @@ export function InvestigationMethod() {
                   <span className="font-semibold">What a real analyst adds: </span>{stage.teach}
                 </p>
                 {curIdx < CASE_SIM.length - 1 ? (
-                  <Button size="sm" className="h-7 gap-1 bg-amber-600 px-3 text-[10px] font-bold text-white hover:bg-amber-500"
+                  <Button size="sm" className="h-7 gap-1 bg-gradient-to-r from-cyan-500 to-violet-500 px-3 text-[10px] font-bold text-white hover:from-cyan-400 hover:to-violet-400 shadow-[0_0_14px_rgba(167,139,250,0.3)]"
                     onClick={() => { setStageIdx(curIdx + 1); setWrongPick(null) }}>
                     Next stage: {CASE_SIM[curIdx + 1].badge.toLowerCase()} <ChevronDown className="h-3 w-3 rotate-[-90deg]" />
                   </Button>
