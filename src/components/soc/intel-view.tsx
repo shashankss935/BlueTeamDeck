@@ -10,15 +10,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { IOCS, CAMPAIGNS, MITRE_MATRIX, MITRE_LOOKUP, type Ioc } from '@/lib/soc/intel'
 import {
-  detectIocKind, enrichIoc, LOOKUP_SAMPLES,
-  type EnrichResult, type ProviderResult,
+  detectIocKind, LOOKUP_SAMPLES,
 } from '@/lib/soc/intel-enrich'
+import type { LookupResult, LiveProviderResult } from '@/lib/soc/intel-live'
 import { Panel, KpiCard, SeverityBadge, timeAgo } from './bits'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Search, Crosshair, Globe, Skull, CheckCircle2, Info, ShieldAlert, AlertTriangle,
-  Radar, ChevronRight, Eye, Ban, Activity, Link2, Server } from 'lucide-react'
+  Radar, ChevronRight, Eye, Ban, Activity, Link2, Server, Wifi, WifiOff, Clock, KeyRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // ---------------- shared styling helpers ----------------
@@ -68,7 +68,7 @@ function ScoreBar({ score, verdict }: { score: number; verdict: string }) {
 
 // ---------------- enrichment result pieces ----------------
 
-function ProviderCard({ p, revealed }: { p: ProviderResult; revealed: boolean }) {
+function ProviderCard({ p, revealed }: { p: LiveProviderResult; revealed: boolean }) {
   if (!revealed) {
     return (
       <div className="animate-pulse rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
@@ -82,12 +82,19 @@ function ProviderCard({ p, revealed }: { p: ProviderResult; revealed: boolean })
     )
   }
   return (
-    <div className="rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
+    <div className={cn('rounded-md border p-3', p.live ? 'border-zinc-800 bg-zinc-900/60' : 'border-dashed border-amber-500/30 bg-amber-500/[0.03]')}>
       <div className="flex flex-wrap items-center gap-2">
         <Server className="h-3 w-3 text-zinc-500" />
         <span className="text-xs font-bold text-zinc-200">{p.provider}</span>
+        {p.live ? (
+          <span className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+            <LiveDot /> live
+          </span>
+        ) : (
+          <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-amber-300">sim</span>
+        )}
         <span className={cn('ml-auto rounded border px-1.5 py-px text-[9px] font-bold uppercase tracking-wider', PROVIDER_PILL[p.status])}>{p.status}</span>
-        <span className="font-mono text-[9px] text-zinc-600">{p.latencyMs}ms</span>
+        {p.latencyMs ? <span className="font-mono text-[9px] text-zinc-600">{p.latencyMs}ms</span> : null}
       </div>
       <div className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{p.summary}</div>
       <div className="mt-1.5 space-y-0.5">
@@ -98,6 +105,12 @@ function ProviderCard({ p, revealed }: { p: ProviderResult; revealed: boolean })
           </div>
         ))}
       </div>
+      {p.raw ? (
+        <details className="mt-1.5">
+          <summary className="cursor-pointer select-none text-[9px] font-bold uppercase tracking-wider text-zinc-600 transition-colors hover:text-zinc-400">raw response</summary>
+          <pre className="mt-1 max-h-40 overflow-auto rounded bg-black/40 p-2 font-mono text-[9px] leading-relaxed text-zinc-500">{p.raw}</pre>
+        </details>
+      ) : null}
     </div>
   )
 }
@@ -179,14 +192,63 @@ const KIND_CHIP: Record<string, string> = {
   IP: 'border-sky-500/40 text-sky-300', IPv6: 'border-sky-500/40 text-sky-300',
   Domain: 'border-fuchsia-500/40 text-fuchsia-300', URL: 'border-lime-500/40 text-lime-300',
   Hash: 'border-orange-500/40 text-orange-300', Email: 'border-teal-500/40 text-teal-300',
+  CVE: 'border-cyan-500/40 text-cyan-300',
 }
 
-function IntelLookup({ q, onQChange, phase, result, visible, onRun, onOpenAlert }: {
+// pulsing LIVE dot — used on the verdict banner and live provider cards
+function LiveDot() {
+  return (
+    <span className="relative flex h-1.5 w-1.5">
+      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+    </span>
+  )
+}
+
+// rotating status lines shown while the real provider fan-out runs
+const BUSY_STEPS = [
+  'Detecting indicator type…',
+  'Querying reputation feeds (VirusTotal · AbuseIPDB)…',
+  'Checking live blocklists — Tor · FeodoTracker · FireHOL · OpenPhish…',
+  'Resolving DNS + pulling RDAP registration + certificate history…',
+  'Enriching geo/ASN context + pivoting your live alert pool…',
+]
+
+// CVE deep-dive card — real NVD record + FIRST EPSS + CISA KEV status
+function CveDetailCard({ cve }: { cve: NonNullable<LookupResult['cve']> }) {
+  return (
+    <div className="rounded-md border border-cyan-500/30 bg-cyan-500/[0.04] p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded border border-cyan-500/40 px-1.5 py-px font-mono text-[10px] font-bold text-cyan-300">{cve.id}</span>
+        {cve.cvss !== null ? (
+          <span className={cn('rounded px-1.5 py-px text-[10px] font-bold', cve.cvss >= 9 ? 'bg-red-500/15 text-red-300' : cve.cvss >= 7 ? 'bg-orange-500/15 text-orange-300' : 'bg-yellow-500/15 text-yellow-300')}>
+            CVSS {cve.cvss} {cve.severity}
+          </span>
+        ) : null}
+        {cve.kev ? <span className="rounded bg-red-500/20 px-1.5 py-px text-[10px] font-bold text-red-300">CISA KEV — exploited in the wild{cve.kevAdded ? ` (added ${cve.kevAdded})` : ''}</span> : null}
+        {cve.epss !== null ? <span className="rounded bg-amber-500/15 px-1.5 py-px text-[10px] font-bold text-amber-300">EPSS {Math.round(cve.epss * 1000) / 10}%</span> : null}
+        {cve.cwe && cve.cwe !== '—' ? <span className="font-mono text-[10px] text-zinc-500">{cve.cwe}</span> : null}
+      </div>
+      <p className="mt-2 text-[11px] leading-relaxed text-zinc-300">{cve.description}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-zinc-500">
+        {cve.published ? <span>published {cve.published}</span> : null}
+        {cve.updated ? <span>· updated {cve.updated}</span> : null}
+        {cve.cvssVector ? <span className="font-mono">· {cve.cvssVector}</span> : null}
+        {cve.refs.slice(0, 3).map((r) => (
+          <a key={r} href={r} target="_blank" rel="noreferrer" className="max-w-56 truncate text-cyan-400/80 underline decoration-cyan-500/30 hover:text-cyan-300">{r.replace(/^https?:\/\//, '')}</a>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpenAlert }: {
   q: string
   onQChange: (v: string) => void
   phase: 'idle' | 'running' | 'done'
-  result: EnrichResult | null
+  result: LookupResult | null
   visible: number
+  error: string | null
   onRun: (value: string) => void
   onOpenAlert: (id: string) => void
 }) {
@@ -194,10 +256,24 @@ function IntelLookup({ q, onQChange, phase, result, visible, onRun, onOpenAlert 
   const vs = result ? VERDICT_STYLE[result.verdict] : null
   const busy = phase === 'running'
 
+  // recent lookups — persisted locally so the analyst can re-run pivots fast
+  const [recent, setRecent] = useState<string[]>([])
+  useEffect(() => {
+    try { setRecent(JSON.parse(localStorage.getItem('soc-intel-recent') ?? '[]') as string[]) } catch { /* private mode */ }
+  }, [])
+
+  // rotating status lines while real internet providers answer
+  const [step, setStep] = useState(0)
+  useEffect(() => {
+    if (!busy) { setStep(0); return }
+    const t = window.setInterval(() => setStep((s) => (s + 1) % BUSY_STEPS.length), 1100)
+    return () => window.clearInterval(t)
+  }, [busy])
+
   return (
     <Panel
-      title={<span className="flex items-center gap-2"><Radar className="h-4 w-4 text-amber-400" /> IOC enrichment lookup</span>}
-      right={<span className="text-[10px] text-zinc-600">simulated OTX · VirusTotal · AbuseIPDB · GreyNoise · WHOIS · PassiveDNS</span>}
+      title={<span className="flex items-center gap-2"><Radar className="h-4 w-4 text-amber-400" /> Real-time IOC search</span>}
+      right={<span className="text-[10px] text-zinc-600">live internet: ip-api · Shodan · Tor Project · FeodoTracker · FireHOL · Google DNS · RDAP · crt.sh · OpenPhish · NVD · EPSS</span>}
     >
       <div className="flex gap-2">
         <div className="relative flex-1">
@@ -205,7 +281,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, onRun, onOpenAlert 
             value={q}
             onChange={(e) => onQChange(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') onRun(q) }}
-            placeholder="Paste an IP, domain, hash, URL or email from your alerts…"
+            placeholder="Search the internet for an IP, domain, URL, hash, email or CVE…"
             className="h-9 border-zinc-700 bg-zinc-900 pr-24 font-mono text-xs placeholder:text-zinc-700"
           />
           {detected && detected !== 'Unknown' ? (
@@ -215,11 +291,11 @@ function IntelLookup({ q, onQChange, phase, result, visible, onRun, onOpenAlert 
           ) : null}
         </div>
         <Button size="sm" disabled={busy} className="h-9 gap-1.5 bg-amber-500 text-black hover:bg-amber-400 disabled:opacity-50" onClick={() => onRun(q)}>
-          <Search className="h-3.5 w-3.5" /> {busy ? 'Querying…' : 'Enrich'}
+          <Search className="h-3.5 w-3.5" /> {busy ? 'Searching…' : 'Search'}
         </Button>
       </div>
 
-      {/* sample chips */}
+      {/* sample + recent chips */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">try:</span>
         {LOOKUP_SAMPLES.map((s) => (
@@ -232,8 +308,62 @@ function IntelLookup({ q, onQChange, phase, result, visible, onRun, onOpenAlert 
           </button>
         ))}
       </div>
+      {recent.length ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-600"><Clock className="mr-0.5 inline h-2.5 w-2.5" /> recent:</span>
+          {recent.map((v) => (
+            <button key={v} onClick={() => onRun(v)} className="rounded border border-zinc-800/80 bg-zinc-900/50 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 transition-colors hover:border-amber-500/40 hover:text-amber-300">
+              {v}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
-      {result && phase !== 'idle' ? (
+      {/* live source status + optional-key hints */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] text-zinc-600">
+        <span className="flex items-center gap-1 text-emerald-400/80"><LiveDot /> connected to the live internet</span>
+        <span className="flex items-center gap-1">
+          <KeyRound className="h-2.5 w-2.5" />
+          VirusTotal: {result?.capabilities.virustotal
+            ? <span className="font-bold text-emerald-400">key active</span>
+            : <span className="text-zinc-500">set <span className="font-mono">VIRUSTOTAL_API_KEY</span> in .env to enable</span>}
+        </span>
+        <span className="flex items-center gap-1">
+          <KeyRound className="h-2.5 w-2.5" />
+          AbuseIPDB: {result?.capabilities.abuseipdb
+            ? <span className="font-bold text-emerald-400">key active</span>
+            : <span className="text-zinc-500">optional <span className="font-mono">ABUSEIPDB_API_KEY</span></span>}
+        </span>
+      </div>
+
+      {error ? (
+        <div className="mt-2 flex items-center gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+          <WifiOff className="h-3.5 w-3.5 shrink-0" /> {error}
+          <button onClick={() => onRun(q)} className="ml-auto rounded border border-red-500/40 px-2 py-0.5 text-[10px] font-bold hover:bg-red-500/20">retry</button>
+        </div>
+      ) : null}
+
+      {busy ? (
+        <div className="mt-3 space-y-2">
+          <div className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2.5">
+            <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
+            <span className="text-[11px] text-zinc-400">{BUSY_STEPS[step]}</span>
+            <span className="ml-auto font-mono text-[9px] text-zinc-600">fan-out in progress…</span>
+          </div>
+          <div className="grid gap-2 md:grid-cols-2">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="animate-pulse rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-2.5 w-24 rounded bg-zinc-800" />
+                  <div className="ml-auto h-3.5 w-14 rounded bg-zinc-800" />
+                </div>
+                <div className="mt-2 h-2 w-3/4 rounded bg-zinc-800/80" />
+                <div className="mt-1.5 h-2 w-1/2 rounded bg-zinc-800/60" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : result && phase !== 'idle' ? (
         <div className="mt-3 space-y-2.5">
           {/* verdict banner */}
           <div className={cn('flex flex-wrap items-center gap-3 rounded-md border p-3', vs?.banner)}>
@@ -253,24 +383,73 @@ function IntelLookup({ q, onQChange, phase, result, visible, onRun, onOpenAlert 
                       : 'No reputation hits — a data point, not a clean bill of health'}
               </div>
             </div>
+            {result.live && !result.internal ? (
+              <span className="flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                <LiveDot /> live internet · {result.elapsedMs}ms
+              </span>
+            ) : null}
+            {result.degraded ? (
+              <span className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-1 text-[9px] font-bold uppercase tracking-wider text-amber-300">
+                <WifiOff className="h-3 w-3" /> live sources unreachable — simulated data
+              </span>
+            ) : null}
             <ScoreBar score={result.score} verdict={result.verdict} />
           </div>
 
-          {/* GeoIP context */}
+          {/* real-world signals pulled from the live feeds */}
+          {result.signals.length ? (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/[0.04] px-3 py-2">
+              <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-400/80">real-world signals:</span>
+              {result.signals.map((s, i) => (
+                <span key={i} className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-200/90">{s}</span>
+              ))}
+            </div>
+          ) : null}
+
+          {/* CVE detail card (NVD + EPSS + KEV) */}
+          {result.cve ? <CveDetailCard cve={result.cve} /> : null}
+
+          {/* GeoIP context (ip-api.com live) */}
           {result.geo ? (
             <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-[10px] text-zinc-400">
               <span className="flex items-center gap-1"><Globe className="h-3 w-3 text-zinc-600" /> {result.geo.city}, {result.geo.country}</span>
-              <span className="flex items-center gap-1"><Link2 className="h-3 w-3 text-zinc-600" /> {result.geo.asn} — {result.geo.org}</span>
-              <span className="flex items-center gap-1"><Server className="h-3 w-3 text-zinc-600" /> {result.geo.usage}</span>
+              <span className="flex items-center gap-1"><Link2 className="h-3 w-3 text-zinc-600" /> {result.geo.asn}</span>
+              <span className="flex items-center gap-1"><Server className="h-3 w-3 text-zinc-600" /> {result.geo.isp}</span>
+              {result.geo.hosting ? <span className="rounded bg-sky-500/10 px-1.5 py-px text-sky-300">hosting/datacenter</span> : null}
+              {result.geo.proxy ? <span className="rounded bg-amber-500/10 px-1.5 py-px text-amber-300">proxy/anonymizer</span> : null}
+            </div>
+          ) : null}
+
+          {/* DNS + domain age context strips */}
+          {result.dns ? (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-[10px] text-zinc-400">
+              <span className="flex items-center gap-1"><Wifi className="h-3 w-3 text-zinc-600" /> DNS: {result.dns.resolved ? 'resolves' : 'NXDOMAIN (dead)'}</span>
+              {result.dns.a.length ? <span className="font-mono">A {result.dns.a.join(', ')}</span> : null}
+              {result.dns.mx.length ? <span className="font-mono text-zinc-500">MX ×{result.dns.mx.length}</span> : null}
+            </div>
+          ) : null}
+          {result.domainAge && result.domainAge.created ? (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-[10px] text-zinc-400">
+              <span className="flex items-center gap-1"><Clock className="h-3 w-3 text-zinc-600" /> registered {result.domainAge.created.slice(0, 10)}
+                {result.domainAge.ageDays !== null ? <span className={cn('ml-1.5 rounded px-1.5 py-px', result.domainAge.ageDays <= 30 ? 'bg-amber-500/15 text-amber-300' : 'bg-zinc-800 text-zinc-400')}>{result.domainAge.ageDays} days old</span> : null}
+              </span>
+              {result.domainAge.registrar ? <span>registrar: {result.domainAge.registrar}</span> : null}
+            </div>
+          ) : null}
+          {result.shodan && (result.shodan.ports.length || result.shodan.vulns.length) ? (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-[10px] text-zinc-400">
+              <span className="flex items-center gap-1"><Server className="h-3 w-3 text-zinc-600" /> Shodan: ports {result.shodan.ports.join(', ') || '—'}</span>
+              {result.shodan.vulns.length ? <span className="rounded bg-orange-500/10 px-1.5 py-px text-orange-300">{result.shodan.vulns.length} CVEs exposed</span> : null}
+              {result.shodan.hostnames.length ? <span className="font-mono text-zinc-500">{result.shodan.hostnames.slice(0, 3).join(', ')}</span> : null}
             </div>
           ) : null}
 
           {/* curated intel hits */}
           {result.curatedHits.map((h) => <CuratedHitCard key={h.id} h={h} />)}
 
-          {/* provider cards */}
+          {/* provider cards — LIVE first (server already orders them) */}
           <div className="grid gap-2 md:grid-cols-2">
-            {result.providers.map((p, i) => <ProviderCard key={p.provider} p={p} revealed={i < visible} />)}
+            {result.providers.map((p, i) => <ProviderCard key={`${p.provider}-${i}`} p={p} revealed={i < visible} />)}
           </div>
 
           {/* recommendations */}
@@ -312,7 +491,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, onRun, onOpenAlert 
         </div>
       ) : phase === 'idle' ? (
         <p className="mt-3 text-[11px] leading-relaxed text-zinc-600">
-          Tip: copy an external IP, C2 domain or file hash from one of your triage alerts and enrich it here — reputation + live-session pivots in one shot. Same indicator always returns the same profile (cached intel).
+          Tip: paste any indicator — an external IP, C2 domain, file hash, suspicious URL or CVE id — and the platform queries real internet threat sources in real time, merges your curated campaign intel, and pivots the result into your live alert pool. Blocklist feeds (Tor, Feodo C2, FireHOL, OpenPhish) are cached with short TTLs, exactly like a production TI cache.
         </p>
       ) : null}
     </Panel>
@@ -624,8 +803,9 @@ export function IntelView() {
   // trigger enrichment from plain event handlers (no effects, no cascades)
   const [lookupQ, setLookupQ] = useState('')
   const [phase, setPhase] = useState<'idle' | 'running' | 'done'>('idle')
-  const [result, setResult] = useState<EnrichResult | null>(null)
+  const [result, setResult] = useState<LookupResult | null>(null)
   const [visible, setVisible] = useState(0)
+  const [error, setError] = useState<string | null>(null)
   const timers = useRef<number[]>([])
 
   const [selectedTech, setSelectedTech] = useState<string | null>(null)
@@ -638,21 +818,39 @@ export function IntelView() {
 
   useEffect(() => () => clearTimers(), [clearTimers])
 
-  const runLookup = useCallback((value: string) => {
+  // REAL-TIME lookup — the server fans out to live internet sources and
+  // merges the curated scenario intel; providers are revealed as they arrive
+  const runLookup = useCallback(async (value: string) => {
     const query = value.trim()
     if (!query) return
     clearTimers()
-    const res = enrichIoc(query, alerts)
     setLookupQ(query)
-    setResult(res)
     setPhase('running')
+    setResult(null)
     setVisible(0)
-    // staged provider reveal — simulates parallel fan-out to TI providers
-    res.providers.forEach((_, i) => {
-      timers.current.push(window.setTimeout(() => setVisible(i + 1), 300 + i * 320))
-    })
-    timers.current.push(window.setTimeout(() => setPhase('done'), 380 + res.providers.length * 320))
-  }, [alerts, clearTimers])
+    setError(null)
+    try {
+      const r = await fetch(`/api/soc/intel/lookup?q=${encodeURIComponent(query)}`)
+      const data = await r.json()
+      if (!r.ok || !data?.result) throw new Error(data?.error ?? 'Live lookup failed — try again')
+      setResult(data.result as LookupResult)
+      setPhase('done')
+      // staged reveal — cards pop in as the fan-out would return them
+      const n = (data.result.providers ?? []).length
+      for (let i = 0; i < n; i++) {
+        timers.current.push(window.setTimeout(() => setVisible(i + 1), 140 + i * 160))
+      }
+      timers.current.push(window.setTimeout(() => setVisible(n + 1), 260 + n * 160))
+      // remember the query for quick re-runs
+      try {
+        const cur = JSON.parse(localStorage.getItem('soc-intel-recent') ?? '[]') as string[]
+        localStorage.setItem('soc-intel-recent', JSON.stringify([query, ...cur.filter((x) => x !== query)].slice(0, 6)))
+      } catch { /* private mode */ }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Live lookup failed — try again')
+      setPhase('done')
+    }
+  }, [clearTimers])
 
   const openAlert = useCallback((id: string) => {
     selectAlert(id)
@@ -681,7 +879,7 @@ export function IntelView() {
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-bold text-zinc-100">Threat Intelligence</h1>
-        <p className="text-xs text-zinc-500">Indicators, campaigns and ATT&CK coverage — the context layer that turns raw alerts into decisions. Enrich an indicator, pivot into the matching alerts, then act on the recommendations.</p>
+        <p className="text-xs text-zinc-500">Real-time IOC search across live internet sources — reputation, blocklists, DNS, registration, CVE exploitation — merged with your campaign intel and pivoted into the live alert pool.</p>
       </div>
 
       {/* KPI strip */}
@@ -694,7 +892,7 @@ export function IntelView() {
 
       <IntelLookup
         q={lookupQ} onQChange={setLookupQ}
-        phase={phase} result={result} visible={visible}
+        phase={phase} result={result} visible={visible} error={error}
         onRun={runLookup} onOpenAlert={openAlert}
       />
 

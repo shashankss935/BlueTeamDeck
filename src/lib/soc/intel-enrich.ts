@@ -20,7 +20,7 @@ import type { Severity } from './shared/ids'
 
 // ---------- public types ----------
 
-export type IocKind = 'IP' | 'IPv6' | 'Domain' | 'URL' | 'Hash' | 'Email' | 'Unknown'
+export type IocKind = 'IP' | 'IPv6' | 'Domain' | 'URL' | 'Hash' | 'Email' | 'CVE' | 'Unknown'
 export type ProviderStatus = 'malicious' | 'suspicious' | 'clean' | 'info'
 export type Verdict = 'Malicious' | 'Suspicious' | 'Clean' | 'Unknown'
 
@@ -70,12 +70,14 @@ const RE_DOMAIN = /^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63}){1,}$/i
 const RE_URL = /^https?:\/\//i
 const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const RE_HEX = /^[a-f0-9]+$/i
+const RE_CVE = /^CVE-\d{4}-\d{4,7}$/i
 const RE_TECHNIQUE_ID = /^T\d{4}(\.\d{3})?$/i // MITRE technique ids are NOT domains
 
 export function detectIocKind(raw: string): IocKind {
   const v = raw.trim()
   if (!v) return 'Unknown'
   if (RE_URL.test(v)) return 'URL'
+  if (RE_CVE.test(v.toUpperCase())) return 'CVE'
   if (RE_EMAIL.test(v)) return 'Email'
   if (RE_TECHNIQUE_ID.test(v)) return 'Unknown' // copied from the ATT&CK panel — not an enrichable indicator
   if (RE_IPV4.test(v)) {
@@ -421,7 +423,7 @@ function formatCheckProvider(kind: IocKind): ProviderResult {
 
 // ---------- recommendations & tips ----------
 
-function recommendationsFor(verdict: Verdict, kind: IocKind): string[] {
+export function recommendationsFor(verdict: Verdict, kind: IocKind): string[] {
   if (verdict === 'Malicious') {
     switch (kind) {
       case 'IP':
@@ -467,10 +469,13 @@ function recommendationsFor(verdict: Verdict, kind: IocKind): string[] {
       'Fresh infrastructure often has no reputation history yet — check domain age',
     ]
   }
-  return ['Fix the input format and retry the lookup']
+  if (verdict === 'Unknown') {
+    return ['Fix the input format and retry the lookup']
+  }
+  return ['Add the indicator to your detection watchlist and hunt across telemetry']
 }
 
-function tipFor(verdict: Verdict, kind: IocKind): string {
+export function tipFor(verdict: Verdict, kind: IocKind): string {
   if (verdict === 'Malicious') {
     return kind === 'Hash'
       ? 'Teaching point: hash reputation is binary — a hit is a hit. But attackers recompile to change hashes, so always pair hash blocks with behavioural detections (YARA, sandbox, EDR).'
@@ -632,9 +637,10 @@ function hostOf(v: string): string {
 // ---------- quick-sample chips for the UI ----------
 
 export const LOOKUP_SAMPLES: Array<{ label: string; value: string }> = [
-  { label: 'Tor exit / C2', value: '185.220.101.34' },
-  { label: 'AiTM phish domain', value: 'secure-bank-login.com' },
-  { label: 'LockBit sample', value: '7d2e8f1a3b4c5d6e9f0a1b2c' },
-  { label: 'Internal asset', value: '10.0.2.55' },
+  { label: 'Tor exit node', value: '185.220.101.34' },
   { label: 'Public DNS (clean)', value: '8.8.8.8' },
+  { label: 'Big tech domain', value: 'github.com' },
+  { label: 'Log4Shell (KEV)', value: 'CVE-2021-44228' },
+  { label: 'AiTM phish domain', value: 'secure-bank-login.com' },
+  { label: 'Internal asset', value: '10.0.2.55' },
 ]

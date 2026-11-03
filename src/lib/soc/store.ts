@@ -1640,6 +1640,27 @@ export function getAlertsByChain(chainId: string): PlatformAlert[] {
   return s.alertOrder.map((id) => s.alerts.get(id)!).filter((x) => x && x.chainId === chainId)
 }
 
+// Threat-intelligence pivot — light scan of the live alert pool for any alert
+// that mentions the looked-up indicator (used by /api/soc/intel/lookup).
+// Deliberately NOT getFullState(): that ships ~100 alerts + metrics to the wire.
+export interface IntelAlertMatch { id: string; title: string; severity: Severity; createdAt: string }
+
+const INTEL_SEV_RANK: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3, Info: 4 }
+
+export async function findIntelMatches(value: string): Promise<IntelAlertMatch[]> {
+  await loadPersisted()
+  const q = value.trim().toLowerCase()
+  if (!q) return []
+  const out: IntelAlertMatch[] = []
+  for (const a of store().alerts.values()) {
+    const hay = `${a.srcIP ?? ''} ${a.dstIP ?? ''} ${a.hostname ?? ''} ${a.username ?? ''} ${a.rawLog ?? ''}`.toLowerCase()
+    if (hay.includes(q)) out.push({ id: a.id, title: a.title, severity: a.severity, createdAt: a.createdAt })
+  }
+  return out
+    .sort((x, y) => (INTEL_SEV_RANK[x.severity] ?? 9) - (INTEL_SEV_RANK[y.severity] ?? 9) || (x.createdAt < y.createdAt ? 1 : -1))
+    .slice(0, 6)
+}
+
 // v13 — training rewards: XP (level-multiplied) + achievements on completion
 export async function grantTrainingRewards(xp: number, pct: number, level: string): Promise<string[]> {
   await loadPersisted()
