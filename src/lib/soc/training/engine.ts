@@ -93,7 +93,18 @@ export function scenarioCatalog(): ScenarioSpecDTO[] {
       levels: LEVEL_FIT[t.key] ?? ['L1', 'L2', 'L3'],
       modes: ['guided', 'independent', 'shift', 'hunt', 'detection'],
       lengths: (sample.severity === 'Critical' ? ['standard', 'full', 'extended'] : ['quick', 'standard', 'full']) as ScenarioLength[],
-      objectives: objectivesFor(t.key, 'L1'),
+      // tier-tagged so the Scenario Library shows visibly different objectives
+      // per level (was: always the L1 list — one more way tiers looked identical)
+      objectives: (() => {
+        const l1 = objectivesFor(t.key, 'L1')
+        const l2 = objectivesFor(t.key, 'L2')
+        const l3 = objectivesFor(t.key, 'L3')
+        return [
+          `L1 — ${l1[0]}, then classify with evidence and document the triage summary`,
+          `L2 — ${l2[1] ?? l2[0]}: correlate, scope the incident, recommend containment`,
+          `L3 — ${l3[2] ?? l3[0]}: validate the detection, hunt the lookalikes, state residual risk`,
+        ]
+      })(),
       skills: skillsForTemplate(t.key),
     })
     void meta

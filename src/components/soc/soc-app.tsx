@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap,
+  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -31,6 +31,7 @@ import { AcademyView } from './academy-view'
 import { CareerView } from './career-view'
 import { TrainingView } from './training-view'
 import { DetectionsView } from './detections-view'
+import { FrameworksView } from './frameworks-view'
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
   { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, group: 'Operations' },
@@ -42,6 +43,7 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
   { id: 'vulns', label: 'Vulnerabilities', icon: Bug, group: 'Intelligence' },
   { id: 'playbooks', label: 'Playbooks', icon: BookOpen, group: 'Process' },
   { id: 'terminal', label: 'SIEM Terminal', icon: Terminal, group: 'Process' },
+  { id: 'frameworks', label: 'Frameworks', icon: Target, group: 'Learn' },
   { id: 'training', label: 'Training Lab', icon: Dumbbell, group: 'Learn' },
   { id: 'academy', label: 'Academy', icon: GraduationCap, group: 'Learn' },
   { id: 'career', label: 'Career Progress', icon: TrendingUp, group: 'Learn' },
@@ -393,6 +395,7 @@ export function SocApp() {
               {view === 'playbooks' ? <PlaybooksView /> : null}
               {view === 'terminal' ? <TerminalView /> : null}
               {view === 'academy' ? <AcademyView /> : null}
+              {view === 'frameworks' ? <FrameworksView /> : null}
               {view === 'career' ? <CareerView /> : null}
               {view === 'training' ? <TrainingView /> : null}
             </div>
