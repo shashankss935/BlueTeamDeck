@@ -14,7 +14,7 @@ import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState, timeAgo, fmtC
 import {
   LogsTab, TimelineTab, EmailTab, IdentityTab, EndpointTab, NetworkTab, CloudTab,
   IntelTab, MitreTab, RelatedTab, ScoreCard, ChecklistPanel, Cell, AiAnalystTab,
-  EntitiesTab, HuntTab,
+  EntitiesTab, HuntTab, EvidenceTabStrip,
 } from './triage-tabs'
 import { riskTone, productFor } from '@/lib/soc/shared/siem'
 import type { AlertEntity } from '@/lib/soc/shared/ids'
@@ -293,11 +293,11 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   return (
     <Tabs key={a.id} defaultValue={level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : 'overview'} onValueChange={handleTabChange}>
       {level !== 'all' ? <div className="mb-2"><LevelCoach level={level} guided={guided} a={a} /></div> : null}
-      <TabsList className="flex h-9 w-full flex-wrap items-center gap-1 overflow-x-auto bg-zinc-900/80 py-1">
+      <EvidenceTabStrip>
         {tabs.map((t) => (
           <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>
         ))}
-      </TabsList>
+      </EvidenceTabStrip>
 
       <div className="mt-3">
         <TabsContent value="overview"><OverviewTab alert={a} guided={guided} /></TabsContent>

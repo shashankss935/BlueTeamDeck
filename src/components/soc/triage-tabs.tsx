@@ -7,7 +7,7 @@
 // intel / mitre / timeline / related / notes / score).
 // ============================================================
 
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PlatformAlert } from '@/lib/soc/store'
 import type {
   CloudMeta, EmailMeta, EndpointMeta, IdentityMeta, NetworkMeta,
@@ -18,12 +18,13 @@ import { huntQueriesFor } from '@/lib/soc/shared/siem'
 import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState } from './bits'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
+import { TabsList } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import {
   Globe, ShieldAlert, Fingerprint, GitBranch, Clock, FolderOpen, Server,
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
   Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair, Bot,
-  Cloud, Search,
+  Cloud, Search, ChevronLeft, ChevronRight,
 } from 'lucide-react'
 
 // ---------- primitives ----------
@@ -61,6 +62,68 @@ function VerdictPill({ v }: { v: string }) {
 }
 
 const fmtTs = (iso: string) => `${new Date(iso).toISOString().replace('T', ' ').substring(0, 19)}Z`
+
+// ---------- evidence tab strip ----------
+// One row, horizontally scrollable, constant height. The previous
+// strip combined flex-wrap with a fixed h-9 and overflow — tabs that
+// did not fit wrapped onto clipped hidden rows and rendered as a
+// broken slide-down drawer. Here every tab stays on one reachable
+// row; chevrons + edge fades appear only when more tabs are
+// off-screen.
+
+export function EvidenceTabStrip({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+
+  const measure = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    setEdges({
+      left: el.scrollLeft > 4,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4,
+    })
+  }, [])
+
+  // re-measure on mount, on scroll, on resize and whenever the tab
+  // set changes (children identity changes per render)
+  useEffect(() => {
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [measure, children])
+
+  const nudge = (dir: -1 | 1) => ref.current?.scrollBy({ left: dir * 180, behavior: 'smooth' })
+
+  return (
+    <div className="relative">
+      <TabsList
+        ref={ref}
+        onScroll={measure}
+        className="flex h-9 w-full flex-nowrap items-center justify-start gap-1 overflow-x-auto bg-zinc-900/80 py-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-700/80 [&::-webkit-scrollbar-track]:bg-transparent"
+      >
+        {children}
+      </TabsList>
+      {edges.left ? (
+        <button
+          type="button" tabIndex={-1} aria-label="Scroll evidence tabs left"
+          onClick={() => nudge(-1)}
+          className="absolute inset-y-0 left-0 flex w-7 items-center justify-center rounded-l-lg bg-gradient-to-r from-zinc-900 via-zinc-900/80 to-transparent text-zinc-400 hover:text-zinc-100"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+      ) : null}
+      {edges.right ? (
+        <button
+          type="button" tabIndex={-1} aria-label="Scroll evidence tabs right"
+          onClick={() => nudge(1)}
+          className="absolute inset-y-0 right-0 flex w-7 items-center justify-center rounded-r-lg bg-gradient-to-l from-zinc-900 via-zinc-900/80 to-transparent text-zinc-400 hover:text-zinc-100"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      ) : null}
+    </div>
+  )
+}
 
 // ---------- raw logs + related events ----------
 

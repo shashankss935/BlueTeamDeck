@@ -12,10 +12,10 @@ import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
 import {
   LogsTab, TimelineTab, EmailTab, IdentityTab, EndpointTab, NetworkTab, CloudTab,
-  IntelTab, MitreTab, EntitiesTab, HuntTab, AiAnalystTab, Cell,
+  IntelTab, MitreTab, EntitiesTab, HuntTab, AiAnalystTab, Cell, EvidenceTabStrip,
 } from '../triage-tabs'
 import { SeverityBadge } from '../bits'
 import type { PlatformAlert } from '@/lib/soc/store'
@@ -464,11 +464,11 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
           {/* evidence tabs for focused alert */}
           {focus ? (
             <Tabs defaultValue={sel.level === 'L3' ? 'hunt' : 'overview'}>
-              <TabsList className="flex h-9 w-full flex-wrap items-center gap-1 overflow-x-auto bg-zinc-900/80 py-1">
+              <EvidenceTabStrip>
                 {alertTabs.map((t) => (
                   <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>
                 ))}
-              </TabsList>
+              </EvidenceTabStrip>
               <div className="mt-3">
                 <TabsContent value="overview">
                   <div className="space-y-3">
