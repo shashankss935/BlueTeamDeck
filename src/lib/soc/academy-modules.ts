@@ -1,16 +1,25 @@
 // ============================================================
-// CyberRange SOC — Academy learning-path modules
-// TryHackMe-style structure: path → modules → lessons, each
-// module closing with a Topic Rewind + rewind quiz and a
-// hands-on lab that launches the Training Lab with a preset
-// selection (LetsDefend-style theory → simulated investigation).
-// Each track ends with a capstone exercise.
+// CyberRange SOC — Academy learning-path modules (Academy 2.0)
+//
+// Master curriculum structure — Course → Modules → Lessons →
+// Knowledge checks → Practical labs → Module assessments →
+// Final capstone/assessment → Certificate.
+//
+// SOC-101  8 teaching modules + L1 Practical Capstone
+// SOC-201  9 teaching modules + L2 Investigation Capstone
+// SOC-301  9 teaching modules + L3 Hunting & Detection Capstone
+// NET-401  9 teaching modules + 40-question Wire Assessment
+//
+// Each module closes with a hands-on lab that launches the
+// Training Lab with a preset selection (deterministic, honestly
+// labeled simulation) and a server-graded module assessment
+// (the rewind-quiz bank keyed by module id).
 // ============================================================
 
 import type { TrainingSelection } from './training/types'
 
 export interface AcademyModule {
-  /** also the rewind-quiz id, e.g. 'l1-m1' */
+  /** also the module-assessment (rewind-quiz) id, e.g. 'soc101-m1' */
   id: string
   title: string
   blurb: string
@@ -22,7 +31,7 @@ export interface AcademyModule {
 
 export interface TrackExtras {
   modules: AcademyModule[]
-  capstone: { title: string; blurb: string; lab: TrainingSelection }
+  capstone: { title: string; blurb: string; lab?: TrainingSelection; examId?: 'easy' | 'medium' | 'hard' | 'wire' }
 }
 
 const lab = (
@@ -31,182 +40,296 @@ const lab = (
   categories: string[],
   difficulty: TrainingSelection['difficulty'],
   length: TrainingSelection['length'],
-): TrainingSelection => ({ level, mode, categories, difficulty, length, skills: [] })
+  pathId?: string,
+): TrainingSelection => ({ level, mode, categories, difficulty, length, skills: [], pathId })
 
 export const ACADEMY_MODULES: Record<string, TrackExtras> = {
-  // ---------------- L1 — SOC-101 Foundations (5 modules) ----------------
+  // ================= SOC-101 — Security Operations Fundamentals =================
   'SOC-101': {
     modules: [
       {
-        id: 'l1-m1', title: 'SOC Fundamentals & the Analyst Role',
-        blurb: 'What a SOC exists to do, the metrics it is judged on, and how the L1→L2→L3 tier ladder divides the work.',
+        id: 'soc101-m1', title: 'Introduction to Security Operations',
+        blurb: 'What a SOC does and how it operates, the L1→L2→L3 responsibility ladder, SOC workflows, shifts, escalation and handover, the SIEM/EDR/log-management telemetry stack, severity versus priority, the operational metrics a SOC is judged on — and what an alert can and cannot prove.',
         lessonIds: ['l1-01', 'l1-02'],
-        lab: lab('L1', 'guided', ['phishing'], 'standard', 'quick'),
+        lab: lab('L1', 'guided', ['phishing'], 'standard', 'quick', 'academy-lab:soc101-m1'),
         labTitle: 'Handle your first real phishing alert in the Training Lab',
       },
       {
-        id: 'l1-m2', title: 'Network & Operating System Fundamentals',
-        blurb: 'IP addressing, core protocols, what normal traffic looks like, plus the Windows and Linux internals every alert touches.',
-        lessonIds: ['l1-03', 'l1-04', 'l1-05', 'l1-06'],
-        lab: lab('L1', 'guided', ['dns-network'], 'standard', 'quick'),
+        id: 'soc101-m2', title: 'Networking Fundamentals',
+        blurb: 'IPv4 and IPv6 essentials, private/public/loopback/link-local/unspecified addresses, RFC 1918 and the 172.16.0.0/12 range, TCP versus UDP, DNS and the core protocols, the ports every analyst knows on sight (22, 53, 80, 443, 445, 3389, 389, 636, 88) — and how these concepts explain security alerts.',
+        lessonIds: ['l1-03', 'l1-04'],
+        lab: lab('L1', 'guided', ['dns-network'], 'standard', 'quick', 'academy-lab:soc101-m2'),
         labTitle: 'Investigate suspicious DNS activity on a live endpoint',
       },
       {
-        id: 'l1-m3', title: 'Telemetry, SIEM & the Triage Workflow',
-        blurb: 'Where logs come from, how the SIEM turns them into detections, and the end-to-end alert triage workflow you will run every shift.',
-        lessonIds: ['l1-07', 'l1-08', 'l1-09'],
-        lab: lab('L1', 'guided', ['bruteforce'], 'standard', 'standard'),
+        id: 'soc101-m3', title: 'Operating Systems and Security Logs',
+        blurb: 'Windows and Linux fundamentals, Windows Event Logs and Sysmon basics, Linux authentication and system logs, process creation and parent-child relationships, authentication successes and failures — and how to read timestamps, users, hosts, process names and event IDs.',
+        lessonIds: ['l1-05', 'l1-06'],
+        lab: lab('L1', 'guided', ['bruteforce'], 'standard', 'standard', 'academy-lab:soc101-m3'),
+        labTitle: 'Decode authentication evidence on a compromised workstation',
+      },
+      {
+        id: 'soc101-m4', title: 'SIEM, EDR, and Security Telemetry',
+        blurb: 'How security telemetry is collected and normalized, how a SIEM searches and generates alerts, EDR process and endpoint visibility, basic queries, filters and time ranges, telemetry gaps and missing evidence — and how to correlate alerts with supporting logs.',
+        lessonIds: ['l1-07', 'l1-08'],
+        lab: lab('L1', 'guided', ['auth-anomalies'], 'standard', 'standard', 'academy-lab:soc101-m4'),
+        labTitle: 'Run SIEM queries to corroborate an alert across log sources',
+      },
+      {
+        id: 'soc101-m5', title: 'Alert Triage and Investigation',
+        blurb: 'A repeatable triage workflow: validate the alert and its context, identify affected hosts and accounts, collect supporting evidence, distinguish true positives, false positives, benign true positives and inconclusive findings, determine severity and escalation — and document every decision in the incident ticket.',
+        lessonIds: ['l1-09', 'l1-10'],
+        lab: lab('L1', 'guided', ['bruteforce'], 'standard', 'standard', 'academy-lab:soc101-m5'),
         labTitle: 'Triage a password-spray alert through the full workflow',
       },
       {
-        id: 'l1-m4', title: 'Common Attacks, Email & Enrichment',
-        blurb: 'The attacks an L1 sees every week, how to dissect a phishing email, and the lookup toolkit for enriching indicators.',
-        lessonIds: ['l1-10', 'l1-11', 'l1-12'],
-        lab: lab('L1', 'guided', ['phishing'], 'standard', 'standard'),
+        id: 'soc101-m6', title: 'Phishing and Common Attack Indicators',
+        blurb: 'Phishing email analysis from sender to attachment, header and URL indicators, suspicious process execution, brute-force and password-spray indicators, unusual network connections — and the common benign explanations behind most false positives.',
+        lessonIds: ['l1-11', 'l1-12'],
+        lab: lab('L1', 'guided', ['phishing'], 'standard', 'standard', 'academy-lab:soc101-m6'),
         labTitle: 'Dissect a phishing campaign end to end',
       },
       {
-        id: 'l1-m5', title: 'Incident Response & Shift Communication',
-        blurb: 'The NIST 800-61 lifecycle, writing tickets that L2 can act on, and communicating during a shift handover.',
+        id: 'soc101-m7', title: 'Incident Response and Shift Handover',
+        blurb: 'The incident response lifecycle, escalation criteria, evidence preservation and basic containment principles, writing clear incident tickets, and communicating scope, timestamps, affected entities, findings and next actions across a shift handover.',
         lessonIds: ['l1-13', 'l1-14'],
-        lab: lab('L1', 'shift', ['bruteforce'], 'standard', 'quick'),
+        lab: lab('L1', 'shift', ['bruteforce'], 'standard', 'quick', 'academy-lab:soc101-m7'),
         labTitle: 'Work a short SOC shift and write the handover',
+      },
+      {
+        id: 'soc101-m8', title: 'Cyber Kill Chain Fundamentals',
+        blurb: 'All seven Cyber Kill Chain stages — attacker objectives, technical behaviors, the logs each stage leaves, detection opportunities, benign lookalikes, investigation questions and response options — plus MITRE ATT&CK as the complementary framework, evidence limitations, and reconstructing a basic attack timeline with the interactive explorer.',
+        lessonIds: ['l1-15'],
+        lab: lab('L1', 'guided', ['multi-stage'], 'standard', 'standard', 'academy-lab:soc101-m8'),
+        labTitle: 'Walk the CRIMSON TOLL campaign stage by stage and classify the evidence',
       },
     ],
     capstone: {
       title: 'SOC-101 Capstone — Run the Queue',
-      blurb: 'A mixed shift queue of true positives, false positives and benign lookalikes. Prioritize, triage, escalate and document — everything from this path, under exam conditions.',
-      lab: lab('L1', 'shift', ['phishing', 'bruteforce', 'dns-network', 'auth-anomalies'], 'intermediate', 'full'),
+      blurb: 'A simulated SOC alert queue: multiple alerts with supporting evidence, benign and suspicious cases mixed together. Classify true positives, false positives and benign lookalikes, escalate what deserves escalation, and produce a final handover report. You must demonstrate you can triage alerts and support every decision with evidence.',
+      lab: lab('L1', 'shift', ['phishing', 'bruteforce', 'dns-network', 'auth-anomalies'], 'intermediate', 'full', 'academy-lab:soc101-capstone'),
     },
   },
 
-  // ---------------- L2 — SOC-201 Investigation (4 modules) ----------------
+  // ================= SOC-201 — Incident Investigation and Analysis =================
   'SOC-201': {
     modules: [
       {
-        id: 'l2-m1', title: 'Endpoint & Network Investigation',
-        blurb: 'Sysmon, registry and LOLBins on Windows, Linux/macOS evidence, and full packet / Zeek network analysis — the investigator\u2019s core sources.',
-        lessonIds: ['l2-01', 'l2-02', 'l2-03'],
-        lab: lab('L2', 'independent', ['malware'], 'intermediate', 'standard'),
+        id: 'soc201-m1', title: 'Investigation Methodology',
+        blurb: 'Investigation planning, evidence collection and preservation, timeline construction, observed facts versus hypotheses, scoping and documenting an incident, chain-of-custody fundamentals — with MITRE ATT&CK as the shared language for describing what happened.',
+        lessonIds: ['l2-12', 'l2-04'],
+        lab: lab('L2', 'independent', ['multi-stage'], 'intermediate', 'standard', 'academy-lab:soc201-m1'),
+        labTitle: 'Scope an escalated incident using the full investigation method',
+      },
+      {
+        id: 'soc201-m2', title: 'Advanced Windows Investigation',
+        blurb: 'Windows Event Logs and Sysmon in depth, process trees and command-line analysis, parent-child relationships, logon activity and user context, Windows service installation events, scheduled tasks and registry persistence — and how to interpret event sources and fields correctly.',
+        lessonIds: ['l2-01'],
+        lab: lab('L2', 'independent', ['malware'], 'intermediate', 'standard', 'academy-lab:soc201-m2'),
         labTitle: 'Investigate a malware execution with no step guidance',
       },
       {
-        id: 'l2-m2', title: 'ATT&CK, Threat Intel & Malware Analysis',
-        blurb: 'Map behavior to MITRE ATT&CK, run intelligence-driven investigations, and triage malware families from detonation evidence.',
-        lessonIds: ['l2-04', 'l2-05', 'l2-06'],
-        lab: lab('L2', 'independent', ['dns-network'], 'intermediate', 'standard'),
-        labTitle: 'Correlate C2 traffic with intelligence in an open investigation',
+        id: 'soc201-m3', title: 'Persistence and Suspicious Execution',
+        blurb: 'Registry Run keys, services and scheduled tasks, suspicious PowerShell and scripting behavior, living-off-the-land binaries, benign administrative automation that mimics all of it — and building a defensible timeline of suspicious execution.',
+        lessonIds: ['l2-13'],
+        lab: lab('L2', 'independent', ['lotl'], 'intermediate', 'standard', 'academy-lab:soc201-m3'),
+        labTitle: 'Hunt persistence mechanisms across a suspect endpoint',
       },
       {
-        id: 'l2-m3', title: 'Identity, Cloud & Vulnerability Frontiers',
-        blurb: 'Kerberos abuse, token and MFA attacks, cloud control-plane monitoring, and how responders consume vulnerability data.',
-        lessonIds: ['l2-07', 'l2-08', 'l2-09'],
-        lab: lab('L2', 'independent', ['auth-anomalies'], 'intermediate', 'standard'),
+        id: 'soc201-m4', title: 'Linux Investigations',
+        blurb: 'Authentication logs and audit records, sudo and privilege-related events, suspicious processes and scheduled jobs, SSH activity and persistence — and correlating user, process and network evidence on Linux systems.',
+        lessonIds: ['l2-02'],
+        lab: lab('L2', 'independent', ['bruteforce'], 'intermediate', 'standard', 'academy-lab:soc201-m4'),
+        labTitle: 'Reconstruct an SSH intrusion from Linux audit evidence',
+      },
+      {
+        id: 'soc201-m5', title: 'Identity and Authentication Attacks',
+        blurb: 'Brute force and password spraying, Kerberoasting fundamentals, suspicious authentication patterns, privilege escalation indicators, identity event correlation — and distinguishing attack indicators from normal administrative behavior.',
+        lessonIds: ['l2-07'],
+        lab: lab('L2', 'independent', ['auth-anomalies'], 'intermediate', 'standard', 'academy-lab:soc201-m5'),
         labTitle: 'Scope an identity attack across the authentication plane',
       },
       {
-        id: 'l2-m4', title: 'Containment, Eradication & Reporting',
-        blurb: 'Choose proportionate containment, drive eradication and recovery, and write incident documentation stakeholders can act on.',
-        lessonIds: ['l2-10', 'l2-11'],
-        lab: lab('L2', 'ir', ['ransomware'], 'intermediate', 'standard'),
+        id: 'soc201-m6', title: 'Endpoint and Network Correlation',
+        blurb: 'Correlating process execution with network connections, DNS and outbound-connection investigations, Zeek connection records, beaconing indicators, lateral movement evidence — and understanding incomplete or conflicting telemetry.',
+        lessonIds: ['l2-03'],
+        lab: lab('L2', 'independent', ['dns-network'], 'intermediate', 'standard', 'academy-lab:soc201-m6'),
+        labTitle: 'Correlate C2 traffic with endpoint evidence in an open investigation',
+      },
+      {
+        id: 'soc201-m7', title: 'Malware Triage',
+        blurb: 'Hashes and file metadata, execution behavior and process lineage, persistence and network activity, safe malware triage principles — and why a hash alone never establishes the full nature or impact of an incident.',
+        lessonIds: ['l2-06', 'l2-05'],
+        lab: lab('L2', 'independent', ['malware'], 'intermediate', 'standard', 'academy-lab:soc201-m7'),
+        labTitle: 'Triage a malware family from detonation evidence and intelligence',
+      },
+      {
+        id: 'soc201-m8', title: 'Cloud Security Investigations',
+        blurb: 'Exposed credentials and access keys, public storage and access misconfiguration, suspicious cloud authentication, the cloud audit evidence that matters — and initial containment and credential revocation decisions.',
+        lessonIds: ['l2-08'],
+        lab: lab('L2', 'independent', ['exfil'], 'intermediate', 'standard', 'academy-lab:soc201-m8'),
+        labTitle: 'Investigate a leaked cloud access key from audit logs',
+      },
+      {
+        id: 'soc201-m9', title: 'Incident Scope and Response',
+        blurb: 'Determine affected hosts, users and systems; establish a defensible incident timeline; identify likely attacker behaviors; recommend containment, eradication and recovery actions; preserve evidence and document uncertainty — and produce an actionable incident report stakeholders can execute.',
+        lessonIds: ['l2-09', 'l2-10', 'l2-11'],
+        lab: lab('L2', 'ir', ['ransomware'], 'intermediate', 'standard', 'academy-lab:soc201-m9'),
         labTitle: 'Drive a ransomware incident through containment and recovery',
       },
     ],
     capstone: {
       title: 'SOC-201 Capstone — Full Intrusion Investigation',
-      blurb: 'A multi-stage intrusion with no step guidance. Correlate alerts across sources, reconstruct the attack chain, scope the compromise and justify every response decision.',
-      lab: lab('L2', 'ir', ['multi-stage', 'ransomware'], 'advanced', 'full'),
+      blurb: 'One connected simulated incident involving phishing, suspicious execution, persistence, network communication and potential credential abuse. Correlate multiple evidence sources, determine which conclusions the evidence supports, establish the scope, recommend proportionate containment, and write a professional incident report.',
+      lab: lab('L2', 'ir', ['multi-stage', 'ransomware'], 'advanced', 'full', 'academy-lab:soc201-capstone'),
     },
   },
 
-  // ---------------- L3 — SOC-301 Hunting & Detection Engineering (4 modules) ----------------
+  // ================= SOC-301 — Threat Hunting and Detection Engineering =================
   'SOC-301': {
     modules: [
       {
-        id: 'l3-m1', title: 'Hunting Methodology & Query Craft',
-        blurb: 'The hypothesis → query → triage → feed-forward hunt loop, and the behavioral analytics / advanced queries that power it.',
+        id: 'soc301-m1', title: 'Advanced Incident Analysis',
+        blurb: 'Complex multi-host, multi-account intrusion timelines, working with conflicting evidence, investigation prioritization under pressure — and communicating findings and uncertainty to stakeholders who need decisions, not hedging.',
+        lessonIds: ['l3-11', 'l3-08'],
+        lab: lab('L3', 'ir', ['multi-stage'], 'advanced', 'standard', 'academy-lab:soc301-m1'),
+        labTitle: 'Lead the analysis of a multi-host intrusion with conflicting evidence',
+      },
+      {
+        id: 'soc301-m2', title: 'Threat Intelligence and Hypotheses',
+        blurb: 'Evaluating threat intelligence quality, forming testable hypotheses, selecting the right data sources for each question, mapping evidence to ATT&CK — and understanding the limitations of indicators and intelligence reports.',
+        lessonIds: ['l3-12', 'l3-05'],
+        lab: lab('L3', 'hunt', ['c2'], 'advanced', 'standard', 'academy-lab:soc301-m2'),
+        labTitle: 'Turn an intelligence report into a testable hunt hypothesis',
+      },
+      {
+        id: 'soc301-m3', title: 'Threat Hunting Methodology',
+        blurb: 'Hypothesis-driven hunting, behavioral rarity, entity-specific baselines, time-bounded investigations, identifying telemetry gaps — and documenting negative findings so the next hunt starts further ahead.',
         lessonIds: ['l3-01', 'l3-02'],
-        lab: lab('L3', 'hunt', ['c2', 'lotl'], 'advanced', 'standard'),
+        lab: lab('L3', 'hunt', ['c2', 'lotl'], 'advanced', 'standard', 'academy-lab:soc301-m3'),
         labTitle: 'Hunt for C2 beaconing no alert ever caught',
       },
       {
-        id: 'l3-m2', title: 'Forensics & Advanced Malware',
-        blurb: 'Disk and memory forensics on compromised hosts, plus advanced malware analysis: packing, injection, and rootkit behavior.',
-        lessonIds: ['l3-03', 'l3-04'],
-        lab: lab('L3', 'independent', ['malware'], 'advanced', 'standard'),
-        labTitle: 'Reconstruct a compromise from forensic artifacts alone',
+        id: 'soc301-m4', title: 'Advanced Endpoint Hunting',
+        blurb: 'Suspicious process chains, persistence mechanisms, script execution, credential-access indicators, evasion behaviors and the limits of endpoint telemetry — with benign-versus-malicious comparisons at every step.',
+        lessonIds: ['l3-13', 'l3-04'],
+        lab: lab('L3', 'hunt', ['lotl', 'malware'], 'advanced', 'standard', 'academy-lab:soc301-m4'),
+        labTitle: 'Hunt credential access and evasion on a suspect fleet',
       },
       {
-        id: 'l3-m3', title: 'Adversaries & Detection Engineering',
-        blurb: 'Track APT campaigns, engineer precise detections, and validate coverage through adversary emulation and purple teaming.',
-        lessonIds: ['l3-05', 'l3-06', 'l3-07'],
-        lab: lab('L3', 'detection', ['bruteforce'], 'advanced', 'standard'),
+        id: 'soc301-m5', title: 'Identity Abuse and Lateral Movement',
+        blurb: 'Suspicious authentication sequences, privilege abuse, lateral movement patterns, identity and endpoint correlation — and the investigation and detection hypotheses each pattern suggests.',
+        lessonIds: ['l3-14'],
+        lab: lab('L3', 'hunt', ['auth-anomalies', 'lateral'], 'advanced', 'standard', 'academy-lab:soc301-m5'),
+        labTitle: 'Hunt identity abuse across the authentication plane',
+      },
+      {
+        id: 'soc301-m6', title: 'Network and C2 Hunting',
+        blurb: 'DNS anomalies, beaconing and periodic connections, rare outbound communication, suspicious data transfer — and correlating network evidence with endpoint events to confirm or kill a hypothesis.',
+        lessonIds: ['l3-15', 'l3-09'],
+        lab: lab('L3', 'hunt', ['c2', 'exfil'], 'expert', 'extended', 'academy-lab:soc301-m6'),
+        labTitle: 'Hunt insider data exfiltration over an extended engagement',
+      },
+      {
+        id: 'soc301-m7', title: 'SPL and KQL',
+        blurb: 'Query structure and syntax, filtering and time windows, grouping, aggregation and correlation, behavioral hunting queries, query interpretation and optimization — with working, explained examples in both Splunk SPL and Microsoft KQL, and the limitations each language imposes.',
+        lessonIds: ['l3-16'],
+        lab: lab('L3', 'hunt', ['c2'], 'advanced', 'standard', 'academy-lab:soc301-m7'),
+        labTitle: 'Write behavioral hunt queries against live simulated telemetry',
+      },
+      {
+        id: 'soc301-m8', title: 'Detection Engineering',
+        blurb: 'Translating hypotheses into detection logic, selecting appropriate telemetry, defining detection conditions, severity and alert context, exceptions and expected noise, detection testing and validation — and documenting detection limitations honestly.',
+        lessonIds: ['l3-06'],
+        lab: lab('L3', 'detection', ['bruteforce'], 'advanced', 'standard', 'academy-lab:soc301-m8'),
+        labTitle: 'Engineer a detection from hypothesis to tested rule',
+      },
+      {
+        id: 'soc301-m9', title: 'Detection Tuning and Coverage',
+        blurb: 'False-positive investigation, legitimate software deployment and administration noise, rule tuning without hiding malicious behavior, coverage gaps and data-source limitations, purple-team validation principles — and detection maintenance and reporting.',
+        lessonIds: ['l3-07', 'l3-10'],
+        lab: lab('L3', 'detection', ['dns-network'], 'advanced', 'standard', 'academy-lab:soc301-m9'),
         labTitle: 'Tune a noisy detection rule without losing coverage',
-      },
-      {
-        id: 'l3-m4', title: 'Command, Insider Risk & Architecture',
-        blurb: 'Run major incidents as IC, hunt insider data exfiltration, and shape SOC architecture, SOAR and automation strategy.',
-        lessonIds: ['l3-08', 'l3-09', 'l3-10'],
-        lab: lab('L3', 'hunt', ['exfil'], 'expert', 'extended'),
-        labTitle: 'Hunt insider exfiltration over an extended engagement',
       },
     ],
     capstone: {
-      title: 'SOC-301 Capstone — Major Incident Command',
-      blurb: 'Command a major incident at expert difficulty: incomplete evidence, ambiguous signals, competing priorities. Form hypotheses, direct the investigation, and own the response.',
-      lab: lab('L3', 'ir', ['multi-stage'], 'expert', 'extended'),
+      title: 'SOC-301 Capstone — Hunt, Detect, Validate',
+      blurb: 'Investigate a threat hypothesis, analyze malicious and benign evidence, produce a hunt report, develop or improve a detection, test its behavior, and document false positives and limitations. Everything a senior analyst owns, end to end.',
+      lab: lab('L3', 'ir', ['multi-stage'], 'expert', 'extended', 'academy-lab:soc301-capstone'),
     },
   },
-  // ---------------- NET — Networking Mastery elective (6 modules, mirrors the 6-level curriculum) ----------------
+
+  // ================= NET-401 — Network Security and Traffic Analysis =================
   'NET-401': {
     modules: [
       {
-        id: 'net-m1', title: 'Level 1 — Networking Fundamentals',
-        blurb: 'How networks carry data at all: packets, the OSI/TCP-IP layer maps, encapsulation, IPv4 addressing, RFC 1918 and the subnetting math every alert silently assumes.',
-        lessonIds: ['net-01', 'net-02'],
-        lab: lab('L1', 'guided', ['dns-network'], 'standard', 'quick'),
+        id: 'net401-m1', title: 'Network Architecture and Packet Fundamentals',
+        blurb: 'Network devices and traffic flow, Ethernet and encapsulation, routing and segmentation, packet headers and network visibility — plus capture points and the evidence limitations every packet analysis inherits.',
+        lessonIds: ['net-01'],
+        lab: lab('L1', 'guided', ['dns-network'], 'standard', 'quick', 'academy-lab:net401-m1'),
         labTitle: 'Read live network traffic and classify internal vs external connections',
       },
       {
-        id: 'net-m2', title: 'Level 2 — Core Networking',
-        blurb: 'How packets actually cross networks: switches, ARP and ARP poisoning, VLANs, routing and the default gateway, NAT/PAT join-keys, DHCP leases, and TCP/UDP with the full port landscape.',
-        lessonIds: ['net-03', 'net-04'],
-        lab: lab('L1', 'guided', ['dns-network', 'bruteforce'], 'standard', 'standard'),
-        labTitle: 'Investigate a DNS-linked intrusion using protocol evidence',
+        id: 'net401-m2', title: 'IP Addressing and Routing',
+        blurb: 'IPv4 and IPv6, subnetting and CIDR, routing and gateways, private and special-use address ranges — and sequential scanning plus the suspicious connection patterns that break the normal addressing model.',
+        lessonIds: ['net-02', 'net-03', 'net-17', 'net-18'],
+        lab: lab('L1', 'guided', ['dns-network', 'bruteforce'], 'standard', 'standard', 'academy-lab:net401-m2'),
+        labTitle: 'Investigate a scanning pattern using addressing and routing evidence',
       },
       {
-        id: 'net-m3', title: 'Level 3 — Protocols & Traffic Analysis',
-        blurb: 'The protocols you read as evidence: DNS forensics (tunneling, DGA, DoH), HTTP/TLS metadata, email on the wire (SMTP, SPF/DKIM/DMARC), VPNs and Wi-Fi, and the full Wireshark/pcap workflow.',
-        lessonIds: ['net-05', 'net-06', 'net-13', 'net-14', 'net-09'],
-        lab: lab('L2', 'independent', ['dns-network', 'bruteforce'], 'standard', 'standard'),
+        id: 'net401-m3', title: 'Protocol Analysis',
+        blurb: 'TCP and UDP in depth, DNS, HTTP and HTTPS, TLS fundamentals and the limits of encrypted-traffic analysis, SMB and Kerberos on the wire — and the protocol-specific evidence plus common misconceptions that mislead analysts.',
+        lessonIds: ['net-04', 'net-06', 'net-13', 'net-14'],
+        lab: lab('L2', 'independent', ['dns-network', 'bruteforce'], 'standard', 'standard', 'academy-lab:net401-m3'),
         labTitle: 'Read protocol evidence across DNS, TLS and auth traffic',
       },
       {
-        id: 'net-m4', title: 'Level 4 — Enterprise Network Security',
-        blurb: 'The defended estate: zones and DMZs, three generations of firewalls, proxies, IDS/IPS/NDR, the full telemetry map, Active Directory on the wire (Kerberos, LDAP, SMB), and zero trust with NAC.',
-        lessonIds: ['net-07', 'net-08', 'net-15', 'net-16'],
-        lab: lab('L2', 'independent', ['c2'], 'intermediate', 'standard'),
-        labTitle: 'Correlate C2 traffic across sources with no step guidance',
+        id: 'net401-m4', title: 'Wireshark and Packet Analysis',
+        blurb: 'Capture and display filters, packet-by-packet analysis, DNS query and response interpretation, TCP connection behavior, the relevant packet fields and timestamps — and building a defensible sequence of events from a capture.',
+        lessonIds: ['net-09'],
+        lab: lab('L2', 'independent', ['dns-network'], 'intermediate', 'standard', 'academy-lab:net401-m4'),
+        labTitle: 'Work a simulated capture through the full Wireshark workflow',
       },
       {
-        id: 'net-m5', title: 'Level 5 — Advanced & Modern Networking',
-        blurb: 'Where networks went next: IPv6 and its dual-stack blind spots, dynamic routing (OSPF/BGP), asymmetric paths and MTU black holes, and cloud/container networking — VPCs, security groups, flow logs, Kubernetes.',
-        lessonIds: ['net-17', 'net-18', 'net-19'],
-        lab: lab('L2', 'independent', ['exfil', 'dns-network'], 'intermediate', 'standard'),
-        labTitle: 'Investigate modern-egress patterns: encrypted DNS and data leaving the estate',
+        id: 'net401-m5', title: 'DNS and Outbound Traffic Investigations',
+        blurb: 'Suspicious DNS behavior, unusual domains and query patterns, outbound connections and data-transfer indicators — and the false positives plus legitimate application behavior that mimic all of it.',
+        lessonIds: ['net-05'],
+        lab: lab('L2', 'independent', ['dns-network'], 'intermediate', 'standard', 'academy-lab:net401-m5'),
+        labTitle: 'Investigate DNS tunneling patterns in outbound traffic',
       },
       {
-        id: 'net-m6', title: 'Level 6 — Network Attacks & Threat Hunting',
-        blurb: 'The analyst endgame: reconnaissance and scanning signatures, C2 beaconing math, exfiltration shapes, lateral movement, tunneling — and the hypothesis-driven hunting workflow with baselines.',
-        lessonIds: ['net-10', 'net-11', 'net-12'],
-        lab: lab('L3', 'hunt', ['c2', 'exfil'], 'advanced', 'standard'),
-        labTitle: 'Hunt beaconing and exfiltration no alert ever caught',
+        id: 'net401-m6', title: 'Beaconing and Command-and-Control Traffic',
+        blurb: 'Periodic connections and jitter, connection duration and byte patterns, C2 investigation hypotheses, network indicators and encrypted traffic — and correlating network evidence with endpoint proof.',
+        lessonIds: ['net-11', 'net-10'],
+        lab: lab('L2', 'independent', ['c2'], 'intermediate', 'standard', 'academy-lab:net401-m6'),
+        labTitle: 'Correlate beaconing traffic with the implant that generated it',
+      },
+      {
+        id: 'net401-m7', title: 'Lateral Movement and Enterprise Protocols',
+        blurb: 'SMB connections and administrative shares, Kerberos-related traffic, remote administration protocols, lateral movement indicators — and distinguishing legitimate administration from suspicious behavior.',
+        lessonIds: ['net-15', 'net-12'],
+        lab: lab('L2', 'independent', ['lateral'], 'intermediate', 'standard', 'academy-lab:net401-m7'),
+        labTitle: 'Separate admin traffic from lateral movement on the wire',
+      },
+      {
+        id: 'net401-m8', title: 'Network Detection and Visibility',
+        blurb: 'Network-based detection logic, flow and packet telemetry, capture loss and incomplete evidence, encryption and visibility gaps, zero trust and cloud/container networking — and how to validate network detections.',
+        lessonIds: ['net-07', 'net-08', 'net-16', 'net-19'],
+        lab: lab('L2', 'independent', ['c2'], 'intermediate', 'standard', 'academy-lab:net401-m8'),
+        labTitle: 'Map telemetry coverage and find the blind spots in an investigation',
+      },
+      {
+        id: 'net401-m9', title: 'Network Incident Reconstruction',
+        blurb: 'Correlating packet and flow records with endpoint and identity logs, reconstructing communication timelines, identifying suspicious stages in an incident — and explaining precisely what the evidence establishes and what remains unknown.',
+        lessonIds: ['net-20'],
+        lab: lab('L3', 'hunt', ['c2', 'exfil'], 'advanced', 'standard', 'academy-lab:net401-m9'),
+        labTitle: 'Reconstruct the CRIMSON TOLL intrusion from the wire outward',
       },
     ],
     capstone: {
-      title: 'NET-401 Capstone — Full Wire-Side Investigation',
-      blurb: 'A multi-stage intrusion investigated from the network outward: recon, C2 and exfiltration patterns across multiple sources. Form hypotheses, query the evidence, reconstruct the attack chain and defend every conclusion.',
-      lab: lab('L3', 'hunt', ['c2', 'exfil', 'dns-network', 'lateral'], 'expert', 'full'),
+      title: 'NET-401 Wire Assessment',
+      blurb: 'A 40-question assessment covering the actual curriculum: packet analysis, protocol behavior, DNS and C2 traffic, lateral movement, detection and visibility, and incident reconstruction. Score at least 70% to pass and earn the NET-401 Wire Assessment Certificate. Grading is enforced on the server — answers are never sent to the browser before you submit.',
+      examId: 'wire',
     },
   },
 }
@@ -215,7 +338,7 @@ export function trackExtras(trackCode: string): TrackExtras | undefined {
   return ACADEMY_MODULES[trackCode]
 }
 
-/** All module ids across every track (rewind-quiz ids). */
+/** All module ids across every track (module-assessment quiz ids). */
 export function allModuleIds(): string[] {
   return Object.values(ACADEMY_MODULES).flatMap((t) => t.modules.map((m) => m.id))
 }

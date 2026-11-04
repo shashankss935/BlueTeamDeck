@@ -1,4 +1,4 @@
-/* Audit Academy data integrity — lessons, exams, glossary, modules, quiz banks, cross-references */
+/* Audit Academy 2.0 data integrity — lessons, exams, glossary, modules, quiz banks, cross-references */
 import { L1_TRACK } from '../src/lib/soc/academy-curriculum-l1'
 import { L2_TRACK } from '../src/lib/soc/academy-curriculum-l2'
 import { L3_TRACK } from '../src/lib/soc/academy-curriculum-l3'
@@ -6,10 +6,14 @@ import { NET_TRACK } from '../src/lib/soc/academy-curriculum-net'
 import { EASY_EXAM } from '../src/lib/soc/academy-exam-easy'
 import { MEDIUM_EXAM } from '../src/lib/soc/academy-exam-medium'
 import { HARD_EXAM } from '../src/lib/soc/academy-exam-hard'
+import { WIRE_EXAM } from '../src/lib/soc/academy-exam-wire'
 import { FIELD_GLOSSARY } from '../src/lib/soc/academy-glossary'
 import { ACADEMY_MODULES } from '../src/lib/soc/academy-modules'
 import { LESSON_QUIZZES, REWIND_QUIZZES } from '../src/lib/soc/academy-quiz-bank'
 import { LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PASS_PCT, lessonKcKey, rewindKey } from '../src/lib/soc/academy-quiz-types'
+import { ACADEMY_EXAM_META } from '../src/lib/soc/academy-exam-meta'
+import { KILL_CHAIN_STAGES, CRIMSON_TOLL } from '../src/lib/soc/kill-chain'
+import type { KillChainStage } from '../src/lib/soc/academy-types'
 
 let problems: string[] = []
 let ok = 0
@@ -20,23 +24,44 @@ function check(cond: boolean, msg: string) {
 
 // --- Lessons ---
 const tracks = [
-  { name: 'L1', track: L1_TRACK, expect: 14 },
-  { name: 'L2', track: L2_TRACK, expect: 11 },
-  { name: 'L3', track: L3_TRACK, expect: 10 },
-  { name: 'NET', track: NET_TRACK, expect: 19 },
+  { name: 'L1', track: L1_TRACK, expect: 15 },
+  { name: 'L2', track: L2_TRACK, expect: 13 },
+  { name: 'L3', track: L3_TRACK, expect: 15 },
+  { name: 'NET', track: NET_TRACK, expect: 20 },
 ]
 const allLessonIds: string[] = []
 const allLessonTitles: string[] = []
+const VALID_STAGES: KillChainStage[] = ['Reconnaissance', 'Weaponization', 'Delivery', 'Exploitation', 'Installation', 'Command and Control', 'Actions on Objectives']
 for (const t of tracks) {
   check(t.track.lessons.length === t.expect, `${t.name}: expected ${t.expect} lessons, got ${t.track.lessons.length}`)
+  check(!!t.track.meta && !!t.track.meta.certificate, `${t.name}: missing course meta / certificate name`)
+  check(!!t.track.examId, `${t.name}: missing examId (Academy 2.0 requires a final assessment per course)`)
   for (const l of t.track.lessons) {
     allLessonIds.push(l.id)
     allLessonTitles.push(l.title)
     check(!!l.id && l.id.length > 3, `${t.name} lesson missing id: ${l.title}`)
     check(!!l.title && l.title.length > 5, `${t.name} lesson ${l.id}: weak title`)
-    check(!!l.mins && l.mins >= 3 && l.mins <= 30, `${t.name} lesson ${l.id}: odd duration ${l.mins}`)
+    check(!!l.mins && l.mins >= 3 && l.mins <= 45, `${t.name} lesson ${l.id}: odd duration ${l.mins}`)
     check(Array.isArray(l.sections) && l.sections.length >= 3, `${t.name} lesson ${l.id}: only ${l.sections?.length} sections`)
     check(Array.isArray(l.tips) && l.tips.length >= 1, `${t.name} lesson ${l.id}: no field tips`)
+    check(Array.isArray(l.objectives) && l.objectives.length >= 3 && l.objectives.length <= 6,
+      `${t.name} lesson ${l.id}: objectives must have 3-6 entries, got ${l.objectives?.length}`)
+    for (const o of l.objectives || []) check(!!o && o.length > 15, `${t.name} lesson ${l.id}: weak objective "${o}"`)
+    if (l.worked) {
+      check(!!l.worked.scenario && l.worked.scenario.length > 40, `${t.name} lesson ${l.id}: thin worked.scenario`)
+      check(Array.isArray(l.worked.steps) && l.worked.steps.length >= 3, `${t.name} lesson ${l.id}: worked needs ≥3 steps`)
+      check(!!l.worked.verdict && l.worked.verdict.length > 40, `${t.name} lesson ${l.id}: thin worked.verdict`)
+    }
+    if (l.practice) {
+      check(!!l.practice.guided && l.practice.guided.length > 40, `${t.name} lesson ${l.id}: thin practice.guided`)
+      check(!!l.practice.challenge && l.practice.challenge.length > 40, `${t.name} lesson ${l.id}: thin practice.challenge`)
+    }
+    if (l.mistakes) check(Array.isArray(l.mistakes) && l.mistakes.length >= 2, `${t.name} lesson ${l.id}: mistakes needs ≥2 entries`)
+    if (l.takeaway) check(l.takeaway.length > 60, `${t.name} lesson ${l.id}: thin takeaway`)
+    if (l.killChain) {
+      check(Array.isArray(l.killChain) && l.killChain.length >= 1, `${t.name} lesson ${l.id}: empty killChain`)
+      for (const st of l.killChain || []) check(VALID_STAGES.includes(st), `${t.name} lesson ${l.id}: invalid kill chain stage "${st}"`)
+    }
     for (const [i, s] of (l.sections || []).entries()) {
       check(!!s.h && s.h.length > 3, `${t.name} lesson ${l.id} sec${i}: missing heading`)
       check(!!s.md && s.md.length > 80, `${t.name} lesson ${l.id} sec${i}: thin content (${s.md?.length} chars)`)
@@ -54,11 +79,13 @@ const exams = [
   { name: 'EASY', exam: EASY_EXAM, expect: 100 },
   { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 100 },
   { name: 'HARD', exam: HARD_EXAM, expect: 100 },
+  { name: 'WIRE', exam: WIRE_EXAM, expect: 40 },
 ]
 const allQTexts: string[] = []
 for (const e of exams) {
   const qs = e.exam.questions
   check(qs.length === e.expect, `${e.name}: expected ${e.expect} questions, got ${qs.length}`)
+  check(e.exam.passPct === 0.7, `${e.name}: passPct must be 0.70`)
   const seenTopics = new Set<string>()
   for (const [i, q] of qs.entries()) {
     allQTexts.push(q.q)
@@ -74,6 +101,18 @@ for (const e of exams) {
 }
 const dupQ = allQTexts.filter((q, i) => allQTexts.indexOf(q) !== i)
 check(dupQ.length === 0, `duplicate question texts: ${[...new Set(dupQ)].slice(0, 5).join(' | ')}`)
+
+// --- Exam meta (client-safe table) vs real banks ---
+for (const e of exams) {
+  const meta = ACADEMY_EXAM_META.find((m) => m.id === e.exam.id)
+  check(!!meta, `${e.name}: no ACADEMY_EXAM_META entry`)
+  check(meta?.count === e.exam.questions.length, `${e.name}: meta count ${meta?.count} != bank ${e.exam.questions.length}`)
+  check(meta?.passPct === e.exam.passPct, `${e.name}: meta passPct mismatch`)
+}
+const certifyingCodes = ACADEMY_EXAM_META.map((m) => m.certifies)
+for (const code of ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401']) {
+  check(certifyingCodes.includes(code), `exam meta: no exam certifies ${code}`)
+}
 
 // --- Answer-key balance (anti "always click B") ---
 for (const e of exams) {
@@ -91,15 +130,25 @@ const dupG = gTerms.filter((t2, i) => gTerms.indexOf(t2) !== i)
 check(dupG.length === 0, `duplicate glossary terms: ${[...new Set(dupG)].join(', ')}`)
 console.log(`  GLOSSARY: ${FIELD_GLOSSARY.length} terms`)
 
-// --- Achievements reference integrity (if achievements reference exams/lessons) ---
+// --- Kill Chain data ---
+check(KILL_CHAIN_STAGES.length === 7, `kill chain: expected 7 stages, got ${KILL_CHAIN_STAGES.length}`)
+for (const s of KILL_CHAIN_STAGES) {
+  check(s.behaviors.length >= 3 && s.evidence.length >= 3 && s.detection.length >= 1
+    && s.benignLookalikes.length >= 2 && s.investigationQuestions.length >= 2
+    && s.response.length >= 1 && s.limitations.length >= 1,
+    `kill chain ${s.stage}: incomplete teaching fields`)
+}
+check(CRIMSON_TOLL.stages.length === 7, `CRIMSON TOLL: expected 7 stage entries, got ${CRIMSON_TOLL.stages.length}`)
+check(CRIMSON_TOLL.courseLenses.length === 4, `CRIMSON TOLL: expected 4 course lenses, got ${CRIMSON_TOLL.courseLenses.length}`)
 
-// --- Learning-path modules (TryHackMe-style structure) ---
+// --- Learning-path modules ---
 const tracksForModules = [
   { name: 'L1', track: L1_TRACK, code: 'SOC-101' },
   { name: 'L2', track: L2_TRACK, code: 'SOC-201' },
   { name: 'L3', track: L3_TRACK, code: 'SOC-301' },
   { name: 'NET', track: NET_TRACK, code: 'NET-401' },
 ]
+const expectedModules: Record<string, number> = { 'SOC-101': 8, 'SOC-201': 9, 'SOC-301': 9, 'NET-401': 9 }
 const allModuleIds: string[] = []
 const moduleLessonRefs: Array<{ mod: string; lessonId: string }> = []
 const rewindIds: string[] = []
@@ -107,6 +156,7 @@ for (const t of tracksForModules) {
   const extras = ACADEMY_MODULES[t.code]
   check(!!extras, `${t.name}: missing module structure for ${t.code}`)
   if (!extras) continue
+  check(extras.modules.length === expectedModules[t.code], `${t.name}: expected ${expectedModules[t.code]} teaching modules, got ${extras.modules.length}`)
   // every lesson must belong to exactly one module, order preserved
   const covered = extras.modules.flatMap((m) => m.lessonIds)
   check(covered.length === t.track.lessons.length, `${t.name}: modules cover ${covered.length} lesson slots vs ${t.track.lessons.length} lessons`)
@@ -119,11 +169,17 @@ for (const t of tracksForModules) {
     check(!!m.blurb && m.blurb.length > 20, `${t.name} ${m.id}: weak module blurb`)
     check(!!m.labTitle && m.labTitle.length > 10, `${t.name} ${m.id}: weak lab title`)
     check(!!m.lab && Array.isArray(m.lab.categories) && m.lab.categories.length >= 1, `${t.name} ${m.id}: lab missing categories`)
+    check(m.lab?.pathId === `academy-lab:${m.id}`, `${t.name} ${m.id}: lab pathId must be academy-lab:${m.id} for completion tracking`)
     check(['guided', 'independent', 'shift', 'ir', 'hunt', 'detection'].includes(m.lab.mode), `${t.name} ${m.id}: lab mode ${m.lab.mode} invalid`)
     check(['L1', 'L2', 'L3'].includes(m.lab.level), `${t.name} ${m.id}: lab level ${m.lab.level} invalid`)
   }
   check(!!extras.capstone && !!extras.capstone.title, `${t.name}: capstone missing`)
-  check(!!extras.capstone?.lab, `${t.name}: capstone lab missing`)
+  if (t.code === 'NET-401') {
+    check(extras.capstone.examId === 'wire', `${t.name}: capstone must be the Wire Assessment (examId 'wire')`)
+  } else {
+    check(!!extras.capstone?.lab, `${t.name}: capstone lab missing`)
+    check(extras.capstone.lab?.pathId === `academy-lab:${t.code}-capstone`, `${t.name}: capstone lab pathId must be academy-lab:${t.code}-capstone`)
+  }
   console.log(`  ${t.name} MODULES: ${extras.modules.length} modules, ${covered.length} lessons, capstone "${extras.capstone?.title ?? '?'}"`)
 }
 const dupMods = allModuleIds.filter((id, i) => allModuleIds.indexOf(id) !== i)
@@ -131,9 +187,9 @@ check(dupMods.length === 0, `duplicate module ids: ${dupMods.join(', ')}`)
 const badLessonRefs = moduleLessonRefs.filter((r) => !allLessonIds.includes(r.lessonId))
 check(badLessonRefs.length === 0, `modules reference unknown lessons: ${badLessonRefs.map((r) => `${r.mod}→${r.lessonId}`).slice(0, 5).join(', ')}`)
 
-// --- Quiz banks (server-side: knowledge checks + rewinds) ---
-check(LESSON_KC_QUESTIONS === 2, `LESSON_KC_QUESTIONS changed to ${LESSON_KC_QUESTIONS} — banks must be re-authored`)
-check(REWIND_QUESTIONS === 3, `REWIND_QUESTIONS changed to ${REWIND_QUESTIONS} — banks must be re-authored`)
+// --- Quiz banks (server-side: knowledge checks + module assessments) ---
+check(LESSON_KC_QUESTIONS === 5, `LESSON_KC_QUESTIONS changed to ${LESSON_KC_QUESTIONS} — banks must be re-authored`)
+check(REWIND_QUESTIONS === 5, `REWIND_QUESTIONS changed to ${REWIND_QUESTIONS} — banks must be re-authored`)
 for (const t of tracksForModules) {
   const bankLessons = LESSON_QUIZZES.filter((e) => e.id.startsWith(t.name.toLowerCase() + '-'))
   check(bankLessons.length === t.track.lessons.length, `${t.name}: expected ${t.track.lessons.length} lesson quizzes, got ${bankLessons.length}`)
@@ -154,19 +210,21 @@ for (const e of LESSON_QUIZZES) {
   }
 }
 for (const e of REWIND_QUIZZES) {
-  check(e.questions.length === REWIND_QUESTIONS, `rewind ${e.id}: ${e.questions.length} questions (need ${REWIND_QUESTIONS})`)
+  check(e.questions.length === REWIND_QUESTIONS, `module assessment ${e.id}: ${e.questions.length} questions (need ${REWIND_QUESTIONS})`)
   for (const [i, q] of e.questions.entries()) {
     allQuizTexts.push(q.q)
     quizDist[q.answer]++
-    check(Array.isArray(q.options) && q.options.length === 4, `rewind ${e.id} q${i + 1}: ${q.options?.length} options (need 4)`)
-    check(Number.isInteger(q.answer) && q.answer >= 0 && q.answer < (q.options?.length ?? 0), `rewind ${e.id} q${i + 1}: answer index out of range`)
-    check(!!q.explain && q.explain.length > 40, `rewind ${e.id} q${i + 1}: weak explanation`)
-    check(!!q.hint && q.hint.length > 10, `rewind ${e.id} q${i + 1}: missing hint`)
+    check(Array.isArray(q.options) && q.options.length === 4, `module assessment ${e.id} q${i + 1}: ${q.options?.length} options (need 4)`)
+    check(Number.isInteger(q.answer) && q.answer >= 0 && q.answer < (q.options?.length ?? 0), `module assessment ${e.id} q${i + 1}: answer index out of range`)
+    check(!!q.explain && q.explain.length > 40, `module assessment ${e.id} q${i + 1}: weak explanation`)
+    check(!!q.hint && q.hint.length > 10, `module assessment ${e.id} q${i + 1}: missing hint`)
   }
 }
-check(REWIND_QUIZZES.length === allModuleIds.length, `rewind quizzes: ${REWIND_QUIZZES.length} vs ${allModuleIds.length} modules`)
+check(REWIND_QUIZZES.length === allModuleIds.length, `module assessments: ${REWIND_QUIZZES.length} vs ${allModuleIds.length} modules`)
 const missingRewinds = rewindIds.filter((id) => !REWIND_QUIZZES.some((e) => e.id === id))
-check(missingRewinds.length === 0, `missing rewind quizzes: ${missingRewinds.join(', ')}`)
+check(missingRewinds.length === 0, `missing module assessments: ${missingRewinds.join(', ')}`)
+const staleRewinds = REWIND_QUIZZES.filter((e) => !allModuleIds.includes(e.id)).map((e) => e.id)
+check(staleRewinds.length === 0, `module assessments with stale module ids: ${staleRewinds.join(', ')}`)
 const missingKcs = allLessonIds.filter((id) => !LESSON_QUIZZES.some((e) => e.id === id))
 check(missingKcs.length === 0, `missing lesson quizzes: ${missingKcs.join(', ')}`)
 const dupQuiz = allQuizTexts.filter((q, i) => allQuizTexts.indexOf(q) !== i)
@@ -175,13 +233,12 @@ const dupExamQuiz = allQuizTexts.filter((q) => allQTexts.includes(q))
 check(dupExamQuiz.length === 0, `quiz questions reused from exam bank: ${dupExamQuiz.slice(0, 3).join(' | ')}`)
 const maxQuizShare = Math.max(...quizDist) / allQuizTexts.length
 check(maxQuizShare <= 0.4, `quiz answer key biased — A:${quizDist[0]} B:${quizDist[1]} C:${quizDist[2]} D:${quizDist[3]}`)
-console.log(`  QUIZZES: ${LESSON_QUIZZES.length} knowledge checks (${LESSON_QUIZZES.length * LESSON_KC_QUESTIONS} q) + ${REWIND_QUIZZES.length} rewinds (${REWIND_QUIZZES.length * REWIND_QUESTIONS} q) — key spread A:${quizDist[0]} B:${quizDist[1]} C:${quizDist[2]} D:${quizDist[3]}`)
+console.log(`  QUIZZES: ${LESSON_QUIZZES.length} knowledge checks (${LESSON_QUIZZES.length * LESSON_KC_QUESTIONS} q) + ${REWIND_QUIZZES.length} module assessments (${REWIND_QUIZZES.length * REWIND_QUESTIONS} q) — key spread A:${quizDist[0]} B:${quizDist[1]} C:${quizDist[2]} D:${quizDist[3]}`)
 
-// --- Path-completion rule consistency (client helper mirrors server rule) ---
+// --- Pass-mark consistency (Academy 2.0: 70% threshold) ---
 const kcPass = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)
 const rewindPass = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)
-check(kcPass === LESSON_KC_QUESTIONS, `KC pass mark ${kcPass} is below question count — path rule mismatch`)
-check(rewindPass === REWIND_QUESTIONS, `rewind pass mark ${rewindPass} is below question count — path rule mismatch`)
+check(kcPass === 4 && rewindPass === 4, `pass marks must be 4/5 at 70% — got KC ${kcPass}, assessment ${rewindPass}`)
 void lessonKcKey
 void rewindKey
 

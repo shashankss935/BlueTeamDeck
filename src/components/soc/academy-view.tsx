@@ -40,14 +40,13 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-// Offline course books (generated from the same curriculum source by
-// scripts/export/generate_books.py — rerun that script after lesson edits).
-const COURSE_BOOKS: Array<{ code: string; label: string }> = [
-  { code: 'SOC-101', label: 'SOC-101 book' },
-  { code: 'SOC-201', label: 'SOC-201 book' },
-  { code: 'SOC-301', label: 'SOC-301 book' },
-  { code: 'NET-401', label: 'NET-401 book' },
-]
+// Offline course book (generated from the same curriculum source by
+// scripts/export/generate_book.py — rerun that script after lesson edits).
+// One volume covering all four career paths: SOC-101 · SOC-201 · SOC-301 · NET-401.
+const COURSE_BOOK = {
+  file: 'CyberRange-SOC-Academy-Complete-Coursework.pdf',
+  label: 'Complete coursework — all four paths · PDF',
+}
 
 // ---------- tier badge styles ----------
 const TIER_STYLES: Record<string, string> = {
@@ -1105,18 +1104,16 @@ export function AcademyView() {
             </h2>
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
               <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-600">
-                <Download className="h-3 w-3" /> offline course books
+                <Download className="h-3 w-3" /> offline course book
               </span>
-              {COURSE_BOOKS.map((b) => (
-                <a
-                  key={b.code}
-                  href={`/courses/${b.code}-Complete-Course.pdf`}
-                  download={`${b.code}-Complete-Course.pdf`}
-                  className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300 transition-colors hover:border-amber-500/40 hover:text-amber-200"
-                >
-                  <BookOpen className="h-3 w-3" /> {b.label} · PDF
-                </a>
-              ))}
+              <a
+                href={`/courses/${COURSE_BOOK.file}`}
+                download={COURSE_BOOK.file}
+                className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300 transition-colors hover:border-amber-500/40 hover:text-amber-200"
+              >
+                <BookOpen className="h-3 w-3" /> {COURSE_BOOK.label}
+              </a>
+              <span className="text-[10px] text-zinc-600">SOC-101 · SOC-201 · SOC-301 · NET-401 in one volume</span>
             </div>
             <div className="grid gap-3 lg:grid-cols-3">
               {ACADEMY_TRACKS.map((t) => {

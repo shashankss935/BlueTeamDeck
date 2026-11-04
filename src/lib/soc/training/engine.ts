@@ -21,7 +21,7 @@ import type {
 } from './types'
 import { LEVELS, TRAINING_CATEGORIES, difficultySpec, skillName } from './types'
 import { compileScript, gradeDecision, toDecisionDTO, type CompiledSet } from './decisions'
-import { grantTrainingRewards } from '@/lib/soc/store'
+import { grantTrainingRewards, completeLab } from '@/lib/soc/store'
 
 /* ---------------- catalog ---------------- */
 
@@ -420,6 +420,13 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
   const mult = inst.selection.level === 'L3' ? 1.5 : inst.selection.level === 'L2' ? 1.25 : 1
   const xp = Math.round((pct / 100) * 25 * mult)
   const achievements = await grantTrainingRewards(xp, pct, inst.selection.level)
+
+  // Academy 2.0: record hands-on lab completion when this scenario was
+  // launched from an Academy module / capstone preset (pathId 'academy-lab:<id>').
+  const labSource = inst.selection.pathId
+  if (labSource?.startsWith('academy-lab:')) {
+    await completeLab(labSource.slice('academy-lab:'.length), pct)
+  }
 
   const durationSec = Math.max(1, Math.round((new Date(inst.completedAt).getTime() - new Date(inst.startedAt).getTime()) / 1000))
   const recs = await recommendNext(skillScores, inst.selection)

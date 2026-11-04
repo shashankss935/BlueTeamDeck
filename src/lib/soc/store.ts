@@ -258,6 +258,14 @@ async function loadPersisted(): Promise<void> {
       s.progress.achievements = achievements.map((a) => ({ id: a.id, unlockedAt: a.unlockedAt.toISOString() }))
       s.progress.lessonsDone = lessons.map((l) => l.id)
       for (const l of lessons) if (l.quizScore != null) s.progress.quizScores[l.id.replace(/:quiz$/, '')] = l.quizScore
+      // Academy 2.0 module restructure: carry pre-restructure module-assessment
+      // scores onto the new module ids (best-effort — only unambiguous maps).
+      for (const [oldKey, newId] of Object.entries(LEGACY_MODULE_MAP)) {
+        const v = s.progress.quizScores[oldKey]
+        if (v != null && s.progress.quizScores[rewindKey(newId)] == null) {
+          s.progress.quizScores[rewindKey(newId)] = v
+        }
+      }
       // v2 VM lifecycle state (new finding ids FND-####; legacy v1..v12 rows simply don't match)
       for (const v of vulnAssigns) {
         s.vm.findingState[v.id] = {
@@ -1540,25 +1548,60 @@ export async function completeQuiz(moduleId: string, score: number, total: numbe
   await checkPathGraduate()
   await persistProfile()
   const perfect = score === total
-  const noun = moduleId.startsWith('exam:') ? 'Exam' : moduleId.startsWith('rewind:') ? 'Rewind quiz' : 'Knowledge check'
+  const noun = moduleId.startsWith('exam:') ? 'Exam' : moduleId.startsWith('rewind:') ? 'Module assessment' : moduleId.startsWith('lab:') ? 'Hands-on lab' : 'Knowledge check'
   return { ok: true, kind: perfect ? 'achievement' : 'good', xpDelta: xp, message: `${noun} scored ${score}/${total}.${xp > 0 ? ` +${xp} XP` : ''}${perfect ? ' — perfect run!' : ''}` }
 }
 
-/** Learning-path completion (TryHackMe-style): every lesson read, every
- *  knowledge check and rewind quiz passed → 'path-graduate' achievement. */
+/** Legacy → Academy 2.0 module-id migration (rewind-assessment scores).
+ *  Only modules whose lesson set carried over with a clear majority. */
+const LEGACY_MODULE_MAP: Record<string, string> = {
+  'l1-m1': 'soc101-m1', 'l1-m2': 'soc101-m2', 'l1-m3': 'soc101-m4',
+  'l1-m4': 'soc101-m6', 'l1-m5': 'soc101-m7',
+  'l2-m1': 'soc201-m2', 'l2-m2': 'soc201-m7', 'l2-m3': 'soc201-m5', 'l2-m4': 'soc201-m9',
+  'l3-m1': 'soc301-m3', 'l3-m2': 'soc301-m4', 'l3-m3': 'soc301-m8', 'l3-m4': 'soc301-m6',
+  'net-m1': 'net401-m1', 'net-m2': 'net401-m2', 'net-m3': 'net401-m3',
+  'net-m4': 'net401-m8', 'net-m5': 'net401-m2', 'net-m6': 'net401-m6',
+}
+
+/**
+ * Hands-on lab completion (Academy 2.0). Called by the training engine when a
+ * scenario launched from an Academy module preset finishes. Score is the 0-100
+ * percentage; pass mark 70 (LAB_PASS_PCT). Best score kept, improvement pays XP.
+ */
+export async function completeLab(moduleId: string, pct: number): Promise<ActionResult> {
+  const key = `lab:${moduleId}`
+  return completeQuiz(key, pct, 100, 0.2)
+}
+
+/** Academy 2.0 course completion: every module (lessons + KCs + assessment +
+ *  lab) complete, capstone passed, final exam passed → per-course certificate
+ *  achievement + 'path-graduate' when the FIRST course completes. */
 async function checkPathGraduate(): Promise<void> {
   const s = store()
-  const kcPass = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)
-  const rewindPass = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)
+  const p = { lessonsDone: s.progress.lessonsDone, quizScores: s.progress.quizScores }
   for (const track of ACADEMY_TRACKS) {
     const extras = trackExtras(track.code)
     if (!extras) continue
-    const lessonsOk = track.lessons.every((l) => s.progress.lessonsDone.includes(l.id))
-    if (!lessonsOk) continue
-    const kcsOk = track.lessons.every((l) => (s.progress.quizScores[lessonKcKey(l.id)] ?? 0) >= kcPass)
-    if (!kcsOk) continue
-    const rewindsOk = extras.modules.every((m) => (s.progress.quizScores[rewindKey(m.id)] ?? 0) >= rewindPass)
-    if (!rewindsOk) continue
+    const modulesOk = extras.modules.every((m) => {
+      const lessonsOk = m.lessonIds.every((id) => s.progress.lessonsDone.includes(id)
+        && (s.progress.quizScores[lessonKcKey(id)] ?? 0) >= Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT))
+      const assessOk = (s.progress.quizScores[rewindKey(m.id)] ?? 0) >= Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)
+      const labOk = (s.progress.quizScores[`lab:${m.id}`] ?? 0) >= 70
+      return lessonsOk && assessOk && labOk
+    })
+    if (!modulesOk) continue
+    const capstoneOk = (s.progress.quizScores[`lab:${track.code}-capstone`] ?? 0) >= 70
+    if (!capstoneOk) continue
+    const exam = track.examId ? examById(track.examId) : undefined
+    const examOk = exam ? isExamPassed(exam, s.progress.quizScores[examKey(exam)]) : false
+    if (!examOk) continue
+    // course certificate achievement (one per course)
+    const certAch: Record<string, string> = {
+      'SOC-101': 'cert-soc-foundations', 'SOC-201': 'cert-soc-investigation',
+      'SOC-301': 'cert-threat-hunting', 'NET-401': 'cert-wire-assessment',
+    }
+    const achId = certAch[track.code]
+    if (achId) await unlock(achId)
     await unlock('path-graduate')
   }
 }
@@ -1568,13 +1611,14 @@ async function checkScholarAchievements(): Promise<void> {
   const lessonsDone = s.progress.lessonsDone.length
   if (lessonsDone >= 1) await unlock('scholar-1')
   if (lessonsDone >= 10) await unlock('scholar-10')
-  const examAch: Record<string, string> = { easy: 'scholar-l1', medium: 'scholar-l2', hard: 'scholar-l3' }
+  const examAch: Record<string, string> = { easy: 'scholar-l1', medium: 'scholar-l2', hard: 'scholar-l3', wire: 'scholar-wire' }
   for (const exam of SOC_EXAMS) {
     if (isExamPassed(exam, s.progress.quizScores[examKey(exam)])) {
       await unlock(examAch[exam.id])
     }
   }
-  const allPassed = SOC_EXAMS.every((e) => isExamPassed(e, s.progress.quizScores[examKey(e)]))
+  const allPassed = SOC_EXAMS.filter((e) => e.id !== 'wire')
+    .every((e) => isExamPassed(e, s.progress.quizScores[examKey(e)]))
   if (allPassed) await unlock('scholar-all')
 }
 

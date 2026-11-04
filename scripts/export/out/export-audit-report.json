@@ -1,13 +1,21 @@
 {
-  "generatedAt": "2026-11-04T08:20:30.839246+00:00",
-  "method": "whitespace-insensitive verbatim matching of manifest content against pymupdf-extracted PDF text; markdown syntax projected exactly as the renderer renders it",
+  "generatedAt": "2026-11-04T09:13:21.773310+00:00",
+  "book": "/home/z/my-project/download/CyberRange-SOC-Academy-Complete-Coursework.pdf",
+  "pages": 197,
+  "fileSizeKB": 847,
+  "method": "whitespace-insensitive verbatim matching of manifest content against pymupdf-extracted PDF text; markdown syntax projected exactly as the renderer renders it; single combined volume audited against all four per-course source manifests",
+  "blankOrEmptyPages": [],
   "courses": [
     {
       "course": "SOC-101",
-      "pdf": "/home/z/my-project/download/SOC-101-Complete-Course.pdf",
-      "pages": 62,
-      "blankOrEmptyPages": [],
+      "sourceManifest": "/home/z/my-project/scripts/export/out/manifest-SOC-101.json",
       "checks": [
+        {
+          "check": "part opener",
+          "found": 1,
+          "total": 1,
+          "status": "PASS"
+        },
         {
           "check": "modules exported",
           "found": 5,
@@ -87,12 +95,6 @@
           "status": "PASS"
         },
         {
-          "check": "glossary terms + definitions",
-          "found": 135,
-          "total": 135,
-          "status": "PASS"
-        },
-        {
           "check": "no duplicated lesson sections",
           "found": 14,
           "total": 14,
@@ -109,10 +111,14 @@
     },
     {
       "course": "SOC-201",
-      "pdf": "/home/z/my-project/download/SOC-201-Complete-Course.pdf",
-      "pages": 56,
-      "blankOrEmptyPages": [],
+      "sourceManifest": "/home/z/my-project/scripts/export/out/manifest-SOC-201.json",
       "checks": [
+        {
+          "check": "part opener",
+          "found": 1,
+          "total": 1,
+          "status": "PASS"
+        },
         {
           "check": "modules exported",
           "found": 4,
@@ -192,12 +198,6 @@
           "status": "PASS"
         },
         {
-          "check": "glossary terms + definitions",
-          "found": 135,
-          "total": 135,
-          "status": "PASS"
-        },
-        {
           "check": "no duplicated lesson sections",
           "found": 11,
           "total": 11,
@@ -214,10 +214,14 @@
     },
     {
       "course": "SOC-301",
-      "pdf": "/home/z/my-project/download/SOC-301-Complete-Course.pdf",
-      "pages": 53,
-      "blankOrEmptyPages": [],
+      "sourceManifest": "/home/z/my-project/scripts/export/out/manifest-SOC-301.json",
       "checks": [
+        {
+          "check": "part opener",
+          "found": 1,
+          "total": 1,
+          "status": "PASS"
+        },
         {
           "check": "modules exported",
           "found": 4,
@@ -297,12 +301,6 @@
           "status": "PASS"
         },
         {
-          "check": "glossary terms + definitions",
-          "found": 135,
-          "total": 135,
-          "status": "PASS"
-        },
-        {
           "check": "no duplicated lesson sections",
           "found": 10,
           "total": 10,
@@ -319,10 +317,14 @@
     },
     {
       "course": "NET-401",
-      "pdf": "/home/z/my-project/download/NET-401-Complete-Course.pdf",
-      "pages": 59,
-      "blankOrEmptyPages": [],
+      "sourceManifest": "/home/z/my-project/scripts/export/out/manifest-NET-401.json",
       "checks": [
+        {
+          "check": "part opener",
+          "found": 1,
+          "total": 1,
+          "status": "PASS"
+        },
         {
           "check": "modules exported",
           "found": 6,
@@ -390,12 +392,6 @@
           "status": "PASS"
         },
         {
-          "check": "glossary terms + definitions",
-          "found": 135,
-          "total": 135,
-          "status": "PASS"
-        },
-        {
           "check": "no duplicated lesson sections",
           "found": 19,
           "total": 19,
@@ -411,5 +407,68 @@
       }
     }
   ],
-  "overallStatus": "PASS"
+  "bookLevelChecks": [
+    {
+      "check": "cover: all four course codes",
+      "status": "PASS"
+    },
+    {
+      "check": "front matter: About This Coursework",
+      "status": "PASS"
+    },
+    {
+      "check": "master TOC: part entries",
+      "status": "PASS"
+    },
+    {
+      "check": "parts in declared order (I \u2192 IV)",
+      "status": "PASS"
+    },
+    {
+      "check": "Appendix A printed once (+TOC entry)",
+      "status": "PASS",
+      "detail": "occurrences: 2"
+    },
+    {
+      "check": "Appendix B printed once (+TOC entry)",
+      "status": "PASS",
+      "detail": "occurrences: 2"
+    },
+    {
+      "check": "field glossary (135 terms + definitions) printed once",
+      "status": "PASS",
+      "detail": "missing: []"
+    },
+    {
+      "check": "answer-policy note present: \"Correct answers and per-question explanations ar\u2026\"",
+      "status": "PASS"
+    },
+    {
+      "check": "answer-policy note present: \"answer on paper first, then take the quiz in the\u2026\"",
+      "status": "PASS"
+    },
+    {
+      "check": "no stale per-course PDFs in download/",
+      "status": "PASS",
+      "detail": "stale: []"
+    },
+    {
+      "check": "no stale per-course PDFs in public/courses/",
+      "status": "PASS",
+      "detail": "stale: []"
+    }
+  ],
+  "verdicts": {
+    "SOC-101": "verified",
+    "SOC-201": "verified",
+    "SOC-301": "verified",
+    "NET-401": "verified"
+  },
+  "glossaryTerms": {
+    "total": 135,
+    "missing": []
+  },
+  "bookLevelChecksPassed": "11/11",
+  "overallStatus": "PASS",
+  "conclusion": "all four courses fully verified in the combined volume"
 }

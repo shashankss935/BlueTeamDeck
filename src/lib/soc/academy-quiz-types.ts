@@ -36,10 +36,11 @@ export interface QuizGradeResult {
   explain: string
 }
 
-/** Questions per lesson knowledge check — enforced by scripts/audit-academy.ts */
-export const LESSON_KC_QUESTIONS = 2
-/** Questions per module rewind quiz — enforced by scripts/audit-academy.ts */
-export const REWIND_QUESTIONS = 3
+/** Questions per lesson knowledge check — enforced by scripts/audit-academy.ts.
+ *  Academy 2.0: five meaningful questions, at least three scenario-based. */
+export const LESSON_KC_QUESTIONS = 5
+/** Questions per module assessment — enforced by scripts/audit-academy.ts. */
+export const REWIND_QUESTIONS = 5
 /** Fraction required to pass a knowledge check / rewind quiz (rounded up). */
 export const QUIZ_PASS_PCT = 0.7
 

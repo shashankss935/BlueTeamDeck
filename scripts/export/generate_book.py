@@ -1,38 +1,42 @@
 # ============================================================
-# CyberRange SOC — Course-book generator (Phase 3 + 6)
+# CyberRange SOC — Combined course-book generator (Phases 3-7)
 #
 # Reads the per-course manifests produced by extract-courses.ts
-# and renders four complete PDF course books:
-#   SOC-101-Complete-Course.pdf
-#   SOC-201-Complete-Course.pdf
-#   SOC-301-Complete-Course.pdf
-#   NET-401-Complete-Course.pdf
+# and renders ONE complete PDF volume containing all four career
+# learning paths:
 #
-# Pipeline per book: ReportLab body (TOC + chapters + appendices,
+#   CyberRange-SOC-Academy-Complete-Coursework.pdf
+#     Part I   — SOC-101  Foundations
+#     Part II  — SOC-201  Investigation & Response
+#     Part III — SOC-301  Hunting, Forensics & Detection Engineering
+#     Part IV  — NET-401  Networking Mastery (specialist elective)
+#     Appendix A — Hands-On Lab Companion (shared reference, once)
+#     Appendix B — Field Glossary (shared, once)
+#
+# Pipeline: ReportLab body (master TOC + 4 parts + appendices,
 # auto TOC via TocDocTemplate/multiBuild) → HTML cover (cover.md
 # Template 07, rendered by html2poster.js) → pypdf merge →
 # download/ + public/courses/.
 #
-# Run:  python3 scripts/export/generate_books.py [CODE ...]
+# Run:  python3 scripts/export/generate_book.py
 # ============================================================
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from book_lib import (  # noqa: E402
     S, AVAIL_W, MARGIN, BORDER, esc, inline, md_to_flowables, safe_keep_together,
     heading, chapter_head, callout_box, lab_callout, quiz_block, simple_table,
-    TocDocTemplate, page_decorations, cover_html_for,
+    TocDocTemplate, PartStart, page_decorations, cover_html_combined,
 )
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import (
-    Paragraph, Spacer, PageBreak, KeepTogether, CondPageBreak, HRFlowable,
-)
+from reportlab.platypus import Paragraph, Spacer, PageBreak, KeepTogether, CondPageBreak, HRFlowable
 from reportlab.platypus.tableofcontents import TableOfContents
 from pypdf import PdfReader, PdfWriter
 
@@ -42,9 +46,13 @@ DOWNLOAD = f'{ROOT}/download'
 PUBLIC_COURSES = f'{ROOT}/public/courses'
 PDF_SKILL = f'{ROOT}/skills/pdf'
 
-GENERATED_AT = 'GENERATED_AT_PLACEHOLDER'
+BOOK_FILE = 'CyberRange-SOC-Academy-Complete-Coursework.pdf'
+BOOK_TITLE = 'CyberRange SOC Academy — Complete Coursework'
+
+ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII']
 
 BODY_START_ATTR = '_zone_body_start'
+GENERATED_AT = ''
 
 
 class BodyStart(Spacer):
@@ -54,14 +62,92 @@ class BodyStart(Spacer):
         setattr(self, BODY_START_ATTR, True)
 
 
-# ---------------------------------------------------------------- chapter 1
-def about_chapter(m: dict) -> list:
+# ---------------------------------------------------------------- front matter
+def about_coursework(manifests: list) -> list:
+    """Book-level 'About This Coursework' chapter (body page 1)."""
+    story = chapter_head('CYBER-RANGE SOC ACADEMY', 'About This Coursework')
+    tot = lambda k: sum(m['course']['stats'][k] for m in manifests)  # noqa: E731
+    story.append(Paragraph(inline(
+        'This volume is the complete offline edition of the CyberRange SOC Academy career '
+        'curriculum. It collects all four Career Learning Paths — '
+        + ', '.join(m['course']['code'] for m in manifests)
+        + ' — in a single book, in the same order the platform presents them. Every lesson is '
+        'reproduced verbatim from the course source: all sections, field tips, knowledge checks, '
+        'rewind quizzes, lab presets, capstone exercises and the full certification-exam question '
+        'banks. Nothing has been summarized, shortened or rewritten.'), S['body']))
+    story.append(Spacer(1, 4))
+
+    story.append(Paragraph('<b>The four learning paths</b>', S['h3']))
+    rows = []
+    for i, m in enumerate(manifests):
+        c, st = m['course'], m['course']['stats']
+        exam = f"{m['exam']['name']} ({m['exam']['questionCount']} questions)" if m.get('exam') \
+            else 'none — specialist elective'
+        rows.append([
+            f"Part {ROMAN[i]}", c['code'], c['name'], f"{c['tier']} path",
+            f"{st['modules']} modules · {st['lessons']} lessons · ~{st['minutes']} min",
+            exam,
+        ])
+    story.append(simple_table(
+        ['Part', 'Course ID', 'Full title', 'Tier', 'Size', 'Certification'],
+        rows, [0.07, 0.11, 0.24, 0.15, 0.22, 0.21]))
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph('<b>How each part is organized</b>', S['h3']))
+    story.append(Paragraph(
+        'Each part mirrors the Career Learning Paths interface exactly: the path opens with its '
+        'course facts and module map, then walks the modules in order. Every lesson prints its '
+        'full sections and field tips and closes with its server-graded Knowledge Check. Every '
+        'module closes with a Topic Rewind (the key takeaways plus the rewind quiz) and the '
+        'hands-on lab preset that the app launches in the Training Lab. The path ends with its '
+        'capstone exercise and — for the three career tracks — the full certification-exam '
+        'question bank.', S['body']))
+
+    story.append(Paragraph('<b>How to use this book</b>', S['h3']))
+    story.append(Paragraph(
+        'Read a lesson, answer its knowledge check on paper, then open the app to have it graded '
+        '— the checks are graded on the server, so the book alone cannot tell you your score. '
+        'Close each module with the Topic Rewind quiz, run every lab preset in the Training Lab, '
+        'and finish each path with its capstone. Work the parts in order: SOC-101 assumes no '
+        'prior SOC experience, SOC-201 builds on it, SOC-301 assumes both, and NET-401 is a '
+        'stand-alone specialist elective that can be taken at any point.', S['body']))
+
+    story.append(Paragraph('<b>Where the answers are</b>', S['h3']))
+    story.append(Paragraph(
+        'Correct answers and per-question explanations are deliberately not printed in this '
+        'book. Knowledge checks and rewind quizzes are graded server-side by the platform — the '
+        'answer keys never leave the server before submission — and certification-exam answers '
+        'are revealed in the app only after you submit an attempt. That design is what makes the '
+        'book work as a self-assessment workbook: every question here is still a real, unsolved '
+        'question.', S['body']))
+
+    story.append(Paragraph('<b>Staying current</b>', S['h3']))
+    story.append(Paragraph(
+        'This book is generated directly from the same course source files the platform serves '
+        '(scripts/export/extract-courses.ts → generate_book.py). If the curriculum changes, the '
+        'book is regenerated from that source of truth — there is no hand-maintained copy of the '
+        'content to drift out of date. The download link in SOC Academy always points at the '
+        'latest build.', S['body']))
+    return story
+
+
+# ---------------------------------------------------------------- parts
+def part_opener(m: dict, part_idx: int, part_count: int) -> list:
+    """Part opener: part header + About This Course content, merged."""
     c, st = m['course'], m['course']['stats']
-    story = chapter_head('COURSE HANDBOOK', 'About This Course')
+    els = chapter_head(f'PART {ROMAN[part_idx]} OF {part_count}',
+                       f"{c['code']} — {c['name']}",
+                       toc_text=f"PART {ROMAN[part_idx]} — {c['code']} {c['name']}", level=0)
+    # PartStart goes after the CondPageBreak so the running header flips on the
+    # part's first page, never on the tail page of the previous part.
+    els.insert(1, PartStart(f'Part {ROMAN[part_idx]} · {c["code"]}'))
+    story = list(els)
     story.append(Paragraph(inline(c['blurb']), S['body']))
     story.append(Spacer(1, 4))
 
     story.append(Paragraph('<b>Course facts</b>', S['h3']))
+    exam_line = (f"{c['examId']} — {st['examQuestions']} questions, 70% pass mark"
+                 if c.get('examId') else 'none — specialist elective, certified by checks + rewinds')
     rows = [
         ['Course ID', c['code']],
         ['Full title', c['name']],
@@ -72,8 +158,7 @@ def about_chapter(m: dict) -> list:
         ['Field tips', str(st['tips'])],
         ['Knowledge checks', f"{st['knowledgeCheckQuestions']} questions across {st['lessons']} lesson checks (server-graded)"],
         ['Rewind quizzes', f"{st['rewindQuestions']} questions across {st['modules']} module rewinds (server-graded)"],
-        ['Certification exam', (f"{c['examId']} — {st['examQuestions']} questions, 70% pass mark"
-                                if c.get('examId') else 'none — specialist elective, certified by checks + rewinds')],
+        ['Certification exam', exam_line],
     ]
     story.append(simple_table(['Field', 'Value'], rows, [0.24, 0.76]))
     story.append(Spacer(1, 8))
@@ -85,8 +170,8 @@ def about_chapter(m: dict) -> list:
         'preset, and the path ends with a capstone exercise.', S['body']))
     map_rows = []
     for mod in m['modules']:
-        lesson_ids = ', '.join(mod['lessonIds'])
-        map_rows.append([f"Module {mod['idx']}", mod['title'], f"{len(mod['lessonIds'])} lessons", lesson_ids])
+        map_rows.append([f"Module {mod['idx']}", mod['title'], f"{len(mod['lessonIds'])} lessons",
+                         ', '.join(mod['lessonIds'])])
     story.append(simple_table(['#', 'Module', 'Lessons', 'Lesson IDs (source order)'],
                               map_rows, [0.09, 0.37, 0.12, 0.42]))
     story.append(Spacer(1, 8))
@@ -99,29 +184,25 @@ def about_chapter(m: dict) -> list:
         + '; and the ' + inline(req['capstone']) + '. '
         + inline(req['certification']) + '.', S['body']))
 
-    story.append(Paragraph('<b>How to use this book</b>', S['h3']))
+    story.append(Paragraph('<b>About this part</b>', S['h3']))
     story.append(Paragraph(
-        'This book is the complete offline edition of the ' + esc(c['code'])
+        'This part is the complete offline edition of the ' + esc(c['code'])
         + ' Career Learning Path. Every lesson is reproduced verbatim from the course source: '
         'all sections, field tips, knowledge checks, rewind quizzes, lab presets, the capstone'
         + (', and the full certification-exam question bank' if m.get('exam') else '')
-        + '. Read a lesson, answer its knowledge check on paper, then open the app to have it graded, '
-        'close each module with the Topic Rewind quiz, and run every lab preset in the Training Lab. '
-        'Answer keys and explanations live in the app and are revealed after submission — they are '
-        'deliberately absent from this book, so it can double as a self-assessment workbook.', S['body']))
+        + '. Answer keys and explanations live in the app and are revealed after submission — '
+        'they are deliberately absent from this book, so it can double as a self-assessment '
+        'workbook.', S['body']))
     return story
 
 
-# ---------------------------------------------------------------- modules
-def lesson_chapter_els(m: dict, mod: dict, lesson: dict, lesson_no: int, running: dict) -> list:
+def lesson_chapter_els(m: dict, code: str, lesson: dict, lesson_no: int) -> list:
     story = []
-    key = f"{m['course']['code']}/lesson/{lesson['id']}"
-    running['lesson_no'] = running.get('lesson_no', 0) + 1
-    head = heading(f"Lesson {lesson_no}: {lesson['title']}", 'h2', level=1,
-                   toc_text=f"Lesson {lesson_no} — {lesson['title']}")
+    head = heading(f"Lesson {lesson_no}: {lesson['title']}", 'h2', level=2,
+                   toc_text=f"{code} · Lesson {lesson_no} — {lesson['title']}")
     meta = Paragraph(
         f"<font name='DejaVuSans' size='7.6' color='#5a7a96'>{lesson['id']}</font>"
-        f"  ·  ~{lesson['mins']} min read  ·  {len(lesson['sections'])} sections",
+        f"  ·  ~{lesson['mins']} min read  ·  {len(lesson['sections'])} sections",
         S['meta'])
     first_sec = lesson['sections'][0]
     sec_head = Paragraph(inline(first_sec['h']), S['h3'])
@@ -138,7 +219,8 @@ def lesson_chapter_els(m: dict, mod: dict, lesson: dict, lesson_no: int, running
         story.append(Spacer(1, 2))
         tip_els = [Paragraph('<b>Field tips</b>', S['h4'])]
         for tip in lesson['tips']:
-            tip_els.append(Paragraph(inline(tip['text'] if isinstance(tip, dict) else tip), S['bullet'], bulletText='•'))
+            tip_els.append(Paragraph(inline(tip['text'] if isinstance(tip, dict) else tip),
+                                     S['bullet'], bulletText='•'))
         story.extend(safe_keep_together(tip_els))
 
     if lesson.get('_kc'):
@@ -150,19 +232,20 @@ def lesson_chapter_els(m: dict, mod: dict, lesson: dict, lesson_no: int, running
 
 
 def module_chapter(m: dict, mod: dict, lesson_counter: list) -> list:
+    code = m['course']['code']
     story = chapter_head(f"MODULE {mod['idx']} OF {len(m['modules'])}", mod['title'],
-                         toc_text=f"Module {mod['idx']} — {mod['title']}")
+                         toc_text=f"{code} · Module {mod['idx']} — {mod['title']}", level=1)
     story.append(Paragraph(inline(mod['blurb']), S['body']))
     story.append(Paragraph(
         f"<font name='DejaVuSans' size='7.6' color='#5a7a96'>{mod['id']}</font>"
-        f"  ·  lessons: {', '.join(mod['lessonIds'])}", S['meta']))
+        f"  ·  lessons: {', '.join(mod['lessonIds'])}", S['meta']))
     story.append(Spacer(1, 4))
     for les in mod['lessons']:
         les = dict(les)
         kc = next((k for k in m['knowledgeChecks'] if k['id'] == f"lesson:{les['id']}"), None)
         les['_kc'] = kc
         lesson_counter[0] += 1
-        story.extend(lesson_chapter_els(m, mod, les, lesson_counter[0], {}))
+        story.extend(lesson_chapter_els(m, code, les, lesson_counter[0]))
     # Topic rewind (mirrors the app's ModuleRewind: takeaways + rewind quiz + lab)
     if mod.get('rewind'):
         story.append(Paragraph('<b>Topic Rewind</b>', S['h3']))
@@ -185,7 +268,9 @@ def module_chapter(m: dict, mod: dict, lesson_counter: list) -> list:
 
 def capstone_chapter(m: dict) -> list:
     cap = m['capstone']
-    story = chapter_head('FINAL EXERCISE', cap['title'], toc_text=cap['title'])
+    code = m['course']['code']
+    story = chapter_head('FINAL EXERCISE', cap['title'],
+                         toc_text=f"{code} Capstone — {cap['title'].split('—')[-1].strip()}", level=1)
     story.append(Paragraph(inline(cap['blurb']), S['body']))
     story.append(Paragraph(
         'The capstone is flagged "no hand-holding" in the app: no step guidance, no hints — '
@@ -197,7 +282,9 @@ def capstone_chapter(m: dict) -> list:
 
 def exam_chapter(m: dict) -> list:
     exam = m['exam']
-    story = chapter_head('CERTIFICATION', exam['name'], toc_text=f"Certification Exam — {exam['name']}")
+    code = m['course']['code']
+    story = chapter_head('CERTIFICATION', exam['name'],
+                         toc_text=f"{code} Certification Exam — {exam['name']}", level=1)
     story.append(Paragraph(inline(exam['blurb']), S['body']))
     story.append(Spacer(1, 4))
     story.append(Paragraph('<b>Exam facts</b>', S['h3']))
@@ -221,44 +308,48 @@ def exam_chapter(m: dict) -> list:
     story.append(callout_box(
         'ABOUT THE ANSWER KEY',
         [Paragraph(inline(
-            'All 100 questions and every answer option are printed below, in the exact order the '
-            'exam serves them. Correct answers and per-question explanations exist in the source but '
-            'are revealed in the app only after you submit an attempt — they are intentionally not '
-            'printed here. Sit the exam in the app to be scored.'), S['calloutBody'])],
+            'All %d questions and every answer option are printed below, in the exact order the '
+            'exam serves them. Correct answers and per-question explanations exist in the source '
+            'but are revealed in the app only after you submit an attempt — they are '
+            'intentionally not printed here. Sit the exam in the app to be scored.'
+            % exam['questionCount']), S['calloutBody'])],
         border_color=BORDER, bg='#edf2f9'))
     story.append(Spacer(1, 4))
     for q in exam['questions']:
         els = [Paragraph(f"<b>Q{q['n']:03d}</b> <font size='8.5' color='#5a7a96'>[{esc(q['topic'])}]</font>"
                          f"<br/>{inline(q['q'])}", S['question'])]
         for oi, opt in enumerate(q['options']):
-            els.append(Paragraph(f'{chr(65 + oi)}.  {inline(opt)}', S['option']))
+            els.append(Paragraph(f'{chr(65 + oi)}.  {inline(opt)}', S['option']))
         story.extend(safe_keep_together(els))
     return story
 
 
 # ---------------------------------------------------------------- appendices
-def lab_appendix(m: dict) -> list:
-    ref = m['trainingLabReference']
+def lab_appendix(manifests: list) -> list:
+    ref = manifests[0]['trainingLabReference']
     story = chapter_head('APPENDIX A', 'Hands-On Lab Companion',
-                         toc_text='Appendix A — Hands-On Lab Companion')
+                         toc_text='Appendix A — Hands-On Lab Companion', level=1)
     story.append(Paragraph(inline(ref['note']), S['body']))
     story.append(Spacer(1, 4))
 
-    story.append(Paragraph('<b>Lab presets referenced by this path</b>', S['h3']))
-    preset_rows = []
-    for mod in m['modules']:
-        lab = mod['lab']
-        preset_rows.append([f"Module {mod['idx']} lab", mod['labTitle'],
+    story.append(Paragraph('<b>Lab presets referenced by each path</b>', S['h3']))
+    for m in manifests:
+        code = m['course']['code']
+        preset_rows = []
+        for mod in m['modules']:
+            lab = mod['lab']
+            preset_rows.append([f"Module {mod['idx']} lab", mod['labTitle'],
+                                f"{lab['level']} · {lab['modeName']} · {lab['difficultyName']} · {lab['lengthName']}",
+                                ', '.join(c['name'] for c in lab['categories'])])
+        cap = m['capstone']
+        lab = cap['lab']
+        preset_rows.append(['Capstone', cap['title'],
                             f"{lab['level']} · {lab['modeName']} · {lab['difficultyName']} · {lab['lengthName']}",
                             ', '.join(c['name'] for c in lab['categories'])])
-    cap = m['capstone']
-    lab = cap['lab']
-    preset_rows.append(['Capstone', cap['title'],
-                        f"{lab['level']} · {lab['modeName']} · {lab['difficultyName']} · {lab['lengthName']}",
-                        ', '.join(c['name'] for c in lab['categories'])])
-    story.append(simple_table(['Slot', 'Lab title', 'Preset', 'Scenario categories'],
-                              preset_rows, [0.13, 0.37, 0.27, 0.23]))
-    story.append(Spacer(1, 8))
+        story.append(Paragraph(f"<b>{code}</b>", S['h4']))
+        story.append(simple_table(['Slot', 'Lab title', 'Preset', 'Scenario categories'],
+                                  preset_rows, [0.13, 0.37, 0.27, 0.23]))
+        story.append(Spacer(1, 6))
 
     story.append(Paragraph('<b>Analyst levels</b>', S['h3']))
     story.append(simple_table(['Level', 'Title', 'Role', 'Target audience'],
@@ -295,7 +386,7 @@ def lab_appendix(m: dict) -> list:
 def glossary_appendix(m: dict) -> list:
     gl = m['glossary']
     story = chapter_head('APPENDIX B', 'Field Glossary',
-                         toc_text='Appendix B — Field Glossary')
+                         toc_text='Appendix B — Field Glossary', level=1)
     story.append(Paragraph(inline(gl['note']), S['body']))
     story.append(Spacer(1, 6))
     story.append(simple_table(['Term', 'Definition'],
@@ -304,52 +395,46 @@ def glossary_appendix(m: dict) -> list:
 
 
 # ---------------------------------------------------------------- build
-def build_body_pdf(m: dict, body_path: str) -> None:
-    c = m['course']
+def build_body_pdf(manifests: list, body_path: str) -> None:
     doc = TocDocTemplate(
         body_path, pagesize=A4,
         leftMargin=MARGIN, rightMargin=MARGIN, topMargin=MARGIN, bottomMargin=MARGIN,
-        title=f"{c['code']} {c['name']} — Complete Course Book",
+        title=f"{BOOK_TITLE} ({' · '.join(m['course']['code'] for m in manifests)})",
         author='Z.ai', creator='Z.ai',
-        subject=f"Complete offline course book for the {c['code']} CyberRange SOC Academy career learning path",
+        subject='Complete offline coursework book for the CyberRange SOC Academy career '
+                'learning paths: SOC-101, SOC-201, SOC-301 and NET-401',
     )
-    doc._course_code = c['code']
-    doc._course_name = c['name']
+    doc._book_title = BOOK_TITLE
+    doc._book_footer = BOOK_TITLE
 
     story = []
-    # --- TOC (front matter, roman numbering) ---
+    # --- master TOC (front matter, roman numbering) ---
     story.append(Paragraph('<b>Table of Contents</b>', S['tocH']))
     toc = TableOfContents()
-    toc.levelStyles = [S['toc0'], S['toc1']]
+    toc.levelStyles = [S['toc0'], S['toc1'], S['toc2']]
     story.append(toc)
     story.append(PageBreak())
     story.append(BodyStart())
 
-    # --- chapter 1: About This Course ---
-    story.extend(about_chapter(m))
+    # --- about the coursework ---
+    story.extend(about_coursework(manifests))
 
-    # --- modules ---
-    counter = [0]
-    for mod in m['modules']:
-        story.extend(module_chapter(m, mod, counter))
+    # --- the four parts ---
+    for i, m in enumerate(manifests):
+        story.extend(part_opener(m, i, len(manifests)))
+        counter = [0]
+        for mod in m['modules']:
+            story.extend(module_chapter(m, mod, counter))
+        for les in m.get('standaloneLessons', []):
+            counter[0] += 1
+            story.extend(lesson_chapter_els(m, m['course']['code'], dict(les), counter[0]))
+        story.extend(capstone_chapter(m))
+        if m.get('exam'):
+            story.extend(exam_chapter(m))
 
-    # --- standalone lessons (none expected; kept for completeness) ---
-    for les in m.get('standaloneLessons', []):
-        counter[0] += 1
-        fake_mod = {'idx': 0, 'lessons': [dict(les, _kc=None)], 'rewind': None, 'lab': None,
-                    'title': 'Standalone lessons', 'blurb': '', 'id': 'standalone'}
-        story.extend(lesson_chapter_els(m, fake_mod, dict(les), counter[0], {}))
-
-    # --- capstone ---
-    story.extend(capstone_chapter(m))
-
-    # --- certification exam ---
-    if m.get('exam'):
-        story.extend(exam_chapter(m))
-
-    # --- appendices ---
-    story.extend(lab_appendix(m))
-    story.extend(glossary_appendix(m))
+    # --- shared appendices (printed once for the whole volume) ---
+    story.extend(lab_appendix(manifests))
+    story.extend(glossary_appendix(manifests[0]))
 
     doc.multiBuild(story, onFirstPage=page_decorations, onLaterPages=page_decorations)
 
@@ -361,17 +446,17 @@ def sh(cmd: list) -> None:
         raise RuntimeError(f"command failed: {' '.join(cmd)}\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
 
 
-def render_cover(manifest: dict, code: str) -> str:
-    html_path = f'{OUT}/cover-{code}.html'
-    pdf_path = f'{OUT}/cover-{code}.pdf'
+def render_cover(manifests: list) -> str:
+    html_path = f'{OUT}/cover-combined.html'
+    pdf_path = f'{OUT}/cover-combined.pdf'
     with open(html_path, 'w') as f:
-        f.write(cover_html_for(manifest, GENERATED_AT))
+        f.write(cover_html_combined(manifests, GENERATED_AT))
     # pre-render validation (mandatory per skill)
     r = subprocess.run(['python3', f'{PDF_SKILL}/scripts/poster_validate.py', 'check-html', html_path],
                        capture_output=True, text=True)
     out = (r.stdout or '') + (r.stderr or '')
     if 'ERROR' in out:
-        raise RuntimeError(f'cover HTML validation errors for {code}:\n{out[-2500:]}')
+        raise RuntimeError(f'cover HTML validation errors:\n{out[-2500:]}')
     sh(['node', f'{PDF_SKILL}/scripts/cover_validate.js', html_path])
     sh(['node', f'{PDF_SKILL}/scripts/html2poster.js', html_path, '--output', pdf_path, '--width', '794px'])
     return pdf_path
@@ -402,36 +487,33 @@ def merge_with_cover(cover_pdf: str, body_pdf: str, output_pdf: str, title: str,
 
 
 # ---------------------------------------------------------------- main
-def build_course(code: str) -> str:
-    with open(f'{OUT}/manifest-{code}.json') as f:
-        m = json.load(f)
-    body_path = f'{OUT}/body-{code}.pdf'
-    build_body_pdf(m, body_path)
-    cover_path = render_cover(m, code)
-    title = f"{m['course']['code']} {m['course']['name']} — Complete Course Book"
-    subject = f"Complete offline course book for the {code} CyberRange SOC Academy career learning path"
-    final = f'{DOWNLOAD}/{code}-Complete-Course.pdf'
-    merge_with_cover(cover_path, body_path, final, title, subject)
-    os.makedirs(PUBLIC_COURSES, exist_ok=True)
-    import shutil
-    shutil.copyfile(final, f'{PUBLIC_COURSES}/{code}-Complete-Course.pdf')
-    return final
-
-
-def main():
+def main() -> None:
     global GENERATED_AT
-    import datetime
-    GENERATED_AT = datetime.datetime.utcnow().strftime('%Y-%m-%d')
+    GENERATED_AT = datetime.datetime.now(datetime.UTC).strftime('%Y-%m-%d')
     os.makedirs(DOWNLOAD, exist_ok=True)
-    codes = sys.argv[1:] or ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401']
-    results = []
-    for code in codes:
-        path = build_course(code)
-        n_pages = len(PdfReader(path).pages)
-        size_kb = os.path.getsize(path) // 1024
-        results.append((code, path, n_pages, size_kb))
-        print(f'built {code}: {n_pages} pages, {size_kb} KB -> {path}')
-    print('\nall books built')
+    os.makedirs(PUBLIC_COURSES, exist_ok=True)
+
+    manifests = []
+    for code in ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401']:
+        with open(f'{OUT}/manifest-{code}.json') as f:
+            manifests.append(json.load(f))
+
+    body_path = f'{OUT}/body-combined.pdf'
+    if os.environ.get('SKIP_BODY') != '1':
+        build_body_pdf(manifests, body_path)
+
+    cover_path = render_cover(manifests)
+    title = f"{BOOK_TITLE} ({' · '.join(m['course']['code'] for m in manifests)})"
+    subject = ('Complete offline coursework book for the CyberRange SOC Academy career learning '
+               'paths: SOC-101, SOC-201, SOC-301 and NET-401')
+    final = f'{DOWNLOAD}/{BOOK_FILE}'
+    merge_with_cover(cover_path, body_path, final, title, subject)
+    shutil.copyfile(final, f'{PUBLIC_COURSES}/{BOOK_FILE}')
+
+    n_pages = len(PdfReader(final).pages)
+    size_kb = os.path.getsize(final) // 1024
+    print(f'built combined book: {n_pages} pages, {size_kb} KB -> {final}')
+    print('done')
 
 
 if __name__ == '__main__':

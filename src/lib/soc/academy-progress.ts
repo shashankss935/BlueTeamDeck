@@ -1,0 +1,181 @@
+// ============================================================
+// CyberRange SOC — Academy 2.0 completion rules (client-safe)
+//
+// ONE authoritative definition of lesson / module / course
+// completion, shared by the UI and mirrored by the server store.
+// Reads only client-safe sources: curriculum, modules, exam
+// META (never the server-side exam/quiz banks).
+//
+// Rules (master curriculum):
+//   Lesson  = read  AND  knowledge check passed  (≥70%)
+//   Module  = every lesson complete  AND  module assessment
+//             passed (≥70%)  AND  module lab passed (≥70%)
+//   Course  = every module complete  AND  capstone passed
+//             (≥70%)  AND  final exam passed (≥70%)
+//   Certificate = course complete, with the exact course name
+// ============================================================
+
+import { ACADEMY_TRACKS } from './academy-curriculum'
+import { trackExtras, type AcademyModule } from './academy-modules'
+import {
+  lessonKcKey, rewindKey, LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PASS_PCT,
+} from './academy-quiz-types'
+import { ACADEMY_EXAM_META } from './academy-exam-meta'
+import type { AcademyTrack } from './academy-types'
+
+/** Knowledge-check pass mark (questions, e.g. 4 of 5). */
+export const KC_PASS = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)
+/** Module-assessment pass mark (questions, e.g. 4 of 5). */
+export const ASSESS_PASS = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)
+/** Percentage required to pass a hands-on lab / capstone scenario. */
+export const LAB_PASS_PCT = 70
+
+/** progress slices this module reads (subset of the app's SocProgress) */
+export interface ProgressView {
+  lessonsDone: string[]
+  quizScores: Record<string, number>
+}
+
+export function labKey(moduleId: string): string {
+  return `lab:${moduleId}`
+}
+export function capstoneKey(trackCode: string): string {
+  return `lab:${trackCode}-capstone`
+}
+
+export interface LessonStatus {
+  id: string
+  read: boolean
+  kcPassed: boolean
+  complete: boolean
+}
+
+export function lessonStatus(lessonId: string, p: ProgressView): LessonStatus {
+  const read = p.lessonsDone.includes(lessonId)
+  const kcPassed = (p.quizScores[lessonKcKey(lessonId)] ?? 0) >= KC_PASS
+  return { id: lessonId, read, kcPassed, complete: read && kcPassed }
+}
+
+export interface ModuleStatus {
+  mod: AcademyModule
+  lessonsTotal: number
+  lessonsRead: number
+  kcsPassed: number
+  assessPassed: boolean
+  labPassed: boolean
+  complete: boolean
+}
+
+export function moduleStatus(mod: AcademyModule, p: ProgressView): ModuleStatus {
+  const lessons = mod.lessonIds.map((id) => lessonStatus(id, p))
+  const lessonsRead = lessons.filter((l) => l.read).length
+  const kcsPassed = lessons.filter((l) => l.kcPassed).length
+  const assessPassed = (p.quizScores[rewindKey(mod.id)] ?? 0) >= ASSESS_PASS
+  const labPassed = (p.quizScores[labKey(mod.id)] ?? 0) >= LAB_PASS_PCT
+  return {
+    mod,
+    lessonsTotal: mod.lessonIds.length,
+    lessonsRead,
+    kcsPassed,
+    assessPassed,
+    labPassed,
+    complete: lessonsRead === mod.lessonIds.length && kcsPassed === mod.lessonIds.length && assessPassed && labPassed,
+  }
+}
+
+export interface CapstoneStatus {
+  required: boolean
+  passed: boolean
+}
+
+export interface CourseStatus {
+  code: string
+  track: AcademyTrack
+  modules: ModuleStatus[]
+  modulesComplete: number
+  capstone: CapstoneStatus
+  examId: 'easy' | 'medium' | 'hard' | 'wire' | undefined
+  examPassed: boolean
+  complete: boolean
+  /** 0–100 overall course progress across every requirement */
+  pct: number
+  certificate: string
+}
+
+export function examPassed(examId: 'easy' | 'medium' | 'hard' | 'wire', p: ProgressView): boolean {
+  const meta = ACADEMY_EXAM_META.find((e) => e.id === examId)
+  if (!meta) return false
+  const best = p.quizScores[`exam:${examId}`]
+  return best != null && best >= Math.ceil(meta.count * meta.passPct)
+}
+
+export function courseStatus(track: AcademyTrack, p: ProgressView): CourseStatus {
+  const extras = trackExtras(track.code)
+  const modules = (extras?.modules ?? []).map((m) => moduleStatus(m, p))
+  const modulesComplete = modules.filter((m) => m.complete).length
+  const capstoneRequired = !!extras
+  const capstonePassed = extras ? (p.quizScores[capstoneKey(track.code)] ?? 0) >= LAB_PASS_PCT : true
+  const examId = track.examId
+  const examOk = examId ? examPassed(examId, p) : false
+  const complete = capstoneRequired
+    ? modulesComplete === modules.length && capstonePassed && examOk
+    : modulesComplete === modules.length
+
+  // weighted progress: lessons 30% (read+kc), assessments 20%, labs 15%,
+  // capstone 15%, exam 20%
+  const totalLessons = modules.reduce((s, m) => s + m.lessonsTotal, 0)
+  const readPts = modules.reduce((s, m) => s + m.lessonsRead, 0)
+  const kcPts = modules.reduce((s, m) => s + m.kcsPassed, 0)
+  const lessonPct = totalLessons ? (readPts + kcPts) / (2 * totalLessons) : 1
+  const assessPct = modules.length ? modules.filter((m) => m.assessPassed).length / modules.length : 1
+  const labPct = modules.length ? modules.filter((m) => m.labPassed).length / modules.length : 1
+  const pct = Math.round(
+    100 * (0.30 * lessonPct + 0.20 * assessPct + 0.15 * labPct + 0.15 * (capstonePassed ? 1 : 0) + 0.20 * (examOk ? 1 : 0)),
+  )
+  return {
+    code: track.code,
+    track,
+    modules,
+    modulesComplete,
+    capstone: { required: capstoneRequired, passed: capstonePassed },
+    examId,
+    examPassed: examOk,
+    complete,
+    pct,
+    certificate: track.meta.certificate,
+  }
+}
+
+/** all four course statuses, in path order */
+export function allCourseStatuses(p: ProgressView): CourseStatus[] {
+  return ACADEMY_TRACKS.map((t) => courseStatus(t, p))
+}
+
+/** the next activity the learner should open in a course (continue-learning) */
+export function nextActivity(
+  track: AcademyTrack,
+  p: ProgressView,
+): { kind: 'lesson' | 'kc' | 'assessment' | 'lab' | 'capstone' | 'exam'; label: string; lessonId?: string; moduleId?: string } {
+  const extras = trackExtras(track.code)
+  if (!extras) return { kind: 'lesson', label: track.lessons[0]?.title ?? '' }
+  for (const mod of extras.modules) {
+    const st = moduleStatus(mod, p)
+    for (const lid of mod.lessonIds) {
+      const ls = lessonStatus(lid, p)
+      if (!ls.read) {
+        const lesson = track.lessons.find((l) => l.id === lid)
+        return { kind: 'lesson', label: lesson?.title ?? lid, lessonId: lid, moduleId: mod.id }
+      }
+      if (!ls.kcPassed) {
+        const lesson = track.lessons.find((l) => l.id === lid)
+        return { kind: 'kc', label: `Knowledge check — ${lesson?.title ?? lid}`, lessonId: lid, moduleId: mod.id }
+      }
+    }
+    if (!st.assessPassed) return { kind: 'assessment', label: `Module assessment — ${mod.title}`, moduleId: mod.id }
+    if (!st.labPassed) return { kind: 'lab', label: mod.labTitle, moduleId: mod.id }
+  }
+  const cs = courseStatus(track, p)
+  if (!cs.capstone.passed) return { kind: 'capstone', label: extras.capstone.title }
+  if (!cs.examPassed && track.examId) return { kind: 'exam', label: 'Final assessment' }
+  return { kind: 'lesson', label: 'Course complete — review any lesson', lessonId: track.lessons[0]?.id }
+}

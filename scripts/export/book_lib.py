@@ -118,6 +118,8 @@ S['toc0'] = ParagraphStyle('BookToc0', fontName='FreeSerif-Bold', fontSize=11, l
                            textColor=TEXT_PRIMARY, leftIndent=6)
 S['toc1'] = ParagraphStyle('BookToc1', fontName='FreeSerif', fontSize=9.5, leading=14.5,
                            textColor=TEXT_PRIMARY, leftIndent=24)
+S['toc2'] = ParagraphStyle('BookToc2', fontName='FreeSerif', fontSize=8.5, leading=12.5,
+                           textColor=TEXT_PRIMARY, leftIndent=44)
 
 # Entity strings are built by concatenation so that code.sanitize can never
 # HTML-decode them back into raw characters (which silently broke escaping).
@@ -298,18 +300,26 @@ def heading(text: str, style_key: str, level: int = 0, toc_text: str | None = No
     return p
 
 
-def chapter_head(kicker: str, title: str, toc_text: str | None = None) -> list:
+def chapter_head(kicker: str, title: str, toc_text: str | None = None, level: int = 0) -> list:
     """H1 chapter opener: conditional break, kicker, title, accent rule."""
     toc = toc_text or title
     key = 'h_' + hashlib.md5(toc.encode()).hexdigest()[:10]
     p = Paragraph(f'<a name="{key}"/><font size="9.5" color="#2d7ab3">{esc(kicker)}</font><br/>'
                   f'<b>{esc(title)}</b>', S['h1'])
     p.bookmark_name = key
-    p.bookmark_level = 0
+    p.bookmark_level = level
     p.bookmark_text = toc
     p.bookmark_key = key
     rule = HRFlowable(width='100%', thickness=1.4, color=ACCENT, spaceBefore=2, spaceAfter=10)
     return [CondPageBreak(H1_THRESHOLD), Spacer(1, 14), KeepTogether([p, rule])]
+
+
+class PartStart(Spacer):
+    """Zero-height marker: first flowable of a course part. Lets the running
+    header show the current part (page-accurate after the first build pass)."""
+    def __init__(self, label: str):
+        super().__init__(0, 0)
+        self._part_label = label
 
 
 # ---------------- callout builders ----------------
@@ -403,13 +413,20 @@ class TocDocTemplate(SimpleDocTemplate):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._body_start_page = None
+        self._part_starts = []       # [(page, label)] recorded during the current pass
+        self._part_starts_prev = []  # snapshot from the previous pass (used by decorations)
 
     def beforeDocument(self):
         self._body_start_page = None
+        self._part_starts_prev = list(self._part_starts)
+        self._part_starts = []
 
     def afterFlowable(self, flowable):
         if getattr(flowable, '_zone_body_start', False) and self._body_start_page is None:
             self._body_start_page = self.page
+        label = getattr(flowable, '_part_label', None)
+        if label is not None:
+            self._part_starts.append((self.page, label))
         if hasattr(flowable, 'bookmark_name'):
             level = getattr(flowable, 'bookmark_level', 0)
             text = getattr(flowable, 'bookmark_text', '')
@@ -422,11 +439,19 @@ ROMAN = {1: 'i', 2: 'ii', 3: 'iii', 4: 'iv', 5: 'v', 6: 'vi', 7: 'vii', 8: 'viii
 
 def page_decorations(canvas, doc):
     canvas.saveState()
-    # header: course id + accent rule
+    # header: book title (left) + current part label (right) + accent rule
     canvas.setFont('FreeSerif', 7.5)
     canvas.setFillColor(TEXT_MUTED)
-    header_left = f"{doc._course_code}  ·  {doc._course_name}"
+    header_left = getattr(doc, '_book_title', 'CyberRange SOC Academy — Complete Coursework')
     canvas.drawString(MARGIN, PAGE_H - 0.55 * inch, header_left)
+    part_label = ''
+    for pg, lab in getattr(doc, '_part_starts_prev', []):
+        if pg <= doc.page:
+            part_label = lab
+        else:
+            break
+    if part_label:
+        canvas.drawRightString(PAGE_W - MARGIN, PAGE_H - 0.55 * inch, part_label)
     canvas.setStrokeColor(ACCENT)
     canvas.setLineWidth(1.2)
     canvas.line(MARGIN, PAGE_H - 0.62 * inch, PAGE_W - MARGIN, PAGE_H - 0.62 * inch)
@@ -436,7 +461,8 @@ def page_decorations(canvas, doc):
     canvas.line(MARGIN, 0.62 * inch, PAGE_W - MARGIN, 0.62 * inch)
     canvas.setFont('FreeSerif', 7.5)
     canvas.setFillColor(TEXT_MUTED)
-    canvas.drawString(MARGIN, 0.45 * inch, 'CyberRange SOC Academy — Complete Course Book')
+    canvas.drawString(MARGIN, 0.45 * inch,
+                      getattr(doc, '_book_footer', 'CyberRange SOC Academy — Complete Coursework'))
     if doc._body_start_page is None or doc.page < doc._body_start_page:
         num = ROMAN.get(doc.page, str(doc.page))
     else:
@@ -526,6 +552,36 @@ def cover_html_for(manifest: dict, generated_at: str) -> str:
     html = html.replace('__CODE__', esc(c['code']))
     html = html.replace('__TITLE__', esc(c['name']))
     html = html.replace('__SUMMARY__', esc(c['blurb']))
+    html = html.replace('__STATS__', stats)
+    html = html.replace('__FOOT_LEFT__', 'SOC ACADEMY · CAREER LEARNING PATHS')
+    html = html.replace('__FOOT_RIGHT__', generated_at[:10])
+    return html
+
+
+def cover_html_combined(manifests: list, generated_at: str) -> str:
+    """Single-volume cover: same Template 07 layout, all four course codes."""
+    tot = lambda k: sum(m['course']['stats'][k] for m in manifests)  # noqa: E731
+    exam_courses = [m for m in manifests if m.get('exam')]
+    exam_q = sum(m['course']['stats']['examQuestions'] for m in exam_courses)
+    codes = ' · '.join(m['course']['code'] for m in manifests)
+    stats = (f"<b>{len(manifests)}</b> learning paths  ·  <b>{tot('modules')}</b> modules  ·  "
+             f"<b>{tot('lessons')}</b> lessons  ·  ~<b>{tot('minutes')}</b> minutes<br>"
+             f"<b>{tot('sections')}</b> lesson sections  ·  <b>{tot('tips')}</b> field tips  ·  "
+             f"<b>{tot('knowledgeCheckQuestions')}</b> knowledge-check questions<br>"
+             f"<b>{tot('rewindQuestions')}</b> rewind questions  ·  "
+             f"<b>{len(exam_courses)} certification exams ({exam_q} questions)</b>  ·  "
+             f"<b>{len(manifests[0]['glossary']['terms'])}</b>-term field glossary")
+    html = COVER_HTML
+    # four course codes instead of one: same anchor grid, smaller code line
+    html = html.replace('font-size: 50pt', 'font-size: 23pt')
+    html = html.replace('__KICKER__', 'CyberRange SOC Academy — Complete Coursework')
+    html = html.replace('__CODE__', esc(codes))
+    html = html.replace('__TITLE__', 'The Complete SOC Analyst Career Curriculum — '
+                                     'Foundations to Specialist Mastery')
+    html = html.replace('__SUMMARY__', esc(
+        'Four complete career learning paths in one volume: every lesson, field tip, knowledge '
+        'check, rewind quiz, hands-on lab preset, capstone exercise and certification-exam '
+        'question bank, reproduced verbatim from the CyberRange SOC Academy course source.'))
     html = html.replace('__STATS__', stats)
     html = html.replace('__FOOT_LEFT__', 'SOC ACADEMY · CAREER LEARNING PATHS')
     html = html.replace('__FOOT_RIGHT__', generated_at[:10])

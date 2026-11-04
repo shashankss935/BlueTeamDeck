@@ -1,10 +1,11 @@
 // ============================================================
 // CyberRange SOC — Specialist elective: Networking Mastery
-// NET-401 — 19 deep lessons, 6 modules mirroring a complete
+// NET-401 — 20 deep lessons, 7 modules mirroring a complete
 // networking curriculum: L1 fundamentals → L2 core networking →
 // L3 protocols & traffic analysis → L4 enterprise network
 // security → L5 advanced & modern networking (IPv6, routing,
-// cloud/containers) → L6 SOC attack hunting. Certifies through
+// cloud/containers) → L6 SOC attack hunting → L7 incident
+// reconstruction (net-20 capstone). Certifies through
 // knowledge checks + rewind quizzes (no career exam — this is a
 // specialization path).
 // ============================================================
@@ -19,7 +20,14 @@ export const NET_TRACK: AcademyTrack = {
 
     // ----------------------------------------------------------
     {
-      id: 'net-01', title: 'How networks actually work: packets, layers and the journey of a request', mins: 10,
+      id: 'net-01', title: 'How networks actually work: packets, layers and the journey of a request', mins: 11,
+      objectives: [
+        'Explain what a packet is and why one packet proves who talked to whom but rarely what was said.',
+        'Map the OSI and TCP/IP layers to the evidence fields each layer contributes to SOC telemetry.',
+        'Trace one web request through DNS, routing, NAT, the TCP handshake and TLS as a chain of witnesses.',
+        'Predict what each device on a path (switch, router, firewall, proxy) can and cannot log about the same conversation.',
+        'Pivot to an alternate evidence layer when the primary layer is missing or tampered with.',
+      ],
       sections: [
         { h: 'Everything is packets', md: `A network moves data in **packets** — self-contained chunks with a header (the address label) and a payload (the cargo). Nothing travels "as a whole": a file leaving your network is sliced into hundreds or thousands of packets, each routed independently, and reassembled at the destination. This is why a single packet can tell you who talked to whom, but it usually takes a **stream of packets** to tell you what was said. Every log you will ever read — firewall, proxy, Zeek, NetFlow — is a summary of packets someone else already examined for you.` },
         { h: 'The two models that organize everything', md: `Two layer maps give analysts a shared vocabulary. The **OSI model** has 7 layers: 1 Physical (electrical signals, cables), 2 Data Link (Ethernet frames, MAC addresses, switches), 3 Network (IP packets, routers), 4 Transport (TCP/UDP, ports), 5 Session, 6 Presentation, 7 Application (HTTP, DNS). The **TCP/IP model** compresses this to 4: Link, Internet, Transport, Application. In practice SOC work lives at layers 3–7: alerts reference IPs (L3), ports and protocols (L4), and URLs, domains and commands (L7). When an alert says "TCP 443 to evil.example", you now know exactly which layers each artifact comes from.` },
@@ -31,10 +39,38 @@ export const NET_TRACK: AcademyTrack = {
         'Interview classic: "which OSI layer is a firewall rule on TCP/445?" — Layer 4 (transport), the port. The IP in the same rule is Layer 3.',
         'When evidence contradicts (endpoint says no connection, firewall says there was one), trust the layer closest to the wire — tampering gets harder the further down you go.',
       ],
+      worked: {
+        scenario: 'In a training capture, workstation WS-0142 (10.20.30.5) is flagged for reaching 203.0.113.9:443 at 02:14:07Z. You hold one small pcap from the core switch covering the window. Walk every layer of the conversation before writing a word of the ticket.',
+        steps: [
+          { action: 'Read the Ethernet header for the L2 witnesses', detail: 'The frame shows source MAC aa:bb:cc:11:22:33 (WS-0142, matching its DHCP lease) and destination MAC of the default gateway. Because the gateway MAC — not the remote server — is the L2 destination, the capture proves the packet was headed for routing: traffic left the subnet rather than staying local.' },
+          { action: 'Read the IP header for the L3 story', detail: 'Source 10.20.30.5, destination 203.0.113.9, TTL 128, protocol 6. TTL 128 is a Windows default barely decremented, consistent with a capture near the source; the reply would return with a much lower TTL after roughly 13 hops. This header is where you learn where in the world the peer lives.' },
+          { action: 'Read the TCP header for the handshake health', detail: 'The first three packets are SYN (flags 0x02) from ephemeral port 49812 to 443, SYN-ACK back, then ACK — a healthy session start. Sequence numbers advancing with window scaling confirm a genuine OS stack rather than a crafted probe, which matters when the ticket alleges custom tooling.' },
+          { action: 'Read the TLS ClientHello for the L7 intent', detail: 'Inside the stream, the ClientHello carries SNI cdn-updates.example, a short cipher list and no ALPN — leaner than the estate browser baseline. Even with the payload encrypted, SNI and JA3 material at the top layer name what the client wanted and which software asked for it.' },
+          { action: 'Correlate every layer into one journey of witnesses', detail: 'The same 5-tuple appears in the firewall ALLOW (02:14:07Z), Zeek ssl.log SNI (02:14:08Z) and the pcap handshake — four witnesses agreeing per layer. No single packet says what the session was, but the layered metadata reconstructs the journey, which is exactly the discipline of incident work.' },
+        ],
+        verdict: 'The capture establishes that WS-0142 opened a TLS session to cdn-updates.example at 02:14:07Z with a healthy handshake and a normal TTL path — each layer contributed one provable fact to that sentence. It does not establish what was exchanged after the handshake (encrypted payload) nor which local process owned the socket; both need endpoint correlation. That is the standard: cite layer-specific evidence, and name the unknowns in the same breath.',
+      },
+      mistakes: [
+        'Treating a firewall ALLOW as proof the application worked — ALLOW only proves the 5-tuple crossed policy; the session may still have failed TLS or died mid-stream.',
+        'Quoting a bare IP or MAC as attribution — DHCP recycles addresses and MACs follow the NIC, so both need a lease window or hostname before they name a machine.',
+        'Assuming your capture point saw everything — a SPAN on one switch misses same-VLAN shortcuts and asymmetric returns, so absent-from-my-pcap is not absent-from-the-network.',
+      ],
+      practice: {
+        guided: 'Replay the layer walk on the lesson capture: identify one field per layer (MAC, TTL, port, SNI) and write a one-line sentence for what each proves. Compare your four sentences against the firewall and Zeek rows for the same session.',
+        challenge: 'Endpoint logs claim no outbound connection while the pcap shows a completed handshake to 203.0.113.9. Write two sentences: what the L4 evidence establishes, and which of capture-point bias, clock skew or a spoofed source would reconcile the contradiction.',
+      },
+      takeaway: 'On shift, this lesson is your evidence map: every alert cites fields from specific layers, and knowing which device wrote which log tells you what that evidence can and cannot prove. When endpoint and network logs disagree, you instinctively weigh the source closest to the wire. It is also the shared vocabulary of every escalation, report and handoff you will write.',
     },
     // ----------------------------------------------------------
     {
-      id: 'net-02', title: 'IPv4 addressing and subnetting: the analyst math', mins: 10,
+      id: 'net-02', title: 'IPv4 addressing and subnetting: the analyst math', mins: 11,
+      objectives: [
+        'Classify any IPv4 address as public, RFC 1918 private, loopback, APIPA or broadcast within seconds.',
+        'Compute same-subnet membership with CIDR and netmasks to predict which conversations crossed a policy checkpoint.',
+        'Recognize sequential-destination sweep patterns as subnet scanning in flow and firewall records.',
+        'Enrich external IPs through whois, ASN and hosting-type lookups before drawing any conclusion.',
+        'Flag the IPv6 logging gap before treating missing IPv6 evidence as evidence of absence.',
+      ],
       sections: [
         { h: 'IPv4 anatomy and binary', md: `An IPv4 address is **32 bits**, written as four decimal octets (e.g. \`192.168.10.47\`). Each octet is 8 bits, so it ranges 0–255. You do not need to do binary math daily, but you must internalize one consequence: addresses group naturally on powers of two — /8, /16, /24, /32 — and almost every "is this suspicious?" question starts with "which group is this address in?"` },
         { h: 'CIDR and the netmask', md: `**CIDR notation** (\`10.20.30.5/24\`) means "the first 24 bits are the network, the rest identify the host". A /24 holds 254 usable addresses (256 minus network and broadcast), a /16 holds 65,534, a /8 holds ~16.7 million. The paired **netmask** for /24 is \`255.255.255.0\`. Two addresses in the same subnet can talk directly (via ARP); different subnets need a **router** in between. The analyst reflex: given an alert pair \`10.20.30.5 → 10.20.99.8\`, both are internal, but they are in *different subnets* — that traffic crossed a router and a firewall, so it was policy-checked and logged. Same-subnet traffic may be invisible to anything above L2.` },
@@ -47,10 +83,38 @@ export const NET_TRACK: AcademyTrack = {
         'Memorize the /12 trap: 172.16–172.31 is private, 172.32+ is not. This single fact flips verdicts on real alerts.',
         'Sequential destination addresses from one source = scanning, no matter how slow. Attackers sometimes scan 5 IPs per day deliberately to dodge "burst" thresholds.',
       ],
+      worked: {
+        scenario: 'A training alert fires on 10.20.30.5 → 172.20.5.5:445, and an external vendor separately reports your egress 198.51.100.7 contacting them at 02:14:07Z. You must classify both pairs and scope the activity. The wrong address math implicates the wrong machines.',
+        steps: [
+          { action: 'Classify the first destination address against RFC 1918', detail: '172.20.5.5 sits inside 172.16.0.0/12 (172.16.0.0–172.31.255.255), so it is RFC 1918 private — an internal server, not an internet host. Port 445 then reads as lateral SMB inside the estate, which flips the question from web filtering to which VLANs may speak SMB at all.' },
+          { action: 'Decide whether the conversation pair crossed a router', detail: '10.20.30.5/24 lives in 10.20.30.0 while the destination sits on different addressing entirely, so the traffic routed and was policy-checked at least once. Cross-subnet SMB should appear in firewall and Zeek logs, where same-subnet SMB might be invisible — subnet math decides which telemetry must exist.' },
+          { action: 'Resolve the post-NAT attribution with timestamp and port', detail: 'The vendor saw 198.51.100.7 — the post-NAT address every internal host shares. Joining timestamp plus translated source port against the NAT table maps 198.51.100.7:40012 at 02:14:07Z back to 10.20.30.5:49812 — WS-0142 specifically, not the mail server the first responder guessed.' },
+          { action: 'Check the flow records for a sweep pattern', detail: 'NetFlow shows the same source touching 10.20.99.1 through 10.20.99.254 sequentially on 445 across six minutes — ordered, complete, uniform ports. Sequential first-to-last-octet coverage is the subnet-scan giveaway; normal file traffic is bursty, repeated and sparse by comparison.' },
+          { action: 'Scope the whole case using the address-class map', detail: 'The scope query aggregates every internal host that contacted 172.20.5.5:445 plus every external sighting of the post-NAT space. Getting the RFC 1918 ranges right (10/8, 172.16/12, 192.168/16) decides which CIDRs the SIEM groups — misclassify one and the scope silently loses hosts.' },
+        ],
+        verdict: 'The evidence establishes internal lateral SMB from 10.20.30.5 toward 172.20.5.5 and attributes the external vendor sighting to WS-0142 via the timestamp-plus-port NAT join — both are address-math outcomes, not guesses. It does not establish why WS-0142 swept 10.20.99.0/24: flow records carry no content, and a misconfigured scanner remains possible until the scanner inventory is checked. The 172.16/12 classification is what kept this an internal-severity case instead of a misrouted internet investigation.',
+      },
+      mistakes: [
+        'Reading 172.32.5.5 as private — the /12 ends at 172.31.255.255, and that single octet error converts an internal case into an imaginary internet investigation.',
+        'Attributing a post-NAT public IP sighting to one workstation without the NAT table — every host behind that egress shares the address, and only timestamp plus translated port discriminates.',
+        'Comparing the same IP across days without DHCP lease windows — recycled addresses routinely implicate machines that were off or reassigned when the event occurred.',
+      ],
+      practice: {
+        guided: 'For the lesson pairs, write which are same-subnet, which crossed a router, and which telemetry source should hold each conversation. Verify your CIDR math with a subnet calculator before reading the answers in the worked example.',
+        challenge: 'A flow record shows 10.44.12.7 touching 10.44.12.1 through 10.44.12.254 in order on UDP/137 within four minutes. Classify the pattern, name the two benign explanations to exclude (registered scanner, name-resolution storm), and write the one-line verdict for the ticket.',
+      },
+      takeaway: 'Every triage starts here: internal or external, which subnet, did it cross a firewall — the three calculations decide scoping, severity and the next telemetry pull. Misreading 172.20.5.5 as public, or attributing a recycled DHCP address to the wrong host, are the two verdict-flipping errors this lesson exists to prevent. The address-class map you build from it powers every SIEM aggregation you will write.',
     },
     // ----------------------------------------------------------
     {
-      id: 'net-03', title: 'Switching, routing, ARP, VLANs and NAT: how packets actually cross networks', mins: 9,
+      id: 'net-03', title: 'Switching, routing, ARP, VLANs and NAT: how packets actually cross networks', mins: 11,
+      objectives: [
+        'Trace a frame across switches, routers and VLAN boundaries and predict where each device logged it.',
+        'Use ARP cache and MAC evidence to pin activity to a physical device across IP changes.',
+        'Recognize ARP poisoning signatures — duplicate IP-to-MAC mappings, unsolicited replies — and name the telemetry that sees them.',
+        'Join pre-NAT and post-NAT records on timestamp plus translated port to attribute external sightings.',
+        'Resolve any IP to its DHCP lease (MAC, hostname, window) before attributing historical activity.',
+      ],
       sections: [
         { h: 'L2: switches, MAC addresses and ARP', md: `Inside one subnet, a **switch** forwards **Ethernet frames** using **MAC addresses** — 48-bit hardware identifiers like \`aa:bb:cc:11:22:33\`, usually burned into the NIC. The **ARP protocol** (Address Resolution Protocol) is the bridge between layers: "who has 10.20.30.99? Tell 10.20.30.5" — the owner replies with its MAC, and both sides cache the answer (**ARP cache**). Why you care: an **ARP cache** entry on a suspect host shows which devices it *actually* talked to recently, and MAC addresses survive IP changes (DHCP renewals, spoofing) — a stolen laptop keeps its MAC. MAC randomization on modern phones is the counter-trend to know about.` },
         { h: 'ARP poisoning: the classic L2 attack', md: `Because ARP is trusting by design, an attacker on the same subnet can **poison** the cache: send unsolicited ARP replies claiming "I am the gateway's IP". Victims send the attacker their traffic; the attacker reads or modifies it (a **man-in-the-middle** position), then forwards it on so nobody notices. Detection tells: duplicate IP→MAC mappings, one MAC claiming many IPs, and ARP replies that nobody asked for. The lesson for telemetry: this is invisible to firewalls (it never leaves the subnet) — it takes **switch-level logs, ARP-watch tooling, or NDR** to see.` },
@@ -63,10 +127,38 @@ export const NET_TRACK: AcademyTrack = {
         'Before writing "host X connected out", verify the DHCP lease window actually covers the alert timestamp — recycled IPs implicate innocent machines.',
         'When requesting logs from an external provider, bring the timestamp AND the source port: post-NAT public IP alone identifies your whole company.',
       ],
+      worked: {
+        scenario: 'A training exercise hands you an external report of 203.0.113.7:40012 → 198.51.100.20:443 at 02:14:07Z, plus a suspicious ARP cache on WS-0142. You hold the edge NAT table, switch CAM and ARP-watch logs, and DHCP leases. Attribute the egress and judge the ARP finding.',
+        steps: [
+          { action: 'Pull the NAT translation table for the window', detail: 'The xlate table shows 10.20.30.5:49812 → 203.0.113.7:40012 created 02:14:06Z. Joining on timestamp ±1s and the translated port 40012 — never on IP alone — resolves the external sighting to WS-0142, because every other host behind 203.0.113.7 used different translated ports that minute.' },
+          { action: 'Read the ARP cache findings on the workstation', detail: 'WS-0142 maps 10.20.30.1 (the gateway) to aa:bb:cc:04:04:04, but ARP-watch shows that same MAC also claiming 10.20.30.250, and the switch logged replies nobody requested. One MAC asserting multiple IPs plus unsolicited replies is the poisoning fingerprint; legitimate gateways answer solicited requests only.' },
+          { action: 'Cross-check the switch CAM and DHCP lease tables', detail: 'The CAM table places aa:bb:cc:04:04:04 on access port Gi1/0/22, cabled to test workstation WS-TEST-3, whose own DHCP lease is separate. Because the MAC follows the NIC rather than the address, the physical port pins the actor even where IPs were spoofed — the L2 identity no rotation changes.' },
+          { action: 'Confirm which sensors could have seen the poisoning', detail: 'Poisoning and any interception stay inside VLAN 30, so firewalls and anything above L3 never log it — only switch logs, ARP-watch or NDR would. Documenting that absence as by-design converts an apparent telemetry gap into an architectural fact and points the remediation at L2 monitoring.' },
+          { action: 'Write the full attribution chain into the ticket', detail: 'External sighting → post-NAT port 40012 → xlate row → 10.20.30.5:49812 → DHCP lease 02:00–02:30Z → WS-0142 → MAC aa:bb:cc:11:22:33 → port Gi1/0/14. Each hop names its source and tolerance, so any analyst can re-walk the chain — the reproducibility standard your evidence must meet.' },
+        ],
+        verdict: 'The external sighting is attributed to WS-0142 through the timestamp-plus-translated-port NAT join, supported by the xlate row and the DHCP lease window — a reproducible four-hop chain. The ARP findings support an attempted man-in-the-middle by the host on Gi1/0/22, based on duplicate IP-to-MAC claims and unsolicited replies; whether any traffic was actually intercepted remains unknown without a poisoned victim cache or flow evidence. Both conclusions rest on the L2/L3 joins, not on the bare addresses the report quoted.',
+      },
+      mistakes: [
+        'Matching an external sighting to an internal host on the public IP alone — every host behind the NAT shares it; only timestamp plus translated port discriminates.',
+        'Reading an ARP cache entry as proof of communication — entries persist after sessions end and can be poisoned; corroborate with CAM tables and flow data.',
+        'Expecting firewall records for intra-VLAN traffic — same-subnet frames never cross the router, so their absence from L3+ logs is expected, not tampering.',
+      ],
+      practice: {
+        guided: 'Given the xlate row (10.20.30.5:53122 → 203.0.113.7:40012 at 02:14:06Z) and a vendor sighting of port 40012 at 02:14:05Z, walk the join step by step and state the clock tolerance you allowed. Then name the DHCP lease that covered 10.20.30.5 at that minute.',
+        challenge: 'A workstation shows three IP-to-MAC mappings for 10.20.30.1 in its cache. Write the five-line plan: which telemetry (ARP-watch, CAM, NDR) you check, what each would prove, and the verdict you write if all three are silent.',
+      },
+      takeaway: 'This is the attribution toolkit for every which-machine-was-it question: NAT tables join external sightings to internal hosts, DHCP leases join IPs to MACs and hostnames, and MACs survive address changes. VLAN and router topology tells you which logs should exist for a conversation, so their absence becomes a finding instead of a mystery. It is also the foundation the lateral-movement and hunting lessons build on.',
     },
     // ----------------------------------------------------------
     {
-      id: 'net-04', title: 'TCP, UDP and the quiet protocols: sessions, ports, DHCP and NTP', mins: 9,
+      id: 'net-04', title: 'TCP, UDP and the quiet protocols: sessions, ports, DHCP and NTP', mins: 11,
+      objectives: [
+        'Read TCP flags and handshake sequences to classify sessions as healthy, scanned, refused or aborted.',
+        'Interpret session shape — duration, byte asymmetry, packet counts — into beacon, browsing or exfiltration candidates.',
+        'Recognize UDP blind spots: one-packet scans, tunneling on 53 and 123, and QUIC riding UDP/443.',
+        'Match destination ports to services and spot direction violations such as outbound SMB from workstations.',
+        'Account for NTP clock skew and ICMP covert channels before fixing any timeline.',
+      ],
       sections: [
         { h: 'TCP: the connection that promises', md: `**TCP** is connection-oriented and reliable: bytes arrive, in order, or the connection complains. Setup is the **three-way handshake** — client **SYN**, server **SYN-ACK**, client **ACK** — then data flows with sequence numbers, acknowledgments and retransmissions; teardown uses **FIN**/**RST**. Every TCP segment carries flags you will see in detection logic: \`SYN\` (start), \`ACK\` (confirm), \`FIN\` (clean close), \`RST\` (abort), \`PSH\` (deliver now), \`URG\` (priority data). A **half-open connection** (SYN sent, no SYN-ACK back) means the port is closed, filtered — or under a SYN flood. Many scans and DoS patterns are pure flag arithmetic.` },
         { h: 'UDP: fast, connectionless, and abused', md: `**UDP** has no handshake, no order, no delivery guarantee — just "send and hope". It carries DNS, DHCP, NTP, VoIP, video, and QUIC (HTTP/3 runs on UDP/443 — a fact that blinds TCP-only inspection appliances). For detection, UDP's lack of state matters: a **UDP scan** is one packet per port; **UDP tunneling** smuggles arbitrary data through port 53 or 123; and amplification DDoS attacks (DNS, NTP monlist) exploit spoofable source addresses. Unusual outbound UDP volume from a workstation is always worth a look.` },
@@ -79,10 +171,39 @@ export const NET_TRACK: AcademyTrack = {
         'QUIC/HTTP3 over UDP/443 is increasingly default (Chrome, mobile apps) — if your proxy only handles TCP, "no web traffic from host X" may mean "no TCP web traffic".',
         'Sequence-number and TTL anomalies (non-increasing TTL across hops, out-of-window sequence numbers) are advanced but reliable signs of crafted packets —IDS rule authors use them, and you can cite them in reports.',
       ],
+      worked: {
+        scenario: 'Training data shows Zeek conn.log rows for WS-0142 (10.20.30.5): 600 sessions to 203.0.113.9:443 across 10 minutes, plus one 41-minute session to 198.51.100.30:8443 that moved 940 MB out. You have session metadata only. Classify both from shape alone.',
+        steps: [
+          { action: 'Group the 600 short sessions by their intervals', detail: 'The sessions repeat every 60s ±3s with orig_bytes around 2,000 and resp_bytes around 1,500, each under 2 seconds. Near-zero interval variance at machine regularity with tiny fixed payloads is the beacon portrait — browsing to a CDN is bursty and bidirectional, which this is not.' },
+          { action: 'Read the handshake health of those short sessions', detail: 'Every session completes SYN, SYN-ACK, ACK and closes FIN/ACK — a polite, fully-formed client. Scans show SYNs without completion or bare RSTs, so healthy flags plus punctual timing narrows the story to scheduled software, wanted or not.' },
+          { action: 'Shape-read the single long session against exfiltration criteria', detail: 'The 198.51.100.30:8443 session runs 41 minutes with 940 MB orig_bytes against 3 MB resp_bytes — extreme upload asymmetry in a single stream on a nonstandard port. Duration times direction is the exfiltration shape; encryption hides content but not a 300-to-1 byte ratio.' },
+          { action: 'Check the flag summary fields for tampering signs', detail: 'The OR-ed flag field shows normal PSH/ACK data flow with two retransmission bursts at 03:11–03:12Z during the upload. Retransmissions on a saturated path repeat sequence numbers inside one session — consistent with loss, not injection; that distinction keeps the report from over-claiming.' },
+          { action: 'Verify NTP health across sources before fixing the timeline', detail: 'NTP peers for WS-0142 and the sensor show offset under 40 ms, so the timeline holds. With skew excluded, the beacons (02:00–02:10Z) and the upload (02:31–03:12Z) sequence into one narrative — call home, then stage data — instead of two unrelated anomalies.' },
+        ],
+        verdict: 'The evidence establishes machine-punctual beaconing to 203.0.113.9:443 (600 sessions, 60s±3s, ~2 KB payloads) followed by a 940 MB upload-dominant session to 198.51.100.30:8443 — C2 and likely exfiltration shapes on one host within an hour. It does not establish what the beacons instructed or what the upload contained: TLS hides payload and flow records cannot name the process, so endpoint correlation and pcap for the 8443 session remain open. The healthy handshakes are what exclude scanning as the explanation for the session count.',
+      },
+      mistakes: [
+        'Treating one RST as proof of blocking — a single reset can be a closed port, an IPS abort or a peer crash; blocking verdicts need DENY logs or a repeated refusal pattern.',
+        'Confusing retransmissions with beaconing — retransmits repeat sequence numbers inside existing sessions, while beacons open new sessions at fixed intervals; mixing them invents C2 where there is only lossy Wi-Fi.',
+        'Reading every UDP/443 session as HTTPS — QUIC is a different protocol; TCP-only tooling silently misses it, and no-web-traffic conclusions become visibility artifacts.',
+      ],
+      practice: {
+        guided: 'Compute the interval mean and spread for the 600 short sessions and the byte ratio for the long one. Write the one-line shape classification for each and check them against the CoV guidance of under 0.2 for machine-regular traffic.',
+        challenge: 'A colleague declares one outbound SMB flow from a file server to be ransomware pre-staging. List the three protocol-shape questions (direction, byte ratio, peer role) whose answers confirm or refute it, and write the verdict each answer would produce.',
+      },
+      takeaway: 'Flag arithmetic and session shape are the daily grammar of firewall, Zeek and NetFlow triage: half-open SYNs read as scans, upload-dominant long sessions read as exfiltration candidates, punctual short sessions read as beacons. Port knowledge turns traffic on 445 into a service, a direction and a host — the difference between a Tuesday and an incident. NTP health protects every timeline you build from here on.',
+      killChain: ['Reconnaissance'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-05', title: 'DNS for defenders: the protocol attackers cannot avoid', mins: 10,
+      id: 'net-05', title: 'DNS for defenders: the protocol attackers cannot avoid', mins: 11,
+      objectives: [
+        'Draw the recursive resolution flow and map each anomaly to the telemetry it produces.',
+        'Interpret record types (A, AAAA, CNAME, MX, NS, TXT, PTR) as investigative signals.',
+        'Recognize DGA signatures from NXDOMAIN ratios, entropy and burst periodicity.',
+        'Detect DNS tunneling from label length, entropy, query types and per-host volume.',
+        'Check for DoH/DoT before concluding a host made no DNS queries.',
+      ],
       sections: [
         { h: 'Why DNS is the analyst\'s best friend', md: `**DNS** (Domain Name System) translates names to IP addresses — and because humans use names, nearly every intrusion *touches DNS at some point*. The phishing link resolves; the implant beacons to a domain; the exfiltration tunnel rides inside queries. Meanwhile DNS is usually logged at your recursive resolvers, giving a compact, high-signal telemetry source that is cheaper to retain than full packets. If you can only monitor one protocol well, monitor DNS.` },
         { h: 'The resolution flow you must be able to draw', md: `A host asks its configured **recursive resolver** (usually the DC or a corporate resolver) for \`www.company.com\`. If the answer is not cached, the resolver walks the hierarchy from the **root servers** (where is \`.com\`?) to the **TLD servers** (where is \`company.com\`?) to the **authoritative nameserver** (which returns the A record). Answers are cached for the record's **TTL** (time to live). Know this flow because the *type* of abnormality maps to the *type* of problem: clients querying root/TLD servers directly are misconfigured or bypassing controls; long chains of **CNAME** referrals ending at fresh domains are infrastructure hopping; and answers with TTLs of 0–60s on a domain used repeatedly are **fast flux** — domain fronting's aggressive cousin.` },
@@ -95,10 +216,39 @@ export const NET_TRACK: AcademyTrack = {
         'Pivot order for a suspicious domain: resolve it, check registration age via RDAP (the Intel module does this live), count your internal clients querying it, then check those hosts\' other traffic — one domain, whole case.',
         'Keep a "longest label" mental threshold: subdomains over ~40 characters are almost never legitimate. Length plus entropy is the cheap tunneling detector you can eyeball.',
       ],
+      worked: {
+        scenario: 'A training case: WS-0142 (10.20.30.5) sends 2,400 queries in 20 minutes; 2,310 return NXDOMAIN. Among the answered ones are 62 TXT queries carrying labels up to 63 characters toward x7f2k.evals-updates.example. Work the resolver logs into a verdict.',
+        steps: [
+          { action: 'Tally the NXDOMAIN ratio and the burst cadence', detail: '2,310 of 2,400 queries (96 percent) fail, arriving in bursts roughly every 15 minutes — the DGA re-seeding candidate domains and connecting only to the registered ones. Human typo storms fail at far lower rates with predictable misspellings; this failure rate is machine-grade.' },
+          { action: 'Inspect the successfully answered domains for infrastructure tells', detail: 'Successful names share the fresh base domain evals-updates.example (RDAP: registered 9 days prior), all resolve to a single 198.51.100.44, and churn through numbered subdomains. Fresh registration, single-host answers and subdomain churn are the infrastructure-hopping pattern the resolution-flow section warns about.' },
+          { action: 'Measure the TXT query labels for tunneling math', detail: 'The 62 TXT queries carry base32 labels of 52–63 characters — far past the 25–30 character legitimate norm — and no label repeats. Long plus high-entropy plus unique-per-query labels aimed at one authoritative server is the tunneling triad: each query smuggles a payload chunk.' },
+          { action: 'Compare the per-host query volume against its baseline', detail: 'Baseline shows WS-0142 at roughly 4 queries per minute; the case window runs 120 per minute, and no other internal host has ever queried the base domain. Rarity plus volume plus label shape is a three-signal case where any single sign alone would stay unproven.' },
+          { action: 'Scope the domain across all of the resolver logs', detail: 'A 30-day distinct-destination pass shows exactly one host touched evals-updates.example, and its other traffic shows no second tunneling family. Single-host scoping sets containment urgency and keeps the report honest about blast radius instead of vague about it.' },
+        ],
+        verdict: 'The evidence establishes DGA-family resolution behavior with an embedded DNS tunnel from WS-0142 toward evals-updates.example — 96 percent NXDOMAIN, 52–63 character unique TXT labels, 120 queries per minute against a 4 per minute baseline. It does not establish how much data left: TXT response sizes and the tunnel protocol are invisible without authoritative-side or pcap evidence, and what the delivered payload did next is unknown. The three-signal overlap is what upgrades this from noisy client to confirmed case.',
+      },
+      mistakes: [
+        'Escalating every NXDOMAIN burst as DGA — dead update servers and typo storms also fail; check entropy, burst periodicity and the per-host baseline before naming the pattern.',
+        'Judging tunneling on label length alone — long CDN tokens and tracking IDs exist; length plus entropy plus non-repetition plus unusual query type together make the case.',
+        'Trusting no-DNS-queries as silence without checking DoH — queries to public resolvers bypass your resolver logs, so absence of logging masquerades as absence of activity.',
+      ],
+      practice: {
+        guided: 'From the lesson rows, compute the NXDOMAIN ratio, list the three label-length facts, and identify which single sign would be weakest on its own. Then sketch the resolution path these queries took and where your resolver logged each hop.',
+        challenge: 'A host pushes 300 queries per minute to unique 40-character subdomains of one domain — all A records, zero NXDOMAIN. Write the two-hypothesis test (tunneling versus CDN churn), name the discriminating field, and state what pcap would add to either answer.',
+      },
+      takeaway: 'DNS is usually your highest-signal, cheapest-retention telemetry, and nearly every intrusion touches it — delivery links resolve, implants beacon through domains, exfiltration rides labels. Daily work is pattern-reading: NXDOMAIN storms as DGA, long high-entropy labels as tunneling, fresh domains as infrastructure — then pivoting one domain to every internal client that queried it. When DNS logs are quiet but 443 flows, DoH is the first suspect you check.',
+      killChain: ['Command and Control', 'Actions on Objectives'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-06', title: 'HTTP, HTTPS and TLS: reading the web stack as evidence', mins: 9,
+      id: 'net-06', title: 'HTTP, HTTPS and TLS: reading the web stack as evidence', mins: 11,
+      objectives: [
+        'Read proxy log fields — method, host, path, status, bytes, user agent — into an L1 triage verdict.',
+        'Distinguish browser-consistent user agents and header sets from implant-typical mismatches.',
+        'Extract SNI, issuer, validity and JA3/JA4 fingerprints from TLS handshakes without decrypting payload.',
+        'Recognize beaconing and exfiltration shapes in encrypted metadata: POST symmetry, byte ratios, regularity.',
+        'Test for domain fronting and CDN abuse with behavioral evidence instead of SNI alone.',
+      ],
       sections: [
         { h: 'HTTP anatomy: what a proxy log actually records', md: `An **HTTP request** is a method + path + headers: \`GET /login?token=abc HTTP/1.1\`, \`Host:\`, \`User-Agent:\`, \`Cookie:\`, \`Referer:\`. The **response** is a status code + headers + body. Your **proxy logs** record this metadata: time, client, method, host, path, status, bytes, user agent, category. That one line answers most L1 questions: who went where, whether they got there (200), and with what tool. The reflexes: **status 200** means success (content reached the client); **3xx** redirects; **4xx** client errors (403 blocked, 404 not found); **5xx** server errors. A 200 on a known-phishing URL is a *confirmed delivery* — escalate scope, not just the alert.` },
         { h: 'User-Agent and method forensics', md: `The **User-Agent** string identifies the client software. Malware authors often get it wrong: a User-Agent claiming "Chrome/120.0" with no other Chrome-typical headers; a bare \`python-requests/2.x\`; a UA string from 2015 on a brand-new host; or perfectly randomized UAs per request. Genuine browsers are *boringly consistent*. **Method** matters too: GET dominates browsing; POST means data left the client (form submission — or exfiltration); PUT/DELETE on internal admin APIs are privileged operations. A POST every 60 seconds with growing bytes-out to a fresh domain is not form behavior.` },
@@ -110,10 +260,39 @@ export const NET_TRACK: AcademyTrack = {
         'When you only have a URL from an alert, the fastest severity triad is: status code (did it load?), domain age (RDAP), and category (proxy verdict) — 30 seconds, defensible call.',
         'Log JA3/JA4 + SNI + bytes per session at your proxy — the four fields that keep HTTPS-era SOCs effective. If your org does not collect them, that is a detection-gap finding for your report.',
       ],
+      worked: {
+        scenario: 'Training data: WS-0142 (10.20.30.5) makes 214 TLS sessions to cdn-updates.example (198.51.100.44) across 9 days — POSTs of roughly 2,100 bytes every 60s±12s with a constant non-browser JA3. A handful of early cleartext HTTP rows show user agent TollSync/1.2. Build the case from metadata alone.',
+        steps: [
+          { action: 'Rank the suspicious destination by its session regularity', detail: 'All 214 sessions cluster at 60-second intervals with ±12 seconds of jitter and near-identical ~2,100-byte POSTs — a CoV around 0.2, machine-punctual. Human and CDN browsing is bursty with varied sizes, so regularity alone reframes the destination as scheduled software.' },
+          { action: 'Fingerprint the client software from the TLS handshake', detail: 'ssl.log shows one constant JA3 across every session, six ciphers and no ALPN — matching no browser build on the estate. A user agent is spoofable; JA3 is structural, so the non-browser fingerprint corroborates implant tooling independent of whatever header the malware chose to send.' },
+          { action: 'Read the SNI and certificate for infrastructure fingerprints', detail: 'SNI is cdn-updates.example; the serving certificate is a Let\'s Encrypt issuance dated 8 days before the first session, for a domain RDAP-dates 9 days old. Certificate freshness matched to domain freshness is the standard attacker-infrastructure fingerprint, and certificate transparency shows no earlier issuances.' },
+          { action: 'Classify the HTTP method mix and byte pattern', detail: 'POST-dominant sessions with ~2,100 bytes out and ~800 in are check-in and tasking symmetry. A software updater polls with light GETs and downloads heavily; the method mix plus fixed payload sizes fits implant tasking, not update traffic.' },
+          { action: 'Scope the estate by JA3 and infrastructure, not IP', detail: 'Searching all ssl.log for the JA3 returns only WS-0142; searching the SNI returns the same host; DNS logs show no other resolver client for the domain. Three independent keys agree on a single-host case, which is what prevents both under- and over-scoping in the report.' },
+        ],
+        verdict: 'The evidence establishes a non-browser TLS client on WS-0142 beaconing to freshly registered infrastructure — 60s±12s POSTs, constant non-browser JA3, a 9-day-old domain with an 8-day-old certificate — a C2 case built entirely without decryption. It does not establish what the POSTs carried or which process owns the socket: payload is encrypted and session metadata cannot name the application, so EDR correlation on WS-0142 is the open action. The early cleartext rows with user agent TollSync/1.2 corroborate the client identity that JA3 implies independently.',
+      },
+      mistakes: [
+        'Treating an HTTP 200 on a phishing URL as a safe outcome — 200 proves the content reached the client, which is exactly why it escalates scope instead of closing the alert.',
+        'Trusting the user agent string as client identity — it is trivially forged; JA3/JA4 and header-order fingerprints are the structural evidence.',
+        'Clearing CDN-hosted C2 because the SNI looks legitimate — domain fronting hides routing inside allowed infrastructure; behavior (POST symmetry, regularity, rarity) is the detection surface.',
+      ],
+      practice: {
+        guided: 'From the lesson rows, compute the interval spread and classify the byte symmetry, then read the certificate facts — issuer, issue date, domain age — into a two-line infrastructure fingerprint. Name which single field would have caught this earliest.',
+        challenge: 'One workstation shows browser-like SNI to a major CDN but POST-heavy, 60-second-regular sessions with a JA3 no browser matches. Write the three-field case (JA3, behavior, rarity) and the one sentence explaining why SNI alone cannot clear it.',
+      },
+      takeaway: 'Most enterprise traffic is encrypted, so your craft lives in metadata: status codes prove delivery, user agents and JA3 prove client software, SNI and certificates prove infrastructure, and timing plus byte symmetry prove behavior. This is how you confirm a phishing URL loaded, fingerprint a non-browser client, and build a C2 case that never decrypts a byte. Certificate transparency and RDAP pivots turn one suspicious session into an infrastructure timeline.',
+      killChain: ['Delivery', 'Command and Control'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-13', title: 'Email on the wire: SMTP, IMAP, POP3 and the anti-spoofing trio', mins: 9,
+      id: 'net-13', title: 'Email on the wire: SMTP, IMAP, POP3 and the anti-spoofing trio', mins: 10,
+      objectives: [
+        'Trace a Received-header chain to the first accepting server and the true origin IP.',
+        'Separate envelope identity (MAIL FROM) from header identity (From:) when judging spoofing.',
+        'Interpret SPF, DKIM and DMARC verdicts — including alignment — for what each actually proves.',
+        'Recognize wire-side email abuse: lookalike infrastructure, mass IMAP downloads, direct-to-MX sending.',
+        'Correlate gateway logs with authentication-results into a documented phishing case.',
+      ],
       sections: [
         { h: 'How a message actually travels', md: `Email is **store-and-forward**: your mail client (MUA) hands the message to a **submission server** (SMTP port 587, authenticated), that server finds the recipient\'s domain via an **MX record** and delivers over **SMTP port 25** to their gateway, which relays it onward to the mailbox server where the user reads it via **IMAP** (143/993 with TLS) or **POP3** (110/995). Unlike a web request, *several servers in different organizations touch every message*, and each hop appends a **Received:** header. That chain is your timeline: when a phishing report lands, the Received headers tell you which server actually accepted it first, from which IP.` },
         { h: 'SMTP: envelope versus letter', md: `An SMTP conversation is plaintext commands: \`EHLO\`, \`MAIL FROM:<ceo@company.com>\`, \`RCPT TO:<victim@supplier.com>\`, \`DATA\`. The critical insight: the **envelope** (MAIL FROM) is negotiated between machines and *routinely forged* — the **header From:** your user sees is just text the sender typed. This split is why email fraud works: nothing in basic SMTP proves the sender. Your mail gateway logs record the envelope sender, recipient, source IP, attachment names and URL verdicts — read them as "who really sent this", while the visible From: is "who they claimed to be". When those two disagree, you have spoofing (or a forwarding service — check the Received chain).` },
@@ -126,10 +305,39 @@ export const NET_TRACK: AcademyTrack = {
         'For any suspicious message, read the Authentication-Results header chain top-to-bottom: each receiving hop records its own SPF/DKIM/DMARC verdict — the oldest entry is closest to the true origin.',
         'Check the visible From: domain AND the envelope domain separately; a pass on one proves nothing about the other. Alignment is the whole point of DMARC.',
       ],
+      worked: {
+        scenario: 'A user reports a CEO wire-transfer request, and the gateway log shows envelope sender billing@meridian-freight-inc.example against visible From: ceo@meridian-freight.example. The message was accepted from 203.0.113.66 at 02:14Z with SPF fail, DKIM none and DMARC fail (p=reject). Document the spoofing case end to end.',
+        steps: [
+          { action: 'Read the Received header chain bottom-up for origin', detail: 'The oldest Received header records acceptance from 203.0.113.66 by your inbound gateway at 02:14:03Z — that IP, not the displayed domain, is the true origin. Later hops append their own records, so reading top-down mistakes relay processing for sending; bottom-up recovers the first witness.' },
+          { action: 'Compare the envelope sender against the visible From', detail: 'MAIL FROM is billing@meridian-freight-inc.example while From: shows ceo@meridian-freight.example — different domains, neither aligned. The envelope is machine-negotiated and routinely forged, and the visible From is typed text; that gap is precisely the room this fraud operates in.' },
+          { action: 'Interpret the SPF, DKIM and DMARC verdicts per hop', detail: 'Authentication-Results records spf=fail for the claimed domain from 203.0.113.66, dkim=none, dmarc=fail. A hard SPF fail on the displayed domain is confirmed spoofing — report impersonation, not spam — and the p=reject policy explains why the gateway quarantined before delivery.' },
+          { action: 'Check the lookalike domain registration infrastructure through RDAP', detail: 'RDAP shows meridian-freight-inc.example registered 6 days ago, MX records pointed at a host in 198.51.100.0/24, zero sending history. Fresh registration plus immediate MX plus no history is the lookalike-infrastructure pattern, and the domain-age pivot turns one email into a domain case.' },
+          { action: 'Scope the recipients through the mail gateway logs', detail: 'Searching the envelope domain and source IP across the window finds 14 recipient attempts in 40 minutes, all quarantined except one delivery to the finance mailbox. Recipient scoping from gateway logs sets the response scope — one delivery and fourteen are different incidents.' },
+        ],
+        verdict: 'The evidence establishes deliberate impersonation: a 6-day-old lookalike envelope domain, hard SPF failure from 203.0.113.66, failed DMARC alignment, and 14 targets with one delivery. It does not establish sender intent beyond spoofing — no payload, no link, pure BEC — and the legitimate ceo@ mailbox shows valid SPF/DKIM, so it was never compromised. Whether the same actor runs sister campaigns from other lookalikes remains unknown without external reporting feeds.',
+      },
+      mistakes: [
+        'Reading the top Received header as the origin — the oldest, bottom-most hop holds the true source; later hops are relays appending their own records.',
+        'Treating a DKIM pass as message trustworthiness — attackers forward originally signed bodies inside new fraudulent wrappers, and the seal covers only the signed parts.',
+        'Stopping at an SPF result without checking alignment — a pass on the envelope domain proves nothing about the visible From domain; DMARC alignment is the actual anti-spoof test.',
+      ],
+      practice: {
+        guided: 'For the lesson message, list the envelope domain, the visible From domain, and each hop\'s authentication verdicts in order. Mark which single verdict proves spoofing and which Received line carries the true source IP.',
+        challenge: 'An AiTM kit proxies the real login page, so SPF, DKIM and DMARC all pass for the legitimate sender. Write three sentences: why email authentication passes, which wire-side evidence still catches it (fresh relay IP, impossible travel on the follow-on sign-in), and what the report may claim versus what it may not.',
+      },
+      takeaway: 'Phishing triage is network analysis as much as mailbox work: Received headers give the true path and source IP, envelope-versus-header mismatches expose spoofing, and per-hop SPF/DKIM/DMARC verdicts turn "looks fake" into documented impersonation. The same telemetry catches the downstream crimes — mass IMAP downloads after credential theft, workstation SMTP bursts, lookalike domains with fresh MX records. This is the evidence chain every BEC and AiTM report is built from.',
+      killChain: ['Delivery'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-14', title: 'VPNs, Wi-Fi and remote access: the perimeter that moved', mins: 9,
+      id: 'net-14', title: 'VPNs, Wi-Fi and remote access: the perimeter that moved', mins: 10,
+      objectives: [
+        'Resolve VPN-pool internal IPs to named users and session windows before attributing internal alerts.',
+        'Predict what IPsec tunneling hides from perimeter sensors and where inner telemetry must come from.',
+        'Detect split-tunnel visibility gaps before declaring missing logs as evidence of absence.',
+        'Recognize evil twin, rogue AP and deauth-flood signatures in wireless controller logs.',
+        'Apply the five-check remote-access playbook: IP-to-user, session window, geo, MFA result, post-session behavior.',
+      ],
       sections: [
         { h: 'Why the VPN log is your new front door', md: `Remote work moved the perimeter: outside traffic no longer arrives at the office firewall — it arrives at the **VPN concentrator**, gets authenticated, and is handed an **internal IP**. The VPN log is therefore the join between the internet and your estate: user, timestamp, source geo/IP, MFA result, and the **assigned internal address**. That last field is the one you use daily: any internal alert on an address that belongs to the VPN pool is not a workstation — it is a *person*, and the VPN log names them. Pivot internal→user in seconds instead of guessing at DHCP.` },
         { h: 'IPsec: the site-to-site workhorse', md: `**IPsec** encrypts at the network layer, most commonly between sites or between a laptop client and the concentrator. **IKE** (UDP 500, and 4500 when NAT-traversal wraps it) negotiates keys; **ESP** (IP protocol 50) carries the encrypted payload in **tunnel mode** (whole inner packet encrypted, outer headers are the tunnel endpoints). What your boundary firewall sees of an IPsec tunnel: UDP 500/4500 and ESP between two endpoints — *nothing inside*. Every inner conversation is invisible at the perimeter, so inner telemetry must come from sensors inside the tunnel (internal NetFlow, endpoint agents). Two offices with a site-to-site tunnel: the traffic crossing it is internal-trust traffic crossing a wire you may not be logging — a classic audit finding.` },
@@ -142,10 +350,39 @@ export const NET_TRACK: AcademyTrack = {
         'Build a "who owns which IP pool" note on day one: VPN pools, DHCP scopes, static server ranges. Every future alert triages faster with that map.',
         'Unpatched SSL-VPN appliances are the internet\'s favorite front door — if your org runs one, the Vulnerabilities module findings on it are always Priority 1.',
       ],
+      worked: {
+        scenario: 'A training alert flags 10.99.7.42 — an address from the VPN pool — for SMB toward 10.20.40.15 at 02:31Z. You hold the concentrator log, the user\'s prior session history and internal flow records. Attribute the alert and validate it.',
+        steps: [
+          { action: 'Map the VPN pool address to its session', detail: 'The concentrator shows session s-88231: user j.alvarez, assigned 10.99.7.42, connected from 198.51.100.77 at 02:00Z with MFA approved. Pool addressing means the alert is a person rather than a machine, so attribution jumps straight to identity instead of DHCP archaeology.' },
+          { action: 'Validate the alert time inside the session window', detail: 'The session ran 02:00–03:15Z and the 02:31Z SMB event falls inside it, so attribution holds. Had the event been 03:30Z, the lease could already be reassigned — window checking is what stops the next user of the address from inheriting the evidence.' },
+          { action: 'Check geo and prior-session baselines for the user', detail: 'Earlier j.alvarez sessions resolve from the 203.0.113.0/24 corporate range during business hours; this one arrives from 198.51.100.77 at 02:00Z. First-seen source plus off-hours timing is the pattern that makes this a case rather than noise — not proof of compromise, but the reason to look.' },
+          { action: 'Correlate the internal flow behavior during the session', detail: 'Flow data shows 10.99.7.42 opening SMB to 10.20.40.15 and Kerberos to the DC inside the session — consistent with the user\'s admin role except for the hour, plus a 212 MB read burst at 03:58Z. Identity explains the protocols; the hour and the volume are what stay suspicious.' },
+          { action: 'Note the tunnel telemetry boundary in the report', detail: 'Everything inside the IPsec tunnel is invisible at the perimeter, and split-tunnel internet traffic bypasses corporate proxy and DNS entirely. The report states the gap explicitly — no web telemetry for this session — instead of implying nothing happened.' },
+        ],
+        verdict: 'The evidence establishes that user j.alvarez, connecting from 198.51.100.77 with approved MFA at 02:00Z, held 10.99.7.42 during the 02:31Z SMB event — pool-map and session-window attribution is solid. Whether the actor was the user or someone holding the session is unknown: MFA fatigue patterns and endpoint posture are identity-side questions, and split-tunnel egress is unlogged. The report says session attributed, actor unverified — the honest boundary this lesson trains.',
+      },
+      mistakes: [
+        'Attributing a VPN-pool IP to the most recent user without checking the session window — leases reassign within minutes of disconnect, and the next user inherits the evidence.',
+        'Writing no-proxy-activity for a remote user as suspicious silence — split-tunnel traffic never touches corporate sensors, so the gap is architectural, not behavioral.',
+        'Reading perimeter logs of ESP and IKE as the tunnel was quiet — boundary sensors see the wrapper only; inner conversations need internal flow or endpoint telemetry.',
+      ],
+      practice: {
+        guided: 'Given the lesson concentrator row — user, pool IP, timestamps, geo — write the four-line attribution: pool-to-user, window check, geo baseline, and what remains unverified. Compare your wording with the session-attributed-actor-unverified standard.',
+        challenge: 'An alert lands on 10.99.7.42 at 03:30Z, but the last session for that lease ended 03:15Z. Write the two-hypothesis test (reassignment versus clock skew), name the log that decides it, and phrase the ticket line you write while it is unverified.',
+      },
+      takeaway: 'The VPN log is the join between the internet and your estate: pool IPs name people, session windows validate timestamps, and geo plus MFA fields turn logins into identity evidence. Daily work means attributing internal alerts through the pool map first, and checking split-tunnel and IPsec blind spots before writing "no evidence found". Unpatched SSL-VPN appliances and MFA-fatigue approvals are the two entry patterns you check reflexively.',
+      killChain: ['Delivery', 'Exploitation'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-09', title: 'Packet analysis for SOC analysts: a Wireshark-native workflow', mins: 9,
+      id: 'net-09', title: 'Packet analysis for SOC analysts: a Wireshark-native workflow', mins: 11,
+      objectives: [
+        'Profile a capture with Conversations, Protocol Hierarchy and IO Graphs before reading any packet.',
+        'Apply the load-bearing display filters and turn shown-packet counts into scan and session conclusions.',
+        'Follow TCP streams to extract cleartext evidence and cite packet numbers and stream ids reproducibly.',
+        'Read handshake health to distinguish retransmissions, injections, zero-window freezes and aborts.',
+        'Export transferred objects for hashing and pivoting while keeping capture hygiene and approval notes.',
+      ],
       sections: [
         { h: 'When you are the one with the pcap', md: `Most SOC shifts never open Wireshark; every SOC analyst must be able to. The moment you inherit a pcap — from an IR capture, a network sensor, a colleague — panic wastes the first hour. The workflow below turns a mystery file into a defensible timeline in about 15 minutes. The golden rule: **filter first, read second.** Never scroll raw packets; there are 100,000 of them and your eyes are not a detection engine.` },
         { h: 'Step 1: statistics before reading anything', md: `Open the **Statistics** menus first. *Conversations* (Endpoints) ranks every IP pair and port pair by bytes/packets — the top external conversation is usually the story. *Protocol Hierarchy* shows the traffic mix — TLS dominating is normal; a spike of DNS, ICMP, or Telnet is a lead. *IO Graphs* plots bytes over time — a flat line with periodic spikes is a beacon's portrait. These three views let you *describe the capture* before reading a single packet: "94% TLS, one host moving 80% of bytes, spikes every 60 seconds".` },
@@ -158,10 +395,38 @@ export const NET_TRACK: AcademyTrack = {
         'Learn the two filter syntaxes once and label them in your notes: capture filter (`tcp port 443`, BPF) vs display filter (`tcp.port == 443`) — mixing them up is every analyst\'s first Wireshark bug.',
         'tshark (the CLI twin) runs the same filters headless: `tshark -r case.pcap -Y "http.request" -T fields -e http.host` — the batch way to answer "which hosts were contacted".',
       ],
+      worked: {
+        scenario: 'A training pcap holds 118,000 packets from a core-span window covering WS-0142 (10.20.30.5), and the ticket says possible C2. You have fifteen minutes and must produce findings that survive handoff. Run the workflow in order.',
+        steps: [
+          { action: 'Profile the capture with Conversations and Protocol Hierarchy', detail: 'Statistics views rank 10.20.30.5 → 198.51.100.44:443 as the top external pair by bytes, with the traffic mix at 91 percent TLS and an unexpected 4 percent DNS. Before reading a packet you can already write the description that directs every next filter: one host dominates, TLS plus anomalous DNS.' },
+          { action: 'Graph the IO pattern to expose beacon periodicity', detail: 'The IO graph for the pair shows a flat baseline with spikes every ~60 seconds across the whole window — the beacon portrait in one exhibit. A screenshot with time axis and byte scale communicates more to reviewers than a thousand-line packet list ever will.' },
+          { action: 'Filter to the pair and count session outcomes', detail: 'Filtering SYN-only packets for the pair shows 214; adding SYN-ACK shows 214 completions — every connection succeeded. Turning shown-packet counts into conclusions is the workflow\'s core trick: 214 successful, regularly spaced sessions, neither a scan nor failures.' },
+          { action: 'Follow one stream and cite it in the ticket', detail: 'Follow TCP Stream on one session shows TLS records only, as expected, but the ClientHello exposes SNI cdn-updates.example and a lean cipher list. The stream id and packet number go into the ticket — tcp.stream eq 77, packet 45203 — because a finding without a citation cannot be reproduced.' },
+          { action: 'Sanity-check the TCP health across all sampled streams', detail: 'Sampled streams show clean handshakes, PSH/ACK data flow and FIN closes, with two retransmission bursts at 03:11Z during a large upload. The bursts repeat sequence numbers inside existing sessions — path loss, not injection — and writing that distinction is what keeps the report from over-claiming.' },
+        ],
+        verdict: 'The capture establishes 214 successful TLS sessions from WS-0142 to cdn-updates.example at roughly 60-second intervals with a non-browser ClientHello, cited by stream ids and packet numbers — a reproducible C2-shaped case. It does not establish payload content, which is encrypted, or the owning process, which pcap cannot name; the retransmission bursts remain ambiguous path behavior. The statistics-first order is what turned a 118,000-packet file into findings instead of scrolling.',
+      },
+      mistakes: [
+        'Scrolling raw packets instead of filtering — a hundred thousand packets defeat human reading, and every step of the workflow exists to keep you inside filtered views.',
+        'Mixing capture-filter and display-filter syntax — tcp port 443 records, tcp.port == 443 shows; the wrong one either captures nothing or errors mid-investigation.',
+        'Reading retransmissions as beacons or injections — retransmits repeat sequence numbers inside one session, beacons open new sessions at intervals, and injected segments never retransmit properly; three phenomena, three verdicts.',
+      ],
+      practice: {
+        guided: 'Run the lesson order on the sample capture: Conversations, Protocol Hierarchy, IO graph, then the SYN filter with counts. Write the four one-line findings with packet citations exactly as they would be pasted into a ticket.',
+        challenge: 'A stream shows data segments that never retransmit and a server that never acknowledges them. Write the two-hypothesis test (asymmetric capture versus injection), name the check that discriminates, and phrase the finding honestly either way.',
+      },
+      takeaway: 'When a pcap lands on your desk, the filter-first workflow turns an intimidating file into a defensible timeline in minutes: statistics describe the capture, filters isolate the story, streams recover cleartext, handshake reads explain behavior. Every finding cites packet numbers and stream ids so the next analyst reproduces it exactly — that reproducibility, not packet-count heroics, is the professional standard. The same workflow runs headless in tshark for batch triage.',
     },
     // ----------------------------------------------------------
     {
-      id: 'net-07', title: 'Network security architecture: zones, firewalls, proxies and segmentation', mins: 9,
+      id: 'net-07', title: 'Network security architecture: zones, firewalls, proxies and segmentation', mins: 10,
+      objectives: [
+        'Classify assets into zones — internal, DMZ, cloud — and let zone traversal drive severity multipliers.',
+        'Distinguish packet-filter, stateful and NGFW evidence by what each generation could and could not log.',
+        'Treat forward-proxy absence as a reportable gap in outbound web evidence.',
+        'Explain IDS/IPS/NDR placement and read rule structure well enough to validate a detection.',
+        'Map segmentation boundaries to the traffic that was policy-checked versus the traffic nobody watched.',
+      ],
       sections: [
         { h: 'Zones and the DMZ', md: `Enterprise networks are organized into **zones** by trust: **internal** (workstations, servers), **DMZ** (internet-facing services — web, mail gateways), **external** (everything else), plus increasingly **cloud** VPCs. The **DMZ** exists so that when (not if) the public web server falls, the attacker lands in a sacrificial zone walled off from the crown jewels. Zone membership is your first severity multiplier: lateral SMB from DMZ→internal is an architect's nightmare and an automatic escalation; the same traffic inside a lab VLAN is a Tuesday.` },
         { h: 'Firewalls: three generations', md: `A **packet-filter** firewall reads L3/L4 (IPs, ports) per packet with no memory — fast and blind. A **stateful** firewall tracks connections (the handshake, who initiated) and only allows packets belonging to legitimate sessions — the default for 20 years. A **next-generation firewall (NGFW)** adds L7: application identification (this is YouTube *inside* 443), user identity, URL categories, and TLS inspection. Every log line you get from a firewall is shaped by which generation wrote it: "ALLOW TCP 443" (stateful) vs "ALLOW ssl session to finance-category URL for user jdoe" (NGFW). Knowing which wrote your evidence tells you what it *could not* see.` },
@@ -174,10 +439,38 @@ export const NET_TRACK: AcademyTrack = {
         'Ask for (or draw) the network diagram with zones AND logging points — investigations on an architecture you can picture are twice as fast and half as wrong.',
         'A "flat" network (everything can reach everything on any port) is a finding, not just a risk: write it into every incident report that crossed a segment it should not have been able to cross.',
       ],
+      worked: {
+        scenario: 'A training alert shows SMB (445) from DMZ web server 10.30.5.10 toward internal file server 10.20.40.15 — denied once, then allowed twice. You hold the zone diagram, the stateful firewall logs and Zeek metadata from the core chokepoint. Work the case and its architecture finding.',
+        steps: [
+          { action: 'Scale the severity by the zone traversal first', detail: 'The pair crosses the DMZ-to-internal boundary the DMZ exists to protect, and a public web server initiating SMB inward is the classic post-webshell lateral path. Zone math, not payload knowledge, is what makes this automatic escalation regardless of what the bytes contain.' },
+          { action: 'Identify which firewall generation wrote this log line', detail: 'The log carries only 5-tuple, action and rule id — a stateful firewall, so no user, URL or application identity exists in this source. Knowing the generation prevents expecting fields that were never captured and directs identity questions to the NGFW or Zeek instead.' },
+          { action: 'Read the deny-then-allow sequence as lateral movement evidence', detail: 'A DENY at 02:14:03Z under the DMZ default-deny rule, then ALLOWs at 02:16:11Z and 02:19:40Z under a legacy admin-maintenance rule. Probe-then-success-under-a-broader-rule is the movement signature: the actor found an allowed path, and the two ALLOWs are the pivot list.' },
+          { action: 'Corroborate the pattern with sensors that saw metadata', detail: 'Zeek dce_rpc.log in the same minutes records SVCCTL pipe writes from 10.30.5.10 to 10.20.40.15 — remote service creation, the PsExec pattern. The stateful firewall could never show this; the sensor at the chokepoint did, which is the which-sensor-intersects-the-path question answered in practice.' },
+          { action: 'Write the architecture finding alongside the incident verdict', detail: 'The ticket records a DMZ host reaching internal 445 under a legacy maintenance rule, east-west logging existing only at the core chokepoint, and no source restriction on the rule. The incident gets contained; the architecture gets flagged — findings like that are a legitimate product of incident work.' },
+        ],
+        verdict: 'The evidence establishes attempted-then-successful lateral SMB with remote service creation from a DMZ host to an internal file server, corroborated by the firewall action sequence and Zeek dce_rpc metadata. It does not establish what the created service executed or whether persistence followed — command content is beyond these sensors — so endpoint logs on 10.20.40.15 remain the open action. The stateful firewall\'s silence on identity was a generation limitation, not a gap in your process.',
+      },
+      mistakes: [
+        'Treating a firewall ALLOW as evidence of legitimate purpose — ALLOW is a policy decision, and legacy maintenance rules are exactly how attackers convert policy into passage.',
+        'Expecting user or URL fields from a stateful firewall log — the generation determines the fields; demanding identity evidence from a 5-tuple source wastes triage time.',
+        'Forgetting that same-VLAN traffic may be unlogged — absence from firewall logs inside a zone is expected, not proof nothing happened; check the sensor map before writing no-evidence.',
+      ],
+      practice: {
+        guided: 'On the lesson diagram, mark which sensors intersect the DMZ-to-internal 445 path and which fields each contributes. Then write the severity sentence that zone membership alone justifies.',
+        challenge: 'Your SOC runs no forward proxy and everything egresses directly. Draft the two-sentence gap finding: what evidence is lost (URL, user agent, category), which compensating sources exist (Zeek SNI/JA3, DNS logs), and what you can still honestly conclude from 5-tuples alone.',
+      },
+      takeaway: 'Architecture literacy turns every log line into a statement about placement: a stateful firewall ALLOW is a 5-tuple fact, an NGFW line adds user and category, and intra-VLAN traffic may appear in nobody\'s logs at all. On shift you scale severity by zone membership — DMZ-to-internal SMB escalates automatically — and you cite sensor-farm gaps as findings in their own right. This mental map is what makes the telemetry and hunting lessons land on real networks.',
     },
     // ----------------------------------------------------------
     {
-      id: 'net-08', title: 'Network telemetry: firewall, proxy, NetFlow, Zeek and pcap — what each one proves', mins: 9,
+      id: 'net-08', title: 'Network telemetry: firewall, proxy, NetFlow, Zeek and pcap — what each one proves', mins: 11,
+      objectives: [
+        'Rank telemetry sources by the richness-versus-retention trade and choose the right source per question.',
+        'Read firewall and NAT lines for policy verdicts while naming what they cannot prove.',
+        'Apply NetFlow/IPFIX to baselining, long-tail detection, beacon counting and scoping.',
+        'Use Zeek logs — conn, dns, http, ssl, files, weird — as the pivot database keyed by uid.',
+        'Braid sources with explicit join keys (time ±skew, IP:port, device ids) and document every pivot reproducibly.',
+      ],
       sections: [
         { h: 'The evidence hierarchy', md: `Network evidence trades **richness against retention**. At the rich end, **pcap** (full packet capture) is ground truth — every byte — but expensive, so kept for hours/days and captured selectively. In the middle, **Zeek logs** and **proxy logs** carry L7 metadata (URLs, SNI, files seen). At the lean end, **NetFlow** and firewall session logs answer only "who talked to whom, when, how much" — but scale to *everything*, for *months*. An investigation moves **down the pyramid** as suspicion rises: start with flow/firewall breadth, escalate to proxy/Zeek detail, and only then request pcap for the final proof.` },
         { h: 'Firewall and NAT logs', md: `A firewall log line is a session verdict: timestamp, action (**ALLOW/DENY**), rule that decided, interface/zone, protocol, src/dst IP, src/dst port, bytes, and (with NAT) the **translated** addresses. What it proves: policy decisions and 5-tuple existence. What it cannot prove: content, URL, hostname, or whether an ALLOWed session was actually legitimate. Read DENY storms as recon (scans hit denies); read ALLOWs to unusual destinations as the pivot list for deeper sources. The xlate (NAT) table is the join between internal and external views, as covered in the NAT lesson.` },
@@ -190,10 +483,38 @@ export const NET_TRACK: AcademyTrack = {
         'Build a personal "source cheat-sheet": for each telemetry source — what fields exist, how long retention is, where it is queried. Half of senior-analyst speed is knowing which source answers which question in one second.',
         'When scoping, always query the two "census" sources (firewall + NetFlow) across the *whole* window first — jumping straight to pcap misses every other affected host.',
       ],
+      worked: {
+        scenario: 'A training case asks for every host that touched 198.51.100.44 in the last 30 days. Retention is NetFlow 90 days, Zeek 14, pcap 72 hours. Choose the source order, then defend it.',
+        steps: [
+          { action: 'Start at the census layer for full breadth', detail: 'The NetFlow query over 30 days returns WS-0142 with 214 flows plus a single one-off hit from a scanner and nothing else. Flow breadth proves nothing about content but bounds the case completely — starting at pcap would have scoped only the last three days.' },
+          { action: 'Escalate to the Zeek logs for host detail', detail: 'Zeek retention covers the recent 9-day window: ssl.log gives SNI, constant JA3 and per-session timestamps, and conn.log uids link each session to the dns.log resolution seconds earlier. The uid is the join key that makes one conversation traceable across five log types.' },
+          { action: 'Join the firewall ALLOW verdicts for policy context', detail: 'The firewall shows all 214 sessions ALLOWed under the egress any-any-443 rule — policy context Zeek lacks. The report can now state not just that sessions occurred but that no control objected, which is itself a finding about the egress rule.' },
+          { action: 'Spend the pcap on the decisive hour only', detail: 'pcap is captured filtered on the pair for one hour: the ClientHello confirms the lean JA3 byte-for-byte, and export recovers nothing because TLS. Burning the scalpel on the decisive hour — not the whole window — is the discipline that keeps scarce evidence available.' },
+          { action: 'Write the pivot chain with its join keys', detail: 'The ticket records: NetFlow 30-day scope (all hosts) → Zeek uid chain across ssl, dns and conn → firewall ALLOW under egress-443 → pcap packet citation for SNI. Each arrow names its join — time ±2s, uid, 5-tuple — so the chain survives handoff intact.' },
+        ],
+        verdict: 'The evidence establishes a 30-day scope of exactly one internal host touching 198.51.100.44, with nine days of regular TLS sessions documented through Zeek, corroborated by firewall policy and pcap handshake facts — each source used at its resolution strength. It does not establish payload content or the process owner, and the scanner one-off remains unresolved pending the scanner inventory. Retention windows — 90, 14 and 3 days — are what shaped which conclusions were possible, and the report says so.',
+      },
+      mistakes: [
+        'Opening a 30-day scoping question with pcap — full packets answer depth, not breadth; the census sources exist to bound the case before scarce evidence is spent.',
+        'Joining logs on exact timestamp equality across devices — seconds of clock skew invert cause and effect; join with a tolerance and check NTP health first.',
+        'Treating a Zeek uid as globally unique forever — uids are per-process, so a restarted sensor can collide; pair uid with timestamp and sensor id in long investigations.',
+      ],
+      practice: {
+        guided: 'For the lesson case, write which source answers each question — scope, identity, policy, proof — and the retention window that constrains it. Then draft the one-line pivot chain with explicit join keys.',
+        challenge: 'You must answer whether any host exfiltrated to 203.0.113.0/24 last quarter, but Zeek retains only 14 days. Write the source plan: which census source covers the quarter, what Zeek can still add, and the exact sentence disclosing the 14-day detail gap.',
+      },
+      takeaway: 'Every investigation moves down the evidence pyramid: flow and firewall census first for breadth, Zeek and proxy for detail, pcap last for proof — and you check retention windows before promising deliverables. Daily craft is choosing the source that answers the question in one query and writing your joins so anyone can re-walk them. The source cheat-sheet you build from this lesson is the highest-velocity artifact of your first month on shift.',
     },
     // ----------------------------------------------------------
     {
       id: 'net-15', title: 'Active Directory on the wire: Kerberos, LDAP and SMB as evidence', mins: 10,
+      objectives: [
+        'Read the Kerberos exchange — AS-REQ, TGS-REQ, AP-REQ — and map abuse signatures to DC events.',
+        'Detect Kerberoasting, AS-REP roasting and RC4 downgrades from 4768/4769 patterns.',
+        'Recognize LDAP enumeration bursts and SPN queries from non-admin hosts as directory recon.',
+        'Identify SMB lateral tells: workstation-to-workstation 445, admin shares, named-pipe service creation.',
+        'Join DC identity events with wire sessions into the account-plus-host-plus-action triple.',
+      ],
       sections: [
         { h: 'Why AD traffic is everywhere', md: `In a Windows estate, **Active Directory** is the identity backbone, and its protocols touch nearly every session you will ever investigate: logging on uses **Kerberos**, finding objects uses **LDAP**, touching files and remote administration uses **SMB**. That ubiquity is both gift and trap: it means these protocols carry rich evidence of *who did what*, but it also means they are almost always allowed through every firewall — which is exactly why attackers tunnel their movement through them. Reading AD protocols on the wire (and their DC logs) is the difference between "a connection happened" and "THIS account moved THIS way".` },
         { h: 'Kerberos: the ticket exchange you must be able to read', md: `The flow: client asks the **Key Distribution Center** (the DC, port 88) for a **Ticket-Granting Ticket** (**AS-REQ/AS-REP**, DC event 4768), then trades the TGT for a **service ticket** (**TGS-REQ/TGS-REP**, event 4769), then presents that ticket to the target service (**AP-REQ**). Healthy Kerberos is precise, timestamped, and encrypted with strong ciphers. The abuse signatures: **Kerberoasting** — one account requesting TGS tickets for MANY service accounts in a burst (cracking them offline; 4769 flood with distinct service names); **AS-REP roasting** — requests for accounts with pre-auth disabled (4768 with pre-auth-not-required); **RC4 downgrade** — tickets using legacy etype 0x17, rare post-2020 and a hallmark of tools like Mimikatz; **Pass-the-Ticket** — a ticket reused from a machine that never requested it (requesting host ≠ presenting host).` },
@@ -206,10 +527,39 @@ export const NET_TRACK: AcademyTrack = {
         'Memorize five DC event IDs — 4768 (TGT), 4769 (service ticket), 4776 (NTLM), 4624 type 3 (network logon), 4625 (failure) — they cover 90% of identity triage.',
         'An RC4 (etype 0x17) service ticket in 2020+ estates is nearly always attacker tooling. Alert it; it is one of the cheapest high-fidelity detections in the domain.',
       ],
+      worked: {
+        scenario: 'The DC event stream shows 34 TGS requests (4769) from WS-0142 for 34 distinct service-account SPNs within 90 seconds, all etype 0x17, under user svc-reporting. Zeek shows matching 88/tcp sessions to the DC. Build the Kerberoasting case and chase its objective.',
+        steps: [
+          { action: 'Pattern the 4769 ticket burst against its baseline', detail: 'Baseline shows a few TGS requests per workstation per hour, for the few services that host actually uses. Thirty-four tickets for 34 distinct SPNs in 90 seconds from one workstation is the Kerberoasting shape — bulk service-ticket solicitation for offline cracking, not application behavior.' },
+          { action: 'Read the encryption etype field on every ticket', detail: 'Every 4769 records etype 0x17 (RC4) in an estate enforcing AES since 2020. RC4 downgrade is the hallmark of common cracking tooling that cannot or will not negotiate AES — one field carrying near-conviction weight in the verdict.' },
+          { action: 'Corroborate the wire session shape against Zeek conn.log', detail: 'Zeek conn.log shows 34 short 88/tcp sessions from WS-0142 to the DC in the same 90 seconds, roughly 1 KB each, matching the 4769 timestamps ±1s. The wire confirms machine-paced solicitation and excludes log-parser duplication — identity and network evidence agree.' },
+          { action: 'Identify the requesting account and its standing rights', detail: 'The requests carry svc-reporting — a service account holding interactive logon rights it should never have. A service account requesting bulk SPN tickets is doubly anomalous: wrong account class and wrong volume, and it names exactly which credential needs immediate reset.' },
+          { action: 'Scope the hours after the burst for objectives', detail: 'Forty minutes after the burst, Zeek shows WS-0142 opening SMB to FS-01 on the C$ admin share — the classic crack-then-move sequence. Scoping connects the Kerberoast to its objective, upgrading the case from credential exposure to active lateral movement.' },
+        ],
+        verdict: 'The evidence establishes Kerberoasting from WS-0142 under svc-reporting — a bulk 4769 burst with RC4 downgrades, matching 88/tcp wire sessions, followed by admin-share SMB — with account, host and action joined across DC and wire. It does not establish that the RC4 ticket was actually cracked: offline cracking leaves no wire trace, so the account reset and credential review proceed regardless. The etype field and the SPN diversity are the two facts that make this a case rather than a service-discovery footnote.',
+      },
+      mistakes: [
+        'Treating every 4769 burst as service discovery — legitimate monitoring tools bulk-query, but from named scanner hosts with stable baselines; unowned bursts are Kerberoasting until proven otherwise.',
+        'Assuming a Kerberoasted account was used — the ticket request proves exposure, but offline cracking leaves no wire evidence; confirmation needs the follow-on logon.',
+        'Clearing workstation-to-workstation 445 because SMB is normal — normality attaches to client-to-fileserver pairs; workstation pairs are the lateral tell at any volume.',
+      ],
+      practice: {
+        guided: 'Given the 4769 rows — SPN, etype, timestamp, user — compute the burst rate and distinct-SPN count, then write the two-field case statement. Add the Zeek filter that would corroborate the matching 88/tcp sessions.',
+        challenge: 'A CIFS ticket for FS-01 is presented from a host that never requested it. Write the pass-the-ticket test — requesting host versus presenting host — name both evidence sources, and phrase the verdict with what remains unknown.',
+      },
+      takeaway: 'AD protocols are everywhere and always allowed, so identity and wire evidence must be read together: DC events name the account, Zeek and flow name the host and session, and the join — a 4769 for CIFS on the file server plus SMB one second later — is the triple every lateral-movement case needs. On shift that means flagging RC4 tickets and 4769 bursts on sight and treating workstation-to-workstation 445 as an incident by default. This is the identity spine of the hunting lessons.',
+      killChain: ['Installation', 'Actions on Objectives'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-16', title: 'Zero trust, NAC and identity-aware networks: when location stops mattering', mins: 8,
+      id: 'net-16', title: 'Zero trust, NAC and identity-aware networks: when location stops mattering', mins: 9,
+      objectives: [
+        'Explain the three zero-trust principles and how they change the meaning of internal evidence.',
+        'Read NAC/802.1X logs — EAP failures, posture results, quarantine moves — as device-identity telemetry.',
+        'Contrast identity-native ZTNA logs with IP-native VPN logs and adjust correlation keys accordingly.',
+        'Use micro-segmentation DENY events as a near-zero-false-positive hunt surface.',
+        'Map which zones are policy-enforced versus monitored-only before scoping any incident.',
+      ],
       sections: [
         { h: 'The castle-and-moat problem', md: `Classic security = a hardened edge and a soft, *trusted* inside: get past the firewall (one phish, one VPN bug) and everything internal talks to everything. **Zero trust** is the correction, built on three principles: **verify explicitly** (authenticate and authorize every request — user, device, location, risk), **least-privilege access** (just the app/data needed, just now), and **assume breach** (design as if the attacker is already inside: segment, encrypt, log). For analysts, zero trust changes the *meaning* of evidence: "the connection came from inside" stops being a defense — everything internal is now authenticated, authorized and logged per-request.` },
         { h: 'NAC: controlling who plugs in', md: `**Network Access Control** decides whether a device may join the network at all. The 802.1X pattern: the switch port (or WLC) blocks traffic until the device authenticates via **EAP** against **RADIUS**; **posture checks** then verify patch level, disk encryption, AV presence — failing devices land in a **quarantine VLAN** with only remediation servers reachable. Analyst-visible logs: EAP auth failures (device- or credential-level brute force), posture-fail storms (a fleet suddenly non-compliant — failed patch push or malware tampering), and devices appearing on ports/VLANs they have never touched. Guest/IoT device on a corporate VLAN is a NAC finding, not just a curiosity.` },
@@ -222,10 +572,38 @@ export const NET_TRACK: AcademyTrack = {
         'Severity scoring: replace "came from internal → lower" with "unverified internal source → raise". The old reflex is exactly what zero trust exists to break.',
         'IdP conditional-access logs correlate with network events by user+time, not IP. Learn that join early — half of zero-trust investigation is identity archaeology.',
       ],
+      worked: {
+        scenario: 'A training case compares two paths to the same finance app: one device reaching it through the ZTNA broker with a failed posture check, and a printer-VLAN host reaching it across a flat segment. Both leave logs, but not the same logs. Compare what each access model recorded.',
+        steps: [
+          { action: 'Read the ZTNA broker decision log line first', detail: 'The ZTNA log is identity-native: user fin-analyst-2, device posture FAIL with disk encryption disabled, app finance-portal, decision ALLOW under policy exception, 02:31Z. Every field an IP-native VPN log lacks is present — who, device state, and which policy decided, in one line.' },
+          { action: 'Score the posture-fail allow against zero-trust severity rules', detail: 'Posture failure plus allow means an unmanaged-state device touched a sensitive app — escalation regardless of network location, the exact inversion of the internal-means-lower reflex. The exception flag becomes the next pivot: who granted it and when, because exceptions are the soft spots of zero trust.' },
+          { action: 'Trace the flat-VLAN path to the same app for contrast', detail: 'The printer-VLAN traffic appears only as 5-tuples in the core flow export — 10.60.5.20 to the finance app on 443 — with no user, no posture and no decision record. Same destination, radically weaker evidence: the access model, not the analyst, determined the evidence quality.' },
+          { action: 'Use the micro-segmentation DENY events as hunt surface', detail: 'DENYs for the window show two workloads attempting 1433 to the database outside policy — near-zero-false-positive signal that something tried to break policy. Under flat networking those attempts hide inside allowed noise; enforcement turns denied attempts into a queryable list.' },
+          { action: 'Correlate the identity and network evidence for the story', detail: 'Joining on user and time rather than IP: the broker ALLOW at 02:31Z, the posture change at 02:12Z when the encryption service stopped, and a database DENY from the same device at 02:40Z — three sources, one narrative. Identity-native keys braid the case where IP keys would have failed.' },
+        ],
+        verdict: 'The evidence establishes that a device with failed posture reached the finance app through a policy exception and later violated database policy — both from identity-native logs a flat network could not have produced. It does not establish intent: an admin debugging encryption and an attacker disabling it look identical here, and the exception grantor plus the endpoint process are the open questions. The contrast with the printer VLAN\'s anonymous 5-tuples is itself the finding — access model decides evidence quality.',
+      },
+      mistakes: [
+        'Lowering severity because a source is internal — zero trust removes that discount by design; unverified internal sources score upward, not downward.',
+        'Hunting the wire for ZTNA-protected traffic — per-app encrypted tunnels bypass network sensors, so no-flow-evidence may be architectural and identity logs carry the case.',
+        'Reading fleet-wide NAC posture failures as device fault alone — a broken patch push and malware tampering with agents look similar; the fleet pattern decides which.',
+      ],
+      practice: {
+        guided: 'For the broker log line, list every field and write the equivalent multi-source query you would need from VPN, DHCP and firewall logs to get the same facts. Note how many joins the identity-native log saves.',
+        challenge: 'Micro-segmentation DENYs spike from 2 per day to 400 after a deployment. Write the two-hypothesis triage (new service misconfiguration versus scanning), name the discriminating fields, and phrase the finding either way.',
+      },
+      takeaway: 'Zero trust shifts your correlation keys from 5-tuples to user-plus-device-plus-session ids, and shifts severity from where traffic came from to who and what asked. On shift that means scoring unverified internal sources upward, reading conditional-access denials like firewall denies, and asking which access model each app uses before hunting on the wire. In hybrid estates the flat legacy zones are where the older lessons still carry the case.',
     },
     // ----------------------------------------------------------
     {
-      id: 'net-17', title: 'IPv6 for analysts: the dual-stack blind spot', mins: 9,
+      id: 'net-17', title: 'IPv6 for analysts: the dual-stack blind spot', mins: 10,
+      objectives: [
+        'Classify IPv6 address types — global, unique local, link-local, multicast — and map them to IPv4 intuitions.',
+        'Account for SLAAC privacy extensions when pinning activity to a host across rotating addresses.',
+        'Recognize NDP and RA attacks and name the switch-level mitigations, RA Guard and DHCPv6 snooping.',
+        'Test dual-stack evasions: AAAA bypass, v6-only C2, tunneling and low-byte-address scanning.',
+        'Run the six-question IPv6 visibility audit and report the gaps as findings.',
+      ],
       sections: [
         { h: 'Why you cannot skip IPv6', md: `Mobile carriers, major hosting providers and modern OSes are **IPv6-first**: a laptop on home Wi-Fi often reaches the internet over v6 without the corporate IPv4 stack ever noticing. The SOC problem: most estates monitor IPv4 rigorously and IPv6 poorly — firewalls with default-deny v4 and default-*permissive* v6, DNS resolvers logging A records while AAAA sails by. Attackers know it. Your minimum competence: read an IPv6 address, know which types are local vs global, and interrogate whether your controls and logs even cover it. Absence of v6 evidence often means absence of v6 *logging*, not absence of v6 traffic.` },
         { h: 'Reading the addresses', md: `An IPv6 address is 128 bits in eight hex hextets, zero-groups compressible: \`2001:db8:0:abcd::1\`. The ranges that matter: **global unicast** \`2000::/3\` (internet-routable — treat like public IPv4), **unique local** \`fc00::/7\` (the RFC 1918 of v6 — internal only), **link-local** \`fe80::/10\` (every interface always has one; never crosses a router — hops to "fe80::" destinations are same-segment by definition), **multicast** \`ff00::/8\` (broadcast\'s replacement — \`ff02::1\` is all-nodes), and \`::1\` loopback. The analyst reflex table maps directly from v4: global=public, ULA=private, link-local=APIPA-ish (but permanent and normal), multicast=broadcast.` },
@@ -238,10 +616,39 @@ export const NET_TRACK: AcademyTrack = {
         'Ten-second evasion test: for any domain you block on v4, resolve its AAAA record — if it exists, verify your egress actually denies v6 to it.',
         'Never build v6 watchlists on full addresses; use the stable low-order interface id or MAC (EUI-64 derives one from the other) — privacy extensions rotate everything else.',
       ],
+      worked: {
+        scenario: 'WS-0142 shows zero IPv4 DNS queries for six hours but steady 443 flows toward 2001:db8:4f::a7, and a colleague declares the host clean. You have resolver logs, IPFIX records and the egress policy. Test the IPv6 hypothesis end to end.',
+        steps: [
+          { action: 'Classify the destination address type by its prefix', detail: '2001:db8:4f::a7 is global unicast inside 2000::/3 — internet-routable, treated exactly like public IPv4. The classification alone reframes the case as real external infrastructure rather than link-local chatter, which the v4 tooling never considered.' },
+          { action: 'Check what the resolver logs actually capture for AAAA', detail: 'The resolver logs A records while AAAA pass-through is unlogged — the zero-DNS observation was a logging gap, not host silence. This is audit question two in the wild: absence of v6 evidence meant absence of v6 logging, exactly as the lesson warns.' },
+          { action: 'Pin the host across its rotating privacy extensions', detail: 'Flow records show WS-0142 using three rotating global addresses across the window as privacy extensions renew hourly, with one stable interface identifier and MAC. Watchlists built on the low-order interface id — never on full addresses — keep the host trackable across the rotation.' },
+          { action: 'Look for the beacon shape in v6 flow', detail: 'IPFIX shows sessions to the destination every 60s±12s at roughly 2 KB, sustained nine days — the same regularity pattern as the v4 case study, visible only in v6 flow. Shape detection is protocol-agnostic: regularity, size and rarity carry over unchanged.' },
+          { action: 'Run the AAAA bypass test against the blocklist', detail: 'The domain blocked on v4 resolves a live AAAA record and egress permits v6 to it — the block was v4-only. The ten-second evasion test fires, and every v4 blocklist now needs its v6 twin verified as a finding in the report.' },
+        ],
+        verdict: 'The evidence establishes v6-only C2 from WS-0142 to global-unicast infrastructure — 60s±12s at ~2 KB for nine days — invisible to v4-only monitoring, plus a live AAAA egress bypass on a blocked domain. It does not establish the full destination infrastructure or whether other hosts beacon over v6: the resolver AAAA gap and unlogged v6 ranges are unknowns only the audit can bound. The clean verdict failed precisely because nobody asked the six questions.',
+      },
+      mistakes: [
+        'Reading absent IPv6 logs as absent IPv6 traffic — most v6 invisibility is a logging gap; run the resolver, flow and firewall audit before any clean verdict.',
+        'Building v6 watchlists on full addresses — privacy extensions rotate them hourly; the stable low-order interface id or EUI-64-derived MAC is the durable key.',
+        'Chasing fe80:: traffic as lateral movement — link-local never crosses a router, so those hops are same-segment neighbor discovery by definition.',
+      ],
+      practice: {
+        guided: 'Run the six-question audit against a hypothetical estate and score the negative answers. Then resolve a familiar domain\'s AAAA record and write the one-line bypass test result for your egress path.',
+        challenge: 'A host holds six global v6 addresses simultaneously, three used within one hour. Write the two-hypothesis test (privacy extensions versus spoofing), name the stable identifier that decides it, and phrase the ticket line for the benign outcome.',
+      },
+      takeaway: 'IPv6 is where the honest-analyst reflex lives: before writing no-evidence, you check whether v6 logging exists at all, because most estates monitor v4 rigorously and v6 poorly. Daily work means resolving AAAA records when testing blocks, watching for v6-only beacons, and building watchlists on stable interface identifiers instead of rotating privacy addresses. The six-question audit turns your first v6 investigation into a standing visibility report.',
+      killChain: ['Command and Control'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-18', title: 'Dynamic routing, high availability and the paths packets take', mins: 8,
+      id: 'net-18', title: 'Dynamic routing, high availability and the paths packets take', mins: 10,
+      objectives: [
+        'Distinguish static from dynamic routing and place OSPF inside an organization and BGP between them.',
+        'Recognize OSPF rogue-router and LSA-flood abuse signatures and the neighbor-authentication controls that stop them.',
+        'Identify BGP hijack symptoms — sudden ASN or geo changes and TLS warning spikes — as destination-geometry incidents.',
+        'Diagnose asymmetric routing from one-directional flow records before declaring sensor failure or attacker injection.',
+        'Explain PMTUD black holes from firewalled ICMP type 3 code 4 and tunnel overhead when big transfers stall.',
+      ],
       sections: [
         { h: 'Static vs dynamic routing', md: `Small networks hand-write routes (**static**: "10.40.0.0/16 via 10.20.0.1"). Everything bigger runs **dynamic routing protocols** — routers advertise what they can reach, learn paths from each other, and re-converge automatically when links die. The two you must recognize: **OSPF** *inside* an organization, **BGP** *between* organizations (the internet\'s glue). Why analysts care: **paths change underneath your evidence**. The same client→server pair can take different routes (and hit different firewalls/sensors) at 09:00 and 09:01; an "it was logged yesterday, why not today?" question is often a routing change, not tampering.` },
         { h: 'OSPF: the interior protocol', md: `**OSPF** (Open Shortest Path First) is link-state: every router floods its link statuses (**LSAs**), everyone builds the same map, and traffic follows the **shortest cost** path. Failure is handled gracefully — a dead link re-converges in seconds, which is exactly why failovers can happen *mid-incident* without anyone ticketing it. The abuse cases: a **rogue router** joining OSPF and advertising attractive routes (0.0.0.0/0 — "send me everything") becomes a whole-network MITM; **LSA floods** can grind routing to a halt. Mitigations are neighbor **authentication** and passive-interfaces; detection is "a new router appeared / a new route for a subnet nobody owns". Rare, high-impact, and invisible unless you look.` },
@@ -254,10 +661,39 @@ export const NET_TRACK: AcademyTrack = {
         'Mid-incident "attacker changed IP" panic: first check routing/HA failover windows and change tickets — failover shifts your own egress IP more often than attackers rotate.',
         'A stream that "looks truncated" in pcap: verify both directions on BOTH path devices before writing conclusions — asymmetric routing fabricates half-conversations.',
       ],
+      worked: {
+        scenario: 'In a training capture, WS-0142 (10.20.30.5) opens a session to 203.0.113.9:443 at 02:14:07Z; firewall A logs it DENY after 12 packets while the endpoint reports a healthy nine-minute exchange, and the external partner sees a different egress IP than the day before. Decide whether the attacker moved or the path did.',
+        steps: [
+          { action: 'Compare packet counts in both directions of the flow record', detail: 'NetFlow shows 12 packets outbound from 10.20.30.5:49812 and zero return at firewall A, while the endpoint counters report 340 packets both ways. One-directional evidence is the asymmetry signature, so topology is the first suspect, not tampering.' },
+          { action: 'Trace the live path with traceroute to name the witnesses', detail: 'mtr from the workstation lists 10.20.0.1 as first hop and egress via firewall B at 10.20.0.6 instead of A — the hop list names the device that should have logged the session and explains why the A-side capture holds half a conversation.' },
+          { action: 'Correlate the session window with HA failover and change tickets', detail: 'The HA pair syslog shows a VRRP priority change at 02:09:41Z, five minutes before the session, and change ticket CHG-2291 documents link maintenance in that window. The path moved mid-incident with paperwork, not attacker help.' },
+          { action: 'Re-baseline the NAT egress identity after the failover', detail: 'The partner saw 198.51.100.8 instead of 198.51.100.7; the translation table at 02:14:07Z maps 198.51.100.8:40012 back to 10.20.30.5:49812 — firewall B\'s outside interface, so the IP change is failover, not new adversary infrastructure.' },
+          { action: 'Check MTU behavior on the new path for black holes', detail: 'The failed-over path adds a tunnel shaving 40 bytes: 64-byte pings succeed while 1,472-byte probes die with ICMP type 3 code 4, and TCP streams above roughly 1,460 bytes show retransmission storms — matching the intermittent symptom reports.' },
+        ],
+        verdict: 'The evidence establishes an HA failover at 02:09:41Z that moved egress from firewall A to B, producing one-directional flow evidence, a changed NAT identity and MTU black-holing on the new path — a routing outcome, not attacker rotation. It does not establish whether the maintenance window was fully authorized beyond the ticket, nor which other sessions were lost or asymmetrized during the failover; both belong in the report as follow-ups. The VRRP timestamp plus the traceroute hop list are what converted a suspected injection into a documented failover.',
+      },
+      mistakes: [
+        'Declaring "the attacker switched infrastructure" from an egress IP change without checking HA failover windows and change tickets — your own failover rotates the shared egress address far more often than adversaries do.',
+        'Reading one-directional flow records as sensor failure or injection before checking asymmetric routing — half a conversation is usually the topology speaking first, and the device closest to the endpoint saw the true path.',
+        'Escalating "the app is broken over VPN" without MTU math — 20 to 60 bytes of tunnel overhead plus firewalled ICMP type 3 code 4 black-hole big packets while small pings succeed.',
+      ],
+      practice: {
+        guided: 'Replay the lesson case and mark, for each witness — firewall A, firewall B, NetFlow, endpoint, partner — which direction of the session it could see. Then write the one-sentence asymmetry explanation a NOC handoff requires.',
+        challenge: 'A sensor reports 340 packets outbound and none returned while a second sensor sees both directions of the same 5-tuple. Write the two-hypothesis test (asymmetric path versus sensor blind spot), name the evidence that discriminates, and phrase the ticket line for the benign outcome.',
+      },
+      takeaway: 'Paths are part of the evidence chain: the route a packet took decides which witnesses exist, so a "missing" session may be a blind spot or a failover rather than tampering. On shift that means checking failover windows, change tickets and traceroute hop lists before declaring infrastructure rotation, and treating one-directional flow as a routing question first. The device closest to the endpoint remains your most honest witness whenever sensors disagree.',
+      killChain: ['Actions on Objectives'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-19', title: 'Cloud and container networking: investigating the VPC era', mins: 10,
+      id: 'net-19', title: 'Cloud and container networking: investigating the VPC era', mins: 12,
+      objectives: [
+        'Scope cloud investigations by account, subscription and region before touching any telemetry or writing conclusions.',
+        'Read security groups and NACLs as stateful versus stateless witnesses and flag 0.0.0.0/0 exposures on 22 and 3389.',
+        'Correlate VPC flow logs — ACCEPT/REJECT verdicts, ENI, subnet — into top-talker, long-tail and beacon analyses.',
+        'Join NAT gateway translation records on timestamp plus translated port to attribute the shared egress IP to one workload.',
+        'Investigate container estates by DNS name and time window rather than churning pod IPs, and treat odd metadata-service access as credential theft.',
+      ],
       sections: [
         { h: 'The datacenter became configuration', md: `Cloud replaced the wiring closet with **software-defined networking**: a **VPC** (AWS) or **VNet** (Azure) is your private addressable slice of the provider\'s fabric — you define **subnets**, **route tables** and gateways in an API. Two facts change your job. **(1)** Every network control is a *log-generating API object*: security groups, NACLs, firewall policies — their changes are audit-trailed (who created the permissive rule at 03:00?). **(2)** The provider itself is a witness: **cloud flow logs, load-balancer logs and DNS logs** are switches you can enable — and the biggest incidents usually involve the ones nobody enabled.` },
         { h: 'Security groups vs NACLs: the two firewalls', md: `**Security groups** attach to instances: stateful (return traffic auto-allowed), instance-scoped, default-deny inbound/default-allow outbound — and the classic finding: **0.0.0.0/0 on 22/3389** (SSH/RDP open to the internet; the Vulnerabilities module\'s top cloud finding). **Network ACLs** attach to subnets: stateless (return traffic needs explicit rules), rule-numbered, coarser. The flat-network problem is reborn in every account: "default VPC, everything can reach everything on any port" — remediated the same way as on-prem (segment, least privilege) but *faster*, because it is API-driven. Analyst reflex: map the security-group graph around any compromised instance — reachability there is reachability in fact.` },
@@ -270,10 +706,40 @@ export const NET_TRACK: AcademyTrack = {
         'The security-group diff is the fastest cloud triage step: what changed around this instance in the last 24h? Audit trails name the principal who changed it.',
         '169.254.169.254 in any log = instance metadata access — normal for config agents, attacker gold otherwise. Alert on unusual requesters, not on the address itself.',
       ],
+      worked: {
+        scenario: 'In a training case, a workload in a production VPC (10.40.7.19 on eni-0a41c2) opens steady TLS to 198.51.100.44:443 from the NAT gateway egress 198.51.100.7, and the threat feed flags the destination. Flow logs, the control-plane audit trail and NAT translation records are all you have.',
+        steps: [
+          { action: 'Scope the account, region and subnet before anything else', detail: 'Flow logs filtered to vpc-freight-prod in eu-west-1 place the traffic on subnet-10.40.7.0/24, the application tier — a subnet that should talk to databases and update mirrors, not a fresh external host. The API-defined estate makes wrong boundaries the fastest way to lose hosts.' },
+          { action: 'Diff the security-group graph and audit trail around the instance', detail: 'The audit trail shows sg-0f12 gaining an outbound allow 0.0.0.0/0 tcp/443 at 02:47:31Z, added by principal deploy-bot through an access key later traced to a leaked pipeline token — the control-plane call plus the flow that used it is the full story.' },
+          { action: 'Read the flow-log verdicts and compute the session shape', detail: 'ACCEPT rows pair 10.40.7.19:49812 with 198.51.100.44:443 every 60s±10s at roughly 2 KB each, 214 sessions in 24 hours — machine-grade punctuality (CoV about 0.15) that browsing never shows, and the REJECT lines confirm nothing else new was attempted.' },
+          { action: 'Join the NAT translation records to attribute the egress', detail: 'The post-NAT tuple 198.51.100.7:40012 at 02:52:03Z maps back to 10.40.7.19:49812 in the NAT gateway stream — one workload owns the sighting, though every other instance behind the gateway shares the address until the join is run.' },
+          { action: 'Check the metadata-service access rows for credential exposure', detail: 'One flow row records 10.40.7.19 reaching 169.254.169.254 at 02:49:58Z; config agents fetch it constantly, but an odd workload querying it two minutes before beaconing is after instance-role credentials, and that role\'s permissions now define the blast radius.' },
+        ],
+        verdict: 'The evidence establishes a compromised workload beaconing at 60s±10s to 198.51.100.44 through a self-inflicted egress rule, with instance metadata queried two minutes before the first session. It does not establish whether the metadata query returned usable credentials or whether any data left in the encrypted payloads — role sessions in the audit trail and endpoint telemetry must close those gaps. The security-group diff is the finding that keeps the whole account class honest: the rule, not the malware, was the enabling control.',
+      },
+      mistakes: [
+        'Attributing a NAT gateway IP sighting to one instance — every workload behind it shares the stable egress address; only the timestamp-plus-translated-port join discriminates.',
+        'Tracking pod activity by pod IP — pod IPs churn in seconds; join by service DNS name plus time window or accept an unsolvable case.',
+        'Reading missing flow rows as absent traffic — flow logs skip some traffic, sample in some modes and exist only where enabled, so the standing audit question is which subnets have them on.',
+        'Ignoring the control-plane audit trail — the API call that opened the firewall is usually more probative than the flow it allowed, and it names the principal who must answer for it.',
+      ],
+      practice: {
+        guided: 'From the lesson rows, compute interval regularity for the 214 sessions and write the NAT join mapping the post-NAT tuple back to the workload. Note which fields — ENI, subnet, ACCEPT/REJECT — exist only because the provider enriched the records.',
+        challenge: 'A serverless function shows outbound 443 to 203.0.113.77 on a steady 90-second cadence. Write the two-hypothesis test (framework update check versus implant), name the control-plane and flow-log fields that discriminate, and state what the metadata-service rows would add.',
+      },
+      takeaway: 'Cloud moves the investigation from cables to APIs: every control is a log-generating object, so the fastest triage is diffing security groups against the audit trail, then reading flow logs with their verdicts and ENI context. On shift that means scoping by account and region first and joining NAT translations on timestamp plus port before attributing any egress sighting. Which subnets even have flow logs enabled decides whether your no-evidence sentence means anything at all.',
+      killChain: ['Command and Control'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-10', title: 'Reconnaissance and scanning on the wire: recognizing the knock before the break-in', mins: 8,
+      id: 'net-10', title: 'Reconnaissance and scanning on the wire: recognizing the knock before the break-in', mins: 10,
+      objectives: [
+        'Distinguish vertical scans, host sweeps and network scans from their destination-and-port shapes in flow and firewall logs.',
+        'Classify TCP scan types — SYN, connect, FIN/Xmas/NULL, UDP — from flag and response patterns in the capture.',
+        'Clear authorized scanning by matching the source against the scanner inventory, scheduled windows and target scope.',
+        'Detect low-and-slow and distributed scanning through aggregation over time, distinct-destination counting and rarity instead of rate thresholds.',
+        'Treat honeypot touches as near-zero-false-positive confirmation and harvest the source as a free IOC.',
+      ],
       sections: [
         { h: 'Why recon is your best early warning', md: `Almost every intrusion begins with **reconnaissance** — the attacker learning the terrain before touching the vault. On the wire it is unmistakably noisy *in shape* (one source, many destinations) even when quiet in volume. Catch recon and you catch the intrusion before damage: MTTD math loves a signature that fires at the "knocking on doors" stage. The attacker's dilemma: to find a target they must ask questions, and questions have shapes.` },
         { h: 'The scan taxonomy', md: `A **port scan** probes one host's ports; a **host sweep** probes many hosts' one port ("who runs 3389?"); a **network scan** combines both. TCP scan types you will meet: **SYN scan** (SYN, read SYN-ACK/RST, never complete — stealthy, "half-open"), **connect scan** (full handshake — noisier), **FIN/Xmas/NULL scans** (weird flag combos that closed ports answer with RST and open ports ignore — built to dodge old stateless firewalls), **UDP scan** (hard — closed ports ideally return ICMP port-unreachable, but many silently drop). **Vulnerability scans** (Nessus-style) are *deep* scans: port scan + version probing + safe exploitation attempts. **Fingerprinting** adds service/version identification from banner grabs and response quirks.` },
@@ -286,10 +752,40 @@ export const NET_TRACK: AcademyTrack = {
         'Escalation math for scans: count destinations AND ports per source over 24h — "one source, 300+ distinct dst_port" outranks "one source, 300 packets to one port" every time.',
         'When closing scan alerts as authorized activity, name the scanner system in the ticket. "Looks like a scanner" without an owner is an unresolved finding, not a closure.',
       ],
+      worked: {
+        scenario: 'In a training capture, firewall logs show DENY rows from external 198.51.100.77 toward 10.20.30.9 across ports 21, 22, 23, 25, 80, 443, 445 and 3389 within 94 seconds at 03:00Z, and Zeek adds short sessions toward the rest of the subnet on 3389 only. Work the shapes before you write the ticket.',
+        steps: [
+          { action: 'Pattern the destination-port sequence in the firewall rows', detail: 'Eight distinct ports probed in ascending order from one source, one packet each, all DENY. Ordered distinct-port coverage is the vertical-scan shape; a health check or retransmission storm repeats one tuple instead of marching through ports.' },
+          { action: 'Read the TCP flags to classify the scan type', detail: 'Zeek conn.log shows sessions of duration under 0.01s: SYN in, SYN-ACK back from open ports, then RST from the scanner and no ACK — a classic half-open SYN scan that never completes a handshake, distinct from the FIN/Xmas noise closed ports would answer.' },
+          { action: 'Score horizontal against vertical scope to set severity', detail: 'The same source also touches 10.20.30.1 through 10.20.30.254 sequentially on 3389 across nine minutes — a host sweep riding alongside the vertical scan. Horizontal coverage of one service is the more dangerous shape: it maps every possible RDP entry, worm-style.' },
+          { action: 'Clear or implicate the source against the scanner inventory', detail: '198.51.100.77 appears on no registered scanner, no pentest window is booked, and RDAP shows a bulletproof-hosting ASN that registered the address space the week before. Unowned scanning is the escalation: an unmanaged device or an intruder doing homework.' },
+          { action: 'Scope backward and forward around the alert window', detail: 'Backward, nothing from the source precedes 03:00Z; forward, a single SSH attempt lands on 10.20.30.9:22 forty minutes later, and the honeypot at 10.20.30.250 records one touch at 03:12Z. Recon graduated to targeting, and the honeypot row settles hostility.' },
+        ],
+        verdict: 'The evidence establishes external pre-attack reconnaissance from unowned bulletproof-host infrastructure — an ordered vertical scan, a 3389 host sweep across the subnet and a follow-on targeted SSH probe. It does not establish the operator\'s capability or whether a later intrusion succeeded — authentication-failure and VPN logs for the following week decide that. The inventory miss plus the honeypot touch are what keep this an incident rather than a closed false alarm.',
+      },
+      mistakes: [
+        'Confusing retransmissions or health-check storms with scanning — scans show distinct destination ports or hosts, near-zero bytes and sessions a packet long; retransmissions repeat the same tuple inside one dying session.',
+        'Escalating textbook scan shapes without the inventory check — vuln scans, uptime monitors and pentest windows produce identical signatures from registered sources at calendar-shaped times.',
+        'Rating vertical scans as automatically more dangerous — one host probed deeply is targeting, but one port swept across the subnet is worm or service-attack spreading and deserves the higher severity.',
+        'Dropping the honeypot hit as noise — nothing legitimate touches a system with no business purpose, so that single row outranks every heuristic in the case.',
+      ],
+      practice: {
+        guided: 'From the lesson rows, compute distinct destinations and distinct ports per source over the 24-hour window, classify each source as vertical, horizontal or network scanning, and write the inventory check you would run before escalating.',
+        challenge: 'A source touches five internal hosts per day, one new port each, never repeating, for two weeks — below every rate threshold. Write the aggregation query (distinct ports and destinations per source over the full window), explain why rate alerts missed it, and phrase the verdict with what remains unknown.',
+      },
+      takeaway: 'Recon is the cheapest early warning on the wire: the attacker must ask questions, and questions have shapes — distinct ports and destinations from one source, near-zero bytes, sessions a packet long. On shift that means the inventory check before every scan closure and aggregation over a week rather than a minute when hunting the slow ones. Unowned scanning is itself the finding: an unmanaged device or an intruder doing homework, and the honeypot row settles which.',
+      killChain: ['Reconnaissance'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-11', title: 'C2, beaconing and exfiltration: the traffic patterns that betray intrusions', mins: 10,
+      id: 'net-11', title: 'C2, beaconing and exfiltration: the traffic patterns that betray intrusions', mins: 12,
+      objectives: [
+        'Compute interval regularity with the coefficient of variation to separate human burstiness from machine punctuality.',
+        'Distinguish C2, lateral movement and exfiltration from flow shape alone — regularity, topology, volume and direction.',
+        'Name what each C2 channel cannot hide — UA and URL structure, DNS label entropy, POST-heavy symmetry, JA3.',
+        'Hunt long-tail and low-and-slow implants using distinct-destination counts, domain-newness and estate rarity instead of thresholds.',
+        'Recognize exfiltration from byte asymmetry, fresh destinations and off-hours volume even when payloads are encrypted.',
+      ],
       sections: [
         { h: 'The three phases you are actually hunting', md: `After the initial foothold, intrusions have a network heartbeat: **command-and-control** (the implant calling home for instructions — many small, regular sessions), **lateral movement** (spreading inside — covered in the next lesson), and **exfiltration** (data leaving — few large, shaped sessions). Detection differs by phase: C2 is caught by *regularity*, exfiltration by *volume and direction*, lateral movement by *topology*. This lesson is the C2/exfil field guide — the patterns, the math, and the queries.` },
         { h: 'Beacon anatomy: interval, jitter and sleep', md: `An implant **beacons**: connect, exchange a few KB, disconnect, sleep, repeat. The **interval** is the sleep (30s–1h); **jitter** is randomization added to evade "exactly every 60s" thresholds; payload size is small and often padded to a fixed length. The statistical tell is the **coefficient of variation (CoV)** — standard deviation of intervals divided by their mean: human traffic is bursty (CoV above 1), machine-scheduled traffic is tight (CoV below 0.2–0.3), and jittered beacons land in between. Detection engineering in one sentence: *per src-dst pair, compute interval regularity + session-count over time; rank by CoV.* In the Training Lab you can practice this analysis live with the SIEM terminal's \`stats\` over connection events.` },
@@ -302,10 +798,40 @@ export const NET_TRACK: AcademyTrack = {
         'CoV intuition you can teach anyone: humans are bursty, machines are punctual. Punctual traffic between a workstation and a stranger is the single most productive hunting hypothesis.',
         'When you find one beacon, the scoping query is always the same: every host that resolved ANY domain on that infrastructure, plus every host with that JA3. Implants rarely travel alone.',
       ],
+      worked: {
+        scenario: 'In a training case, WS-0142 shows 612 TLS sessions to patch-sync.example (198.51.100.60) over six days, roughly one every 60s±15s while active, each about 1.8 KB, and no other host has ever resolved the domain. Zeek http.log, resolver logs and RDAP are available; the payload is encrypted.',
+        steps: [
+          { action: 'Compute the interval statistics for the src-dst pair', detail: 'Session starts land at 60s±15s: mean 61, standard deviation 15, coefficient of variation 0.25 — machine-grade punctuality inside the jitter band the beacon-anatomy section describes. Human and browser traffic is bursty (CoV above 1), and scheduled update checks anchor to calendar times rather than holding a tight band for six days.' },
+          { action: 'Read what the encrypted session still leaks at the top layer', detail: 'SNI patch-sync.example on every session, one constant JA3 unlike any estate browser, no ALPN, and POSTs with a fixed 1.8 KB body. Encryption hides content, never the personality of the handshake or the fixed-size shape of the exchange.' },
+          { action: 'Check direction symmetry and payload sizing per session', detail: 'Each session pushes about 1.8 KB out and pulls about 4 KB back — balanced, POST-heavy, fixed-length traffic that API impersonation produces. Browsing is request-small and response-variable; a fixed-size heartbeat to one stranger is the implant shape.' },
+          { action: 'Check domain-newness and estate rarity for the destination', detail: 'RDAP dates the domain 8 days before the first session — its age matches the beacon window — and a 30-day resolver pass shows zero other internal clients. Freshness plus single-host rarity converts an odd SNI into a hunting case.' },
+          { action: 'Correlate the host\'s remaining traffic for objective-stage activity', detail: 'One outbound session at 02:00 local carries 68 MB toward 198.51.100.60:8443 over three minutes with only KBs inbound — byte asymmetry inverted from browsing. A single large, shaped transfer after days of small beacons is the exfiltration signature arriving on schedule.' },
+        ],
+        verdict: 'The evidence establishes machine-paced C2 from WS-0142 to patch-sync.example — 612 sessions at 60s±15s, fixed 1.8 KB payloads, a constant JA3 and a domain registered exactly when the beacons began — plus a 68 MB asymmetric transfer consistent with exfiltration. It does not establish what instructions the implant received or confirm what the 68 MB contained: both payloads are encrypted, and only endpoint or destination-side evidence can close that. Scoping is mandatory before containment — every host that resolved the domain, plus every host sharing the JA3.',
+      },
+      mistakes: [
+        'Confusing retransmissions with beacons — retransmissions repeat one 5-tuple inside a dying session; beacons are new sessions on a schedule, so count between session starts, never between packets.',
+        'Reading a shared destination\'s cadence as one host\'s beacon — count per src-dst pair and run the NAT timestamp-plus-port join before attributing a shared egress IP\'s punctuality to anyone.',
+        'Ignoring capture-point bias in interval math — an inline sensor seeing one direction or an asymmetric path skews timestamps; verify both directions exist before publishing a CoV.',
+        'Waiting for decrypted content before acting — regularity, fixed sizing, freshness and rarity convict without payload inspection; demanding content is how beacons survive for days.',
+      ],
+      practice: {
+        guided: 'Using the lesson session table, compute mean interval, standard deviation and CoV for the src-dst pair, then write the one-sentence regularity finding for the ticket. Identify which channel-specific leak — SNI, JA3 or payload symmetry — corroborates the number.',
+        challenge: 'A workstation averages 2.1 KB per session to one domain every 300s±150s, business hours only, for a month. Write the two-hypothesis test (update checker versus low-and-slow implant), name the fields that discriminate — jitter band, domain age, estate rarity — and state what would upgrade it to a case.',
+      },
+      takeaway: 'The network heartbeat is the intrusion\'s most reliable tell: C2 is caught by regularity, exfiltration by volume and direction, lateral movement by topology — and the CoV turns looks-regular into a number you can defend. On shift that means ranking src-dst pairs by interval regularity, checking domain age and estate rarity on every fresh destination, and treating workstation byte asymmetry as the loudest shape there is. Beacons are individually boring, collectively incriminating, so every hit scopes to every host on that infrastructure.',
+      killChain: ['Command and Control', 'Actions on Objectives'],
     },
     // ----------------------------------------------------------
     {
-      id: 'net-12', title: 'Lateral movement, tunneling and the network hunting workflow', mins: 10,
+      id: 'net-12', title: 'Lateral movement, tunneling and the network hunting workflow', mins: 12,
+      objectives: [
+        'Judge lateral movement by pair, hour and volume — is this machine pair allowed this protocol now — rather than by protocol notoriety.',
+        'Recognize the lateral hit-parade on the wire: workstation-to-workstation 445, RDP chains, WinRM, RPC and cross-host Kerberos bursts.',
+        'Detect LLMNR and NBT-NS poisoning from broadcast-then-connect pairs landing on the responder\'s IP.',
+        'Spot tunneling through protocol personality mismatch — volume, timing or direction violating the protocol\'s normal shape.',
+        'Run the hypothesis, query, triage, feed-forward loop and close every hunt with documented coverage.',
+      ],
       sections: [
         { h: 'East-west: the traffic your perimeter never sees', md: `Once inside, attackers move **laterally** — host to host, inside the perimeter, where most networks have the least monitoring ("crunchy shell, soft center"). The traffic uses legitimate admin protocols, which is why it blends: the question is never "is this protocol bad?" but "**is this *pair* of machines allowed to speak it, at this hour, with this volume?**" Topology awareness (who is a workstation, who is a DC) turns plain L4 logs into detections.` },
         { h: 'The lateral movement protocol hit-parade', md: `**SMB (445)**: file shares, remote admin via PsExec, and the historical home of worms — "workstation → workstation 445" is almost never legitimate. **RDP (3389)**: interactive logins across the estate; watch for chains (A→B→C) and *who* initiates. **WinRM (5985/5986)**: PowerShell remoting. **WMI/RPC (135 + dynamic ports)**: WMI execution, service manipulation. **Kerberos (88)**: the AD auth backbone — its abuse (golden tickets, overpass-the-hash) is mostly *identity* telemetry (event 4769 with RC4, Pass-the-Ticket), but the *network* shape — a workstation suddenly speaking Kerberos to many servers — is a lateral signal. **SSH (22)** for Linux estates: same logic, different OS.` },
@@ -319,6 +845,123 @@ export const NET_TRACK: AcademyTrack = {
         'The three hunting questions that never get old: what talks on a schedule? what talks to strangers? what talks *out* more than *in*? Rotate them monthly against a different VLAN each time.',
         'Close every hunt — even empty ones — with one sentence in the record: hypothesis, coverage, result. Six months of these notes become your team\'s institutional memory.',
       ],
+      worked: {
+        scenario: 'In a training capture, WS-0142 broadcasts an LLMNR query for FILESRV01 at 02:44:11Z, opens SMB to 10.20.30.198 four tenths of a second later, and Zeek later shows a six-hour SSH session toward 10.44.9.7. The DNS logs look clean, which is exactly the trap.',
+        steps: [
+          { action: 'Read the fallback name-resolution broadcasts before the DNS logs', detail: 'UDP 5355 shows WS-0142 broadcasting "who has FILESRV01?" with no preceding DNS query for the name — the DNS-failed fallback path. The lookup the DNS logs never saw is precisely where name-resolution attacks live.' },
+          { action: 'Correlate the broadcast-then-connect pair to the responder IP', detail: '0.4 seconds after the broadcast, SMB 445 opens from WS-0142 to 10.20.30.198 — a workstation address, not any file server. A workstation answering a server\'s name and immediately collecting an SMB session is the poisoning smoking gun.' },
+          { action: 'Score the lateral SMB pair against the 30-day baseline', detail: 'WS-0142 to WS-0311 (10.20.30.198) on 445 at 02:45:02Z requests the ADMIN$ share — workstation pairs have no business file-sharing, and the baseline shows zero such pairs in 30 days. Pair, hour and volume all violate the map.' },
+          { action: 'Identify the remote-execution pattern that followed the share access', detail: 'Zeek dce_rpc.log shows a write to the SVCCTL pipe 11 seconds after the share access, and the endpoint records service creation (event 7045) on WS-0311 — share, pipe, service, execute: the PsExec sequence end to end.' },
+          { action: 'Screen the longer-lived channels for protocol personality mismatch', detail: 'One SSH session to 10.44.9.7:22 stays alive six hours with flat 300-second keepalives, small symmetric bytes and a first-ever occurrence for this host. Workstations that never used SSH do not grow six-hour sessions without a tunnel question attached.' },
+        ],
+        verdict: 'The evidence establishes name-resolution poisoning against WS-0142 followed by lateral SMB, ADMIN$ access and remote service creation on WS-0311 — the PsExec chain — plus a personality-mismatched SSH channel that still needs attribution. It does not establish which credential was captured or relayed: the DC\'s 4776 NTLM and 4624 rows must join the wire to name the account. The SSH session\'s payload also stays unknown until the far end of the flow is identified.',
+      },
+      mistakes: [
+        'Whitelisting 445 because SMB is business-critical — the protocol is normal, the workstation-to-workstation pair at an odd hour is the tell, and pair-hour-volume judgment beats port notoriety every time.',
+        'Reading clean DNS logs as proof name resolution was healthy — poisoning lives in the LLMNR and NBT-NS fallbacks that DNS failures trigger; the broadcast is the evidence, not the lookup.',
+        'Treating retransmission bursts inside one session as scanning or C2 — count distinct destinations and sessions, not packets, before naming any pattern on the wire.',
+        'Hunting without a hypothesis or closing without a record — undirected dashboard-watching and undocumented empty hunts both destroy the loop\'s compounding value.',
+      ],
+      practice: {
+        guided: 'From the lesson rows, write the pair-hour-volume judgment for the 445 session — allowed pair, allowed hour, baseline volume — then name the two telemetry sources whose join produces the account-plus-host-plus-action triple.',
+        challenge: 'A host shows DNS volume 40 times baseline with labels under 25 characters, plus one six-hour SSH session it has never used before. Write the two-hypothesis test (tunneling versus chatty application), name the personality-mismatch fields that discriminate, and state what pcap would settle.',
+      },
+      takeaway: 'East-west is where intrusions live, and the loop is how you find them: judge protocols by pair, hour and volume rather than notoriety, screen for broadcast-then-connect poisoning pairs, and read personality mismatches — SSH that uploads, DNS that never resolves, ICMP at 2 KB. On shift that means rotating the three questions across VLANs and closing every hunt, even empty ones, with hypothesis and coverage in the record. Thirty days of baseline is what makes the anomalies define themselves.',
+      killChain: ['Installation', 'Command and Control'],
+    },
+    // ----------------------------------------------------------
+    {
+      id: 'net-20', title: 'Network incident reconstruction: correlating the wire with endpoint and identity', mins: 13,
+      objectives: [
+        'Join packet, flow, endpoint and identity evidence using timestamps plus skew, DHCP leases, NAT translations and session boundaries.',
+        'Reconstruct per-destination communication timelines from first-seen, periodicity, session counts and byte totals.',
+        'Identify recon sweeps, authentication bursts, beacon periodicity and staging uploads from wire telemetry alone.',
+        'Classify every kill-chain stage as Supported, Suspected, Not observed or Not applicable against the evidence actually held.',
+        'Report what a reconstruction proves versus presumes, quantifying capture gaps and encrypted-payload limits.',
+      ],
+      sections: [
+        { h: 'Join keys: making three witnesses describe one event', md: `Reconstruction is a join problem before it is a storytelling problem, and four keys do most of the work. **Timestamps plus skew**: VPN, DC, endpoint and Zeek clocks disagree by seconds — record each source\'s NTP offset, order events on corrected time, and treat anything inside a ±5 second window as possibly simultaneous. **Internal IP to MAC to hostname**: DHCP recycles addresses, so an IP alone lies across days; the lease window binds 10.20.30.5 to WS-0142 (aa:bb:cc:11:22:33) only for its duration, and that lease is the honest join key. **NAT pre- and post-translation**: every internal host shares the egress address, so timestamp plus translated port is what maps 198.51.100.7:40012 back to exactly one inside tuple. **User session boundaries**: VPN logon and logout rows plus Windows logon types (4624 type 10 is interactive RDP, type 3 is network) bound which *account* was behind which *address* when — the difference between "a machine did X" and "j.alvarez did X from WS-0142".` },
+        { h: 'Reconstructing the communication timeline', md: `Per destination, five numbers turn chatter into a relationship: **first-seen** (when this pair started talking — and whether that lands seconds after a logon row), **session count**, **interval mean and standard deviation** (compute the coefficient of variation rather than trusting eyeballs), **byte totals in and out**, and **last-seen**. Build one master table after clock correction — one row per destination, sorted by first-seen — and treat the table itself as the reconstruction. First-seen within seconds of an identity event is a join; byte totals that dwarf every other destination are a lead; an interval that holds steady for days is a machine. The timeline also exposes negative space: a destination that stops the moment containment starts, or a window where your telemetry should have rows and has none — both belong in the report.` },
+        { h: 'What the wire alone can show about stages', md: `The wire cannot name intent, but it photographs shapes that map to stages. **Recon sweeps**: one source, many distinct destinations or ports, sessions a packet long. **Authentication bursts**: 4625/4771 failure storms or a Kerberos spike from one host, visible even when every attempt fails. **Beacon periodicity**: session starts at 60s±12s with ~2 KB payloads and a CoV under 0.3, sustained across days. **Staging uploads**: a large file write on the endpoint followed within minutes by an outbound session sized like the file — and proxy rows naming archive extensions (.7z, .zip) make it hard to unsee. Every shape has benign twins (update checkers, backup windows, vulnerability scans), which is exactly why reconstruction joins the shape to identity and endpoint evidence before any stage label is written.` },
+        { h: 'Case study: CRIMSON TOLL at Meridian Freight — the timeline join', md: `Everything below is a FICTIONAL training case built for practice — none of it is real evidence, and no line of it may be quoted as such. Meridian Freight\'s SOC holds nine days of telemetry around the host FRT-APP-02. The reconstruction starts with the join: eight artifacts, corrected clocks, one story.
+
+| Time (UTC) | Source | Artifact | What it establishes |
+|---|---|---|---|
+| 02:14:07Z | VPN concentrator | Logon j.alvarez from 198.51.100.77, assigned 10.20.30.5 | Remote foothold under a trusted identity |
+| 02:14:09Z | DHCP server | Lease 10.20.30.5 to WS-0142 (aa:bb:cc:11:22:33), 8 h | Names the endpoint behind the VPN address |
+| 02:31:52Z | Domain controller | 4624 Type 10 on FRT-APP-02, j.alvarez, source 10.20.30.5 | Interactive RDP lateral hop |
+| 02:51:18Z | FRT-APP-02 Sysmon 13 | Run value TollHelper written under the HKCU Run key | Persistence, first mechanism |
+| 02:51:44Z | FRT-APP-02 endpoint log | 4698 scheduled task \\Updates\\TollHelper created | Persistence, second mechanism |
+| 02:52:03Z | Zeek http.log | First POST to updates-cdn.example, UA TollSync/1.2 | First observed C2 session |
+| day 1 to day 9 | Zeek and flow logs | 1,900+ POSTs, 60s±12s, ~2 KB each | Machine-paced beaconing across nine days |
+| 03:58:11Z, day 9 | FRT-APP-02 EDR | freight-rates.7z written, 212 MB | Staging for possible exfiltration |
+| 03:57Z to 04:19Z | egress capture | No proxy, firewall or pcap rows exist | Capture gap: exfil unproven, not disproven |
+
+Read the table twice. Once for the chain — logon to endpoint to persistence to beacon — and once for the joins: the VPN row is worthless without the DHCP lease beneath it, and the persistence rows would float free without the Zeek beacon 19 seconds later anchoring them to the wire.` },
+        { h: 'Case study: the per-destination summary and the queries behind it', md: `The same nine days compress into one per-destination table — the artifact reviewers actually read. Session counts and interval statistics come from Zeek and flow records, byte totals from the same rows, and the capture gap is entered as a row with zero witnesses rather than left blank.
+
+| Destination | Sessions | First seen | Interval | Bytes out | Bytes in | Reading |
+|---|---|---|---|---|---|---|
+| updates-cdn.example (198.51.100.44:443) | 1,904 over 9 days | 02:52:03Z, day 1 | 60s±12s, CoV 0.20 | ~2 KB each, ~3.8 MB total | ~4 KB each | Machine-paced POST beacons, fixed size |
+| dc01.meridian.example:88 | 46 over 9 days | pre-case baseline | business-hours bursts | KB-scale | KB-scale | Normal Kerberos for an app server — baseline |
+| (none recorded) | 0 rows | 03:57Z to 04:19Z, day 9 | n/a | endpoint-side only: 212 MB staged | unknown | Egress capture gap — exfil presumed, unproven |
+
+The filters that build the table, for any capture or log set holding the same rows:
+
+\`\`\`
+# tshark — pull every TollSync beacon with timing and size
+tshark -r meridian.pcap -Y 'http.request.method == "POST" && http.user_agent contains "TollSync"' \\
+  -T fields -e frame.time_epoch -e ip.src -e ip.dst -e http.host -e http.content_length
+
+# Zeek — the same question from http.log
+zeek-cut -d ts id.orig_h host user_agent request_body_len < http.log | awk '$4 == "TollSync/1.2"'
+
+# SIEM grammar — beacon regularity per destination
+index=network dst="updates-cdn.example" | sort 0 _time | delta _time AS delta | stats avg(delta), stdev(delta), count by dst
+\`\`\`
+
+Run the filters before trusting the tables: the tshark pull yields the exact session starts the interval math consumes, the zeek-cut line separates TollSync from the estate\'s real browsing in one column, and the SIEM grammar generalizes the same regularity question to every destination in the estate.` },
+        { h: 'Classifying the kill chain from the wire', md: `A reconstruction earns its kill chain by labeling every stage with one of four verdicts. **Supported** means the wire or joined evidence shows it directly. **Suspected** means the inference is reasonable and stated as inference. **Not observed** means the evidence held does not show it — which is not proof it did not happen. **Not applicable** means the evidence class cannot witness the stage at all. Here is CRIMSON TOLL, stage by stage:
+
+| Stage | Verdict | Wire evidence |
+|---|---|---|
+| Reconnaissance | Not observed | No sweep or scan signatures in any captured window; how the operator learned the terrain is unknown |
+| Weaponization | Not applicable | Implant building is off-wire by definition; only artifact names such as TollHelper survive |
+| Delivery | Suspected | The 02:14Z VPN logon as j.alvarez from 198.51.100.77 fits operator-delivered tooling, but the implant\'s transport is not captured |
+| Exploitation | Supported | Valid credential use at the VPN edge plus a 4624 Type 10 RDP logon — exploitation of identity, on the record |
+| Installation | Supported | Sysmon 13 Run value TollHelper at 02:51:18Z and 4698 task \\Updates\\TollHelper at 02:51:44Z; first beacon 19 seconds later |
+| Command and Control | Supported | 1,900+ POSTs to updates-cdn.example over 9 days at 60s±12s, ~2 KB, UA TollSync/1.2 |
+| Actions on Objectives | Suspected | 212 MB freight-rates.7z staged at 03:58Z proves collection; the egress gap leaves exfiltration unproven |` },
+        { h: 'What the reconstruction proves — and what it does not', md: `The report separates three registers and never blurs them. **Established**: the logon chain, the persistence pair, the beacon statistics — each link rests on two or more independent witnesses joined on corrected clocks. **Suspected**: exfiltration (212 MB staged, egress unseen), the delivery mechanism, the operator\'s skill. **Unknown**: beacon contents and instructions (encrypted), what the staged archive held, and everything inside the 03:57Z to 04:19Z gap — quantified as 22 minutes with zero witnesses, because an honest gap is a finding, not a footnote. Two disciplines keep the report defensible. First, absence of evidence stays absent: the egress gap never becomes "no exfiltration occurred". Second, simulated cases stay simulated: CRIMSON TOLL is a fictional training reconstruction, and presenting any of it as real-world evidence would be a bigger failure than the capture gap itself. A reconstruction that can state its limits is trusted precisely because it does.` },
+      ],
+      tips: [
+        'Build the timeline join before any conclusion: corrected timestamps, DHCP lease windows and the NAT translation table turn three mute witnesses into one story.',
+        'Label every kill-chain stage Supported, Suspected, Not observed or Not applicable — a reconstruction that cannot say what it lacks is a guess wearing a timeline.',
+        'Quantify every gap instead of writing "no evidence": the CRIMSON TOLL egress gap is 22 unwatched minutes, and the report must call it unproven exfiltration, never a clean window.',
+      ],
+      worked: {
+        scenario: 'You hold the CRIMSON TOLL artifacts: VPN logs, DHCP leases, DC event 4624, Sysmon 13 and 4698 rows, nine days of Zeek http.log and flow records, and a 22-minute egress capture gap on day 9. Build the reconstruction and classify every stage before the report goes out.',
+        steps: [
+          { action: 'Normalize every evidence source onto one corrected clock', detail: 'VPN, DC, endpoint and Zeek disagree by up to 3 seconds; apply each source\'s NTP offset and order events on corrected time. The 02:31:49Z endpoint RDP row and the 02:31:52Z DC 4624 row are one event — uncorrected, the join splits it into two and the chain loses a link.' },
+          { action: 'Resolve the VPN address to a named endpoint via DHCP', detail: 'The concentrator assigned 10.20.30.5 to the j.alvarez session arriving from 198.51.100.77; the DHCP lease window binds 10.20.30.5 to WS-0142 and MAC aa:bb:cc:11:22:33 for its duration. Address recycling is why an IP alone cannot name a machine across days.' },
+          { action: 'Join the persistence events to the first beacon on the wire', detail: 'Sysmon 13 writes the Run value TollHelper at 02:51:18Z, event 4698 creates the \\Updates\\TollHelper task at 02:51:44Z, and Zeek\'s first POST carrying UA TollSync/1.2 lands at 02:52:03Z — nineteen seconds from persistence to C2, on two independent witnesses.' },
+          { action: 'Compute the beacon statistics and per-destination byte totals', detail: '1,904 POSTs at 60s±12s (CoV 0.20), about 2 KB out and 4 KB back each, roughly 3.8 MB out over nine days. Those numbers classify the destination as machine-paced C2 rather than an update channel, and the totals give the report its one-line traffic budget.' },
+          { action: 'Classify all seven stages and quantify the capture gap', detail: 'Stages are labeled Supported (Exploitation, Installation, Command and Control), Suspected (Delivery, Actions on Objectives), Not observed (Reconnaissance) and Not applicable (Weaponization); the 03:57Z to 04:19Z egress gap is measured at 22 minutes with zero witnesses, so the 212 MB staging stays unproven as exfiltration.' },
+        ],
+        verdict: 'The reconstruction establishes a foothold-to-C2 chain — VPN logon as j.alvarez from 198.51.100.77, RDP to FRT-APP-02, dual persistence under the TollHelper artifacts, and 1,900+ machine-paced beacons over nine days — each link joined across at least two independent witnesses on a corrected clock. It does not establish exfiltration: the 212 MB archive staged at 03:58Z falls inside a 22-minute egress capture gap, so the report says staging is proven and exfiltration is suspected. Encrypted payloads also leave instructions and content unknown, and the report states that rather than papering over it.',
+      },
+      mistakes: [
+        'Joining evidence on raw timestamps — sources disagree by seconds of NTP skew, and uncorrected joins split one event into two or stitch two events into one.',
+        'Attributing activity to a recycled IP without its DHCP lease window — the address that was WS-0142 this week was a printer last month, and the lease is the only honest join key.',
+        'Reporting staged data as exfiltrated — a 212 MB archive on disk is collection; without egress witnesses for the window, exfiltration is a suspicion, not a finding.',
+        'Letting an egress gap read as "nothing happened" — a capture gap is a measurement hole that must be quantified and reported, never treated as evidence of absence.',
+      ],
+      practice: {
+        guided: 'Rebuild the CRIMSON TOLL timeline join from the lesson tables: order the nine artifacts on corrected time, name the join key used for each link, and mark which links rest on two independent witnesses versus one.',
+        challenge: 'The egress capture resumes at 04:19Z and shows one 9 MB outbound session to a fresh destination within four minutes. Write the three-sentence report paragraph separating what is established, what is suspected and what remains unknown — then name the single additional evidence source that would settle it.',
+      },
+      takeaway: 'Reconstruction is join discipline: corrected clocks, DHCP lease windows, NAT translations and session boundaries turn mute logs into one story, and per-destination statistics turn a stranger into a classified relationship. On shift this is the difference between an alert narrative and a defensible case file — every link named with its witnesses, every gap quantified, every stage labeled against the evidence actually held. Reports that separate proved from presumed survive review; the rest get rewritten at 2 a.m.',
+      killChain: ['Reconnaissance', 'Weaponization', 'Delivery', 'Exploitation', 'Installation', 'Command and Control', 'Actions on Objectives'],
     },
   ],
 }

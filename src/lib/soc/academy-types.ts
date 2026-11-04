@@ -1,7 +1,9 @@
 // ============================================================
-// CyberRange SOC — Academy shared types
-// Deep lesson tracks (no per-lesson quizzes, no per-track exams)
-// + one 3-level certification exam program (easy / medium / hard).
+// CyberRange SOC — Academy shared types (Academy 2.0)
+// Deep lesson tracks with structured pedagogy (objectives,
+// worked investigations, common mistakes, guided practice),
+// module-based learning paths, one certification exam per
+// career course + the NET-401 Wire Assessment.
 // ============================================================
 
 /** One titled block inside a lesson. `md` is markdown-lite. */
@@ -10,13 +12,67 @@ export interface TrackSection {
   md: string
 }
 
-/** A full lesson chapter. No quiz attached — exams are separate. */
+/** The seven Cyber Kill Chain stages (Hutchins et al., Lockheed Martin). */
+export type KillChainStage =
+  | 'Reconnaissance'
+  | 'Weaponization'
+  | 'Delivery'
+  | 'Exploitation'
+  | 'Installation'
+  | 'Command and Control'
+  | 'Actions on Objectives'
+
+/** A step-by-step realistic investigation demonstrated in the lesson. */
+export interface WorkedInvestigation {
+  /** the alert / incident context the analyst is handed */
+  scenario: string
+  /** ordered analyst reasoning: what was done and what it established */
+  steps: Array<{ action: string; detail: string }>
+  /** the defensible conclusion and the evidence that supports it */
+  verdict: string
+}
+
+/** Guided practice + independent challenge at the end of a lesson. */
+export interface LessonPractice {
+  /** the learner performs this with the worked example as scaffolding */
+  guided: string
+  /** the learner applies the skill solo — answer follows via the knowledge check */
+  challenge: string
+}
+
+/** A full lesson chapter with structured pedagogy. Quizzes live server-side. */
 export interface TrackLesson {
   id: string
   title: string
   mins: number
   sections: TrackSection[]
   tips: string[]
+  /** what the learner will be able to DO after this lesson (3–5 outcomes) */
+  objectives: string[]
+  /** realistic worked investigation with step-by-step analyst reasoning */
+  worked?: WorkedInvestigation
+  /** common mistakes, false positives and unsupported conclusions */
+  mistakes?: string[]
+  /** guided practice + independent challenge */
+  practice?: LessonPractice
+  /** the one-paragraph "how you will use this on shift" takeaway */
+  takeaway?: string
+  /** kill-chain stages this lesson gives evidence for (cross-course campaign) */
+  killChain?: KillChainStage[]
+}
+
+/** Static course facts shown on the course overview page. */
+export interface CourseMeta {
+  /** who this course is for, e.g. "Beginner analysts preparing for their first L1 shift" */
+  audience: string
+  /** difficulty label, e.g. "Foundational" */
+  difficulty: string
+  /** prerequisite statement — 'None' for SOC-101 */
+  prerequisites: string
+  /** skills gained, 4–6 bullets */
+  outcomes: string[]
+  /** exact certificate name awarded on course completion */
+  certificate: string
 }
 
 /** A career-level curriculum track (L1 / L2 / L3) or a specialist elective (NET). */
@@ -26,11 +82,12 @@ export interface AcademyTrack {
   tier: string
   blurb: string
   /**
-   * Exam id that certifies this level: 'easy' | 'medium' | 'hard'.
-   * Optional — specialist electives (e.g. NET-401) certify through
-   * knowledge checks + module rewind quizzes only.
+   * Exam id that certifies this course: 'easy' | 'medium' | 'hard' | 'wire'.
+   * Every Academy 2.0 course has a final assessment; NET-401's is the
+   * 40-question Wire Assessment.
    */
-  examId?: 'easy' | 'medium' | 'hard'
+  examId?: 'easy' | 'medium' | 'hard' | 'wire'
+  meta: CourseMeta
   lessons: TrackLesson[]
 }
 
@@ -50,9 +107,9 @@ export interface ExamQuestion {
   topic: string
 }
 
-/** A certification exam in the 3-level program. */
+/** A certification exam in the course program (incl. the NET-401 wire exam). */
 export interface SocExam {
-  id: 'easy' | 'medium' | 'hard'
+  id: 'easy' | 'medium' | 'hard' | 'wire'
   name: string
   difficulty: 'Easy' | 'Medium' | 'Hard'
   tier: string
