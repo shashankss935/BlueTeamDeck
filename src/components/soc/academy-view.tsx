@@ -66,6 +66,7 @@ function inline(s: string): string {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/`([^`]+)`/g, '<code class="rounded bg-zinc-800 px-1 py-px font-mono text-[12px] text-amber-300">$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-zinc-100">$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em class="italic text-zinc-300">$1</em>')
 }
 
 function Markdown({ text }: { text: string }) {

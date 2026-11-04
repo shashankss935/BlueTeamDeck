@@ -73,6 +73,17 @@ export const FIELD_GLOSSARY: GlossaryTerm[] = [
   { term: 'Pyramid of Pain', def: 'Ranking of indicators by attacker pain when blocked: hashes (trivial) → TTPs (agonizing). Hunt behavior, not just IOCs.' },
   { term: 'STIX / TAXII', def: 'Standard formats/transport for machine-readable threat intel exchange.' },
   { term: 'Kill chain', def: 'Lockheed Martin intrusion phases: recon → weaponize → deliver → exploit → install → C2 → actions on objectives.' },
+  { term: 'Diamond Model', def: 'Four-vertex event model — Adversary, Capability, Infrastructure, Victim — where any vertex feature pivots to every other; one diamond per event, pivots chain them into an incident.' },
+  { term: 'Unified Kill Chain', def: 'Paul Pols\' 18-phase merger of the kill chain and ATT&CK in three cycles: In (1-8 foothold), Through (9-14 propagation), Out (15-18 objectives); models looping intrusions the linear chain cannot.' },
+  { term: 'D3FEND', def: 'MITRE\'s defensive countermeasure catalog — the mirror of ATT&CK: hardening, isolation, deception, detection and eviction named per adversary technique.' },
+  { term: 'TLP 2.0', def: 'FIRST sharing protocol: RED (named recipients), AMBER+STRICT (org only), AMBER (org + need-to-know partners), GREEN (community), CLEAR (public). The marking travels with the information.' },
+  { term: 'Admiralty Code', def: 'NATO rating for intel claims: source reliability A-F × information credibility 1-6, written inline (e.g. B2). Rate claims, not vendors.' },
+  { term: 'F3EAD', def: 'Find, Fix, Finish, Exploit, Analyze, Disseminate — the targeting loop that turns an incident into shareable intelligence.' },
+  { term: 'NIST CSF', def: 'Cybersecurity Framework 2.0 functions: Govern, Identify, Protect, Detect, Respond, Recover — where SOC work (DE/RS) sits in the program leadership talks about.' },
+  { term: 'PICERL', def: 'SANS incident-handling mnemonic: Preparation, Identification, Containment, Eradication, Recovery, Lessons Learned — NIST 800-61 in field dialect.' },
+  { term: 'PEAK', def: 'Splunk SURGe hunting framework (2023): Prepare, Execute, Act with Knowledge — run as hypothesis-driven, baseline or model-assisted hunts.' },
+  { term: 'HMM', def: 'Hunting Maturity Model (Bianco): HM0 Initial → HM4 Leading; most hunting programs sit at HM2 Procedural (running procedures written by others).' },
+  { term: 'Imphash', def: 'Import-table fingerprint of a PE binary — survives recompilation where the file hash does not; the canonical pyramid climb from level 1 to level 4.' },
 
   // --- vulns ---
   { term: 'CVE / CVSS', def: 'Common Vulnerabilities & Exposures (IDs) / scoring system (0-10 technical severity). Context-blind on its own.' },

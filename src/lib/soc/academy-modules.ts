@@ -6,7 +6,7 @@
 // Final capstone/assessment → Certificate.
 //
 // SOC-101  8 teaching modules + L1 Practical Capstone
-// SOC-201  9 teaching modules + L2 Investigation Capstone
+// SOC-201  10 teaching modules + L2 Investigation Capstone
 // SOC-301  9 teaching modules + L3 Hunting & Detection Capstone
 // NET-401  9 teaching modules + 40-question Wire Assessment
 //
@@ -176,6 +176,13 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
         lessonIds: ['l2-09', 'l2-10', 'l2-11'],
         lab: lab('L2', 'ir', ['ransomware'], 'intermediate', 'standard', 'academy-lab:soc201-m9'),
         labTitle: 'Drive a ransomware incident through containment and recovery',
+      },
+      {
+        id: 'soc201-m10', title: 'Analysis Frameworks: Diamond Model & Pyramid of Pain',
+        blurb: 'The Diamond Model as the correlation method — four vertices per event, pivots between them as scoping checklists, adversary-as-inference labeled honestly — plus the Pyramid of Pain as indicator strategy (what blocking each indicator actually costs), climbing indicators from hashes to artifacts, and rating and sharing findings with the Admiralty Code and TLP 2.0.',
+        lessonIds: ['l2-14'],
+        lab: lab('L2', 'independent', ['c2'], 'intermediate', 'standard', 'academy-lab:soc201-m10'),
+        labTitle: 'Scope a beaconing case by walking the Diamond pivots',
       },
     ],
     capstone: {

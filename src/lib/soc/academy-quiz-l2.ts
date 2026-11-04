@@ -4,9 +4,9 @@
 // API. Never import from client components: answers ship nowhere.
 // Every question must be answerable from the lesson content.
 //
-// Shape: 13 lesson knowledge checks (5 questions each, in
-// curriculum order) + 9 module assessments (5 questions each,
-// keyed to the Academy 2.0 module ids soc201-m1..m9).
+// Shape: 14 lesson knowledge checks (5 questions each, in
+// curriculum order) + 10 module assessments (5 questions each,
+// keyed to the Academy 2.0 module ids soc201-m1..m10).
 // ============================================================
 
 import type { QuizBankEntry } from './academy-quiz-types'
@@ -964,6 +964,79 @@ export const L2_LESSON_QUIZZES: QuizBankEntry[] = [
       },
     ],
   },
+  // ----------------------------------------------------------
+  // Curriculum lesson 14 — l2-14: Diamond Model & Pyramid of Pain
+  // ----------------------------------------------------------
+  {
+    id: 'l2-14',
+    questions: [
+      {
+        q: 'Of the four Diamond Model vertices, which one does your telemetry almost never directly observe?',
+        options: [
+          'Victim — hosts and accounts are usually only inferred',
+          'Capability — malware binaries cannot be seen by EDR',
+          'Adversary — it is inferred from patterns, never seen directly',
+          'Infrastructure — attacker IPs are unknowable in advance',
+        ],
+        answer: 2,
+        explain:
+          'Adversary is the inference vertex: you observe capability, infrastructure and victim behavior, and attribute an actor only from converging patterns (infrastructure overlap, capability reuse, tempo). Victim and Capability are telemetry-rich, and infrastructure is exactly what pivots reveal — none of them is the structurally invisible one.',
+        hint: 'Which vertex is a conclusion rather than an observation?',
+      },
+      {
+        q: 'A beacon lands from a workstation to a fresh C2 IP. Which Diamond pivot is the scoping question for blast radius?',
+        options: [
+          'Infrastructure→Victim: which other internal hosts touched this IP, domain or certificate in the window ±7 days',
+          'Capability→Adversary: which actor family owns this beacon framework',
+          'Victim→Infrastructure: what else this host has ever talked to',
+          'Adversary→Capability: what tools the attributed actor prefers',
+        ],
+        answer: 0,
+        explain:
+          'Blast radius is an infrastructure→victim walk: the same IP, domain, cert fingerprint or hosting pattern across all internal logs over a ±7-day window. Capability→Adversary is the attribution sanity-check, and Victim→Infrastructure is host-context enrichment — valuable, but neither answers "who else is hit" first.',
+        hint: 'Start from what the attacker rented, not from what they built.',
+      },
+      {
+        q: 'You block the SHA-256 of a malicious loader fleet-wide. In Pyramid of Pain terms, what did that accomplish?',
+        options: [
+          'A durable defeat — the family cannot operate without that file',
+          'A level-1 pause — recompile or repack defeats it tonight, so the real win is the retrohunt that scoped prior execution',
+          'A level-6 TTP detection — hashes measure behavior chains',
+          'Nothing — hashes of malware are never useful operational data',
+        ],
+        answer: 1,
+        explain:
+          'Hashes sit at the trivial level: public builders and packers rotate them for free, so the block buys a quiet night at most. The lasting value of the hash hit is the fleet-wide retrohunt it triggers — "where else did THIS file run" — plus extracting artifacts that survive recompilation. Never-hash (D) is wrong: it is the best scoping indicator you get for free.',
+        hint: 'The block is the pause button; the retrohunt is the deliverable.',
+      },
+      {
+        q: 'Why does an imphash hunt succeed where the exact-file hash hunt returned zero hits?',
+        options: [
+          'Imphash is a stronger cryptographic hash of the same file',
+          'Imphash is computed by the SIEM, so it searches more logs',
+          'Imphash only matches signed binaries, which malware avoids',
+          'Imphash covers the import-table fingerprint, which survives recompilation — a level-4 artifact rather than a level-1 identity',
+        ],
+        answer: 3,
+        explain:
+          'Imphash fingerprints the import table of the PE: recompile or repack the loader and the SHA-256 changes while the import fingerprint often persists. That is the pyramid upgrade in action — trading a trivial-to-rotate identity for an artifact the attacker must actually re-engineer to evade.',
+        hint: 'The pyramid rewards indicators that survive the attacker\'s cheapest countermove.',
+      },
+      {
+        q: 'A partner shared details marked TLP:AMBER. Your report goes to a community working group (TLP:GREEN audience). What may you include?',
+        options: [
+          'Everything — your report, your marking rules',
+          'The AMBER details, since the working group is also trusted',
+          'Nothing from the AMBER package — quoting it into a GREEN report is an AMBER disclosure; the marking travels with the information',
+          'Only the IOCs — indicators are exempt from TLP markings',
+        ],
+        answer: 2,
+        explain:
+          'TLP is inherited with the content: AMBER means your organization and need-to-know partners, and a community mailing does not qualify. Recipients may only down-mark with sender permission — so either request the sender\'s OK, or restate the finding without the protected details. IOC exemption (D) does not exist.',
+        hint: 'When unsure, inherit the stricter marking — it is the reflex that keeps you employed.',
+      },
+    ],
+  },
 ]
 
 /** Module assessments (rewind quizzes) — 5 questions per module,
@@ -1606,6 +1679,77 @@ export const L2_REWIND_QUIZZES: QuizBankEntry[] = [
         explain:
           'Blameless reviews within days keep the timeline honest — blame drives dishonesty and hides the systemic causes the review exists to fix; the output is tracked action items (new detections, log fixes, process changes) verified at 30/90 days. Naming (B) and skipping (C) both destroy the value; legal ownership (D) is not the model.',
         hint: 'The tone exists to keep the timeline honest.',
+      },
+    ],
+  },
+  {
+    // soc201-m10 — Analysis Frameworks (l2-14 Diamond Model, Pyramid of Pain)
+    id: 'soc201-m10',
+    questions: [
+      {
+        q: 'In Diamond Model discipline, what is the correct unit of analysis?',
+        options: [
+          'One diamond per incident — the intrusion is the diamond',
+          'One diamond per event, with pivots linking diamonds into an incident',
+          'One diamond per adversary group, reused across campaigns',
+          'One diamond per log source that contributed evidence',
+        ],
+        answer: 1,
+        explain:
+          'Each observed event maps to one four-vertex diamond; shared features between diamonds are the pivots that chain them into an incident narrative. Collapsing the incident into a single diamond (A) hides the pivots you never walked and the events you never explained.',
+        hint: 'The intrusion is the chain; the diamond is one link.',
+      },
+      {
+        q: 'Scoping a confirmed C2 case before the bridge call. Which pivot produces the blast-radius answer first?',
+        options: [
+          'Victim→Capability: what else ran on patient zero',
+          'Capability→Adversary: which family uses this loader',
+          'Infrastructure→Victim: which other hosts touched the C2 IP, domain or cert in the ±7-day window',
+          'Adversary→Victim: which targets this actor prefers',
+        ],
+        answer: 2,
+        explain:
+          'The infrastructure→victim walk over retrohunt windows is the scoping move — it converts "one laptop" into the real host list before leadership asks. Victim→Capability explains the host, Capability→Adversary sanity-checks attribution; both matter, but neither bounds the blast radius.',
+        hint: 'Scope from the rented infrastructure outward.',
+      },
+      {
+        q: 'Why are TTP-level detections (pyramid level 6) the strategic endgame despite being the hardest to build?',
+        options: [
+          'They are the only detections auditors recognize',
+          'They catch the actor regardless of which hashes, domains or tools rotate — changing TTPs means retraining the whole operation',
+          'They require no tuning because TTPs never produce false positives',
+          'They replace the need for endpoint and network telemetry',
+        ],
+        answer: 1,
+        explain:
+          'Levels 1-3 reset with every infrastructure rotation; TTPs are the adversary\'s playbook, and re-learning them costs skills, tooling and time. TTP analytics absolutely need baselines and care (C is the trap), and they run ON telemetry, not instead of it (D).',
+        hint: 'What must the attacker change when everything cheap is already defeated?',
+      },
+      {
+        q: 'A threat report from a vendor you trust carries the Admiralty rating B2. What does that assert?',
+        options: [
+          'Completely reliable source, confirmed by other sources',
+          'Usually reliable source, probably-true claim — and the rating applies to THIS claim, not the vendor forever',
+          'Broken source, disproven claim — discard the report',
+          'The vendor\'s permanent quality grade across all products',
+        ],
+        answer: 1,
+        explain:
+          'B = usually reliable (occasional errors, good history), 2 = probably true (consistent with other information, not independently confirmed). The system deliberately decouples source from claim: even an A-rated vendor can carry 5-rated garbage on any specific statement, so you rate each claim you reuse.',
+        hint: 'Letter is the source\'s track record; digit is this claim\'s corroboration.',
+      },
+      {
+        q: 'Staging archive confirmed on the file server; every retained egress log is clean. How does the incident record treat exfiltration?',
+        options: [
+          'Excluded — nothing left, close the exfil line',
+          'Confirmed — the archive itself proves data departed',
+          'Assessed/suspected — a strong circumstantial case with the egress telemetry gap stated as an open line in the report',
+          'Omitted — exfiltration stays out of the report until proof arrives',
+        ],
+        answer: 2,
+        explain:
+          'The staging archive is collection evidence, not egress evidence; absence from retained logs is a coverage statement, not a guarantee. The honest classification is suspected/assessed with the gap named — which drives the retention hunt and the recurrence watch instead of an all-clear the record cannot support.',
+        hint: '"Not observed" is a finding about your telemetry, not about the attacker.',
       },
     ],
   },

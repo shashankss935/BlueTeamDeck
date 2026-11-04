@@ -25,7 +25,7 @@ function check(cond: boolean, msg: string) {
 // --- Lessons ---
 const tracks = [
   { name: 'L1', track: L1_TRACK, expect: 15 },
-  { name: 'L2', track: L2_TRACK, expect: 13 },
+  { name: 'L2', track: L2_TRACK, expect: 14 },
   { name: 'L3', track: L3_TRACK, expect: 15 },
   { name: 'NET', track: NET_TRACK, expect: 20 },
 ]
@@ -148,7 +148,7 @@ const tracksForModules = [
   { name: 'L3', track: L3_TRACK, code: 'SOC-301' },
   { name: 'NET', track: NET_TRACK, code: 'NET-401' },
 ]
-const expectedModules: Record<string, number> = { 'SOC-101': 8, 'SOC-201': 9, 'SOC-301': 9, 'NET-401': 9 }
+const expectedModules: Record<string, number> = { 'SOC-101': 8, 'SOC-201': 10, 'SOC-301': 9, 'NET-401': 9 }
 const allModuleIds: string[] = []
 const moduleLessonRefs: Array<{ mod: string; lessonId: string }> = []
 const rewindIds: string[] = []
@@ -178,7 +178,8 @@ for (const t of tracksForModules) {
     check(extras.capstone.examId === 'wire', `${t.name}: capstone must be the Wire Assessment (examId 'wire')`)
   } else {
     check(!!extras.capstone?.lab, `${t.name}: capstone lab missing`)
-    check(extras.capstone.lab?.pathId === `academy-lab:${t.code}-capstone`, `${t.name}: capstone lab pathId must be academy-lab:${t.code}-capstone`)
+    const capstonePathId = `academy-lab:${t.code.toLowerCase().replace('-', '')}-capstone`
+    check(extras.capstone.lab?.pathId === capstonePathId, `${t.name}: capstone lab pathId must be ${capstonePathId}`)
   }
   console.log(`  ${t.name} MODULES: ${extras.modules.length} modules, ${covered.length} lessons, capstone "${extras.capstone?.title ?? '?'}"`)
 }
