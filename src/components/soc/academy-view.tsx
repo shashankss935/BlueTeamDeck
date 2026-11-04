@@ -109,7 +109,7 @@ function Markdown({ text }: { text: string }) {
             return <h4 key={i} className="pt-1 text-[12px] font-bold uppercase tracking-wider text-amber-300/90" dangerouslySetInnerHTML={{ __html: inline(b.content[0]) }} />
           case 'code':
             return (
-              <pre key={i} className="overflow-x-auto rounded-md border border-zinc-800 bg-black/70 p-3 font-mono text-[11.5px] leading-relaxed text-teal-200">
+              <pre key={i} className="overflow-x-auto rounded-md border border-[#2a1f4d] bg-black/70 p-3 font-mono text-[11.5px] leading-relaxed text-[#a7f3d0]">
 {b.content.join('\n')}
               </pre>
             )
@@ -261,7 +261,7 @@ function KnowledgeCheck({ kind, id }: { kind: 'lesson' | 'rewind'; id: string })
   const icon = kind === 'rewind' ? <Route className={cn('h-4 w-4', accent)} /> : <HelpCircle className={cn('h-4 w-4', accent)} />
 
   return (
-    <div className={cn('rounded-xl border p-4', kind === 'rewind' ? 'border-teal-500/25 bg-teal-500/5' : 'border-zinc-800 bg-black/25')}>
+    <div className={cn('rounded-xl border p-4', kind === 'rewind' ? 'border-teal-500/25 bg-teal-500/5' : 'border-zinc-800 bg-zinc-900/60')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {icon}
@@ -511,7 +511,7 @@ function WorkedPanel({ worked }: { worked: WorkedInvestigation }) {
       </div>
 
       {/* the situation */}
-      <div className="mt-3 rounded-lg border border-zinc-800 bg-black/30 p-3">
+      <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
         <div className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-zinc-500">The situation handed to you</div>
         <p className="mt-1 text-[13px] leading-relaxed text-zinc-300">{worked.scenario}</p>
       </div>
@@ -647,7 +647,7 @@ function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump, onOpe
             { v: `${kcsDone}/${track.lessons.length}`, l: 'checks' },
             { v: `${rewindsDone}/${extras?.modules.length ?? 0}`, l: 'rewinds' },
           ].map((s) => (
-            <div key={s.l} className="rounded-md border border-zinc-800 bg-black/25 px-1 py-1.5 text-center">
+            <div key={s.l} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-1 py-1.5 text-center">
               <div className="font-mono text-[11px] font-bold tabular-nums text-zinc-200">{s.v}</div>
               <div className="text-[8px] font-bold uppercase tracking-wider text-zinc-600">{s.l}</div>
             </div>
@@ -662,7 +662,7 @@ function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump, onOpe
           const modKcOk = mod.lessonIds.every((id) => (scores[lessonKcKey(id)] ?? 0) >= KC_PASS)
           const modRewindOk = (scores[rewindKey(mod.id)] ?? 0) >= REWIND_PASS
           return (
-            <div key={mod.id} className="rounded-lg bg-black/25 p-1">
+            <div key={mod.id} className="rounded-lg bg-zinc-900/60 p-1">
               <div className="flex items-center justify-between gap-2 px-1.5 pb-1 pt-0.5">
                 <span className="flex min-w-0 items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-wider text-zinc-500">
                   <Route className="h-3 w-3 shrink-0 text-zinc-600" />
@@ -1093,7 +1093,7 @@ function ExamRunner({ exam, onBack }: { exam: SocExam; onBack: () => void }) {
             </div>
           ) : null}
 
-          <div className="mt-4 rounded-lg border border-zinc-800 bg-black/30 p-3 text-[11px] leading-relaxed text-zinc-500">
+          <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 text-[11px] leading-relaxed text-zinc-500">
             <span className="font-bold text-zinc-300">How it works:</span> {total} multiple-choice questions served {PAGE_SIZE} per page. Unanswered questions count as wrong.
             After submitting you get a full answer review with explanations and a per-topic score breakdown. Your best score is kept.
           </div>
@@ -1195,7 +1195,7 @@ function ExamRunner({ exam, onBack }: { exam: SocExam; onBack: () => void }) {
                         )
                       })}
                     </div>
-                    <p className="mt-2 rounded border border-zinc-800/70 bg-black/30 p-2 text-[11px] leading-relaxed text-zinc-500">
+                    <p className="mt-2 rounded border border-zinc-800/70 bg-zinc-900/50 p-2 text-[11px] leading-relaxed text-zinc-500">
                       <span className="font-semibold text-zinc-300">Why:</span> {q.explain}
                     </p>
                   </div>
@@ -1433,7 +1433,7 @@ function CourseCard({ track, done, scores, onOpen }: {
       <div className="flex-1" />
 
       {/* progress block */}
-      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-black/25 p-2.5">
+      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-900/60 p-2.5">
         <div className="mb-1.5 flex flex-wrap justify-between gap-1 text-[9.5px] text-zinc-500">
           <span>{modulesN} modules · {track.lessons.length} lessons · ~{mins} min</span>
           <span className="font-mono">{lessonsDone}/{track.lessons.length} read</span>

@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils'
 type Tab = 'overview' | 'findings' | 'assets' | 'scans'
 
 const SEV_COLORS: Record<string, string> = {
-  Critical: '#ef4444', High: '#f97316', Medium: '#facc15', Low: '#10b981', Info: '#71717b',
+  Critical: '#ef4444', High: '#f97316', Medium: '#facc15', Low: '#10b981', Info: 'var(--chart-tick)',
 }
 
 function sevClass(s: string): string {
@@ -134,7 +134,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
   return (
     <Sheet open={!!finding} onOpenChange={(o) => { if (!o) onClose() }}>
-      <SheetContent side="right" className="w-full overflow-y-auto border-zinc-800 bg-[#0a0f1c] p-0 sm:max-w-2xl">
+      <SheetContent side="right" className="w-full overflow-y-auto border-zinc-800 bg-zinc-950 p-0 sm:max-w-2xl">
         <SheetHeader className="border-b border-zinc-800 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-[11px] font-bold text-zinc-400">{f.cve ?? f.checkId}</span>
@@ -368,7 +368,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
       {/* risk-accept dialog */}
       <Dialog open={riskOpen} onOpenChange={setRiskOpen}>
-        <DialogContent className="border-zinc-800 bg-[#0a0f1c]">
+        <DialogContent className="border-zinc-800 bg-zinc-950">
           <DialogHeader>
             <DialogTitle className="text-sm text-zinc-100">Accept risk — {f.cve ?? f.checkId} on {f.hostname}</DialogTitle>
           </DialogHeader>
@@ -401,7 +401,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
       {/* false-positive dialog */}
       <Dialog open={fpOpen} onOpenChange={setFpOpen}>
-        <DialogContent className="border-zinc-800 bg-[#0a0f1c]">
+        <DialogContent className="border-zinc-800 bg-zinc-950">
           <DialogHeader>
             <DialogTitle className="text-sm text-zinc-100">Mark false positive — {f.cve ?? f.checkId} on {f.hostname}</DialogTitle>
           </DialogHeader>
@@ -472,7 +472,7 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
                 <Pie data={donut} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={34} outerRadius={58} paddingAngle={2} stroke="none">
                   {donut.map((e) => <Cell key={e.name} fill={SEV_COLORS[e.name]} />)}
                 </Pie>
-                <RTooltip contentStyle={{ background: '#0a0f1c', border: '1px solid #27272a', borderRadius: 8, fontSize: 11 }} />
+                <RTooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 11 }} />
               </PieChart>
             </ResponsiveContainer>
             <div className="flex-1 space-y-1.5 pr-1">
@@ -502,10 +502,10 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
                     <stop offset="100%" stopColor="#fbbf24" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="day" tick={{ fontSize: 9, fill: '#71717b' }} interval={4} tickLine={false} axisLine={{ stroke: '#27272a' }} />
-                <YAxis tick={{ fontSize: 9, fill: '#71717b' }} tickLine={false} axisLine={false} />
-                <RTooltip contentStyle={{ background: '#0a0f1c', border: '1px solid #27272a', borderRadius: 8, fontSize: 11 }} />
+                <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="day" tick={{ fontSize: 9, fill: 'var(--chart-tick)' }} interval={4} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} />
+                <YAxis tick={{ fontSize: 9, fill: 'var(--chart-tick)' }} tickLine={false} axisLine={false} />
+                <RTooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 11 }} />
                 <Area type="monotone" dataKey="open" stroke="#fbbf24" strokeWidth={1.5} fill="url(#vmOpen)" name="open" />
                 <Area type="monotone" dataKey="critical" stroke="#ef4444" strokeWidth={1.5} fill="none" name="critical" />
                 <Area type="monotone" dataKey="high" stroke="#f97316" strokeWidth={1.5} fill="none" name="high" />
@@ -518,10 +518,10 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           <div className="h-44">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={topAssets} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="#27272a" strokeDasharray="3 3" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 9, fill: '#71717b' }} tickLine={false} axisLine={{ stroke: '#27272a' }} />
-                <YAxis type="category" dataKey="hostname" width={104} tick={{ fontSize: 9, fill: '#a1a1aa' }} tickLine={false} axisLine={false} />
-                <RTooltip contentStyle={{ background: '#0a0f1c', border: '1px solid #27272a', borderRadius: 8, fontSize: 11 }} />
+                <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 9, fill: 'var(--chart-tick)' }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} />
+                <YAxis type="category" dataKey="hostname" width={104} tick={{ fontSize: 9, fill: 'var(--chart-tick-strong)' }} tickLine={false} axisLine={false} />
+                <RTooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 11 }} />
                 <Bar dataKey="risk" fill="#f59e0b" radius={[0, 3, 3, 0]} barSize={13} name="Σ VPR" />
               </BarChart>
             </ResponsiveContainer>
@@ -710,7 +710,7 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
       <div className="overflow-hidden rounded-lg border border-zinc-800">
         <div className="max-h-[64vh] overflow-y-auto">
           <table className="w-full min-w-[900px] border-collapse text-left">
-            <thead className="sticky top-0 z-10 bg-[#0a0f1c] text-[10px] uppercase tracking-wider text-zinc-500">
+            <thead className="sticky top-0 z-10 bg-zinc-950 text-[10px] uppercase tracking-wider text-zinc-500">
               <tr className="border-b border-zinc-800">
                 <th className="px-3 py-2 font-semibold">Finding</th>
                 <th className="px-2 py-2 font-semibold">Asset</th>
@@ -804,7 +804,7 @@ function AssetsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
     <div className="overflow-hidden rounded-lg border border-zinc-800">
       <div className="max-h-[70vh] overflow-y-auto">
         <table className="w-full min-w-[900px] border-collapse text-left">
-          <thead className="sticky top-0 z-10 bg-[#0a0f1c] text-[10px] uppercase tracking-wider text-zinc-500">
+          <thead className="sticky top-0 z-10 bg-zinc-950 text-[10px] uppercase tracking-wider text-zinc-500">
             <tr className="border-b border-zinc-800">
               <th className="w-6 px-2 py-2" />
               <th className="px-3 py-2 font-semibold">Asset</th>
@@ -1016,7 +1016,7 @@ function ScansTab({ nowMs }: { nowMs: number }) {
       <Panel title="Scan history" right={<span className="text-[10px] text-zinc-600">{history.length} runs</span>}>
         <div className="max-h-[40vh] overflow-y-auto">
           <table className="w-full min-w-[720px] border-collapse text-left">
-            <thead className="sticky top-0 bg-[#0a0f1c] text-[10px] uppercase tracking-wider text-zinc-500">
+            <thead className="sticky top-0 bg-zinc-950 text-[10px] uppercase tracking-wider text-zinc-500">
               <tr className="border-b border-zinc-800">
                 <th className="px-3 py-2 font-semibold">Scan</th>
                 <th className="px-2 py-2 font-semibold">Zone</th>

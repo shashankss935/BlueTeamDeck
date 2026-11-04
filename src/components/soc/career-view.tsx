@@ -211,11 +211,11 @@ export function CareerView() {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart data={radarData} outerRadius="72%">
-                <PolarGrid stroke="#27272a" />
-                <PolarAngleAxis dataKey="axis" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
-                <PolarRadiusAxis domain={[0, 100]} tick={{ fill: '#52525b', fontSize: 8 }} axisLine={false} />
+                <PolarGrid stroke="var(--chart-grid)" />
+                <PolarAngleAxis dataKey="axis" tick={{ fill: 'var(--chart-tick-strong)', fontSize: 10 }} />
+                <PolarRadiusAxis domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 8 }} axisLine={false} />
                 <Radar dataKey="pct" stroke="#fbbf24" fill="#fbbf24" fillOpacity={0.25} strokeWidth={1.5} />
-                <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} formatter={(v: number | string) => `${v}%`} />
+                <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} formatter={(v: number | string) => `${v}%`} />
               </RadarChart>
             </ResponsiveContainer>
           </div>

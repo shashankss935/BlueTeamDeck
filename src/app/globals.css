@@ -131,8 +131,73 @@
    Amber stays amber on purpose: purple-and-gold is the identity.
    ============================================================ */
 
+/*
+  Ultraviolet palette — LIGHT values are the @theme default so a plain
+  page (no class) renders the light identity. The dark identity lives in
+  the `html.dark` block below and is activated by next-themes (class
+  strategy, defaultTheme="dark"). Every component utility built on these
+  shades (bg-zinc-900/60, text-cyan-300, border-zinc-800, …) flips
+  automatically — components carry zero theme-specific classes.
+*/
 @theme {
-  /* violet-black neutrals (was navy in v19, neutral gray before) */
+  /* lavender-paper neutrals (dark twin: violet-black) */
+  --color-zinc-950: #f7f5fd;
+  --color-zinc-900: #efeaf9;
+  --color-zinc-800: #e2daf4;
+  --color-zinc-700: #cfc4ea;
+  --color-zinc-600: #a89cc9;
+  --color-zinc-500: #6e6490;
+  --color-zinc-400: #5c5378;
+  --color-zinc-300: #453d61;
+  --color-zinc-200: #352e4d;
+  --color-zinc-100: #262039;
+
+  /* legacy cyan classes → deep violet (readable on light) */
+  --color-cyan-100: #4c3a9e;
+  --color-cyan-200: #5546a8;
+  --color-cyan-300: #6d28d9;
+  --color-cyan-400: #7c3aed;
+  --color-cyan-500: #6d28d9;
+  --color-cyan-600: #5b21b6;
+  --color-cyan-700: #4c1d95;
+
+  /* legacy violet classes → dark fuchsia */
+  --color-violet-300: #a21caf;
+  --color-violet-400: #c026d3;
+  --color-violet-500: #c026d3;
+  --color-violet-600: #a21caf;
+
+  /* legacy teal classes (benign/success semantics) → dark emerald */
+  --color-teal-200: #047857;
+  --color-teal-300: #059669;
+  --color-teal-400: #059669;
+  --color-teal-500: #059669;
+  --color-teal-600: #047857;
+
+  /* emerald-300 appears on light cards — darken for contrast */
+  --color-emerald-300: #059669;
+
+  /* pastel-300/400 accents (gold identity + status hues) → readable dark twins */
+  --color-amber-100: #92400e;
+  --color-amber-300: #d97706;
+  --color-amber-400: #d97706;
+  --color-red-300: #dc2626;
+  --color-orange-300: #ea580c;
+  --color-yellow-300: #ca8a04;
+  --color-lime-300: #65a30d;
+  --color-rose-300: #e11d48;
+  --color-fuchsia-300: #c026d3;
+  --color-sky-300: #0284c7;
+
+  /* named identity tokens */
+  --color-neon-violet: #7c3aed;
+  --color-neon-fuchsia: #c026d3;
+  --color-neon-lime: #65a30d;
+  --color-neon-gold: #d97706;
+}
+
+/* DARK — the original Ultraviolet identity, scoped under html.dark */
+html.dark {
   --color-zinc-950: #08050f;
   --color-zinc-900: #0e0a1c;
   --color-zinc-800: #1b1430;
@@ -144,7 +209,6 @@
   --color-zinc-200: #d5cdee;
   --color-zinc-100: #ebe6f7;
 
-  /* legacy cyan classes → electric violet */
   --color-cyan-100: #ede9fe;
   --color-cyan-200: #ddd6fe;
   --color-cyan-300: #c4b5fd;
@@ -153,28 +217,62 @@
   --color-cyan-600: #7c3aed;
   --color-cyan-700: #6d28d9;
 
-  /* legacy violet classes → hot fuchsia */
   --color-violet-300: #f0abfc;
   --color-violet-400: #e879f9;
   --color-violet-500: #d946ef;
   --color-violet-600: #c026d3;
 
-  /* legacy teal classes (benign/success semantics) → emerald */
   --color-teal-200: #a7f3d0;
   --color-teal-300: #6ee7b7;
   --color-teal-400: #34d399;
   --color-teal-500: #10b981;
   --color-teal-600: #059669;
 
-  /* named identity tokens */
+  --color-emerald-300: #6ee7b7;
+
+  /* pastel-300/400 accents — stock Tailwind pastels on the dark canvas */
+  --color-amber-100: #fef3c7;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-red-300: #fca5a5;
+  --color-orange-300: #fdba74;
+  --color-yellow-300: #fde047;
+  --color-lime-300: #bef264;
+  --color-rose-300: #fda4af;
+  --color-fuchsia-300: #f0abfc;
+  --color-sky-300: #7dd3fc;
+
   --color-neon-violet: #8b5cf6;
   --color-neon-fuchsia: #d946ef;
   --color-neon-lime: #a3e635;
   --color-neon-gold: #fbbf24;
 }
 
+/* chart structural colors — consumed by recharts props via var() */
+:root {
+  --chart-grid: #e2dbf3;
+  --chart-tick: #776e94;
+  --chart-tick-strong: #514a6e;
+  --chart-tip-bg: #ffffff;
+  --chart-tip-border: #d9d0ee;
+  --chart-tip-text: #4c4566;
+  --chart-cursor: rgba(124, 58, 237, 0.06);
+}
+html.dark {
+  --chart-grid: #2a2144;
+  --chart-tick: #8b83a5;
+  --chart-tick-strong: #aebbd8;
+  --chart-tip-bg: #0a0f1c;
+  --chart-tip-border: #2b2247;
+  --chart-tip-text: #aebbd8;
+  --chart-cursor: rgba(255, 255, 255, 0.04);
+}
+
 /* slow aurora glow behind everything — panels with alpha pick it up */
 body {
+  background: #f7f5fd;
+}
+html.dark body {
   background: #08050f;
 }
 body::before {
@@ -205,17 +303,24 @@ body::before {
 
 /* gradient headline utility — violet → fuchsia → gold */
 .text-neon-gradient {
-  background-image: linear-gradient(100deg, #c4b5fd 0%, #e879f9 52%, #fcd34d 100%);
+  background-image: linear-gradient(100deg, #6d28d9 0%, #c026d3 52%, #d97706 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
+.dark .text-neon-gradient {
+  background-image: linear-gradient(100deg, #c4b5fd 0%, #e879f9 52%, #fcd34d 100%);
+}
 
 /* glass panel utility (frosted look with proper tint, per glassmorphism practice) */
 .glass {
-  background: rgba(14, 10, 28, 0.62);
+  background: rgba(251, 250, 255, 0.72);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+  border-color: rgba(124, 58, 237, 0.14);
+}
+.dark .glass {
+  background: rgba(14, 10, 28, 0.62);
   border-color: rgba(196, 181, 253, 0.10);
 }
 
@@ -228,11 +333,16 @@ body::before {
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #2a1f4d;
-  border: 2px solid #08050f;
+  background: #d7cfef;
+  border: 2px solid #f7f5fd;
   border-radius: 8px;
 }
-::-webkit-scrollbar-thumb:hover { background: #3d2e66; }
+::-webkit-scrollbar-thumb:hover { background: #c2b5e6; }
+.dark ::-webkit-scrollbar-thumb {
+  background: #2a1f4d;
+  border-color: #08050f;
+}
+.dark ::-webkit-scrollbar-thumb:hover { background: #3d2e66; }
 
 /* ============================================================
    MOTION & INTERACTION LAYER (v20+)
@@ -327,6 +437,11 @@ body::before {
 .edge-gradient {
   border: 1px solid transparent;
   background:
+    linear-gradient(rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.94)) padding-box,
+    linear-gradient(120deg, rgba(124, 58, 237, 0.70), rgba(192, 38, 211, 0.60), rgba(217, 119, 6, 0.45)) border-box;
+}
+.dark .edge-gradient {
+  background:
     linear-gradient(rgba(14, 10, 28, 0.94), rgba(14, 10, 28, 0.94)) padding-box,
     linear-gradient(120deg, rgba(139, 92, 246, 0.70), rgba(217, 70, 239, 0.60), rgba(251, 191, 36, 0.40)) border-box;
 }
@@ -351,6 +466,9 @@ body::before {
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 30%), rgba(139, 92, 246, 0.05), transparent 65%);
+}
+.dark .spotlight-layer {
   background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 30%), rgba(139, 92, 246, 0.075), transparent 65%);
 }
 
@@ -364,6 +482,9 @@ body::before {
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.3s ease;
+  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(124, 58, 237, 0.07), transparent 65%);
+}
+.dark .card-spotlight::before {
   background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(167, 139, 250, 0.12), transparent 65%);
 }
 .card-spotlight:hover::before { opacity: 1; }
@@ -447,9 +568,10 @@ body::before {
 .type-caret::after {
   content: '▊';
   margin-left: 3px;
-  color: #a78bfa;
+  color: #7c3aed;
   animation: caret-blink 1s steps(1) infinite;
 }
+.dark .type-caret::after { color: #a78bfa; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 
 /* --- CSS-only tooltip --- */
@@ -461,19 +583,25 @@ body::before {
   left: 50%;
   transform: translateX(-50%) scale(0.94);
   white-space: nowrap;
-  background: rgba(20, 14, 38, 0.96);
-  border: 1px solid rgba(139, 92, 246, 0.35);
-  color: #d5cdee;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.04em;
   padding: 4px 8px;
   border-radius: 6px;
-  box-shadow: 0 8px 20px -8px rgba(139, 92, 246, 0.45);
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(124, 58, 237, 0.35);
+  color: #352e4d;
+  box-shadow: 0 8px 20px -8px rgba(124, 58, 237, 0.35);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease, transform 0.15s ease;
   z-index: 70;
+}
+.dark .tip::after {
+  background: rgba(20, 14, 38, 0.96);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: #d5cdee;
+  box-shadow: 0 8px 20px -8px rgba(139, 92, 246, 0.45);
 }
 .tip:hover::after { opacity: 1; transform: translateX(-50%) scale(1); }
 

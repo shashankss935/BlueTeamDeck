@@ -157,10 +157,10 @@ export function CommandPalette({ open, setOpen, items }: {
         className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-[3px]"
         onClick={() => setOpen(false)}
       />
-      <div className="animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl border border-violet-500/30 bg-[#100a1f]/95 shadow-[0_24px_80px_-16px_rgba(139,92,246,0.45)] backdrop-blur-xl">
+      <div className="animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl border border-violet-500/30 bg-zinc-900/95 shadow-[0_24px_80px_-16px_rgba(139,92,246,0.45)] backdrop-blur-xl">
         {/* top hairline */}
         <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-fuchsia-400/60 to-transparent" />
-        <div className="flex items-center gap-2.5 border-b border-white/5 px-4">
+        <div className="flex items-center gap-2.5 border-b border-zinc-800/80 px-4">
           <span className="font-mono text-[11px] font-bold text-violet-300/80">▸</span>
           <input
             ref={inputRef}
@@ -169,7 +169,7 @@ export function CommandPalette({ open, setOpen, items }: {
             placeholder="Jump to a view or run an action…"
             className="h-12 w-full bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-500"
           />
-          <kbd className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">esc</kbd>
+          <kbd className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">esc</kbd>
         </div>
 
         <div ref={listRef} className="max-h-[46vh] overflow-y-auto p-1.5">
@@ -198,7 +198,7 @@ export function CommandPalette({ open, setOpen, items }: {
                     {it.icon ? <span className="shrink-0 text-violet-300">{it.icon}</span> : null}
                     <span className="flex-1 truncate">{it.label}</span>
                     {it.hint ? <span className="font-mono text-[10px] text-zinc-500">{it.hint}</span> : null}
-                    {idx === active ? <kbd className="rounded border border-white/10 bg-white/5 px-1 font-mono text-[9px] text-zinc-400">↵</kbd> : null}
+                    {idx === active ? <kbd className="rounded border border-zinc-700 bg-zinc-800/70 px-1 font-mono text-[9px] text-zinc-400">↵</kbd> : null}
                   </button>
                 </div>
               )
@@ -206,7 +206,7 @@ export function CommandPalette({ open, setOpen, items }: {
           )}
         </div>
 
-        <div className="flex items-center gap-4 border-t border-white/5 px-4 py-2 text-[10px] text-zinc-500">
+        <div className="flex items-center gap-4 border-t border-zinc-800/80 px-4 py-2 text-[10px] text-zinc-500">
           <span><kbd className="font-mono text-zinc-400">↑↓</kbd> navigate</span>
           <span><kbd className="font-mono text-zinc-400">↵</kbd> run</span>
           <span className="ml-auto font-mono text-zinc-600">CYBERRANGE SOC</span>
@@ -234,7 +234,7 @@ export function LiveTicker({ items }: { items: Array<{ key: string; text: string
   )
   return (
     <div className="ticker glass z-10 flex h-7 shrink-0 items-center border-b" aria-label="Live alert ticker">
-      <span className="z-10 flex h-full shrink-0 items-center gap-1.5 border-r border-white/5 bg-[#0e0a1c]/80 px-3 text-[9px] font-black uppercase tracking-[0.2em] text-violet-300">
+      <span className="z-10 flex h-full shrink-0 items-center gap-1.5 border-r border-zinc-800/80 bg-zinc-900/80 px-3 text-[9px] font-black uppercase tracking-[0.2em] text-violet-300">
         <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-fuchsia-400" />
         Live
       </span>
@@ -367,7 +367,7 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
   }, [active, options.length])
 
   return (
-    <div ref={wrapRef} className={cn('relative flex items-center gap-0.5 rounded-md border border-white/5 bg-white/[0.03] p-0.5', className)} role="group">
+    <div ref={wrapRef} className={cn('relative flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900/50 p-0.5', className)} role="group">
       {pill ? (
         <span
           aria-hidden

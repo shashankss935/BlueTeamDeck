@@ -115,7 +115,7 @@ function ProviderCard({ p, revealed }: { p: LiveProviderResult; revealed: boolea
       {p.raw ? (
         <details className="mt-1.5">
           <summary className="cursor-pointer select-none text-[9px] font-bold uppercase tracking-wider text-zinc-600 transition-colors hover:text-zinc-400">raw response</summary>
-          <pre className="mt-1 max-h-40 overflow-auto rounded bg-black/40 p-2 font-mono text-[9px] leading-relaxed text-zinc-500">{p.raw}</pre>
+          <pre className="mt-1 max-h-40 overflow-auto rounded bg-[#0a0817]/85 p-2 font-mono text-[9px] leading-relaxed text-[#9487bd]">{p.raw}</pre>
         </details>
       ) : null}
     </div>

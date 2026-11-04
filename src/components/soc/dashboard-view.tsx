@@ -203,10 +203,10 @@ export function DashboardView() {
                     <stop offset="100%" stopColor="#a78bfa" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="#1b2745" strokeDasharray="2 4" vertical={false} />
-                <XAxis dataKey="t" tick={{ fill: '#7d8db0', fontSize: 10 }} tickLine={false} axisLine={{ stroke: '#1b2745' }} interval={4} />
-                <YAxis tick={{ fill: '#7d8db0', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: '#aebbd8' }} />
+                <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
+                <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={4} />
+                <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: 'var(--chart-tick-strong)' }} />
                 <Area type="monotone" dataKey="alerts" stroke="#a78bfa" strokeWidth={1.5} fill="url(#gAlerts)" />
               </AreaChart>
             </ResponsiveContainer>
@@ -221,7 +221,7 @@ export function DashboardView() {
                   <Pie data={sevData} dataKey="value" nameKey="name" innerRadius={38} outerRadius={62} paddingAngle={3} stroke="none">
                     {sevData.map((d) => <Cell key={d.name} fill={SEV_COLORS[d.name]} />)}
                   </Pie>
-                  <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} />
+                  <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
                 </PieChart>
               </ResponsiveContainer>
               <div className="flex-1 space-y-1.5">
@@ -287,10 +287,10 @@ export function DashboardView() {
           <div className="h-40">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={netData} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-                <CartesianGrid stroke="#1b2745" strokeDasharray="2 4" vertical={false} />
-                <XAxis dataKey="t" tick={{ fill: '#7d8db0', fontSize: 9 }} tickLine={false} axisLine={{ stroke: '#1b2745' }} interval={9} />
-                <YAxis tick={{ fill: '#7d8db0', fontSize: 10 }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} />
+                <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
+                <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={9} />
+                <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
                 <Area type="monotone" dataKey="in" stroke="#a78bfa" strokeWidth={1.5} fill="#a78bfa" fillOpacity={0.08} />
                 <Area type="monotone" dataKey="out" stroke="#e879f9" strokeWidth={1.5} fill="#e879f9" fillOpacity={0.08} />
               </AreaChart>
@@ -305,8 +305,8 @@ export function DashboardView() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={typeData} layout="vertical" margin={{ top: 0, right: 8, left: 8, bottom: 0 }}>
                   <XAxis type="number" hide />
-                  <YAxis type="category" dataKey="name" width={120} tick={{ fill: '#aebbd8', fontSize: 9 }} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
+                  <YAxis type="category" dataKey="name" width={120} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 9 }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
                   <Bar dataKey="count" fill="#e879f9" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
@@ -322,8 +322,8 @@ export function DashboardView() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={srcData} layout="vertical" margin={{ top: 0, right: 8, left: 8, bottom: 0 }}>
                   <XAxis type="number" hide />
-                  <YAxis type="category" dataKey="name" width={86} tick={{ fill: '#aebbd8', fontSize: 10 }} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={{ background: 'rgba(11,18,34,0.95)', border: '1px solid #263658', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
+                  <YAxis type="category" dataKey="name" width={86} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 10 }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
                   <Bar dataKey="count" fill="#a78bfa" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>

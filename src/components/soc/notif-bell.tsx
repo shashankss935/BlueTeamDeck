@@ -65,7 +65,7 @@ export function NotifBell() {
 
       {open ? (
         <div
-          className="absolute right-0 top-9 z-50 w-80 overflow-hidden rounded-md border border-zinc-800 bg-[#0a0f1c] shadow-2xl shadow-black/60 sm:w-96"
+          className="absolute right-0 top-9 z-50 w-80 overflow-hidden rounded-md border border-zinc-800 bg-zinc-950 shadow-2xl shadow-black/60 sm:w-96"
           role="dialog"
           aria-label="Notification Center"
         >

@@ -302,10 +302,10 @@ export function NetworkView() {
                   <stop offset="100%" stopColor="#fbbf24" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="#27272a" strokeDasharray="2 4" vertical={false} />
-              <XAxis dataKey="t" tick={{ fill: '#71717a', fontSize: 9 }} tickLine={false} axisLine={{ stroke: '#27272a' }} interval={14} />
-              <YAxis tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} />
-              <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} />
+              <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
+              <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={14} />
+              <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
+              <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
               <Area type="monotone" dataKey="in" stroke="#2dd4bf" strokeWidth={1.5} fill="url(#gIn)" />
               <Area type="monotone" dataKey="out" stroke="#fbbf24" strokeWidth={1.5} fill="url(#gOut)" />
             </AreaChart>
@@ -391,10 +391,10 @@ export function NetworkView() {
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={portData} layout="vertical" margin={{ top: 0, right: 12, left: 8, bottom: 0 }}>
-                  <CartesianGrid stroke="#27272a" strokeDasharray="2 4" horizontal={false} />
+                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" horizontal={false} />
                   <XAxis type="number" hide />
-                  <YAxis type="category" dataKey="port" width={104} tick={{ fill: '#a1a1aa', fontSize: 10, fontFamily: 'monospace' }} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={{ background: '#111827', border: '1px solid #27272a', borderRadius: 8, fontSize: 12 }} cursor={{ fill: '#ffffff08' }} />
+                  <YAxis type="category" dataKey="port" width={104} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 10, fontFamily: 'monospace' }} tickLine={false} axisLine={false} />
+                  <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
                   <Bar dataKey="count" fill="#fbbf24" radius={[0, 3, 3, 0]} barSize={14} />
                 </BarChart>
               </ResponsiveContainer>
@@ -513,22 +513,22 @@ export function NetworkView() {
             </div>
           }
         >
-          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-zinc-800 bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
+          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-[#2a1f4d] bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
             {filteredLogs.length ? (
               filteredLogs.map((l, i) => {
                 const bad = l.source === 'dns' && /qname=/.test(l.text) && iocFor(/qname=([\w.-]+)/.exec(l.text)?.[1] ?? '')
                 return (
                   <div key={`${l.t}-${i}`} className={cn('whitespace-nowrap', bad ? 'rounded bg-red-500/10' : '')}>
-                    <span className={cn('mr-1.5 font-bold', l.source === 'firewall' ? 'text-red-400' : l.source === 'dns' ? 'text-teal-300' : l.source === 'proxy' ? 'text-amber-300' : l.source === 'windows' ? 'text-sky-300' : l.source === 'edr' ? 'text-fuchsia-300' : 'text-zinc-400')}>
+                    <span className={cn('mr-1.5 font-bold', l.source === 'firewall' ? 'text-red-400' : l.source === 'dns' ? 'text-[#6ee7b7]' : l.source === 'proxy' ? 'text-[#fcd34d]' : l.source === 'windows' ? 'text-[#7dd3fc]' : l.source === 'edr' ? 'text-[#f0abfc]' : 'text-[#9487bd]')}>
                       [{l.source}]
                     </span>
-                    <span className={bad ? 'font-bold text-red-300' : 'text-zinc-500'}>{l.text}</span>
-                    {bad ? <span className="ml-1.5 rounded bg-red-500/15 px-1 text-[8px] font-bold uppercase text-red-300">IOC</span> : null}
+                    <span className={bad ? 'font-bold text-[#fca5a5]' : 'text-[#9487bd]'}>{l.text}</span>
+                    {bad ? <span className="ml-1.5 rounded bg-red-500/15 px-1 text-[8px] font-bold uppercase text-[#fca5a5]">IOC</span> : null}
                   </div>
                 )
               })
             ) : (
-              <div className="p-4 text-center text-zinc-600">Stream connected — waiting for events…</div>
+              <div className="p-4 text-center text-[#54467e]">Stream connected — waiting for events…</div>
             )}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[10px] text-zinc-600">

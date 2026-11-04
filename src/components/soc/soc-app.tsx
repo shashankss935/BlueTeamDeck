@@ -12,13 +12,14 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target,
+  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
 import { useCursorFX, useRipple, CommandPalette, type PaletteItem, LiveTicker, Confetti, Segmented, useTypewriter } from './interaction'
 import { useLabXp } from './use-lab-xp'
 import { NotifBell } from './notif-bell'
+import { ThemeToggle, useThemeToggle } from './theme-toggle'
 import { DashboardView } from './dashboard-view'
 import { TriageView } from './triage-view'
 import { IncidentsView } from './incidents-view'
@@ -122,6 +123,7 @@ export function SocApp() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [confettiFire, setConfettiFire] = useState<number | null>(null)
   const bootLine = useTypewriter('ESTABLISHING UPLINK TO DETECTION ENGINE', 24)
+  const { isDark: themeDark, toggle: toggleTheme } = useThemeToggle()
 
   // ⌘K / Ctrl+K toggles the command palette
   useEffect(() => {
@@ -184,6 +186,15 @@ export function SocApp() {
       hint: 'engine',
       run: () => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' }),
     },
+    {
+      id: 'act-theme',
+      label: themeDark ? 'Switch to light mode' : 'Switch to dark mode',
+      group: 'Actions',
+      keywords: 'theme light dark mode appearance toggle skin',
+      icon: themeDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />,
+      hint: themeDark ? 'dark' : 'light',
+      run: toggleTheme,
+    },
     ...engine.intensities.map((i) => ({
       id: `act-intensity-${i.key}`,
       label: `Set intensity: ${i.label}`,
@@ -208,7 +219,7 @@ export function SocApp() {
   })), [alerts])
 
   return (
-    <div className="dark relative flex h-screen flex-col overflow-hidden bg-transparent font-sans text-zinc-100">
+    <div className="relative flex h-screen flex-col overflow-hidden bg-transparent font-sans text-zinc-100">
       {/* v21: cursor spotlight under every panel (spotlight-layer is fixed, z-0) */}
       <span aria-hidden className="spotlight-layer" />
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} items={paletteItems} />
@@ -221,7 +232,7 @@ export function SocApp() {
         <div className="flex items-center gap-2.5">
           {/* v21: rotating conic gradient ring around the shield */}
           <div className="ring-conic rounded-lg">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1b1430]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-800">
               <Shield className="h-4 w-4 text-violet-300" aria-hidden />
             </div>
           </div>
@@ -255,11 +266,11 @@ export function SocApp() {
         <button
           onClick={() => setPaletteOpen(true)}
           aria-label="Open command palette"
-          className="press flex items-center gap-2 rounded-md border border-white/5 bg-white/[0.03] px-2 py-1.5 text-[11px] font-medium text-zinc-500 transition-colors hover:border-violet-500/40 hover:text-zinc-200 md:px-2.5"
+          className="press flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/50 px-2 py-1.5 text-[11px] font-medium text-zinc-500 transition-colors hover:border-violet-500/40 hover:text-zinc-200 md:px-2.5"
         >
           <Search className="h-3.5 w-3.5" />
           <span className="hidden md:inline">Search</span>
-          <kbd className="hidden rounded border border-white/10 bg-white/5 px-1 py-px font-mono text-[9px] md:inline">⌘K</kbd>
+          <kbd className="hidden rounded border border-zinc-700 bg-zinc-800/70 px-1 py-px font-mono text-[9px] md:inline">⌘K</kbd>
         </button>
 
         <TopStat label="New" value={newCount} tone="text-rose-400" />
@@ -275,7 +286,7 @@ export function SocApp() {
           >
             <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">{totalLevel.name}</span>
             <span className="font-mono text-xs font-bold tabular-nums text-zinc-100">{totalXp} XP</span>
-            <div className="xp-shimmer h-1 w-16 overflow-hidden rounded-full bg-white/10">
+            <div className="xp-shimmer h-1 w-16 overflow-hidden rounded-full bg-zinc-800/80">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-700"
                 style={{ width: `${totalLevel.next ? Math.min(100, Math.max(4, ((totalXp - totalLevel.min) / (totalLevel.next.min - totalLevel.min)) * 100)) : 100}%` }}
@@ -291,6 +302,7 @@ export function SocApp() {
         ) : null}
 
         <NotifBell />
+        <ThemeToggle />
 
         <Button
           size="sm"

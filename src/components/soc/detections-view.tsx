@@ -328,12 +328,12 @@ export function DetectionsView() {
                       <stop offset="100%" stopColor="#10b981" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: '#71717a', fontSize: 10 }} axisLine={{ stroke: '#3f3f46' }} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fill: '#71717a', fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} axisLine={{ stroke: 'var(--chart-grid)' }} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} axisLine={false} tickLine={false} />
                   <Tooltip
-                    contentStyle={{ background: '#0a0f1c', border: '1px solid #3f3f46', borderRadius: 8, fontSize: 12 }}
-                    labelStyle={{ color: '#a1a1aa' }}
+                    contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }}
+                    labelStyle={{ color: 'var(--chart-tip-text)' }}
                   />
                   <Area type="monotone" dataKey="open" name="Open" stroke="#f59e0b" strokeWidth={2} fill="url(#ioaOpen)" />
                   <Area type="monotone" dataKey="confirmed" name="Confirmed" stroke="#10b981" strokeWidth={2} fill="url(#ioaConf)" />

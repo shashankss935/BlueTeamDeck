@@ -674,7 +674,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
                       <Cell k="User" v={focus.username} />
                     </div>
                     <p className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">{focus.description}</p>
-                    <pre className="max-h-44 overflow-auto whitespace-pre-wrap rounded-md border border-zinc-800 bg-black/40 px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-400">{focus.rawLog}</pre>
+                    <pre className="max-h-44 overflow-auto whitespace-pre-wrap rounded-md border border-[#2a1f4d] bg-[#0a0817]/85 px-3 py-2 font-mono text-[10px] leading-relaxed text-[#9487bd]">{focus.rawLog}</pre>
                   </div>
                 </TabsContent>
                 <TabsContent value="entities"><EntitiesTab a={focus} all={Object.values(alerts)} onPivot={(v) => setFocusId(focusId)} /></TabsContent>
