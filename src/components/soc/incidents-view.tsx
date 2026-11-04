@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { SeverityBadge, EmptyState, timeAgo, fmtClock } from './bits'
+import { EvidenceTabStrip } from './triage-tabs'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Textarea } from '@/components/ui/textarea'
@@ -204,11 +205,11 @@ function IncidentDetail({ inc }: { inc: Incident }) {
       </div>
 
       <Tabs defaultValue="overview">
-        <TabsList className="flex h-9 w-full flex-wrap items-center gap-1 overflow-x-auto bg-zinc-900/80 py-1">
+        <EvidenceTabStrip>
           {tabs.map((t) => (
             <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>
           ))}
-        </TabsList>
+        </EvidenceTabStrip>
 
         {/* ---------- Overview: NIST lifecycle ---------- */}
         <TabsContent value="overview" className="mt-3 space-y-4">
