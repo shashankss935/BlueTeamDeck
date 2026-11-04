@@ -45,6 +45,7 @@ const TIER_STYLES: Record<string, string> = {
   L1: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
   L2: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
   L3: 'border-red-500/40 bg-red-500/10 text-red-300',
+  SPECIALIST: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
 }
 
 // ---------- tiny markdown renderer ----------
@@ -442,8 +443,8 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: { track: Ac
   const isTrackEnd = lessonIdx === track.lessons.length - 1
   const lessonMd = lesson.sections.map((s) => `## ${s.h}\n\n${s.md}`).join('\n\n')
   const lessonsDoneCount = track.lessons.filter((l) => done.includes(l.id)).length
-  const exam = SOC_EXAMS.find((e) => e.id === track.examId)!
-  const certified = isExamPassed(exam, scores[examKey(exam)])
+  const exam = track.examId ? SOC_EXAMS.find((e) => e.id === track.examId) : undefined
+  const certified = exam ? isExamPassed(exam, scores[examKey(exam)]) : false
   const globalIdxOf = (id: string) => track.lessons.findIndex((l) => l.id === id)
 
   return (
@@ -554,7 +555,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: { track: Ac
                 <CapstoneCard capstone={extras.capstone} />
                 {status.complete ? (
                   <div className="mt-3 flex items-center gap-2 rounded-lg border border-teal-500/30 bg-teal-500/5 p-3 text-[11px] text-teal-300">
-                    <Route className="h-4 w-4" /> Learning path complete — every lesson read, every knowledge check and rewind quiz passed. Finish the {exam.difficulty} certification exam to be fully certified at this tier.
+                    <Route className="h-4 w-4 shrink-0" /> {exam ? `Learning path complete — every lesson read, every knowledge check and rewind quiz passed. Finish the ${exam.difficulty} certification exam to be fully certified at this tier.` : 'Learning path complete — every lesson read, every knowledge check and rewind quiz passed. Specialist elective mastered.'}
                   </div>
                 ) : null}
               </>
@@ -583,9 +584,13 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: { track: Ac
             <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={() => setLessonIdx((i) => i + 1)}>
               Next lesson <ChevronLeft className="ml-1 h-3.5 w-3.5 rotate-180" />
             </Button>
-          ) : (
-            <Button size="sm" className="h-8 bg-amber-500 text-xs font-bold text-black hover:bg-amber-400" onClick={() => onOpenExam(track.examId)}>
+          ) : exam ? (
+            <Button size="sm" className="h-8 bg-amber-500 text-xs font-bold text-black hover:bg-amber-400" onClick={() => onOpenExam(exam.id)}>
               Take the {track.code} certification exam <FileSignature className="ml-1 h-3.5 w-3.5" />
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={onBack}>
+              Path complete <CheckCircle2 className="ml-1 h-3.5 w-3.5 text-emerald-400" />
             </Button>
           )}
         </div>
@@ -1095,8 +1100,8 @@ export function AcademyView() {
                 const st = pathStatus(t, extras, done, scores)
                 const lessonsDone = t.lessons.filter((l) => done.includes(l.id)).length
                 const mins = t.lessons.reduce((s, l) => s + l.mins, 0)
-                const exam = SOC_EXAMS.find((e) => e.id === t.examId)!
-                const certified = isExamPassed(exam, scores[examKey(exam)])
+                const exam = t.examId ? SOC_EXAMS.find((e) => e.id === t.examId) : undefined
+                const certified = exam ? isExamPassed(exam, scores[examKey(exam)]) : false
                 const modulesN = extras?.modules.length ?? 0
                 return (
                   <button
@@ -1126,7 +1131,7 @@ export function AcademyView() {
                       <Progress value={(lessonsDone / t.lessons.length) * 100} className="h-1 bg-zinc-800" />
                       <div className="mt-1.5 flex justify-between text-[9px] text-zinc-600">
                         <span>checks {st.kcsPassed}/{t.lessons.length} · rewinds {st.rewindsPassed}/{modulesN}</span>
-                        <span>certifies at: {exam.difficulty} exam</span>
+                        <span>{exam ? `certifies at: ${exam.difficulty} exam` : 'specialist elective · no exam'}</span>
                       </div>
                     </div>
                   </button>

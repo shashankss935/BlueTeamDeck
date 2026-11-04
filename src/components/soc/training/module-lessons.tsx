@@ -32,11 +32,12 @@ import {
   Target, TriangleAlert, Zap,
 } from 'lucide-react'
 
-const GROUPS = ['Operations', 'Intelligence', 'Process'] as const
+const GROUPS = ['Operations', 'Intelligence', 'Process', 'Networking'] as const
 const GROUP_TONE: Record<string, string> = {
   Operations: 'border-cyan-500/40 bg-cyan-500/5 text-cyan-300',
   Intelligence: 'border-violet-500/40 bg-violet-500/5 text-violet-300',
   Process: 'border-fuchsia-500/40 bg-fuchsia-500/5 text-fuchsia-300',
+  Networking: 'border-amber-500/40 bg-amber-500/5 text-amber-300',
 }
 
 export function ModuleLessons() {
@@ -432,7 +433,7 @@ export function ModuleLessons() {
         <p className="text-[11px] leading-relaxed text-zinc-400">
           {primerDone
             ? 'Day 0 complete — you know what a SOC, an alert and the attacker recipe are. Next: the investigation method above teaches how a real case runs end-to-end (with a guided case you solve yourself), then pick any module — every lesson starts with a plain-words beginner box and deep-links into the live tool.'
-            : 'Brand new? Start with the Day 0 track above — zero knowledge assumed. Then walk the investigation method: seven steps every real case follows, a guided case where you make every call, and the practice system for learning investigation properly. After that, any of the nine modules opens with its own beginner box.'}
+            : 'Brand new? Start with the Day 0 track above — zero knowledge assumed. Then walk the investigation method: seven steps every real case follows, a guided case where you make every call, and the practice system for learning investigation properly. After that, any of the twelve modules opens with its own beginner box — and the Networking School takes you from zero networking to wire-level attack hunting.'}
         </p>
       </div>
 

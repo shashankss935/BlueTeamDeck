@@ -2,6 +2,7 @@
 import { L1_TRACK } from '../src/lib/soc/academy-curriculum-l1'
 import { L2_TRACK } from '../src/lib/soc/academy-curriculum-l2'
 import { L3_TRACK } from '../src/lib/soc/academy-curriculum-l3'
+import { NET_TRACK } from '../src/lib/soc/academy-curriculum-net'
 import { EASY_EXAM } from '../src/lib/soc/academy-exam-easy'
 import { MEDIUM_EXAM } from '../src/lib/soc/academy-exam-medium'
 import { HARD_EXAM } from '../src/lib/soc/academy-exam-hard'
@@ -22,6 +23,7 @@ const tracks = [
   { name: 'L1', track: L1_TRACK, expect: 14 },
   { name: 'L2', track: L2_TRACK, expect: 11 },
   { name: 'L3', track: L3_TRACK, expect: 10 },
+  { name: 'NET', track: NET_TRACK, expect: 12 },
 ]
 const allLessonIds: string[] = []
 const allLessonTitles: string[] = []
@@ -96,6 +98,7 @@ const tracksForModules = [
   { name: 'L1', track: L1_TRACK, code: 'SOC-101' },
   { name: 'L2', track: L2_TRACK, code: 'SOC-201' },
   { name: 'L3', track: L3_TRACK, code: 'SOC-301' },
+  { name: 'NET', track: NET_TRACK, code: 'NET-401' },
 ]
 const allModuleIds: string[] = []
 const moduleLessonRefs: Array<{ mod: string; lessonId: string }> = []

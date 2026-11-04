@@ -1,12 +1,14 @@
 // ============================================================
-// CyberRange SOC — Training Lab / Investigation School (v18)
+// CyberRange SOC — Training Lab / Investigation School (v23)
 //
-// Structured lessons that teach HOW to investigate with each of
-// the platform's 9 operational modules — written so a fresher
-// with ZERO security knowledge can follow: every lesson carries
-// a plain-language beginner box (story + analogy + first look),
-// and a Day-0 primer track explains SOC, alerts, attackers and
-// the shared vocabulary before any module is touched.
+// Structured lessons that teach HOW to investigate with the
+// platform's 9 operational modules plus the 3-lesson Networking
+// School (foundations → protocols → attack hunting) — written
+// so a fresher with ZERO security knowledge can follow: every
+// lesson carries a plain-language beginner box (story + analogy
+// + first look), and a Day-0 primer track explains SOC, alerts,
+// attackers and the shared vocabulary before any module is
+// touched.
 //
 // Pure data + localStorage progress — zero payload impact, same
 // pattern as the IOA verdict store. Deep-links use the same view
@@ -16,7 +18,7 @@
 
 import type { LucideIcon } from 'lucide-react'
 import {
-  LayoutDashboard, ShieldAlert, Flame, Radar, Crosshair, ScanSearch, Bug, ClipboardList, Terminal,
+  LayoutDashboard, ShieldAlert, Flame, Radar, Crosshair, ScanSearch, Bug, ClipboardList, Terminal, Network, Cable, Waypoints,
 } from 'lucide-react'
 
 /* ============================================================
@@ -88,7 +90,7 @@ export interface ModuleLesson {
   viewId: LessonViewId
   icon: LucideIcon
   name: string
-  group: 'Operations' | 'Intelligence' | 'Process'
+  group: 'Operations' | 'Intelligence' | 'Process' | 'Networking'
   tagline: string
   beginner: LessonBeginner
   /** Why the module exists in the SOC workflow. */
@@ -157,9 +159,9 @@ export const START_HERE: PrimerCard[] = [
   },
   {
     id: 'p5-map',
-    title: 'How the 9 modules fit together',
-    plain: 'Read this platform left to right, like one shift: Command Center (what is burning?) → Alert Triage (look at each bell, decide) → Incidents (the case file when bells connect) → Network Monitor (the CCTV of the wire) → Threat Intel (who is behind it) → IOA Detections (alarms that fire on behavior) → Vulnerabilities (our own unlocked doors) → Playbooks (the wall plan for each emergency) → SIEM Terminal (ask any question by typing).',
-    analogy: 'A hospital tour: reception board (Command Center), triage nurse (Alert Triage), patient file (Incidents), X-ray (Network Monitor), records lookup (Threat Intel), symptoms-not-yet-diagnosable monitor (IOA), health inspection (Vulnerabilities), treatment protocol binder (Playbooks), and the phone that reaches every department (Terminal).',
+    title: 'How the 12 modules fit together',
+    plain: 'Read this platform left to right, like one shift: Command Center (what is burning?) → Alert Triage (look at each bell, decide) → Incidents (the case file when bells connect) → Network Monitor (the CCTV of the wire) → Threat Intel (who is behind it) → IOA Detections (alarms that fire on behavior) → Vulnerabilities (our own unlocked doors) → Playbooks (the wall plan for each emergency) → SIEM Terminal (ask any question by typing). The Networking School adds three more: how the wire works (Foundations), how to read protocols as evidence (Protocol Investigation), and how to hunt attacks in raw traffic (Network Attack Hunting).',
+    analogy: 'A hospital tour: reception board (Command Center), triage nurse (Alert Triage), patient file (Incidents), X-ray (Network Monitor), records lookup (Threat Intel), symptoms-not-yet-diagnosable monitor (IOA), health inspection (Vulnerabilities), treatment protocol binder (Playbooks), and the phone that reaches every department (Terminal) — plus anatomy class (Networking), where you learn how the whole body actually works.',
     check: {
       q: 'You start your shift by…',
       options: ['Exporting data from the SIEM Terminal', 'Reading the Command Center to see what is burning', 'Patching vulnerabilities yourself'],
@@ -856,6 +858,231 @@ export const MODULE_LESSONS: ModuleLesson[] = [
       'Keep one terminal open while working triage; the moment you wonder "where else did this IP appear", you are one keystroke from the answer.',
     ],
     related: ['threat-intel', 'network-monitor', 'alert-triage'],
+  },
+
+  // ============================================================
+  // NETWORKING SCHOOL — from zero knowledge to wire-level hunting
+  // (companion to the Academy's NET-401 specialist track)
+  // ============================================================
+
+  // ----------------------------------------------------------
+  {
+    id: 'net-foundations',
+    viewId: 'network',
+    icon: Network,
+    name: 'Networking Foundations',
+    group: 'Networking',
+    tagline: 'IPs, ports, protocols and DNS — the street map every alert is drawn on.',
+    beginner: {
+      story: 'Every attack is a conversation between two computers. Before you can judge whether a conversation is suspicious, you need to know how computers talk: addresses (IPs), doors (ports), languages (protocols) and the phone book that finds everyone (DNS). This lesson teaches the map — no security knowledge needed.',
+      analogy: 'Think postal system: an IP address is the street address, a port is the apartment number, a protocol is the language of the letter, and DNS is the directory that turns a name into an address. Every alert you will ever triage quotes at least one of these.',
+      firstLook: 'Open Network Monitor and just read the top talkers list for two minutes. Notice each line has an internal address (10.x or 192.168.x) and an external one. That internal/external split is the first reflex this lesson builds.',
+    },
+    mission:
+      'Networking is not an optional extra for a SOC analyst — it is the ground the alerts stand on. This lesson gives you the five facts that appear in nearly every alert: who is talking (IPs, public vs private), which door (port), in what language (protocol), what name they used (DNS), and in which direction the conversation flows. Everything else in the Networking School builds on this map.',
+    concepts: [
+      { term: 'IP address', plain: 'The number that identifies a device on a network, like a street address.', why: 'Every alert names at least one — knowing who owns it is step one of triage.' },
+      { term: 'Private vs public IP', plain: 'Private ranges (10.x, 172.16–31.x, 192.168.x) are internal-only; anything else is on the open internet.', why: 'The internal/external reflex decides whether an alert is about our stuff or somebody else\'s.' },
+      { term: 'Port', plain: 'A numbered door on a computer where a specific service listens — 443 for secure web, 53 for DNS, 445 for file sharing.', why: 'The destination port tells you what service was targeted; some doors should never be open to strangers.' },
+      { term: 'TCP vs UDP', plain: 'TCP is a phone call (handshake first, guaranteed delivery); UDP is shouting into the wind (no setup, no guarantee).', why: 'A flood of half-made phone calls (SYNs) is scanning; odd shouting on port 53 is DNS abuse.' },
+      { term: 'DNS query', plain: 'Asking "what is the address of evil-site.com?" — the phone-book lookup every connection starts with.', why: 'Attackers must use DNS, so resolver logs are the highest-signal telemetry a SOC owns.' },
+      { term: 'Flow', plain: 'One conversation record: who, where, which door, how many bytes, how long.', why: 'Flows are what the Network Monitor shows you — reading their shape is the core skill.' },
+    ],
+    steps: [
+      { title: 'See the shape of traffic', action: 'Open Network Monitor and watch the live throughput for 30 seconds.', detail: 'This is what "normal" feels like — every anomaly later is measured against it.', linkTo: 'network' },
+      { title: 'Classify the talkers', action: 'For each top talker, decide: internal-to-internal, internal-to-external, or external-to-internal?', detail: 'Internal→external is where data leaves the company — always worth a second look.' },
+      { title: 'Read one flow like a sentence', action: 'Pick any flow and read it aloud: "WORKSTATION-7 (10.20.30.5) opened port 443 to 203.0.113.9 and sent 4KB".', detail: 'Who, from where, to where, which door, how much — that sentence IS the evidence.' },
+      { title: 'Name the service by its port', action: 'Find a flow on port 443, then one on 53, then 445 — name the service each door belongs to.', detail: '443=HTTPS, 53=DNS, 445=SMB file sharing. Port fluency is what makes weird ports jump out at you.' },
+      { title: 'Follow the phone book', action: 'Check the DNS sensor panel: which names were just looked up, and do any look machine-generated?', detail: 'Random-looking strings and absurdly long subdomains are how malware and tunnels spell.' },
+      { title: 'Do your first network verdict', action: 'Pick one external talker and decide: normal service, suspicious-but-unproven, or obviously wrong?', detail: 'A workstation chatting to a fresh domain on 443 every minute is NOT browsing. You just did beacon spotting.' },
+    ],
+    missions: [
+      { id: 'nf-baseline', title: 'Feel the baseline', howto: 'Watch the Network Monitor throughput for 30 seconds and note the normal ranges.', xp: 10 },
+      { id: 'nf-classify', title: 'Split internal from external', howto: 'Classify three different flows as internal-to-internal, outbound, or inbound.', xp: 10 },
+      { id: 'nf-ports', title: 'Speak fluent ports', howto: 'Identify flows on 443, 53 and 445 and name each service.', xp: 10 },
+      { id: 'nf-dns', title: 'Read the phone book', howto: 'Find one DNS lookup in the sensor panel and judge whether the name looks human or machine-made.', xp: 15 },
+    ],
+    quiz: [
+      {
+        q: 'An alert shows a connection from 10.20.30.5 to 8.8.8.8. Which part of that sentence is the internal machine?',
+        options: ['8.8.8.8', '10.20.30.5', 'Both are internal', 'Neither — IPs carry no side information'],
+        answer: 1,
+        explain: '10.x.x.x is RFC 1918 private space — internal by definition. 8.8.8.8 is Google\'s public DNS. Reading the ranges instantly tells you who is talking and in which direction.',
+      },
+      {
+        q: 'Why does the destination port matter so much in a flow record?',
+        options: [
+          'It is just a random number',
+          'It names the service being contacted — 443 web, 53 DNS, 445 file sharing — which tells you whether that door makes sense for this machine',
+          'It encrypts the traffic',
+          'It shows the user\'s identity',
+        ],
+        answer: 1,
+        explain: 'Ports are the service directory. A workstation opening 445 (file sharing) to the internet has no legitimate story — the port is what turns a plain connection into a verdict.',
+      },
+    ],
+    pitfalls: [
+      'Treating every 443 connection as safe "because it is encrypted web" — implants love 443 precisely because it is always allowed.',
+      'Memorizing ports as trivia instead of pairing each with its story (who uses this door, from where, to where).',
+      'Forgetting that 172.16–172.31.x.x is ALSO private — the /12 range traps more analysts than any other addressing fact.',
+    ],
+    proTips: [
+      'Say every flow as a sentence before judging it — the discipline catches copy-paste mistakes in your own notes.',
+      'When the platform shows an unusual port, look up which service owns it before reacting: 8443 might be the dev team\'s dashboard.',
+      'Watch the DNS panel for names you cannot pronounce — humans choose readable names, generators do not.',
+    ],
+    related: ['network-monitor', 'net-protocols', 'siem-terminal'],
+  },
+
+  // ----------------------------------------------------------
+  {
+    id: 'net-protocols',
+    viewId: 'network',
+    icon: Cable,
+    name: 'Protocol Investigation',
+    group: 'Networking',
+    tagline: 'Subnets, NAT, DHCP and TLS — reading the protocol layer like a witness statement.',
+    beginner: {
+      story: 'Lesson one gave you the map; this one teaches you to read the fine print. Real investigations die on small details: which machine HELD an IP yesterday, what a NAT did to an address, what TLS still shows even when encrypted. Protocols are not trivia — they are the rulebook that attackers must also follow, and rulebooks leak.',
+      analogy: 'If flows are sentences, protocols are grammar. You can spot a forged letter without reading the content: wrong stamp, wrong handwriting, wrong envelope. Protocol anomalies work the same way — the shape is wrong even when the words look fine.',
+      firstLook: 'In Network Monitor, find one flow and trace BOTH its addresses through the internal/external lens, then ask: did this conversation cross a router? That single question decides what logs it left behind.',
+    },
+    mission:
+      'Intermediate networking is where L1 becomes L2: understanding WHY evidence exists where it does. This lesson covers the four protocol facts that decide real cases — subnet boundaries (what got logged), NAT (whose address is whose), DHCP leases (who held an IP when), and TLS metadata (what encryption does not hide). Miss these and you investigate the wrong machine; master them and half your pivots become automatic.',
+    concepts: [
+      { term: 'Subnet boundary', plain: 'Two addresses in the same /24 talk directly; different subnets must cross a router.', why: 'Crossing a boundary means policy was applied AND logs were written — it predicts your evidence.' },
+      { term: 'NAT', plain: 'The border rewrites your private IP to the company\'s public one and keeps a translation table.', why: 'External logs only see the public side; the NAT table joins it back to the guilty workstation.' },
+      { term: 'DHCP lease', plain: 'IPs are rented, and the lease book records who held which address when.', why: '"The same IP" next week is often a different machine — the #1 false accusation in SOC work.' },
+      { term: 'SNI', plain: 'The hostname a browser announces in cleartext when starting an HTTPS connection.', why: 'Encryption hides the page, not the destination name — SNI survives and so does your lead.' },
+      { term: 'JA3/JA4 fingerprint', plain: 'A hash of HOW a client speaks TLS, not what it says — like recognizing a voice, not the words.', why: 'Chrome and malware have different voices; a non-browser fingerprint on 443 is a case.' },
+      { term: 'Protocol personality', plain: 'Every protocol has normal habits: sizes, timing, direction.', why: 'Detections are usually not "bad strings" but personality violations — SSH that uploads, DNS that never resolves.' },
+    ],
+    steps: [
+      { title: 'Subnet-check a pair', action: 'Take an internal-to-internal flow and decide whether both addresses share a /24.', detail: 'Same subnet = direct, maybe unlogged. Different = routed, firewalled, logged. You just predicted where the evidence lives.', linkTo: 'network' },
+      { title: 'Think in pre-NAT terms', action: 'For an external-facing flow, state which address the far side would have seen.', detail: 'The public egress IP — which is why external abuse reports need your NAT table, not guesses.' },
+      { title: 'Respect the lease', action: 'When an alert references an internal IP more than an hour old, mentally ask: who held that lease at THAT time?', detail: 'The platform\'s alerts carry hostnames for this reason — verify the hostname, never trust a stale IP.' },
+      { title: 'Read TLS without decrypting', action: 'Find an HTTPS flow and note what you still know: destination IP, timing, volume, duration.', detail: 'That list is what encryption leaves on the table — and what beacon detections are built from.' },
+      { title: 'Spot a personality violation', action: 'Compare a browsing-shaped flow (bursty, download-heavy) with a beacon-shaped one (punctual, tiny).', detail: 'The shapes are different even when both are "HTTPS". Shape beats content in the encrypted era.' },
+      { title: 'Pivot protocol to protocol', action: 'Pick one suspicious domain from DNS, find its resolution, then find the session that followed it.', detail: 'DNS answer → session start, seconds apart, same destination: that chain is the core L2 pivot.' },
+    ],
+    missions: [
+      { id: 'np-subnet', title: 'Predict the logs', howto: 'Find one same-subnet and one cross-subnet internal flow and state which left router/firewall evidence.', xp: 10 },
+      { id: 'np-nat', title: 'Explain the NAT gap', howto: 'Pick an outbound flow and explain why the destination server cannot know the workstation\'s real IP.', xp: 10 },
+      { id: 'np-lease', title: 'Age-check an IP', howto: 'Find an alert referencing an internal IP and confirm the alert carries the hostname/lease context.', xp: 10 },
+      { id: 'np-tls', title: 'List what TLS hides — and does not', howto: 'For one HTTPS flow, write down every fact you still know despite encryption.', xp: 15 },
+      { id: 'np-pivot', title: 'Run the DNS→session pivot', howto: 'From a DNS lookup, locate the connection that followed it and note the seconds between them.', xp: 15 },
+    ],
+    quiz: [
+      {
+        q: 'A partner company reports abuse from your public egress IP at 03:14:07 from source port 40012. What identifies the guilty workstation?',
+        options: [
+          'The public IP alone — it maps to one machine',
+          'The NAT translation table, correlated on timestamp and public source port',
+          'A guess based on who was working late',
+          'The partner\'s own DHCP records',
+        ],
+        answer: 1,
+        explain: 'PAT rewrites every session to publicIP:publicPort. The far side only sees the public pair; your translation table maps (timestamp, public port) back to the internal address. Without pre-NAT context you would accuse the whole company.',
+      },
+      {
+        q: 'An alert blames 192.168.4.51 for activity last Tuesday. What must you establish FIRST?',
+        options: [
+          'Whether 192.168.4.51 is currently reachable',
+          'Nothing — the alert already names the machine',
+          'Who held the DHCP lease for 192.168.4.51 at that specific time — the IP may belong to a different device today',
+          'Whether the firewall was upgraded since',
+        ],
+        answer: 2,
+        explain: 'DHCP recycles addresses; today\'s holder is probably innocent. Resolving IP → MAC + hostname for the exact window is the step that keeps incident reports accurate — and keeps you from interviewing the wrong employee.',
+      },
+    ],
+    pitfalls: [
+      'Assuming "encrypted" means "invisible" — SNI, timing, volume, duration and JA3 all survive, and they are enough to hang a case on.',
+      'Pivoting on IPs across days without checking lease history — the fastest way to an innocent victim.',
+      'Expecting same-subnet traffic to appear in firewall logs — intra-VLAN conversations often never cross a logging boundary.',
+    ],
+    proTips: [
+      'Keep the port table as muscle memory: 22 SSH, 53 DNS, 80/443 web, 88 Kerberos, 445 SMB, 3389 RDP — the big six cover most alerts.',
+      'When evidence conflicts, trust the source closest to the wire: endpoint logs can be edited, packets cannot.',
+      'Protocol "wrongness" you can name is worth more than a signature hit: state the violation ("SSH session uploading 200MB") in the ticket.',
+    ],
+    related: ['net-foundations', 'network-monitor', 'siem-terminal'],
+  },
+
+  // ----------------------------------------------------------
+  {
+    id: 'net-attack-traffic',
+    viewId: 'terminal',
+    icon: Waypoints,
+    name: 'Network Attack Hunting',
+    group: 'Networking',
+    tagline: 'Scans, beacons, tunnels and exfil — finding the intrusion in the traffic, no alert required.',
+    beginner: {
+      story: 'Alerts catch what rules anticipated. The scariest attacks are the ones nobody wrote a rule for — but they still travel the same roads you learned in the first two lessons: they scan before entering, they call home on a schedule, and stolen data leaves in bulk. This lesson teaches you to see those three shapes in raw traffic, using the SIEM terminal as your flashlight.',
+      analogy: 'A detector dog smells specific drugs; a hunter reads the whole forest — broken twigs, wrong silences, birds gone quiet. Rules are the dog; hunting is reading the forest. Both matter, and this lesson makes you the second one.',
+      firstLook: 'Open the SIEM terminal and run: query index=* | stats count by severity. You just asked the whole estate a question in one line. That is the hunting tool you will sharpen in this lesson.',
+    },
+    mission:
+      'This is the advanced wire-side skill set: recognizing reconnaissance (one source, many doors), command-and-control (punctual, tiny, regular), exfiltration (heavy outbound, strange destination), and the tunnels that hide all three. You will practice each as a hypothesis, a query, and a verdict — the complete hunt loop that L3 hunters run daily.',
+    concepts: [
+      { term: 'Scan shape', plain: 'Many connection attempts from one source to many ports or hosts, few completed.', why: 'Recon precedes every intrusion — catching the knock beats catching the burglar.' },
+      { term: 'Beacon shape', plain: 'Regular, low-jitter, small sessions from inside to one external destination.', why: 'Implants are punctual because programs are punctual — regularity is the tell.' },
+      { term: 'Exfil shape', plain: 'Massive outbound bytes, minimal inbound, to a destination that has no business receiving files.', why: 'Encryption hides content, not volume — direction of bytes is the giveaway.' },
+      { term: 'DNS tunneling', plain: 'Smuggling data out inside DNS query names — long unique subdomains to one domain.', why: 'DNS is always allowed, so attackers abuse it; length + entropy exposes it.' },
+      { term: 'Lateral shape', plain: 'Admin protocols (SMB 445, RDP 3389, WinRM 5985) between machines that never normally talk.', why: 'The port is normal, the PAIR is not — topology turns plain logs into detections.' },
+      { term: 'Hunt loop', plain: 'Hypothesis → query → triage → feed-forward (rule or baseline).', why: 'It is how discoveries become permanent detections instead of one-off luck.' },
+    ],
+    steps: [
+      { title: 'Form the first hypothesis', action: 'Write one sentence: "if this network had an implanted host, its C2 would look like ___".', detail: 'Every hunt starts as a sentence, not a query. Example: punctual small HTTPS to a domain registered this month.', linkTo: 'terminal' },
+      { title: 'Count destinations', action: 'Run: query index=* | stats dc(dst_ip) as dests by src_ip | sort -dests', detail: 'The top internal source touching many destinations is your scan/spread candidate list.' },
+      { title: 'Hunt the punctual', action: 'Pick your top talker and check whether its sessions repeat on a steady interval.', detail: 'Steady interval + tiny payloads = beacon candidate. Browsers are bursty; machines are metronomes.' },
+      { title: 'Audit the DNS street', action: 'Run: query index=dns | stats count by src_ip, then eyeball any source with abnormal volume for long labels.', detail: 'One host, hundreds of unique long subdomains — that is tunneling, not lookups.' },
+      { title: 'Weigh the outbound', action: 'Run: query index=* | stats sum(bytes) as out by src_ip | sort -out — then ask whether the leader\'s story makes sense.', detail: 'Backups are big and scheduled to servers. A workstation leading outbound volume is a case.' },
+      { title: 'Close the loop', action: 'For your strongest candidate, write the verdict sentence: hypothesis, query used, evidence found, disposition.', detail: 'That sentence — even when the answer is "clean" — IS the hunt record. Repeatability is the craft.' },
+    ],
+    missions: [
+      { id: 'na-hypo', title: 'Think before querying', howto: 'Write a one-sentence C2 hypothesis for this network before running any query.', xp: 10 },
+      { id: 'na-dc', title: 'Run the spread detector', howto: 'Execute the dc(dst_ip) query and name the top source.', xp: 10 },
+      { id: 'na-beacon', title: 'Judge regularity', howto: 'Examine your top talker\'s session timing and declare: human-bursty or machine-punctual?', xp: 15 },
+      { id: 'na-dns', title: 'Street-check DNS', howto: 'Run the DNS volume query and inspect the busiest source for tunneling signatures.', xp: 15 },
+      { id: 'na-out', title: 'Rank the outbound', howto: 'Run the outbound-volume query and explain why the leader is or is not suspicious.', xp: 15 },
+      { id: 'na-verdict', title: 'Write the hunt record', howto: 'Produce one complete verdict sentence: hypothesis, query, evidence, disposition.', xp: 20 },
+    ],
+    quiz: [
+      {
+        q: 'Which traffic shape is the strongest beaconing indicator?',
+        options: [
+          'Large downloads from a CDN during lunch hour',
+          'A 40-second connection to one external IP every 60 seconds, ±2 seconds, ~2KB each time',
+          'A user watching four video streams',
+          'A backup job moving 500GB at 02:00 to the backup server',
+        ],
+        answer: 1,
+        explain: 'Punctual interval, low jitter, tiny payloads, internal→external — four signs of machine-timed check-ins. Backups are huge and scheduled to KNOWN servers; CDN traffic is bursty and human-paced.',
+      },
+      {
+        q: 'Why does "workstation → workstation on port 445" belong on the lateral-movement watchlist?',
+        options: [
+          'Port 445 is always malicious',
+          'Workstations rarely have a legitimate reason to run file-sharing against each other — the pair breaks the topology baseline even though the port is normal',
+          '445 is only used by servers, so the log is an error',
+          'It means the workstation is being formatted',
+        ],
+        answer: 1,
+        explain: 'Legitimate SMB is workstation→server. Peer-to-peer 445 is the shape of PsExec-style execution, worm spread or staged data collection — which is why topology awareness turns ordinary firewall logs into lateral detections.',
+      },
+    ],
+    pitfalls: [
+      'Hunting without a written hypothesis — you end up doom-scrolling logs and calling curiosities findings.',
+      'Treating one beacon-like session as proof — one sighting is a lead; N sightings with steady intervals is a case.',
+      'Forgetting the false-positive catalog: uptime monitors, asset scanners, marketing pixels and update checks all look machine-punctual. Name the benign owner before escalating.',
+    ],
+    proTips: [
+      'Run the same three hunts weekly — spread, punctual, outbound-heavy — rotating subnets. Repetition is what builds the baseline that makes anomalies obvious.',
+      'When you confirm anything, immediately ask the scoping question: which OTHER hosts touched that domain, that IP range, or that JA3?',
+      'Feed every confirmed hunt forward as a detection rule — that is how one lucky catch becomes permanent coverage.',
+    ],
+    related: ['siem-terminal', 'net-foundations', 'net-protocols'],
   },
 ]
 

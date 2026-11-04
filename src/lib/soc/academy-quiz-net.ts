@@ -174,12 +174,12 @@ export const NET_LESSON_QUIZZES: QuizBankEntry[] = [
       {
         q: 'Which of these remains visible to defenders even for perfectly-configured HTTPS traffic?',
         options: [
+          'Destination IP, SNI hostname, timing regularity, byte volumes, session duration and the JA3/JA4 client fingerprint',
           'The full request and response bodies',
           'Form field contents',
           'Nothing — HTTPS blinds the SOC completely',
-          'Destination IP, SNI hostname, timing regularity, byte volumes, session duration and the JA3/JA4 client fingerprint',
         ],
-        answer: 3,
+        answer: 0,
         explain: 'TLS encrypts content, not metadata: where, who-software, when, how-often and how-much all survive encryption. That metadata set is exactly what beaconing and exfiltration detections are built from — you can build a case without decrypting a byte.',
         hint: 'Separate the conversation from its envelope — which parts are the envelope?',
       },
@@ -191,12 +191,12 @@ export const NET_LESSON_QUIZZES: QuizBankEntry[] = [
       {
         q: 'Two workstations in the SAME VLAN exchanged suspicious traffic, and you can find no log of it anywhere. What architectural explanation did this lesson give you?',
         options: [
+          'Policy-checking and logging live at segment boundaries (routers/firewalls) — traffic WITHIN a VLAN often never crosses a sensor, so it is invisible to anything above Layer 2',
           'The firewall silently drops same-VLAN traffic',
           'VLANs are encrypted so logs cannot read them',
           'The switch failed and nothing happened',
-          'Policy-checking and logging live at segment boundaries (routers/firewalls) — traffic WITHIN a VLAN often never crosses a sensor, so it is invisible to anything above Layer 2',
         ],
-        answer: 3,
+        answer: 0,
         explain: 'Segmentation is also the monitoring boundary: inter-VLAN traffic crosses a router/firewall and gets logged; intra-VLAN traffic stays on the switch fabric where most enterprises capture nothing. That blind spot is why lateral movement hides inside segments — and why it is a reportable finding.',
         hint: 'Think about the doorway rule: who checks badges at a doorway that does not exist?',
       },
@@ -278,12 +278,12 @@ export const NET_LESSON_QUIZZES: QuizBankEntry[] = [
       {
         q: 'Two scan alerts land: (A) one source probing 300 hosts on port 3389; (B) one source probing 300 ports on one host. Which is typically the higher-priority signal and why?',
         options: [
+          'A — horizontal scanning (many hosts, one port) suggests worm spread or a targeted service attack across the estate, versus one host being prepped for exploitation',
           'B, because port numbers are more meaningful than hosts',
           'Both are always identical in risk',
           'Neither matters unless an IDS fired too',
-          'A — horizontal scanning (many hosts, one port) suggests worm spread or a targeted service attack across the estate, versus one host being prepped for exploitation',
         ],
-        answer: 3,
+        answer: 0,
         explain: 'Horizontal scans (A) target a SERVICE across the fleet — the signature of automated spread or a campaign against your RDP/SSH estate. Vertical scans (B) mean one host is being studied for an exploit. Both matter, but the blast radius of A is the whole subnet.',
         hint: 'Ask which pattern scales to every machine you own.',
       },
@@ -307,12 +307,12 @@ export const NET_LESSON_QUIZZES: QuizBankEntry[] = [
       {
         q: 'A hunting query ranks src-dst pairs by interval regularity, and one pair scores a coefficient of variation near 0.1. What does that number tell you?',
         options: [
+          'The intervals are machine-punctual (humans are bursty, CoV above 1) — a strong beaconing candidate worth enriching',
           'The traffic is random noise — discard it',
           'The destination is a CDN',
           'Nothing — CoV is a quality metric for queries',
-          'The intervals are machine-punctual (humans are bursty, CoV above 1) — a strong beaconing candidate worth enriching',
         ],
-        answer: 3,
+        answer: 0,
         explain: 'CoV = interval spread ÷ mean. Humans browse in bursts (CoV > 1); scheduled implants are tight (CoV < 0.3). A 0.1 means metronome-regular connections between a workstation and a stranger — the single most productive hunting hypothesis in network detection.',
         hint: 'Who is punctual by nature: a person or a program?',
       },
@@ -451,12 +451,12 @@ export const NET_REWIND_QUIZZES: QuizBankEntry[] = [
       {
         q: 'Which statement about the network evidence pyramid is correct?',
         options: [
+          'Richness trades against retention — pcap is richest but kept briefly; NetFlow/flow logs are lean but cover everything for months. Investigations flow from breadth (flow) down to depth (pcap) as suspicion rises',
           'pcap has the longest retention because it is the most complete',
           'All sources retain equally; only formats differ',
           'Proxy logs cover more than NetFlow because they contain URLs',
-          'Richness trades against retention — pcap is richest but kept briefly; NetFlow/flow logs are lean but cover everything for months. Investigations flow from breadth (flow) down to depth (pcap) as suspicion rises',
         ],
-        answer: 3,
+        answer: 0,
         explain: 'That trade is the whole strategy: start with census sources (firewall, NetFlow) to scope who/when, pivot to proxy/Zeek for L7 detail, and spend pcap only on the final proof conversations. Skipping to pcap first misses other affected hosts; stopping at flow misses the story.',
         hint: 'What does each level cost, and what does it buy?',
       },
@@ -492,12 +492,12 @@ export const NET_REWIND_QUIZZES: QuizBankEntry[] = [
       {
         q: 'A hunting query runs: index=network | stats dc(dst_ip) by src_ip, sorted descending. What hypothesis is it testing?',
         options: [
+          'Which internal sources are touching many distinct destinations — the shape of scanning, spreading, or long-tail C2 exploration',
           'Which users have the most data downloaded',
           'Which DNS server is slowest',
           'Which hosts are failing to reach the gateway',
-          'Which internal sources are touching many distinct destinations — the shape of scanning, spreading, or long-tail C2 exploration',
         ],
-        answer: 3,
+        answer: 0,
         explain: 'Distinct-destination counting per source is the universal spread detector: scans (many hosts), multi-port campaigns (many targets), and domain-pool C2 (many fresh endpoints) all inflate it. It catches what per-pair rate thresholds miss — including slow scans.',
         hint: 'What single number goes up no matter which way an intruder explores?',
       },

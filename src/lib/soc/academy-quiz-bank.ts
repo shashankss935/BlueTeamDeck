@@ -9,13 +9,14 @@ import type { QuizBankEntry } from './academy-quiz-types'
 import { L1_LESSON_QUIZZES, L1_REWIND_QUIZZES } from './academy-quiz-l1'
 import { L2_LESSON_QUIZZES, L2_REWIND_QUIZZES } from './academy-quiz-l2'
 import { L3_LESSON_QUIZZES, L3_REWIND_QUIZZES } from './academy-quiz-l3'
+import { NET_LESSON_QUIZZES, NET_REWIND_QUIZZES } from './academy-quiz-net'
 
 export const LESSON_QUIZZES: QuizBankEntry[] = [
-  ...L1_LESSON_QUIZZES, ...L2_LESSON_QUIZZES, ...L3_LESSON_QUIZZES,
+  ...L1_LESSON_QUIZZES, ...L2_LESSON_QUIZZES, ...L3_LESSON_QUIZZES, ...NET_LESSON_QUIZZES,
 ]
 
 export const REWIND_QUIZZES: QuizBankEntry[] = [
-  ...L1_REWIND_QUIZZES, ...L2_REWIND_QUIZZES, ...L3_REWIND_QUIZZES,
+  ...L1_REWIND_QUIZZES, ...L2_REWIND_QUIZZES, ...L3_REWIND_QUIZZES, ...NET_REWIND_QUIZZES,
 ]
 
 export function lessonQuiz(lessonId: string): QuizBankEntry | undefined {
