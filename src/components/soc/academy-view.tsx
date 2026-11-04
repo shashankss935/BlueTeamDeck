@@ -438,7 +438,11 @@ function ModuleRewind({ track, mod, modIdx, count }: { track: AcademyTrack; mod:
 }
 
 // ---------- capstone card (end of track) ----------
-function CapstoneCard({ capstone }: { capstone: TrackExtras['capstone'] }) {
+// Two capstone shapes exist: lab-based (SOC-101/201/301) and
+// exam-based (NET-401 — the server-graded wire assessment).
+function CapstoneCard({ capstone, onOpenExam }: { capstone: TrackExtras['capstone']; onOpenExam: (id: SocExam['id']) => void }) {
+  const examId = capstone.examId
+  const exam = examId ? SOC_EXAMS.find((e) => e.id === examId) : undefined
   return (
     <div className="rounded-xl border border-red-500/30 bg-red-500/[0.04] p-4">
       <div className="flex items-center gap-2">
@@ -448,7 +452,26 @@ function CapstoneCard({ capstone }: { capstone: TrackExtras['capstone'] }) {
       </div>
       <p className="mt-1.5 text-[12px] font-semibold text-zinc-200">{capstone.title}</p>
       <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">{capstone.blurb}</p>
-      <LabCard lab={capstone.lab} title="Everything from this path, under real shift conditions." tone="red" />
+      {capstone.lab ? (
+        <LabCard lab={capstone.lab} title="Everything from this path, under real shift conditions." tone="red" />
+      ) : exam ? (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-red-300">
+                <FileSignature className="h-3.5 w-3.5" /> Final assessment — graded on the server
+              </div>
+              <p className="mt-1 text-[12px] leading-snug text-zinc-300">Everything from this path, scored in one sitting.</p>
+              <p className="mt-0.5 font-mono text-[9.5px] text-zinc-600">
+                {exam.name} · {exam.questions.length} questions · pass {passMark(exam)}
+              </p>
+            </div>
+            <Button size="sm" className="h-8 shrink-0 bg-red-500 text-[11px] font-bold text-black hover:bg-red-400" onClick={() => onOpenExam(exam.id)}>
+              <Play className="mr-1 h-3.5 w-3.5" /> Start the assessment
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -902,7 +925,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
               {/* capstone + certification at the end of the track */}
               {isTrackEnd && extras ? (
                 <>
-                  <CapstoneCard capstone={extras.capstone} />
+                  <CapstoneCard capstone={extras.capstone} onOpenExam={onOpenExam} />
                   {status.complete ? (
                     <div className="flex items-center gap-2 rounded-xl border border-teal-500/30 bg-teal-500/5 p-4 text-[12px] text-teal-300">
                       <Route className="h-4 w-4 shrink-0" />

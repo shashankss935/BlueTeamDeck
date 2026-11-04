@@ -251,10 +251,10 @@ export function CareerView() {
 
           {/* v14: certification showcase */}
           <Panel title="Certifications" right={<span className="text-[10px] text-zinc-600">{certsEarned}/{SOC_EXAMS.length} earned</span>}>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {certs.map(({ exam, best, passed }) => (
                 <div
-                  key={exam.difficulty}
+                  key={exam.id}
                   className={cn(
                     'flex flex-col items-center gap-1.5 rounded-lg border p-3 text-center',
                     passed ? 'border-amber-500/40 bg-amber-500/10' : 'border-zinc-800 bg-zinc-900/40',
