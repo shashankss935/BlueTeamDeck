@@ -602,7 +602,11 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
     return trimToCap(out, cap + addOptional())
   }
 
-  // guided / independent
+  // guided / independent — each level runs its OWN discipline, not the same
+  // script with one step swapped:
+  //   L1  triage            evidence → disposition → containment → escalation → report
+  //   L2  investigation     correlation → pivot → timeline → disposition → scoping → response
+  //   L3  hunt & detection  hypothesis → query → findings → disposition → tuning → report
   if (level === 'L1') {
     if (mode === 'independent') {
       push(classifyDecision(primary))
@@ -617,21 +621,26 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
       push(summaryDecision(primary, 'Triage summary: document what happened, your verdict and the recommended action.'))
     }
   } else if (level === 'L2') {
+    // L2 is the investigator tier: correlation, timeline and scoping are the
+    // CORE of the script — also on single alerts (scoped from the primary's
+    // own entities), not only on chains.
     if (isChain) push(relatedDecision([primary, ...chain, ...alerts.noise], chain.map((x) => x.id)))
-    if (isChain) push(timelineDecision(primary))
+    if ((primary.evidence?.attackTimeline?.length ?? 0) >= 3) push(timelineDecision(primary))
     push(pivotDecision(primary, chain))
     push(classifyDecision(primary))
-    if (isChain) push(scopeDecision(chain, primary))
+    push(isChain ? scopeDecision(chain, primary) : scopeDecision([primary], primary))
     push(containmentDecision(primary))
     if (mode === 'guided') push(escalateDecision(primary))
-    push(summaryDecision(primary, isChain ? 'Incident assessment: document the campaign story, scope and recommended response.' : 'Investigation assessment: document your findings and recommended response.'))
+    push(summaryDecision(primary, isChain ? 'Incident assessment: document the campaign story, scope and recommended response.' : 'Investigation assessment: document your findings, the scoped impact and recommended response.'))
   } else {
-    // L3 guided/independent — hunt-flavored triage
+    // L3 guided/independent — hunt + detection engineering; the tuning decision
+    // is the L3 signature and always compiles (it is not an optional extra).
     if (mode === 'guided') push(hypothesisDecision(primary))
     push(queryDecision(primary, 0))
     push(findingsDecision(primary))
     push(classifyDecision(primary))
-    if (addOptional() > 0 || len.decisionCap >= 8) push(tuneDecision(primary))
+    push(tuneDecision(primary))
+    if (mode === 'independent') push(queryDecision(primary, 1))
     push(summaryDecision(primary, 'Senior assessment: document the activity, your validated conclusion, detection implications and residual risk.'))
   }
   return trimToCap(out, cap + addOptional())

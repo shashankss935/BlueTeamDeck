@@ -21,14 +21,128 @@ import { SeverityBadge } from '../bits'
 import type { PlatformAlert } from '@/lib/soc/store'
 import type { AlertEntity } from '@/lib/soc/shared/ids'
 import type {
-  DecisionDTO, ScenarioReport, ScenarioInstance,
+  AnalystLevel, DecisionDTO, ScenarioReport, ScenarioInstance, ScenarioQueueItem,
 } from '@/lib/soc/training/types'
 import { difficultySpec, lengthSpec, modeSpec, skillName } from '@/lib/soc/training/types'
 import { cn } from '@/lib/utils'
 import {
   GraduationCap, Lightbulb, CheckCircle2, XCircle, AlertTriangle, ChevronUp, ChevronDown,
   Send, Flag, ArrowLeft, Trophy, Target, BookMarked, Sparkles, TrendingUp,
+  BookOpen, Users, Crosshair,
 } from 'lucide-react'
+
+/* ---------------- per-level tone + briefing ---------------- */
+
+const LEVEL_TONE: Record<AnalystLevel, { chip: string; icon: string; border: string }> = {
+  L1: { chip: 'border-teal-500/40 bg-teal-500/10 text-teal-300', icon: 'text-teal-400', border: 'border-teal-500/30' },
+  L2: { chip: 'border-amber-500/40 bg-amber-500/10 text-amber-300', icon: 'text-amber-400', border: 'border-amber-500/30' },
+  L3: { chip: 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300', icon: 'text-fuchsia-400', border: 'border-fuchsia-500/30' },
+}
+
+const LEVEL_MISSION: Record<AnalystLevel, { icon: typeof BookOpen; title: string; blurb: string }> = {
+  L1: {
+    icon: BookOpen,
+    title: 'L1 triage mission — classify with evidence',
+    blurb: 'First line of defense: verify what fired on the raw log, disposition True Positive / False Positive / Benign True Positive, contain proportionately and escalate with context.',
+  },
+  L2: {
+    icon: Users,
+    title: 'L2 investigation mission — correlate, timeline, scope',
+    blurb: 'Investigator tier: find related activity in the queue, pivot on the strongest entity, rebuild the attack timeline, scope every affected asset and recommend proportionate containment.',
+  },
+  L3: {
+    icon: Crosshair,
+    title: 'L3 hunt mission — hypothesize, query, validate, tune',
+    blurb: 'Senior tier: state a testable hypothesis, run the staged queries across telemetry, separate attack rows from baseline noise, validate the detection rule and tune it without losing coverage.',
+  },
+}
+
+/** Level-specific information panel — each tier sees a different working
+ *  brief built from the live scenario data (not just different wording). */
+function LevelBriefing({ sel, queue, alerts }: { sel: AnalystLevel; queue: ScenarioQueueItem[]; alerts: Record<string, PlatformAlert> }) {
+  const primary = alerts[queue.find((q) => q.role === 'primary')?.alertId ?? '']
+  if (!primary) return null
+  const m = LEVEL_MISSION[sel]
+  const Icon = m.icon
+  return (
+    <div className={cn('rounded-lg border bg-zinc-900/40 p-3', LEVEL_TONE[sel].border)}>
+      <div className={cn('flex items-center gap-1.5 text-[11px] font-semibold', LEVEL_TONE[sel].chip.split(' ').pop())}>
+        <Icon className={cn('h-3.5 w-3.5', LEVEL_TONE[sel].icon)} /> {m.title}
+      </div>
+      <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">{m.blurb}</p>
+      {sel === 'L1' && (primary.evidence?.checklist?.length ?? 0) > 0 ? (
+        <div className="mt-2">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Verify on this alert before deciding</div>
+          <ul className="mt-1 space-y-0.5">
+            {primary.evidence!.checklist!.slice(0, 4).map((c, i) => (
+              <li key={i} className="flex gap-1.5 text-[10px] leading-snug text-zinc-400"><CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-teal-500/60" />{c}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {sel === 'L2' ? <L2CorrelationBoard primary={primary} queue={queue} alerts={alerts} /> : null}
+      {sel === 'L3' ? <L3HuntBench primary={primary} /> : null}
+    </div>
+  )
+}
+
+function L2CorrelationBoard({ primary, queue, alerts }: { primary: PlatformAlert; queue: ScenarioQueueItem[]; alerts: Record<string, PlatformAlert> }) {
+  const pEnts = new Set((primary.entities ?? []).map((e) => e.value))
+  const linked = queue
+    .filter((q) => q.alertId !== primary.id && alerts[q.alertId] && q.role !== 'noise')
+    .filter((q) => (alerts[q.alertId].entities ?? []).some((e) => pEnts.has(e.value)) || (q.role === 'chain' && alerts[q.alertId].chainId === primary.chainId))
+  const sharedBy = (a: PlatformAlert) => (a.entities ?? []).filter((e) => pEnts.has(e.value)).map((e) => e.value).slice(0, 2).join(', ')
+  const scope = new Set<string>()
+  for (const q of queue.filter((x) => x.role !== 'noise')) {
+    const a = alerts[q.alertId]
+    if (!a) continue
+    if (a.hostname && !/internal-scan/.test(a.hostname)) scope.add(a.hostname)
+    if (a.username && !/\d+ accounts/.test(a.username)) scope.add(a.username)
+    if (a.dstIP && !a.dstIP.startsWith('10.') && !a.dstIP.startsWith('192.168.')) scope.add(a.dstIP)
+  }
+  return (
+    <div className="mt-2 space-y-2">
+      <div>
+        <div className="text-[9px] font-bold uppercase tracking-wider text-amber-500/80">Correlation board — activity linked to the primary</div>
+        {linked.length ? (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {linked.slice(0, 5).map((q) => (
+              <span key={q.alertId} className="rounded border border-amber-500/25 bg-amber-500/5 px-1.5 py-0.5 font-mono text-[9px] text-amber-200/90">
+                {q.role} · {alerts[q.alertId].type}{sharedBy(alerts[q.alertId]) ? ` · ${sharedBy(alerts[q.alertId])}` : ''}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-1 text-[10px] text-zinc-500">No linked queue activity yet — check the Entities tab and pivot before concluding this is isolated.</p>
+        )}
+      </div>
+      {scope.size ? (
+        <div>
+          <div className="text-[9px] font-bold uppercase tracking-wider text-amber-500/80">Scope checklist ({scope.size}) — every asset the evidence touches</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {Array.from(scope).slice(0, 8).map((s) => (
+              <span key={s} className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{s}</span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function L3HuntBench({ primary }: { primary: PlatformAlert }) {
+  return (
+    <div className="mt-2 space-y-1.5">
+      <div className="text-[9px] font-bold uppercase tracking-wider text-fuchsia-500/80">Hunter bench</div>
+      <div className="flex flex-wrap gap-1">
+        <span className="rounded border border-fuchsia-500/25 bg-fuchsia-500/5 px-1.5 py-0.5 font-mono text-[9px] text-fuchsia-200/90">technique {primary.mitreId} · {primary.mitreTactic}</span>
+        <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{primary.huntQueries?.length ?? 0} staged queries in Hunt tab</span>
+        {primary.detectionRule ? <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">rule under review: {primary.detectionRule}</span> : null}
+      </div>
+      <p className="text-[10px] leading-relaxed text-zinc-500">Senior reports carry caveats: state what the telemetry could NOT show and the residual risk you accept.</p>
+    </div>
+  )
+}
 
 /* ---------------- helpers ---------------- */
 
@@ -393,6 +507,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
 
   const focus = alerts[focusId]
   const ev = focus?.evidence
+  const defaultTab = sel.level === 'L3' ? 'hunt' : sel.level === 'L2' ? (ev?.attackTimeline?.length ? 'timeline' : 'entities') : 'overview'
 
   const alertTabs = useMemo(() => {
     if (!focus) return []
@@ -421,12 +536,12 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
     <div className="space-y-3">
       {/* header */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
-        <GraduationCap className="h-5 w-5 text-teal-400" />
+        <GraduationCap className={cn('h-5 w-5', LEVEL_TONE[sel.level].icon)} />
         <div className="min-w-0">
           <div className="truncate text-sm font-bold text-zinc-100">Training scenario · {instance.scenarioKey}</div>
           <div className="flex flex-wrap gap-1 text-[9px]">
             {[sel.level, modeSpec(sel.mode).name, difficultySpec(sel.difficulty).name, lengthSpec(sel.length).name, `${sel.categories[0] ?? 'all categories'}`].map((c, i) => (
-              <span key={i} className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-teal-300/80">{c}</span>
+              <span key={i} className={cn('rounded border px-1.5 py-0.5 font-mono', i === 0 ? LEVEL_TONE[sel.level].chip : 'border-zinc-800 bg-zinc-900 text-teal-300/80')}>{c}</span>
             ))}
           </div>
         </div>
@@ -444,6 +559,9 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_400px]">
         {/* LEFT: alert evidence */}
         <div className="space-y-3">
+          {/* per-level mission brief — different data per tier */}
+          <LevelBriefing sel={sel.level} queue={instance.queue} alerts={alerts} />
+
           {/* scenario queue */}
           <div>
             <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Scenario queue ({instance.queue.length}) — click to examine evidence</div>
@@ -463,7 +581,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
 
           {/* evidence tabs for focused alert */}
           {focus ? (
-            <Tabs defaultValue={sel.level === 'L3' ? 'hunt' : 'overview'}>
+            <Tabs key={`${focusId}-${sel.level}`} defaultValue={defaultTab}>
               <EvidenceTabStrip>
                 {alertTabs.map((t) => (
                   <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>

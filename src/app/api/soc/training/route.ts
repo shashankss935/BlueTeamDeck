@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
           body.alertId,
           body.level ?? 'L1',
           body.mode ?? 'guided',
-          body.difficulty ?? 'standard',
+          body.difficulty, // undefined → per-tier default (L1 standard / L2 intermediate / L3 advanced)
           body.length ?? 'standard',
         )
         return NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })

@@ -274,15 +274,20 @@ export function startScenario(sel: TrainingSelection): StartResult {
 }
 
 /** Start a decision-script practice run on an alert the analyst already has
- *  open in triage (the "Practice this alert at L1/L2/L3" entry point). */
-export function startFromAlert(alertId: string, level: AnalystLevel, mode: LearningMode = 'guided', difficulty: TrainingSelection['difficulty'] = 'standard', length: ScenarioLength = 'standard'): StartResult {
+ *  open in triage (the "Practice this alert at L1/L2/L3" entry point).
+ *  Each tier gets its own graded experience: L2/L3 default to the difficulty
+ *  of the tier (decoy rate, hint cost, report bar, queue noise), so the same
+ *  alert practices differently at every level. */
+export function startFromAlert(alertId: string, level: AnalystLevel, mode: LearningMode = 'guided', difficulty?: TrainingSelection['difficulty'], length: ScenarioLength = 'standard'): StartResult {
   const a = getAlertRaw(alertId)
   if (!a) throw new Error('alert not found')
   const chain = a.chainId ? getAlertsByChain(a.chainId).filter((x) => x.id !== a.id) : []
   const tplKey = guessTemplateKey(a) ?? ''
   const cats = categoriesForTemplate(a.chainId ? 'c2-beacon' : tplKey)
+  const diff: TrainingSelection['difficulty'] = difficulty
+    ?? (level === 'L3' ? 'advanced' : level === 'L2' ? 'intermediate' : 'standard')
   const sel: TrainingSelection = {
-    level, mode, categories: cats.slice(0, 1), difficulty, length,
+    level, mode, categories: cats.slice(0, 1), difficulty: diff, length,
     skills: skillsForTemplate(tplKey), pathId: undefined,
   }
   const instance: ScenarioInstance = {
@@ -299,9 +304,9 @@ export function startFromAlert(alertId: string, level: AnalystLevel, mode: Learn
     hintsUsed: 0,
     status: 'active',
   }
-  const noise = difficultySpec(difficulty).noiseAlerts
+  const [nMin, nMax] = difficultySpec(diff).noiseAlerts
   const compiled = compileScript({
-    alerts: { primary: a as PlatformAlert, chain: chain.slice(0, 4) as PlatformAlert[], noise: noise[1] ? generateNoise(1, tplKey) : [] },
+    alerts: { primary: a as PlatformAlert, chain: chain.slice(0, 4) as PlatformAlert[], noise: nMax > 0 ? generateNoise(rr(nMin, nMax), tplKey) : [] },
     selection: sel,
   })
   instance.decisions = compiled

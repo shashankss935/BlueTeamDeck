@@ -350,7 +350,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
 
   return (
     <Tabs key={a.id} defaultValue={level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : 'overview'} onValueChange={handleTabChange}>
-      {level !== 'all' ? <div className="mb-2"><LevelCoach level={level} guided={guided} a={a} /></div> : null}
+      {level !== 'all' ? <div className="mb-2"><LevelCoach level={level} guided={guided} a={a} all={all} onOpenPeer={onOpenPeer} /></div> : null}
       <EvidenceTabStrip>
         {tabs.map((t) => (
           <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>
@@ -629,7 +629,7 @@ const LEVEL_METHOD: Record<Exclude<LevelFocus, 'all'>, { icon: typeof Route; tit
   },
 }
 
-function LevelCoach({ level, guided, a }: { level: LevelFocus; guided: boolean; a: PlatformAlert }) {
+function LevelCoach({ level, guided, a, all, onOpenPeer }: { level: LevelFocus; guided: boolean; a: PlatformAlert; all: PlatformAlert[]; onOpenPeer: (id: string) => void }) {
   if (level === 'all') return null
   const m = LEVEL_METHOD[level]
   const Icon = m.icon
@@ -638,6 +638,7 @@ function LevelCoach({ level, guided, a }: { level: LevelFocus; guided: boolean; 
     : level === 'L2'
       ? `Open the Entities tab and pivot: ${a.entities?.slice(0, 2).map((e) => e.value).join(', ') || `${a.username} / ${a.hostname}`}.`
       : `Hunt tab ships ${a.huntQueries?.length ?? 0} real SPL/KQL queries for ${a.mitreId} — run the pivot, then write your own variant.`
+  const peers = a.chainId ? all.filter((x) => x.chainId === a.chainId && x.id !== a.id) : []
   return (
     <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
       <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-300">
@@ -653,6 +654,33 @@ function LevelCoach({ level, guided, a }: { level: LevelFocus; guided: boolean; 
       </p>
       {level === 'L1' && guided && a.triageGuide ? (
         <p className="mt-1 text-[10px] leading-relaxed text-zinc-400"><span className="font-semibold text-teal-400/80">Triage guide:</span> {a.triageGuide}</p>
+      ) : null}
+      {level === 'L2' ? (
+        peers.length ? (
+          <div className="mt-1.5 border-t border-teal-500/15 pt-1.5">
+            <div className="text-[9px] font-bold uppercase tracking-wider text-amber-500/80">Correlation board — {peers.length} campaign alert{peers.length === 1 ? '' : 's'} share infrastructure with this one</div>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {peers.slice(0, 4).map((p) => (
+                <button key={p.id} onClick={() => onOpenPeer(p.id)} title={p.title}
+                  className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-200 transition-colors hover:border-amber-400/60 hover:bg-amber-500/20">
+                  {p.severity} · {p.type}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="mt-1 text-[10px] leading-relaxed text-zinc-500"><span className="font-semibold text-amber-400/80">Correlation:</span> no campaign peers in the queue yet — pivot on the entities above before concluding this is isolated.</p>
+        )
+      ) : null}
+      {level === 'L3' ? (
+        <div className="mt-1.5 border-t border-teal-500/15 pt-1.5">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-fuchsia-500/80">Hunter bench</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            <span className="rounded border border-fuchsia-500/25 bg-fuchsia-500/5 px-1.5 py-0.5 font-mono text-[9px] text-fuchsia-200/90">technique {a.mitreId} · {a.mitreTactic}</span>
+            <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{a.huntQueries?.length ?? 0} staged queries</span>
+            {a.detectionRule ? <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">validate: {a.detectionRule}</span> : null}
+          </div>
+        </div>
       ) : null}
     </div>
   )
@@ -679,7 +707,7 @@ function PracticeButton({ alertId }: { alertId: string }) {
         <GraduationCap className="h-3.5 w-3.5" /> Practice this alert — pick your level
       </div>
       <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
-        Generates a graded decision script for this exact alert: evidence selection, pivots, disposition, containment and a written report. Grading is server-side; wrong answers teach.
+        Same alert, three different graded investigations: <span className="text-teal-400">L1</span> runs the triage script (evidence → disposition → escalation), <span className="text-amber-400">L2</span> adds intermediate difficulty with correlation, timeline and scoping decisions, <span className="text-fuchsia-400">L3</span> runs advanced hunting (hypothesis → staged queries → findings → rule tuning). Grading is server-side; wrong answers teach.
       </p>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         {(['L1', 'L2', 'L3'] as AnalystLevel[]).map((lvl) => (
