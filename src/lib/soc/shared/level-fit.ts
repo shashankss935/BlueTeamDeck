@@ -59,6 +59,22 @@ export const LEVEL_FIT: Record<string, FitLevel[]> = {
   // ---- L3 advanced ----
   'priv-esc': ['L2', 'L3'],
   'container-escape': ['L3'],
+  // ---- v14 playbook-coverage expansion ----
+  'ti-domain-hit': ['L1', 'L2'],
+  'cryptojacking': ['L1', 'L2'],
+  'av-disabled': ['L1', 'L2'],
+  'fw-exfil-volume': ['L2'],
+  'dga-callback': ['L2', 'L3'],
+  'nonstd-port': ['L2', 'L3'],
+  'vpn-takeover': ['L2'],
+  'log-gap': ['L2'],
+  'log-cleared': ['L2', 'L3'],
+  'ti-ip-match': ['L1', 'L2'],
+  'phish-campaign': ['L2'],
+  'smb-worm': ['L2', 'L3'],
+  'service-install': ['L2'],
+  'rdp-unusual-source': ['L2', 'L3'],
+  'malware-outbreak': ['L2', 'L3'],
 }
 
 export function levelsForKey(key: string | undefined | null): FitLevel[] {

@@ -6,7 +6,7 @@
 
 | Claim | Verdict |
 |---|---|
-| "53 scenario archetypes: 46 detection templates + 7 chains" | ✅ **Exactly true.** `ALERT_TEMPLATES = 46` (`templates.ts:856`, = ATTACK 22 + CATALOGUE 13 + NOISE 11), `CHAINS = 7` (`templates.ts:867-925`). Header comment at `templates.ts:3` ("28 scenarios") is stale. |
+| "53 scenario archetypes: 46 detection templates + 7 chains" | ✅ **Superseded by v14 (2026-11):** `ALERT_TEMPLATES = 61` (ATTACK 37 + CATALOGUE 13 + NOISE 11) after the playbook-coverage expansion added 15 templates; `CHAINS = 7` unchanged. The 15 new templates cover the SOC Analyst Playbook scenarios that had no detection (DGA, AV disable, log tampering/gap, VPN takeover, RDP off-policy, TI matches, cryptominer, SMB worm, malware outbreak, service install, exfil volume, phish campaign). |
 | "15 decision types" | ✅ **Exactly true.** `DecisionKind` = 15 values (`types.ts:125-129`); all 15 are produced by `compileScript` and graded by `gradeDecision` (`decisions.ts:663-812`). |
 
 ## 2. Scenario archetype inventory (grouped, all keys as coded)

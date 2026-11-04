@@ -23,6 +23,8 @@ export interface AlertContentLite {
   description: string
   srcIP: string
   dstIP: string
+  srcPort?: number | null
+  dstPort?: number | null
   protocol: string
   hostname: string
   username: string
@@ -473,6 +475,22 @@ const KEY_META: Record<string, KeyMeta> = {
   'admin-psexec-legit': { category: 'Endpoint Security', rule: 'EDR-PSEXEC-REMOTE-SVC', zone: 'Internal corporate', role: 'Server fleet (admin plane)', confidence: 'Low', device: 'Windows Server fleet (SMB)' },
   'saas-oauth-approved': { category: 'Identity Security', rule: 'IAM-OAUTH-ILLEGAL-GRANT', zone: 'Identity plane', role: 'SaaS mailbox (OAuth)', confidence: 'Low', device: 'M365 / Graph API' },
   'devtools-api-testing': { category: 'Web Security', rule: 'APIGW-ENUM-SCRAPE-401', zone: 'DMZ', role: 'Public API gateway', confidence: 'Low', device: 'API gateway (rate-limited)' },
+  // ---- v14 playbook-coverage expansion ----
+  'fw-exfil-volume': { category: 'Data Security', rule: 'FW-EGRESS-VOLUME-SKEW', zone: 'Internet egress', role: 'User workstation', confidence: 'High', device: 'Perimeter NGFW (Palo Alto)' },
+  'ti-domain-hit': { category: 'Network Security', rule: 'PROXY-TI-DOMAIN-MATCH', zone: 'Internet egress', role: 'User workstation', confidence: 'High', device: 'Zscaler proxy + TI feed join' },
+  'cryptojacking': { category: 'Endpoint Security', rule: 'EDR-PERF-CPU-MINER', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (EDR perf)' },
+  'av-disabled': { category: 'Endpoint Security', rule: 'EDR-DEFENDER-DISABLED', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (Defender)' },
+  'dga-callback': { category: 'Network Security', rule: 'DNS-DGA-NXDOMAIN-STORM', zone: 'Internal DNS', role: 'DNS resolver client', confidence: 'High', device: 'Corporate resolver upstream' },
+  'nonstd-port': { category: 'Network Security', rule: 'NDR-NONSTD-PORT-EGRESS', zone: 'Internet egress', role: 'User workstation', confidence: 'High', device: 'NDR sensor (egress span)' },
+  'vpn-takeover': { category: 'Identity Security', rule: 'VPN-FAILS-THEN-SUCCESS', zone: 'Remote access', role: 'Remote access (VPN)', confidence: 'High', device: 'GlobalProtect gateway' },
+  'log-gap': { category: 'Endpoint Security', rule: 'SIEM-SOURCE-SILENT-HEARTBEAT', zone: 'Internal corporate', role: 'Server fleet', confidence: 'Medium', device: 'Splunk UF / ingestion health' },
+  'log-cleared': { category: 'Endpoint Security', rule: 'SIEM-AUDIT-LOG-CLEARED-1102', zone: 'Internal corporate', role: 'Server fleet', confidence: 'High', device: 'Windows Event Forwarding' },
+  'ti-ip-match': { category: 'Network Security', rule: 'NDR-TI-IP-MATCH-OUTBOUND', zone: 'Internet egress', role: 'Server fleet', confidence: 'High', device: 'NDR sensor + TI feed join' },
+  'phish-campaign': { category: 'Email Security', rule: 'EGW-CAMPAIGN-BLAST-RADIUS', zone: 'Email perimeter', role: 'Email security gateway', confidence: 'High', device: 'mail-gateway (SEG retrospective)' },
+  'smb-worm': { category: 'Endpoint Security', rule: 'NDR-SMB-PROPAGATION-SWEEP', zone: 'Internal corporate', role: 'Server fleet / workstations', confidence: 'High', device: 'NDR sensor (internal span)' },
+  'service-install': { category: 'Persistence', rule: 'SIEM-SVC7045-TEMP-PATH', zone: 'Internal corporate', role: 'Server fleet', confidence: 'High', device: 'Windows Server (Event 7045)' },
+  'rdp-unusual-source': { category: 'Identity Security', rule: 'SIEM-RDP-4624-T10-OFFPOLICY', zone: 'Internal corporate', role: 'Domain controller', confidence: 'High', device: 'Windows Server 2022 DC' },
+  'malware-outbreak': { category: 'Endpoint Security', rule: 'EDR-HASH-HUNT-MULTIHOST', zone: 'Internal corporate', role: 'Workstation fleet', confidence: 'High', device: 'EDR estate (hash hunt)' },
 }
 
 // ---------------- chain correlation evidence ----------------
@@ -1022,6 +1040,282 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
       tl(3600, createdAt, 'system', 'SCA scan during build', 'Dependency resolved from registry'),
       tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'SCA rule'),
     )
+  }
+
+  // ============ v14 ENDPOINT PLAYBOOK COVERAGE ============
+  // cryptojacking · av-disabled · service-install · malware-outbreak
+  if (key === 'cryptojacking' || key === 'av-disabled' || key === 'service-install' || key === 'malware-outbreak') {
+    const isMiner = key === 'cryptojacking'
+    const isAv = key === 'av-disabled'
+    const isSvc = key === 'service-install'
+    const isOutbreak = key === 'malware-outbreak'
+    const binName = isMiner ? `${hex(6)}.exe` : isSvc ? `${hex(7)}.exe` : `${hex(8)}.exe`
+    const binPath = isMiner
+      ? `C:\\Users\\${u}\\AppData\\Local\\Temp\\${binName}`
+      : isSvc ? `C:\\Windows\\Temp\\${binName}`
+      : `C:\\Windows\\Temp\\${binName}`
+    endpoint = {
+      deviceId: `WS-${hex(6).toUpperCase()}`,
+      os: h.startsWith('hr-') || h.startsWith('fin-') || h.startsWith('sales-') || h.includes('wks') ? 'Windows 11 23H2 (build 22631)' : 'Windows Server 2022 (build 20348)',
+      agentVersion: 'EDR 7.4.2',
+      loggedInUser: u,
+      processTree: isMiner ? [
+        { pid: '5104', name: 'explorer.exe', cmd: 'explorer.exe', user: u },
+        { pid: '6208', name: 'msedge.exe', cmd: 'msedge.exe --inprivate', parent: 'explorer.exe (5104)', user: u, note: 'delivery — bundled "PC-Booster" installer downloaded' },
+        { pid: '7312', name: 'installer.exe', cmd: `"C:\\Users\\${u}\\Downloads\\pc-booster-setup.exe" /silent`, parent: 'explorer.exe (5104)', user: u, note: 'bundle drops the miner' },
+        { pid: '7480', name: binName, cmd: `"${binPath}" --pool=xmr.pool.support:${a.dstPort ?? 3333} --donate-level=1`, parent: 'installer.exe (7312)', user: u, note: 'XMRig-family miner — CPU 94-99% sustained' },
+      ] : isAv ? [
+        { pid: '2044', name: 'explorer.exe', cmd: 'explorer.exe', user: u },
+        { pid: '3180', name: 'WINWORD.EXE', cmd: 'WINWORD.EXE /n "Invoice_2331.docm"', parent: 'explorer.exe (2044)', user: u, note: 'delivery vector — macro document' },
+        { pid: '3316', name: 'powershell.exe', cmd: 'powershell -nop -c "Set-MpPreference -DisableRealtimeMonitoring $true; Add-MpPreference -ExclusionPath C:\\Windows\\Temp"', parent: 'WINWORD.EXE (3180)', user: u, note: 'AV disable + Temp exclusion added' },
+        { pid: '3350', name: binName, cmd: `"${binPath}"`, parent: 'powershell.exe (3316)', user: u, note: 'payload staged while protection was OFF' },
+      ] : isSvc ? [
+        { pid: '4120', name: 'cmd.exe', cmd: 'cmd.exe /c sc.exe create WinMonSvc binPath= "C:\\Windows\\Temp\\WinMonSvc.exe" start= auto', user: u, note: 'service installed from user session — not deployment tooling' },
+        { pid: '4132', name: 'services.exe', cmd: 'services.exe (service control manager)', user: 'SYSTEM', note: 'Event 7045: WinMonSvc registered, auto-start, LocalSystem' },
+        { pid: '4144', name: 'WinMonSvc.exe', cmd: `"${binPath}"`, parent: 'services.exe (4132)', user: 'SYSTEM', note: 'unsigned binary executing as SYSTEM' },
+      ] : [
+        { pid: '2210', name: 'sccm-client.exe', cmd: 'ccmexec.exe (hijacked deployment job — under investigation)', user: 'SYSTEM', note: 'patient-zero vector hypothesis' },
+        { pid: '2224', name: binName, cmd: `"${binPath}"`, parent: 'sccm-client.exe (2210)', user: 'SYSTEM', note: `loader executed on ${rr(5, 9)} hosts — same SHA256 everywhere` },
+        { pid: '2236', name: 'powershell.exe', cmd: 'powershell -c "IEX (New-Object Net.WebClient).DownloadString(...)"', parent: `${binName} (2224)`, user: 'SYSTEM', note: `beacon to ${dst}:${a.dstPort ?? 443}` },
+      ],
+      files: [{
+        path: binPath,
+        sha256: fileSha,
+        verdict: isMiner ? 'XMRig cryptominer (masquerading)' : isAv ? 'Trojan staged post-AV-disable' : isSvc ? 'Unsigned SYSTEM persistence binary' : 'Trojan.Loader (ConfuserEx)',
+        action: isMiner ? 'monitored — quarantine pending' : isOutbreak ? 'hash pushed to GLOBAL blocklist' : 'quarantined',
+      }],
+      registry: isMiner ? [{ key: 'HKCU\\...\\Run', value: `"${binPath}"`, verdict: 'persistence — survives reboot' }]
+        : isSvc ? [{ key: 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\WinMonSvc', value: `ImagePath = ${binPath}`, verdict: 'SYSTEM service persistence' }]
+        : isAv ? [{ key: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender', value: 'DisableAntiSpyware = 1', verdict: 'defense tampering' }]
+        : undefined,
+      persistence: isMiner ? ['HKCU Run key → Temp binary', 'Miner respawns on reboot until key removed']
+        : isSvc ? ['Service "WinMonSvc" (auto, LocalSystem)', 'Survives reboot + runs before user logon']
+        : isAv ? ['Defender RT protection OFF + Temp exclusion path']
+        : [`Same SHA256 on ${rr(5, 9)} hosts — fleet delivery`, 'Beacon destination shared across hosts'],
+      sandboxVerdict: isMiner ? 'Cryptominer (score 91/100 — stratum protocol, high CPU)' : isOutbreak ? 'Malicious loader (score 97/100 — VT 53/70)' : 'Malicious (score 93/100)',
+    }
+    network = isMiner || isOutbreak ? {
+      connections: isMiner
+        ? [{ ts: after(45), proto: 'TCP', src: ctx?.intIP ?? s, dst, dstPort: a.dstPort ?? 3333, info: 'stratum mining protocol — steady hashrate share submits', verdict: 'mining pool traffic' }]
+        : [{ ts: after(30), proto: 'TCP', src: ctx?.intIP ?? s, dst, dstPort: a.dstPort ?? 443, info: `loader beacon to ${dst} — shared across all infected hosts`, verdict: 'C2 — pending confirmation' }],
+    } : undefined
+    logs.push(
+      log('EDR', 1, createdAt, `${isoMinus(createdAt, 1)} edr host=${h} user=${u} detection=${meta?.rule} severity=${a.severity} proc=${binName} action=${isOutbreak ? 'blocked' : 'monitored'} filehash=${fileSha} first_seen=${evt(0)}`),
+      ...(isOutbreak ? [log('EDR', 12, createdAt, `${isoMinus(createdAt, 12)} edr hash_hunt sha256=${fileSha} hosts_matched=${rr(5, 9)} earliest=eng-wks-08 (${isoMinus(createdAt, 12600)}) latest=${h} (${isoMinus(createdAt, 120)}) — SPREADING`)] : []),
+      ...(isAv ? [log('Windows Security', 8, createdAt, `${isoMinus(createdAt, 8)} SecurityEvent eid=5001 "Real-time protection is disabled" host=${h} actor=${u} | eid=7040 service=WinDefend start_type=disabled`)] : []),
+      ...(isSvc ? [log('Windows System', 6, createdAt, `${isoMinus(createdAt, 6)} SystemLog eid=7045 "Service Name: WinMonSvc, Image Path: ${binPath}, Start Type: auto start, Account: LocalSystem" installed_by=${u}`)] : []),
+    )
+    events.push(
+      { id: 'SYS-4688', ts: after(5), name: 'Windows Event 4688 — process creation', details: isMiner ? `${binName} spawned by bundle installer (Sysmon EID 1: unsigned, user-writable path).` : isAv ? 'powershell.exe executed Set-MpPreference -DisableRealtimeMonitoring under user context.' : isSvc ? 'sc.exe create executed from an interactive user session (not a deployment account).' : 'Loader binary spawned by ccmexec — hijacked deployment job hypothesis.' },
+      { id: 'SYS-3', ts: after(30), name: 'Sysmon EID 3 — network connection', details: isMiner ? `Outbound ${a.dstPort ?? 3333}/TCP to ${dst} (stratum) initiated by ${binName}.` : `Outbound ${a.dstPort ?? 443}/TCP to ${dst} initiated by ${binName}.` },
+      ...(isAv ? [{ id: 'SYS-1', ts: after(9), name: 'Windows Event 5001/7040', details: 'Defender real-time protection disabled; WinDefend start type changed to disabled. Tamper protection bypassed via admin path.' }] : []),
+      ...(isSvc ? [{ id: 'SYS-7045', ts: after(6), name: 'Windows Event 7045 — new service installed', details: 'WinMonSvc → C:\\Windows\\Temp binary, auto-start, LocalSystem, no change ticket.' }] : []),
+      ...(isOutbreak ? [{ id: 'EDR-HUNT', ts: after(12), name: 'EDR estate hash-hunt', details: `${rr(5, 9)} hosts executed the identical SHA256 within the window — global quarantine recommended, not per-host.` }] : []),
+    )
+    attackTimeline.push(
+      tl(7200, createdAt, 'attacker', isMiner ? 'User downloads bundled installer ("PC booster")' : isAv ? 'Macro document opened (Invoice_2331.docm)' : isOutbreak ? 'Delivery into fleet (deployment tool / worm)' : 'Initial access / installer executed', 'Pre-detection activity'),
+      tl(3600, createdAt, 'attacker', isAv ? 'AV disable command executed — protection OFF' : isOutbreak ? 'First execution of the loader (patient zero)' : isSvc ? 'sc.exe create run from user session' : 'Miner deployed with persistence', 'Stage preparation'),
+      tl(300, createdAt, 'attacker', isOutbreak ? 'Staggered executions across hosts' : isAv ? 'Payload staged in Temp while protection off' : isSvc ? 'WinMonSvc auto-started as SYSTEM' : 'CPU saturation begins — user notices "slow PC"', 'Payload active'),
+      tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'EDR rule'),
+    )
+    mitre.push(
+      ...(isMiner ? [{ id: 'T1036', name: 'Masquerading', tactic: 'Defense Evasion', explanation: 'Random-named unsigned binary in Temp impersonating a helper process.' }] : []),
+      ...(isAv ? [
+        { id: 'T1562.001', name: 'Impair Defenses: Disable or Modify Tools', tactic: 'Defense Evasion', explanation: 'Real-time protection disabled via Set-MpPreference before payload staging.' },
+        { id: 'T1059.001', name: 'PowerShell', tactic: 'Execution', explanation: 'AV disable delivered through a PowerShell one-liner spawned by the document.' },
+      ] : []),
+      ...(isSvc ? [{ id: 'T1035', name: 'Service Execution', tactic: 'Execution', explanation: 'Payload launched via a registered service running as LOCAL SYSTEM.' }] : []),
+      ...(isOutbreak ? [{ id: 'T1021.002', name: 'SMB/Windows Admin Shares', tactic: 'Lateral Movement', explanation: 'Staggered spread pattern indicates share-to-share copying between executions.' }] : []),
+    )
+    relatedUsers = [u]
+    relatedAssets = isOutbreak ? [h, 'eng-wks-08 (patient zero)', `+${rr(3, 7)} hosts (see hash-hunt log)`] : [h]
+  }
+
+  // ============ v14 NETWORK PLAYBOOK COVERAGE ============
+  // fw-exfil-volume · ti-domain-hit · dga-callback · nonstd-port · ti-ip-match · smb-worm
+  if (key === 'fw-exfil-volume' || key === 'ti-domain-hit' || key === 'dga-callback' || key === 'nonstd-port' || key === 'ti-ip-match' || key === 'smb-worm') {
+    const isExfil = key === 'fw-exfil-volume'
+    const isTiDom = key === 'ti-domain-hit'
+    const isDga = key === 'dga-callback'
+    const isPort = key === 'nonstd-port'
+    const isWorm = key === 'smb-worm'
+    const bo = parseInt(/bytes_out=(\d+)/.exec(a.rawLog)?.[1] ?? '0', 10)
+    const bi = parseInt(/bytes_in=(\d+)/.exec(a.rawLog)?.[1] ?? '0', 10)
+    network = {
+      connections: isExfil
+        ? [{ ts: after(120), proto: 'TCP', src: ctx?.intIP ?? s, dst, dstPort: a.dstPort ?? 8443, info: `bulk upload session — ${(bo / 1_000_000_000).toFixed(1)} GB out vs ${(bi / 1_000_000).toFixed(0)} MB in, 02:04-02:31 local`, verdict: 'exfil-shaped volume skew' }]
+        : isTiDom
+          ? [{ ts: after(60), proto: 'HTTPS', src: ctx?.intIP ?? s, dst, dstPort: 443, info: `GET https://${d}/auth — ALLOWED once before category feed updated`, verdict: 'TI-listed infrastructure' },
+             { ts: after(20), proto: 'HTTPS', src: ctx?.intIP ?? s, dst, dstPort: 443, info: '14 further attempts BLOCKED at proxy', verdict: 'blocked at edge' }]
+          : isDga
+            ? [{ ts: after(90), proto: 'DNS', src: ctx?.intIP ?? s, dst: '10.0.1.1', dstPort: 53, info: `${rr(280, 520)} queries in ${rr(12, 25)} min — ${rr(88, 97)}% NXDOMAIN, high-entropy qnames`, verdict: 'DGA callback storm' }]
+            : isPort
+              ? [{ ts: after(150), proto: 'TCP', src: ctx?.intIP ?? s, dst, dstPort: a.dstPort ?? 6666, info: `ESTABLISHED ${rr(25, 180)} min — keystroke-sized bidirectional bursts, no encryption`, verdict: 'interactive C2 channel' }]
+              : isWorm
+                ? [{ ts: after(40), proto: 'SMB', src: ctx?.intIP ?? s, dst: '10.0.2.10', dstPort: 445, info: 'MS17-010 probe + payload write (identical file size)', verdict: 'propagation attempt' },
+                   { ts: after(80), proto: 'SMB', src: ctx?.intIP ?? s, dst: '192.168.1.50', dstPort: 445, info: 'session established, payload written', verdict: 'INFECTED' },
+                   { ts: after(140), proto: 'SMB', src: ctx?.intIP ?? s, dst: '10.0.3.100', dstPort: 445, info: 'session established, payload written', verdict: 'INFECTED' },
+                   { ts: after(220), proto: 'SMB', src: ctx?.intIP ?? s, dst: '172.16.0.10', dstPort: 445, info: 'session established, payload written', verdict: 'INFECTED' },
+                   { ts: after(260), proto: 'TCP', src: ctx?.intIP ?? s, dst: '10.0.2.55', dstPort: 445, info: `445 sweep continues — ${rr(40, 120)} targets probed in window`, verdict: 'active sweep' }]
+                : [{ ts: after(60), proto: 'TCP', src: ctx?.intIP ?? s, dst, dstPort: a.dstPort ?? 443, info: `outbound to TI-listed C2 — ${rr(40, 900)} connections over ${rr(2, 5)} days`, verdict: 'known C2 infrastructure' }],
+      ...(isDga ? {
+        dns: [
+          { ts: after(95), query: d, qtype: 'A', answer: 'NXDOMAIN', verdict: 'generated — unregistered' },
+          { ts: after(75), query: `${hex(11)}.top`, qtype: 'A', answer: 'NXDOMAIN', verdict: 'generated — unregistered' },
+          { ts: after(60), query: `${hex(12)}.xyz`, qtype: 'A', answer: 'NXDOMAIN', verdict: 'generated — unregistered' },
+          { ts: after(45), query: d, qtype: 'A', answer: dst, verdict: 'RESOLVED — fresh registration, live C2' },
+        ],
+      } : {}),
+      ...(isExfil ? { bytesOut: bo, bytesIn: bi } : {}),
+      ...(isTiDom ? { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } : {}),
+      ...(isPort ? { ja3: 'unencrypted — no TLS handshake on channel' } : {}),
+      ...(key === 'ti-ip-match' ? { beacon: { intervalSec: rr(120, 600), jitterPct: rr(3, 9), count: rr(40, 900) } } : {}),
+    }
+    logs.push(
+      log(a.source, 1, createdAt, `${isoMinus(createdAt, 1)} ${isExfil ? 'fw' : isDga ? 'dns' : isWorm ? 'ndr' : 'ndr'} ${isExfil ? `action=allow src=${s} dst=${dst}:${a.dstPort ?? 8443} bytes_out=${bo} bytes_in=${bi} dst_asn="AS24940 Hetzner"` : isDga ? `src=${s} qname="${d}" rcode=NXDOMAIN nxdomain_pct=${rr(88, 97)} entropy=4.9 resolved_to=${dst}` : isWorm ? `src=${s} dst_port=445 targets_scanned=${rr(40, 120)} infected=${rr(4, 8)} spread=ACTIVE exploit_sig="MS17-010"` : isTiDom ? `src=${s} url="https://${d}/auth" action=allowed(1)/blocked(14) ti=[PhishTank; OpenPhish] whois_age="${rr(1, 4)} days"` : isPort ? `src=${s} dst=${dst}:6666 state=ESTABLISHED burst_pattern="keystroke-sized" dst_asn="AS9009 M247 (bulletproof)"` : `src=${s} dst=${dst}:${a.dstPort ?? 443} direction=outbound ti=[EmergingThreats:known C2 infrastructure] first_seen="${rr(2, 5)}d ago"`} verdict=${isExfil ? 'exfil_suspected' : 'malicious'}`),
+      ...(isTiDom || key === 'ti-ip-match' ? [log('Threat Intel', 2, createdAt, `${isoMinus(createdAt, 2)} ti_join indicator=${isTiDom ? d : dst} source=${isTiDom ? 'PhishTank + OpenPhish' : 'EmergingThreats + AlienVault OTX'} verdict=malicious confidence=High last_listed="${rr(3, 40)}d ago" internal_matches=${isTiDom ? rr(6, 30) : 1}`)] : []),
+    )
+    events.push(
+      { id: 'NET-9100', ts: after(45), name: isExfil ? 'Egress volume anomaly' : isWorm ? 'Internal propagation event' : 'Suspicious egress connection', details: isExfil ? `Volume baseline exceeded 30x — ${(bo / 1_000_000_000).toFixed(1)} GB to unseen destination outside backup windows.` : isWorm ? `${rr(4, 8)} hosts received identical payload writes over SMB in minutes.` : `Connection to ${dst} matched threat-intel list; session details in NDR flow record.` },
+      { id: 'NET-9110', ts: after(20), name: isExfil ? 'Firewall session telemetry' : isDga ? 'Resolver analytics flag' : isWorm ? 'SMB sweep telemetry' : 'Proxy/NDR block action', details: isExfil ? 'Session ran 02:04-02:31 local; unidentified application; no business owner on record.' : isDga ? 'NXDOMAIN storm signature — DGA family; one qname resolved to fresh registration.' : isWorm ? 'Source host sweeping 445 across multiple subnets.' : isTiDom ? '1 request allowed pre-feed-update, 14 blocked after — check what the allowed one returned.' : 'Bulletproof-host ASN destination; unencrypted interactive bursts.' },
+      { id: 'NET-9120', ts: after(10), name: 'Correlation enrichment', details: isTiDom ? `${rr(6, 30)} other internal hosts requested the same domain — estate pivot required.` : isDga ? 'Pivot: Sysmon EID 22 on source host will name the querying process.' : 'Destination added to watchlist for estate-wide retro-hunt.' },
+    )
+    attackTimeline.push(
+      tl(7200, createdAt, 'attacker', isExfil ? 'Data staged on the workstation (archiver activity suspected)' : isWorm ? 'Patient zero infected' : 'Implant / stager activated on host', 'Pre-detection'),
+      tl(3600, createdAt, 'attacker', isExfil ? 'Reconnaissance of egress rules (slow probing)' : isDga ? 'DGA domain list generation began' : isWorm ? '445 sweep of adjacent subnets started' : isTiDom ? 'First resolution of attacker domain' : 'First C2 check-in to listed infrastructure', 'Preparation'),
+      tl(120, createdAt, 'attacker', isExfil ? 'Bulk upload started (02:04 local)' : isWorm ? 'Payload written to first share' : isDga ? 'Query storm — 1 domain resolved' : isTiDom ? 'Allowed request reached credential page' : 'Ongoing interactive channel', 'Main event'),
+      tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'network rule'),
+    )
+    mitre.push(
+      ...(isExfil ? [{ id: 'T1567', name: 'Exfiltration Over Web Service', tactic: 'Exfiltration', explanation: 'Bulk push to cloud-hosted destination could be an upload endpoint; volume analysis is the confirmation path.' }] : []),
+      ...(isDga ? [{ id: 'T1568.002', name: 'Dynamic Resolution: Domain Generation Algorithms', tactic: 'Command and Control', explanation: 'NXDOMAIN storm + entropy = algorithmically generated C2 rotation.' }] : []),
+      ...(isPort ? [{ id: 'T1090', name: 'Proxy', tactic: 'Command and Control', explanation: 'Bulletproof-host ASN destination is attacker-owned relay infrastructure.' }] : []),
+      ...(isWorm ? [{ id: 'T1210', name: 'Exploitation of Remote Services', tactic: 'Lateral Movement', explanation: 'MS17-010 probe pattern = remote service exploitation for propagation.' }] : []),
+      ...(isTiDom ? [{ id: 'T1583.001', name: 'Acquire Infrastructure: Domains', tactic: 'Resource Development', explanation: 'Freshly-registered domain on blocklists — attacker-owned infrastructure.' }] : []),
+    )
+    relatedAssets = isWorm ? [h, '10.0.2.10', '192.168.1.50', '10.0.3.100', '172.16.0.10'] : [h]
+    if (isExfil || isTiDom || key === 'ti-ip-match' || isPort || isDga) relatedUsers = [u]
+  }
+
+  // ============ v14 IDENTITY PLAYBOOK COVERAGE ============
+  // vpn-takeover · rdp-unusual-source
+  if (key === 'vpn-takeover' || key === 'rdp-unusual-source') {
+    const isVpn = key === 'vpn-takeover'
+    const geo = a.enrichment.srcGeo
+    identity = {
+      accountType: u.startsWith('svc_') ? 'service account' : u === 'admin' ? 'privileged admin' : 'standard user',
+      privilegeLevel: isVpn ? 'standard user + VPN remote-access entitlement' : 'DOMAIN ADMIN — Tier-0',
+      authHistory: [
+        { ts: isoMinus(createdAt, 86400), user: u, result: 'success', method: isVpn ? 'VPN (AnyConnect, MFA-enforced profile)' : 'interactive (LogonType 2, corp device)', src: '10.0.1.15', geo: 'Ashburn, US (HQ)', note: 'baseline — normal pattern' },
+        ...(isVpn ? [
+          { ts: isoMinus(createdAt, 360), user: u, result: 'failure' as const, method: 'VPN legacy profile — password', src: s, geo, note: `${rr(9, 16)} failures in ${rr(3, 6)} min — automated guessing` },
+          { ts: isoMinus(createdAt, 240), user: u, result: 'success' as const, method: 'VPN legacy profile — password (NO MFA)', src: s, geo, note: 'tunnel established; internal IP assigned' },
+        ] : [
+          { ts: isoMinus(createdAt, 360), user: u, result: 'success' as const, method: 'network logon (LogonType 3) — anomalous', src: s, geo: 'internal', note: 'auth anomaly on the source workstation minutes earlier' },
+          { ts: isoMinus(createdAt, 60), user: u, result: 'success' as const, method: 'remote interactive (LogonType 10 — RDP)', src: s, geo: 'internal', note: `RDP session on ${h} from non-jump-box workstation` },
+        ]),
+      ],
+      sessions: isVpn
+        ? [{ id: `VPN-${hex(6).toUpperCase()}`, startedAt: isoMinus(createdAt, 240), status: 'active', src: s, geo, device: 'AnyConnect 4.10 (linux) — unmanaged', trust: 'untrusted — legacy profile, no MFA, no posture check' }]
+        : [{ id: `RDP-${hex(6).toUpperCase()}`, startedAt: isoMinus(createdAt, 60), status: 'active', src: s, geo: 'internal (from workstation)', device: 'RDP session on dc-01', trust: 'off-policy source — outside jump-box subnet' }],
+      mfa: {
+        method: isVpn ? 'NONE — legacy split-tunnel profile lacks MFA enforcement' : 'n/a — interactive Kerberos (no IdP MFA path)',
+        registered: isoMinus(createdAt, 15552000),
+        events: isVpn
+          ? [{ ts: isoMinus(createdAt, 240), method: 'none', result: 'MFA NOT ENFORCED — profile gap', note: 'conditional access did not cover the legacy VPN profile' }]
+          : [{ ts: isoMinus(createdAt, 60), method: 'Kerberos PKINIT', result: 'no MFA — direct DC interactive logon', note: 'tiering policy bypassed' }],
+      },
+      riskSignals: isVpn
+        ? ['failures-then-success from a single anonymizer ASN', 'geo never seen for this account', 'MFA not enforced on legacy profile', 'post-auth SMB toward file servers within minutes']
+        : ['LogonType 10 to a domain controller', 'source outside jump-box subnet 10.0.9.0/24', 'Tier-0 account exposed to workstation credentials', 'prior auth anomaly on the same source host'],
+      privilegedActivity: isVpn ? undefined : ['Interactive session on dc-01 — audit 4720/4732/7045 during session window'],
+      passwordChangedAt: isoMinus(createdAt, 86400 * 60),
+    }
+    logs.push(
+      log(isVpn ? 'VPN Gateway' : 'Windows Security', 1, createdAt, `${isoMinus(createdAt, 1)} ${isVpn ? `vpngw event=tunnel_auth user="${u}" attempts_failed=${rr(9, 16)} result=SUCCESS src=${s} geo="${geo}" asn="AS9009 M247 (anonymizer)" mfa=NOT_ENFORCED assigned_ip=${ctx?.intIP ?? s}` : `SecurityEvent eid=4624 logon_type=10 dst_host=${h} user=${u} src=${s} src_class=workstation dst_class=domain_controller auth=Kerberos`} verdict=compromise_suspected`),
+      ...(isVpn ? [log('Firewall', 2, createdAt, `${isoMinus(createdAt, 2)} fw src=${ctx?.intIP ?? s} dst="file-server-01:445" action=allow note="post-tunnel SMB — first internal target reached"`)] : []),
+    )
+    events.push(
+      { id: isVpn ? 'VPN-8810' : 'DIR-4624', ts: after(4), name: isVpn ? 'VPN tunnel established' : 'RDP session established', details: isVpn ? 'Legacy profile accepted password-only auth from anonymizer ASN — session ACTIVE until terminated.' : 'LogonType 10 (RemoteInteractive) on a domain controller from a standard workstation — policy violation.' },
+      { id: isVpn ? 'VPN-8820' : 'DIR-4688', ts: after(15), name: isVpn ? 'Post-auth internal activity' : 'Session activity audit', details: isVpn ? 'Assigned internal IP began SMB sessions toward two file servers — treat as attacker reconnaissance.' : 'Review 4720/4728/7045 events on the DC during the session window — assume persistence attempts.' },
+      { id: 'EID-8610', ts: after(25), name: 'Risk detection', details: isVpn ? 'Credential-guessing pattern on legacy profile; MFA gap flagged for conditional-access remediation.' : 'Tiering violation: Tier-0 interactive session from user subnet — cached credential exposure risk.' },
+    )
+    attackTimeline.push(
+      tl(86400, createdAt, 'user', isVpn ? 'Last normal VPN sign-in from HQ' : 'Last normal interactive use of the account', 'Baseline'),
+      tl(360, createdAt, 'attacker', isVpn ? 'Failure burst begins (credential stuffing)' : 'Auth anomaly on source workstation (earlier alert)', 'Attack phase 1'),
+      tl(120, createdAt, 'attacker', isVpn ? 'Tunnel established — attacker inside the network' : 'RDP session to domain controller opened', 'Attack phase 2 — foothold'),
+      tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'identity rule'),
+    )
+    mitre.push(
+      ...(isVpn ? [{ id: 'T1110.001', name: 'Brute Force: Password Guessing', tactic: 'Credential Access', explanation: 'Failure burst then success = automated guessing that landed.' }] : []),
+      ...(!isVpn ? [{ id: 'T1550.002', name: 'Pass the Hash', tactic: 'Lateral Movement', explanation: 'Interactive access from a possibly-infected workstation exposes domain creds to extraction.' }] : []),
+    )
+    relatedUsers = [u]
+    relatedAssets = isVpn ? ['vpn-gateway', 'file-server-01'] : ['dc-01', h]
+  }
+
+  // ============ v14 EMAIL CAMPAIGN (blast radius) ============
+  if (key === 'phish-campaign') {
+    const recipients: string[] = []
+    const n = rr(28, 40)
+    const pool = [...USERNAMES]
+    for (let i = 0; i < Math.min(n, pool.length); i++) recipients.push(pool.splice(rr(0, pool.length - 1), 1)[0] + '@corp.example')
+    for (let i = recipients.length; i < n; i++) recipients.push(`user${String(i + 1).padStart(2, '0')}@corp.example`)
+    const clickers = recipients.slice(0, rr(3, 7))
+    email = {
+      from: `it-notifications@${d}`,
+      replyTo: `helpdesk-verify@${d}`,
+      subject: 'Urgent: verify your mailbox',
+      messageId: `<${hex(12)}.${hex(8)}@${d}>`,
+      recipients,
+      spf: 'fail (sending IP not in SPF)',
+      dkim: 'none — no signature present',
+      dmarc: 'fail — policy p=none',
+      deliveryStatus: `delivered to ${n} mailboxes before verdict; purge in progress`,
+      attachments: [],
+      urls: [{ url: `https://${d}/login`, verdict: 'credential harvesting (OpenPhish-listed)' }],
+    }
+    logs.push(
+      log('Email Gateway', 2, createdAt, `${isoMinus(createdAt, 2)} SEG campaign_sweep sender=<it-notifications@${d}> subject="Urgent: verify your mailbox" recipients=${n} delivered_before_verdict=true spf=fail dmarc=fail purge="in progress" queue_ids=${rr(20, 40)}`),
+      log('Web Proxy', 3, createdAt, `${isoMinus(createdAt, 3)} proxy url="https://${d}/login" clickers=${clickers.length} cred_submit=1 (user=${u}) verdict="credential harvesting — page rendered, POST captured"`),
+    )
+    events.push(
+      { id: 'SEG-5100', ts: after(4), name: 'Gateway retrospective sweep', details: `${n} mailboxes received the same lure from single sender infrastructure; purge running.` },
+      { id: 'SEG-5110', ts: after(2), name: 'Proxy correlation — blast radius', details: `${clickers.length} users navigated to the credential page; 1 session submitted credentials (${u}) — password must be treated as burned.` },
+      { id: 'EID-8610', ts: after(1), name: 'Identity watch', details: 'Clickers placed under 72h sign-in anomaly watch; cred submitter sessions being revoked.' },
+    )
+    attackTimeline.push(
+      tl(5400, createdAt, 'attacker', 'Campaign sent from single sender infrastructure', `${n} recipients`),
+      tl(4800, createdAt, 'user', 'First clicks land on credential page', `${clickers.length} users rendered the page`),
+      tl(4200, createdAt, 'attacker', 'Credential POST captured from one session', `${u} — password burned`),
+      tl(0, createdAt, 'system', 'Detection fired (retrospective sweep)', meta?.rule ?? 'EGW campaign rule'),
+    )
+    mitre.push({ id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Credential-harvesting link delivered at campaign scale; blast radius is the analysis objective.' })
+    relatedUsers = [u, `${clickers.length - 1} other clickers (see proxy log)`]
+    relatedAssets = ['mail-gateway']
+  }
+
+  // ============ v14 SIEM HEALTH / LOG TAMPERING ============
+  // log-gap · log-cleared
+  if (key === 'log-gap' || key === 'log-cleared') {
+    const isGap = key === 'log-gap'
+    events.push(
+      { id: isGap ? 'SIEM-HB' : 'WIN-1102', ts: after(30), name: isGap ? 'Ingestion heartbeat lost' : 'Audit log cleared', details: isGap ? `${h} stopped forwarding — expected ${rr(40, 140)} EPS, current 0. Network path verified OK (udp/514 reachable), so the source stopped SENDING.` : `Event 1102 "The audit log was cleared" on ${h} — issued by ${u}. Humans rarely have a legitimate reason to clear the Security log.` },
+      { id: 'WIN-7040', ts: after(60), name: isGap ? 'Forwarder service disabled' : 'Prior service tampering check', details: isGap ? 'Event 7040: SplunkUniversalForwarder start type → disabled, actor = the account in this alert. Manual stop, not a crash.' : 'No forwarder tampering found — the clearance was direct (wevtutil cl Security / clear-log), which the 1102 event records.' },
+      { id: 'SIEM-GAP', ts: after(5), name: 'Visibility gap opened', details: isGap ? `Blackout window ${rr(38, 90)} min and counting — all host activity in the gap is UNRECORDED. Treat as intrusion window.` : `Audit trail on ${h} is broken from the clearance instant — backfill from intermediate forwarders / EDR telemetry.` },
+    )
+    attackTimeline.push(
+      tl(7200, createdAt, 'attacker', isGap ? 'Payload / staging activity begins (pre-silence)' : 'Primary payload executed or data staged', 'Suspected — visibility degrades from here'),
+      tl(3600, createdAt, 'attacker', isGap ? 'Log forwarder stopped (Event 7040)' : 'wevtutil cl Security executed (Event 1102)', 'Evidence suppression'),
+      tl(1800, createdAt, 'attacker', isGap ? 'Host activity continues UNRECORDED' : 'Trail now blank on the host', 'Gap active'),
+      tl(0, createdAt, 'system', 'Detection fired', isGap ? 'heartbeat monitor' : meta?.rule ?? 'SIEM rule'),
+    )
+    logs.push(
+      log('Windows Security', 55, createdAt, `${isoMinus(createdAt, 55)} SecurityEvent eid=${isGap ? '7040 service=SplunkUniversalForwarder start_type=disabled actor=' + u : '1102 "The audit log was cleared" actor=' + u} host=${h} — LAST EVENT BEFORE ${isGap ? 'BLACKOUT' : 'CLEARANCE'}`),
+      log('SIEM Health', 1, createdAt, `${isoMinus(createdAt, 1)} siem health=${isGap ? 'source_silent' : 'clearance_event'} host=${h} expected_eps=${rr(40, 140)} current_eps=${isGap ? 0 : 'n/a'} alert="${meta?.rule}"`),
+    )
+    mitre.push({ id: 'T1070.001', name: 'Clear Windows Event Logs', tactic: 'Defense Evasion', explanation: isGap ? 'Stopping the forwarder achieves the same blindness as clearing logs, without the 1102 event — check for both.' : 'Manual clearance of the Security log is a hallmark anti-forensic action.' })
+    relatedAssets = [h]
   }
 
   // correlation evidence for chains

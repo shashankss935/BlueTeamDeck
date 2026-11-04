@@ -1,6 +1,6 @@
 // ============================================================
 // SOC Simulator — alert template library
-// 28 realistic detection scenarios across SIEM / EDR / NDR /
+// 61 realistic detection scenarios across SIEM / EDR / NDR / Firewall /
 // WAF / Email GW / IAM / DLP / Cloud / K8s / SCA sensors,
 // including FP + benign cases and multi-stage attack chains.
 // Used by the detection engine (mini-services/soc-engine).
@@ -420,6 +420,294 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       actions: ['Revoke the OAuth grant for the app tenant-wide', 'Search mail for forwarding rules created by the app', 'Block the app\'s publisher domain', 'Reset the user\'s credentials + sessions', 'Educate the user on consent screens'],
       enrichment: enrichmentFor('phishing'),
     }),
+  },
+  // ============================================================
+  // v14 PLAYBOOK COVERAGE — the 15 detection scenarios from the
+  // SOC Analyst Playbook (upload/Final_SOC_Analyst_Playbook.pdf)
+  // that had no matching template yet. Scenarios 1-45 of the PDF
+  // now all map to at least one template in this library.
+  // ============================================================
+  {
+    key: 'fw-exfil-volume', type: 'Data Exfiltration', source: 'Firewall', severity: 'High', weight: 5,
+    gen: (ctx) => {
+      const bytesOut = rr(4_200_000_000, 11_800_000_000) // 4.2-11.8 GB
+      const bytesIn = rr(28_000_000, 64_000_000) // 28-64 MB — massive outbound skew
+      return {
+      type: 'Data Exfiltration', source: 'Firewall', severity: 'High',
+      title: 'Massive outbound transfer to unknown external host overnight',
+      description: `Firewall volume analytics flagged ${wkst(ctx)} sending ${(bytesOut / 1_000_000_000).toFixed(1)} GB outbound to ${ext(ctx)}:${rr(8443, 8443)} between 02:04 and 02:31 local — a ${(bytesOut / bytesIn).toFixed(0)}:1 outbound-to-inbound skew against a destination with no business record. The session ran outside backup windows and used an unfamiliar port.`,
+      srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 8443, protocol: 'TCP',
+      hostname: wkst(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(3)} fw type=SESSION action=allow src=${int(ctx)} dst=${ext(ctx)}:8443 proto=tcp bytes_out=${bytesOut} bytes_in=${bytesIn} sessions=${rr(3, 9)} started="02:04:11" ended="02:31:47" dst_geo="Frankfurt, DE" dst_asn="AS24940 Hetzner" app="unidentified-tcp" business_owner=none`,
+      mitreId: 'T1048', mitreName: 'Exfiltration Over Alternative Protocol', mitreTactic: 'Exfiltration',
+      groundTruth: 'True Positive',
+      triageGuide: 'Compare bytes_out vs bytes_in (theft skews outbound), resolve the destination ASN, and correlate the exact window with EDR file-read logs — look for an archiver staging files right before the upload started.',
+      why: 'A multi-gigabyte one-way push to a never-before-seen cloud host at 2 AM, from a workstation with no data role, matches automated exfiltration staging. Backup jobs run on documented schedules to documented storage — this matches neither.',
+      actions: ['Block the destination IP/port at the perimeter immediately', 'Isolate the source host via EDR (preserve memory)', 'Identify the process that opened the session (EDR PID correlation)', 'Audit file-read logs to estimate what was staged', 'Notify data owner + legal for exposure assessment'],
+      enrichment: enrichmentFor('malicious'),
+      }
+    },
+  },
+  {
+    key: 'ti-domain-hit', type: 'C2 Communication', source: 'Web Proxy', severity: 'High', weight: 6,
+    gen: (ctx) => {
+      const d = dom(ctx)
+      return {
+      type: 'C2 Communication', source: 'Web Proxy', severity: 'High',
+      title: 'Endpoint contacted domain flagged by threat intelligence',
+      description: `Proxy telemetry shows ${wkst(ctx)} resolving and connecting to ${d} — flagged by PhishTank and OpenPhish as active credential-harvesting/C2 infrastructure. 1 request was ALLOWED before the category feed updated; 14 subsequent attempts were blocked. DNS records show ${rr(6, 30)} other internal hosts requested the same domain.`,
+      srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: wkst(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(2)} proxy src=${int(ctx)} user=${user(ctx)} url="https://${d}/auth" action=allowed(1)/blocked(14) category="newly-registered/malware" ti=[PhishTank:active phishing; OpenPhish:credential harvesting] whois_age="${rr(1, 4)} days" resp=200 bytes_out=${rr(1800, 9200)} bytes_in=${rr(400, 2600)} ua="Mozilla/5.0 (Windows NT 10.0; Win64; x64)"`,
+      mitreId: 'T1071.001', mitreName: 'Application Layer Protocol: Web Protocols', mitreTactic: 'Command and Control',
+      groundTruth: 'True Positive',
+      triageGuide: 'One ALLOWED hit means the endpoint got a response before the block — check what came back (payload vs fake login page), which local process made the request, and whether the other requesting hosts resolved it too.',
+      why: 'A freshly-registered domain on two independent blocklists answering an endpoint request is hostile infrastructure. The allowed response window is enough for a dropper or credential capture — the host must be treated as potentially compromised, not merely "blocked".',
+      actions: ['Block the domain + resolved IP at proxy, firewall and DNS', 'EDR-triage the requesting host (process, downloads, persistence)', 'Pivot on the domain: which other hosts queried it (SIEM DNS search)', 'Sandbox the URL to capture the delivered payload', 'Reset credentials if any auth POST followed the allowed request'],
+      enrichment: enrichmentFor('phishing'),
+      }
+    },
+  },
+  {
+    key: 'cryptojacking', type: 'Resource Hijacking', source: 'EDR', severity: 'Medium', weight: 4,
+    gen: (ctx) => {
+      const poolPort = pick([3333, 4444, 14444])
+      const c2Ip = ext(ctx)
+      return {
+      type: 'Resource Hijacking', source: 'EDR', severity: 'Medium',
+      title: 'Cryptominer hiding behind "slow PC" complaint — CPU pegged at 97%',
+      description: `Helpdesk ticket escalated: ${user(ctx)} reported ${wkst(ctx)} "extremely slow". EDR telemetry shows a sustained 94-99% CPU load for ${rr(3, 9)} hours from an unsigned binary (${hex(6)}.exe) running from AppData\\Local\\Temp, with steady stratum traffic to a mining pool on port ${poolPort}. No user application accounts for the load.`,
+      srcIP: int(ctx), dstIP: c2Ip, srcPort: eport(), dstPort: poolPort, protocol: 'TCP',
+      hostname: wkst(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(5)} edr host=${wkst(ctx)} event=perf_anomaly cpu_avg=97 cpu_peak=99 duration_h=${rr(3, 9)} proc="${hex(6)}.exe" pid=${rr(1000, 9999)} path="C:\\Users\\${user(ctx)}\\AppData\\Local\\Temp\\${hex(6)}.exe" signed=false prevalence="1 host" sock=ESTABLISHED dst=${c2Ip}:${poolPort} proto="stratum (mining)" pool="xmr.pool.support" hashrate="1.2 kH/s" autorun="HKCU Run: ${hex(6)}" ticket="HD-${rr(4000, 4999)}"`,
+      mitreId: 'T1496', mitreName: 'Resource Hijacking', mitreTactic: 'Impact',
+      groundTruth: 'True Positive',
+      triageGuide: 'The complaint is the symptom, not the case: enumerate WHAT consumes the CPU (process name, path, signature), check its network sockets for mining-pool ports (3333/4444/14444), and find how it survives reboots (Run keys, scheduled tasks).',
+      why: 'Sustained 90%+ CPU with no user application, an unsigned user-path binary and stratum protocol traffic is a cryptominer (XMRig-family). The attacker monetises stolen compute, and the persistence mechanism means it will return after every reboot until removed.',
+      actions: ['Terminate the miner process tree via EDR', 'Remove the persistence (Run key / scheduled task) it created', 'Block the mining pool endpoints at the firewall', 'Trace how the binary arrived (browser download / bundled installer)', 'Confirm normal baselines after cleanup + scan for coin wallet stealers'],
+      enrichment: enrichmentFor('malicious'),
+      }
+    },
+  },
+  {
+    key: 'av-disabled', type: 'Impair Defenses', source: 'EDR', severity: 'High', weight: 3,
+    gen: (ctx) => ({
+      type: 'Impair Defenses', source: 'EDR', severity: 'High',
+      title: 'Windows Defender real-time protection disabled on endpoint',
+      description: `EDR health monitoring detected Windows Defender real-time protection turned OFF on ${wkst(ctx)} (Event 5001, service start type changed to disabled — Event 7040). The change was executed under ${user(ctx)} via Set-MpPreference -DisableRealtimeMonitoring $true, ${rr(2, 30)} minutes after a spearphish click on the same host. No change ticket or IT maintenance window matches.`,
+      srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: null, dstPort: null, protocol: 'LOCAL',
+      hostname: wkst(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(2)} edr host=${wkst(ctx)} event=defense_disabled eid=5001 | eid=7040 service="WinDefend" start_type=disabled actor="${user(ctx)}" method="powershell Set-MpPreference -DisableRealtimeMonitoring \$true" parent="powershell.exe (stdin)" prior_alert="phishing-url-click ${logTs(900)}" change_ticket=NONE av_state=OFF tamper_protection=bypassed(admin)`,
+      mitreId: 'T1562.001', mitreName: 'Impair Defenses: Disable or Modify Tools', mitreTactic: 'Defense Evasion',
+      groundTruth: 'True Positive',
+      triageGuide: 'Standard users cannot normally disable AV — if one did, either their account is over-privileged or an attacker escalated. Find what ran BEFORE the disable command (process tree) and assume something is hiding while protection is off.',
+      why: 'Disabling real-time protection is the classic pre-stage for payload execution — advanced malware kills the guard dog first. Correlation with a recent phish click on the same host converts this from misconfiguration suspicion to an active intrusion pattern.',
+      actions: ['Isolate the host via EDR immediately', 'Force re-enable Defender + restore tampered settings remotely', 'Pull the process tree around the disable command', 'Full scan + hunt for payloads written while AV was off', 'Audit local-admin rights of the executing user'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'dga-callback', type: 'DNS Tunneling', source: 'DNS Security', severity: 'Medium', weight: 5,
+    gen: (ctx) => {
+      const dga = `${hex(10)}.com`
+      return {
+      type: 'DNS Tunneling', source: 'DNS Security', severity: 'Medium',
+      title: 'DGA malware beaconing — NXDOMAIN storm from single host',
+      description: `Resolver analytics flagged ${wkst(ctx)} issuing ${rr(280, 520)} DNS queries in ${rr(12, 25)} minutes — ${rr(88, 97)}% returned NXDOMAIN. Qnames are high-entropy machine-generated strings (${dga.slice(0, 8)}…-style) across rotating TLDs, with one resolution succeeding to ${ext(ctx)}. Entropy signature matches Domain Generation Algorithm (DGA) malware.`,
+      srcIP: int(ctx), dstIP: '10.0.1.1', srcPort: eport(), dstPort: 53, protocol: 'UDP',
+      hostname: wkst(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(3)} dns src=${int(ctx)} qname="${dga}" qtype=A rcode=NXDOMAIN | total_queries=${rr(280, 520)} window_min=${rr(12, 25)} nxdomain_pct=${rr(88, 97)} entropy=4.9 tlds_seen=[com,net,top,xyz,biz] resolved="${dga} → ${ext(ctx)} (fresh registration)" verdict="dga_callback" conf=${rr(90, 98)}`,
+      mitreId: 'T1568.002', mitreName: 'Dynamic Resolution: Domain Generation Algorithms', mitreTactic: 'Command and Control',
+      groundTruth: 'True Positive',
+      triageGuide: 'NXDOMAIN storms are the malware guessing most of its generated list — only the registered one resolves. Pivot on the internal host: find the process issuing the queries (Sysmon EID 22), block the resolved IP, and sweep the estate for the same query pattern.',
+      why: 'Human browsing does not generate hundreds of random unresolvable domains in minutes. DGA is designed to defeat static blocklists — the attacker shifts C2 daily. The one successful resolution points at live C2 the host is trying to reach right now.',
+      actions: ['Block the resolved IP + parent TLD pattern at the resolver', 'Identify the querying process on the host (Sysmon EID 22)', 'Isolate the host and scan for the DGA implant', 'Sinkhole the generated-domain pattern estate-wide', 'Add the DGA regex to DNS-layer detection for other hosts'],
+      enrichment: enrichmentFor('c2'),
+      }
+    },
+  },
+  {
+    key: 'nonstd-port', type: 'C2 Communication', source: 'NDR', severity: 'High', weight: 4,
+    gen: (ctx) => ({
+      type: 'C2 Communication', source: 'NDR', severity: 'High',
+      title: 'Outbound traffic on non-standard port 6666 — reverse shell pattern',
+      description: `NDR behavioural model flagged ${wkst(ctx)} maintaining a continuous outbound TCP connection to ${ext(ctx)}:${rr(6660, 6669)} for ${rr(25, 180)} minutes. Traffic on the port is unencrypted request/response at shell-like cadence (keystroke-sized bursts) — protocol mismatch against the declared service. The destination sits on a bulletproof host ASN.`,
+      srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 6666, protocol: 'TCP',
+      hostname: wkst(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(2)} ndr src=${int(ctx)}:${eport()} dst=${ext(ctx)}:6666 proto=tcp state=ESTABLISHED duration_s=${rr(1500, 10800)} bytes_out=${rr(40000, 900000)} bytes_in=${rr(900000, 4200000)} burst_pattern="keystroke-sized bidirectional" encryption=none expected_service=none dst_asn="AS9009 M247 (bulletproof)" verdict="nonstd_port_c2" conf=${rr(88, 97)}`,
+      mitreId: 'T1571', mitreName: 'Non-Standard Port', mitreTactic: 'Command and Control',
+      groundTruth: 'True Positive',
+      triageGuide: 'Identify the local process holding the socket (netstat/EDR), check payload cadence (shell bursts vs heartbeat), and verify the destination against TI. Egress on 6666 with interactive bursts is a live operator channel, not an app update.',
+      why: 'Legitimate services use registered ports; 6666 egress with bidirectional keystroke-sized bursts and no declared application is a remote shell (reverse TCP). The bulletproof-host ASN — an ISP that ignores abuse reports — removes any benefit of the doubt.',
+      actions: ['Kill the connection + block dst IP:port at the firewall', 'Identify + terminate the socket-owning process via EDR', 'Isolate the host and capture memory (interactive operator = hands on keyboard)', 'Hunt for other hosts with 666x/444x egress in the last 30 days', 'Add an egress deny rule for unassigned high ports'],
+      enrichment: enrichmentFor('c2'),
+    }),
+  },
+  {
+    key: 'vpn-takeover', type: 'Account Compromise', source: 'VPN Gateway', severity: 'High', weight: 4,
+    gen: (ctx) => {
+      const geo = pick(['Moscow, RU', 'Lagos, NG', 'Hanoi, VN'])
+      return {
+      type: 'Account Compromise', source: 'VPN Gateway', severity: 'High',
+      title: 'VPN credential stuffing — 12 failures then success from anonymizer',
+      description: `VPN gateway logged ${rr(9, 16)} failed authentication attempts for ${user(ctx)} within ${rr(3, 6)} minutes, followed by a SUCCESSFUL tunnel establishment from the same anonymizer ASN (AS9009 M247, exit ${geo}). The legacy profile this account used has NO MFA enforcement. Post-login, the assigned internal IP began SMB connections toward two file servers.`,
+      srcIP: ext(ctx), dstIP: int(ctx), srcPort: eport(), dstPort: 443, protocol: 'TCP',
+      hostname: 'vpn-gateway', username: user(ctx),
+      rawLog: `ts=${logTs(4)} vpngw event=tunnel_auth user="${user(ctx)}" attempts_failed=${rr(9, 16)} window_min=${rr(3, 6)} result=SUCCESS src=${ext(ctx)} geo="${geo}" asn="AS9009 M247 (anonymizer)" mfa=NOT_ENFORCED(profile:legacy-split-tunnel) assigned_ip=${int(ctx)} post_auth="SMB → file-server-01, \\\\file-server-01\\finance" client="AnyConnect 4.10 (linux)"`,
+      mitreId: 'T1133', mitreName: 'External Remote Services', mitreTactic: 'Persistence',
+      groundTruth: 'True Positive',
+      triageGuide: 'Failures-then-success from one source means the guessing worked. Track the assigned internal IP in firewall logs — what did the tunnel touch first? Disconnect the tunnel session server-side, then reset and enforce MFA on the profile.',
+      why: 'A VPN success after a failure burst from an anonymizer, on an MFA-less legacy profile, is a successful credential-guessing attack that hands the attacker a foothold INSIDE the network — indistinguishable from the real user on the wire.',
+      actions: ['Terminate the active VPN session + disable the account', 'Force password reset + enforce MFA on the legacy profile', 'Trace the assigned internal IP: every flow it touched', 'Check the file servers for auth + share access from the tunnel', 'Block the anonymizer ASN range at the edge'],
+      enrichment: enrichmentFor('malicious', { srcGeo: geo }),
+      }
+    },
+  },
+  {
+    key: 'log-gap', type: 'Impair Defenses', source: 'SIEM', severity: 'High', weight: 3,
+    gen: (ctx) => ({
+      type: 'Impair Defenses', source: 'SIEM', severity: 'High',
+      title: 'Log source went silent — forwarder stopped on production server',
+      description: `SIEM ingestion health: ${host(ctx)} stopped forwarding events ${rr(38, 90)} minutes ago (heartbeat lost). The last events before the blackout show service control manager Event 7040 changing the log-forwarder service start type to disabled, executed under ${user(ctx)}. No network change, outage ticket or reboot correlates with the gap.`,
+      srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: eport(), dstPort: 514, protocol: 'UDP',
+      hostname: host(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(2)} siem health=source_silent host="${host(ctx)}" last_event="${logTs(2820)}" gap_min=${rr(38, 90)} expected_eps=${rr(40, 140)} current_eps=0 | pre_blackout_event="7040 service=SplunkUniversalForwarder start_type=disabled actor=${user(ctx)}" network_check="ping OK, udp/514 reachable" outage_ticket=NONE`,
+      mitreId: 'T1562.002', mitreName: 'Impair Defenses: Disable Windows Event Logging', mitreTactic: 'Defense Evasion',
+      groundTruth: 'True Positive',
+      triageGuide: 'Missing logs are a louder alarm than bad logs. Verify whether the host is alive (ping/EDR check), whether the forwarder was stopped by hand, and what happened in the minutes BEFORE the silence — attackers pause logging to work unseen.',
+      why: 'A server that normally emits 40-140 events/second emitting ZERO, right after its forwarder service was disabled by an account, is deliberate visibility removal. Even if it proves to be an IT mistake, the gap must be treated as an intrusion window until proven otherwise.',
+      actions: ['Verify host is alive + reach it via EDR (out-of-band)', 'Inspect the forwarder service state + event 7040 actor', 'Re-enable forwarding; backfill the gap from local .evtx files', 'Triage all host activity during the blackout window', 'Audit who can stop services on that server'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'log-cleared', type: 'Log Tampering', source: 'SIEM', severity: 'Critical', weight: 2,
+    gen: (ctx) => ({
+      type: 'Log Tampering', source: 'SIEM', severity: 'Critical',
+      title: 'Audit log cleared on server — Event 1102 evidence destruction',
+      description: `Windows Security log on ${host(ctx)} was manually CLEARED (Event 1102) by ${user(ctx)} — an account with no administrative justification to do so. The clearance follows credential-dump indicators on the same host (LSASS handle access) by ${rr(4, 20)} minutes, and no change ticket covers it. The audit trail on this host is now broken from the clearance instant.`,
+      srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: null, dstPort: null, protocol: 'LOCAL',
+      hostname: host(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(1)} event=1102 host="${host(ctx)}" "The audit log was cleared" subject="${user(ctx)}" | prior_signal="lsass.exe handle access (Sysmon EID 10, ${logTs(rr(240, 1200))})" via="wevtutil cl Security" change_ticket=NONE trail=broken retention="forwarder copies intact"`,
+      mitreId: 'T1070.001', mitreName: 'Indicator Removal: Clear Windows Event Logs', mitreTactic: 'Defense Evasion',
+      groundTruth: 'True Positive',
+      triageGuide: 'A clean crime scene is the loudest alarm there is. Identify WHO cleared it and WHAT ran in the minutes before (the pre-clearance events survived in the forwarder copy — attackers clear local logs, not the SIEM). Freeze the host for forensics.',
+      why: 'Manual Security-log clearance right after LSASS access is textbook evidence destruction by an intruder who knows they were logged. The combination converts a suspicious access into a confirmed, sophisticated breach response.',
+      actions: ['Isolate the host via EDR — preserve memory BEFORE reboot', 'Recover pre-clearance events from the SIEM/forwarder copies', 'Identify every action the clearing account performed that day', 'Treat the account as compromised — reset + revoke', 'Enable log-forwarding tamper alerts estate-wide'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'ti-ip-match', type: 'Threat Intel Match', source: 'NDR', severity: 'High', weight: 5,
+    gen: (ctx) => {
+      const dstPort = pick([80, 443, 8080])
+      const c2Ip = ext(ctx)
+      return {
+      type: 'Threat Intel Match', source: 'NDR', severity: 'High',
+      title: 'Outbound connection to threat-intel-listed malicious IP',
+      description: `Threat-intel correlation matched sustained outbound traffic from ${host(ctx)} to ${c2Ip} — listed by EmergingThreats as known C2 infrastructure (first listed ${rr(3, 40)} days ago, confidence High). The contact pattern spans ${rr(2, 5)} days with periodic check-ins, not a single stray packet. ${pick(['rundll32.exe', 'svchost.exe'])} is the initiating process per EDR correlation.`,
+      srcIP: int(ctx), dstIP: c2Ip, srcPort: eport(), dstPort, protocol: 'TCP',
+      hostname: host(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(2)} ndr ti_match src=${int(ctx)} dst=${c2Ip}:${dstPort} direction=outbound ti=[EmergingThreats:known C2 infrastructure (High); AlienVault OTX:Cobalt Strike team-server] first_seen="${logTs(rr(172800, 432000))}" connections=${rr(40, 900)} last_listed="${rr(3, 40)}d ago" initiator="rundll32.exe (injected)" verdict=tp`,
+      mitreId: 'T1071', mitreName: 'Application Layer Protocol', mitreTactic: 'Command and Control',
+      groundTruth: 'True Positive',
+      triageGuide: 'Direction decides everything: OUTBOUND to a listed C2 IP means the internal host is compromised (inbound scans that get dropped are just internet noise). Check how long the contact has run and which process owns it before you block.',
+      why: 'Multi-day periodic contact with verified C2 infrastructure, initiated by a process that should never open sockets (rundll32), is an active implant checking in. This is confirmed compromise — the host needs isolation, not just an IP block.',
+      actions: ['Block the C2 IP at the perimeter + proxy', 'Isolate the host via EDR (memory first)', 'Identify the injected process and extract its config', 'Estimate dwell time from first-seen telemetry', 'Hunt the C2 IP across the whole estate for other victims'],
+      enrichment: enrichmentFor('c2'),
+      }
+    },
+  },
+  {
+    key: 'phish-campaign', type: 'Phishing', source: 'Email Gateway', severity: 'High', weight: 4,
+    gen: (ctx) => {
+      const d = dom(ctx)
+      return {
+      type: 'Phishing', source: 'Email Gateway', severity: 'High',
+      title: `Phishing campaign blast radius — ${rr(28, 40)} recipients, several clicked`,
+      description: `Gateway retrospective sweep identified a credential-phishing campaign ("Urgent: verify your mailbox") delivered to ${rr(28, 40)} internal mailboxes from a single sender infrastructure. Web proxy correlation shows ${rr(3, 7)} users actually navigated to the credential page, and 1 user's session submitted a POST (likely credentials) to the look-alike domain ${d} before the block.`,
+      srcIP: ext(ctx), dstIP: int(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: 'mail-gateway', username: user(ctx),
+      rawLog: `ts=${logTs(4)} seg campaign_sweep sender="it-notifications@${d}" subject="Urgent: verify your mailbox" recipients=${rr(28, 40)} delivered_before_verdict=true | proxy_clicks=${rr(3, 7)} users cred_submit=1 user=${user(ctx)} url="https://${d}/login" ti=[OpenPhish:credential harvesting] spf=fail dmarc=fail purge="in progress (policies)"`,
+      mitreId: 'T1566', mitreName: 'Phishing', mitreTactic: 'Initial Access',
+      groundTruth: 'True Positive',
+      triageGuide: 'L1 blocks the link; the real work is the blast radius: enumerate every recipient (gateway trace), every clicker (proxy logs for the URL), and — critical — the cred submitter, whose password must be treated as burned. Purge the mail and watch those accounts for foreign sign-ins.',
+      why: 'Campaign impact analysis is scope work: the delivered count is the victim pool, the proxy-confirmed clicks are the exposed set, and the cred submitter is already compromised. Each ring needs a different action — purge, monitor, and reset respectively.',
+      actions: ['Purge the message from all mailboxes (gateway action)', 'Force password reset + session revocation for the cred submitter', 'Monitor the clickers for sign-in anomalies for 72h', 'Block the sender domain + look-alike URL at gateway and proxy', 'Report the domain for takedown (registrar abuse)'],
+      enrichment: enrichmentFor('phishing'),
+      }
+    },
+  },
+  {
+    key: 'smb-worm', type: 'Lateral Movement', source: 'NDR', severity: 'Critical', weight: 2,
+    gen: (ctx) => ({
+      type: 'Lateral Movement', source: 'NDR', severity: 'Critical',
+      title: 'Malware propagating across hosts via SMB (445) — outbreak pattern',
+      description: `NDR detected ${host(ctx)} sweeping port 445 across ${rr(40, 120)} internal hosts in ${rr(3, 9)} minutes, followed by successful SMB session establishment and identical payload writes on ${rr(4, 8)} hosts so far. Traffic shape (write-heavy, same file size) matches self-propagating malware (EternalBlue/WannaCry-family share-dropping). Spread is ACTIVE — host count is climbing.`,
+      srcIP: int(ctx), dstIP: int(ctx), srcPort: eport(), dstPort: 445, protocol: 'SMB',
+      hostname: host(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(1)} ndr event=smb_propagation src=${int(ctx)} targets_scanned=${rr(40, 120)} dst_port=445 window_min=${rr(3, 9)} sessions_established=${rr(4, 8)} infected=["10.0.2.10","192.168.1.50","10.0.3.100","172.16.0.10"] payload_write="same file size ${rr(180, 420)}KB each" exploit_sig="MS17-010 probe pattern" spread=ACTIVE conf=${rr(93, 99)}`,
+      mitreId: 'T1570', mitreName: 'Lateral Tool Transfer', mitreTactic: 'Lateral Movement',
+      groundTruth: 'True Positive',
+      triageGuide: 'This is an outbreak, not an incident on one box: identify patient zero chronologically (first execution of the hash), quarantine ALL matching hosts simultaneously via EDR, then check SMB exposure and patch level between them.',
+      why: 'Sweeping 445 followed by identical payload writes on multiple hosts is automated propagation — each new infection repeats the cycle. Human-driven movement does not look like this. Containment speed determines whether this is 8 hosts or 80.',
+      actions: ['SEV-1: quarantine ALL hosts with the hash simultaneously (EDR group action)', 'Identify patient zero + initial access vector', 'Block SMB (445) workstation-to-workstation at the VLAN firewall', 'Push the file hash to the EDR global blocklist', 'Verify SMBv1/MS17-010 patch status across the estate'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'service-install', type: 'Persistence', source: 'SIEM', severity: 'High', weight: 4,
+    gen: (ctx) => ({
+      type: 'Persistence', source: 'SIEM', severity: 'High',
+      title: 'New service installed from Temp path — SYSTEM persistence (Event 7045)',
+      description: `Event 7045: new service "WinMonSvc" installed on ${host(ctx)} with ImagePath C:\\Windows\\Temp\\${hex(7)}.exe — an unsigned binary in a user-writable path, running as LOCAL SYSTEM, auto-start. The install command (sc.exe create) traces to a user session, not software deployment, and no change ticket exists. The binary has 0-day prevalence.`,
+      srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: null, dstPort: null, protocol: 'LOCAL',
+      hostname: host(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(2)} event=7045 host="${host(ctx)}" service="WinMonSvc" image="C:\\Windows\\Temp\\${hex(7)}.exe" type="own process" start=auto account=LocalSystem installed_by="${user(ctx)}" via="sc.exe create WinMonSvc binPath=..." signed=false prevalence="0 days (virgin hash)" change_ticket=NONE hash=${hex(64)}`,
+      mitreId: 'T1543.003', mitreName: 'Create or Modify System Process: Windows Service', mitreTactic: 'Persistence',
+      groundTruth: 'True Positive',
+      triageGuide: 'Three checks decide it: ImagePath (Temp/user-writable = bad), signature (unsigned = bad), creator (user session vs deployment tool). Sandbox the binary, check what it does on start, and find what installed it (process 4688 around the event).',
+      why: 'Services run before user logon and with SYSTEM rights — installing one from Temp via sc.exe is the standard persistence/privilege play. Legitimate software installs services from Program Files with signed binaries and change records; this has none of those.',
+      actions: ['Stop + disable the service (preserve binary for forensics)', 'Hash + sandbox the ImagePath binary; block the hash', 'Estate-hunt the service name + binary hash everywhere', 'Pull Event 4688 around install time to identify the installer', 'Audit who has local admin on the server'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'rdp-unusual-source', type: 'Lateral Movement', source: 'SIEM', severity: 'High', weight: 4,
+    gen: (ctx) => ({
+      type: 'Lateral Movement', source: 'SIEM', severity: 'High',
+      title: 'RDP into domain controller from non-jump-box workstation',
+      description: `Event 4624 LogonType 10 (RemoteInteractive): ${user(ctx)} established an RDP session on dc-01 from ${wkst(ctx)} — a standard workstation OUTSIDE the admin jump-box subnet. The account has domain-admin rights, the session began ${rr(2, 6)} minutes after an anomalous authentication on the same workstation, and no change record covers interactive access to the DC.`,
+      srcIP: int(ctx), dstIP: '10.0.1.10', srcPort: eport(), dstPort: 3389, protocol: 'TCP',
+      hostname: 'dc-01', username: user(ctx),
+      rawLog: `ts=${logTs(1)} event=4624 logon_type=10 dst_host="dc-01" user="${user(ctx)}" src=${int(ctx)} src_host="${wkst(ctx)}" src_class=workstation dst_class=domain_controller auth=Kerberos elevation=token_elevated | policy="RDP allowed ONLY from bastion-host subnet 10.0.9.0/24" prior_anomaly="auth anomaly on src ${logTs(360)}" change_ticket=NONE`,
+      mitreId: 'T1021.001', mitreName: 'Remote Services: Remote Desktop Protocol', mitreTactic: 'Lateral Movement',
+      groundTruth: 'True Positive',
+      triageGuide: 'RDP into a DC is normal from the jump box and an incident from anywhere else. Check what the session DID (4720/4732/7045 on the DC during the session), whether the workstation itself is compromised, and whether cached creds put the domain at risk.',
+      why: 'Interactive (Type 10) access to a domain controller from a user workstation violates tiering and exposes DC-local credentials to a potentially infected machine. Combined with a prior auth anomaly on the source, this reads as attacker lateral movement to the identity plane.',
+      actions: ['Terminate the RDP session on dc-01 now', 'Treat the workstation as compromised — isolate + triage', 'Review all DC changes made during the session window', 'Reset the account + verify no new accounts/tasks on the DC', 'Enforce the jump-box-only RDP policy (GPO/firewall)'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'malware-outbreak', type: 'Malware', source: 'EDR', severity: 'Critical', weight: 2,
+    gen: (ctx) => {
+      const sha = hex(64)
+      return {
+      type: 'Malware', source: 'EDR', severity: 'Critical',
+      title: `Same malicious hash executed on ${rr(5, 9)} hosts — estate-wide outbreak`,
+      description: `Hash-hunt on SHA256 ${sha.slice(0, 16)}… (Trojan loader, VT ${rr(38, 61)}/70, virgin 3 days ago) returned executions on ${rr(5, 9)} distinct endpoints within ${rr(30, 220)} minutes, always from C:\\Windows\\Temp\\. Execution pattern: all-morning cluster (deployment tool?) then staggered spread — consistent with push-then-worm distribution. Host count is rising; global scoping is required.`,
+      srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'TCP',
+      hostname: wkst(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(2)} edr hash_hunt sha256=${sha} hosts=${rr(5, 9)} window_min=${rr(30, 220)} paths_seen=["C:\\Windows\\Temp\\\\"] family="Trojan.Loader (ConfuserEx)" vt=${rr(38, 61)}/70 first_seen_globally="3d ago" patient_zero="eng-wks-08 ${logTs(12600)}" spread="staggered — worm-capable" beacons=["${ext(ctx)}:443"] status=SPREADING`,
+      mitreId: 'T1204.002', mitreName: 'User Execution: Malicious File', mitreTactic: 'Execution',
+      groundTruth: 'True Positive',
+      triageGuide: 'One detection is a host; N detections is an outbreak. Run the batch query for the hash across the whole estate, sort executions chronologically to find patient zero and the vector, then push a GLOBAL quarantine — not host-by-host.',
+      why: 'The same virgin-hash binary executing on many endpoints in a short window means fleet-wide delivery (hijacked deployment tool) or active self-propagation. Per-host cleanup loses the race — scoping + simultaneous quarantine is the only winning move.',
+      actions: ['Global EDR quarantine of ALL hosts with the hash', 'Identify patient zero + initial delivery vector', 'Block the hash estate-wide + the beacon destinations', 'Check for hijacked software deployment (SCCM/Intune) jobs', 'Exec-review on untouched hosts sharing the same path pattern'],
+      enrichment: enrichmentFor('malicious'),
+      }
+    },
   },
 ]
 

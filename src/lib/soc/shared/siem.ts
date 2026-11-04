@@ -33,6 +33,8 @@ export const SOURCE_PRODUCT: Record<string, SourceProduct> = {
   'SCA': { vendor: 'Snyk', product: 'Snyk SCA (software composition)', short: 'Snyk', siem: 'vendor' },
   'CSPM': { vendor: 'Microsoft', product: 'Defender for Cloud (CSPM)', short: 'Def. Cloud', siem: 'sentinel' },
   'UEBA': { vendor: 'Microsoft', product: 'Microsoft Sentinel UEBA', short: 'UEBA', siem: 'sentinel' },
+  'Firewall': { vendor: 'Palo Alto', product: 'Palo Alto NGFW (traffic logs)', short: 'NGFW', siem: 'splunk' },
+  'VPN Gateway': { vendor: 'Palo Alto', product: 'GlobalProtect VPN gateway (auth logs)', short: 'VPN GW', siem: 'splunk' },
 }
 
 export function productFor(source: string): SourceProduct {
