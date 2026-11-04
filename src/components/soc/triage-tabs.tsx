@@ -24,7 +24,7 @@ import {
   Globe, ShieldAlert, Fingerprint, GitBranch, Clock, FolderOpen, Server,
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
   Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair, Bot,
-  Cloud, Search, ChevronLeft, ChevronRight,
+  Cloud, Search, ChevronLeft, ChevronRight, SlidersHorizontal,
 } from 'lucide-react'
 
 // ---------- primitives ----------
@@ -922,13 +922,16 @@ export function HuntTab({ a }: { a: PlatformAlert }) {
 
 // ---------- AI analyst ----------
 
-export function AiAnalystTab({ a }: { a: PlatformAlert }) {
+export function AiAnalystTab({ a, initialLevel }: { a: PlatformAlert; initialLevel?: 'L1' | 'L2' | 'L3' }) {
   const [reply, setReply] = useState<string | null>(null)
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  // v13: coaching depth follows the analyst level (persisted locally)
+  // v13: coaching depth follows the analyst level (persisted locally).
+  // Training workspace passes initialLevel so the mentor style matches the
+  // scenario tier by default (still user-switchable).
   const [level, setLevel] = useState<'L1' | 'L2' | 'L3'>(() => {
+    if (initialLevel) return initialLevel
     try {
       const saved = window.localStorage.getItem('soc-ai-level')
       if (saved === 'L1' || saved === 'L2' || saved === 'L3') return saved
@@ -1043,6 +1046,59 @@ export function AiAnalystTab({ a }: { a: PlatformAlert }) {
           {reply}
         </div>
       ) : null}
+    </div>
+  )
+}
+
+// ---------- detection engineering bench (L3) ----------
+
+/** L3-only bench: the detection rule under review, what it fired on, the
+ *  tuning levers an L3 is expected to justify, and the residual-risk line.
+ *  Rendered exclusively by the Training workspace at level L3. */
+export function DetectionTab({ a }: { a: PlatformAlert }) {
+  const rule = a.detectionRule ?? 'unspecified rule'
+  const levers = [
+    { k: 'Threshold', d: 'the condition count that must be exceeded before the rule fires — raise only with a verified benign baseline' },
+    { k: 'Time window', d: 'how far the rule correlates events — widen for slow attacks, tighten to cut noise bursts' },
+    { k: 'Allowlist', d: 'verified benign patterns (owners, schedules, scanner subnets) excluded without touching the malicious precondition' },
+    { k: 'Enrichment gate', d: 'require a second signal (intel hit, external dst, process lineage) before firing' },
+  ]
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<SlidersHorizontal className="h-3 w-3" />}>
+        Detection engineering bench — rule under review
+      </SectionTitle>
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        <Cell k="Rule" v={rule} tone="text-fuchsia-300" />
+        <Cell k="Technique" v={`${a.mitreId} · ${a.mitreTactic}`} />
+        <Cell k="Source" v={a.productVendor ? `${a.productVendor} · ${a.source}` : a.source} />
+        <Cell k="Risk score" v={`${a.riskScore ?? '—'}/100`} tone="text-amber-300" />
+      </div>
+
+      <div>
+        <SectionTitle icon={<AlertTriangle className="h-3 w-3" />}>What it fired on here</SectionTitle>
+        <p className="rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-300">
+          {a.why ?? a.description}
+        </p>
+      </div>
+
+      <div>
+        <SectionTitle icon={<Crosshair className="h-3 w-3" />}>Tuning levers you must justify in the tuning report</SectionTitle>
+        <div className="space-y-1.5">
+          {levers.map((l) => (
+            <div key={l.k} className="rounded-md border border-zinc-800 bg-zinc-900/50 px-2.5 py-2">
+              <div className="text-[11px] font-semibold text-zinc-200">{l.k}</div>
+              <div className="mt-0.5 text-[10px] leading-relaxed text-zinc-500">{l.d}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded border border-fuchsia-500/25 bg-fuchsia-500/5 px-2.5 py-2 text-[10px] leading-relaxed text-zinc-400">
+        <span className="font-semibold text-fuchsia-300">Coverage rule:</span> a tuning change must raise precision WITHOUT losing true-positive
+        coverage for {a.mitreId}. Disable / threshold-down / window-widen decisions that blind the rule to the real attack pattern grade as coverage loss.
+        State the residual risk you accept after tuning — senior reports always carry it.
+      </div>
     </div>
   )
 }

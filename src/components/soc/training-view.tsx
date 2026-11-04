@@ -222,6 +222,16 @@ export function TrainingView() {
                   {rdy?.ready ? <span className="ml-auto rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-400">READY</span> : null}
                 </div>
                 <p className="mt-1 text-[10px] leading-snug text-zinc-500">{l === 'L1' ? 'Operational triage: judge real alerts, run guided queries, classify TP/FP/benign, escalate with evidence.' : l === 'L2' ? 'Correlate related alerts across sources, rebuild timelines, scope incidents and recommend containment.' : 'Hunt independently, test detection logic against benign lookalikes, tune rules and document residual risk.'}</p>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {(l === 'L1'
+                    ? ['raw log + entities', 'intel verdict', 'MITRE map', 'AI coach', 'checklist']
+                    : l === 'L2'
+                      ? ['all L1 tooling', '+ timeline rebuild', '+ deep intel pivots', 'correlation board']
+                      : ['all L2 tooling', '+ SPL/KQL hunts', '+ detection bench', 'residual-risk report']
+                  ).map((tool) => (
+                    <span key={tool} className="rounded border border-zinc-800 bg-zinc-900/80 px-1 py-0.5 font-mono text-[8px] text-zinc-500">{tool}</span>
+                  ))}
+                </div>
               </button>
             )
           })}
@@ -469,7 +479,7 @@ function LibraryBrowser({ search, setSearch, onPick }: { search: string; setSear
           </button>
         ))}
       </div>
-      <p className="flex items-center gap-1 text-[9px] text-zinc-600"><TrendingUp className="h-3 w-3" /> Every scenario generates fresh telemetry from the same detection templates — the evidence stays consistent across levels while the tasks change.</p>
+      <p className="flex items-center gap-1 text-[9px] text-zinc-600"><TrendingUp className="h-3 w-3" /> Every scenario generates fresh telemetry from the same detection templates — and the tooling is tiered: L1 triages on raw evidence, L2 adds timeline reconstruction and deep intel pivots, L3 unlocks hunt queries (SPL/KQL) and the detection-engineering bench.</p>
     </div>
   )
 }

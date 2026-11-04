@@ -44,6 +44,15 @@ const DECOY_EVIDENCE = [
   'The detection engine version string',
 ]
 
+/** Tier-gated tooling — mirrors the UI exactly: L1 has no Timeline / Hunt
+ *  tabs, L2 has no Hunt tab. Hints compiled for a tier must never point at
+ *  a tab that tier cannot open. */
+const LOCKED_TABS_BY_LEVEL: Record<AnalystLevel, Set<string>> = {
+  L1: new Set(['Timeline', 'Hunt (SPL/KQL)']),
+  L2: new Set(['Hunt (SPL/KQL)']),
+  L3: new Set([]),
+}
+
 /* ============================================================
    Evidence artifact extraction (real options from the alert)
    ============================================================ */
@@ -132,6 +141,11 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
 
   /* ---- helpers bound to this scenario ---- */
 
+  // strongest evidence tab this tier can actually OPEN (never a locked one)
+  const lockedTabs = LOCKED_TABS_BY_LEVEL[level]
+  const firstOpenTab = (arts: Artifact[]): string =>
+    arts.find((x) => !lockedTabs.has(x.tab))?.tab ?? 'Logs'
+
   const classifyDecision = (a: PlatformAlert, opts?: { points?: number; skills?: SkillId[]; promptPrefix?: string }): Omit<DecisionDef, 'step'> => {
     const arts = artifactsFor(a)
     return {
@@ -145,7 +159,7 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
       alertGroundTruth: a.groundTruth,
       hints: [
         `Work the checklist: ${a.evidence?.checklist.slice(0, 2).join('; ') ?? 'raw log, enrichment, related events'}.`,
-        `Ask: does the evidence show REAL malicious behavior, authorized activity, or a detection-logic error? The ${arts[0]?.tab ?? 'Logs'} tab holds the strongest tell.`,
+        `Ask: does the evidence show REAL malicious behavior, authorized activity, or a detection-logic error? The ${firstOpenTab(arts)} tab holds the strongest tell.`,
         `Distinguish carefully: a correct detection on authorized activity is NOT a false positive — it is a benign true positive.`,
       ],
       hintPenalty: diff.hintPenalty,
@@ -170,7 +184,7 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
       correct: { ids: decisive.map((x) => x.key) },
       hints: [
         'Decisive evidence answers "is this real activity and is it authorized?" — generic metadata never does.',
-        `Start from the ${arts[0]?.tab ?? 'Logs'} tab: the artifact that carries the attacker's action (hash, domain, auth pattern) is always decisive.`,
+        `Start from the ${firstOpenTab(arts)} tab: the artifact that carries the attacker's action (hash, domain, auth pattern) is always decisive.`,
         `Strong answers here cite ${decisive.slice(0, 3).map((x) => x.key).join(', ')}.`,
       ],
       hintPenalty: diff.hintPenalty,

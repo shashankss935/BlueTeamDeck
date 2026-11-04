@@ -15,7 +15,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
 import {
   LogsTab, TimelineTab, EmailTab, IdentityTab, EndpointTab, NetworkTab, CloudTab,
-  IntelTab, MitreTab, EntitiesTab, HuntTab, AiAnalystTab, Cell, EvidenceTabStrip,
+  IntelTab, MitreTab, EntitiesTab, HuntTab, AiAnalystTab, DetectionTab, Cell, EvidenceTabStrip,
 } from '../triage-tabs'
 import { SeverityBadge } from '../bits'
 import type { PlatformAlert } from '@/lib/soc/store'
@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils'
 import {
   GraduationCap, Lightbulb, CheckCircle2, XCircle, AlertTriangle, ChevronUp, ChevronDown,
   Send, Flag, ArrowLeft, Trophy, Target, BookMarked, Sparkles, TrendingUp,
-  BookOpen, Users, Crosshair,
+  BookOpen, Users, Crosshair, Lock,
 } from 'lucide-react'
 
 /* ---------------- per-level tone + briefing ---------------- */
@@ -80,8 +80,35 @@ function LevelBriefing({ sel, queue, alerts }: { sel: AnalystLevel; queue: Scena
           </ul>
         </div>
       ) : null}
+      {sel === 'L1' ? <L1ArtifactChips primary={primary} /> : null}
       {sel === 'L2' ? <L2CorrelationBoard primary={primary} queue={queue} alerts={alerts} /> : null}
       {sel === 'L3' ? <L3HuntBench primary={primary} /> : null}
+    </div>
+  )
+}
+
+/** L1: the concrete artifacts sitting on THIS alert — the triage tier works
+ *  from raw artifacts, so name them before any decision is graded. */
+function L1ArtifactChips({ primary }: { primary: PlatformAlert }) {
+  const hash = primary.rawLog.match(/[a-f0-9]{64}/)?.[0]
+  const domain = primary.rawLog.match(/(?:hxxp:\/\/|https?:\/\/|qname="|ssl_cn:)([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/i)?.[1]
+  const chips = [
+    primary.hostname ? `host ${primary.hostname}` : null,
+    primary.username && !/^\d+ accounts/.test(primary.username) ? `user ${primary.username}` : null,
+    primary.srcIP ? `src ${primary.srcIP}` : null,
+    primary.dstIP && !primary.dstIP.startsWith('10.') && !primary.dstIP.startsWith('192.168.') ? `dst ${primary.dstIP}` : null,
+    domain ? `domain ${domain}` : null,
+    hash ? `sha256 ${hash.slice(0, 12)}…` : null,
+  ].filter((x): x is string => Boolean(x))
+  if (!chips.length) return null
+  return (
+    <div className="mt-2">
+      <div className="text-[9px] font-bold uppercase tracking-wider text-teal-500/70">Artifacts on this alert — cite these in your disposition</div>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {chips.slice(0, 6).map((c) => (
+          <span key={c} className="rounded border border-teal-500/25 bg-teal-500/5 px-1.5 py-0.5 font-mono text-[9px] text-teal-200/90">{c}</span>
+        ))}
+      </div>
     </div>
   )
 }
@@ -102,6 +129,15 @@ function L2CorrelationBoard({ primary, queue, alerts }: { primary: PlatformAlert
   }
   return (
     <div className="mt-2 space-y-2">
+      <div>
+        <div className="text-[9px] font-bold uppercase tracking-wider text-amber-500/80">Pivot candidates — entities on the primary alert</div>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {(primary.entities ?? []).slice(0, 4).map((e) => (
+            <span key={`${e.type}-${e.value}`} className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{e.type}: {e.value}</span>
+          ))}
+          {(primary.entities ?? []).length === 0 ? <span className="text-[10px] text-zinc-500">no structured entities — work from the raw log</span> : null}
+        </div>
+      </div>
       <div>
         <div className="text-[9px] font-bold uppercase tracking-wider text-amber-500/80">Correlation board — activity linked to the primary</div>
         {linked.length ? (
@@ -137,7 +173,7 @@ function L3HuntBench({ primary }: { primary: PlatformAlert }) {
       <div className="flex flex-wrap gap-1">
         <span className="rounded border border-fuchsia-500/25 bg-fuchsia-500/5 px-1.5 py-0.5 font-mono text-[9px] text-fuchsia-200/90">technique {primary.mitreId} · {primary.mitreTactic}</span>
         <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{primary.huntQueries?.length ?? 0} staged queries in Hunt tab</span>
-        {primary.detectionRule ? <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">rule under review: {primary.detectionRule}</span> : null}
+        {primary.detectionRule ? <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">rule under review: {primary.detectionRule} — bench in Detection tab</span> : null}
       </div>
       <p className="text-[10px] leading-relaxed text-zinc-500">Senior reports carry caveats: state what the telemetry could NOT show and the residual risk you accept.</p>
     </div>
@@ -509,6 +545,21 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
   const ev = focus?.evidence
   const defaultTab = sel.level === 'L3' ? 'hunt' : sel.level === 'L2' ? (ev?.attackTimeline?.length ? 'timeline' : 'entities') : 'overview'
 
+  // Tier-gated investigation tooling: the evidence surface GROWS with the
+  // analyst level instead of showing the full workbench to every tier.
+  //   L1 triage   — raw artifacts, entities, intel verdict, MITRE
+  //   L2 investig. — + timeline reconstruction (Threat Intel deep pivots)
+  //   L3 hunt      — + hunt queries (SPL/KQL) + detection-engineering bench
+  const lockedTabs: Record<AnalystLevel, Set<string>> = {
+    L1: new Set(['timeline', 'hunt']),
+    L2: new Set(['hunt']),
+    L3: new Set([]),
+  }
+  const unlockNote: Record<string, string> = {
+    timeline: 'Timeline reconstruction unlocks at L2',
+    hunt: 'Hunt queries (SPL/KQL) + detection bench unlock at L3',
+  }
+
   const alertTabs = useMemo(() => {
     if (!focus) return []
     const t: Array<{ id: string; label: string }> = [{ id: 'overview', label: 'Overview' }, { id: 'entities', label: 'Entities' }, { id: 'logs', label: 'Logs' }]
@@ -517,9 +568,12 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
     if (ev?.endpoint) t.push({ id: 'endpoint', label: 'Endpoint' })
     if (ev?.network) t.push({ id: 'network', label: 'Network' })
     if (ev?.cloud) t.push({ id: 'cloud', label: 'Cloud' })
-    t.push({ id: 'timeline', label: 'Timeline' }, { id: 'intel', label: 'Threat Intel' }, { id: 'hunt', label: 'Hunt (SPL/KQL)' }, { id: 'mitre', label: 'MITRE' }, { id: 'ai', label: 'AI Analyst' })
+    t.push({ id: 'intel', label: 'Threat Intel' }, { id: 'mitre', label: 'MITRE' }, { id: 'ai', label: 'AI Analyst' })
+    t.push({ id: 'timeline', label: 'Timeline' })
+    t.push({ id: 'hunt', label: 'Hunt (SPL/KQL)' })
+    if (sel.level === 'L3') t.push({ id: 'detection', label: 'Detection' })
     return t
-  }, [focus, ev])
+  }, [focus, ev, sel.level])
 
   if (report) {
     return (
@@ -583,10 +637,29 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
           {focus ? (
             <Tabs key={`${focusId}-${sel.level}`} defaultValue={defaultTab}>
               <EvidenceTabStrip>
-                {alertTabs.map((t) => (
-                  <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>
-                ))}
+                {alertTabs.map((t) => {
+                  const locked = lockedTabs[sel.level].has(t.id)
+                  return locked ? (
+                    <TabsTrigger
+                      key={t.id} value={t.id} disabled
+                      title={unlockNote[t.id] ?? 'Unlocks at a higher analyst level'}
+                      className="whitespace-nowrap px-2.5 text-[11px] text-zinc-600 data-[state=inactive]:opacity-70"
+                    >
+                      <Lock className="mr-1 inline h-3 w-3" />{t.label}
+                    </TabsTrigger>
+                  ) : (
+                    <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap px-2.5 text-[11px]">{t.label}</TabsTrigger>
+                  )
+                })}
               </EvidenceTabStrip>
+              {sel.level !== 'L3' ? (
+                <p className="mt-1 flex items-center gap-1 text-[9px] text-zinc-600">
+                  <Lock className="h-2.5 w-2.5" />
+                  {sel.level === 'L1'
+                    ? 'Tier tooling — timeline reconstruction unlocks at L2; hunt queries (SPL/KQL) and the detection-engineering bench unlock at L3.'
+                    : 'Tier tooling — hunt queries (SPL/KQL) and the detection-engineering bench unlock at L3.'}
+                </p>
+              ) : null}
               <div className="mt-3">
                 <TabsContent value="overview">
                   <div className="space-y-3">
@@ -614,8 +687,9 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
                 <TabsContent value="timeline"><TimelineTab a={focus} /></TabsContent>
                 <TabsContent value="intel"><IntelTab a={focus} /></TabsContent>
                 <TabsContent value="hunt"><HuntTab a={focus} /></TabsContent>
+                {sel.level === 'L3' ? <TabsContent value="detection"><DetectionTab a={focus} /></TabsContent> : null}
                 <TabsContent value="mitre"><MitreTab a={focus} /></TabsContent>
-                <TabsContent value="ai"><AiAnalystTab a={focus} /></TabsContent>
+                <TabsContent value="ai"><AiAnalystTab a={focus} initialLevel={sel.level} /></TabsContent>
               </div>
             </Tabs>
           ) : (

@@ -130,6 +130,22 @@ function pickScenarioKey(sel: TrainingSelection): { key: string; kind: 'single' 
     && (sel.categories.length === 0 || s.categories.some((c) => catSet.has(c))),
   )
   const pool = matches.length ? matches : catalog.filter((s) => s.levels.includes(sel.level) && s.modes.includes(sel.mode))
+  // Tier-signature weighting: ~2/3 of the time prefer scenarios whose level
+  // fit is SPECIFIC to this tier, so an L1 run draws from a noticeably
+  // different library than an L3 run (the fits overlap by design, but the
+  // FELT experience must differ per level).
+  const isSignature = (key: string): boolean => {
+    const fit = LEVEL_FIT[key]
+    if (!fit || !fit.length) return false
+    if (sel.level === 'L1') return fit[0] === 'L1' && !fit.includes('L3')
+    if (sel.level === 'L2') return fit.length === 1 && fit[0] === 'L2'
+    return fit.includes('L3')
+  }
+  const sig = pool.filter((s) => s.kind === 'single' && isSignature(s.key))
+  if (sig.length && Math.random() < 0.65) {
+    const chosen = pick(sig)
+    return { key: chosen.key, kind: chosen.kind }
+  }
   const chosen = pick(pool.length ? pool : catalog)
   return { key: chosen.key, kind: chosen.kind }
 }
