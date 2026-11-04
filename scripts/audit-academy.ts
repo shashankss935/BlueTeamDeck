@@ -23,7 +23,7 @@ const tracks = [
   { name: 'L1', track: L1_TRACK, expect: 14 },
   { name: 'L2', track: L2_TRACK, expect: 11 },
   { name: 'L3', track: L3_TRACK, expect: 10 },
-  { name: 'NET', track: NET_TRACK, expect: 12 },
+  { name: 'NET', track: NET_TRACK, expect: 19 },
 ]
 const allLessonIds: string[] = []
 const allLessonTitles: string[] = []

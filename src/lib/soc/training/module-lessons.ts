@@ -2,8 +2,9 @@
 // CyberRange SOC — Training Lab / Investigation School (v23)
 //
 // Structured lessons that teach HOW to investigate with the
-// platform's 9 operational modules plus the 3-lesson Networking
-// School (foundations → protocols → attack hunting) — written
+// platform's 9 operational modules plus the 4-lesson Networking
+// School (foundations → protocols → attack hunting → identity &
+// cloud traffic) — written
 // so a fresher with ZERO security knowledge can follow: every
 // lesson carries a plain-language beginner box (story + analogy
 // + first look), and a Day-0 primer track explains SOC, alerts,
@@ -18,7 +19,7 @@
 
 import type { LucideIcon } from 'lucide-react'
 import {
-  LayoutDashboard, ShieldAlert, Flame, Radar, Crosshair, ScanSearch, Bug, ClipboardList, Terminal, Network, Cable, Waypoints,
+  LayoutDashboard, ShieldAlert, Flame, Radar, Crosshair, ScanSearch, Bug, ClipboardList, Terminal, Network, Cable, Waypoints, Cloud,
 } from 'lucide-react'
 
 /* ============================================================
@@ -160,7 +161,7 @@ export const START_HERE: PrimerCard[] = [
   {
     id: 'p5-map',
     title: 'How the 12 modules fit together',
-    plain: 'Read this platform left to right, like one shift: Command Center (what is burning?) → Alert Triage (look at each bell, decide) → Incidents (the case file when bells connect) → Network Monitor (the CCTV of the wire) → Threat Intel (who is behind it) → IOA Detections (alarms that fire on behavior) → Vulnerabilities (our own unlocked doors) → Playbooks (the wall plan for each emergency) → SIEM Terminal (ask any question by typing). The Networking School adds three more: how the wire works (Foundations), how to read protocols as evidence (Protocol Investigation), and how to hunt attacks in raw traffic (Network Attack Hunting).',
+    plain: 'Read this platform left to right, like one shift: Command Center (what is burning?) → Alert Triage (look at each bell, decide) → Incidents (the case file when bells connect) → Network Monitor (the CCTV of the wire) → Threat Intel (who is behind it) → IOA Detections (alarms that fire on behavior) → Vulnerabilities (our own unlocked doors) → Playbooks (the wall plan for each emergency) → SIEM Terminal (ask any question by typing). The Networking School adds four more: how the wire works (Foundations), how to read protocols as evidence (Protocol Investigation), how to hunt attacks in raw traffic (Network Attack Hunting), and how identity and cloud evidence finish cases (Identity & Cloud Traffic).',
     analogy: 'A hospital tour: reception board (Command Center), triage nurse (Alert Triage), patient file (Incidents), X-ray (Network Monitor), records lookup (Threat Intel), symptoms-not-yet-diagnosable monitor (IOA), health inspection (Vulnerabilities), treatment protocol binder (Playbooks), and the phone that reaches every department (Terminal) — plus anatomy class (Networking), where you learn how the whole body actually works.',
     check: {
       q: 'You start your shift by…',
@@ -1083,6 +1084,81 @@ export const MODULE_LESSONS: ModuleLesson[] = [
       'Feed every confirmed hunt forward as a detection rule — that is how one lucky catch becomes permanent coverage.',
     ],
     related: ['siem-terminal', 'net-foundations', 'net-protocols'],
+  },
+
+  // ----------------------------------------------------------
+  {
+    id: 'net-identity-cloud',
+    viewId: 'terminal',
+    icon: Cloud,
+    name: 'Identity & Cloud Traffic',
+    group: 'Networking',
+    tagline: 'Kerberos, VPN pools, VPC flow logs and the metadata service — investigating who, not just what.',
+    beginner: {
+      story: 'The last two lessons taught you to read conversations between MACHINES. Real cases end with names of PEOPLE and accounts: who logged on (Kerberos), who is behind that internal IP (the VPN session log), and where the network is no longer yours to inspect (cloud and containers). This lesson closes the gap between wire evidence and identity evidence — the join that finishes investigations.',
+      analogy: 'Camera footage shows a car; the registration database names its owner. Wire logs are the camera; identity logs (Kerberos, VPN, cloud sign-ins) are the registration database. Neither half solves a case alone — this lesson teaches the join.',
+      firstLook: 'In the SIEM terminal run: query index=* | stats count by user | sort -count. You are no longer ranking machines — you are ranking identities. That pivot is the whole lesson.',
+    },
+    mission:
+      'Enterprise identity rides three protocols (Kerberos, LDAP, SMB) and the modern perimeter is made of VPN pools and cloud VPCs. You will learn the abuse shapes of each — Kerberoasting bursts, LDAP enumeration, workstation-to-workstation SMB — plus the two joins that finish cases: internal IP to user via VPN/DHCP, and cloud anomaly to account via control-plane audit logs.',
+    concepts: [
+      { term: 'Kerberos exchange', plain: 'TGT from the DC (event 4768), service ticket per resource (4769), then use. Precise, timestamped, cipher-tagged.', why: 'Bulk 4769 requests for many services = Kerberoasting; RC4 tickets in a modern estate = tooling.' },
+      { term: 'LDAP enumeration', plain: 'Directory queries (389/636) listing users, groups, computers.', why: 'One authenticated session can map the whole domain — bursts from a workstation are recon.' },
+      { term: 'VPN pool', plain: 'A reserved internal IP range handed to remote-access sessions.', why: 'Pool addresses are PEOPLE, not hosts: the VPN log names the user and the session window.' },
+      { term: 'VPC Flow Logs', plain: 'Cloud flow records with ACCEPT/REJECT verdicts and subnet/SG metadata.', why: 'The cloud twin of NetFlow — and the REJECT lines are a free denied-connection feed.' },
+      { term: 'Security group diff', plain: 'Audit-trailed changes to cloud instance firewalls.', why: 'The API call that opened the firewall plus the flow that used it is the whole cloud-intrusion story.' },
+      { term: 'Metadata service', plain: 'The link-local address (169.254.169.254) where cloud instances fetch their credentials and config.', why: 'Agents query it constantly; an ODD workload querying it is credential theft (SSRF\'s favorite prize).' },
+    ],
+    steps: [
+      { title: 'Rank identities instead of hosts', action: 'Run: query index=* | stats count by user | sort -count and read the top five.', detail: 'Identity ranking is the fastest pivot from machine evidence to human attribution.', linkTo: 'terminal' },
+      { title: 'Spot the ticket burst', action: 'Hunt authentication logs for one account requesting tickets for many distinct services in minutes.', detail: 'That is the Kerberoasting shape — and any RC4-era cipher next to it strengthens the read.' },
+      { title: 'Find directory recon', action: 'Look for LDAP query bursts or unusual directory queries from non-admin workstations.', detail: 'Legitimate tools (SCCM, scanners) query in bulk on schedule; everything else is someone mapping the estate.' },
+      { title: 'Catch peer-to-peer admin traffic', action: 'Run: query index=* dst_port=445 | stats count by src_ip, dst_ip and look for workstation-to-workstation pairs.', detail: 'The port is normal, the PAIR is not — topology is what makes SMB evidence.' },
+      { title: 'Practice the IP-to-user join', action: 'Take one internal alert IP and walk it: VPN pool? session window? user? DHCP lease? hostname?', detail: 'This join is the difference between "a machine did X" and "jsmith did X" — the sentence every report ends with.' },
+      { title: 'Ask the cloud questions', action: 'For one anomaly, name which cloud telemetry would exist: flow logs? SG changes? sign-in logs? metadata-service hits?', detail: 'In the VPC era the first question is "is logging even enabled there?" — the gap itself is a finding.' },
+    ],
+    missions: [
+      { id: 'ni-rank', title: 'Think in identities', howto: 'Run the per-user ranking query and name the most active account.', xp: 10 },
+      { id: 'ni-kerberos', title: 'Catch a ticket burst', howto: 'Find evidence of one account requesting tickets for many distinct services.', xp: 15 },
+      { id: 'ni-smb', title: 'Break the topology rule', howto: 'Identify a workstation-to-workstation SMB pair from the flows.', xp: 15 },
+      { id: 'ni-join', title: 'Do the attribution join', howto: 'Take one internal IP from an alert and resolve it to a user or hostname through VPN/DHCP context.', xp: 20 },
+      { id: 'ni-cloud', title: 'Name the cloud gap', howto: 'For one external-facing service, state which cloud telemetry exists for it and which does not.', xp: 15 },
+    ],
+    quiz: [
+      {
+        q: 'An alert fires on 10.44.9.23, which you identify as part of the VPN pool. What is the correct interpretation?',
+        options: [
+          'A workstation is compromised — start containment',
+          'The address maps to a remote-access session: resolve user and session window from the VPN log before attributing anything',
+          'VPN addresses are unattributable — close the alert',
+          'The DNS server is misbehaving',
+        ],
+        answer: 1,
+        explain: 'VPN pool addresses are assigned to authenticated sessions, not machines. The VPN session log gives user, window and source geo — the attribution join that DHCP provides for offices. Only after naming the user do you judge the behavior.',
+      },
+      {
+        q: 'Why does a hit on 169.254.169.254 from an unusual workload deserve immediate attention?',
+        options: [
+          'It is a broadcast address and should never appear',
+          'It is the cloud metadata service — queries there fetch instance credentials, so an odd requester is likely harvesting credentials (SSRF)',
+          'It means the instance is shutting down',
+          'It is only used by Kubernetes',
+        ],
+        answer: 1,
+        explain: 'Cloud agents query the metadata service constantly and benignly — which is exactly why it is gold for attackers: one HTTP request there can hand over instance-role credentials. Alert on unusual requesters, not on the address itself.',
+      },
+    ],
+    pitfalls: [
+      'Attributing an IP without the lease/session window — recycled addresses implicate innocent machines, both on-prem (DHCP) and in VPN pools.',
+      'Reading Kerberos noise as attacks — baselined service tickets are everywhere; the signal is BURSTS plus legacy ciphers, not single events.',
+      'Assuming cloud telemetry exists — "is flow logging even enabled for this VPC?" is a real question, and the no is itself a finding.',
+    ],
+    proTips: [
+      'Keep a map of your IP space: DHCP scopes, VPN pools, static ranges, cluster CIDRs. Every future alert triages faster with that one page.',
+      'Learn five DC event IDs (4768, 4769, 4776, 4624 type 3, 4625) — they cover most identity triage you will ever do.',
+      'In cloud accounts, correlate control-plane audit logs with flow logs: the API call that opened the door plus the traffic that walked through it.',
+    ],
+    related: ['siem-terminal', 'net-attack-traffic', 'net-protocols'],
   },
 ]
 
