@@ -157,6 +157,44 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
       lab: lab('L3', 'ir', ['multi-stage'], 'expert', 'extended'),
     },
   },
+  // ---------------- NET — Networking Mastery elective (4 modules) ----------------
+  'NET-401': {
+    modules: [
+      {
+        id: 'net-m1', title: 'Foundations: How Networks Actually Work',
+        blurb: 'Packets, the layer models, IPv4 addressing and subnetting math, switching, ARP, routing, VLANs, NAT and DHCP — the physical reality every alert describes.',
+        lessonIds: ['net-01', 'net-02', 'net-03'],
+        lab: lab('L1', 'guided', ['dns-network'], 'standard', 'quick'),
+        labTitle: 'Read live network traffic and classify internal vs external connections',
+      },
+      {
+        id: 'net-m2', title: 'The Protocols You Will Read Every Day',
+        blurb: 'TCP sessions and flags, the port directory, the quiet protocols attackers abuse, DNS resolution forensics, and HTTP/HTTPS/TLS metadata as evidence.',
+        lessonIds: ['net-04', 'net-05', 'net-06'],
+        lab: lab('L1', 'guided', ['dns-network', 'bruteforce'], 'standard', 'standard'),
+        labTitle: 'Investigate a DNS-linked intrusion using protocol evidence',
+      },
+      {
+        id: 'net-m3', title: 'Architecture & Network Evidence',
+        blurb: 'Zones, firewalls, proxies and segmentation — then the telemetry itself: firewall logs, NetFlow, Zeek, pcap, and a Wireshark-native analysis workflow.',
+        lessonIds: ['net-07', 'net-08', 'net-09'],
+        lab: lab('L2', 'independent', ['c2'], 'intermediate', 'standard'),
+        labTitle: 'Correlate C2 traffic across sources with no step guidance',
+      },
+      {
+        id: 'net-m4', title: 'Network Attacks & Hunting',
+        blurb: 'Reconnaissance and scanning signatures, C2 beaconing math, exfiltration shapes, lateral movement protocols, tunneling — and the hypothesis-driven hunting workflow.',
+        lessonIds: ['net-10', 'net-11', 'net-12'],
+        lab: lab('L3', 'hunt', ['c2', 'exfil'], 'advanced', 'standard'),
+        labTitle: 'Hunt beaconing and exfiltration no alert ever caught',
+      },
+    ],
+    capstone: {
+      title: 'NET-401 Capstone — Full Wire-Side Investigation',
+      blurb: 'A multi-stage intrusion investigated from the network outward: recon, C2 and exfiltration patterns across multiple sources. Form hypotheses, query the evidence, reconstruct the attack chain and defend every conclusion.',
+      lab: lab('L3', 'hunt', ['c2', 'exfil', 'dns-network', 'lateral'], 'expert', 'full'),
+    },
+  },
 }
 
 export function trackExtras(trackCode: string): TrackExtras | undefined {

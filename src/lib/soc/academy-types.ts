@@ -19,14 +19,18 @@ export interface TrackLesson {
   tips: string[]
 }
 
-/** A career-level curriculum track (L1 / L2 / L3). */
+/** A career-level curriculum track (L1 / L2 / L3) or a specialist elective (NET). */
 export interface AcademyTrack {
   code: string
   name: string
   tier: string
   blurb: string
-  /** exam id that certifies this level: 'easy' | 'medium' | 'hard' */
-  examId: 'easy' | 'medium' | 'hard'
+  /**
+   * Exam id that certifies this level: 'easy' | 'medium' | 'hard'.
+   * Optional — specialist electives (e.g. NET-401) certify through
+   * knowledge checks + module rewind quizzes only.
+   */
+  examId?: 'easy' | 'medium' | 'hard'
   lessons: TrackLesson[]
 }
 
