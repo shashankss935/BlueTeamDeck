@@ -8,8 +8,9 @@ import type { SocExam } from './academy-types'
 import { EASY_EXAM } from './academy-exam-easy'
 import { MEDIUM_EXAM } from './academy-exam-medium'
 import { HARD_EXAM } from './academy-exam-hard'
+import { WIRE_EXAM } from './academy-exam-wire'
 
-export const SOC_EXAMS: SocExam[] = [EASY_EXAM, MEDIUM_EXAM, HARD_EXAM]
+export const SOC_EXAMS: SocExam[] = [EASY_EXAM, MEDIUM_EXAM, HARD_EXAM, WIRE_EXAM]
 
 export const TOTAL_EXAM_QUESTIONS = SOC_EXAMS.reduce((s, e) => s + e.questions.length, 0)
 

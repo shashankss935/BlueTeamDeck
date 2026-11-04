@@ -10,7 +10,25 @@ export const L1_TRACK: AcademyTrack = {
   tier: 'L1',
   examId: 'easy',
   blurb: 'Everything a first-shift analyst must know before touching a live queue: how a SOC runs, networking, operating systems, logs, SIEM, the triage workflow, the attacks you will see in week one, and how to write a ticket worth escalating.',
+  meta: {
+    audience: 'Beginner analysts preparing for their first L1 SOC shift; career-changers building SOC fundamentals.',
+    difficulty: 'Foundational',
+    prerequisites: 'None — this is the starting course. Basic computer literacy is assumed; everything else is taught from first principles.',
+    outcomes: [
+      'Explain how a SOC operates: tiers, shifts, telemetry, metrics, and what an alert can and cannot prove',
+      'Read IP addressing, protocols and ports as evidence and recognize scanning and C2 network patterns',
+      'Decode Windows and Linux security logs, including Sysmon events, logon types and parent-child process chains',
+      'Run the full L1 triage workflow end to end and classify true positives, false positives and benign lookalikes',
+      'Dissect phishing emails and common attack indicators, and document decisions in escalation-ready tickets',
+      'Teach and apply the seven Cyber Kill Chain stages with honest evidence classification',
+    ],
+    certificate: 'SOC Foundations Certificate',
+  },
   lessons: [
+
+
+
+
     // ----------------------------------------------------------
     {
       id: 'l1-01', title: 'What a Security Operations Center actually does', mins: 9,

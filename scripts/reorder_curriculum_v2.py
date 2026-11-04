@@ -13,7 +13,7 @@ ORDERS = {
     'academy-curriculum-l2.ts': ['l2-12', 'l2-04', 'l2-01', 'l2-13', 'l2-02', 'l2-07',
                                  'l2-03', 'l2-06', 'l2-05', 'l2-08', 'l2-09', 'l2-10', 'l2-11'],
     'academy-curriculum-l3.ts': ['l3-11', 'l3-08', 'l3-12', 'l3-05', 'l3-01', 'l3-02',
-                                 'l3-13', 'l3-04', 'l3-14', 'l3-15', 'l3-09', 'l3-16',
+                                 'l3-13', 'l3-04', 'l3-03', 'l3-14', 'l3-15', 'l3-09', 'l3-16',
                                  'l3-06', 'l3-07', 'l3-10'],
     'academy-curriculum-net.ts': ['net-01', 'net-02', 'net-03', 'net-17', 'net-18',
                                   'net-04', 'net-06', 'net-13', 'net-14', 'net-09', 'net-05',
@@ -27,15 +27,18 @@ def split_blocks(arr_body: str):
     return parts[0], parts[1:]
 
 def lesson_id(block: str):
-    m = re.search(r"id: '([\w-]+)'", block)
+    if not block.strip():
+        return ''  # dangling trailing separator — skip
+    m = re.search(r"id: '([\w-]+)',", block[:200])  # id is the first field of the block
     return m.group(1) if m else None
 
 def process(path: Path, order):
     text = path.read_text()
     arr_start = text.index('  lessons: [') + len('  lessons: [')
-    arr_end = text.index('\n  },', arr_start)
+    arr_end = text.index('\n  ],', arr_start)
     head, body = text[:arr_start], text[arr_start:arr_end]
     intro, blocks = split_blocks(body if body.lstrip().startswith('\n') else '\n' + body)
+    blocks = [b for b in blocks if lesson_id(b) != '']
     by_id = {}
     for b in blocks:
         lid = lesson_id(b)
