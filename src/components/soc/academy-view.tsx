@@ -36,9 +36,18 @@ import { Input } from '@/components/ui/input'
 import {
   GraduationCap, ChevronLeft, CheckCircle2, Circle, Trophy, BookOpen, Clock,
   Lightbulb, Award, Search, FileSignature, RotateCcw, Timer, Target, ListChecks,
-  FlaskConical, Route, Play, Puzzle, RefreshCw, HelpCircle, ChevronRight,
+  FlaskConical, Route, Play, Puzzle, RefreshCw, HelpCircle, ChevronRight, Download,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+
+// Offline course books (generated from the same curriculum source by
+// scripts/export/generate_books.py — rerun that script after lesson edits).
+const COURSE_BOOKS: Array<{ code: string; label: string }> = [
+  { code: 'SOC-101', label: 'SOC-101 book' },
+  { code: 'SOC-201', label: 'SOC-201 book' },
+  { code: 'SOC-301', label: 'SOC-301 book' },
+  { code: 'NET-401', label: 'NET-401 book' },
+]
 
 // ---------- tier badge styles ----------
 const TIER_STYLES: Record<string, string> = {
@@ -1094,6 +1103,21 @@ export function AcademyView() {
               <Route className="h-4 w-4 text-amber-400" /> Career learning paths
               <span className="text-[10px] font-normal text-zinc-600">modules → lessons → knowledge checks → rewind quiz → hands-on lab → capstone</span>
             </h2>
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-600">
+                <Download className="h-3 w-3" /> offline course books
+              </span>
+              {COURSE_BOOKS.map((b) => (
+                <a
+                  key={b.code}
+                  href={`/courses/${b.code}-Complete-Course.pdf`}
+                  download={`${b.code}-Complete-Course.pdf`}
+                  className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300 transition-colors hover:border-amber-500/40 hover:text-amber-200"
+                >
+                  <BookOpen className="h-3 w-3" /> {b.label} · PDF
+                </a>
+              ))}
+            </div>
             <div className="grid gap-3 lg:grid-cols-3">
               {ACADEMY_TRACKS.map((t) => {
                 const extras = trackExtras(t.code)

@@ -1,0 +1,415 @@
+{
+  "generatedAt": "2026-11-04T08:20:30.839246+00:00",
+  "method": "whitespace-insensitive verbatim matching of manifest content against pymupdf-extracted PDF text; markdown syntax projected exactly as the renderer renders it",
+  "courses": [
+    {
+      "course": "SOC-101",
+      "pdf": "/home/z/my-project/download/SOC-101-Complete-Course.pdf",
+      "pages": 62,
+      "blankOrEmptyPages": [],
+      "checks": [
+        {
+          "check": "modules exported",
+          "found": 5,
+          "total": 5,
+          "status": "PASS"
+        },
+        {
+          "check": "modules in source order",
+          "found": 5,
+          "total": 5,
+          "status": "PASS"
+        },
+        {
+          "check": "lessons exported",
+          "found": 14,
+          "total": 14,
+          "status": "PASS"
+        },
+        {
+          "check": "lessons in path order",
+          "found": 14,
+          "total": 14,
+          "status": "PASS"
+        },
+        {
+          "check": "lesson sections (verbatim content)",
+          "found": 75,
+          "total": 75,
+          "status": "PASS"
+        },
+        {
+          "check": "field tips",
+          "found": 28,
+          "total": 28,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz/kc question stems (kc+rewind)",
+          "found": 43,
+          "total": 43,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz/kc answer options",
+          "found": 172,
+          "total": 172,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz hints",
+          "found": 43,
+          "total": 43,
+          "status": "PASS"
+        },
+        {
+          "check": "exam question stems",
+          "found": 100,
+          "total": 100,
+          "status": "PASS"
+        },
+        {
+          "check": "exam answer options",
+          "found": 400,
+          "total": 400,
+          "status": "PASS"
+        },
+        {
+          "check": "lab titles (module labs + capstone)",
+          "found": 6,
+          "total": 6,
+          "status": "PASS"
+        },
+        {
+          "check": "capstone blurb",
+          "found": 1,
+          "total": 1,
+          "status": "PASS"
+        },
+        {
+          "check": "glossary terms + definitions",
+          "found": 135,
+          "total": 135,
+          "status": "PASS"
+        },
+        {
+          "check": "no duplicated lesson sections",
+          "found": 14,
+          "total": 14,
+          "status": "PASS"
+        }
+      ],
+      "failures": [],
+      "withheldByDesign": {
+        "policy": "Correct-answer indexes and explanations are intentionally withheld. Knowledge checks and rewind quizzes are graded server-side (/api/soc/academy/quiz) and the source comment forbids shipping the key to any client; exam answers are revealed in-app only after submission. Questions, options, hints, topics and scoring rules are exported in full.",
+        "knowledgeCheckAnswerKeysWithheld": 28,
+        "rewindAnswerKeysWithheld": 15,
+        "examAnswerKeysWithheld": 100
+      }
+    },
+    {
+      "course": "SOC-201",
+      "pdf": "/home/z/my-project/download/SOC-201-Complete-Course.pdf",
+      "pages": 56,
+      "blankOrEmptyPages": [],
+      "checks": [
+        {
+          "check": "modules exported",
+          "found": 4,
+          "total": 4,
+          "status": "PASS"
+        },
+        {
+          "check": "modules in source order",
+          "found": 4,
+          "total": 4,
+          "status": "PASS"
+        },
+        {
+          "check": "lessons exported",
+          "found": 11,
+          "total": 11,
+          "status": "PASS"
+        },
+        {
+          "check": "lessons in path order",
+          "found": 11,
+          "total": 11,
+          "status": "PASS"
+        },
+        {
+          "check": "lesson sections (verbatim content)",
+          "found": 59,
+          "total": 59,
+          "status": "PASS"
+        },
+        {
+          "check": "field tips",
+          "found": 22,
+          "total": 22,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz/kc question stems (kc+rewind)",
+          "found": 34,
+          "total": 34,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz/kc answer options",
+          "found": 136,
+          "total": 136,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz hints",
+          "found": 34,
+          "total": 34,
+          "status": "PASS"
+        },
+        {
+          "check": "exam question stems",
+          "found": 100,
+          "total": 100,
+          "status": "PASS"
+        },
+        {
+          "check": "exam answer options",
+          "found": 400,
+          "total": 400,
+          "status": "PASS"
+        },
+        {
+          "check": "lab titles (module labs + capstone)",
+          "found": 5,
+          "total": 5,
+          "status": "PASS"
+        },
+        {
+          "check": "capstone blurb",
+          "found": 1,
+          "total": 1,
+          "status": "PASS"
+        },
+        {
+          "check": "glossary terms + definitions",
+          "found": 135,
+          "total": 135,
+          "status": "PASS"
+        },
+        {
+          "check": "no duplicated lesson sections",
+          "found": 11,
+          "total": 11,
+          "status": "PASS"
+        }
+      ],
+      "failures": [],
+      "withheldByDesign": {
+        "policy": "Correct-answer indexes and explanations are intentionally withheld. Knowledge checks and rewind quizzes are graded server-side (/api/soc/academy/quiz) and the source comment forbids shipping the key to any client; exam answers are revealed in-app only after submission. Questions, options, hints, topics and scoring rules are exported in full.",
+        "knowledgeCheckAnswerKeysWithheld": 22,
+        "rewindAnswerKeysWithheld": 12,
+        "examAnswerKeysWithheld": 100
+      }
+    },
+    {
+      "course": "SOC-301",
+      "pdf": "/home/z/my-project/download/SOC-301-Complete-Course.pdf",
+      "pages": 53,
+      "blankOrEmptyPages": [],
+      "checks": [
+        {
+          "check": "modules exported",
+          "found": 4,
+          "total": 4,
+          "status": "PASS"
+        },
+        {
+          "check": "modules in source order",
+          "found": 4,
+          "total": 4,
+          "status": "PASS"
+        },
+        {
+          "check": "lessons exported",
+          "found": 10,
+          "total": 10,
+          "status": "PASS"
+        },
+        {
+          "check": "lessons in path order",
+          "found": 10,
+          "total": 10,
+          "status": "PASS"
+        },
+        {
+          "check": "lesson sections (verbatim content)",
+          "found": 51,
+          "total": 51,
+          "status": "PASS"
+        },
+        {
+          "check": "field tips",
+          "found": 20,
+          "total": 20,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz/kc question stems (kc+rewind)",
+          "found": 32,
+          "total": 32,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz/kc answer options",
+          "found": 128,
+          "total": 128,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz hints",
+          "found": 32,
+          "total": 32,
+          "status": "PASS"
+        },
+        {
+          "check": "exam question stems",
+          "found": 100,
+          "total": 100,
+          "status": "PASS"
+        },
+        {
+          "check": "exam answer options",
+          "found": 400,
+          "total": 400,
+          "status": "PASS"
+        },
+        {
+          "check": "lab titles (module labs + capstone)",
+          "found": 5,
+          "total": 5,
+          "status": "PASS"
+        },
+        {
+          "check": "capstone blurb",
+          "found": 1,
+          "total": 1,
+          "status": "PASS"
+        },
+        {
+          "check": "glossary terms + definitions",
+          "found": 135,
+          "total": 135,
+          "status": "PASS"
+        },
+        {
+          "check": "no duplicated lesson sections",
+          "found": 10,
+          "total": 10,
+          "status": "PASS"
+        }
+      ],
+      "failures": [],
+      "withheldByDesign": {
+        "policy": "Correct-answer indexes and explanations are intentionally withheld. Knowledge checks and rewind quizzes are graded server-side (/api/soc/academy/quiz) and the source comment forbids shipping the key to any client; exam answers are revealed in-app only after submission. Questions, options, hints, topics and scoring rules are exported in full.",
+        "knowledgeCheckAnswerKeysWithheld": 20,
+        "rewindAnswerKeysWithheld": 12,
+        "examAnswerKeysWithheld": 100
+      }
+    },
+    {
+      "course": "NET-401",
+      "pdf": "/home/z/my-project/download/NET-401-Complete-Course.pdf",
+      "pages": 59,
+      "blankOrEmptyPages": [],
+      "checks": [
+        {
+          "check": "modules exported",
+          "found": 6,
+          "total": 6,
+          "status": "PASS"
+        },
+        {
+          "check": "modules in source order",
+          "found": 6,
+          "total": 6,
+          "status": "PASS"
+        },
+        {
+          "check": "lessons exported",
+          "found": 19,
+          "total": 19,
+          "status": "PASS"
+        },
+        {
+          "check": "lessons in path order",
+          "found": 19,
+          "total": 19,
+          "status": "PASS"
+        },
+        {
+          "check": "lesson sections (verbatim content)",
+          "found": 113,
+          "total": 113,
+          "status": "PASS"
+        },
+        {
+          "check": "field tips",
+          "found": 38,
+          "total": 38,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz/kc question stems (kc+rewind)",
+          "found": 56,
+          "total": 56,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz/kc answer options",
+          "found": 224,
+          "total": 224,
+          "status": "PASS"
+        },
+        {
+          "check": "quiz hints",
+          "found": 56,
+          "total": 56,
+          "status": "PASS"
+        },
+        {
+          "check": "lab titles (module labs + capstone)",
+          "found": 7,
+          "total": 7,
+          "status": "PASS"
+        },
+        {
+          "check": "capstone blurb",
+          "found": 1,
+          "total": 1,
+          "status": "PASS"
+        },
+        {
+          "check": "glossary terms + definitions",
+          "found": 135,
+          "total": 135,
+          "status": "PASS"
+        },
+        {
+          "check": "no duplicated lesson sections",
+          "found": 19,
+          "total": 19,
+          "status": "PASS"
+        }
+      ],
+      "failures": [],
+      "withheldByDesign": {
+        "policy": "Correct-answer indexes and explanations are intentionally withheld. Knowledge checks and rewind quizzes are graded server-side (/api/soc/academy/quiz) and the source comment forbids shipping the key to any client; exam answers are revealed in-app only after submission. Questions, options, hints, topics and scoring rules are exported in full.",
+        "knowledgeCheckAnswerKeysWithheld": 38,
+        "rewindAnswerKeysWithheld": 18,
+        "examAnswerKeysWithheld": 0
+      }
+    }
+  ],
+  "overallStatus": "PASS"
+}

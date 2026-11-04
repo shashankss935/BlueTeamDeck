@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Inter:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  @page { size: 794px 1123px; margin: 0; }
+  :root {
+    --c-bg: #0a1628;
+    --c-accent: #4da8da;
+    --c-text: #e8f0f8;
+    --c-muted: #7a9bb8;
+    --c-glow: #2d7ab3;
+  }
+  html, body { margin: 0; padding: 0; width: 794px; height: 1123px; background: var(--c-bg); color: var(--c-text); font-family: 'Inter', sans-serif; }
+  @media screen {
+    html { height: auto; display: flex; justify-content: center; min-height: 100vh; background: var(--c-bg); }
+    body { transform-origin: top center; scale: min(1, calc(100vw / 794), calc(100vh / 1123)); margin: 0 auto; box-shadow: 0 0 60px rgba(0,0,0,0.3); }
+  }
+  .cover { width: 794px; height: 1123px; position: relative; box-sizing: border-box; }
+  .bg-layer { position: absolute; inset: 0; overflow: hidden; z-index: 1; }
+  .glow-a { position: absolute; left: 40px; top: 60px; width: 420px; height: 420px;
+            background: radial-gradient(circle, rgba(45,122,179,0.08) 0%, rgba(45,122,179,0) 70%); }
+  .glow-b { position: absolute; right: 40px; bottom: 80px; width: 480px; height: 480px;
+            background: radial-gradient(circle, rgba(77,168,218,0.07) 0%, rgba(77,168,218,0) 70%); }
+  .frame { position: absolute; left: 60px; right: 60px; top: 80px; bottom: 80px;
+           border: 2px solid var(--c-accent); z-index: 2; }
+  .content { position: absolute; inset: 0; z-index: 3; }
+  .kicker { position: absolute; left: 90px; top: 135px; font-size: 11pt; color: var(--c-accent);
+            letter-spacing: 5px; text-transform: uppercase; font-weight: 300; }
+  .code { position: absolute; left: 90px; top: 236px; font-size: 50pt; font-weight: 900;
+          font-family: 'Playfair Display', serif; color: var(--c-text); line-height: 1.15;
+          text-shadow: 0 0 24px rgba(77,168,218,0.35); }
+  .title { position: absolute; left: 90px; top: 356px; font-size: 21pt; font-weight: 700;
+           line-height: 1.35; color: var(--c-text); max-width: 560px; }
+  .summary { position: absolute; left: 90px; top: 505px; font-size: 15px; line-height: 1.7;
+             color: var(--c-muted); max-width: 520px; }
+  .stats { position: absolute; left: 90px; top: 719px; font-size: 13px; line-height: 2.0; color: var(--c-text); font-weight: 500; }
+  .stats b { color: var(--c-accent); font-weight: 700; }
+  .org { position: absolute; left: 90px; top: 900px; font-size: 18px; color: var(--c-text); font-weight: 500; }
+  .org-sub { position: absolute; left: 90px; top: 928px; font-size: 12px; color: var(--c-muted); }
+  .footer { position: absolute; left: 90px; right: 90px; bottom: 105px; display: flex;
+            justify-content: space-between; font-size: 10px; color: var(--c-muted); letter-spacing: 3px; text-transform: uppercase; }
+</style>
+</head>
+<body>
+  <div class="cover">
+    <div class="bg-layer"><div class="glow-a"></div><div class="glow-b"></div></div>
+    <div class="frame"></div>
+    <div class="content">
+      <div class="kicker">CyberRange SOC Academy — Complete Course Book</div>
+      <div class="code">SOC-301</div>
+      <div class="title">SOC Analyst Level 3 — Hunting, Forensics &amp; Detection Engineering</div>
+      <div class="summary">The specialist tier: hypothesis-driven threat hunting, forensic artifact and memory analysis, advanced malware analysis, APT campaign tracking, detection engineering as code, purple-team validation, major-incident command, insider-threat hunting, and engineering the SOC itself.</div>
+      <div class="stats"><b>4</b> modules  ·  <b>10</b> lessons  ·  ~<b>93</b> minutes<br><b>20</b> knowledge-check questions  ·  <b>12</b> rewind questions<br>Certification exam: <b>SOC Specialist Certification</b> — 100 questions</div>
+      <div class="org">CyberRange SOC Simulator</div>
+      <div class="org-sub">SOC Academy — Career Learning Paths</div>
+      <div class="footer"><span>SOC ACADEMY · CAREER LEARNING PATHS</span><span>2026-11-04</span></div>
+    </div>
+  </div>
+</body>
+</html>
