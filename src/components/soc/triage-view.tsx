@@ -27,9 +27,10 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Radar, FileSearch, ArrowUpRight, CheckCircle2, StickyNote, Lightbulb, Crosshair,
-  Link2, SearchCheck, BookOpen, Search, ChevronLeft, ShieldCheck, SlidersHorizontal,
+  Link2, SearchCheck, BookOpen, Search, ChevronLeft, ChevronDown, ChevronUp, ShieldCheck, SlidersHorizontal,
   Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame,
 } from 'lucide-react'
+import { scenarioFor } from '@/lib/soc/shared/scenario-questions'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
@@ -99,6 +100,60 @@ function QueueItem({ a, selected, onClick, level }: { a: PlatformAlert; selected
   )
 }
 
+// ---------------- scenario challenge (from the SOC Analyst Playbook) ----------------
+
+function ScenarioCard({ a }: { a: PlatformAlert }) {
+  const sc = scenarioFor(a.templateKey)
+  const [open, setOpen] = useState(false)
+  if (!sc) return null
+  return (
+    <div className="rounded-lg border border-violet-500/30 bg-violet-500/[0.04] p-3">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Crosshair className="h-3.5 w-3.5 text-violet-300" />
+        <span className="text-[11px] font-bold text-violet-300">Scenario challenge</span>
+        <span className="rounded bg-violet-500/15 px-1.5 py-px font-mono text-[9px] font-bold text-violet-300" title="MITRE ATT&CK technique from the playbook scenario">{sc.mitre}</span>
+        <span className="ml-auto text-[9px] text-zinc-600">SOC Analyst Playbook · scenario {sc.n}</span>
+      </div>
+      <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">{sc.question}</p>
+      <p className="mt-1 text-[10px] text-zinc-600">Work the evidence tabs and form your own answer — then compare it with the model response.</p>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="mt-2 inline-flex items-center gap-1 rounded border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-[10px] font-bold text-violet-300 transition-colors hover:bg-violet-500/20"
+      >
+        {open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+        {open ? 'Hide model response' : 'Reveal model response'}
+      </button>
+      {open ? (
+        <div className="mt-2.5 space-y-2.5 border-t border-violet-500/20 pt-2.5">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-violet-300/80">How a strong analyst works it</div>
+            <ol className="mt-1 space-y-1">
+              {sc.investigation.map((step, i) => (
+                <li key={i} className="flex gap-1.5 text-[11px] leading-snug text-zinc-300">
+                  <span className="mt-px shrink-0 font-mono text-[9px] font-bold text-violet-400/80">{i + 1}.</span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="space-y-1.5">
+            <div>
+              <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">Splunk SPL</div>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-zinc-800 bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-amber-200/90">{sc.spl}</pre>
+            </div>
+            <div>
+              <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">Microsoft Sentinel KQL</div>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-zinc-800 bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sky-200/90">{sc.kql}</pre>
+            </div>
+            <p className="text-[10px] leading-relaxed text-zinc-500"><span className="font-semibold text-zinc-400">What it reveals:</span> {sc.explains}</p>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 // ---------------- overview tab ----------------
 
 function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boolean }) {
@@ -153,6 +208,9 @@ function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boole
           </div>
         ) : null}
       </div>
+
+      {/* scenario challenge — playbook question bound to this alert type */}
+      <ScenarioCard a={a} />
 
       {/* guided hint */}
       {guided && !a.classification ? (
