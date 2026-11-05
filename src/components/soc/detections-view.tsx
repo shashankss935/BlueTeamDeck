@@ -16,8 +16,10 @@ import { cn } from '@/lib/utils'
 import {
   evaluateIoa, matchId, loadRuleConfigs, saveRuleConfigs, loadMatchStates, saveMatchState,
   IOA_RULES, ruleWindowMs, ruleMinEvents,
-  type IoaMatch, type IoaConfigs, type RuleMode, type MatchState, type StoredMatchState,
+  type IoaMatch, type IoaConfigs, type RuleMode, type MatchState, type StoredMatchState, type IoaRule,
 } from '@/lib/soc/ioa'
+import { HUNT_HYPOTHESES, huntForRule, rulesForHunt } from '@/lib/soc/hunt'
+import type { IoaFocus } from '@/store/soc-client'
 import {
   ScanSearch, Crosshair, ShieldCheck, X, ChevronDown, ChevronRight, Radar,
   Activity, Target, Zap, Download, ExternalLink, BookOpen, Wrench, Eye, EyeOff,
@@ -40,19 +42,42 @@ function tacticChipLabel(t: string): string {
 }
 
 export function DetectionsView() {
-  const { alerts, ready, setView, selectAlert, pushNotif } = useSoc()
+  const { alerts, ready, setView, selectAlert, pushNotif, setHuntSeed, ioaFocus, setIoaFocus } = useSoc()
 
   const [configs, setConfigs] = useState<IoaConfigs>({})
   const [states, setStates] = useState<Record<string, StoredMatchState>>({})
   const [sevFilter, setSevFilter] = useState<(typeof SEV_FILTERS)[number]>('All')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [showDismissed, setShowDismissed] = useState(false)
+  // one-shot hand-off from a closed hunt (gap outcome) — consumed from the store on mount
+  const [gapFocus, setGapFocus] = useState<IoaFocus | null>(null)
 
   // localStorage is only safe after mount; the view renders behind the ready gate
   useEffect(() => {
     setConfigs(loadRuleConfigs())
     setStates(loadMatchStates())
   }, [])
+
+  // ---- the detection ↔ hunt loop, direction B: a closed hunt handed its gap here ----
+  const gapCovered = useMemo<IoaRule[]>(() => {
+    if (!gapFocus) return []
+    const hyp = HUNT_HYPOTHESES.find((h) => h.id === gapFocus.hypothesisId)
+    return hyp ? rulesForHunt(hyp) : []
+  }, [gapFocus])
+
+  useEffect(() => {
+    if (!ioaFocus) return
+    setGapFocus(ioaFocus)
+    setIoaFocus(null)
+  }, [ioaFocus, setIoaFocus])
+
+  // expand + scroll to the first rule that covers the handed-over technique
+  useEffect(() => {
+    if (!gapFocus || gapCovered.length === 0) return
+    setExpanded(`rule:${gapCovered[0].id}`)
+    const t = setTimeout(() => document.getElementById(`rule-${gapCovered[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200)
+    return () => clearTimeout(t)
+  }, [gapFocus, gapCovered])
 
   // ---- live correlation (pure, memoized on the alert window) ----
   const matches = useMemo(() => evaluateIoa(alerts, { configs }), [alerts, configs])
@@ -172,6 +197,21 @@ export function DetectionsView() {
           </div>
         </div>
       </div>
+
+      {/* one-shot banner: a closed hunt handed its detection gap over */}
+      {gapFocus ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 px-3.5 py-2.5 text-xs text-fuchsia-800 dark:text-fuchsia-200">
+          <Crosshair className="h-4 w-4 shrink-0" />
+          <span className="font-bold">Detection gap handed over from {gapFocus.fromHunt}</span>
+          <span className="min-w-0 flex-1 text-fuchsia-800/90 dark:text-fuchsia-200/85">
+            “{gapFocus.huntTitle}”{gapFocus.technique ? <> — technique <span className="font-mono">{gapFocus.technique}</span>.</> : '.'}
+            {' '}{gapCovered.length > 0
+              ? <>{gapCovered.length} {gapCovered.length > 1 ? 'rules' : 'rule'} in the pack already {gapCovered.length > 1 ? 'touch' : 'touches'} this behavior — highlighted below. The hunt question: do their windows and telemetry match what the hunt found, or is the gap in what they <em>don't</em> sequence?</>
+              : <>No rule in this pack covers it yet — this gap is exactly what the detection-engineering backlog is for.</>}
+          </span>
+          <button aria-label="Dismiss hand-off note" className="shrink-0 text-fuchsia-600/70 transition-colors hover:text-fuchsia-800 dark:text-fuchsia-300/60 dark:hover:text-fuchsia-200" onClick={() => setGapFocus(null)}><X className="h-3.5 w-3.5" /></button>
+        </div>
+      ) : null}
 
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -302,6 +342,21 @@ export function DetectionsView() {
                             <Button size="sm" variant="outline" className={cn('h-7 gap-1.5 border-zinc-700 bg-zinc-900 text-xs', st === 'dismissed' && 'opacity-60')} onClick={() => verdict(m, st === 'dismissed' ? 'open' : 'dismissed')}>
                               <CircleX className="h-3.5 w-3.5" /> {st === 'dismissed' ? 'Dismissed' : 'Dismiss as noise'}
                             </Button>
+                            {(() => {
+                              const hyp = rule ? huntForRule(rule) : null
+                              return hyp ? (
+                                <Button size="sm" variant="outline" className="h-7 gap-1.5 border-fuchsia-500/50 bg-zinc-900 text-xs text-fuchsia-300 hover:bg-fuchsia-500/15"
+                                  title={`Hunt what this rule can't fully sequence — matching hypothesis: ${hyp.title}`}
+                                  onClick={() => { setHuntSeed({ hypothesisId: hyp.id, fromRule: m.ruleName }); setView('hunt') }}>
+                                  <Crosshair className="h-3.5 w-3.5" /> Hunt this behavior
+                                </Button>
+                              ) : (
+                                <span className="rounded border border-zinc-800 px-2 py-1.5 text-[10px] leading-tight text-zinc-600"
+                                  title="No targeted hunt hypothesis covers this technique yet — a real program would backfill one from this rule's blind spots.">
+                                  No hunt hypothesis covers {m.mitre.id} yet
+                                </span>
+                              )
+                            })()}
                             <span className="text-[10px] text-zinc-600">Verdicts persist locally — like tuning a SIEM rule pack.</span>
                           </div>
                         </div>
@@ -377,7 +432,7 @@ export function DetectionsView() {
                 const mode = cfg.mode ?? 'balanced'
                 const firing = matches.filter((m) => m.ruleId === r.id).length
                 return (
-                  <div key={r.id} className={cn('rounded-lg border transition-colors', enabled ? 'border-zinc-800 bg-zinc-900/60' : 'border-zinc-800/60 bg-zinc-950/40 opacity-60')}>
+                  <div key={r.id} id={`rule-${r.id}`} className={cn('rounded-lg border transition-colors', enabled ? 'border-zinc-800 bg-zinc-900/60' : 'border-zinc-800/60 bg-zinc-950/40 opacity-60', gapCovered.some((c) => c.id === r.id) && 'border-fuchsia-500/50 ring-1 ring-fuchsia-500/40')}>
                     <div className="flex items-center gap-2 px-3 py-2.5">
                       <button
                         role="switch" aria-checked={enabled} aria-label={`Toggle rule ${r.name}`}
@@ -430,6 +485,23 @@ export function DetectionsView() {
                                 <li key={i} className="flex gap-2 text-zinc-400"><Zap className="mt-0.5 h-3 w-3 shrink-0 text-amber-500/50" />{d}</li>
                               ))}
                             </ul>
+                          </div>
+                          {/* the detection ↔ hunt loop: every rule gets a hunt hand-off */}
+                          <div className="flex items-center gap-2 border-t border-zinc-800 pt-2.5">
+                            {(() => {
+                              const hyp = huntForRule(r)
+                              return hyp ? (
+                                <Button size="sm" variant="outline" className="h-7 gap-1.5 border-fuchsia-500/50 bg-zinc-900 text-[11px] text-fuchsia-300 hover:bg-fuchsia-500/15"
+                                  title={`Open Threat Hunt with the matching hypothesis pre-selected: ${hyp.title}`}
+                                  onClick={() => { setHuntSeed({ hypothesisId: hyp.id, fromRule: r.name }); setView('hunt') }}>
+                                  <Crosshair className="h-3 w-3" /> Hunt this technique → {hyp.id}
+                                </Button>
+                              ) : (
+                                <span className="text-[10px] text-zinc-600" title="A real hunt program would backfill a hypothesis from this rule's blind spots.">
+                                  No targeted hunt hypothesis covers {r.mitre.id} yet
+                                </span>
+                              )
+                            })()}
                           </div>
                         </div>
                       </div>

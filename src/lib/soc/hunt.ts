@@ -13,6 +13,7 @@
 // ============================================================
 
 import type { PlatformAlert } from '@/lib/soc/store'
+import { IOA_RULES, type IoaRule } from '@/lib/soc/ioa'
 
 export type HuntKind = 'intel' | 'technique' | 'anomaly' | 'data-source'
 export type HuntCall = 'suspicious' | 'benign' | 'uncertain'
@@ -206,6 +207,58 @@ export const HUNT_HYPOTHESES: HuntHypothesis[] = [
     baseline: 'IT support staff legitimately hop between end-user machines; the jump-server pattern (user → jump host → server) is healthy. The anomaly is DIRECT user-to-user and user-to-unowned-server edges.',
   },
 ]
+
+/* ---------------- the detection ↔ hunt loop ----------------
+ * IOA Detections and Threat Hunt are the two halves of one
+ * detection-engineering cycle: rules catch known-unknown behaviors
+ * at machine speed; hunts chase behaviors NO rule covers yet; and
+ * every hunt outcome feeds back — a "gap" hunt becomes tomorrow's
+ * rule, and every rule's blind spots seed the next hypothesis.
+ * These helpers are that loop, made navigable in the UI.
+ * ----------------------------------------------------------- */
+
+/**
+ * Hypothesis that hunts the same behavior as an IOA rule.
+ * Exact ATT&CK technique match first, then technique-family
+ * (base id, e.g. T1110.001 → T1110), then the explicit fallback
+ * map for behavior families no hypothesis names by technique.
+ */
+const RULE_HUNT_FALLBACK: Record<string, string> = {
+  'dns-tunnel-volume': 'ds-dns',        // C2-over-DNS volume → the DNS dataset sweep
+  'lateral-fanout': 'anom-lateral',     // remote-service fanout → admin-plane hop deviation
+  'exfil-staging': 'tech-t1048',        // exfil over web service → non-standard-channel exfil
+  'cloud-takeover': 'tech-t1552',       // valid cloud accounts → identity/secret exposure
+  'kerberoast-lateral': 'tech-t1552',   // Kerberoasting → identity/secret exposure
+  'oauth-abuse': 'tech-t1552',          // token theft → identity/secret exposure
+  'persist-firstseen': 'tech-t1053',    // autostart persistence → scheduled-task persistence
+}
+
+export function huntForTechnique(id?: string): HuntHypothesis | null {
+  if (!id) return null
+  const base = id.split('.')[0]
+  return HUNT_HYPOTHESES.find((h) => h.attackId === id)
+    ?? HUNT_HYPOTHESES.find((h) => h.attackId?.split('.')[0] === base)
+    ?? null
+}
+
+export function huntForRule(r: Pick<IoaRule, 'id' | 'mitre'>): HuntHypothesis | null {
+  const fb = RULE_HUNT_FALLBACK[r.id]
+  if (fb) return HUNT_HYPOTHESES.find((h) => h.id === fb) ?? null
+  return huntForTechnique(r.mitre.id)
+}
+
+/** IOA rules that already cover a hypothesis's technique — the gap hand-off checklist. */
+export function rulesForHunt(hyp: HuntHypothesis): IoaRule[] {
+  if (!hyp.attackId) {
+    return IOA_RULES.filter((r) => RULE_HUNT_FALLBACK[r.id] === hyp.id)
+  }
+  const base = hyp.attackId.split('.')[0]
+  return IOA_RULES.filter((r) =>
+    RULE_HUNT_FALLBACK[r.id] === hyp.id
+    || r.mitre.id === hyp.attackId
+    || r.mitre.id.split('.')[0] === base,
+  )
+}
 
 /* ---------------- candidate matching over the live pool ---------------- */
 

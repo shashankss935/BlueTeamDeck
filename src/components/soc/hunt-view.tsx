@@ -11,9 +11,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp } from 'lucide-react'
+import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { HuntCandidate, HuntHypothesis, HuntSession } from '@/lib/soc/hunt'
+import { useSoc, type HuntSeed } from '@/store/soc-client'
 
 interface HuntWire {
   hypotheses: HuntHypothesis[]
@@ -44,6 +45,7 @@ const CALL_META = {
 const TAHITI_STEPS = ['Target', 'Hypothesis', 'Investigate', 'Triage']
 
 export function HuntView() {
+  const { huntSeed, setHuntSeed, setIoaFocus, setView } = useSoc()
   const [wire, setWire] = useState<HuntWire | null>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
@@ -52,6 +54,8 @@ export function HuntView() {
   const [openPlan, setOpenPlan] = useState<string | null>(null)
   const [conclusion, setConclusion] = useState('')
   const [outcome, setOutcome] = useState<'tp' | 'gap' | 'bp'>('tp')
+  // one-shot seed from IOA Detections ("hunt this behavior") — consumed after the wire loads
+  const [seeded, setSeeded] = useState<HuntSeed | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -61,6 +65,16 @@ export function HuntView() {
   }, [])
 
   useEffect(() => { void load() }, [load])
+
+  // ---- the detection ↔ hunt loop, direction A: an IOA rule seeded this hunt ----
+  useEffect(() => {
+    if (!wire || !huntSeed) return
+    setSeeded(huntSeed)
+    setHuntSeed(null)
+    if (!wire.active) setOpenPlan(huntSeed.hypothesisId)
+    const t = setTimeout(() => document.getElementById(`hyp-${huntSeed.hypothesisId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250)
+    return () => clearTimeout(t)
+  }, [wire, huntSeed, setHuntSeed])
 
   const act = useCallback(async (body: Record<string, unknown>, okMsg?: (r: { message: string }) => string) => {
     setBusy(true)
@@ -103,6 +117,20 @@ export function HuntView() {
 
       {status ? (
         <div className="rounded-lg border border-violet-500/30 bg-violet-500/10 px-3.5 py-2.5 text-xs text-violet-200">{status}</div>
+      ) : null}
+
+      {/* one-shot banner: seeded from the IOA rule pack */}
+      {seeded ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 px-3.5 py-2.5 text-xs text-fuchsia-800 dark:text-fuchsia-200">
+          <Crosshair className="h-4 w-4 shrink-0" />
+          <span className="font-bold">Hunt seeded from IOA rule:</span>
+          <span className="min-w-0 flex-1 text-fuchsia-800/90 dark:text-fuchsia-200/85">
+            {seeded.fromRule}{active
+              ? ' — close the active hunt first; the matching hypothesis stays highlighted in the catalog below.'
+              : ' — the matching hypothesis is highlighted below. Rules sequence what they know; hunting finds what no rule catches yet.'}
+          </span>
+          <button aria-label="Dismiss seed note" className="shrink-0 text-fuchsia-600/70 transition-colors hover:text-fuchsia-800 dark:text-fuchsia-300/60 dark:hover:text-fuchsia-200" onClick={() => setSeeded(null)}><X className="h-3.5 w-3.5" /></button>
+        </div>
       ) : null}
 
       {/* ---------------- active hunt ---------------- */}
@@ -246,6 +274,24 @@ export function HuntView() {
                 {conclusion.trim().length > 0 && conclusion.trim().length < 30 && (
                   <p className="mt-1 text-[10px] text-amber-400/80">{30 - conclusion.trim().length} more characters — a hunt report must be actionable.</p>
                 )}
+                {outcome === 'gap' ? (() => {
+                  const hyp = wire.hypotheses.find((h) => h.id === active.hypothesisId)
+                  return (
+                    <div className="mt-2 rounded-md border border-amber-500/25 bg-amber-500/5 px-2.5 py-2">
+                      <div className="text-[10px] leading-relaxed text-amber-800 dark:text-amber-200/90">
+                        <span className="font-bold uppercase tracking-wider">the loop:</span> a documented gap becomes tomorrow&apos;s detection — hand it to the IOA rule pack
+                        {hyp?.attackId ? <> and check which rules already cover <span className="font-mono">{hyp.attackId}</span></> : null}.
+                      </div>
+                      <Button size="sm" variant="outline" className="mt-1.5 h-6 border-amber-500/50 px-2 text-[10px] text-amber-700 hover:bg-amber-500/15 dark:text-amber-300" disabled={busy}
+                        onClick={() => {
+                          setIoaFocus({ hypothesisId: active.hypothesisId, technique: hyp?.attackId ?? '', fromHunt: active.id, huntTitle: active.title })
+                          setView('detections')
+                        }}>
+                        Hand gap to detection engineering →
+                      </Button>
+                    </div>
+                  )
+                })() : null}
               </div>
             </div>
           </div>
@@ -262,7 +308,7 @@ export function HuntView() {
               const km = KIND_META[h.kind]
               const done = wire.sessions.filter((s) => s.hypothesisId === h.id && s.status === 'closed').length
               return (
-                <div key={h.id} className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 transition-colors hover:border-fuchsia-500/40">
+                <div key={h.id} id={`hyp-${h.id}`} className={cn('flex flex-col rounded-xl border bg-zinc-900/50 p-4 transition-colors hover:border-fuchsia-500/40', seeded?.hypothesisId === h.id ? 'border-fuchsia-500/60 ring-1 ring-fuchsia-500/40' : 'border-zinc-800')}>
                   <div className="flex items-center justify-between gap-2">
                     <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide', km.tone)}>{km.label}</span>
                     {h.attackId ? <span className="font-mono text-[10px] text-zinc-500">{h.attackId}</span> : null}
@@ -316,6 +362,16 @@ export function HuntView() {
                   <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold', OUTCOME_META[s.outcome].tone)}>{OUTCOME_META[s.outcome].label}</span>
                 ) : s.status === 'abandoned' ? (
                   <span className="rounded border border-zinc-700 px-1.5 py-0.5 font-mono text-[9px] uppercase text-zinc-500">abandoned</span>
+                ) : null}
+                {s.outcome === 'gap' ? (
+                  <button className="rounded border border-amber-500/40 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-amber-700 transition-colors hover:bg-amber-500/15 dark:text-amber-300"
+                    title="Open the IOA rule pack on this hunt's technique — which rules cover it, and what's missing"
+                    onClick={() => {
+                      setIoaFocus({ hypothesisId: s.hypothesisId, technique: wire.hypotheses.find((h) => h.id === s.hypothesisId)?.attackId ?? '', fromHunt: s.id, huntTitle: s.title })
+                      setView('detections')
+                    }}>
+                    → IOA pack
+                  </button>
                 ) : null}
                 <span className="font-mono text-[9px] text-zinc-600">{s.candidates.length} cand · {s.findings.length} triaged</span>
                 {s.conclusion ? <p className="w-full text-[11px] italic leading-relaxed text-zinc-500">“{s.conclusion}”</p> : null}

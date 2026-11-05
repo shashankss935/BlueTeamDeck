@@ -28,6 +28,11 @@ export type SocView =
   | 'vulns' | 'playbooks' | 'terminal' | 'academy' | 'career' | 'training'
   | 'detections' | 'frameworks' | 'aar' | 'hunt' | 'mail'
 
+/** One-shot cross-view seed: IOA Detections → Threat Hunt ("hunt what this rule can't fully cover"). */
+export interface HuntSeed { hypothesisId: string; fromRule: string }
+/** One-shot cross-view seed: closed hunt (gap outcome) → IOA Detections ("which rules already cover this technique?"). */
+export interface IoaFocus { hypothesisId: string; technique: string; fromHunt: string; huntTitle: string }
+
 interface EngineStatus {
   connected: boolean
   intensity: string
@@ -71,6 +76,13 @@ interface SocState {
   /** Academy "Practice in the SOC" lab preset — consumed once by the Training Lab on mount */
   trainingPreset: TrainingSelection | null
   setTrainingPreset: (p: TrainingSelection | null) => void
+
+  /** Detection↔Hunt loop, direction A: consumed once by HuntView on mount */
+  huntSeed: HuntSeed | null
+  setHuntSeed: (s: HuntSeed | null) => void
+  /** Detection↔Hunt loop, direction B: consumed once by DetectionsView on mount */
+  ioaFocus: IoaFocus | null
+  setIoaFocus: (f: IoaFocus | null) => void
 
   alerts: PlatformAlert[]
   incidents: Incident[]
@@ -148,6 +160,11 @@ export const useSoc = create<SocState>((set, get) => ({
 
   trainingPreset: null,
   setTrainingPreset: (p) => set({ trainingPreset: p }),
+
+  huntSeed: null,
+  setHuntSeed: (s) => set({ huntSeed: s }),
+  ioaFocus: null,
+  setIoaFocus: (f) => set({ ioaFocus: f }),
 
   alerts: [],
   incidents: [],
