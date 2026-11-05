@@ -36,6 +36,139 @@ const CHAIN_FIT: Record<string, AnalystLevel[]> = {
   'identity-abuse': ['L2', 'L3'], 'cloud-takeover': ['L2', 'L3'],
 }
 
+/* ---------------- synthetic correlation peers (v15) ----------------
+ * The tier complaint this fixes: practicing an ISOLATED alert at L2/L3
+ * used to compile correlation/scoping decisions with nothing to correlate
+ * — related-select was skipped, scope collapsed to the primary's own
+ * entities, and L2 felt like "L1 with extra steps". Now L2/L3 practice on
+ * a single alert synthesizes a small correlated activity cluster that
+ * shares the primary's host / user / attacker infrastructure, so the
+ * correlation tier always has REAL correlation targets. L3 additionally
+ * gets one BENIGN lookalike that shares the assets but NOT the
+ * infrastructure (no chainId) — selecting it as campaign-related costs
+ * points, which is exactly the precision lesson L3 must learn.        */
+
+// attack-story adjacency: templates that plausibly continue or accompany
+// the same intrusion on the same assets (values must be TEMPLATE keys;
+// chain keys are filtered out automatically by templateByKey)
+const PEER_ADJACENCY: Record<string, string[]> = {
+  'malware-dropper': ['suspicious-powershell', 'c2-beacon', 'persistence-sched-task'],
+  'suspicious-powershell': ['c2-beacon', 'registry-autorun', 'lateral-wmi'],
+  'c2-beacon': ['dns-tunneling', 'lateral-psexec', 'data-exfil'],
+  'dns-tunneling': ['c2-beacon', 'data-exfil', 'dga-callback'],
+  'lateral-psexec': ['kerberoasting', 'data-exfil', 'priv-esc'],
+  'lateral-wmi': ['kerberoasting', 'c2-beacon', 'priv-esc'],
+  'priv-esc': ['lateral-psexec', 'c2-beacon'],
+  'container-escape': ['priv-esc', 'c2-beacon'],
+  'phishing-attachment': ['malware-dropper', 'c2-beacon'],
+  'phishing-url-click': ['malware-dropper', 'oauth-abuse'],
+  'phish-campaign': ['phishing-url-click', 'malware-dropper'],
+  'email-spoofing': ['phishing-url-click', 'bec'],
+  'bec': ['email-spoofing', 'oauth-abuse'],
+  'password-spray': ['mfa-fatigue', 'vpn-takeover', 'impossible-travel'],
+  'mfa-fatigue': ['impossible-travel', 'oauth-abuse'],
+  'impossible-travel': ['mfa-fatigue', 'cloud-suspicious-login', 'oauth-abuse'],
+  'vpn-takeover': ['impossible-travel', 'lateral-psexec'],
+  'vpn-geo-change': ['impossible-travel', 'mfa-fatigue'],
+  'data-exfil': ['dns-tunneling', 'fw-exfil-volume', 'public-storage'],
+  'fw-exfil-volume': ['data-exfil', 'dns-tunneling'],
+  'public-storage': ['data-exfil', 'insider-usb'],
+  'insider-usb': ['public-storage', 'mass-download'],
+  'mass-download': ['insider-usb', 'public-storage'],
+  'backup-exfil-lookalike': ['mass-download', 'data-exfil'],
+  'oauth-abuse': ['cloud-suspicious-login', 'cloud-key'],
+  'cloud-suspicious-login': ['oauth-abuse', 'cloud-key'],
+  'cloud-key': ['public-storage', 'data-exfil'],
+  'kerberoasting': ['lateral-psexec', 'priv-esc', 'rogue-account'],
+  'rogue-account': ['insider-privilege', 'kerberoasting'],
+  'insider-privilege': ['rogue-account', 'mass-download'],
+  'registry-autorun': ['persistence-sched-task', 'c2-beacon'],
+  'persistence-sched-task': ['c2-beacon', 'lateral-wmi'],
+  'service-install': ['lateral-psexec', 'persistence-sched-task'],
+  'smb-worm': ['malware-outbreak', 'lateral-psexec'],
+  'malware-outbreak': ['smb-worm', 'c2-beacon'],
+  'ransomware': ['lateral-psexec', 'data-exfil', 'log-cleared'],
+  'log-cleared': ['ransomware', 'log-gap'],
+  'log-gap': ['log-cleared', 'smb-worm'],
+  'dga-callback': ['c2-beacon', 'dns-tunneling'],
+  'nonstd-port': ['c2-beacon', 'dns-tunneling'],
+  'rdp-unusual-source': ['lateral-psexec', 'kerberoasting'],
+  'supply-chain': ['suspicious-powershell', 'c2-beacon'],
+  'sqli': ['nonstd-port', 'data-exfil'],
+  'xss': ['sqli', 'nonstd-port'],
+  'api-abuse': ['sqli', 'data-exfil'],
+  'ssh-bruteforce': ['nonstd-port', 'lateral-psexec'],
+  'port-scan': ['ssh-bruteforce', 'sqli'],
+  'cryptojacking': ['nonstd-port', 'c2-beacon'],
+  'av-disabled': ['malware-dropper', 'registry-autorun'],
+  'ti-domain-hit': ['c2-beacon', 'dga-callback'],
+  'ti-ip-match': ['c2-beacon', 'nonstd-port'],
+  'ddos': ['nonstd-port', 'port-scan'],
+  'pentest': ['port-scan', 'password-spray'],
+  'batch-logins': ['password-spray', 'impossible-travel'],
+  'new-hire-anomaly': ['mass-download', 'insider-usb'],
+  'admin-psexec-legit': ['software-update-powershell', 'lateral-wmi'],
+  'software-update-powershell': ['admin-psexec-legit', 'suspicious-powershell'],
+  'authorized-scan': ['port-scan', 'sqli'],
+  'marketing-blast': ['email-spoofing', 'phishing-url-click'],
+  'saas-oauth-approved': ['oauth-abuse', 'cloud-suspicious-login'],
+  'devtools-api-testing': ['api-abuse', 'sqli'],
+}
+
+// authorized-activity templates that make credible "same assets, benign
+// story" lookalikes for the L3 precision trap (never chained)
+const BENIGN_LOOKALIKE_KEYS = [
+  'admin-psexec-legit', 'software-update-powershell', 'authorized-scan', 'batch-logins',
+  'backup-exfil-lookalike', 'marketing-blast', 'saas-oauth-approved', 'devtools-api-testing',
+  'pentest', 'new-hire-anomaly',
+]
+
+const PRIVATE_IP = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|127\.|169\.254\.)/
+
+/** Rebuild a ChainContext from a live alert so synthesized peers share its
+ *  victim (host/user) and attacker infrastructure (extIP/domain). */
+function ctxFromAlert(a: PlatformAlert): ChainContext {
+  const ext = a.srcIP && !PRIVATE_IP.test(a.srcIP) ? a.srcIP
+    : a.dstIP && !PRIVATE_IP.test(a.dstIP) ? a.dstIP : pick(EXTERNAL_IPS)
+  const int = a.dstIP && PRIVATE_IP.test(a.dstIP) ? a.dstIP
+    : a.srcIP && PRIVATE_IP.test(a.srcIP) ? a.srcIP : pick(INTERNAL_IPS)
+  const domain = a.rawLog.match(/(?:hxxp:\/\/|https?:\/\/|qname="|ssl_cn:")([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/i)?.[1] ?? pick(MALICIOUS_DOMAINS)
+  const user = a.username && !/^\d+ accounts/.test(a.username) ? a.username : pick(USERNAMES)
+  return { extIP: ext, intIP: int, host: a.hostname || pick(WORKSTATIONS), user, domain }
+}
+
+function synthesizePeers(primary: PlatformAlert, level: 'L2' | 'L3', tplKey: string | undefined): { chain: PlatformAlert[]; benignDecoy?: PlatformAlert } {
+  const ctx = ctxFromAlert(primary)
+  const chainId = `TRAIN-S${hex(4).toUpperCase()}`
+  const label = 'Correlated activity cluster'
+  const wanted = level === 'L2' ? 2 : 3
+  const adj = (tplKey ? PEER_ADJACENCY[tplKey] : undefined) ?? []
+  const fitsTier = (k: string) => level === 'L3' || (LEVEL_FIT[k] ?? ['L1', 'L2', 'L3']).includes('L2')
+  const pool = adj.filter((k) => k !== tplKey && templateByKey(k) && fitsTier(k))
+  const peerKeys: string[] = []
+  for (const k of pool) { if (peerKeys.length < wanted) peerKeys.push(k) }
+  // adjacency too thin → fall back to same-category templates
+  if (peerKeys.length < wanted) {
+    const cat = tplKey ? metaForKey(tplKey)?.category : undefined
+    const catPool = ALERT_TEMPLATES
+      .filter((t) => t.key !== tplKey && !peerKeys.includes(t.key) && fitsTier(t.key)
+        && (cat ? metaForKey(t.key)?.category === cat : false))
+      .map((t) => t.key)
+    for (const k of catPool) { if (peerKeys.length >= wanted) break; peerKeys.push(k) }
+  }
+  const chain = peerKeys.map((k) =>
+    ingestAlert(buildAlert(templateByKey(k)!, ctx, chainId, label)).alert as PlatformAlert,
+  )
+  // L3 precision trap: one benign lookalike sharing host/user but isolated
+  let benignDecoy: PlatformAlert | undefined
+  if (level === 'L3') {
+    const benignPool = BENIGN_LOOKALIKE_KEYS.filter((k) => k !== tplKey && !peerKeys.includes(k) && templateByKey(k))
+    const bk = benignPool.length ? pick(benignPool) : undefined
+    if (bk) benignDecoy = ingestAlert(buildAlert(templateByKey(bk)!, ctx)).alert as PlatformAlert
+  }
+  return { chain, benignDecoy }
+}
+
 function categoriesForTemplate(key: string): string[] {
   const meta = metaForKey(key)
   if (!meta) return ['dns-network']
@@ -308,8 +441,14 @@ export function startScenario(sel: TrainingSelection): StartResult {
 export function startFromAlert(alertId: string, level: AnalystLevel, mode: LearningMode = 'guided', difficulty?: TrainingSelection['difficulty'], length: ScenarioLength = 'standard'): StartResult {
   const a = getAlertRaw(alertId)
   if (!a) throw new Error('alert not found')
-  const chain = a.chainId ? getAlertsByChain(a.chainId).filter((x) => x.id !== a.id) : []
   const tplKey = guessTemplateKey(a) ?? ''
+  // existing campaign peers first (chainId linkage); v15: L2/L3 practice on
+  // an ISOLATED alert synthesizes a correlated activity cluster sharing the
+  // primary's host/user/infrastructure so correlation + scoping decisions
+  // always have real targets (L3 adds a benign lookalike precision trap)
+  const ownChain = (a.chainId ? getAlertsByChain(a.chainId).filter((x) => x.id !== a.id) : []).slice(0, 4)
+  const synth = level !== 'L1' && ownChain.length < 2 ? synthesizePeers(a, level, tplKey) : null
+  const chain = [...ownChain, ...(synth?.chain ?? [])]
   const cats = categoriesForTemplate(a.chainId ? 'c2-beacon' : tplKey)
   const diff: TrainingSelection['difficulty'] = difficulty
     ?? (level === 'L3' ? 'advanced' : level === 'L2' ? 'intermediate' : 'standard')
@@ -324,7 +463,7 @@ export function startFromAlert(alertId: string, level: AnalystLevel, mode: Learn
     startedAt: new Date().toISOString(),
     queue: [
       { alertId: a.id, role: 'primary' as const },
-      ...chain.slice(0, 4).map((x) => ({ alertId: x.id, role: 'chain' as const })),
+      ...chain.map((x) => ({ alertId: x.id, role: 'chain' as const })),
     ],
     primaryAlertId: a.id,
     decisions: [],
@@ -332,8 +471,10 @@ export function startFromAlert(alertId: string, level: AnalystLevel, mode: Learn
     status: 'active',
   }
   const [nMin, nMax] = difficultySpec(diff).noiseAlerts
+  const noise = nMax > 0 ? generateNoise(rr(nMin, nMax), tplKey) : []
+  if (synth?.benignDecoy) noise.push(synth.benignDecoy)
   const compiled = compileScript({
-    alerts: { primary: a as PlatformAlert, chain: chain.slice(0, 4) as PlatformAlert[], noise: nMax > 0 ? generateNoise(rr(nMin, nMax), tplKey) : [] },
+    alerts: { primary: a as PlatformAlert, chain: chain as PlatformAlert[], noise },
     selection: sel,
   })
   instance.decisions = compiled

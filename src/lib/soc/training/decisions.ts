@@ -237,9 +237,9 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
       grading: 'set',
       correct: { ids: chainIds },
       hints: [
-        'Compare entities across alerts: same external IP, same attacker domain, same file hash.',
-        'Correlation evidence is in the Campaign tab of each alert — "confirmed" vs "suspected" matters.',
-        `${chainIds.length} of the ${queue.length} queue alerts share confirmed infrastructure with the primary.`,
+        'Compare entities across alerts: the same external IP, attacker domain or file hash is CONFIRMED infrastructure sharing — that is the campaign signal.',
+        'A shared host or account alone is NOT campaign membership: authorized activity hits the same assets all the time. Infrastructure is what links attackers.',
+        `${chainIds.length} of the ${queue.length} queue alerts share confirmed attacker infrastructure with the primary; the rest merely touch the same assets or are unrelated noise.`,
       ],
       hintPenalty: diff.hintPenalty,
     }
