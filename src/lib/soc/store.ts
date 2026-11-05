@@ -17,6 +17,7 @@ import {
 import { PLAYBOOKS, playbookStepsFor, type PlaybookStep } from '@/lib/soc/playbooks'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
 import { startHunt as startHuntSession, type HuntFinding, type HuntOutcome, type HuntSession, type HuntStoreSection, type HuntCall } from '@/lib/soc/hunt'
+import type { WorldWatchFinding, WorldWatchReport } from '@/lib/soc/world-watch'
 import { SOC_EXAMS, examById, examKey, isExamPassed } from '@/lib/soc/academy-exams'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import { trackExtras } from '@/lib/soc/academy-modules'
@@ -226,6 +227,7 @@ interface SocStore {
     events: Array<{ id: string; kind: 'ok' | 'info' | 'crit'; text: string }>
   }
   selectedAlertFallback?: string | null
+  worldWatch: WorldWatchReport[]          // AI Threat Radar scan history (newest first)
   loaded: boolean
   loadingPromise?: Promise<void>
 }
@@ -254,6 +256,7 @@ function store(): SocStore {
       metricHistory: [],
       lastSampleMs: 0,
       vm: freshVmState(),
+      worldWatch: [],
       loaded: false,
     }
   } else if (!g.__socStore.vm) {
@@ -262,6 +265,7 @@ function store(): SocStore {
   } else if (!g.__socStore.hunt) {
     g.__socStore.hunt = { sessions: [], seq: 0 }
   } else {
+    if (!g.__socStore.worldWatch) g.__socStore.worldWatch = []
     if (!g.__socStore.metricHistory) g.__socStore.metricHistory = []
     if (!g.__socStore.lastSampleMs) g.__socStore.lastSampleMs = 0
   }
@@ -294,6 +298,7 @@ interface ShiftSnapshotData {
   huntSeq?: number
   metricHistory?: MetricSample[]
   selectedAlertFallback?: string | null
+  worldWatch?: WorldWatchReport[]   // AI Threat Radar scan history
 }
 
 // v23: the ingest ceiling lets the pool sit between 250 and 300 alerts
@@ -318,6 +323,7 @@ function serializeLiveState(): ShiftSnapshotData {
     huntSeq: s.hunt.seq,
     metricHistory: s.metricHistory.slice(-288),
     selectedAlertFallback: s.selectedAlertFallback ?? null,
+    worldWatch: s.worldWatch.slice(0, 12),
   }
 }
 
@@ -363,6 +369,72 @@ function hydrateLiveState(data: ShiftSnapshotData): void {
     s.lastSampleMs = new Date(data.metricHistory[data.metricHistory.length - 1].t).getTime()
   }
   if (!s.selectedAlertFallback && data.selectedAlertFallback) s.selectedAlertFallback = data.selectedAlertFallback
+  // AI Threat Radar history: merge by id, newest first (cap 12)
+  if (Array.isArray(data.worldWatch) && data.worldWatch.length) {
+    const byId = new Map(s.worldWatch.map((r) => [r.id, r]))
+    for (const r of data.worldWatch) if (r?.id && !byId.has(r.id)) byId.set(r.id, r)
+    s.worldWatch = Array.from(byId.values())
+      .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
+      .slice(0, 12)
+  }
+}
+
+// ---------------- AI Threat Radar (World Watch) ----------------
+
+/** Store one finished radar scan (history cap 12, newest first). */
+export function pushWorldWatchReport(report: WorldWatchReport): void {
+  const s = store()
+  if (s.worldWatch.some((r) => r.id === report.id)) return
+  s.worldWatch = [report, ...s.worldWatch].slice(0, 12)
+  touchLiveState()
+}
+
+/** Return the radar scan history, newest first. */
+export function getWorldWatchReports(): WorldWatchReport[] {
+  return store().worldWatch
+}
+
+/** Keyword bridges: finding kind → incident-title words worth notifying. */
+const INCIDENT_KIND_WORDS: Record<string, string[]> = {
+  ransomware: ['ransom', 'encrypt'],
+  phishing: ['phish', 'mail', 'email', 'bec'],
+  malware: ['malware', 'dropper', 'loader', 'implant'],
+  apt: ['apt', 'lateral', 'c2', 'beacon', 'intrusion'],
+  cve: ['exploit', 'cve', 'vulnerab', 'patch'],
+  vulnerability: ['exploit', 'cve', 'vulnerab', 'patch'],
+  'data breach': ['exfil', 'breach', 'leak', 'data'],
+  'supply chain': ['supply', 'vendor', 'third-party'],
+  botnet: ['botnet', 'c2', 'beacon'],
+}
+
+/** Push a radar finding onto related OPEN incidents as an intel-update
+ *  timeline entry. Deterministic keyword match on incident titles; at most
+ *  one update per incident per scan, max 3 incidents per finding. */
+export function applyWorldWatchToIncidents(findings: WorldWatchFinding[]): Array<{ id: string; title: string; note: string }> {
+  const s = store()
+  const touched: Array<{ id: string; title: string; note: string }> = []
+  const open = s.incidents.filter((i) => i.status !== 'Closed')
+  if (!open.length || !findings.length) return touched
+  const now = new Date().toISOString()
+  for (const f of findings) {
+    const words = INCIDENT_KIND_WORDS[f.kind.toLowerCase()] ?? INCIDENT_KIND_WORDS[f.templateKey] ?? []
+    if (!words.length) continue
+    let hits = 0
+    for (const inc of open) {
+      if (hits >= 3) break
+      const title = inc.title.toLowerCase()
+      if (!words.some((w) => title.includes(w))) continue
+      // one radar update per incident per scan day
+      const dup = inc.timeline.some((t) => t.by === 'AI Threat Radar' && t.text.startsWith(`Live-web intel: ${f.threat}`))
+      if (dup) continue
+      const note = `Live-web intel: ${f.threat} — ${f.detectionIdea}${f.indicators.length ? ` Indicators: ${f.indicators.slice(0, 4).join(', ')}.` : ''}`
+      inc.timeline.push({ at: now, by: 'AI Threat Radar', text: note })
+      touched.push({ id: inc.id, title: inc.title, note })
+      hits += 1
+    }
+  }
+  if (touched.length) touchLiveState()
+  return touched
 }
 
 let snapshotTimer: ReturnType<typeof setTimeout> | null = null

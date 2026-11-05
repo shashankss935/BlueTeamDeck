@@ -13,12 +13,14 @@ import {
   detectIocKind, LOOKUP_SAMPLES,
 } from '@/lib/soc/intel-enrich'
 import type { LookupResult, LiveProviderResult } from '@/lib/soc/intel-live'
+import type { WorldWatchFinding, WorldWatchReport } from '@/lib/soc/world-watch'
 import { Panel, KpiCard, SeverityBadge, timeAgo } from './bits'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Search, Crosshair, Globe, Skull, CheckCircle2, Info, ShieldAlert, AlertTriangle,
-  Radar, ChevronRight, Eye, Ban, Activity, Link2, Server, Wifi, WifiOff, Clock, KeyRound, ExternalLink, ShieldCheck } from 'lucide-react'
+  Radar, ChevronRight, Eye, Ban, Activity, Link2, Server, Wifi, WifiOff, Clock, KeyRound, ExternalLink, ShieldCheck,
+  Sparkles, RefreshCw, Loader2, RadioTower, Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // ---------------- shared styling helpers ----------------
@@ -972,6 +974,359 @@ function AttackPanel({ selected, onSelect, onOpenAlert }: {
   )
 }
 
+// ---------------- AI Threat Radar (World Watch) ----------------
+// The internet-connected AI analyst. One scan = live web search →
+// AI analysis → new alerts injected into the queue → intel updates
+// pushed onto related open incidents. Every finding cites its sources.
+
+const SCAN_STAGES = [
+  'Searching the live web for fresh threats…',
+  'Reading the freshest sources — CVE trackers, vendor advisories, abuse feeds…',
+  'AI is analyzing the threat landscape and picking what matters…',
+  'Injecting product-realistic alerts into your queue…',
+  'Posting intel updates on related open incidents…',
+]
+
+const STATUS_CHIP: Record<WorldWatchReport['status'], { cls: string; label: string }> = {
+  complete: { cls: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300', label: 'complete' },
+  partial: { cls: 'border-amber-500/40 bg-amber-500/10 text-amber-300', label: 'partial' },
+  failed: { cls: 'border-red-500/40 bg-red-500/10 text-red-300', label: 'failed' },
+}
+
+function FindingCard({ f, onOpenAlert }: { f: WorldWatchFinding; onOpenAlert: (id: string) => void }) {
+  return (
+    <div className="rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <SeverityBadge s={f.severity} />
+        <span className="rounded border border-fuchsia-500/40 bg-fuchsia-500/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-fuchsia-300">{f.kind}</span>
+        {f.mitreId ? (
+          <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-px font-mono text-[9px] text-zinc-300">{f.mitreId} {f.mitreName}</span>
+        ) : null}
+        <span className="ml-auto text-[9px] font-bold uppercase tracking-wider text-zinc-600">{f.alertIds.length ? `${f.alertIds.length} alert${f.alertIds.length > 1 ? 's' : ''} injected` : 'no alert injected'}</span>
+      </div>
+      <div className="mt-1.5 text-sm font-semibold leading-snug text-zinc-100">{f.threat}</div>
+      {f.summary ? <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{f.summary}</p> : null}
+      {f.indicators.length ? (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {f.indicators.map((i) => (
+            <span key={i} className="rounded bg-zinc-800 px-1.5 py-px font-mono text-[10px] text-amber-200">{i}</span>
+          ))}
+        </div>
+      ) : null}
+      <div className="mt-2 flex gap-1.5 text-[10px] leading-relaxed text-zinc-500">
+        <Eye className="mt-px h-3 w-3 shrink-0 text-sky-400" />
+        <span><span className="font-semibold text-zinc-400">Watch for:</span> {f.detectionIdea}</span>
+      </div>
+      {f.sources.length ? (
+        <div className="mt-2 border-t border-zinc-800/80 pt-1.5">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">grounded in live sources</div>
+          <div className="mt-1 space-y-0.5">
+            {f.sources.map((s) => (
+              <a key={s.url} href={s.url} target="_blank" rel="noreferrer" className="group flex items-center gap-1 text-[10px] text-zinc-500 transition-colors hover:text-sky-300">
+                <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                <span className="truncate">{s.host}{s.date ? ` · ${s.date}` : ''} — {s.title}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {f.alertIds.length ? (
+        <div className="mt-2 space-y-0.5">
+          {f.alertIds.map((id) => (
+            <button key={id} onClick={() => onOpenAlert(id)} className="flex w-full items-center gap-1.5 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-left text-[10px] text-zinc-300 transition-colors hover:border-sky-500/40 hover:text-sky-200">
+              <ChevronRight className="h-3 w-3 text-zinc-600" />
+              <span className="font-mono font-bold">{id}</span>
+              <span className="text-zinc-500">— open in triage</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export function WorldWatchPanel({ onOpenAlert }: { onOpenAlert: (id: string) => void }) {
+  const pushNotif = useSoc((s) => s.pushNotif)
+  const [reports, setReports] = useState<WorldWatchReport[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [stageIdx, setStageIdx] = useState(0)
+  const [mode, setMode] = useState<'quick' | 'deep'>('quick')
+  const [auto, setAuto] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [askQ, setAskQ] = useState('')
+  const [askBusy, setAskBusy] = useState(false)
+  const [askA, setAskA] = useState<{ reply: string; webGrounded: boolean; sources: Array<{ title: string; url: string; host: string; date: string }> } | null>(null)
+  const scanningRef = useRef(false)
+  const autoRef = useRef(false)
+
+  // load history on mount (dedupe by id — dev reloads could persist twins)
+  useEffect(() => {
+    let alive = true
+    fetch('/api/soc/world-watch').then((r) => r.json()).then((d) => {
+      if (!alive || !Array.isArray(d?.reports)) return
+      const uniq: WorldWatchReport[] = []
+      const seen = new Set<string>()
+      for (const r of d.reports as WorldWatchReport[]) {
+        if (seen.has(r.id)) continue
+        seen.add(r.id)
+        uniq.push(r)
+      }
+      setReports(uniq)
+      if (uniq.length && !selectedId) setSelectedId(uniq[0].id)
+    }).catch(() => { /* radar history is optional */ })
+    return () => { alive = false }
+  }, [])
+
+  // stage ticker while a scan is in flight
+  useEffect(() => {
+    if (!scanning) return
+    setStageIdx(0)
+    const iv = window.setInterval(() => setStageIdx((i) => (i + 1) % SCAN_STAGES.length), 2200)
+    return () => window.clearInterval(iv)
+  }, [scanning])
+
+  const scan = useCallback(async (m: 'quick' | 'deep' = mode) => {
+    if (scanningRef.current) return
+    scanningRef.current = true
+    setScanning(true)
+    setErr(null)
+    try {
+      const r = await fetch('/api/soc/world-watch', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: m }),
+      })
+      const d = await r.json()
+      if (!r.ok || !d?.report) throw new Error(d?.error ?? 'Radar scan failed')
+      const rep = d.report as WorldWatchReport
+      setReports((prev) => [rep, ...prev.filter((x) => x.id !== rep.id)].slice(0, 12))
+      setSelectedId(rep.id)
+      if (rep.status === 'failed') {
+        pushNotif('crit', 'AI Threat Radar: scan failed', rep.note ?? 'No alerts were injected.')
+      } else if (rep.alertsAdded.length) {
+        pushNotif('warn', `AI Threat Radar: ${rep.alertsAdded.length} new alert${rep.alertsAdded.length > 1 ? 's' : ''} from the live web`,
+          rep.alertsAdded.map((a) => a.title).join(' · ').slice(0, 160))
+      } else {
+        pushNotif('info', 'AI Threat Radar: scan complete', 'The live web was scanned — nothing new worth an alert right now.')
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Radar scan failed')
+    } finally {
+      scanningRef.current = false
+      setScanning(false)
+    }
+  }, [mode, pushNotif])
+
+  // auto-watch: while on, run a quick scan every 10 minutes
+  useEffect(() => {
+    autoRef.current = auto
+    if (!auto) return
+    const iv = window.setInterval(() => {
+      if (!scanningRef.current && autoRef.current) void scan('quick')
+    }, 10 * 60 * 1000)
+    return () => window.clearInterval(iv)
+  }, [auto, scan])
+
+  const ask = useCallback(async () => {
+    const q = askQ.trim()
+    if (!q || askBusy) return
+    setAskBusy(true)
+    setAskA(null)
+    try {
+      const r = await fetch('/api/soc/ai-assist', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'landscape', question: q }),
+      })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d?.error ?? 'AI analyst unavailable')
+      setAskA({ reply: d.reply as string, webGrounded: !!d.webGrounded, sources: d.sources ?? [] })
+    } catch (e) {
+      setAskA({ reply: e instanceof Error ? e.message : 'AI analyst unavailable — try again.', webGrounded: false, sources: [] })
+    } finally {
+      setAskBusy(false)
+    }
+  }, [askQ, askBusy])
+
+  const selected = reports.find((r) => r.id === selectedId) ?? reports[0] ?? null
+
+  return (
+    <Panel
+      title={(
+        <span className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-sky-400" />
+          AI Threat Radar
+          <span className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-sky-300">
+            <RadioTower className="h-2.5 w-2.5" /> internet-connected
+          </span>
+        </span>
+      )}
+      right={(
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setAuto((v) => !v)}
+            className={cn('rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wider transition-colors',
+              auto ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200')}
+            title="Auto-watch: a quick scan every 10 minutes"
+          >
+            auto-watch {auto ? 'on' : 'off'}
+          </button>
+          <button
+            onClick={() => setMode((m) => (m === 'quick' ? 'deep' : 'quick'))}
+            disabled={scanning}
+            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-300 transition-colors hover:text-zinc-100 disabled:opacity-40"
+            title="Quick = 4 searches / Deep = 7 searches"
+          >
+            {mode} scan
+          </button>
+          <Button size="sm" onClick={() => void scan()} disabled={scanning} className="gap-1.5 bg-sky-600 text-white hover:bg-sky-500">
+            {scanning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            {scanning ? 'Scanning…' : 'Scan the live web'}
+          </Button>
+        </div>
+      )}
+    >
+      <div className="space-y-3 p-4">
+        <p className="text-[11px] leading-relaxed text-zinc-500">
+          The radar is your internet-connected AI analyst: it searches the <span className="text-zinc-300">real web</span> for fresh
+          threat activity — exploited CVEs, ransomware campaigns, phishing waves, APT activity — then injects matching alerts into
+          your queue, posts intel updates on related open incidents, and cites every source. Nothing is simulated about the intel;
+          only the detection payload is simulated.
+        </p>
+
+        {scanning ? (
+          <div className="flex items-center gap-2 rounded-md border border-sky-500/30 bg-sky-500/5 px-3 py-2.5">
+            <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
+            <span className="text-xs text-sky-200">{SCAN_STAGES[stageIdx]}</span>
+            <span className="ml-auto font-mono text-[10px] text-sky-500">{mode} scan</span>
+          </div>
+        ) : null}
+
+        {err ? (
+          <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">{err}</div>
+        ) : null}
+
+        {selected ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 pb-2">
+              <span className="font-mono text-xs font-bold text-zinc-200">{selected.id}</span>
+              <span className={cn('rounded border px-1.5 py-px text-[9px] font-bold uppercase tracking-wider', STATUS_CHIP[selected.status].cls)}>
+                {STATUS_CHIP[selected.status].label}
+              </span>
+              <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-zinc-400">{selected.mode}</span>
+              <span className="text-[10px] text-zinc-500">{timeAgo(selected.finishedAt || selected.startedAt)}</span>
+              <span className="text-[10px] text-zinc-500">· {selected.queries.length} searches · {selected.sourceCount} sources · {(selected.elapsedMs / 1000).toFixed(0)}s</span>
+              <span className="ml-auto flex gap-1.5 text-[10px] font-bold">
+                <span className="text-sky-300">{selected.findings.length} findings</span>
+                <span className="text-zinc-600">·</span>
+                <span className="text-amber-300">{selected.alertsAdded.length} alerts in</span>
+                {selected.incidentsTouched.length ? (
+                  <>
+                    <span className="text-zinc-600">·</span>
+                    <span className="text-fuchsia-300">{selected.incidentsTouched.length} incidents updated</span>
+                  </>
+                ) : null}
+              </span>
+            </div>
+
+            {selected.note ? (
+              <div className="rounded-md border border-amber-500/30 bg-amber-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-amber-200/90">{selected.note}</div>
+            ) : null}
+
+            <div className="grid gap-2 lg:grid-cols-2">
+              {selected.findings.map((f) => <FindingCard key={f.id} f={f} onOpenAlert={onOpenAlert} />)}
+            </div>
+
+            {selected.incidentsTouched.length ? (
+              <div className="rounded-md border border-fuchsia-500/25 bg-fuchsia-500/[0.05] p-3">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+                  <Activity className="h-3 w-3" /> intel updates pushed to open incidents
+                </div>
+                <div className="mt-1.5 space-y-1">
+                  {selected.incidentsTouched.map((t) => (
+                    <div key={t.id} className="text-[11px] leading-relaxed text-zinc-400">
+                      <span className="font-mono font-bold text-fuchsia-200">{t.id}</span> <span className="text-zinc-300">{t.title}</span> — {t.note}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : !scanning ? (
+          <div className="rounded-md border border-dashed border-zinc-800 bg-zinc-900/40 p-6 text-center">
+            <Sparkles className="mx-auto h-6 w-6 text-zinc-600" />
+            <p className="mt-2 text-xs text-zinc-400">No scans yet. Run your first scan — the AI goes out to the live web and comes back with today&apos;s real threats, grounded in sources.</p>
+            <div className="mx-auto mt-3 grid max-w-md gap-1 text-left text-[10px] text-zinc-600">
+              <span>· <span className="text-zinc-400">Quick scan</span> — 4 searches, ~2 findings, ~30s</span>
+              <span>· <span className="text-zinc-400">Deep scan</span> — 7 searches, ~3 findings, wider coverage</span>
+              <span>· <span className="text-zinc-400">Auto-watch</span> — re-scans every 10 minutes while you work</span>
+            </div>
+          </div>
+        ) : null}
+
+        {reports.length > 1 ? (
+          <div>
+            <div className="mb-1 text-[9px] font-bold uppercase tracking-wider text-zinc-600">scan history</div>
+            <div className="flex flex-wrap gap-1.5">
+              {reports.map((r) => (
+                <button key={r.id} onClick={() => setSelectedId(r.id)}
+                  className={cn('rounded border px-2 py-0.5 font-mono text-[10px] transition-colors',
+                    r.id === selected?.id ? 'border-sky-500/50 bg-sky-500/10 text-sky-200' : 'border-zinc-800 bg-zinc-900 text-zinc-500 hover:text-zinc-300')}>
+                  {r.id} · {r.findings.length}F/{r.alertsAdded.length}A
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Ask the internet-connected AI analyst */}
+        <div className="rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+            <Sparkles className="h-3 w-3 text-sky-400" /> ask the AI analyst — it searches the live web first
+          </div>
+          <div className="mt-2 flex gap-2">
+            <Input
+              value={askQ}
+              onChange={(e) => setAskQ(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void ask() }}
+              placeholder="e.g. What ransomware families are most active this week?"
+              className="h-8 flex-1 border-zinc-800 bg-zinc-950 text-xs"
+            />
+            <Button size="sm" variant="outline" onClick={() => void ask()} disabled={askBusy || !askQ.trim()} className="gap-1.5 border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800">
+              {askBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              Ask
+            </Button>
+          </div>
+          {askA ? (
+            <div className="mt-2.5 space-y-2">
+              <div className={cn('inline-flex items-center gap-1 rounded border px-1.5 py-px text-[9px] font-bold uppercase tracking-wider',
+                askA.webGrounded ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-300')}>
+                <RadioTower className="h-2.5 w-2.5" /> {askA.webGrounded ? 'grounded in live web results' : 'live web unreachable — from model knowledge'}
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-zinc-300">{askA.reply}</pre>
+              {askA.sources.length ? (
+                <div className="border-t border-zinc-800/80 pt-1.5">
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">sources consulted live</div>
+                  <div className="mt-1 space-y-0.5">
+                    {askA.sources.map((s, i) => (
+                      <a key={s.url} href={s.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[10px] text-zinc-500 transition-colors hover:text-sky-300">
+                        <span className="font-mono">[{i + 1}]</span>
+                        <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                        <span className="truncate">{s.host}{s.date ? ` · ${s.date}` : ''} — {s.title}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </Panel>
+  )
+}
+
 // ---------------- main view ----------------
 
 export function IntelView() {
@@ -1079,6 +1434,9 @@ export function IntelView() {
         <KpiCard label="ATT&CK coverage" value={`${avgCoverage}%`} sub="avg detection confidence" icon={<Crosshair className="h-4 w-4" />} />
         <KpiCard label="Intel-matched alerts" value={intelMatched} sub="live alerts touching known IOCs" tone={intelMatched ? 'text-amber-300' : 'text-zinc-300'} icon={<Link2 className="h-4 w-4" />} />
       </div>
+
+      {/* AI Threat Radar — internet-connected world watch */}
+      <WorldWatchPanel onOpenAlert={openAlert} />
 
       <IntelLookup
         q={lookupQ} onQChange={setLookupQ}

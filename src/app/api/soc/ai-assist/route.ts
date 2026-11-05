@@ -3,14 +3,95 @@ import ZAI from 'z-ai-web-dev-sdk'
 import { getAlertById } from '@/lib/soc/store'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 120
 
-// AI SOC mentor — coaches the trainee through triage of a specific alert.
-// Deliberately EXCLUDES the scoring verdict fields (groundTruth, why, actions)
-// so the mentor teaches HOW to decide instead of spoiling the answer.
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as { alertId?: string; question?: string; level?: 'L1' | 'L2' | 'L3' }
+    const body = (await req.json()) as {
+      alertId?: string
+      question?: string
+      level?: 'L1' | 'L2' | 'L3'
+      mode?: 'triage' | 'landscape'
+    }
+
+    // ========================================================
+    // LANDSCAPE MODE — the internet-connected AI analyst.
+    // Answers threat-landscape questions ("what ransomware is
+    // hot this week?", "any new phishing kits?") after running
+    // a LIVE web search, so the answer reflects today's real
+    // threat activity with citations — not stale training data.
+    // ========================================================
+    if (body.mode === 'landscape') {
+      const question = (body.question ?? '').trim()
+      if (!question) return NextResponse.json({ error: 'question required' }, { status: 400 })
+
+      const zai = await ZAI.create()
+      // two targeted searches: the question as asked + a SOC-lens variant
+      const searchPlan = [
+        { query: question.slice(0, 180), num: 6 },
+        { query: `${question.slice(0, 120)} latest this week SOC`, num: 5 },
+      ]
+      const settled = await Promise.allSettled(
+        searchPlan.map((s) => zai.functions.invoke('web_search', { ...s, recency_days: 21 })),
+      )
+      interface WebSrc { title: string; url: string; host: string; date: string; snippet: string }
+      const sources: WebSrc[] = []
+      const seen = new Set<string>()
+      for (const r of settled) {
+        if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue
+        for (const item of r.value as Array<{ url?: string; name?: string; snippet?: string; host_name?: string; date?: string }>) {
+          const url = item.url ?? ''
+          if (!url || seen.has(url)) continue
+          seen.add(url)
+          let host = item.host_name ?? ''
+          if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } }
+          sources.push({
+            title: (item.name ?? '').slice(0, 200),
+            url,
+            host,
+            date: item.date ?? '',
+            snippet: (item.snippet ?? '').slice(0, 350),
+          })
+        }
+      }
+      const grounded = sources.length > 0
+      const digest = sources.slice(0, 10).map((s, i) =>
+        `[${i + 1}] ${s.title}${s.date ? ` (${s.date})` : ''} — ${s.host}\n    ${s.snippet}\n    ${s.url}`,
+      ).join('\n\n')
+
+      const system = `You are the AI Threat Radar analyst inside CyberRange SOC — a senior threat-intelligence analyst briefing a SOC trainee.
+${grounded ? `You ran a LIVE web search seconds ago and the real results are below. GROUND your answer in them: cite sources inline as [1], [2] (the numbered entries). If the results are thin for part of the question, say so honestly instead of guessing.` : `The live web search returned nothing this time — answer from your own knowledge but OPEN by saying the live check failed and the answer may not reflect the very latest activity.`}
+
+Rules:
+- Be concrete: name campaigns, CVE ids, threat actors and dates exactly as the sources spell them. NEVER invent a CVE id, actor name or statistic.
+- Structure: a 1-2 sentence direct answer first, then "What the sources say" (3-5 bullets), then "What this means for our SOC" (2-3 practical bullets — detections to tune, indicators to watch, patches to prioritize).
+- Use PLAIN TEXT with section titles followed by a colon, dash bullets, and blank lines between sections. No markdown symbols. Max ~300 words.`
+
+      const user = grounded
+        ? `Trainee question: ${question}\n\nLive search results (fetched just now):\n\n${digest}`
+        : `Trainee question: ${question}`
+
+      const completion = await zai.chat.completions.create({
+        messages: [
+          { role: 'assistant', content: system },
+          { role: 'user', content: user },
+        ],
+        thinking: { type: 'disabled' },
+      })
+      const reply = completion.choices[0]?.message?.content
+      if (!reply) return NextResponse.json({ error: 'empty AI response' }, { status: 502 })
+      return NextResponse.json({
+        reply,
+        webGrounded: grounded,
+        sources: sources.slice(0, 8).map((s) => ({ title: s.title, url: s.url, host: s.host, date: s.date })),
+      })
+    }
+
+    // ========================================================
+    // TRIAGE MODE — alert-scoped mentor coaching (unchanged).
+    // Deliberately EXCLUDES the scoring verdict fields (groundTruth, why, actions)
+    // so the mentor teaches HOW to decide instead of spoiling the answer.
+    // ========================================================
     if (!body.alertId) return NextResponse.json({ error: 'alertId required' }, { status: 400 })
 
     const a = await getAlertById(body.alertId)
