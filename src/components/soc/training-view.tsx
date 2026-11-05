@@ -165,7 +165,7 @@ export function TrainingView() {
           <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-zinc-100"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400/25 to-violet-500/25 shadow-[0_0_14px_rgba(139,92,246,0.2)]"><GraduationCap className="h-4 w-4 text-cyan-300" /></span> Training <span className="text-neon-gradient">Lab</span></h1>
           <p className="mt-0.5 text-xs text-zinc-400">
             {tab === 'school'
-              ? 'Investigation School — the L1/L2/L3 level ladder walks every module step by step (L1 guided → L2 real cases → L3 run the module), plus the investigation method, full module lessons and hands-on missions.'
+              ? 'One clear path: ① Day-0 basics → ② the investigation method → ③ the L1/L2/L3 ladder → ④ module deep-dives → ⑤ graded scenarios. The green card always shows your next move.'
               : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
           </p>
         </div>
@@ -185,9 +185,31 @@ export function TrainingView() {
         </div>
       </div>
 
-      {tab === 'school' ? <ModuleLessons key="school" /> : (
+      {tab === 'school' ? (
+        <ModuleLessons
+          key="school"
+          attempts={history.length}
+          onGoLab={() => { setTab('lab'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+        />
+      ) : (
       <div key="lab" className="stagger-children space-y-4">
       <>
+
+      {/* first-run helper — removes the "where do I even start" moment */}
+      {!history.length ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-teal-300" />
+          <p className="min-w-0 flex-1 text-[11px] leading-snug text-zinc-300">
+            <span className="font-semibold text-teal-300">First scenario?</span> Everything below is already set to a sensible first run — L1 · Guided · Phishing · Standard. Change nothing, or start it in one click. (Want the guided tour instead? The <span className="font-semibold text-cyan-300">Investigation School</span> tab walks you here step by step.)
+          </p>
+          <Button
+            disabled={busy} onClick={() => void start(selection)}
+            className="press h-8 shrink-0 bg-gradient-to-r from-cyan-500 to-violet-500 px-4 text-[11px] font-bold text-white shadow-[0_0_14px_rgba(139,92,246,0.3)] hover:from-cyan-400 hover:to-violet-400"
+          >
+            <Play className="mr-1 h-3.5 w-3.5" /> {busy ? 'Generating…' : 'Start my first scenario'}
+          </Button>
+        </div>
+      ) : null}
 
       {/* recommendation banner */}
       {recommendations.length ? (

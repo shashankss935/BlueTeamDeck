@@ -25,12 +25,14 @@ import {
   saveLabProgress, totalMissionCount, totalQuizCount, trackStepsDone,
 } from '@/lib/soc/training/module-lessons'
 import { MODULE_TRACKS, totalTrackStepCount } from '@/lib/soc/training/level-tracks'
+import type { ModuleTrack } from '@/lib/soc/training/level-tracks'
 import type { ModuleLesson, PrimerCard } from '@/lib/soc/training/module-lessons'
+import { CASE_SIM, caseClosed, caseStagesSolved } from '@/lib/soc/training/investigation-method'
 import { InvestigationMethod } from '@/components/soc/training/investigation-method'
 import { LevelTracks } from '@/components/soc/training/level-tracks'
 import {
   Award, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
-  Compass, ExternalLink, Footprints, GraduationCap, Lightbulb, MapPin, MousePointerClick, Sparkles,
+  Compass, ExternalLink, Footprints, GraduationCap, Lightbulb, MapPin, MousePointerClick, Play, Sparkles,
   Target, TriangleAlert, Zap,
 } from 'lucide-react'
 
@@ -42,13 +44,15 @@ const GROUP_TONE: Record<string, string> = {
   Networking: 'border-amber-500/40 bg-amber-500/5 text-amber-300',
 }
 
-export function ModuleLessons() {
+export function ModuleLessons({ onGoLab, attempts = 0 }: { onGoLab?: () => void; attempts?: number }) {
   const setView = useSoc((s) => s.setView)
   const pushNotif = useSoc((s) => s.pushNotif)
 
   const [progress, setProgress] = useState(emptyLabProgress)
   const [openLesson, setOpenLesson] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
+  // one-click hand-off from the "Do this next" card → LevelTracks opens this track
+  const [autoTrack, setAutoTrack] = useState<string | null>(null)
 
   // localStorage is only safe after mount (client component behind ready gate);
   // 'soc-lab-progress' keeps this view in sync with the method track below
@@ -322,18 +326,182 @@ export function ModuleLessons() {
     )
   }
 
-  // ---------------- module grid ----------------
-  const primer = START_HERE[Math.min(primerIdx, START_HERE.length - 1)]
+  // ---------------- training path roadmap ----------------
+  // The answer to "where do I start?": five numbered stations, and ONE next
+  // action computed from real progress. First match wins:
+  //   ① Day-0 primer → ② guided case → ③ L1 ladder → ④ module lesson
+  //   → ③ L2 ladder → ③ L3 ladder → ⑤ Scenario Lab
   const primerDone = primerGraduated(progress)
   const primerPassed = primerChecksPassed(progress)
+  const caseSolved = caseStagesSolved(progress)
+  const caseDone = caseClosed(progress)
+  const ladderTotal = totalTrackStepCount()
+
+  function firstOpenTrack(level: 'L1' | 'L2' | 'L3'): ModuleTrack | undefined {
+    return MODULE_TRACKS.filter((t) => t.level === level)
+      .find((t) => trackStepsDone(progress, t.id, t.steps.length) < t.steps.length)
+  }
+  const openL1 = firstOpenTrack('L1')
+  const openL2 = firstOpenTrack('L2')
+  const openL3 = firstOpenTrack('L3')
+  const nextLesson = MODULE_LESSONS.find((l) => !lessonCertified(progress, l))
+  const primerFirstOpen = Math.max(0, START_HERE.findIndex((c) => !progress.primerQuiz[c.id]))
+
+  type NextAction =
+    | { kind: 'primer' }
+    | { kind: 'method' }
+    | { kind: 'track'; track: ModuleTrack }
+    | { kind: 'lesson'; lesson: ModuleLesson }
+    | { kind: 'lab' }
+  const next: NextAction =
+    !primerDone ? { kind: 'primer' }
+    : !caseDone ? { kind: 'method' }
+    : openL1 ? { kind: 'track', track: openL1 }
+    : nextLesson ? { kind: 'lesson', lesson: nextLesson }
+    : openL2 ? { kind: 'track', track: openL2 }
+    : openL3 ? { kind: 'track', track: openL3 }
+    : { kind: 'lab' }
+  const nextStation = next.kind === 'primer' ? 1 : next.kind === 'method' ? 2 : next.kind === 'track' ? 3 : next.kind === 'lesson' ? 4 : 5
+
+  function scrollToSec(id: string) {
+    window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  }
+  function jumpPrimer() { setOpenLesson(null); setPrimerIdx(primerFirstOpen); setPrimerWrong(false); scrollToSec('lab-sec-primer') }
+  function jumpMethod() { setOpenLesson(null); scrollToSec('lab-sec-method') }
+  function jumpLadder() { setOpenLesson(null); scrollToSec('lab-sec-ladder') }
+  function jumpModules() { setOpenLesson(null); scrollToSec('lab-sec-modules') }
+
+  // next-action copy (if/else keeps TS narrowing simple)
+  let nextTitle = ''
+  let nextWhy = ''
+  let nextCta = ''
+  let nextGo: () => void = () => {}
+  if (next.kind === 'primer') {
+    const c = START_HERE[primerFirstOpen]
+    nextTitle = `Day 0 basics — check ${primerFirstOpen + 1} of ${START_HERE.length}: “${c.title}”`
+    nextWhy = 'Six quick cards that explain a SOC, an alert and the attacker recipe in plain words — everything else builds on them.'
+    nextCta = 'Continue Day 0'
+    nextGo = jumpPrimer
+  } else if (next.kind === 'method') {
+    nextTitle = `The investigation method — guided case, call ${caseSolved + 1} of ${CASE_SIM.length}`
+    nextWhy = 'The 7-step workflow every real case follows. The guided case puts you on shift: you make every call, wrong picks are free.'
+    nextCta = 'Open the method'
+    nextGo = jumpMethod
+  } else if (next.kind === 'track') {
+    const t = next.track
+    const si = Math.max(0, t.steps.findIndex((_, i) => !progress.tracks[`${t.id}:${i}`]))
+    nextTitle = `${t.name} · ${t.level} — step ${si + 1} of ${t.steps.length}: “${t.steps[si].title}”`
+    nextWhy = t.level === 'L1'
+      ? 'The guided ladder: one step at a time, nothing assumed — do this → see that → done when.'
+      : t.level === 'L2'
+        ? 'A real case at investigator level — the order is given, the judgment is yours.'
+        : 'Run the module like the tier that owns it — independent, adversarial, program-level.'
+    nextCta = 'Open this track'
+    nextGo = () => { setOpenLesson(null); setAutoTrack(t.id); scrollToSec('lab-sec-ladder') }
+  } else if (next.kind === 'lesson') {
+    const l = next.lesson
+    const mDone = lessonMissionsDone(progress, l)
+    nextTitle = `Deepen it — the ${l.name} module lesson`
+    nextWhy = `Missions ${mDone}/${l.missions.length} done — hands-on tasks on the live telemetry plus the knowledge check.`
+    nextCta = 'Open the lesson'
+    nextGo = () => { setOpenLesson(l.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  } else {
+    nextTitle = attempts ? 'You know the craft — run your next graded scenario' : 'Prove it — run your first graded scenario'
+    nextWhy = 'The Scenario Lab grades real decisions on live telemetry; every run feeds your readiness and recommendations.'
+    nextCta = 'Open Scenario Lab'
+    nextGo = () => onGoLab?.()
+  }
+
+  const stations: Array<{ n: number; title: string; sub: string; done: number; total: number | null; go: () => void }> = [
+    { n: 1, title: 'Day 0 · the basics', sub: `${START_HERE.length} quick checks — zero knowledge assumed`, done: primerPassed, total: START_HERE.length, go: jumpPrimer },
+    { n: 2, title: 'Investigation method', sub: '7 steps + a guided case you decide', done: caseSolved, total: CASE_SIM.length, go: jumpMethod },
+    { n: 3, title: 'The level ladder', sub: 'L1 guided → L2 real case → L3 own it', done: ladderStepsDone, total: ladderTotal, go: jumpLadder },
+    { n: 4, title: 'Module deep-dives', sub: 'missions + knowledge checks', done: certifiedCount, total: MODULE_LESSONS.length, go: jumpModules },
+    { n: 5, title: 'Scenario Lab', sub: 'graded runs on live telemetry', done: attempts, total: null, go: () => onGoLab?.() },
+  ]
+
+  // ---------------- module grid ----------------
+  const primer = START_HERE[Math.min(primerIdx, START_HERE.length - 1)]
   const primerSolved = progress.primerQuiz[primer.id] ?? false
 
   return (
     <div className="space-y-4">
-      {/* Day-0 primer — zero-knowledge orientation */}
-      <div className={cn('rounded-lg border p-4', primerDone ? 'border-emerald-500/30 bg-emerald-500/[0.04]' : 'border-sky-500/30 bg-sky-500/[0.04]')}>
+      {/* ============ YOUR TRAINING PATH — the syllabus ============ */}
+      <div className="rounded-lg border border-cyan-500/25 bg-gradient-to-br from-cyan-500/[0.06] via-transparent to-violet-500/[0.06] p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Compass className="h-4 w-4 text-cyan-300" />
+          <h2 className="text-sm font-black tracking-tight text-zinc-100">Your training path</h2>
+          <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-cyan-300">start here</span>
+          <span className="ml-auto text-[10px] text-zinc-500">five stations, in order — jump anywhere, the green card always knows your next move</span>
+        </div>
+
+        {/* DO THIS NEXT — the single recommended action */}
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.07] p-3 shadow-[0_0_20px_rgba(52,211,153,0.08)]">
+          <span className="flex items-center gap-1.5 rounded bg-emerald-500/15 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-emerald-300">
+            <Play className="h-3 w-3" /> Do this next
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[12px] font-bold text-zinc-100" title={nextTitle}>{nextTitle}</div>
+            <div className="mt-0.5 line-clamp-1 text-[10px] text-zinc-500" title={nextWhy}>{nextWhy}</div>
+          </div>
+          <Button
+            size="sm"
+            className="press h-8 shrink-0 bg-emerald-600 px-4 text-[11px] font-bold text-white shadow-[0_0_14px_rgba(52,211,153,0.25)] hover:bg-emerald-500"
+            onClick={() => nextGo()}
+          >
+            {nextCta} <ChevronRight className="ml-1 h-3.5 w-3.5" />
+          </Button>
+        </div>
+
+        {/* the five stations */}
+        <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {stations.map((st) => {
+            const finished = st.total != null && st.done >= st.total
+            const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : null
+            return (
+              <button key={st.n} onClick={st.go}
+                className={cn('press rounded-lg border p-2.5 text-left transition-all',
+                  st.n === nextStation ? 'border-emerald-500/50 bg-emerald-500/[0.06] shadow-[0_0_16px_rgba(52,211,153,0.1)]'
+                    : finished ? 'border-emerald-500/25 bg-emerald-500/[0.03] hover:border-emerald-400/60'
+                    : 'border-zinc-800 bg-zinc-900/50 hover:border-cyan-500/50')}>
+                <div className="flex items-center gap-1.5">
+                  <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-black', finished || st.n === nextStation ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400')}>
+                    {finished ? <Check className="h-3 w-3" /> : st.n}
+                  </span>
+                  <span className="truncate text-[10.5px] font-bold text-zinc-200">{st.title}</span>
+                </div>
+                {st.n === nextStation ? (
+                  <div className="mt-1 flex items-center gap-1 text-[8px] font-black uppercase tracking-wider text-emerald-300">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    </span>
+                    you are here
+                  </div>
+                ) : (
+                  <div className="mt-1 line-clamp-1 text-[9px] text-zinc-500" title={st.sub}>{st.sub}</div>
+                )}
+                {pct != null ? (
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                      <div className={cn('h-full rounded-full transition-all', finished ? 'bg-emerald-400' : 'bg-gradient-to-r from-cyan-400 to-violet-500')} style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="font-mono text-[8px] text-zinc-600">{finished ? 'done' : `${st.done}/${st.total}`}</span>
+                  </div>
+                ) : (
+                  <div className="mt-1.5 font-mono text-[8px] text-zinc-600">{attempts ? `${attempts} graded run${attempts === 1 ? '' : 's'}` : 'no runs yet'}</div>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* ① Day-0 primer — zero-knowledge orientation */}
+      <div id="lab-sec-primer" className={cn('scroll-mt-3 rounded-lg border p-4', primerDone ? 'border-emerald-500/30 bg-emerald-500/[0.04]' : 'border-sky-500/30 bg-sky-500/[0.04]')}>
         <div className="flex flex-wrap items-center gap-2">
           <span className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider', primerDone ? 'bg-emerald-500/15 text-emerald-300' : 'bg-sky-500/15 text-sky-300')}>
+            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-sky-400/20 font-mono text-[9px] font-black text-sky-200">1</span>
             <Compass className="h-3.5 w-3.5" /> Day 0 · Start here
           </span>
           <span className="text-[10px] text-zinc-500">never touched security? this track assumes zero knowledge</span>
@@ -407,11 +575,19 @@ export function ModuleLessons() {
         </div>
       </div>
 
-      {/* the investigation method — how a real case works + guided case + study system */}
-      <InvestigationMethod />
+      {/* ② the investigation method — how a real case works + guided case + study system */}
+      <section id="lab-sec-method" className="scroll-mt-3 space-y-4">
+        <InvestigationMethod />
+      </section>
 
-      {/* the L1 → L2 → L3 level ladder — step-by-step tracks for every module */}
-      <LevelTracks onOpenLesson={(lessonId) => { setOpenLesson(lessonId); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+      {/* ③ the L1 → L2 → L3 level ladder — step-by-step tracks for every module */}
+      <section id="lab-sec-ladder" className="scroll-mt-3 space-y-4">
+        <LevelTracks
+          onOpenLesson={(lessonId) => { setOpenLesson(lessonId); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+          autoOpenTrack={autoTrack}
+          onAutoOpenConsumed={() => setAutoTrack(null)}
+        />
+      </section>
 
       {/* overall mastery */}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -439,12 +615,15 @@ export function ModuleLessons() {
         </div>
       </div>
 
-      {/* intro strip */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
-        <p className="text-[11px] leading-relaxed text-zinc-400">
-          {primerDone
-            ? 'Day 0 complete — you know what a SOC, an alert and the attacker recipe are. Next: the investigation method above teaches how a real case runs end-to-end, then climb the Level Ladder — L1 walks each module step by step, L2 hands you a real case, L3 makes you run the module — then pick any module for the deep lesson.'
-            : 'Brand new? Start with the Day 0 track above — zero knowledge assumed. Then walk the investigation method: seven steps every real case follows, a guided case where you make every call, and the Level Ladder — L1/L2/L3 step-by-step tracks for every module on the platform. After that, any of the fifteen module lessons opens with its own beginner box — and the Networking School takes you from zero networking to wire-level attack hunting.'}
+      {/* ④ module deep-dives — the lesson library */}
+      <div id="lab-sec-modules" className="scroll-mt-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/15 font-mono text-[10px] font-black text-cyan-300" title="Station 4 of your training path">4</span>
+          <h3 className="text-[11px] font-bold text-zinc-100">Module deep-dives — pick any module for the full lesson</h3>
+          <span className="ml-auto font-mono text-[10px] text-zinc-500">{certifiedCount}/{MODULE_LESSONS.length} certified</span>
+        </div>
+        <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
+          Every lesson opens with a beginner box, walks the module workflow, then hands you missions on the live telemetry and a knowledge check. The Networking School takes you from zero networking to wire-level attack hunting.
         </p>
       </div>
 

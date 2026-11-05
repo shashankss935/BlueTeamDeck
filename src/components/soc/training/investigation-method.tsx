@@ -92,6 +92,7 @@ export function InvestigationMethod() {
       {/* ============ the 7-step method — v21 3D tilt hero ============ */}
       <Tilt className="glow-cyan rounded-lg border border-cyan-500/25 bg-cyan-500/[0.03] p-4">
         <div className="flex flex-wrap items-center gap-2">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/15 font-mono text-[10px] font-black text-cyan-300" title="Station 2 of your training path">2</span>
           <span className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-cyan-500/20 to-violet-500/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-200 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.25)]">
             <Route className="h-3.5 w-3.5" /> The investigation method
           </span>

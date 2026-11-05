@@ -70,7 +70,16 @@ function viewLabel(v: string): string {
   return l?.name ?? VIEW_FALLBACK[v] ?? v
 }
 
-export function LevelTracks({ onOpenLesson }: { onOpenLesson?: (lessonId: string) => void }) {
+export function LevelTracks({
+  onOpenLesson,
+  /** When set (by the roadmap's "do this next" card), the wizard opens that track immediately. */
+  autoOpenTrack,
+  onAutoOpenConsumed,
+}: {
+  onOpenLesson?: (lessonId: string) => void
+  autoOpenTrack?: string | null
+  onAutoOpenConsumed?: () => void
+}) {
   const setView = useSoc((s) => s.setView)
   const pushNotif = useSoc((s) => s.pushNotif)
 
@@ -85,6 +94,17 @@ export function LevelTracks({ onOpenLesson }: { onOpenLesson?: (lessonId: string
     window.addEventListener('soc-lab-progress', reload)
     return () => window.removeEventListener('soc-lab-progress', reload)
   }, [])
+
+  // one-click resume from the roadmap: open the requested track at its first
+  // incomplete step, then tell the parent the command was consumed
+  useEffect(() => {
+    if (!autoOpenTrack || !trackById(autoOpenTrack)) return
+    const t = trackById(autoOpenTrack)!
+    if (t.level !== 'L1') setLevel(t.level)
+    open(autoOpenTrack)
+    onAutoOpenConsumed?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpenTrack])
 
   function mutate(fn: (p: LabProgress) => LabProgress) {
     const next = fn(loadLabProgress())
@@ -304,6 +324,7 @@ export function LevelTracks({ onOpenLesson }: { onOpenLesson?: (lessonId: string
       {/* ladder header */}
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
         <div className="flex flex-wrap items-center gap-2">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/15 font-mono text-[10px] font-black text-cyan-300" title="Station 3 of your training path">3</span>
           <Footprints className="h-4 w-4 text-cyan-400" />
           <h3 className="text-sm font-black tracking-tight text-zinc-100">The Level Ladder</h3>
           <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-cyan-300">new</span>
