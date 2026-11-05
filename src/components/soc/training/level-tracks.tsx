@@ -52,7 +52,7 @@ const LEVEL_TONE: Record<TrackLevel, { chip: string; bar: string; text: string; 
     bar: 'from-fuchsia-400 to-violet-400',
     text: 'text-fuchsia-300',
     ring: 'border-fuchsia-500/50',
-    glow: 'shadow-[0_0_18px_rgba(232,121,249,0.12)]',
+    glow: 'shadow-[0_0_18px_rgba(111,232,184,0.12)]',
   },
 }
 
@@ -95,17 +95,6 @@ export function LevelTracks({
     return () => window.removeEventListener('soc-lab-progress', reload)
   }, [])
 
-  // one-click resume from the roadmap: open the requested track at its first
-  // incomplete step, then tell the parent the command was consumed
-  useEffect(() => {
-    if (!autoOpenTrack || !trackById(autoOpenTrack)) return
-    const t = trackById(autoOpenTrack)!
-    if (t.level !== 'L1') setLevel(t.level)
-    open(autoOpenTrack)
-    onAutoOpenConsumed?.()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoOpenTrack])
-
   function mutate(fn: (p: LabProgress) => LabProgress) {
     const next = fn(loadLabProgress())
     saveLabProgress(next)
@@ -124,6 +113,20 @@ export function LevelTracks({
     if (first < 0) first = (t?.steps.length ?? 1) - 1
     setCursor(first)
   }
+
+  // one-shot resume command: open the requested track at its first incomplete
+  // step, then tell the parent the command was consumed. State updates run on
+  // a timeout (async) so nothing fires synchronously in the effect body.
+  useEffect(() => {
+    if (!autoOpenTrack || !trackById(autoOpenTrack)) return
+    const t = trackById(autoOpenTrack)!
+    const id = window.setTimeout(() => {
+      if (t.level !== 'L1') setLevel(t.level)
+      open(autoOpenTrack)
+      onAutoOpenConsumed?.()
+    }, 0)
+    return () => clearTimeout(id)
+  }, [autoOpenTrack])
 
   function completeStep(t: ModuleTrack, idx: number) {
     const key = `${t.id}:${idx}`
@@ -383,7 +386,7 @@ export function LevelTracks({
                 'rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5',
                 complete ? 'border-emerald-500/40 bg-emerald-500/5 shadow-[0_0_18px_rgba(52,211,153,0.08)] hover:border-emerald-400'
                   : started ? cn(tone.ring, 'bg-zinc-900/60 hover:border-cyan-500/50')
-                  : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-[0_0_18px_rgba(139,92,246,0.08)]',
+                  : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-[0_0_18px_rgba(163,230,53,0.08)]',
               )}
             >
               <div className="flex items-center gap-2">

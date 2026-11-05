@@ -128,7 +128,7 @@ function KillChainTab() {
         {KILL_CHAIN_STAGES.map((s, i) => (
           <button key={s.stage} onClick={() => setSel(i)}
             className={cn('press flex min-w-[132px] flex-1 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all',
-              sel === i ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_14px_rgba(139,92,246,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40')}>
+              sel === i ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_14px_rgba(163,230,53,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40')}>
             <span className={cn('font-mono text-sm font-black', sel === i ? 'text-cyan-300' : 'text-zinc-600')}>{s.n}</span>
             <span className="text-[10px] font-bold leading-tight text-zinc-200">{s.stage}</span>
           </button>
@@ -292,7 +292,7 @@ function TechniqueCard({ tech, idx, open, onToggle, templateIdx }: {
                       <span className="min-w-0 flex-1 truncate text-[10px] text-zinc-300">{r.title}</span>
                       <button
                         onClick={() => { setTrainingPreset(trainSelectionFor(r.key)); setView('training') }}
-                        className="press flex items-center gap-1 rounded bg-gradient-to-r from-cyan-500 to-violet-500 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                        className="press flex items-center gap-1 rounded bg-gradient-to-r from-cyan-500 to-violet-500 px-1.5 py-0.5 text-[9px] font-bold text-zinc-950">
                         <Play className="h-2.5 w-2.5" /> Train
                       </button>
                     </div>
@@ -529,7 +529,7 @@ function DiamondTab() {
         {DIAMOND_VERTICES.map((v, i) => (
           <button key={v.id} onClick={() => setSel(i)}
             className={cn('press flex min-w-[140px] flex-1 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all',
-              sel === i ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_14px_rgba(139,92,246,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40')}>
+              sel === i ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_14px_rgba(163,230,53,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40')}>
             <Diamond className={cn('h-3.5 w-3.5', sel === i ? 'text-cyan-300' : 'text-zinc-600')} />
             <span className="text-[11px] font-bold leading-tight text-zinc-200">{v.name}</span>
           </button>
@@ -1055,7 +1055,7 @@ export function FrameworksView() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-zinc-100">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400/25 to-violet-500/25 shadow-[0_0_14px_rgba(139,92,246,0.2)]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400/25 to-violet-500/25 shadow-[0_0_14px_rgba(163,230,53,0.2)]">
               <Target className="h-4 w-4 text-cyan-300" />
             </span>
             Framework <span className="text-neon-gradient">Library</span>
@@ -1066,7 +1066,7 @@ export function FrameworksView() {
           {TABS.map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)}
               className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all',
-                tab === t.id ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-white shadow-[0_0_14px_rgba(139,92,246,0.3)]' : 'text-zinc-500 hover:text-zinc-200')}>
+                tab === t.id ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-zinc-950 shadow-[0_0_14px_rgba(163,230,53,0.3)]' : 'text-zinc-500 hover:text-zinc-200')}>
               <t.icon className="h-3.5 w-3.5" /> {t.label}
             </button>
           ))}

@@ -63,11 +63,11 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --chart-1: oklch(0.52 0.12 125);
+  --chart-2: oklch(0.55 0.09 165);
+  --chart-3: oklch(0.7 0.15 80);
+  --chart-4: oklch(0.55 0.1 230);
+  --chart-5: oklch(0.55 0.19 20);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -97,14 +97,14 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
+  --chart-1: oklch(0.8 0.19 125);
+  --chart-2: oklch(0.82 0.13 165);
+  --chart-3: oklch(0.84 0.15 85);
+  --chart-4: oklch(0.78 0.11 230);
+  --chart-5: oklch(0.71 0.18 15);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary: oklch(0.8 0.19 125);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
@@ -122,53 +122,54 @@
 }
 
 /* ============================================================
-   ULTRAVIOLET THEME (v21)
-   Third identity in the series (zinc/teal → navy/cyan → this):
-   violet-black canvas, electric violet + fuchsia + gold accents,
-   acid-lime XP pops. Implemented as a @theme remap so every
-   legacy `cyan-*` class renders violet, every `violet-*` renders
-   fuchsia, every `teal-*` renders emerald — zero component churn.
-   Amber stays amber on purpose: purple-and-gold is the identity.
+   NIGHTWATCH THEME (v26)
+   Fourth identity in the series (zinc/teal → navy/cyan →
+   ultraviolet → this): the ops-room radar look. Green-black
+   canvas, ACID LIME primary (terminal energy), PHOSPHOR MINT
+   secondary, ember-gold prestige accents. Implemented as a
+   @theme remap so every legacy `cyan-*` class renders lime,
+   every `violet-*` renders mint, every `teal-*` renders
+   emerald — zero component churn. Red/amber/yellow stay
+   untouched on purpose: they are severity semantics.
    ============================================================ */
 
 /*
-  Ultraviolet palette — LIGHT values are the @theme default so a plain
-  page (no class) renders the light identity. The dark identity lives in
-  the `html.dark` block below and is activated by next-themes (class
-  strategy, defaultTheme="dark"). Every component utility built on these
-  shades (bg-zinc-900/60, text-cyan-300, border-zinc-800, …) flips
-  automatically — components carry zero theme-specific classes.
+  Nightwatch palette — LIGHT values ("eucalyptus paper") are the
+  @theme default so a plain page (no class) renders the light
+  identity. The dark identity ("radar green") lives in the
+  `html.dark` block below and is activated by next-themes (class
+  strategy, defaultTheme="dark"). Every component utility built on
+  these shades (bg-zinc-900/60, text-cyan-300, border-zinc-800, …)
+  flips automatically — components carry zero theme-specific classes.
 */
 @theme {
-  /* lavender-paper neutrals (dark twin: violet-black) */
-  --color-zinc-950: #f7f5fd;
-  --color-zinc-900: #efeaf9;
-  --color-zinc-800: #e2daf4;
-  --color-zinc-700: #cfc4ea;
-  /* v23: 600 darkened again — #8b7db4 measured 3.42:1 on paper / 3.13:1 on
-     cards, failing AA for the 9–11px hint text that uses it everywhere.
-     #6f6296 holds ≥4.6:1 on paper, cards and panels. 500 stays darker. */
-  --color-zinc-600: #6f6296;
-  --color-zinc-500: #635a86;
-  --color-zinc-400: #544c75;
-  --color-zinc-300: #453d61;
-  --color-zinc-200: #352e4d;
-  --color-zinc-100: #262039;
+  /* eucalyptus-paper neutrals (dark twin: radar green-black) */
+  --color-zinc-950: #f3faf5;
+  --color-zinc-900: #ecf4ef;
+  --color-zinc-800: #dfece4;
+  --color-zinc-700: #cbe0d3;
+  /* 600 darkened for AA on the 9–11px hint text that uses it everywhere */
+  --color-zinc-600: #4f7263;
+  --color-zinc-500: #3f5c4e;
+  --color-zinc-400: #32483d;
+  --color-zinc-300: #26382f;
+  --color-zinc-200: #1b2b23;
+  --color-zinc-100: #12201a;
 
-  /* legacy cyan classes → deep violet (readable on light) */
-  --color-cyan-100: #4c3a9e;
-  --color-cyan-200: #5546a8;
-  --color-cyan-300: #6d28d9;
-  --color-cyan-400: #7c3aed;
-  --color-cyan-500: #6d28d9;
-  --color-cyan-600: #5b21b6;
-  --color-cyan-700: #4c1d95;
+  /* legacy cyan classes → deep olive-lime (readable on light) */
+  --color-cyan-100: #3f5f10;
+  --color-cyan-200: #466d12;
+  --color-cyan-300: #4d7c0f;
+  --color-cyan-400: #578b16;
+  --color-cyan-500: #4d7c0f;
+  --color-cyan-600: #406610;
+  --color-cyan-700: #34530c;
 
-  /* legacy violet classes → dark fuchsia */
-  --color-violet-300: #a21caf;
-  --color-violet-400: #c026d3;
-  --color-violet-500: #c026d3;
-  --color-violet-600: #a21caf;
+  /* legacy violet classes → deep mint-teal */
+  --color-violet-300: #0c7a5e;
+  --color-violet-400: #0d8a6a;
+  --color-violet-500: #0c7a5e;
+  --color-violet-600: #0a6650;
 
   /* legacy teal classes (benign/success semantics) → dark emerald */
   --color-teal-200: #047857;
@@ -180,7 +181,7 @@
   /* emerald-300 appears on light cards — darken for contrast */
   --color-emerald-300: #059669;
 
-  /* pastel-300/400 accents (gold identity + status hues) → readable dark twins */
+  /* pastel-300/400 accents (status hues) → readable dark twins */
   --color-amber-100: #92400e;
   --color-amber-300: #d97706;
   --color-amber-400: #d97706;
@@ -193,37 +194,36 @@
   --color-sky-300: #0284c7;
 
   /* named identity tokens */
-  --color-neon-violet: #7c3aed;
-  --color-neon-fuchsia: #c026d3;
-  --color-neon-lime: #65a30d;
-  --color-neon-gold: #d97706;
+  --color-neon-lime: #4d7c0f;
+  --color-neon-mint: #0c7a5e;
+  --color-neon-gold: #b45309;
 }
 
-/* DARK — the original Ultraviolet identity, scoped under html.dark */
+/* DARK — the Nightwatch radar identity, scoped under html.dark */
 html.dark {
-  --color-zinc-950: #08050f;
-  --color-zinc-900: #0e0a1c;
-  --color-zinc-800: #1b1430;
-  --color-zinc-700: #2a1f4d;
-  --color-zinc-600: #3d2e66;
-  --color-zinc-500: #6a5a96;
-  --color-zinc-400: #9487bd;
-  --color-zinc-300: #b9aedb;
-  --color-zinc-200: #d5cdee;
-  --color-zinc-100: #ebe6f7;
+  --color-zinc-950: #050807;
+  --color-zinc-900: #0a100d;
+  --color-zinc-800: #111a15;
+  --color-zinc-700: #1a2921;
+  --color-zinc-600: #26382e;
+  --color-zinc-500: #5d7f6e;
+  --color-zinc-400: #8fa99a;
+  --color-zinc-300: #b6ccbf;
+  --color-zinc-200: #d5e6da;
+  --color-zinc-100: #edf5ef;
 
-  --color-cyan-100: #ede9fe;
-  --color-cyan-200: #ddd6fe;
-  --color-cyan-300: #c4b5fd;
-  --color-cyan-400: #a78bfa;
-  --color-cyan-500: #8b5cf6;
-  --color-cyan-600: #7c3aed;
-  --color-cyan-700: #6d28d9;
+  --color-cyan-100: #f0fcc9;
+  --color-cyan-200: #e2f8a8;
+  --color-cyan-300: #cdf56e;
+  --color-cyan-400: #b8ef4a;
+  --color-cyan-500: #a3e635;
+  --color-cyan-600: #8bc923;
+  --color-cyan-700: #72a81a;
 
-  --color-violet-300: #f0abfc;
-  --color-violet-400: #e879f9;
-  --color-violet-500: #d946ef;
-  --color-violet-600: #c026d3;
+  --color-violet-300: #a5f0d2;
+  --color-violet-400: #6fe8b8;
+  --color-violet-500: #45dca2;
+  --color-violet-600: #2cc98d;
 
   --color-teal-200: #a7f3d0;
   --color-teal-300: #6ee7b7;
@@ -245,39 +245,53 @@ html.dark {
   --color-fuchsia-300: #f0abfc;
   --color-sky-300: #7dd3fc;
 
-  --color-neon-violet: #8b5cf6;
-  --color-neon-fuchsia: #d946ef;
   --color-neon-lime: #a3e635;
+  --color-neon-mint: #45dca2;
   --color-neon-gold: #fbbf24;
 }
 
 /* chart structural colors — consumed by recharts props via var() */
 :root {
-  --chart-grid: #e2dbf3;
-  --chart-tick: #776e94;
-  --chart-tick-strong: #514a6e;
+  --chart-grid: #ddece2;
+  --chart-tick: #5d7f6e;
+  --chart-tick-strong: #33483d;
   --chart-tip-bg: #ffffff;
-  --chart-tip-border: #d9d0ee;
-  --chart-tip-text: #4c4566;
-  --chart-cursor: rgba(124, 58, 237, 0.06);
+  --chart-tip-border: #cbe0d4;
+  --chart-tip-text: #33483d;
+  --chart-cursor: rgba(107, 142, 35, 0.07);
 }
 html.dark {
-  --chart-grid: #2a2144;
-  --chart-tick: #8b83a5;
-  --chart-tick-strong: #aebbd8;
-  --chart-tip-bg: #0a0f1c;
-  --chart-tip-border: #2b2247;
-  --chart-tip-text: #aebbd8;
+  --chart-grid: #182a21;
+  --chart-tick: #7e9c8c;
+  --chart-tick-strong: #b6ccbf;
+  --chart-tip-bg: #0a120e;
+  --chart-tip-border: #1a2921;
+  --chart-tip-text: #b6ccbf;
   --chart-cursor: rgba(255, 255, 255, 0.04);
 }
 
-/* slow aurora glow behind everything — panels with alpha pick it up */
+/* RangeMark logo ink — one var pair so the same SVG flips with the theme */
+:root {
+  --mark-line: #4d7c0f;
+  --mark-line2: #0c7a5e;
+  --mark-fill: #ecf4ef;
+  --mark-gold: #b45309;
+}
+html.dark {
+  --mark-line: #cdf56e;
+  --mark-line2: #6fe8b8;
+  --mark-fill: #0d1712;
+  --mark-gold: #fbbf24;
+}
+
 body {
-  background: #f7f5fd;
+  background: #f3faf5;
 }
 html.dark body {
-  background: #08050f;
+  background: #050807;
 }
+
+/* nightwatch ambience — phosphor glow behind everything */
 body::before {
   content: '';
   position: fixed;
@@ -285,12 +299,33 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(42% 38% at 72% 18%, rgba(217, 70, 239, 0.13), transparent 70%),
-    radial-gradient(38% 32% at 18% 82%, rgba(139, 92, 246, 0.15), transparent 70%),
-    radial-gradient(30% 26% at 88% 76%, rgba(59, 130, 246, 0.09), transparent 70%),
-    radial-gradient(28% 28% at 40% 30%, rgba(251, 191, 36, 0.05), transparent 70%);
+    radial-gradient(42% 38% at 74% 14%, rgba(111, 232, 184, 0.10), transparent 70%),
+    radial-gradient(38% 32% at 16% 82%, rgba(163, 230, 53, 0.08), transparent 70%),
+    radial-gradient(30% 26% at 88% 78%, rgba(255, 178, 36, 0.04), transparent 70%),
+    radial-gradient(28% 28% at 38% 34%, rgba(69, 220, 162, 0.05), transparent 70%);
   animation: aurora-drift 40s ease-in-out infinite alternate;
 }
+
+/* ops-room radar grid — faint graph lines, strongest near the top */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(79, 114, 99, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79, 114, 99, 0.055) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(90% 80% at 50% 10%, #000 18%, transparent 90%);
+  mask-image: radial-gradient(90% 80% at 50% 10%, #000 18%, transparent 90%);
+}
+html.dark body::after {
+  background-image:
+    linear-gradient(rgba(163, 230, 53, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(163, 230, 53, 0.035) 1px, transparent 1px);
+}
+
 @keyframes aurora-drift {
   0%   { transform: translate3d(-3%, -2%, 0) scale(1); }
   50%  { transform: translate3d(3%, 2%, 0) scale(1.06); }
@@ -304,48 +339,48 @@ body::before {
 }
 .animate-pulse-soft { animation: pulse-soft 2.4s ease-in-out infinite; }
 
-/* gradient headline utility — violet → fuchsia → gold */
+/* gradient headline utility — lime → mint → gold */
 .text-neon-gradient {
-  background-image: linear-gradient(100deg, #6d28d9 0%, #c026d3 52%, #d97706 100%);
+  background-image: linear-gradient(100deg, #4d7c0f 0%, #0c7a5e 52%, #b45309 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 .dark .text-neon-gradient {
-  background-image: linear-gradient(100deg, #c4b5fd 0%, #e879f9 52%, #fcd34d 100%);
+  background-image: linear-gradient(100deg, #cdf56e 0%, #6fe8b8 52%, #fcd34d 100%);
 }
 
 /* glass panel utility (frosted look with proper tint, per glassmorphism practice) */
 .glass {
-  background: rgba(251, 250, 255, 0.72);
+  background: rgba(246, 252, 248, 0.72);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-color: rgba(124, 58, 237, 0.14);
+  border-color: rgba(79, 114, 99, 0.16);
 }
 .dark .glass {
-  background: rgba(14, 10, 28, 0.62);
-  border-color: rgba(196, 181, 253, 0.10);
+  background: rgba(10, 16, 13, 0.62);
+  border-color: rgba(111, 232, 184, 0.08);
 }
 
-/* neon glow rings used on hero cards */
-.glow-cyan { box-shadow: 0 0 32px rgba(139, 92, 246, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
-.glow-violet { box-shadow: 0 0 32px rgba(217, 70, 239, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+/* phosphor glow rings used on hero cards */
+.glow-cyan { box-shadow: 0 0 32px rgba(163, 230, 53, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+.glow-violet { box-shadow: 0 0 32px rgba(69, 220, 162, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
 
 /* scrollbar + selection in theme */
-::selection { background: rgba(139, 92, 246, 0.32); }
+::selection { background: rgba(163, 230, 53, 0.32); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #d7cfef;
-  border: 2px solid #f7f5fd;
+  background: #cfe4d6;
+  border: 2px solid #f3faf5;
   border-radius: 8px;
 }
-::-webkit-scrollbar-thumb:hover { background: #c2b5e6; }
+::-webkit-scrollbar-thumb:hover { background: #b6d6c2; }
 .dark ::-webkit-scrollbar-thumb {
-  background: #2a1f4d;
-  border-color: #08050f;
+  background: #1a2921;
+  border-color: #050807;
 }
-.dark ::-webkit-scrollbar-thumb:hover { background: #3d2e66; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #26382e; }
 
 /* ============================================================
    MOTION & INTERACTION LAYER (v20+)
@@ -389,21 +424,21 @@ body::before {
 }
 .animate-palette-in { animation: palette-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* --- micro-interaction: card lift + violet focus glow on hover --- */
+/* --- micro-interaction: card lift + lime focus glow on hover --- */
 .card-hover {
   transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.25s ease;
 }
 .card-hover:hover {
   transform: translateY(-2px);
-  border-color: rgba(139, 92, 246, 0.40);
-  box-shadow: 0 10px 28px -10px rgba(139, 92, 246, 0.22), 0 0 0 1px rgba(139, 92, 246, 0.08);
+  border-color: rgba(163, 230, 53, 0.40);
+  box-shadow: 0 10px 28px -10px rgba(163, 230, 53, 0.22), 0 0 0 1px rgba(163, 230, 53, 0.08);
 }
 
 /* quieter variant for large panels: border brighten + ambient glow */
 .panel-hover { transition: border-color 0.25s ease, box-shadow 0.25s ease; }
 .panel-hover:hover {
-  border-color: rgba(196, 181, 253, 0.24);
-  box-shadow: 0 0 28px -14px rgba(139, 92, 246, 0.35);
+  border-color: rgba(111, 232, 184, 0.24);
+  box-shadow: 0 0 28px -14px rgba(163, 230, 53, 0.35);
 }
 
 /* button / row press feedback */
@@ -436,23 +471,23 @@ body::before {
 }
 .xp-float { animation: xp-float 2.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* gradient-bordered hero chrome (rank-up banner, featured cards) — violet→fuchsia→gold */
+/* gradient-bordered hero chrome (rank-up banner, featured cards) — lime→mint→gold */
 .edge-gradient {
   border: 1px solid transparent;
   background:
     linear-gradient(rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.94)) padding-box,
-    linear-gradient(120deg, rgba(124, 58, 237, 0.70), rgba(192, 38, 211, 0.60), rgba(217, 119, 6, 0.45)) border-box;
+    linear-gradient(120deg, rgba(77, 124, 15, 0.70), rgba(12, 122, 94, 0.60), rgba(180, 83, 9, 0.45)) border-box;
 }
 .dark .edge-gradient {
   background:
-    linear-gradient(rgba(14, 10, 28, 0.94), rgba(14, 10, 28, 0.94)) padding-box,
-    linear-gradient(120deg, rgba(139, 92, 246, 0.70), rgba(217, 70, 239, 0.60), rgba(251, 191, 36, 0.40)) border-box;
+    linear-gradient(rgba(10, 16, 13, 0.94), rgba(10, 16, 13, 0.94)) padding-box,
+    linear-gradient(120deg, rgba(163, 230, 53, 0.70), rgba(69, 220, 162, 0.60), rgba(251, 191, 36, 0.40)) border-box;
 }
 
 /* breathing glow for "live" badges */
 @keyframes glow-breathe {
-  0%, 100% { box-shadow: 0 0 10px rgba(139, 92, 246, 0.30); }
-  50%      { box-shadow: 0 0 22px rgba(217, 70, 239, 0.55); }
+  0%, 100% { box-shadow: 0 0 10px rgba(163, 230, 53, 0.30); }
+  50%      { box-shadow: 0 0 22px rgba(69, 220, 162, 0.55); }
 }
 .animate-glow-breathe { animation: glow-breathe 2.6s ease-in-out infinite; }
 
@@ -469,10 +504,10 @@ body::before {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 30%), rgba(139, 92, 246, 0.05), transparent 65%);
+  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 30%), rgba(163, 230, 53, 0.045), transparent 65%);
 }
 .dark .spotlight-layer {
-  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 30%), rgba(139, 92, 246, 0.075), transparent 65%);
+  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 30%), rgba(163, 230, 53, 0.07), transparent 65%);
 }
 
 /* --- per-card cursor glow (Linear/Vercel style) --- */
@@ -485,10 +520,10 @@ body::before {
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.3s ease;
-  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(124, 58, 237, 0.07), transparent 65%);
+  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(107, 142, 35, 0.08), transparent 65%);
 }
 .dark .card-spotlight::before {
-  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(167, 139, 250, 0.12), transparent 65%);
+  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(205, 245, 110, 0.10), transparent 65%);
 }
 .card-spotlight:hover::before { opacity: 1; }
 
@@ -498,7 +533,7 @@ body::before {
   border-radius: 9999px;
   pointer-events: none;
   transform: translate(-50%, -50%) scale(0);
-  background: radial-gradient(circle, rgba(196, 181, 253, 0.35), rgba(139, 92, 246, 0.16) 55%, transparent 70%);
+  background: radial-gradient(circle, rgba(205, 245, 110, 0.35), rgba(163, 230, 53, 0.16) 55%, transparent 70%);
   animation: ripple-go 0.55s ease-out forwards;
 }
 @keyframes ripple-go {
@@ -518,7 +553,7 @@ body::before {
   inset: -2px;
   border-radius: inherit;
   padding: 2px;
-  background: conic-gradient(from var(--ring-angle), #8b5cf6, #d946ef, #fbbf24, #8b5cf6);
+  background: conic-gradient(from var(--ring-angle), #a3e635, #45dca2, #fbbf24, #a3e635);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -571,10 +606,10 @@ body::before {
 .type-caret::after {
   content: '▊';
   margin-left: 3px;
-  color: #7c3aed;
+  color: #4d7c0f;
   animation: caret-blink 1s steps(1) infinite;
 }
-.dark .type-caret::after { color: #a78bfa; }
+.dark .type-caret::after { color: #b8ef4a; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 
 /* --- CSS-only tooltip --- */
@@ -592,21 +627,40 @@ body::before {
   padding: 4px 8px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.97);
-  border: 1px solid rgba(124, 58, 237, 0.35);
-  color: #352e4d;
-  box-shadow: 0 8px 20px -8px rgba(124, 58, 237, 0.35);
+  border: 1px solid rgba(107, 142, 35, 0.35);
+  color: #26382f;
+  box-shadow: 0 8px 20px -8px rgba(77, 124, 15, 0.35);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease, transform 0.15s ease;
   z-index: 70;
 }
 .dark .tip::after {
-  background: rgba(20, 14, 38, 0.96);
-  border: 1px solid rgba(139, 92, 246, 0.35);
-  color: #d5cdee;
-  box-shadow: 0 8px 20px -8px rgba(139, 92, 246, 0.45);
+  background: rgba(9, 18, 13, 0.96);
+  border: 1px solid rgba(163, 230, 53, 0.30);
+  color: #d5e6da;
+  box-shadow: 0 8px 20px -8px rgba(163, 230, 53, 0.45);
 }
 .tip:hover::after { opacity: 1; transform: translateX(-50%) scale(1); }
+
+/* ============================================================
+   RANGEMARK LOGO MOTION (v26)
+   The radar sweep inside the hex shield rotates; the gold
+   blip breathes. transform-box:view-box makes the sweep pivot
+   on the viewBox center (24,24) in every modern browser.
+   ============================================================ */
+.radar-sweep {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: radar-spin 3.6s linear infinite;
+}
+@keyframes radar-spin { to { transform: rotate(360deg); } }
+
+.blip-gold { animation: blip-breathe 2.4s ease-in-out infinite; }
+@keyframes blip-breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.2; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   body::before { animation: none; }
@@ -620,6 +674,7 @@ body::before {
   .confetti-bit { animation: none; opacity: 0; }
   .tilt { transition: none; }
   .type-caret::after { animation: none; }
+  .radar-sweep, .blip-gold { animation: none; }
 }
 
 /* ============================================================
@@ -630,7 +685,8 @@ body::before {
    ============================================================ */
 @media print {
   body { background: #ffffff !important; }
-  body::before { display: none !important; }           /* aurora glow — never print */
+  body::before { display: none !important; }           /* phosphor glow — never print */
+  body::after { display: none !important; }            /* radar grid — never print */
   body * { visibility: hidden; }
   .aar-print, .aar-print * { visibility: visible; }
   .aar-print { position: absolute; left: 0; top: 0; width: 100%; border-radius: 0 !important; border: 0 !important; box-shadow: none !important; }

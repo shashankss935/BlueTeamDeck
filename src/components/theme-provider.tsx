@@ -2,7 +2,7 @@
 
 // ============================================================
 // Theme provider — next-themes with the class strategy.
-// `defaultTheme="dark"` keeps the Ultraviolet identity as the
+// `defaultTheme="dark"` keeps the Nightwatch identity as the
 // baseline; the ThemeToggle flips `light` / `dark` on <html>,
 // which globals.css uses to scope the whole palette.
 // ============================================================

@@ -640,7 +640,7 @@ export function ModuleLessons({ onGoLab, attempts = 0 }: { onGoLab?: () => void;
               const cert = lessonCertified(progress, l)
               return (
                 <button key={l.id} onClick={() => setOpenLesson(l.id)}
-                  className={cn('rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5', cert ? 'border-emerald-500/40 bg-emerald-500/5 shadow-[0_0_18px_rgba(52,211,153,0.08)] hover:border-emerald-400' : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-[0_0_18px_rgba(139,92,246,0.08)]')}>
+                  className={cn('rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5', cert ? 'border-emerald-500/40 bg-emerald-500/5 shadow-[0_0_18px_rgba(52,211,153,0.08)] hover:border-emerald-400' : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-[0_0_18px_rgba(163,230,53,0.08)]')}>
                   <div className="flex items-center gap-2">
                     <l.icon className={cn('h-4 w-4', cert ? 'text-emerald-400' : 'text-cyan-400')} />
                     <span className="text-[11px] font-bold text-zinc-100">{l.name}</span>

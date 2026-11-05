@@ -116,9 +116,12 @@ export function CareerView() {
   }, [])
 
   // v26: the persisted goal arrives with the state wire — adopt it once loaded
-  useEffect(() => {
-    if (progress?.targetTrack !== undefined && progress?.targetTrack !== null) setGoalTrack(progress.targetTrack)
-  }, [progress?.targetTrack])
+  // (render-adjust pattern: compare during render instead of an effect)
+  const [adoptedTarget, setAdoptedTarget] = useState<string | null | undefined>(undefined)
+  if (progress?.targetTrack !== adoptedTarget) {
+    setAdoptedTarget(progress?.targetTrack)
+    if (progress?.targetTrack != null) setGoalTrack(progress.targetTrack)
+  }
 
   if (!progress) return null
   const level = levelFor(progress.xp + labXp)

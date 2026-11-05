@@ -111,7 +111,7 @@ function Markdown({ text }: { text: string }) {
             return <h4 key={i} className="pt-1 text-[12px] font-bold uppercase tracking-wider text-amber-300/90" dangerouslySetInnerHTML={{ __html: inline(b.content[0]) }} />
           case 'code':
             return (
-              <pre key={i} className="overflow-x-auto rounded-md border border-[#2a1f4d] bg-black/70 p-3 font-mono text-[11.5px] leading-relaxed text-[#a7f3d0]">
+              <pre key={i} className="overflow-x-auto rounded-md border border-[#1a2921] bg-black/70 p-3 font-mono text-[11.5px] leading-relaxed text-[#a7f3d0]">
 {b.content.join('\n')}
               </pre>
             )
@@ -1467,14 +1467,18 @@ export function AcademyView() {
 
   // v26: deep link from the Career roadmaps — open the exact exam or the
   // module's first lesson, then clear the seed so back-navigation is natural.
+  // Applied on a timeout (async) so no setState fires synchronously in the body.
   useEffect(() => {
     if (!academySeed) return
-    if (academySeed.examId) setExamId(academySeed.examId as SocExam['id'])
-    else {
-      if (academySeed.trackCode) setTrackCode(academySeed.trackCode)
-      if (academySeed.lessonId) { setStartLessonId(academySeed.lessonId); setTab('paths') }
-    }
-    setAcademySeed(null)
+    const t = setTimeout(() => {
+      if (academySeed.examId) setExamId(academySeed.examId as SocExam['id'])
+      else {
+        if (academySeed.trackCode) setTrackCode(academySeed.trackCode)
+        if (academySeed.lessonId) { setStartLessonId(academySeed.lessonId); setTab('paths') }
+      }
+      setAcademySeed(null)
+    }, 0)
+    return () => clearTimeout(t)
   }, [academySeed, setAcademySeed])
   const done = progress?.lessonsDone ?? []
   const scores = progress?.quizScores ?? {}

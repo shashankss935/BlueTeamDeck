@@ -140,11 +140,11 @@ function ScenarioCard({ a }: { a: PlatformAlert }) {
           <div className="space-y-1.5">
             <div>
               <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">Splunk SPL</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#2a1f4d] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-amber-200/90">{sc.spl}</pre>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#1a2921] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-amber-200/90">{sc.spl}</pre>
             </div>
             <div>
               <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">Microsoft Sentinel KQL</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#2a1f4d] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sky-200/90">{sc.kql}</pre>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#1a2921] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sky-200/90">{sc.kql}</pre>
             </div>
             <p className="text-[10px] leading-relaxed text-zinc-500"><span className="font-semibold text-zinc-400">What it reveals:</span> {sc.explains}</p>
           </div>

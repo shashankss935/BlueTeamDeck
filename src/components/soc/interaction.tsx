@@ -157,9 +157,9 @@ export function CommandPalette({ open, setOpen, items }: {
         className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-[3px]"
         onClick={() => setOpen(false)}
       />
-      <div className="animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl border border-violet-500/30 bg-zinc-900/95 shadow-[0_24px_80px_-16px_rgba(139,92,246,0.45)] backdrop-blur-xl">
+      <div className="animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl border border-violet-500/30 bg-zinc-900/95 shadow-[0_24px_80px_-16px_rgba(163,230,53,0.45)] backdrop-blur-xl">
         {/* top hairline */}
-        <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-fuchsia-400/60 to-transparent" />
+        <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/60 to-transparent" />
         <div className="flex items-center gap-2.5 border-b border-zinc-800/80 px-4">
           <span className="font-mono text-[11px] font-bold text-violet-300/80">▸</span>
           <input
@@ -191,7 +191,7 @@ export function CommandPalette({ open, setOpen, items }: {
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors',
                       idx === active
-                        ? 'bg-gradient-to-r from-violet-500/25 to-fuchsia-500/10 text-zinc-100 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.35)]'
+                        ? 'bg-gradient-to-r from-cyan-500/20 to-violet-500/10 text-zinc-100 shadow-[inset_0_0_0_1px_rgba(163,230,53,0.35)]'
                         : 'text-zinc-400',
                     )}
                   >
@@ -235,7 +235,7 @@ export function LiveTicker({ items }: { items: Array<{ key: string; text: string
   return (
     <div className="ticker glass z-10 flex h-7 shrink-0 items-center border-b" aria-label="Live alert ticker">
       <span className="z-10 flex h-full shrink-0 items-center gap-1.5 border-r border-zinc-800/80 bg-zinc-900/80 px-3 text-[9px] font-black uppercase tracking-[0.2em] text-violet-300">
-        <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-fuchsia-400" />
+        <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-violet-400" />
         Live
       </span>
       <div className="ticker-track py-1">
@@ -247,10 +247,10 @@ export function LiveTicker({ items }: { items: Array<{ key: string; text: string
 }
 
 // ------------------------------------------------------------
-// Confetti — fires a violet/fuchsia/gold burst under the header
+// Confetti — fires a lime/mint/gold burst under the header
 // whenever `fire` changes to a new id.
 // ------------------------------------------------------------
-const CONFETTI_COLORS = ['#8b5cf6', '#d946ef', '#fbbf24', '#a3e635', '#e9d5ff']
+const CONFETTI_COLORS = ['#a3e635', '#45dca2', '#fbbf24', '#7dd3fc', '#eef7d8']
 
 export function Confetti({ fire }: { fire: number | null }) {
   const [bits, setBits] = useState<Array<{ id: number; tx: number; ty: number; rot: number; color: string; delay: number }>>([])
@@ -371,7 +371,7 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
       {pill ? (
         <span
           aria-hidden
-          className="absolute top-0.5 bottom-0.5 rounded-[5px] bg-gradient-to-r from-violet-500 to-fuchsia-500 shadow-[0_0_14px_rgba(139,92,246,0.5)] transition-all duration-300 ease-out"
+          className="absolute top-0.5 bottom-0.5 rounded-[5px] bg-gradient-to-r from-cyan-500 to-violet-500 shadow-[0_0_14px_rgba(163,230,53,0.5)] transition-all duration-300 ease-out"
           style={{ left: pill.left, width: pill.width }}
         />
       ) : null}
@@ -383,7 +383,7 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
           onClick={() => onSelect(o.key)}
           className={cn(
             'press relative z-10 rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors duration-200',
-            active === o.key ? 'text-white' : 'text-zinc-500 hover:text-zinc-200',
+            active === o.key ? 'text-zinc-950' : 'text-zinc-500 hover:text-zinc-200',
           )}
         >
           {o.label}

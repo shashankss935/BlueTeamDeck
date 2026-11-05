@@ -22,10 +22,11 @@ import {
 } from 'recharts'
 import {
   Flame, Radar, Timer, Target, TrendingUp, ChevronRight, Zap, ShieldCheck,
-  AlarmClock, Hourglass, Activity, ClipboardList,
+  AlarmClock, Hourglass, Activity, ClipboardList, BookMarked,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
+import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 
 const SEV_COLORS: Record<string, string> = {
   Critical: '#f87171', High: '#fb923c', Medium: '#facc15', Low: '#34d399', Info: '#2dd4bf',
@@ -112,6 +113,11 @@ export function DashboardView() {
   const activeIncidents = incidents.filter((i) => i.status !== 'Closed')
   const critical = alerts.filter((a) => a.severity === 'Critical' && a.status !== 'Resolved').length
   const high = alerts.filter((a) => a.severity === 'High' && a.status !== 'Resolved').length
+
+  // v26: Intel Drop — one glossary term per calendar day, deterministic so
+  // everyone sees the same word and it actually rotates daily
+  const intelDropIndex = Math.floor(Date.now() / 86400000) % FIELD_GLOSSARY.length
+  const intelDrop = FIELD_GLOSSARY[intelDropIndex]
 
   // v14: queue health — open ratio + oldest open alert
   const queueHealth = useMemo(() => {
@@ -201,15 +207,15 @@ export function DashboardView() {
               <AreaChart data={timeline} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gAlerts" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#a78bfa" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#a78bfa" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#8bc923" stopOpacity={0.45} />
+                    <stop offset="100%" stopColor="#8bc923" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
                 <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={4} />
                 <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: 'var(--chart-tick-strong)' }} />
-                <Area type="monotone" dataKey="alerts" stroke="#a78bfa" strokeWidth={1.5} fill="url(#gAlerts)" />
+                <Area type="monotone" dataKey="alerts" stroke="#8bc923" strokeWidth={1.5} fill="url(#gAlerts)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -242,8 +248,8 @@ export function DashboardView() {
         </Panel>
       </div>
 
-      {/* v14: queue health strip */}
-      <div className="stagger-children grid grid-cols-1 gap-3 md:grid-cols-3">
+      {/* v14: queue health strip + v26 Intel Drop (one glossary term per day) */}
+      <div className="stagger-children grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
         <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
           <Hourglass className="h-5 w-5 shrink-0 text-amber-400" />
           <div className="min-w-0 flex-1">
@@ -279,6 +285,21 @@ export function DashboardView() {
                 <div className="text-[10px] text-zinc-600">start a shift to track triage against handover metrics</div>
               </>
             )}
+          </div>
+        </div>
+        {/* v26: Intel Drop — deterministic daily glossary term, a learning hook that refreshes every day */}
+        <div className="card-hover flex items-start gap-3 rounded-lg border border-cyan-500/25 bg-gradient-to-br from-cyan-500/[0.07] to-violet-500/[0.04] p-4">
+          <BookMarked className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2 text-[9px] font-bold uppercase tracking-wider text-cyan-300">
+              <span>Intel drop · term of the day</span>
+              <span className="font-mono text-zinc-600">{intelDropIndex + 1}/{FIELD_GLOSSARY.length}</span>
+            </div>
+            <div className="mt-0.5 text-sm font-bold text-zinc-100">{intelDrop.term}</div>
+            <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{intelDrop.def}</p>
+            <button onClick={() => setView('academy')} className="press mt-1.5 text-[10px] font-semibold text-violet-300 transition-colors hover:text-violet-200">
+              full field glossary in the Academy →
+            </button>
           </div>
         </div>
       </div>
@@ -331,8 +352,8 @@ export function DashboardView() {
                 }))} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="gradOpen" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#a78bfa" stopOpacity={0.25} />
-                      <stop offset="100%" stopColor="#a78bfa" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#8bc923" stopOpacity={0.25} />
+                      <stop offset="100%" stopColor="#8bc923" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
@@ -340,13 +361,13 @@ export function DashboardView() {
                   <YAxis yAxisId="left" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
                   <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={30} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#a78bfa" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
+                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#8bc923" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
                   {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="#fb7185" strokeWidth={1.5} fill="#fb7185" fillOpacity={0.05} /> : null}
                   {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="#22d3ee" strokeWidth={1.5} fill="#22d3ee" fillOpacity={0.04} /> : null}
                   {trendSeries.has('incidents') ? <Area yAxisId="left" type="monotone" dataKey="incidents" name="Active incidents" stroke="#fb923c" strokeWidth={1.5} fill="#fb923c" fillOpacity={0.05} /> : null}
                   {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" stroke="#34d399" strokeWidth={1.5} fill="#34d399" fillOpacity={0.04} /> : null}
                   {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="#a3e635" strokeWidth={1.5} fill="#a3e635" fillOpacity={0.04} /> : null}
-                  {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="#e879f9" strokeWidth={1.5} fill="#e879f9" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="#45dca2" strokeWidth={1.5} fill="#45dca2" fillOpacity={0.04} /> : null}
                   {trendSeries.has('xp') ? <Area yAxisId="left" type="monotone" dataKey="xp" name="XP total" stroke="#fbbf24" strokeWidth={1.5} fill="#fbbf24" fillOpacity={0.04} /> : null}
                 </AreaChart>
               </ResponsiveContainer>
@@ -367,8 +388,8 @@ export function DashboardView() {
                 <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={9} />
                 <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-                <Area type="monotone" dataKey="in" stroke="#a78bfa" strokeWidth={1.5} fill="#a78bfa" fillOpacity={0.08} />
-                <Area type="monotone" dataKey="out" stroke="#e879f9" strokeWidth={1.5} fill="#e879f9" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="in" stroke="#8bc923" strokeWidth={1.5} fill="#8bc923" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="out" stroke="#45dca2" strokeWidth={1.5} fill="#45dca2" fillOpacity={0.08} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -383,7 +404,7 @@ export function DashboardView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" width={120} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 9 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
-                  <Bar dataKey="count" fill="#e879f9" radius={[0, 3, 3, 0]} barSize={12} />
+                  <Bar dataKey="count" fill="#45dca2" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -400,7 +421,7 @@ export function DashboardView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" width={86} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 10 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
-                  <Bar dataKey="count" fill="#a78bfa" radius={[0, 3, 3, 0]} barSize={12} />
+                  <Bar dataKey="count" fill="#8bc923" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

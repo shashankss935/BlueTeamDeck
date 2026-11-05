@@ -513,16 +513,16 @@ export function NetworkView() {
             </div>
           }
         >
-          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-[#2a1f4d] bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
+          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-[#1a2921] bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
             {filteredLogs.length ? (
               filteredLogs.map((l, i) => {
                 const bad = l.source === 'dns' && /qname=/.test(l.text) && iocFor(/qname=([\w.-]+)/.exec(l.text)?.[1] ?? '')
                 return (
                   <div key={`${l.t}-${i}`} className={cn('whitespace-nowrap', bad ? 'rounded bg-red-500/10' : '')}>
-                    <span className={cn('mr-1.5 font-bold', l.source === 'firewall' ? 'text-red-400' : l.source === 'dns' ? 'text-[#6ee7b7]' : l.source === 'proxy' ? 'text-[#fcd34d]' : l.source === 'windows' ? 'text-[#7dd3fc]' : l.source === 'edr' ? 'text-[#f0abfc]' : 'text-[#9487bd]')}>
+                    <span className={cn('mr-1.5 font-bold', l.source === 'firewall' ? 'text-red-400' : l.source === 'dns' ? 'text-[#6ee7b7]' : l.source === 'proxy' ? 'text-[#fcd34d]' : l.source === 'windows' ? 'text-[#7dd3fc]' : l.source === 'edr' ? 'text-[#f0abfc]' : 'text-[#8fa99a]')}>
                       [{l.source}]
                     </span>
-                    <span className={bad ? 'font-bold text-[#fca5a5]' : 'text-[#9487bd]'}>{l.text}</span>
+                    <span className={bad ? 'font-bold text-[#fca5a5]' : 'text-[#8fa99a]'}>{l.text}</span>
                     {bad ? <span className="ml-1.5 rounded bg-red-500/15 px-1 text-[8px] font-bold uppercase text-[#fca5a5]">IOC</span> : null}
                   </div>
                 )

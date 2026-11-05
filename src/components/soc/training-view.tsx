@@ -162,7 +162,7 @@ export function TrainingView() {
       {/* header + wing tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-zinc-100"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400/25 to-violet-500/25 shadow-[0_0_14px_rgba(139,92,246,0.2)]"><GraduationCap className="h-4 w-4 text-cyan-300" /></span> Training <span className="text-neon-gradient">Lab</span></h1>
+          <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-zinc-100"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400/25 to-violet-500/25 shadow-[0_0_14px_rgba(163,230,53,0.2)]"><GraduationCap className="h-4 w-4 text-cyan-300" /></span> Training <span className="text-neon-gradient">Lab</span></h1>
           <p className="mt-0.5 text-xs text-zinc-400">
             {tab === 'school'
               ? 'One clear path: ① Day-0 basics → ② the investigation method → ③ the L1/L2/L3 ladder → ④ module deep-dives → ⑤ graded scenarios. The green card always shows your next move.'
@@ -172,13 +172,13 @@ export function TrainingView() {
         <div className="flex gap-1 rounded-lg border border-zinc-800 bg-zinc-900/60 p-1">
           <button
             onClick={() => setTab('school')}
-            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'school' ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-white shadow-[0_0_14px_rgba(139,92,246,0.3)]' : 'text-zinc-500 hover:text-zinc-200')}
+            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'school' ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-zinc-950 shadow-[0_0_14px_rgba(163,230,53,0.3)]' : 'text-zinc-500 hover:text-zinc-200')}
           >
             <BookOpen className="h-3.5 w-3.5" /> Investigation School
           </button>
           <button
             onClick={() => setTab('lab')}
-            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'lab' ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-white shadow-[0_0_14px_rgba(139,92,246,0.3)]' : 'text-zinc-500 hover:text-zinc-200')}
+            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'lab' ? 'bg-gradient-to-r from-cyan-500 to-violet-500 text-zinc-950 shadow-[0_0_14px_rgba(163,230,53,0.3)]' : 'text-zinc-500 hover:text-zinc-200')}
           >
             <Play className="h-3.5 w-3.5" /> Scenario Lab
           </button>
@@ -204,7 +204,7 @@ export function TrainingView() {
           </p>
           <Button
             disabled={busy} onClick={() => void start(selection)}
-            className="press h-8 shrink-0 bg-gradient-to-r from-cyan-500 to-violet-500 px-4 text-[11px] font-bold text-white shadow-[0_0_14px_rgba(139,92,246,0.3)] hover:from-cyan-400 hover:to-violet-400"
+            className="press h-8 shrink-0 bg-gradient-to-r from-cyan-500 to-violet-500 px-4 text-[11px] font-bold text-zinc-950 shadow-[0_0_14px_rgba(163,230,53,0.3)] hover:from-cyan-400 hover:to-violet-400"
           >
             <Play className="mr-1 h-3.5 w-3.5" /> {busy ? 'Generating…' : 'Start my first scenario'}
           </Button>
@@ -243,7 +243,7 @@ export function TrainingView() {
                   // default (matches the "practice this alert" entry point).
                   setDifficulty(l === 'L3' ? 'advanced' : l === 'L2' ? 'intermediate' : 'standard')
                 }}
-                className={cn('press rounded-lg border p-3 text-left transition-all', active ? cn(LEVEL_TONE[l], 'shadow-[0_0_18px_rgba(139,92,246,0.12)]') : 'card-hover border-zinc-800 bg-zinc-900/40')}
+                className={cn('press rounded-lg border p-3 text-left transition-all', active ? cn(LEVEL_TONE[l], 'shadow-[0_0_18px_rgba(163,230,53,0.12)]') : 'card-hover border-zinc-800 bg-zinc-900/40')}
               >
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-sm font-black">{l}</span>
@@ -285,7 +285,7 @@ export function TrainingView() {
                 disabled={blocked}
                 onClick={() => setMode(m.id)}
                 title={blocked ? `${m.name} unlocks at ${m.levels.join(' / ')} — its decision script needs tooling this tier cannot open yet.` : m.blurb}
-                className={cn('press rounded-lg border p-3 text-left transition-all', active ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_16px_rgba(139,92,246,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40', blocked && 'cursor-not-allowed opacity-40')}
+                className={cn('press rounded-lg border p-3 text-left transition-all', active ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_16px_rgba(163,230,53,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40', blocked && 'cursor-not-allowed opacity-40')}
               >
                 <div className="flex items-center gap-2 text-[11px] font-semibold text-zinc-200">
                   <Icon name={m.icon} className={cn('h-3.5 w-3.5', active ? 'text-cyan-300' : 'text-teal-400')} />
@@ -311,7 +311,7 @@ export function TrainingView() {
                 key={c.id}
                 onClick={() => setCats((cur) => (cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id]))}
                 title={c.blurb}
-                className={cn('press rounded-md border p-2 text-left transition-all', active ? 'border-cyan-400/60 bg-cyan-400/10 text-cyan-100 shadow-[0_0_12px_rgba(139,92,246,0.2)]' : 'card-hover border-zinc-800 bg-zinc-900/40')}
+                className={cn('press rounded-md border p-2 text-left transition-all', active ? 'border-cyan-400/60 bg-cyan-400/10 text-cyan-100 shadow-[0_0_12px_rgba(163,230,53,0.2)]' : 'card-hover border-zinc-800 bg-zinc-900/40')}
               >
                 <div className="flex items-center gap-1.5 text-[10px] font-semibold"><Icon name={c.icon} className={cn('h-3 w-3', active ? 'text-cyan-300' : 'text-teal-400')} /> {c.name}</div>
               </button>
@@ -328,7 +328,7 @@ export function TrainingView() {
           <div className="space-y-1">
             {DIFFICULTIES.map((d) => (
               <button key={d.id} onClick={() => setDifficulty(d.id)} title={d.blurb}
-                className={cn('press w-full rounded-md border px-2.5 py-1.5 text-left transition-all', difficulty === d.id ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_12px_rgba(139,92,246,0.15)]' : 'hover:border-zinc-600 border-zinc-800 bg-zinc-900/40')}>
+                className={cn('press w-full rounded-md border px-2.5 py-1.5 text-left transition-all', difficulty === d.id ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_12px_rgba(163,230,53,0.15)]' : 'hover:border-zinc-600 border-zinc-800 bg-zinc-900/40')}>
                 <span className="text-[11px] font-semibold text-zinc-200">{d.name}</span>
                 <span className="ml-2 text-[9px] text-zinc-500">{d.blurb}</span>
               </button>
@@ -340,7 +340,7 @@ export function TrainingView() {
           <div className="space-y-1">
             {LENGTHS.map((l) => (
               <button key={l.id} onClick={() => setLength(l.id)} title={`${l.decisionCap} decision points max`}
-                className={cn('press w-full rounded-md border px-2.5 py-1.5 text-left transition-all', length === l.id ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_12px_rgba(139,92,246,0.15)]' : 'hover:border-zinc-600 border-zinc-800 bg-zinc-900/40')}>
+                className={cn('press w-full rounded-md border px-2.5 py-1.5 text-left transition-all', length === l.id ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_12px_rgba(163,230,53,0.15)]' : 'hover:border-zinc-600 border-zinc-800 bg-zinc-900/40')}>
                 <span className="text-[11px] font-semibold text-zinc-200">{l.name}</span>
                 <span className="ml-2 font-mono text-[9px] text-zinc-500">{l.minutes}</span>
               </button>
@@ -353,7 +353,7 @@ export function TrainingView() {
           <div className="flex flex-wrap gap-1">
             {SKILLS.map((s) => (
               <button key={s.id} onClick={() => setSkills((cur) => (cur.includes(s.id) ? cur.filter((x) => x !== s.id) : [...cur, s.id]))} title={s.desc}
-                className={cn('press rounded-full border px-2 py-0.5 text-[9px] font-semibold transition-all', skills.includes(s.id) ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-300 shadow-[0_0_10px_rgba(139,92,246,0.2)]' : 'border-zinc-800 bg-zinc-900/40 text-zinc-500 hover:text-zinc-300')}>
+                className={cn('press rounded-full border px-2 py-0.5 text-[9px] font-semibold transition-all', skills.includes(s.id) ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-300 shadow-[0_0_10px_rgba(163,230,53,0.2)]' : 'border-zinc-800 bg-zinc-900/40 text-zinc-500 hover:text-zinc-300')}>
                 {s.name}
               </button>
             ))}
@@ -411,7 +411,7 @@ export function TrainingView() {
       </section>
 
       {/* start */}
-      <div className="edge-gradient sticky bottom-3 flex flex-wrap items-center gap-3 rounded-lg p-3 shadow-[0_0_30px_rgba(139,92,246,0.12)] backdrop-blur">
+      <div className="edge-gradient sticky bottom-3 flex flex-wrap items-center gap-3 rounded-lg p-3 shadow-[0_0_30px_rgba(163,230,53,0.12)] backdrop-blur">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold text-zinc-100">
             Ready: <span className="text-cyan-300">{level}</span> · {modeSpec(mode).name} · {difficultySpec(difficulty).name} · {lengthSpec(length).name}
@@ -425,7 +425,7 @@ export function TrainingView() {
         </div>
         <Button
           disabled={busy} onClick={() => void start(selection)}
-          className="press h-9 bg-gradient-to-r from-cyan-500 to-violet-500 px-5 text-sm font-bold text-white shadow-[0_0_18px_rgba(139,92,246,0.35)] hover:from-cyan-400 hover:to-violet-400"
+          className="press h-9 bg-gradient-to-r from-cyan-500 to-violet-500 px-5 text-sm font-bold text-zinc-950 shadow-[0_0_18px_rgba(163,230,53,0.35)] hover:from-cyan-400 hover:to-violet-400"
         >
           <Play className="mr-1.5 h-4 w-4" /> {busy ? 'Generating…' : 'Start scenario'}
         </Button>

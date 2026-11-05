@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     "SIEM", "threat intelligence", "cybersecurity training", "blue team",
   ],
   icons: {
-    icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",
+    icon: "/range-mark.svg",
   },
   openGraph: {
     title: "CyberRange SOC — Analyst Training Platform",

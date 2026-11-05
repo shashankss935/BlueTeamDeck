@@ -12,10 +12,12 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass,
+  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
+import { RangeMark } from './logo'
+import { BootSplash } from './boot-splash'
 import { OnboardingTour, startOnboardingTour, TOUR_DONE_KEY } from './onboarding-tour'
 import { useCursorFX, useRipple, CommandPalette, type PaletteItem, LiveTicker, Confetti, Segmented, useTypewriter } from './interaction'
 import { useLabXp } from './use-lab-xp'
@@ -99,16 +101,16 @@ function useXpJuice(xp: number | null | undefined, active: boolean) {
   return gain
 }
 
-// v20: rank-up celebration banner (auto-dismiss handled by parent)
-function RankUpBanner({ rank }: { rank: string }) {
+// v26: celebration banner — used for rank-ups AND the Konami easter egg
+function CelebrationBanner({ eyebrow, title, sub, icon }: { eyebrow: string; title: string; sub: string; icon?: React.ReactNode }) {
   return (
     <div className="animate-scale-in pointer-events-none fixed left-1/2 top-16 z-50" role="status">
-      <div className="edge-gradient rounded-xl px-7 py-3.5 text-center shadow-[0_0_46px_rgba(232,121,249,0.35)]">
+      <div className="edge-gradient rounded-xl px-7 py-3.5 text-center shadow-[0_0_46px_rgba(111,232,184,0.35)]">
         <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-violet-300">
-          <TrendingUp className="h-3 w-3" /> Rank up
+          {icon ?? <TrendingUp className="h-3 w-3" />} {eyebrow}
         </div>
-        <div className="text-neon-gradient mt-0.5 text-xl font-black tracking-wide">{rank}</div>
-        <div className="text-[10px] font-medium text-zinc-500">new clearance unlocked — keep the streak alive</div>
+        <div className="text-neon-gradient mt-0.5 text-xl font-black tracking-wide">{title}</div>
+        <div className="text-[10px] font-medium text-zinc-500">{sub}</div>
       </div>
     </div>
   )
@@ -143,6 +145,29 @@ export function SocApp() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // v26: Konami easter egg (↑↑↓↓←→←→BA) — overdrive celebration
+  const [overdrive, setOverdrive] = useState(false)
+  useEffect(() => {
+    const SEQ = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
+    let idx = 0
+    const onKey = (e: KeyboardEvent) => {
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+      idx = key === SEQ[idx] ? idx + 1 : (key === SEQ[0] ? 1 : 0)
+      if (idx === SEQ.length) {
+        idx = 0
+        setOverdrive(true)
+        setConfettiFire(Date.now())
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  useEffect(() => {
+    if (!overdrive) return
+    const t = setTimeout(() => setOverdrive(false), 4500)
+    return () => clearTimeout(t)
+  }, [overdrive])
 
   const newCount = alerts.filter((a) => a.status === 'New').length
 
@@ -243,15 +268,25 @@ export function SocApp() {
       {/* v25: first-visit onboarding tour (restartable from the ⌘K palette) */}
       {ready ? <OnboardingTour /> : null}
       {/* Zero-popup build: no Toaster, no modals on load — the bell above is the only event outlet */}
-      {rankUp ? <RankUpBanner rank={rankUp} /> : null}
+      {rankUp ? (
+        <CelebrationBanner eyebrow="Rank up" title={rankUp} sub="new clearance unlocked — keep the streak alive" />
+      ) : null}
+      {overdrive ? (
+        <CelebrationBanner
+          eyebrow="Cheat code accepted"
+          title="OVERDRIVE ENGAGED"
+          sub="the SOC floor just got a fresh pot of coffee"
+          icon={<Gamepad2 className="h-3 w-3" />}
+        />
+      ) : null}
 
       {/* ---------- Top bar ---------- */}
       <header className="glass z-10 flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
         <div className="flex items-center gap-2.5">
-          {/* v21: rotating conic gradient ring around the shield */}
+          {/* v26: RangeMark — hexagon radar shield, sweep rotating */}
           <div className="ring-conic rounded-lg">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-800">
-              <Shield className="h-4 w-4 text-violet-300" aria-hidden />
+              <RangeMark className="h-6 w-6" />
             </div>
           </div>
           <div className="leading-tight">
@@ -305,7 +340,10 @@ export function SocApp() {
 
         {totalLevel ? (
           <div
-            className="relative hidden items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 shadow-[0_0_16px_rgba(139,92,246,0.12)] sm:flex"
+            className={cn(
+              'relative hidden items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 shadow-[0_0_16px_rgba(163,230,53,0.12)] sm:flex',
+              xpGain && 'animate-glow-breathe',
+            )}
             title={totalLevel.next ? `Next rank at ${totalLevel.next.min} XP` : 'Top rank reached'}
           >
             <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">{totalLevel.name}</span>
@@ -318,7 +356,7 @@ export function SocApp() {
             </div>
             {/* v20: "+N XP" floats up from the rank chip */}
             {xpGain ? (
-              <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(139,92,246,0.8)]">
+              <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(163,230,53,0.8)]">
                 +{xpGain.amount} XP
               </span>
             ) : null}
@@ -331,7 +369,7 @@ export function SocApp() {
         <Button
           size="sm"
           variant={shift?.active ? 'destructive' : 'default'}
-          className={cn('press h-7 gap-1.5 text-xs font-black shadow-[0_0_18px_rgba(139,92,246,0.3)]', !shift?.active && 'bg-gradient-to-r from-cyan-500 to-violet-500 text-white hover:from-cyan-400 hover:to-violet-400')}
+          className={cn('press h-7 gap-1.5 text-xs font-black shadow-[0_0_18px_rgba(163,230,53,0.3)]', !shift?.active && 'bg-gradient-to-r from-cyan-500 to-violet-500 text-zinc-950 hover:from-cyan-400 hover:to-violet-400')}
           onClick={() => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' })}
         >
           {shift?.active ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -355,7 +393,7 @@ export function SocApp() {
             className={cn(
               'press flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
               view === n.id
-                ? 'bg-gradient-to-r from-cyan-500/20 to-violet-500/15 text-cyan-200 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.3)]'
+                ? 'bg-gradient-to-r from-cyan-500/20 to-violet-500/15 text-cyan-200 shadow-[inset_0_0_0_1px_rgba(163,230,53,0.3)]'
                 : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',
             )}
           >
@@ -383,7 +421,7 @@ export function SocApp() {
                   className={cn(
                     'flex w-full items-center gap-2.5 border-l-2 px-4 py-2 text-left text-[13px] font-medium transition-all hover:translate-x-0.5',
                     view === n.id
-                      ? 'border-cyan-400 bg-gradient-to-r from-cyan-500/15 to-violet-500/5 text-cyan-200 shadow-[inset_2px_0_12px_-6px_rgba(139,92,246,0.5)]'
+                      ? 'border-cyan-400 bg-gradient-to-r from-cyan-500/15 to-violet-500/5 text-cyan-200 shadow-[inset_2px_0_12px_-6px_rgba(163,230,53,0.5)]'
                       : 'border-transparent text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200',
                   )}
                 >
@@ -411,16 +449,8 @@ export function SocApp() {
         <main className="min-w-0 flex-1 overflow-y-auto" role="main">
           {!ready ? (
             <div className="flex h-full items-center justify-center">
-              <div className="flex flex-col items-center gap-4 text-zinc-500">
-                {/* boot: radar ping rings around the shield */}
-                <div className="relative flex h-16 w-16 items-center justify-center">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400/15" />
-                  <span className="absolute inline-flex h-10 w-10 animate-ping rounded-full bg-cyan-400/20 [animation-delay:0.4s]" />
-                  <Shield className="relative h-8 w-8 text-cyan-400" />
-                </div>
-                <div className="animate-pulse-soft text-sm">Connecting to the SOC platform…</div>
-                <div className="type-caret font-mono text-[10px] uppercase tracking-[0.25em] text-violet-300/80">{bootLine}</div>
-              </div>
+              {/* v26: branded power-on sequence — radar logo + staged boot log */}
+              <BootSplash headline={bootLine} />
             </div>
           ) : (
             // key={view}: every section switch plays the entrance animation

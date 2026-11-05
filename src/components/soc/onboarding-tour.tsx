@@ -74,12 +74,13 @@ export function OnboardingTour() {
     return () => window.removeEventListener('soc:restart-tour', restart)
   }, [])
 
-  // spotlight tracking for steps with a target
+  // spotlight tracking for steps with a target — all state updates happen
+  // inside the async place() callback (DOM must settle first), never
+  // synchronously in the effect body
   useEffect(() => {
-    if (step === null) { setSpotRect(null); return }
-    const sel = STEPS[step]?.target
-    if (!sel) { setSpotRect(null); return }
     const place = () => {
+      const sel = step == null ? undefined : STEPS[step]?.target
+      if (!sel) { setSpotRect(null); return }
       // pick the first VISIBLE match (mobile nav strip is hidden on desktop,
       // desktop sidebar hidden on mobile) — offsetParent is null for display:none
       const el = Array.from(document.querySelectorAll(sel)).find((n) => (n as HTMLElement).offsetParent !== null) as HTMLElement | undefined
@@ -88,6 +89,8 @@ export function OnboardingTour() {
       const r = el.getBoundingClientRect()
       setSpotRect({ top: r.top, left: r.left, width: r.width, height: r.height })
     }
+    // step === null renders nothing, so there is no spotlight to clear
+    if (step == null) return
     const t = setTimeout(place, 80)
     window.addEventListener('resize', place)
     return () => { clearTimeout(t); window.removeEventListener('resize', place) }
@@ -115,7 +118,7 @@ export function OnboardingTour() {
       {spotRect ? (
         <span
           aria-hidden
-          className="pointer-events-none fixed z-[95] rounded-lg ring-2 ring-violet-400/90 shadow-[0_0_0_4px_rgba(139,92,246,0.18),0_0_24px_rgba(139,92,246,0.35)] transition-all duration-300"
+          className="pointer-events-none fixed z-[95] rounded-lg ring-2 ring-cyan-400/90 shadow-[0_0_0_4px_rgba(163,230,53,0.18),0_0_24px_rgba(163,230,53,0.35)] transition-all duration-300"
           style={{ top: spotRect.top - 4, left: spotRect.left - 4, width: spotRect.width + 8, height: spotRect.height + 8 }}
         />
       ) : null}
