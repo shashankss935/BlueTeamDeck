@@ -18,6 +18,9 @@ model AnalystProfile {
   playbooksUsed  Int      @default(0)
   shiftCount     Int      @default(0)
   guidedMode     Boolean  @default(true)
+  // v26 — the analyst's chosen goal role (Career view "Set as my goal"),
+  // persisted so the roadmap and next-action engine stay anchored across reloads
+  targetTrack    String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }

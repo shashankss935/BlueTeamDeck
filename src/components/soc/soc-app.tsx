@@ -12,10 +12,11 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText,
+  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
+import { OnboardingTour, startOnboardingTour, TOUR_DONE_KEY } from './onboarding-tour'
 import { useCursorFX, useRipple, CommandPalette, type PaletteItem, LiveTicker, Confetti, Segmented, useTypewriter } from './interaction'
 import { useLabXp } from './use-lab-xp'
 import { NotifBell } from './notif-bell'
@@ -193,6 +194,15 @@ export function SocApp() {
       run: () => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' }),
     },
     {
+      id: 'act-tour',
+      label: 'Restart the onboarding tour',
+      group: 'Actions',
+      keywords: 'tour onboarding intro walkthrough help guide restart first visit',
+      icon: <Compass className="h-4 w-4" />,
+      hint: 'help',
+      run: () => startOnboardingTour(),
+    },
+    {
       id: 'act-theme',
       label: themeDark ? 'Switch to light mode' : 'Switch to dark mode',
       group: 'Actions',
@@ -230,6 +240,8 @@ export function SocApp() {
       <span aria-hidden className="spotlight-layer" />
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} items={paletteItems} />
       <Confetti fire={confettiFire} />
+      {/* v25: first-visit onboarding tour (restartable from the ⌘K palette) */}
+      {ready ? <OnboardingTour /> : null}
       {/* Zero-popup build: no Toaster, no modals on load — the bell above is the only event outlet */}
       {rankUp ? <RankUpBanner rank={rankUp} /> : null}
 
@@ -250,21 +262,27 @@ export function SocApp() {
 
         <div className="mx-1 hidden h-6 w-px bg-zinc-800 md:block" />
 
-        {/* Engine status — v21 CSS tooltip instead of the native one */}
+        {/* Engine status — v21 CSS tooltip instead of the native one.
+            v25: always names the ENGINE so the pill can't be misread as an
+            alert/queue status (the bare "Offline" read like a case state). */}
         <div className="tip hidden items-center gap-1.5 md:flex" data-tip={engine.connected ? 'Detection engine connected' : 'Detection engine offline — retrying'}>
           {engine.connected ? <Wifi className="h-3.5 w-3.5 animate-pulse-soft text-emerald-400" /> : <WifiOff className="h-3.5 w-3.5 text-red-400" />}
           <span className={cn('text-[10px] font-semibold uppercase tracking-wider', engine.connected ? 'text-emerald-400' : 'text-red-400')}>
-            {engine.connected ? 'Engine Live' : 'Offline'}
+            {engine.connected ? 'Engine Live' : 'Engine Retrying'}
           </span>
         </div>
 
-        {/* Intensity — v21 segmented control with sliding gradient pill */}
-        <Segmented
-          className="hidden md:flex"
-          options={engine.intensities.length ? engine.intensities : [{ key: 'normal', label: 'Normal', desc: '' }]}
-          active={engine.intensity}
-          onSelect={setIntensity}
-        />
+        {/* Intensity — v21 segmented control with sliding gradient pill.
+            v25: labelled as alert volume so the placeholder reads as a
+            setting, not a status. */}
+        <div className="hidden items-center gap-1.5 md:flex">
+          <span className="text-[9px] font-semibold uppercase tracking-wider text-zinc-500">Volume</span>
+          <Segmented
+            options={engine.intensities.length ? engine.intensities : [{ key: 'normal', label: 'Normal', desc: '' }]}
+            active={engine.intensity}
+            onSelect={setIntensity}
+          />
+        </div>
 
         <div className="flex-1" />
 
@@ -332,6 +350,8 @@ export function SocApp() {
           <button
             key={n.id}
             onClick={() => setView(n.id)}
+            data-view={n.id}
+            aria-current={view === n.id ? 'page' : undefined}
             className={cn(
               'press flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
               view === n.id
@@ -358,6 +378,8 @@ export function SocApp() {
                 <button
                   key={n.id}
                   onClick={() => setView(n.id)}
+                  data-view={n.id}
+                  aria-current={view === n.id ? 'page' : undefined}
                   className={cn(
                     'flex w-full items-center gap-2.5 border-l-2 px-4 py-2 text-left text-[13px] font-medium transition-all hover:translate-x-0.5',
                     view === n.id

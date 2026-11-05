@@ -214,7 +214,13 @@ export function TrainingView() {
             const active = level === l
             return (
               <button
-                key={l} onClick={() => setLevel(l)}
+                key={l} onClick={() => {
+                  setLevel(l)
+                  // v25: difficulty is tier-coupled in the Lab — an L3 run ships
+                  // the advanced decoy rate/noise/hint cost of its tier by
+                  // default (matches the "practice this alert" entry point).
+                  setDifficulty(l === 'L3' ? 'advanced' : l === 'L2' ? 'intermediate' : 'standard')
+                }}
                 className={cn('press rounded-lg border p-3 text-left transition-all', active ? cn(LEVEL_TONE[l], 'shadow-[0_0_18px_rgba(139,92,246,0.12)]') : 'card-hover border-zinc-800 bg-zinc-900/40')}
               >
                 <div className="flex items-center gap-2">
@@ -248,12 +254,16 @@ export function TrainingView() {
         <div className="stagger-children grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {modesForLevel.map((m) => {
             const active = mode === m.id
+            // v25: incompatible modes are hard-blocked, not dimmed-and-selectable —
+            // an L1 hunt run used to compile decisions pointing at locked tabs.
+            const blocked = !m.compatible
             return (
               <button
                 key={m.id}
+                disabled={blocked}
                 onClick={() => setMode(m.id)}
-                title={m.compatible ? m.blurb : `${m.name} is designed for ${m.levels.join('/')} — selecting it anyway will still work but the decision script fits ${m.recommended} best.`}
-                className={cn('press rounded-lg border p-3 text-left transition-all', active ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_16px_rgba(139,92,246,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40', !m.compatible && 'opacity-60')}
+                title={blocked ? `${m.name} unlocks at ${m.levels.join(' / ')} — its decision script needs tooling this tier cannot open yet.` : m.blurb}
+                className={cn('press rounded-lg border p-3 text-left transition-all', active ? 'border-cyan-400/50 bg-cyan-400/10 shadow-[0_0_16px_rgba(139,92,246,0.15)]' : 'card-hover border-zinc-800 bg-zinc-900/40', blocked && 'cursor-not-allowed opacity-40')}
               >
                 <div className="flex items-center gap-2 text-[11px] font-semibold text-zinc-200">
                   <Icon name={m.icon} className={cn('h-3.5 w-3.5', active ? 'text-cyan-300' : 'text-teal-400')} />
@@ -261,7 +271,7 @@ export function TrainingView() {
                   {m.recommended === level ? <span className="ml-auto rounded bg-teal-500/15 px-1 text-[9px] font-bold text-teal-300">rec.</span> : null}
                 </div>
                 <p className="mt-1 text-[10px] leading-snug text-zinc-500">{m.blurb}</p>
-                {!m.compatible ? <p className="mt-1 text-[9px] font-semibold text-yellow-500/80">designed for {m.levels.join(' / ')}</p> : null}
+                {blocked ? <p className="mt-1 text-[9px] font-semibold text-yellow-500/80">unlocks at {m.levels.join(' / ')}</p> : null}
               </button>
             )
           })}
@@ -445,7 +455,7 @@ export function TrainingView() {
       {/* scenario library browser */}
       <section>
         <button onClick={() => setShowLib((v) => !v)} className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 hover:text-zinc-300">
-          <Search className="h-3 w-3" /> {showLib ? 'Hide' : 'Browse'} scenario library ({'{'}server-generated from {40}+ detection templates and {7} campaign chains{'}'})
+          <Search className="h-3 w-3" /> {showLib ? 'Hide' : 'Browse'} scenario library ({'{'}server-generated from 90 detection templates and 7 campaign chains{'}'})
         </button>
         {showLib ? <LibraryBrowser search={libSearch} setSearch={setLibSearch} onPick={(sel) => void start(sel)} /> : null}
       </section>
@@ -478,7 +488,9 @@ function SectionTitle({ n, title }: { n: number; title: string }) {
 }
 
 function LibraryBrowser({ search, setSearch, onPick }: { search: string; setSearch: (v: string) => void; onPick: (sel: TrainingSelection) => void }) {
-  const [catalog, setCatalog] = useState<Array<{ key: string; kind: string; title: string; brief: string; levels: string[]; severity: string; categories: string[]; modes: string[] }>>([])
+  // v25: the tier-tagged objectives are rendered — the library now SHOWS how
+  // the same template practices differently per level instead of hiding it.
+  const [catalog, setCatalog] = useState<Array<{ key: string; kind: string; title: string; brief: string; levels: string[]; severity: string; categories: string[]; modes: string[]; objectives?: string[] }>>([])
   useEffect(() => {
     fetch('/api/soc/training?view=catalog', { cache: 'no-store' })
       .then((r) => r.json() as Promise<{ catalog: typeof catalog }>)
@@ -501,6 +513,16 @@ function LibraryBrowser({ search, setSearch, onPick }: { search: string; setSear
             </div>
             <div className="mt-1 line-clamp-1 text-[11px] font-medium text-zinc-300">{c.title}</div>
             <div className="line-clamp-2 text-[9px] leading-snug text-zinc-500">{c.brief}</div>
+            {c.objectives?.length ? (
+              <div className="mt-1.5 space-y-0.5 border-t border-zinc-800/70 pt-1">
+                {c.objectives.slice(0, 3).map((o, i) => (
+                  <div key={i} className="flex items-start gap-1 text-[8.5px] leading-snug">
+                    <span className={cn('shrink-0 rounded px-0.5 font-mono font-bold', o.startsWith('L1') ? 'bg-teal-500/15 text-teal-400' : o.startsWith('L2') ? 'bg-amber-500/15 text-amber-400' : 'bg-fuchsia-500/15 text-fuchsia-400')}>{o.slice(0, 2)}</span>
+                    <span className="line-clamp-1 text-zinc-500" title={o}>{o.slice(5)}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </button>
         ))}
       </div>

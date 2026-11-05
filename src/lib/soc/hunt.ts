@@ -535,6 +535,7 @@ export function startHunt(section: HuntStoreSection, hyp: HuntHypothesis, alerts
 
 /** Old persisted sessions predate the v18 journal — normalize on read. */
 export function normalizeHuntSession(s: HuntSession): HuntSession {
+  if (!Array.isArray(s.candidates)) s.candidates = [] // v25: guard pre-v17 sessions
   if (!Array.isArray(s.steps)) s.steps = []
   if (!Array.isArray(s.queriesRun)) s.queriesRun = []
   if (!Array.isArray(s.pivots)) s.pivots = []

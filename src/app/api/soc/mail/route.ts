@@ -44,6 +44,11 @@ export async function GET() {
           dkim: e.dkim,
           dmarc: e.dmarc,
           deliveryStatus: e.deliveryStatus,
+          // v25: real sender telemetry for the RFC 5322 header view — the raw
+          // headers used to fabricate "gateway-logged" placeholders.
+          senderIp: a.srcIP,
+          senderGeo: a.enrichment?.srcGeo,
+          senderAsn: a.enrichment?.srcASN,
           attachments: e.attachments,
           urls: e.urls,
           peers,
@@ -84,6 +89,10 @@ export async function GET() {
           title: a.title,
           type: a.type,
           status: a.status,
+          // v25: the bench disposition gate reads this — status alone flips to
+          // Escalated/Resolved after hand-off, which used to resurrect the
+          // disposition buttons on an already-classified case (API rejection).
+          classification: a.classification,
           hostname: a.hostname,
           user: a.username,
           createdAt: a.createdAt,

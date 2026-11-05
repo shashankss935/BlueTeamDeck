@@ -49,6 +49,8 @@ function ageMinutes(a: PlatformAlert): number {
 export function DashboardView() {
   const { alerts, metrics, metricsHistory, progress, incidents, netHistory, engine, setView, act, shift } = useSoc()
   const labXp = useLabXp()
+  // v25: switchable trend series — all 8 sampled metrics, toggleable
+  const [trendSeries, setTrendSeries] = useState<Set<'open' | 'critical' | 'accuracy' | 'incidents' | 'mttdSec' | 'mttrSec' | 'pool' | 'xp'>>(new Set(['open', 'critical', 'accuracy']))
 
   // keep relative ages fresh
   const [, setTick] = useState(0)
@@ -281,7 +283,9 @@ export function DashboardView() {
         </div>
       </div>
 
-      {/* v17 — metrics over time (server-sampled every 60s, survives restarts) */}
+      {/* v17 — metrics over time (server-sampled every 60s, survives restarts).
+          v25: the full 8-series sample set is switchable — MTTD/MTTR/pool/XP
+          were sampled and persisted but never rendered. */}
       <Panel
         title="Estate trends — metrics over time"
         right={(
@@ -293,34 +297,63 @@ export function DashboardView() {
         )}
       >
         {metricsHistory.length > 1 ? (
-          <div className="h-48">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={metricsHistory.map((s) => ({
-                t: new Date(s.t).toLocaleTimeString([], { hour12: false, minute: '2-digit' }),
-                open: s.open,
-                critical: s.critical,
-                accuracy: s.accuracy,
-                incidents: s.incidents,
-              }))} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="gradOpen" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#a78bfa" stopOpacity={0.25} />
-                    <stop offset="100%" stopColor="#a78bfa" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
-                <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval="preserveStartEnd" minTickGap={28} />
-                <YAxis yAxisId="left" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
-                <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={30} />
-                <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-                <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#a78bfa" strokeWidth={1.5} fill="url(#gradOpen)" />
-                <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="#fb7185" strokeWidth={1.5} fill="#fb7185" fillOpacity={0.05} />
-                <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="#22d3ee" strokeWidth={1.5} fill="#22d3ee" fillOpacity={0.04} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          <>
+            <div className="mb-1.5 flex flex-wrap gap-1">
+              {([
+                ['open', 'Open alerts', 'text-violet-300'],
+                ['critical', 'Open criticals', 'text-rose-300'],
+                ['accuracy', 'Accuracy %', 'text-cyan-300'],
+                ['incidents', 'Active incidents', 'text-orange-300'],
+                ['mttdSec', 'MTTD (s)', 'text-emerald-300'],
+                ['mttrSec', 'MTTR (s)', 'text-lime-300'],
+                ['pool', 'Pool size', 'text-fuchsia-300'],
+                ['xp', 'XP total', 'text-amber-300'],
+              ] as const).map(([key, label, tone]) => (
+                <button key={key} onClick={() => setTrendSeries((cur) => { const n = new Set(cur); if (n.has(key)) n.delete(key); else n.add(key); return n.size ? n : cur })}
+                  className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors',
+                    trendSeries.has(key) ? cn('border-zinc-500/60 bg-zinc-800/60', tone) : 'border-zinc-800 text-zinc-600 hover:text-zinc-400')}>
+                  {trendSeries.has(key) ? '● ' : '○ '}{label}
+                </button>
+              ))}
+            </div>
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={metricsHistory.map((s) => ({
+                  t: new Date(s.t).toLocaleTimeString([], { hour12: false, minute: '2-digit' }),
+                  open: s.open,
+                  critical: s.critical,
+                  accuracy: s.accuracy,
+                  incidents: s.incidents,
+                  mttdSec: s.mttdSec ?? 0,
+                  mttrSec: s.mttrSec ?? 0,
+                  pool: s.pool,
+                  xp: s.xp,
+                }))} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="gradOpen" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#a78bfa" stopOpacity={0.25} />
+                      <stop offset="100%" stopColor="#a78bfa" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
+                  <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval="preserveStartEnd" minTickGap={28} />
+                  <YAxis yAxisId="left" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
+                  <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={30} />
+                  <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
+                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#a78bfa" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
+                  {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="#fb7185" strokeWidth={1.5} fill="#fb7185" fillOpacity={0.05} /> : null}
+                  {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="#22d3ee" strokeWidth={1.5} fill="#22d3ee" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('incidents') ? <Area yAxisId="left" type="monotone" dataKey="incidents" name="Active incidents" stroke="#fb923c" strokeWidth={1.5} fill="#fb923c" fillOpacity={0.05} /> : null}
+                  {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" stroke="#34d399" strokeWidth={1.5} fill="#34d399" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="#a3e635" strokeWidth={1.5} fill="#a3e635" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="#e879f9" strokeWidth={1.5} fill="#e879f9" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('xp') ? <Area yAxisId="left" type="monotone" dataKey="xp" name="XP total" stroke="#fbbf24" strokeWidth={1.5} fill="#fbbf24" fillOpacity={0.04} /> : null}
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </>
         ) : (
-          <EmptyState icon={<Activity className="h-7 w-7" />} title="Building the trend baseline" hint="The estate is sampled once per minute — open alerts, criticals, accuracy and incidents. The chart fills in as the shift runs (and survives restarts)." />
+          <EmptyState icon={<Activity className="h-7 w-7" />} title="Building the trend baseline" hint="The estate is sampled once per minute — open alerts, criticals, accuracy, incidents, MTTD/MTTR, pool and XP. The chart fills in as the shift runs (and survives restarts)." />
         )}
       </Panel>
 

@@ -384,7 +384,14 @@ export function HuntView() {
                               <button
                                 key={call}
                                 disabled={busy}
-                                onClick={() => { if (chosen) { void act({ type: 'finding', huntId: active.id, alertId: c.alertId, call, note: f?.note ?? '' }) } else { setNoteFor(noteFor === c.alertId ? null : c.alertId); setNoteText(f?.note ?? '') } }}
+                                title={`Record this candidate as ${call}${chosen ? ' (recorded — click to add a note)' : ''}`}
+                                onClick={() => {
+                                  // v25: one click records the call immediately (note optional) —
+                                  // the note box opens after so the call is never silently swallowed.
+                                  void act({ type: 'finding', huntId: active.id, alertId: c.alertId, call, note: f?.note ?? '' })
+                                  setNoteFor(noteFor === c.alertId ? null : c.alertId)
+                                  setNoteText(f?.note ?? '')
+                                }}
                                 className={cn('inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50', M.tone, chosen && 'opacity-100 ring-1 ring-current')}
                               >
                                 <M.icon className="h-3 w-3" /> {call}{chosen ? ' ✓' : ''}
@@ -402,16 +409,8 @@ export function HuntView() {
                               className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-200 placeholder:text-zinc-500 focus:border-fuchsia-500/50 focus:outline-none dark:border-zinc-700"
                             />
                             <Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" disabled={busy}
-                              onClick={() => { void act({ type: 'finding', huntId: active.id, alertId: c.alertId, call: 'suspicious', note: noteText }).then(() => setNoteFor(null)) }}>
-                              Save as suspicious
-                            </Button>
-                            <Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" disabled={busy}
-                              onClick={() => { void act({ type: 'finding', huntId: active.id, alertId: c.alertId, call: 'benign', note: noteText }).then(() => setNoteFor(null)) }}>
-                              Save as benign
-                            </Button>
-                            <Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" disabled={busy}
-                              onClick={() => { void act({ type: 'finding', huntId: active.id, alertId: c.alertId, call: 'uncertain', note: noteText }).then(() => setNoteFor(null)) }}>
-                              Save as uncertain
+                              onClick={() => { void act({ type: 'finding', huntId: active.id, alertId: c.alertId, call: f?.call ?? 'suspicious', note: noteText }).then(() => setNoteFor(null)) }}>
+                              Save note
                             </Button>
                           </div>
                         ) : null}

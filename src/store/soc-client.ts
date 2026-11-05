@@ -79,6 +79,11 @@ interface SocState {
   trainingPreset: TrainingSelection | null
   setTrainingPreset: (p: TrainingSelection | null) => void
 
+  /** v26 Career→Academy deep link — consumed once by AcademyView on mount:
+   *  opens a specific exam, or a track at a specific lesson (module chip). */
+  academySeed: { examId?: string; lessonId?: string; trackCode?: string } | null
+  setAcademySeed: (s: { examId?: string; lessonId?: string; trackCode?: string } | null) => void
+
   /** Detection↔Hunt loop, direction A: consumed once by HuntView on mount */
   huntSeed: HuntSeed | null
   setHuntSeed: (s: HuntSeed | null) => void
@@ -165,6 +170,9 @@ export const useSoc = create<SocState>((set, get) => ({
 
   trainingPreset: null,
   setTrainingPreset: (p) => set({ trainingPreset: p }),
+
+  academySeed: null,
+  setAcademySeed: (s) => set({ academySeed: s }),
 
   huntSeed: null,
   setHuntSeed: (s) => set({ huntSeed: s }),

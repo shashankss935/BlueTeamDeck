@@ -307,16 +307,20 @@ function makeCtx(): ChainContext {
   }
 }
 
-function generateNoise(n: number, avoidKey: string): PlatformAlert[] {
+function generateNoise(n: number, avoidKey: string, level?: AnalystLevel): PlatformAlert[] {
   const out: PlatformAlert[] = []
+  // v25: noise respects the tier — an L1 queue must not contain L3-only
+  // templates (container escape, token theft, kernel exploits) or the tier
+  // boundary is cosmetic. Falls back to all levels when unspecified.
+  const fits = (k: string) => !level || (LEVEL_FIT[k] ?? ['L1', 'L2', 'L3']).includes(level)
   // bias noise toward benign/FP templates ~50% — realistic queue, FP practice
   const benignPool = ALERT_TEMPLATES.filter((t) => {
     const gt = t.gen().groundTruth
-    return gt !== 'True Positive' && t.key !== avoidKey
+    return gt !== 'True Positive' && t.key !== avoidKey && fits(t.key)
   })
-  const all = ALERT_TEMPLATES.filter((t) => t.key !== avoidKey)
+  const all = ALERT_TEMPLATES.filter((t) => t.key !== avoidKey && fits(t.key))
   for (let i = 0; i < n; i++) {
-    const t = Math.random() < 0.5 && benignPool.length ? pick(benignPool) : pick(all)
+    const t = Math.random() < 0.5 && benignPool.length ? pick(benignPool) : pick(all.length ? all : ALERT_TEMPLATES.filter((x) => x.key !== avoidKey))
     out.push(ingestAlert(buildAlert(t, makeCtx())).alert as PlatformAlert)
   }
   return out
@@ -407,9 +411,18 @@ export function startScenario(sel: TrainingSelection): StartResult {
   // plain ctx, exactly as before
   const camp = chainDef ? buildCampaign(key) : undefined
   const primary = camp ? camp.primary : ingestAlert(buildAlert(t, makeCtx())).alert as PlatformAlert
-  const chain = camp ? camp.chain : []
+  let chain = camp ? [...camp.chain] : []
+  // v25: peer synthesis used to exist only on the "practice this alert" path —
+  // Lab SINGLES at L2/L3 correlated with nothing, so correlation and scope
+  // decisions collapsed onto the primary's own entities and L2 felt like L1
+  // with extra steps. Every non-chain L2/L3 Lab run now gets a correlated
+  // activity cluster, and L3 additionally gets the benign-lookalike precision
+  // trap — the senior tier finally practices FP discipline in the Lab too.
+  const synth = !camp && sel.level !== 'L1' && chain.length < 2 ? synthesizePeers(primary, sel.level, t.key) : null
+  if (synth) chain = [...chain, ...synth.chain]
   const [nMin, nMax] = difficultySpec(sel.difficulty).noiseAlerts
-  const noise = generateNoise(rr(nMin, nMax), t.key)
+  const noise = generateNoise(rr(nMin, nMax), t.key, sel.level)
+  if (synth?.benignDecoy) noise.push(synth.benignDecoy)
 
   const instance: ScenarioInstance = {
     id: `SCN-${Date.now()}-${hex(3)}`,
@@ -455,7 +468,10 @@ export function startFromAlert(alertId: string, level: AnalystLevel, mode: Learn
   const ownChain = (a.chainId ? getAlertsByChain(a.chainId).filter((x) => x.id !== a.id) : []).slice(0, 4)
   const synth = level !== 'L1' && ownChain.length < 2 ? synthesizePeers(a, level, tplKey) : null
   const chain = [...ownChain, ...(synth?.chain ?? [])]
-  const cats = categoriesForTemplate(a.chainId ? 'c2-beacon' : tplKey)
+  // v25: categories resolve from the alert's OWN template key now — the
+  // TRAINING_CATEGORIES registry covers all 90 templates, so the old
+  // hard-coded 'c2-beacon' crutch for chain alerts is gone.
+  const cats = categoriesForTemplate(tplKey || 'c2-beacon')
   const diff: TrainingSelection['difficulty'] = difficulty
     ?? (level === 'L3' ? 'advanced' : level === 'L2' ? 'intermediate' : 'standard')
   const sel: TrainingSelection = {
@@ -622,9 +638,15 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
     mistakes: mistakes.slice(0, 5),
     strengths: strengths.slice(0, 4),
     nextUp: recs,
-    verdictLine: pct >= 85
-      ? 'Investigator-grade work — evidence-driven, proportionate and well documented.'
-      : pct >= 65
+    // v25: tier-calibrated verdict lines — the bar rises with the tier, so an
+    // 85% at L1 and an 85% at L3 no longer read as the same achievement.
+    verdictLine: pct >= (inst.selection.level === 'L1' ? 85 : inst.selection.level === 'L2' ? 80 : 75)
+      ? (inst.selection.level === 'L3'
+        ? 'Senior-grade work — hypotheses tested, lookalikes ruled out, residual risk stated.'
+        : inst.selection.level === 'L2'
+          ? 'Investigator-grade work — correlated, scoped and documented with proportionate response.'
+          : 'Investigator-grade work — evidence-driven, proportionate and well documented.')
+      : pct >= (inst.selection.level === 'L1' ? 65 : inst.selection.level === 'L2' ? 60 : 55)
         ? 'Solid investigation. Tighten evidence selection and scoping to reach investigator grade.'
         : pct >= 40
           ? 'The method is forming — work the evidence tabs before deciding, and document as you go.'

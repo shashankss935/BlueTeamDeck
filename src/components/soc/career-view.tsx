@@ -29,8 +29,25 @@ import {
 import { cn } from '@/lib/utils'
 import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
 import { SKILLS as TRAINING_SKILLS, TRAINING_PATHS, skillName } from '@/lib/soc/training/types'
-import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCourses, type CareerMetricBag, type CareerReq, type CareerCourseRef } from '@/lib/soc/career-paths'
+import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCourses, trackCerts, trackSkillTargets, type CareerMetricBag, type CareerReq, type CareerCourseRef } from '@/lib/soc/career-paths'
+import { trackExtras } from '@/lib/soc/academy-modules'
+import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import type { HuntSession } from '@/lib/soc/hunt'
+
+/** v26 — resolve a Career curriculum ref into a deep-link seed: an academy
+ *  module ref opens its track at the module's FIRST lesson; an exam ref opens
+ *  that exam directly; a lab ref opens the Training Lab on that path. */
+function refToAcademySeed(c: CareerCourseRef): { examId?: string; lessonId?: string; trackCode?: string } {
+  if (c.kind === 'exam') return { examId: c.ref }
+  if (c.kind === 'module') {
+    for (const t of ACADEMY_TRACKS) {
+      const mod = trackExtras(t.code)?.modules.find((m) => m.id === c.ref)
+      if (mod?.lessonIds?.length) return { trackCode: t.code, lessonId: mod.lessonIds[0] }
+    }
+    return {}
+  }
+  return {} // labs deep-link through the Training Lab preset instead
+}
 
 function reqRatio(bag: CareerMetricBag, r: CareerReq): number {
   const v = bag[r.metric]
@@ -64,7 +81,7 @@ const SKILLS = [
 ]
 
 export function CareerView() {
-  const { progress, metrics, alerts, resetProgress, setView } = useSoc()
+  const { progress, metrics, alerts, resetProgress, setView, setTrainingPreset, setAcademySeed } = useSoc()
   const labXp = useLabXp()
   const [confirmReset, setConfirmReset] = useState(false)
   // v13: training-lab skill profile, readiness and attempt history
@@ -73,6 +90,23 @@ export function CareerView() {
   const [tHistory, setTHistory] = useState<AttemptSummary[]>([])
   const [huntSessions, setHuntSessions] = useState<HuntSession[]>([])
   const [trackOpen, setTrackOpen] = useState<string | null>(null)
+  // v26: goal role — optimistic local mirror of progress.targetTrack
+  const [goalTrack, setGoalTrack] = useState<string | null>(null)
+  const [goalMsg, setGoalMsg] = useState<string | null>(null)
+
+  const setGoal = async (trackId: string | null) => {
+    setGoalTrack(trackId)
+    setGoalMsg(null)
+    try {
+      const r = await fetch('/api/soc/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'set-goal-track', trackId }) })
+      const j = (await r.json()) as { ok: boolean; message: string }
+      setGoalMsg(j.ok ? j.message : `Could not set the goal: ${j.message}`)
+      if (!j.ok) setGoalTrack(progress?.targetTrack ?? null)
+    } catch {
+      setGoalMsg('Goal not saved — the action API did not respond.')
+      setGoalTrack(progress?.targetTrack ?? null)
+    }
+  }
 
   useEffect(() => {
     fetch('/api/soc/training?view=readiness', { cache: 'no-store' }).then((r) => r.json() as Promise<{ readiness: LevelReadiness[] }>).then((r) => setTReadiness(r.readiness ?? [])).catch(() => setTReadiness([]))
@@ -80,6 +114,11 @@ export function CareerView() {
     fetch('/api/soc/training?view=profile', { cache: 'no-store' }).then((r) => r.json() as Promise<TrainingProfile>).then((p) => setTProfile(p)).catch(() => setTProfile(null))
     fetch('/api/soc/hunt', { cache: 'no-store' }).then((r) => r.json() as Promise<{ sessions: HuntSession[] }>).then((r) => setHuntSessions(r.sessions ?? [])).catch(() => setHuntSessions([]))
   }, [])
+
+  // v26: the persisted goal arrives with the state wire — adopt it once loaded
+  useEffect(() => {
+    if (progress?.targetTrack !== undefined && progress?.targetTrack !== null) setGoalTrack(progress.targetTrack)
+  }, [progress?.targetTrack])
 
   if (!progress) return null
   const level = levelFor(progress.xp + labXp)
@@ -144,7 +183,7 @@ export function CareerView() {
     l2Ready: tReadiness.find((r) => r.level === 'L2')?.ready ?? false,
     l3Ready: tReadiness.find((r) => r.level === 'L3')?.ready ?? false,
   }
-  const actions = nextActions(bag)
+  const actions = nextActions(bag, 3, goalTrack ?? progress.targetTrack ?? null)
 
   // per-training-path progress from attempts that carry the path context
   const pathProgress = TRAINING_PATHS.map((p) => ({
@@ -290,12 +329,13 @@ export function CareerView() {
                     const done = pct === 100
                     const open = trackOpen === t.id
                     return (
-                      <div key={t.id} className={cn('rounded-lg border transition-colors', done ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/50')}>
+                      <div key={t.id} id={`track-${t.id}`} className={cn('rounded-lg border transition-colors', done ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/50')}>
                         <button className="flex w-full flex-wrap items-center gap-2 p-3 text-left" onClick={() => setTrackOpen(open ? null : t.id)}>
                           <CircleCheck className={cn('h-4 w-4 shrink-0', done ? 'text-emerald-400' : 'text-zinc-600')} />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-[13px] font-bold text-zinc-100">{t.name}</span>
+                              {goalTrack === t.id ? <span className="inline-flex items-center gap-1 rounded bg-violet-500/20 px-1.5 py-0.5 text-[9px] font-bold text-violet-300 ring-1 ring-violet-500/50"><Target className="h-2.5 w-2.5" />MY GOAL ROLE</span> : null}
                               {done ? <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-400">TRACK COMPLETE</span> : <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{pct}%</span>}
                               <span className="text-[10px] text-zinc-600">{t.pitch}</span>
                             </div>
@@ -307,7 +347,16 @@ export function CareerView() {
                         </button>
                         {open ? (
                           <div className="space-y-3 border-t border-zinc-800 p-3">
-                            <p className="text-[11px] leading-relaxed text-zinc-400"><span className="font-bold uppercase tracking-wider text-zinc-500">Day to day: </span>{t.reality}</p>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-zinc-400"><span className="font-bold uppercase tracking-wider text-zinc-500">Day to day: </span>{t.reality}</p>
+                              {/* v26: persisted goal role — drives the next-action engine */}
+                              <Button size="sm" variant={goalTrack === t.id ? 'default' : 'outline'}
+                                className={cn('h-7 shrink-0 px-2.5 text-[10px] font-bold', goalTrack === t.id ? 'bg-violet-600 text-white hover:bg-violet-500' : 'border-violet-500/50 text-violet-700 hover:bg-violet-500/10 dark:text-violet-300')}
+                                onClick={() => void setGoal(goalTrack === t.id ? null : t.id)}
+                                title={goalTrack === t.id ? 'Clear this goal role' : 'Make this my goal role — "Do this next" then serves this track (persisted)'}>
+                                <Target className="mr-1 h-3 w-3" /> {goalTrack === t.id ? 'Goal set — clear' : 'Set as my goal'}
+                              </Button>
+                            </div>
                             {[1, 2].map((stage) => {
                               const rs = t.reqs.filter((r) => reqStage(t.id, r.id) === stage)
                               if (!rs.length) return null
@@ -347,11 +396,30 @@ export function CareerView() {
                               {t.leadsTo.length ? (
                                 <>
                                   <span className="font-bold uppercase tracking-wider text-zinc-500">leads to:</span>
-                                  {t.leadsTo.map((id) => <span key={id} className="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-0.5 font-mono text-violet-700 dark:text-violet-300">{CAREER_TRACKS.find((x) => x.id === id)?.name ?? id}</span>)}
+                                  {t.leadsTo.map((id) => (
+                                    <button key={id} title={`Open the ${CAREER_TRACKS.find((x) => x.id === id)?.name ?? id} roadmap`}
+                                      onClick={() => { setTrackOpen(id); document.getElementById(`track-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}
+                                      className="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-0.5 font-mono text-violet-700 transition-colors hover:bg-violet-500/20 dark:text-violet-300">
+                                      {CAREER_TRACKS.find((x) => x.id === id)?.name ?? id}
+                                    </button>
+                                  ))}
                                 </>
                               ) : null}
                               <span className="ml-2 font-bold uppercase tracking-wider text-zinc-500">train with:</span>
-                              {t.trainWith.map((id) => <span key={id} className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-amber-700 dark:text-amber-300">{TRAINING_PATHS.find((p) => p.id === id)?.name ?? id}</span>)}
+                              {t.trainWith.map((id) => {
+                                const path = TRAINING_PATHS.find((p) => p.id === id)
+                                return (
+                                  <button key={id} title={path ? `Open the Training Lab on the ${path.name} path` : id}
+                                    onClick={() => {
+                                      if (!path) return
+                                      setTrainingPreset({ level: path.levels[0], mode: path.modes[0], categories: path.categories.slice(0, 2), difficulty: path.levels.includes('L3') ? 'advanced' : path.levels.includes('L2') ? 'intermediate' : 'standard', length: 'standard', skills: [], pathId: path.id })
+                                      setView('training')
+                                    }}
+                                    className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-300">
+                                    {path?.name ?? id}
+                                  </button>
+                                )
+                              })}
                             </div>
                             {/* v23 — track curriculum: real courses/exams/labs, deep-linkable */}
                             {trackCourses(t.id).length ? (
@@ -363,12 +431,25 @@ export function CareerView() {
                                 <div className="flex flex-wrap gap-1.5">
                                   {trackCourses(t.id).map((c) => {
                                     const Icon = c.kind === 'exam' ? GraduationCap : c.kind === 'lab' ? FlaskConical : BookOpen
+                                    const seed = refToAcademySeed(c)
                                     return (
-                                      <button key={`${c.kind}:${c.ref}`} title={c.note}
-                                        onClick={() => setView(c.kind === 'lab' ? 'training' : 'academy')}
+                                      <button key={`${c.kind}:${c.ref}`} title={`${c.note} — click to open`}
+                                        onClick={() => {
+                                          if (c.kind === 'lab') {
+                                            const path = TRAINING_PATHS.find((p) => p.id === c.ref)
+                                            if (path) {
+                                              setTrainingPreset({ level: path.levels[0], mode: path.modes[0], categories: path.categories.slice(0, 2), difficulty: path.levels.includes('L3') ? 'advanced' : path.levels.includes('L2') ? 'intermediate' : 'standard', length: 'standard', skills: [], pathId: path.id })
+                                              setView('training')
+                                            }
+                                            return
+                                          }
+                                          setAcademySeed(seed)
+                                          setView('academy')
+                                        }}
                                         className="group inline-flex max-w-full items-center gap-1.5 rounded border border-zinc-700/80 bg-zinc-900/60 px-2 py-1 text-left transition-colors hover:border-cyan-500/50 hover:bg-cyan-500/5">
                                         <Icon className={cn('h-3 w-3 shrink-0', c.kind === 'exam' ? 'text-amber-400' : c.kind === 'lab' ? 'text-cyan-400' : 'text-violet-400')} />
                                         <span className="min-w-0 truncate text-[10px] font-semibold text-zinc-300 group-hover:text-cyan-100">{c.label}</span>
+                                        <ArrowRight className="h-2.5 w-2.5 shrink-0 text-zinc-600 transition-colors group-hover:text-cyan-300" />
                                       </button>
                                     )
                                   })}
@@ -378,6 +459,59 @@ export function CareerView() {
                                 </p>
                               </div>
                             ) : null}
+                            {/* v26 — the market bridge: the vendor certs this role is HIRED with */}
+                            {trackCerts(t.id).length ? (
+                              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
+                                <div className="mb-1.5 flex items-baseline gap-2">
+                                  <span className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">industry certifications this role is hired with</span>
+                                  <span className="text-[9px] text-zinc-600">the platform exams map to these — plan the vendor cert after the internal pass</span>
+                                </div>
+                                <div className="grid gap-1.5 md:grid-cols-3">
+                                  {trackCerts(t.id).map((cert) => (
+                                    <div key={cert.name} className="rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-2" title={cert.note}>
+                                      <div className="flex items-center gap-1.5">
+                                        <Award className="h-3 w-3 shrink-0 text-amber-400" />
+                                        <span className="truncate text-[10.5px] font-bold text-zinc-200">{cert.name}</span>
+                                      </div>
+                                      <div className="mt-0.5 font-mono text-[8.5px] uppercase tracking-wider text-zinc-500">{cert.vendor}</div>
+                                      <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-zinc-600">{cert.note}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : null}
+                            {/* v26 — skill-gap matrix: current vs target for the graded skills this role leans on */}
+                            {Object.keys(trackSkillTargets(t.id)).length ? (() => {
+                              const targets = trackSkillTargets(t.id)
+                              const rows = Object.entries(targets).map(([skill, target]) => {
+                                const cur = tProfile?.skills?.[skill as SkillId]?.pct ?? 0
+                                return { skill, target, cur, gap: Math.max(0, target - cur) }
+                              }).sort((a, b) => b.gap - a.gap)
+                              return (
+                                <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
+                                  <div className="mb-1.5 flex items-baseline gap-2">
+                                    <span className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">skill gap matrix — current vs role target</span>
+                                    <span className="text-[9px] text-zinc-600">from your graded Training-Lab runs — the gap IS the study plan</span>
+                                  </div>
+                                  <div className="space-y-1.5">
+                                    {rows.map((r) => (
+                                      <div key={r.skill}>
+                                        <div className="flex items-baseline justify-between gap-2 text-[10px]">
+                                          <span className="font-semibold text-zinc-300">{skillName(r.skill as SkillId)}</span>
+                                          <span className={cn('font-mono', r.gap > 15 ? 'text-rose-400' : r.gap > 0 ? 'text-amber-400' : 'text-emerald-400')}>
+                                            {r.cur}% / target {r.target}%{r.gap > 0 ? ` · −${r.gap}` : ' · met'}
+                                          </span>
+                                        </div>
+                                        <div className="relative mt-0.5 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                                          <div className="h-full rounded-full bg-cyan-400/70" style={{ width: `${Math.min(100, r.cur)}%` }} />
+                                          <span aria-hidden className="absolute inset-y-0 w-0.5 bg-violet-300" style={{ left: `${Math.min(100, r.target)}%` }} title={`role target ${r.target}%`} />
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )
+                            })() : null}
                           </div>
                         ) : null}
                       </div>

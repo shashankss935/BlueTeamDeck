@@ -497,6 +497,34 @@ const KEY_META: Record<string, KeyMeta> = {
   'scheduled-egress-lookalike': { category: 'Network Security', rule: 'NDR-BEACON-JITTER', zone: 'Internet egress', role: 'User workstation (enrolled backup client)', confidence: 'Low', device: 'NDR sensor (egress span)' },
   'offhours-admin-session': { category: 'Identity Security', rule: 'UEBA-OFFHOURS-MASS-TOUCH', zone: 'Remote access', role: 'Server fleet (admin plane)', confidence: 'Low', device: 'VPN gateway + bastion' },
   'av-quarantine': { category: 'Endpoint Security', rule: 'EDR-AV-QUARANTINE-VERIFY', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (Defender)' },
+  // ---- v25 fix: the 24 GAPFILL_V24 keys shipped without KEY_META, so those
+  // alerts rendered with undefined category/rule/confidence/zone/role, lost
+  // the confidence risk-score modifier and showed empty evidence chips.
+  // Registered here with the same rigor as every earlier generation. ----
+  'rd-lookalike-domain': { category: 'Network Security', rule: 'TI-NEWLY-REGISTERED-BRAND', zone: 'Threat intel feeds', role: 'TI feed (pre-attack infrastructure)', confidence: 'Medium', device: 'TI aggregation (NRD feed)' },
+  'rd-vps-staging': { category: 'Network Security', rule: 'TI-C2-TRACKER-STAGING', zone: 'Threat intel feeds', role: 'TI feed (C2 staging infra)', confidence: 'Medium', device: 'TI aggregation (C2 tracker)' },
+  'rd-compromised-account': { category: 'Identity Security', rule: 'TI-CREDDUMP-ACTIVE-ACCOUNT', zone: 'Identity plane', role: 'Monitored corporate identity', confidence: 'High', device: 'Credential-monitor feed (breach watch)' },
+  'rd-loader-tooling': { category: 'Endpoint Security', rule: 'TI-LOADER-FAMILY-TRACKER', zone: 'Threat intel feeds', role: 'TI feed (malware distribution)', confidence: 'Medium', device: 'TI aggregation (malware tracker)' },
+  'recon-web-scanning': { category: 'Web Security', rule: 'WAF-RECON-PATH-PROBE', zone: 'DMZ', role: 'Public web application', confidence: 'Medium', device: 'WAF edge (rate limiter)' },
+  'recon-ip-sweep': { category: 'Network Security', rule: 'FW-RANGE-SWEEP-SEQUENTIAL', zone: 'Edge', role: 'Edge / perimeter firewall', confidence: 'Medium', device: 'Perimeter NGFW (deny feed)' },
+  'recon-tenant-enum': { category: 'Identity Security', rule: 'IAM-ENUM-ERROR-TIMING', zone: 'Identity plane', role: 'Identity provider (SSO)', confidence: 'High', device: 'Entra ID smart-lockout telemetry' },
+  'recon-cert-transparency': { category: 'Network Security', rule: 'TI-CT-LOG-NAMESPACE-MATCH', zone: 'Threat intel feeds', role: 'Certificate-transparency monitor', confidence: 'Medium', device: 'CT log monitoring' },
+  'disc-lan-port-sweep': { category: 'Network Security', rule: 'NDR-LAN-PORT-SWEEP', zone: 'Internal corporate', role: 'Internal segment (east-west)', confidence: 'Medium', device: 'NDR sensor (internal span)' },
+  'disc-account-enum': { category: 'Endpoint Security', rule: 'EDR-ACCOUNT-DISCOVERY-ENUM', zone: 'Internal corporate', role: 'User workstation', confidence: 'Medium', device: 'Windows 11 workstation (EDR)' },
+  'disc-ldap-group-enum': { category: 'Identity Security', rule: 'SIEM-LDAP-GROUP-ENUM', zone: 'Internal corporate', role: 'Domain controller', confidence: 'Medium', device: 'Windows Server 2022 DC (LDAP)' },
+  'disc-share-discovery': { category: 'Network Security', rule: 'NDR-SMB-SHARE-ENUM', zone: 'Internal corporate', role: 'File server fleet (SMB)', confidence: 'Low', device: 'NDR sensor (internal span)' },
+  'coll-mailbox-rule': { category: 'Email Security', rule: 'EGW-MAILBOX-RULE-CREATION', zone: 'Email perimeter', role: 'SaaS mailbox (OAuth)', confidence: 'High', device: 'M365 / Graph API audit' },
+  'coll-staging-archive': { category: 'Data Security', rule: 'DLP-STAGING-ARCHIVE-CREATE', zone: 'Internal corporate', role: 'Workstation / data host', confidence: 'Medium', device: 'Windows 11 workstation (DLP agent)' },
+  'coll-keylogger-artifacts': { category: 'Endpoint Security', rule: 'EDR-KEYLOG-ARTIFACTS', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (EDR + Sysmon)' },
+  'privesc-uac-bypass': { category: 'Endpoint Security', rule: 'EDR-UAC-BYPASS-PATTERN', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (EDR)' },
+  'privesc-kernel-exploit': { category: 'Endpoint Security', rule: 'EDR-KERNEL-EXPLOIT-PRIVESC', zone: 'Internal corporate', role: 'Linux server fleet', confidence: 'High', device: 'Linux server (auditd + EDR)' },
+  'privesc-token-theft': { category: 'Endpoint Security', rule: 'EDR-TOKEN-MANIP-SEDEBUG', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (Sysmon)' },
+  'privesc-sudoers-tamper': { category: 'Endpoint Security', rule: 'SIEM-SUDOERS-TAMPER-WATCH', zone: 'Internal corporate', role: 'Linux server fleet', confidence: 'High', device: 'Linux server (sudoers watch)' },
+  'impact-shadow-delete': { category: 'Endpoint Security', rule: 'EDR-VSS-DELETION-IMPACT', zone: 'Internal corporate', role: 'Server fleet (high value)', confidence: 'High', device: 'Windows Server (vssadmin watch)' },
+  'impact-security-tools-killed': { category: 'Endpoint Security', rule: 'EDR-SECURITY-TOOL-TAMPER', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (Defender)' },
+  'impact-mass-encryption': { category: 'Endpoint Security', rule: 'EDR-CANARY-MASS-ENCRYPT', zone: 'Internal corporate', role: 'File server (high value)', confidence: 'High', device: 'Windows Server (canary files)' },
+  'impact-account-lockout-wave': { category: 'Identity Security', rule: 'IAM-LOCKOUT-WAVE-UEBA', zone: 'Identity plane', role: 'Identity provider (SSO)', confidence: 'Medium', device: 'Entra ID / AD lockout telemetry' },
+  'impact-db-manipulation': { category: 'Data Security', rule: 'DLP-DB-BULK-MANIPULATION', zone: 'Internal corporate', role: 'Database server', confidence: 'Medium', device: 'Database audit + DLP join' },
 }
 
 // ---------------- chain correlation evidence ----------------

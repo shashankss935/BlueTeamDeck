@@ -1098,7 +1098,6 @@ export function FrameworksView() {
           <p className="mt-1">Every model here is a way of asking better questions — none of them detect anything by themselves. Learn each one as a discipline (what it makes you check, what it makes you admit), not as trivia: interviews and incident reviews use these names daily, and the analyst who can say “that recommendation is D3FEND eviction, not hardening” sounds exactly as senior as the work behind it.</p>
         </div>
       ) : null}
-      {tab === 'attack' ? null : null}
       {tab === 'use' ? (
         <div className="rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-3 text-[11px] leading-snug text-zinc-300">
           <span className="flex items-center gap-1.5 font-bold text-cyan-300"><Sparkles className="h-3.5 w-3.5" /> Two models, one discipline</span>

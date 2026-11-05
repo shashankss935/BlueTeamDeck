@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft } from 'lucide-react'
+import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSoc } from '@/store/soc-client'
 
@@ -42,6 +42,9 @@ interface MailRow {
   dkim: string
   dmarc: string
   deliveryStatus: string
+  senderIp?: string | null
+  senderGeo?: string | null
+  senderAsn?: string | null
   attachments: Array<{ name: string; type: string; size: string; sha256: string; sandboxVerdict: string }>
   urls: Array<{ url: string; verdict: string }>
   peers: Array<{ id: string; title: string; severity: string }>
@@ -54,6 +57,7 @@ interface MalwareCase {
   title: string
   type: string
   status: string
+  classification?: string | null
   hostname?: string
   user?: string
   createdAt: string
@@ -105,11 +109,19 @@ export function MailView() {
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/soc/mail', { cache: 'no-store' })
-      if (res.ok) setWire(await res.json())
-    } catch { /* retried on next open */ }
+      if (res.ok) { setWire(await res.json()); setLastRefresh(Date.now()) }
+    } catch { /* retried by polling */ }
   }, [])
 
   useEffect(() => { void load() }, [load])
+
+  // v25: the mailbox is a live queue — poll every 20s so new phishing waves
+  // stream in without a view remount, plus a manual refresh affordance.
+  const [lastRefresh, setLastRefresh] = useState<number>(0)
+  useEffect(() => {
+    const t = setInterval(() => { void load() }, 20_000)
+    return () => clearInterval(t)
+  }, [load])
 
   const sel = useMemo(() => wire?.mail.find((m) => m.alertId === selId) ?? null, [wire, selId])
   const selCase = useMemo(() => wire?.malware.find((m) => m.alertId === caseId) ?? null, [wire, caseId])
@@ -182,18 +194,40 @@ export function MailView() {
     }
   }
 
-  // RFC 5322 view — synthesized from the gateway-parsed fields so the analyst
-  // sees the message the way the SEG did (Received chain + Authentication-Results).
+  // v25: SEG mailbox actions — quarantine / release / purge, graded against
+  // ground truth server-side. The gateway state the phish-report message always
+  // promised now actually changes here.
+  const segAction = async (alertId: string, action: 'quarantine' | 'release' | 'purge') => {
+    setDispoBusy(true)
+    setDispoMsg(null)
+    try {
+      const r = await fetch('/api/soc/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'mail-gw', alertId, action }) })
+      const j = (await r.json()) as { ok: boolean; message: string }
+      setDispoMsg(j.message)
+      await load()
+    } catch {
+      setDispoMsg('Gateway action failed — the action API did not respond.')
+    } finally {
+      setDispoBusy(false)
+    }
+  }
+
+  // RFC 5322 view — built from the alert's REAL telemetry (sender IP, geo/ASN
+  // enrichment, gateway verdict) so the analyst reads the message the way the
+  // SEG logged it. v25: no more "gateway-logged — see delivery log" placeholders.
   const rawHeaders = (m: MailRow) => {
     const dom = domainOf(m.from)
+    const ip = m.senderIp || 'unresolved'
     return [
-      `Received: from mail-out.${dom} (unknown [${m.dmarc.startsWith('pass') ? 'sender SPF range' : 'unlisted'}])`,
+      `Received: from mail-out.${dom} (mail-out.${dom} [${ip}])`,
       `\tby seg01.corp.example with ESMTPS id ${m.messageId.replace(/[<>.]/g, '').slice(0, 10).toUpperCase()};`,
       `\t${new Date(m.receivedAt).toUTCString()}`,
-      `Authentication-Results: seg01.corp.example; spf=${m.spf.split(' ')[0]} dkim=${m.dkim.split(' ')[0]} dmarc=${m.dmarc.startsWith('fail') ? 'fail' : m.dmarc.split(' ')[0]}`,
-      `X-Originating-IP: [gateway-logged — see SEG delivery log in Alert Triage]`,
+      `\t(sender is ${[m.senderGeo ?? 'unknown geo', m.senderAsn ?? 'unknown ASN'].join(', ')})`,
+      `Authentication-Results: seg01.corp.example; spf=${m.spf.split(' ')[0]} smtp.mailfrom=${dom} dkim=${m.dkim.split(' ')[0]} dmarc=${m.dmarc.startsWith('fail') ? 'fail' : m.dmarc.split(' ')[0]} policy.dmarc=${/p=(reject|quarantine|none)/i.exec(m.dmarc)?.[1] ?? 'none'}`,
+      `X-Originating-IP: [${ip}]`,
+      `Return-Path: <${m.from.replace(/^.*</, '').replace(/>.*$/, '')}>`,
       `From: ${m.from}`,
-      m.replyTo ? `Reply-To: ${m.replyTo}` : null,
+      m.replyTo ? `Reply-To: ${m.replyTo}${domainOf(m.replyTo).toLowerCase() !== dom.toLowerCase() ? '  // WARNING: Reply-To domain differs from From — reply-to swap' : ''}` : null,
       `To: ${m.recipients.slice(0, 3).join(', ')}${m.recipients.length > 3 ? `, +${m.recipients.length - 3} more` : ''}`,
       `Subject: ${m.subject}`,
       `Message-ID: ${m.messageId}`,
@@ -212,11 +246,19 @@ export function MailView() {
             The phishing-to-payload path in one screen: gateway authentication (SPF/DKIM/DMARC + raw headers), attachment detonation, URL reputation and campaign peers — then the malware bench with sandbox artifacts, C2 indicators and extracted IOCs that pivot into Threat Intel.
           </p>
         </div>
-        <div className="flex gap-2 font-mono text-[10px]">
-          <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-cyan-700 dark:text-cyan-300">{wire.stats.messages} messages</span>
-          <span className="rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-rose-700 dark:text-rose-300">{wire.stats.authFails} DMARC fail</span>
-          <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300">{wire.stats.detonated} malicious attachments</span>
-          <span className="rounded border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-violet-700 dark:text-violet-300">{wire.stats.malwareCases} malware cases</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-2 font-mono text-[10px]">
+            <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-cyan-700 dark:text-cyan-300">{wire.stats.messages} messages</span>
+            <span className="rounded border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-rose-700 dark:text-rose-300">{wire.stats.authFails} DMARC fail</span>
+            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300">{wire.stats.detonated} malicious attachments</span>
+            <span className="rounded border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-violet-700 dark:text-violet-300">{wire.stats.malwareCases} malware cases</span>
+          </div>
+          {/* v25: live queue — auto-polls every 20s; manual refresh + last-read stamp */}
+          <button onClick={() => void load()} disabled={dispoBusy}
+            className="inline-flex items-center gap-1 rounded border border-zinc-700 px-2 py-1 font-mono text-[10px] text-zinc-500 transition-colors hover:border-cyan-500/50 hover:text-cyan-700 dark:hover:text-cyan-300 disabled:opacity-40"
+            title="Refresh mailbox + bench from the live estate">
+            <RefreshCw className={cn('h-3 w-3', dispoBusy && 'animate-spin')} /> refresh{lastRefresh ? ` · ${new Date(lastRefresh).toLocaleTimeString([], { hour12: false })}` : ''}
+          </button>
         </div>
       </header>
 
@@ -319,6 +361,27 @@ export function MailView() {
                         <Flag className="mr-1 h-3 w-3" /> Report phish to SEC
                       </Button>
                     )}
+                    {/* v25: SEG mailbox actions — the gateway state actually changes */}
+                    <span className="mx-1 hidden h-4 w-px bg-zinc-700 sm:block" />
+                    {(() => {
+                      const quarantined = /quarantined by analyst/i.test(sel.deliveryStatus)
+                      return (
+                        <>
+                          <Button size="sm" variant="outline" className="h-7 border-rose-500/50 px-2 text-[10px] font-bold text-rose-700 hover:bg-rose-500/15 dark:text-rose-300" disabled={dispoBusy || quarantined}
+                            onClick={() => void segAction(sel.alertId, 'quarantine')} title="Pull this message from every recipient mailbox (graded — wrong pulls cost trust/XP)">
+                            <ShieldBan className="mr-1 h-3 w-3" /> Quarantine
+                          </Button>
+                          <Button size="sm" variant="outline" className="h-7 border-emerald-500/50 px-2 text-[10px] font-bold text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300" disabled={dispoBusy || !quarantined}
+                            onClick={() => void segAction(sel.alertId, 'release')} title="Release held mail back to the mailbox (graded — releasing a live phish is expensive)">
+                            <Undo2 className="mr-1 h-3 w-3" /> Release
+                          </Button>
+                          <Button size="sm" variant="outline" className="h-7 border-violet-500/50 px-2 text-[10px] font-bold text-violet-700 hover:bg-violet-500/15 dark:text-violet-300" disabled={dispoBusy || !quarantined}
+                            onClick={() => void segAction(sel.alertId, 'purge')} title="Estate-wide purge of the quarantined message (graded)">
+                            <Trash2 className="mr-1 h-3 w-3" /> Purge
+                          </Button>
+                        </>
+                      )
+                    })()}
                   </div>
                   <p className="mt-1 text-[9px] leading-relaxed text-zinc-600">Graded exactly like Alert Triage — evidence-first: authentication alone is not a verdict (SPF fails on forwarded mail too); let the attachment detonation, URL reputation and recipient scope decide.</p>
                   {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">{dispoMsg}</p> : null}
@@ -518,8 +581,11 @@ export function MailView() {
                 <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.04] px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Disposition</span>
-                    {selCase.status === 'Classified' ? (
-                      <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">filed — see Alert Triage</span>
+                    {/* v25 fix: gate on classification (survives Escalated/Resolved),
+                        not status — buttons used to resurrect after hand-off and
+                        the API then rejected the re-classify. */}
+                    {selCase.classification ? (
+                      <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">filed — {selCase.classification} · see Alert Triage</span>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {([['True Positive', 'border-rose-500/50 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300'], ['False Positive', 'border-emerald-500/50 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'], ['Benign True Positive', 'border-amber-500/50 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300']] as const).map(([label, tone]) => (

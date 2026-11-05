@@ -19,6 +19,7 @@ import {
   type IoaMatch, type IoaConfigs, type RuleMode, type MatchState, type StoredMatchState, type IoaRule,
 } from '@/lib/soc/ioa'
 import { HUNT_HYPOTHESES, huntForRule, rulesForHunt } from '@/lib/soc/hunt'
+import { SigmaLab } from './sigma-lab'
 import type { IoaFocus } from '@/store/soc-client'
 import {
   ScanSearch, Crosshair, ShieldCheck, X, ChevronDown, ChevronRight, Radar,
@@ -513,6 +514,9 @@ export function DetectionsView() {
           </Panel>
         </div>
       </div>
+
+      {/* v25 — Sigma Lab: the interactive rule-writing bench (DET-401 companion) */}
+      <SigmaLab />
     </div>
   )
 }

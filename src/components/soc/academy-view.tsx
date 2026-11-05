@@ -1459,11 +1459,23 @@ function CourseCard({ track, done, scores, onOpen }: {
 }
 
 export function AcademyView() {
-  const { progress } = useSoc()
+  const { progress, academySeed, setAcademySeed } = useSoc()
   const [tab, setTab] = useState<AcademyTab>('paths')
   const [trackCode, setTrackCode] = useState<string | null>(null)
   const [startLessonId, setStartLessonId] = useState<string | undefined>(undefined)
   const [examId, setExamId] = useState<SocExam['id'] | null>(null)
+
+  // v26: deep link from the Career roadmaps — open the exact exam or the
+  // module's first lesson, then clear the seed so back-navigation is natural.
+  useEffect(() => {
+    if (!academySeed) return
+    if (academySeed.examId) setExamId(academySeed.examId as SocExam['id'])
+    else {
+      if (academySeed.trackCode) setTrackCode(academySeed.trackCode)
+      if (academySeed.lessonId) { setStartLessonId(academySeed.lessonId); setTab('paths') }
+    }
+    setAcademySeed(null)
+  }, [academySeed, setAcademySeed])
   const done = progress?.lessonsDone ?? []
   const scores = progress?.quizScores ?? {}
 

@@ -1,8 +1,12 @@
 // ============================================================
 // SOC Simulator — alert template library
-// 61 realistic detection scenarios across SIEM / EDR / NDR / Firewall /
-// WAF / Email GW / IAM / DLP / Cloud / K8s / SCA sensors,
-// including FP + benign cases and multi-stage attack chains.
+// 90 realistic detection scenarios across SIEM / EDR / NDR / Firewall /
+// WAF / Email GW / IAM / DLP / Cloud / K8s / SCA / Threat-Intel sensors,
+// including FP + benign cases, pre-attack recon/resource-development
+// templates and multi-stage attack chains (7). Registration checklist for
+// NEW templates: ① unique key+title here ② KEY_META in evidence.ts
+// ③ LEVEL_FIT in level-fit.ts ④ optionally TRAINING_CATEGORIES in
+// training/types.ts ⑤ SOURCE_PRODUCT in shared/siem.ts for new sources.
 // Used by the detection engine (mini-services/soc-engine).
 // ============================================================
 

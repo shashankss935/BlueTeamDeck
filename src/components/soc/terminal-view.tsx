@@ -50,6 +50,9 @@ const HELP = `SOC query terminal v2 — available commands:
   academy                     your SOC Academy curriculum progress
   glossary [term]             search the field glossary (e.g. glossary dcsync)
   query <SPL>                 bounded SPL-style search over the generated events
+  spl                         query syntax reference (SPL pipeline operators)
+  exams                       certification exam status and best scores
+  whoami                      your analyst profile summary
   history                     last 15 commands
   level                       your analyst standing
   clear                       clear the screen

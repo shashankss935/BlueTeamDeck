@@ -126,7 +126,13 @@ function trimToCap(list: DecisionDef[], cap: number): DecisionDef[] {
 
 export function compileScript(set: CompiledSet): DecisionDef[] {
   const { alerts, selection } = set
-  const { level, mode } = selection
+  const { level } = selection
+  // v25: mode/level compatibility is enforced server-side, not just dimmed in
+  // the UI — hunt/ir/detection compile senior tooling whose hints and decisions
+  // assume tabs L1 cannot open. An L1 request for those modes falls back to
+  // the L1 discipline instead of compiling decisions that point at locked tools.
+  let mode = selection.mode
+  if (level === 'L1' && (mode === 'ir' || mode === 'hunt' || mode === 'detection')) mode = 'guided'
   const diff = difficultySpec(selection.difficulty)
   const len = lengthSpec(selection.length)
   const primary = alerts.primary
@@ -457,7 +463,10 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
       hints: [
         'Eliminate queries that search nothing discriminating — "count everything" is not a hunt.',
         `The right query pivots on the ${/domain/i.test(good.label) ? 'domain' : /hash/i.test(good.label) ? 'hash' : 'entity'} across SOURCES, with an aggregation.`,
-        'The Hunt (SPL/KQL) tab ships the real candidate queries — read what each one finds.',
+        // v25: never point a tier at a tab it cannot open (L2 has the Hunt tab locked)
+        level === 'L3'
+          ? 'The Hunt (SPL/KQL) tab ships the real candidate queries — read what each one finds.'
+          : 'Judge each candidate on the same three axes: right tables for the artifact, tight window, discriminating aggregation.',
       ],
       hintPenalty: diff.hintPenalty,
     }
@@ -599,7 +608,9 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
   if (mode === 'hunt') {
     push(hypothesisDecision(primary))
     push(queryDecision(primary, 0))
-    if (level === 'L3' || len.extraDecisions > 0) push(findingsDecision(primary))
+    // v25: findings needs a reconstructed timeline to discriminate — skip on
+    // alerts without one instead of compiling an unanswerable empty set.
+    if ((level === 'L3' || len.extraDecisions > 0) && (primary.evidence?.attackTimeline?.length ?? 0) >= 2) push(findingsDecision(primary))
     push(queryDecision(primary, 1))
     push(pivotDecision(primary, chain))
     push(classifyDecision(primary))

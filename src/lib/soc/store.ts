@@ -92,6 +92,9 @@ export interface Progress {
   guidedMode: boolean
   streak: number
   bestStreak: number
+  /** v26 — the analyst's chosen goal role (Career "Set as my goal"); drives the
+   *  next-action engine and stays anchored across reloads. */
+  targetTrack?: string | null
   achievements: Array<{ id: string; unlockedAt: string }>
   lessonsDone: string[]
   quizScores: Record<string, number>
@@ -433,6 +436,7 @@ async function loadPersisted(): Promise<void> {
         s.progress.playbooksUsed = profile.playbooksUsed
         s.progress.shiftCount = profile.shiftCount
         s.progress.guidedMode = profile.guidedMode
+        if (profile.targetTrack) s.progress.targetTrack = profile.targetTrack
       }
       s.progress.achievements = achievements.map((a) => ({ id: a.id, unlockedAt: a.unlockedAt.toISOString() }))
       s.progress.lessonsDone = lessons.map((l) => l.id)
@@ -495,12 +499,12 @@ async function persistProfile(): Promise<void> {
       create: {
         id: 'singleton', xp: p.xp, totalTriages: p.totalTriages, correctTriages: p.correctTriages,
         escalations: p.escalations, incidentsClosed: p.incidentsClosed, playbooksUsed: p.playbooksUsed,
-        shiftCount: p.shiftCount, guidedMode: p.guidedMode,
+        shiftCount: p.shiftCount, guidedMode: p.guidedMode, targetTrack: p.targetTrack ?? null,
       },
       update: {
         xp: p.xp, totalTriages: p.totalTriages, correctTriages: p.correctTriages,
         escalations: p.escalations, incidentsClosed: p.incidentsClosed, playbooksUsed: p.playbooksUsed,
-        shiftCount: p.shiftCount, guidedMode: p.guidedMode,
+        shiftCount: p.shiftCount, guidedMode: p.guidedMode, targetTrack: p.targetTrack ?? null,
       },
     })
   } catch (e) {
@@ -675,6 +679,69 @@ export async function reportPhishAlert(alertId: string): Promise<ActionResult> {
     ok: true, kind: 'good', xpDelta: 2, alert: a,
     message: 'Phish report filed — +2 XP. The gateway will pull matching messages from every recipient mailbox and burn the URL at the proxy.',
   }
+}
+
+/** v25 — SEG mailbox actions: quarantine / release / purge, straight from the
+ *  Mail workbench. This is the workflow the phish-report message always
+ *  PROMISED ("the gateway will pull matching messages") but never delivered —
+ *  now the gateway state actually changes, the timeline records it, and the
+ *  decision is graded against ground truth:
+ *    quarantine a malicious message  +5 XP   · quarantine legitimate mail −3 XP
+ *    release wrongly-blocked mail    +3 XP   · release a live phish      −8 XP
+ *    purge a malicious message       +4 XP   · purge legitimate mail     −2 XP */
+export async function mailGatewayAction(alertId: string, action: 'quarantine' | 'release' | 'purge'): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const a = s.alerts.get(alertId)
+  if (!a) return { ok: false, message: 'Alert not found' }
+  const e = a.evidence?.email
+  if (!e) return { ok: false, message: 'No email evidence on this alert — SEG actions apply to mailbox items only' }
+  const now = new Date().toISOString()
+  const malicious = a.groundTruth === 'True Positive'
+
+  if (action === 'quarantine') {
+    if (/quarantined by analyst/i.test(e.deliveryStatus)) return { ok: false, message: 'Already quarantined by you — purge it or release it from here.' }
+    e.deliveryStatus = 'quarantined by analyst — held at the SEG, purge or release pending'
+    a.timeline.push({ at: now, by: 'you', text: 'SEG action: message quarantined — removed from recipient mailboxes' })
+    touchLiveState()
+    if (malicious) {
+      s.progress.xp += 5
+      await persistProfile()
+      return { ok: true, kind: 'good', xpDelta: 5, alert: a, message: 'Quarantined — +5 XP. Every recipient just lost access to this message; purge to make the removal permanent.' }
+    }
+    s.progress.xp = Math.max(0, s.progress.xp - 3)
+    await persistProfile()
+    return { ok: true, kind: 'bad', xpDelta: -3, alert: a, message: 'Quarantined — −3 XP. This message was NOT malicious: over-quarantining burns the mail trust budget. Judge DMARC, sender context and recipients before pulling mail.' }
+  }
+
+  if (action === 'release') {
+    if (!/quarantin/i.test(e.deliveryStatus)) return { ok: false, message: 'Only quarantined mail can be released — this message is not being held.' }
+    e.deliveryStatus = 'released by analyst — delivered to recipient mailboxes'
+    a.timeline.push({ at: now, by: 'you', text: 'SEG action: message released from quarantine' })
+    touchLiveState()
+    if (malicious) {
+      s.progress.xp = Math.max(0, s.progress.xp - 8)
+      await persistProfile()
+      return { ok: true, kind: 'bad', xpDelta: -8, alert: a, message: 'Released — −8 XP. This was the malicious message: recipients are exposed to a live phish again. Check who clicked and contain endpoints.' }
+    }
+    s.progress.xp += 3
+    await persistProfile()
+    return { ok: true, kind: 'good', xpDelta: 3, alert: a, message: 'Released — +3 XP. Correct call: the block was over-cautious and the business gets its mail back.' }
+  }
+
+  // purge
+  if (!/quarantin/i.test(e.deliveryStatus)) return { ok: false, message: 'Purge applies to quarantined mail — quarantine first (purging live mail destroys evidence).' }
+  e.deliveryStatus = 'purged by analyst — removed from all mailboxes and the gateway queue'
+  a.timeline.push({ at: now, by: 'you', text: 'SEG action: message purged estate-wide' })
+  touchLiveState()
+  if (malicious) {
+    s.progress.xp += 4
+    await persistProfile()
+    return { ok: true, kind: 'good', xpDelta: 4, alert: a, message: 'Purged — +4 XP. Estate-wide eradication complete; the SEG already retained a forensic copy for the investigation.' }
+  }
+  s.progress.xp = Math.max(0, s.progress.xp - 2)
+  await persistProfile()
+  return { ok: true, kind: 'bad', xpDelta: -2, alert: a, message: 'Purged — −2 XP. The message was not malicious — the action was unnecessary, though the forensic copy is retained.' }
 }
 
 async function checkTriageAchievements(out: ActionResult): Promise<void> {
@@ -1897,9 +1964,50 @@ export async function setGuidedMode(enabled: boolean): Promise<ActionResult> {
   return { ok: true, kind: 'info', message: enabled ? 'Guided mode ON — hints and why-explanations shown.' : 'Guided mode OFF — exam conditions. Trust your methodology.' }
 }
 
+/** v26 — set / clear the analyst's goal role (Career roadmaps). The choice is
+ *  persisted in the profile so the next-action engine and roadmap anchors
+ *  survive reloads, and every "do this next" hint now serves the goal. */
+export async function setTargetTrack(trackId: string | null): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  if (trackId) {
+    const { CAREER_TRACKS } = await import('@/lib/soc/career-paths')
+    if (!CAREER_TRACKS.some((t) => t.id === trackId)) return { ok: false, message: 'Unknown career track' }
+  }
+  s.progress.targetTrack = trackId
+  await persistProfile()
+  if (!trackId) return { ok: true, kind: 'info', message: 'Goal role cleared — the roadmap ranks every track again.' }
+  const track = (await import('@/lib/soc/career-paths')).CAREER_TRACKS.find((t) => t.id === trackId)
+  return { ok: true, kind: 'good', message: `Goal role set: ${track?.name ?? trackId}. "Do this next" and the curriculum order now serve this track.` }
+}
+
 // ---------------- v17 threat hunt (TaHiTI) ----------------
 
 const HUNT_XP: Record<HuntOutcome, number> = { tp: 20, gap: 12, bp: 8 }
+
+/**
+ * v25 — candidate adoption. The hunt UI surfaces leads from THREE sources:
+ * the preset matcher (candidates at start), pivot results, and custom-query
+ * hits. Only the first was cached at hunt start — so when the rolling pool
+ * (250–300, engine ingesting continuously) evicted a pivot hit or custom
+ * hit before the analyst triaged it, the finding died with "Alert not found
+ * in the pool and not a candidate of this hunt". Every lead the UI shows is
+ * now adopted into the session's candidate cache at the moment it surfaces
+ * (and, as a second net, at triage time), so it stays triageable and
+ * pivotable for the whole hunt — exactly how SIEM pivot data outlives raw
+ * events rolling off the hot index.
+ */
+function adoptHuntCandidate(hunt: HuntSession, a: PlatformAlert, reason: string): void {
+  if (hunt.candidates.some((c) => c.alertId === a.id)) return
+  const raw = a.rawLog ?? ''
+  hunt.candidates.push({
+    alertId: a.id, title: a.title, type: a.type, severity: a.severity, source: a.source,
+    attackId: a.mitreId, createdAt: a.createdAt, reason,
+    hostname: a.hostname, username: a.username, chainId: a.chainId, srcIP: a.srcIP,
+    rawLog: raw.length > 260 ? `${raw.slice(0, 260)}…` : raw,
+  })
+}
+
 export async function huntAction(body:
   | { type: 'start'; hypothesisId: string }
   | { type: 'finding'; huntId: string; alertId: string; call: HuntCall; note: string }
@@ -1940,7 +2048,10 @@ export async function huntAction(body:
     // v23: the pool is a rolling window — a candidate can age out mid-hunt.
     // The candidate's cached title keeps the finding (and the report) readable.
     const cand = hunt.candidates.find((c) => c.alertId === body.alertId)
-    if (!alert && !cand) return { ok: false, message: 'Alert not found in the pool and not a candidate of this hunt' }
+    // v25: second adoption net — a lead triaged while still in the pool is
+    // cached here so its call, note and pivot data survive later age-out.
+    if (alert && !cand) adoptHuntCandidate(hunt, alert, 'adopted lead — triaged from a pivot or custom-query hit outside the preset candidate list')
+    if (!alert && !cand) return { ok: false, kind: 'bad', message: 'This lead rolled off the live pool and was never cached in this hunt — re-run the query or pivot that surfaced it, then triage. (Real SOCs hit the same wall when raw events roll off the hot index; pivot data is what survives.)' }
     const f: HuntFinding = {
       alertId: body.alertId,
       title: alert?.title ?? cand?.title ?? body.alertId,
@@ -1988,6 +2099,12 @@ export async function huntAction(body:
       }
     }
     const matches = huntMod.pivotHunt(kind, value, [...s.alerts.values()], body.type === 'pivot' ? body.alertId : undefined)
+    // v25: adopt every pivot hit into the session cache — the UI invites
+    // triaging these inline, so they must survive pool rollover.
+    for (const m of matches) {
+      const a = s.alerts.get(m.alertId)
+      if (a) adoptHuntCandidate(hunt, a, `pivot lead — shares ${kind} ${value}`)
+    }
     if (!hunt.pivots.some((p) => p.key === `${kind}:${value}`)) {
       hunt.pivots.push({ key: `${kind}:${value}`, kind, at: new Date().toISOString() })
     }
@@ -2012,6 +2129,12 @@ export async function huntAction(body:
     const q = body.q.trim().slice(0, 200)
     if (q.length < 3) return { ok: false, message: 'Query too short — try type:c2-beacon host:WEB-01 sev:high,critical or free text.' }
     const result = huntMod.runCustomHuntQuery(q, [...s.alerts.values()], hunt.hypothesisId)
+    // v25: adopt the custom query's top hits (the ones the UI renders for
+    // inline triage) so triaging them never dies on pool rollover.
+    for (const c of result.candidates.slice(0, 6)) {
+      const a = s.alerts.get(c.alertId)
+      if (a) adoptHuntCandidate(hunt, a, `custom query hit — “${q}”`)
+    }
     hunt.customQueries = (hunt.customQueries ?? 0) + 1
     hunt.steps.push({ at: new Date().toISOString(), kind: 'query', label: `custom query “${q}” — ${result.matched} hit(s), aggregated by ${result.dim}` })
     touchLiveState()
@@ -2211,7 +2334,7 @@ export async function resetProgress(): Promise<ActionResult> {
   s.progress = {
     xp: 0, totalTriages: 0, correctTriages: 0, escalations: 0, incidentsClosed: 0,
     playbooksUsed: 0, shiftCount: 0, guidedMode: true, streak: 0, bestStreak: 0,
-    achievements: [], lessonsDone: [], quizScores: {},
+    achievements: [], lessonsDone: [], quizScores: {}, targetTrack: null,
   }
   s.vm = freshVmState()
   s.playbookStepState = {}

@@ -111,8 +111,9 @@ export const DIAMOND_VERTICES: DiamondVertex[] = [
   },
 ]
 
-/** Worked example: the platform's CRIMSON TOLL campaign mapped to
- *  diamonds. One intrusion = MANY diamonds, linked by pivots. */
+/** Worked example: five diamonds from one campaign ("FIELD-LINE", a second
+ *  fictional case distinct from CRIMSON TOLL — a VPN takeover chain). One
+ *  intrusion = MANY diamonds, linked by pivots. */
 export interface DiamondEvent {
   event: string
   adversary: string

@@ -227,43 +227,45 @@ export const CAREER_TRACKS: CareerTrack[] = [
       { id: 'avg', label: 'Graded average', metric: 'avgPct', target: 70, unit: '%', how: 'Consistency across scenarios reads as operational maturity.' },
     ],
   },
+  // ---------------- v26 — two specialist tracks the platform already grades ----
+  {
+    id: 'vuln-mgmt',
+    name: 'Vulnerability Management Analyst',
+    family: 'specialist',
+    order: 10,
+    pitch: 'Owns the risk ledger: scan, prioritize, chase remediation, prove the fix.',
+    reality:
+      'You live in the Vuln Management workspace: new findings from every scan, a backlog that never hits zero, and stakeholders who want their exception yesterday. The craft is prioritization — CVSS base scores, EPSS exploitation probability, KEV listings and asset criticality turned into an order of work — then verification scans that prove the fix instead of trusting the ticket.',
+    leadsTo: ['detection-engineer', 'soc-mgr'],
+    trainWith: ['siem', 'detection-eng'],
+    reqs: [
+      { id: 'scen', label: 'Graded scenarios', metric: 'scenarios', target: 5, unit: 'runs', how: 'Vulnerability Exploitation + Reconnaissance categories in the Training Lab — exploit telemetry context.' },
+      { id: 'acc', label: 'Classification accuracy', metric: 'accuracy', target: 70, unit: '%', how: 'Evidence-first triage is the same muscle VM risk scoring runs on.' },
+      { id: 'lessons', label: 'Academy lessons', metric: 'lessons', target: 8, unit: 'lessons', how: 'SOC-201 CVSS/EPSS/KEV lessons plus the DET-401 telemetry foundations.' },
+      { id: 'certs', label: 'Certifications earned', metric: 'certs', target: 2, unit: 'exams', how: 'SOC-101 + one specialist exam — credibility with system owners.' },
+    ],
+  },
+  {
+    id: 'malware-analyst',
+    name: 'Malware Analyst',
+    family: 'specialist',
+    order: 11,
+    pitch: 'Detonates, dissects and fingerprints the samples the queue catches.',
+    reality:
+      'Every dropper the EDR catches lands on your bench: sandbox process trees, dropped-file hashes, registry persistence and C2 traffic turned into IOC packages the whole estate can block on. You feed detection engineering (YARA/Sigma signatures) and threat intel (campaign clustering) — the SOC never wonders what a sample did again.',
+    leadsTo: ['detection-engineer', 'cti'],
+    trainWith: ['edr', 'detection-eng'],
+    reqs: [
+      { id: 'scenL2', label: 'L2 graded scenarios', metric: 'scenariosL2', target: 3, unit: 'runs', how: 'Malware & Endpoint Detection category at L2 — process-tree and detonation evidence.' },
+      { id: 'det', label: 'Detection-engineering scenarios', metric: 'detectionAttempts', target: 1, unit: 'run', how: 'Detection Engineering Lab — turn sample behavior into signature logic.' },
+      { id: 'triages', label: 'Alerts triaged', metric: 'triages', target: 20, unit: 'alerts', how: 'Endpoint detections stream continuously — bench volume builds artifact fluency.' },
+      { id: 'lessons', label: 'Academy lessons', metric: 'lessons', target: 10, unit: 'lessons', how: 'SOC-201 Malware Triage module plus DET-401 YARA and efficacy testing.' },
+    ],
+  },
 ]
 
 export const CISO_NOTE =
   'Beyond SOC Manager the ladder branches to CISO, detection architect and incident-commander tracks — all of them are built on the same evidence-first discipline this platform grades. Master the tracks above and the interviews take care of themselves.'
-
-/** Next-action engine: given the bag and the tracks, produce the 3 highest-
- *  leverage concrete actions. Deterministic, data-driven, no filler. */
-export function nextActions(bag: CareerMetricBag, limit = 3): Array<{ title: string; why: string; track: string }> {
-  const out: Array<{ title: string; why: string; track: string }> = []
-  const ratio = (r: CareerReq, t: CareerTrack) => {
-    const v = (r.metric === 'l2Ready' || r.metric === 'l3Ready' || r.metric === 'ctiCert' || r.metric === 'cloudCert')
-      ? (bag[r.metric] ? 1 : 0)
-      : bag[r.metric]
-    return Math.min(1, v / r.target)
-  }
-  // order tracks by completion — promote the track closest to done that is not done
-  const ranked = [...CAREER_TRACKS]
-    .map((t) => ({ t, p: t.reqs.reduce((s, r) => s + ratio(r, t), 0) / t.reqs.length }))
-    .sort((a, b) => b.p - a.p)
-  for (const { t } of ranked) {
-    if (out.length >= limit) break
-    const open = t.reqs
-      .map((r) => ({ r, p: ratio(r, t) }))
-      .filter((x) => x.p < 1)
-      .sort((a, b) => b.p - a.p)[0]
-    if (!open) continue
-    const v = (open.r.metric === 'l2Ready' || open.r.metric === 'l3Ready' || open.r.metric === 'ctiCert' || open.r.metric === 'cloudCert')
-      ? (bag[open.r.metric] ? 1 : 0)
-      : bag[open.r.metric]
-    out.push({
-      title: `${open.r.label}: ${v}/${open.r.target}${open.r.unit ? ` ${open.r.unit}` : ''} → ${t.name}`,
-      why: open.r.how,
-      track: t.name,
-    })
-  }
-  return out
-}
 
 /* ================= v23 — staged progression + track curriculum ============
  * Two upgrades driven by the "career paths need more" review:
@@ -387,4 +389,139 @@ const COURSES: Record<string, CareerCourseRef[]> = {
 
 export function trackCourses(trackId: string): CareerCourseRef[] {
   return COURSES[trackId] ?? []
+}
+
+/* ================= v26 — market bridge + skill-gap matrix =================
+ * 1. INDUSTRY CERTS — the real-world certifications each role is hired with.
+ *    The platform grades internal exams; this maps them to the vendor certs
+ *    a hiring manager will ask about, so the roadmap reads like a job plan.
+ * 2. SKILL TARGETS — the graded Training-Lab skills each role leans on, with
+ *    a target proficiency. The Career view renders current vs target per
+ *    skill: the gap IS the study plan.
+ * -------------------------------------------------------------------------- */
+
+export interface IndustryCert { name: string; vendor: string; note: string }
+
+const INDUSTRY_CERTS: Record<string, IndustryCert[]> = {
+  'soc-l1': [
+    { name: 'Security+', vendor: 'CompTIA', note: 'The standard HR filter for Tier 1 — baseline breadth.' },
+    { name: 'SC-200', vendor: 'Microsoft', note: 'Security operations analyst (Sentinel/Defender) — matches the SIEM+EDR stack here.' },
+    { name: 'BTL1', vendor: 'Blue Team Level 1', note: 'Hands-on Tier 1 alternative with a practical exam.' },
+  ],
+  'soc-l2': [
+    { name: 'CySA+', vendor: 'CompTIA', note: 'Threat-detection and response — the L2 promotion cert.' },
+    { name: 'BTL2', vendor: 'Blue Team Level 2', note: 'Incident investigation depth, practical format.' },
+    { name: 'GCIH', vendor: 'GIAC (SANS)', note: 'Incident handler — gold standard where budget allows.' },
+  ],
+  'soc-l3': [
+    { name: 'GCFA', vendor: 'GIAC (SANS)', note: 'Advanced forensics + hunt-grade evidence craft.' },
+    { name: 'GCIH', vendor: 'GIAC (SANS)', note: 'Incident handling at senior depth.' },
+    { name: 'eCTHP', vendor: 'INE/eLearnSecurity', note: 'Certified threat-hunting professional — budget-friendly.' },
+  ],
+  'threat-hunter': [
+    { name: 'eCTHP', vendor: 'INE/eLearnSecurity', note: 'Purpose-built for the hypothesis-driven hunt loop.' },
+    { name: 'GCTI', vendor: 'GIAC (SANS)', note: 'Threat intelligence — intel-driven hunts.' },
+    { name: 'TH100/TH200', vendor: 'Triage & Active Countermeasures', note: 'Practical hunting coursework.' },
+  ],
+  'detection-engineer': [
+    { name: 'GEDIC', vendor: 'GIAC (SANS)', note: 'Detection engineering — the exact role bench.' },
+    { name: 'eCIR', vendor: 'INE/eLearnSecurity', note: 'Incident response with detection focus.' },
+    { name: 'SC-200', vendor: 'Microsoft', note: 'Analytics rules and detections in Sentinel.' },
+  ],
+  dfir: [
+    { name: 'GCFE', vendor: 'GIAC (SANS)', note: 'Windows forensics — the entry DFIR cert.' },
+    { name: 'GCFA', vendor: 'GIAC (SANS)', note: 'Advanced forensics — memory, timeline depth.' },
+    { name: 'CDFP', vendor: ' Practical DFIR', note: 'Vendor-neutral forensic practitioner.' },
+  ],
+  cti: [
+    { name: 'GCTI', vendor: 'GIAC (SANS)', note: 'The CTI credential — cycle, products, attribution.' },
+    { name: 'CTIA', vendor: 'EC-Council', note: 'Threat-intel analyst — budget alternative.' },
+    { name: 'eCTHP', vendor: 'INE/eLearnSecurity', note: 'Hunting + intel overlap.' },
+  ],
+  'cloud-soc': [
+    { name: 'AZ-500', vendor: 'Microsoft', note: 'Azure security engineer — identity-plane depth.' },
+    { name: 'SC-100', vendor: 'Microsoft', note: 'Security architecture — cloud SOC trajectory.' },
+    { name: 'AWS Security Specialty', vendor: 'AWS', note: 'Control-plane forensics on AWS estates.' },
+  ],
+  'soc-mgr': [
+    { name: 'ISO 27001 Lead Implementer', vendor: 'PECB/BSI', note: 'Program and compliance ownership.' },
+    { name: 'PMP', vendor: 'PMI', note: 'Optional — process leadership signal.' },
+    { name: 'CISM', vendor: 'ISACA', note: 'Security management — the manager cert.' },
+  ],
+  'vuln-mgmt': [
+    { name: 'CompTIA Vulnerability Management', vendor: 'CompTIA', note: 'Purpose-built VM cert (VULN-001).' },
+    { name: 'Security+', vendor: 'CompTIA', note: 'Baseline for system-owner conversations.' },
+    { name: 'GPEN', vendor: 'GIAC (SANS)', note: 'Penetration-testing literacy sharpens scanner judgment.' },
+  ],
+  'malware-analyst': [
+    { name: 'GREM', vendor: 'GIAC (SANS)', note: 'Reverse-engineering malware — the bench standard.' },
+    { name: 'Malware Analysis (MA)', vendor: 'eLearnSecurity/INE', note: 'Practical detonation + disassembly.' },
+    { name: 'CySA+', vendor: 'CompTIA', note: 'Endpoint-detection context around the bench.' },
+  ],
+}
+
+export function trackCerts(trackId: string): IndustryCert[] {
+  return INDUSTRY_CERTS[trackId] ?? []
+}
+
+/** SkillId values come from the Training Lab's graded skill set. */
+const SKILL_TARGETS: Record<string, Record<string, number>> = {
+  'soc-l1': { classification: 75, evidence: 65, 'fp-analysis': 60, reporting: 55, logs: 55 },
+  'soc-l2': { pivoting: 65, timeline: 65, scoping: 70, containment: 60, logs: 60, evidence: 65 },
+  'soc-l3': { queries: 70, 'detection-tuning': 65, 'fp-analysis': 70, intel: 65, reporting: 70 },
+  'threat-hunter': { queries: 75, intel: 70, pivoting: 65, 'fp-analysis': 70, timeline: 60 },
+  'detection-engineer': { 'detection-tuning': 75, 'fp-analysis': 75, queries: 65, logs: 60 },
+  dfir: { timeline: 75, scoping: 75, containment: 70, 'process-tree': 70, reporting: 70 },
+  cti: { intel: 75, pivoting: 60, reporting: 70, queries: 55 },
+  'cloud-soc': { logs: 65, pivoting: 65, scoping: 65, classification: 65 },
+  'soc-mgr': { reporting: 70, scoping: 65, containment: 60, classification: 60 },
+  'vuln-mgmt': { evidence: 65, intel: 65, scoping: 60, logs: 60, 'detection-tuning': 55 },
+  'malware-analyst': { 'process-tree': 75, evidence: 70, 'detection-tuning': 60, logs: 65, intel: 60 },
+}
+
+/** Per-role skill targets (0..100) — the Career view diffs these against the
+ *  live Training-Lab skill profile to render the gap matrix. */
+export function trackSkillTargets(trackId: string): Record<string, number> {
+  return SKILL_TARGETS[trackId] ?? {}
+}
+
+/** Goal-aware next actions: when the analyst picked a goal role, its open
+ *  requirements come first (top 2), then the best of the rest. */
+export function nextActions(bag: CareerMetricBag, limit = 3, targetTrack?: string | null): Array<{ title: string; why: string; track: string }> {
+  const out: Array<{ title: string; why: string; track: string }> = []
+  const ratio = (r: CareerReq, t: CareerTrack) => {
+    const v = (r.metric === 'l2Ready' || r.metric === 'l3Ready' || r.metric === 'ctiCert' || r.metric === 'cloudCert')
+      ? (bag[r.metric] ? 1 : 0)
+      : bag[r.metric]
+    return Math.min(1, v / r.target)
+  }
+  const firstOpen = (t: CareerTrack) =>
+    t.reqs
+      .map((r) => ({ r, p: ratio(r, t) }))
+      .filter((x) => x.p < 1)
+      .sort((a, b) => b.p - a.p)[0]
+  const action = (t: CareerTrack, open: { r: CareerReq; p: number } | undefined): void => {
+    if (!open || out.length >= limit) return
+    const v = (open.r.metric === 'l2Ready' || open.r.metric === 'l3Ready' || open.r.metric === 'ctiCert' || open.r.metric === 'cloudCert')
+      ? (bag[open.r.metric] ? 1 : 0)
+      : bag[open.r.metric]
+    out.push({
+      title: `${open.r.label}: ${v}/${open.r.target}${open.r.unit ? ` ${open.r.unit}` : ''} → ${t.name}`,
+      why: open.r.how,
+      track: t.name,
+    })
+  }
+  // goal track first — the roadmap serves the chosen destination
+  const goal = targetTrack ? CAREER_TRACKS.find((t) => t.id === targetTrack) : undefined
+  if (goal) action(goal, firstOpen(goal))
+  // then the rest, ranked by completion (closest-to-done first)
+  const ranked = [...CAREER_TRACKS]
+    .filter((t) => t.id !== goal?.id)
+    .map((t) => ({ t, p: t.reqs.reduce((s, r) => s + ratio(r, t), 0) / t.reqs.length }))
+    .sort((a, b) => b.p - a.p)
+  for (const { t } of ranked) {
+    if (out.length >= limit) break
+    action(t, firstOpen(t))
+  }
+  return out
 }
