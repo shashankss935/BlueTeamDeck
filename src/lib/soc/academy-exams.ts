@@ -1,16 +1,19 @@
 // ============================================================
 // CyberRange SOC — Certification exam program
-// One exam per career level: Easy (L1), Medium (L2), Hard (L3).
-// Single program replacing per-lesson quizzes and per-track
-// certification exams.
+// One exam per career level: Easy (L1), Medium (L2), Hard (L3),
+// plus the NET-401 Wire Assessment and the three specialist
+// assessments (CLOUD-401, DET-401, CTI-401).
 // ============================================================
 import type { SocExam } from './academy-types'
 import { EASY_EXAM } from './academy-exam-easy'
 import { MEDIUM_EXAM } from './academy-exam-medium'
 import { HARD_EXAM } from './academy-exam-hard'
 import { WIRE_EXAM } from './academy-exam-wire'
+import { CLOUD_EXAM } from './academy-exam-cloud'
+import { DET_EXAM } from './academy-exam-det'
+import { CTI_EXAM } from './academy-exam-cti'
 
-export const SOC_EXAMS: SocExam[] = [EASY_EXAM, MEDIUM_EXAM, HARD_EXAM, WIRE_EXAM]
+export const SOC_EXAMS: SocExam[] = [EASY_EXAM, MEDIUM_EXAM, HARD_EXAM, WIRE_EXAM, CLOUD_EXAM, DET_EXAM, CTI_EXAM]
 
 export const TOTAL_EXAM_QUESTIONS = SOC_EXAMS.reduce((s, e) => s + e.questions.length, 0)
 

@@ -75,18 +75,20 @@ export interface CourseMeta {
   certificate: string
 }
 
-/** A career-level curriculum track (L1 / L2 / L3) or a specialist elective (NET). */
+/** A career-level curriculum track (L1 / L2 / L3) or a specialist elective (NET / CLOUD / DET / CTI). */
 export interface AcademyTrack {
   code: string
   name: string
   tier: string
   blurb: string
   /**
-   * Exam id that certifies this course: 'easy' | 'medium' | 'hard' | 'wire'.
-   * Every Academy 2.0 course has a final assessment; NET-401's is the
-   * 40-question Wire Assessment.
+   * Exam id that certifies this course: 'easy' | 'medium' | 'hard' | 'wire'
+   * or a specialist assessment id ('cloud' | 'det' | 'cti'). Every Academy
+   * 2.0 course has a final assessment; NET-401's is the 40-question Wire
+   * Assessment and the specialist electives each carry a 40-question
+   * specialist assessment.
    */
-  examId?: 'easy' | 'medium' | 'hard' | 'wire'
+  examId?: 'easy' | 'medium' | 'hard' | 'wire' | 'cloud' | 'det' | 'cti'
   meta: CourseMeta
   lessons: TrackLesson[]
 }
@@ -107,9 +109,9 @@ export interface ExamQuestion {
   topic: string
 }
 
-/** A certification exam in the course program (incl. the NET-401 wire exam). */
+/** A certification exam in the course program (incl. the specialist assessments). */
 export interface SocExam {
-  id: 'easy' | 'medium' | 'hard' | 'wire'
+  id: 'easy' | 'medium' | 'hard' | 'wire' | 'cloud' | 'det' | 'cti'
   name: string
   difficulty: 'Easy' | 'Medium' | 'Hard'
   tier: string

@@ -31,7 +31,7 @@ export interface AcademyModule {
 
 export interface TrackExtras {
   modules: AcademyModule[]
-  capstone: { title: string; blurb: string; lab?: TrainingSelection; examId?: 'easy' | 'medium' | 'hard' | 'wire' }
+  capstone: { title: string; blurb: string; lab?: TrainingSelection; examId?: 'easy' | 'medium' | 'hard' | 'wire' | 'cloud' | 'det' | 'cti' }
 }
 
 const lab = (
@@ -217,9 +217,9 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
         labTitle: 'Hunt for C2 beaconing no alert ever caught',
       },
       {
-        id: 'soc301-m4', title: 'Advanced Endpoint Hunting',
-        blurb: 'Suspicious process chains, persistence mechanisms, script execution, credential-access indicators, evasion behaviors and the limits of endpoint telemetry — with benign-versus-malicious comparisons at every step.',
-        lessonIds: ['l3-13', 'l3-04'],
+        id: 'soc301-m4', title: 'Advanced Endpoint Hunting and Forensics',
+        blurb: 'Suspicious process chains, persistence mechanisms, script execution, credential-access indicators and evasion behaviors, then advanced malware analysis and disk-and-memory forensics — with benign-versus-malicious comparisons at every step.',
+        lessonIds: ['l3-13', 'l3-04', 'l3-03'],
         lab: lab('L3', 'hunt', ['lotl', 'malware'], 'advanced', 'standard', 'academy-lab:soc301-m4'),
         labTitle: 'Hunt credential access and evasion on a suspect fleet',
       },
@@ -337,6 +337,119 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
       title: 'NET-401 Wire Assessment',
       blurb: 'A 40-question assessment covering the actual curriculum: packet analysis, protocol behavior, DNS and C2 traffic, lateral movement, detection and visibility, and incident reconstruction. Score at least 70% to pass and earn the NET-401 Wire Assessment Certificate. Grading is enforced on the server — answers are never sent to the browser before you submit.',
       examId: 'wire',
+    },
+  },
+
+  // ================= CLOUD-401 — Cloud & Identity Security Operations =================
+  'CLOUD-401': {
+    modules: [
+      {
+        id: 'cloud401-m1', title: 'The Cloud SOC Model and Identity Evidence',
+        blurb: 'Shared responsibility and its blind spots, the identity/control/data plane split, why identity replaced the network perimeter — then Entra ID sign-in logs in depth: interactive vs non-interactive vs service-principal flows, the error codes that tell attack from misconfiguration, failure-to-success correlation and the six-field disposition method.',
+        lessonIds: ['cloud-01', 'cloud-02'],
+        lab: lab('L2', 'guided', ['cloud', 'auth-anomalies'], 'standard', 'standard', 'academy-lab:cloud401-m1'),
+        labTitle: 'Triage a cloud sign-in alert through the six-field method',
+      },
+      {
+        id: 'cloud401-m2', title: 'OAuth Abuse and Stolen Sessions',
+        blurb: 'OAuth delegated vs application permissions, illicit consent grants, app registrations as persistence, device-code phishing — then MFA fatigue, AiTM session relays, token replay tells and the containment order that actually kills a stolen session.',
+        lessonIds: ['cloud-03', 'cloud-04'],
+        lab: lab('L2', 'independent', ['auth-anomalies', 'phishing'], 'intermediate', 'standard', 'academy-lab:cloud401-m2'),
+        labTitle: 'Hunt the identity persistence behind a consent-grant incident',
+      },
+      {
+        id: 'cloud401-m3', title: 'M365 Forensics and AWS Control-Plane Intrusions',
+        blurb: 'The M365 unified audit log as forensic record: MailItemsAccessed scoping, the BEC persistence set and the full BEC playbook — then AWS CloudTrail structure, the intrusion eventNames, GuardDuty findings as leads, the anti-forensics set and principal-timeline scoping.',
+        lessonIds: ['cloud-05', 'cloud-06'],
+        lab: lab('L2', 'ir', ['phishing', 'exfil'], 'intermediate', 'full', 'academy-lab:cloud401-m3'),
+        labTitle: 'Run a mailbox-compromise case end to end',
+      },
+      {
+        id: 'cloud401-m4', title: 'Data Exposure and Hybrid Attack Paths',
+        blurb: 'Exposure versus exfiltration on cloud storage, the access-log story, shadow-IT SaaS risk and fixes that survive review — then the hybrid bridges: sync-account abuse, Golden SAML forgery signatures, federation-trust audit events and tier-0 hardening of the path between forests.',
+        lessonIds: ['cloud-07', 'cloud-08'],
+        lab: lab('L3', 'ir', ['cloud', 'exfil'], 'advanced', 'full', 'academy-lab:cloud401-m4'),
+        labTitle: 'Scope a hybrid identity compromise across both forests',
+      },
+    ],
+    capstone: {
+      title: 'CLOUD-401 Cloud Compromise Capstone',
+      blurb: 'A full cloud-incident exercise in the Training Lab: identity-plane compromise, control-plane persistence, data-plane impact and hybrid pivot — investigated end to end with the containment ordering the course taught. Capped by the 40-question Cloud & Identity assessment (70% to pass) for the Cloud and Identity Security Operations Certificate.',
+      lab: lab('L3', 'ir', ['cloud', 'auth-anomalies', 'exfil'], 'advanced', 'full', 'academy-lab:cloud401-capstone'),
+      examId: 'cloud',
+    },
+  },
+
+  // ================= DET-401 — Detection Engineering & Threat Content =================
+  'DET-401': {
+    modules: [
+      {
+        id: 'det401-m1', title: 'Lifecycle and Telemetry Foundations',
+        blurb: 'The detection lifecycle as product discipline — specs with named false positives, peer review, shadow weeks, retirement memos — then telemetry first: logging levels, the honest ATT&CK coverage map, data-quality failures and threat-model-driven collection decisions.',
+        lessonIds: ['det-01', 'det-02'],
+        lab: lab('L2', 'detection', ['scripting', 'persistence'], 'standard', 'standard', 'academy-lab:det401-m1'),
+        labTitle: 'Tune a noisy rule through the full lifecycle discipline',
+      },
+      {
+        id: 'det401-m2', title: 'Sigma Authoring and Detection-as-Code',
+        blurb: 'Sigma in depth: anatomy, modifiers and their traps, selection logic as behavior modeling, what the format cannot express, and per-backend portability verification — then rules in git: CI tests with positive and negative events, drift control, rollback and scaling the pipeline.',
+        lessonIds: ['det-03', 'det-04'],
+        lab: lab('L2', 'detection', ['scripting', 'lotl'], 'intermediate', 'standard', 'academy-lab:det401-m2'),
+        labTitle: 'Fix a detection rule that silently no-ops in production',
+      },
+      {
+        id: 'det401-m3', title: 'YARA and Efficacy Testing',
+        blurb: 'YARA for SOC analysts: structural family rules, module performance gates, benign-corpus testing and maintenance across tooling drift — then proving coverage: atomic technique validation, purple drills that test the whole pipeline, efficacy metrics and canary deception as pipeline health checks.',
+        lessonIds: ['det-05', 'det-06'],
+        lab: lab('L3', 'detection', ['malware', 'scripting'], 'advanced', 'standard', 'academy-lab:det401-m3'),
+        labTitle: 'Validate a detection family against purple-team replays',
+      },
+      {
+        id: 'det401-m4', title: 'Tuning Discipline and Intel-Driven Content',
+        blurb: 'False positives by root cause, exclusions at the right layer with evidence bars, the exclusion budget and recall-risk protection — then converting intelligence reports into behavioral detections: extraction, prioritization, provenance-labeled generalization and the aging review that keeps intel content alive.',
+        lessonIds: ['det-07', 'det-08'],
+        lab: lab('L3', 'detection', ['c2', 'exfil'], 'advanced', 'full', 'academy-lab:det401-m4'),
+        labTitle: 'Turn a threat report into a tuned, tested detection',
+      },
+    ],
+    capstone: {
+      title: 'DET-401 Detection Engineering Capstone',
+      blurb: 'A detection-engineering exercise in the Training Lab: take a noisy production rule family through the full discipline — spec, exclusions with tests, efficacy measurement and intel-driven extension. Capped by the 40-question Detection Engineering assessment (70% to pass) for the Detection Engineering Certificate.',
+      lab: lab('L3', 'detection', ['scripting', 'persistence', 'c2'], 'advanced', 'full', 'academy-lab:det401-capstone'),
+      examId: 'det',
+    },
+  },
+
+  // ================= CTI-401 — Cyber Threat Intelligence Analyst =================
+  'CTI-401': {
+    modules: [
+      {
+        id: 'cti401-m1', title: 'Requirements, Collection and Analysis',
+        blurb: 'The intelligence lifecycle directed by PIRs, source evaluation on four axes, indicator aging, internal telemetry as the best source — then the analysis craft: F3EAD translated for SOC, Analysis of Competing Hypotheses, estimative language and the bias catalog with named counters.',
+        lessonIds: ['cti-01', 'cti-02', 'cti-03'],
+        lab: lab('L2', 'guided', ['phishing', 'auth-anomalies'], 'standard', 'standard', 'academy-lab:cti401-m1'),
+        labTitle: 'Enrich and assess an alert against competing hypotheses',
+      },
+      {
+        id: 'cti401-m2', title: 'Actors, Attribution and Platforms',
+        blurb: 'Actor tracking through the vendor-naming maze: cluster merging logic, living profiles with per-field confidence, the activity/tooling/actor label discipline — then attribution\'s evidence classes and forgery mechanics, and the platforms that carry it all: STIX graphs, TAXII transport, MISP sharing and OpenCTI memory.',
+        lessonIds: ['cti-04', 'cti-05', 'cti-06'],
+        lab: lab('L2', 'independent', ['phishing', 'malware'], 'intermediate', 'standard', 'academy-lab:cti401-m2'),
+        labTitle: 'Build an actor-profile-driven enrichment package',
+      },
+      {
+        id: 'cti401-m3', title: 'Operationalization and Products',
+        blurb: 'Turning intelligence into outcomes: the TaHiTI-style path from report to hunt hypothesis, the three destinations (hunt, detection, watch), the cradle-to-grave artifact chain and the KPIs that prove value — then writing what each audience acts on: tactical bulletins, operational reports, strategic briefs, flash discipline and product retirement.',
+        lessonIds: ['cti-07', 'cti-08'],
+        lab: lab('L3', 'hunt', ['phishing', 'c2'], 'advanced', 'extended', 'academy-lab:cti401-m3'),
+        labTitle: 'Run an intel-driven hunt from hypothesis to disposition',
+      },
+    ],
+    capstone: {
+      title: 'CTI-401 Intelligence Operations Capstone',
+      blurb: 'An intelligence-operations exercise in the Training Lab: convert a threat report into routed hypotheses, run the hunt, ship the detection and write the audience-fit products. Capped by the 40-question Cyber Threat Intelligence assessment (70% to pass) for the Cyber Threat Intelligence Analyst Certificate.',
+      lab: lab('L3', 'hunt', ['phishing', 'auth-anomalies', 'c2'], 'advanced', 'extended', 'academy-lab:cti401-capstone'),
+      examId: 'cti',
     },
   },
 }

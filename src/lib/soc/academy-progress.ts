@@ -94,7 +94,7 @@ export interface CourseStatus {
   modules: ModuleStatus[]
   modulesComplete: number
   capstone: CapstoneStatus
-  examId: 'easy' | 'medium' | 'hard' | 'wire' | undefined
+  examId: 'easy' | 'medium' | 'hard' | 'wire' | 'cloud' | 'det' | 'cti' | undefined
   examPassed: boolean
   complete: boolean
   /** 0–100 overall course progress across every requirement */
@@ -102,7 +102,7 @@ export interface CourseStatus {
   certificate: string
 }
 
-export function examPassed(examId: 'easy' | 'medium' | 'hard' | 'wire', p: ProgressView): boolean {
+export function examPassed(examId: 'easy' | 'medium' | 'hard' | 'wire' | 'cloud' | 'det' | 'cti', p: ProgressView): boolean {
   const meta = ACADEMY_EXAM_META.find((e) => e.id === examId)
   if (!meta) return false
   const best = p.quizScores[`exam:${examId}`]

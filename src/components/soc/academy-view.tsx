@@ -46,10 +46,12 @@ import { cn } from '@/lib/utils'
 
 // Offline course book (generated from the same curriculum source by
 // scripts/export/generate_book.py — rerun that script after lesson edits).
-// One volume covering all four career paths: SOC-101 · SOC-201 · SOC-301 · NET-401.
+// One volume covering the four core career paths: SOC-101 · SOC-201 ·
+// SOC-301 · NET-401. The specialist electives (CLOUD-401, DET-401,
+// CTI-401) are in-app only until the next book export.
 const COURSE_BOOK = {
   file: 'CyberRange-SOC-Academy-Complete-Coursework.pdf',
-  label: 'Complete coursework — all four paths · PDF',
+  label: 'Complete coursework — the four core paths · PDF',
 }
 
 // ---------- tier badge styles ----------
@@ -1522,7 +1524,7 @@ export function AcademyView() {
             <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-[9px] uppercase tracking-wider text-amber-300">Academy 2.0</Badge>
           </h1>
           <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-zinc-500">
-            Four career courses — {TOTAL_LESSONS} lessons in {totalModules} modules (~{TOTAL_MINUTES} min) with learning objectives, worked
+            {ACADEMY_TRACKS.length} career courses — {TOTAL_LESSONS} lessons in {totalModules} modules (~{TOTAL_MINUTES} min) with learning objectives, worked
             investigations, guided practice, server-graded knowledge checks and hands-on SOC labs, capped by {SOC_EXAMS.length} certification assessments.
           </p>
         </div>
@@ -1611,7 +1613,7 @@ export function AcademyView() {
         <div>
           <h2 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
             <Trophy className="h-4 w-4 text-amber-400" /> Exam Center
-            <span className="text-[10px] font-normal text-zinc-600">three career-level exams + the NET-401 wire assessment — pass at 70%</span>
+            <span className="text-[10px] font-normal text-zinc-600">three career-level exams + four specialist assessments — pass at 70%</span>
           </h2>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {SOC_EXAMS.map((exam) => {

@@ -3,10 +3,16 @@ import { L1_TRACK } from '../src/lib/soc/academy-curriculum-l1'
 import { L2_TRACK } from '../src/lib/soc/academy-curriculum-l2'
 import { L3_TRACK } from '../src/lib/soc/academy-curriculum-l3'
 import { NET_TRACK } from '../src/lib/soc/academy-curriculum-net'
+import { CLOUD_TRACK } from '../src/lib/soc/academy-curriculum-cloud'
+import { DET_TRACK } from '../src/lib/soc/academy-curriculum-det'
+import { CTI_TRACK } from '../src/lib/soc/academy-curriculum-cti'
 import { EASY_EXAM } from '../src/lib/soc/academy-exam-easy'
 import { MEDIUM_EXAM } from '../src/lib/soc/academy-exam-medium'
 import { HARD_EXAM } from '../src/lib/soc/academy-exam-hard'
 import { WIRE_EXAM } from '../src/lib/soc/academy-exam-wire'
+import { CLOUD_EXAM } from '../src/lib/soc/academy-exam-cloud'
+import { DET_EXAM } from '../src/lib/soc/academy-exam-det'
+import { CTI_EXAM } from '../src/lib/soc/academy-exam-cti'
 import { FIELD_GLOSSARY } from '../src/lib/soc/academy-glossary'
 import { ACADEMY_MODULES } from '../src/lib/soc/academy-modules'
 import { LESSON_QUIZZES, REWIND_QUIZZES } from '../src/lib/soc/academy-quiz-bank'
@@ -26,8 +32,11 @@ function check(cond: boolean, msg: string) {
 const tracks = [
   { name: 'L1', track: L1_TRACK, expect: 15 },
   { name: 'L2', track: L2_TRACK, expect: 14 },
-  { name: 'L3', track: L3_TRACK, expect: 15 },
+  { name: 'L3', track: L3_TRACK, expect: 16 },
   { name: 'NET', track: NET_TRACK, expect: 20 },
+  { name: 'CLOUD', track: CLOUD_TRACK, expect: 8 },
+  { name: 'DET', track: DET_TRACK, expect: 8 },
+  { name: 'CTI', track: CTI_TRACK, expect: 8 },
 ]
 const allLessonIds: string[] = []
 const allLessonTitles: string[] = []
@@ -80,6 +89,9 @@ const exams = [
   { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 100 },
   { name: 'HARD', exam: HARD_EXAM, expect: 100 },
   { name: 'WIRE', exam: WIRE_EXAM, expect: 40 },
+  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 40 },
+  { name: 'DET', exam: DET_EXAM, expect: 40 },
+  { name: 'CTI', exam: CTI_EXAM, expect: 40 },
 ]
 const allQTexts: string[] = []
 for (const e of exams) {
@@ -147,8 +159,11 @@ const tracksForModules = [
   { name: 'L2', track: L2_TRACK, code: 'SOC-201' },
   { name: 'L3', track: L3_TRACK, code: 'SOC-301' },
   { name: 'NET', track: NET_TRACK, code: 'NET-401' },
+  { name: 'CLOUD', track: CLOUD_TRACK, code: 'CLOUD-401' },
+  { name: 'DET', track: DET_TRACK, code: 'DET-401' },
+  { name: 'CTI', track: CTI_TRACK, code: 'CTI-401' },
 ]
-const expectedModules: Record<string, number> = { 'SOC-101': 8, 'SOC-201': 10, 'SOC-301': 9, 'NET-401': 9 }
+const expectedModules: Record<string, number> = { 'SOC-101': 8, 'SOC-201': 10, 'SOC-301': 9, 'NET-401': 9, 'CLOUD-401': 4, 'DET-401': 4, 'CTI-401': 3 }
 const allModuleIds: string[] = []
 const moduleLessonRefs: Array<{ mod: string; lessonId: string }> = []
 const rewindIds: string[] = []

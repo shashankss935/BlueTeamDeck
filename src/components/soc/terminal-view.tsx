@@ -445,24 +445,24 @@ export function TerminalView() {
         const totalLessons = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0)
         const read = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length, 0)
         const certs = SOC_EXAMS.filter((e) => isExamPassed(e, progress.quizScores[examKey(e)])).length
-        out('SOC Academy — career curriculum (L1 Foundations → L2 Investigation → L3 Hunting):')
+        out('SOC Academy — career curriculum (L1 → L2 → L3) plus specialist electives (NET-401 · CLOUD-401 · DET-401 · CTI-401):')
         ACADEMY_TRACKS.forEach((t) => {
           const r = t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length
           out(`  ${t.code.padEnd(8)} ${t.name.padEnd(46)} lessons ${r}/${t.lessons.length}`)
         })
-        out('\nCertification exams (Exam Center, 100 questions each, pass at 70%):')
+        out('\nCertification exams (Exam Center, 40–100 questions, pass at 70%):')
         SOC_EXAMS.forEach((e) => {
           const best = progress.quizScores[examKey(e)]
           const cert = isExamPassed(e, best)
           out(`  ${e.difficulty.padEnd(7)} ${e.name.padEnd(28)} ${cert ? 'CERTIFIED' : best != null ? `best ${best}/${e.questions.length} (need ${passMark(e)})` : `not attempted (need ${passMark(e)}/${e.questions.length})`}`)
         })
-        out(`\nOverall: ${read}/${totalLessons} lessons read · ${certs}/3 certifications earned · open the Academy view to study and take exams.`)
+        out(`\nOverall: ${read}/${totalLessons} lessons read · ${certs}/${SOC_EXAMS.length} certifications earned · open the Academy view to study and take exams.`)
         break
       }
 
       case 'exams': {
         if (!progress) { out('Progress not loaded yet.', 'err'); break }
-        out('Certification exam program — one exam per level, 100 questions each:')
+        out('Certification exam program — three career-level exams + four specialist assessments (40–100 questions each):')
         SOC_EXAMS.forEach((e) => {
           const best = progress.quizScores[examKey(e)]
           const cert = isExamPassed(e, best)

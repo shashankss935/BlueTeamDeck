@@ -10,6 +10,7 @@
 // (never Math.random).
 
 import type { SocExam, ExamQuestion } from './academy-types'
+import type { QuizBankEntry } from './academy-quiz-types'
 
 /** FNV-1a 32-bit hash of a string. */
 function fnv1a(str: string): number {
@@ -57,4 +58,21 @@ export function balanceQuestion(q: ExamQuestion): ExamQuestion {
 /** Apply to a whole exam. Idempotent per question text. */
 export function balanceExam(exam: SocExam): SocExam {
   return { ...exam, questions: exam.questions.map(balanceQuestion) }
+}
+
+/**
+ * Deterministically balance one quiz-bank entry (knowledge checks and
+ * module assessments) — same contract as balanceExam, seeded by the
+ * entry id + question text so the permutation is stable across
+ * server restarts. Applied in the quiz-bank barrel to every entry so
+ * hand-authored answer keys can never converge on one option index.
+ */
+export function balanceQuizEntry(entry: QuizBankEntry): QuizBankEntry {
+  return {
+    id: entry.id,
+    questions: entry.questions.map((q) => {
+      const order = stableShuffle([0, 1, 2, 3], `${entry.id}|${q.q}`)
+      return { ...q, options: order.map((i) => q.options[i]), answer: order.indexOf(q.answer) }
+    }),
+  }
 }
