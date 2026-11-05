@@ -284,7 +284,7 @@ describe('VM metrics computation', () => {
   ]
 
   test('counts, SLA breach, MTTR and verification stats', () => {
-    const m = computeVmMetrics(findings, VM_ASSETS, [])
+    const m = computeVmMetrics(findings, VM_ASSETS, [], now)
     expect(m.total).toBe(2)
     expect(m.openCount).toBe(1)
     expect(m.bySeverity.Critical).toBe(1)
@@ -296,7 +296,7 @@ describe('VM metrics computation', () => {
   })
 
   test('trend: fixed finding was open in the past, closed near the present', () => {
-    const m = computeVmMetrics(findings, VM_ASSETS, [])
+    const m = computeVmMetrics(findings, VM_ASSETS, [], now)
     expect(m.trend).toHaveLength(30)
     expect(m.trend[0].open).toBe(0)      // 29 days ago: neither existed
     expect(m.trend[22].open).toBe(2)     // 7 days ago: both open
@@ -305,7 +305,7 @@ describe('VM metrics computation', () => {
   })
 
   test('coverage counts assets scanned within 7 days (external zone seeds)', () => {
-    const m = computeVmMetrics(findings, VM_ASSETS, [])
+    const m = computeVmMetrics(findings, VM_ASSETS, [], now)
     const recent = VM_ASSETS.filter((a) => a.lastScanDaysAgo != null && a.lastScanDaysAgo <= 7).length
     expect(m.coveragePct).toBe(Math.round((recent / VM_ASSETS.length) * 100))
     expect(m.coveragePct).toBeGreaterThan(0)
@@ -320,8 +320,8 @@ describe('VM metrics computation', () => {
       completedAt: new Date(now.getTime() - 50000).toISOString(),
       newFindingIds: [], resolvedFindingIds: [],
     }
-    const before = computeVmMetrics(findings, VM_ASSETS, []).coveragePct
-    const after = computeVmMetrics(findings, VM_ASSETS, [run]).coveragePct
+    const before = computeVmMetrics(findings, VM_ASSETS, [], now).coveragePct
+    const after = computeVmMetrics(findings, VM_ASSETS, [run], now).coveragePct
     expect(after).toBeGreaterThan(before)
   })
 
@@ -331,6 +331,6 @@ describe('VM metrics computation', () => {
       targetAssets: [], startedAt: new Date().toISOString(), durationMs: 1000,
       completedAt: new Date().toISOString(), newFindingIds: [], resolvedFindingIds: [],
     }
-    expect(computeVmMetrics([], VM_ASSETS, [run]).zonesScanned).toContain('devops')
+    expect(computeVmMetrics([], VM_ASSETS, [run], now).zonesScanned).toContain('devops')
   })
 })

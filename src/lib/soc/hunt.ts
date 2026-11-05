@@ -1,0 +1,307 @@
+// ============================================================
+// CyberRange SOC — Threat Hunt mode (v17)
+// A dedicated hunting workflow over the LIVE simulated estate,
+// structured after TaHiTI (Targeted Threat Hunting):
+//   Target → Hypothesis → Investigate → Triage (→ iterate)
+// with PEAK framing (hypothesis-driven + entity/analytics-based
+// entry points). A hunt scans the live alert pool for candidates
+// that match the hypothesis, the analyst triages each candidate
+// (suspicious / benign / uncertain), then closes the hunt with a
+// documented outcome: TP found, benign proven, or a detection
+// gap recorded for the detection-engineering backlog.
+// Server-only. Sessions persist via the v17 shift snapshot.
+// ============================================================
+
+import type { PlatformAlert } from '@/lib/soc/store'
+
+export type HuntKind = 'intel' | 'technique' | 'anomaly' | 'data-source'
+export type HuntCall = 'suspicious' | 'benign' | 'uncertain'
+export type HuntOutcome = 'tp' | 'bp' | 'gap'
+
+export interface HuntHypothesis {
+  id: string
+  kind: HuntKind
+  title: string
+  statement: string                 // testable hypothesis
+  attackId?: string
+  dataSources: string[]
+  queryPlan: string[]               // ordered SPL-flavored queries the hunt would run
+  baseline: string                  // what benign looks like (the FP trap)
+  /** TaHiTI: how this hypothesis was targeted */
+  entry: 'Threat-intel driven' | 'Technique/TTP driven' | 'Anomaly driven' | 'Data-source driven'
+}
+
+export interface HuntCandidate {
+  alertId: string
+  title: string
+  type: string
+  severity: string
+  source: string
+  attackId?: string
+  createdAt: string
+  reason: string                    // why the hunt surfaced this
+}
+
+export interface HuntFinding {
+  alertId: string
+  title: string
+  call: HuntCall
+  note: string
+  at: string
+}
+
+export interface HuntSession {
+  id: string
+  hypothesisId: string
+  title: string
+  kind: HuntKind
+  entry: string
+  startedAt: string
+  status: 'active' | 'closed' | 'abandoned'
+  closedAt?: string
+  candidates: HuntCandidate[]
+  findings: HuntFinding[]
+  conclusion?: string
+  outcome?: HuntOutcome
+}
+
+export interface HuntWire {
+  hypotheses: HuntHypothesis[]
+  sessions: HuntSession[]           // newest first
+  active: HuntSession | null
+  poolSize: number
+}
+
+/* ---------------- hypothesis catalog ---------------- */
+
+export const HUNT_HYPOTHESES: HuntHypothesis[] = [
+  {
+    id: 'tech-t1059',
+    kind: 'technique', entry: 'Technique/TTP driven', attackId: 'T1059',
+    title: 'Encoded / LOLBin command execution beyond the change window',
+    statement: 'PowerShell or script interpreters spawned by Office documents, from user-writable paths, or with -enc/-nop flags are running on workstations outside the patch/change window — some may have no EDR detection yet.',
+    dataSources: ['EDR process tree', 'Sysmon Event ID 1', 'PowerShell operational log 4104'],
+    queryPlan: [
+      'index=edr EventCode=1 parent_process IN ("winword.exe","excel.exe","outlook.exe","w3wp.exe") | stats count by host, child_process',
+      'index=powershell EventCode=4104 script_block IN ("* -enc *","* -w hidden *","*FromBase64String*") earliest=-24h | stats values(host) by script_block',
+      'index=edr child_process IN ("powershell.exe","cmd.exe","mshta.exe","rundll32.exe") file_path="*\\\\Users\\\\*" | stats count by host, child_process, file_path',
+    ],
+    baseline: 'SCCM and software-deployment PowerShell runs from C:\\Windows and signed vendor paths during the 02:00–04:00 maintenance window; helpdesk remotes run from the IT jump host only.',
+  },
+  {
+    id: 'tech-t1071',
+    kind: 'technique', entry: 'Technique/TTP driven', attackId: 'T1071.001',
+    title: 'Beaconing with low-jitter periodicity to rare destinations',
+    statement: 'Workstations maintain periodic outbound connections (~30–90s ±20% jitter) to external destinations seen on fewer than three hosts — the classic C2 timing signature that threshold alerts can miss.',
+    dataSources: ['NDR flow records', 'Firewall logs', 'Proxy logs'],
+    queryPlan: [
+      'index=fw action=allowed dest_ip=!{internal} earliest=-24h | bin _span=60s | stats count by src_ip, dest_ip | where count > 30',
+      'index=proxy earliest=-24h | stats stdev(count) as jit avg(count) as mean by src, dest_domain | where jit/mean < 0.25 AND count > 40',
+      'index=ndr | rare dest_ip limit=20 by src_ip earliest=-24h | lookup threatintel dest_ip OUTPUT reputation | where reputation="known-bad"',
+    ],
+    baseline: 'Backup replication (15-min fixed), AV definition pulls (hourly, vendor CDN), and SSO token refresh (5-min, known IdP) all show periodicity — allowlist by destination and jitter profile, not by count alone.',
+  },
+  {
+    id: 'tech-t1110',
+    kind: 'technique', entry: 'Technique/TTP driven', attackId: 'T1110.003',
+    title: 'Password spraying across the identity plane',
+    statement: 'One source (or a small residential-proxy pool) is trying a single common password against many accounts below the per-account lockout threshold — visible only when you pivot from accounts to sources.',
+    dataSources: ['Entra ID sign-in logs', 'VPN concentrator', 'Domain controller 4625'],
+    queryPlan: [
+      'index=azuread result=failed earliest=-24h | stats dc(user) as targets count by ip_address | where targets > 15',
+      'index=win EventCode=4625 earliest=-24h | stats values(user) by src_ip | where mv_count(user) > 10',
+      'index=vpn auth=result=failure earliest=-24h | stats dc(user) by src_geo | where dc(user) > 8 AND src_geo!="Corporate"',
+    ],
+    baseline: 'The mail gateway relay generates many failed AUTHs to one account (not many accounts); the batch payroll job logs 2 fixed service accounts at 03:00 — both fail the many-accounts-one-source test.',
+  },
+  {
+    id: 'tech-t1048',
+    kind: 'technique', entry: 'Technique/TTP driven', attackId: 'T1048',
+    title: 'Exfiltration over non-standard channels',
+    statement: 'Data is leaving via DNS TXT/NULL records, cloud-storage uploads from servers that never use them, or TLS to freshly registered domains — none of which trip volume-only DLP rules.',
+    dataSources: ['DNS resolver logs', 'DLP', 'Proxy', 'Flow volume'],
+    queryPlan: [
+      'index=dns record_type IN (TXT,NULL) earliest=-24h | stats sum(bytes) by src_ip, qname | sort -sum(bytes) | head 20',
+      'index=dlp rule!=volume-only earliest=-24h | stats sum(bytes) by user, dest, channel | where sum(bytes) > 500MB',
+      'index=proxy category="file-sharing" OR category="newly-registered" earliest=-24h | stats sum(bytes_out) by src, domain | sort -bytes_out',
+    ],
+    baseline: 'The nightly backup sync moves 200GB+ to the approved S3 endpoints and OneDrive tenant sync accounts for the finance group — matched by destination allowlist, not volume.',
+  },
+  {
+    id: 'tech-t1053',
+    kind: 'technique', entry: 'Technique/TTP driven', attackId: 'T1053.005',
+    title: 'Scheduled-task persistence created outside deployment tooling',
+    statement: 'New scheduled tasks created by non-SYSTEM callers, from user-writable paths, or on servers with no change record — persistence that fires once and would never alert again.',
+    dataSources: ['Sysmon Event ID 1/19/20', 'EDR timeline', 'Windows Security 4698'],
+    queryPlan: [
+      'index=sysmon EventCode=19 OR EventCode=20 earliest=-7d | stats values(user) values(command) by host, task_name',
+      'index=win EventCode=4698 earliest=-7d | lookup cmdb host OUTPUT owner, change_window | where isnull(change_window)',
+      'index=edr action="scheduled_task_created" earliest=-7d caller_path!="*\\\\sccm*" | stats count by host, task_name, caller_path',
+    ],
+    baseline: 'SCCM client health,VDI profile reset and the backup agent all re-register tasks nightly from SYSTEM under C:\\Windows — allowlisted by caller path and account.',
+  },
+  {
+    id: 'intel-callbacks',
+    kind: 'intel', entry: 'Threat-intel driven',
+    title: 'Callbacks to threat-intel-listed infrastructure',
+    statement: 'Any host is communicating with destinations currently listed by our TI feeds (OTX / AbuseIPDB / ET-open) — the platform tags intel hits on live detections; hunting finds the ones NO detection fired on.',
+    dataSources: ['TI feed matches', 'NDR', 'DNS', 'Proxy'],
+    queryPlan: [
+      'index=ndr | lookup threatintel dest_ip OUTPUT confidence | where confidence>70 earliest=-24h',
+      'index=dns | lookup threatintel qname OUTPUT category | where category="malicious" earliest=-24h | stats values(src_ip) by qname',
+      'index=proxy | lookup otx domain OUTPUT pulse_count | where pulse_count>3 earliest=-24h',
+    ],
+    baseline: 'TI feeds also list the AV vendor CDN and one adversary-emulation range used by the purple team — check feed tags before judging; single-source low-confidence hits need corroboration.',
+  },
+  {
+    id: 'anom-offhours',
+    kind: 'anomaly', entry: 'Anomaly driven',
+    title: 'Off-hours administrative and remote-access activity',
+    statement: 'Privileged sessions, RDP and remote-service installs between 22:00–05:00 that have no ticket — hands-on-keyboard intrusions keep office hours of their own.',
+    dataSources: ['VPN', 'RDP 4624 type 10', 'EDR service installs', 'Change tickets'],
+    queryPlan: [
+      'index=win EventCode=4624 Logon_Type=10 earliest=-7d | where _time frag(time, "%H") > 22 OR < 5 | lookup tickets user OUTPUT id | where isnull(id)',
+      'index=edr action="service_install" earliest=-7d | bin span=1h _time | where hour<5 OR hour>22 | stats values(service) by host, user',
+      'index=vpn session_start earliest=-7d group="adm-*" | where hour<5 OR hour>22 | stats count by user, src_geo',
+    ],
+    baseline: 'The EMEA patch window (01:00–03:00) and the on-call admin rotation legitimately log in at night — join against the on-call schedule before calling it.',
+  },
+  {
+    id: 'ds-dns',
+    kind: 'data-source', entry: 'Data-source driven',
+    title: 'DNS dataset sweep: tunneling and DGA patterns',
+    statement: 'High-entropy subdomains, oversized TXT answers, or algorithmic qname bursts in resolver logs — hunting the DNS dataset directly, not waiting on an EDR proxy alert.',
+    dataSources: ['DNS resolver', 'Passive DNS', 'Proxy'],
+    queryPlan: [
+      'index=dns earliest=-24h | eval len=len(qname) | where len>60 | stats count sum(bytes) by src_ip, qname',
+      'index=dns record_type=TXT earliest=-24h | stats count by src_ip | where count>200',
+      'index=dns earliest=-24h | eval entropy=entropy(qname) | where entropy>3.5 | stats dc(qname) by src_ip | where dc(qname)>50',
+    ],
+    baseline: 'CDN sharding (akamai-style long qnames) and the S3 backup client both generate long names — entropy plus volume plus rarity together beat any single condition.',
+  },
+  {
+    id: 'tech-t1552',
+    kind: 'technique', entry: 'Technique/TTP driven', attackId: 'T1552',
+    title: 'Credentials and keys in the wrong places',
+    statement: 'Hardcoded API keys, unattended secrets in repos/pipelines, or fresh OAuth grants reading mail — identity-plane exposure hunting across cloud and DLP sources.',
+    dataSources: ['Cloud audit (CloudTrail/Entra)', 'DLP', 'GitHub/CI audit'],
+    queryPlan: [
+      'index=cloud eventName IN ("CreateAccessKey","ListSecrets","GetSecretValue") earliest=-24h | stats values(user) by eventName, src_ip',
+      'index=dlp pattern="secret-key" earliest=-7d | stats count by repo, file, user',
+      'index=azuread operation="Consent to application" earliest=-7d | stats values(user) by app_name, permissions',
+    ],
+    baseline: 'The deploy pipeline rotates its own keys hourly from the CI runner IP and the Jira–GitHub sync app holds standing mail.read consent — allowlist by caller identity, not event name.',
+  },
+  {
+    id: 'anom-lateral',
+    kind: 'anomaly', entry: 'Anomaly driven',
+    title: 'Admin-plane hops that deviate from the peer group',
+    statement: 'Workstations reaching other workstations over SMB/RDP, or a user touching servers outside their peer-group baseline — lateral movement before any alert threshold trips.',
+    dataSources: ['NDR', 'Windows 4624/4648', 'EDR network graph'],
+    queryPlan: [
+      'index=ndr proto=smb earliest=-24h src_zone="user" dest_zone="user" | stats values(src_ip) by dest_ip | where mv_count>1',
+      'index=win EventCode=4648 earliest=-24h | stats dc(dest_host) by user | where dc(dest_host)>avg(dc(dest_host)) by 3x',
+      'index=edr conn_out proto=rdp src_zone="user" earliest=-24h | stats count by src_user, dest_host',
+    ],
+    baseline: 'IT support staff legitimately hop between end-user machines; the jump-server pattern (user → jump host → server) is healthy. The anomaly is DIRECT user-to-user and user-to-unowned-server edges.',
+  },
+]
+
+/* ---------------- candidate matching over the live pool ---------------- */
+
+interface Matcher { (a: PlatformAlert): string | null }
+
+const matchers: Record<string, Matcher> = {
+  'tech-t1059': (a) => {
+    const hay = `${a.type} ${a.title} ${a.rawLog}`.toLowerCase()
+    if (/powershell|encoded|lolbin|rundll|mshta|scriptblock|-enc/.test(hay)) return 'script-interpreter execution artifacts in the telemetry'
+    return null
+  },
+  'tech-t1071': (a) => {
+    const hay = `${a.type} ${a.title} ${a.rawLog}`.toLowerCase()
+    if (/beacon|periodic|jitter|c2|cobalt/.test(hay)) return 'periodic-egress timing signature'
+    return null
+  },
+  'tech-t1110': (a) => {
+    const hay = `${a.type} ${a.title} ${a.rawLog}`.toLowerCase()
+    if (/spray|brute|password|logon failure|4625/.test(hay)) return 'many-accounts-one-source failure pattern'
+    return null
+  },
+  'tech-t1048': (a) => {
+    const hay = `${a.type} ${a.title} ${a.rawLog}`.toLowerCase()
+    if (/exfil|upload|transfer|tunnel|dns.*(txt|bytes)|bulk/.test(hay)) return 'non-standard-channel data movement'
+    return null
+  },
+  'tech-t1053': (a) => {
+    const hay = `${a.type} ${a.title} ${a.rawLog}`.toLowerCase()
+    if (/schedul|task (created|registered)|persistence|autorun|run key/.test(hay)) return 'scheduled-task / autorun persistence event'
+    return null
+  },
+  'intel-callbacks': (a) => (a.enrichment?.intelHits?.length ? `threat-intel hit (${a.enrichment.intelHits.map((h) => h.source).join(', ')})` : null),
+  'anom-offhours': (a) => {
+    const h = new Date(a.createdAt).getUTCHours()
+    const offhours = h >= 22 || h < 5
+    if (!offhours) return null
+    if (/admin|rdp|remote|service install|privileg|sudo|escalat/i.test(`${a.type} ${a.title}`)) return 'off-hours privileged/remote-access activity'
+    return null
+  },
+  'ds-dns': (a) => {
+    const hay = `${a.type} ${a.title} ${a.rawLog}`.toLowerCase()
+    if (/dns|dga|qname|tunnel|high-entropy/.test(hay)) return 'resolver-log anomaly (entropy/length/TXT)'
+    return null
+  },
+  'tech-t1552': (a) => {
+    const hay = `${a.type} ${a.title} ${a.rawLog}`.toLowerCase()
+    if (/oauth|access key|api key|secret|token|consent|credential/.test(hay)) return 'identity/secret exposure artifact'
+    return null
+  },
+  'anom-lateral': (a) => {
+    const hay = `${a.type} ${a.title} ${a.rawLog}`.toLowerCase()
+    if (/lateral|psexec|wmi|rdp|remote service|smb|hop/.test(hay)) return 'admin-plane hop between assets'
+    return null
+  },
+}
+
+export function huntCandidates(hypothesisId: string, alerts: PlatformAlert[], poolCap = 30): HuntCandidate[] {
+  const m = matchers[hypothesisId]
+  if (!m) return []
+  const out: HuntCandidate[] = []
+  for (const a of alerts) {
+    const reason = m(a)
+    if (reason) {
+      out.push({
+        alertId: a.id, title: a.title, type: a.type, severity: a.severity, source: a.source,
+        attackId: a.mitreId, createdAt: a.createdAt, reason,
+      })
+    }
+    if (out.length >= poolCap) break
+  }
+  return out.sort((x, y) => {
+    const r = (s: string) => ['Critical', 'High', 'Medium', 'Low', 'Info'].indexOf(s)
+    return r(x.severity) - r(y.severity) || (x.createdAt < y.createdAt ? 1 : -1)
+  })
+}
+
+/* ---------------- session lifecycle ---------------- */
+
+export interface HuntStoreSection {
+  sessions: HuntSession[]
+  seq: number
+}
+
+export function startHunt(section: HuntStoreSection, hyp: HuntHypothesis, alerts: PlatformAlert[]): HuntSession {
+  section.seq += 1
+  const s: HuntSession = {
+    id: `HUNT-${String(section.seq).padStart(3, '0')}`,
+    hypothesisId: hyp.id,
+    title: hyp.title,
+    kind: hyp.kind,
+    entry: hyp.entry,
+    startedAt: new Date().toISOString(),
+    status: 'active',
+    candidates: huntCandidates(hyp.id, alerts),
+    findings: [],
+  }
+  section.sessions.unshift(s)
+  return s
+}

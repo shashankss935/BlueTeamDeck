@@ -5,6 +5,7 @@
 // ============================================================
 
 import { db } from '@/lib/db'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import type { EngineAlert, GroundTruth, Severity, AlertStatus } from '@/lib/soc/shared/ids'
 import {
   VM_ASSETS, VM_ZONES, VM_SCANNERS, VM_TEAMS, buildFindings, computeVmMetrics,
@@ -15,6 +16,7 @@ import {
 } from '@/lib/soc/vuln-mgmt'
 import { PLAYBOOKS, playbookStepsFor, type PlaybookStep } from '@/lib/soc/playbooks'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
+import { startHunt as startHuntSession, type HuntFinding, type HuntOutcome, type HuntSession, type HuntStoreSection, type HuntCall } from '@/lib/soc/hunt'
 import { SOC_EXAMS, examById, examKey, isExamPassed } from '@/lib/soc/academy-exams'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import { trackExtras } from '@/lib/soc/academy-modules'
@@ -114,6 +116,19 @@ export interface Metrics {
   bySource: Record<string, number>
 }
 
+// v17 — time-series sample for the metrics-over-time dashboard
+export interface MetricSample {
+  t: string
+  open: number          // alerts not yet Resolved
+  critical: number      // open Criticals
+  accuracy: number      // lifetime classification accuracy %
+  mttdSec: number | null
+  mttrSec: number | null
+  incidents: number     // active incidents
+  xp: number
+  pool: number          // total alerts ingested (queue depth proxy)
+}
+
 export interface ActionOutcome {
   ok: boolean
   message: string
@@ -125,6 +140,7 @@ export interface ActionOutcome {
   metrics?: Metrics
   newAchievements?: string[]
   shift?: ShiftState
+  hunt?: import('@/lib/soc/hunt').HuntSession
 }
 
 // ---------------- incident phase templates ----------------
@@ -189,6 +205,9 @@ interface SocStore {
   shift: ShiftState
   playbookStepState: Record<string, string[]> // playbookId -> completed step ids (session)
   playbookRuns: Record<string, boolean>       // playbookId -> fully completed once
+  hunt: HuntStoreSection                       // v17 threat-hunt sessions (TaHiTI)
+  metricHistory: MetricSample[]                // v17 metrics-over-time samples (60s)
+  lastSampleMs: number
   vm: {
     findingState: Record<string, VmFindingOverride> // FND-#### -> lifecycle overrides
     scans: VmScanRun[]
@@ -221,30 +240,180 @@ function store(): SocStore {
       shift: { active: false, triageDuringShift: 0, correctDuringShift: 0 },
       playbookStepState: {},
       playbookRuns: {},
+      hunt: { sessions: [], seq: 0 },
+      metricHistory: [],
+      lastSampleMs: 0,
       vm: freshVmState(),
       loaded: false,
     }
   } else if (!g.__socStore.vm) {
     // module hot-reload / legacy singleton — backfill the v2 VM section
     g.__socStore.vm = freshVmState()
+  } else if (!g.__socStore.hunt) {
+    g.__socStore.hunt = { sessions: [], seq: 0 }
+  } else {
+    if (!g.__socStore.metricHistory) g.__socStore.metricHistory = []
+    if (!g.__socStore.lastSampleMs) g.__socStore.lastSampleMs = 0
   }
   return g.__socStore
 }
 
 // ---------------- persistence ----------------
+
+/* ---------------- v17 shift persistence (live state survives restarts) ----------------
+ * Everything the analyst produced DURING a shift — queue with classifications,
+ * triage notes, timelines, containment actions, incidents with phases, playbook
+ * runs — used to live only in this module's memory and evaporated on server
+ * restart / redeploy / dev reload. The snapshot below gzips the live state into
+ * one SQLite row (~140 KB for a full 250-alert queue) and restores it on cold
+ * start, so the platform reopens exactly where the shift left off.
+ * Sections already persisted in dedicated tables (profile, achievements,
+ * lessons, playbook amendments, VM lifecycle, scans) are NOT duplicated here. */
+
+interface ShiftSnapshotData {
+  v: 1
+  savedAt: string
+  alerts: PlatformAlert[]          // includes the evidence blob (needed to reopen investigations)
+  alertOrder: string[]             // newest-first
+  incidents: Incident[]
+  incidentSeq: number
+  shift: ShiftState
+  playbookStepState: Record<string, string[]>
+  playbookRuns: Record<string, boolean>
+  hunts?: HuntSession[]
+  huntSeq?: number
+  metricHistory?: MetricSample[]
+  selectedAlertFallback?: string | null
+}
+
+const SNAPSHOT_MAX_ALERTS = 250
+
+function serializeLiveState(): ShiftSnapshotData {
+  const s = store()
+  const order = s.alertOrder.slice(0, SNAPSHOT_MAX_ALERTS)
+  return {
+    v: 1,
+    savedAt: new Date().toISOString(),
+    alerts: order.map((id) => s.alerts.get(id)).filter(Boolean) as PlatformAlert[],
+    alertOrder: order,
+    incidents: s.incidents,
+    incidentSeq,
+    shift: { ...s.shift },
+    playbookStepState: s.playbookStepState,
+    playbookRuns: s.playbookRuns,
+    hunts: s.hunt.sessions,
+    huntSeq: s.hunt.seq,
+    metricHistory: s.metricHistory.slice(-288),
+    selectedAlertFallback: s.selectedAlertFallback ?? null,
+  }
+}
+
+function hydrateLiveState(data: ShiftSnapshotData): void {
+  const s = store()
+  if (!data || data.v !== 1 || !Array.isArray(data.alerts)) return
+  // MERGE, never clear: the detection engine may already have ingested fresh
+  // alerts before this restore runs (async cold start) — those are newer and win.
+  for (const a of data.alerts) {
+    if (a && a.id && !s.alerts.has(a.id)) s.alerts.set(a.id, a as PlatformAlert)
+  }
+  const seen = new Set(s.alertOrder)
+  // live alertOrder is newest-first and all its entries are newer than the
+  // snapshot's — append missing snapshot ids at the tail (oldest) in order.
+  for (const id of data.alertOrder ?? []) {
+    if (!seen.has(id) && s.alerts.has(id)) { s.alertOrder.push(id); seen.add(id) }
+  }
+  if (s.alertOrder.length > 300) {
+    const overflow = s.alertOrder.splice(250)
+    for (const id of overflow) s.alerts.delete(id)
+  }
+  // incidents: merge by id, newest first
+  if (Array.isArray(data.incidents) && data.incidents.length) {
+    const byId = new Map(s.incidents.map((i) => [i.id, i]))
+    for (const inc of data.incidents) if (inc?.id && !byId.has(inc.id)) byId.set(inc.id, inc)
+    s.incidents = Array.from(byId.values()).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  }
+  incidentSeq = Math.max(incidentSeq, data.incidentSeq ?? 0)
+  // an active shift survives the restart — the banner and counters come back
+  if (data.shift?.active && !s.shift.active) s.shift = data.shift
+  for (const [k, v] of Object.entries(data.playbookStepState ?? {})) {
+    if (!s.playbookStepState[k]) s.playbookStepState[k] = v
+  }
+  for (const [k, v] of Object.entries(data.playbookRuns ?? {})) {
+    if (!s.playbookRuns[k]) s.playbookRuns[k] = v
+  }
+  if (Array.isArray(data.hunts) && data.hunts.length && !s.hunt.sessions.length) {
+    s.hunt.sessions = data.hunts
+    s.hunt.seq = Math.max(s.hunt.seq, data.huntSeq ?? 0)
+  }
+  if (Array.isArray(data.metricHistory) && data.metricHistory.length && !s.metricHistory.length) {
+    s.metricHistory = data.metricHistory
+    s.lastSampleMs = new Date(data.metricHistory[data.metricHistory.length - 1].t).getTime()
+  }
+  if (!s.selectedAlertFallback && data.selectedAlertFallback) s.selectedAlertFallback = data.selectedAlertFallback
+}
+
+let snapshotTimer: ReturnType<typeof setTimeout> | null = null
+let snapshotWriting = false
+
+/** Mark live SOC state as dirty — debounced gzip snapshot to SQLite (2.5s).
+ *  Cheap to call from every mutator; the write happens once, after bursts.
+ *  Never writes before loadPersisted() has hydrated — otherwise a premature
+ *  engine ingest at cold start could overwrite the stored shift with an
+ *  almost-empty state and wipe the analyst's queue. */
+function touchLiveState(): void {
+  const s = store()
+  if (!s.loaded) {
+    // Not hydrated yet — make sure hydration is running and re-mark when done.
+    s.loadingPromise ??= loadPersisted()
+    void s.loadingPromise.then(() => touchLiveState()).catch(() => { /* load errors surface elsewhere */ })
+    return
+  }
+  if (snapshotTimer) return
+  snapshotTimer = setTimeout(() => {
+    snapshotTimer = null
+    if (snapshotWriting) { touchLiveState(); return } // write in flight — re-arm for the trailing write
+    snapshotWriting = true
+    try {
+      const payload = serializeLiveState()
+      const data = gzipSync(JSON.stringify(payload), { level: 6 }).toString('base64')
+      db.shiftSnapshot.upsert({
+        where: { id: 'singleton' },
+        create: { id: 'singleton', data, alerts: payload.alerts.length },
+        update: { data, alerts: payload.alerts.length },
+      })
+        .catch((e) => console.error('[soc-store] shift snapshot persist failed', e))
+        .finally(() => { snapshotWriting = false })
+    } catch (e) {
+      console.error('[soc-store] shift snapshot serialize failed', e)
+      snapshotWriting = false
+    }
+  }, 2500)
+}
+
 async function loadPersisted(): Promise<void> {
   const s = store()
   if (s.loaded || s.loadingPromise) return s.loadingPromise
   s.loadingPromise = (async () => {
     try {
-      const [profile, achievements, lessons, pbSteps, vulnAssigns, scanRuns] = await Promise.all([
+      const [profile, achievements, lessons, pbSteps, vulnAssigns, scanRuns, snapshot] = await Promise.all([
         db.analystProfile.findUnique({ where: { id: 'singleton' } }),
         db.achievement.findMany(),
         db.lessonProgress.findMany(),
         db.playbookStep.findMany(),
         db.vulnAssignment.findMany(),
         db.scanRun.findMany(),
+        db.shiftSnapshot.findUnique({ where: { id: 'singleton' } }).catch(() => null),
       ])
+      // v17: restore the live shift state BEFORE anything else can read the
+      // (still in-memory) store — the merge keeps any alerts the engine
+      // already ingested during cold start.
+      if (snapshot?.data) {
+        try {
+          hydrateLiveState(JSON.parse(gunzipSync(Buffer.from(snapshot.data, 'base64')).toString('utf8')) as ShiftSnapshotData)
+        } catch (e) {
+          console.error('[soc-store] shift snapshot restore failed', e)
+        }
+      }
       if (profile) {
         s.progress.xp = profile.xp
         s.progress.totalTriages = profile.totalTriages
@@ -375,6 +544,7 @@ export function ingestAlert(a: EngineAlert): { stored: boolean; alert: PlatformA
     const overflow = s.alertOrder.splice(250)
     for (const id of overflow) s.alerts.delete(id)
   }
+  touchLiveState()
   return { stored: true, alert: pa }
 }
 
@@ -405,7 +575,28 @@ export function computeMetrics(): Metrics {
   }
 }
 
-// ---------------- severity helpers ----------------
+/** v17 — 60s-throttled estate snapshot for the metrics-over-time chart.
+ *  Sampled lazily inside getFullState (the client polls it continuously);
+ *  persisted via the shift snapshot so trends survive restarts. */
+export function sampleMetrics(): void {
+  const s = store()
+  const now = Date.now()
+  if (now - s.lastSampleMs < 60_000) return
+  s.lastSampleMs = now
+  const m = computeMetrics()
+  s.metricHistory.push({
+    t: new Date(now).toISOString(),
+    open: m.openAlerts,
+    critical: m.bySeverity.Critical ?? 0,
+    accuracy: m.accuracy,
+    mttdSec: m.mttdSec,
+    mttrSec: m.mttrSec,
+    incidents: m.activeIncidents,
+    xp: s.progress.xp,
+    pool: s.alerts.size,
+  })
+  if (s.metricHistory.length > 288) s.metricHistory.splice(0, s.metricHistory.length - 288)
+}
 const XP_BY_SEV: Record<Severity, number> = { Critical: 25, High: 15, Medium: 10, Low: 5, Info: 5 }
 
 // ---------------- actions ----------------
@@ -425,6 +616,7 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
   a.timeline.push({ at: now, by: 'you', text: `Classified as ${classification}` })
   s.progress.totalTriages += 1
   if (s.shift.active) s.shift.triageDuringShift += 1
+  touchLiveState()
 
   const correct = classification === a.groundTruth
   if (correct) {
@@ -523,6 +715,7 @@ export async function escalateAlert(alertId: string, tier: number): Promise<Acti
     }
     s.incidents.unshift(inc)
   }
+  touchLiveState()
   const out: ActionResult = { ok: true, kind, xpDelta: xp, alert: a, message, incidents: s.incidents }
   const t = await unlock('first-escalation'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
   if (a.groundTruth === 'True Positive' && a.severity === 'Critical' && tier >= 2) {
@@ -548,6 +741,7 @@ export async function resolveAlert(alertId: string): Promise<ActionResult> {
   a.investigationScore = score
   const bonus = score.total >= 85 ? 15 : score.total >= 70 ? 8 : score.total >= 50 ? 3 : 0
   s.progress.xp += 3 + bonus
+  touchLiveState()
   await persistProfile()
   return {
     ok: true, kind: bonus >= 8 ? 'good' : 'info', xpDelta: 3 + bonus, alert: a,
@@ -644,6 +838,7 @@ export function trackView(alertId: string, tab: string): ActionResult {
   if (!a.viewedTabs.includes(tab)) {
     a.viewedTabs.push(tab)
     a.timeline.push({ at: new Date().toISOString(), by: 'you', text: `Examined ${tab} evidence` })
+    touchLiveState()
   }
   return { ok: true, kind: 'info', alert: a, message: '' }
 }
@@ -653,6 +848,7 @@ export function openPeerAlert(alertId: string): ActionResult {
   const a = s.alerts.get(alertId)
   if (!a) return { ok: false, message: 'Alert not found' }
   a.peerOpened = true
+  touchLiveState()
   return { ok: true, kind: 'info', alert: a, message: '' }
 }
 
@@ -662,6 +858,7 @@ export function checkListItem(alertId: string, item: string): ActionResult {
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.checklistDone.includes(item)) {
     a.checklistDone = a.checklistDone.filter((x) => x !== item)
+    touchLiveState()
     return { ok: true, kind: 'info', alert: a, message: '' }
   }
   a.checklistDone.push(item)
@@ -684,6 +881,7 @@ export async function executeContainment(alertId: string, action: string): Promi
   const now = new Date().toISOString()
   a.containment.push(action)
   a.timeline.push({ at: now, by: 'you', text: `Containment: ${action}` })
+  touchLiveState()
   // v13: verdict never disclosed pre-classification — disruptive actions on an
   // unverified alert are penalized with process feedback, not the answer.
   if (!a.classification) {
@@ -720,6 +918,7 @@ export async function adjustSeverity(alertId: string, to: Severity, justificatio
   a.severityAdjust = { from, to, justification: justification.trim(), at: new Date().toISOString() }
   a.timeline.push({ at: new Date().toISOString(), by: 'you', text: `Severity adjusted ${from} → ${to}: ${justification.trim().substring(0, 60)}` })
   s.progress.xp += 2
+  touchLiveState()
   await persistProfile()
   return { ok: true, kind: 'good', xpDelta: 2, alert: a, message: `Severity adjusted ${from} → ${to} with justification (+2 XP).` }
 }
@@ -732,6 +931,7 @@ export async function saveClosureSummary(alertId: string, summary: string): Prom
   if (summary.trim().length < 30) return { ok: false, kind: 'bad', message: 'Closure summary needs 30+ chars — state what happened, what you did and the outcome.' }
   a.closureSummary = summary.trim()
   a.timeline.push({ at: new Date().toISOString(), by: 'you', text: 'Closure summary recorded' })
+  touchLiveState()
   return { ok: true, kind: 'good', alert: a, message: 'Closure summary saved — include it before resolving.' }
 }
 
@@ -760,6 +960,7 @@ export async function createCampaignIncident(chainId: string): Promise<ActionRes
   }
   s.incidents.unshift(inc)
   s.progress.xp += 10
+  touchLiveState()
   const out: ActionResult = { ok: true, kind: 'good', xpDelta: 10, incidents: s.incidents, message: `Incident ${inc.id} created from ${related.length} correlated alerts (+10 XP). Manage it in the Incidents module.` }
   const t = await unlock('first-escalation'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
   await persistProfile()
@@ -776,6 +977,7 @@ export async function startInvestigation(alertId: string): Promise<ActionResult>
   a.status = 'Investigating'
   a.investigationStartedAt = now
   a.timeline.push({ at: now, by: 'you', text: 'Investigation started' })
+  touchLiveState()
   return { ok: true, kind: 'info', alert: a, message: 'Investigation started — remember: verify before you classify.' }
 }
 
@@ -788,6 +990,7 @@ export async function addNote(alertId: string, text: string): Promise<ActionResu
   a.triageNotes.push({ at: now, by: 'you', text })
   a.timeline.push({ at: now, by: 'you', text: `Note: ${text.substring(0, 80)}` })
   s.progress.xp += 1
+  touchLiveState()
   return { ok: true, kind: 'good', xpDelta: 1, alert: a, message: 'Investigation note added. +1 XP — good documentation habit.' }
 }
 
@@ -798,6 +1001,7 @@ export function deleteAlert(alertId: string): ActionResult {
   s.alerts.delete(alertId)
   s.alertOrder = s.alertOrder.filter((id) => id !== alertId)
   if (s.selectedAlertFallback === alertId) s.selectedAlertFallback = null
+  touchLiveState()
   return { ok: true, kind: 'info', message: `Alert ${alertId} removed from the queue (duplicate/junk cleanup).` }
 }
 
@@ -816,6 +1020,7 @@ export async function incidentStep(incidentId: string, stepId: string): Promise<
   inc.status = 'In Progress'
   inc.timeline.push({ at: now, by: 'you', text: `${phase.name}: ${step.title}` })
   s.progress.xp += 2
+  touchLiveState()
   // advance phase when all steps done
   let message = `Step complete: ${step.title}. +2 XP`
   if (phase.steps.every((st) => st.done)) {
@@ -834,6 +1039,7 @@ export async function incidentLessons(incidentId: string, lessons: string): Prom
   const inc = s.incidents.find((i) => i.id === incidentId)
   if (!inc) return { ok: false, message: 'Incident not found' }
   inc.lessons = lessons
+  touchLiveState()
   return { ok: true, kind: 'info', incidents: s.incidents, message: 'Lessons learned saved.' }
 }
 
@@ -845,6 +1051,7 @@ export function incidentComment(incidentId: string, text: string): ActionResult 
   const t = text.trim()
   if (t.length < 3) return { ok: false, kind: 'bad', message: 'Comment is too short.' }
   inc.timeline.push({ at: new Date().toISOString(), by: 'you', text: t })
+  touchLiveState()
   return { ok: true, kind: 'good', incidents: s.incidents, message: 'Activity comment posted — investigation documentation is scored in the post-incident review.' }
 }
 
@@ -866,6 +1073,7 @@ export async function incidentClose(incidentId: string): Promise<ActionResult> {
   inc.timeline.push({ at: now, by: 'you', text: 'Incident closed after full lifecycle' })
   s.progress.incidentsClosed += 1
   s.progress.xp += 30
+  touchLiveState()
   const out: ActionResult = { ok: true, kind: 'good', xpDelta: 30, incidents: s.incidents, message: 'Incident closed — full NIST lifecycle completed. +30 XP' }
   const t = await unlock('incident-cdr'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
   await persistProfile()
@@ -899,6 +1107,7 @@ export async function playbookStepDone(playbookId: string, stepId: string): Prom
     message = 'Playbook fully executed. +21 XP — runbooks build muscle memory.'
   }
   s.progress.xp += xp
+  touchLiveState()
   const out: ActionResult = { ok: true, kind: 'good', xpDelta: xp, message }
   if (doneAll) { const t = await unlock('playbook-runner'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' } }
   await persistProfile()
@@ -1629,12 +1838,14 @@ export async function shiftAction(action: 'start' | 'end'): Promise<ActionResult
   if (action === 'start') {
     if (s.shift.active) return { ok: false, message: 'Shift already active' }
     s.shift = { active: true, startedAt: new Date().toISOString(), triageDuringShift: 0, correctDuringShift: 0 }
+    touchLiveState()
     return { ok: true, kind: 'good', message: 'Shift started — the alert stream is live. Watch the queue: Critical and ongoing items first.' }
   }
   if (!s.shift.active) return { ok: false, message: 'No active shift' }
   s.shift.active = false
   s.shift.endedAt = new Date().toISOString()
   s.progress.shiftCount += 1
+  touchLiveState()
   const out: ActionResult = {
     ok: true, kind: 'info',
     message: `Shift ended — ${s.shift.correctDuringShift}/${s.shift.triageDuringShift} correct triages this shift.`,
@@ -1652,11 +1863,104 @@ export async function setGuidedMode(enabled: boolean): Promise<ActionResult> {
   return { ok: true, kind: 'info', message: enabled ? 'Guided mode ON — hints and why-explanations shown.' : 'Guided mode OFF — exam conditions. Trust your methodology.' }
 }
 
+// ---------------- v17 threat hunt (TaHiTI) ----------------
+
+const HUNT_XP: Record<HuntOutcome, number> = { tp: 20, gap: 12, bp: 8 }
+
+export async function huntAction(body:
+  | { type: 'start'; hypothesisId: string }
+  | { type: 'finding'; huntId: string; alertId: string; call: HuntCall; note: string }
+  | { type: 'close'; huntId: string; conclusion: string; outcome: HuntOutcome }
+  | { type: 'abandon'; huntId: string }
+): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const { HUNT_HYPOTHESES } = await import('@/lib/soc/hunt')
+
+  if (body.type === 'start') {
+    if (s.hunt.sessions.some((h) => h.status === 'active')) return { ok: false, message: 'A hunt is already active — close or abandon it first.' }
+    const hyp = HUNT_HYPOTHESES.find((h) => h.id === body.hypothesisId)
+    if (!hyp) return { ok: false, message: 'Unknown hypothesis' }
+    const session = startHuntSession(s.hunt, hyp, [...s.alerts.values()])
+    touchLiveState()
+    return {
+      ok: true, kind: 'good',
+      message: `Hunt ${session.id} started — ${session.candidates.length} candidate(s) surfaced from the live pool. Triage each, then close with a documented outcome.`,
+      hunt: session,
+    }
+  }
+
+  const hunt = s.hunt.sessions.find((h) => h.id === body.huntId)
+  if (!hunt) return { ok: false, message: 'Hunt not found' }
+
+  if (body.type === 'finding') {
+    if (hunt.status !== 'active') return { ok: false, message: 'Hunt is closed' }
+    const alert = s.alerts.get(body.alertId)
+    const f: HuntFinding = {
+      alertId: body.alertId,
+      title: alert?.title ?? body.alertId,
+      call: body.call,
+      note: body.note.trim().slice(0, 400),
+      at: new Date().toISOString(),
+    }
+    hunt.findings = [...hunt.findings.filter((x) => x.alertId !== body.alertId), f]
+    touchLiveState()
+    return { ok: true, kind: 'info', message: `Candidate marked ${body.call}${f.note ? ' with notes' : ''}.`, hunt }
+  }
+
+  if (body.type === 'abandon') {
+    hunt.status = 'abandoned'
+    hunt.closedAt = new Date().toISOString()
+    touchLiveState()
+    return { ok: true, kind: 'info', message: `Hunt ${hunt.id} abandoned — nothing graded. Hypotheses can be revisited any time.` }
+  }
+
+  // close
+  if (hunt.status !== 'active') return { ok: false, message: 'Hunt is already closed' }
+  if (body.conclusion.trim().length < 30) return { ok: false, kind: 'bad', message: 'A hunt report needs a 30+ char conclusion — state what the hunt found, what it ruled out and any detection gap.' }
+  hunt.status = 'closed'
+  hunt.closedAt = new Date().toISOString()
+  hunt.conclusion = body.conclusion.trim()
+  hunt.outcome = body.outcome
+  const xp = HUNT_XP[body.outcome] ?? 8
+  s.progress.xp += xp
+  touchLiveState()
+  await persistProfile()
+  const outcomeLine = body.outcome === 'tp'
+    ? 'TRUE POSITIVE hunt — escalate the suspicious findings to a case and hand the IOCs to detection engineering.'
+    : body.outcome === 'gap'
+      ? 'Detection gap documented — write the candidate rule from this hunt in the detection-engineering backlog.'
+      : 'Benign proven — the hypothesis is answered for now; archive the baseline you validated.'
+  return {
+    ok: true, kind: 'good', xpDelta: xp,
+    message: `Hunt ${hunt.id} closed (+${xp} XP). ${outcomeLine}`,
+    hunt,
+  }
+}
+
+export async function huntState(): Promise<{
+  hypotheses: Array<import('@/lib/soc/hunt').HuntHypothesis>
+  sessions: HuntSession[]
+  active: HuntSession | null
+  poolSize: number
+}> {
+  await loadPersisted()
+  const s = store()
+  const { HUNT_HYPOTHESES } = await import('@/lib/soc/hunt')
+  return {
+    hypotheses: HUNT_HYPOTHESES,
+    sessions: s.hunt.sessions,
+    active: s.hunt.sessions.find((h) => h.status === 'active') ?? null,
+    poolSize: s.alerts.size,
+  }
+}
+
 // ---------------- state export ----------------
 export interface FullState {
   alerts: PlatformAlert[]
   incidents: Incident[]
   metrics: Metrics
+  metricsHistory: MetricSample[]
   progress: Progress
   shift: ShiftState
   vm: VmWireState
@@ -1733,11 +2037,13 @@ export async function getFullState(): Promise<FullState> {
       return a ? redactAlert({ ...a, evidence: undefined }) : null
     })
     .filter(Boolean) as PlatformAlert[]
+  sampleMetrics() // v17: 60s-throttled estate sample — the client polls state, so this is our metrics clock
   const { LEVELS } = await import('@/lib/soc/academy')
   return {
     alerts,
     incidents: s.incidents,
     metrics: computeMetrics(),
+    metricsHistory: s.metricHistory.slice(-288),
     progress: s.progress,
     shift: s.shift,
     vm: await vmStateExport(),
@@ -1756,6 +2062,7 @@ export async function resetProgress(): Promise<ActionResult> {
       db.playbookStep.deleteMany(),
       db.vulnAssignment.deleteMany(),
       db.scanRun.deleteMany(),
+      db.shiftSnapshot.deleteMany(),
     ])
   } catch (e) {
     console.error('[soc-store] reset failed', e)
@@ -1768,6 +2075,9 @@ export async function resetProgress(): Promise<ActionResult> {
   s.vm = freshVmState()
   s.playbookStepState = {}
   s.playbookRuns = {}
+  s.metricHistory = []
+  s.lastSampleMs = 0
+  s.hunt = { sessions: [], seq: 0 }
   // full fresh shift: clear live operational state too (engine re-fills the queue immediately)
   s.alerts.clear()
   s.alertOrder = []

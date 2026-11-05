@@ -618,3 +618,20 @@ body::before {
   .tilt { transition: none; }
   .type-caret::after { animation: none; }
 }
+
+/* ============================================================
+   v17 — After-Action Report printing
+   The AAR document is styled as fixed light "paper" so it prints
+   identically from either theme. Everything outside .aar-print is
+   hidden; page breaks avoid splitting cards/rows mid-block.
+   ============================================================ */
+@media print {
+  body { background: #ffffff !important; }
+  body::before { display: none !important; }           /* aurora glow — never print */
+  body * { visibility: hidden; }
+  .aar-print, .aar-print * { visibility: visible; }
+  .aar-print { position: absolute; left: 0; top: 0; width: 100%; border-radius: 0 !important; border: 0 !important; box-shadow: none !important; }
+  .no-print { display: none !important; }
+  .aar-avoid-break { break-inside: avoid; page-break-inside: avoid; }
+  @page { margin: 14mm 12mm; }
+}

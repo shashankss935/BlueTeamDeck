@@ -1205,7 +1205,7 @@ const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
       groundTruth: 'Benign True Positive',
       triageGuide: 'Jitter analysis alone can NEVER convict — perfect cadence is a software timer and both C2 and backup agents run on timers. Attribute the socket: EDR shows the connecting process is the vendor backup agent (service account, verified install), the cert CN matches the vendor, and the ASN is theirs. Document the authorization evidence and close.',
       why: 'The detection is CORRECT — the pattern really is a fixed-interval software heartbeat. It is authorized because the process is the enrolled backup agent and the destination is the vendor\u2019s own infrastructure. A benign true positive, documented so the next analyst does not re-investigate it — and tuned so the vendor endpoint is allowlisted.',
-      actions: ['Attribute the socket to a process via EDR (connecting process + service account)', 'Verify TLS certificate CN + destination ASN ownership (vendor check)', 'Cross-check the host against the backup-software inventory', 'Close as benign true positive citing the process + vendor evidence', 'Allowlist the vendor endpoint so future shifts skip re-triaging it'],
+      actions: ['Attribute the socket to a process via EDR (connecting process + service account)', 'Verify TLS certificate CN + destination ASN ownership (vendor check)', 'Cross-check the host against the backup-software inventory', 'Close as authorized activity, citing the process + vendor evidence', 'Allowlist the vendor endpoint so future shifts skip re-triaging it'],
       enrichment: enrichmentFor('clean'),
       }
     },
@@ -1225,7 +1225,7 @@ const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
       groundTruth: 'Benign True Positive',
       triageGuide: 'Everything here is ALSO what an admin account looks like after credential theft — so verify, never assume: check the change calendar for an approved emergency window, confirm MFA/device posture on the VPN session, and spot-check one bastion session recording against the ticket scope. Match found → document as benign true positive.',
       why: 'The activity is real and the detection is correct — off-hours mass server access is exactly what UEBA should surface. It is authorized because approved emergency change ' + chg + ' covers the patching window, the account passed MFA from a managed device, and the bastion recording matches the ticket scope. The lesson: authorization evidence converts an alarming anomaly into documented normal.',
-      actions: ['Check the change calendar for an approved window covering 02:10 (found: ' + chg + ')', 'Confirm MFA + managed-device posture on the VPN session', 'Spot-check one bastion recording against the ticket scope', 'Close as benign true positive citing the change record', 'Tune UEBA: join the change calendar so approved windows suppress this class of alert'],
+      actions: ['Check the change calendar for an approved window covering 02:10 (found: ' + chg + ')', 'Confirm MFA + managed-device posture on the VPN session', 'Spot-check one bastion recording against the ticket scope', 'Close as authorized activity, citing the change record', 'Tune UEBA: join the change calendar so approved windows suppress this class of alert'],
       enrichment: enrichmentFor('clean'),
       }
     },

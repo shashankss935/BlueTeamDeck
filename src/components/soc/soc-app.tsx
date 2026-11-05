@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon,
+  Terminal, GraduationCap, TrendingUp, Shield, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -33,6 +33,9 @@ import { CareerView } from './career-view'
 import { TrainingView } from './training-view'
 import { DetectionsView } from './detections-view'
 import { FrameworksView } from './frameworks-view'
+import { AarView } from './aar-view'
+import { HuntView } from './hunt-view'
+import { MailView } from './mail-view'
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
   { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, group: 'Operations' },
@@ -40,10 +43,13 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
   { id: 'incidents', label: 'Incidents', icon: Flame, group: 'Operations' },
   { id: 'network', label: 'Network Monitor', icon: Activity, group: 'Operations' },
   { id: 'intel', label: 'Threat Intel', icon: Crosshair, group: 'Intelligence' },
+  { id: 'hunt', label: 'Threat Hunt', icon: Target, group: 'Intelligence' },
+  { id: 'mail', label: 'Mail & Malware', icon: BookOpen, group: 'Intelligence' },
   { id: 'detections', label: 'IOA Detections', icon: ScanSearch, group: 'Intelligence' },
   { id: 'vulns', label: 'Vulnerabilities', icon: Bug, group: 'Intelligence' },
   { id: 'playbooks', label: 'Playbooks', icon: BookOpen, group: 'Process' },
   { id: 'terminal', label: 'SIEM Terminal', icon: Terminal, group: 'Process' },
+  { id: 'aar', label: 'After-Action Report', icon: FileText, group: 'Process' },
   { id: 'frameworks', label: 'Frameworks', icon: Target, group: 'Learn' },
   { id: 'training', label: 'Training Lab', icon: Dumbbell, group: 'Learn' },
   { id: 'academy', label: 'Academy', icon: GraduationCap, group: 'Learn' },
@@ -410,6 +416,9 @@ export function SocApp() {
               {view === 'frameworks' ? <FrameworksView /> : null}
               {view === 'career' ? <CareerView /> : null}
               {view === 'training' ? <TrainingView /> : null}
+              {view === 'aar' ? <AarView /> : null}
+              {view === 'hunt' ? <HuntView /> : null}
+              {view === 'mail' ? <MailView /> : null}
             </div>
           )}
         </main>

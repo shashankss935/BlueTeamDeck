@@ -47,7 +47,7 @@ function ageMinutes(a: PlatformAlert): number {
 }
 
 export function DashboardView() {
-  const { alerts, metrics, progress, incidents, netHistory, engine, setView, act, shift } = useSoc()
+  const { alerts, metrics, metricsHistory, progress, incidents, netHistory, engine, setView, act, shift } = useSoc()
   const labXp = useLabXp()
 
   // keep relative ages fresh
@@ -280,6 +280,49 @@ export function DashboardView() {
           </div>
         </div>
       </div>
+
+      {/* v17 — metrics over time (server-sampled every 60s, survives restarts) */}
+      <Panel
+        title="Estate trends — metrics over time"
+        right={(
+          <span className="text-[10px] text-zinc-600">
+            {metricsHistory.length > 1
+              ? `${metricsHistory.length} samples · 1/min · since ${new Date(metricsHistory[0].t).toLocaleTimeString([], { hour12: false })}`
+              : 'sampling every 60s — first samples forming'}
+          </span>
+        )}
+      >
+        {metricsHistory.length > 1 ? (
+          <div className="h-48">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={metricsHistory.map((s) => ({
+                t: new Date(s.t).toLocaleTimeString([], { hour12: false, minute: '2-digit' }),
+                open: s.open,
+                critical: s.critical,
+                accuracy: s.accuracy,
+                incidents: s.incidents,
+              }))} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="gradOpen" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#a78bfa" stopOpacity={0.25} />
+                    <stop offset="100%" stopColor="#a78bfa" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
+                <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval="preserveStartEnd" minTickGap={28} />
+                <YAxis yAxisId="left" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
+                <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={30} />
+                <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
+                <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#a78bfa" strokeWidth={1.5} fill="url(#gradOpen)" />
+                <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="#fb7185" strokeWidth={1.5} fill="#fb7185" fillOpacity={0.05} />
+                <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="#22d3ee" strokeWidth={1.5} fill="#22d3ee" fillOpacity={0.04} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <EmptyState icon={<Activity className="h-7 w-7" />} title="Building the trend baseline" hint="The estate is sampled once per minute — open alerts, criticals, accuracy and incidents. The chart fills in as the shift runs (and survives restarts)." />
+        )}
+      </Panel>
 
       {/* network + attack types + analyst */}
       <div className="stagger-children grid gap-3 lg:grid-cols-3">

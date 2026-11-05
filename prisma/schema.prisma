@@ -76,6 +76,17 @@ model ScanRun {
   newResolved     String    @default("[]")  // JSON finding ids
 }
 
+// v17 — live SOC state snapshot (alerts, incidents, shift, playbook runs).
+// One row, gzipped JSON. Lets an in-progress shift survive server restarts
+// and dev reloads — the queue, notes, classifications and incidents come
+// back exactly as the analyst left them.
+model ShiftSnapshot {
+  id        String   @id @default("singleton")
+  data      String   // gzip + base64 of the serialized live state
+  alerts    Int      @default(0) // alert count in the snapshot (observability)
+  updatedAt DateTime @updatedAt
+}
+
 // v13 — completed training-lab scenario attempts (skill-based assessment)
 model TrainingAttempt {
   id          String   @id

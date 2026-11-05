@@ -11,6 +11,7 @@ import type { PlaybookStep } from '@/lib/soc/playbooks'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 
 export interface NetTick { t: number; inMbps: number; outMbps: number; pps: number; conns: number; anomaly: boolean }
+export type MetricSample = import('@/lib/soc/store').MetricSample
 export interface LogLine { t: number; source: string; level: string; text: string }
 
 /* ============================================================
@@ -25,7 +26,7 @@ let notifSeq = 0
 export type SocView =
   | 'dashboard' | 'triage' | 'incidents' | 'network' | 'intel'
   | 'vulns' | 'playbooks' | 'terminal' | 'academy' | 'career' | 'training'
-  | 'detections' | 'frameworks'
+  | 'detections' | 'frameworks' | 'aar' | 'hunt' | 'mail'
 
 interface EngineStatus {
   connected: boolean
@@ -41,6 +42,7 @@ interface FullStateResponse {
   alerts: PlatformAlert[]
   incidents: Incident[]
   metrics: Metrics
+  metricsHistory?: MetricSample[]
   progress: Progress
   shift: ShiftState
   vm: VmWireState
@@ -94,6 +96,7 @@ interface SocState {
   setQueueSearch: (q: string) => void
 
   netHistory: NetTick[]
+  metricsHistory: MetricSample[]
   logLines: LogLine[]
   engine: EngineStatus
 
@@ -230,6 +233,7 @@ export const useSoc = create<SocState>((set, get) => ({
   setQueueSearch: (q) => set({ queueSearch: q }),
 
   netHistory: [],
+  metricsHistory: [],
   logLines: [],
   engine: {
     connected: false, intensity: 'normal', intensityLabel: 'Normal', intensities: [], generated: 0, uptimeSec: 0, clients: 0,
@@ -368,6 +372,7 @@ export const useSoc = create<SocState>((set, get) => ({
         alerts: merged,
         incidents: data.incidents,
         metrics: data.metrics,
+        metricsHistory: data.metricsHistory ?? [],
         progress: data.progress,
         shift: data.shift,
         vm: data.vm,

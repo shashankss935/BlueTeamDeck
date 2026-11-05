@@ -763,7 +763,8 @@ export interface VmFindingResolved {
   vpr: number
 }
 
-export function computeVmMetrics(findings: VmFindingResolved[], assets: VmAsset[], scans: VmScanRun[]): VmMetrics {
+export function computeVmMetrics(findings: VmFindingResolved[], assets: VmAsset[], scans: VmScanRun[], nowRef?: Date): VmMetrics {
+  const now = nowRef ?? new Date() // injectable clock — tests pin it; production samples the wall clock
   const active = findings.filter((f) => !f.dormant)
   const open = active.filter((f) => !isResolved(f.status))
   const bySeverity: Record<VmSeverity, number> = { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0 }
@@ -774,7 +775,6 @@ export function computeVmMetrics(findings: VmFindingResolved[], assets: VmAsset[
     ? Math.round((fixed.reduce((acc, f) => acc + (new Date(f.resolvedAt!).getTime() - new Date(f.firstSeen).getTime()) / 86400000, 0) / fixed.length) * 10) / 10
     : null
 
-  const now = new Date()
   const WEEK = 7 * 86400000
   const recentlyScanned = assets.filter((a) => a.lastScanDaysAgo != null && now.getTime() - new Date(daysAgoIso(now, a.lastScanDaysAgo)).getTime() <= WEEK)
   // coverage = assets seen by any completed scan (or seeded lastScan) within 7 days

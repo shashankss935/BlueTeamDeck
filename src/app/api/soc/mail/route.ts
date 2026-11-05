@@ -1,0 +1,88 @@
+import { NextResponse } from 'next/server'
+import { getFullState, getAlertById } from '@/lib/soc/store'
+import type { PlatformAlert } from '@/lib/soc/store'
+
+export const dynamic = 'force-dynamic'
+
+// Mail & Malware triage aggregator (v17): every live alert that carries email
+// evidence becomes a mailbox row; every alert with endpoint/sandbox evidence
+// becomes a malware case. Detail (headers, detonation, process tree) comes
+// from the full alert record — the wire-diet state strips evidence blobs.
+export async function GET() {
+  try {
+    const s = await getFullState()
+    const ids = s.alerts.map((a) => a.id)
+
+    // hydrate full records (with evidence) in parallel — capped for latency
+    const full = (await Promise.all(ids.slice(0, 60).map((id) => getAlertById(id)))).filter(Boolean) as PlatformAlert[]
+
+    const mail = full
+      .filter((a) => a.evidence?.email)
+      .slice(0, 30)
+      .map((a) => {
+        const e = a.evidence!.email!
+        const peers = a.chainId ? s.alerts.filter((x) => x.chainId === a.chainId && x.id !== a.id).map((x) => ({ id: x.id, title: x.title, severity: x.severity })) : []
+        return {
+          alertId: a.id,
+          chainId: a.chainId,
+          severity: a.severity,
+          status: a.status,
+          classification: a.classification,
+          receivedAt: a.createdAt,
+          from: e.from,
+          replyTo: e.replyTo,
+          subject: e.subject,
+          messageId: e.messageId,
+          recipients: e.recipients,
+          spf: e.spf,
+          dkim: e.dkim,
+          dmarc: e.dmarc,
+          deliveryStatus: e.deliveryStatus,
+          attachments: e.attachments,
+          urls: e.urls,
+          peers,
+        }
+      })
+
+    const malware = full
+      .filter((a) => a.evidence?.endpoint && (a.evidence.endpoint.processTree.length > 0 || (a.evidence.endpoint.files?.length ?? 0) > 0))
+      .slice(0, 16)
+      .map((a) => {
+        const ep = a.evidence!.endpoint!
+        const hashSet = new Set<string>([...(a.rawLog.match(/[a-f0-9]{64}/g) ?? []), ...ep.files.map((f) => String(f.sha256))])
+        const hashes = Array.from(hashSet).filter(Boolean)
+        const domains = Array.from(new Set((a.rawLog.toLowerCase().match(/(?:https?:\/\/|hxxp:\/\/|qname=")([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/g) ?? []).map((m) => m.replace(/^(?:https?:\/\/|hxxp:\/\/|qname=")/, ''))))
+        const ips = Array.from(new Set((a.rawLog.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? []).filter((ip) => !ip.startsWith('10.') && !ip.startsWith('192.168.') && !ip.startsWith('127.') && !ip.startsWith('172.'))))
+        return {
+          alertId: a.id,
+          severity: a.severity,
+          title: a.title,
+          type: a.type,
+          status: a.status,
+          hostname: a.hostname,
+          user: a.username,
+          createdAt: a.createdAt,
+          deviceId: ep.deviceId,
+          os: ep.os,
+          loggedInUser: ep.loggedInUser,
+          sandboxVerdict: ep.sandboxVerdict,
+          processTree: ep.processTree,
+          files: ep.files,
+          registry: ep.registry ?? [],
+          persistence: ep.persistence ?? [],
+          iocs: { hashes: hashes.slice(0, 4), domains: domains.slice(0, 6), ips: ips.slice(0, 6) },
+        }
+      })
+
+    const authFails = mail.filter((m) => /fail/i.test(m.dmarc)).length
+    const detonated = mail.reduce((n, m) => n + m.attachments.filter((x) => /malicious|ransom|crypto/i.test(x.sandboxVerdict)).length, 0)
+
+    return NextResponse.json(
+      { mail, malware, stats: { messages: mail.length, authFails, detonated, malwareCases: malware.length, pool: s.alerts.length } },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
+  } catch (e) {
+    console.error('[api/soc/mail]', e)
+    return NextResponse.json({ error: 'mail state unavailable' }, { status: 500 })
+  }
+}
