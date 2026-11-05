@@ -143,6 +143,8 @@ export interface ActionOutcome {
   hunt?: import('@/lib/soc/hunt').HuntSession
   /* v18 hunt investigation results */
   result?: import('@/lib/soc/hunt').HuntQueryResult
+  /* v22 hunter-written custom query results */
+  custom?: import('@/lib/soc/hunt').CustomHuntQueryResult
   matches?: import('@/lib/soc/hunt').HuntCandidate[]
   pivotKey?: string
   pivotValue?: string
@@ -1880,6 +1882,8 @@ export async function huntAction(body:
   | { type: 'pivot'; huntId: string; alertId: string; kind: import('@/lib/soc/hunt').HuntEntityKind }
   | { type: 'pivot-value'; huntId: string; kind: import('@/lib/soc/hunt').HuntEntityKind; value: string }
   | { type: 'note'; huntId: string; text: string }
+  | { type: 'custom-query'; huntId: string; q: string }
+  | { type: 'consider-alternative'; huntId: string; hypothesisId: string }
 ): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
@@ -1960,6 +1964,32 @@ export async function huntAction(body:
     return { ok: true, kind: 'info', message: 'Note added to the hunt journal.', hunt }
   }
 
+  // v22 — the hunter's own query against the live pool. Senior hunting is
+  // writing your own queries, not only running the preset plan.
+  if (body.type === 'custom-query') {
+    if (hunt.status !== 'active') return { ok: false, message: 'Hunt is closed' }
+    const q = body.q.trim().slice(0, 200)
+    if (q.length < 3) return { ok: false, message: 'Query too short — try type:c2-beacon host:WEB-01 sev:high,critical or free text.' }
+    const result = huntMod.runCustomHuntQuery(q, [...s.alerts.values()], hunt.hypothesisId)
+    hunt.customQueries = (hunt.customQueries ?? 0) + 1
+    hunt.steps.push({ at: new Date().toISOString(), kind: 'query', label: `custom query “${q}” — ${result.matched} hit(s), aggregated by ${result.dim}` })
+    touchLiveState()
+    return { ok: true, kind: 'info', message: `Custom query executed — ${result.matched} alert(s) matched out of ${result.scanned}.`, hunt, custom: result }
+  }
+
+  // v22 — PEAK discipline: record that an alternative explanation was considered
+  if (body.type === 'consider-alternative') {
+    if (hunt.status !== 'active') return { ok: false, message: 'Hunt is closed' }
+    const alt = HUNT_HYPOTHESES.find((h) => h.id === body.hypothesisId)
+    if (!alt) return { ok: false, message: 'Unknown alternative hypothesis' }
+    if (alt.id === hunt.hypothesisId) return { ok: false, message: 'That is the hypothesis under test — pick a different one to consider.' }
+    hunt.alternativesConsidered ??= []
+    if (!hunt.alternativesConsidered.includes(alt.id)) hunt.alternativesConsidered.push(alt.id)
+    hunt.steps.push({ at: new Date().toISOString(), kind: 'note', label: `considered alternative explanation: ${alt.title}` })
+    touchLiveState()
+    return { ok: true, kind: 'info', message: `Alternative noted in the journal: “${alt.title}”. Ruling alternatives in or out is what makes the conclusion defensible.`, hunt }
+  }
+
   if (body.type === 'abandon') {
     hunt.status = 'abandoned'
     hunt.closedAt = new Date().toISOString()
@@ -1984,7 +2014,8 @@ export async function huntAction(body:
   hunt.conclusion = body.conclusion.trim()
   hunt.outcome = body.outcome
   // XP rewards the work, not just the verdict: base + triage/query/pivot quality bonus
-  const bonus = Math.min(10, Math.max(0, triaged - minTriage) * 2) + Math.min(8, hunt.queriesRun.length * 2 + hunt.pivots.length)
+  const bonus = Math.min(10, Math.max(0, triaged - minTriage) * 2)
+    + Math.min(8, hunt.queriesRun.length * 2 + hunt.pivots.length + (hunt.customQueries ?? 0) * 2 + (hunt.alternativesConsidered?.length ?? 0))
   const xp = (HUNT_XP[body.outcome] ?? 8) + bonus
   s.progress.xp += xp
   touchLiveState()

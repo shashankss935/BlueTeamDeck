@@ -13,8 +13,10 @@ export async function GET() {
     const s = await getFullState()
     const ids = s.alerts.map((a) => a.id)
 
-    // hydrate full records (with evidence) in parallel — capped for latency
-    const full = (await Promise.all(ids.slice(0, 60).map((id) => getAlertById(id)))).filter(Boolean) as PlatformAlert[]
+    // hydrate full records (with evidence) in parallel — v22: the cap covered
+    // only the first 60 pool alerts, so email detections deeper in the pool
+    // never reached the mailbox. Memory lookups are cheap — cover the pool.
+    const full = (await Promise.all(ids.slice(0, 140).map((id) => getAlertById(id)))).filter(Boolean) as PlatformAlert[]
 
     const mail = full
       .filter((a) => a.evidence?.email)
@@ -98,6 +100,9 @@ export async function GET() {
 
     const authFails = mail.filter((m) => /fail/i.test(m.dmarc)).length
     const detonated = mail.reduce((n, m) => n + m.attachments.filter((x) => /malicious|ransom|crypto/i.test(x.sandboxVerdict)).length, 0)
+    // v22: newest mail first — the queue reads like a live mailbox
+    mail.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+    malware.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
     return NextResponse.json(
       { mail, malware, stats: { messages: mail.length, authFails, detonated, malwareCases: malware.length, pool: s.alerts.length } },

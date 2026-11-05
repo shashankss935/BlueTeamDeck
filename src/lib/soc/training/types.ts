@@ -269,6 +269,8 @@ export interface AttemptSummary {
   completedAt: string
   weakestSkills: SkillId[]
   strongestSkills: SkillId[]
+  /** training path context the attempt was launched with (real path progress) */
+  pathId?: string
 }
 
 export const LEVELS: LevelSpec[] = [

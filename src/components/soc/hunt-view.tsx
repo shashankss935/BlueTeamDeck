@@ -22,9 +22,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp, X, TerminalSquare, Network, NotebookPen, ExternalLink, ListChecks, Radar } from 'lucide-react'
+import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp, X, TerminalSquare, Network, NotebookPen, ExternalLink, ListChecks, Radar, CalendarClock, Lightbulb } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { HuntCandidate, HuntEntityKind, HuntHypothesis, HuntQueryResult, HuntSession } from '@/lib/soc/hunt'
+import type { HuntCandidate, HuntEntityKind, HuntHypothesis, HuntQueryResult, HuntSession, CustomHuntQueryResult } from '@/lib/soc/hunt'
 import { useSoc, type HuntSeed } from '@/store/soc-client'
 
 interface HuntWire {
@@ -38,6 +38,7 @@ interface ActResponse {
   ok: boolean
   message: string
   result?: HuntQueryResult
+  custom?: CustomHuntQueryResult
   matches?: HuntCandidate[]
   pivotKey?: string
   pivotValue?: string
@@ -83,6 +84,10 @@ export function HuntView() {
   const [queryResults, setQueryResults] = useState<Record<number, HuntQueryResult>>({})
   const [pivot, setPivot] = useState<{ key: string; kind: HuntEntityKind; value: string; matches: HuntCandidate[] } | null>(null)
   const [journalDraft, setJournalDraft] = useState('')
+  // v22 investigation state: hunter's own queries + timeline rebuild
+  const [customQ, setCustomQ] = useState('')
+  const [customRes, setCustomRes] = useState<CustomHuntQueryResult | null>(null)
+  const [showTimeline, setShowTimeline] = useState(true)
   // one-shot seed from IOA Detections ("hunt this behavior") — consumed after the wire loads
   const [seeded, setSeeded] = useState<HuntSeed | null>(null)
 
@@ -135,7 +140,7 @@ export function HuntView() {
   const uncCount = active?.findings.filter((f) => f.call === 'uncertain').length ?? 0
   const benCount = active?.findings.filter((f) => f.call === 'benign').length ?? 0
   const minTriage = active ? Math.min(3, active.candidates.length) : 0
-  const investigated = (active?.queriesRun.length ?? 0) > 0 || (active?.pivots.length ?? 0) > 0
+  const investigated = (active?.queriesRun.length ?? 0) > 0 || (active?.pivots.length ?? 0) > 0 || (active?.customQueries ?? 0) > 0
   const stepDone = [
     true,                                             // Target: hunt started
     true,                                             // Hypothesis: statement under test
@@ -152,6 +157,19 @@ export function HuntView() {
     if (!active) return
     const r = await act({ type: 'query', huntId: active.id, qIdx })
     if (r?.ok && r.result) setQueryResults((prev) => ({ ...prev, [qIdx]: r.result! }))
+  }
+
+  // v22: hunter-written query against the live pool
+  const runCustomQuery = async () => {
+    if (!active || customQ.trim().length < 3) return
+    const r = await act({ type: 'custom-query', huntId: active.id, q: customQ })
+    if (r?.ok && r.custom) setCustomRes(r.custom)
+  }
+
+  // v22: record that an alternative explanation was weighed (PEAK)
+  const considerAlt = async (hypothesisId: string) => {
+    if (!active) return
+    await act({ type: 'consider-alternative', huntId: active.id, hypothesisId })
   }
 
   const doPivot = async (alertId: string, kind: HuntEntityKind) => {
@@ -232,7 +250,7 @@ export function HuntView() {
                     const f = active.findings.find((x) => x.alertId === c.alertId)
                     const isOpen = expanded === c.alertId
                     return (
-                      <div key={c.alertId} className={cn(
+                      <div key={c.alertId} id={`cand-${c.alertId}`} className={cn(
                         'rounded-lg border bg-zinc-950/40 p-3 transition-colors',
                         f?.call === 'suspicious' ? 'border-rose-500/40' : f?.call === 'benign' ? 'border-emerald-500/30' : f?.call === 'uncertain' ? 'border-amber-500/30' : 'border-zinc-800',
                       )}>
@@ -356,18 +374,21 @@ export function HuntView() {
                         {res ? (
                           <div className="mt-1.5 space-y-1">
                             <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">result · scanned {res.scanned} pool alerts · {res.matched} matched this hypothesis</div>
-                            {res.rows.map((row) => (
-                              <div key={row.label} className="flex items-center gap-2 rounded bg-zinc-900/70 px-2 py-1">
-                                <span className="w-8 shrink-0 text-right font-mono text-[10px] font-bold text-zinc-300">{row.count}</span>
-                                <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-zinc-400" title={row.label}>{row.label}</span>
-                                {row.note ? (
-                                  <span className={cn('shrink-0 rounded px-1 py-0.5 font-mono text-[8px] font-bold uppercase',
-                                    row.note.startsWith('hunt') ? 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300' : 'bg-zinc-700/30 text-zinc-500')}>
-                                    {row.note.startsWith('hunt') ? 'match' : 'baseline'}
-                                  </span>
-                                ) : null}
+                            {(() => { const mx = Math.max(...res.rows.map((x) => x.count), 1); return res.rows.map((row) => (
+                              <div key={row.label} className="relative overflow-hidden rounded bg-zinc-900/70 px-2 py-1">
+                                <span aria-hidden className="absolute inset-y-0 left-0 bg-cyan-500/10 dark:bg-cyan-400/10" style={{ width: `${(row.count / mx) * 100}%` }} />
+                                <span className="relative flex items-center gap-2">
+                                  <span className="w-8 shrink-0 text-right font-mono text-[10px] font-bold text-zinc-300">{row.count}</span>
+                                  <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-zinc-400" title={row.label}>{row.label}</span>
+                                  {row.note ? (
+                                    <span className={cn('shrink-0 rounded px-1 py-0.5 font-mono text-[8px] font-bold uppercase',
+                                      row.note.startsWith('hunt') ? 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300' : 'bg-zinc-700/30 text-zinc-500')}>
+                                      {row.note.startsWith('hunt') ? 'match' : 'baseline'}
+                                    </span>
+                                  ) : null}
+                                </span>
                               </div>
-                            ))}
+                            )) })()}
                           </div>
                         ) : run ? (
                           <div className="mt-1.5 text-[10px] italic text-zinc-500">Executed earlier this session — re-run to see live rows.</div>
@@ -378,7 +399,112 @@ export function HuntView() {
                 </div>
               </div>
 
-              {/* pivot results */}
+              {/* v22: hunter's own queries — the custom query console */}
+              <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.04] p-3.5">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300"><TerminalSquare className="h-3.5 w-3.5" /> Write your own query</h3>
+                  <span className="font-mono text-[9px] uppercase text-zinc-500">{active.customQueries ?? 0} run</span>
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    value={customQ}
+                    onChange={(e) => setCustomQ(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') void runCustomQuery() }}
+                    placeholder='type:c2-beacon host:WEB-01 sev:high,critical beacon'
+                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 font-mono text-[10.5px] text-zinc-200 placeholder:text-zinc-600 focus:border-cyan-500/60 focus:outline-none dark:border-zinc-700"
+                  />
+                  <Button size="sm" className="h-7 bg-cyan-600 px-2.5 text-[10px] font-bold text-white hover:bg-cyan-500" disabled={busy || customQ.trim().length < 3} onClick={() => void runCustomQuery()}>
+                    Execute
+                  </Button>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {['type:c2-beacon', 'sev:critical', 'host:WEB-01', 'attack:T1059', 'domain:', 'user:'].map((ex) => (
+                    <button key={ex} className="rounded border border-zinc-800 bg-zinc-900/60 px-1.5 py-0.5 font-mono text-[8.5px] text-zinc-500 transition-colors hover:border-cyan-500/50 hover:text-cyan-700 dark:hover:text-cyan-300"
+                      onClick={() => setCustomQ((cur) => (cur.includes(ex.slice(0, -1)) ? cur : `${cur ? `${cur} ` : ''}${ex}`))}>
+                      {ex}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[9px] leading-relaxed text-zinc-600">
+                  Fielded tokens (type · host · user · ip · domain · sev · attack · chain · source, comma = OR) + free text, AND-combined. Hits that also match the hypothesis are labelled match; everything else is your baseline.
+                </p>
+                {customRes ? (
+                  <div className="mt-2 space-y-1.5">
+                    <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">“{customRes.q}” · {customRes.matched}/{customRes.scanned} alerts · aggregated by {customRes.dim}</div>
+                    {(() => { const mx = Math.max(...customRes.rows.map((x) => x.count), 1); return customRes.rows.map((row) => (
+                      <div key={row.label} className="relative overflow-hidden rounded bg-zinc-900/70 px-2 py-1">
+                        <span aria-hidden className="absolute inset-y-0 left-0 bg-cyan-500/10" style={{ width: `${(row.count / mx) * 100}%` }} />
+                        <span className="relative flex items-center gap-2">
+                          <span className="w-8 shrink-0 text-right font-mono text-[10px] font-bold text-zinc-300">{row.count}</span>
+                          <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-zinc-400" title={row.label}>{row.label}</span>
+                          <span className={cn('shrink-0 rounded px-1 py-0.5 font-mono text-[8px] font-bold uppercase', (row.note ?? '').startsWith('hunt') ? 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300' : 'bg-zinc-700/30 text-zinc-500')}>
+                            {(row.note ?? '').startsWith('hunt') ? 'match' : 'baseline'}
+                          </span>
+                        </span>
+                      </div>
+                    )) })()}
+                    {customRes.candidates.length ? (
+                      <div className="space-y-1 pt-0.5">
+                        <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">top hits — triage inline (S/B/U)</div>
+                        {customRes.candidates.slice(0, 6).map((c) => (
+                          <div key={c.alertId} className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-950/50 px-2 py-1">
+                            <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', c.severity === 'Critical' ? 'bg-rose-400' : c.severity === 'High' ? 'bg-orange-400' : c.severity === 'Medium' ? 'bg-yellow-400' : 'bg-zinc-500')} />
+                            <span className="min-w-0 flex-1 truncate text-[10px] text-zinc-300" title={`${c.alertId} — ${c.reason}`}>{c.title}</span>
+                            <span className="shrink-0 font-mono text-[8px] text-zinc-600">{new Date(c.createdAt).toLocaleTimeString([], { hour12: false })}</span>
+                            {(['suspicious', 'benign', 'uncertain'] as const).map((call) => (
+                              <button key={call} disabled={busy} title={`Triage as ${call}`}
+                                className={cn('rounded border px-1 py-0.5 text-[8px] font-bold uppercase disabled:opacity-50', CALL_META[call].tone)}
+                                onClick={() => void act({ type: 'finding', huntId: active.id, alertId: c.alertId, call, note: `custom query “${customRes.q}”` })}>
+                                {call[0].toUpperCase()}
+                              </button>
+                            ))}
+                            <button className="shrink-0 rounded border border-zinc-700 px-1 py-0.5 text-[8px] font-bold uppercase text-zinc-400" title="Open in Alert Triage" onClick={() => openInTriage(c.alertId)}>
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[10px] italic text-zinc-500">Zero hits is a finding too — you just proven a negative for this scope. Log it in the journal.</p>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* v22: timeline rebuild — the hunt's chronology, candidates + calls merged */}
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3.5 dark:border-zinc-800">
+                <button className="mb-2 flex w-full items-center justify-between" onClick={() => setShowTimeline((v) => !v)}>
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400"><CalendarClock className="h-3.5 w-3.5" /> Timeline rebuild ({active.candidates.length})</h3>
+                  {showTimeline ? <ChevronUp className="h-3.5 w-3.5 text-zinc-600" /> : <ChevronDown className="h-3.5 w-3.5 text-zinc-600" />}
+                </button>
+                {showTimeline ? (
+                  active.candidates.length === 0 ? (
+                    <p className="text-[10px] italic text-zinc-500">No candidates — nothing to reconstruct yet.</p>
+                  ) : (
+                    <div className="max-h-52 space-y-0 overflow-y-auto pr-1">
+                      {[...active.candidates]
+                        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+                        .map((c, i, arr) => {
+                          const f = active.findings.find((x) => x.alertId === c.alertId)
+                          return (
+                            <div key={c.alertId} className="relative flex gap-2 pb-1.5 pl-3" style={{ borderLeft: i === arr.length - 1 ? 'none' : undefined }}>
+                              <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full ring-2 ring-zinc-950" style={{ background: c.severity === 'Critical' ? '#fb7185' : c.severity === 'High' ? '#fb923c' : c.severity === 'Medium' ? '#facc15' : '#a1a1aa' }} />
+                              <div className="min-w-0 flex-1">
+                                <button className="block w-full truncate text-left text-[10px] text-zinc-300 hover:text-cyan-300" title={`${c.alertId} · ${c.type} — jump to candidate`}
+                                  onClick={() => { setExpanded(c.alertId); document.getElementById(`cand-${c.alertId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>
+                                  {c.title}
+                                </button>
+                                <span className="font-mono text-[8.5px] text-zinc-600">{new Date(c.createdAt).toLocaleTimeString([], { hour12: false })} · {c.hostname ?? c.username ?? c.source}{c.attackId ? ` · ${c.attackId}` : ''}</span>
+                              </div>
+                              {f ? <span className={cn('shrink-0 self-center rounded px-1 py-0.5 text-[7.5px] font-bold uppercase', f.call === 'suspicious' ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300' : f.call === 'benign' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-600 dark:text-amber-300')}>{f.call.slice(0, 4)}</span> : null}
+                            </div>
+                          )
+                        })}
+                    </div>
+                  )
+                ) : null}
+                <p className="mt-1 text-[9px] leading-relaxed text-zinc-600">Chronological rebuild — the deliverable an IR team actually reads. Click an event to jump to its evidence; S/B/U chips show triage state.</p>
+              </div>
               {pivot ? (
                 <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3.5">
                   <div className="mb-2 flex items-center justify-between">
@@ -466,6 +592,35 @@ export function HuntView() {
                 ) : null}
               </div>
 
+              {/* v22: PEAK discipline — alternative explanations must be weighed */}
+              <div className="rounded-lg border border-violet-500/25 bg-violet-500/[0.04] p-3.5">
+                <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300"><Lightbulb className="h-3.5 w-3.5" /> Competing explanations</h3>
+                <p className="mb-2 mt-1 text-[9.5px] leading-relaxed text-zinc-600">
+                  PEAK: a conclusion is defensible only when rival hypotheses are ruled out (or in). Record which alternatives you weighed — each consideration strengthens the report.
+                </p>
+                <div className="space-y-1.5">
+                  {wire.hypotheses
+                    .filter((h) => h.id !== active.hypothesisId)
+                    .map((h) => ({ h, score: (h.kind === hyp?.kind ? 2 : 0) + h.dataSources.filter((d) => hyp?.dataSources.includes(d)).length + (h.attackId && hyp?.attackId && h.attackId.split('.')[0] === hyp.attackId.split('.')[0] ? 3 : 0) }))
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 3)
+                    .map(({ h }) => {
+                      const weighed = active.alternativesConsidered?.includes(h.id) ?? false
+                      return (
+                        <button key={h.id} disabled={busy} onClick={() => void considerAlt(h.id)}
+                          className={cn('flex w-full items-start gap-1.5 rounded border px-2 py-1.5 text-left transition-colors disabled:opacity-50',
+                            weighed ? 'border-violet-500/50 bg-violet-500/10' : 'border-zinc-800 bg-zinc-900/60 hover:border-violet-500/40')}>
+                          {weighed ? <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-violet-400" /> : <HelpCircle className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />}
+                          <span className="min-w-0 flex-1">
+                            <span className={cn('block truncate text-[10px] font-semibold', weighed ? 'text-violet-200 dark:text-violet-200' : 'text-zinc-400')}>{h.title}</span>
+                            <span className="font-mono text-[8px] text-zinc-600">{h.attackId ?? h.kind} · {weighed ? 'weighed — noted in journal' : 'click to record consideration'}</span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                </div>
+              </div>
+
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3.5 dark:border-zinc-800">
                 <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">close the hunt — the PEAK outcome loop</div>
                 <div className="mt-2 grid grid-cols-3 gap-1.5">
@@ -496,11 +651,11 @@ export function HuntView() {
                 />
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <Button variant="ghost" size="sm" className="text-[10px] text-zinc-500" disabled={busy}
-                    onClick={() => void act({ type: 'abandon', huntId: active.id }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null) })}>
+                    onClick={() => void act({ type: 'abandon', huntId: active.id }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null); setCustomRes(null) })}>
                     <Ban className="mr-1 h-3 w-3" /> Abandon
                   </Button>
                   <Button size="sm" className="bg-fuchsia-600 text-white hover:bg-fuchsia-500" disabled={busy || conclusion.trim().length < 30}
-                    onClick={() => void act({ type: 'close', huntId: active.id, conclusion, outcome }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null) })}>
+                    onClick={() => void act({ type: 'close', huntId: active.id, conclusion, outcome }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null); setCustomRes(null) })}>
                     Close hunt & file report
                   </Button>
                 </div>
@@ -583,7 +738,7 @@ export function HuntView() {
                   <div className="mt-3 flex items-center justify-between">
                     {done > 0 ? <span className="font-mono text-[9px] uppercase text-zinc-500">{done} closed hunt{done > 1 ? 's' : ''}</span> : <span />}
                     <Button size="sm" variant="outline" className="border-fuchsia-500/50 text-[11px] text-fuchsia-700 hover:bg-fuchsia-500/15 dark:text-fuchsia-300" disabled={busy}
-                      onClick={() => void act({ type: 'start', hypothesisId: h.id }).then(() => { setQueryResults({}); setPivot(null) })}>
+                      onClick={() => void act({ type: 'start', hypothesisId: h.id }).then(() => { setQueryResults({}); setPivot(null); setCustomRes(null) })}>
                       <Crosshair className="mr-1 h-3 w-3" /> Start hunt
                     </Button>
                   </div>

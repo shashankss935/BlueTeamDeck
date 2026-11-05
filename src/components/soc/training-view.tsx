@@ -24,8 +24,9 @@ import type {
 } from '@/lib/soc/training/types'
 import {
   DIFFICULTIES, LENGTHS, MODES, SKILLS, TRAINING_CATEGORIES, TRAINING_PATHS,
-  difficultySpec, lengthSpec, modeSpec, pathSpec, skillName,
+  categorySpec, difficultySpec, lengthSpec, modeSpec, pathSpec, skillName,
 } from '@/lib/soc/training/types'
+import type { TrainingPath } from '@/lib/soc/training/types'
 import { cn } from '@/lib/utils'
 import {
   GraduationCap, Anchor, ArrowUpCircle, Bug, Cloud, Compass, Crosshair, GitBranch, Hammer,
@@ -333,7 +334,12 @@ export function TrainingView() {
         <SectionTitle n={7} title="Training path (optional)" />
         <div className="stagger-children grid gap-1.5 sm:grid-cols-2 lg:grid-cols-5">
           {TRAINING_PATHS.map((p) => {
-            const prereqOk = p.prerequisites.every((pr) => history.some((h) => pathSpecHist(pr, h)))
+            // v22: real prerequisite tracking — a prerequisite counts only when a
+            // scenario launched from THAT path passed (≥50%); anything else is noise
+            const prereqOk = p.prerequisites.every((pr) => history.some((h) => h.pathId === pr && h.pct >= 50))
+            const passedOnPath = history.filter((h) => h.pathId === p.id && h.pct >= 50).length
+            const bestOnPath = history.filter((h) => h.pathId === p.id).reduce((m, h) => Math.max(m, h.pct), 0)
+            const stages = pathStages(p)
             const active = pathId === p.id
             return (
               <button key={p.id} onClick={() => { setPathId(active ? undefined : p.id); setLevel(p.levels[0]); setMode(p.modes[0]); setCats(p.categories.slice(0, 2)) }}
@@ -346,11 +352,26 @@ export function TrainingView() {
                   {p.levels.map((l) => <span key={l} className="rounded bg-zinc-800 px-1 font-mono text-[8px] text-zinc-400">{l}</span>)}
                   {p.prerequisites.length ? (
                     <span className={cn('rounded px-1 font-mono text-[8px]', prereqOk ? 'bg-emerald-500/15 text-emerald-400' : 'bg-zinc-800 text-zinc-500')}>
-                      requires: {p.prerequisites.map((pr) => pathSpec(pr)?.name ?? pr).join(', ')}
+                      requires: {p.prerequisites.map((pr) => pathSpec(pr)?.name ?? pr).join(', ')}{prereqOk ? ' ✓' : ''}
                     </span>
                   ) : <span className="rounded bg-teal-500/15 px-1 font-mono text-[8px] text-teal-400">start here</span>}
+                  {passedOnPath > 0 ? (
+                    <span className="rounded bg-emerald-500/15 px-1 font-mono text-[8px] text-emerald-400" title={`best score on this path: ${bestOnPath}%`}>{passedOnPath} passed</span>
+                  ) : null}
                 </div>
                 <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-zinc-500">{p.blurb}</p>
+                {/* v22: curriculum ladder — the ordered stage plan for this path */}
+                <div className="mt-1.5 space-y-0.5 border-t border-zinc-800/70 pt-1.5">
+                  {stages.map((s, i) => {
+                    const stageDone = i < passedOnPath
+                    return (
+                      <div key={i} className="flex items-center gap-1 text-[8.5px] leading-snug">
+                        <span className={cn('flex h-3 w-3 shrink-0 items-center justify-center rounded-full font-mono text-[7px] font-bold', stageDone ? 'bg-emerald-500/25 text-emerald-400' : 'bg-zinc-800 text-zinc-500')}>{stageDone ? '✓' : i + 1}</span>
+                        <span className={cn('truncate', stageDone ? 'text-emerald-400/80' : 'text-zinc-500')}>{s.label}</span>
+                      </div>
+                    )
+                  })}
+                </div>
               </button>
             )
           })}
@@ -435,12 +456,16 @@ export function TrainingView() {
   )
 }
 
-function pathSpecHist(pathId: string, attempt: AttemptSummary): boolean {
-  // a path counts as "visited" when the learner completed any scenario whose
-  // scenarioKey is not adhoc — real prerequisite tracking is per-path sequences,
-  // which the attempts feed approximates by level+mode match.
-  void pathId
-  return attempt.pct > 0
+/** v22: ordered curriculum for a training path — mode-anchored stages built
+ *  from the path's own categories, escalating difficulty per stage. The
+ *  ladder a learner climbs inside one path, rendered on the card. */
+function pathStages(p: TrainingPath): Array<{ label: string }> {
+  const modeName = modeSpec(p.modes[0]).name.split(' ')[0]
+  return p.categories.map((c, i) => {
+    const cat = categorySpec(c)
+    const diff = p.levels.includes('L3') && i === p.categories.length - 1 ? 'expert' : i >= p.categories.length - 2 && p.levels.length > 1 ? 'advanced' : i === 0 ? 'standard' : 'intermediate'
+    return { label: `${modeName}: ${cat.name} · ${diff}` }
+  })
 }
 
 function SectionTitle({ n, title }: { n: number; title: string }) {

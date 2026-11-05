@@ -145,9 +145,10 @@
   --color-zinc-900: #efeaf9;
   --color-zinc-800: #e2daf4;
   --color-zinc-700: #cfc4ea;
-  --color-zinc-600: #a89cc9;
-  --color-zinc-500: #6e6490;
-  --color-zinc-400: #5c5378;
+  /* v22: 600/500 darkened for WCAG-readable empty states + hints on paper */
+  --color-zinc-600: #8b7db4;
+  --color-zinc-500: #635a86;
+  --color-zinc-400: #544c75;
   --color-zinc-300: #453d61;
   --color-zinc-200: #352e4d;
   --color-zinc-100: #262039;

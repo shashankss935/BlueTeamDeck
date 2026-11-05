@@ -24,10 +24,23 @@ import {
   Trophy, TrendingUp, RotateCcw, Award, Target, Brain, Flame,
   BookOpen, Wrench, Siren, Radar as RadarIcon, Crosshair, Lock, Shield, ShieldCheck,
   GraduationCap, Dumbbell, Star, Route, Download, Medal,
+  Compass, Map, CircleCheck, Circle, ArrowRight,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
-import { SKILLS as TRAINING_SKILLS, skillName } from '@/lib/soc/training/types'
+import { SKILLS as TRAINING_SKILLS, TRAINING_PATHS, skillName } from '@/lib/soc/training/types'
+import { CAREER_TRACKS, CISO_NOTE, nextActions, type CareerMetricBag, type CareerReq } from '@/lib/soc/career-paths'
+import type { HuntSession } from '@/lib/soc/hunt'
+
+function reqRatio(bag: CareerMetricBag, r: CareerReq): number {
+  const v = bag[r.metric]
+  return Math.min(1, (typeof v === 'boolean' ? (v ? 1 : 0) : v) / r.target)
+}
+function reqValue(bag: CareerMetricBag, r: CareerReq): string {
+  const v = bag[r.metric]
+  if (typeof v === 'boolean') return v ? '1/1' : '0/1'
+  return `${v}/${r.target}${r.unit ? ` ${r.unit}` : ''}`
+}
 
 interface TrainingProfile {
   skills: Partial<Record<SkillId, { got: number; max: number; pct: number }>>
@@ -58,11 +71,14 @@ export function CareerView() {
   const [tProfile, setTProfile] = useState<TrainingProfile | null>(null)
   const [tReadiness, setTReadiness] = useState<LevelReadiness[]>([])
   const [tHistory, setTHistory] = useState<AttemptSummary[]>([])
+  const [huntSessions, setHuntSessions] = useState<HuntSession[]>([])
+  const [trackOpen, setTrackOpen] = useState<string | null>(null)
 
   useEffect(() => {
     fetch('/api/soc/training?view=readiness', { cache: 'no-store' }).then((r) => r.json() as Promise<{ readiness: LevelReadiness[] }>).then((r) => setTReadiness(r.readiness ?? [])).catch(() => setTReadiness([]))
     fetch('/api/soc/training?view=history', { cache: 'no-store' }).then((r) => r.json() as Promise<{ history: AttemptSummary[] }>).then((r) => setTHistory(r.history ?? [])).catch(() => setTHistory([]))
     fetch('/api/soc/training?view=profile', { cache: 'no-store' }).then((r) => r.json() as Promise<TrainingProfile>).then((p) => setTProfile(p)).catch(() => setTProfile(null))
+    fetch('/api/soc/hunt', { cache: 'no-store' }).then((r) => r.json() as Promise<{ sessions: HuntSession[] }>).then((r) => setHuntSessions(r.sessions ?? [])).catch(() => setHuntSessions([]))
   }, [])
 
   if (!progress) return null
@@ -96,6 +112,47 @@ export function CareerView() {
     return { exam: e, best, passed: isExamPassed(e, best) }
   })
   const certsEarned = certs.filter((c) => c.passed).length
+
+  // v22 — career roadmaps: the metric bag is 100% real platform data
+  const bag: CareerMetricBag = {
+    xp: progress.xp + labXp,
+    triages: progress.totalTriages,
+    correctTriages: progress.correctTriages,
+    accuracy: metrics?.accuracy ?? 0,
+    bestStreak: progress.bestStreak,
+    escalations: progress.escalations,
+    incidentsClosed: progress.incidentsClosed,
+    playbooksUsed: progress.playbooksUsed,
+    shifts: progress.shiftCount,
+    lessons: progress.lessonsDone.length,
+    certs: certsEarned,
+    achievements: progress.achievements.length,
+    scenarios: tProfile?.attempts ?? 0,
+    scenariosL1: tHistory.filter((h) => h.level === 'L1').length,
+    scenariosL2: tHistory.filter((h) => h.level === 'L2').length,
+    scenariosL3: tHistory.filter((h) => h.level === 'L3').length,
+    irAttempts: tHistory.filter((h) => h.mode === 'ir').length,
+    huntAttempts: tHistory.filter((h) => h.mode === 'hunt').length,
+    detectionAttempts: tHistory.filter((h) => h.mode === 'detection').length,
+    avgPct: tProfile && tProfile.attempts ? Math.round(tProfile.avgPct) : 0,
+    huntsClosed: huntSessions.filter((s) => s.status === 'closed').length,
+    huntTp: huntSessions.filter((s) => s.outcome === 'tp').length,
+    huntGap: huntSessions.filter((s) => s.outcome === 'gap').length,
+    chainsSeen: new Set(alerts.filter((a) => a.chainId).map((a) => a.chainId)).size,
+    ctiCert: certs.find((c) => c.exam.id === 'cti')?.passed ? 1 : 0,
+    cloudCert: certs.find((c) => c.exam.id === 'cloud')?.passed ? 1 : 0,
+    l2Ready: tReadiness.find((r) => r.level === 'L2')?.ready ?? false,
+    l3Ready: tReadiness.find((r) => r.level === 'L3')?.ready ?? false,
+  }
+  const actions = nextActions(bag)
+
+  // per-training-path progress from attempts that carry the path context
+  const pathProgress = TRAINING_PATHS.map((p) => ({
+    path: p,
+    done: tHistory.filter((h) => h.pathId === p.id && h.pct >= 50).length,
+    best: tHistory.filter((h) => h.pathId === p.id).reduce((m, h) => Math.max(m, h.pct), 0),
+  }))
+  const pathsTouched = pathProgress.filter((x) => x.done > 0).length
 
   // v14: downloadable career report
   function exportReport() {
@@ -204,6 +261,123 @@ export function CareerView() {
             <div className="text-[10px] text-zinc-600">{s.sub}</div>
           </div>
         ))}
+      </div>
+
+      {/* v22 — career roadmaps: the forward-looking ladder */}
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-3">
+          {(['core', 'specialist', 'leadership'] as const).map((family) => {
+            const tracks = CAREER_TRACKS.filter((t) => t.family === family)
+            const familyLabel = family === 'core' ? 'The core ladder' : family === 'specialist' ? 'Specialist destinations' : 'Leadership'
+            const familyHint = family === 'core'
+              ? 'Tier 1 → Tier 2 → Tier 3 — the promotion path every SOC career starts on.'
+              : family === 'specialist'
+                ? 'Branch off the ladder once your tier craft is solid — each specialty is a real job family.'
+                : 'Runs on credibility: the technical tracks above feed the roles that own the process.'
+            return (
+              <div key={family}>
+                <div className="mb-1.5 flex items-baseline gap-2">
+                  <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-300">
+                    {family === 'core' ? <Route className="h-3.5 w-3.5 text-amber-400" /> : family === 'specialist' ? <Compass className="h-3.5 w-3.5 text-cyan-400" /> : <Map className="h-3.5 w-3.5 text-violet-400" />}
+                    {familyLabel}
+                  </h2>
+                  <span className="text-[10px] text-zinc-600">{familyHint}</span>
+                </div>
+                <div className="space-y-2">
+                  {tracks.map((t) => {
+                    const pcts = t.reqs.map((r) => reqRatio(bag, r))
+                    const pct = Math.round((pcts.reduce((s, x) => s + x, 0) / pcts.length) * 100)
+                    const done = pct === 100
+                    const open = trackOpen === t.id
+                    return (
+                      <div key={t.id} className={cn('rounded-lg border transition-colors', done ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/50')}>
+                        <button className="flex w-full flex-wrap items-center gap-2 p-3 text-left" onClick={() => setTrackOpen(open ? null : t.id)}>
+                          <CircleCheck className={cn('h-4 w-4 shrink-0', done ? 'text-emerald-400' : 'text-zinc-700')} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[13px] font-bold text-zinc-100">{t.name}</span>
+                              {done ? <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-400">TRACK COMPLETE</span> : <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{pct}%</span>}
+                              <span className="text-[10px] text-zinc-600">{t.pitch}</span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                              <div className={cn('h-full rounded-full transition-all duration-700', done ? 'bg-emerald-400' : 'bg-gradient-to-r from-cyan-400 to-violet-500')} style={{ width: `${Math.max(3, pct)}%` }} />
+                            </div>
+                          </div>
+                          <ArrowRight className={cn('h-3.5 w-3.5 shrink-0 text-zinc-600 transition-transform', open && 'rotate-90')} />
+                        </button>
+                        {open ? (
+                          <div className="space-y-3 border-t border-zinc-800 p-3">
+                            <p className="text-[11px] leading-relaxed text-zinc-400"><span className="font-bold uppercase tracking-wider text-zinc-500">Day to day: </span>{t.reality}</p>
+                            <div className="grid gap-1.5 md:grid-cols-2">
+                              {t.reqs.map((r) => {
+                                const rp = Math.round(reqRatio(bag, r) * 100)
+                                return (
+                                  <div key={r.id} className={cn('rounded border px-2.5 py-2', rp >= 100 ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-950/40')}>
+                                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                                      <span className={cn('flex items-center gap-1.5 font-semibold', rp >= 100 ? 'text-emerald-300' : 'text-zinc-300')}>
+                                        {rp >= 100 ? <CircleCheck className="h-3 w-3" /> : <Circle className="h-3 w-3 text-zinc-600" />}
+                                        {r.label}
+                                      </span>
+                                      <span className={cn('font-mono text-[10px]', rp >= 100 ? 'text-emerald-400' : 'text-zinc-500')}>{reqValue(bag, r)}</span>
+                                    </div>
+                                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-zinc-800">
+                                      <div className={cn('h-full rounded-full', rp >= 100 ? 'bg-emerald-400' : 'bg-cyan-400/70')} style={{ width: `${Math.max(2, rp)}%` }} />
+                                    </div>
+                                    <p className="mt-1 text-[9.5px] leading-snug text-zinc-600"><span className="font-semibold text-zinc-500">How: </span>{r.how}</p>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[9px]">
+                              <span className="font-bold uppercase tracking-wider text-zinc-500">leads to:</span>
+                              {t.leadsTo.map((id) => <span key={id} className="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-0.5 font-mono text-violet-700 dark:text-violet-300">{CAREER_TRACKS.find((x) => x.id === id)?.name ?? id}</span>)}
+                              <span className="ml-2 font-bold uppercase tracking-wider text-zinc-500">train with:</span>
+                              {t.trainWith.map((id) => <span key={id} className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-amber-700 dark:text-amber-300">{TRAINING_PATHS.find((p) => p.id === id)?.name ?? id}</span>)}
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                  {family === 'leadership' ? <p className="text-[10px] leading-relaxed text-zinc-600">{CISO_NOTE}</p> : null}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {/* next actions + path progress sidebar */}
+        <div className="space-y-3">
+          <Panel title="Do this next" right={<span className="text-[10px] text-zinc-600">highest-leverage, data-driven</span>}>
+            {actions.length ? (
+              <div className="space-y-2">
+                {actions.map((a, i) => (
+                  <div key={i} className="rounded-md border border-cyan-500/25 bg-cyan-500/5 p-2.5">
+                    <div className="text-[11px] font-bold text-cyan-200">{a.title}</div>
+                    <div className="mt-0.5 text-[10px] leading-snug text-zinc-500">{a.why}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-zinc-500">Every track requirement is green — you have outgrown the platform. Time for the interviews.</p>
+            )}
+          </Panel>
+          <Panel title="Training path progress" right={<span className="text-[10px] text-zinc-600">{pathsTouched}/{TRAINING_PATHS.length} touched</span>}>
+            <div className="space-y-1.5">
+              {pathProgress.map(({ path, done, best }) => (
+                <div key={path.id} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-[10.5px] text-zinc-400" title={path.blurb}>{path.name}</span>
+                  <span className={cn('shrink-0 rounded px-1 font-mono text-[9px]', done > 0 ? 'bg-emerald-500/15 text-emerald-400' : best > 0 ? 'bg-yellow-500/15 text-yellow-400' : 'bg-zinc-800 text-zinc-600')}>
+                    {done > 0 ? `${done} passed` : best > 0 ? `best ${best}%` : 'not started'}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[9.5px] leading-relaxed text-zinc-600">
+              Progress counts Training Lab scenarios launched from a path at ≥50% score — start them from Step 7 in the Scenario Lab.
+            </p>
+          </Panel>
+        </div>
       </div>
 
       {/* v14: radar + skill matrix side by side */}

@@ -644,6 +644,7 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
         length: inst.selection.length,
         categories: JSON.stringify(inst.selection.categories),
         skills: JSON.stringify(inst.selection.skills),
+        pathId: inst.selection.pathId && !inst.selection.pathId.startsWith('academy-lab:') ? inst.selection.pathId : null,
         score, maxScore,
         skillScores: JSON.stringify(skillScores),
         decisions: JSON.stringify(inst.decisions.map((d) => ({ id: d.id, kind: d.kind, verdict: d.verdict, earned: d.earned, max: d.points, skills: d.skills, hintsUsed: d.hintsRevealed ?? 0 }))),
@@ -711,6 +712,7 @@ export async function history(limit = 20): Promise<AttemptSummary[]> {
       score: r.score, maxScore: r.maxScore, pct: r.maxScore ? Math.round((r.score / r.maxScore) * 100) : 0,
       durationSec: r.durationSec, hintsUsed: r.hintsUsed, completedAt: r.completedAt.toISOString(),
       weakestSkills: weakest, strongestSkills: strongest,
+      pathId: r.pathId ?? undefined,
     }
   })
 }

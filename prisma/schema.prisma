@@ -97,6 +97,7 @@ model TrainingAttempt {
   length      String   // quick | standard | full | extended
   categories  String   // JSON string[]
   skills      String   // JSON SkillId[]
+  pathId      String?  // training path context when launched from a path (real path progress)
   score       Int      // earned points
   maxScore    Int      // max possible points
   skillScores String   // JSON { [skillId]: { got, max } }

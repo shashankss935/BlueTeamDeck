@@ -91,6 +91,10 @@ export interface HuntSession {
   steps: HuntStep[]
   queriesRun: number[]
   pivots: Array<{ key: string; kind: string; at: string }>
+  /* v22: hunter-written custom queries executed this session */
+  customQueries?: number
+  /* v22: alternative hypotheses considered (PEAK discipline) */
+  alternativesConsidered?: string[]
 }
 
 export interface HuntWire {
@@ -494,6 +498,8 @@ export function startHunt(section: HuntStoreSection, hyp: HuntHypothesis, alerts
     steps: [{ at: startedAt, kind: 'note', label: 'Hunt opened — hypothesis under test against the live pool' }],
     queriesRun: [],
     pivots: [],
+    customQueries: 0,
+    alternativesConsidered: [],
   }
   section.sessions.unshift(s)
   return s
@@ -504,5 +510,114 @@ export function normalizeHuntSession(s: HuntSession): HuntSession {
   if (!Array.isArray(s.steps)) s.steps = []
   if (!Array.isArray(s.queriesRun)) s.queriesRun = []
   if (!Array.isArray(s.pivots)) s.pivots = []
+  if (typeof s.customQueries !== 'number') s.customQueries = 0
+  if (!Array.isArray(s.alternativesConsidered)) s.alternativesConsidered = []
   return s
+}
+
+/* ---------------- v22: the hunter's own queries ----------------
+ * Preset query plans teach the method; a senior hunter also writes their
+ * own. This mini language runs over the live pool: field:value tokens
+ * (type/host/user/ip/domain/sev/attack/chain/source, comma = OR) plus bare
+ * free text. Results aggregate by the densest entity so the output reads
+ * like the preset workbench — hunt-relevant vs baseline labelled.
+ * --------------------------------------------------------------- */
+
+export interface CustomHuntQueryResult {
+  q: string
+  parsed: Array<{ field: string; value: string }>
+  dim: HuntEntityKind
+  rows: HuntQueryRow[]
+  matched: number
+  scanned: number
+  candidates: HuntCandidate[]
+}
+
+const CUSTOM_FIELDS = ['type', 'host', 'user', 'ip', 'domain', 'sev', 'attack', 'chain', 'source'] as const
+type CustomField = (typeof CUSTOM_FIELDS)[number]
+
+function alertFieldValue(a: PlatformAlert, field: CustomField): string | null {
+  switch (field) {
+    case 'type': return a.type || null
+    case 'host': return a.hostname || null
+    case 'user': return a.username || null
+    case 'ip': return a.srcIP || null
+    case 'domain': return huntEntityValue(a, 'domain')
+    case 'sev': return a.severity || null
+    case 'attack': return a.mitreId || null
+    case 'chain': return a.chainId || null
+    case 'source': return a.source || null
+  }
+}
+
+const SEV_ALIAS: Record<string, string> = { crit: 'Critical', critical: 'Critical', high: 'High', med: 'Medium', medium: 'Medium', low: 'Low', info: 'Info' }
+
+export function runCustomHuntQuery(q: string, alerts: PlatformAlert[], hypothesisId?: string): CustomHuntQueryResult {
+  const matcher = hypothesisId ? matchers[hypothesisId] : undefined
+  const tokens = q.trim().split(/\s+/)
+  const parsed: Array<{ field: CustomField; value: string }> = []
+  const freeText: string[] = []
+  for (const t of tokens) {
+    const m = /^([a-z]+):(.+)$/i.exec(t)
+    const field = m ? (m[1].toLowerCase() as CustomField) : null
+    if (m && field && (CUSTOM_FIELDS as readonly string[]).includes(field)) {
+      parsed.push({ field, value: field === 'sev' ? (SEV_ALIAS[m[2].toLowerCase()] ?? m[2]) : m[2] })
+    } else if (t.length > 1) {
+      freeText.push(t.toLowerCase())
+    }
+  }
+
+  const ok = (a: PlatformAlert) => {
+    for (const p of parsed) {
+      const v = alertFieldValue(a, p.field)
+      // comma-separated alternatives, case-insensitive; bare substring otherwise
+      const alts = p.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
+      if (!v || !alts.some((alt) => v.toLowerCase().includes(alt))) return false
+    }
+    if (freeText.length) {
+      const hay = `${a.title} ${a.type} ${a.rawLog}`.toLowerCase()
+      if (!freeText.every((t) => hay.includes(t))) return false
+    }
+    return true
+  }
+
+  const matched = alerts.filter(ok)
+  // aggregate by the densest entity dimension among the matches
+  let dim: HuntEntityKind = 'host'
+  let bestDistinct = 0
+  for (const d of ['host', 'user', 'ip', 'domain', 'type'] as HuntEntityKind[]) {
+    const distinct = new Set(matched.map((a) => huntEntityValue(a, d)).filter(Boolean)).size
+    if (distinct > bestDistinct) { bestDistinct = distinct; dim = d }
+  }
+  const counts = new Map<string, number>()
+  for (const a of matched) {
+    const v = huntEntityValue(a, dim)
+    if (v) counts.set(v, (counts.get(v) ?? 0) + 1)
+  }
+  const rows: HuntQueryRow[] = [...counts.entries()]
+    .sort((x, y) => y[1] - x[1]).slice(0, 6)
+    .map(([label, count]) => ({ label, count, note: 'hunt-relevant' }))
+  if (rows.length < 3) {
+    const wide = new Map<string, number>()
+    for (const a of alerts) {
+      const v = huntEntityValue(a, dim)
+      if (v) wide.set(v, (wide.get(v) ?? 0) + 1)
+    }
+    const baseline = [...wide.entries()].sort((x, y) => y[1] - x[1]).slice(0, 6)
+      .filter(([label]) => !counts.has(label))
+      .map(([label, count]) => ({ label, count, note: 'baseline — outside query scope' }))
+    rows.push(...baseline.slice(0, 8 - rows.length))
+  }
+  const candidates: HuntCandidate[] = []
+  const rank = (s: string) => ['Critical', 'High', 'Medium', 'Low', 'Info'].indexOf(s)
+  for (const a of [...matched].sort((x, y) => rank(x.severity) - rank(y.severity) || (x.createdAt < y.createdAt ? 1 : -1)).slice(0, 12)) {
+    candidates.push({
+      alertId: a.id, title: a.title, type: a.type, severity: a.severity, source: a.source,
+      attackId: a.mitreId, createdAt: a.createdAt,
+      reason: matcher ? (matcher(a) ? `also matches the hypothesis under test` : 'matched your query, NOT the hypothesis — the interesting zone') : 'matched your query',
+      hostname: a.hostname, username: a.username, chainId: a.chainId,
+      rawLog: a.rawLog.length > 260 ? `${a.rawLog.slice(0, 260)}…` : a.rawLog,
+    })
+  }
+  return { q: q.trim(), parsed, dim, rows, matched: matched.length, scanned: alerts.length, candidates }
 }

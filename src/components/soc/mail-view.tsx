@@ -93,6 +93,9 @@ export function MailView() {
   const [selId, setSelId] = useState<string | null>(null)
   const [caseId, setCaseId] = useState<string | null>(null)
   const [showRaw, setShowRaw] = useState(false)
+  // v22: graded disposition without leaving the mailbox
+  const [dispoBusy, setDispoBusy] = useState(false)
+  const [dispoMsg, setDispoMsg] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -117,6 +120,23 @@ export function MailView() {
 
   const openInTriage = (alertId: string) => { selectAlert(alertId); setView('triage') }
   const pivotIntel = (value: string) => { setIntelSeed({ value, from: sel?.alertId ?? selCase?.alertId ?? 'mail' }); setView('intel') }
+
+  // v22: file the disposition straight from the mail workbench — same graded
+  // classify pipeline as Alert Triage (XP, accuracy and streaks all count).
+  const classify = async (alertId: string, classification: 'True Positive' | 'False Positive' | 'Benign True Positive') => {
+    setDispoBusy(true)
+    setDispoMsg(null)
+    try {
+      const r = await fetch('/api/soc/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'classify', alertId, classification }) })
+      const j = (await r.json()) as { ok: boolean; message: string }
+      setDispoMsg(j.message)
+      await load()
+    } catch {
+      setDispoMsg('Classification failed — the action API did not respond.')
+    } finally {
+      setDispoBusy(false)
+    }
+  }
 
   // RFC 5322 view — synthesized from the gateway-parsed fields so the analyst
   // sees the message the way the SEG did (Received chain + Authentication-Results).
@@ -208,6 +228,28 @@ export function MailView() {
                   </Button>
                 </div>
 
+                {/* v22: graded disposition — the verdict, without leaving the mailbox */}
+                <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.04] px-3 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Disposition</span>
+                    {sel.classification ? (
+                      <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">filed: {sel.classification}</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {([['True Positive', 'border-rose-500/50 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300'], ['False Positive', 'border-emerald-500/50 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'], ['Benign True Positive', 'border-amber-500/50 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300']] as const).map(([label, tone]) => (
+                          <button key={label} disabled={dispoBusy}
+                            className={cn('rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50', tone)}
+                            onClick={() => void classify(sel.alertId, label)}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[9px] leading-relaxed text-zinc-600">Graded exactly like Alert Triage — evidence-first: authentication alone is not a verdict (SPF fails on forwarded mail too); let the attachment detonation, URL reputation and recipient scope decide.</p>
+                  {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">{dispoMsg}</p> : null}
+                </div>
+
                 {/* header authentication */}
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
@@ -224,6 +266,10 @@ export function MailView() {
                       </div>
                     ))}
                   </div>
+                  <p className="mt-1.5 text-[9.5px] leading-relaxed text-zinc-600">
+                    <span className="font-bold uppercase tracking-wider">How to read it: </span>
+                    SPF fails when the sending IP is not authorized for the From domain; DKIM missing means no cryptographic signature to verify; DMARC is the policy that ties both — fail + p=quarantine/reject is the gateway&apos;s strongest signal, yet none of it is proof: lookalike domains pass everything, and forwarded mail fails SPF legitimately. Align the verdict with the payload and URL evidence below.
+                  </p>
                   {showRaw ? (
                     <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap rounded border border-zinc-800 bg-zinc-950/70 p-3 font-mono text-[9.5px] leading-relaxed text-zinc-400 dark:border-zinc-800">{rawHeaders(sel)}</pre>
                   ) : null}
@@ -349,6 +395,27 @@ export function MailView() {
                       <ExternalLink className="mr-1 h-3 w-3" /> Investigate
                     </Button>
                   </div>
+                </div>
+
+                {/* v22: graded disposition on the bench too */}
+                <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.04] px-3 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Disposition</span>
+                    {selCase.status === 'Classified' || (selCase as { classification?: string }).classification ? (
+                      <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">filed — see Alert Triage</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {([['True Positive', 'border-rose-500/50 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300'], ['False Positive', 'border-emerald-500/50 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'], ['Benign True Positive', 'border-amber-500/50 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300']] as const).map(([label, tone]) => (
+                          <button key={label} disabled={dispoBusy}
+                            className={cn('rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50', tone)}
+                            onClick={() => void classify(selCase.alertId, label)}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">{dispoMsg}</p> : null}
                 </div>
 
                 {/* process tree */}
