@@ -586,6 +586,21 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     const attachName = key === 'bec' ? 'Invoice_Q4-remittance.pdf' : key === 'email-spoofing' ? '—' : key === 'marketing-blast' ? 'newsletter-q3.pdf' : 'PasswordReset.docm'
     const atype = key === 'phishing-attachment' ? 'Macro-enabled document (OOXML)' : key === 'bec' ? 'PDF (embedded link)' : 'PDF'
     const sandbox = key === 'phishing-attachment' ? 'MALICIOUS — macro spawns powershell download' : key === 'bec' ? 'clean file, link points to look-alike domain' : key === 'marketing-blast' ? 'clean' : 'not executed (gateway stripped)'
+    // v18: real SEG queues mix authentication outcomes. A phishing wave where
+    // EVERY message fails SPF/DMARC identically reads like a broken record —
+    // rotate three realistic sender setups instead:
+    //   0 = full spoof failure (baseline case)
+    //   1 = SPF pass over compromised infra + DKIM fail → alignment fail
+    //   2 = softfail + aligned DKIM → DMARC pass (authenticated ≠ safe!)
+    const authVar = key === 'marketing-blast' ? 9 : key === 'phishing-attachment' ? rr(0, 2) : 0
+    const auth = authVar === 9
+      ? { spf: 'pass (aligned: corp.example)', dkim: 'pass (d=corp.example)', dmarc: 'pass' }
+      : authVar === 1
+        ? { spf: 'pass (sending IP inside sender SPF range — compromised infra)', dkim: 'fail (body hash mismatch — headers replayed)', dmarc: 'fail — alignment: neither identifier aligned (QUARANTINE RECOMMENDED)' }
+        : authVar === 2
+          ? { spf: `softfail (domain owner suggests ~all)`, dkim: `pass (d=${d} — DKIM-aligned)`, dmarc: 'pass (aligned via DKIM) — authentication ≠ safe, see sandbox verdict' }
+          : { spf: 'fail (sending IP not in SPF)', dkim: 'none — no signature present', dmarc: 'fail — policy p=none (QUARANTINE RECOMMENDED)' }
+    const authShort = { spf: auth.spf.split(' ')[0], dkim: auth.dkim.split(' ')[0], dmarc: auth.dmarc.startsWith('fail') ? 'fail' : auth.dmarc.split(' ')[0] }
     email = {
       from: key === 'bec' ? `"Jonathan Frasier (CEO)" <j.frasier@corp-ceo.net>` : key === 'email-spoofing' ? `it-support@${d}` : key === 'marketing-blast' ? 'marketing@corp.example' : `"IT-Helpdesk" <it-helpdesk@${d}>`,
       replyTo: key === 'bec' ? 'payments.urgent@proton.me' : key === 'email-spoofing' ? `helpdesk@${d}` : undefined,
@@ -593,9 +608,9 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
       messageId: `<${hex(12)}.${hex(8)}@${key === 'marketing-blast' ? 'corp.example' : d}>`,
       recipients,
       cc: key === 'bec' ? ['accounts.payable@corp.example'] : undefined,
-      spf: key === 'marketing-blast' ? 'pass (aligned: corp.example)' : 'fail (sending IP not in SPF)',
-      dkim: key === 'marketing-blast' ? 'pass (d=corp.example)' : 'none — no signature present',
-      dmarc: key === 'marketing-blast' ? 'pass' : 'fail — policy p=none (QUARANTINE RECOMMENDED)',
+      spf: auth.spf,
+      dkim: auth.dkim,
+      dmarc: auth.dmarc,
       deliveryStatus: key === 'email-spoofing' ? 'quarantined by gateway, 1 user released it' : 'delivered to all recipients before verdict',
       attachments: key === 'email-spoofing' ? [] : [{
         name: attachName, type: atype, size: key === 'phishing-attachment' ? '48.2 KB' : '182.7 KB',
@@ -607,15 +622,15 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
           ? [{ url: 'https://go.corp.example/q3-news', verdict: 'benign — corporate UTM shortener' }]
           : [{ url: `hxxp://${d}/gate.php`, verdict: 'payload download / C2 gate — active phishing infra' }],
     }
-    logs.push(log('Email Gateway', 2, createdAt, `${isoMinus(createdAt, 2)} SEG delivery: mailfrom=<${email.from}> rcpt_count=${recipients.length} auth_results="spf=${key === 'marketing-blast' ? 'pass' : 'fail'} dkim=${key === 'marketing-blast' ? 'pass' : 'none'} dmarc=${key === 'marketing-blast' ? 'pass' : 'fail'}" verdict=${key === 'marketing-blast' ? 'deliver' : key === 'email-spoofing' ? 'quarantine' : 'deliver(late-detect)'} queue_id="${hex(10).toUpperCase()}"`))
+    logs.push(log('Email Gateway', 2, createdAt, `${isoMinus(createdAt, 2)} SEG delivery: mailfrom=<${email.from}> rcpt_count=${recipients.length} auth_results="spf=${authShort.spf} dkim=${authShort.dkim} dmarc=${authShort.dmarc}" verdict=${key === 'marketing-blast' ? 'deliver' : key === 'email-spoofing' ? 'quarantine' : 'deliver(late-detect)'} queue_id="${hex(10).toUpperCase()}"`))
     events.push(ev('SEG-4471', 3, createdAt, 'Gateway verdict flip — retro detection', `Sandbox detonation completed AFTER delivery (typical 60-120s detonation delay). Retro verdict: ${sandbox}. Retro-purge task created for ${recipients.length} mailboxes.`))
     events.push(ev('DIR-2201', 40, createdAt, 'Directory: recipient resolution', `Distribution/expansion resolved ${recipients.length} unique mailboxes across 3 departments — purge list attached to this alert.`))
     attackTimeline.push(
       // gold-standard campaign clock: stage 1 = delivery. Sent → delivered
       // (the stage event) → retro verdict → alert. Singles keep legacy offsets.
       stageOffsetSec != null && ctx?.campaignBaseTs
-        ? { ts: isoMinus(ctx.campaignBaseTs, 120), actor: 'attacker', event: 'Email sent from compromised/look-alike infrastructure', details: `SPF ${key === 'marketing-blast' ? 'aligned' : 'fail'}; message passed perimeter on reputation score` }
-        : tl(120, createdAt, 'attacker', 'Email sent from compromised/look-alike infrastructure', `SPF ${key === 'marketing-blast' ? 'aligned' : 'fail'}; message passed perimeter on reputation score`),
+        ? { ts: isoMinus(ctx.campaignBaseTs, 120), actor: 'attacker', event: 'Email sent from compromised/look-alike infrastructure', details: `SPF ${key === 'marketing-blast' ? 'aligned' : authShort.spf}; message passed perimeter on reputation score` }
+        : tl(120, createdAt, 'attacker', 'Email sent from compromised/look-alike infrastructure', `SPF ${key === 'marketing-blast' ? 'aligned' : authShort.spf}; message passed perimeter on reputation score`),
       stageOffsetSec != null && ctx?.campaignBaseTs
         ? { ts: ctx.campaignBaseTs, actor: 'attacker', event: `Delivered to ${recipients.length} mailboxes (campaign stage ${ctx.campaignStep}/${ctx.campaignSteps})`, details: 'Purge list = Email evidence tab' }
         : tl(100, createdAt, 'system', 'Sandbox detonation started', 'Attachment queued for dynamic analysis'),

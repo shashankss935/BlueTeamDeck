@@ -978,6 +978,8 @@ export function IntelView() {
   const alerts = useSoc((s) => s.alerts)
   const selectAlert = useSoc((s) => s.selectAlert)
   const setView = useSoc((s) => s.setView)
+  const intelSeed = useSoc((s) => s.intelSeed)
+  const setIntelSeed = useSoc((s) => s.setIntelSeed)
 
   // lookup state lives here so the IOC feed / samples / triage pivots all
   // trigger enrichment from plain event handlers (no effects, no cascades)
@@ -1031,6 +1033,14 @@ export function IntelView() {
       setPhase('done')
     }
   }, [clearTimers])
+
+  // v18: Mail/Malware IOC chip → Intel pivot — one-shot seed fires the live
+  // lookup on mount, exactly like the huntSeed/ioaFocus cross-view lanes.
+  useEffect(() => {
+    if (!intelSeed) return
+    setIntelSeed(null)
+    void runLookup(intelSeed.value)
+  }, [intelSeed, runLookup, setIntelSeed])
 
   const openAlert = useCallback((id: string) => {
     selectAlert(id)

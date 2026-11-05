@@ -1,19 +1,30 @@
 'use client'
 
 // ============================================================
-// Threat Hunt view (v17) — TaHiTI hunting workflow over the live
-// simulated estate: Target → Hypothesis → Investigate → Triage.
-// The hunt scans the live alert pool for candidates matching the
-// hypothesis, the analyst triages each one, and the session ends
-// with a documented outcome (TP found / gap documented / benign
-// proven) — the PEAK outcome loop.
+// Threat Hunt view (v18) — TaHiTI hunting workflow over the live
+// simulated estate: Target → Hypothesis → INVESTIGATE → Triage.
+// v18 upgrades the investigation layer from "read + click" to a
+// real hunter's workbench:
+//   • query workbench — the hypothesis queryPlan is EXECUTABLE:
+//     each step aggregates the live pool and returns real rows,
+//     with hunt-relevant vs baseline labelling
+//   • entity pivots — one click pivots a candidate's host/user/
+//     IP/domain across the pool to surface related activity the
+//     matcher never surfaced
+//   • drill-in — every candidate expands to raw telemetry,
+//     entity chips and a jump into the graded triage workspace
+//   • hunt journal — every query, pivot and note is recorded in
+//     the session and ships with the closed report
+//   • credible closure — the close panel shows a live readiness
+//     checklist; the server enforces triage minimums and
+//     outcome/finding consistency before XP is granted
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp, X } from 'lucide-react'
+import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp, X, TerminalSquare, Network, NotebookPen, ExternalLink, ListChecks, Radar } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { HuntCandidate, HuntHypothesis, HuntSession } from '@/lib/soc/hunt'
+import type { HuntCandidate, HuntEntityKind, HuntHypothesis, HuntQueryResult, HuntSession } from '@/lib/soc/hunt'
 import { useSoc, type HuntSeed } from '@/store/soc-client'
 
 interface HuntWire {
@@ -23,29 +34,42 @@ interface HuntWire {
   poolSize: number
 }
 
+interface ActResponse {
+  ok: boolean
+  message: string
+  result?: HuntQueryResult
+  matches?: HuntCandidate[]
+  pivotKey?: string
+  pivotValue?: string
+}
+
 const KIND_META: Record<string, { label: string; tone: string }> = {
-  intel: { label: 'Intel-driven', tone: 'text-rose-300 border-rose-500/40 bg-rose-500/10' },
-  technique: { label: 'TTP-driven', tone: 'text-violet-300 border-violet-500/40 bg-violet-500/10' },
-  anomaly: { label: 'Anomaly-driven', tone: 'text-amber-300 border-amber-500/40 bg-amber-500/10' },
-  'data-source': { label: 'Data-source-driven', tone: 'text-cyan-300 border-cyan-500/40 bg-cyan-500/10' },
+  intel: { label: 'Intel-driven', tone: 'text-rose-700 dark:text-rose-300 border-rose-500/40 bg-rose-500/10' },
+  technique: { label: 'TTP-driven', tone: 'text-violet-700 dark:text-violet-300 border-violet-500/40 bg-violet-500/10' },
+  anomaly: { label: 'Anomaly-driven', tone: 'text-amber-700 dark:text-amber-300 border-amber-500/40 bg-amber-500/10' },
+  'data-source': { label: 'Data-source-driven', tone: 'text-cyan-700 dark:text-cyan-300 border-cyan-500/40 bg-cyan-500/10' },
 }
 
 const OUTCOME_META: Record<string, { label: string; tone: string }> = {
-  tp: { label: 'TRUE POSITIVE FOUND', tone: 'text-rose-300 border-rose-500/40 bg-rose-500/10' },
-  gap: { label: 'DETECTION GAP DOCUMENTED', tone: 'text-amber-300 border-amber-500/40 bg-amber-500/10' },
-  bp: { label: 'BENIGN PROVEN', tone: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' },
+  tp: { label: 'TRUE POSITIVE FOUND', tone: 'text-rose-700 dark:text-rose-300 border-rose-500/40 bg-rose-500/10' },
+  gap: { label: 'DETECTION GAP DOCUMENTED', tone: 'text-amber-700 dark:text-amber-300 border-amber-500/40 bg-amber-500/10' },
+  bp: { label: 'BENIGN PROVEN', tone: 'text-emerald-700 dark:text-emerald-300 border-emerald-500/40 bg-emerald-500/10' },
 }
 
 const CALL_META = {
-  suspicious: { icon: AlertTriangle, tone: 'border-rose-500/50 text-rose-300 hover:bg-rose-500/15' },
-  benign: { icon: CheckCircle2, tone: 'border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/15' },
-  uncertain: { icon: HelpCircle, tone: 'border-amber-500/50 text-amber-300 hover:bg-amber-500/15' },
+  suspicious: { icon: AlertTriangle, tone: 'border-rose-500/50 text-rose-700 dark:text-rose-300 hover:bg-rose-500/15' },
+  benign: { icon: CheckCircle2, tone: 'border-emerald-500/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15' },
+  uncertain: { icon: HelpCircle, tone: 'border-amber-500/50 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15' },
 } as const
 
 const TAHITI_STEPS = ['Target', 'Hypothesis', 'Investigate', 'Triage']
 
+const ENTITY_LABEL: Record<HuntEntityKind, string> = {
+  host: 'host', user: 'user', ip: 'source IP', domain: 'domain', type: 'type',
+}
+
 export function HuntView() {
-  const { huntSeed, setHuntSeed, setIoaFocus, setView } = useSoc()
+  const { huntSeed, setHuntSeed, setIoaFocus, setView, selectAlert } = useSoc()
   const [wire, setWire] = useState<HuntWire | null>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
@@ -54,6 +78,11 @@ export function HuntView() {
   const [openPlan, setOpenPlan] = useState<string | null>(null)
   const [conclusion, setConclusion] = useState('')
   const [outcome, setOutcome] = useState<'tp' | 'gap' | 'bp'>('tp')
+  // v18 investigation state
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [queryResults, setQueryResults] = useState<Record<number, HuntQueryResult>>({})
+  const [pivot, setPivot] = useState<{ key: string; kind: HuntEntityKind; value: string; matches: HuntCandidate[] } | null>(null)
+  const [journalDraft, setJournalDraft] = useState('')
   // one-shot seed from IOA Detections ("hunt this behavior") — consumed after the wire loads
   const [seeded, setSeeded] = useState<HuntSeed | null>(null)
 
@@ -76,14 +105,16 @@ export function HuntView() {
     return () => clearTimeout(t)
   }, [wire, huntSeed, setHuntSeed])
 
-  const act = useCallback(async (body: Record<string, unknown>, okMsg?: (r: { message: string }) => string) => {
+  const act = useCallback(async (body: Record<string, unknown>, okMsg?: (r: ActResponse) => string): Promise<ActResponse | null> => {
     setBusy(true)
     try {
       const res = await fetch('/api/soc/hunt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-      const r = await res.json()
+      const r = (await res.json()) as ActResponse
       setStatus(r.ok ? (okMsg ? okMsg(r) : r.message) : r.message)
       await load()
-      return r.ok
+      return r
+    } catch {
+      return null
     } finally {
       setBusy(false)
     }
@@ -99,24 +130,54 @@ export function HuntView() {
   }
 
   const active = wire.active
+  const hyp = active ? wire.hypotheses.find((h) => h.id === active.hypothesisId) ?? null : null
+  const suspCount = active?.findings.filter((f) => f.call === 'suspicious').length ?? 0
+  const uncCount = active?.findings.filter((f) => f.call === 'uncertain').length ?? 0
+  const benCount = active?.findings.filter((f) => f.call === 'benign').length ?? 0
+  const minTriage = active ? Math.min(3, active.candidates.length) : 0
+  const investigated = (active?.queriesRun.length ?? 0) > 0 || (active?.pivots.length ?? 0) > 0
+  const stepDone = [
+    true,                                             // Target: hunt started
+    true,                                             // Hypothesis: statement under test
+    investigated,                                     // Investigate: queries/pivots executed
+    (active?.findings.length ?? 0) > 0,               // Triage: at least one call made
+  ]
+  const closeChecks = active ? [
+    { ok: active.findings.length >= minTriage, label: `≥${minTriage} candidates triaged (${active.findings.length}/${minTriage})` },
+    { ok: outcome === 'tp' ? suspCount > 0 : outcome === 'bp' ? suspCount === 0 : suspCount === 0 && uncCount > 0, label: outcome === 'tp' ? '≥1 suspicious finding backs a TP close' : outcome === 'bp' ? 'no suspicious findings (benign proven)' : '≥1 uncertain lead + 0 suspicious (the gap)' },
+    { ok: conclusion.trim().length >= 30, label: `conclusion ≥30 chars (${conclusion.trim().length})` },
+  ] : []
+
+  const runQuery = async (qIdx: number) => {
+    if (!active) return
+    const r = await act({ type: 'query', huntId: active.id, qIdx })
+    if (r?.ok && r.result) setQueryResults((prev) => ({ ...prev, [qIdx]: r.result! }))
+  }
+
+  const doPivot = async (alertId: string, kind: HuntEntityKind) => {
+    if (!active) return
+    const r = await act({ type: 'pivot', huntId: active.id, alertId, kind })
+    if (r?.ok && r.matches) setPivot({ key: r.pivotKey ?? `${kind}:${r.pivotValue}`, kind, value: r.pivotValue ?? '', matches: r.matches })
+  }
+
+  const openInTriage = (alertId: string) => { selectAlert(alertId); setView('triage') }
 
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
-            <Crosshair className="h-5 w-5 text-fuchsia-400" /> Threat Hunt
-            <span className="rounded border border-fuchsia-500/40 bg-fuchsia-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-fuchsia-300">TaHiTI</span>
+            <Crosshair className="h-5 w-5 text-fuchsia-600 dark:text-fuchsia-400" /> Threat Hunt
+            <span className="rounded border border-fuchsia-500/40 bg-fuchsia-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-fuchsia-700 dark:text-fuchsia-300">TaHiTI</span>
           </h1>
           <p className="mt-1 max-w-3xl text-xs leading-relaxed text-zinc-500">
-            Hunt what no rule caught: pick a targeted hypothesis, investigate it against the <strong className="text-zinc-300">live estate</strong> ({wire.poolSize} alerts in the pool),
-            triage every candidate, and close with a documented outcome — the loop that separates Tier 3 from Tier 2.
+            Hunt what no rule caught: pick a targeted hypothesis, <strong className="text-zinc-300">run its queries</strong> against the live estate ({wire.poolSize} alerts), pivot on entities, triage every lead, and close with a documented outcome — the loop that separates Tier 3 from Tier 2.
           </p>
         </div>
       </header>
 
       {status ? (
-        <div className="rounded-lg border border-violet-500/30 bg-violet-500/10 px-3.5 py-2.5 text-xs text-violet-200">{status}</div>
+        <div className={cn('rounded-lg border px-3.5 py-2.5 text-xs', 'border-rose-500/30 bg-rose-500/10 text-rose-800 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200')}>{status}</div>
       ) : null}
 
       {/* one-shot banner: seeded from the IOA rule pack */}
@@ -138,9 +199,9 @@ export function HuntView() {
         <div className="space-y-4 rounded-xl border border-fuchsia-500/30 bg-zinc-900/50 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <FlaskConical className="h-5 w-5 text-fuchsia-400" />
+              <FlaskConical className="h-5 w-5 text-fuchsia-600 dark:text-fuchsia-400" />
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-fuchsia-300">hunt {active.id} · in progress</div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-fuchsia-700 dark:text-fuchsia-300">hunt {active.id} · in progress</div>
                 <h2 className="text-sm font-bold text-zinc-100">{active.title}</h2>
               </div>
             </div>
@@ -148,27 +209,28 @@ export function HuntView() {
               {TAHITI_STEPS.map((s, i) => (
                 <span key={s} className={cn(
                   'rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider',
-                  i === 2 ? 'bg-fuchsia-500/20 text-fuchsia-200 ring-1 ring-fuchsia-500/50' : 'bg-zinc-800/60 text-zinc-500',
-                )}>{s}</span>
+                  stepDone[i] ? 'bg-fuchsia-500/20 text-fuchsia-700 ring-1 ring-fuchsia-500/50 dark:text-fuchsia-200' : 'bg-zinc-800/60 text-zinc-500',
+                )}>{stepDone[i] ? '✓ ' : ''}{s}</span>
               ))}
             </div>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-            {/* candidates */}
-            <div>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_330px]">
+            {/* ============ column 1: candidates with drill-in ============ */}
+            <div className="min-w-0">
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">Candidates from the live pool ({active.candidates.length})</h3>
-                <span className="text-[10px] text-zinc-600">{active.findings.length} triaged</span>
+                <span className="text-[10px] text-zinc-400">{active.findings.length} triaged</span>
               </div>
               {active.candidates.length === 0 ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-6 text-center text-xs text-zinc-500">
-                  No live-pool activity matches this hypothesis right now — that is a legitimate hunt result. Close the hunt as <span className="text-emerald-300">benign proven</span> and record the baseline you checked.
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-6 text-center text-xs text-zinc-400 dark:border-zinc-800 dark:text-zinc-500">
+                  No live-pool activity matches this hypothesis right now — that is a legitimate hunt result. Close the hunt as <span className="text-emerald-700 dark:text-emerald-300">benign proven</span> and record the baseline you checked.
                 </div>
               ) : (
-                <div className="max-h-[430px] space-y-2 overflow-y-auto pr-1">
+                <div className="max-h-[520px] space-y-2 overflow-y-auto pr-1">
                   {active.candidates.map((c: HuntCandidate) => {
                     const f = active.findings.find((x) => x.alertId === c.alertId)
+                    const isOpen = expanded === c.alertId
                     return (
                       <div key={c.alertId} className={cn(
                         'rounded-lg border bg-zinc-950/40 p-3 transition-colors',
@@ -176,15 +238,50 @@ export function HuntView() {
                       )}>
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="truncate text-[13px] font-semibold text-zinc-200">{c.title}</div>
+                            <div className="truncate text-[13px] font-semibold text-zinc-200">{c.title}
+                              {c.similar ? <span className="ml-1.5 rounded bg-zinc-800/80 px-1 py-0.5 font-mono text-[9px] text-zinc-500" title={`${c.similar} more matching alert(s) in the pool`}>×{c.similar + 1} similar</span> : null}
+                            </div>
                             <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
                               {c.alertId} · {c.source} · {c.type}{c.attackId ? ` · ATT&CK ${c.attackId}` : ''} · {new Date(c.createdAt).toLocaleTimeString([], { hour12: false })}
                             </div>
-                            <div className="mt-1 text-[11px] italic text-fuchsia-300/80">match: {c.reason}</div>
+                            <div className="mt-1 text-[11px] italic text-fuchsia-700/80 dark:text-fuchsia-300/80">match: {c.reason}</div>
                             {f?.note ? <div className="mt-1 text-[11px] text-zinc-400">note: {f.note}</div> : null}
                           </div>
-                          <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase', c.severity === 'Critical' ? 'border-rose-500/50 text-rose-300' : c.severity === 'High' ? 'border-amber-500/50 text-amber-300' : 'border-zinc-700 text-zinc-400')}>{c.severity}</span>
+                          <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase', c.severity === 'Critical' ? 'border-rose-500/50 text-rose-700 dark:text-rose-300' : c.severity === 'High' ? 'border-amber-500/50 text-amber-700 dark:text-amber-300' : 'border-zinc-700 text-zinc-400 dark:border-zinc-700 dark:text-zinc-400')}>{c.severity}</span>
                         </div>
+
+                        {/* entity chips + inspect toggle */}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {c.hostname ? <span className="rounded bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[9px] text-cyan-700 dark:text-cyan-300" title="host">🖥 {c.hostname}</span> : null}
+                          {c.username ? <span className="rounded bg-violet-500/10 px-1.5 py-0.5 font-mono text-[9px] text-violet-700 dark:text-violet-300" title="user">👤 {c.username}</span> : null}
+                          <button
+                            className="ml-auto inline-flex items-center gap-1 rounded border border-zinc-700 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-zinc-400 transition-colors hover:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-500"
+                            onClick={() => setExpanded(isOpen ? null : c.alertId)}
+                          >
+                            {isOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />} inspect
+                          </button>
+                        </div>
+
+                        {isOpen ? (
+                          <div className="mt-2 space-y-2 rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 dark:border-zinc-800">
+                            {c.rawLog ? <pre className="max-h-24 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[9.5px] leading-relaxed text-zinc-400">{c.rawLog}</pre> : null}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">pivot:</span>
+                              {(['host', 'user', 'ip', 'domain'] as HuntEntityKind[]).map((k) => (
+                                <button key={k} disabled={busy}
+                                  className="rounded border border-cyan-500/40 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-cyan-700 transition-colors hover:bg-cyan-500/15 disabled:opacity-40 dark:text-cyan-300"
+                                  title={`Find every pool alert sharing this candidate's ${ENTITY_LABEL[k]}`}
+                                  onClick={() => void doPivot(c.alertId, k)}>
+                                  {ENTITY_LABEL[k]}
+                                </button>
+                              ))}
+                              <button className="ml-auto inline-flex items-center gap-1 rounded border border-zinc-700 px-1.5 py-0.5 text-[9px] font-bold uppercase text-zinc-400 transition-colors hover:bg-zinc-500/10 dark:border-zinc-700 dark:text-zinc-300" onClick={() => openInTriage(c.alertId)}>
+                                <ExternalLink className="h-3 w-3" /> open in alert triage
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
+
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                           {(Object.keys(CALL_META) as Array<keyof typeof CALL_META>).map((call) => {
                             const M = CALL_META[call]
@@ -200,7 +297,7 @@ export function HuntView() {
                               </button>
                             )
                           })}
-                          {f ? <span className="ml-auto font-mono text-[9px] uppercase text-zinc-600">triaged {new Date(f.at).toLocaleTimeString([], { hour12: false })}</span> : null}
+                          {f ? <span className="ml-auto font-mono text-[9px] uppercase text-zinc-400">triaged {new Date(f.at).toLocaleTimeString([], { hour12: false })}</span> : null}
                         </div>
                         {noteFor === c.alertId ? (
                           <div className="mt-2 flex gap-1.5">
@@ -208,7 +305,7 @@ export function HuntView() {
                               value={noteText}
                               onChange={(e) => setNoteText(e.target.value)}
                               placeholder="Why this call? (hunt note — goes in the report)"
-                              className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-200 placeholder:text-zinc-600 focus:border-fuchsia-500/50 focus:outline-none"
+                              className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-200 placeholder:text-zinc-500 focus:border-fuchsia-500/50 focus:outline-none dark:border-zinc-700"
                             />
                             <Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" disabled={busy}
                               onClick={() => { void act({ type: 'finding', huntId: active.id, alertId: c.alertId, call: 'suspicious', note: noteText }).then(() => setNoteFor(null)) }}>
@@ -231,67 +328,215 @@ export function HuntView() {
               )}
             </div>
 
-            {/* hypothesis + close panel */}
-            <div className="space-y-3">
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3.5">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">hypothesis under test</div>
-                <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-300">{wire.hypotheses.find((h) => h.id === active.hypothesisId)?.statement}</p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {wire.hypotheses.find((h) => h.id === active.hypothesisId)?.dataSources.map((d) => (
-                    <span key={d} className="rounded bg-zinc-800/70 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{d}</span>
-                  ))}
+            {/* ============ column 2: investigation workbench ============ */}
+            <div className="min-w-0 space-y-3">
+              {/* query workbench */}
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3.5 dark:border-zinc-800">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400"><TerminalSquare className="h-3.5 w-3.5" /> Query workbench</h3>
+                  <span className="font-mono text-[9px] uppercase text-zinc-400">{active.queriesRun.length}/{hyp?.queryPlan.length ?? 0} steps run</span>
+                </div>
+                <div className="space-y-2">
+                  {(hyp?.queryPlan ?? []).map((q, i) => {
+                    const res = queryResults[i]
+                    const run = active.queriesRun.includes(i)
+                    return (
+                      <div key={i} className={cn('rounded-md border p-2', run ? 'border-cyan-500/30 bg-cyan-500/5' : 'border-zinc-800')}>
+                        <div className="flex items-start justify-between gap-2">
+                          <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-all font-mono text-[9.5px] leading-relaxed text-zinc-500 dark:text-cyan-200/70">{q}</pre>
+                          <button
+                            disabled={busy}
+                            onClick={() => void runQuery(i)}
+                            className={cn('shrink-0 rounded border px-2 py-1 text-[9px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50',
+                              run ? 'border-cyan-500/50 text-cyan-700 dark:text-cyan-300' : 'border-zinc-700 text-zinc-400 hover:border-cyan-500/60 hover:text-cyan-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-cyan-300')}
+                          >
+                            {run ? 're-run' : 'run'}
+                          </button>
+                        </div>
+                        {res ? (
+                          <div className="mt-1.5 space-y-1">
+                            <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">result · scanned {res.scanned} pool alerts · {res.matched} matched this hypothesis</div>
+                            {res.rows.map((row) => (
+                              <div key={row.label} className="flex items-center gap-2 rounded bg-zinc-900/70 px-2 py-1">
+                                <span className="w-8 shrink-0 text-right font-mono text-[10px] font-bold text-zinc-300">{row.count}</span>
+                                <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-zinc-400" title={row.label}>{row.label}</span>
+                                {row.note ? (
+                                  <span className={cn('shrink-0 rounded px-1 py-0.5 font-mono text-[8px] font-bold uppercase',
+                                    row.note.startsWith('hunt') ? 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300' : 'bg-zinc-700/30 text-zinc-500')}>
+                                    {row.note.startsWith('hunt') ? 'match' : 'baseline'}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        ) : run ? (
+                          <div className="mt-1.5 text-[10px] italic text-zinc-500">Executed earlier this session — re-run to see live rows.</div>
+                        ) : null}
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
 
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3.5">
+              {/* pivot results */}
+              {pivot ? (
+                <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3.5">
+                  <div className="mb-2 flex items-center justify-between">
+                    <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300"><Network className="h-3.5 w-3.5" /> Pivot: {pivot.kind} {pivot.value}</h3>
+                    <button aria-label="Clear pivot results" className="text-zinc-500 hover:text-zinc-400 dark:hover:text-zinc-300" onClick={() => setPivot(null)}><X className="h-3.5 w-3.5" /></button>
+                  </div>
+                  {pivot.matches.length === 0 ? (
+                    <p className="text-[11px] italic text-zinc-400">No other pool alerts share this {ENTITY_LABEL[pivot.kind]} — the activity is isolated to one asset. Record that in the journal or the report.</p>
+                  ) : (
+                    <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                      {pivot.matches.map((m) => {
+                        const f = active.findings.find((x) => x.alertId === m.alertId)
+                        return (
+                          <div key={m.alertId} className="rounded border border-zinc-800 bg-zinc-950/50 px-2.5 py-1.5 dark:border-zinc-800">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="truncate text-[11px] font-semibold text-zinc-200">{m.title}</div>
+                                <div className="truncate font-mono text-[9px] text-zinc-500">{m.alertId} · {m.source} · {m.type}{m.attackId ? ` · ${m.attackId}` : ''}</div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                {(['suspicious', 'benign', 'uncertain'] as const).map((call) => (
+                                  <button key={call} disabled={busy}
+                                    title={`Triage this pivot hit as ${call}`}
+                                    className={cn('rounded border px-1.5 py-0.5 text-[8px] font-bold uppercase disabled:opacity-50', CALL_META[call].tone, f?.call === call && 'ring-1 ring-current')}
+                                    onClick={() => void act({ type: 'finding', huntId: active.id, alertId: m.alertId, call, note: `pivot ${pivot.kind}:${pivot.value}` })}>
+                                    {call[0].toUpperCase()}
+                                  </button>
+                                ))}
+                                <button className="rounded border border-zinc-700 px-1 py-0.5 text-[8px] font-bold uppercase text-zinc-400 dark:border-zinc-700 dark:text-zinc-400" title="Open in Alert Triage" onClick={() => openInTriage(m.alertId)}>
+                                  <ExternalLink className="h-2.5 w-2.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                  <p className="mt-1.5 text-[10px] leading-relaxed text-cyan-800/80 dark:text-cyan-200/70">Pivot hits can be triaged inline (S/B/U) — a hit the matcher never surfaced is exactly what hunting exists to find.</p>
+                </div>
+              ) : null}
+
+              {/* hunt journal */}
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3.5 dark:border-zinc-800">
+                <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400"><NotebookPen className="h-3.5 w-3.5" /> Hunt journal ({active.steps.length})</h3>
+                <div className="mb-2 flex gap-1.5">
+                  <input
+                    value={journalDraft}
+                    onChange={(e) => setJournalDraft(e.target.value)}
+                    placeholder="Record a hunt observation…"
+                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-200 placeholder:text-zinc-500 focus:border-fuchsia-500/50 focus:outline-none dark:border-zinc-700"
+                  />
+                  <Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" disabled={busy || !journalDraft.trim()}
+                    onClick={() => { void act({ type: 'note', huntId: active.id, text: journalDraft }).then(() => setJournalDraft('')) }}>
+                    Log
+                  </Button>
+                </div>
+                <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+                  {[...active.steps].reverse().map((st, i) => (
+                    <div key={i} className="flex items-start gap-1.5 font-mono text-[9.5px] leading-relaxed text-zinc-400">
+                      {st.kind === 'query' ? <TerminalSquare className="mt-0.5 h-3 w-3 shrink-0 text-cyan-600 dark:text-cyan-400" />
+                        : st.kind === 'pivot' ? <Network className="mt-0.5 h-3 w-3 shrink-0 text-violet-600 dark:text-violet-400" />
+                        : st.kind === 'triage' ? <ListChecks className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        : <NotebookPen className="mt-0.5 h-3 w-3 shrink-0 text-zinc-500" />}
+                      <span className="shrink-0 text-zinc-500">{new Date(st.at).toLocaleTimeString([], { hour12: false })}</span>
+                      <span className="min-w-0 flex-1">{st.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* ============ column 3: hypothesis + close panel ============ */}
+            <div className="space-y-3">
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3.5 dark:border-zinc-800">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">hypothesis under test</div>
+                <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-300">{hyp?.statement}</p>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {hyp?.dataSources.map((d) => (
+                    <span key={d} className="rounded bg-zinc-800/70 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{d}</span>
+                  ))}
+                </div>
+                {hyp ? (
+                  <p className="mt-2 rounded border border-amber-500/25 bg-amber-500/5 px-2 py-1.5 text-[10px] leading-relaxed text-amber-800 dark:text-amber-200/90"><span className="font-bold uppercase">benign baseline:</span> {hyp.baseline}</p>
+                ) : null}
+              </div>
+
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3.5 dark:border-zinc-800">
                 <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">close the hunt — the PEAK outcome loop</div>
                 <div className="mt-2 grid grid-cols-3 gap-1.5">
                   {([['tp', 'TP found'], ['gap', 'Gap found'], ['bp', 'Benign proven']] as const).map(([v, label]) => (
                     <button key={v} onClick={() => setOutcome(v)}
                       className={cn('rounded border px-2 py-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors',
-                        outcome === v ? OUTCOME_META[v].tone + ' ring-1 ring-current' : 'border-zinc-700 text-zinc-400 hover:border-zinc-500')}>
+                        outcome === v ? OUTCOME_META[v].tone + ' ring-1 ring-current' : 'border-zinc-700 text-zinc-400 hover:border-zinc-700 dark:text-zinc-400')}>
                       {label}
                     </button>
                   ))}
                 </div>
+
+                {/* live readiness checklist — the report must be earned */}
+                <div className="mt-2 space-y-1 rounded-md border border-zinc-800 px-2 py-1.5 dark:border-zinc-800">
+                  {closeChecks.map((c) => (
+                    <div key={c.label} className={cn('flex items-center gap-1.5 text-[10px]', c.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-zinc-500')}>
+                      {c.ok ? <CheckCircle2 className="h-3 w-3 shrink-0" /> : <HelpCircle className="h-3 w-3 shrink-0" />} {c.label}
+                    </div>
+                  ))}
+                </div>
+
                 <textarea
                   value={conclusion}
                   onChange={(e) => setConclusion(e.target.value)}
                   rows={4}
                   placeholder="Hunt report conclusion: what the hunt found, what it ruled out (baseline checked), and any detection gap to hand to engineering…"
-                  className="mt-2 w-full rounded border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-200 placeholder:text-zinc-600 focus:border-fuchsia-500/50 focus:outline-none"
+                  className="mt-2 w-full rounded border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-200 placeholder:text-zinc-500 focus:border-fuchsia-500/50 focus:outline-none dark:border-zinc-700"
                 />
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <Button variant="ghost" size="sm" className="text-[10px] text-zinc-500" disabled={busy}
-                    onClick={() => void act({ type: 'abandon', huntId: active.id }).then(() => { setConclusion(''); })}>
+                    onClick={() => void act({ type: 'abandon', huntId: active.id }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null) })}>
                     <Ban className="mr-1 h-3 w-3" /> Abandon
                   </Button>
                   <Button size="sm" className="bg-fuchsia-600 text-white hover:bg-fuchsia-500" disabled={busy || conclusion.trim().length < 30}
-                    onClick={() => void act({ type: 'close', huntId: active.id, conclusion, outcome }).then(() => setConclusion(''))}>
+                    onClick={() => void act({ type: 'close', huntId: active.id, conclusion, outcome }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null) })}>
                     Close hunt & file report
                   </Button>
                 </div>
-                {conclusion.trim().length > 0 && conclusion.trim().length < 30 && (
-                  <p className="mt-1 text-[10px] text-amber-400/80">{30 - conclusion.trim().length} more characters — a hunt report must be actionable.</p>
-                )}
-                {outcome === 'gap' ? (() => {
-                  const hyp = wire.hypotheses.find((h) => h.id === active.hypothesisId)
-                  return (
-                    <div className="mt-2 rounded-md border border-amber-500/25 bg-amber-500/5 px-2.5 py-2">
-                      <div className="text-[10px] leading-relaxed text-amber-800 dark:text-amber-200/90">
-                        <span className="font-bold uppercase tracking-wider">the loop:</span> a documented gap becomes tomorrow&apos;s detection — hand it to the IOA rule pack
-                        {hyp?.attackId ? <> and check which rules already cover <span className="font-mono">{hyp.attackId}</span></> : null}.
-                      </div>
-                      <Button size="sm" variant="outline" className="mt-1.5 h-6 border-amber-500/50 px-2 text-[10px] text-amber-700 hover:bg-amber-500/15 dark:text-amber-300" disabled={busy}
-                        onClick={() => {
-                          setIoaFocus({ hypothesisId: active.hypothesisId, technique: hyp?.attackId ?? '', fromHunt: active.id, huntTitle: active.title })
-                          setView('detections')
-                        }}>
-                        Hand gap to detection engineering →
-                      </Button>
+                {outcome === 'gap' ? (
+                  <div className="mt-2 rounded-md border border-amber-500/25 bg-amber-500/5 px-2.5 py-2">
+                    <div className="text-[10px] leading-relaxed text-amber-800 dark:text-amber-200/90">
+                      <span className="font-bold uppercase tracking-wider">the loop:</span> a documented gap becomes tomorrow&apos;s detection — hand it to the IOA rule pack
+                      {hyp?.attackId ? <> and check which rules already cover <span className="font-mono">{hyp.attackId}</span></> : null}.
                     </div>
-                  )
-                })() : null}
+                    <Button size="sm" variant="outline" className="mt-1.5 h-6 border-amber-500/50 px-2 text-[10px] text-amber-700 hover:bg-amber-500/15 dark:text-amber-300" disabled={busy}
+                      onClick={() => {
+                        setIoaFocus({ hypothesisId: active.hypothesisId, technique: hyp?.attackId ?? '', fromHunt: active.id, huntTitle: active.title })
+                        setView('detections')
+                      }}>
+                      Hand gap to detection engineering →
+                    </Button>
+                  </div>
+                ) : null}
+                {outcome === 'tp' ? (
+                  <div className="mt-2 rounded-md border border-rose-500/25 bg-rose-500/5 px-2.5 py-2">
+                    <div className="text-[10px] leading-relaxed text-rose-800 dark:text-rose-200/90">
+                      <span className="font-bold uppercase tracking-wider">escalate:</span> suspicious findings become cases — take the strongest lead into the graded triage workspace.
+                    </div>
+                    {(() => {
+                      const first = active.findings.find((f) => f.call === 'suspicious')
+                      return first ? (
+                        <Button size="sm" variant="outline" className="mt-1.5 h-6 border-rose-500/50 px-2 text-[10px] text-rose-700 hover:bg-rose-500/15 dark:text-rose-300" disabled={busy}
+                          onClick={() => openInTriage(first.alertId)}>
+                          Escalate {first.alertId} to Alert Triage →
+                        </Button>
+                      ) : (
+                        <p className="mt-1 text-[10px] italic text-zinc-500">Mark at least one candidate suspicious to unlock escalation.</p>
+                      )
+                    })()}
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>
@@ -308,7 +553,7 @@ export function HuntView() {
               const km = KIND_META[h.kind]
               const done = wire.sessions.filter((s) => s.hypothesisId === h.id && s.status === 'closed').length
               return (
-                <div key={h.id} id={`hyp-${h.id}`} className={cn('flex flex-col rounded-xl border bg-zinc-900/50 p-4 transition-colors hover:border-fuchsia-500/40', seeded?.hypothesisId === h.id ? 'border-fuchsia-500/60 ring-1 ring-fuchsia-500/40' : 'border-zinc-800')}>
+                <div key={h.id} id={`hyp-${h.id}`} className={cn('flex flex-col rounded-xl border bg-zinc-900/50 p-4 transition-colors hover:border-fuchsia-500/40 dark:bg-zinc-900/50', seeded?.hypothesisId === h.id ? 'border-fuchsia-500/60 ring-1 ring-fuchsia-500/40' : 'border-zinc-800')}>
                   <div className="flex items-center justify-between gap-2">
                     <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide', km.tone)}>{km.label}</span>
                     {h.attackId ? <span className="font-mono text-[10px] text-zinc-500">{h.attackId}</span> : null}
@@ -321,24 +566,24 @@ export function HuntView() {
                     ))}
                   </div>
                   <button
-                    className="mt-2 flex items-center gap-1 text-left text-[10px] font-semibold text-cyan-300/80 hover:text-cyan-200"
+                    className="mt-2 flex items-center gap-1 text-left text-[10px] font-semibold text-cyan-700 hover:text-cyan-600 dark:text-cyan-300/80 dark:hover:text-cyan-200"
                     onClick={() => setOpenPlan(openPlan === h.id ? null : h.id)}
                   >
                     {openPlan === h.id ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                     query plan ({h.queryPlan.length}) & benign baseline
                   </button>
                   {openPlan === h.id ? (
-                    <div className="mt-2 space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5">
+                    <div className="mt-2 space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5 dark:border-zinc-800">
                       {h.queryPlan.map((q, i) => (
-                        <pre key={i} className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[9.5px] leading-relaxed text-cyan-200/90">{q}</pre>
+                        <pre key={i} className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[9.5px] leading-relaxed text-cyan-800 dark:text-cyan-200/90">{q}</pre>
                       ))}
-                      <p className="border-t border-zinc-800 pt-1.5 text-[10px] leading-relaxed text-amber-200/80"><span className="font-bold uppercase">benign baseline:</span> {h.baseline}</p>
+                      <p className="border-t border-zinc-800 pt-1.5 text-[10px] leading-relaxed text-amber-800 dark:border-zinc-800 dark:text-amber-200/80"><span className="font-bold uppercase">benign baseline:</span> {h.baseline}</p>
                     </div>
                   ) : null}
                   <div className="mt-3 flex items-center justify-between">
-                    {done > 0 ? <span className="font-mono text-[9px] uppercase text-zinc-600">{done} closed hunt{done > 1 ? 's' : ''}</span> : <span />}
-                    <Button size="sm" variant="outline" className="border-fuchsia-500/50 text-[11px] text-fuchsia-300 hover:bg-fuchsia-500/15" disabled={busy}
-                      onClick={() => void act({ type: 'start', hypothesisId: h.id })}>
+                    {done > 0 ? <span className="font-mono text-[9px] uppercase text-zinc-500">{done} closed hunt{done > 1 ? 's' : ''}</span> : <span />}
+                    <Button size="sm" variant="outline" className="border-fuchsia-500/50 text-[11px] text-fuchsia-700 hover:bg-fuchsia-500/15 dark:text-fuchsia-300" disabled={busy}
+                      onClick={() => void act({ type: 'start', hypothesisId: h.id }).then(() => { setQueryResults({}); setPivot(null) })}>
                       <Crosshair className="mr-1 h-3 w-3" /> Start hunt
                     </Button>
                   </div>
@@ -355,13 +600,13 @@ export function HuntView() {
           <h2 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400"><History className="h-3.5 w-3.5" /> Hunt archive</h2>
           <div className="space-y-2">
             {wire.sessions.filter((s) => s.status !== 'active').map((s) => (
-              <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-800 bg-zinc-950/40 px-3.5 py-2.5">
+              <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-800 bg-zinc-950/40 px-3.5 py-2.5 dark:border-zinc-800">
                 <span className="font-mono text-[11px] font-bold text-zinc-300">{s.id}</span>
                 <span className="min-w-0 flex-1 truncate text-[12px] text-zinc-400">{s.title}</span>
                 {s.outcome ? (
                   <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold', OUTCOME_META[s.outcome].tone)}>{OUTCOME_META[s.outcome].label}</span>
                 ) : s.status === 'abandoned' ? (
-                  <span className="rounded border border-zinc-700 px-1.5 py-0.5 font-mono text-[9px] uppercase text-zinc-500">abandoned</span>
+                  <span className="rounded border border-zinc-700 px-1.5 py-0.5 font-mono text-[9px] uppercase text-zinc-400 dark:border-zinc-700 dark:text-zinc-500">abandoned</span>
                 ) : null}
                 {s.outcome === 'gap' ? (
                   <button className="rounded border border-amber-500/40 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-amber-700 transition-colors hover:bg-amber-500/15 dark:text-amber-300"
@@ -373,7 +618,9 @@ export function HuntView() {
                     → IOA pack
                   </button>
                 ) : null}
-                <span className="font-mono text-[9px] text-zinc-600">{s.candidates.length} cand · {s.findings.length} triaged</span>
+                <span className="flex items-center gap-1 font-mono text-[9px] text-zinc-400">
+                  <Radar className="h-3 w-3" /> {s.candidates.length} cand · {s.findings.length} triaged · {s.queriesRun.length} queries · {s.pivots.length} pivots
+                </span>
                 {s.conclusion ? <p className="w-full text-[11px] italic leading-relaxed text-zinc-500">“{s.conclusion}”</p> : null}
               </div>
             ))}

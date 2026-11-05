@@ -41,6 +41,29 @@ export interface HuntCandidate {
   attackId?: string
   createdAt: string
   reason: string                    // why the hunt surfaced this
+  /* v18 investigation upgrade: entity context for pivoting */
+  hostname?: string
+  username?: string
+  chainId?: string
+  rawLog?: string                   // trimmed raw telemetry for drill-in
+  similar?: number                  // other pool alerts sharing this title
+}
+
+/** Executed query step — rows aggregated over the LIVE pool, not canned text. */
+export interface HuntQueryRow { label: string; count: number; note?: string }
+export interface HuntQueryResult {
+  qIdx: number
+  query: string
+  rows: HuntQueryRow[]
+  scanned: number
+  matched: number                   // pool alerts the hypothesis matcher flagged
+}
+
+/** Hunt journal entry — every investigative action is recorded (the hunter's notebook). */
+export interface HuntStep {
+  at: string
+  kind: 'query' | 'pivot' | 'note' | 'triage'
+  label: string
 }
 
 export interface HuntFinding {
@@ -64,6 +87,10 @@ export interface HuntSession {
   findings: HuntFinding[]
   conclusion?: string
   outcome?: HuntOutcome
+  /* v18 investigation upgrade: the hunt journal + what was actually run */
+  steps: HuntStep[]
+  queriesRun: number[]
+  pivots: Array<{ key: string; kind: string; at: string }>
 }
 
 export interface HuntWire {
@@ -318,21 +345,130 @@ const matchers: Record<string, Matcher> = {
 export function huntCandidates(hypothesisId: string, alerts: PlatformAlert[], poolCap = 30): HuntCandidate[] {
   const m = matchers[hypothesisId]
   if (!m) return []
-  const out: HuntCandidate[] = []
+  const found: Array<{ a: PlatformAlert; reason: string }> = []
   for (const a of alerts) {
     const reason = m(a)
-    if (reason) {
-      out.push({
-        alertId: a.id, title: a.title, type: a.type, severity: a.severity, source: a.source,
-        attackId: a.mitreId, createdAt: a.createdAt, reason,
-      })
-    }
-    if (out.length >= poolCap) break
+    if (reason) found.push({ a, reason })
+  }
+  // v18: thirty identical cards is noise, not a hunt surface. Cap 8 per title
+  // and record the true cluster size so the analyst sees "×N similar" instead.
+  const titleTotal = new Map<string, number>()
+  for (const f of found) titleTotal.set(f.a.title, (titleTotal.get(f.a.title) ?? 0) + 1)
+  const titleKept = new Map<string, number>()
+  const out: HuntCandidate[] = []
+  for (const { a, reason } of found) {
+    if ((titleKept.get(a.title) ?? 0) >= 8) continue
+    titleKept.set(a.title, (titleKept.get(a.title) ?? 0) + 1)
+    out.push({
+      alertId: a.id, title: a.title, type: a.type, severity: a.severity, source: a.source,
+      attackId: a.mitreId, createdAt: a.createdAt, reason,
+      hostname: a.hostname, username: a.username, chainId: a.chainId,
+      rawLog: a.rawLog.length > 260 ? `${a.rawLog.slice(0, 260)}…` : a.rawLog,
+      similar: (titleTotal.get(a.title) ?? 1) - 1,
+    })
   }
   return out.sort((x, y) => {
     const r = (s: string) => ['Critical', 'High', 'Medium', 'Low', 'Info'].indexOf(s)
     return r(x.severity) - r(y.severity) || (x.createdAt < y.createdAt ? 1 : -1)
-  })
+  }).slice(0, poolCap)
+}
+
+/* ---------------- v18: the investigation layer ----------------
+ * Real hunting is not reading a candidate list — it is running the
+ * hypothesis's queries against the data, pivoting on entities, and
+ * recording what was checked. These helpers make the queryPlan
+ * executable and entity pivots possible over the live pool.
+ * --------------------------------------------------------------- */
+
+export type HuntEntityKind = 'host' | 'user' | 'ip' | 'domain' | 'type'
+
+/** Pull a pivotable entity value out of an alert (fields first, rawLog fallback). */
+export function huntEntityValue(a: PlatformAlert, kind: HuntEntityKind): string | null {
+  switch (kind) {
+    case 'host': return a.hostname || null
+    case 'user': return a.username || null
+    case 'ip': return a.srcIP || null
+    case 'type': return a.type || null
+    case 'domain': {
+      const hit = /(?:https?:\/\/|hxxp:\/\/|qname="|domain=)([a-z0-9][a-z0-9.-]{2,}\.[a-z]{2,})/i.exec(a.rawLog)
+      const dom = hit?.[1]?.toLowerCase()
+      if (!dom || dom.endsWith('corp.example')) return null // the org's own domain is not an indicator
+      return dom
+    }
+  }
+}
+
+/** Which aggregate dimension each queryPlan step groups by (aligned by index). */
+const QUERY_DIMS: Record<string, HuntEntityKind[]> = {
+  'tech-t1059': ['host', 'host', 'host'],
+  'tech-t1071': ['ip', 'domain', 'ip'],
+  'tech-t1110': ['ip', 'ip', 'user'],
+  'tech-t1048': ['ip', 'user', 'domain'],
+  'tech-t1053': ['host', 'host', 'host'],
+  'intel-callbacks': ['ip', 'domain', 'domain'],
+  'anom-offhours': ['user', 'host', 'user'],
+  'ds-dns': ['ip', 'ip', 'domain'],
+  'tech-t1552': ['user', 'user', 'user'],
+  'anom-lateral': ['host', 'user', 'user'],
+}
+
+/**
+ * "Run" one queryPlan step against the live pool: aggregate the entities of
+ * hypothesis-matching alerts by the step's dimension. When the matched scope
+ * is too sparse to read, widen to the whole pool and mark every row as
+ * hunt-relevant or baseline — exactly how a hunter reads sparse results.
+ */
+export function runHuntQuery(hypothesisId: string, qIdx: number, alerts: PlatformAlert[]): HuntQueryResult | null {
+  const hyp = HUNT_HYPOTHESES.find((h) => h.id === hypothesisId)
+  const m = matchers[hypothesisId]
+  if (!hyp || !m) return null
+  const query = hyp.queryPlan[qIdx]
+  if (query == null) return null
+  const dim = QUERY_DIMS[hypothesisId]?.[qIdx] ?? 'host'
+  const matchedAlerts = alerts.filter((a) => m(a) !== null)
+  const counts = new Map<string, number>()
+  for (const a of matchedAlerts) {
+    const v = huntEntityValue(a, dim)
+    if (v) counts.set(v, (counts.get(v) ?? 0) + 1)
+  }
+  let rows: HuntQueryRow[] = [...counts.entries()]
+    .sort((x, y) => y[1] - x[1]).slice(0, 6)
+    .map(([label, count]) => ({ label, count, note: 'hunt-relevant' }))
+  if (rows.length < 3) {
+    // sparse matched scope — show the pool-wide baseline next to it so the
+    // analyst can still read what "normal" looks like for this dimension
+    const wide = new Map<string, number>()
+    for (const a of alerts) {
+      const v = huntEntityValue(a, dim)
+      if (v) wide.set(v, (wide.get(v) ?? 0) + 1)
+    }
+    const baseline = [...wide.entries()].sort((x, y) => y[1] - x[1]).slice(0, 6)
+      .filter(([label]) => !counts.has(label))
+      .map(([label, count]) => ({ label, count, note: 'baseline — not matched by this hypothesis' }))
+    rows = [...rows, ...baseline].slice(0, 8)
+  }
+  return { qIdx, query, rows, scanned: alerts.length, matched: matchedAlerts.length }
+}
+
+/** Entity pivot: every pool alert sharing the given entity value (the hunt's real power move). */
+export function pivotHunt(kind: HuntEntityKind, value: string, alerts: PlatformAlert[], excludeId?: string, cap = 12): HuntCandidate[] {
+  if (kind === 'type' || !value.trim()) return []
+  const needle = value.trim().toLowerCase()
+  const out: HuntCandidate[] = []
+  for (const a of alerts) {
+    if (a.id === excludeId) continue
+    const v = huntEntityValue(a, kind)
+    if (v && v.toLowerCase() === needle) {
+      out.push({
+        alertId: a.id, title: a.title, type: a.type, severity: a.severity, source: a.source,
+        attackId: a.mitreId, createdAt: a.createdAt, reason: `shares ${kind} ${value}`,
+        hostname: a.hostname, username: a.username, chainId: a.chainId,
+        rawLog: a.rawLog.length > 260 ? `${a.rawLog.slice(0, 260)}…` : a.rawLog,
+      })
+    }
+    if (out.length >= cap) break
+  }
+  return out
 }
 
 /* ---------------- session lifecycle ---------------- */
@@ -344,17 +480,29 @@ export interface HuntStoreSection {
 
 export function startHunt(section: HuntStoreSection, hyp: HuntHypothesis, alerts: PlatformAlert[]): HuntSession {
   section.seq += 1
+  const startedAt = new Date().toISOString()
   const s: HuntSession = {
     id: `HUNT-${String(section.seq).padStart(3, '0')}`,
     hypothesisId: hyp.id,
     title: hyp.title,
     kind: hyp.kind,
     entry: hyp.entry,
-    startedAt: new Date().toISOString(),
+    startedAt,
     status: 'active',
     candidates: huntCandidates(hyp.id, alerts),
     findings: [],
+    steps: [{ at: startedAt, kind: 'note', label: 'Hunt opened — hypothesis under test against the live pool' }],
+    queriesRun: [],
+    pivots: [],
   }
   section.sessions.unshift(s)
+  return s
+}
+
+/** Old persisted sessions predate the v18 journal — normalize on read. */
+export function normalizeHuntSession(s: HuntSession): HuntSession {
+  if (!Array.isArray(s.steps)) s.steps = []
+  if (!Array.isArray(s.queriesRun)) s.queriesRun = []
+  if (!Array.isArray(s.pivots)) s.pivots = []
   return s
 }

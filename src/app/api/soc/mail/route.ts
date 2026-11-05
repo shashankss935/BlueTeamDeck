@@ -41,6 +41,11 @@ export async function GET() {
           attachments: e.attachments,
           urls: e.urls,
           peers,
+          // v18: inline detonation cross-link — phishing alerts that also carry
+          // endpoint evidence expose their payload process tree right here.
+          detonation: a.evidence?.endpoint
+            ? { deviceId: a.evidence.endpoint.deviceId, os: a.evidence.endpoint.os, sandboxVerdict: a.evidence.endpoint.sandboxVerdict, processTree: a.evidence.endpoint.processTree }
+            : undefined,
         }
       })
 
@@ -50,9 +55,23 @@ export async function GET() {
       .map((a) => {
         const ep = a.evidence!.endpoint!
         const hashSet = new Set<string>([...(a.rawLog.match(/[a-f0-9]{64}/g) ?? []), ...ep.files.map((f) => String(f.sha256))])
-        const hashes = Array.from(hashSet).filter(Boolean)
+        // v18 fix: template placeholders ("—") used to leak into the IOC list —
+        // only well-formed sha256 values are indicators.
+        const hashes = Array.from(hashSet).filter((h) => /^[a-f0-9]{64}$/i.test(h))
         const domains = Array.from(new Set((a.rawLog.toLowerCase().match(/(?:https?:\/\/|hxxp:\/\/|qname=")([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/g) ?? []).map((m) => m.replace(/^(?:https?:\/\/|hxxp:\/\/|qname=")/, ''))))
         const ips = Array.from(new Set((a.rawLog.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? []).filter((ip) => !ip.startsWith('10.') && !ip.startsWith('192.168.') && !ip.startsWith('127.') && !ip.startsWith('172.'))))
+        // v18: C2 / network indicators from the sandbox network evidence —
+        // the malware bench previously showed only file/registry artifacts.
+        const c2: string[] = []
+        const net = a.evidence?.network
+        if (net) {
+          for (const c of net.connections ?? []) {
+            if (/malicious|c2/i.test(c.verdict ?? '')) c2.push(`${c.proto} ${c.src} → ${c.dst}:${c.dstPort} — ${c.info} (${c.verdict ?? 'unverified'})`)
+          }
+          for (const d of net.dns ?? []) {
+            if (/malicious/i.test(d.verdict ?? '')) c2.push(`DNS ${d.query} → ${d.answer} (${d.verdict ?? 'unverified'})`)
+          }
+        }
         return {
           alertId: a.id,
           severity: a.severity,
@@ -66,10 +85,13 @@ export async function GET() {
           os: ep.os,
           loggedInUser: ep.loggedInUser,
           sandboxVerdict: ep.sandboxVerdict,
+          attackId: a.mitreId,
+          attackName: a.mitreName,
           processTree: ep.processTree,
           files: ep.files,
           registry: ep.registry ?? [],
           persistence: ep.persistence ?? [],
+          c2,
           iocs: { hashes: hashes.slice(0, 4), domains: domains.slice(0, 6), ips: ips.slice(0, 6) },
         }
       })

@@ -32,6 +32,8 @@ export type SocView =
 export interface HuntSeed { hypothesisId: string; fromRule: string }
 /** One-shot cross-view seed: closed hunt (gap outcome) → IOA Detections ("which rules already cover this technique?"). */
 export interface IoaFocus { hypothesisId: string; technique: string; fromHunt: string; huntTitle: string }
+/** One-shot cross-view seed: Mail/Malware IOC chip → Threat Intel live lookup. */
+export interface IntelSeed { value: string; from: string }
 
 interface EngineStatus {
   connected: boolean
@@ -83,6 +85,9 @@ interface SocState {
   /** Detection↔Hunt loop, direction B: consumed once by DetectionsView on mount */
   ioaFocus: IoaFocus | null
   setIoaFocus: (f: IoaFocus | null) => void
+  /** Mail/Malware → Intel loop: consumed once by IntelView on mount */
+  intelSeed: IntelSeed | null
+  setIntelSeed: (s: IntelSeed | null) => void
 
   alerts: PlatformAlert[]
   incidents: Incident[]
@@ -165,6 +170,8 @@ export const useSoc = create<SocState>((set, get) => ({
   setHuntSeed: (s) => set({ huntSeed: s }),
   ioaFocus: null,
   setIoaFocus: (f) => set({ ioaFocus: f }),
+  intelSeed: null,
+  setIntelSeed: (s) => set({ intelSeed: s }),
 
   alerts: [],
   incidents: [],

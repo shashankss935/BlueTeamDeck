@@ -141,6 +141,11 @@ export interface ActionOutcome {
   newAchievements?: string[]
   shift?: ShiftState
   hunt?: import('@/lib/soc/hunt').HuntSession
+  /* v18 hunt investigation results */
+  result?: import('@/lib/soc/hunt').HuntQueryResult
+  matches?: import('@/lib/soc/hunt').HuntCandidate[]
+  pivotKey?: string
+  pivotValue?: string
 }
 
 // ---------------- incident phase templates ----------------
@@ -1866,16 +1871,21 @@ export async function setGuidedMode(enabled: boolean): Promise<ActionResult> {
 // ---------------- v17 threat hunt (TaHiTI) ----------------
 
 const HUNT_XP: Record<HuntOutcome, number> = { tp: 20, gap: 12, bp: 8 }
-
 export async function huntAction(body:
   | { type: 'start'; hypothesisId: string }
   | { type: 'finding'; huntId: string; alertId: string; call: HuntCall; note: string }
   | { type: 'close'; huntId: string; conclusion: string; outcome: HuntOutcome }
   | { type: 'abandon'; huntId: string }
+  | { type: 'query'; huntId: string; qIdx: number }
+  | { type: 'pivot'; huntId: string; alertId: string; kind: import('@/lib/soc/hunt').HuntEntityKind }
+  | { type: 'pivot-value'; huntId: string; kind: import('@/lib/soc/hunt').HuntEntityKind; value: string }
+  | { type: 'note'; huntId: string; text: string }
 ): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
-  const { HUNT_HYPOTHESES } = await import('@/lib/soc/hunt')
+  const huntMod = await import('@/lib/soc/hunt')
+  const { HUNT_HYPOTHESES } = huntMod
+  for (const sess of s.hunt.sessions) huntMod.normalizeHuntSession(sess)
 
   if (body.type === 'start') {
     if (s.hunt.sessions.some((h) => h.status === 'active')) return { ok: false, message: 'A hunt is already active — close or abandon it first.' }
@@ -1885,7 +1895,7 @@ export async function huntAction(body:
     touchLiveState()
     return {
       ok: true, kind: 'good',
-      message: `Hunt ${session.id} started — ${session.candidates.length} candidate(s) surfaced from the live pool. Triage each, then close with a documented outcome.`,
+      message: `Hunt ${session.id} started — ${session.candidates.length} candidate(s) surfaced from the live pool. Run the query plan, pivot entities, triage each lead, then close with a documented outcome.`,
       hunt: session,
     }
   }
@@ -1904,8 +1914,50 @@ export async function huntAction(body:
       at: new Date().toISOString(),
     }
     hunt.findings = [...hunt.findings.filter((x) => x.alertId !== body.alertId), f]
+    if (!hunt.steps.some((st) => st.kind === 'triage' && st.label.includes(body.alertId))) {
+      hunt.steps.push({ at: f.at, kind: 'triage', label: `triaged ${body.alertId} → ${body.call}` })
+    }
     touchLiveState()
     return { ok: true, kind: 'info', message: `Candidate marked ${body.call}${f.note ? ' with notes' : ''}.`, hunt }
+  }
+
+  if (body.type === 'query') {
+    if (hunt.status !== 'active') return { ok: false, message: 'Hunt is closed' }
+    const result = huntMod.runHuntQuery(hunt.hypothesisId, body.qIdx, [...s.alerts.values()])
+    if (!result) return { ok: false, message: 'Unknown query step for this hypothesis' }
+    if (!hunt.queriesRun.includes(body.qIdx)) hunt.queriesRun.push(body.qIdx)
+    hunt.steps.push({ at: new Date().toISOString(), kind: 'query', label: `ran query step ${(body.qIdx + 1)} — ${result.rows.length} row(s), ${result.matched} match(es) in pool` })
+    touchLiveState()
+    return { ok: true, kind: 'info', message: `Query ${(body.qIdx + 1)} executed against the live pool.`, hunt, result }
+  }
+
+  if (body.type === 'pivot' || body.type === 'pivot-value') {
+    if (hunt.status !== 'active') return { ok: false, message: 'Hunt is closed' }
+    let kind = body.kind
+    let value = body.type === 'pivot-value' ? body.value : ''
+    if (body.type === 'pivot') {
+      const alert = s.alerts.get(body.alertId)
+      if (!alert) return { ok: false, message: 'Alert not found in the pool' }
+      const v = huntMod.huntEntityValue(alert, kind)
+      if (!v) return { ok: false, message: `No ${kind} entity on ${alert.id} to pivot on` }
+      value = v
+    }
+    const matches = huntMod.pivotHunt(kind, value, [...s.alerts.values()], body.type === 'pivot' ? body.alertId : undefined)
+    if (!hunt.pivots.some((p) => p.key === `${kind}:${value}`)) {
+      hunt.pivots.push({ key: `${kind}:${value}`, kind, at: new Date().toISOString() })
+    }
+    hunt.steps.push({ at: new Date().toISOString(), kind: 'pivot', label: `pivoted on ${kind} ${value} — ${matches.length} related alert(s)` })
+    touchLiveState()
+    return { ok: true, kind: 'info', message: `Pivot on ${kind} ${value}: ${matches.length} related alert(s).`, hunt, matches, pivotKey: `${kind}:${value}`, pivotValue: value }
+  }
+
+  if (body.type === 'note') {
+    if (hunt.status !== 'active') return { ok: false, message: 'Hunt is closed' }
+    const text = body.text.trim().slice(0, 400)
+    if (!text) return { ok: false, message: 'Note is empty' }
+    hunt.steps.push({ at: new Date().toISOString(), kind: 'note', label: text })
+    touchLiveState()
+    return { ok: true, kind: 'info', message: 'Note added to the hunt journal.', hunt }
   }
 
   if (body.type === 'abandon') {
@@ -1915,14 +1967,25 @@ export async function huntAction(body:
     return { ok: true, kind: 'info', message: `Hunt ${hunt.id} abandoned — nothing graded. Hypotheses can be revisited any time.` }
   }
 
-  // close
+  // close — with investigation gating: a hunt report is only credible when
+  // the work behind it is visible (triaged candidates, consistent outcome).
   if (hunt.status !== 'active') return { ok: false, message: 'Hunt is already closed' }
+  const triaged = hunt.findings.length
+  const minTriage = Math.min(3, hunt.candidates.length)
+  if (triaged < minTriage) return { ok: false, kind: 'bad', message: `Triage at least ${minTriage} candidate${minTriage === 1 ? '' : 's'} before closing (${triaged}/${minTriage} done) — a hunt report without triage is a guess, not a finding.` }
+  const susp = hunt.findings.filter((f) => f.call === 'suspicious').length
+  const unc = hunt.findings.filter((f) => f.call === 'uncertain').length
+  if (body.outcome === 'tp' && susp === 0) return { ok: false, kind: 'bad', message: 'Cannot close as TRUE POSITIVE with zero suspicious findings — mark the malicious candidates suspicious first (or close as gap/benign).' }
+  if (body.outcome === 'bp' && susp > 0) return { ok: false, kind: 'bad', message: `Cannot close as BENIGN PROVEN with ${susp} suspicious finding(s) — re-triage them as benign with a note, or close as TP/gap.` }
+  if (body.outcome === 'gap' && (susp > 0 || unc === 0)) return { ok: false, kind: 'bad', message: 'A detection gap needs at least one UNCERTAIN lead and no confirmed suspicious findings — uncertainty you cannot rule out IS the gap.' }
   if (body.conclusion.trim().length < 30) return { ok: false, kind: 'bad', message: 'A hunt report needs a 30+ char conclusion — state what the hunt found, what it ruled out and any detection gap.' }
   hunt.status = 'closed'
   hunt.closedAt = new Date().toISOString()
   hunt.conclusion = body.conclusion.trim()
   hunt.outcome = body.outcome
-  const xp = HUNT_XP[body.outcome] ?? 8
+  // XP rewards the work, not just the verdict: base + triage/query/pivot quality bonus
+  const bonus = Math.min(10, Math.max(0, triaged - minTriage) * 2) + Math.min(8, hunt.queriesRun.length * 2 + hunt.pivots.length)
+  const xp = (HUNT_XP[body.outcome] ?? 8) + bonus
   s.progress.xp += xp
   touchLiveState()
   await persistProfile()
@@ -1933,7 +1996,7 @@ export async function huntAction(body:
       : 'Benign proven — the hypothesis is answered for now; archive the baseline you validated.'
   return {
     ok: true, kind: 'good', xpDelta: xp,
-    message: `Hunt ${hunt.id} closed (+${xp} XP). ${outcomeLine}`,
+    message: `Hunt ${hunt.id} closed (+${xp} XP incl. +${bonus} investigation quality). ${outcomeLine}`,
     hunt,
   }
 }
@@ -1946,9 +2009,10 @@ export async function huntState(): Promise<{
 }> {
   await loadPersisted()
   const s = store()
-  const { HUNT_HYPOTHESES } = await import('@/lib/soc/hunt')
+  const huntMod = await import('@/lib/soc/hunt')
+  for (const sess of s.hunt.sessions) huntMod.normalizeHuntSession(sess)
   return {
-    hypotheses: HUNT_HYPOTHESES,
+    hypotheses: huntMod.HUNT_HYPOTHESES,
     sessions: s.hunt.sessions,
     active: s.hunt.sessions.find((h) => h.status === 'active') ?? null,
     poolSize: s.alerts.size,
