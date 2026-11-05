@@ -138,6 +138,31 @@ export function AarView() {
           {sevRows.length > 0 && (
             <p className="mt-3 text-xs text-[#6b6191]">Queue composition by severity: {sevRows.map(([s, n]) => `${s} ${n}`).join(' · ')}</p>
           )}
+          {/* v24: composite shift score — grade + the four weighted parts */}
+          <div className="aar-avoid-break mt-4 flex flex-wrap items-stretch gap-4 rounded-md border border-[#d8d0ee] bg-white p-3.5">
+            <div className="flex items-center gap-3">
+              <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-md border-2 text-2xl font-black ${report.score.total >= 70 ? 'border-[#1a7a4a] text-[#1a7a4a]' : report.score.total >= 55 ? 'border-[#96690f] text-[#96690f]' : 'border-[#b42334] text-[#b42334]'}`}>{report.score.grade}</div>
+              <div>
+                <div className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#8478ab]">shift score</div>
+                <div className="text-xl font-black tabular-nums">{report.score.total}<span className="text-xs font-bold text-[#8478ab]">/100</span></div>
+                <div className="text-[11px] font-bold">{report.score.label}</div>
+              </div>
+            </div>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              {report.score.parts.map((p) => (
+                <div key={p.label}>
+                  <div className="flex items-baseline justify-between gap-2 text-[10px]">
+                    <span className="font-bold">{p.label} <span className="font-normal text-[#8478ab]">· {p.weight}% weight</span></span>
+                    <span className="font-mono tabular-nums text-[#6b6191]">{p.earned}/100</span>
+                  </div>
+                  <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-[#efeaf9]">
+                    <div className={`h-full rounded-full ${p.earned >= 70 ? 'bg-[#1a7a4a]' : p.earned >= 50 ? 'bg-[#96690f]' : 'bg-[#b42334]'}`} style={{ width: `${Math.max(2, p.earned)}%` }} />
+                  </div>
+                  <div className="mt-0.5 text-[9.5px] text-[#6b6191]">{p.note}</div>
+                </div>
+              ))}
+            </div>
+          </div>
         </Section>
 
         <Section n={2} title="What was done — disposition record">
@@ -152,6 +177,7 @@ export function AarView() {
                     <th className="px-2 py-2">Sev</th>
                     <th className="px-2 py-2">Disposition</th>
                     <th className="px-2 py-2">Verdict</th>
+                    <th className="px-2 py-2" title="Graded investigation quality — evidence tabs opened, checklist, timeline, containment">Inv.</th>
                     <th className="px-2 py-2">Triage time</th>
                     <th className="px-2 py-2">Handling</th>
                   </tr>
@@ -168,6 +194,7 @@ export function AarView() {
                       <td className="px-2 py-1.5">
                         <span className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${VERDICT_STYLE[r.verdict]}`}>{r.verdict}</span>
                       </td>
+                      <td className="px-2 py-1.5 font-mono tabular-nums">{r.investigationScore != null ? <span className={r.investigationScore >= 70 ? 'font-bold text-[#1a7a4a]' : r.investigationScore >= 50 ? 'text-[#96690f]' : 'text-[#b42334]'}>{r.investigationScore}</span> : '—'}</td>
                       <td className="px-2 py-1.5 font-mono tabular-nums">{r.secondsToClassify != null ? (r.secondsToClassify >= 60 ? `${Math.floor(r.secondsToClassify / 60)}m${r.secondsToClassify % 60}s` : `${r.secondsToClassify}s`) : '—'}</td>
                       <td className="px-2 py-1.5 text-[10px] text-[#6b6191]">
                         {[r.escalated ? 'escalated' : null, r.contained ? 'containment' : null, r.notes ? `${r.notes} note${r.notes > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || '—'}

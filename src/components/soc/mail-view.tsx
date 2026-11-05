@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow } from 'lucide-react'
+import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSoc } from '@/store/soc-client'
 
@@ -31,6 +31,7 @@ interface MailRow {
   severity: string
   status: string
   classification?: string
+  phishReported?: boolean
   receivedAt: string
   from: string
   replyTo?: string
@@ -96,6 +97,10 @@ export function MailView() {
   // v22: graded disposition without leaving the mailbox
   const [dispoBusy, setDispoBusy] = useState(false)
   const [dispoMsg, setDispoMsg] = useState<string | null>(null)
+  // v24: mailbox search + triage filters; bench search
+  const [q, setQ] = useState('')
+  const [mailFilter, setMailFilter] = useState<'all' | 'dmarc-fail' | 'attachments' | 'campaign' | 'detonated' | 'untriaged'>('all')
+  const [caseQ, setCaseQ] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -108,6 +113,28 @@ export function MailView() {
 
   const sel = useMemo(() => wire?.mail.find((m) => m.alertId === selId) ?? null, [wire, selId])
   const selCase = useMemo(() => wire?.malware.find((m) => m.alertId === caseId) ?? null, [wire, caseId])
+
+  // v24: filtered mailbox — the 60-row pool needs a real triage surface
+  const mailList = useMemo(() => {
+    if (!wire) return []
+    const needle = q.trim().toLowerCase()
+    return wire.mail.filter((m) => {
+      if (mailFilter === 'dmarc-fail' && !/^fail/i.test(m.dmarc.trim())) return false
+      if (mailFilter === 'attachments' && m.attachments.length === 0) return false
+      if (mailFilter === 'campaign' && m.peers.length === 0) return false
+      if (mailFilter === 'detonated' && !m.detonation) return false
+      if (mailFilter === 'untriaged' && (m.classification || m.status === 'Resolved')) return false
+      if (needle && !`${m.subject} ${m.from} ${m.messageId} ${m.recipients.join(' ')}`.toLowerCase().includes(needle)) return false
+      return true
+    })
+  }, [wire, q, mailFilter])
+
+  const caseList = useMemo(() => {
+    if (!wire) return []
+    const needle = caseQ.trim().toLowerCase()
+    if (!needle) return wire.malware
+    return wire.malware.filter((c) => `${c.title} ${c.hostname ?? ''} ${c.deviceId} ${c.loggedInUser} ${c.sandboxVerdict ?? ''} ${c.attackId ?? ''} ${c.attackName ?? ''}`.toLowerCase().includes(needle))
+  }, [wire, caseQ])
 
   if (!wire) {
     return (
@@ -133,6 +160,23 @@ export function MailView() {
       await load()
     } catch {
       setDispoMsg('Classification failed — the action API did not respond.')
+    } finally {
+      setDispoBusy(false)
+    }
+  }
+
+  // v24: SEG phish report — graded server action (+2 XP, timeline record,
+  // gateway campaign pull). The button stays truthful: disabled while busy.
+  const reportPhish = async (alertId: string) => {
+    setDispoBusy(true)
+    setDispoMsg(null)
+    try {
+      const r = await fetch('/api/soc/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'report-phish', alertId }) })
+      const j = (await r.json()) as { ok: boolean; message: string }
+      setDispoMsg(j.message)
+      await load()
+    } catch {
+      setDispoMsg('Phish report failed — the action API did not respond.')
     } finally {
       setDispoBusy(false)
     }
@@ -193,26 +237,46 @@ export function MailView() {
         ) : (
           <div className="grid gap-4 lg:grid-cols-[380px_1fr]">
             {/* list */}
-            <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
-              {wire.mail.map((m) => (
-                <button key={m.alertId} onClick={() => { setSelId(m.alertId); setShowRaw(false) }}
-                  className={cn('w-full rounded-lg border p-3 text-left transition-colors',
-                    selId === m.alertId ? 'border-cyan-500/50 bg-cyan-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-500 dark:hover:border-zinc-600')}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[12px] font-semibold text-zinc-200">{m.subject}</span>
-                    <span className={cn('shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', sevTone(m.severity))}>{m.severity}</span>
-                  </div>
-                  <div className="mt-1 truncate font-mono text-[10px] text-zinc-500">{m.from}</div>
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.spf))}>SPF {/^pass/i.test(m.spf.trim()) ? '✓' : /^softfail/i.test(m.spf.trim()) ? '~' : '✗'}</span>
-                    <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.dkim))}>DKIM {/^pass/i.test(m.dkim.trim()) ? '✓' : '✗'}</span>
-                    <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.dmarc))}>DMARC {/^pass/i.test(m.dmarc.trim()) ? '✓' : '✗'}</span>
-                    {m.attachments.length ? <span className="inline-flex items-center gap-0.5 rounded border border-zinc-700 px-1 py-0.5 font-mono text-[8px] text-zinc-500"><Paperclip className="h-2.5 w-2.5" />{m.attachments.length}</span> : null}
-                    {m.detonation ? <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1 py-0.5 font-mono text-[8px] font-bold text-rose-700 dark:text-rose-300">detonated</span> : null}
-                    {m.peers.length ? <span className="inline-flex items-center gap-0.5 rounded border border-violet-500/40 px-1 py-0.5 font-mono text-[8px] text-violet-700 dark:text-violet-300"><Users className="h-2.5 w-2.5" />campaign ×{m.peers.length + 1}</span> : null}
-                  </div>
-                </button>
-              ))}
+            <div className="min-w-0">
+              {/* v24: search + triage filters */}
+              <div className="relative mb-1.5">
+                <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search subject, sender, recipient, Message-ID…"
+                  className="h-8 w-full rounded border border-zinc-700 bg-zinc-900 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-cyan-500/60 focus:outline-none" />
+              </div>
+              <div className="mb-2 flex flex-wrap gap-1">
+                {([['all', 'All'], ['dmarc-fail', 'DMARC fail'], ['attachments', 'Attachments'], ['campaign', 'Campaign'], ['detonated', 'Detonated'], ['untriaged', 'Untriaged']] as const).map(([id, label]) => (
+                  <button key={id} onClick={() => setMailFilter(id)}
+                    className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide transition-colors',
+                      mailFilter === id ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200' : 'border-zinc-700 text-zinc-500 hover:border-zinc-500')}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
+                {mailList.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-zinc-800 p-6 text-center text-xs text-zinc-500">No messages match this search/filter — clear it or switch intensity; the engine streams new waves continuously.</div>
+                ) : mailList.map((m) => (
+                  <button key={m.alertId} onClick={() => { setSelId(m.alertId); setShowRaw(false) }}
+                    className={cn('w-full rounded-lg border p-3 text-left transition-colors',
+                      selId === m.alertId ? 'border-cyan-500/50 bg-cyan-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-500 dark:hover:border-zinc-600')}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[12px] font-semibold text-zinc-200">{m.subject}</span>
+                      <span className={cn('shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', sevTone(m.severity))}>{m.severity}</span>
+                    </div>
+                    <div className="mt-1 truncate font-mono text-[10px] text-zinc-500">{m.from}</div>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.spf))}>SPF {/^pass/i.test(m.spf.trim()) ? '✓' : /^softfail/i.test(m.spf.trim()) ? '~' : '✗'}</span>
+                      <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.dkim))}>DKIM {/^pass/i.test(m.dkim.trim()) ? '✓' : '✗'}</span>
+                      <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.dmarc))}>DMARC {/^pass/i.test(m.dmarc.trim()) ? '✓' : '✗'}</span>
+                      {m.phishReported ? <span className="inline-flex items-center gap-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-1 py-0.5 font-mono text-[8px] font-bold text-emerald-700 dark:text-emerald-300"><Flag className="h-2.5 w-2.5" />reported</span> : null}
+                      {m.attachments.length ? <span className="inline-flex items-center gap-0.5 rounded border border-zinc-700 px-1 py-0.5 font-mono text-[8px] text-zinc-500"><Paperclip className="h-2.5 w-2.5" />{m.attachments.length}</span> : null}
+                      {m.detonation ? <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1 py-0.5 font-mono text-[8px] font-bold text-rose-700 dark:text-rose-300">detonated</span> : null}
+                      {m.peers.length ? <span className="inline-flex items-center gap-0.5 rounded border border-violet-500/40 px-1 py-0.5 font-mono text-[8px] text-violet-700 dark:text-violet-300"><Users className="h-2.5 w-2.5" />campaign ×{m.peers.length + 1}</span> : null}
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* detail */}
@@ -246,6 +310,16 @@ export function MailView() {
                       </div>
                     )}
                   </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    {sel.phishReported ? (
+                      <span className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"><Flag className="h-3 w-3" /> reported to SEC — gateway campaign pull filed</span>
+                    ) : (
+                      <Button size="sm" variant="outline" className="h-7 border-amber-500/50 px-2 text-[10px] font-bold text-amber-700 hover:bg-amber-500/15 dark:text-amber-300" disabled={dispoBusy}
+                        onClick={() => void reportPhish(sel.alertId)} title="Submit this message to the secure email gateway: pulls matching messages from every mailbox, burns URLs at the proxy, feeds TI. +2 XP">
+                        <Flag className="mr-1 h-3 w-3" /> Report phish to SEC
+                      </Button>
+                    )}
+                  </div>
                   <p className="mt-1 text-[9px] leading-relaxed text-zinc-600">Graded exactly like Alert Triage — evidence-first: authentication alone is not a verdict (SPF fails on forwarded mail too); let the attachment detonation, URL reputation and recipient scope decide.</p>
                   {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">{dispoMsg}</p> : null}
                 </div>
@@ -266,8 +340,41 @@ export function MailView() {
                       </div>
                     ))}
                   </div>
+                  {(() => {
+                    // v24: computed auth drill-down — per-message signals, not static prose
+                    const fromDom = domainOf(sel.from).toLowerCase()
+                    const replyDom = sel.replyTo ? domainOf(sel.replyTo).toLowerCase() : null
+                    const spfPass = /^pass/i.test(sel.spf.trim())
+                    const dkimPass = /^pass/i.test(sel.dkim.trim())
+                    const dmarcPass = /^pass/i.test(sel.dmarc.trim())
+                    const signals: Array<{ good: boolean; text: string }> = []
+                    signals.push(spfPass
+                      ? { good: true, text: `SPF pass — the sending IP is authorized by ${fromDom} (or a forwarder added it).` }
+                      : { good: false, text: `SPF ${sel.spf.split(' ')[0]} — sending IP not authorized for ${fromDom}. Legitimate on forwarded mail; damning on direct delivery (${sel.deliveryStatus}).` })
+                    signals.push(dkimPass
+                      ? { good: true, text: 'DKIM pass — valid cryptographic signature; the message was not modified in transit.' }
+                      : { good: false, text: 'DKIM fail/missing — no verifiable signature. Normal for spoofed mail; legitimate bulk mail almost always signs.' })
+                    signals.push(dmarcPass
+                      ? { good: true, text: 'DMARC pass — SPF or DKIM aligned with the From domain. Authentication alone is still not a verdict — lookalike domains pass everything.' }
+                      : { good: false, text: `DMARC ${sel.dmarc.split(' ')[0]} — neither mechanism aligned with ${fromDom}. Policy: ${/p=reject/i.test(sel.dmarc) ? 'p=reject — the gateway should refuse delivery' : /p=quarantine/i.test(sel.dmarc) ? 'p=quarantine — spam folder, not inbox' : 'monitor-only — reaching the inbox is NOT a safety signal'}.` })
+                    if (replyDom && replyDom !== fromDom) signals.push({ good: false, text: `Reply-To mismatch — replies go to ${replyDom}, not ${fromDom}. Classic reply-to swap for BEC payoff.` })
+                    else signals.push({ good: true, text: 'Reply-To aligned with From (or absent) — no reply-to hijack on this message.' })
+                    if (sel.recipients.length >= 3) signals.push({ good: false, text: `Blast radius — ${sel.recipients.length} recipients${sel.peers.length ? ` + ${sel.peers.length} campaign peers` : ''}: this is a spray, not correspondence.` })
+                    return (
+                      <div className="mt-2 rounded border border-cyan-500/25 bg-cyan-500/[0.04] p-2.5">
+                        <div className="mb-1 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300"><AlignLeft className="h-3 w-3" /> auth analysis — this message</div>
+                        <ul className="space-y-1">
+                          {signals.map((s, i) => (
+                            <li key={i} className="flex items-start gap-1.5 text-[10.5px] leading-relaxed">
+                              <span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', s.good ? 'bg-emerald-400' : 'bg-rose-400')} />
+                              <span className="text-zinc-300">{s.text}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )
+                  })()}
                   <p className="mt-1.5 text-[9.5px] leading-relaxed text-zinc-600">
-                    <span className="font-bold uppercase tracking-wider">How to read it: </span>
                     SPF fails when the sending IP is not authorized for the From domain; DKIM missing means no cryptographic signature to verify; DMARC is the policy that ties both — fail + p=quarantine/reject is the gateway&apos;s strongest signal, yet none of it is proof: lookalike domains pass everything, and forwarded mail fails SPF legitimately. Align the verdict with the payload and URL evidence below.
                   </p>
                   {showRaw ? (
@@ -363,8 +470,17 @@ export function MailView() {
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-10 text-center text-sm text-zinc-500">No endpoint/sandbox cases in the current pool yet.</div>
         ) : (
           <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-            <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
-              {wire.malware.map((c) => (
+            <div className="min-w-0">
+              {/* v24: bench search */}
+              <div className="relative mb-2">
+                <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
+                <input value={caseQ} onChange={(e) => setCaseQ(e.target.value)} placeholder="Search host, verdict, ATT&CK, user…"
+                  className="h-8 w-full rounded border border-zinc-700 bg-zinc-900 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-violet-500/60 focus:outline-none" />
+              </div>
+              <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
+                {caseList.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-zinc-800 p-6 text-center text-xs text-zinc-500">No cases match this search — clear it to see the full bench.</div>
+                ) : caseList.map((c) => (
                 <button key={c.alertId} onClick={() => setCaseId(c.alertId)}
                   className={cn('w-full rounded-lg border p-3 text-left transition-colors', caseId === c.alertId ? 'border-violet-500/50 bg-violet-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-500 dark:hover:border-zinc-600')}>
                   <div className="flex items-center justify-between gap-2">
@@ -375,6 +491,7 @@ export function MailView() {
                   {c.sandboxVerdict ? <div className="mt-1 truncate font-mono text-[9px] text-rose-700 dark:text-rose-300/80">{c.sandboxVerdict}</div> : null}
                 </button>
               ))}
+              </div>
             </div>
             {selCase ? (
               <div className="max-h-[560px] space-y-4 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 dark:border-zinc-800">
@@ -401,7 +518,7 @@ export function MailView() {
                 <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.04] px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Disposition</span>
-                    {selCase.status === 'Classified' || (selCase as { classification?: string }).classification ? (
+                    {selCase.status === 'Classified' ? (
                       <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">filed — see Alert Triage</span>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">

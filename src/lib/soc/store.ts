@@ -293,7 +293,10 @@ interface ShiftSnapshotData {
   selectedAlertFallback?: string | null
 }
 
-const SNAPSHOT_MAX_ALERTS = 250
+// v23: the ingest ceiling lets the pool sit between 250 and 300 alerts
+// (splice(250) only fires past 300) — snapshotting 250 silently lost up to 50
+// alerts on every restart, which aged out hunt candidates mid-investigation.
+const SNAPSHOT_MAX_ALERTS = 300
 
 function serializeLiveState(): ShiftSnapshotData {
   const s = store()
@@ -329,8 +332,8 @@ function hydrateLiveState(data: ShiftSnapshotData): void {
   for (const id of data.alertOrder ?? []) {
     if (!seen.has(id) && s.alerts.has(id)) { s.alertOrder.push(id); seen.add(id) }
   }
-  if (s.alertOrder.length > 300) {
-    const overflow = s.alertOrder.splice(250)
+  if (s.alertOrder.length > 320) {
+    const overflow = s.alertOrder.splice(300)
     for (const id of overflow) s.alerts.delete(id)
   }
   // incidents: merge by id, newest first
@@ -647,6 +650,30 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
   return {
     ok: true, kind: 'bad', xpDelta: penalty, alert: a,
     message: `Incorrect — this was a ${a.groundTruth}, not ${classification}. ${a.why}`,
+  }
+}
+
+/** v24 — SEG-style phish report, filed straight from the Mail workbench.
+ *  The real SOC/SEC workflow: submit the sample to the gateway, which pulls
+ *  matching messages from every recipient mailbox and feeds the TI pipeline.
+ *  +2 XP the first time an alert is reported (report-fatigue guard); the
+ *  submission lands on the alert timeline so the graded investigation sees it. */
+export async function reportPhishAlert(alertId: string): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const a = s.alerts.get(alertId)
+  if (!a) return { ok: false, message: 'Alert not found' }
+  const already = a.timeline.some((t) => t.text.startsWith('Phish report submitted'))
+  a.timeline.push({ at: new Date().toISOString(), by: 'you', text: 'Phish report submitted to the SEC/gateway — campaign pull requested' })
+  touchLiveState()
+  if (already) {
+    return { ok: true, kind: 'info', xpDelta: 0, alert: a, message: 'Phish report re-confirmed — the gateway already holds this submission.' }
+  }
+  s.progress.xp += 2
+  await persistProfile()
+  return {
+    ok: true, kind: 'good', xpDelta: 2, alert: a,
+    message: 'Phish report filed — +2 XP. The gateway will pull matching messages from every recipient mailbox and burn the URL at the proxy.',
   }
 }
 
@@ -1910,9 +1937,13 @@ export async function huntAction(body:
   if (body.type === 'finding') {
     if (hunt.status !== 'active') return { ok: false, message: 'Hunt is closed' }
     const alert = s.alerts.get(body.alertId)
+    // v23: the pool is a rolling window — a candidate can age out mid-hunt.
+    // The candidate's cached title keeps the finding (and the report) readable.
+    const cand = hunt.candidates.find((c) => c.alertId === body.alertId)
+    if (!alert && !cand) return { ok: false, message: 'Alert not found in the pool and not a candidate of this hunt' }
     const f: HuntFinding = {
       alertId: body.alertId,
-      title: alert?.title ?? body.alertId,
+      title: alert?.title ?? cand?.title ?? body.alertId,
       call: body.call,
       note: body.note.trim().slice(0, 400),
       at: new Date().toISOString(),
@@ -1941,10 +1972,20 @@ export async function huntAction(body:
     let value = body.type === 'pivot-value' ? body.value : ''
     if (body.type === 'pivot') {
       const alert = s.alerts.get(body.alertId)
-      if (!alert) return { ok: false, message: 'Alert not found in the pool' }
-      const v = huntMod.huntEntityValue(alert, kind)
-      if (!v) return { ok: false, message: `No ${kind} entity on ${alert.id} to pivot on` }
-      value = v
+      if (alert) {
+        const v = huntMod.huntEntityValue(alert, kind)
+        if (!v) return { ok: false, message: `No ${kind} entity on ${alert.id} to pivot on` }
+        value = v
+      } else {
+        // v23: aged-out candidate — pivot from the candidate's cached entity
+        // snapshot instead of failing. Real SIEMs keep pivot data for the
+        // investigation window even after raw events roll off the hot index.
+        const cand = hunt.candidates.find((c) => c.alertId === body.alertId)
+        if (!cand) return { ok: false, message: 'Alert not found in the pool and not a candidate of this hunt' }
+        const v = huntMod.candidateEntityValue(cand, kind)
+        if (!v) return { ok: false, message: `No ${kind} entity cached on ${cand.alertId} to pivot on` }
+        value = v
+      }
     }
     const matches = huntMod.pivotHunt(kind, value, [...s.alerts.values()], body.type === 'pivot' ? body.alertId : undefined)
     if (!hunt.pivots.some((p) => p.key === `${kind}:${value}`)) {
@@ -2037,6 +2078,10 @@ export async function huntState(): Promise<{
   sessions: HuntSession[]
   active: HuntSession | null
   poolSize: number
+  /** v23: the server's live pool ids — the client wire is dieted to the newest
+   *  100 alerts, so the client cannot tell "aged out" from "not wired" on its
+   *  own. The hunt UI uses this to badge aged-out candidates accurately. */
+  poolIds: string[]
 }> {
   await loadPersisted()
   const s = store()
@@ -2047,6 +2092,7 @@ export async function huntState(): Promise<{
     sessions: s.hunt.sessions,
     active: s.hunt.sessions.find((h) => h.status === 'active') ?? null,
     poolSize: s.alerts.size,
+    poolIds: [...s.alerts.keys()],
   }
 }
 

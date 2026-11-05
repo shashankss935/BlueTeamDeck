@@ -22,7 +22,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp, X, TerminalSquare, Network, NotebookPen, ExternalLink, ListChecks, Radar, CalendarClock, Lightbulb } from 'lucide-react'
+import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp, X, TerminalSquare, Network, NotebookPen, ExternalLink, ListChecks, Radar, CalendarClock, Lightbulb, FileText, Grid3X3 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { HuntCandidate, HuntEntityKind, HuntHypothesis, HuntQueryResult, HuntSession, CustomHuntQueryResult } from '@/lib/soc/hunt'
 import { useSoc, type HuntSeed } from '@/store/soc-client'
@@ -32,6 +32,7 @@ interface HuntWire {
   sessions: HuntSession[]
   active: HuntSession | null
   poolSize: number
+  poolIds?: string[]          // v23: server pool ids — truth for aged-out detection
 }
 
 interface ActResponse {
@@ -73,7 +74,7 @@ export function HuntView() {
   const { huntSeed, setHuntSeed, setIoaFocus, setView, selectAlert } = useSoc()
   const [wire, setWire] = useState<HuntWire | null>(null)
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<string | null>(null)
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [noteFor, setNoteFor] = useState<string | null>(null)
   const [noteText, setNoteText] = useState('')
   const [openPlan, setOpenPlan] = useState<string | null>(null)
@@ -115,7 +116,7 @@ export function HuntView() {
     try {
       const res = await fetch('/api/soc/hunt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       const r = (await res.json()) as ActResponse
-      setStatus(r.ok ? (okMsg ? okMsg(r) : r.message) : r.message)
+      setStatus({ ok: r.ok, text: r.ok ? (okMsg ? okMsg(r) : r.message) : r.message })
       await load()
       return r
     } catch {
@@ -178,7 +179,76 @@ export function HuntView() {
     if (r?.ok && r.matches) setPivot({ key: r.pivotKey ?? `${kind}:${r.pivotValue}`, kind, value: r.pivotValue ?? '', matches: r.matches })
   }
 
-  const openInTriage = (alertId: string) => { selectAlert(alertId); setView('triage') }
+  // v23: the live pool is a rolling window (~300 alerts) — a candidate or pivot
+  // hit can age out mid-hunt. Trust the SERVER's poolIds (the client wire is
+  // dieted to the newest 100 alerts, so client-side absence proves nothing).
+  // Aged-out leads keep working here via the candidate's cached evidence.
+  const inServerPool = (alertId: string) => wire?.poolIds?.includes(alertId) ?? false
+
+  // v24: hypothesis lifecycle — the program-level state of every hypothesis,
+  // derived from closed hunt outcomes (PEAK/TaHiTI cadence discipline).
+  const hypStats = (hypId: string) => {
+    if (!wire) return { closed: 0, tp: 0, bp: 0, gap: 0, state: 'untested' as const }
+    const closed = wire.sessions.filter((s) => s.hypothesisId === hypId && s.status === 'closed')
+    const tp = closed.filter((s) => s.outcome === 'tp').length
+    const bp = closed.filter((s) => s.outcome === 'bp').length
+    const gap = closed.filter((s) => s.outcome === 'gap').length
+    const state = closed.length === 0 ? 'untested' : tp > 0 ? 'validated' : gap > 0 ? 'gap-found' : 'baselined'
+    return { closed: closed.length, tp, bp, gap, state }
+  }
+
+  const HUNT_STATE_META: Record<string, { label: string; cls: string }> = {
+    untested: { label: 'UNTESTED', cls: 'border-zinc-600 text-zinc-500' },
+    baselined: { label: 'BASELINED', cls: 'border-emerald-500/50 text-emerald-700 dark:text-emerald-300' },
+    'gap-found': { label: 'GAP FOUND', cls: 'border-amber-500/50 text-amber-700 dark:text-amber-300' },
+    validated: { label: 'VALIDATED', cls: 'border-rose-500/50 text-rose-700 dark:text-rose-300' },
+  }
+
+  // v24: print a closed hunt as the report an IR lead actually reads —
+  // hypothesis, journal, findings, pivots, conclusion. Zero dependencies.
+  const printHuntReport = (s: HuntSession) => {
+    const hyp = wire?.hypotheses.find((h) => h.id === s.hypothesisId)
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    const w = window.open('', '_blank', 'width=900,height=1000')
+    if (!w) return
+    const rows = s.findings.map((f) => `<tr><td class="mono">${esc(f.alertId)}</td><td>${esc(f.title)}</td><td class="call ${f.call}">${f.call.toUpperCase()}</td><td>${esc(f.note)}</td></tr>`).join('')
+    const steps = [...s.steps].map((st) => `<tr><td class="mono">${new Date(st.at).toLocaleString()}</td><td>${st.kind}</td><td>${esc(st.label)}</td></tr>`).join('')
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(s.id)} — Threat Hunt Report</title><style>
+      body{font-family:ui-sans-serif,system-ui,sans-serif;color:#111;max-width:820px;margin:32px auto;padding:0 24px;font-size:13px;line-height:1.55}
+      h1{font-size:20px;margin:0 0 2px} h2{font-size:13px;text-transform:uppercase;letter-spacing:.12em;border-bottom:1px solid #ddd;padding-bottom:4px;margin:22px 0 8px}
+      .meta{color:#555;font-size:11px;margin-bottom:14px} .tag{display:inline-block;border:1px solid #bbb;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-right:6px}
+      table{width:100%;border-collapse:collapse;font-size:11px} td,th{border:1px solid #ddd;padding:4px 7px;text-align:left;vertical-align:top} th{background:#f3f0fb;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+      .mono{font-family:ui-monospace,monospace;font-size:10px} .call.suspicious{color:#be123c;font-weight:700}.call.benign{color:#047857;font-weight:700}.call.uncertain{color:#b45309;font-weight:700}
+      .concl{background:#f6f4fc;border-left:3px solid #7c3aed;padding:10px 12px;margin-top:6px}
+      footer{margin-top:26px;color:#888;font-size:10px}
+    </style></head><body>
+      <h1>Threat Hunt Report — ${esc(s.id)}</h1>
+      <div class="meta">TaHiTI targeted hunting · generated ${new Date().toLocaleString()}</div>
+      <div><span class="tag">${esc(s.kind)}</span><span class="tag">${esc(s.entry)}</span><span class="tag">outcome: ${s.outcome ? esc(s.outcome === 'tp' ? 'TRUE POSITIVE FOUND' : s.outcome === 'bp' ? 'BENIGN PROVEN' : 'DETECTION GAP DOCUMENTED') : esc(s.status)}</span></div>
+      <h2>Hypothesis under test</h2>
+      <p><strong>${esc(s.title)}</strong><br/>${esc(hyp?.statement ?? '')}</p>
+      ${hyp ? `<p class="mono" style="color:#555">baseline checked: ${esc(hyp.baseline)}</p>` : ''}
+      <h2>Findings (${s.findings.length})</h2>
+      ${s.findings.length ? `<table><tr><th>Alert</th><th>Title</th><th>Call</th><th>Analyst note</th></tr>${rows}</table>` : '<p style="color:#777">No candidates triaged — negative/benign hunt.</p>'}
+      <h2>Hunt journal (${s.steps.length} actions)</h2>
+      <table><tr><th>Time</th><th>Kind</th><th>Action</th></tr>${steps}</table>
+      <h2>Pivots & queries</h2>
+      <p>${s.pivots.length} entity pivot(s): ${s.pivots.map((p) => esc(p.key)).join(', ') || '—'}<br/>${s.queriesRun.length}/${hyp?.queryPlan.length ?? 0} planned queries run · ${s.customQueries ?? 0} custom quer${(s.customQueries ?? 0) === 1 ? 'y' : 'ies'}${s.alternativesConsidered?.length ? ` · ${s.alternativesConsidered.length} alternative hypothesis(es) weighed` : ''}</p>
+      <h2>Conclusion</h2>
+      <div class="concl">${esc(s.conclusion ?? '—')}</div>
+      <footer>CyberRange SOC — analyst training platform · hunt ${esc(s.id)} · started ${new Date(s.startedAt).toLocaleString()}${s.closedAt ? ` · closed ${new Date(s.closedAt).toLocaleString()}` : ''}</footer>
+    </body></html>`)
+    w.document.close()
+    w.focus()
+    w.print()
+  }
+  const openInTriage = (alertId: string) => {
+    if (!inServerPool(alertId)) {
+      setStatus({ ok: false, text: `This lead has aged out of the live pool (rolling retention) — its evidence snapshot is still cached in the candidate card. Use inspect + pivot here and record your call from that; real SOCs hit the same wall when raw events roll off the hot index mid-investigation.` })
+      return
+    }
+    selectAlert(alertId); setView('triage')
+  }
 
   return (
     <div className="space-y-5">
@@ -195,7 +265,10 @@ export function HuntView() {
       </header>
 
       {status ? (
-        <div className={cn('rounded-lg border px-3.5 py-2.5 text-xs', 'border-rose-500/30 bg-rose-500/10 text-rose-800 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200')}>{status}</div>
+        <div className={cn('rounded-lg border px-3.5 py-2.5 text-xs',
+          status.ok
+            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200'
+            : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200')}>{status.text}</div>
       ) : null}
 
       {/* one-shot banner: seeded from the IOA rule pack */}
@@ -249,6 +322,7 @@ export function HuntView() {
                   {active.candidates.map((c: HuntCandidate) => {
                     const f = active.findings.find((x) => x.alertId === c.alertId)
                     const isOpen = expanded === c.alertId
+                    const inPool = inServerPool(c.alertId)
                     return (
                       <div key={c.alertId} id={`cand-${c.alertId}`} className={cn(
                         'rounded-lg border bg-zinc-950/40 p-3 transition-colors',
@@ -256,8 +330,10 @@ export function HuntView() {
                       )}>
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="truncate text-[13px] font-semibold text-zinc-200">{c.title}
-                              {c.similar ? <span className="ml-1.5 rounded bg-zinc-800/80 px-1 py-0.5 font-mono text-[9px] text-zinc-500" title={`${c.similar} more matching alert(s) in the pool`}>×{c.similar + 1} similar</span> : null}
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="min-w-0 truncate text-[13px] font-semibold text-zinc-200">{c.title}</span>
+                              {c.similar ? <span className="shrink-0 rounded bg-zinc-800/80 px-1 py-0.5 font-mono text-[9px] text-zinc-500" title={`${c.similar} more matching alert(s) in the pool`}>×{c.similar + 1} similar</span> : null}
+                              {!inPool ? <span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-bold uppercase text-amber-700 dark:text-amber-300" title="This alert rolled off the live pool — its evidence snapshot is cached on the candidate. Inspect + pivot still work.">aged out · cached</span> : null}
                             </div>
                             <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
                               {c.alertId} · {c.source} · {c.type}{c.attackId ? ` · ATT&CK ${c.attackId}` : ''} · {new Date(c.createdAt).toLocaleTimeString([], { hour12: false })}
@@ -465,7 +541,7 @@ export function HuntView() {
                         ))}
                       </div>
                     ) : (
-                      <p className="text-[10px] italic text-zinc-500">Zero hits is a finding too — you just proven a negative for this scope. Log it in the journal.</p>
+                      <p className="text-[10px] italic text-zinc-500">Zero hits is a finding too — you just proved a negative for this scope. Log it in the journal.</p>
                     )}
                   </div>
                 ) : null}
@@ -703,10 +779,40 @@ export function HuntView() {
             <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">Targeted hypotheses</h2>
             <span className="rounded bg-zinc-800/70 px-2 py-0.5 font-mono text-[9px] uppercase text-zinc-500">pick one → hunt runs against the live pool</span>
           </div>
+          {(() => {
+            // v24: hunt program coverage board — the cadence view a hunt lead runs:
+            // which hypotheses are tested, what they proved, what is still untouched.
+            const stats = wire.hypotheses.map((h) => ({ h, st: hypStats(h.id) }))
+            const tested = stats.filter((x) => x.st.closed > 0).length
+            const validated = stats.filter((x) => x.st.state === 'validated').length
+            const baselined = stats.filter((x) => x.st.state === 'baselined').length
+            const gaps = stats.filter((x) => x.st.state === 'gap-found').length
+            return (
+              <div className="mb-4 rounded-xl border border-fuchsia-500/25 bg-fuchsia-500/[0.04] p-3.5">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-fuchsia-700 dark:text-fuchsia-300"><Grid3X3 className="h-3.5 w-3.5" /> Hunt program coverage</h3>
+                  <span className="font-mono text-[9.5px] uppercase tracking-wide text-zinc-500">{tested}/{wire.hypotheses.length} tested · {validated} validated · {baselined} baselined · {gaps} gap-found</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {stats.map(({ h, st }) => {
+                    const meta = HUNT_STATE_META[st.state]
+                    return (
+                      <button key={h.id} title={`${h.title} — ${meta.label}${st.closed ? ` (${st.closed} closed: ${st.tp} TP / ${st.bp} BP / ${st.gap} GAP)` : ''}`}
+                        onClick={() => document.getElementById(`hyp-${h.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                        className={cn('rounded border px-2 py-1 text-left transition-colors hover:bg-fuchsia-500/10', meta.cls)}>
+                        <span className="block font-mono text-[9px] font-bold">{h.attackId ?? h.id}</span>
+                        <span className="block max-w-40 truncate text-[8.5px] opacity-80">{h.title}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="mt-2 text-[9.5px] leading-relaxed text-zinc-600">A hypothesis is only retired when it is BASELINED (benign proven) or its GAP is in the detection backlog — VALIDATED means evil was found and the technique now needs a rule, not another hunt.</p>
+              </div>
+            )
+          })()}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {wire.hypotheses.map((h) => {
               const km = KIND_META[h.kind]
-              const done = wire.sessions.filter((s) => s.hypothesisId === h.id && s.status === 'closed').length
               return (
                 <div key={h.id} id={`hyp-${h.id}`} className={cn('flex flex-col rounded-xl border bg-zinc-900/50 p-4 transition-colors hover:border-fuchsia-500/40 dark:bg-zinc-900/50', seeded?.hypothesisId === h.id ? 'border-fuchsia-500/60 ring-1 ring-fuchsia-500/40' : 'border-zinc-800')}>
                   <div className="flex items-center justify-between gap-2">
@@ -736,7 +842,13 @@ export function HuntView() {
                     </div>
                   ) : null}
                   <div className="mt-3 flex items-center justify-between">
-                    {done > 0 ? <span className="font-mono text-[9px] uppercase text-zinc-500">{done} closed hunt{done > 1 ? 's' : ''}</span> : <span />}
+                    {(() => {
+                      const st = hypStats(h.id)
+                      const meta = HUNT_STATE_META[st.state]
+                      return (
+                        <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wide', meta.cls)}>{meta.label}{st.closed > 0 ? ` · ${st.closed}` : ''}</span>
+                      )
+                    })()}
                     <Button size="sm" variant="outline" className="border-fuchsia-500/50 text-[11px] text-fuchsia-700 hover:bg-fuchsia-500/15 dark:text-fuchsia-300" disabled={busy}
                       onClick={() => void act({ type: 'start', hypothesisId: h.id }).then(() => { setQueryResults({}); setPivot(null); setCustomRes(null) })}>
                       <Crosshair className="mr-1 h-3 w-3" /> Start hunt
@@ -777,6 +889,13 @@ export function HuntView() {
                   <Radar className="h-3 w-3" /> {s.candidates.length} cand · {s.findings.length} triaged · {s.queriesRun.length} queries · {s.pivots.length} pivots
                 </span>
                 {s.conclusion ? <p className="w-full text-[11px] italic leading-relaxed text-zinc-500">“{s.conclusion}”</p> : null}
+                {s.status === 'closed' ? (
+                  <button className="ml-auto inline-flex shrink-0 items-center gap-1 rounded border border-zinc-700 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-zinc-400 transition-colors hover:border-cyan-500/50 hover:text-cyan-700 dark:hover:text-cyan-300"
+                    title="Open the printable hunt report — hypothesis, journal, findings, pivots, conclusion"
+                    onClick={() => printHuntReport(s)}>
+                    <FileText className="h-3 w-3" /> Print report
+                  </button>
+                ) : null}
               </div>
             ))}
           </div>

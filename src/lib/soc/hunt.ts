@@ -45,6 +45,7 @@ export interface HuntCandidate {
   hostname?: string
   username?: string
   chainId?: string
+  srcIP?: string                    // pivotable source IP (snapshot of the alert at capture time)
   rawLog?: string                   // trimmed raw telemetry for drill-in
   similar?: number                  // other pool alerts sharing this title
 }
@@ -366,7 +367,7 @@ export function huntCandidates(hypothesisId: string, alerts: PlatformAlert[], po
     out.push({
       alertId: a.id, title: a.title, type: a.type, severity: a.severity, source: a.source,
       attackId: a.mitreId, createdAt: a.createdAt, reason,
-      hostname: a.hostname, username: a.username, chainId: a.chainId,
+      hostname: a.hostname, username: a.username, chainId: a.chainId, srcIP: a.srcIP,
       rawLog: a.rawLog.length > 260 ? `${a.rawLog.slice(0, 260)}…` : a.rawLog,
       similar: (titleTotal.get(a.title) ?? 1) - 1,
     })
@@ -386,6 +387,8 @@ export function huntCandidates(hypothesisId: string, alerts: PlatformAlert[], po
 
 export type HuntEntityKind = 'host' | 'user' | 'ip' | 'domain' | 'type'
 
+const DOMAIN_IN_LOG = /(?:https?:\/\/|hxxp:\/\/|qname="|domain=)([a-z0-9][a-z0-9.-]{2,}\.[a-z]{2,})/i
+
 /** Pull a pivotable entity value out of an alert (fields first, rawLog fallback). */
 export function huntEntityValue(a: PlatformAlert, kind: HuntEntityKind): string | null {
   switch (kind) {
@@ -394,11 +397,36 @@ export function huntEntityValue(a: PlatformAlert, kind: HuntEntityKind): string 
     case 'ip': return a.srcIP || null
     case 'type': return a.type || null
     case 'domain': {
-      const hit = /(?:https?:\/\/|hxxp:\/\/|qname="|domain=)([a-z0-9][a-z0-9.-]{2,}\.[a-z]{2,})/i.exec(a.rawLog)
-      const dom = hit?.[1]?.toLowerCase()
+      const dom = DOMAIN_IN_LOG.exec(a.rawLog)?.[1]?.toLowerCase()
       if (!dom || dom.endsWith('corp.example')) return null // the org's own domain is not an indicator
       return dom
     }
+  }
+}
+
+/**
+ * v23: same extraction for a CANDIDATE's cached snapshot. Hunt sessions persist
+ * their candidates, but the live pool is a rolling window (capacity + legacy
+ * sweeps + restart hydration) — a candidate's alert can age out while the hunt
+ * is still open. Pivots must keep working from the candidate's own cached
+ * entity data, or the hunt dies with "Alert not found in the pool".
+ */
+export function candidateEntityValue(c: Pick<HuntCandidate, 'hostname' | 'username' | 'srcIP' | 'rawLog'>, kind: HuntEntityKind): string | null {
+  switch (kind) {
+    case 'host': return c.hostname || null
+    case 'user': return c.username || null
+    case 'ip': {
+      if (c.srcIP) return c.srcIP
+      const tagged = c.rawLog?.match(/(?:src_ip=|srcIP=|src=)(\d{1,3}(?:\.\d{1,3}){3})/i)?.[1]
+      if (tagged) return tagged
+      return c.rawLog?.match(/\b(?!127\.)(?:\d{1,3}\.){3}\d{1,3}\b/)?.[0] ?? null
+    }
+    case 'domain': {
+      const dom = c.rawLog ? DOMAIN_IN_LOG.exec(c.rawLog)?.[1]?.toLowerCase() : undefined
+      if (!dom || dom.endsWith('corp.example')) return null
+      return dom
+    }
+    default: return null
   }
 }
 
@@ -466,7 +494,7 @@ export function pivotHunt(kind: HuntEntityKind, value: string, alerts: PlatformA
       out.push({
         alertId: a.id, title: a.title, type: a.type, severity: a.severity, source: a.source,
         attackId: a.mitreId, createdAt: a.createdAt, reason: `shares ${kind} ${value}`,
-        hostname: a.hostname, username: a.username, chainId: a.chainId,
+        hostname: a.hostname, username: a.username, chainId: a.chainId, srcIP: a.srcIP,
         rawLog: a.rawLog.length > 260 ? `${a.rawLog.slice(0, 260)}…` : a.rawLog,
       })
     }
@@ -615,7 +643,7 @@ export function runCustomHuntQuery(q: string, alerts: PlatformAlert[], hypothesi
       alertId: a.id, title: a.title, type: a.type, severity: a.severity, source: a.source,
       attackId: a.mitreId, createdAt: a.createdAt,
       reason: matcher ? (matcher(a) ? `also matches the hypothesis under test` : 'matched your query, NOT the hypothesis — the interesting zone') : 'matched your query',
-      hostname: a.hostname, username: a.username, chainId: a.chainId,
+      hostname: a.hostname, username: a.username, chainId: a.chainId, srcIP: a.srcIP,
       rawLog: a.rawLog.length > 260 ? `${a.rawLog.slice(0, 260)}…` : a.rawLog,
     })
   }

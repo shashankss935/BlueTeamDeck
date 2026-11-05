@@ -211,7 +211,7 @@ export function InvestigationMethod() {
             {/* the screen you see */}
             <div className="mt-2 rounded-md border border-zinc-800 bg-zinc-950/80 p-2.5 font-mono text-[10px] leading-relaxed text-zinc-400">
               {stage.evidence.map((line, i) => (
-                <div key={i} className={cn('whitespace-pre-wrap', line.startsWith('—') ? 'text-zinc-700' : line.startsWith('ALERT') || line.startsWith('ENRICH') || line.startsWith('LIVE') || line.startsWith('CASE') || line.startsWith('MITRE') ? 'text-amber-300/90' : '')}>{line}</div>
+                <div key={i} className={cn('whitespace-pre-wrap', line.startsWith('—') ? 'text-zinc-600' : line.startsWith('ALERT') || line.startsWith('ENRICH') || line.startsWith('LIVE') || line.startsWith('CASE') || line.startsWith('MITRE') ? 'text-amber-300/90' : '')}>{line}</div>
               ))}
             </div>
 

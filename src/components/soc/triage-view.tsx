@@ -94,7 +94,7 @@ function QueueItem({ a, selected, onClick, level }: { a: PlatformAlert; selected
         <span className={cn('rounded border px-1 font-mono text-[9px] font-bold', riskTone(risk))} title="Risk score (Splunk RBA-style: severity + intel + asset criticality + confidence)">R:{risk}</span>
         <span className={cn('font-mono text-[9px]', sourceColor(a.source))} title={`${a.productVendor ?? ''} — ${a.productName ?? a.source}`}>{a.productVendor ? `${a.productVendor} · ${a.source}` : a.source}</span>
         <span className="font-mono text-[9px] text-zinc-600" title="MITRE ATT&CK technique">{a.mitreId}</span>
-        <span className="ml-auto font-mono text-[9px] text-zinc-700" title="Suitable analyst levels">{fits.join('/')}</span>
+        <span className="ml-auto font-mono text-[9px] text-zinc-600" title="Suitable analyst levels">{fits.join('/')}</span>
       </div>
     </button>
   )
@@ -481,7 +481,7 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
             <Textarea
               value={sevJust} onChange={(e) => setSevJust(e.target.value)} rows={2}
               placeholder="Justification (required) — e.g. 'asset is a lab VM, no prod data'"
-              className="mt-1.5 border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700"
+              className="mt-1.5 border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600"
             />
             <Button
               variant="outline" size="sm" disabled={busy || done || newSev === 'unchanged' || sevJust.trim().length < 10}
@@ -550,7 +550,7 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
             <Textarea
               value={summary} onChange={(e) => setSummary(e.target.value)} rows={3}
               placeholder="Closure summary (30+ chars): what happened, what you did, outcome."
-              className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700"
+              className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600"
             />
             <Button
               variant="outline" size="sm" disabled={busy || !a.classification || summary.trim().length < 30}
@@ -578,7 +578,7 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Add note</div>
         <Textarea
           value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="What did you check? (e.g. '0 successful logins from src, IP on AbuseIPDB')"
-          className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700"
+          className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600"
         />
         <Button
           variant="outline" size="sm" disabled={busy || !note.trim()} onClick={() => { void run({ type: 'note', alertId: a.id, text: note.trim() }); setNote('') }}
@@ -855,7 +855,7 @@ export function TriageView() {
         <Input
           value={search} onChange={(e) => setSearch(e.target.value)}
           placeholder="Search ID, IP, user, host, entity, product…"
-          className="h-8 border-zinc-700 bg-zinc-900 pl-7 text-xs placeholder:text-zinc-700"
+          className="h-8 border-zinc-700 bg-zinc-900 pl-7 text-xs placeholder:text-zinc-600"
         />
       </div>
       <div className="flex flex-wrap gap-1">
@@ -988,7 +988,7 @@ export function TriageView() {
                 <h2 className="text-base font-bold leading-snug text-zinc-100">{selected.title}</h2>
                 <div className="flex flex-wrap items-center gap-1 text-[10px] text-zinc-500">
                   <span className="font-semibold">{selected.productName ?? 'Detection product unavailable'}</span>
-                  {selected.detectionRule ? <><span className="text-zinc-700">·</span><span className="font-mono">rule {selected.detectionRule}</span></> : null}
+                  {selected.detectionRule ? <><span className="text-zinc-600">·</span><span className="font-mono">rule {selected.detectionRule}</span></> : null}
                 </div>
                 {selectedEntities.length ? (
                   <div className="flex flex-wrap items-center gap-1">

@@ -217,7 +217,7 @@ export const CAREER_TRACKS: CareerTrack[] = [
     pitch: 'Owns the process: coverage, metrics, people and the escalations nobody wants.',
     reality:
       'You stop being the best investigator in the room and start making everyone else better. Shift rosters, metrics that matter (MTTD/MTTR/coverage), escalation policy, stakeholder briefings, and the after-action culture that turns incidents into improvements. Every technical track feeds this one — credibility is a prerequisite.',
-    leadsTo: ['ciso'],
+    leadsTo: [],
     trainWith: ['ir-path', 'advanced-ir'],
     reqs: [
       { id: 'certs', label: 'Certifications earned', metric: 'certs', target: 3, unit: 'exams', how: 'SOC-101 + two specialist exams — a manager who cannot pass the floor exams cannot defend the budget.' },
@@ -263,4 +263,128 @@ export function nextActions(bag: CareerMetricBag, limit = 3): Array<{ title: str
     })
   }
   return out
+}
+
+/* ================= v23 — staged progression + track curriculum ============
+ * Two upgrades driven by the "career paths need more" review:
+ *
+ * 1. STAGES — every track's requirements split into two readable stages:
+ *    Stage 1 · Qualify (the craft the role is hired for) and
+ *    Stage 2 · Prove (evidence under pressure — the promotion file).
+ *    Keyed by `${trackId}:${reqId}`; unlisted reqs are Stage 1, so old
+ *    persisted state and future tracks keep working untouched.
+ *
+ * 2. TRACK CURRICULUM — every track now names the REAL platform courses
+ *    that train it: academy modules (soc101-m1 … cti401-m3), certification
+ *    exams (easy/medium/hard/cloud/det/cti) and Training Lab paths
+ *    (foundations … advanced-ir). All refs are verified ids — the Career
+ *    view renders them as clickable chips that jump to the right view.
+ * ------------------------------------------------------------------------ */
+
+const REQ_STAGE: Record<string, 1 | 2> = {
+  'soc-l1:escal': 2, 'soc-l1:scen': 2,
+  'soc-l2:scen': 2, 'soc-l2:ir': 2, 'soc-l2:acc': 2,
+  'soc-l3:hunts': 2, 'soc-l3:avg': 2,
+  'threat-hunter:hunts': 2, 'threat-hunter:htp': 2,
+  'detection-engineer:gap': 2, 'detection-engineer:avg': 2,
+  'dfir:chains': 2, 'dfir:acc': 2,
+  'cti:hunts': 2, 'cti:scen': 2,
+  'cloud-soc:scen': 2,
+  'soc-mgr:inc': 2, 'soc-mgr:avg': 2,
+}
+
+export function reqStage(trackId: string, reqId: string): 1 | 2 {
+  return REQ_STAGE[`${trackId}:${reqId}`] ?? 1
+}
+
+export const STAGE_META: Record<1 | 2, { label: string; blurb: string }> = {
+  1: { label: 'Stage 1 · Qualify', blurb: 'The craft this role is hired for — build it here first.' },
+  2: { label: 'Stage 2 · Prove', blurb: 'Evidence under pressure — the line on the promotion file.' },
+}
+
+export interface CareerCourseRef {
+  /** academy module id · exam id · training path id — all verified real */
+  ref: string
+  kind: 'module' | 'exam' | 'lab'
+  label: string
+  note: string
+}
+
+const COURSES: Record<string, CareerCourseRef[]> = {
+  'soc-l1': [
+    { ref: 'soc101-m5', kind: 'module', label: 'SOC-101 · Alert Triage and Investigation', note: 'The five-question triage workflow this queue runs on.' },
+    { ref: 'soc101-m4', kind: 'module', label: 'SOC-101 · SIEM, EDR, and Security Telemetry', note: 'Know the sensors that generate every alert you judge.' },
+    { ref: 'soc101-m6', kind: 'module', label: 'SOC-101 · Phishing and Common Attack Indicators', note: 'Pattern library for the phishing you will see daily.' },
+    { ref: 'soc101-m8', kind: 'module', label: 'SOC-101 · Cyber Kill Chain Fundamentals', note: 'Place every alert on the chain before you classify it.' },
+    { ref: 'easy', kind: 'exam', label: 'SOC-101 · SOC Foundations Certification', note: 'The L1 gate exam — 100 questions, 70% to pass.' },
+    { ref: 'foundations', kind: 'lab', label: 'Lab · SOC Analyst Foundations', note: 'Guided L1 scenarios on the Foundations path.' },
+  ],
+  'soc-l2': [
+    { ref: 'soc201-m1', kind: 'module', label: 'SOC-201 · Investigation Methodology', note: 'Structured investigation: scope, timeline, correlation.' },
+    { ref: 'soc201-m6', kind: 'module', label: 'SOC-201 · Endpoint and Network Correlation', note: 'Stitch process trees to flow records — the L2 core skill.' },
+    { ref: 'soc201-m7', kind: 'module', label: 'SOC-201 · Malware Triage', note: 'Detonation artifacts, process trees, IOC extraction.' },
+    { ref: 'soc201-m9', kind: 'module', label: 'SOC-201 · Incident Scope and Response', note: 'Declare, scope and command an incident end to end.' },
+    { ref: 'medium', kind: 'exam', label: 'SOC-201 · SOC Investigator Certification', note: 'The L2 certification — 100 questions.' },
+    { ref: 'ir-path', kind: 'lab', label: 'Lab · Incident Response Path', note: 'Multi-stage IR exercises at L2 difficulty.' },
+  ],
+  'soc-l3': [
+    { ref: 'soc301-m1', kind: 'module', label: 'SOC-301 · Advanced Incident Analysis', note: 'Senior-level analysis: competing hypotheses, deep evidence.' },
+    { ref: 'soc301-m2', kind: 'module', label: 'SOC-301 · Threat Intelligence and Hypotheses', note: 'Turn intel into testable hunting hypotheses.' },
+    { ref: 'soc301-m3', kind: 'module', label: 'SOC-301 · Threat Hunting Methodology', note: 'TaHiTI/PEAK structure behind the Threat Hunt view.' },
+    { ref: 'soc301-m7', kind: 'module', label: 'SOC-301 · SPL and KQL', note: 'Query craft — the workbench language of the hunt.' },
+    { ref: 'hard', kind: 'exam', label: 'SOC-301 · SOC Specialist Certification', note: 'The L3 capstone — lab-grade examination.' },
+    { ref: 'hunting', kind: 'lab', label: 'Lab · Threat Hunting Path', note: 'Hunt-mode scenarios at expert difficulty.' },
+  ],
+  'threat-hunter': [
+    { ref: 'soc301-m2', kind: 'module', label: 'SOC-301 · Threat Intelligence and Hypotheses', note: 'Intel-driven entry points — the TaHiTI Target step.' },
+    { ref: 'soc301-m3', kind: 'module', label: 'SOC-301 · Threat Hunting Methodology', note: 'The full hunting loop this role runs daily.' },
+    { ref: 'soc301-m4', kind: 'module', label: 'SOC-301 · Advanced Endpoint Hunting and Forensics', note: 'Endpoint telemetry deep-reads for host-based hunts.' },
+    { ref: 'soc301-m6', kind: 'module', label: 'SOC-301 · Network and C2 Hunting', note: 'Beaconing, periodicity and rare-destination analytics.' },
+    { ref: 'hard', kind: 'exam', label: 'SOC-301 · SOC Specialist Certification', note: 'Senior credential backing the hunter title.' },
+    { ref: 'hunting', kind: 'lab', label: 'Lab · Threat Hunting Path', note: 'Scored hunt-mode scenario reps.' },
+  ],
+  'detection-engineer': [
+    { ref: 'det401-m1', kind: 'module', label: 'DET-401 · Lifecycle and Telemetry Foundations', note: 'Detection-as-code lifecycle and data source mapping.' },
+    { ref: 'det401-m2', kind: 'module', label: 'DET-401 · Sigma Authoring and Detection-as-Code', note: 'Write portable Sigma rules — the gap-handoff format.' },
+    { ref: 'det401-m3', kind: 'module', label: 'DET-401 · YARA and Efficacy Testing', note: 'Test rules against benign lookalikes before they ship.' },
+    { ref: 'det401-m4', kind: 'module', label: 'DET-401 · Tuning Discipline and Intel-Driven Content', note: 'Tune without losing coverage — the FP/TP tradeoff.' },
+    { ref: 'soc301-m9', kind: 'module', label: 'SOC-301 · Detection Tuning and Coverage', note: 'ATT&CK coverage mapping for the honest matrix.' },
+    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Assessment', note: 'The specialist exam for this bench.' },
+    { ref: 'detection-eng', kind: 'lab', label: 'Lab · Detection Engineering Path', note: 'Rule review, lookalikes and threshold tuning drills.' },
+  ],
+  'dfir': [
+    { ref: 'soc201-m2', kind: 'module', label: 'SOC-201 · Advanced Windows Investigation', note: 'Windows forensics: event logs, prefetch, autoruns.' },
+    { ref: 'soc201-m9', kind: 'module', label: 'SOC-201 · Incident Scope and Response', note: 'Scoping discipline — every affected asset, accounted.' },
+    { ref: 'soc301-m1', kind: 'module', label: 'SOC-301 · Advanced Incident Analysis', note: 'Root-cause analysis on live compromises.' },
+    { ref: 'soc301-m4', kind: 'module', label: 'SOC-301 · Advanced Endpoint Hunting and Forensics', note: 'Forensic timeline reconstruction across a week of telemetry.' },
+    { ref: 'ir-path', kind: 'lab', label: 'Lab · Incident Response Path', note: 'Full incident campaigns under time pressure.' },
+    { ref: 'ransomware-path', kind: 'lab', label: 'Lab · Ransomware Kill-Chain Path', note: 'The recurring villain: pre-encryption interception.' },
+  ],
+  'cti': [
+    { ref: 'cti401-m1', kind: 'module', label: 'CTI-401 · Requirements, Collection and Analysis', note: 'The intelligence cycle: PIRs, collection planning, analysis.' },
+    { ref: 'cti401-m2', kind: 'module', label: 'CTI-401 · Actors, Attribution and Platforms', note: 'Actor tracking, diamond-model decomposition, attribution.' },
+    { ref: 'cti401-m3', kind: 'module', label: 'CTI-401 · Operationalization and Products', note: 'Turn intelligence into detections and leadership briefs.' },
+    { ref: 'soc201-m10', kind: 'module', label: 'SOC-201 · Analysis Frameworks: Diamond Model & Pyramid of Pain', note: 'The two frameworks every intel product speaks.' },
+    { ref: 'cti', kind: 'exam', label: 'CTI-401 · Cyber Threat Intelligence Assessment', note: 'The specialist exam for this track.' },
+  ],
+  'cloud-soc': [
+    { ref: 'cloud401-m1', kind: 'module', label: 'CLOUD-401 · The Cloud SOC Model and Identity Evidence', note: 'Identity-plane telemetry — the new estate\'s ground truth.' },
+    { ref: 'cloud401-m2', kind: 'module', label: 'CLOUD-401 · OAuth Abuse and Stolen Sessions', note: 'Consent phishing, token theft, impossible travel.' },
+    { ref: 'cloud401-m3', kind: 'module', label: 'CLOUD-401 · M365 Forensics and AWS Control-Plane Intrusions', note: 'Cloud audit forensics on both major planes.' },
+    { ref: 'cloud401-m4', kind: 'module', label: 'CLOUD-401 · Data Exposure and Hybrid Attack Paths', note: 'Buckets, hybrid joins and the paths between.' },
+    { ref: 'cloud', kind: 'exam', label: 'CLOUD-401 · Cloud & Identity Assessment', note: 'The specialist exam for this track.' },
+    { ref: 'identity', kind: 'lab', label: 'Lab · Identity Attacks Path', note: 'Identity-plane scenarios at cloud difficulty.' },
+  ],
+  'soc-mgr': [
+    { ref: 'soc101-m1', kind: 'module', label: 'SOC-101 · Introduction to Security Operations', note: 'The workflows, shifts and metrics a manager owns.' },
+    { ref: 'easy', kind: 'exam', label: 'SOC-101 · SOC Foundations Certification', note: 'Credibility gate — pass the floor exam first.' },
+    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Assessment', note: 'Specialist cert #1 — coverage is a manager metric.' },
+    { ref: 'cloud', kind: 'exam', label: 'CLOUD-401 · Cloud & Identity Assessment', note: 'Specialist cert #2 — the estate is moving.' },
+    { ref: 'ir-path', kind: 'lab', label: 'Lab · Incident Response Path', note: 'You will sign off on these decisions — make them first.' },
+    { ref: 'advanced-ir', kind: 'lab', label: 'Lab · Advanced IR Path', note: 'Command-level exercises for after-action culture.' },
+  ],
+}
+
+export function trackCourses(trackId: string): CareerCourseRef[] {
+  return COURSES[trackId] ?? []
 }

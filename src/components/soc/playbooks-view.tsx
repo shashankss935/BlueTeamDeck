@@ -170,7 +170,7 @@ export function PlaybooksView() {
               <Input
                 value={query} onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search runbooks…" aria-label="Search runbooks"
-                className="h-8 border-zinc-700 bg-zinc-900 pl-8 text-xs placeholder:text-zinc-700"
+                className="h-8 border-zinc-700 bg-zinc-900 pl-8 text-xs placeholder:text-zinc-600"
               />
             </div>
           </div>
@@ -292,11 +292,11 @@ export function PlaybooksView() {
                   <div className="text-xs font-bold text-zinc-100">Add a step to “{pb.title}”</div>
                   <div>
                     <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Step title</div>
-                    <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Verify EDR agent health before trusting 'no findings'" className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700" />
+                    <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Verify EDR agent health before trusting 'no findings'" className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600" />
                   </div>
                   <div>
                     <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">What to do and why</div>
-                    <Textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="Describe the action, the evidence it produces, and when to skip it…" className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-700" />
+                    <Textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} placeholder="Describe the action, the evidence it produces, and when to skip it…" className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600" />
                   </div>
                   <div className="flex items-start gap-2 rounded border border-teal-500/20 bg-teal-500/5 p-2 text-[10px] leading-relaxed text-zinc-500">
                     <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-teal-400" />
@@ -344,7 +344,7 @@ export function PlaybooksView() {
                         {s.amended ? (
                           <button
                             onClick={() => void run({ type: 'playbook-remove-step', stepId: s.id })}
-                            className="mt-0.5 shrink-0 text-zinc-700 transition-colors hover:text-red-400"
+                            className="mt-0.5 shrink-0 text-zinc-600 transition-colors hover:text-red-400"
                             title="Remove custom step"
                           >
                             <Trash2 className="h-3.5 w-3.5" />

@@ -244,7 +244,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
                       <div className={cn('text-xs font-semibold', s.done ? 'text-zinc-500' : 'text-zinc-200')}>{s.title}</div>
                       <div className="mt-0.5 text-[11px] leading-relaxed text-zinc-500">{s.description}</div>
                     </div>
-                    {!s.done ? <ChevronRight className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-zinc-700" /> : null}
+                    {!s.done ? <ChevronRight className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-zinc-600" /> : null}
                   </button>
                 ))}
               </div>
@@ -266,7 +266,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
               disabled={closed}
               rows={4}
               placeholder="Root cause? What did detection miss? Which detections/playbooks need updates? Who owns each action item?"
-              className="border-zinc-800 bg-zinc-900/60 text-xs placeholder:text-zinc-700"
+              className="border-zinc-800 bg-zinc-900/60 text-xs placeholder:text-zinc-600"
             />
             {!closed ? (
               <Button
@@ -350,7 +350,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
                   <span className={cn('font-semibold', ACTOR_TEXT[t.actor] ?? 'text-zinc-400')}>{t.actor}</span>
                   <span className="text-zinc-300"> — {t.event}</span>
                   {t.details ? <div className="text-zinc-600">{t.details}</div> : null}
-                  {t.alertId ? <div className="font-mono text-[9px] text-zinc-700">from {t.alertId}</div> : null}
+                  {t.alertId ? <div className="font-mono text-[9px] text-zinc-600">from {t.alertId}</div> : null}
                 </div>
               ))}
             </div>
@@ -371,7 +371,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
                 onChange={(e) => setComment(e.target.value)}
                 rows={2}
                 placeholder="e.g. 'IR isolated fin-wks-04, memory capture taken, awaiting forensic triage'"
-                className="border-zinc-800 bg-zinc-900/60 text-xs placeholder:text-zinc-700"
+                className="border-zinc-800 bg-zinc-900/60 text-xs placeholder:text-zinc-600"
               />
               <Button
                 size="sm" variant="outline" disabled={busy || comment.trim().length < 3}

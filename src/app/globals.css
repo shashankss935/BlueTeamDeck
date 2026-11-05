@@ -145,8 +145,10 @@
   --color-zinc-900: #efeaf9;
   --color-zinc-800: #e2daf4;
   --color-zinc-700: #cfc4ea;
-  /* v22: 600/500 darkened for WCAG-readable empty states + hints on paper */
-  --color-zinc-600: #8b7db4;
+  /* v23: 600 darkened again — #8b7db4 measured 3.42:1 on paper / 3.13:1 on
+     cards, failing AA for the 9–11px hint text that uses it everywhere.
+     #6f6296 holds ≥4.6:1 on paper, cards and panels. 500 stays darker. */
+  --color-zinc-600: #6f6296;
   --color-zinc-500: #635a86;
   --color-zinc-400: #544c75;
   --color-zinc-300: #453d61;

@@ -23,13 +23,13 @@ import {
 import {
   Trophy, TrendingUp, RotateCcw, Award, Target, Brain, Flame,
   BookOpen, Wrench, Siren, Radar as RadarIcon, Crosshair, Lock, Shield, ShieldCheck,
-  GraduationCap, Dumbbell, Star, Route, Download, Medal,
+  GraduationCap, Dumbbell, Star, Route, Download, Medal, FlaskConical,
   Compass, Map, CircleCheck, Circle, ArrowRight,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
 import { SKILLS as TRAINING_SKILLS, TRAINING_PATHS, skillName } from '@/lib/soc/training/types'
-import { CAREER_TRACKS, CISO_NOTE, nextActions, type CareerMetricBag, type CareerReq } from '@/lib/soc/career-paths'
+import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCourses, type CareerMetricBag, type CareerReq, type CareerCourseRef } from '@/lib/soc/career-paths'
 import type { HuntSession } from '@/lib/soc/hunt'
 
 function reqRatio(bag: CareerMetricBag, r: CareerReq): number {
@@ -64,7 +64,7 @@ const SKILLS = [
 ]
 
 export function CareerView() {
-  const { progress, metrics, alerts, resetProgress } = useSoc()
+  const { progress, metrics, alerts, resetProgress, setView } = useSoc()
   const labXp = useLabXp()
   const [confirmReset, setConfirmReset] = useState(false)
   // v13: training-lab skill profile, readiness and attempt history
@@ -292,7 +292,7 @@ export function CareerView() {
                     return (
                       <div key={t.id} className={cn('rounded-lg border transition-colors', done ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/50')}>
                         <button className="flex w-full flex-wrap items-center gap-2 p-3 text-left" onClick={() => setTrackOpen(open ? null : t.id)}>
-                          <CircleCheck className={cn('h-4 w-4 shrink-0', done ? 'text-emerald-400' : 'text-zinc-700')} />
+                          <CircleCheck className={cn('h-4 w-4 shrink-0', done ? 'text-emerald-400' : 'text-zinc-600')} />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-[13px] font-bold text-zinc-100">{t.name}</span>
@@ -308,32 +308,76 @@ export function CareerView() {
                         {open ? (
                           <div className="space-y-3 border-t border-zinc-800 p-3">
                             <p className="text-[11px] leading-relaxed text-zinc-400"><span className="font-bold uppercase tracking-wider text-zinc-500">Day to day: </span>{t.reality}</p>
-                            <div className="grid gap-1.5 md:grid-cols-2">
-                              {t.reqs.map((r) => {
-                                const rp = Math.round(reqRatio(bag, r) * 100)
-                                return (
-                                  <div key={r.id} className={cn('rounded border px-2.5 py-2', rp >= 100 ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-950/40')}>
-                                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                                      <span className={cn('flex items-center gap-1.5 font-semibold', rp >= 100 ? 'text-emerald-300' : 'text-zinc-300')}>
-                                        {rp >= 100 ? <CircleCheck className="h-3 w-3" /> : <Circle className="h-3 w-3 text-zinc-600" />}
-                                        {r.label}
-                                      </span>
-                                      <span className={cn('font-mono text-[10px]', rp >= 100 ? 'text-emerald-400' : 'text-zinc-500')}>{reqValue(bag, r)}</span>
+                            {[1, 2].map((stage) => {
+                              const rs = t.reqs.filter((r) => reqStage(t.id, r.id) === stage)
+                              if (!rs.length) return null
+                              const staged = t.reqs.some((r) => reqStage(t.id, r.id) === 2)
+                              return (
+                                <div key={stage}>
+                                  {staged ? (
+                                    <div className="mb-1.5 mt-2 flex flex-wrap items-baseline gap-2 first:mt-0">
+                                      <span className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{STAGE_META[stage as 1 | 2].label}</span>
+                                      <span className="text-[9.5px] text-zinc-600">{STAGE_META[stage as 1 | 2].blurb}</span>
                                     </div>
-                                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-zinc-800">
-                                      <div className={cn('h-full rounded-full', rp >= 100 ? 'bg-emerald-400' : 'bg-cyan-400/70')} style={{ width: `${Math.max(2, rp)}%` }} />
-                                    </div>
-                                    <p className="mt-1 text-[9.5px] leading-snug text-zinc-600"><span className="font-semibold text-zinc-500">How: </span>{r.how}</p>
+                                  ) : null}
+                                  <div className="grid gap-1.5 md:grid-cols-2">
+                                    {rs.map((r) => {
+                                      const rp = Math.round(reqRatio(bag, r) * 100)
+                                      return (
+                                        <div key={r.id} className={cn('rounded border px-2.5 py-2', rp >= 100 ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-950/40')}>
+                                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                                            <span className={cn('flex items-center gap-1.5 font-semibold', rp >= 100 ? 'text-emerald-300' : 'text-zinc-300')}>
+                                              {rp >= 100 ? <CircleCheck className="h-3 w-3" /> : <Circle className="h-3 w-3 text-zinc-600" />}
+                                              {r.label}
+                                            </span>
+                                            <span className={cn('font-mono text-[10px]', rp >= 100 ? 'text-emerald-400' : 'text-zinc-500')}>{reqValue(bag, r)}</span>
+                                          </div>
+                                          <div className="mt-1 h-1 overflow-hidden rounded-full bg-zinc-800">
+                                            <div className={cn('h-full rounded-full', rp >= 100 ? 'bg-emerald-400' : 'bg-cyan-400/70')} style={{ width: `${Math.max(2, rp)}%` }} />
+                                          </div>
+                                          <p className="mt-1 text-[9.5px] leading-snug text-zinc-600"><span className="font-semibold text-zinc-500">How: </span>{r.how}</p>
+                                        </div>
+                                      )
+                                    })}
                                   </div>
-                                )
-                              })}
-                            </div>
+                                </div>
+                              )
+                            })}
                             <div className="flex flex-wrap items-center gap-1.5 text-[9px]">
-                              <span className="font-bold uppercase tracking-wider text-zinc-500">leads to:</span>
-                              {t.leadsTo.map((id) => <span key={id} className="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-0.5 font-mono text-violet-700 dark:text-violet-300">{CAREER_TRACKS.find((x) => x.id === id)?.name ?? id}</span>)}
+                              {t.leadsTo.length ? (
+                                <>
+                                  <span className="font-bold uppercase tracking-wider text-zinc-500">leads to:</span>
+                                  {t.leadsTo.map((id) => <span key={id} className="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-0.5 font-mono text-violet-700 dark:text-violet-300">{CAREER_TRACKS.find((x) => x.id === id)?.name ?? id}</span>)}
+                                </>
+                              ) : null}
                               <span className="ml-2 font-bold uppercase tracking-wider text-zinc-500">train with:</span>
                               {t.trainWith.map((id) => <span key={id} className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-amber-700 dark:text-amber-300">{TRAINING_PATHS.find((p) => p.id === id)?.name ?? id}</span>)}
                             </div>
+                            {/* v23 — track curriculum: real courses/exams/labs, deep-linkable */}
+                            {trackCourses(t.id).length ? (
+                              <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
+                                <div className="mb-1.5 flex items-baseline gap-2">
+                                  <span className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">curriculum for this track</span>
+                                  <span className="text-[9px] text-zinc-600">every ref is a real platform course — click to open it</span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {trackCourses(t.id).map((c) => {
+                                    const Icon = c.kind === 'exam' ? GraduationCap : c.kind === 'lab' ? FlaskConical : BookOpen
+                                    return (
+                                      <button key={`${c.kind}:${c.ref}`} title={c.note}
+                                        onClick={() => setView(c.kind === 'lab' ? 'training' : 'academy')}
+                                        className="group inline-flex max-w-full items-center gap-1.5 rounded border border-zinc-700/80 bg-zinc-900/60 px-2 py-1 text-left transition-colors hover:border-cyan-500/50 hover:bg-cyan-500/5">
+                                        <Icon className={cn('h-3 w-3 shrink-0', c.kind === 'exam' ? 'text-amber-400' : c.kind === 'lab' ? 'text-cyan-400' : 'text-violet-400')} />
+                                        <span className="min-w-0 truncate text-[10px] font-semibold text-zinc-300 group-hover:text-cyan-100">{c.label}</span>
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                                <p className="mt-1.5 text-[9px] leading-relaxed text-zinc-600">
+                                  Modules live in the Academy, certifications in the Exam Center, labs in the Training Lab — progress on every ref counts toward this track's requirements.
+                                </p>
+                              </div>
+                            ) : null}
                           </div>
                         ) : null}
                       </div>
@@ -435,7 +479,7 @@ export function CareerView() {
                     passed ? 'border-amber-500/40 bg-amber-500/10' : 'border-zinc-800 bg-zinc-900/40',
                   )}
                 >
-                  <Medal className={cn('h-6 w-6', passed ? 'text-amber-300' : 'text-zinc-700')} />
+                  <Medal className={cn('h-6 w-6', passed ? 'text-amber-300' : 'text-zinc-600')} />
                   <div className={cn('text-[11px] font-bold', passed ? 'text-amber-200' : 'text-zinc-400')}>{exam.name}</div>
                   <div className="text-[9px] text-zinc-500">
                     {passed

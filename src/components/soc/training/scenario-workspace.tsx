@@ -768,7 +768,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
             )}
 
             {allAnswered && !current ? null : (
-              <p className="mt-2 text-center text-[9px] text-zinc-700">Grading is server-side — investigate the evidence before you decide.</p>
+              <p className="mt-2 text-center text-[9px] text-zinc-600">Grading is server-side — investigate the evidence before you decide.</p>
             )}
           </ScrollArea>
         </div>

@@ -310,7 +310,7 @@ function KeySettingsPanel({ onSaved, onClose }: { onSaved: () => void; onClose: 
                 value={drafts[k.id] ?? ''}
                 onChange={(e) => setDrafts((x) => ({ ...x, [k.id]: e.target.value }))}
                 placeholder={k.active ? `replace ${k.hint ?? 'current key'}` : 'paste API key…'}
-                className="h-7 flex-1 border-zinc-800 bg-zinc-900 font-mono text-[11px] placeholder:text-zinc-700"
+                className="h-7 flex-1 border-zinc-800 bg-zinc-900 font-mono text-[11px] placeholder:text-zinc-600"
               />
               <Button size="sm" disabled={busy === k.id || !(drafts[k.id] ?? '').trim()} className="h-7 gap-1 bg-amber-500 px-2.5 text-[10px] font-bold text-black hover:bg-amber-400 disabled:opacity-40" onClick={() => save(k.id)}>
                 {busy === k.id ? '…' : 'Save'}
@@ -414,7 +414,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
             onChange={(e) => onQChange(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') onRun(q) }}
             placeholder="Search the internet for an IP, domain, URL, hash, email or CVE…"
-            className="h-9 border-zinc-700 bg-zinc-900 pr-24 font-mono text-xs placeholder:text-zinc-700"
+            className="h-9 border-zinc-700 bg-zinc-900 pr-24 font-mono text-xs placeholder:text-zinc-600"
           />
           {detected && detected !== 'Unknown' ? (
             <span className={cn('absolute right-2 top-1/2 -translate-y-1/2 rounded border bg-zinc-900 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider', KIND_CHIP[detected])}>
@@ -711,7 +711,7 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
         <Input
           value={text} onChange={(e) => setText(e.target.value)}
           placeholder="filter feed…"
-          className="ml-auto h-7 w-40 border-zinc-800 bg-zinc-900 text-[11px] placeholder:text-zinc-700"
+          className="ml-auto h-7 w-40 border-zinc-800 bg-zinc-900 text-[11px] placeholder:text-zinc-600"
         />
       </div>
       <ScrollArea className="max-h-96 pr-1">
@@ -924,7 +924,7 @@ function AttackPanel({ selected, onSelect, onOpenAlert }: {
             value={query} onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') submitQuery() }}
             placeholder="Technique lookup (e.g. T1110)"
-            className="h-8 w-44 border-zinc-700 bg-zinc-900 font-mono text-xs placeholder:text-zinc-700"
+            className="h-8 w-44 border-zinc-700 bg-zinc-900 font-mono text-xs placeholder:text-zinc-600"
           />
           <Button size="sm" variant="outline" className="h-8 gap-1 border-zinc-700 bg-zinc-900 px-2.5 text-[11px] hover:border-amber-500/50 hover:text-amber-300" onClick={submitQuery}>
             <Search className="h-3 w-3" /> Look up

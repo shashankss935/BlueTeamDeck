@@ -204,8 +204,14 @@ export const useSoc = create<SocState>((set, get) => ({
       }
       const full = (await r.json()) as PlatformAlert
       if (!full?.evidence) return
+      // v23: upsert — deep links (hunt pivot, incident timeline, notifications)
+      // can select an alert that is in the server pool but below the client's
+      // wire-diet window. Merge into existing entries, ADD missing ones, so the
+      // triage workspace can open any alert the server still holds.
       set((s) => ({
-        alerts: s.alerts.map((a) => (a.id === id ? { ...a, evidence: full.evidence } : a)),
+        alerts: s.alerts.some((a) => a.id === id)
+          ? s.alerts.map((a) => (a.id === id ? { ...a, evidence: full.evidence } : a))
+          : [full, ...s.alerts],
       }))
     } catch {
       detailFetched.delete(id) // allow retry on next open

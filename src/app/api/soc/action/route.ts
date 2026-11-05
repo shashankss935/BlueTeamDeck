@@ -10,7 +10,7 @@ import {
   shiftAction, setGuidedMode, resetProgress,
   trackView, openPeerAlert, checkListItem, executeContainment,
   adjustSeverity, saveClosureSummary, createCampaignIncident,
-  redactAlert,
+  redactAlert, reportPhishAlert,
 } from '@/lib/soc/store'
 import type { ActionOutcome } from '@/lib/soc/store'
 
@@ -29,6 +29,7 @@ type Action =
   | { type: 'contain'; alertId: string; action: string }
   | { type: 'adjust-severity'; alertId: string; severity: string; justification: string }
   | { type: 'closure-summary'; alertId: string; summary: string }
+  | { type: 'report-phish'; alertId: string }
   | { type: 'campaign-incident'; chainId: string }
   | { type: 'incident-step'; incidentId: string; stepId: string }
   | { type: 'incident-lessons'; incidentId: string; lessons: string }
@@ -77,6 +78,7 @@ export async function POST(req: NextRequest) {
       case 'contain': return ship(await executeContainment(body.alertId, body.action))
       case 'adjust-severity': return ship(await adjustSeverity(body.alertId, body.severity as Severity, body.justification))
       case 'closure-summary': return ship(await saveClosureSummary(body.alertId, body.summary))
+      case 'report-phish': return ship(await reportPhishAlert(body.alertId))
       case 'campaign-incident': return ship(await createCampaignIncident(body.chainId))
       case 'incident-step': return ship(await incidentStep(body.incidentId, body.stepId))
       case 'incident-lessons': return ship(await incidentLessons(body.incidentId, body.lessons))

@@ -695,7 +695,7 @@ function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump, onOpe
                     ) : isCurrent ? (
                       <Play className="h-3.5 w-3.5 shrink-0 fill-current text-amber-400" />
                     ) : (
-                      <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-700" />
+                      <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
                     )}
                     <span className={cn(
                       'flex-1 truncate text-[11.5px]',
@@ -856,11 +856,11 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
             <div className="border-b border-zinc-800 bg-gradient-to-r from-zinc-900/90 via-zinc-900/50 to-transparent p-4 sm:p-5">
               <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-500">
                 <span className="font-mono font-bold text-amber-300/90">{track.code}</span>
-                <ChevronRight className="h-3 w-3 text-zinc-700" />
+                <ChevronRight className="h-3 w-3 text-zinc-600" />
                 {modInfo ? (
                   <>
                     <span>Module {modInfo.idx + 1}/{extras!.modules.length} — {modInfo.mod.title}</span>
-                    <ChevronRight className="h-3 w-3 text-zinc-700" />
+                    <ChevronRight className="h-3 w-3 text-zinc-600" />
                   </>
                 ) : null}
                 <span>Lesson {lessonIdx + 1} of {track.lessons.length}</span>

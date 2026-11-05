@@ -43,6 +43,18 @@ export interface AarAchievementRow { title: string; unlockedAt: string }
 
 export interface AarCoachingLine { tone: 'strength' | 'improve'; text: string }
 
+/** v24: composite shift score — four weighted, explainable components
+ *  (accuracy / coverage / critical handling / documentation). A grade is a
+ *  coaching device, not a rank: the parts table shows exactly where points
+ *  went, and every part is derivable from the disposition rows above. */
+export interface AarScorePart { label: string; weight: number; earned: number; note: string }
+export interface AarScore {
+  total: number                 // 0..100
+  grade: 'A' | 'B' | 'C' | 'D' | 'U'
+  label: string
+  parts: AarScorePart[]
+}
+
 export interface AfterActionReport {
   generatedAt: string
   analystRank: string
@@ -72,6 +84,7 @@ export interface AfterActionReport {
   achievements: AarAchievementRow[]
   metrics: Metrics
   coaching: AarCoachingLine[]
+  score: AarScore
   lessonsLearned: string[]      // from closed incidents' post-incident reviews
 }
 
@@ -197,6 +210,31 @@ export function buildAfterActionReport(input: AarInput): AfterActionReport {
   const accuracy = decided.length ? Math.round((correct.length / decided.length) * 100) : 0
   const lessonsLearned = incidentRows.filter((i): i is AarIncidentRow & { lessons: string } => !!i.lessons && i.lessons.trim().length > 10).map((i) => `${i.id}: ${i.lessons.trim()}`)
 
+  // v24: composite shift score — every part derives from the disposition rows
+  const score: AarScore = (() => {
+    const decidedN = decided.length
+    // accuracy, damped until the analyst has faced a real sample (≥5 decisions)
+    const damp = decidedN >= 5 ? 1 : decidedN / 5
+    const accEarned = Math.round(accuracy * damp)
+    const coverage = dispositions.length ? Math.round((decidedN / dispositions.length) * 100) : 0
+    const crit = dispositions.filter((r) => r.severity === 'Critical')
+    const critMissed = crit.filter((r) => r.verdict === 'undecided').length
+    const critWrong = crit.filter((r) => r.verdict === 'incorrect').length
+    const critEarned = crit.length ? Math.round(Math.max(0, 1 - (critMissed + 1.5 * critWrong) / crit.length) * 100) : 100
+    const documented = decided.filter((r) => r.notes > 0).length
+    const docEarned = decidedN ? Math.round((documented / decidedN) * 100) : 0
+    const parts: AarScorePart[] = [
+      { label: 'Disposition accuracy', weight: 40, earned: accEarned, note: `${accuracy}% over ${decidedN} decided${decidedN < 5 ? ` (damped ×${decidedN}/5 — small sample)` : ''}` },
+      { label: 'Queue coverage', weight: 25, earned: coverage, note: `${decidedN}/${dispositions.length} alerts the shift faced were dispositioned` },
+      { label: 'Critical handling', weight: 20, earned: critEarned, note: crit.length ? `${critMissed} undecided · ${critWrong} wrong of ${crit.length} Critical` : 'no Critical alerts faced — full credit' },
+      { label: 'Documentation', weight: 15, earned: docEarned, note: decidedN ? `${documented}/${decidedN} decided alerts carry notes` : 'no decisions to document' },
+    ]
+    const total = Math.round(parts.reduce((s, p) => s + (p.earned * p.weight) / 100, 0))
+    const grade: AarScore['grade'] = total >= 85 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : total >= 40 ? 'D' : 'U'
+    const label = { A: 'Mission-ready', B: 'Solid shift', C: 'Developing', D: 'Needs coaching', U: 'Unrated — rework the checklist' }[grade]
+    return { total, grade, label, parts }
+  })()
+
   return {
     generatedAt: new Date().toISOString(),
     analystRank: rankName,
@@ -226,6 +264,7 @@ export function buildAfterActionReport(input: AarInput): AfterActionReport {
     achievements,
     metrics,
     coaching: buildCoaching(dispositions, incidentRows, accuracy, metrics.mttdSec),
+    score,
     lessonsLearned: lessonsLearned.slice(0, 6),
   }
 }

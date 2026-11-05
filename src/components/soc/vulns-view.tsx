@@ -749,7 +749,7 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
                       <div className="flex items-center justify-center gap-1">
                         {f.kev ? <span title="CISA KEV — exploited in the wild"><Flame className="h-3.5 w-3.5 text-red-400" /></span> : null}
                         {f.campaign ? <span title={`Abused by ${f.campaign} — see Threat Intel`}><Zap className="h-3.5 w-3.5 text-amber-400" /></span> : null}
-                        {!f.kev && !f.campaign ? <span className="text-[9px] text-zinc-700">—</span> : null}
+                        {!f.kev && !f.campaign ? <span className="text-[9px] text-zinc-600">—</span> : null}
                       </div>
                     </td>
                     <td className="px-2 py-1.5">

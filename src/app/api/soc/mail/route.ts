@@ -13,14 +13,16 @@ export async function GET() {
     const s = await getFullState()
     const ids = s.alerts.map((a) => a.id)
 
-    // hydrate full records (with evidence) in parallel — v22: the cap covered
-    // only the first 60 pool alerts, so email detections deeper in the pool
-    // never reached the mailbox. Memory lookups are cheap — cover the pool.
-    const full = (await Promise.all(ids.slice(0, 140).map((id) => getAlertById(id)))).filter(Boolean) as PlatformAlert[]
+    // hydrate full records (with evidence) in parallel — v23: the v22 fix
+    // intended to lift the cap but left `.slice(0, 140)` in place, so email/
+    // endpoint detections in positions 141–300 of the rolling pool never
+    // reached the mailbox or malware bench (the "mailbox looks empty" bug).
+    // Memory lookups are cheap — cover the pool, keep display caps downstream.
+    const full = (await Promise.all(ids.map((id) => getAlertById(id)))).filter(Boolean) as PlatformAlert[]
 
     const mail = full
       .filter((a) => a.evidence?.email)
-      .slice(0, 30)
+      .slice(0, 60)
       .map((a) => {
         const e = a.evidence!.email!
         const peers = a.chainId ? s.alerts.filter((x) => x.chainId === a.chainId && x.id !== a.id).map((x) => ({ id: x.id, title: x.title, severity: x.severity })) : []
@@ -30,6 +32,8 @@ export async function GET() {
           severity: a.severity,
           status: a.status,
           classification: a.classification,
+          // v24: server truth for the "reported" chip — read from the timeline
+          phishReported: a.timeline.some((t) => t.text.startsWith('Phish report submitted')),
           receivedAt: a.createdAt,
           from: e.from,
           replyTo: e.replyTo,
@@ -53,7 +57,7 @@ export async function GET() {
 
     const malware = full
       .filter((a) => a.evidence?.endpoint && (a.evidence.endpoint.processTree.length > 0 || (a.evidence.endpoint.files?.length ?? 0) > 0))
-      .slice(0, 16)
+      .slice(0, 24)
       .map((a) => {
         const ep = a.evidence!.endpoint!
         const hashSet = new Set<string>([...(a.rawLog.match(/[a-f0-9]{64}/g) ?? []), ...ep.files.map((f) => String(f.sha256))])
