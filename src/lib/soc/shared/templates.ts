@@ -1141,7 +1141,119 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
   },
 ]
 
-export const ALERT_TEMPLATES: AlertTemplate[] = [...ATTACK_TEMPLATES, ...CATALOGUE_TEMPLATES, ...NOISE_TEMPLATES]
+// ============================================================
+// v16 PLAYBOOK-COMPLETION EXPANSION — the last uncovered
+// scenarios from the Ultimate SOC Analyst Playbook (45-scenario
+// catalog). v14 covered 15; these five close the remaining gaps:
+//   #11 Firewall Blocking Repeated Attempts
+//   #21 File Downloaded and Executed (drive-by)
+//   #23 Regular External Connections (benign beacon lookalike)
+//   #41 Abnormal User Behavior (approved off-hours admin)
+//   #6  Antivirus Malware Detection (auto-quarantined)
+// ============================================================
+const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
+  {
+    key: 'fw-block-flood', type: 'Reconnaissance', source: 'Firewall', severity: 'Low', weight: 6,
+    gen: (ctx) => ({
+      type: 'Reconnaissance', source: 'Firewall', severity: 'Low',
+      title: `Firewall denied ${rr(1200, 4800)} connection attempts — external port sweep`,
+      description: `Perimeter NGFW denied ${rr(1200, 4800)} inbound connection attempts from a single external IP over ${rr(15, 90)} minutes: a vertical sweep of ${rr(30, 120)} ports (21, 22, 23, 445, 1433, 3306, 3389 families) against the DMZ segment. EVERY logged action is deny — zero allows. GreyNoise identifies the source as a known mass-scanner.`,
+      srcIP: ext(ctx), dstIP: int(ctx), srcPort: eport(), dstPort: 3389, protocol: 'TCP',
+      hostname: 'perimeter-fw-01', username: 'anonymous',
+      rawLog: `ts=${logTs(4)} fw action=DENY src=${ext(ctx)} dst=${int(ctx)} dport=${pick([21, 22, 445, 1433, 3306, 3389])} proto=tcp | total_denies=${rr(1200, 4800)} window_min=${rr(15, 90)} distinct_ports=${rr(30, 120)} sweep=vertical allow_count=0 rule="block-inbound-all" greynoise="known mass-scanner" abuseipdb_conf=${rr(80, 99)} tag=port_sweep`,
+      mitreId: 'T1595.002', mitreName: 'Active Scanning: Vulnerability Scanning', mitreTactic: 'Reconnaissance',
+      groundTruth: 'True Positive',
+      triageGuide: 'The firewall is DOING ITS JOB — but your verification is the case here: confirm allow_count is truly 0 (one allow converts recon into breach access), check whether any rule was hit repeatedly (a targeted service), and blacklist the source. Watch for a low-and-slow follow-up: the same actor returning at one port a day evades threshold alerts.',
+      why: 'Mass port sweeps from known-scanner infrastructure are constant internet background noise — but they still get a documented verdict, a blacklist entry and a watchlist rule, because the SAME source frequently returns with an exploit once it has mapped an exposed service.',
+      actions: ['Verify allow_count = 0 across the full sweep window (breach check)', 'Blacklist the source IP at the edge + add a 30-day watchlist rule', 'Confirm no exposed-service rule matched repeatedly (targeting check)', 'Report the source to the threat-tracking interface', 'Schedule a broader low-and-slow sweep search for this source'],
+      enrichment: enrichmentFor('scanner'),
+    }),
+  },
+  {
+    key: 'file-download-execute', type: 'Malware', source: 'EDR', severity: 'High', weight: 5,
+    gen: (ctx) => {
+      const sha = hex(64)
+      const fname = 'flash_player_update.exe'
+      return {
+      type: 'Malware', source: 'EDR', severity: 'High',
+      title: 'Browser downloaded and executed unsigned payload (drive-by pattern)',
+      description: `EDR flagged ${fname} written to Downloads and executed ${rr(2, 40)} seconds later on ${wkst(ctx)} — parent process chrome.exe, no user double-click recorded in the interval (drive-by or blind-run pattern). The binary is UNSIGNED, prevalence ${rr(1, 2)}/1,000 hosts, and proxy telemetry shows the GET that fetched it from an uncategorized ad-tech domain. Post-execution: outbound TLS to a fresh domain and a Run-key write attempt.`,
+      srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'TCP',
+      hostname: wkst(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(3)} edr host=${wkst(ctx)} proc="${fname}" pid=${rr(1000, 9999)} parent="chrome.exe" path="C:\\\\Users\\\\${user(ctx)}\\\\Downloads\\\\" sha256=${sha} signed=false prevalence="${rr(1, 2)}/1000" action=executed | proxy: ts=${logTs(3)} GET "hxxp://${dom(ctx)}/dl/${fname}" bytes_out=0 bytes_in=${rr(180000, 900000)} verdict="uncategorized-adtech" | post_exec: tls="${ext(ctx)}:443 (fresh domain, ${rr(1, 6)}d)" runkey_write="HKCU\\\\...\\\\Run: FlashHelper"`,
+      mitreId: 'T1189', mitreName: 'Drive-by Compromise', mitreTactic: 'Initial Access',
+      groundTruth: 'True Positive',
+      triageGuide: 'Browser-as-parent is the tell: a real installer has setup/authenticode context, not chrome.exe spawning from Downloads. Timeline the chain (proxy GET → file write → execute → post-exec C2), sandbox the hash, and treat the Run-key write as persistence-in-progress. The user may not know anything happened.',
+      why: 'The download-to-execution gap of seconds with chrome.exe as parent means the user never made an informed choice — malvertising or an exploited page delivered and ran the payload. Unsigned + virgin prevalence + immediate C2 + persistence attempt completes the intrusion picture.',
+      actions: ['Isolate the host (post-exec C2 = live intrusion)', 'Sandbox the hash + block it estate-wide; extract C2 config', 'Remove the Run-key persistence + kill the process tree', 'Proxy-block the delivery domain + hunt the URL across the estate', 'Check other hosts that fetched the same delivery URL'],
+      enrichment: enrichmentFor('malicious'),
+      }
+    },
+  },
+  {
+    key: 'scheduled-egress-lookalike', type: 'Beacon Pattern', source: 'NDR', severity: 'Low', weight: 5,
+    gen: (ctx) => {
+      const dst = `backup-vendor-${rr(1, 3)}.cloud.example`
+      return {
+      type: 'Beacon Pattern', source: 'NDR', severity: 'Low',
+      title: 'Perfect-cadence egress every 300s — beacon-pattern match',
+      description: `NDR beacon analytics flagged ${wkst(ctx)} contacting the same external endpoint (${dst}) every 300 seconds with 0-second jitter over ${rr(6, 20)} hours. The detector cannot see process attribution — cadence alone also fits C2 timers. EDR must attribute the socket to a process before anyone calls this hostile.`,
+      srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: wkst(ctx), username: 'SYSTEM',
+      rawLog: `ts=${logTs(2)} ndr beacon src=${int(ctx)} dst="${dst}" interval_s=300 jitter=0.0 duration_h=${rr(6, 20)} conns=${rr(72, 240)} payload="identical 1.2KB GET" tls_cn="${dst}" dst_asn="AS${rr(20000, 40000)} (vendor-owned)" verdict="beacon_pattern conf=medium — attribution required"`,
+      mitreId: 'T1071.001', mitreName: 'Application Layer Protocol: Web Protocols', mitreTactic: 'Command and Control',
+      groundTruth: 'Benign True Positive',
+      triageGuide: 'Jitter analysis alone can NEVER convict — perfect cadence is a software timer and both C2 and backup agents run on timers. Attribute the socket: EDR shows the connecting process is the vendor backup agent (service account, verified install), the cert CN matches the vendor, and the ASN is theirs. Document the authorization evidence and close.',
+      why: 'The detection is CORRECT — the pattern really is a fixed-interval software heartbeat. It is authorized because the process is the enrolled backup agent and the destination is the vendor\u2019s own infrastructure. A benign true positive, documented so the next analyst does not re-investigate it — and tuned so the vendor endpoint is allowlisted.',
+      actions: ['Attribute the socket to a process via EDR (connecting process + service account)', 'Verify TLS certificate CN + destination ASN ownership (vendor check)', 'Cross-check the host against the backup-software inventory', 'Close as benign true positive citing the process + vendor evidence', 'Allowlist the vendor endpoint so future shifts skip re-triaging it'],
+      enrichment: enrichmentFor('clean'),
+      }
+    },
+  },
+  {
+    key: 'offhours-admin-session', type: 'UEBA Anomaly', source: 'UEBA', severity: 'Medium', weight: 4,
+    gen: (ctx) => {
+      const chg = `CHG-${rr(20000, 29999)}`
+      return {
+      type: 'UEBA Anomaly', source: 'UEBA', severity: 'Medium',
+      title: 'Admin VPN session at 02:10 local — 14 servers touched, off-baseline',
+      description: `UEBA flagged ${user(ctx)} (infrastructure admin): VPN login at 02:10 local from a residential IP, then SMB/WinRM sessions to 14 servers in ${rr(40, 120)} minutes — first off-hours server-touch pattern in the account\u2019s 14-month baseline. The model has no change-calendar context, so authorization must be verified by a human before any action.`,
+      srcIP: ext(ctx), dstIP: int(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: 'vpn-gateway-01', username: user(ctx),
+      rawLog: `ts=${logTs(1)} ueba user=${user(ctx)} event=offhours_deviation vpn_login=02:10 local geo="${pick(['home ISP (residential ASN)', 'home ISP (residential ASN)'])}" servers_touched=14 window_min=${rr(40, 120)} protocols="SMB,WinRM" baseline="14mo — never off-hours, avg 3 servers/day" mfa=passed device=managed bastion=session_recorded ticket_check=MANUAL`,
+      mitreId: 'T1133', mitreName: 'External Remote Services', mitreTactic: 'Initial Access',
+      groundTruth: 'Benign True Positive',
+      triageGuide: 'Everything here is ALSO what an admin account looks like after credential theft — so verify, never assume: check the change calendar for an approved emergency window, confirm MFA/device posture on the VPN session, and spot-check one bastion session recording against the ticket scope. Match found → document as benign true positive.',
+      why: 'The activity is real and the detection is correct — off-hours mass server access is exactly what UEBA should surface. It is authorized because approved emergency change ' + chg + ' covers the patching window, the account passed MFA from a managed device, and the bastion recording matches the ticket scope. The lesson: authorization evidence converts an alarming anomaly into documented normal.',
+      actions: ['Check the change calendar for an approved window covering 02:10 (found: ' + chg + ')', 'Confirm MFA + managed-device posture on the VPN session', 'Spot-check one bastion recording against the ticket scope', 'Close as benign true positive citing the change record', 'Tune UEBA: join the change calendar so approved windows suppress this class of alert'],
+      enrichment: enrichmentFor('clean'),
+      }
+    },
+  },
+  {
+    key: 'av-quarantine', type: 'Malware', source: 'EDR', severity: 'Low', weight: 6,
+    gen: (ctx) => {
+      const sha = hex(64)
+      const fname = `invoice_scanner_${rr(100, 999)}.exe`
+      return {
+      type: 'Malware', source: 'EDR', severity: 'Low',
+      title: 'Antivirus quarantined trojan on download — verify remediation held',
+      description: `Windows Defender detected and QUARANTINED ${fname} (Trojan:Win32/Wacatac, sha256 ${sha.slice(0, 16)}…) as ${user(ctx)} downloaded it on ${wkst(ctx)}. Quarantine succeeded on first attempt; no post-quarantine execution recorded. The alert is low-severity BECAUSE remediation held — the investigation now proves it STAYS that way.`,
+      srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'TCP',
+      hostname: wkst(ctx), username: user(ctx),
+      rawLog: `ts=${logTs(7)} defender host=${wkst(ctx)} user=${user(ctx)} threat="Trojan:Win32/Wacatac!ml" file="${fname}" sha256=${sha} action=quarantined status=succeeded post_scan=clean reinfection=none(24h) origin="email attachment download (Outlook)" engines=${rr(40, 60)}/72 vt_first_seen="${rr(30, 300)}d ago" family_prevalence="common"`,
+      mitreId: 'T1204.002', mitreName: 'User Execution: Malicious File', mitreTactic: 'Execution',
+      groundTruth: 'True Positive',
+      triageGuide: '"Detected" and "remediated" are different claims. Verify the action was quarantine (not merely detect), confirm no execution events AFTER the AV event, scan for re-infection over the next 24h, and find how it arrived — the delivery vector decides whether one user got phished or a campaign is landing.',
+      why: 'The AV did its job, but commodity malware delivered by email campaigns rarely lands on exactly one host. A confirmed quarantine still requires the estate-wide hash sweep and a delivery-vector check — otherwise the same attachment is sitting unread in twelve other mailboxes.',
+      actions: ['Confirm action=quarantined succeeded and no execution followed the detection', 'Hash-hunt the estate for the same file on other hosts', 'Trace the delivery vector (email message trace / download source)', 'Purge the original message from other mailboxes if delivered', 'Close with 24h re-infection watch confirmed clean'],
+      enrichment: enrichmentFor('clean'),
+      }
+    },
+  },
+]
+
+export const ALERT_TEMPLATES: AlertTemplate[] = [...ATTACK_TEMPLATES, ...CATALOGUE_TEMPLATES, ...NOISE_TEMPLATES, ...PLAYBOOK_V16_TEMPLATES]
 
 // ============================================================
 // ATTACK CHAINS — correlated multi-alert campaigns

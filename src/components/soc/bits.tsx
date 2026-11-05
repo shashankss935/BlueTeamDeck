@@ -136,9 +136,9 @@ export function Panel({ title, right, children, className }: {
 export function EmptyState({ icon, title, hint }: { icon?: ReactNode; title: string; hint?: string }) {
   return (
     <div className="animate-fade-up flex flex-col items-center justify-center gap-2 p-8 text-center">
-      {icon ? <div className="text-zinc-700">{icon}</div> : null}
+      {icon ? <div className="text-zinc-500">{icon}</div> : null}
       <div className="text-sm font-medium text-zinc-400">{title}</div>
-      {hint ? <div className="max-w-sm text-xs text-zinc-600">{hint}</div> : null}
+      {hint ? <div className="max-w-sm text-xs text-zinc-500">{hint}</div> : null}
     </div>
   )
 }

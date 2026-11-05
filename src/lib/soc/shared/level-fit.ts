@@ -75,6 +75,12 @@ export const LEVEL_FIT: Record<string, FitLevel[]> = {
   'service-install': ['L2'],
   'rdp-unusual-source': ['L2', 'L3'],
   'malware-outbreak': ['L2', 'L3'],
+  // ---- v16 playbook-completion expansion ----
+  'fw-block-flood': ['L1'],
+  'file-download-execute': ['L1', 'L2'],
+  'scheduled-egress-lookalike': ['L1', 'L2'],
+  'offhours-admin-session': ['L1', 'L2'],
+  'av-quarantine': ['L1'],
 }
 
 export function levelsForKey(key: string | undefined | null): FitLevel[] {

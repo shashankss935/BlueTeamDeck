@@ -491,6 +491,12 @@ const KEY_META: Record<string, KeyMeta> = {
   'service-install': { category: 'Persistence', rule: 'SIEM-SVC7045-TEMP-PATH', zone: 'Internal corporate', role: 'Server fleet', confidence: 'High', device: 'Windows Server (Event 7045)' },
   'rdp-unusual-source': { category: 'Identity Security', rule: 'SIEM-RDP-4624-T10-OFFPOLICY', zone: 'Internal corporate', role: 'Domain controller', confidence: 'High', device: 'Windows Server 2022 DC' },
   'malware-outbreak': { category: 'Endpoint Security', rule: 'EDR-HASH-HUNT-MULTIHOST', zone: 'Internal corporate', role: 'Workstation fleet', confidence: 'High', device: 'EDR estate (hash hunt)' },
+  // ---- v16 playbook-completion expansion ----
+  'fw-block-flood': { category: 'Network Security', rule: 'FW-DENY-SWEEP-VERTICAL', zone: 'Edge', role: 'Edge / perimeter firewall', confidence: 'High', device: 'Perimeter NGFW (Palo Alto)' },
+  'file-download-execute': { category: 'Endpoint Security', rule: 'EDR-BROWSER-DROPPED-EXEC', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (Chrome + EDR)' },
+  'scheduled-egress-lookalike': { category: 'Network Security', rule: 'NDR-BEACON-JITTER', zone: 'Internet egress', role: 'User workstation (enrolled backup client)', confidence: 'Low', device: 'NDR sensor (egress span)' },
+  'offhours-admin-session': { category: 'Identity Security', rule: 'UEBA-OFFHOURS-MASS-TOUCH', zone: 'Remote access', role: 'Server fleet (admin plane)', confidence: 'Low', device: 'VPN gateway + bastion' },
+  'av-quarantine': { category: 'Endpoint Security', rule: 'EDR-AV-QUARANTINE-VERIFY', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'Windows 11 workstation (Defender)' },
 }
 
 // ---------------- chain correlation evidence ----------------

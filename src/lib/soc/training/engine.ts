@@ -113,6 +113,12 @@ const PEER_ADJACENCY: Record<string, string[]> = {
   'marketing-blast': ['email-spoofing', 'phishing-url-click'],
   'saas-oauth-approved': ['oauth-abuse', 'cloud-suspicious-login'],
   'devtools-api-testing': ['api-abuse', 'sqli'],
+  // v16 playbook-completion peers (adjacent activity in the same intrusion)
+  'fw-block-flood': ['port-scan', 'ssh-bruteforce', 'nonstd-port'],
+  'file-download-execute': ['malware-dropper', 'c2-beacon', 'registry-autorun'],
+  'scheduled-egress-lookalike': ['c2-beacon', 'nonstd-port'],
+  'offhours-admin-session': ['impossible-travel', 'lateral-wmi', 'rdp-unusual-source'],
+  'av-quarantine': ['malware-dropper', 'phishing-attachment', 'file-download-execute'],
 }
 
 // authorized-activity templates that make credible "same assets, benign
@@ -120,7 +126,7 @@ const PEER_ADJACENCY: Record<string, string[]> = {
 const BENIGN_LOOKALIKE_KEYS = [
   'admin-psexec-legit', 'software-update-powershell', 'authorized-scan', 'batch-logins',
   'backup-exfil-lookalike', 'marketing-blast', 'saas-oauth-approved', 'devtools-api-testing',
-  'pentest', 'new-hire-anomaly',
+  'pentest', 'new-hire-anomaly', 'scheduled-egress-lookalike', 'offhours-admin-session',
 ]
 
 const PRIVATE_IP = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|127\.|169\.254\.)/
