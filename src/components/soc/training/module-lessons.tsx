@@ -22,13 +22,15 @@ import { cn } from '@/lib/utils'
 import {
   MODULE_LESSONS, PRIMER_XP, START_HERE, emptyLabProgress, firstMission, labCertifiedCount,
   lessonCertified, lessonMissionsDone, loadLabProgress, primerChecksPassed, primerGraduated,
-  saveLabProgress, totalMissionCount, totalQuizCount,
+  saveLabProgress, totalMissionCount, totalQuizCount, trackStepsDone,
 } from '@/lib/soc/training/module-lessons'
+import { MODULE_TRACKS, totalTrackStepCount } from '@/lib/soc/training/level-tracks'
 import type { ModuleLesson, PrimerCard } from '@/lib/soc/training/module-lessons'
 import { InvestigationMethod } from '@/components/soc/training/investigation-method'
+import { LevelTracks } from '@/components/soc/training/level-tracks'
 import {
   Award, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle,
-  Compass, ExternalLink, GraduationCap, Lightbulb, MapPin, MousePointerClick, Sparkles,
+  Compass, ExternalLink, Footprints, GraduationCap, Lightbulb, MapPin, MousePointerClick, Sparkles,
   Target, TriangleAlert, Zap,
 } from 'lucide-react'
 
@@ -113,13 +115,14 @@ export function ModuleLessons() {
     mutate((p) => ({ ...p, primerQuiz: { ...p.primerQuiz, [card.id]: true }, primer: { ...p.primer, [card.id]: true }, xp: p.xp + PRIMER_XP }))
     pushNotif('ok', 'Primer check passed', `+${PRIMER_XP} XP — Day 0 · ${card.title}.`)
     if (!graduatedBefore && START_HERE.every((c) => c.id === card.id || progress.primerQuiz[c.id])) {
-      pushNotif('achievement', 'Day 0 complete — you know the basics', 'Every primer check passed. The 9 module lessons are now open to you — start with Command Center.')
+      pushNotif('achievement', 'Day 0 complete — you know the basics', 'Every primer check passed. The module lessons and the level ladder are now open to you — start with Command Center.')
     }
   }
 
   const lesson = useMemo(() => MODULE_LESSONS.find((l) => l.id === openLesson) ?? null, [openLesson])
   const certifiedCount = labCertifiedCount(progress)
   const missionsDone = Object.values(progress.missions).filter(Boolean).length
+  const ladderStepsDone = MODULE_TRACKS.reduce((n, t) => n + trackStepsDone(progress, t.id, t.steps.length), 0)
 
   // ---------------- expanded lesson ----------------
   if (lesson) {
@@ -407,14 +410,22 @@ export function ModuleLessons() {
       {/* the investigation method — how a real case works + guided case + study system */}
       <InvestigationMethod />
 
+      {/* the L1 → L2 → L3 level ladder — step-by-step tracks for every module */}
+      <LevelTracks onOpenLesson={(lessonId) => { setOpenLesson(lessonId); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+
       {/* overall mastery */}
-      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="glow-cyan rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-3">
           <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-cyan-300"><Award className="h-3 w-3" /> Modules certified</div>
           <div className="mt-1 text-2xl font-black text-zinc-100">{certifiedCount}<span className="text-sm font-bold text-zinc-600">/{MODULE_LESSONS.length}</span></div>
           <div className="mt-1 h-1 overflow-hidden rounded-full bg-zinc-800">
             <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all" style={{ width: `${(certifiedCount / MODULE_LESSONS.length) * 100}%` }} />
           </div>
+        </div>
+        <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
+          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-teal-300"><Footprints className="h-3 w-3" /> Ladder steps done</div>
+          <div className="mt-1 text-2xl font-black text-zinc-100">{ladderStepsDone}<span className="text-sm font-bold text-zinc-600">/{totalTrackStepCount()}</span></div>
+          <div className="mt-1 text-[9px] text-zinc-600">across the L1 / L2 / L3 tracks above</div>
         </div>
         <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
           <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-500"><CheckCircle2 className="h-3 w-3" /> Missions completed</div>
@@ -432,8 +443,8 @@ export function ModuleLessons() {
       <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
         <p className="text-[11px] leading-relaxed text-zinc-400">
           {primerDone
-            ? 'Day 0 complete — you know what a SOC, an alert and the attacker recipe are. Next: the investigation method above teaches how a real case runs end-to-end (with a guided case you solve yourself), then pick any module — every lesson starts with a plain-words beginner box and deep-links into the live tool.'
-            : 'Brand new? Start with the Day 0 track above — zero knowledge assumed. Then walk the investigation method: seven steps every real case follows, a guided case where you make every call, and the practice system for learning investigation properly. After that, any of the twelve modules opens with its own beginner box — and the Networking School takes you from zero networking to wire-level attack hunting.'}
+            ? 'Day 0 complete — you know what a SOC, an alert and the attacker recipe are. Next: the investigation method above teaches how a real case runs end-to-end, then climb the Level Ladder — L1 walks each module step by step, L2 hands you a real case, L3 makes you run the module — then pick any module for the deep lesson.'
+            : 'Brand new? Start with the Day 0 track above — zero knowledge assumed. Then walk the investigation method: seven steps every real case follows, a guided case where you make every call, and the Level Ladder — L1/L2/L3 step-by-step tracks for every module on the platform. After that, any of the fifteen module lessons opens with its own beginner box — and the Networking School takes you from zero networking to wire-level attack hunting.'}
         </p>
       </div>
 

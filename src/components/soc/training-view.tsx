@@ -165,7 +165,7 @@ export function TrainingView() {
           <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-zinc-100"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400/25 to-violet-500/25 shadow-[0_0_14px_rgba(139,92,246,0.2)]"><GraduationCap className="h-4 w-4 text-cyan-300" /></span> Training <span className="text-neon-gradient">Lab</span></h1>
           <p className="mt-0.5 text-xs text-zinc-400">
             {tab === 'school'
-              ? 'Investigation School — learn what each SOC module is for and how to investigate with it: workflow, vocabulary, hands-on live missions, knowledge check.'
+              ? 'Investigation School — the L1/L2/L3 level ladder walks every module step by step (L1 guided → L2 real cases → L3 run the module), plus the investigation method, full module lessons and hands-on missions.'
               : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
           </p>
         </div>

@@ -19,7 +19,7 @@
 
 import type { LucideIcon } from 'lucide-react'
 import {
-  LayoutDashboard, ShieldAlert, Flame, Radar, Crosshair, ScanSearch, Bug, ClipboardList, Terminal, Network, Cable, Waypoints, Cloud,
+  LayoutDashboard, ShieldAlert, Flame, Radar, Crosshair, ScanSearch, Bug, ClipboardList, Terminal, Network, Cable, Waypoints, Cloud, Mail, Telescope,
 } from 'lucide-react'
 
 /* ============================================================
@@ -30,6 +30,7 @@ import {
 export type LessonViewId =
   | 'dashboard' | 'triage' | 'incidents' | 'network' | 'intel'
   | 'detections' | 'vulns' | 'playbooks' | 'terminal'
+  | 'hunt' | 'mail' | 'frameworks' | 'aar'
 
 export interface LessonConcept {
   term: string
@@ -349,6 +350,98 @@ export const MODULE_LESSONS: ModuleLesson[] = [
 
   // ----------------------------------------------------------
   {
+    id: 'mail-malware',
+    viewId: 'mail',
+    icon: Mail,
+    name: 'Mail & Malware',
+    group: 'Operations',
+    tagline: 'The phishing-to-payload path: headers, detonation, blast radius — then the malware bench.',
+    beginner: {
+      story: 'Most attacks do not "hack" their way in — they walk in through an email inbox. This module is the X-ray machine for email: it shows whether a message really came from who it claims (SPF/DKIM/DMARC), what its attachments do when opened in a safe sandbox, whether its links point to bad neighborhoods, and how many people got the same message. When a payload does execute, the malware bench shows what it did on the endpoint: process tree, dropped files, persistence, and the servers it talks to.',
+      analogy: 'Airport customs for parcels: the X-ray (header authentication), the bomb-sniffer dog (sandbox detonation), the watchlist of known criminal addresses (URL reputation), and the manifest of how many parcels went to how many people (blast radius). Nothing is judged by the wrapping paper alone.',
+      firstLook: 'Open Mail & Malware Triage and click any message in the queue — just read the header authentication panel. Nothing you click here sends, deletes or triggers anything; it is all read-only evidence.',
+    },
+    mission: 'Decide whether a reported message is phishing with evidence, not vibes: authentication alone is not a verdict (forwarded mail fails SPF legitimately) — let the payload detonation, URL reputation and recipient scope decide, then trace executed malware through the bench to its C2 and extracted IOCs.',
+    concepts: [
+      { term: 'SPF', plain: 'Sender Policy Framework — a DNS list of servers allowed to send mail for a domain. The receiving gateway checks the sending IP against it.', why: 'SPF fail is a smell, not a verdict: forwarded mail fails it legitimately, and lookalike domains pass it perfectly.' },
+      { term: 'DKIM', plain: 'A cryptographic signature on the message that proves it was not tampered with and really came from the signing domain.', why: 'A missing DKIM on a business mail is unusual; a valid DKIM from a lookalike domain still means the attacker signed it themselves.' },
+      { term: 'DMARC', plain: 'The policy that tells the receiving server what to do when SPF or DKIM fail — none, quarantine or reject — and who gets reports.', why: 'DMARC fail plus p=quarantine/reject is the gateway\'s strongest signal, yet the payload evidence still outranks it.' },
+      { term: 'Sandbox detonation', plain: 'Opening the attachment inside an isolated virtual machine and recording everything it does — verdict, process tree, files dropped.', why: 'It converts "looks like an invoice" into "drops a loader that phones home" — the difference between suspicion and proof.' },
+      { term: 'URL reputation', plain: 'Each link is checked against blocklists, age, category and known-phishing databases.', why: 'A day-old domain in a "password reset" link is the classic phishing footprint.' },
+      { term: 'Blast radius', plain: 'How many mailboxes received the same campaign message — the recipient list and delivery results.', why: 'One recipient is a targeted spear-phish; 400 recipients is a spray needing gateway-wide purge, not a single delete.' },
+      { term: 'Process tree', plain: 'The parent→child chain of programs the payload spawned: outlook.exe → winword.exe → cmd.exe → powershell.exe.', why: 'Office apps spawning script interpreters is the single most recognizable malware execution pattern.' },
+      { term: 'C2 (command & control)', plain: 'The server the malware talks to for instructions — visible in the sandbox network traffic as beacon destinations.', why: 'C2 addresses are your highest-value IOCs: block them and every infected machine reveals itself by trying to reach them.' },
+      { term: 'Persistence', plain: 'The tricks malware uses to survive a reboot: scheduled tasks, run keys, services, startup folders.', why: 'Removing the payload without removing persistence means it comes back on the next boot — the classic re-infection trap.' },
+    ],
+    steps: [
+      { title: 'Scan the queue with intent', action: 'Open Mail & Malware Triage and use the filters (All / DMARC fail / Attachments / Campaign / Detonated / Untriaged) to find what matters first.', detail: 'The Untriaged filter is your worklist; DMARC fail and Detonated are the fast lanes to malicious evidence.', linkTo: 'mail' },
+      { title: 'Read the envelope first', action: 'Select a message and read subject, sender and recipient — do not open anything yet.', detail: 'Display-name spoofing ("IT Helpdesk" with a strange reply-to) is visible in the envelope before any technical check.' },
+      { title: 'Judge authentication in context', action: 'Read the SPF / DKIM / DMARC panel and the raw RFC 5322 headers — the Received chain reveals forwarders and the true origin.', detail: 'Authentication failures need a reason; alignment (From domain vs return-path) is where the truth hides.' },
+      { title: 'Weigh the payload', action: 'Open the attachment section and read the sandbox verdict, hash and type — then follow the detonation cross-link to the endpoint case.', detail: 'A malicious verdict is close to conclusive; "no verdict" on a macro document means you detonate or escalate.' },
+      { title: 'Check every link', action: 'Read the URL reputation rows for each link in the body.', detail: 'Redirect chains, fresh domains and credential-portal lookalikes turn a "harmless link" into a confirmed phish.' },
+      { title: 'Size the blast radius', action: 'Read the recipients & campaign panel — who else got this exact message.', detail: 'Scope decides response: one mailbox vs a gateway purge with sender-block plus proxy burn of the URLs.' },
+      { title: 'Work the malware bench', action: 'Open a sandbox case and read the process tree, C2 indicators, dropped files and persistence in order.', detail: 'This is the autopsy: what executed, where it phones home, what it left behind to survive reboot.' },
+      { title: 'Pivot the IOCs', action: 'Click an extracted IOC (C2 domain, file hash) — it jumps into Threat Intel for live reputation.', detail: 'IOC reputation decides containment order: known-bad C2 means isolate first, analyze second.' },
+      { title: 'Submit the verdict', action: 'Record your call with the evidence that decided it; use Report Phish to pull matching messages from every mailbox and burn the URLs at the proxy.', detail: 'The gateway action is the real fix — analyst verdict plus automated purge is the complete loop.' },
+    ],
+    missions: [
+      { id: 'mm-envelope', title: 'Read headers like a detective', howto: 'Filter to DMARC fail, pick a message, and identify from the raw headers whether it was forwarded, spoofed, or sent by a lookalike domain.', xp: 15 },
+      { id: 'mm-detonation', title: 'Follow a payload to verdict', howto: 'Find a message with a detonated attachment, follow the cross-link to the endpoint case, and write down the two process-tree lines that prove execution.', xp: 20 },
+      { id: 'mm-bench', title: 'Autopsy one malware case', howto: 'In the malware bench, open one case and name its C2 destination, one dropped file and the persistence mechanism it installed.', xp: 20 },
+      { id: 'mm-pivot', title: 'IOC to Threat Intel pivot', howto: 'Click an extracted IOC from a malware case so it lands in Threat Intel, and read what the providers say about it.', xp: 15 },
+      { id: 'mm-report', title: 'Purge a campaign', howto: 'Report one confirmed phish to the gateway — matching messages pulled from every mailbox, URLs burned at the proxy.', xp: 15 },
+    ],
+    quiz: [
+      {
+        q: 'A message fails SPF but passes DKIM, and it was auto-forwarded from a partner\'s mail system. Most likely?',
+        options: [
+          'Definitely phishing — SPF fail is proof',
+          'Likely benign — legitimate forwarding breaks SPF; alignment and payload decide',
+          'Definitely benign — DKIM pass clears everything',
+          'Impossible to say without asking the sender',
+        ],
+        answer: 1,
+        explain: 'Forwarding is the classic legitimate SPF failure. Authentication signals must be weighed together with alignment, payload detonation and URL reputation — exactly why the view grades evidence-first.',
+      },
+      {
+        q: 'The sandbox shows winword.exe → cmd.exe → powershell.exe -enc <base64> and a beacon to a fresh domain. The attachment verdict should drive which action first?',
+        options: [
+          'Delete the email from the one recipient and move on',
+          'Isolate the endpoint, block the C2 domain, then purge the campaign from all mailboxes',
+          'Reboot the machine to clear the malware',
+          'Wait for more alerts to confirm',
+        ],
+        answer: 1,
+        explain: 'A confirmed loader execution with C2 means the endpoint is compromised — containment beats cleanup, and the campaign purge stops the next victim. Rebooting does nothing about persistence; waiting spreads the blast radius.',
+      },
+      {
+        q: 'What makes the recipient & campaign panel decisive for the response?',
+        options: [
+          'It tells you which antivirus product is installed',
+          'It converts a single-user problem into an estate-wide purge decision — scope drives the playbook',
+          'It proves the sender\'s identity',
+          'It rates the malware family',
+        ],
+        answer: 1,
+        explain: 'Blast radius is the difference between "delete one mail" and "purge 400 mailboxes, burn URLs at the proxy, block the sender" — the same evidence, an entirely different response.',
+      },
+    ],
+    pitfalls: [
+      'Verdicting on authentication alone — forwarded mail fails SPF honestly, and lookalike domains pass everything.',
+      'Treating "no detonation verdict" as "clean" — undetonated macros are unknown, not safe.',
+      'Deleting the message without checking who else received it — the campaign lives on in 399 other mailboxes.',
+      'Cleaning the payload but not the persistence — the machine re-infects on next reboot.',
+    ],
+    proTips: [
+      'Read the Received chain bottom-up: every hop is a mail server that touched the message, and lies stop where the chain starts.',
+      'The process tree answers "what executed"; the C2 panel answers "is it still talking" — contain the conversation first.',
+      'Extracted IOCs are one click from Threat Intel — always check whether the C2 is a known campaign before writing new intel.',
+    ],
+    related: ['alert-triage', 'threat-intel', 'threat-hunt'],
+  },
+
+  // ----------------------------------------------------------
+  {
     id: 'incidents',
     viewId: 'incidents',
     icon: Flame,
@@ -636,6 +729,98 @@ export const MODULE_LESSONS: ModuleLesson[] = [
       'When a rule fires constantly, tune sensitivity before disabling — you keep the coverage and lose the noise.',
     ],
     related: ['alert-triage', 'threat-intel', 'siem-terminal'],
+  },
+
+  // ----------------------------------------------------------
+  {
+    id: 'threat-hunt',
+    viewId: 'hunt',
+    icon: Telescope,
+    name: 'Threat Hunt',
+    group: 'Intelligence',
+    tagline: 'Hunt what no rule caught — hypothesis, query, pivot, triage, close.',
+    beginner: {
+      story: 'Every alert you have seen so far started with a RULE: software noticed something and rang a bell. But clever attackers behave in ways rules miss. Threat hunting flips the direction: instead of waiting for a bell, YOU invent a theory about how an attacker might be hiding ("what if someone is running encoded commands at odd hours?") and then actively search the data for it. This module walks you through the whole loop — pick a target, state a hypothesis, run its queries, pivot on entities, triage every lead, and close with a documented outcome.',
+      analogy: 'Rules are security cameras pointed at known blind spots; a hunt is the guard leaving the monitor room to patrol on foot with a theory ("I bet they come through the loading dock"). The patrol finds what the cameras never will.',
+      firstLook: 'Open Threat Hunt and just read the hypothesis cards — each one is a ready-made theory about how attackers hide. Do not start a hunt yet; notice how every hypothesis names a technique and lists the queries that would prove it.',
+    },
+    mission: 'Learn the TaHiTI loop that separates Tier 3 from Tier 2: target an attack behavior, state a testable hypothesis, interrogate the live pool with its query plan, pivot on entities to expand the story, call every lead suspicious / benign / uncertain with a reason, and close the hunt with an outcome (true positive, benign proven, or detection gap) that feeds the rule pack.',
+    concepts: [
+      { term: 'Hypothesis', plain: 'A specific, testable guess about how an attacker might be operating — not "look for bad stuff" but "encoded/LOLBin execution beyond the change window".', why: 'A sharp hypothesis tells you exactly what to query; a vague one wastes the hunt.' },
+      { term: 'TaHiTI', plain: 'The hunting method this module is built on: Target → Hypothesis → Investigate → Triage → (documented) Improvement.', why: 'It keeps hunts from becoming random scrolling — every phase has an exit criterion.' },
+      { term: 'PEAK', plain: 'Prepare, Execute, Act, Iterate — hunt framing where you plan queries before touching data and always weigh alternative explanations.', why: 'The "consider alternative" move is what stops you proving your first theory right and ignoring the real one.' },
+      { term: 'Query plan', plain: 'The sequence of pre-built queries each hypothesis carries — each aggregates the live alert pool one way (by host, user, source…).', why: 'Reading the aggregates tells you where the concentration is — that is where you dig.' },
+      { term: 'Entity pivot', plain: 'Taking one value (host, user, IP, domain) and pulling every alert sharing it — the hunt\'s power move.', why: 'One weird alert is noise; the same host in five alerts is a story. Pivots reveal campaigns hiding inside unrelated-looking rows.' },
+      { term: 'Triage call', plain: 'For every candidate: suspicious, benign, or uncertain — with a written reason.', why: 'Undocumented hunches die with the shift; calls with reasons become findings that survive.' },
+      { term: 'Outcome', plain: 'How the hunt closes: TP (attack found), BP (benign proven — now a baseline), or GAP (no coverage — a detection engineering ticket).', why: 'The outcome is the only part of the hunt the program remembers — it feeds rules, baselines and the next hypothesis.' },
+      { term: 'Hypothesis lifecycle', plain: 'Each hypothesis card tracks its closed hunts: untested → validated (TP found) / baselined (benign proven) / gap-found.', why: 'It shows which attacker behaviors have been actively searched and which are still blind spots.' },
+    ],
+    steps: [
+      { title: 'Pick a target behavior', action: 'Open the hypothesis board and read the cards — pick the one whose technique you want to interrogate.', detail: 'Good targets come from intel, IOA gaps, or a technique that has never been hunted here.', linkTo: 'hunt' },
+      { title: 'Read the hypothesis before starting', action: 'Expand the card: read the statement, the technique mapping and the query plan — understand what "found" would look like.', detail: 'If you cannot say what evidence would prove it, the hunt is not ready to run.' },
+      { title: 'Start the hunt', action: 'Launch the hypothesis — the platform scans the live pool and surfaces candidates.', detail: 'Candidates are matched by the hypothesis\'s logic, not by rules — this is what the cameras missed.' },
+      { title: 'Run the query plan', action: 'Execute each query step and read the aggregate rows — where do entities concentrate?', detail: 'Concentration is the trail: one host appearing across rows is your next move.' },
+      { title: 'Pivot on an entity', action: 'From a candidate, pivot on host / user / IP / domain to pull every alert sharing it.', detail: 'This is how isolated alerts reveal themselves as one campaign.' },
+      { title: 'Triage every lead', action: 'For each candidate: inspect its evidence, then call it suspicious, benign or uncertain — with a note saying why.', detail: 'The note is the finding; "looked weird" is not a reason, "base64 -enc payload at 02:14 with no change ticket" is.' },
+      { title: 'Write your own query', action: 'Use the custom query box to test a narrower slice of the pool (field:value tokens).', detail: 'Pre-built plans get you started; your own queries are where hunting skill actually grows.' },
+      { title: 'Weigh the alternative', action: 'Consider the alternative-hypothesis card — could a benign explanation account for the same evidence?', detail: 'PEAK\'s discipline: the patch window, the backup job, the pen test — rule them out, not around.' },
+      { title: 'Close with an outcome', action: 'Close the hunt: outcome (TP / BP / GAP) plus a written conclusion the next analyst can act on.', detail: 'The close-out checks (triaged count, findings consistency, conclusion length) mirror real hunt report standards.' },
+      { title: 'Feed the loop', action: 'After closing, check the hypothesis lifecycle state and the IOA rule coverage link — a gap outcome is a ticket for detection engineering.', detail: 'Hunt → rule → (rule misses) → next hunt: this loop is the entire point of the module.' },
+    ],
+    missions: [
+      { id: 'th-start', title: 'Run your first hunt', howto: 'Start any hypothesis and read its candidates from the live pool — note which one looks most suspicious and why.', xp: 15 },
+      { id: 'th-queries', title: 'Execute a full query plan', howto: 'Run every query step of an active hunt and say which aggregate row concentrates the most entities.', xp: 15 },
+      { id: 'th-pivot', title: 'Pivot like a hunter', howto: 'From one candidate, pivot on a host or user and read the related alerts — write what story they tell together.', xp: 20 },
+      { id: 'th-triage', title: 'Triage three leads', howto: 'Call at least three candidates suspicious / benign / uncertain, each with a written reason a reviewer could follow.', xp: 20 },
+      { id: 'th-close', title: 'Close with an outcome', howto: 'Close a hunt with a documented outcome and conclusion — then check the hypothesis lifecycle state it produced.', xp: 25 },
+    ],
+    quiz: [
+      {
+        q: 'Why are hunts hypothesis-driven instead of "looking for suspicious stuff"?',
+        options: [
+          'To use fewer system resources',
+          'A specific, testable hypothesis defines exactly what evidence proves or disproves it — vague browsing finds nothing defensible',
+          'Because tools cannot query without one',
+          'To comply with email retention law',
+        ],
+        answer: 1,
+        explain: 'The hypothesis is the contract: it names the attacker behavior and the queries that would expose it. Without it a hunt is just scrolling — no exit criterion, no documentable outcome.',
+      },
+      {
+        q: 'You triage every candidate and find zero suspicious leads — the behavior simply is not in the estate. Best close-out?',
+        options: [
+          'Abandon the hunt — nothing happened',
+          'Close as GAP if no rule covers the behavior either, or BP if you proved it benign — either way document what you searched',
+          'Close as TP because the hunt ran',
+          'Keep the hunt open forever',
+        ],
+        answer: 1,
+        explain: 'A clean hunt still produces value: proven-benign becomes a baseline, and no-coverage becomes a detection gap ticket. The documented negative is what separates a program from a fishing trip.',
+      },
+      {
+        q: 'What does pivoting on an entity give you that the candidate list does not?',
+        options: [
+          'Faster queries',
+          'Every alert sharing that host / user / IP / domain — revealing campaigns that look like unrelated rows',
+          'A list of all alerts in the SIEM',
+          'Automatic containment',
+        ],
+        answer: 1,
+        explain: 'The candidate list answers "does my hypothesis match?" — the pivot answers "what else is this entity doing?" That second question is where most real campaigns are found.',
+      },
+    ],
+    pitfalls: [
+      'Starting a hunt without being able to say what evidence would prove the hypothesis — the plan must precede the patrol.',
+      'Confirming your first theory and ignoring alternatives — the backup job did it, again.',
+      'Skipping triage notes: a suspicious call without a reason is worthless to the next shift and to the report.',
+      'Closing without an outcome — an undocumented hunt teaches the program nothing and will be re-run from scratch by someone else.',
+    ],
+    proTips: [
+      'Mine the IOA Detections view for hunt targets: rules with weak coverage on a technique are ready-made hypotheses.',
+      'Hunt where the logs are quiet — attackers avoid the sources that page you.',
+      'The best hunt outcomes are GAPs: every detection you use tomorrow was a gap someone hunted today.',
+    ],
+    related: ['ioa-detections', 'mail-malware', 'siem-terminal'],
   },
 
   // ----------------------------------------------------------
@@ -1181,11 +1366,15 @@ export interface LabProgress {
   certified: Record<string, boolean>
   /** investigation-method guided-case stages solved, key = stage id */
   methodStages: Record<string, boolean>
+  /** level-track steps completed, key `${trackId}:${stepIdx}` */
+  tracks: Record<string, boolean>
+  /** level-track completion bonuses, key = track id */
+  trackDone: Record<string, boolean>
   xp: number
 }
 
 export function emptyLabProgress(): LabProgress {
-  return { primer: {}, primerQuiz: {}, missions: {}, quiz: {}, certified: {}, methodStages: {}, xp: 0 }
+  return { primer: {}, primerQuiz: {}, missions: {}, quiz: {}, certified: {}, methodStages: {}, tracks: {}, trackDone: {}, xp: 0 }
 }
 
 export function loadLabProgress(): LabProgress {
@@ -1236,4 +1425,21 @@ export function primerGraduated(p: LabProgress): boolean {
 
 export function primerChecksPassed(p: LabProgress): number {
   return START_HERE.filter((c) => p.primerQuiz[c.id]).length
+}
+
+/* ============================================================
+   Level-track progress helpers (tracks live in level-tracks.ts;
+   progress state lives here so it persists with everything else)
+   ============================================================ */
+
+/** How many steps of a track the learner has completed. */
+export function trackStepsDone(p: LabProgress, trackId: string, stepCount: number): number {
+  let n = 0
+  for (let i = 0; i < stepCount; i++) if (p.tracks[`${trackId}:${i}`]) n++
+  return n
+}
+
+/** True the first time a track step is completed (guards double XP). */
+export function firstTrackStep(p: LabProgress, trackId: string, stepIdx: number): boolean {
+  return !p.tracks[`${trackId}:${stepIdx}`]
 }
