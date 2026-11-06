@@ -70,35 +70,136 @@ function isUint8(u: unknown): u is Uint8Array {
   return u instanceof Uint8Array
 }
 
+interface ParsedWav {
+  pcm: Buffer
+  sampleRate: number
+  channels: number
+  bits: number
+}
+
+/** Pull the raw PCM data + format out of a RIFF/WAVE buffer. */
+function parseWav(u: Uint8Array): ParsedWav {
+  const b = Buffer.isBuffer(u) ? u : Buffer.from(u)
+  if (b.length < 44 || b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE') {
+    throw new Error('parseWav: not a RIFF/WAVE buffer')
+  }
+  let sampleRate = 24000
+  let channels = 1
+  let bits = 16
+  let pcm: Buffer | null = null
+  let off = 12
+  while (off + 8 <= b.length) {
+    const id = b.toString('ascii', off, off + 4)
+    const size = b.readUInt32LE(off + 4)
+    if (off + 8 + size > b.length) break // truncated chunk — ignore tail
+    if (id === 'fmt ') {
+      channels = b.readUInt16LE(off + 10)
+      sampleRate = b.readUInt32LE(off + 12)
+      bits = b.readUInt16LE(off + 22)
+    } else if (id === 'data') {
+      pcm = Buffer.from(b.subarray(off + 8, off + 8 + size))
+    }
+    off += 8 + size + (size % 2)
+  }
+  if (!pcm) throw new Error('parseWav: no data chunk found')
+  return { pcm, sampleRate, channels, bits }
+}
+
+/** Linear-PCM silence of `ms` milliseconds in the given format. */
+function silencePcm(sampleRate: number, channels: number, bits: number, ms: number): Buffer {
+  const bytesPerFrame = channels * (bits / 8)
+  const frames = Math.round((sampleRate * ms) / 1000)
+  return Buffer.alloc(frames * bytesPerFrame)
+}
+
+/** Bring a 16-bit PCM WAV up to a consistent loudness so every interviewer
+ *  voice sits at the same perceived volume (the TTS voices differ a LOT —
+ *  measured RMS ranged 0.05..0.12 for the same line). Peak-clamped so the
+ *  gain can never clip. Returns a NEW buffer (parseWav copies the PCM out,
+ *  so the input is never mutated). Pass-through cases return a copy. */
+export function normalizeWavLoudness(buf: Uint8Array | Buffer, targetRms = 0.1, peakCap = 0.95): Buffer {
+  const { pcm, sampleRate, channels, bits } = parseWav(buf)
+  if (bits !== 16 || pcm.length < 2) return pcm
+  const frames = Math.floor(pcm.length / 2 / channels)
+  if (frames < 16) return pcm
+  // RMS in one pass (0..1 scale)
+  let sumSq = 0
+  for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < channels; c++) {
+      const s = pcm.readInt16LE((i * channels + c) * 2) / 32768
+      sumSq += s * s
+    }
+  }
+  const rms = Math.sqrt(sumSq / (frames * channels))
+  if (rms < 1e-4) return pcm // digital silence — nothing to normalize
+  const gain = targetRms / rms
+  if (Math.abs(gain - 1) < 0.04) return pcm // already in the sweet spot
+  // Broadcast-style soft limiter: apply the gain, then compress ONLY the
+  // peaks (above the knee) with a tanh curve. A hard peak clamp would cap
+  // the achievable boost at ~1.3× for high-crest-factor voices; the soft
+  // limiter lets quiet voices reach the target loudness without clipping
+  // distortion — exactly how radio levels are managed.
+  const knee = 0.5 * peakCap
+  const span = peakCap - knee
+  for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < channels; c++) {
+      const off = (i * channels + c) * 2
+      const s = pcm.readInt16LE(off) / 32768
+      let v = s * gain
+      const a = Math.abs(v)
+      if (a > knee) {
+        v = Math.sign(v) * (knee + span * Math.tanh((a - knee) / span))
+      }
+      pcm.writeInt16LE(Math.round(Math.max(-peakCap, Math.min(peakCap, v)) * 32767), off)
+    }
+  }
+  // reassemble a canonical WAV around the normalized PCM
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0, 'ascii')
+  header.writeUInt32LE(36 + pcm.length, 4)
+  header.write('WAVE', 8, 'ascii')
+  header.write('fmt ', 12, 'ascii')
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20) // PCM
+  header.writeUInt16LE(channels, 22)
+  header.writeUInt32LE(sampleRate, 24)
+  header.writeUInt32LE(sampleRate * channels * (bits / 8), 28)
+  header.writeUInt16LE(channels * (bits / 8), 32)
+  header.writeUInt16LE(bits, 34)
+  header.write('data', 36, 'ascii')
+  header.writeUInt32LE(pcm.length, 40)
+  return Buffer.concat([header, pcm])
+}
+
 /** Concatenate N WAV buffers produced by the same TTS voice/format into one
- *  playable WAV. Parses RIFF chunk structure properly (tolerates extra chunks). */
-export function concatWavs(buffers: Array<Uint8Array | Buffer>): Buffer {
+ *  playable WAV, with optional breathing pauses between parts (so sentence-
+ *  split TTS does not machine-gun into the next sentence) and optional
+ *  loudness normalization of the final stream. Parses RIFF chunk structure
+ *  properly (tolerates extra chunks). */
+export function concatWavs(
+  buffers: Array<Uint8Array | Buffer>,
+  opts?: { pauseMs?: number; targetRms?: number },
+): Buffer {
+  const pauseMs = opts?.pauseMs ?? 0
   const parts: Buffer[] = []
   let sampleRate = 24000
   let channels = 1
   let bits = 16
   let dataLen = 0
-  for (const raw of buffers) {
+  buffers.forEach((raw, idx) => {
     const u = isUint8(raw) ? Buffer.from(raw) : raw
-    if (u.length < 44 || u.toString('ascii', 0, 4) !== 'RIFF' || u.toString('ascii', 8, 12) !== 'WAVE') {
-      throw new Error('concatWavs: not a RIFF/WAVE buffer')
+    const parsed = parseWav(u)
+    sampleRate = parsed.sampleRate
+    channels = parsed.channels
+    bits = parsed.bits
+    if (idx > 0 && pauseMs > 0) {
+      const sil = silencePcm(sampleRate, channels, bits, pauseMs)
+      parts.push(sil)
+      dataLen += sil.length
     }
-    let off = 12
-    while (off + 8 <= u.length) {
-      const id = u.toString('ascii', off, off + 4)
-      const size = u.readUInt32LE(off + 4)
-      if (off + 8 + size > u.length) break // truncated chunk — ignore tail
-      if (id === 'fmt ') {
-        channels = u.readUInt16LE(off + 10)
-        sampleRate = u.readUInt32LE(off + 12)
-        bits = u.readUInt16LE(off + 22)
-      } else if (id === 'data') {
-        parts.push(u.subarray(off + 8, off + 8 + size))
-        dataLen += size
-      }
-      off += 8 + size + (size % 2)
-    }
-  }
+    parts.push(parsed.pcm)
+    dataLen += parsed.pcm.length
+  })
   if (!parts.length) throw new Error('concatWavs: no data chunks found')
   const header = Buffer.alloc(44)
   header.write('RIFF', 0, 'ascii')
@@ -114,7 +215,8 @@ export function concatWavs(buffers: Array<Uint8Array | Buffer>): Buffer {
   header.writeUInt16LE(bits, 34)
   header.write('data', 36, 'ascii')
   header.writeUInt32LE(dataLen, 40)
-  return Buffer.concat([header, ...parts])
+  const out = Buffer.concat([header, ...parts])
+  return opts?.targetRms ? normalizeWavLoudness(out, opts.targetRms) : out
 }
 
 /* ---------------- shared: TTS chunking ---------------- */

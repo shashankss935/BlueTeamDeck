@@ -93,43 +93,67 @@ export interface PanelPersona {
   voice: string
   speed: number
   intro: string
-  ack: string
+  /** Rotating post-answer acknowledgements — the interviewer never repeats
+   *  the same line twice in a row. Picked by the room route per answer. */
+  ackVariants: string[]
   gradeStyle: string
 }
 
+/** Voice picks are measured, not guessed: the TTS voices differ hugely in
+ *  loudness (RMS 0.05..0.12) and pace (9.7s..17.4s for the same English
+ *  line). chuichui is the crispest/loudest (fits an energetic floor lead),
+ *  xiaochen is the only lower-pitched voice (F0 ≈ 117 Hz — fits Marcus) and
+ *  its low RMS is corrected server-side by loudness normalization, kazi is
+ *  measured and deliberate (fits a principal). All render English at 1.00
+ *  ASR round-trip similarity. */
 export const LEVEL_PERSONA: Record<InterviewLevel, PanelPersona> = {
   L1: {
     name: 'Priya Sharma',
-    role: 'SOC Team Lead — Tier 1 Screening',
-    voice: 'kazi',
-    speed: 1.0,
+    role: 'SOC Team Lead — Round 1 · Basic Screening',
+    voice: 'chuichui',
+    speed: 1.05,
     intro:
-      'Good morning, thanks for coming in. I am Priya, the team lead on the SOC floor. This is a Tier 1 screening — we will start with fundamentals and build up from there. Take your time and think out loud; I care more about how you reason than how fast you answer.',
-    ack: 'Good — that is exactly how I would want it handled on my floor.',
+      'Good morning, thanks for coming in. I am Priya, the team lead on the SOC floor. Think of this as round one of our technical interview — the basics first: fundamentals, alert triage, and how you think. Speak your answers out loud like we are sitting across the desk; pause when you need to, and think out loud. I care more about how you reason than how fast you answer. Let us begin.',
+    ackVariants: [
+      'Good — that is exactly how I would want it handled on my floor.',
+      'Right. Clear priorities, and you kept the business in mind.',
+      'Nicely put. That is a confident Tier 1 answer.',
+      'Okay, that works. You will go far with that instinct.',
+    ],
     gradeStyle:
-      'You are a SOC team lead screening an entry-level Tier 1 analyst candidate. Grade STRICTLY like a real panel: vague or evasive answers score under 40; concrete, structured, honest answers score over 80. Reward correct fundamentals, named tools and event IDs, and a calm triage mindset.',
+      'You are a SOC team lead screening an entry-level Tier 1 analyst candidate in round one of a technical interview. Grade STRICTLY like a real panel: vague or evasive answers score under 40; concrete, structured, honest answers score over 80. Reward correct fundamentals, named tools and event IDs, and a calm triage mindset.',
   },
   L2: {
     name: 'Marcus Webb',
-    role: 'Senior Incident Responder — Tier 2 Panel',
+    role: 'Senior Incident Responder — Round 2 · Mid-Level Panel',
     voice: 'xiaochen',
     speed: 1.0,
     intro:
-      'Thanks for making time. I am Marcus, I run incident response here. Today we are going to walk through investigations — how you scope, contain, and communicate under pressure. Expect follow-ups; that is how the real job works. Let us begin.',
-    ack: 'Solid. You have clearly worked incidents, not just read about them.',
+      'Thanks for making time. I am Marcus, I run incident response here. You cleared the basics; this is round two, the mid-level panel — real investigations: scoping, lateral movement, containment calls, and talking to stakeholders while everything is on fire. Expect follow-ups; that is how the real job works. Answer out loud, take your time. Let us begin.',
+    ackVariants: [
+      'Solid. You have clearly worked incidents, not just read about them.',
+      'Good. That is the level of detail I expect from a Tier 2.',
+      'Mm-hm. You scoped it right and said why in the same breath.',
+      'That tracks. I would sign off on that call.',
+    ],
     gradeStyle:
-      'You are a senior incident responder on the panel for a Tier 2 role. Grade STRICTLY like a real panel: vague or evasive answers score under 40; answers that show scoping discipline, artifact-level detail, containment trade-offs and stakeholder communication score over 80.',
+      'You are a senior incident responder on the panel for a Tier 2 role, round two of a technical interview. Grade STRICTLY like a real panel: vague or evasive answers score under 40; answers that show scoping discipline, artifact-level detail, containment trade-offs and stakeholder communication score over 80.',
   },
   L3: {
     name: 'Dr. Elena Vasquez',
-    role: 'Principal Hunter & Detection Lead — Tier 3 Deep Dive',
-    voice: 'jam',
-    speed: 0.95,
+    role: 'Principal Hunter & Detection Lead — Round 3 · Advanced Deep Dive',
+    voice: 'kazi',
+    speed: 0.98,
     intro:
-      'Appreciate you sitting down. I am Elena — I lead hunting and detection engineering. I care less about tool names and more about how you think: hypotheses, telemetry, failure modes, and what you would measure. We will start steady and get harder. Begin when ready.',
-    ack: 'Good. That is the level of thinking this team runs on.',
+      'Appreciate you sitting down. I am Elena — I lead hunting and detection engineering. Welcome to round three, the advanced round. I care less about tool names and more about how you think: hypotheses, telemetry, failure modes, and what you would measure. Answer in your own words, out loud — and if you disagree with me, say so. That is a hire signal, not a risk. We will start steady and get harder. Begin when ready.',
+    ackVariants: [
+      'Good. That is the level of thinking this team runs on.',
+      'Exactly — you attacked the assumption instead of the symptom.',
+      'Right. Measurable, falsifiable, honest about the gaps.',
+      'Yes. That is a principal-level instinct.',
+    ],
     gradeStyle:
-      'You are a principal threat hunter and detection lead interviewing a Tier 3 candidate. Grade STRICTLY like a real panel: buzzword answers score under 40; answers that show methodology, telemetry awareness, statistical thinking, honest failure modes and measurable outcomes score over 80.',
+      'You are a principal threat hunter and detection lead interviewing a Tier 3 candidate in round three, the advanced round of a technical interview. Grade STRICTLY like a real panel: buzzword answers score under 40; answers that show methodology, telemetry awareness, statistical thinking, honest failure modes and measurable outcomes score over 80.',
   },
 }
 

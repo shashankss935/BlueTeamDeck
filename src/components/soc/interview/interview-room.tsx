@@ -34,6 +34,7 @@ type Level = 'L1' | 'L2' | 'L3'
 const LEVEL_CARDS: Array<{
   level: Level
   title: string
+  round: string
   role: string
   persona: string
   desc: string
@@ -43,35 +44,57 @@ const LEVEL_CARDS: Array<{
 }> = [
   {
     level: 'L1',
-    title: 'L1 — Tier 1 Screening',
-    role: 'SOC Analyst',
+    title: 'Round 1 · Basic',
+    round: 'Technical Round 1',
+    role: 'SOC Analyst — L1 Screening',
     persona: 'Priya Sharma · SOC Team Lead',
-    desc: 'Fundamentals to triage judgment: CIA triad, ports, SIEM basics, then live alert calls — phishing, brute force, ransomware response.',
+    desc: 'How a technical interview starts: fundamentals — CIA triad, ports, SIEM basics — then live alert calls: phishing, brute force, ransomware response.',
     ring: 'border-teal-500/40',
     text: 'text-teal-300',
     chipBg: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
   },
   {
     level: 'L2',
-    title: 'L2 — Tier 2 Panel',
-    role: 'Incident Investigator',
+    title: 'Round 2 · Mid-Level',
+    round: 'Technical Round 2',
+    role: 'Incident Investigator — L2 Panel',
     persona: 'Marcus Webb · Senior Incident Responder',
-    desc: 'Investigations, lateral movement, containment trade-offs, cloud identity cases, forensics artifacts and detection queries.',
+    desc: 'The mid-level panel: investigations end to end — lateral movement, containment trade-offs, cloud identity cases, forensics artifacts, detection queries.',
     ring: 'border-amber-500/40',
     text: 'text-amber-300',
     chipBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
   },
   {
     level: 'L3',
-    title: 'L3 — Tier 3 Deep Dive',
-    role: 'Hunter & Detection Lead',
+    title: 'Round 3 · Advanced',
+    round: 'Technical Round 3',
+    role: 'Hunter & Detection Lead — L3 Deep Dive',
     persona: 'Dr. Elena Vasquez · Principal Hunter',
-    desc: 'Hunt methodology, detection engineering, Pyramid of Pain, C2 tradecraft, EDR evasion, program leadership judgments.',
+    desc: 'The advanced round: hunt methodology, detection engineering, Pyramid of Pain, C2 tradecraft, EDR evasion, program leadership judgments.',
     ring: 'border-fuchsia-500/40',
     text: 'text-fuchsia-300',
     chipBg: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30',
   },
 ]
+
+/** The difficulty bands map to the classic 3-round structure of a real
+ *  technical interview — every panel warms up before it digs in. */
+const ROUND_META: Record<string, { round: number; label: string }> = {
+  basic: { round: 1, label: 'Warm-up' },
+  intermediate: { round: 2, label: 'Core' },
+  advanced: { round: 3, label: 'Deep dive' },
+}
+
+/** Spoken transitions when the panel steps up a round (generic copy — no
+ *  grading material, safe to ship client-side). */
+const ROUND_BRIDGE: Record<string, string> = {
+  '1-2': 'Good. Let us step it up — round two, the core of the role.',
+  '2-3': 'Last part now — round three, the deep dive. Take your time with these.',
+}
+
+function roundOf(difficulty: string): number {
+  return ROUND_META[difficulty]?.round ?? 2
+}
 
 const LENGTH_OPTIONS = [
   { key: 'quick', label: 'Quick', desc: '4 questions · ~10 min' },
@@ -80,9 +103,9 @@ const LENGTH_OPTIONS = [
 ]
 
 const DIFF_LABEL: Record<string, string> = {
-  basic: 'warm-up',
-  intermediate: 'core',
-  advanced: 'deep',
+  basic: 'Round 1 · warm-up',
+  intermediate: 'Round 2 · core',
+  advanced: 'Round 3 · deep dive',
 }
 
 const SRC_LABEL: Record<string, string> = {
@@ -204,9 +227,15 @@ export function InterviewRoom() {
   const autoListenRef = useRef(autoListen)
   const pendingListenRef = useRef(false)
   const busyRef = useRef(false)
+  /** set when the current review/edit came from "fix the transcript" — the
+   *  next submit re-grades instead of double-answering. */
+  const regradeRef = useRef(false)
 
   const voice = useInterviewVoice()
   const rec = useVoiceRecorder()
+
+  /** late-bound so runGrading can chain into listening regardless of order */
+  const beginListeningRef = useRef<() => void>(() => {})
 
   useEffect(() => { autoListenRef.current = autoListen }, [autoListen])
 
@@ -236,6 +265,98 @@ export function InterviewRoom() {
 
   /* ---------------- flow ---------------- */
 
+  /** Grade an answer. Voice answers flow STRAIGHT here after transcription —
+   *  no typing step, exactly like answering across the desk. Re-grade
+   *  (regrade=true) re-listens to a corrected transcript for the same
+   *  question when the ASR misheard a word. */
+  const runGrading = useCallback(
+    async (answer: string, regrade = false) => {
+      if (!session || !q || busyRef.current) return
+      if (answer.trim().length < 3) return
+      busyRef.current = true
+      setPhase('grading')
+      const isFollowUp = followUp != null && !regrade
+      try {
+        const r = await fetch('/api/soc/interview/room', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            type: isFollowUp ? 'followup' : 'answer',
+            sessionId: session.id,
+            questionId: q.id,
+            answer,
+            ...(regrade ? { regrade: true } : {}),
+          }),
+        })
+        const j = (await r.json()) as AnswerResp
+        if (!j.ok) {
+          setError(j.message ?? 'grading failed')
+          setPhase('review')
+          return
+        }
+        setLastResp(j)
+        if (j.followUp && !isFollowUp) {
+          // the panel digs in — spoken follow-up, then listen again
+          // (also reached via a re-grade that still scores below the bar:
+          // the panel asks a fresh probe on the corrected transcript)
+          setGraded((prev) => {
+            const hit = prev.find((g) => g.questionId === q.id)
+            if (hit) {
+              return prev.map((g) =>
+                g.questionId === q.id ? { ...g, answer, score: j.score, feedback: j.feedback, aiScored: j.aiScored, goodAnswer: j.goodAnswer, followUp: undefined } : g,
+              )
+            }
+            return [...prev, { questionId: q.id, prompt: q.prompt, answer, score: j.score, feedback: j.feedback, aiScored: j.aiScored, goodAnswer: j.goodAnswer }]
+          })
+          setFollowUp(j.followUp.text)
+          setPhase('question')
+          voice.speak(`Fair enough — follow-up. ${j.followUp.text}`, session.level, () => {
+            if (autoListenRef.current || pendingListenRef.current) {
+              pendingListenRef.current = false
+              beginListeningRef.current()
+            }
+          })
+        } else {
+          if (isFollowUp) {
+            setGraded((prev) =>
+              prev.map((g) =>
+                g.questionId === q.id
+                  ? { ...g, score: j.score, feedback: j.feedback, followUp: { text: followUp!, answer, score: j.secondScore ?? j.score } }
+                  : g,
+              ),
+            )
+          } else {
+            setGraded((prev) => {
+              const hit = prev.find((g) => g.questionId === q.id)
+              if (hit) {
+                return prev.map((g) =>
+                  g.questionId === q.id
+                    ? { ...g, answer, score: j.score, feedback: j.feedback, aiScored: j.aiScored, goodAnswer: j.goodAnswer, followUp: undefined }
+                    : g,
+                )
+              }
+              return [...prev, { questionId: q.id, prompt: q.prompt, answer, score: j.score, feedback: j.feedback, aiScored: j.aiScored, goodAnswer: j.goodAnswer }]
+            })
+          }
+          setFollowUp(null)
+          setPhase('graded')
+          voice.speak(j.ack ?? 'Noted. Let us move on.', session.level)
+        }
+      } catch {
+        setError('grading failed — check your connection')
+        setPhase('review')
+      } finally {
+        busyRef.current = false
+      }
+    },
+    [session, q, followUp, voice],
+  )
+
+  const runGradingRef = useRef(runGrading)
+  useEffect(() => {
+    runGradingRef.current = runGrading
+  }, [runGrading])
+
   const transcribe = useCallback(async (wavBase64: string) => {
     setPhase('transcribing')
     try {
@@ -245,14 +366,19 @@ export function InterviewRoom() {
         body: JSON.stringify({ audio_base64: wavBase64 }),
       })
       const j = (await r.json()) as { ok: boolean; text?: string; message?: string }
-      if (j.ok) {
+      if (j.ok && (j.text ?? '').trim().length >= 3) {
         voiceUsedRef.current = true
         setTranscript(j.text ?? '')
         setTypedMode(false)
-        setPhase('review')
+        // straight to the panel — the spoken answer submits itself,
+        // exactly like finishing a sentence in a face-to-face interview
+        const rg = regradeRef.current
+        regradeRef.current = false
+        void runGradingRef.current(j.text ?? '', rg)
       } else {
-        setError(j.message ?? 'transcription failed')
+        setError(j.message ?? 'transcription came back empty — type or re-record your answer')
         setTypedMode(true)
+        setTranscript('')
         setPhase('review')
       }
     } catch {
@@ -267,6 +393,8 @@ export function InterviewRoom() {
 
   const beginListening = useCallback(() => {
     if (rec.state !== 'idle') return
+    // NOTE: regradeRef is intentionally NOT reset here — a fresh take after
+    // "fix the transcript" is still a correction of the same graded answer.
     setTranscript('')
     setTypedMode(false)
     setPhase('listening')
@@ -288,6 +416,8 @@ export function InterviewRoom() {
       },
     })
   }, [rec])
+
+  useEffect(() => { beginListeningRef.current = beginListening }, [beginListening])
 
   const speakQuestion = useCallback(
     (question: QPub, idx: number, isFollowUp = false) => {
@@ -313,6 +443,8 @@ export function InterviewRoom() {
     setFollowUp(null)
     setQIndex(0)
     setElapsed(0)
+    setTranscript('')
+    regradeRef.current = false
     voiceUsedRef.current = false
     setPhase('starting')
     try {
@@ -341,71 +473,25 @@ export function InterviewRoom() {
     }
   }, [level, lengthKey, voice, speakQuestion])
 
-  const submitAnswer = useCallback(async () => {
-    if (!session || !q || busyRef.current) return
-    const answer = transcript.trim()
-    if (answer.length < 3) return
-    busyRef.current = true
-    setPhase('grading')
-    const isFollowUp = followUp != null
-    try {
-      const r = await fetch('/api/soc/interview/room', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          type: isFollowUp ? 'followup' : 'answer',
-          sessionId: session.id,
-          questionId: q.id,
-          answer,
-        }),
-      })
-      const j = (await r.json()) as AnswerResp
-      if (!j.ok) {
-        setError(j.message ?? 'grading failed')
-        setPhase('review')
-        return
-      }
-      setLastResp(j)
-      if (j.followUp && !isFollowUp) {
-        // the panel digs in — spoken follow-up, then listen again
-        setGraded((prev) => [
-          ...prev,
-          { questionId: q.id, prompt: q.prompt, answer, score: j.score, feedback: j.feedback, aiScored: j.aiScored, goodAnswer: j.goodAnswer },
-        ])
-        setFollowUp(j.followUp.text)
-        setPhase('question')
-        voice.speak(`Fair enough — follow-up. ${j.followUp.text}`, session.level, () => {
-          if (autoListenRef.current || pendingListenRef.current) {
-            pendingListenRef.current = false
-            beginListening()
-          }
-        })
-      } else {
-        if (isFollowUp) {
-          setGraded((prev) =>
-            prev.map((g) =>
-              g.questionId === q.id
-                ? { ...g, score: j.score, feedback: j.feedback, followUp: { text: followUp!, answer, score: j.secondScore ?? j.score } }
-                : g,
-            ),
-          )
-        } else {
-          setGraded((prev) => [
-            ...prev,
-            { questionId: q.id, prompt: q.prompt, answer, score: j.score, feedback: j.feedback, aiScored: j.aiScored, goodAnswer: j.goodAnswer },
-          ])
-        }
-        setFollowUp(null)
-        setPhase('graded')
-        voice.speak(j.ack ?? 'Noted. Let us move on.', session.level)
-      }
-    } catch {
-      setError('grading failed — check your connection')
-      setPhase('review')
-    } finally {
-      busyRef.current = false
-    }
-  }, [session, q, transcript, followUp, voice, beginListening])
+  /** Typed-input submit (voice answers bypass this — they auto-submit). */
+  const submitAnswer = useCallback(() => {
+    const regrade = regradeRef.current
+    regradeRef.current = false
+    void runGradingRef.current(transcript.trim(), regrade)
+  }, [transcript])
+
+  /** Fix a mangled transcript: reopen the editor pre-filled with the graded
+   *  answer; submitting it re-grades with regrade:true. Only offered while
+   *  no follow-up has been answered on top (that would entangle scores). */
+  const fixTranscript = useCallback(() => {
+    if (!q) return
+    const item = graded.find((g) => g.questionId === q.id)
+    if (!item) return
+    regradeRef.current = true
+    setTranscript(item.answer)
+    setTypedMode(false)
+    setPhase('review')
+  }, [q, graded])
 
   const skipFollowUp = useCallback(async () => {
     if (!session || !q) return
@@ -459,8 +545,21 @@ export function InterviewRoom() {
       return
     }
     setLastResp(null)
-    speakQuestion(session.questions[next]!, next)
-  }, [session, qIndex, finishPanel, speakQuestion])
+    setTranscript('')
+    regradeRef.current = false
+    const cur = session.questions[qIndex]
+    const nxt = session.questions[next]!
+    const bridge = cur ? ROUND_BRIDGE[`${roundOf(cur.difficulty)}-${roundOf(nxt.difficulty)}`] : undefined
+    setQIndex(next)
+    setPhase('question')
+    // bridge + question in ONE utterance so it flows like natural speech
+    voice.speak(bridge ? `${bridge} ${nxt.prompt}` : nxt.prompt, session.level, () => {
+      if (autoListenRef.current || pendingListenRef.current) {
+        pendingListenRef.current = false
+        beginListening()
+      }
+    })
+  }, [session, qIndex, finishPanel, voice, beginListening])
 
   const exitPanel = useCallback(() => {
     voice.stop()
@@ -535,7 +634,12 @@ export function InterviewRoom() {
           </div>
         ) : null}
 
-        {/* level cards */}
+        {/* level cards — technical rounds 1/2/3 */}
+        <div className="flex items-center gap-2 px-1">
+          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">Choose your technical round</span>
+          <span className="h-px flex-1 bg-zinc-800" />
+          <span className="text-[10px] text-zinc-600">basic → mid-level → advanced</span>
+        </div>
         <div className="grid gap-3 md:grid-cols-3">
           {LEVEL_CARDS.map((c) => (
             <button
@@ -547,7 +651,7 @@ export function InterviewRoom() {
               )}
             >
               <div className="flex items-center justify-between">
-                <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider', c.chipBg)}>{c.level}</span>
+                <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider', c.chipBg)}>{c.title}</span>
                 {stats ? <span className="font-mono text-[10px] text-zinc-500">{stats.byLevel[c.level] ?? 0} Qs</span> : null}
               </div>
               <div className="mt-2 text-sm font-semibold text-zinc-100">{c.role}</div>
@@ -592,8 +696,8 @@ export function InterviewRoom() {
         </div>
 
         <p className="text-center text-[11px] text-zinc-600">
-          <Volume2 className="mr-1 inline h-3.5 w-3.5" /> The interviewer speaks — answer with your microphone. Silence auto-submits.
-          <Keyboard className="mx-1 inline h-3.5 w-3.5" /> No mic? Typed input is one click away. Questions run basic → advanced.
+          <Volume2 className="mr-1 inline h-3.5 w-3.5" /> The interviewer speaks — answer with your microphone. Your answer sends itself when you stop speaking.
+          <Keyboard className="mx-1 inline h-3.5 w-3.5" /> No mic? Typed input is one click away. Every panel runs basic → advanced, like real rounds.
         </p>
 
         {/* history */}
@@ -718,22 +822,45 @@ export function InterviewRoom() {
         </div>
       </div>
 
-      {/* progress chips */}
+      {/* progress chips, segmented by technical round */}
       {session ? (
-        <div className="flex gap-1">
-          {session.questions.map((qq, i) => {
-            const g = graded.find((x) => x.questionId === qq.id)
-            return (
-              <div
-                key={qq.id}
-                title={`${qq.trackLabel} · ${DIFF_LABEL[qq.difficulty] ?? qq.difficulty}`}
-                className={cn(
-                  'h-1.5 flex-1 rounded-full transition-colors',
-                  g ? (g.score >= 80 ? 'bg-emerald-400' : g.score >= 55 ? 'bg-yellow-400' : 'bg-red-400') : i === qIndex ? 'bg-cyan-400/60' : 'bg-zinc-800',
-                )}
-              />
-            )
-          })}
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {([1, 2, 3] as const).map((r) => {
+              const qs = session.questions.filter((qq) => roundOf(qq.difficulty) === r)
+              if (!qs.length) return null
+              const active = q ? roundOf(q.difficulty) === r : roundOf(session.questions[Math.min(qIndex, session.questions.length - 1)]!.difficulty) === r
+              const doneCount = qs.filter((qq) => graded.find((g) => g.questionId === qq.id)).length
+              return (
+                <span
+                  key={r}
+                  className={cn(
+                    'rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
+                    active ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-300' : 'border-zinc-800 text-zinc-600',
+                  )}
+                >
+                  Round {r} · {ROUND_META[qs[0]!.difficulty]?.label ?? qs[0]!.difficulty} · {doneCount}/{qs.length}
+                </span>
+              )
+            })}
+          </div>
+          <div className="flex gap-1">
+            {session.questions.map((qq, i) => {
+              const g = graded.find((x) => x.questionId === qq.id)
+              const gapBefore = i > 0 && roundOf(qq.difficulty) !== roundOf(session.questions[i - 1]!.difficulty)
+              return (
+                <div
+                  key={qq.id}
+                  title={`${qq.trackLabel} · ${DIFF_LABEL[qq.difficulty] ?? qq.difficulty}`}
+                  className={cn(
+                    'h-1.5 flex-1 rounded-full transition-colors',
+                    i > 0 && gapBefore ? 'ml-2' : '',
+                    g ? (g.score >= 80 ? 'bg-emerald-400' : g.score >= 55 ? 'bg-yellow-400' : 'bg-red-400') : i === qIndex ? 'bg-cyan-400/60' : 'bg-zinc-800',
+                  )}
+                />
+              )
+            })}
+          </div>
         </div>
       ) : null}
 
@@ -800,18 +927,28 @@ export function InterviewRoom() {
               <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 {phase === 'intro' || phase === 'question' ? 'your turn is coming'
                   : phase === 'listening' ? (rec.speechStarted ? 'listening… speak your answer' : 'listening… start speaking')
-                    : phase === 'transcribing' ? 'transcribing your answer…'
-                      : phase === 'review' ? 'review your answer'
-                        : phase === 'grading' ? 'the panel is considering…'
+                    : phase === 'transcribing' ? 'catching your words…'
+                      : phase === 'grading' ? 'sending to the panel…'
+                        : phase === 'review' ? 'review your answer'
                           : phase === 'graded' ? 'answer delivered'
                             : 'you'}
               </div>
               {phase === 'listening' ? (
                 <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
-                  {fmtElapsed(rec.elapsedSec)} · {rec.speechStarted ? 'auto-submits after a pause' : 'silence is fine'}
+                  {fmtElapsed(rec.elapsedSec)} · {rec.speechStarted ? 'sends itself after a pause' : 'silence is fine'}
                 </div>
               ) : null}
+              {phase === 'transcribing' || phase === 'grading' ? (
+                <div className="mt-0.5 font-mono text-[10px] text-zinc-500">no typing needed</div>
+              ) : null}
             </div>
+            {/* the panel "hears" you — live caption of the spoken answer */}
+            {(phase === 'transcribing' || phase === 'grading' || phase === 'graded') && transcript.trim() ? (
+              <div className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-2 text-left">
+                <div className="text-[8px] font-bold uppercase tracking-[0.2em] text-cyan-400/80">You said</div>
+                <p className="mt-0.5 line-clamp-3 text-[10px] leading-snug text-zinc-300">{transcript}</p>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -874,7 +1011,7 @@ export function InterviewRoom() {
         </div>
       ) : null}
 
-      {/* review card */}
+      {/* review card — typed fallback, ASR failure, or transcript fix */}
       {phase === 'review' ? (
         <Panel
           title={
@@ -883,6 +1020,7 @@ export function InterviewRoom() {
                 {followUp ? 'your follow-up answer' : 'your answer'}
               </span>
               {!typedMode ? <span className="text-[9px] text-zinc-600">from your voice</span> : null}
+              {regradeRef.current ? <span className="rounded bg-amber-500/10 px-1.5 text-[9px] font-semibold text-amber-300">re-grade</span> : null}
             </span>
           }
         >
@@ -897,7 +1035,9 @@ export function InterviewRoom() {
               className="border-zinc-700 bg-zinc-900/70 text-sm leading-relaxed placeholder:text-zinc-600 focus-visible:ring-cyan-400/40"
             />
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[9px] text-zinc-600">{transcript.trim().split(/\s+/).filter(Boolean).length} words · graded on evidence, structure and honesty</span>
+              <span className="font-mono text-[9px] text-zinc-600">
+                {regradeRef.current ? 'corrected transcript — the panel re-grades this answer' : `${transcript.trim().split(/\s+/).filter(Boolean).length} words · graded on evidence, structure and honesty`}
+              </span>
               <div className="flex gap-2">
                 {!typedMode ? (
                   <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={beginListening}>
@@ -908,8 +1048,8 @@ export function InterviewRoom() {
                     <Mic className="mr-1.5 h-3.5 w-3.5" /> Use mic instead
                   </Button>
                 )}
-                <Button size="sm" className="press h-8 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" disabled={transcript.trim().length < 3} onClick={() => void submitAnswer()}>
-                  <Send className="mr-1.5 h-3.5 w-3.5" /> Submit to the panel
+                <Button size="sm" className="press h-8 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" disabled={transcript.trim().length < 3} onClick={submitAnswer}>
+                  <Send className="mr-1.5 h-3.5 w-3.5" /> {regradeRef.current ? 'Re-grade this answer' : 'Submit to the panel'}
                 </Button>
               </div>
             </div>
@@ -936,6 +1076,21 @@ export function InterviewRoom() {
             <summary className="cursor-pointer text-[10px] font-semibold text-cyan-300/80 hover:text-cyan-300">What a strong answer contains</summary>
             <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{lastResp.goodAnswer}</p>
           </details>
+          {(() => {
+            const item = graded.find((g) => g.questionId === q?.id)
+            // a transcript fix is offered while no follow-up answer is stacked
+            // on top (that would entangle the merged score)
+            const canFix = item && !item.followUp?.answer && lastResp.score < 100
+            if (!canFix) return null
+            return (
+              <button
+                onClick={fixTranscript}
+                className="mt-2.5 flex items-center gap-1.5 text-[10px] font-semibold text-zinc-500 transition-colors hover:text-cyan-300"
+              >
+                <Keyboard className="h-3 w-3" /> Misheard a word? Fix the transcript — the panel re-grades it.
+              </button>
+            )
+          })()}
         </div>
       ) : null}
 

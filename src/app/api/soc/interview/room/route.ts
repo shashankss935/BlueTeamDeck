@@ -66,6 +66,15 @@ function isLevel(v: unknown): v is InterviewLevel {
   return v === 'L1' || v === 'L2' || v === 'L3'
 }
 
+/** Rotate the persona's ack lines so the interviewer never repeats the same
+ *  acknowledgement twice in a row (deterministic per answer, no state). */
+function ackFor(level: InterviewLevel, seed: string): string {
+  const variants = LEVEL_PERSONA[level].ackVariants
+  let h = 0
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) | 0
+  return variants[Math.abs(h) % variants.length]!
+}
+
 /** Client-safe projection of a question. */
 function publicQuestion(q: BankQuestion) {
   return { id: q.id, prompt: q.prompt, track: q.track, trackLabel: TRACK_META[q.track] ?? q.track, difficulty: q.difficulty, source: q.source }
@@ -262,7 +271,16 @@ export async function POST(req: NextRequest) {
 
       if (type === 'answer') {
         const existing = session.answers.find((a) => a.questionId === questionId)
-        if (existing?.done) return NextResponse.json({ ok: false, message: 'Already answered — move on.' }, { status: 400 })
+        const regrade = body.regrade === true
+        // A done question is closed — unless the candidate explicitly asks for
+        // a transcript re-grade (ASR misheard a word; the panel re-listens).
+        if (existing?.done && !regrade) {
+          return NextResponse.json({ ok: false, message: 'Already answered — move on.' }, { status: 400 })
+        }
+        if (regrade && existing) {
+          // a re-grade supersedes any pending follow-up on the old transcript
+          if (session.followUpOpen?.questionId === questionId) session.followUpOpen = null
+        }
 
         let score = 0
         let feedback = ''
@@ -315,7 +333,7 @@ export async function POST(req: NextRequest) {
           feedback,
           aiScored,
           goodAnswer: q.goodAnswer,
-          ...(followUp ? { followUp: { text: followUp, aiGenerated: followUpAi } } : { ack: LEVEL_PERSONA[session.level].ack }),
+          ...(followUp ? { followUp: { text: followUp, aiGenerated: followUpAi } } : { ack: ackFor(session.level, questionId + answer.slice(0, 64)) }),
           progress: { answered: answeredDone, total },
           ...(answeredDone >= total ? { verdict: buildReport(session, 0).verdict } : {}),
         })

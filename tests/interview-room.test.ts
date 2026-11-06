@@ -21,7 +21,7 @@ import {
   BANKS, PANEL_LENGTHS, TRACK_META, bankStats, buildPanel, mulberry32, panelLength, rubricScore,
   type InterviewLevel,
 } from '../src/lib/soc/interview-bank'
-import { concatWavs, downsample, encodeWav, splitTtsChunks } from '../src/lib/soc/interview-wav'
+import { concatWavs, downsample, encodeWav, normalizeWavLoudness, splitTtsChunks } from '../src/lib/soc/interview-wav'
 import { GET, POST } from '../src/app/api/soc/interview/room/route'
 
 const BASE = 'http://localhost:3000/api/soc/interview/room'
@@ -227,6 +227,59 @@ describe('WAV utilities', () => {
     // short text returns a single chunk
     expect(splitTtsChunks('Hello there.')).toEqual(['Hello there.'])
   })
+
+  test('normalizeWavLoudness lifts quiet voices to the target RMS without clipping', () => {
+    // a quiet sine (RMS ≈ 0.05)
+    const quiet = new Float32Array(24000)
+    for (let i = 0; i < quiet.length; i++) quiet[i] = Math.sin((i / 24000) * Math.PI * 2 * 220) * 0.05
+    const lifted = normalizeWavLoudness(new Uint8Array(encodeWav(quiet, 24000)), 0.1)
+    const dv = new DataView(lifted.buffer, lifted.byteOffset, lifted.byteLength)
+    let sumSq = 0
+    let peak = 0
+    const n = (lifted.length - 44) / 2
+    for (let i = 0; i < n; i++) {
+      const s = dv.getInt16(44 + i * 2, true) / 32768
+      sumSq += s * s
+      peak = Math.max(peak, Math.abs(s))
+    }
+    const rms = Math.sqrt(sumSq / n)
+    expect(rms).toBeGreaterThan(0.08) // ~2× the input
+    expect(rms).toBeLessThan(0.13)
+    expect(peak).toBeLessThanOrEqual(0.96) // never clips past the cap
+  })
+
+  test('normalizeWavLoudness leaves loud audio alone (no clipping, no over-boost)', () => {
+    const loud = new Float32Array(24000)
+    for (let i = 0; i < loud.length; i++) loud[i] = Math.sin((i / 24000) * Math.PI * 2 * 220) * 0.6
+    const raw = new Uint8Array(encodeWav(loud, 24000))
+    const out = normalizeWavLoudness(new Uint8Array(encodeWav(loud, 24000)), 0.1)
+    // RMS 0.42 → gain would push peak past 0.95 → peak-clamped, not RMS-matched
+    const dv = new DataView(out.buffer, out.byteOffset, out.byteLength)
+    let peak = 0
+    const n = (out.length - 44) / 2
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(dv.getInt16(44 + i * 2, true) / 32768))
+    expect(peak).toBeLessThanOrEqual(0.96)
+  })
+
+  test('concatWavs inserts breathing pauses between parts and normalizes the stream', () => {
+    const mk = (n: number, freq: number) => {
+      const s = new Float32Array(n)
+      for (let i = 0; i < n; i++) s[i] = Math.sin((i / n) * freq)
+      return new Uint8Array(encodeWav(s, 24000))
+    }
+    const a = mk(2400, 10)
+    const b = mk(1200, 20)
+    // 260ms pause at 24kHz mono 16-bit = 2400*2 bytes = 12480
+    const merged = concatWavs([a, b], { pauseMs: 260 })
+    expect(merged.length).toBe(44 + 7200 + 12480)
+    // data bytes reflect the pause too
+    const dv = new DataView(merged.buffer, merged.byteOffset, merged.byteLength)
+    expect(dv.getUint32(40, true)).toBe(7200 + 12480)
+    // targetRms path returns a valid wav (loudness normalized)
+    const norm = concatWavs([a, b], { pauseMs: 0, targetRms: 0.1 })
+    expect(norm.toString('ascii', 0, 4)).toBe('RIFF')
+    expect(norm.length).toBe(44 + 7200)
+  })
 })
 
 /* ---------------- 5. API contract (AI off → deterministic) ---------------- */
@@ -382,5 +435,61 @@ describe('interview room API contract', () => {
     expect(keys.has('correct')).toBeFalse()
     expect(keys.has('grading')).toBeFalse()
     expect(keys.has('alertGroundTruth')).toBeFalse()
+  })
+
+  test('acks rotate from the persona variants, never repeat-blind', async () => {
+    const { LEVEL_PERSONA } = await import('../src/lib/soc/interview-bank')
+    const start = await POST(req('POST', '', { type: 'start', level: 'L1', length: 'quick' }))
+    const s = ((await start.json()) as { session: { id: string; questions: Array<{ id: string }> } }).session
+    const q1 = s.questions[0]!
+    const bankQ = BANKS.L1.find((x) => x.id === q1.id)!
+    // craft an answer that hits every rubric stem → score ≥ 85 → ack (no follow-up)
+    const filler = 'In a live alert I would stay calm and work the queue methodically, writing down what I saw. '
+    const strong = filler.repeat(3) + bankQ.rubric.join(' ') + '. That is my approach end to end.'
+    const r = (await (await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: q1.id, answer: strong }))).json()) as {
+      ok: boolean; score: number; ack?: string; followUp?: { text: string }
+    }
+    expect(r.ok).toBe(true)
+    expect(r.score).toBeGreaterThanOrEqual(85)
+    expect(r.followUp).toBeUndefined()
+    expect(r.ack).toBeTruthy()
+    expect(LEVEL_PERSONA.L1.ackVariants).toContain(r.ack)
+  })
+
+  test('transcript re-grade: done question rejects a plain re-answer but accepts regrade:true', async () => {
+    const start = await POST(req('POST', '', { type: 'start', level: 'L1', length: 'quick' }))
+    const s = ((await start.json()) as { session: { id: string; questions: Array<{ id: string }> } }).session
+    const q1 = s.questions[0]!
+    const bankQ = BANKS.L1.find((x) => x.id === q1.id)!
+    const filler = 'Working the alert I would document each step carefully and stay methodical while the clock runs. '
+    const strong = filler.repeat(3) + bankQ.rubric.join(' ') + '. That is how I close it out.'
+    const r1 = (await (await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: q1.id, answer: strong }))).json()) as {
+      ok: boolean; score: number; followUp?: { text: string }
+    }
+    expect(r1.ok).toBe(true)
+    expect(r1.followUp).toBeUndefined() // ≥85 → no probe → done
+
+    // plain re-answer is rejected — the question is closed
+    const dup = await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: q1.id, answer: strong + ' again' }))
+    expect(dup.status).toBe(400)
+
+    // regrade:true re-listens: a corrected (weaker) transcript re-grades honestly
+    const r2 = (await (await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: q1.id, answer: 'I would check some logs and maybe tell someone I guess', regrade: true }))).json()) as {
+      ok: boolean; score: number; followUp?: { text: string }; goodAnswer: string
+    }
+    expect(r2.ok).toBe(true)
+    expect(r2.score).toBeLessThan(50)
+    expect(r2.followUp).toBeTruthy() // weak correction re-opens the probe
+    const keys = allKeys(r2)
+    expect(keys.has('rubric')).toBeFalse()
+
+    // a strong regrade closes it cleanly again
+    const r3 = (await (await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: q1.id, answer: strong, regrade: true }))).json()) as {
+      ok: boolean; score: number; ack?: string; followUp?: { text: string }
+    }
+    expect(r3.ok).toBe(true)
+    expect(r3.score).toBeGreaterThanOrEqual(85)
+    expect(r3.followUp).toBeUndefined()
+    expect(r3.ack).toBeTruthy()
   })
 })

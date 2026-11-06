@@ -11,9 +11,11 @@ export const maxDuration = 120
 // v31 Interview Room — interviewer voice (TTS).
 // Speaks panel lines as natural WAV audio. Persona picks the
 // voice per level; text over the 1024-char API limit is split
-// on sentence boundaries and the WAVs are concatenated into a
-// single playable stream. Small LRU cache so "repeat question"
-// is instant and free.
+// on sentence boundaries and the WAVs are concatenated with
+// short breathing pauses, then loudness-normalized so every
+// interviewer sits at the same perceived volume (TTS voices
+// differ up to 2.4× in RMS out of the box). Small LRU cache so
+// "repeat question" is instant and free.
 // ============================================================
 
 interface CacheEntry { buf: Buffer; at: number }
@@ -63,7 +65,9 @@ export async function POST(req: NextRequest) {
       const arrayBuffer = await resp.arrayBuffer()
       bufs.push(Buffer.from(new Uint8Array(arrayBuffer)))
     }
-    const wav = bufs.length === 1 ? bufs[0]! : concatWavs(bufs)
+    // sentence-boundary splits get a natural breathing pause, and the whole
+    // line is loudness-normalized so the quiet voices stop sounding muffled
+    const wav = concatWavs(bufs, { pauseMs: 260, targetRms: 0.1 })
 
     // simple LRU trim
     const c = cache()
