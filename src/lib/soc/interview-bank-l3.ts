@@ -1,0 +1,335 @@
+// ============================================================
+// CyberRange SOC — v31 Interview Room: L3 DEEP-DIVE BANK
+// Tier 3 face-to-face panel. Hunting methodology, detection
+// engineering, threat intel operationalization, malware
+// analysis, C2/evasion tradecraft and program leadership —
+// drawn from real-world threat-hunter and detection-engineer
+// interview loops.
+// ============================================================
+
+import type { BankQuestion } from './interview-bank'
+
+export const L3_BANK: BankQuestion[] = [
+  /* ---------------- threat hunting ---------------- */
+  {
+    id: 'l3-hunt-001',
+    level: 'L3',
+    track: 'hunting',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Let us calibrate. What is threat hunting, and how is it fundamentally different from alert triage?',
+    goodAnswer:
+      'Hunting is the proactive, hypothesis-driven search for threats that existing detections missed — assuming compromise and looking for it — versus triage, which reactively works the alerts the tools already raised. The hunter works from a question — "if an attacker did X, what would it look like in our telemetry?" — and ends either with findings or with a documented negative result that still hardens the environment. Strong answers stress the loop: hunt findings become new detections or new telemetry requirements.',
+    rubric: ['proactive', 'hypothesis', 'assume breach', 'missed', 'detection', 'question', 'telemetry', 'feedback', 'negative result'],
+  },
+  {
+    id: 'l3-hunt-002',
+    level: 'L3',
+    track: 'hunting',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Describe your hunt methodology from idea to closure. What are the actual steps?',
+    goodAnswer:
+      'Trigger — intel, a technique, an anomaly, or a gap. Hypothesis — one falsifiable sentence about attacker behaviour and the telemetry that would betray it. Scope the data — which sources, what time window. Execute — query, stack, visualise. Analyze — separate benign baseline from true anomalies, and every hit gets validated, not assumed. Close — either an incident, a new detection, a tuning change, or a documented negative. Strong answers log the coverage: what we can and cannot currently see.',
+    rubric: ['trigger', 'hypothesis', 'falsifiable', 'data', 'scope', 'query', 'stack', 'validate', 'closure', 'document', 'coverage'],
+  },
+  {
+    id: 'l3-hunt-003',
+    level: 'L3',
+    track: 'hunting',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Explain the Pyramid of Pain. Why do I care where my indicator sits on it?',
+    goodAnswer:
+      'Bianco’s pyramid ranks indicators by attacker cost to change: hashes at the bottom — trivially different every build — then IP addresses, domain names, network artifacts, host artifacts, tools, up to TTPs at the apex. The higher you detect, the more expensive evasion becomes: blocking a hash costs the attacker a recompile, but detecting a tool’s behaviour costs them retraining. The point for a SOC: intel driven by atomic indicators at the base is cheap but perishable; detections anchored at the TTP level are durable.',
+    rubric: ['pyramid', 'hash', 'ip', 'domain', 'artifact', 'tool', 'ttp', 'cost', 'change', 'durable', 'apex'],
+    probe: 'Where does a Sigma rule keyed on a specific LOLBin command line sit on that pyramid — and how would you push it higher?',
+  },
+  {
+    id: 'l3-hunt-004',
+    level: 'L3',
+    track: 'hunting',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'You have no specific intel — just a feeling something is wrong. What data-driven hunt do you run first, and why that one?',
+    goodAnswer:
+      'Stacking for rare combinations: rare parent-child process pairs, rare user-host pairs, rare service accounts logging on interactively, rare destinations per host. The method: group and count, then read the long tail from the bottom up — the rarest events are where both benign novelty and intrusion live. Strong answers pick the stack with the best signal-to-noise for their environment — e.g. service accounts running interactive processes is almost always finding-grade — and know their baseline well enough to recognize what "rare" hides.',
+    rubric: ['stack', 'rare', 'count', 'group', 'long tail', 'parent', 'child', 'baseline', 'signal', 'noise', 'combination'],
+  },
+  {
+    id: 'l3-hunt-005',
+    level: 'L3',
+    track: 'hunting',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'Design a hunt for credential dumping on your estate. Hypothesis, data, queries, and what you expect the noise to look like.',
+    goodAnswer:
+      'Hypothesis: an attacker with admin rights dumps credentials using Mimikatz, comsvcs MiniDump, rundll32 or the secretdumps LSDiagnostics — visible as access to lsass.exe by unexpected processes. Data: Sysmon 10 — process access targeting lsass — plus 4688 command lines, EDR telemetry. Queries: process-access events where TargetImage ends lsass.exe and the source is not the AV or a whitelisted backup agent. Expected noise: legitimate credential and backup software touching lsass — hence an allowlist with a review cycle, plus the command-line variants for tool-based dumping. Findings feed a detection with a measured FP rate.',
+    rubric: ['hypothesis', 'lsass', 'mimikatz', 'comsvcs', 'minidump', 'sysmon 10', 'process access', '4688', 'allowlist', 'noise', 'backup'],
+  },
+
+  /* ---------------- detection engineering ---------------- */
+  {
+    id: 'l3-de-001',
+    level: 'L3',
+    track: 'detection-eng',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Straight question: what makes a detection good? Give me your criteria.',
+    goodAnswer:
+      'It detects the real behaviour with an acceptably low false-positive rate; it is precise about intent — distinguishing attack from admin work; it is tested against both known-true and known-benign datasets before release; it is documented — what it catches, what it deliberately does not; it is maintainable — versioned, owned, and reviewed; and its value is measurable — would we miss this technique without it? Strong answers add resilience: anchored in behaviour and context, not a fragile atomic indicator that dies in a week.',
+    rubric: ['false positive', 'tested', 'benign', 'documented', 'owned', 'versioned', 'measurable', 'behaviour', 'context', 'maintainable'],
+  },
+  {
+    id: 'l3-de-002',
+    level: 'L3',
+    track: 'detection-eng',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'What does detection-as-code mean to you in practice — not as a buzzword?',
+    goodAnswer:
+      'Detections live in version control, not click-ops in a console: rules written in a portable language like Sigma, peer-reviewed through pull requests, tested in CI against attack simulations and benign traffic, then deployed via pipeline, with every change traceable to a commit and an author. Rollback is a revert. It means the detection estate is auditable — you can answer "what changed last month and why" — and portable across SIEMs. Strong answers mention the hard part: keeping the pipeline honest with real test data, not green-marking everything.',
+    rubric: ['version control', 'sigma', 'pull request', 'review', 'ci', 'test', 'pipeline', 'rollback', 'traceable', 'portable', 'audit'],
+  },
+  {
+    id: 'l3-de-003',
+    level: 'L3',
+    track: 'detection-eng',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'How do you measure and drive your detection coverage against MITRE ATT&CK?',
+    goodAnswer:
+      'Map every detection to the technique it covers — a living heatmap, not a one-time slide. Then work the gaps like a portfolio: prioritize by the likelihood and blast radius of each technique in YOUR environment — which techniques does our threat model actually feature — and by telemetry feasibility. Be honest about partial coverage: a noisy partial detection is a false sense of security. Validate with purple-team exercises so the heatmap reflects what fires, not what exists on paper. Strong answers name the metric they report: covered techniques per tactic, validated per quarter.',
+    rubric: ['heatmap', 'map', 'technique', 'gap', 'prioritize', 'threat model', 'blast radius', 'telemetry', 'validate', 'purple team', 'honest'],
+  },
+  {
+    id: 'l3-de-004',
+    level: 'L3',
+    track: 'detection-eng',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'The SOC wants one of your detections turned off because it is noisy. Walk me through your response.',
+    goodAnswer:
+      'Never a silent toggle. First quantify: how many alerts, what FP rate, and group the FPs by root cause. Then decide with them: add context to kill the FP class, threshold it, or — if it truly has no signal — deprecate it with a written record of why and what technique is now uncovered. Check what the noise costs versus what a miss would cost, and whether the last real catch came from this rule. Then fix the feedback loop: FP triage tags should flow back to engineering automatically. Strong answers protect the analyst’s trust AND the coverage.',
+    rubric: ['quantify', 'fp rate', 'root cause', 'context', 'threshold', 'deprecate', 'document', 'uncovered', 'feedback', 'cost of miss', 'collaborate'],
+  },
+  {
+    id: 'l3-de-005',
+    level: 'L3',
+    track: 'detection-eng',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'Design a detection for LSASS access that fires at under five percent false positives. Constraints, signals, and what you accept missing.',
+    goodAnswer:
+      'Signals: Sysmon 10 process-access events targeting lsass.exe with read-memory access rights — the granted-access mask matters: 0x1010 reads are the dump signature. Constraints: AV, EDR, backup agents and credential software legitimately touch lsass — so the allowlist is the engineering: enumerate them, and alert on any NEW accessor rather than every access. Command-line context adds precision: comsvcs.dll MiniDump, rundll32 with odd exports, procdump without flags. What you accept missing: a custom tool from a signed, already-allowed vendor — mitigated by anomaly stacking on access volume. Then measure the FP rate on two weeks of production data before promising the number.',
+    rubric: ['sysmon 10', 'lsass', 'granted access', '0x1010', 'read', 'allowlist', 'new accessor', 'command line', 'minidump', 'anomaly', 'measure', 'fp rate'],
+  },
+  {
+    id: 'l3-de-006',
+    level: 'L3',
+    track: 'detection-eng',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'How do you find your blind spots — the telemetry you do not actually have — before an attacker does?',
+    goodAnswer:
+      'Work the pipeline backwards from technique to sensor: for each priority technique, name the exact event that would betray it, then verify that event actually arrives — pipeline tests with canary data, not assumptions. Attack your own gaps with purple-team exercises and atomic tests, and treat every escaped detection as a telemetry finding first, logic second. Watch for the silent losses: agents silently unhealthy, log sources dropped for volume, parsers that mangle fields. Strong answers institutionalize it: a visible gap register with owners and deadlines, and a canary audit that runs continuously.',
+    rubric: ['pipeline', 'backward', 'technique', 'sensor', 'verify', 'canary', 'purple team', 'atomic', 'escape', 'gap register', 'parser', 'silent'],
+  },
+
+  /* ---------------- threat intel ---------------- */
+  {
+    id: 'l3-intel-001',
+    level: 'L3',
+    track: 'intel',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Your IOC feed has fifty thousand indicators. How do you decide which ones are worth engineering against?',
+    goodAnswer:
+      'Triage by decay and confidence: atomic indicators age — an IP from last quarter’s campaign is likely dead; weight by report age, source reliability — the Admiralty scale — and whether the indicator is tied to an active actor targeting MY industry. Prioritize behavioural and composite indicators over pure atomics, per the Pyramid of Pain. Then make it operational: match-ready in the SIEM with expiry, so stale indicators retire automatically instead of rotting. Strong answers measure hit rate per feed and cut the feeds that never fire.',
+    rubric: ['decay', 'age', 'confidence', 'reliability', 'admiralty', 'active', 'industry', 'pyramid', 'expiry', 'retire', 'hit rate', 'cut'],
+  },
+  {
+    id: 'l3-intel-002',
+    level: 'L3',
+    track: 'intel',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'A vendor report lands with a new actor’s TTPs. Walk me through operationalizing it — what do you actually produce?',
+    goodAnswer:
+      'Extract the TTPs and map them to ATT&CK; for each, ask: do we have telemetry for it, a detection for it, and has that detection been tested against this actor’s specific flavour? Produce three artifacts: new or tuned detections where gaps exist; hunt hypotheses to check retroactively whether the actor is already inside — across the report’s stated campaign window; and an intel brief for the floor — what the alerts would look like on OUR stack. Handle sharing under TLP rules. Strong answers close the loop: after the hunt, record what was searched and cleared.',
+    rubric: ['ttp', 'attack', 'map', 'telemetry', 'gap', 'detection', 'tune', 'hunt', 'retro', 'campaign window', 'brief', 'tlp'],
+  },
+  {
+    id: 'l3-intel-003',
+    level: 'L3',
+    track: 'intel',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'Leadership asks whether you are "winning" against the threat. Which intel metrics do you put on that slide, and which do you refuse to show?',
+    goodAnswer:
+      'Show: time-to-detect per technique trend; detection coverage validated per quarter — not paper coverage; dwell time from intel-driven hunts; feed hit rates and the actions they triggered. Refuse: raw counts of blocked indicators — vanity, inflated by scanning noise; "attacks prevented" without a detection basis; actor attribution claims we cannot substantiate. Strong answers pair every metric with the decision it drives, and are honest that attribution is for response cooperation, not bragging rights.',
+    rubric: ['mttd', 'trend', 'validated', 'coverage', 'dwell time', 'hit rate', 'refuse', 'vanity', 'blocked count', 'decision', 'attribution'],
+  },
+
+  /* ---------------- malware analysis ---------------- */
+  {
+    id: 'l3-mal-001',
+    level: 'L3',
+    track: 'malware-analysis',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'An unknown binary hits your quarantine queue. Walk me through your triage — static first. What are you looking for?',
+    goodAnswer:
+      'Without executing: hash it and search every source — VirusTotal, internal history, threat intel. Read the strings: URLs, IPs, registry paths, PDB paths, wallet addresses. Inspect the imports: network APIs, process injection primitives — VirtualAllocEx, WriteProcessMemory, CreateRemoteThread — credential access. Check the PE characteristics: packers and entropy — a high-entropy section means packed code, which itself is a finding. Signature validity and anomalies — a signed-but-revoked cert is a story. Static triage decides the sandbox questions.',
+    rubric: ['hash', 'virustotal', 'strings', 'imports', 'virtualallocex', 'injection', 'pe', 'packer', 'entropy', 'signature', 'static'],
+  },
+  {
+    id: 'l3-mal-002',
+    level: 'L3',
+    track: 'malware-analysis',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'You detonate a sample in the sandbox and it does nothing. What just happened, and what is your next move?',
+    goodAnswer:
+      'Evasion: the sample detected the sandbox — no recent user activity, small disk, known analysis VM artifacts, sandbox process names, or it is waiting for a trigger — a date, a locale, a domain being reachable, or a second-stage URL that is now dead. Next moves: change the environment — real-ish VM with browsing history and document artifacts, different region; observe the checks themselves — what it queries before exiting is tradecraft; go back to static and config extraction — the embedded config often carries the C2 and the trigger; or force the condition — fake DNS for the DGA domain. If it stays inert, that is still a reportable behaviour.',
+    rubric: ['evasion', 'detected', 'sandbox', 'artifact', 'trigger', 'date', 'locale', 'second stage', 'config', 'static', 'environment', 'dns'],
+  },
+  {
+    id: 'l3-mal-003',
+    level: 'L3',
+    track: 'malware-analysis',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'What makes a good YARA rule — and how do you know yours are not overfit?',
+    goodAnswer:
+      'Good YARA: anchors on stable traits — code structure, configuration formats, specific strings with tight conditions — not three generic strings that match half of GitHub. Conditions express relationships — file size limits, section counts, string offsets — to cut accidental matches. Overfit detection: test against a broad corpus — malware families AND clean files AND your own binaries; track match rates and review every hit; a rule that fires on ten thousand files is a rule you delete. Performance matters too: no unbounded loops, no wildcards over whole files on endpoints. Strong answers version rules like code and retire them.',
+    rubric: ['stable', 'anchor', 'strings', 'condition', 'relationship', 'corpus', 'clean files', 'match rate', 'review', 'performance', 'retire', 'version'],
+  },
+
+  /* ---------------- C2 & evasion ---------------- */
+  {
+    id: 'l3-c2-001',
+    level: 'L3',
+    track: 'c2',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'TLS encrypts everything. Talk to me about JA3 and JA4 — what are they, and how long will they keep working?',
+    goodAnswer:
+      'JA3 hashes the TLS ClientHello — cipher suites, extensions, curves — into a fingerprint of the TLS stack; JA4 refines it into a human-readable, sortable format with better stability across versions. Value: the malware’s TLS library differs from Chrome’s, so you can flag an odd fingerprint from an odd process even with zero payload visibility. The honest caveat: they are bypassable — attackers randomize or mimic mainstream ClientHellos — so treat them as one signal, correlated with destination novelty and behavioural regularity, never as ground truth.',
+    rubric: ['ja3', 'ja4', 'clienthello', 'hash', 'fingerprint', 'tls', 'cipher', 'extension', 'mimic', 'bypass', 'randomize', 'correlate'],
+  },
+  {
+    id: 'l3-c2-002',
+    level: 'L3',
+    track: 'c2',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'How does domain fronting hide C2 traffic, and what do you actually see of it as a defender?',
+    goodAnswer:
+      'The malware connects to a CDN’s IP with TLS SNI of an allowed front domain — the TLS handshake looks legitimate — but the HTTP Host header inside carries the covert destination, routed by the CDN to the operator. As a defender you see: allowed CDN egress, which defeats IP blocking, and — only with SSL inspection or HTTP/2 visibility — the SNI-to-Host mismatch, the actual tell. Detection: flag Host headers that do not match the SNI, and profile per-process destination diversity; a workstation process touching many fronted domains is anomalous. Mitigation: egress allowlists that pin expected CDNs per updater binary.',
+    rubric: ['domain fronting', 'cdn', 'sni', 'host header', 'mismatch', 'tls', 'inspection', 'egress', 'allowlist', 'per-process', 'diversity'],
+  },
+  {
+    id: 'l3-c2-003',
+    level: 'L3',
+    track: 'c2',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'Walk me through current EDR evasion techniques — and be honest about which ones you can only mitigate, not detect.',
+    goodAnswer:
+      'Unhooking or direct syscalls — bypassing user-mode API hooks — detectable partially via ETW and kernel telemetry, but signature-free; ETW patching — silencing the very logger we rely on — often only visible as telemetry gaps, which is detection-by-absence; LOLBin abuse — signed binaries doing the dirty work — visible but blendable; bring-your-own-vulnerable-driver to get kernel access — detectable via driver loading events; and living-off-the-land where the line between admin and attacker is intent. Honest limits: a patient, well-funded actor on a properly managed box with valid credentials can defeat endpoint-only visibility — which is why layered telemetry, identity analytics and canaries matter more than any single agent.',
+    rubric: ['unhook', 'direct syscall', 'etw', 'patch', 'telemetry gap', 'absence', 'lolbin', 'signed', 'driver', 'canary', 'identity', 'layered'],
+  },
+  {
+    id: 'l3-c2-004',
+    level: 'L3',
+    track: 'c2',
+    difficulty: 'advanced',
+    source: 'playbook',
+    prompt: 'Explain DNS tunneling detection — both the encoding tricks and the statistical tells.',
+    goodAnswer:
+      'Tunneling encodes data into subdomain labels — queries to base32 or hex blobs under an attacker domain, sometimes TXT records for downstream commands. Statistical tells: labels far longer and higher-entropy than legitimate domains; per-host query volume anomalies; NXDOMAIN or unique-domain counts spiking; bytes-per-query ratio — DNS answers to TXT carry proportionally huge payloads. Baseline the domain-length distribution per resolver, then alert on the tail. Strong answers quantify: what threshold, on what window, tested against real DNS corpora for the FP rate.',
+    rubric: ['dns', 'tunnel', 'subdomain', 'base32', 'txt', 'entropy', 'label length', 'volume', 'nxdomain', 'unique', 'baseline', 'threshold'],
+  },
+
+  /* ---------------- cloud & identity (L3) ---------------- */
+  {
+    id: 'l3-cloud-001',
+    level: 'L3',
+    track: 'cloud',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'Kubernetes audit logs: which three events would you alert on first, and what makes each dangerous?',
+    goodAnswer:
+      'Exec into pods — kubectl exec is interactive code execution in someone else’s workload; alert especially on exec into production from non-CI identities. Port-forward — tunneling a local port into a cluster service, a quiet data-exfil rail. Service-account token abuse — tokens used from outside the cluster, or a new binding granting cluster-admin. Each is dangerous because it abuses legitimate control-plane machinery — no malware required — and the audit log is often the ONLY place it is visible. Strong answers add scope: label-based filtering so the alert survives at scale.',
+    rubric: ['exec', 'pod', 'port-forward', 'service account', 'token', 'audit log', 'binding', 'cluster-admin', 'control plane', 'identity', 'ci'],
+  },
+  {
+    id: 'l3-cloud-002',
+    level: 'L3',
+    track: 'cloud',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'Make the case for identity analytics as its own detection domain. What does ITDR cover that endpoint telemetry cannot?',
+    goodAnswer:
+      'Modern compromise is credential-first: the attacker logs in rather than breaks in, so the sharpest signal is behavioural — a service account suddenly interactive, Impossible sequences like an on-prem logon and a cloud sign-in in the same minute, token replay from new ASNs, dormant accounts waking, MFA fatigue bursts, and privilege grants followed by immediate use. Endpoint telemetry cannot see token theft across SaaS, nor consent-grant persistence that never touches a managed device. ITDR fuses the identity plane — sign-ins, token issuance, privilege changes — into its own analytics with its own baselines. Strong answers give one concrete rule: alert on any interactive logon by an account flagged service-only.',
+    rubric: ['identity', 'credential', 'log in', 'behavioral', 'service account', 'interactive', 'token', 'replay', 'dormant', 'mfa', 'consent', 'baseline', 'rule'],
+  },
+
+  /* ---------------- program leadership ---------------- */
+  {
+    id: 'l3-prog-001',
+    level: 'L3',
+    track: 'program',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'You own MTTD and MTTR for the program. What actually moves those numbers — give me your top three levers.',
+    goodAnswer:
+      'MTTD: coverage of the techniques that actually occur — validated, not paper — and telemetry quality, since detection follows data. Automation of the first triage minutes — enrichment, correlation, initial scoping — because human time-to-first-look is the biggest slice of MTTD. MTTR: pre-agreed playbooks with decision rights, so containment does not wait for a meeting; and clean escalation paths with defined severities. What does NOT move them: dashboard polish and process documentation nobody executes. Strong answers name the baseline discipline: you cannot improve what is inconsistently measured.',
+    rubric: ['mttd', 'coverage', 'telemetry', 'automation', 'enrichment', 'first look', 'mttr', 'playbook', 'decision rights', 'escalation', 'baseline', 'measure'],
+  },
+  {
+    id: 'l3-prog-002',
+    level: 'L3',
+    track: 'program',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Design a purple-team exercise for us. Objective, scenario, participants, and what gets produced at the end.',
+    goodAnswer:
+      'Objective first: pick the techniques from the gap analysis — say, credential dumping and lateral movement over WinRM — with success criteria defined before anyone touches a keyboard. The red team executes controlled, scoped tradecraft — atomic tests or a full chain — while blue works their real tooling live. Participants: red, detection engineering, the SOC on shift, and an observer recording detections and timestamps. Output: a per-technique scorecard — detected or not, how fast, by which control; the telemetry gaps found; prioritized detection backlog with owners; and a re-test date. Strong answers protect psychological safety: the goal is coverage, not blame.',
+    rubric: ['objective', 'technique', 'gap', 'success criteria', 'red', 'controlled', 'scoped', 'blue', 'live', 'scorecard', 'telemetry', 'backlog', 'retest'],
+  },
+  {
+    id: 'l3-prog-003',
+    level: 'L3',
+    track: 'program',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Where does AI genuinely help a SOC today, and where does it actively hurt?',
+    goodAnswer:
+      'Helps: triage acceleration — summarizing multi-source context, drafting first-pass analysis, query authoring assistance, alert clustering — with a human deciding. Hurts: unsupervised verdicts — hallucinated confidence on an analyst who cannot verify it is worse than no answer; data governance — pasting sensitive telemetry into uncontrolled models is its own incident; and skill atrophy if juniors never build the manual muscle. The honest line: AI compresses the reading, it does not own the judgement. Strong answers name their guardrails: scoped data, cited evidence, human sign-off, logged usage.',
+    rubric: ['triage', 'summarize', 'draft', 'cluster', 'human', 'decide', 'hallucinat', 'confidence', 'governance', 'leak', 'atrophy', 'guardrail'],
+  },
+  {
+    id: 'l3-prog-004',
+    level: 'L3',
+    track: 'program',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'SOAR automation: where is it safe, and where would you refuse to automate even under pressure?',
+    goodAnswer:
+      'Safe: deterministic enrichment — lookups, reputation checks, context assembly; reversible containment with tight blast radius — isolating a clearly infected endpoint; notification and ticketing. Refuse: irreversible or high-blast-radius actions — mass account disablement, wiping devices, domain-wide blocks — and any containment of systems whose outage is life-safety or business-terminal; also refuse verdict automation: closing alerts as benign without a human owning the decision. The design principle: automate the seconds, never the judgement; every automated action is logged, reversible, rate-limited, and has a kill switch tested quarterly.',
+    rubric: ['enrichment', 'deterministic', 'reversible', 'isolate', 'blast radius', 'irreversible', 'wipe', 'mass', 'verdict', 'human', 'kill switch', 'rate limit'],
+  },
+  {
+    id: 'l3-prog-005',
+    level: 'L3',
+    track: 'program',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt: 'You have eight weeks and a small budget. How do you level up a junior-heavy SOC floor?',
+    goodAnswer:
+      'Weeks one and two: instrument the pain — alert volume, FP rate, where time actually goes; fix the top three noisiest rules for instant relief. Weeks three to six: focused drills on the top incident types in YOUR environment — phishing, credential compromise, ransomware — run against simulated telemetry, with playbook checklists they write themselves, because authorship builds retention. Add escalation decision cards: exactly when to wake whom. Weeks seven and eight: a full shift simulation with leadership observing, then measure again: time-to-triage, verdict accuracy. Budget goes to range time, not tooling. Strong answers name the retention metric: are juniors staying and growing six months later?',
+    rubric: ['measure', 'volume', 'fp', 'tune', 'top rules', 'drill', 'incident types', 'playbook', 'authorship', 'escalation card', 'simulate', 're-measure', 'retention'],
+  },
+]
