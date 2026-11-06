@@ -171,3 +171,44 @@ describe('R10: level-aware hints (same facts, tiered coaching posture)', () => {
     }
   })
 })
+
+describe('v30: pinned scenarios (templateKey) + Daily Challenge recording', () => {
+  test('start with templateKey launches EXACTLY that scenario', async () => {
+    const res = await POST(req('POST', '', {
+      type: 'start',
+      selection: { ...SEL, level: 'L2', mode: 'ir', categories: ['multi-stage'], templateKey: 'phish-to-c2' },
+    }))
+    expect(res.status).toBe(200)
+    const json = await res.json() as { instance: { scenarioKey: string } }
+    expect(json.instance.scenarioKey).toBe('phish-to-c2')
+    for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
+  })
+
+  test('unknown templateKey falls back to normal picking (still starts)', async () => {
+    const res = await POST(req('POST', '', {
+      type: 'start',
+      selection: { ...SEL, templateKey: 'this-key-does-not-exist' },
+    }))
+    expect(res.status).toBe(200)
+    const json = await res.json() as { ok: boolean }
+    expect(json.ok).toBe(true)
+  })
+
+  test('daily run is recorded once on complete (selection.daily → DailyRun row)', async () => {
+    // synthetic far-future date — never collides with a real day, so the test
+    // can never pollute the analyst's actual streak
+    const day = '2030-01-01'
+    const start = await POST(req('POST', '', {
+      type: 'start',
+      selection: { ...SEL, level: 'L2', mode: 'ir', categories: ['multi-stage'], templateKey: 'phish-to-c2', daily: day },
+    }))
+    expect(start.status).toBe(200)
+    // complete immediately (unanswered decisions score 0 — fine for the contract)
+    const done = await (await POST(req('POST', '', { type: 'complete' }))).json() as { ok: boolean; report?: { scenarioKey: string } }
+    expect(done.ok).toBe(true)
+    expect(done.report!.scenarioKey).toBe('phish-to-c2')
+    // second complete is rejected (idempotence guard) — no double DailyRun
+    const again = await (await POST(req('POST', '', { type: 'complete' }))).json() as { ok: boolean }
+    expect(again.ok).toBe(false)
+  })
+})

@@ -21,6 +21,11 @@ model AnalystProfile {
   // v26 — the analyst's chosen goal role (Career view "Set as my goal"),
   // persisted so the roadmap and next-action engine stay anchored across reloads
   targetTrack    String?
+  // v30 — personal ATT&CK coverage: JSON { [mitreId]: count }, one count per
+  // classified alert / completed scenario carrying that technique
+  techniqueLog   String?
+  // v30 — calibration training log: JSON CalibrationEntry[] (capped in code)
+  calibrationLog String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }
@@ -88,6 +93,40 @@ model ShiftSnapshot {
   data      String   // gzip + base64 of the serialized live state
   alerts    Int      @default(0) // alert count in the snapshot (observability)
   updatedAt DateTime @updatedAt
+}
+
+// v30 — Daily Challenge: one curated scenario per calendar day, everyone who
+// runs it gets the same scenario; streak = consecutive completed days.
+model DailyRun {
+  id          String   @id @default(cuid())
+  date        String   @unique // YYYY-MM-DD (analyst-local date)
+  dayNumber   Int
+  scenarioKey String
+  level       String
+  mode        String
+  score       Int
+  maxScore    Int
+  hintsUsed   Int
+  durationSec Int
+  completedAt DateTime @default(now())
+}
+
+// v30 — Cold Case archive: unclassified TRUE-POSITIVE alerts that aged out of
+// the live pool. The full alert snapshot stays server-side (it contains
+// grading truth); only safe display fields ever cross the API.
+model ColdCase {
+  id               String    @id @default(cuid())
+  templateKey      String
+  title            String
+  severity         String
+  category         String
+  reason           String
+  snapshot         String // JSON EngineAlert (server-only, never shipped)
+  sealedAt         DateTime  @default(now())
+  status           String    @default("cold") // cold | reopened | resolved
+  reopenedAlertId  String?
+  reopenedAt       DateTime?
+  resolvedAt       DateTime?
 }
 
 // v13 — completed training-lab scenario attempts (skill-based assessment)

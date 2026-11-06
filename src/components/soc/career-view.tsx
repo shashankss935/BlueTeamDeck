@@ -24,7 +24,7 @@ import {
   Trophy, TrendingUp, RotateCcw, Award, Target, Brain, Flame,
   BookOpen, Wrench, Siren, Radar as RadarIcon, Crosshair, Lock, Shield, ShieldCheck,
   GraduationCap, Dumbbell, Star, Route, Download, Medal, FlaskConical,
-  Compass, Map, CircleCheck, Circle, ArrowRight,
+  Compass, Map, CircleCheck, Circle, ArrowRight, Crosshair as CrosshairIcon, Scale, Play,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
@@ -33,6 +33,131 @@ import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCours
 import { trackExtras } from '@/lib/soc/academy-modules'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import type { HuntSession } from '@/lib/soc/hunt'
+import type { TrainingSelection } from '@/lib/soc/training/types'
+
+/* ---------------- v30: insight panels (calibration + ATT&CK) ---------------- */
+
+interface InsightsResp {
+  calibration: {
+    n: number; accuracy: number; meanConfidence: number; bias: number; brier: number
+    bands: Array<{ label: string; n: number; conf: number; acc: number }>
+    byCategory: Array<{ category: string; n: number; bias: number; acc: number; conf: number }>
+  }
+  attackMap: {
+    columns: Array<{ tactic: string; cells: Array<{ mitreId: string; name: string; count: number; templates: string[] }> }>
+    techniqueCount: number; touchedCount: number; totalEvents: number
+  }
+}
+
+function CalibrationPanel({ cal }: { cal: InsightsResp['calibration'] }) {
+  const biasTone = cal.bias >= 15 ? 'text-red-400' : cal.bias >= 8 ? 'text-amber-400' : cal.bias <= -8 ? 'text-cyan-300' : 'text-emerald-400'
+  const biasLine = cal.bias >= 15
+    ? `Overconfident by ${cal.bias} points — the classic analyst failure mode`
+    : cal.bias >= 8
+      ? `Slightly overconfident (${cal.bias} pts) — trust the evidence, not the feeling`
+      : cal.bias <= -8
+        ? `Underconfident (${cal.bias} pts) — you know more than you claim; commit`
+        : cal.bias >= 0 ? 'Well calibrated — confidence tracks accuracy' : 'Well calibrated'
+  return (
+    <Panel title={<span className="flex items-center gap-2"><Scale className="h-4 w-4 text-cyan-400" /> Calibration</span>} right={<span className="text-[10px] text-zinc-600">stated confidence vs outcome</span>}>
+      {cal.n < 5 ? (
+        <p className="p-2 text-center text-[11px] leading-relaxed text-zinc-500">
+          Classify alerts with the confidence slider in Triage (at least 5 calls) and your calibration report builds here — accuracy alone hides being confidently wrong.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-2">
+              <div className="font-mono text-lg font-bold text-zinc-100">{cal.meanConfidence}%</div>
+              <div className="text-[9px] uppercase tracking-wider text-zinc-600">stated conf.</div>
+            </div>
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-2">
+              <div className="font-mono text-lg font-bold text-zinc-100">{cal.accuracy}%</div>
+              <div className="text-[9px] uppercase tracking-wider text-zinc-600">actual acc.</div>
+            </div>
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-2">
+              <div className={cn('font-mono text-lg font-bold', biasTone)}>{cal.bias > 0 ? '+' : ''}{cal.bias}</div>
+              <div className="text-[9px] uppercase tracking-wider text-zinc-600">bias</div>
+            </div>
+          </div>
+          <p className={cn('text-center text-[11px] font-semibold', biasTone)}>{biasLine}</p>
+          {/* bands — stated vs actual per confidence bucket */}
+          <div className="space-y-1.5">
+            {cal.bands.filter((b) => b.n > 0).map((b) => (
+              <div key={b.label} className="flex items-center gap-2">
+                <span className="w-12 shrink-0 font-mono text-[9px] text-zinc-500">{b.label}%</span>
+                <div className="relative h-3 flex-1 overflow-hidden rounded-full bg-zinc-800/70">
+                  <div className="absolute inset-y-0 rounded-full bg-cyan-400/25" style={{ width: `${b.conf}%` }} />
+                  <div className="absolute inset-y-0 w-[2px] bg-emerald-400" style={{ left: `${b.acc}%` }} title={`actual ${b.acc}%`} />
+                </div>
+                <span className="w-8 shrink-0 text-right font-mono text-[9px] text-zinc-600">n={b.n}</span>
+              </div>
+            ))}
+            <p className="text-[9px] text-zinc-600">Bar = stated confidence · green line = actual accuracy in that band. Calibrated analysts: line on bar.</p>
+          </div>
+          {cal.byCategory.filter((c) => c.n >= 3 && Math.abs(c.bias) >= 15).length ? (
+            <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-2">
+              <div className="mb-1 text-[9px] font-bold uppercase tracking-wider text-amber-300">Watch out for</div>
+              {cal.byCategory.filter((c) => c.n >= 3 && Math.abs(c.bias) >= 15).slice(0, 3).map((c) => (
+                <div key={c.category} className="text-[10px] text-zinc-400">
+                  <span className="font-semibold text-zinc-200">{c.category}</span> — {c.bias > 0 ? 'over' : 'under'}confident by {Math.abs(c.bias)} pts ({c.n} calls)</div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+function AttackMapPanel({ map, onDrill, drilling }: { map: InsightsResp['attackMap']; onDrill: (templateKey: string) => void; drilling: string | null }) {
+  const pct = map.techniqueCount ? Math.round((map.touchedCount / map.techniqueCount) * 100) : 0
+  return (
+    <Panel
+      title={<span className="flex items-center gap-2"><CrosshairIcon className="h-4 w-4 text-cyan-400" /> ATT&CK coverage</span>}
+      right={<span className="font-mono text-[10px] text-zinc-600">{map.touchedCount}/{map.techniqueCount} techniques · {pct}%</span>}
+      className="lg:col-span-2"
+    >
+      <div className="space-y-2.5">
+        {map.columns.map((col) => (
+          <div key={col.tactic}>
+            <div className="mb-1 flex items-baseline gap-2">
+              <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">{col.tactic}</span>
+              <span className="text-[8px] text-zinc-700">{col.cells.filter((c) => c.count > 0).length}/{col.cells.length} worked</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {col.cells.map((cell) => {
+                const touched = cell.count > 0
+                const intensity = Math.min(1, cell.count / 5)
+                return (
+                  <button
+                    key={cell.mitreId}
+                    disabled={drilling !== null || touched}
+                    onClick={() => onDrill(cell.templates[0] ?? '')}
+                    title={touched ? `${cell.mitreId} — worked ${cell.count}×` : `${cell.mitreId} ${cell.name} — never worked. Click to drill.`}
+                    className={cn(
+                      'press rounded-md border px-2 py-1 font-mono text-[9px] font-semibold transition-all',
+                      touched
+                        ? 'border-cyan-400/30 text-cyan-200'
+                        : 'border-dashed border-zinc-700 text-zinc-600 hover:border-amber-400/50 hover:text-amber-300',
+                    )}
+                    style={touched ? { background: `rgba(34, 211, 238, ${0.08 + intensity * 0.3})` } : undefined}
+                  >
+                    {cell.mitreId.replace('T', '')}
+                    {touched ? <span className="ml-1 text-[8px] text-cyan-300/70">×{cell.count}</span> : null}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+        <p className="text-[9px] leading-relaxed text-zinc-600">
+          Filled = techniques you have actually investigated (classified alerts + completed scenarios). Dashed = never worked — click any gap to launch a drill scenario for that technique.
+        </p>
+      </div>
+    </Panel>
+  )
+}
 
 /** v26 — resolve a Career curriculum ref into a deep-link seed: an academy
  *  module ref opens its track at the module's FIRST lesson; an exam ref opens
@@ -93,6 +218,9 @@ export function CareerView() {
   // v26: goal role — optimistic local mirror of progress.targetTrack
   const [goalTrack, setGoalTrack] = useState<string | null>(null)
   const [goalMsg, setGoalMsg] = useState<string | null>(null)
+  // v30: insight panels — calibration + ATT&CK coverage
+  const [insights, setInsights] = useState<InsightsResp | null>(null)
+  const [drilling, setDrilling] = useState<string | null>(null)
 
   const setGoal = async (trackId: string | null) => {
     setGoalTrack(trackId)
@@ -113,7 +241,28 @@ export function CareerView() {
     fetch('/api/soc/training?view=history', { cache: 'no-store' }).then((r) => r.json() as Promise<{ history: AttemptSummary[] }>).then((r) => setTHistory(r.history ?? [])).catch(() => setTHistory([]))
     fetch('/api/soc/training?view=profile', { cache: 'no-store' }).then((r) => r.json() as Promise<TrainingProfile>).then((p) => setTProfile(p)).catch(() => setTProfile(null))
     fetch('/api/soc/hunt', { cache: 'no-store' }).then((r) => r.json() as Promise<{ sessions: HuntSession[] }>).then((r) => setHuntSessions(r.sessions ?? [])).catch(() => setHuntSessions([]))
+    fetch('/api/soc/insights', { cache: 'no-store' }).then((r) => r.json() as Promise<InsightsResp>).then(setInsights).catch(() => setInsights(null))
   }, [])
+
+  // v30 #12 — one-click ATT&CK gap drill: launch a pinned scenario for the
+  // technique and land in the workspace
+  async function drillTemplate(templateKey: string) {
+    if (!templateKey || drilling) return
+    setDrilling(templateKey)
+    try {
+      const selection: TrainingSelection = {
+        level: 'L2', mode: 'guided', categories: [],
+        difficulty: 'intermediate', length: 'standard', skills: [], templateKey,
+      }
+      const r = await fetch('/api/soc/training', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'start', selection }),
+      })
+      if (r.ok) setView('training')
+    } finally {
+      setDrilling(null)
+    }
+  }
 
   // v26: the persisted goal arrives with the state wire — adopt it once loaded
   // (render-adjust pattern: compare during render instead of an effect)
@@ -634,6 +783,14 @@ export function CareerView() {
           </Panel>
         </div>
       </div>
+
+      {/* v30: calibration + ATT&CK coverage */}
+      {insights ? (
+        <div className="grid gap-3 lg:grid-cols-3">
+          <CalibrationPanel cal={insights.calibration} />
+          <AttackMapPanel map={insights.attackMap} onDrill={(k) => void drillTemplate(k)} drilling={drilling} />
+        </div>
+      ) : null}
 
       {/* job readiness checklist */}
       <Panel title="Job-readiness checklist (interview talking points)">

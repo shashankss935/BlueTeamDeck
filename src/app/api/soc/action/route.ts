@@ -17,7 +17,7 @@ import type { ActionOutcome } from '@/lib/soc/store'
 export const dynamic = 'force-dynamic'
 
 type Action =
-  | { type: 'classify'; alertId: string; classification: GroundTruth }
+  | { type: 'classify'; alertId: string; classification: GroundTruth; confidence?: number }
   | { type: 'investigate'; alertId: string }
   | { type: 'note'; alertId: string; text: string }
   | { type: 'alert-delete'; alertId: string }
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(r)
     }
     switch (body.type) {
-      case 'classify': return ship(await classifyAlert(body.alertId, body.classification))
+      case 'classify': return ship(await classifyAlert(body.alertId, body.classification, body.confidence))
       case 'investigate': return ship(await startInvestigation(body.alertId))
       case 'note': return ship(await addNote(body.alertId, body.text))
       case 'alert-delete': return ship(deleteAlert(body.alertId))

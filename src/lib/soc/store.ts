@@ -22,6 +22,8 @@ import { SOC_EXAMS, examById, examKey, isExamPassed } from '@/lib/soc/academy-ex
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import { trackExtras } from '@/lib/soc/academy-modules'
 import { lessonKcKey, rewindKey, LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PASS_PCT } from '@/lib/soc/academy-quiz-types'
+import { recordCalibration, recordTechnique } from '@/lib/soc/insights'
+import { sealColdCases } from '@/lib/soc/coldcase'
 
 export interface TriageNote { at: string; by: string; text: string }
 export interface TimelineEntry { at: string; by: string; text: string }
@@ -628,6 +630,12 @@ export function ingestAlert(a: EngineAlert): { stored: boolean; alert: PlatformA
   // capacity control
   if (s.alertOrder.length > 300) {
     const overflow = s.alertOrder.splice(250)
+    // v30 #11 — before the evicted alerts vanish forever, seal the juicy
+    // ones into the Cold Case archive (fire-and-forget, best-effort).
+    const evicted = overflow
+      .map((id) => s.alerts.get(id))
+      .filter((x): x is PlatformAlert => !!x)
+    void sealColdCases(evicted).catch(() => { /* archive is best-effort */ })
     for (const id of overflow) s.alerts.delete(id)
   }
   touchLiveState()
@@ -688,7 +696,7 @@ const XP_BY_SEV: Record<Severity, number> = { Critical: 25, High: 15, Medium: 10
 // ---------------- actions ----------------
 type ActionResult = ActionOutcome
 
-export async function classifyAlert(alertId: string, classification: GroundTruth): Promise<ActionResult> {
+export async function classifyAlert(alertId: string, classification: GroundTruth, confidence?: number): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
   const a = s.alerts.get(alertId)
@@ -699,12 +707,26 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
   a.classificationCorrect = classification === a.groundTruth
   a.classifiedAt = now
   a.status = 'Classified'
-  a.timeline.push({ at: now, by: 'you', text: `Classified as ${classification}` })
+  a.timeline.push({ at: now, by: 'you', text: `Classified as ${classification}${confidence ? ` (${confidence}% confidence)` : ''}` })
   s.progress.totalTriages += 1
   if (s.shift.active) s.shift.triageDuringShift += 1
   touchLiveState()
 
   const correct = classification === a.groundTruth
+  // v30 #10/#12 — insight logging (calibration + ATT&CK coverage). Best-effort:
+  // never blocks the classification outcome.
+  if (confidence != null) {
+    void recordCalibration({
+      t: now, category: a.category ?? 'Uncategorized', technique: a.mitreId, correct,
+      confidence: Math.max(50, Math.min(100, Math.round(confidence))),
+    })
+  }
+  void recordTechnique(a.mitreId)
+  // v30 #11 — a reopened cold case that got classified is resolved
+  void db.coldCase.updateMany({
+    where: { reopenedAlertId: alertId, status: 'reopened' },
+    data: { status: 'resolved', resolvedAt: new Date() },
+  }).catch(() => { /* best-effort */ })
   if (correct) {
     s.progress.correctTriages += 1
     if (s.shift.active) s.shift.correctDuringShift += 1

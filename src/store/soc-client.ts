@@ -27,6 +27,7 @@ export type SocView =
   | 'dashboard' | 'triage' | 'incidents' | 'network' | 'intel'
   | 'vulns' | 'playbooks' | 'terminal' | 'academy' | 'career' | 'training'
   | 'detections' | 'frameworks' | 'aar' | 'hunt' | 'mail'
+  | 'coldcase' | 'interview'
 
 /** One-shot cross-view seed: IOA Detections → Threat Hunt ("hunt what this rule can't fully cover"). */
 export interface HuntSeed { hypothesisId: string; fromRule: string }

@@ -22,6 +22,7 @@ import type {
 import { LEVELS, TRAINING_CATEGORIES, difficultySpec, skillName } from './types'
 import { compileScript, gradeDecision, toDecisionDTO, type CompiledSet } from './decisions'
 import { grantTrainingRewards, completeLab } from '@/lib/soc/store'
+import { dayNumberOf, recordTechnique } from '@/lib/soc/insights'
 
 /* ---------------- catalog ---------------- */
 
@@ -30,7 +31,7 @@ import { grantTrainingRewards, completeLab } from '@/lib/soc/store'
 import { LEVEL_FIT as LEVEL_FIT_MAP, levelsForKey } from '@/lib/soc/shared/level-fit'
 const LEVEL_FIT = LEVEL_FIT_MAP as Record<string, AnalystLevel[]>
 
-const CHAIN_FIT: Record<string, AnalystLevel[]> = {
+export const CHAIN_FIT: Record<string, AnalystLevel[]> = {
   'recon-to-breach': ['L2', 'L3'], 'phish-to-c2': ['L1', 'L2'], 'ransomware-kill-chain': ['L2', 'L3'],
   'insider-departure': ['L1', 'L2'], 'cloud-key-chain': ['L2', 'L3'],
   'identity-abuse': ['L2', 'L3'], 'cloud-takeover': ['L2', 'L3'],
@@ -272,6 +273,12 @@ function templateByKey(key: string): AlertTemplate | undefined {
 
 function pickScenarioKey(sel: TrainingSelection): { key: string; kind: 'single' | 'chain' } {
   const catalog = scenarioCatalog()
+  // v30: pinned scenario (ATT&CK drill / Daily Challenge) — exact key, exact
+  // kind, no category lottery. Unknown pins fall through to normal picking.
+  if (sel.templateKey) {
+    const pinned = catalog.find((s) => s.key === sel.templateKey)
+    if (pinned) return { key: pinned.key, kind: pinned.kind }
+  }
   const catSet = new Set(sel.categories)
   const matches = catalog.filter((s) =>
     s.levels.includes(sel.level)
@@ -678,8 +685,47 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
     console.error('[training] attempt persist failed', e)
   }
 
+  // v30 #5 — Daily Challenge bookkeeping: a run launched with selection.daily
+  // records exactly one DailyRun row for that date (idempotent upsert — the
+  // route can safely be re-completed... which completeScenario itself already
+  // prevents; the upsert guards double-starts racing).
+  if (inst.selection.daily) {
+    try {
+      const dayNumber = dayNumberOf(inst.selection.daily)
+      await db.dailyRun.upsert({
+        where: { date: inst.selection.daily },
+        create: {
+          date: inst.selection.daily, dayNumber,
+          scenarioKey: inst.scenarioKey, level: inst.selection.level, mode: inst.selection.mode,
+          score, maxScore, hintsUsed: inst.hintsUsed, durationSec,
+        },
+        update: {
+          scenarioKey: inst.scenarioKey, level: inst.selection.level, mode: inst.selection.mode,
+          score, maxScore, hintsUsed: inst.hintsUsed, durationSec,
+        },
+      })
+    } catch (e) {
+      console.error('[training] daily run persist failed', e)
+    }
+  }
+
+  // v30 #12 — ATT&CK coverage: a completed scenario counts toward its primary
+  // technique (best-effort, never blocks completion).
+  try {
+    const t = templateByKey(chainTemplateKey(inst.scenarioKey) ?? inst.scenarioKey)
+    const mitre = t?.gen().mitreId
+    if (mitre) await recordTechnique(mitre)
+  } catch { /* coverage logging is best-effort */ }
+
   void achievements
   return { ok: true, report }
+}
+
+/** For a chain key, the first stage's template key (the campaign's entry
+ *  technique); singles pass through unchanged. */
+function chainTemplateKey(key: string): string | null {
+  const c = CHAINS.find((x) => x.key === key)
+  return c ? c.steps[0].template : null
 }
 
 export function abandonScenario(): { ok: boolean; message: string } {

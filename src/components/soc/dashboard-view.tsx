@@ -22,14 +22,112 @@ import {
 } from 'recharts'
 import {
   Flame, Radar, Timer, Target, TrendingUp, ChevronRight, Zap, ShieldCheck,
-  AlarmClock, Hourglass, Activity, ClipboardList, BookMarked,
+  AlarmClock, Hourglass, Activity, ClipboardList, BookMarked, CalendarDays, Share2, Check, Play,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
+import type { TrainingSelection } from '@/lib/soc/training/types'
 
 const SEV_COLORS: Record<string, string> = {
   Critical: '#F87171', High: '#FB923C', Medium: '#FBBF24', Low: '#3B82F6', Info: '#7E93A8',
+}
+
+/* ---------------- v30 #5: Daily Challenge card ---------------- */
+
+interface DailyResp {
+  spec: { date: string; dayNumber: number; key: string; kind: 'single' | 'chain'; title: string; blurb: string; level: 'L1' | 'L2' | 'L3'; mode: string; length: string }
+  today: { pct: number; hintsUsed: number; durationSec: number } | null
+  streak: number
+  best: number
+  share: string | null
+}
+
+function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
+  const [data, setData] = useState<DailyResp | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    fetch('/api/soc/daily', { cache: 'no-store' }).then((r) => r.json() as Promise<DailyResp>).then(setData).catch(() => setData(null))
+  }, [])
+
+  if (!data?.spec) return null
+  const { spec, today, streak } = data
+
+  async function startDaily() {
+    if (busy || today) return
+    setBusy(true)
+    try {
+      // dailySelection() inlined — the lib pulls the whole engine into the
+      // client bundle; the payload is five fields.
+      const selection: TrainingSelection = {
+        level: spec.level,
+        mode: spec.mode as TrainingSelection['mode'],
+        categories: [],
+        difficulty: spec.level === 'L3' ? 'advanced' : spec.level === 'L2' ? 'intermediate' : 'standard',
+        length: spec.length as TrainingSelection['length'],
+        skills: [],
+        templateKey: spec.key,
+        daily: spec.date,
+      }
+      const r = await fetch('/api/soc/training', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'start', selection }),
+      })
+      if (r.ok) setView('training')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function share() {
+    const text = data?.share
+    if (!text) return
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch { /* clipboard blocked — the text is also selectable in the card */ }
+  }
+
+  const modeLabel = spec.mode === 'ir' ? 'Incident Response' : spec.mode === 'hunt' ? 'Threat Hunt' : spec.mode === 'shift' ? 'Shift Triage' : spec.mode === 'independent' ? 'Independent' : 'Guided'
+
+  return (
+    <div className="glass-card card-spotlight relative overflow-hidden rounded-xl p-4">
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-cyan-400/[0.06] to-transparent" aria-hidden />
+      <div className="relative flex flex-wrap items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-cyan-400/10">
+          <CalendarDays className="h-5 w-5 text-cyan-300" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-300">Daily Challenge #{spec.dayNumber}</span>
+            {streak > 0 ? <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">🔥 {streak}-day streak</span> : null}
+            {data.best > 1 ? <span className="text-[9px] text-zinc-600">best {data.best}</span> : null}
+          </div>
+          <div className="mt-0.5 truncate text-sm font-bold text-zinc-100">{spec.title}</div>
+          <p className="mt-0.5 text-[10px] leading-snug text-zinc-500">{spec.level} · {modeLabel} — {spec.blurb}</p>
+        </div>
+        {today ? (
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <div className={cn('font-mono text-lg font-black leading-none', today.pct >= 80 ? 'text-emerald-400' : today.pct >= 60 ? 'text-yellow-400' : 'text-orange-400')}>{today.pct}%</div>
+              <div className="mt-0.5 text-[9px] text-zinc-600">{today.hintsUsed} hint{today.hintsUsed === 1 ? '' : 's'} · {Math.max(1, Math.round(today.durationSec / 60))} min</div>
+            </div>
+            <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => void share()}>
+              {copied ? <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-400" /> : <Share2 className="mr-1.5 h-3.5 w-3.5" />}
+              {copied ? 'Copied' : 'Share'}
+            </Button>
+          </div>
+        ) : (
+          <Button size="sm" className="press h-9 bg-cyan-400 font-bold text-zinc-950 hover:bg-cyan-300" disabled={busy} onClick={() => void startDaily()}>
+            <Play className="mr-1.5 h-3.5 w-3.5" /> {busy ? 'Starting…' : "Run today's challenge"}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
 }
 
 // SOC response-time targets (minutes) — mirrors industry-grade queue SLAs
@@ -136,6 +234,9 @@ export function DashboardView() {
 
   return (
     <div className="space-y-4">
+      {/* v30 #5 — daily challenge banner */}
+      <DailyChallengeCard setView={setView} />
+
       {/* header row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>

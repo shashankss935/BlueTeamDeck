@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2,
+  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -39,11 +39,14 @@ import { FrameworksView } from './frameworks-view'
 import { AarView } from './aar-view'
 import { HuntView } from './hunt-view'
 import { MailView } from './mail-view'
+import { ColdcaseView } from './coldcase-view'
+import { InterviewView } from './interview-view'
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
   { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, group: 'Operations' },
   { id: 'triage', label: 'Alert Triage', icon: Radar, group: 'Operations' },
   { id: 'incidents', label: 'Incidents', icon: Flame, group: 'Operations' },
+  { id: 'coldcase', label: 'Cold Cases', icon: Archive, group: 'Operations' },
   { id: 'network', label: 'Network Monitor', icon: Activity, group: 'Operations' },
   { id: 'intel', label: 'Threat Intel', icon: Crosshair, group: 'Intelligence' },
   { id: 'hunt', label: 'Threat Hunt', icon: Target, group: 'Intelligence' },
@@ -56,6 +59,7 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
   { id: 'frameworks', label: 'Frameworks', icon: Target, group: 'Learn' },
   { id: 'training', label: 'Training Lab', icon: Dumbbell, group: 'Learn' },
   { id: 'academy', label: 'Academy', icon: GraduationCap, group: 'Learn' },
+  { id: 'interview', label: 'Interview Room', icon: Mic, group: 'Learn' },
   { id: 'career', label: 'Career Progress', icon: TrendingUp, group: 'Learn' },
 ]
 
@@ -471,6 +475,8 @@ export function SocApp() {
               {view === 'aar' ? <AarView /> : null}
               {view === 'hunt' ? <HuntView /> : null}
               {view === 'mail' ? <MailView /> : null}
+              {view === 'coldcase' ? <ColdcaseView /> : null}
+              {view === 'interview' ? <InterviewView /> : null}
             </div>
           )}
         </main>

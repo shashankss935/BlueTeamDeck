@@ -102,6 +102,13 @@ export interface TrainingSelection {
   length: ScenarioLength
   skills: SkillId[]      // practice objectives (recommendation weighting)
   pathId?: string        // optional training path context
+  /* v30 — pin the EXACT scenario (ATT&CK drills / Daily Challenge). Bypasses
+   * category picking; must exist in the catalog. Level/mode still shape the
+   * compiled script. */
+  templateKey?: string
+  /* v30 — set by the Daily Challenge launcher: the local date (YYYY-MM-DD)
+   * this run counts for. completeScenario() records the DailyRun row. */
+  daily?: string
 }
 
 /* ---------------- scenario catalog ---------------- */

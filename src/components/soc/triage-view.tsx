@@ -391,6 +391,7 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
   const [newSev, setNewSev] = useState<string>('unchanged')
   const [sevJust, setSevJust] = useState('')
   const [summary, setSummary] = useState('')
+  const [conf, setConf] = useState(75) // v30 #10 — pre-disposition confidence
   const [busy, setBusy] = useState(false)
 
   const done = a.status === 'Resolved'
@@ -434,6 +435,22 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
       {/* 2 classify */}
       <div>
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">2 · Classify</div>
+        {/* v30 #10 — pre-disposition confidence: logged for the calibration report */}
+        {!a.classification ? (
+          <div className="mb-2 rounded-md border border-zinc-800 bg-zinc-900/50 px-2.5 py-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-zinc-400">Your confidence</span>
+              <span className={cn('font-mono text-[11px] font-bold tabular-nums', conf >= 90 ? 'text-amber-300' : 'text-cyan-300')}>{conf}%</span>
+            </div>
+            <input
+              type="range" min={50} max={100} step={5} value={conf}
+              aria-label="Confidence in your disposition"
+              onChange={(e) => setConf(Number(e.target.value))}
+              className="mt-1 h-1 w-full cursor-pointer appearance-none rounded-full bg-zinc-700 accent-cyan-400"
+            />
+            <p className="mt-1 text-[9px] leading-snug text-zinc-600">Stated before you see the verdict — accuracy vs confidence is your calibration report (Career view).</p>
+          </div>
+        ) : null}
         <div className="space-y-1.5">
           {(['True Positive', 'False Positive', 'Benign True Positive'] as GroundTruth[]).map((g) => (
             <Button
@@ -444,7 +461,7 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
                 g === 'False Positive' && 'hover:border-zinc-400/60 hover:text-zinc-200',
                 g === 'Benign True Positive' && 'hover:border-teal-500/60 hover:text-teal-300',
               )}
-              onClick={() => void run({ type: 'classify', alertId: a.id, classification: g })}
+              onClick={() => void run({ type: 'classify', alertId: a.id, classification: g, confidence: conf })}
             >
               {g === 'True Positive' ? <Radar className="h-3.5 w-3.5 text-red-400" /> : g === 'False Positive' ? <CheckCircle2 className="h-3.5 w-3.5 text-zinc-400" /> : <BookOpen className="h-3.5 w-3.5 text-teal-400" />}
               {g}
