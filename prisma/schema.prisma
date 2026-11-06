@@ -129,6 +129,20 @@ model ColdCase {
   resolvedAt       DateTime?
 }
 
+// v31 — Interview Room: completed L1/L2/L3 voice-panel interviews.
+// The question bank and grading rubrics live server-side only; this row
+// stores the sanitized outcome (ids, transcripts, scores) for history.
+model InterviewRun {
+  id          String   @id @default(cuid())
+  level       String   // L1 | L2 | L3
+  questionIds String   // JSON string[]
+  answers     String   // JSON [{ questionId, answer, score, aiScored, followUp? }]
+  avgScore    Int
+  voiceUsed   Boolean  @default(true) // voice I/O actually exercised
+  durationSec Int      @default(0)
+  completedAt DateTime @default(now())
+}
+
 // v13 — completed training-lab scenario attempts (skill-based assessment)
 model TrainingAttempt {
   id          String   @id
