@@ -281,7 +281,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
           {!closed ? (
             <Button
               size="sm" disabled={busy} onClick={() => void run({ type: 'incident-close', incidentId: inc.id })}
-              variant="outline" className="h-8 gap-1.5 border-emerald-600/50 bg-emerald-950/40 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/40"
+              variant="outline" className="h-8 gap-1.5 border-emerald-600/40 bg-emerald-500/10 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
             >
               <Lock className="h-3.5 w-3.5" /> Close incident
             </Button>

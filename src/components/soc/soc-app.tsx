@@ -105,8 +105,8 @@ function useXpJuice(xp: number | null | undefined, active: boolean) {
 function CelebrationBanner({ eyebrow, title, sub, icon }: { eyebrow: string; title: string; sub: string; icon?: React.ReactNode }) {
   return (
     <div className="animate-scale-in pointer-events-none fixed left-1/2 top-16 z-50" role="status">
-      <div className="edge-gradient rounded-xl px-7 py-3.5 text-center shadow-[0_0_46px_rgba(111,232,184,0.35)]">
-        <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-violet-300">
+      <div className="edge-gradient rounded-xl px-7 py-3.5 text-center">
+        <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-cyan-300">
           {icon ?? <TrendingUp className="h-3 w-3" />} {eyebrow}
         </div>
         <div className="text-neon-gradient mt-0.5 text-xl font-black tracking-wide">{title}</div>
@@ -255,14 +255,12 @@ export function SocApp() {
       a.severity === 'Critical' ? 'bg-red-400'
       : a.severity === 'High' ? 'bg-orange-400'
       : a.severity === 'Medium' ? 'bg-yellow-400'
-      : a.severity === 'Low' ? 'bg-emerald-400'
-      : 'bg-violet-300',
+      : a.severity === 'Low' ? 'bg-blue-400'
+      : 'bg-zinc-400',
   })), [alerts])
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-transparent font-sans text-zinc-100">
-      {/* v21: cursor spotlight under every panel (spotlight-layer is fixed, z-0) */}
-      <span aria-hidden className="spotlight-layer" />
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} items={paletteItems} />
       <Confetti fire={confettiFire} />
       {/* v25: first-visit onboarding tour (restartable from the ⌘K palette) */}
@@ -283,7 +281,7 @@ export function SocApp() {
       {/* ---------- Top bar ---------- */}
       <header className="glass z-10 flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
         <div className="flex items-center gap-2.5">
-          {/* v26: RangeMark — hexagon radar shield, sweep rotating */}
+          {/* v27: RangeMark — hexagon shield + signal trace */}
           <div className="ring-conic rounded-lg">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-800">
               <RangeMark className="h-6 w-6" />
@@ -325,7 +323,7 @@ export function SocApp() {
         <button
           onClick={() => setPaletteOpen(true)}
           aria-label="Open command palette"
-          className="press flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/50 px-2 py-1.5 text-[11px] font-medium text-zinc-500 transition-colors hover:border-violet-500/40 hover:text-zinc-200 md:px-2.5"
+          className="press flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/50 px-2 py-1.5 text-[11px] font-medium text-zinc-500 transition-colors hover:border-cyan-400/40 hover:text-zinc-200 md:px-2.5"
         >
           <Search className="h-3.5 w-3.5" />
           <span className="hidden md:inline">Search</span>
@@ -341,7 +339,7 @@ export function SocApp() {
         {totalLevel ? (
           <div
             className={cn(
-              'relative hidden items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 shadow-[0_0_16px_rgba(163,230,53,0.12)] sm:flex',
+              'relative hidden items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 sm:flex',
               xpGain && 'animate-glow-breathe',
             )}
             title={totalLevel.next ? `Next rank at ${totalLevel.next.min} XP` : 'Top rank reached'}
@@ -356,7 +354,7 @@ export function SocApp() {
             </div>
             {/* v20: "+N XP" floats up from the rank chip */}
             {xpGain ? (
-              <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(163,230,53,0.8)]">
+              <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.5)]">
                 +{xpGain.amount} XP
               </span>
             ) : null}
@@ -369,7 +367,7 @@ export function SocApp() {
         <Button
           size="sm"
           variant={shift?.active ? 'destructive' : 'default'}
-          className={cn('press h-7 gap-1.5 text-xs font-black shadow-[0_0_18px_rgba(163,230,53,0.3)]', !shift?.active && 'bg-gradient-to-r from-cyan-500 to-violet-500 text-zinc-950 hover:from-cyan-400 hover:to-violet-400')}
+          className={cn('press h-7 gap-1.5 text-xs font-black', !shift?.active && 'bg-cyan-500 text-zinc-950 hover:bg-cyan-400')}
           onClick={() => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' })}
         >
           {shift?.active ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -393,7 +391,7 @@ export function SocApp() {
             className={cn(
               'press flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
               view === n.id
-                ? 'bg-gradient-to-r from-cyan-500/20 to-violet-500/15 text-cyan-200 shadow-[inset_0_0_0_1px_rgba(163,230,53,0.3)]'
+                ? 'bg-cyan-400/10 text-cyan-200 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.3)]'
                 : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',
             )}
           >
@@ -411,7 +409,7 @@ export function SocApp() {
         <aside className="glass hidden w-52 shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation">
           {groups.map((grp) => (
             <div key={grp} className="mb-1">
-              <div className="px-4 pb-1 pt-3 text-[10px] font-bold uppercase tracking-[0.15em] text-zinc-600">{grp}</div>
+              <div className="px-4 pb-1 pt-2.5 text-[10px] font-bold uppercase tracking-[0.15em] text-zinc-600">{grp}</div>
               {NAV.filter((n) => n.group === grp).map((n) => (
                 <button
                   key={n.id}
@@ -419,9 +417,9 @@ export function SocApp() {
                   data-view={n.id}
                   aria-current={view === n.id ? 'page' : undefined}
                   className={cn(
-                    'flex w-full items-center gap-2.5 border-l-2 px-4 py-2 text-left text-[13px] font-medium transition-all hover:translate-x-0.5',
+                    'flex w-full items-center gap-2.5 border-l-2 px-4 py-1.5 text-left text-[13px] font-medium transition-all hover:translate-x-0.5',
                     view === n.id
-                      ? 'border-cyan-400 bg-gradient-to-r from-cyan-500/15 to-violet-500/5 text-cyan-200 shadow-[inset_2px_0_12px_-6px_rgba(163,230,53,0.5)]'
+                      ? 'border-cyan-400 bg-cyan-400/10 text-cyan-200'
                       : 'border-transparent text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200',
                   )}
                 >
@@ -435,7 +433,7 @@ export function SocApp() {
             </div>
           ))}
 
-          <div className="mt-auto px-4 pt-4">
+          <div className="sticky bottom-0 mt-auto bg-sidebar px-4 pb-2 pt-3">
             <div className="rounded-md border border-zinc-800/80 bg-zinc-900/50 p-2.5 text-[10px] leading-relaxed text-zinc-500">
               <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-zinc-600">Detection Engine</div>
               <div>generated <span className="font-mono text-cyan-300/90">{engine.generated}</span> alerts</div>

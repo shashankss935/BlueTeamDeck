@@ -19,9 +19,9 @@ const fmtDay = (iso: string | undefined) => (iso ? new Date(iso).toLocaleDateStr
 
 function Stat({ label, value, accent }: { label: string; value: string | number; accent?: boolean }) {
   return (
-    <div className="aar-avoid-break rounded-md border border-[#cbe0d4] bg-white px-3 py-2.5">
-      <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#5d7f6e]">{label}</div>
-      <div className={`mt-0.5 font-mono text-xl font-black tabular-nums ${accent ? 'text-[#4d7c0f]' : 'text-[#1f3226]'}`}>{value}</div>
+    <div className="aar-avoid-break rounded-md border border-[#D7E1EA] bg-white px-3 py-2.5">
+      <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#526579]">{label}</div>
+      <div className={`mt-0.5 font-mono text-xl font-black tabular-nums ${accent ? 'text-[#0891B2]' : 'text-[#172536]'}`}>{value}</div>
     </div>
   )
 }
@@ -29,8 +29,8 @@ function Stat({ label, value, accent }: { label: string; value: string | number;
 function Section({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <section className="aar-avoid-break mt-6">
-      <h2 className="flex items-baseline gap-2 border-b border-[#cbe0d4] pb-1.5 text-[13px] font-black uppercase tracking-[0.18em] text-[#273a30]">
-        <span className="font-mono text-[10px] text-[#4d7c0f]">{String(n).padStart(2, '0')}</span>
+      <h2 className="flex items-baseline gap-2 border-b border-[#D7E1EA] pb-1.5 text-[13px] font-black uppercase tracking-[0.18em] text-[#253447]">
+        <span className="font-mono text-[10px] text-[#0891B2]">{String(n).padStart(2, '0')}</span>
         {title}
       </h2>
       <div className="mt-3">{children}</div>
@@ -39,7 +39,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
 }
 
 const VERDICT_STYLE: Record<string, string> = {
-  correct: 'bg-[#e5f5ec] text-[#1a7a4a] border-[#bfe6d0]',
+  correct: 'bg-[#E7F6EF] text-[#065F46] border-[#BFE3D2]',
   incorrect: 'bg-[#fdeaec] text-[#b42334] border-[#f5c6cd]',
   undecided: 'bg-[#fdf3dd] text-[#96690f] border-[#f0dcae]',
 }
@@ -101,19 +101,19 @@ export function AarView() {
       </div>
 
       {/* the paper document */}
-      <article className="aar-print rounded-xl border border-[#cbe0d4] bg-[#f3faf5] p-7 text-[#1f3226] shadow-sm print:rounded-none print:border-0 print:shadow-none sm:p-9">
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#273a30] pb-4">
+      <article className="aar-print rounded-xl border border-[#D7E1EA] bg-[#F4F7FA] p-7 text-[#172536] shadow-sm print:rounded-none print:border-0 print:shadow-none sm:p-9">
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#253447] pb-4">
           <div>
-            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#4d7c0f]">CyberRange SOC — shift debrief</div>
+            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#0891B2]">CyberRange SOC — shift debrief</div>
             <h1 className="mt-1 text-2xl font-black tracking-tight">After-Action Report</h1>
-            <p className="mt-1 text-xs text-[#517263]">
+            <p className="mt-1 text-xs text-[#526579]">
               Generated {new Date(report.generatedAt).toLocaleString()} · Analyst rank: <strong>{report.analystRank}</strong>
             </p>
           </div>
-          <div className="rounded-md border border-[#cbe0d4] bg-white px-3 py-2 text-right font-mono text-[11px] leading-relaxed">
-            <div><span className="text-[#5d7f6e]">window</span> {report.shift.startedAt ? `${fmtDay(report.shift.startedAt)} ${fmtClock(report.shift.startedAt)}` : '—'} → {report.shift.active ? 'LIVE' : `${fmtDay(report.shift.endedAt)} ${fmtClock(report.shift.endedAt)}`}</div>
-            <div><span className="text-[#5d7f6e]">duration</span> {report.shift.durationMin != null ? `${report.shift.durationMin} min` : '—'}</div>
-            <div><span className="text-[#5d7f6e]">status</span> {report.shift.active ? 'shift in progress' : `shift closed (#${report.shift.shiftCount})`}</div>
+          <div className="rounded-md border border-[#D7E1EA] bg-white px-3 py-2 text-right font-mono text-[11px] leading-relaxed">
+            <div><span className="text-[#526579]">window</span> {report.shift.startedAt ? `${fmtDay(report.shift.startedAt)} ${fmtClock(report.shift.startedAt)}` : '—'} → {report.shift.active ? 'LIVE' : `${fmtDay(report.shift.endedAt)} ${fmtClock(report.shift.endedAt)}`}</div>
+            <div><span className="text-[#526579]">duration</span> {report.shift.durationMin != null ? `${report.shift.durationMin} min` : '—'}</div>
+            <div><span className="text-[#526579]">status</span> {report.shift.active ? 'shift in progress' : `shift closed (#${report.shift.shiftCount})`}</div>
           </div>
         </header>
 
@@ -128,23 +128,23 @@ export function AarView() {
           </div>
           <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px]">
             <span className="rounded border border-[#f5c6cd] bg-[#fdeaec] px-2 py-1 text-[#b42334]">True positives worked: {report.byVerdict.tp}</span>
-            <span className="rounded border border-[#bfe6d0] bg-[#e5f5ec] px-2 py-1 text-[#1a7a4a]">False positives closed: {report.byVerdict.fp}</span>
-            <span className="rounded border border-[#bfe6d0] bg-[#e5f5ec] px-2 py-1 text-[#1a7a4a]">Benign TPs documented: {report.byVerdict.btp}</span>
+            <span className="rounded border border-[#BFE3D2] bg-[#E7F6EF] px-2 py-1 text-[#065F46]">False positives closed: {report.byVerdict.fp}</span>
+            <span className="rounded border border-[#BFE3D2] bg-[#E7F6EF] px-2 py-1 text-[#065F46]">Benign TPs documented: {report.byVerdict.btp}</span>
             <span className="rounded border border-[#f0dcae] bg-[#fdf3dd] px-2 py-1 text-[#96690f]">Undecided (still open): {h.alertsInWindow - h.triaged}</span>
             {report.byVerdict.undecidedTruePositive > 0 && (
               <span className="rounded border border-[#f5c6cd] bg-[#fdeaec] px-2 py-1 font-bold text-[#b42334]">⚠ {report.byVerdict.undecidedTruePositive} undecided alert(s) were REAL attacks</span>
             )}
           </div>
           {sevRows.length > 0 && (
-            <p className="mt-3 text-xs text-[#517263]">Queue composition by severity: {sevRows.map(([s, n]) => `${s} ${n}`).join(' · ')}</p>
+            <p className="mt-3 text-xs text-[#526579]">Queue composition by severity: {sevRows.map(([s, n]) => `${s} ${n}`).join(' · ')}</p>
           )}
           {/* v24: composite shift score — grade + the four weighted parts */}
-          <div className="aar-avoid-break mt-4 flex flex-wrap items-stretch gap-4 rounded-md border border-[#cbe0d4] bg-white p-3.5">
+          <div className="aar-avoid-break mt-4 flex flex-wrap items-stretch gap-4 rounded-md border border-[#D7E1EA] bg-white p-3.5">
             <div className="flex items-center gap-3">
-              <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-md border-2 text-2xl font-black ${report.score.total >= 70 ? 'border-[#1a7a4a] text-[#1a7a4a]' : report.score.total >= 55 ? 'border-[#96690f] text-[#96690f]' : 'border-[#b42334] text-[#b42334]'}`}>{report.score.grade}</div>
+              <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-md border-2 text-2xl font-black ${report.score.total >= 70 ? 'border-[#065F46] text-[#065F46]' : report.score.total >= 55 ? 'border-[#96690f] text-[#96690f]' : 'border-[#b42334] text-[#b42334]'}`}>{report.score.grade}</div>
               <div>
-                <div className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#5d7f6e]">shift score</div>
-                <div className="text-xl font-black tabular-nums">{report.score.total}<span className="text-xs font-bold text-[#5d7f6e]">/100</span></div>
+                <div className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#526579]">shift score</div>
+                <div className="text-xl font-black tabular-nums">{report.score.total}<span className="text-xs font-bold text-[#526579]">/100</span></div>
                 <div className="text-[11px] font-bold">{report.score.label}</div>
               </div>
             </div>
@@ -152,13 +152,13 @@ export function AarView() {
               {report.score.parts.map((p) => (
                 <div key={p.label}>
                   <div className="flex items-baseline justify-between gap-2 text-[10px]">
-                    <span className="font-bold">{p.label} <span className="font-normal text-[#5d7f6e]">· {p.weight}% weight</span></span>
-                    <span className="font-mono tabular-nums text-[#517263]">{p.earned}/100</span>
+                    <span className="font-bold">{p.label} <span className="font-normal text-[#526579]">· {p.weight}% weight</span></span>
+                    <span className="font-mono tabular-nums text-[#526579]">{p.earned}/100</span>
                   </div>
                   <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-[#eaf4ee]">
-                    <div className={`h-full rounded-full ${p.earned >= 70 ? 'bg-[#1a7a4a]' : p.earned >= 50 ? 'bg-[#96690f]' : 'bg-[#b42334]'}`} style={{ width: `${Math.max(2, p.earned)}%` }} />
+                    <div className={`h-full rounded-full ${p.earned >= 70 ? 'bg-[#065F46]' : p.earned >= 50 ? 'bg-[#96690f]' : 'bg-[#b42334]'}`} style={{ width: `${Math.max(2, p.earned)}%` }} />
                   </div>
-                  <div className="mt-0.5 text-[9.5px] text-[#517263]">{p.note}</div>
+                  <div className="mt-0.5 text-[9.5px] text-[#526579]">{p.note}</div>
                 </div>
               ))}
             </div>
@@ -167,12 +167,12 @@ export function AarView() {
 
         <Section n={2} title="What was done — disposition record">
           {report.dispositions.length === 0 ? (
-            <p className="text-sm text-[#517263]">No alerts were in scope for this window.</p>
+            <p className="text-sm text-[#526579]">No alerts were in scope for this window.</p>
           ) : (
-            <div className="overflow-x-auto rounded-md border border-[#cbe0d4] bg-white">
+            <div className="overflow-x-auto rounded-md border border-[#D7E1EA] bg-white">
               <table className="w-full text-left text-[11px]">
                 <thead>
-                  <tr className="border-b border-[#cbe0d4] bg-[#eaf4ee] font-mono text-[9px] uppercase tracking-wider text-[#517263]">
+                  <tr className="border-b border-[#D7E1EA] bg-[#eaf4ee] font-mono text-[9px] uppercase tracking-wider text-[#526579]">
                     <th className="px-2.5 py-2">Alert</th>
                     <th className="px-2 py-2">Sev</th>
                     <th className="px-2 py-2">Disposition</th>
@@ -187,16 +187,16 @@ export function AarView() {
                     <tr key={r.id} className="aar-avoid-break border-b border-[#eaf4ee] last:border-0">
                       <td className="max-w-[240px] px-2.5 py-1.5">
                         <div className="truncate font-medium" title={r.title}>{r.title}</div>
-                        <div className="font-mono text-[9px] text-[#5d7f6e]">{r.id} · {r.type}</div>
+                        <div className="font-mono text-[9px] text-[#526579]">{r.id} · {r.type}</div>
                       </td>
                       <td className="px-2 py-1.5 font-mono">{r.severity.slice(0, 4)}</td>
                       <td className="px-2 py-1.5">{r.classification ?? <span className="text-[#96690f]">undecided</span>}</td>
                       <td className="px-2 py-1.5">
                         <span className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${VERDICT_STYLE[r.verdict]}`}>{r.verdict}</span>
                       </td>
-                      <td className="px-2 py-1.5 font-mono tabular-nums">{r.investigationScore != null ? <span className={r.investigationScore >= 70 ? 'font-bold text-[#1a7a4a]' : r.investigationScore >= 50 ? 'text-[#96690f]' : 'text-[#b42334]'}>{r.investigationScore}</span> : '—'}</td>
+                      <td className="px-2 py-1.5 font-mono tabular-nums">{r.investigationScore != null ? <span className={r.investigationScore >= 70 ? 'font-bold text-[#065F46]' : r.investigationScore >= 50 ? 'text-[#96690f]' : 'text-[#b42334]'}>{r.investigationScore}</span> : '—'}</td>
                       <td className="px-2 py-1.5 font-mono tabular-nums">{r.secondsToClassify != null ? (r.secondsToClassify >= 60 ? `${Math.floor(r.secondsToClassify / 60)}m${r.secondsToClassify % 60}s` : `${r.secondsToClassify}s`) : '—'}</td>
-                      <td className="px-2 py-1.5 text-[10px] text-[#517263]">
+                      <td className="px-2 py-1.5 text-[10px] text-[#526579]">
                         {[r.escalated ? 'escalated' : null, r.contained ? 'containment' : null, r.notes ? `${r.notes} note${r.notes > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || '—'}
                       </td>
                     </tr>
@@ -204,7 +204,7 @@ export function AarView() {
                 </tbody>
               </table>
               {report.dispositions.length > 30 && (
-                <div className="border-t border-[#cbe0d4] bg-[#eaf4ee] px-2.5 py-1.5 text-[10px] text-[#517263]">+ {report.dispositions.length - 30} more rows in the full queue — see the platform record.</div>
+                <div className="border-t border-[#D7E1EA] bg-[#eaf4ee] px-2.5 py-1.5 text-[10px] text-[#526579]">+ {report.dispositions.length - 30} more rows in the full queue — see the platform record.</div>
               )}
             </div>
           )}
@@ -212,25 +212,25 @@ export function AarView() {
 
         <Section n={3} title="How it went — incident lifecycle">
           {report.incidents.length === 0 ? (
-            <p className="text-sm text-[#517263]">No incidents were opened this window — escalations create incidents automatically when they reach Tier 3.</p>
+            <p className="text-sm text-[#526579]">No incidents were opened this window — escalations create incidents automatically when they reach Tier 3.</p>
           ) : (
             <div className="space-y-2">
               {report.incidents.map((i) => (
-                <div key={i.id} className="aar-avoid-break rounded-md border border-[#cbe0d4] bg-white px-3 py-2.5">
+                <div key={i.id} className="aar-avoid-break rounded-md border border-[#D7E1EA] bg-white px-3 py-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-[13px] font-bold">{i.id} — {i.title}</div>
-                    <div className="flex items-center gap-2 font-mono text-[10px] text-[#5d7f6e]">
+                    <div className="flex items-center gap-2 font-mono text-[10px] text-[#526579]">
                       <span>{i.severity}</span>
                       <span className={`rounded border px-1.5 py-0.5 font-bold uppercase ${i.status === 'Closed' ? VERDICT_STYLE.correct : VERDICT_STYLE.undecided}`}>{i.status}</span>
                     </div>
                   </div>
                   <div className="mt-1.5 flex items-center gap-1.5" aria-hidden>
                     {Array.from({ length: i.phasesTotal }).map((_, idx) => (
-                      <span key={idx} className={`h-1.5 flex-1 rounded-full ${idx < i.phasesDone ? 'bg-[#4d7c0f]' : 'bg-[#ddece2]'}`} />
+                      <span key={idx} className={`h-1.5 flex-1 rounded-full ${idx < i.phasesDone ? 'bg-[#0891B2]' : 'bg-[#ddece2]'}`} />
                     ))}
-                    <span className="ml-1.5 font-mono text-[10px] text-[#517263]">{i.phasesDone}/{i.phasesTotal} phases · {i.relatedAlerts} alert(s)</span>
+                    <span className="ml-1.5 font-mono text-[10px] text-[#526579]">{i.phasesDone}/{i.phasesTotal} phases · {i.relatedAlerts} alert(s)</span>
                   </div>
-                  {i.lessons && <p className="mt-1.5 text-[11px] italic text-[#517263]">Lessons: {i.lessons}</p>}
+                  {i.lessons && <p className="mt-1.5 text-[11px] italic text-[#526579]">Lessons: {i.lessons}</p>}
                 </div>
               ))}
             </div>
@@ -239,10 +239,10 @@ export function AarView() {
 
         <Section n={4} title="What improves — coaching notes">
           <div className="grid gap-2.5 sm:grid-cols-2">
-            <div className="aar-avoid-break rounded-md border border-[#bfe6d0] bg-[#e5f5ec] p-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#1a7a4a]"><ShieldCheck className="h-3.5 w-3.5" /> Strengths</div>
+            <div className="aar-avoid-break rounded-md border border-[#BFE3D2] bg-[#E7F6EF] p-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#065F46]"><ShieldCheck className="h-3.5 w-3.5" /> Strengths</div>
               <ul className="mt-2 space-y-1.5 text-[12px] leading-relaxed">
-                {report.coaching.filter((c) => c.tone === 'strength').map((c, i) => <li key={i} className="flex gap-1.5"><span className="text-[#1a7a4a]">✔</span>{c.text}</li>)}
+                {report.coaching.filter((c) => c.tone === 'strength').map((c, i) => <li key={i} className="flex gap-1.5"><span className="text-[#065F46]">✔</span>{c.text}</li>)}
               </ul>
             </div>
             <div className="aar-avoid-break rounded-md border border-[#f0dcae] bg-[#fdf3dd] p-3">
@@ -253,8 +253,8 @@ export function AarView() {
             </div>
           </div>
           {report.lessonsLearned.length > 0 && (
-            <div className="aar-avoid-break mt-3 rounded-md border border-[#cbe0d4] bg-white p-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#273a30]"><Quote className="h-3.5 w-3.5" /> Lessons learned (post-incident reviews)</div>
+            <div className="aar-avoid-break mt-3 rounded-md border border-[#D7E1EA] bg-white p-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#253447]"><Quote className="h-3.5 w-3.5" /> Lessons learned (post-incident reviews)</div>
               <ul className="mt-2 space-y-1 text-[12px] leading-relaxed text-[#4a4166]">
                 {report.lessonsLearned.map((l, i) => <li key={i}>“{l}”</li>)}
               </ul>
@@ -276,7 +276,7 @@ export function AarView() {
           )}
         </Section>
 
-        <footer className="mt-7 border-t border-[#cbe0d4] pt-3 text-[10px] leading-relaxed text-[#5d7f6e]">
+        <footer className="mt-7 border-t border-[#D7E1EA] pt-3 text-[10px] leading-relaxed text-[#526579]">
           Structured per the NIST SP 800-61r2 lessons-learned phase: what happened, what was done, how it went, what improves.
           Accuracy counts decided alerts only. “Undecided” alerts remain in the queue for the next shift. Simulation record — CyberRange SOC Analyst Training Platform.
         </footer>

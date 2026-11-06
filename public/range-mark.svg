@@ -1,10 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <path d="M24 2.8 41.6 13v22L24 45.2 6.4 35V13L24 2.8Z" fill="#0d1712" stroke="#cdf56e" stroke-width="2" stroke-linejoin="round"/>
-  <circle cx="24" cy="24" r="11.5" stroke="#6fe8b8" stroke-opacity="0.4" stroke-width="1"/>
-  <circle cx="24" cy="24" r="7" stroke="#6fe8b8" stroke-opacity="0.3" stroke-width="1"/>
-  <path d="M24 10.5v2.6M24 34.9v2.6M10.5 24h2.6M34.9 24h2.6" stroke="#6fe8b8" stroke-opacity="0.6" stroke-width="1" stroke-linecap="round"/>
-  <path d="M24 24 24 12.5A11.5 11.5 0 0 1 29.7 14Z" fill="#a3e635" fill-opacity="0.5"/>
-  <circle cx="29.5" cy="18.5" r="1.7" fill="#fbbf24"/>
-  <circle cx="17.5" cy="27.5" r="1.4" fill="#6fe8b8" fill-opacity="0.9"/>
-  <circle cx="24" cy="24" r="1.8" fill="#cdf56e"/>
+  <!-- CyberRange SOC — RangeMark (Graphite & Electric Cyan, dark identity) -->
+  <path d="M24 3.4 40.8 13.6v20.8L24 44.6 7.2 34.4V13.6L24 3.4Z" fill="#0E1722" stroke="#22D3EE" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M24 7.1 37.7 15.2v17.6L24 40.9 10.3 32.8V15.2L24 7.1Z" stroke="#22D3EE" stroke-opacity="0.28" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M11 28h6.5l3.3-8.5 5.6 15 3.2-6.5H37" stroke="#FBBF24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="11" cy="28" r="1.6" fill="#22D3EE"/>
+  <circle cx="37" cy="28" r="1.6" fill="#22D3EE"/>
 </svg>

@@ -436,7 +436,7 @@ export function ModuleLessons({ onGoLab, attempts = 0 }: { onGoLab?: () => void;
         </div>
 
         {/* DO THIS NEXT — the single recommended action */}
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.07] p-3 shadow-[0_0_20px_rgba(52,211,153,0.08)]">
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.07] p-3 shadow-sm">
           <span className="flex items-center gap-1.5 rounded bg-emerald-500/15 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-emerald-300">
             <Play className="h-3 w-3" /> Do this next
           </span>
@@ -446,7 +446,7 @@ export function ModuleLessons({ onGoLab, attempts = 0 }: { onGoLab?: () => void;
           </div>
           <Button
             size="sm"
-            className="press h-8 shrink-0 bg-emerald-600 px-4 text-[11px] font-bold text-white shadow-[0_0_14px_rgba(52,211,153,0.25)] hover:bg-emerald-500"
+            className="press h-8 shrink-0 bg-cyan-500 px-4 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400"
             onClick={() => nextGo()}
           >
             {nextCta} <ChevronRight className="ml-1 h-3.5 w-3.5" />
@@ -461,7 +461,7 @@ export function ModuleLessons({ onGoLab, attempts = 0 }: { onGoLab?: () => void;
             return (
               <button key={st.n} onClick={st.go}
                 className={cn('press rounded-lg border p-2.5 text-left transition-all',
-                  st.n === nextStation ? 'border-emerald-500/50 bg-emerald-500/[0.06] shadow-[0_0_16px_rgba(52,211,153,0.1)]'
+                  st.n === nextStation ? 'border-emerald-500/50 bg-emerald-500/[0.06] shadow-sm'
                     : finished ? 'border-emerald-500/25 bg-emerald-500/[0.03] hover:border-emerald-400/60'
                     : 'border-zinc-800 bg-zinc-900/50 hover:border-cyan-500/50')}>
                 <div className="flex items-center gap-1.5">
@@ -640,7 +640,7 @@ export function ModuleLessons({ onGoLab, attempts = 0 }: { onGoLab?: () => void;
               const cert = lessonCertified(progress, l)
               return (
                 <button key={l.id} onClick={() => setOpenLesson(l.id)}
-                  className={cn('rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5', cert ? 'border-emerald-500/40 bg-emerald-500/5 shadow-[0_0_18px_rgba(52,211,153,0.08)] hover:border-emerald-400' : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-[0_0_18px_rgba(163,230,53,0.08)]')}>
+                  className={cn('rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5', cert ? 'border-emerald-500/40 bg-emerald-500/5 shadow-sm hover:border-emerald-400' : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-sm')}>
                   <div className="flex items-center gap-2">
                     <l.icon className={cn('h-4 w-4', cert ? 'text-emerald-400' : 'text-cyan-400')} />
                     <span className="text-[11px] font-bold text-zinc-100">{l.name}</span>

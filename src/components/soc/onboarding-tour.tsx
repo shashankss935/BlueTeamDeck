@@ -118,7 +118,7 @@ export function OnboardingTour() {
       {spotRect ? (
         <span
           aria-hidden
-          className="pointer-events-none fixed z-[95] rounded-lg ring-2 ring-cyan-400/90 shadow-[0_0_0_4px_rgba(163,230,53,0.18),0_0_24px_rgba(163,230,53,0.35)] transition-all duration-300"
+          className="pointer-events-none fixed z-[95] rounded-lg ring-2 ring-cyan-400/90 shadow-[0_0_0_4px_rgba(34,211,238,0.15)] transition-all duration-300"
           style={{ top: spotRect.top - 4, left: spotRect.left - 4, width: spotRect.width + 8, height: spotRect.height + 8 }}
         />
       ) : null}

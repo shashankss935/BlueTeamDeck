@@ -1,22 +1,21 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — RangeMark logo (v26, Nightwatch identity)
-// Hexagon shield + radar rings + rotating sweep + target blips.
+// CyberRange SOC — RangeMark logo (v27, Graphite & Electric Cyan)
+// A hexagon perimeter (the monitored estate) with a signal
+// trace running through it — one sharp spike is the detection.
 // Ink comes from --mark-* CSS vars so one SVG serves both
-// themes; gradient ids are uniquified per instance so several
-// marks can live on the same page.
+// themes. Deliberately static: no sweep, no blinking — the
+// mark reads cleanly from 16px favicon to hero size.
 // ============================================================
 
-import { useId } from 'react'
 import { cn } from '@/lib/utils'
 
-export function RangeMark({ className, animated = true }: {
+export function RangeMark({ className }: {
   className?: string
+  /** kept for API compatibility with older call sites (mark is static now) */
   animated?: boolean
 }) {
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
-  const gradId = `sweep-${uid}`
   return (
     <svg
       viewBox="0 0 48 48"
@@ -25,42 +24,33 @@ export function RangeMark({ className, animated = true }: {
       aria-label="CyberRange SOC"
       fill="none"
     >
-      {/* hexagon shield */}
+      {/* hexagon perimeter — the monitored estate */}
       <path
-        d="M24 2.8 41.6 13v22L24 45.2 6.4 35V13L24 2.8Z"
+        d="M24 3.4 40.8 13.6v20.8L24 44.6 7.2 34.4V13.6L24 3.4Z"
         fill="var(--mark-fill)"
         stroke="var(--mark-line)"
         strokeWidth="2"
         strokeLinejoin="round"
       />
-      {/* radar rings */}
-      <circle cx="24" cy="24" r="11.5" stroke="var(--mark-line2)" strokeOpacity="0.35" strokeWidth="1" />
-      <circle cx="24" cy="24" r="7" stroke="var(--mark-line2)" strokeOpacity="0.25" strokeWidth="1" />
-      {/* crosshair ticks */}
+      {/* inner hairline — depth without decoration */}
       <path
-        d="M24 10.5v2.6M24 34.9v2.6M10.5 24h2.6M34.9 24h2.6"
-        stroke="var(--mark-line2)"
-        strokeOpacity="0.55"
+        d="M24 7.1 37.7 15.2v17.6L24 40.9 10.3 32.8V15.2L24 7.1Z"
+        stroke="var(--mark-line)"
+        strokeOpacity="0.28"
         strokeWidth="1"
-        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      {/* rotating sweep wedge */}
+      {/* signal trace — the detection spike */}
       <path
-        className={animated ? 'radar-sweep' : undefined}
-        d="M24 24 24 12.5A11.5 11.5 0 0 1 29.7 14Z"
-        fill={`url(#${gradId})`}
+        d="M11 28h6.5l3.3-8.5 5.6 15 3.2-6.5H37"
+        stroke="var(--mark-gold)"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      {/* target blips */}
-      <circle className={animated ? 'blip-gold' : undefined} cx="29.5" cy="18.5" r="1.7" fill="var(--mark-gold)" />
-      <circle cx="17.5" cy="27.5" r="1.4" fill="var(--mark-line2)" fillOpacity="0.9" />
-      {/* center dot */}
-      <circle cx="24" cy="24" r="1.8" fill="var(--mark-line)" />
-      <defs>
-        <linearGradient id={gradId} x1="24" y1="24" x2="28" y2="13.5" gradientUnits="userSpaceOnUse">
-          <stop stopColor="var(--mark-line)" stopOpacity="0.55" />
-          <stop offset="1" stopColor="var(--mark-line)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
+      {/* endpoint nodes — live telemetry anchors */}
+      <circle cx="11" cy="28" r="1.6" fill="var(--mark-line)" />
+      <circle cx="37" cy="28" r="1.6" fill="var(--mark-line)" />
     </svg>
   )
 }

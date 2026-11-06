@@ -41,7 +41,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       data-tip="Light / dark"
       className={cn(
         'press tip relative flex h-7 w-7 items-center justify-center rounded-md border transition-colors',
-        'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-violet-500/40 hover:text-zinc-200',
+        'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-cyan-400/40 hover:text-zinc-200',
         className,
       )}
     >

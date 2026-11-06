@@ -157,11 +157,11 @@ export function CommandPalette({ open, setOpen, items }: {
         className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-[3px]"
         onClick={() => setOpen(false)}
       />
-      <div className="animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl border border-violet-500/30 bg-zinc-900/95 shadow-[0_24px_80px_-16px_rgba(163,230,53,0.45)] backdrop-blur-xl">
+      <div className="animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900/95 shadow-[0_24px_64px_-16px_rgba(11,17,24,0.55)] backdrop-blur-xl">
         {/* top hairline */}
-        <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/60 to-transparent" />
+        <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent" />
         <div className="flex items-center gap-2.5 border-b border-zinc-800/80 px-4">
-          <span className="font-mono text-[11px] font-bold text-violet-300/80">▸</span>
+          <span className="font-mono text-[11px] font-bold text-cyan-300/80">▸</span>
           <input
             ref={inputRef}
             value={query}
@@ -191,11 +191,11 @@ export function CommandPalette({ open, setOpen, items }: {
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors',
                       idx === active
-                        ? 'bg-gradient-to-r from-cyan-500/20 to-violet-500/10 text-zinc-100 shadow-[inset_0_0_0_1px_rgba(163,230,53,0.35)]'
+                        ? 'bg-cyan-400/10 text-zinc-100 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.3)]'
                         : 'text-zinc-400',
                     )}
                   >
-                    {it.icon ? <span className="shrink-0 text-violet-300">{it.icon}</span> : null}
+                    {it.icon ? <span className="shrink-0 text-cyan-300">{it.icon}</span> : null}
                     <span className="flex-1 truncate">{it.label}</span>
                     {it.hint ? <span className="font-mono text-[10px] text-zinc-500">{it.hint}</span> : null}
                     {idx === active ? <kbd className="rounded border border-zinc-700 bg-zinc-800/70 px-1 font-mono text-[9px] text-zinc-400">↵</kbd> : null}
@@ -234,8 +234,8 @@ export function LiveTicker({ items }: { items: Array<{ key: string; text: string
   )
   return (
     <div className="ticker glass z-10 flex h-7 shrink-0 items-center border-b" aria-label="Live alert ticker">
-      <span className="z-10 flex h-full shrink-0 items-center gap-1.5 border-r border-zinc-800/80 bg-zinc-900/80 px-3 text-[9px] font-black uppercase tracking-[0.2em] text-violet-300">
-        <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-violet-400" />
+      <span className="z-10 flex h-full shrink-0 items-center gap-1.5 border-r border-zinc-800/80 bg-zinc-900/80 px-3 text-[9px] font-black uppercase tracking-[0.2em] text-cyan-300">
+        <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-cyan-400" />
         Live
       </span>
       <div className="ticker-track py-1">
@@ -250,7 +250,7 @@ export function LiveTicker({ items }: { items: Array<{ key: string; text: string
 // Confetti — fires a lime/mint/gold burst under the header
 // whenever `fire` changes to a new id.
 // ------------------------------------------------------------
-const CONFETTI_COLORS = ['#a3e635', '#45dca2', '#fbbf24', '#7dd3fc', '#eef7d8']
+const CONFETTI_COLORS = ['#22d3ee', '#3b82f6', '#34d399', '#fbbf24', '#e8f0f7']
 
 export function Confetti({ fire }: { fire: number | null }) {
   const [bits, setBits] = useState<Array<{ id: number; tx: number; ty: number; rot: number; color: string; delay: number }>>([])
@@ -371,7 +371,7 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
       {pill ? (
         <span
           aria-hidden
-          className="absolute top-0.5 bottom-0.5 rounded-[5px] bg-gradient-to-r from-cyan-500 to-violet-500 shadow-[0_0_14px_rgba(163,230,53,0.5)] transition-all duration-300 ease-out"
+          className="absolute top-0.5 bottom-0.5 rounded-[5px] bg-cyan-500 transition-all duration-300 ease-out"
           style={{ left: pill.left, width: pill.width }}
         />
       ) : null}

@@ -29,7 +29,7 @@ import type { PlatformAlert } from '@/lib/soc/store'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 
 const SEV_COLORS: Record<string, string> = {
-  Critical: '#f87171', High: '#fb923c', Medium: '#facc15', Low: '#34d399', Info: '#2dd4bf',
+  Critical: '#F87171', High: '#FB923C', Medium: '#FBBF24', Low: '#3B82F6', Info: '#7E93A8',
 }
 
 // SOC response-time targets (minutes) — mirrors industry-grade queue SLAs
@@ -207,15 +207,15 @@ export function DashboardView() {
               <AreaChart data={timeline} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gAlerts" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#8bc923" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#8bc923" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#22D3EE" stopOpacity={0.45} />
+                    <stop offset="100%" stopColor="#22D3EE" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
                 <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={4} />
                 <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: 'var(--chart-tick-strong)' }} />
-                <Area type="monotone" dataKey="alerts" stroke="#8bc923" strokeWidth={1.5} fill="url(#gAlerts)" />
+                <Area type="monotone" dataKey="alerts" stroke="#22D3EE" strokeWidth={1.5} fill="url(#gAlerts)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -352,8 +352,8 @@ export function DashboardView() {
                 }))} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="gradOpen" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#8bc923" stopOpacity={0.25} />
-                      <stop offset="100%" stopColor="#8bc923" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#22D3EE" stopOpacity={0.25} />
+                      <stop offset="100%" stopColor="#22D3EE" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
@@ -361,13 +361,13 @@ export function DashboardView() {
                   <YAxis yAxisId="left" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
                   <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={30} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#8bc923" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
-                  {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="#fb7185" strokeWidth={1.5} fill="#fb7185" fillOpacity={0.05} /> : null}
+                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#22D3EE" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
+                  {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="#F87171" strokeWidth={1.5} fill="#F87171" fillOpacity={0.05} /> : null}
                   {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="#22d3ee" strokeWidth={1.5} fill="#22d3ee" fillOpacity={0.04} /> : null}
                   {trendSeries.has('incidents') ? <Area yAxisId="left" type="monotone" dataKey="incidents" name="Active incidents" stroke="#fb923c" strokeWidth={1.5} fill="#fb923c" fillOpacity={0.05} /> : null}
                   {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" stroke="#34d399" strokeWidth={1.5} fill="#34d399" fillOpacity={0.04} /> : null}
-                  {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="#a3e635" strokeWidth={1.5} fill="#a3e635" fillOpacity={0.04} /> : null}
-                  {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="#45dca2" strokeWidth={1.5} fill="#45dca2" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="#34D399" strokeWidth={1.5} fill="#34D399" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="#3B82F6" strokeWidth={1.5} fill="#3B82F6" fillOpacity={0.04} /> : null}
                   {trendSeries.has('xp') ? <Area yAxisId="left" type="monotone" dataKey="xp" name="XP total" stroke="#fbbf24" strokeWidth={1.5} fill="#fbbf24" fillOpacity={0.04} /> : null}
                 </AreaChart>
               </ResponsiveContainer>
@@ -388,8 +388,8 @@ export function DashboardView() {
                 <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={9} />
                 <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-                <Area type="monotone" dataKey="in" stroke="#8bc923" strokeWidth={1.5} fill="#8bc923" fillOpacity={0.08} />
-                <Area type="monotone" dataKey="out" stroke="#45dca2" strokeWidth={1.5} fill="#45dca2" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="in" stroke="#22D3EE" strokeWidth={1.5} fill="#22D3EE" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="out" stroke="#3B82F6" strokeWidth={1.5} fill="#3B82F6" fillOpacity={0.08} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -404,7 +404,7 @@ export function DashboardView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" width={120} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 9 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
-                  <Bar dataKey="count" fill="#45dca2" radius={[0, 3, 3, 0]} barSize={12} />
+                  <Bar dataKey="count" fill="#3B82F6" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -421,7 +421,7 @@ export function DashboardView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" width={86} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 10 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
-                  <Bar dataKey="count" fill="#8bc923" radius={[0, 3, 3, 0]} barSize={12} />
+                  <Bar dataKey="count" fill="#22D3EE" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

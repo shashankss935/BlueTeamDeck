@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils'
 type Tab = 'overview' | 'findings' | 'assets' | 'scans'
 
 const SEV_COLORS: Record<string, string> = {
-  Critical: '#ef4444', High: '#f97316', Medium: '#facc15', Low: '#10b981', Info: 'var(--chart-tick)',
+  Critical: '#EF4444', High: '#F97316', Medium: '#F59E0B', Low: '#3B82F6', Info: 'var(--chart-tick)',
 }
 
 function sevClass(s: string): string {
@@ -249,7 +249,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
           {/* lifecycle state banners */}
           {f.status === 'Fixed' ? (
-            <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] text-emerald-200">
+            <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] text-emerald-800 dark:text-emerald-200">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
               <span><span className="font-semibold">Closed as Fixed — verified by re-scan{f.verifiedAt ? ` on ${fmtDay(f.verifiedAt)}` : ''}.</span> The plugin no longer detects the vulnerable version. This is the only path to &quot;Fixed&quot;.</span>
             </div>
@@ -274,7 +274,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
             </div>
           ) : null}
           {f.attempts > 0 && f.status !== 'Fixed' ? (
-            <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 text-[11px] text-rose-200">
+            <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 text-[11px] text-rose-700 dark:text-rose-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
               <span>{f.attempts} prior verification attempt{f.attempts === 1 ? '' : 's'} failed — the &quot;fix&quot; did not take effect. Check whether the right component was patched and the service restarted.</span>
             </div>

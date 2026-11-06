@@ -42,8 +42,8 @@ export function sevColor(s: string): string {
     case 'Critical': return 'text-red-400'
     case 'High': return 'text-orange-400'
     case 'Medium': return 'text-yellow-400'
-    case 'Low': return 'text-emerald-400'
-    default: return 'teal-400'
+    case 'Low': return 'text-blue-400'
+    default: return 'text-zinc-400'
   }
 }
 
@@ -52,8 +52,8 @@ export function sevBg(s: string): string {
     case 'Critical': return 'bg-red-500/15 text-red-400 border-red-500/30'
     case 'High': return 'bg-orange-500/15 text-orange-400 border-orange-500/30'
     case 'Medium': return 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30'
-    case 'Low': return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-    default: return 'bg-teal-500/15 text-teal-400 border-teal-500/30'
+    case 'Low': return 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+    default: return 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30'
   }
 }
 

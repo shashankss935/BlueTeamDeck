@@ -6,8 +6,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -43,73 +43,86 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* ============================================================
+   GRAPHITE & ELECTRIC CYAN (v27)
+   Fifth identity in the series (zinc/teal → navy/cyan →
+   ultraviolet → nightwatch → this): a premium enterprise SOC
+   aesthetic. Deep graphite surfaces, electric-cyan interaction
+   accent, professional blue secondary, semantic security
+   severity colors. Neutral, high-contrast, information-first —
+   no neon, no glows, no decorative noise.
+   ============================================================ */
+
+/* ---- semantic surface tokens ---------------------------------- */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.52 0.12 125);
-  --chart-2: oklch(0.55 0.09 165);
-  --chart-3: oklch(0.7 0.15 80);
-  --chart-4: oklch(0.55 0.1 230);
-  --chart-5: oklch(0.55 0.19 20);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 0.5rem;
+  /* light — cool grey-white workspace */
+  --background: #f4f7fa;
+  --foreground: #172536;
+  --card: #ffffff;
+  --card-foreground: #172536;
+  --popover: #ffffff;
+  --popover-foreground: #172536;
+  --primary: #0891b2;
+  --primary-foreground: #ffffff;
+  --secondary: #edf3f8;
+  --secondary-foreground: #172536;
+  --muted: #edf3f8;
+  --muted-foreground: #526579;
+  --accent: #e5eef5;
+  --accent-foreground: #172536;
+  --destructive: #dc2626;
+  --border: #d7e1ea;
+  --input: #d7e1ea;
+  --ring: #0891b2;
+  --chart-1: #0891b2;
+  --chart-2: #2563eb;
+  --chart-3: #059669;
+  --chart-4: #d97706;
+  --chart-5: #dc2626;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #172536;
+  --sidebar-primary: #0891b2;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e5eef5;
+  --sidebar-accent-foreground: #172536;
+  --sidebar-border: #d7e1ea;
+  --sidebar-ring: #0891b2;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.8 0.19 125);
-  --chart-2: oklch(0.82 0.13 165);
-  --chart-3: oklch(0.84 0.15 85);
-  --chart-4: oklch(0.78 0.11 230);
-  --chart-5: oklch(0.71 0.18 15);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.8 0.19 125);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  /* dark — deep graphite ops canvas */
+  --background: #0b1118;
+  --foreground: #e8f0f7;
+  --card: #121e2a;
+  --card-foreground: #e8f0f7;
+  --popover: #172635;
+  --popover-foreground: #e8f0f7;
+  --primary: #22d3ee;
+  --primary-foreground: #06121a;
+  --secondary: #1d3041;
+  --secondary-foreground: #e8f0f7;
+  --muted: #172635;
+  --muted-foreground: #a7b7c7;
+  --accent: #1d3041;
+  --accent-foreground: #e8f0f7;
+  --destructive: #f87171;
+  --border: #263746;
+  --input: #263746;
+  --ring: #22d3ee;
+  --chart-1: #22d3ee;
+  --chart-2: #3b82f6;
+  --chart-3: #34d399;
+  --chart-4: #fbbf24;
+  --chart-5: #f87171;
+  --sidebar: #0e1722;
+  --sidebar-foreground: #e8f0f7;
+  --sidebar-primary: #22d3ee;
+  --sidebar-primary-foreground: #06121a;
+  --sidebar-accent: #1d3041;
+  --sidebar-accent-foreground: #e8f0f7;
+  --sidebar-border: #263746;
+  --sidebar-ring: #22d3ee;
 }
 
 @layer base {
@@ -119,111 +132,149 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* visible keyboard focus everywhere (WCAG) */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
 }
 
-/* ============================================================
-   NIGHTWATCH THEME (v26)
-   Fourth identity in the series (zinc/teal → navy/cyan →
-   ultraviolet → this): the ops-room radar look. Green-black
-   canvas, ACID LIME primary (terminal energy), PHOSPHOR MINT
-   secondary, ember-gold prestige accents. Implemented as a
-   @theme remap so every legacy `cyan-*` class renders lime,
-   every `violet-*` renders mint, every `teal-*` renders
-   emerald — zero component churn. Red/amber/yellow stay
-   untouched on purpose: they are severity semantics.
-   ============================================================ */
-
 /*
-  Nightwatch palette — LIGHT values ("eucalyptus paper") are the
-  @theme default so a plain page (no class) renders the light
-  identity. The dark identity ("radar green") lives in the
-  `html.dark` block below and is activated by next-themes (class
-  strategy, defaultTheme="dark"). Every component utility built on
-  these shades (bg-zinc-900/60, text-cyan-300, border-zinc-800, …)
-  flips automatically — components carry zero theme-specific classes.
+  Palette remap — one @theme block so every legacy utility class
+  (bg-zinc-900/60, text-cyan-300, border-zinc-800, …) renders the
+  Graphite & Electric Cyan identity with zero component churn.
+  LIGHT values are the default; the dark twins live in html.dark.
+
+  zinc   → graphite blue-grey neutrals (950 canvas … 100 primary text)
+  cyan   → electric cyan (primary interaction accent)
+  violet → professional blue (secondary accent)
+  teal   → emerald (success / benign)
+  yellow → amber (Medium severity)
+  blue   → Low severity
+  red / orange / amber / rose → Critical / High / warning semantics
 */
 @theme {
-  /* eucalyptus-paper neutrals (dark twin: radar green-black) */
-  --color-zinc-950: #f3faf5;
-  --color-zinc-900: #ecf4ef;
-  --color-zinc-800: #dfece4;
-  --color-zinc-700: #cbe0d3;
-  /* 600 darkened for AA on the 9–11px hint text that uses it everywhere */
-  --color-zinc-600: #4f7263;
-  --color-zinc-500: #3f5c4e;
-  --color-zinc-400: #32483d;
-  --color-zinc-300: #26382f;
-  --color-zinc-200: #1b2b23;
-  --color-zinc-100: #12201a;
+  /* graphite neutrals — light ("cool grey-white") */
+  --color-zinc-950: #f4f7fa;
+  --color-zinc-900: #ffffff;
+  --color-zinc-800: #d7e1ea;
+  --color-zinc-700: #b9cad8;
+  --color-zinc-600: #5e7488;
+  --color-zinc-500: #526579;
+  --color-zinc-400: #40556d;
+  --color-zinc-300: #2e4258;
+  --color-zinc-200: #1f3049;
+  --color-zinc-100: #172536;
 
-  /* legacy cyan classes → deep olive-lime (readable on light) */
-  --color-cyan-100: #3f5f10;
-  --color-cyan-200: #466d12;
-  --color-cyan-300: #4d7c0f;
-  --color-cyan-400: #578b16;
-  --color-cyan-500: #4d7c0f;
-  --color-cyan-600: #406610;
-  --color-cyan-700: #34530c;
+  /* electric cyan — light twins darkened for AA on white */
+  --color-cyan-100: #164e63;
+  --color-cyan-200: #0e7490;
+  --color-cyan-300: #0891b2;
+  --color-cyan-400: #0891b2;
+  --color-cyan-500: #076e92;
+  --color-cyan-600: #155e75;
+  --color-cyan-700: #164e63;
 
-  /* legacy violet classes → deep mint-teal */
-  --color-violet-300: #0c7a5e;
-  --color-violet-400: #0d8a6a;
-  --color-violet-500: #0c7a5e;
-  --color-violet-600: #0a6650;
+  /* professional blue (secondary accent) */
+  --color-violet-200: #1e40af;
+  --color-violet-300: #1d4ed8;
+  --color-violet-400: #2563eb;
+  --color-violet-500: #2563eb;
+  --color-violet-600: #1e40af;
+  --color-violet-700: #1e3a8a;
 
-  /* legacy teal classes (benign/success semantics) → dark emerald */
+  /* hunt / TaHiTI accent — refined violet-purple, readable on white */
+  --color-fuchsia-200: #6b21a8;
+  --color-fuchsia-300: #7e22ce;
+  --color-fuchsia-400: #86198f;
+  --color-fuchsia-500: #a21caf;
+  --color-fuchsia-600: #86198f;
+  --color-fuchsia-700: #6b21a8;
+  --color-fuchsia-800: #581c87;
+
+  /* emerald success (legacy teal classes) */
   --color-teal-200: #047857;
-  --color-teal-300: #059669;
-  --color-teal-400: #059669;
-  --color-teal-500: #059669;
-  --color-teal-600: #047857;
+  --color-teal-300: #047857;
+  --color-teal-400: #047857;
+  --color-teal-500: #047857;
+  --color-teal-600: #065f46;
 
-  /* emerald-300 appears on light cards — darken for contrast */
-  --color-emerald-300: #059669;
+  /* emerald success — light twins darkened for AA text on white */
+  --color-emerald-300: #047857;
+  --color-emerald-400: #047857;
 
-  /* pastel-300/400 accents (status hues) → readable dark twins */
-  --color-amber-100: #92400e;
+  /* Medium severity reads amber (legacy yellow classes) */
+  --color-yellow-300: #b45309;
+  --color-yellow-400: #b45309;
+  --color-yellow-500: #d97706;
+
+  /* semantic severity + status hues — readable dark twins */
+  --color-amber-100: #78350f;
+  --color-amber-200: #b45309;
   --color-amber-300: #d97706;
   --color-amber-400: #d97706;
-  --color-red-300: #dc2626;
-  --color-orange-300: #ea580c;
-  --color-yellow-300: #ca8a04;
-  --color-lime-300: #65a30d;
-  --color-rose-300: #e11d48;
-  --color-fuchsia-300: #c026d3;
-  --color-sky-300: #0284c7;
+  --color-red-300: #b91c1c;
+  --color-red-400: #dc2626;
+  --color-red-500: #dc2626;
+  --color-orange-200: #ea580c;
+  --color-orange-300: #c2410c;
+  --color-orange-400: #ea580c;
+  --color-orange-500: #ea580c;
+  --color-rose-300: #be123c;
+  --color-rose-400: #be123c;
+  --color-rose-500: #e11d48;
+  --color-lime-300: #4d7c0d;
+  --color-sky-200: #075985;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0369a1;
 
-  /* named identity tokens */
-  --color-neon-lime: #4d7c0f;
-  --color-neon-mint: #0c7a5e;
+  /* Low severity = blue */
+  --color-blue-300: #1d4ed8;
+  --color-blue-400: #2563eb;
+  --color-blue-500: #2563eb;
+
+  /* named identity tokens (legacy names, new inks) */
+  --color-neon-lime: #0891b2;
+  --color-neon-mint: #2563eb;
   --color-neon-gold: #b45309;
 }
 
-/* DARK — the Nightwatch radar identity, scoped under html.dark */
+/* DARK — the graphite ops identity, scoped under html.dark */
 html.dark {
-  --color-zinc-950: #050807;
-  --color-zinc-900: #0a100d;
-  --color-zinc-800: #111a15;
-  --color-zinc-700: #1a2921;
-  --color-zinc-600: #26382e;
-  --color-zinc-500: #5d7f6e;
-  --color-zinc-400: #8fa99a;
-  --color-zinc-300: #b6ccbf;
-  --color-zinc-200: #d5e6da;
-  --color-zinc-100: #edf5ef;
+  --color-zinc-950: #0b1118;
+  --color-zinc-900: #121e2a;
+  --color-zinc-800: #263746;
+  --color-zinc-700: #34495a;
+  --color-zinc-600: #64798d;
+  --color-zinc-500: #7e93a8;
+  --color-zinc-400: #a7b7c7;
+  --color-zinc-300: #b9c9d8;
+  --color-zinc-200: #d3dee9;
+  --color-zinc-100: #e8f0f7;
 
-  --color-cyan-100: #f0fcc9;
-  --color-cyan-200: #e2f8a8;
-  --color-cyan-300: #cdf56e;
-  --color-cyan-400: #b8ef4a;
-  --color-cyan-500: #a3e635;
-  --color-cyan-600: #8bc923;
-  --color-cyan-700: #72a81a;
+  --color-cyan-100: #cffafe;
+  --color-cyan-200: #a5f3fc;
+  --color-cyan-300: #67e8f9;
+  --color-cyan-400: #22d3ee;
+  --color-cyan-500: #06b6d4;
+  --color-cyan-600: #0891b2;
+  --color-cyan-700: #0e7490;
 
-  --color-violet-300: #a5f0d2;
-  --color-violet-400: #6fe8b8;
-  --color-violet-500: #45dca2;
-  --color-violet-600: #2cc98d;
+  --color-violet-200: #bfdbfe;
+  --color-violet-300: #93c5fd;
+  --color-violet-400: #60a5fa;
+  --color-violet-500: #3b82f6;
+  --color-violet-600: #2563eb;
+  --color-violet-700: #60a5fa;
+
+  --color-fuchsia-200: #e9d5ff;
+  --color-fuchsia-300: #d8b4fe;
+  --color-fuchsia-400: #c084fc;
+  --color-fuchsia-500: #a855f7;
+  --color-fuchsia-600: #9333ea;
+  --color-fuchsia-700: #7e22ce;
+  --color-fuchsia-800: #6b21a8;
 
   --color-teal-200: #a7f3d0;
   --color-teal-300: #6ee7b7;
@@ -232,220 +283,195 @@ html.dark {
   --color-teal-600: #059669;
 
   --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
 
-  /* pastel-300/400 accents — stock Tailwind pastels on the dark canvas */
+  --color-yellow-300: #fcd34d;
+  --color-yellow-400: #fbbf24;
+  --color-yellow-500: #f59e0b;
+
   --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
   --color-amber-300: #fcd34d;
   --color-amber-400: #fbbf24;
   --color-red-300: #fca5a5;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-orange-200: #fdba74;
   --color-orange-300: #fdba74;
-  --color-yellow-300: #fde047;
-  --color-lime-300: #bef264;
+  --color-orange-400: #fb923c;
+  --color-orange-500: #f97316;
   --color-rose-300: #fda4af;
-  --color-fuchsia-300: #f0abfc;
+  --color-rose-400: #fb7185;
+  --color-rose-500: #f43f5e;
+  --color-lime-300: #bef264;
+  --color-sky-200: #bae6fd;
   --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
 
-  --color-neon-lime: #a3e635;
-  --color-neon-mint: #45dca2;
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #3b82f6;
+
+  --color-neon-lime: #22d3ee;
+  --color-neon-mint: #3b82f6;
   --color-neon-gold: #fbbf24;
 }
 
 /* chart structural colors — consumed by recharts props via var() */
 :root {
-  --chart-grid: #ddece2;
-  --chart-tick: #5d7f6e;
-  --chart-tick-strong: #33483d;
+  --chart-grid: #e5eef5;
+  --chart-tick: #526579;
+  --chart-tick-strong: #33475c;
   --chart-tip-bg: #ffffff;
-  --chart-tip-border: #cbe0d4;
-  --chart-tip-text: #33483d;
-  --chart-cursor: rgba(107, 142, 35, 0.07);
+  --chart-tip-border: #d7e1ea;
+  --chart-tip-text: #33475c;
+  --chart-cursor: rgba(8, 145, 178, 0.06);
 }
 html.dark {
-  --chart-grid: #182a21;
-  --chart-tick: #7e9c8c;
-  --chart-tick-strong: #b6ccbf;
-  --chart-tip-bg: #0a120e;
-  --chart-tip-border: #1a2921;
-  --chart-tip-text: #b6ccbf;
-  --chart-cursor: rgba(255, 255, 255, 0.04);
+  --chart-grid: #1d3041;
+  --chart-tick: #7e93a8;
+  --chart-tick-strong: #b9c9d8;
+  --chart-tip-bg: #172635;
+  --chart-tip-border: #34495a;
+  --chart-tip-text: #d3dee9;
+  --chart-cursor: rgba(34, 211, 238, 0.05);
 }
 
 /* RangeMark logo ink — one var pair so the same SVG flips with the theme */
 :root {
-  --mark-line: #4d7c0f;
-  --mark-line2: #0c7a5e;
-  --mark-fill: #ecf4ef;
-  --mark-gold: #b45309;
+  --mark-line: #0891b2;
+  --mark-line2: #2563eb;
+  --mark-fill: #ffffff;
+  --mark-gold: #d97706;
 }
 html.dark {
-  --mark-line: #cdf56e;
-  --mark-line2: #6fe8b8;
-  --mark-fill: #0d1712;
+  --mark-line: #22d3ee;
+  --mark-line2: #60a5fa;
+  --mark-fill: #0e1722;
   --mark-gold: #fbbf24;
 }
 
+/* flat professional canvas — no ambience layers, no grids */
 body {
-  background: #f3faf5;
+  background: #f4f7fa;
 }
 html.dark body {
-  background: #050807;
+  background: #0b1118;
 }
 
-/* nightwatch ambience — phosphor glow behind everything */
-body::before {
-  content: '';
-  position: fixed;
-  inset: -30%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(42% 38% at 74% 14%, rgba(111, 232, 184, 0.10), transparent 70%),
-    radial-gradient(38% 32% at 16% 82%, rgba(163, 230, 53, 0.08), transparent 70%),
-    radial-gradient(30% 26% at 88% 78%, rgba(255, 178, 36, 0.04), transparent 70%),
-    radial-gradient(28% 28% at 38% 34%, rgba(69, 220, 162, 0.05), transparent 70%);
-  animation: aurora-drift 40s ease-in-out infinite alternate;
-}
-
-/* ops-room radar grid — faint graph lines, strongest near the top */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgba(79, 114, 99, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(79, 114, 99, 0.055) 1px, transparent 1px);
-  background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(90% 80% at 50% 10%, #000 18%, transparent 90%);
-  mask-image: radial-gradient(90% 80% at 50% 10%, #000 18%, transparent 90%);
-}
-html.dark body::after {
-  background-image:
-    linear-gradient(rgba(163, 230, 53, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(163, 230, 53, 0.035) 1px, transparent 1px);
-}
-
-@keyframes aurora-drift {
-  0%   { transform: translate3d(-3%, -2%, 0) scale(1); }
-  50%  { transform: translate3d(3%, 2%, 0) scale(1.06); }
-  100% { transform: translate3d(-2%, 3%, 0) scale(1); }
-}
-
-/* soft pulse for "live" indicators */
-@keyframes pulse-soft {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
-}
-.animate-pulse-soft { animation: pulse-soft 2.4s ease-in-out infinite; }
-
-/* gradient headline utility — lime → mint → gold */
+/* brand accent — cyan → blue, quiet two-ink gradient for short labels */
 .text-neon-gradient {
-  background-image: linear-gradient(100deg, #4d7c0f 0%, #0c7a5e 52%, #b45309 100%);
+  background-image: linear-gradient(100deg, #0891b2 0%, #2563eb 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 .dark .text-neon-gradient {
-  background-image: linear-gradient(100deg, #cdf56e 0%, #6fe8b8 52%, #fcd34d 100%);
+  background-image: linear-gradient(100deg, #22d3ee 0%, #3b82f6 100%);
 }
 
-/* glass panel utility (frosted look with proper tint, per glassmorphism practice) */
+/* app chrome surfaces — opaque, quietly distinct from the canvas */
 .glass {
-  background: rgba(246, 252, 248, 0.72);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-color: rgba(79, 114, 99, 0.16);
+  background: #ffffff;
+  border-color: #d7e1ea;
 }
 .dark .glass {
-  background: rgba(10, 16, 13, 0.62);
-  border-color: rgba(111, 232, 184, 0.08);
+  background: #0e1722;
+  border-color: #263746;
 }
 
-/* phosphor glow rings used on hero cards */
-.glow-cyan { box-shadow: 0 0 32px rgba(163, 230, 53, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
-.glow-violet { box-shadow: 0 0 32px rgba(69, 220, 162, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+/* soft elevation (replaces the old colored glow rings) */
+.glow-cyan { box-shadow: 0 1px 2px rgba(11, 17, 24, 0.08), 0 4px 16px -8px rgba(8, 145, 178, 0.18); }
+.glow-violet { box-shadow: 0 1px 2px rgba(11, 17, 24, 0.08), 0 4px 16px -8px rgba(37, 99, 235, 0.18); }
+.dark .glow-cyan { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(34, 211, 238, 0.12); }
+.dark .glow-violet { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(59, 130, 246, 0.12); }
 
 /* scrollbar + selection in theme */
-::selection { background: rgba(163, 230, 53, 0.32); }
+::selection { background: rgba(34, 211, 238, 0.25); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #cfe4d6;
-  border: 2px solid #f3faf5;
+  background: #c3d2de;
+  border: 2px solid #f4f7fa;
   border-radius: 8px;
 }
-::-webkit-scrollbar-thumb:hover { background: #b6d6c2; }
+::-webkit-scrollbar-thumb:hover { background: #b9cad8; }
 .dark ::-webkit-scrollbar-thumb {
-  background: #1a2921;
-  border-color: #050807;
+  background: #263746;
+  border-color: #0b1118;
 }
-.dark ::-webkit-scrollbar-thumb:hover { background: #26382e; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #34495a; }
 
 /* ============================================================
-   MOTION & INTERACTION LAYER (v20+)
-   Entrance choreography, micro-interactions, reward juice.
+   MOTION & INTERACTION LAYER — restrained by design.
+   Entrance fades, small hover shifts, focus and reward feedback.
    Pure CSS — no JS libraries, no payload growth.
    ============================================================ */
 
 /* --- entrance: fade-up (views, cards, panels) --- */
 @keyframes fade-up {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-.animate-fade-up { animation: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-fade-up { animation: fade-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* stagger direct children of a grid/stack on mount */
-.stagger-children > * { animation: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.stagger-children > *:nth-child(1)  { animation-delay: 0.03s; }
-.stagger-children > *:nth-child(2)  { animation-delay: 0.08s; }
-.stagger-children > *:nth-child(3)  { animation-delay: 0.13s; }
-.stagger-children > *:nth-child(4)  { animation-delay: 0.18s; }
-.stagger-children > *:nth-child(5)  { animation-delay: 0.23s; }
-.stagger-children > *:nth-child(6)  { animation-delay: 0.28s; }
-.stagger-children > *:nth-child(7)  { animation-delay: 0.33s; }
-.stagger-children > *:nth-child(8)  { animation-delay: 0.38s; }
-.stagger-children > *:nth-child(9)  { animation-delay: 0.43s; }
-.stagger-children > *:nth-child(10) { animation-delay: 0.48s; }
-.stagger-children > *:nth-child(11) { animation-delay: 0.53s; }
-.stagger-children > *:nth-child(12) { animation-delay: 0.58s; }
+.stagger-children > * { animation: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stagger-children > *:nth-child(1)  { animation-delay: 0.02s; }
+.stagger-children > *:nth-child(2)  { animation-delay: 0.06s; }
+.stagger-children > *:nth-child(3)  { animation-delay: 0.1s; }
+.stagger-children > *:nth-child(4)  { animation-delay: 0.14s; }
+.stagger-children > *:nth-child(5)  { animation-delay: 0.18s; }
+.stagger-children > *:nth-child(6)  { animation-delay: 0.22s; }
+.stagger-children > *:nth-child(7)  { animation-delay: 0.26s; }
+.stagger-children > *:nth-child(8)  { animation-delay: 0.3s; }
+.stagger-children > *:nth-child(9)  { animation-delay: 0.34s; }
+.stagger-children > *:nth-child(10) { animation-delay: 0.38s; }
+.stagger-children > *:nth-child(11) { animation-delay: 0.42s; }
+.stagger-children > *:nth-child(12) { animation-delay: 0.46s; }
 
 /* --- entrance: scale-in (banners, popovers) --- */
 @keyframes scale-in {
-  from { opacity: 0; transform: translate(-50%, -10px) scale(0.92); }
+  from { opacity: 0; transform: translate(-50%, -8px) scale(0.96); }
   to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
-.animate-scale-in { animation: scale-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-scale-in { animation: scale-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* --- entrance: command palette (drops from top center) --- */
 @keyframes palette-in {
-  from { opacity: 0; transform: translateY(-10px) scale(0.97); }
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
-.animate-palette-in { animation: palette-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-palette-in { animation: palette-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* --- micro-interaction: card lift + lime focus glow on hover --- */
+/* --- micro-interaction: card hover = border brighten + soft lift --- */
 .card-hover {
-  transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .card-hover:hover {
-  transform: translateY(-2px);
-  border-color: rgba(163, 230, 53, 0.40);
-  box-shadow: 0 10px 28px -10px rgba(163, 230, 53, 0.22), 0 0 0 1px rgba(163, 230, 53, 0.08);
+  transform: translateY(-1px);
+  border-color: rgba(8, 145, 178, 0.45);
+  box-shadow: 0 6px 18px -10px rgba(23, 37, 54, 0.25);
+}
+.dark .card-hover:hover {
+  border-color: rgba(34, 211, 238, 0.35);
+  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.55);
 }
 
-/* quieter variant for large panels: border brighten + ambient glow */
-.panel-hover { transition: border-color 0.25s ease, box-shadow 0.25s ease; }
+/* quieter variant for large panels: border brighten only */
+.panel-hover { transition: border-color 0.2s ease, box-shadow 0.2s ease; }
 .panel-hover:hover {
-  border-color: rgba(111, 232, 184, 0.24);
-  box-shadow: 0 0 28px -14px rgba(163, 230, 53, 0.35);
+  border-color: rgba(8, 145, 178, 0.4);
+}
+.dark .panel-hover:hover {
+  border-color: rgba(34, 211, 238, 0.3);
 }
 
 /* button / row press feedback */
 .press { transition: transform 0.1s ease; }
-.press:active { transform: scale(0.97); }
+.press:active { transform: scale(0.98); }
 
-/* --- reward juice --- */
+/* --- reward feedback (gamification stays, visuals calmed) --- */
 /* shimmering sweep across progress bars */
 .xp-shimmer { position: relative; overflow: hidden; }
 .xp-shimmer::after {
@@ -453,8 +479,8 @@ html.dark body::after {
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
-  animation: xp-sweep 2.2s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  animation: xp-sweep 2.4s ease-in-out infinite;
 }
 @keyframes xp-sweep {
   0%   { transform: translateX(-100%); }
@@ -471,96 +497,79 @@ html.dark body::after {
 }
 .xp-float { animation: xp-float 2.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* gradient-bordered hero chrome (rank-up banner, featured cards) — lime→mint→gold */
+/* hero chrome (rank-up banner, featured bars) — solid elevated surface */
 .edge-gradient {
-  border: 1px solid transparent;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.94)) padding-box,
-    linear-gradient(120deg, rgba(77, 124, 15, 0.70), rgba(12, 122, 94, 0.60), rgba(180, 83, 9, 0.45)) border-box;
+  border: 1px solid #b9cad8;
+  background: #ffffff;
+  box-shadow: 0 12px 32px -16px rgba(23, 37, 54, 0.35);
 }
 .dark .edge-gradient {
-  background:
-    linear-gradient(rgba(10, 16, 13, 0.94), rgba(10, 16, 13, 0.94)) padding-box,
-    linear-gradient(120deg, rgba(163, 230, 53, 0.70), rgba(69, 220, 162, 0.60), rgba(251, 191, 36, 0.40)) border-box;
+  border: 1px solid #34495a;
+  background: #172635;
+  box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.6);
 }
 
-/* breathing glow for "live" badges */
+/* subtle breathing tint for "live" badges (no strobing) */
 @keyframes glow-breathe {
-  0%, 100% { box-shadow: 0 0 10px rgba(163, 230, 53, 0.30); }
-  50%      { box-shadow: 0 0 22px rgba(69, 220, 162, 0.55); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
+  50%      { box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.15); }
 }
-.animate-glow-breathe { animation: glow-breathe 2.6s ease-in-out infinite; }
+.animate-glow-breathe { animation: glow-breathe 2.8s ease-in-out infinite; }
+:root .animate-glow-breathe {
+  animation-name: glow-breathe-light;
+}
+@keyframes glow-breathe-light {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(8, 145, 178, 0); }
+  50%      { box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.12); }
+}
 
 /* ============================================================
-   ADVANCED INTERACTION KIT (v21)
-   Cursor-following spotlight, per-card glow, click ripples,
-   rotating conic rings, live ticker, confetti, 3D tilt,
-   CSS tooltips. Zero dependencies.
+   INTERACTION KIT — cursor FX hooks remain wired in JS but the
+   decorative layers are retired: the spotlight and per-card
+   glare are neutralized (enterprise look), the ripple is a
+   quiet cyan wash, the logo ring is a static accent.
    ============================================================ */
 
-/* --- app-shell cursor spotlight (vars set by useCursorFX) --- */
-.spotlight-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 30%), rgba(163, 230, 53, 0.045), transparent 65%);
-}
-.dark .spotlight-layer {
-  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 30%), rgba(163, 230, 53, 0.07), transparent 65%);
-}
+/* retired: cursor-following spotlight (kept as a no-op for the JSX hook) */
+.spotlight-layer { display: none; }
 
-/* --- per-card cursor glow (Linear/Vercel style) --- */
+/* retired: per-card cursor glare (kept as a no-op class) */
 .card-spotlight { position: relative; }
-.card-spotlight::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(107, 142, 35, 0.08), transparent 65%);
-}
-.dark .card-spotlight::before {
-  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(205, 245, 110, 0.10), transparent 65%);
-}
-.card-spotlight:hover::before { opacity: 1; }
+.card-spotlight::before { content: none; }
 
-/* --- click ripple (span injected by the delegated listener) --- */
+/* click ripple — soft cyan wash (span injected by the delegated listener) */
 .ripple-span {
   position: absolute;
   border-radius: 9999px;
   pointer-events: none;
   transform: translate(-50%, -50%) scale(0);
-  background: radial-gradient(circle, rgba(205, 245, 110, 0.35), rgba(163, 230, 53, 0.16) 55%, transparent 70%);
-  animation: ripple-go 0.55s ease-out forwards;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.08) 55%, transparent 70%);
+  animation: ripple-go 0.5s ease-out forwards;
 }
 @keyframes ripple-go {
   to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
 }
 
-/* --- rotating conic gradient ring (logo, live badges) --- */
-@property --ring-angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
-}
+/* logo chip ring — static cyan→blue accent (no rotation) */
 .ring-conic { position: relative; }
 .ring-conic::before {
   content: '';
   position: absolute;
-  inset: -2px;
+  inset: -1px;
   border-radius: inherit;
-  padding: 2px;
-  background: conic-gradient(from var(--ring-angle), #a3e635, #45dca2, #fbbf24, #a3e635);
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(8, 145, 178, 0.55), rgba(37, 99, 235, 0.35));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  animation: ring-spin 4s linear infinite;
 }
-@keyframes ring-spin { to { --ring-angle: 360deg; } }
+.dark .ring-conic::before {
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.6), rgba(59, 130, 246, 0.4));
+}
+
+/* 3D tilt retired — cards stay flat and steady */
+.tilt { transform: none !important; transition: none; }
 
 /* --- live ticker marquee --- */
 .ticker { overflow: hidden; }
@@ -595,21 +604,21 @@ html.dark body::after {
   100% { transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scaleY(0.6); opacity: 0; }
 }
 
-/* --- 3D tilt (pointer-driven, glare via card-spotlight) --- */
-.tilt {
-  transform-style: preserve-3d;
-  transition: transform 0.18s ease-out;
-  will-change: transform;
+/* soft pulse for "live" indicators — gentle opacity, never a flash */
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.6; }
 }
+.animate-pulse-soft { animation: pulse-soft 2.8s ease-in-out infinite; }
 
 /* --- typewriter caret for boot text --- */
 .type-caret::after {
   content: '▊';
   margin-left: 3px;
-  color: #4d7c0f;
+  color: #0891b2;
   animation: caret-blink 1s steps(1) infinite;
 }
-.dark .type-caret::after { color: #b8ef4a; }
+.dark .type-caret::after { color: #22d3ee; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 
 /* --- CSS-only tooltip --- */
@@ -626,55 +635,32 @@ html.dark body::after {
   letter-spacing: 0.04em;
   padding: 4px 8px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.97);
-  border: 1px solid rgba(107, 142, 35, 0.35);
-  color: #26382f;
-  box-shadow: 0 8px 20px -8px rgba(77, 124, 15, 0.35);
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid #b9cad8;
+  color: #33475c;
+  box-shadow: 0 6px 16px -8px rgba(23, 37, 54, 0.35);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease, transform 0.15s ease;
   z-index: 70;
 }
 .dark .tip::after {
-  background: rgba(9, 18, 13, 0.96);
-  border: 1px solid rgba(163, 230, 53, 0.30);
-  color: #d5e6da;
-  box-shadow: 0 8px 20px -8px rgba(163, 230, 53, 0.45);
+  background: rgba(23, 38, 53, 0.97);
+  border: 1px solid #34495a;
+  color: #d3dee9;
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.6);
 }
 .tip:hover::after { opacity: 1; transform: translateX(-50%) scale(1); }
 
-/* ============================================================
-   RANGEMARK LOGO MOTION (v26)
-   The radar sweep inside the hex shield rotates; the gold
-   blip breathes. transform-box:view-box makes the sweep pivot
-   on the viewBox center (24,24) in every modern browser.
-   ============================================================ */
-.radar-sweep {
-  transform-box: view-box;
-  transform-origin: 50% 50%;
-  animation: radar-spin 3.6s linear infinite;
-}
-@keyframes radar-spin { to { transform: rotate(360deg); } }
-
-.blip-gold { animation: blip-breathe 2.4s ease-in-out infinite; }
-@keyframes blip-breathe {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: 0.2; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  body::before { animation: none; }
   .animate-pulse-soft { animation: none; }
   .animate-fade-up, .animate-scale-in, .xp-float, .animate-glow-breathe { animation: none; }
   .stagger-children > * { animation: none; }
   .xp-shimmer::after { animation: none; opacity: 0; }
   .card-hover:hover, .press:active { transform: none; }
-  .ring-conic::before { animation: none; }
   .ticker-track { animation: none; }
   .confetti-bit { animation: none; opacity: 0; }
-  .tilt { transition: none; }
   .type-caret::after { animation: none; }
-  .radar-sweep, .blip-gold { animation: none; }
 }
 
 /* ============================================================
@@ -685,8 +671,6 @@ html.dark body::after {
    ============================================================ */
 @media print {
   body { background: #ffffff !important; }
-  body::before { display: none !important; }           /* phosphor glow — never print */
-  body::after { display: none !important; }            /* radar grid — never print */
   body * { visibility: hidden; }
   .aar-print, .aar-print * { visibility: visible; }
   .aar-print { position: absolute; left: 0; top: 0; width: 100%; border-radius: 0 !important; border: 0 !important; box-shadow: none !important; }

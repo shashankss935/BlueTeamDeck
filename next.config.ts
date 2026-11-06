@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
   // client always requests "/engine/" (with trailing slash), which Next would
   // otherwise 308-redirect on every poll. Keep the URL as-is.
   skipTrailingSlashRedirect: true,
+  // The floating dev-tools "N" button overlaps the sidebar footer in the
+  // preview — hide it for a clean enterprise look.
+  devIndicators: false,
 };
 
 export default nextConfig;

@@ -294,8 +294,8 @@ export function NetworkView() {
             <AreaChart data={chartData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
               <defs>
                 <linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2dd4bf" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#2dd4bf" stopOpacity={0.02} />
+                  <stop offset="0%" stopColor="#22D3EE" stopOpacity={0.35} />
+                  <stop offset="100%" stopColor="#22D3EE" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#fbbf24" stopOpacity={0.35} />
@@ -306,7 +306,7 @@ export function NetworkView() {
               <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={14} />
               <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-              <Area type="monotone" dataKey="in" stroke="#2dd4bf" strokeWidth={1.5} fill="url(#gIn)" />
+              <Area type="monotone" dataKey="in" stroke="#22D3EE" strokeWidth={1.5} fill="url(#gIn)" />
               <Area type="monotone" dataKey="out" stroke="#fbbf24" strokeWidth={1.5} fill="url(#gOut)" />
             </AreaChart>
           </ResponsiveContainer>
@@ -513,22 +513,22 @@ export function NetworkView() {
             </div>
           }
         >
-          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-[#1a2921] bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
+          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-[#263746] bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
             {filteredLogs.length ? (
               filteredLogs.map((l, i) => {
                 const bad = l.source === 'dns' && /qname=/.test(l.text) && iocFor(/qname=([\w.-]+)/.exec(l.text)?.[1] ?? '')
                 return (
                   <div key={`${l.t}-${i}`} className={cn('whitespace-nowrap', bad ? 'rounded bg-red-500/10' : '')}>
-                    <span className={cn('mr-1.5 font-bold', l.source === 'firewall' ? 'text-red-400' : l.source === 'dns' ? 'text-[#6ee7b7]' : l.source === 'proxy' ? 'text-[#fcd34d]' : l.source === 'windows' ? 'text-[#7dd3fc]' : l.source === 'edr' ? 'text-[#f0abfc]' : 'text-[#8fa99a]')}>
+                    <span className={cn('mr-1.5 font-bold', l.source === 'firewall' ? 'text-red-400' : l.source === 'dns' ? 'text-[#6ee7b7]' : l.source === 'proxy' ? 'text-[#fcd34d]' : l.source === 'windows' ? 'text-[#7dd3fc]' : l.source === 'edr' ? 'text-[#c084fc]' : 'text-[#A7B7C7]')}>
                       [{l.source}]
                     </span>
-                    <span className={bad ? 'font-bold text-[#fca5a5]' : 'text-[#8fa99a]'}>{l.text}</span>
+                    <span className={bad ? 'font-bold text-[#fca5a5]' : 'text-[#A7B7C7]'}>{l.text}</span>
                     {bad ? <span className="ml-1.5 rounded bg-red-500/15 px-1 text-[8px] font-bold uppercase text-[#fca5a5]">IOC</span> : null}
                   </div>
                 )
               })
             ) : (
-              <div className="p-4 text-center text-[#54467e]">Stream connected — waiting for events…</div>
+              <div className="p-4 text-center text-[#64798D]">Stream connected — waiting for events…</div>
             )}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[10px] text-zinc-600">

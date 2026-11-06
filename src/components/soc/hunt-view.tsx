@@ -217,9 +217,9 @@ export function HuntView() {
       body{font-family:ui-sans-serif,system-ui,sans-serif;color:#111;max-width:820px;margin:32px auto;padding:0 24px;font-size:13px;line-height:1.55}
       h1{font-size:20px;margin:0 0 2px} h2{font-size:13px;text-transform:uppercase;letter-spacing:.12em;border-bottom:1px solid #ddd;padding-bottom:4px;margin:22px 0 8px}
       .meta{color:#555;font-size:11px;margin-bottom:14px} .tag{display:inline-block;border:1px solid #bbb;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-right:6px}
-      table{width:100%;border-collapse:collapse;font-size:11px} td,th{border:1px solid #ddd;padding:4px 7px;text-align:left;vertical-align:top} th{background:#ecf4ee;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+      table{width:100%;border-collapse:collapse;font-size:11px} td,th{border:1px solid #ddd;padding:4px 7px;text-align:left;vertical-align:top} th{background:#edf3f8;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
       .mono{font-family:ui-monospace,monospace;font-size:10px} .call.suspicious{color:#be123c;font-weight:700}.call.benign{color:#047857;font-weight:700}.call.uncertain{color:#b45309;font-weight:700}
-      .concl{background:#f0f7f2;border-left:3px solid #4d7c0f;padding:10px 12px;margin-top:6px}
+      .concl{background:#f0f7fa;border-left:3px solid #0891b2;padding:10px 12px;margin-top:6px}
       footer{margin-top:26px;color:#888;font-size:10px}
     </style></head><body>
       <h1>Threat Hunt Report — ${esc(s.id)}</h1>
@@ -341,7 +341,7 @@ export function HuntView() {
                             <div className="mt-1 text-[11px] italic text-fuchsia-700/80 dark:text-fuchsia-300/80">match: {c.reason}</div>
                             {f?.note ? <div className="mt-1 text-[11px] text-zinc-400">note: {f.note}</div> : null}
                           </div>
-                          <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase', c.severity === 'Critical' ? 'border-rose-500/50 text-rose-700 dark:text-rose-300' : c.severity === 'High' ? 'border-amber-500/50 text-amber-700 dark:text-amber-300' : 'border-zinc-700 text-zinc-400 dark:border-zinc-700 dark:text-zinc-400')}>{c.severity}</span>
+                          <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase', c.severity === 'Critical' ? 'border-rose-500/50 text-rose-700 dark:text-rose-300' : c.severity === 'High' ? 'border-orange-500/50 text-orange-700 dark:text-orange-300' : 'border-zinc-700 text-zinc-400 dark:border-zinc-700 dark:text-zinc-400')}>{c.severity}</span>
                         </div>
 
                         {/* entity chips + inspect toggle */}
@@ -563,7 +563,7 @@ export function HuntView() {
                           const f = active.findings.find((x) => x.alertId === c.alertId)
                           return (
                             <div key={c.alertId} className="relative flex gap-2 pb-1.5 pl-3" style={{ borderLeft: i === arr.length - 1 ? 'none' : undefined }}>
-                              <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full ring-2 ring-zinc-950" style={{ background: c.severity === 'Critical' ? '#fb7185' : c.severity === 'High' ? '#fb923c' : c.severity === 'Medium' ? '#facc15' : '#a1a1aa' }} />
+                              <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full ring-2 ring-zinc-950" style={{ background: c.severity === 'Critical' ? '#F87171' : c.severity === 'High' ? '#FB923C' : c.severity === 'Medium' ? '#FBBF24' : '#7E93A8' }} />
                               <div className="min-w-0 flex-1">
                                 <button className="block w-full truncate text-left text-[10px] text-zinc-300 hover:text-cyan-300" title={`${c.alertId} · ${c.type} — jump to candidate`}
                                   onClick={() => { setExpanded(c.alertId); document.getElementById(`cand-${c.alertId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>
@@ -684,7 +684,7 @@ export function HuntView() {
                       return (
                         <button key={h.id} disabled={busy} onClick={() => void considerAlt(h.id)}
                           className={cn('flex w-full items-start gap-1.5 rounded border px-2 py-1.5 text-left transition-colors disabled:opacity-50',
-                            weighed ? 'border-violet-500/50 bg-violet-500/10' : 'border-zinc-800 bg-zinc-900/60 hover:border-violet-500/40')}>
+                            weighed ? 'border-violet-500/50 bg-violet-500/10' : 'border-zinc-800 bg-zinc-900/60 hover:border-cyan-400/40')}>
                           {weighed ? <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-violet-400" /> : <HelpCircle className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />}
                           <span className="min-w-0 flex-1">
                             <span className={cn('block truncate text-[10px] font-semibold', weighed ? 'text-violet-200 dark:text-violet-200' : 'text-zinc-400')}>{h.title}</span>

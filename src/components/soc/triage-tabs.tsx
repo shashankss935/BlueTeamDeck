@@ -777,7 +777,7 @@ export function ChecklistPanel({ a, onToggle }: { a: PlatformAlert; onToggle: (i
               key={item}
               className={cn(
                 'flex cursor-pointer items-start gap-2 rounded border px-2 py-1.5 text-[11px] leading-snug transition-colors',
-                done ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-200' : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:border-zinc-600',
+                done ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-200' : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:border-zinc-600',
               )}
               onClick={() => onToggle(item)}
             >

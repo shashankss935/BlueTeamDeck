@@ -1,10 +1,10 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — BootSplash (v26)
-// Branded power-on sequence: RangeMark with radar ping rings,
-// a staged boot log that ticks through subsystem checks, and a
-// lime→mint progress bar. Shown while the platform handshake
+// CyberRange SOC — BootSplash (v27)
+// Branded power-on sequence: RangeMark with soft cyan pings,
+// a staged boot log that ticks through subsystem checks, and
+// a cyan→blue progress bar. Shown while the platform handshake
 // completes (typically <1.5s — kept snappy on purpose).
 // ============================================================
 
@@ -16,7 +16,7 @@ const STAGES: Array<{ v: string; ok: string }> = [
   { v: 'Detection ruleset loaded', ok: '267 ACTIVE' },
   { v: 'Threat intel feeds synchronized', ok: 'LIVE' },
   { v: 'SIEM event pipeline spooling', ok: 'READY' },
-  { v: 'Radar sweep calibrated', ok: 'LOCKED' },
+  { v: 'Telemetry pipeline calibrated', ok: 'LOCKED' },
 ]
 
 export function BootSplash({ headline }: { headline: string }) {
@@ -37,7 +37,7 @@ export function BootSplash({ headline }: { headline: string }) {
 
   return (
     <div className="flex flex-col items-center gap-5">
-      {/* logo with radar ping rings */}
+      {/* logo with soft cyan pings */}
       <div className="relative flex h-20 w-20 items-center justify-center">
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400/15" />
         <span className="absolute inline-flex h-12 w-12 animate-ping rounded-full bg-cyan-400/20 [animation-delay:0.4s]" />

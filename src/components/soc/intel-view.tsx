@@ -117,7 +117,7 @@ function ProviderCard({ p, revealed }: { p: LiveProviderResult; revealed: boolea
       {p.raw ? (
         <details className="mt-1.5">
           <summary className="cursor-pointer select-none text-[9px] font-bold uppercase tracking-wider text-zinc-600 transition-colors hover:text-zinc-400">raw response</summary>
-          <pre className="mt-1 max-h-40 overflow-auto rounded bg-[#0a0817]/85 p-2 font-mono text-[9px] leading-relaxed text-[#8fa99a]">{p.raw}</pre>
+          <pre className="mt-1 max-h-40 overflow-auto rounded bg-[#0B1118]/85 p-2 font-mono text-[9px] leading-relaxed text-[#A7B7C7]">{p.raw}</pre>
         </details>
       ) : null}
     </div>
@@ -559,7 +559,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
             <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/[0.04] px-3 py-2">
               <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-400/80">real-world signals:</span>
               {result.signals.map((s, i) => (
-                <span key={i} className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-200/90">{s}</span>
+                <span key={i} className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-800/90 dark:text-emerald-200/90">{s}</span>
               ))}
             </div>
           ) : null}

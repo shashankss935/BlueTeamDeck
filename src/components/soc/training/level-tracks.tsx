@@ -38,21 +38,21 @@ const LEVEL_TONE: Record<TrackLevel, { chip: string; bar: string; text: string; 
     bar: 'from-teal-400 to-emerald-400',
     text: 'text-teal-300',
     ring: 'border-teal-500/50',
-    glow: 'shadow-[0_0_18px_rgba(45,212,191,0.12)]',
+    glow: 'shadow-sm',
   },
   L2: {
     chip: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
     bar: 'from-amber-400 to-orange-400',
     text: 'text-amber-300',
     ring: 'border-amber-500/50',
-    glow: 'shadow-[0_0_18px_rgba(251,191,36,0.12)]',
+    glow: 'shadow-sm',
   },
   L3: {
     chip: 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300',
     bar: 'from-fuchsia-400 to-violet-400',
     text: 'text-fuchsia-300',
     ring: 'border-fuchsia-500/50',
-    glow: 'shadow-[0_0_18px_rgba(111,232,184,0.12)]',
+    glow: 'shadow-sm',
   },
 }
 
@@ -384,9 +384,9 @@ export function LevelTracks({
               key={t.id} onClick={() => open(t.id)}
               className={cn(
                 'rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5',
-                complete ? 'border-emerald-500/40 bg-emerald-500/5 shadow-[0_0_18px_rgba(52,211,153,0.08)] hover:border-emerald-400'
+                complete ? 'border-emerald-500/40 bg-emerald-500/5 shadow-sm hover:border-emerald-400'
                   : started ? cn(tone.ring, 'bg-zinc-900/60 hover:border-cyan-500/50')
-                  : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-[0_0_18px_rgba(163,230,53,0.08)]',
+                  : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-sm',
               )}
             >
               <div className="flex items-center gap-2">

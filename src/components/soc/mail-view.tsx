@@ -86,7 +86,7 @@ const authChip = (v: string) => {
   if (/fail|none/i.test(v)) return 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
   return 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
 }
-const sevTone = (s: string) => (s === 'Critical' ? 'border-rose-500/50 text-rose-700 dark:text-rose-300' : s === 'High' ? 'border-amber-500/50 text-amber-700 dark:text-amber-300' : 'border-zinc-700 text-zinc-500')
+const sevTone = (s: string) => (s === 'Critical' ? 'border-rose-500/50 text-rose-700 dark:text-rose-300' : s === 'High' ? 'border-orange-500/50 text-orange-700 dark:text-orange-300' : 'border-zinc-700 text-zinc-500')
 const isBadVerdict = (v: string) => /malicious|ransom|crypto|phish|credential|c2/i.test(v)
 
 const domainOf = (url: string) => /(?:h?xxps?:\/\/)?([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/i.exec(url)?.[1] ?? url

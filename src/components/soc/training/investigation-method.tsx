@@ -93,7 +93,7 @@ export function InvestigationMethod() {
       <Tilt className="glow-cyan rounded-lg border border-cyan-500/25 bg-cyan-500/[0.03] p-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/15 font-mono text-[10px] font-black text-cyan-300" title="Station 2 of your training path">2</span>
-          <span className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-cyan-500/20 to-violet-500/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-200 shadow-[inset_0_0_0_1px_rgba(163,230,53,0.25)]">
+          <span className="flex items-center gap-1.5 rounded-full bg-cyan-400/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-200 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.25)]">
             <Route className="h-3.5 w-3.5" /> The investigation method
           </span>
           <span className="text-[10px] text-zinc-500">how a real case works, start to finish — modeled on the industry 7-step workflow + SANS PICERL</span>
@@ -162,7 +162,7 @@ export function InvestigationMethod() {
       {/* ============ guided practice case ============ */}
       <section className="glow-violet rounded-lg border border-violet-500/25 bg-violet-500/[0.03] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300 shadow-[inset_0_0_0_1px_rgba(111,232,184,0.25)]">
+          <span className="flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300 shadow-[inset_0_0_0_1px_rgba(59, 130, 246,0.25)]">
             <FlaskConical className="h-3.5 w-3.5" /> Guided practice case
           </span>
           <span className="font-mono text-[10px] text-zinc-400">{CASE_ID.toUpperCase()} · {CASE_TITLE}</span>
@@ -253,7 +253,7 @@ export function InvestigationMethod() {
                   <span className="font-semibold">What a real analyst adds: </span>{stage.teach}
                 </p>
                 {curIdx < CASE_SIM.length - 1 ? (
-                  <Button size="sm" className="h-7 gap-1 bg-gradient-to-r from-cyan-500 to-violet-500 px-3 text-[10px] font-bold text-zinc-950 hover:from-cyan-400 hover:to-violet-400 shadow-[0_0_14px_rgba(111,232,184,0.3)]"
+                  <Button size="sm" className="h-7 gap-1 bg-cyan-500 px-3 text-[10px] font-bold text-zinc-950 hover:bg-cyan-400 shadow-sm"
                     onClick={() => { setStageIdx(curIdx + 1); setWrongPick(null) }}>
                     Next stage: {CASE_SIM[curIdx + 1].badge.toLowerCase()} <ChevronDown className="h-3 w-3 rotate-[-90deg]" />
                   </Button>
