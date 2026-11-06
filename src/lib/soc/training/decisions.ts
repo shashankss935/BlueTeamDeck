@@ -95,6 +95,37 @@ export interface CompiledSet {
 
 const T = DECISION_POINTS_MAX
 
+/* ---- v29 · R10: level-aware hints --------------------------------
+ * The same facts at every tier, a different coaching posture:
+ *   L1 → one extra DIRECTIVE first hint — a navigational scaffold that
+ *        names the strongest evidence tab this tier can actually open.
+ *        It carries no verdict information.
+ *   L2 → the compiled hints, unchanged (the baseline).
+ *   L3 → the same hints with directive openers reframed as questions
+ *        (Socratic): seniors get prompts to defend, not procedures to run.
+ * The reframes are bounded pattern rewrites of the known directive openers;
+ * an unmatched hint passes through untouched, so the pass can only soften
+ * phrasing — it can never introduce or leak answer material. */
+const SOCRATIC_REFRAMES: Array<[RegExp, (m: RegExpExecArray) => string]> = [
+  [/^Work the checklist: (.+)$/, (m) => `Which checklist items actually decide the verdict — and what does each tell you? (${m[1]})`],
+  [/^Start from the (.+?) tab: (.+)$/, (m) => `What does the ${m[1]} tab prove here? ${m[2]}`],
+  [/^Check the Entities tab — (.+)$/, (m) => `What does the Entities tab add beyond the raw log? ${m[1]}`],
+  [/^Compare entities across alerts: (.+)$/, (m) => `What would entity overlap across these alerts mean? ${m[1]}`],
+  [/^Walk each correlated alert and list (.+)$/, (m) => `For each correlated alert, can you enumerate ${m[1]}`],
+  [/^Anchor on the timestamp column — (.+)$/, (m) => `Does your ordering survive the clock? ${m[1]}`],
+  [/^Look for the artifacts tied to the technique: (.+)$/, (m) => `Which artifacts must this technique leave behind? ${m[1]}`],
+  [/^Eliminate queries that search nothing discriminating — (.+)$/, (m) => `Is a query that searches nothing discriminating still a hunt? ${m[1]}`],
+  [/^Distinguish carefully: (.+)$/, (m) => `Is the detection wrong — or is the activity authorized? ${m[1]}`],
+]
+
+function socratize(hint: string): string {
+  for (const [re, rewrite] of SOCRATIC_REFRAMES) {
+    const m = re.exec(hint)
+    if (m) return rewrite(m)
+  }
+  return hint
+}
+
 /** Server DTO projection — strips all grading material before anything leaves
  *  the process. This is the ONLY sanctioned way to ship a decision to the UI. */
 export function toDecisionDTO(d: DecisionDef): DecisionDTO {
@@ -142,7 +173,7 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
   let step = 0
   const push = (d: Omit<DecisionDef, 'step'>) => {
     step += 1
-    out.push({ ...d, step })
+    out.push({ ...d, step, hints: levelizeHints(d) })
   }
 
   /* ---- helpers bound to this scenario ---- */
@@ -151,6 +182,22 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
   const lockedTabs = LOCKED_TABS_BY_LEVEL[level]
   const firstOpenTab = (arts: Artifact[]): string =>
     arts.find((x) => !lockedTabs.has(x.tab))?.tab ?? 'Logs'
+
+  // v29 · R10: resolve a decision's alert for the L1 starter hint
+  const alertById = (id: string): PlatformAlert | undefined =>
+    [alerts.primary, ...alerts.chain, ...alerts.noise].find((a) => a.id === id)
+
+  function levelizeHints(d: Omit<DecisionDef, 'step'>): string[] {
+    const base = d.hints ?? []
+    if (!base.length) return base
+    if (level === 'L1') {
+      const owner = (d.alertId ? alertById(d.alertId) : undefined) ?? alerts.primary
+      const tab = firstOpenTab(artifactsFor(owner))
+      return [`Start here: open the ${tab} tab and read the raw evidence end-to-end before you answer.`, ...base]
+    }
+    if (level === 'L3') return base.map(socratize)
+    return base
+  }
 
   const classifyDecision = (a: PlatformAlert, opts?: { points?: number; skills?: SkillId[]; promptPrefix?: string }): Omit<DecisionDef, 'step'> => {
     const arts = artifactsFor(a)

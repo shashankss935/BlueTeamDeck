@@ -15,6 +15,9 @@ import {
 
 const PORT = 3004
 const NEXT_INGEST = 'http://localhost:3000/api/soc/ingest'
+// R3: shared secret with the platform ingest route. Set the SAME value in the
+// platform's env (SOC_INGEST_TOKEN) to close anonymous alert injection.
+const INGEST_TOKEN = process.env.SOC_INGEST_TOKEN
 
 const httpServer = createServer()
 const io = new Server(httpServer, {
@@ -124,7 +127,10 @@ async function pushToPlatform(alert: EngineAlert) {
   try {
     await fetch(NEXT_INGEST, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(INGEST_TOKEN ? { 'x-soc-ingest-token': INGEST_TOKEN } : {}),
+      },
       body: JSON.stringify(alert),
       signal: AbortSignal.timeout(4000),
     })

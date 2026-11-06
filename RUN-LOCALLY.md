@@ -39,6 +39,28 @@ fine for practice runs; keep `npm run dev` locally if you want durable progress.
 
 **Railway / Render / a VPS:** `npm install && npm run build && npm start` (port 3000).
 
+## Optional: the detection engine + ingest security
+
+The alert-generation simulator is a separate mini-service:
+
+```bash
+cd mini-services/soc-engine && bun install && bun run index.ts   # port 3004
+```
+
+It pushes generated alerts into the platform at `/api/soc/ingest`. On any shared
+deployment, set the same shared secret in BOTH processes so anonymous callers
+cannot inject fake alerts:
+
+```bash
+# platform (Next.js)
+SOC_INGEST_TOKEN=some-long-random-value npm start
+
+# engine (separate terminal)
+SOC_INGEST_TOKEN=some-long-random-value bun run index.ts
+```
+
+Without the variable (local dev) the ingest endpoint stays open — zero-config.
+
 ## What's inside
 
 | Area | Where |

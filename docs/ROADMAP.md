@@ -2,6 +2,7 @@
 
 > Built strictly from findings in this inspection (2026-11-04, git `d9535e1`). "Mandatory" = correctness/security/regression risk; "Optional" = product enhancement.
 > **UPDATE 2026-11-04 (post-fix pass): R1, R2, R4, R6 and R9 are DONE** — verified by `bun test tests/` (106 pass incl. `training-api.test.ts`, `evidence-consistency.test.ts`, `siem-query.test.ts`), `npm run lint` → 0 errors, `npm run build` passing with `ignoreBuildErrors` removed, and a live browser check of the terminal `query` command and a phish-to-c2 campaign (shared payload hash, campaign clock, C2 DNS resolving to the attacker IP).
+> **UPDATE 2026-11-06: R3, R5, R10, R13 and R14 are ALSO DONE** — R3 ingest gate (`SOC_INGEST_TOKEN` + `x-soc-ingest-token` header, constant-time compare, unset = local-dev open) with `tests/ingest-auth.test.ts`; R5 verified already guarded (`engine.ts` completeScenario rejects non-active instances before any DB write); R10 level-aware hints (L1 directive "Start here" scaffold / L2 baseline / L3 Socratic reframes) with route-level contract tests; R13 verified by audit script — all 90 templates reachable via category filters; R14 verified already wired (recommendation banner one-click starts a skill-filtered scenario). Suite now 125 pass.
 
 ## 1. Critical correctness & security fixes — **Mandatory**
 
@@ -12,19 +13,15 @@
 ### R2. Fix the 5 lint errors (`react-hooks/set-state-in-effect`) — ✅ DONE (2026-11-04)
 - **Fix shipped:** render-adjust pattern for palette reset (`interaction.tsx`), rAF-scheduled setState for Confetti + rank-up (`interaction.tsx`, `soc-app.tsx`), typewriter no longer resets state in the effect body. `npm run lint` → 0 errors; palette/confetti/typewriter verified in browser.
 
-### R3. Gate `/api/soc/ingest` with a shared token (engine ↔ platform)
-- **Why:** anonymous alert injection spoofs the training environment.
-- **Files:** `ingest/route.ts`, `mini-services/soc-engine/index.ts` (add header), env var (e.g. `SOC_INGEST_TOKEN`, optional for local dev).
-- **Acceptance:** POST without token → 401; engine alerts still flow (browser shows new alerts).
-- **Risk:** deployment coupling — engine must be restarted with the new env.
+### R3. Gate `/api/soc/ingest` with a shared token (engine ↔ platform) — ✅ DONE (2026-11-06)
+- **Fix shipped:** route requires `x-soc-ingest-token` to equal `SOC_INGEST_TOKEN` (constant-time compare) whenever the env var is set; unset keeps local dev open. `mini-services/soc-engine/index.ts` sends the header from its own env. Documented in `RUN-LOCALLY.md`.
+- **Tests:** `tests/ingest-auth.test.ts` — no header → 401, wrong header → 401, matching header → 200, invalid payload with valid token → 400, unset → open.
 
 ### R4. Turn `typescript.ignoreBuildErrors` off — ✅ DONE (2026-11-04)
 - **Fix shipped:** flag removed from `next.config.ts`; `npm run build` passes with type-checking enabled (verified).
 
-### R5. Duplicate-`complete` guard (minor correctness)
-- **Why:** calling `complete` twice inserts two `TrainingAttempt` rows (same instance id).
-- **Files:** `training/engine.ts` (mark instance completed), `route.ts`.
-- **Acceptance:** second `complete` → `{ok:false}` or idempotent same-row; test added.
+### R5. Duplicate-`complete` guard (minor correctness) — ✅ DONE (verified 2026-11-06)
+- **State:** `completeScenario()` rejects any instance whose status is not `active` BEFORE scoring or the DB write (`engine.ts`), so a second `complete` returns `{ok:false}` and inserts nothing.
 
 ## 2. Evidence integrity & scenario realism — **Mandatory (trust of the product)**
 
@@ -56,10 +53,9 @@
 
 ## 4. L1/L2/L3 training quality
 
-### R10. Level-aware hints
-- **Why:** hints are identical across levels (mechanism + content); L1 fresher needs more scaffolding than L3.
-- **Files:** `decisions.ts` (hint text per level band), `engine.ts requestHint`.
-- **Acceptance:** L1 hints more directive than L3 on the same template; no answer leakage (extend leak test to hints).
+### R10. Level-aware hints — ✅ DONE (2026-11-06)
+- **Fix shipped:** `decisions.ts compileScript` now levelizes every decision's hints: **L1** gets an extra directive first hint ("Start here: open the {strongest unlocked} tab…" — navigational only, no verdict content); **L2** unchanged baseline; **L3** reframes directive openers as Socratic questions via a bounded rewrite map (unmatched hints pass through, so nothing new can leak).
+- **Tests:** route-level contract tests in `training-api.test.ts` (L1 starter present + leak-free, L3 no directive openers, L2 untouched).
 
 ### R11. Same-scenario cross-level replays
 - **Why:** currently level changes the template pool (no key fits all three); re-running "the same incident" at L2 after L1 is impossible — a missed teaching pattern.
@@ -73,17 +69,13 @@
 - **Files:** `ids.ts` RNG helpers (accept seed), `engine.ts` (selection hash → seed).
 - **Acceptance:** same seed → identical evidence + options; default remains random; tests use seeds.
 
-### R13. Grow the benign set into `templateKeys`
-- **Why:** the 6 v13 benign-lookalike templates are unreachable via category filters (not listed in any `templateKeys`), only via the intersection fallback — an inconsistency between intent and config.
-- **Files:** `types.ts TRAINING_CATEGORIES` (add keys), re-run level-fit tests.
-- **Acceptance:** filters "phishing"/"admin" etc. can actually select the benign lookalikes.
+### R13. Grow the benign set into `templateKeys` — ✅ DONE (verified 2026-11-06)
+- **State:** audit script (`scripts/audit-r13-benign-reach.ts`) confirms **0 unlisted templates** — every one of the 90 keys is reachable through `TRAINING_CATEGORIES` (directly or via a chain).
 
 ## 6. Adaptive learning & recommendations
 
-### R14. Weakest-skill drill generator
-- **Why:** `recommendNext` exists (engine.ts:548-572) but recommendations are static links; a one-click "drill my weakest skill" that starts a filtered scenario would close the loop.
-- **Files:** training-view.tsx (button → `POST start` with `skills:[weakest]`), engine already supports skill filter.
-- **Acceptance:** started scenario's skill mapping includes the target skill; attempts move `skillProfile`.
+### R14. Weakest-skill drill generator — ✅ DONE (verified 2026-11-06)
+- **State:** the Training Lab recommendation banner ("Recommended for you — targeted at your weakest skills") one-click starts `recommendNext()`'s skill-filtered selection via `start(r.selection)`; the engine honors the `skills` filter when picking the template.
 
 ## 7. SOC Shift debrief & reporting
 
@@ -105,16 +97,17 @@
 ### R18. Accessibility pass on the triage workspace (keyboard nav through evidence tabs, focus rings — current custom interactions rely on hover).
 ### R19. Virtualize the alert queue >100 items and the academy exam list.
 ### R20. Clean unused dependencies (`next-auth` either wire up per S1 or remove; drop `@dnd-kit/*`, `@tanstack/*`, `@mdxeditor/editor`, `docx`, `framer-motion`, `next-intl`, … — install-time only, zero runtime cost).
-### R21. Update stale docs/comments: `RUN-LOCALLY.md` (add engine startup `cd mini-services/soc-engine && bun install && bun run index.ts`), `templates.ts:3` header (46), `academy-tracks.ts:4` header (300 exam questions), `soc-client.ts:253` proxy comment.
+### R21. Update stale docs/comments — ✅ DONE (verified 2026-11-06)
+- `RUN-LOCALLY.md` now documents engine startup AND the `SOC_INGEST_TOKEN` shared secret; `templates.ts:3` header already reads 90; `academy-tracks.ts` no longer exists (reorganized into `academy-exam-meta.ts` etc.); `soc-client.ts` proxy comment is accurate (`/engine/` → 127.0.0.1:3004).
 
 ## Suggested order
 
 ```
-Sprint 1 (safety):  R1 → R2 → R5 → R4 → R21
-Sprint 2 (trust):   R6 → R7 → R3 → R8
-Sprint 3 (depth):   R9 → R10 → R11
-Sprint 4 (loop):    R14 → R15 → R12 → R13 → R16
-Continuous:         R17-R20 polish
+Sprint 1 (safety):  R1 → R2 → R5 → R4 → R21   ✅ done except R21
+Sprint 2 (trust):   R6 → R7 → R3 → R8         ✅ R6, R3 done; R7, R8, R21 open
+Sprint 3 (depth):   R9 → R10 → R11            ✅ R9, R10 done; R11 open
+Sprint 4 (loop):    R14 → R15 → R12 → R13 → R16   ✅ R14, R13 done; R15, R12, R16 open
+Continuous:         R17-R20 polish             open
 ```
 
 Each item above is sized to be one focused PR with its own tests; none requires a schema change except R7 and R15 (both additive, `prisma db push` with a `db/custom.db` backup first).

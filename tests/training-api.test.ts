@@ -127,3 +127,47 @@ describe('training API contract: GET /api/soc/training', () => {
     expect((await GET(req('GET', '?view=bogus'))).status).toBe(400)
   })
 })
+
+describe('R10: level-aware hints (same facts, tiered coaching posture)', () => {
+  test('L1 start: every decision carries a directive "Start here" first hint', async () => {
+    const res = await POST(req('POST', '', { type: 'start', selection: { ...SEL, level: 'L1', mode: 'guided', categories: ['phishing'] } }))
+    expect(res.status).toBe(200)
+    const json = await res.json() as { decisions: Array<{ hints: string[] }> }
+    expect(json.decisions.length).toBeGreaterThan(0)
+    for (const d of json.decisions) {
+      expect(d.hints.length).toBeGreaterThanOrEqual(2)
+      expect(d.hints[0].startsWith('Start here:')).toBe(true)
+      // the starter is navigational only — it names a tab, never a verdict
+      expect(/verdict|disposition|answer is|true positive of the/.test(d.hints[0])).toBe(false)
+    }
+    for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
+  })
+
+  test('L3 start: hints are Socratic — no directive starter, no imperative openers', async () => {
+    const res = await POST(req('POST', '', { type: 'start', selection: { ...SEL, level: 'L3', mode: 'hunt', categories: ['c2'] } }))
+    expect(res.status).toBe(200)
+    const json = await res.json() as { decisions: Array<{ hints: string[] }> }
+    expect(json.decisions.length).toBeGreaterThan(0)
+    for (const d of json.decisions) {
+      expect(d.hints.length).toBeGreaterThanOrEqual(2)
+      for (const h of d.hints) {
+        expect(h.startsWith('Start here:')).toBe(false)
+        // every known directive opener must have been reframed as a question
+        expect(/^Work the checklist:/.test(h)).toBe(false)
+        expect(/^Start from the /.test(h)).toBe(false)
+        expect(/^Check the Entities tab/.test(h)).toBe(false)
+        expect(/^Distinguish carefully:/.test(h)).toBe(false)
+      }
+    }
+    for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
+  })
+
+  test('L2 start: hints unchanged — no starter scaffold (baseline posture)', async () => {
+    const res = await POST(req('POST', '', { type: 'start', selection: SEL }))
+    expect(res.status).toBe(200)
+    const json = await res.json() as { decisions: Array<{ hints: string[] }> }
+    for (const d of json.decisions) {
+      expect(d.hints[0].startsWith('Start here:')).toBe(false)
+    }
+  })
+})
