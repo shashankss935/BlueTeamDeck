@@ -100,11 +100,11 @@ export function KpiCard({ label, value, sub, tone, icon }: {
   const numeric = typeof value === 'number' ? value : null
   const counted = useCountUp(numeric ?? 0)
   return (
-    <div className="card-hover card-spotlight rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+    <div className="card-hover card-spotlight glass-card rounded-xl p-4">
       <div className="flex items-start justify-between">
         <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">{label}</div>
         {icon ? (
-          <div className="flex h-7 w-7 items-center justify-center rounded-md border border-zinc-800 bg-zinc-900/60">{icon}</div>
+          <div className="glass-inset flex h-7 w-7 items-center justify-center rounded-md border border-zinc-800/60">{icon}</div>
         ) : null}
       </div>
       <div className={cn('mt-1 font-mono text-2xl font-bold tabular-nums', tone ?? 'text-zinc-100')}>
@@ -119,7 +119,7 @@ export function Panel({ title, right, children, className }: {
   title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string
 }) {
   return (
-    <div className={cn('panel-hover card-spotlight overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40', className)}>
+    <div className={cn('panel-hover card-spotlight glass-card overflow-hidden rounded-xl', className)}>
       {title ? (
         <div className="relative flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
           {/* neon hairline accent along the header */}

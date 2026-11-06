@@ -40,8 +40,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       title="Toggle light / dark theme"
       data-tip="Light / dark"
       className={cn(
-        'press tip relative flex h-7 w-7 items-center justify-center rounded-md border transition-colors',
-        'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-cyan-400/40 hover:text-zinc-200',
+        'press tip glass-inset relative flex h-7 w-7 items-center justify-center rounded-md border border-zinc-800/60 text-zinc-400 transition-colors hover:border-cyan-400/40 hover:text-zinc-200',
         className,
       )}
     >

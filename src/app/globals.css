@@ -44,13 +44,16 @@
 }
 
 /* ============================================================
-   GRAPHITE & ELECTRIC CYAN (v27)
+   GRAPHITE & ELECTRIC CYAN (v27) + LIQUID GLASS (v28)
    Fifth identity in the series (zinc/teal → navy/cyan →
    ultraviolet → nightwatch → this): a premium enterprise SOC
    aesthetic. Deep graphite surfaces, electric-cyan interaction
    accent, professional blue secondary, semantic security
-   severity colors. Neutral, high-contrast, information-first —
-   no neon, no glows, no decorative noise.
+   severity colors. Neutral, high-contrast, information-first.
+   v28 layers an iPhone-inspired Liquid Glass material on top:
+   translucent frosted surfaces, top-lit specular rims, and
+   floating depth. Inks, severity semantics and restraint stay
+   — only the material language changes.
    ============================================================ */
 
 /* ---- semantic surface tokens ---------------------------------- */
@@ -322,8 +325,8 @@ html.dark {
   --chart-grid: #e5eef5;
   --chart-tick: #526579;
   --chart-tick-strong: #33475c;
-  --chart-tip-bg: #ffffff;
-  --chart-tip-border: #d7e1ea;
+  --chart-tip-bg: rgba(255, 255, 255, 0.76);
+  --chart-tip-border: rgba(185, 202, 216, 0.65);
   --chart-tip-text: #33475c;
   --chart-cursor: rgba(8, 145, 178, 0.06);
 }
@@ -331,10 +334,16 @@ html.dark {
   --chart-grid: #1d3041;
   --chart-tick: #7e93a8;
   --chart-tick-strong: #b9c9d8;
-  --chart-tip-bg: #172635;
-  --chart-tip-border: #34495a;
+  --chart-tip-bg: rgba(17, 28, 40, 0.78);
+  --chart-tip-border: rgba(52, 73, 90, 0.6);
   --chart-tip-text: #d3dee9;
   --chart-cursor: rgba(34, 211, 238, 0.05);
+}
+/* recharts tooltips become glass: the translucent --chart-tip-bg
+   above needs a backdrop blur to read as frosted, not muddy */
+.recharts-default-tooltip {
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
 }
 
 /* RangeMark logo ink — one var pair so the same SVG flips with the theme */
@@ -351,12 +360,86 @@ html.dark {
   --mark-gold: #fbbf24;
 }
 
-/* flat professional canvas — no ambience layers, no grids */
+/* ============================================================
+   LIQUID GLASS (v28) — material layer
+   Apple's design language, translated for an ops console:
+   • translucency — surfaces pick up the canvas behind them
+     (backdrop blur + saturation)
+   • specular rims — a hairline of light wrapping the edge,
+     brighter where the "light" hits (top-left)
+   • depth — soft shadows make chrome float above content
+   • wells — inputs and segmented controls sit recessed
+   Materials: .glass (chrome) · .glass-card (panels) ·
+   .glass-pop (menus/palette) · .glass-modal (dialogs) ·
+   .glass-inset (wells) · .glass-field (inputs) · .glass-btn
+   Severity inks, focus rings and text contrast are untouched.
+   ============================================================ */
+
+/* ---- material tokens (derived from the v27 surface palette) ---- */
+:root {
+  --glass-blur: 16px;
+  --glass-sat: 165%;
+  --glass-chrome: rgba(255, 255, 255, 0.5);
+  --glass-card: rgba(255, 255, 255, 0.5);
+  --glass-pop: rgba(255, 255, 255, 0.8);
+  --glass-modal: rgba(255, 255, 255, 0.74);
+  --glass-inset: rgba(237, 243, 248, 0.55);
+  --glass-field: rgba(244, 247, 250, 0.62);
+  --glass-btn: rgba(255, 255, 255, 0.62);
+  --glass-border: rgba(185, 202, 216, 0.65);
+  --glass-edge-hi: rgba(255, 255, 255, 0.98);
+  --glass-edge-lo: rgba(255, 255, 255, 0.55);
+  --glass-sheen: rgba(255, 255, 255, 0.42);
+  --glass-shadow: 0 2px 8px -4px rgba(23, 37, 54, 0.1), 0 8px 28px -12px rgba(23, 37, 54, 0.24);
+  --glass-shadow-pop: 0 4px 12px -6px rgba(23, 37, 54, 0.14), 0 24px 56px -16px rgba(23, 37, 54, 0.34);
+  --glass-well: inset 0 1px 2px rgba(23, 37, 54, 0.1), inset 0 0 0 1px rgba(23, 37, 54, 0.04);
+  --glass-well-top: rgba(23, 37, 54, 0.05);
+}
+html.dark {
+  --glass-chrome: rgba(14, 23, 34, 0.5);
+  --glass-card: rgba(18, 30, 42, 0.52);
+  --glass-pop: rgba(19, 32, 46, 0.8);
+  --glass-modal: rgba(16, 27, 39, 0.76);
+  --glass-inset: rgba(9, 15, 22, 0.42);
+  --glass-field: rgba(11, 17, 24, 0.42);
+  --glass-btn: rgba(23, 38, 53, 0.6);
+  --glass-border: rgba(52, 73, 90, 0.55);
+  --glass-edge-hi: rgba(213, 234, 248, 0.38);
+  --glass-edge-lo: rgba(213, 234, 248, 0.12);
+  --glass-sheen: rgba(213, 234, 248, 0.05);
+  --glass-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.32), 0 10px 32px -12px rgba(0, 0, 0, 0.5);
+  --glass-shadow-pop: 0 4px 12px -6px rgba(0, 0, 0, 0.4), 0 28px 64px -16px rgba(0, 0, 0, 0.66);
+  --glass-well: inset 0 1px 3px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255, 255, 255, 0.025);
+  --glass-well-top: rgba(0, 0, 0, 0.2);
+}
+
+/* ---- ambient canvas — what the glass refracts ----
+   Two very quiet brand-tinted glows + a centre lift give the
+   frosted surfaces something to blur. Static by design. */
 body {
   background: #f4f7fa;
 }
 html.dark body {
   background: #0b1118;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1000px 700px at 78% 14%, rgba(8, 145, 178, 0.24), transparent 60%),
+    radial-gradient(900px 620px at 12% 78%, rgba(37, 99, 235, 0.2), transparent 58%),
+    radial-gradient(1500px 950px at 50% 42%, rgba(255, 255, 255, 0.55), transparent 70%),
+    #f4f7fa;
+}
+html.dark body::before {
+  background:
+    radial-gradient(1050px 720px at 78% 12%, rgba(34, 211, 238, 0.21), transparent 60%),
+    radial-gradient(950px 650px at 10% 80%, rgba(59, 130, 246, 0.17), transparent 58%),
+    radial-gradient(1600px 1000px at 50% 46%, rgba(34, 55, 76, 0.8), transparent 72%),
+    #0b1118;
 }
 
 /* brand accent — cyan → blue, quiet two-ink gradient for short labels */
@@ -370,14 +453,207 @@ html.dark body {
   background-image: linear-gradient(100deg, #22d3ee 0%, #3b82f6 100%);
 }
 
-/* app chrome surfaces — opaque, quietly distinct from the canvas */
+/* ---- chrome material: top bar, sidebar, ticker, mobile nav ---- */
 .glass {
-  background: #ffffff;
-  border-color: #d7e1ea;
+  background-color: var(--glass-chrome);
+  background-image: linear-gradient(180deg, var(--glass-sheen), transparent 42%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-edge-hi);
 }
-.dark .glass {
-  background: #0e1722;
-  border-color: #263746;
+
+/* ---- card material: content panels, KPI tiles ---- */
+.glass-card {
+  position: relative;
+  background-color: var(--glass-card);
+  background-image: linear-gradient(180deg, var(--glass-sheen), transparent 34%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-edge-hi);
+}
+
+/* ---- pop material: menus, command palette, notification panel ---- */
+.glass-pop {
+  position: relative;
+  background-color: var(--glass-pop);
+  background-image: linear-gradient(180deg, var(--glass-sheen), transparent 30%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  backdrop-filter: blur(22px) saturate(175%);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
+}
+
+/* ---- modal material: dialogs, sheets ---- */
+.glass-modal {
+  position: relative;
+  background-color: var(--glass-modal);
+  background-image: linear-gradient(180deg, var(--glass-sheen), transparent 28%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
+}
+
+/* signature specular rim — a hairline of light wrapping the edge.
+   Brighter top-left / bottom-right, dimmer on the sides: reads as
+   a lit glass edge, not a glow. Needs no element restructure. */
+.glass-card::after,
+.glass-pop::after,
+.glass-modal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    165deg,
+    var(--glass-edge-hi) 0%,
+    var(--glass-edge-lo) 16%,
+    transparent 38%,
+    transparent 62%,
+    var(--glass-edge-lo) 84%,
+    var(--glass-edge-hi) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ---- well material: segmented controls, chips, info boxes ----
+   (background + shadow only — borders keep whatever utilities the
+   host already carries, so hover:border-* classes stay effective) */
+.glass-inset {
+  background: var(--glass-inset);
+  box-shadow: var(--glass-well);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  backdrop-filter: blur(8px) saturate(140%);
+}
+
+/* ---- field material: inputs, textareas, select triggers ----
+   (no box-shadow — focus rings must win; the top-of-well shading
+   is faked with a background gradient so it can never collide) */
+.glass-field {
+  background-color: var(--glass-field);
+  background-image: linear-gradient(180deg, var(--glass-well-top), transparent 9px);
+  -webkit-backdrop-filter: blur(6px) saturate(130%);
+  backdrop-filter: blur(6px) saturate(130%);
+}
+
+/* ---- button material: secondary / outline actions ---- */
+.glass-btn {
+  background: var(--glass-btn);
+  border-color: var(--glass-border);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+  transition: filter 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.glass-btn:not(:focus-visible) {
+  box-shadow: inset 0 1px 0 var(--glass-edge-hi), 0 1px 2px rgba(11, 17, 24, 0.12);
+}
+.glass-btn:hover {
+  background: color-mix(in srgb, var(--glass-btn) 70%, var(--primary) 6%);
+  /* token-driven hover rim (replaces per-view hover:border-cyan-* utilities
+      that this unlayered class would otherwise override) */
+  border-color: color-mix(in srgb, var(--ring) 32%, var(--glass-border));
+  filter: brightness(1.05);
+}
+.dark .glass-btn:hover {
+  filter: brightness(1.14);
+}
+.glass-btn:active {
+  filter: brightness(0.98);
+}
+.glass-btn:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 45%, transparent), inset 0 1px 0 var(--glass-edge-hi);
+}
+
+/* ---- the glass unifier ---------------------------------------
+   Hand-rolled translucent panels across the views (bg-zinc-900/40…70)
+   get frosted in one move — same trick as the palette remap above:
+   one rule, zero component churn. Deliberately near-opaque surfaces
+   (…/80, /95 — terminal chrome, palette) are left solid. */
+[class*="bg-zinc-900/40"],
+[class*="bg-zinc-900/50"],
+[class*="bg-zinc-900/60"],
+[class*="bg-zinc-900/70"] {
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+}
+
+/* ---- graceful degradation ---------------------------------- */
+/* browsers without backdrop-filter: solid, fully legible surfaces */
+@supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
+  :root {
+    --glass-chrome: #ffffff;
+    --glass-card: #ffffff;
+    --glass-pop: #ffffff;
+    --glass-modal: #ffffff;
+    --glass-inset: #edf3f8;
+    --glass-field: #ffffff;
+    --glass-btn: #edf3f8;
+  }
+  html.dark {
+    --glass-chrome: #0e1722;
+    --glass-card: #121e2a;
+    --glass-pop: #172635;
+    --glass-modal: #121e2a;
+    --glass-inset: #0b1118;
+    --glass-field: #121e2a;
+    --glass-btn: #1d3041;
+  }
+  .glass-card::after,
+  .glass-pop::after,
+  .glass-modal::after {
+    content: none;
+  }
+}
+
+/* a11y: honor the reduced-transparency preference — solid surfaces */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-chrome: #ffffff;
+    --glass-card: #ffffff;
+    --glass-pop: #ffffff;
+    --glass-modal: #ffffff;
+    --glass-inset: #edf3f8;
+    --glass-field: #ffffff;
+    --glass-btn: #edf3f8;
+  }
+  html.dark {
+    --glass-chrome: #0e1722;
+    --glass-card: #121e2a;
+    --glass-pop: #172635;
+    --glass-modal: #121e2a;
+    --glass-inset: #0b1118;
+    --glass-field: #121e2a;
+    --glass-btn: #1d3041;
+  }
+  .glass,
+  .glass-card,
+  .glass-pop,
+  .glass-modal,
+  .glass-inset,
+  .glass-field,
+  .glass-btn {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  [class*="bg-zinc-900/40"],
+  [class*="bg-zinc-900/50"],
+  [class*="bg-zinc-900/60"],
+  [class*="bg-zinc-900/70"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .glass-card::after,
+  .glass-pop::after,
+  .glass-modal::after {
+    content: none;
+  }
 }
 
 /* soft elevation (replaces the old colored glow rings) */
@@ -446,16 +722,17 @@ html.dark body {
 
 /* --- micro-interaction: card hover = border brighten + soft lift --- */
 .card-hover {
-  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease, filter 0.2s ease;
 }
 .card-hover:hover {
   transform: translateY(-1px);
   border-color: rgba(8, 145, 178, 0.45);
-  box-shadow: 0 6px 18px -10px rgba(23, 37, 54, 0.25);
+  box-shadow: 0 6px 18px -10px rgba(23, 37, 54, 0.25), inset 0 1px 0 var(--glass-edge-hi);
+  filter: brightness(1.02);
 }
 .dark .card-hover:hover {
   border-color: rgba(34, 211, 238, 0.35);
-  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.55), inset 0 1px 0 var(--glass-edge-hi);
 }
 
 /* quieter variant for large panels: border brighten only */
@@ -497,16 +774,13 @@ html.dark body {
 }
 .xp-float { animation: xp-float 2.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* hero chrome (rank-up banner, featured bars) — solid elevated surface */
+/* hero chrome (rank-up banner, featured bars) — liquid glass panel */
 .edge-gradient {
-  border: 1px solid #b9cad8;
-  background: #ffffff;
-  box-shadow: 0 12px 32px -16px rgba(23, 37, 54, 0.35);
-}
-.dark .edge-gradient {
-  border: 1px solid #34495a;
-  background: #172635;
-  box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
 }
 
 /* subtle breathing tint for "live" badges (no strobing) */
@@ -621,7 +895,7 @@ html.dark body {
 .dark .type-caret::after { color: #22d3ee; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 
-/* --- CSS-only tooltip --- */
+/* --- CSS-only tooltip — glass pill --- */
 .tip { position: relative; }
 .tip::after {
   content: attr(data-tip);
@@ -634,21 +908,20 @@ html.dark body {
   font-weight: 600;
   letter-spacing: 0.04em;
   padding: 4px 8px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.98);
-  border: 1px solid #b9cad8;
+  border-radius: 7px;
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid var(--glass-border);
   color: #33475c;
-  box-shadow: 0 6px 16px -8px rgba(23, 37, 54, 0.35);
+  box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease, transform 0.15s ease;
   z-index: 70;
 }
 .dark .tip::after {
-  background: rgba(23, 38, 53, 0.97);
-  border: 1px solid #34495a;
   color: #d3dee9;
-  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.6);
 }
 .tip:hover::after { opacity: 1; transform: translateX(-50%) scale(1); }
 
@@ -671,9 +944,10 @@ html.dark body {
    ============================================================ */
 @media print {
   body { background: #ffffff !important; }
+  body::before { display: none !important; }
   body * { visibility: hidden; }
   .aar-print, .aar-print * { visibility: visible; }
-  .aar-print { position: absolute; left: 0; top: 0; width: 100%; border-radius: 0 !important; border: 0 !important; box-shadow: none !important; }
+  .aar-print { position: absolute; left: 0; top: 0; width: 100%; border-radius: 0 !important; border: 0 !important; box-shadow: none !important; background: #ffffff !important; }
   .no-print { display: none !important; }
   .aar-avoid-break { break-inside: avoid; page-break-inside: avoid; }
   @page { margin: 14mm 12mm; }

@@ -52,7 +52,7 @@ export function NotifBell() {
           'relative flex h-7 w-7 items-center justify-center rounded-md border transition-colors',
           open
             ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-            : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200',
+            : 'glass-inset border-zinc-800/60 text-zinc-400 hover:text-zinc-200',
         )}
       >
         <Bell className="h-3.5 w-3.5" aria-hidden />
@@ -65,7 +65,7 @@ export function NotifBell() {
 
       {open ? (
         <div
-          className="absolute right-0 top-9 z-50 w-80 overflow-hidden rounded-md border border-zinc-800 bg-zinc-950 shadow-2xl shadow-black/60 sm:w-96"
+          className="glass-pop absolute right-0 top-9 z-50 w-80 overflow-hidden rounded-xl border border-zinc-800 sm:w-96"
           role="dialog"
           aria-label="Notification Center"
         >
@@ -89,7 +89,7 @@ export function NotifBell() {
               notifs.slice(0, 40).map((n) => (
                 <div
                   key={n.id}
-                  className="flex items-start gap-2.5 border-b border-zinc-800/60 px-3 py-2 last:border-b-0 hover:bg-zinc-900/60"
+                  className="flex items-start gap-2.5 border-b border-zinc-800/60 px-3 py-2 last:border-b-0 hover:bg-zinc-800/40"
                 >
                   <span className={cn('mt-1 h-2 w-2 shrink-0 rounded-full', DOT[n.sev])} aria-hidden />
                   <div className="min-w-0 flex-1">

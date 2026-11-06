@@ -67,7 +67,7 @@ function Clock() {
     const t = setInterval(f, 1000)
     return () => clearInterval(t)
   }, [])
-  return <span className="font-mono text-xs tabular-nums text-zinc-400">{now}</span>
+  return <span className="hidden font-mono text-xs tabular-nums text-zinc-400 sm:inline">{now}</span>
 }
 
 function TopStat({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
@@ -279,11 +279,13 @@ export function SocApp() {
       ) : null}
 
       {/* ---------- Top bar ---------- */}
-      <header className="glass z-10 flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
+      {/* z-30: chrome dropdowns (notification center) must float above the
+          main content — glass cards create stacking contexts via backdrop-filter */}
+      <header className="glass z-30 flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
         <div className="flex items-center gap-2.5">
           {/* v27: RangeMark — hexagon shield + signal trace */}
           <div className="ring-conic rounded-lg">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-800">
+            <div className="glass-inset flex h-8 w-8 items-center justify-center rounded-lg">
               <RangeMark className="h-6 w-6" />
             </div>
           </div>
@@ -323,7 +325,7 @@ export function SocApp() {
         <button
           onClick={() => setPaletteOpen(true)}
           aria-label="Open command palette"
-          className="press flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/50 px-2 py-1.5 text-[11px] font-medium text-zinc-500 transition-colors hover:border-cyan-400/40 hover:text-zinc-200 md:px-2.5"
+          className="press glass-inset flex items-center gap-2 rounded-md border border-zinc-800/60 px-2 py-1.5 text-[11px] font-medium text-zinc-500 transition-colors hover:border-cyan-400/40 hover:text-zinc-200 md:px-2.5"
         >
           <Search className="h-3.5 w-3.5" />
           <span className="hidden md:inline">Search</span>
@@ -433,8 +435,8 @@ export function SocApp() {
             </div>
           ))}
 
-          <div className="sticky bottom-0 mt-auto bg-sidebar px-4 pb-2 pt-3">
-            <div className="rounded-md border border-zinc-800/80 bg-zinc-900/50 p-2.5 text-[10px] leading-relaxed text-zinc-500">
+          <div className="sticky bottom-0 mt-auto bg-sidebar/60 px-4 pb-2 pt-3 backdrop-blur-sm">
+            <div className="glass-inset rounded-lg border border-zinc-800/60 p-2.5 text-[10px] leading-relaxed text-zinc-500">
               <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-zinc-600">Detection Engine</div>
               <div>generated <span className="font-mono text-cyan-300/90">{engine.generated}</span> alerts</div>
               <div>uptime <span className="font-mono text-cyan-300/90">{fmtDur(engine.uptimeSec)}</span></div>

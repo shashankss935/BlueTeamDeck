@@ -154,10 +154,10 @@ export function CommandPalette({ open, setOpen, items }: {
     <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Command palette">
       <button
         aria-label="Close command palette"
-        className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-[3px]"
+        className="absolute inset-0 cursor-default bg-black/45 backdrop-blur-md"
         onClick={() => setOpen(false)}
       />
-      <div className="animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900/95 shadow-[0_24px_64px_-16px_rgba(11,17,24,0.55)] backdrop-blur-xl">
+      <div className="glass-pop animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-zinc-700/70">
         {/* top hairline */}
         <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent" />
         <div className="flex items-center gap-2.5 border-b border-zinc-800/80 px-4">
@@ -367,11 +367,11 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
   }, [active, options.length])
 
   return (
-    <div ref={wrapRef} className={cn('relative flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900/50 p-0.5', className)} role="group">
+    <div ref={wrapRef} className={cn('glass-inset relative flex items-center gap-0.5 rounded-lg border border-zinc-800/60 p-0.5', className)} role="group">
       {pill ? (
         <span
           aria-hidden
-          className="absolute top-0.5 bottom-0.5 rounded-[5px] bg-cyan-500 transition-all duration-300 ease-out"
+          className="absolute top-0.5 bottom-0.5 rounded-[6px] bg-cyan-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_1px_3px_rgba(11,17,24,0.3)] transition-all duration-300 ease-out"
           style={{ left: pill.left, width: pill.width }}
         />
       ) : null}
