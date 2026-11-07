@@ -41,10 +41,12 @@ export function NotifBell() {
     <div className="relative" ref={wrap}>
       <button
         onClick={() => {
-          setOpen((o) => {
-            if (!o) markNotifsRead()
-            return !o
-          })
+          // side effects must stay OUT of the setState updater — React runs
+          // updater functions during render, so calling the store's
+          // markNotifsRead() there triggers "setState during render".
+          const next = !open
+          setOpen(next)
+          if (next) markNotifsRead()
         }}
         aria-label={`Notification center — ${notifUnread} unread events`}
         title="Notification Center — every event is logged here silently"
