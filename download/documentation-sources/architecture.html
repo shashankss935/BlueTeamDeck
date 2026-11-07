@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; height: 560px; background: #ffffff;
+         font-family: 'Segoe UI', 'DejaVu Sans', Arial, sans-serif; padding: 24px 28px; }
+  .wrap { display: flex; gap: 26px; height: 100%; align-items: stretch; }
+  .col { border: 1.6px solid #c0d0e2; border-radius: 10px; background: #f5f8fc;
+         padding: 14px 16px; display: flex; flex-direction: column; }
+  .col h3 { font-size: 15px; color: #1a4a7a; letter-spacing: 0.6px; margin-bottom: 3px; }
+  .col .sub { font-size: 11px; color: #5a7a96; margin-bottom: 12px; }
+  .node { border: 1px solid #c0d0e2; background: #ffffff; border-radius: 7px;
+          padding: 8px 10px; margin-bottom: 10px; }
+  .node b { font-size: 12.5px; color: #142840; display: block; }
+  .node span { font-size: 10.5px; color: #5a7a96; line-height: 1.35; display: block; margin-top: 2px; }
+  .node.hl { border-left: 3px solid #2d7ab3; }
+  .arrows { display: flex; flex-direction: column; justify-content: center; gap: 26px; width: 190px; }
+  .arrow { text-align: center; }
+  .arrow .lbl { font-size: 10.5px; color: #1a4a7a; background: #e4ecf5; border: 1px solid #c0d0e2;
+                border-radius: 10px; padding: 2px 8px; display: inline-block; margin-bottom: 2px; }
+  .arrow .line { font-size: 20px; color: #2d7ab3; line-height: 0.8; }
+  .c1 { width: 360px; } .c2 { width: 420px; } .c3 { width: 330px; }
+  .db { margin-top: auto; border: 1px solid #c0d0e2; background: #eef3fa; border-radius: 7px;
+        padding: 8px 10px; }
+  .db b { font-size: 12.5px; color: #142840; }
+  .db span { font-size: 10.5px; color: #5a7a96; display: block; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="col c1">
+      <h3>Browser</h3>
+      <div class="sub">single-page client (React 19)</div>
+      <div class="node hl"><b>SocApp shell + 18 views</b>
+        <span>src/components/soc/* — dashboard, triage, incidents, intel, vulns, training, academy, interview…</span></div>
+      <div class="node"><b>zustand store (soc-client.ts)</b>
+        <span>init(), refresh(), act() — delta-merges ActionOutcome results</span></div>
+      <div class="node"><b>Interview voice kit</b>
+        <span>MediaRecorder + VAD auto-stop → ASR; TTS playback</span></div>
+    </div>
+    <div class="arrows">
+      <div class="arrow"><span class="lbl">HTTP fetch · /api/soc/*</span><div class="line">&#8594;</div></div>
+      <div class="arrow"><span class="lbl">Socket.IO polling · /engine/</span><div class="line">&#8596;</div></div>
+    </div>
+    <div class="col c2">
+      <h3>Next.js server &nbsp;(:3000)</h3>
+      <div class="sub">App Router API routes + in-memory singleton state</div>
+      <div class="node hl"><b>14 API route handlers</b>
+        <span>state · action (36 mutations) · ingest · alert/[id] · training · academy · intel · vuln · vm/tick · interview · daily…</span></div>
+      <div class="node"><b>store.ts singleton</b>
+        <span>alerts (cap 300) · incidents · shift · metrics · redactAlert() gate</span></div>
+      <div class="node"><b>Training engine</b>
+        <span>startScenario → compileScript → gradeDecision → scoreInstance</span></div>
+      <div class="node"><b>/engine/[[...path]] proxy</b>
+        <span>streaming duplex proxy → 127.0.0.1:3004</span></div>
+      <div class="db"><b>SQLite via Prisma 6</b><span>db/custom.db — 12 models: profile, attempts, VM lifecycle, snapshot…</span></div>
+    </div>
+    <div class="arrows">
+      <div class="arrow"><span class="lbl">POST /api/soc/ingest</span><div class="line">&#8594;</div></div>
+    </div>
+    <div class="col c3">
+      <h3>soc-engine &nbsp;(Bun :3004)</h3>
+      <div class="sub">stateless detection simulator</div>
+      <div class="node hl"><b>Alert generator</b>
+        <span>inline templates + 7 attack chains, 4 intensity levels</span></div>
+      <div class="node"><b>Telemetry feeds</b>
+        <span>net:tick (1/s) · log:line (~1.1s) · engine:status</span></div>
+      <div class="node"><b>Socket.IO server</b>
+        <span>origin:'*' · in-memory only — restart resets it by design</span></div>
+    </div>
+  </div>
+</body>
+</html>
