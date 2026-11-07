@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic,
+  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -74,14 +74,9 @@ function Clock() {
   return <span className="hidden font-mono text-xs tabular-nums text-zinc-400 sm:inline">{now}</span>
 }
 
-function TopStat({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
-  return (
-    <div className="hidden items-center gap-1.5 md:flex">
-      <span className="text-[10px] uppercase tracking-wider text-zinc-600">{label}</span>
-      <span className={cn('font-mono text-xs font-bold tabular-nums', tone ?? 'text-zinc-200')}>{value}</span>
-    </div>
-  )
-}
+/* v32: raw NEW/OPEN/INC/MTTD/ACC counters removed from the chrome —
+   they duplicated the Command Center KPI row (which now carries
+   sparklines and movement pills) and crowded the top bar. */
 
 // v20: floating "+N XP" toast — reward juice every time XP moves.
 // `active` gates tracking until real data (engine + lab) has loaded,
@@ -122,7 +117,7 @@ function CelebrationBanner({ eyebrow, title, sub, icon }: { eyebrow: string; tit
 
 export function SocApp() {
   const {
-    ready, view, setView, init, refresh, metrics, progress, shift, engine,
+    ready, view, setView, init, refresh, progress, shift, engine,
     act, setIntensity, alerts,
   } = useSoc()
 
@@ -252,9 +247,12 @@ export function SocApp() {
   ]
 
   // v21: ops-floor ticker — latest alerts, newest first
+  // v32: each entry now carries its detection time — the strip reads as an
+  // operational feed with mono timestamps instead of a news marquee
   const tickerItems = useMemo(() => alerts.slice(0, 10).map((a) => ({
     key: a.id,
     text: `${a.severity.toUpperCase()} · ${a.title} — ${a.hostname}`,
+    time: new Date(a.createdAt).toLocaleTimeString([], { hour12: false }),
     color:
       a.severity === 'Critical' ? 'bg-red-400'
       : a.severity === 'High' ? 'bg-orange-400'
@@ -311,18 +309,9 @@ export function SocApp() {
           </span>
         </div>
 
-        {/* Intensity — v21 segmented control with sliding gradient pill.
-            v25: labelled as alert volume so the placeholder reads as a
-            setting, not a status. */}
-        <div className="hidden items-center gap-1.5 md:flex">
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-zinc-500">Volume</span>
-          <Segmented
-            options={engine.intensities.length ? engine.intensities : [{ key: 'normal', label: 'Normal', desc: '' }]}
-            active={engine.intensity}
-            onSelect={setIntensity}
-          />
-        </div>
-
+        {/* v32: engine intensity control moved out of the chrome — it is a
+            simulation setting, not an operational control. It now lives in
+            the sidebar “Detection Engine” box (and the ⌘K palette). */}
         <div className="flex-1" />
 
         {/* v21: command-palette trigger (⌘K) */}
@@ -336,29 +325,23 @@ export function SocApp() {
           <kbd className="hidden rounded border border-zinc-700 bg-zinc-800/70 px-1 py-px font-mono text-[9px] md:inline">⌘K</kbd>
         </button>
 
-        <TopStat label="New" value={newCount} tone="text-rose-400" />
-        <TopStat label="Open" value={metrics?.openAlerts ?? 0} tone="text-cyan-300" />
-        <TopStat label="Inc" value={metrics?.activeIncidents ?? 0} tone="text-orange-400" />
-        <TopStat label="MTTD" value={fmtDur(metrics?.mttdSec ?? null)} />
-        <TopStat label="Acc" value={`${metrics?.accuracy ?? 0}%`} tone={(metrics?.accuracy ?? 0) >= 80 ? 'text-emerald-400' : 'text-yellow-400'} />
-
+        {/* v32: analyst identity chip — quiet, operational. Rank + XP stay
+            accessible (tooltip + Career Progress) but no longer read as a
+            game score bolted onto the console chrome. */}
         {totalLevel ? (
           <div
             className={cn(
-              'relative hidden items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 sm:flex',
+              'tip relative hidden items-center gap-2 rounded-md border border-zinc-800/60 px-2.5 py-1 sm:flex',
               xpGain && 'animate-glow-breathe',
             )}
-            title={totalLevel.next ? `Next rank at ${totalLevel.next.min} XP` : 'Top rank reached'}
+            data-tip={totalLevel.next ? `${totalLevel.name} — ${totalLevel.next.min - totalXp} XP to ${totalLevel.next.name}` : `${totalLevel.name} — top rank reached`}
           >
-            <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">{totalLevel.name}</span>
-            <span className="font-mono text-xs font-bold tabular-nums text-zinc-100">{totalXp} XP</span>
-            <div className="xp-shimmer h-1 w-16 overflow-hidden rounded-full bg-zinc-800/80">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-700"
-                style={{ width: `${totalLevel.next ? Math.min(100, Math.max(4, ((totalXp - totalLevel.min) / (totalLevel.next.min - totalLevel.min)) * 100)) : 100}%` }}
-              />
+            <Shield className={cn('h-3.5 w-3.5', xpGain ? 'text-cyan-300' : 'text-zinc-500')} />
+            <div className="leading-tight">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-300">{totalLevel.name}</div>
+              <div className="font-mono text-[9px] tabular-nums text-zinc-500">{totalXp} XP</div>
             </div>
-            {/* v20: "+N XP" floats up from the rank chip */}
+            {/* v20: "+N XP" floats up from the identity chip on gains */}
             {xpGain ? (
               <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.5)]">
                 +{xpGain.amount} XP
@@ -445,6 +428,18 @@ export function SocApp() {
               <div>generated <span className="font-mono text-cyan-300/90">{engine.generated}</span> alerts</div>
               <div>uptime <span className="font-mono text-cyan-300/90">{fmtDur(engine.uptimeSec)}</span></div>
               <div>clients <span className="font-mono text-cyan-300/90">{engine.clients}</span></div>
+              {/* v32: simulation controller — alert-volume intensity lives
+                  here now, out of the operational chrome (⌘K also works) */}
+              {engine.intensities.length ? (
+                <div className="mt-2 border-t border-zinc-800/60 pt-2">
+                  <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-zinc-600">Alert volume</div>
+                  <Segmented
+                    options={engine.intensities}
+                    active={engine.intensity}
+                    onSelect={setIntensity}
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
         </aside>

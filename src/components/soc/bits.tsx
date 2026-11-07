@@ -7,6 +7,7 @@
 import { cn } from '@/lib/utils'
 import type { Severity, AlertStatus, GroundTruth } from '@/lib/soc/shared/ids'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Target } from 'lucide-react'
 
 // ============================================================
 // v20 interaction primitives — count-up numbers, hover lift,
@@ -93,8 +94,48 @@ export function GroundTruthBadge({ g }: { g: GroundTruth }) {
   )
 }
 
-export function KpiCard({ label, value, sub, tone, icon }: {
+// v32: micro trend line for KPI cards — a tiny inline SVG sparkline
+// (no chart lib: 20 points max, pure path, non-scaling stroke).
+export function Spark({ points, stroke, className }: { points: number[]; stroke: string; className?: string }) {
+  if (points.length < 2) return null
+  const w = 100
+  const h = 30
+  const min = Math.min(...points)
+  const max = Math.max(...points)
+  const span = max - min || 1
+  const step = w / (points.length - 1)
+  const y = (p: number) => h - 3 - ((p - min) / span) * (h - 6)
+  const d = points.map((p, i) => `${(i * step).toFixed(1)},${y(p).toFixed(1)}`).join(' ')
+  const lx = w
+  const ly = y(points[points.length - 1])
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={cn('mt-2 h-7 w-full', className)} aria-hidden>
+      <polyline
+        points={d}
+        fill="none"
+        stroke={stroke}
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+        opacity={0.8}
+      />
+      {/* live edge dot — marks the newest sample */}
+      <circle cx={lx} cy={ly} r={2} fill={stroke} />
+    </svg>
+  )
+}
+
+export interface KpiDelta {
+  text: string
+  dir: 'up' | 'down' | 'flat'
+  /** good = the movement is operationally desirable (criticals down, accuracy up…) */
+  good?: boolean
+}
+
+export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delta, target }: {
   label: string; value: ReactNode; sub?: string; tone?: string; icon?: ReactNode
+  spark?: number[]; sparkColor?: string; delta?: KpiDelta; target?: string
 }) {
   // numeric values tick up/down instead of hard-swapping
   const numeric = typeof value === 'number' ? value : null
@@ -107,10 +148,33 @@ export function KpiCard({ label, value, sub, tone, icon }: {
           <div className="glass-inset flex h-7 w-7 items-center justify-center rounded-md border border-zinc-800/60">{icon}</div>
         ) : null}
       </div>
-      <div className={cn('mt-1 font-mono text-2xl font-bold tabular-nums', tone ?? 'text-zinc-100')}>
-        {numeric != null ? counted : value}
+      <div className="mt-1 flex items-baseline gap-2">
+        <div className={cn('font-mono text-2xl font-bold tabular-nums', tone ?? 'text-zinc-100')}>
+          {numeric != null ? counted : value}
+        </div>
+        {/* v32: movement pill — “is this getting better or worse” at a glance */}
+        {delta ? (
+          <span
+            className={cn(
+              'inline-flex items-center gap-0.5 rounded px-1 py-px align-middle font-mono text-[10px] font-bold tabular-nums',
+              delta.dir === 'flat'
+                ? 'bg-zinc-500/10 text-zinc-400'
+                : delta.good
+                  ? 'bg-emerald-500/10 text-emerald-400'
+                  : 'bg-red-500/10 text-red-400',
+            )}
+          >
+            {delta.dir === 'up' ? '▲' : delta.dir === 'down' ? '▼' : '■'} {delta.text}
+          </span>
+        ) : null}
       </div>
-      {sub ? <div className="mt-0.5 text-[11px] text-zinc-500">{sub}</div> : null}
+      {spark && spark.length > 1 ? <Spark points={spark} stroke={sparkColor ?? '#22d3ee'} /> : null}
+      {sub ? <div className={cn('text-[11px] text-zinc-500', spark && spark.length > 1 ? 'mt-0.5' : 'mt-0.5')}>{sub}</div> : null}
+      {target ? (
+        <div className="mt-1 flex items-center gap-1 border-t border-zinc-800/60 pt-1 text-[9px] uppercase tracking-wider text-zinc-600">
+          <Target className="h-2.5 w-2.5" aria-hidden /> {target}
+        </div>
+      ) : null}
     </div>
   )
 }

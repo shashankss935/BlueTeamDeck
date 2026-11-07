@@ -59,8 +59,9 @@
 /* ---- semantic surface tokens ---------------------------------- */
 :root {
   --radius: 0.5rem;
-  /* light — cool grey-white workspace */
-  --background: #f4f7fa;
+  /* light — cool grey-white workspace (v32: deepened one step so white
+     panels separate cleanly instead of blending into the canvas) */
+  --background: #eef2f7;
   --foreground: #172536;
   --card: #ffffff;
   --card-foreground: #172536;
@@ -159,7 +160,7 @@
 */
 @theme {
   /* graphite neutrals — light ("cool grey-white") */
-  --color-zinc-950: #f4f7fa;
+  --color-zinc-950: #eef2f7;
   --color-zinc-900: #ffffff;
   --color-zinc-800: #d7e1ea;
   --color-zinc-700: #b9cad8;
@@ -379,14 +380,14 @@ html.dark {
 :root {
   --glass-blur: 16px;
   --glass-sat: 165%;
-  --glass-chrome: rgba(255, 255, 255, 0.5);
-  --glass-card: rgba(255, 255, 255, 0.5);
-  --glass-pop: rgba(255, 255, 255, 0.8);
-  --glass-modal: rgba(255, 255, 255, 0.74);
-  --glass-inset: rgba(237, 243, 248, 0.55);
-  --glass-field: rgba(244, 247, 250, 0.62);
-  --glass-btn: rgba(255, 255, 255, 0.62);
-  --glass-border: rgba(185, 202, 216, 0.65);
+  --glass-chrome: rgba(255, 255, 255, 0.62);
+  --glass-card: rgba(255, 255, 255, 0.8);
+  --glass-pop: rgba(255, 255, 255, 0.86);
+  --glass-modal: rgba(255, 255, 255, 0.82);
+  --glass-inset: rgba(233, 240, 246, 0.6);
+  --glass-field: rgba(241, 245, 249, 0.68);
+  --glass-btn: rgba(255, 255, 255, 0.7);
+  --glass-border: rgba(148, 170, 190, 0.78);
   --glass-edge-hi: rgba(255, 255, 255, 0.98);
   --glass-edge-lo: rgba(255, 255, 255, 0.55);
   --glass-sheen: rgba(255, 255, 255, 0.42);
@@ -417,7 +418,7 @@ html.dark {
    Two very quiet brand-tinted glows + a centre lift give the
    frosted surfaces something to blur. Static by design. */
 body {
-  background: #f4f7fa;
+  background: #eef2f7;
 }
 html.dark body {
   background: #0b1118;
@@ -429,10 +430,10 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(1000px 700px at 78% 14%, rgba(8, 145, 178, 0.24), transparent 60%),
-    radial-gradient(900px 620px at 12% 78%, rgba(37, 99, 235, 0.2), transparent 58%),
-    radial-gradient(1500px 950px at 50% 42%, rgba(255, 255, 255, 0.55), transparent 70%),
-    #f4f7fa;
+    radial-gradient(1000px 700px at 78% 14%, rgba(8, 145, 178, 0.2), transparent 60%),
+    radial-gradient(900px 620px at 12% 78%, rgba(37, 99, 235, 0.16), transparent 58%),
+    radial-gradient(1500px 950px at 50% 42%, rgba(255, 255, 255, 0.32), transparent 70%),
+    #eef2f7;
 }
 html.dark body::before {
   background:

@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
-import { KpiCard, Panel, SeverityBadge, StatusBadge, EmptyState, timeAgo, fmtDur, fmtClock, sourceColor } from './bits'
+import { KpiCard, Panel, SeverityBadge, StatusBadge, EmptyState, timeAgo, fmtDur, fmtClock, sourceColor, type KpiDelta } from './bits'
 import { useLabXp } from './use-lab-xp'
 import { levelFor } from '@/lib/soc/academy'
 import { Button } from '@/components/ui/button'
@@ -22,7 +22,7 @@ import {
 } from 'recharts'
 import {
   Flame, Radar, Timer, Target, TrendingUp, ChevronRight, Zap, ShieldCheck,
-  AlarmClock, Hourglass, Activity, ClipboardList, BookMarked, CalendarDays, Share2, Check, Play,
+  AlarmClock, Hourglass, Activity, ClipboardList, BookMarked, Share2, Check, Play,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
@@ -93,26 +93,28 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
 
   const modeLabel = spec.mode === 'ir' ? 'Incident Response' : spec.mode === 'hunt' ? 'Threat Hunt' : spec.mode === 'shift' ? 'Shift Triage' : spec.mode === 'independent' ? 'Independent' : 'Guided'
 
+  // v32: reframed as the analyst's shift briefing — a queued scenario from
+  // the training programme, not an arcade banner. Same feature, enterprise
+  // framing: quiet ink, no emoji, no cyan blast competing with the queue.
   return (
-    <div className="glass-card card-spotlight relative overflow-hidden rounded-xl p-4">
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-cyan-400/[0.06] to-transparent" aria-hidden />
+    <div className="glass-card card-spotlight relative overflow-hidden rounded-xl border-l-2 border-l-cyan-500/40 p-4">
       <div className="relative flex flex-wrap items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-cyan-400/10">
-          <CalendarDays className="h-5 w-5 text-cyan-300" />
+        <div className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-800/60">
+          <ClipboardList className="h-5 w-5 text-zinc-400" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-300">Daily Challenge #{spec.dayNumber}</span>
-            {streak > 0 ? <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">🔥 {streak}-day streak</span> : null}
-            {data.best > 1 ? <span className="text-[9px] text-zinc-600">best {data.best}</span> : null}
+            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-500">Shift briefing — daily scenario #{spec.dayNumber}</span>
+            {streak > 0 ? <span className="rounded bg-zinc-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold tabular-nums text-zinc-400">{streak}d streak</span> : null}
+            {data.best > 1 ? <span className="text-[9px] text-zinc-600">best x{data.best}</span> : null}
           </div>
-          <div className="mt-0.5 truncate text-sm font-bold text-zinc-100">{spec.title}</div>
+          <div className="mt-0.5 truncate text-sm font-semibold text-zinc-100">{spec.title}</div>
           <p className="mt-0.5 text-[10px] leading-snug text-zinc-500">{spec.level} · {modeLabel} — {spec.blurb}</p>
         </div>
         {today ? (
           <div className="flex items-center gap-3">
             <div className="text-right">
-              <div className={cn('font-mono text-lg font-black leading-none', today.pct >= 80 ? 'text-emerald-400' : today.pct >= 60 ? 'text-yellow-400' : 'text-orange-400')}>{today.pct}%</div>
+              <div className={cn('font-mono text-lg font-black leading-none tabular-nums', today.pct >= 80 ? 'text-emerald-400' : today.pct >= 60 ? 'text-yellow-400' : 'text-orange-400')}>{today.pct}%</div>
               <div className="mt-0.5 text-[9px] text-zinc-600">{today.hintsUsed} hint{today.hintsUsed === 1 ? '' : 's'} · {Math.max(1, Math.round(today.durationSec / 60))} min</div>
             </div>
             <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => void share()}>
@@ -121,8 +123,8 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
             </Button>
           </div>
         ) : (
-          <Button size="sm" className="press h-9 bg-cyan-400 font-bold text-zinc-950 hover:bg-cyan-300" disabled={busy} onClick={() => void startDaily()}>
-            <Play className="mr-1.5 h-3.5 w-3.5" /> {busy ? 'Starting…' : "Run today's challenge"}
+          <Button size="sm" className="press h-8 text-xs font-bold" disabled={busy} onClick={() => void startDaily()}>
+            <Play className="mr-1.5 h-3.5 w-3.5" /> {busy ? 'Starting…' : 'Run scenario'}
           </Button>
         )}
       </div>
@@ -143,6 +145,28 @@ interface SlaRow {
 
 function ageMinutes(a: PlatformAlert): number {
   return (Date.now() - new Date(a.createdAt).getTime()) / 60000
+}
+
+/** compact duration — “1h 40m” / “42m” — used for ages and countdowns */
+function fmtMin(m: number): string {
+  return m < 60 ? `${Math.round(m)}m` : `${Math.floor(m / 60)}h ${Math.round(m % 60)}m`
+}
+
+/** v32: working status → queue-owner readout (who is holding the alert) */
+function ownerOf(a: PlatformAlert): { label: string; tone: string } {
+  switch (a.status) {
+    case 'New': return { label: 'unassigned', tone: 'text-amber-300/90' }
+    case 'Investigating': return { label: 'you', tone: 'text-cyan-300' }
+    case 'Classified': return { label: 'tier 2 queue', tone: 'text-zinc-400' }
+    case 'Escalated': return { label: 'escalated', tone: 'text-orange-300' }
+    default: return { label: '—', tone: 'text-zinc-500' }
+  }
+}
+
+const RAIL: Record<string, string> = {
+  Critical: 'bg-red-500',
+  High: 'bg-orange-400',
+  Medium: 'bg-yellow-400',
 }
 
 export function DashboardView() {
@@ -176,17 +200,24 @@ export function DashboardView() {
   }, [alerts])
 
   // v14: SLA watchlist — open Critical/High sorted by most-aged
+  // v32: priority queue — capped per severity (3× Critical, 2× High,
+  // 1× Medium) so the top of the queue mirrors a real floor’s mix instead
+  // of five near-identical rows, then ranked by SLA pressure.
   const slaRows = useMemo<SlaRow[]>(() => {
     const open = alerts.filter((a) => !['Resolved'].includes(a.status) && SLA_MIN[a.severity])
-    return open
+    const rows = open
       .map((a) => {
         const slaMin = SLA_MIN[a.severity]
         const ageMin = ageMinutes(a)
         const pct = Math.min(100, (ageMin / slaMin) * 100)
         return { alert: a, ageMin, slaMin, pct, breached: ageMin >= slaMin }
       })
-      .sort((x, y) => y.pct - x.pct)
-      .slice(0, 5)
+    const cap: Record<string, number> = { Critical: 3, High: 2, Medium: 1 }
+    const picked: SlaRow[] = []
+    for (const sev of ['Critical', 'High', 'Medium']) {
+      picked.push(...rows.filter((r) => r.alert.severity === sev).sort((x, y) => y.pct - x.pct).slice(0, cap[sev]))
+    }
+    return picked.sort((x, y) => y.pct - x.pct)
   }, [alerts])
 
   const slaBreaches = slaRows.filter((r) => r.breached).length
@@ -232,18 +263,40 @@ export function DashboardView() {
     in: n.inMbps, out: n.outMbps,
   }))
 
+  // ---- v32: KPI telemetry — sparklines + movement vs the ~5-min-ago sample.
+  // The 1/min server samples are the source of truth; with fewer than two
+  // samples the deltas stay hidden instead of showing fake movement.
+  const hist = metricsHistory
+  const winMin = Math.min(5, Math.max(1, hist.length - 1))
+  const sparkOf = (key: 'open' | 'critical' | 'accuracy' | 'incidents'): number[] =>
+    hist.slice(-20).map((s) => s[key] as number)
+  const deltaOf = (key: 'open' | 'critical' | 'accuracy' | 'incidents', goodWhenUp: boolean): KpiDelta | undefined => {
+    if (hist.length < 2) return undefined
+    const last = hist[hist.length - 1][key] as number
+    const base = hist[Math.max(0, hist.length - 6)][key] as number
+    const diff = last - base
+    if (diff === 0) return { text: `0 / ${winMin}m`, dir: 'flat' }
+    return {
+      text: `${diff > 0 ? '+' : '−'}${Math.abs(diff)} / ${winMin}m`,
+      dir: diff > 0 ? 'up' : 'down',
+      good: goodWhenUp ? diff > 0 : diff < 0,
+    }
+  }
+  const mttdSpark = hist.slice(-20).map((s) => s.mttdSec).filter((v): v is number => v != null)
+
   return (
     <div className="space-y-4">
-      {/* v30 #5 — daily challenge banner */}
-      <DailyChallengeCard setView={setView} />
-
       {/* header row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold text-zinc-100">Command Center</h1>
-          <p className="text-xs text-zinc-500">
-            Live security operations overview · engine intensity <span className="font-semibold text-amber-300">{engine.intensityLabel}</span>
-            {shift?.active ? <span className="ml-2 text-emerald-400">● ON SHIFT</span> : <span className="ml-2 text-zinc-500">○ off shift</span>}
+          <p className="flex items-center gap-1.5 text-xs text-zinc-500">
+            <span
+              aria-hidden
+              className={cn('h-1.5 w-1.5 rounded-full', engine.connected ? 'animate-pulse-soft bg-emerald-400' : 'bg-red-400')}
+            />
+            SOC environment online · engine intensity <span className="font-semibold text-amber-300">{engine.intensityLabel}</span>
+            {shift?.active ? <span className="ml-1 text-emerald-400">● ON SHIFT</span> : <span className="ml-1 text-zinc-500">○ off shift</span>}
           </p>
         </div>
         <div className="flex gap-2">
@@ -256,44 +309,142 @@ export function DashboardView() {
         </div>
       </div>
 
-      {/* KPI row */}
+      {/* KPI row — v32: each tile carries its own trend line, a movement
+          pill vs the ~5-min-ago sample and an explicit target, so the row
+          answers “what is happening / what is getting worse” at a glance. */}
       <div className="stagger-children grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCard label="Critical open" value={critical} tone="text-red-400" sub="act now" icon={<Flame className="h-4 w-4 text-red-500/50" />} />
-        <KpiCard label="High open" value={high} tone="text-orange-400" sub="investigate < 4h" />
-        <KpiCard label="Open alerts" value={metrics?.openAlerts ?? 0} sub={`${alerts.length} total seen`} icon={<Radar className="h-4 w-4 text-zinc-600" />} />
-        <KpiCard label="Active incidents" value={metrics?.activeIncidents ?? 0} tone="text-orange-300" sub={`${progress?.incidentsClosed ?? 0} closed`} />
-        <KpiCard label="MTTD" value={fmtDur(metrics?.mttdSec ?? null)} sub="detect→classify" icon={<Timer className="h-4 w-4 text-zinc-600" />} />
-        <KpiCard label="Accuracy" value={`${metrics?.accuracy ?? 0}%`} tone={(metrics?.accuracy ?? 0) >= 80 ? 'text-emerald-400' : 'text-yellow-400'} sub={`${progress?.correctTriages ?? 0}/${progress?.totalTriages ?? 0} correct`} icon={<Target className="h-4 w-4 text-zinc-600" />} />
+        <KpiCard
+          label="Critical open"
+          value={critical}
+          tone="text-red-400"
+          sub={critical ? 'act now — top of queue' : 'none open — floor quiet'}
+          icon={<Flame className="h-4 w-4 text-red-500/50" />}
+          spark={sparkOf('critical')}
+          sparkColor="#f87171"
+          delta={deltaOf('critical', false)}
+          target="triage < 30m"
+        />
+        <KpiCard
+          label="High open"
+          value={high}
+          tone="text-orange-400"
+          sub={high ? 'investigate < 4h' : 'none open'}
+          target="SLA 4h"
+        />
+        <KpiCard
+          label="Open alerts"
+          value={metrics?.openAlerts ?? 0}
+          sub={`${alerts.length} total seen`}
+          icon={<Radar className="h-4 w-4 text-zinc-600" />}
+          spark={sparkOf('open')}
+          sparkColor="#22d3ee"
+          delta={deltaOf('open', false)}
+          target="live backlog"
+        />
+        <KpiCard
+          label="Active incidents"
+          value={metrics?.activeIncidents ?? 0}
+          tone={metrics?.activeIncidents ? 'text-orange-300' : undefined}
+          sub={metrics?.activeIncidents ? `${progress?.incidentsClosed ?? 0} closed` : 'none open — floor quiet'}
+          spark={sparkOf('incidents')}
+          sparkColor="#fb923c"
+          delta={deltaOf('incidents', false)}
+        />
+        <KpiCard
+          label="MTTD"
+          value={fmtDur(metrics?.mttdSec ?? null)}
+          sub={metrics?.mttdSec == null ? 'awaiting first detect→classify' : 'detect→classify'}
+          icon={<Timer className="h-4 w-4 text-zinc-600" />}
+          spark={mttdSpark.length > 1 ? mttdSpark : undefined}
+          sparkColor="#34d399"
+          target="target < 10m"
+        />
+        <KpiCard
+          label="Accuracy"
+          value={`${metrics?.accuracy ?? 0}%`}
+          tone={(metrics?.accuracy ?? 0) >= 80 ? 'text-emerald-400' : 'text-yellow-400'}
+          sub={`${progress?.correctTriages ?? 0}/${progress?.totalTriages ?? 0} correct`}
+          icon={<Target className="h-4 w-4 text-zinc-600" />}
+          spark={sparkOf('accuracy')}
+          sparkColor="#34d399"
+          delta={deltaOf('accuracy', true)}
+          target="keep ≥ 80%"
+        />
       </div>
 
-      {/* v14: SLA watchlist */}
+      {/* v32: priority investigation queue — a dense operational table
+          (severity rail · detection · asset · owner · age · SLA countdown),
+          not a stack of look-alike progress bars. Rows deep-link to triage. */}
       <Panel
         title={
           <span className="flex items-center gap-2">
-            <AlarmClock className="h-4 w-4 text-amber-400" /> SLA watchlist
-            <span className="text-[10px] font-normal text-zinc-500">Critical 30 min · High 4 h · Medium 24 h — time-to-triage targets</span>
+            <AlarmClock className="h-4 w-4 text-amber-400" /> Priority investigation queue
+            <span className="hidden text-[10px] font-normal text-zinc-500 sm:inline">time-to-triage targets — Critical 30 min · High 4 h · Medium 24 h</span>
           </span>
         }
         right={slaBreaches ? <span className="rounded bg-red-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-red-300">{slaBreaches} breached</span> : <span className="text-[10px] text-emerald-400">all within SLA</span>}
       >
         {slaRows.length ? (
-          <div className="space-y-2">
-            {slaRows.map((r) => (
-              <button
-                key={r.alert.id}
-                onClick={() => setView('triage')}
-                className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-left transition-colors hover:border-amber-500/40"
-              >
-                <SeverityBadge s={r.alert.severity} />
-                <span className="min-w-0 flex-1 truncate text-xs text-zinc-200">{r.alert.title}</span>
-                <span className={cn('shrink-0 font-mono text-[10px] font-bold', r.breached ? 'text-red-400' : r.pct > 60 ? 'text-orange-300' : 'text-zinc-400')}>
-                  {r.breached ? '⚠ BREACHED' : ''} {r.ageMin < 60 ? `${Math.round(r.ageMin)}m` : `${Math.floor(r.ageMin / 60)}h ${Math.round(r.ageMin % 60)}m`} / {r.slaMin < 60 ? `${r.slaMin}m` : `${r.slaMin / 60}h`}
-                </span>
-                <div className="h-1 w-28 shrink-0 overflow-hidden rounded-full bg-zinc-800">
-                  <div className={cn('h-full rounded-full', r.breached ? 'bg-red-500' : r.pct > 60 ? 'bg-orange-400' : 'bg-emerald-400')} style={{ width: `${r.pct}%` }} />
-                </div>
-              </button>
-            ))}
+          <div>
+            {/* column header */}
+            <div className="grid grid-cols-[84px_1fr_128px] items-center gap-x-3 border-b border-zinc-800/80 px-3 pb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-zinc-600 md:grid-cols-[86px_1fr_110px_96px_150px]">
+              <span>Severity</span>
+              <span>Detection</span>
+              <span className="text-right md:hidden">SLA</span>
+              <span className="hidden md:block">Asset</span>
+              <span className="hidden md:block">Owner</span>
+              <span className="hidden text-right md:block">Age · SLA</span>
+            </div>
+            {slaRows.map((r) => {
+              const owner = ownerOf(r.alert)
+              return (
+                <button
+                  key={r.alert.id}
+                  onClick={() => setView('triage')}
+                  className="group relative grid w-full grid-cols-[84px_1fr_128px] items-center gap-x-3 border-b border-zinc-800/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-zinc-800/30 md:grid-cols-[86px_1fr_110px_96px_150px]"
+                >
+                  {/* severity rail */}
+                  <span aria-hidden className={cn('absolute inset-y-0 left-0 w-0.5', RAIL[r.alert.severity] ?? 'bg-zinc-600')} />
+                  <span><SeverityBadge s={r.alert.severity} /></span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-medium text-zinc-200">{r.alert.title}</span>
+                    {/* mobile: asset/sensor ride along under the detection name */}
+                    <span className="block truncate font-mono text-[10px] text-zinc-600 md:hidden">{r.alert.hostname} · {r.alert.source}</span>
+                  </span>
+                  {/* mobile SLA cell (compact) */}
+                  <span className="flex items-center justify-end gap-1.5 md:hidden">
+                    <span className="font-mono text-[10px] tabular-nums text-zinc-500">{fmtMin(r.ageMin)}</span>
+                    {r.breached ? (
+                      <span className="rounded bg-red-500/15 px-1 py-0.5 font-mono text-[9px] font-bold text-red-400">BRCH</span>
+                    ) : (
+                      <span className={cn('rounded px-1 py-0.5 font-mono text-[9px] font-bold tabular-nums', r.pct > 60 ? 'bg-orange-500/10 text-orange-300' : 'bg-emerald-500/10 text-emerald-400')}>
+                        {fmtMin(r.slaMin - r.ageMin)}
+                      </span>
+                    )}
+                  </span>
+                  {/* desktop columns */}
+                  <span className="hidden truncate font-mono text-[11px] text-zinc-400 md:block">{r.alert.hostname}</span>
+                  <span className={cn('hidden text-[11px] font-medium md:block', owner.tone)}>{owner.label}</span>
+                  <span className="hidden items-center justify-end gap-2 md:flex">
+                    <span className="font-mono text-[10px] tabular-nums text-zinc-500">{fmtMin(r.ageMin)}</span>
+                    {r.breached ? (
+                      <span className="rounded bg-red-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-red-400">BREACHED +{fmtMin(r.ageMin - r.slaMin)}</span>
+                    ) : (
+                      <span className={cn('rounded px-1.5 py-0.5 font-mono text-[9px] font-bold tabular-nums', r.pct > 60 ? 'bg-orange-500/10 text-orange-300' : 'bg-emerald-500/10 text-emerald-400')}>
+                        {fmtMin(r.slaMin - r.ageMin)} left
+                      </span>
+                    )}
+                    <span className="hidden h-1 w-12 overflow-hidden rounded-full bg-zinc-800 lg:block">
+                      <span
+                        className={cn('block h-full rounded-full', r.breached ? 'bg-red-500' : r.pct > 60 ? 'bg-orange-400' : 'bg-emerald-400')}
+                        style={{ width: `${r.pct}%` }}
+                      />
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-cyan-300 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+                  </span>
+                </button>
+              )
+            })}
           </div>
         ) : (
           <EmptyState icon={<ShieldCheck className="h-7 w-7" />} title="No time-sensitive alerts open" hint="Critical and High alerts land here with live SLA countdowns." />
@@ -348,6 +499,10 @@ export function DashboardView() {
           )}
         </Panel>
       </div>
+
+      {/* v32: shift briefing (the daily scenario, de-gamified) — training
+          sits below the operational story, where it belongs on a SOC floor */}
+      <DailyChallengeCard setView={setView} />
 
       {/* v14: queue health strip + v26 Intel Drop (one glossary term per day) */}
       <div className="stagger-children grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">

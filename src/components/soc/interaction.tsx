@@ -220,13 +220,14 @@ export function CommandPalette({ open, setOpen, items }: {
 // LiveTicker — ops-floor marquee of the latest alerts.
 // Content is duplicated; the track slides -50% and loops.
 // ------------------------------------------------------------
-export function LiveTicker({ items }: { items: Array<{ key: string; text: string; color: string }> }) {
+export function LiveTicker({ items }: { items: Array<{ key: string; text: string; color: string; time?: string }> }) {
   if (items.length === 0) return null
   const row = (dup: boolean) => (
     <div className="flex shrink-0 items-center" aria-hidden={dup || undefined}>
       {items.map((it) => (
         <span key={`${dup ? 'd' : ''}${it.key}`} className="mr-8 flex items-center gap-1.5 whitespace-nowrap text-[10px] font-medium tracking-wide text-zinc-400">
           <span className={cn('h-1.5 w-1.5 rounded-full', it.color)} />
+          {it.time ? <span className="font-mono text-zinc-600 tabular-nums">{it.time}</span> : null}
           {it.text}
         </span>
       ))}
