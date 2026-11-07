@@ -111,7 +111,7 @@ function Markdown({ text }: { text: string }) {
             return <h4 key={i} className="pt-1 text-[12px] font-bold uppercase tracking-wider text-amber-300/90" dangerouslySetInnerHTML={{ __html: inline(b.content[0]) }} />
           case 'code':
             return (
-              <pre key={i} className="overflow-x-auto rounded-md border border-[#263746] bg-black/70 p-3 font-mono text-[11.5px] leading-relaxed text-[#a5f3fc]">
+              <pre key={i} className="overflow-x-auto rounded-md border border-[#2b323c] bg-black/70 p-3 font-mono text-[11.5px] leading-relaxed text-[#a5f3fc]">
 {b.content.join('\n')}
               </pre>
             )

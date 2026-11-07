@@ -555,10 +555,10 @@ export function TerminalView() {
       </div>
 
       <div
-        className="flex h-[calc(100vh-300px)] min-h-[420px] flex-col overflow-hidden rounded-lg border border-[#263746] bg-black/70"
+        className="flex h-[calc(100vh-300px)] min-h-[420px] flex-col overflow-hidden rounded-lg border border-[#2b323c] bg-black/70"
         onClick={() => inputRef.current?.focus()}
       >
-        <div className="flex items-center gap-2 border-b border-[#263746] bg-[#0B1118]/80 px-3 py-2">
+        <div className="flex items-center gap-2 border-b border-[#2b323c] bg-[#0d1117]/80 px-3 py-2">
           <span className="h-2.5 w-2.5 rounded-full bg-red-500/70" />
           <span className="h-2.5 w-2.5 rounded-full bg-yellow-500/70" />
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/70" />
@@ -575,8 +575,8 @@ export function TerminalView() {
           ))}
           <div ref={endRef} />
         </div>
-        <div className="flex items-center gap-2 border-t border-[#263746] bg-[#0B1118]/60 px-3 py-2">
-          <span className="font-mono text-xs text-[#22D3EE]">soc➜</span>
+        <div className="flex items-center gap-2 border-t border-[#2b323c] bg-[#0d1117]/60 px-3 py-2">
+          <span className="font-mono text-xs text-[#45C4D1]">soc➜</span>
           <input
             ref={inputRef}
             value={input}

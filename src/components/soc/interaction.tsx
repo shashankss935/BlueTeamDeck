@@ -251,7 +251,7 @@ export function LiveTicker({ items }: { items: Array<{ key: string; text: string
 // Confetti — fires a lime/mint/gold burst under the header
 // whenever `fire` changes to a new id.
 // ------------------------------------------------------------
-const CONFETTI_COLORS = ['#22d3ee', '#3b82f6', '#34d399', '#fbbf24', '#e8f0f7']
+const CONFETTI_COLORS = ['#45c4d1', '#3b82f6', '#34d399', '#fbbf24', '#e8f0f7']
 
 export function Confetti({ fire }: { fire: number | null }) {
   const [bits, setBits] = useState<Array<{ id: number; tx: number; ty: number; rot: number; color: string; delay: number }>>([])

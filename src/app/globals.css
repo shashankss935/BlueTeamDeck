@@ -44,40 +44,45 @@
 }
 
 /* ============================================================
-   GRAPHITE & ELECTRIC CYAN (v27) + LIQUID GLASS (v28)
-   Fifth identity in the series (zinc/teal → navy/cyan →
-   ultraviolet → nightwatch → this): a premium enterprise SOC
-   aesthetic. Deep graphite surfaces, electric-cyan interaction
-   accent, professional blue secondary, semantic security
-   severity colors. Neutral, high-contrast, information-first.
-   v28 layers an iPhone-inspired Liquid Glass material on top:
-   translucent frosted surfaces, top-lit specular rims, and
-   floating depth. Inks, severity semantics and restraint stay
-   — only the material language changes.
+   GRAPHITE & ARCTIC CYAN (v33 — “Flat Ops” pass)
+   Evolution of Graphite & Electric Cyan (v27) + Liquid Glass
+   (v28), recalibrated against real enterprise consoles
+   (Defender / Datadog / Falcon):
+   • NEUTRAL graphite canvas — the brand-tinted radial glows
+     are gone; surfaces carry the depth, not the background.
+   • FLAT material — content cards are solid surfaces with a
+     crisp 1px border and a whisper of shadow. True frosted
+     glass is reserved for floating chrome only (command
+     palette, menus, modals, tooltips).
+   • ARCTIC cyan — the electric accent is desaturated one step
+     (#22d3ee → #45c4d1) and reserved strictly for interaction:
+     active nav, focus, primary action, live indicators.
+   Severity semantics, L1/L2/L3 level inks and Inter +
+   JetBrains Mono are untouched.
    ============================================================ */
 
 /* ---- semantic surface tokens ---------------------------------- */
 :root {
   --radius: 0.5rem;
-  /* light — cool grey-white workspace (v32: deepened one step so white
-     panels separate cleanly instead of blending into the canvas) */
-  --background: #eef2f7;
-  --foreground: #172536;
+  /* light — neutral slate workspace (v33: desaturated onto the slate
+     ramp so white panels separate with crisp 1px borders, no blue cast) */
+  --background: #eef1f5;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #172536;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #172536;
+  --popover-foreground: #0f172a;
   --primary: #0891b2;
   --primary-foreground: #ffffff;
-  --secondary: #edf3f8;
-  --secondary-foreground: #172536;
-  --muted: #edf3f8;
-  --muted-foreground: #526579;
-  --accent: #e5eef5;
-  --accent-foreground: #172536;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #5b6b7c;
+  --accent: #e9eef4;
+  --accent-foreground: #0f172a;
   --destructive: #dc2626;
-  --border: #d7e1ea;
-  --input: #d7e1ea;
+  --border: #dbe2e9;
+  --input: #dbe2e9;
   --ring: #0891b2;
   --chart-1: #0891b2;
   --chart-2: #2563eb;
@@ -85,48 +90,49 @@
   --chart-4: #d97706;
   --chart-5: #dc2626;
   --sidebar: #ffffff;
-  --sidebar-foreground: #172536;
+  --sidebar-foreground: #0f172a;
   --sidebar-primary: #0891b2;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e5eef5;
-  --sidebar-accent-foreground: #172536;
-  --sidebar-border: #d7e1ea;
+  --sidebar-accent: #e9eef4;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #dbe2e9;
   --sidebar-ring: #0891b2;
 }
 
 .dark {
-  /* dark — deep graphite ops canvas */
-  --background: #0b1118;
-  --foreground: #e8f0f7;
-  --card: #121e2a;
-  --card-foreground: #e8f0f7;
-  --popover: #172635;
-  --popover-foreground: #e8f0f7;
-  --primary: #22d3ee;
+  /* dark — neutral graphite ops canvas (GitHub-grade neutrals:
+     no blue cast, depth comes from surface steps + 1px borders) */
+  --background: #0d1117;
+  --foreground: #e6edf3;
+  --card: #161b22;
+  --card-foreground: #e6edf3;
+  --popover: #1b222b;
+  --popover-foreground: #e6edf3;
+  --primary: #45c4d1;
   --primary-foreground: #06121a;
-  --secondary: #1d3041;
-  --secondary-foreground: #e8f0f7;
-  --muted: #172635;
-  --muted-foreground: #a7b7c7;
-  --accent: #1d3041;
-  --accent-foreground: #e8f0f7;
+  --secondary: #242b34;
+  --secondary-foreground: #e6edf3;
+  --muted: #1b222b;
+  --muted-foreground: #9aa7b3;
+  --accent: #242b34;
+  --accent-foreground: #e6edf3;
   --destructive: #f87171;
-  --border: #263746;
-  --input: #263746;
-  --ring: #22d3ee;
-  --chart-1: #22d3ee;
+  --border: #2b323c;
+  --input: #2b323c;
+  --ring: #45c4d1;
+  --chart-1: #45c4d1;
   --chart-2: #3b82f6;
   --chart-3: #34d399;
   --chart-4: #fbbf24;
   --chart-5: #f87171;
-  --sidebar: #0e1722;
-  --sidebar-foreground: #e8f0f7;
-  --sidebar-primary: #22d3ee;
+  --sidebar: #10151b;
+  --sidebar-foreground: #e6edf3;
+  --sidebar-primary: #45c4d1;
   --sidebar-primary-foreground: #06121a;
-  --sidebar-accent: #1d3041;
-  --sidebar-accent-foreground: #e8f0f7;
-  --sidebar-border: #263746;
-  --sidebar-ring: #22d3ee;
+  --sidebar-accent: #242b34;
+  --sidebar-accent-foreground: #e6edf3;
+  --sidebar-border: #2b323c;
+  --sidebar-ring: #45c4d1;
 }
 
 @layer base {
@@ -159,17 +165,17 @@
   red / orange / amber / rose → Critical / High / warning semantics
 */
 @theme {
-  /* graphite neutrals — light ("cool grey-white") */
-  --color-zinc-950: #eef2f7;
+  /* graphite neutrals — light (slate ramp, desaturated v33) */
+  --color-zinc-950: #eef1f5;
   --color-zinc-900: #ffffff;
-  --color-zinc-800: #d7e1ea;
-  --color-zinc-700: #b9cad8;
-  --color-zinc-600: #5e7488;
-  --color-zinc-500: #526579;
-  --color-zinc-400: #40556d;
-  --color-zinc-300: #2e4258;
-  --color-zinc-200: #1f3049;
-  --color-zinc-100: #172536;
+  --color-zinc-800: #dbe2e9;
+  --color-zinc-700: #c3cdd7;
+  --color-zinc-600: #64748b;
+  --color-zinc-500: #5b6b7c;
+  --color-zinc-400: #475569;
+  --color-zinc-300: #334155;
+  --color-zinc-200: #1e293b;
+  --color-zinc-100: #0f172a;
 
   /* electric cyan — light twins darkened for AA on white */
   --color-cyan-100: #164e63;
@@ -246,24 +252,25 @@
 
 /* DARK — the graphite ops identity, scoped under html.dark */
 html.dark {
-  --color-zinc-950: #0b1118;
-  --color-zinc-900: #121e2a;
-  --color-zinc-800: #263746;
-  --color-zinc-700: #34495a;
-  --color-zinc-600: #64798d;
-  --color-zinc-500: #7e93a8;
-  --color-zinc-400: #a7b7c7;
-  --color-zinc-300: #b9c9d8;
-  --color-zinc-200: #d3dee9;
-  --color-zinc-100: #e8f0f7;
+  --color-zinc-950: #0d1117;
+  --color-zinc-900: #161b22;
+  --color-zinc-800: #2b323c;
+  --color-zinc-700: #3d4650;
+  --color-zinc-600: #6b7885;
+  --color-zinc-500: #8a97a4;
+  --color-zinc-400: #a9b4c0;
+  --color-zinc-300: #c1cad3;
+  --color-zinc-200: #d5dce3;
+  --color-zinc-100: #e6edf3;
 
-  --color-cyan-100: #cffafe;
-  --color-cyan-200: #a5f3fc;
-  --color-cyan-300: #67e8f9;
-  --color-cyan-400: #22d3ee;
-  --color-cyan-500: #06b6d4;
-  --color-cyan-600: #0891b2;
-  --color-cyan-700: #0e7490;
+  /* arctic cyan — dark twins desaturated one step (v33) */
+  --color-cyan-100: #d5eef1;
+  --color-cyan-200: #b7e2e8;
+  --color-cyan-300: #82cfda;
+  --color-cyan-400: #45c4d1;
+  --color-cyan-500: #1aa7b5;
+  --color-cyan-600: #0f8291;
+  --color-cyan-700: #0d6a79;
 
   --color-violet-200: #bfdbfe;
   --color-violet-300: #93c5fd;
@@ -316,29 +323,29 @@ html.dark {
   --color-blue-400: #60a5fa;
   --color-blue-500: #3b82f6;
 
-  --color-neon-lime: #22d3ee;
+  --color-neon-lime: #45c4d1;
   --color-neon-mint: #3b82f6;
   --color-neon-gold: #fbbf24;
 }
 
 /* chart structural colors — consumed by recharts props via var() */
 :root {
-  --chart-grid: #e5eef5;
-  --chart-tick: #526579;
-  --chart-tick-strong: #33475c;
-  --chart-tip-bg: rgba(255, 255, 255, 0.76);
-  --chart-tip-border: rgba(185, 202, 216, 0.65);
-  --chart-tip-text: #33475c;
+  --chart-grid: #e5eaf0;
+  --chart-tick: #5b6b7c;
+  --chart-tick-strong: #334155;
+  --chart-tip-bg: rgba(255, 255, 255, 0.86);
+  --chart-tip-border: rgba(195, 205, 215, 0.65);
+  --chart-tip-text: #334155;
   --chart-cursor: rgba(8, 145, 178, 0.06);
 }
 html.dark {
-  --chart-grid: #1d3041;
-  --chart-tick: #7e93a8;
-  --chart-tick-strong: #b9c9d8;
-  --chart-tip-bg: rgba(17, 28, 40, 0.78);
-  --chart-tip-border: rgba(52, 73, 90, 0.6);
-  --chart-tip-text: #d3dee9;
-  --chart-cursor: rgba(34, 211, 238, 0.05);
+  --chart-grid: #222933;
+  --chart-tick: #8a97a4;
+  --chart-tick-strong: #c1cad3;
+  --chart-tip-bg: rgba(22, 27, 34, 0.88);
+  --chart-tip-border: rgba(61, 70, 80, 0.6);
+  --chart-tip-text: #d5dce3;
+  --chart-cursor: rgba(69, 196, 209, 0.05);
 }
 /* recharts tooltips become glass: the translucent --chart-tip-bg
    above needs a backdrop blur to read as frosted, not muddy */
@@ -355,73 +362,73 @@ html.dark {
   --mark-gold: #d97706;
 }
 html.dark {
-  --mark-line: #22d3ee;
+  --mark-line: #45c4d1;
   --mark-line2: #60a5fa;
-  --mark-fill: #0e1722;
+  --mark-fill: #10151b;
   --mark-gold: #fbbf24;
 }
 
 /* ============================================================
-   LIQUID GLASS (v28) — material layer
-   Apple's design language, translated for an ops console:
-   • translucency — surfaces pick up the canvas behind them
-     (backdrop blur + saturation)
-   • specular rims — a hairline of light wrapping the edge,
-     brighter where the "light" hits (top-left)
-   • depth — soft shadows make chrome float above content
-   • wells — inputs and segmented controls sit recessed
-   Materials: .glass (chrome) · .glass-card (panels) ·
-   .glass-pop (menus/palette) · .glass-modal (dialogs) ·
-   .glass-inset (wells) · .glass-field (inputs) · .glass-btn
+   FLAT OPS MATERIAL (v33) — evolved from Liquid Glass (v28)
+   Content surfaces are SOLID: crisp 1px border + a whisper of
+   shadow carries the depth. Frosted glass survives only on
+   floating chrome: command palette (.glass-pop), dialogs
+   (.glass-modal), native-style tooltips. Inputs and segmented
+   controls sit in quiet recessed wells.
+   Materials: .glass (top bar / sidebar chrome) · .glass-card
+   (panels — solid) · .glass-pop (menus/palette — glass) ·
+   .glass-modal (dialogs — glass) · .glass-inset (wells) ·
+   .glass-field (inputs) · .glass-btn (secondary actions)
    Severity inks, focus rings and text contrast are untouched.
    ============================================================ */
 
-/* ---- material tokens (derived from the v27 surface palette) ---- */
+/* ---- material tokens ------------------------------------------ */
 :root {
   --glass-blur: 16px;
-  --glass-sat: 165%;
-  --glass-chrome: rgba(255, 255, 255, 0.62);
-  --glass-card: rgba(255, 255, 255, 0.8);
-  --glass-pop: rgba(255, 255, 255, 0.86);
-  --glass-modal: rgba(255, 255, 255, 0.82);
-  --glass-inset: rgba(233, 240, 246, 0.6);
-  --glass-field: rgba(241, 245, 249, 0.68);
-  --glass-btn: rgba(255, 255, 255, 0.7);
-  --glass-border: rgba(148, 170, 190, 0.78);
-  --glass-edge-hi: rgba(255, 255, 255, 0.98);
-  --glass-edge-lo: rgba(255, 255, 255, 0.55);
+  --glass-sat: 160%;
+  --glass-chrome: #ffffff;
+  --glass-card: #ffffff;
+  --glass-pop: rgba(255, 255, 255, 0.88);
+  --glass-modal: rgba(255, 255, 255, 0.9);
+  --glass-inset: #eef1f5;
+  --glass-field: #f4f7fa;
+  --glass-btn: #f6f8fa;
+  --glass-border: #dbe2e9;
+  --glass-edge-hi: rgba(255, 255, 255, 0.95);
+  --glass-edge-lo: rgba(255, 255, 255, 0.5);
   --glass-sheen: rgba(255, 255, 255, 0.42);
-  --glass-shadow: 0 2px 8px -4px rgba(23, 37, 54, 0.1), 0 8px 28px -12px rgba(23, 37, 54, 0.24);
-  --glass-shadow-pop: 0 4px 12px -6px rgba(23, 37, 54, 0.14), 0 24px 56px -16px rgba(23, 37, 54, 0.34);
-  --glass-well: inset 0 1px 2px rgba(23, 37, 54, 0.1), inset 0 0 0 1px rgba(23, 37, 54, 0.04);
-  --glass-well-top: rgba(23, 37, 54, 0.05);
+  --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px -2px rgba(15, 23, 42, 0.06);
+  --glass-shadow-pop: 0 4px 12px -6px rgba(15, 23, 42, 0.14), 0 24px 56px -16px rgba(15, 23, 42, 0.28);
+  --glass-well: inset 0 1px 2px rgba(15, 23, 42, 0.06), inset 0 0 0 1px rgba(15, 23, 42, 0.03);
+  --glass-well-top: rgba(15, 23, 42, 0.04);
 }
 html.dark {
-  --glass-chrome: rgba(14, 23, 34, 0.5);
-  --glass-card: rgba(18, 30, 42, 0.52);
-  --glass-pop: rgba(19, 32, 46, 0.8);
-  --glass-modal: rgba(16, 27, 39, 0.76);
-  --glass-inset: rgba(9, 15, 22, 0.42);
-  --glass-field: rgba(11, 17, 24, 0.42);
-  --glass-btn: rgba(23, 38, 53, 0.6);
-  --glass-border: rgba(52, 73, 90, 0.55);
-  --glass-edge-hi: rgba(213, 234, 248, 0.38);
-  --glass-edge-lo: rgba(213, 234, 248, 0.12);
-  --glass-sheen: rgba(213, 234, 248, 0.05);
-  --glass-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.32), 0 10px 32px -12px rgba(0, 0, 0, 0.5);
-  --glass-shadow-pop: 0 4px 12px -6px rgba(0, 0, 0, 0.4), 0 28px 64px -16px rgba(0, 0, 0, 0.66);
-  --glass-well: inset 0 1px 3px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255, 255, 255, 0.025);
+  --glass-chrome: #10151b;
+  --glass-card: #161b22;
+  --glass-pop: rgba(27, 34, 43, 0.92);
+  --glass-modal: rgba(21, 26, 33, 0.94);
+  --glass-inset: #12171e;
+  --glass-field: #12171e;
+  --glass-btn: #20262e;
+  --glass-border: #2b323c;
+  --glass-edge-hi: rgba(213, 234, 248, 0.14);
+  --glass-edge-lo: rgba(213, 234, 248, 0.05);
+  --glass-sheen: rgba(213, 234, 248, 0.03);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --glass-shadow-pop: 0 4px 12px -6px rgba(0, 0, 0, 0.4), 0 28px 64px -16px rgba(0, 0, 0, 0.6);
+  --glass-well: inset 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.02);
   --glass-well-top: rgba(0, 0, 0, 0.2);
 }
 
-/* ---- ambient canvas — what the glass refracts ----
-   Two very quiet brand-tinted glows + a centre lift give the
-   frosted surfaces something to blur. Static by design. */
+/* ---- ambient canvas — flat by design (v33) ---------------------
+   No brand-tinted glows: an operations console sits on neutral
+   ground. Light keeps a whisper of lift so white panels read as
+   elevated; dark is a straight graphite sheet. */
 body {
-  background: #eef2f7;
+  background: #eef1f5;
 }
 html.dark body {
-  background: #0b1118;
+  background: #0d1117;
 }
 body::before {
   content: '';
@@ -430,20 +437,16 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(1000px 700px at 78% 14%, rgba(8, 145, 178, 0.2), transparent 60%),
-    radial-gradient(900px 620px at 12% 78%, rgba(37, 99, 235, 0.16), transparent 58%),
-    radial-gradient(1500px 950px at 50% 42%, rgba(255, 255, 255, 0.32), transparent 70%),
-    #eef2f7;
+    radial-gradient(1500px 950px at 50% 30%, rgba(255, 255, 255, 0.4), transparent 70%),
+    #eef1f5;
 }
 html.dark body::before {
   background:
-    radial-gradient(1050px 720px at 78% 12%, rgba(34, 211, 238, 0.21), transparent 60%),
-    radial-gradient(950px 650px at 10% 80%, rgba(59, 130, 246, 0.17), transparent 58%),
-    radial-gradient(1600px 1000px at 50% 46%, rgba(34, 55, 76, 0.8), transparent 72%),
-    #0b1118;
+    radial-gradient(1600px 1000px at 50% 0%, rgba(255, 255, 255, 0.02), transparent 65%),
+    #0d1117;
 }
 
-/* brand accent — cyan → blue, quiet two-ink gradient for short labels */
+/* brand accent — arctic cyan → blue, quiet two-ink gradient for short labels */
 .text-neon-gradient {
   background-image: linear-gradient(100deg, #0891b2 0%, #2563eb 100%);
   -webkit-background-clip: text;
@@ -451,56 +454,48 @@ html.dark body::before {
   color: transparent;
 }
 .dark .text-neon-gradient {
-  background-image: linear-gradient(100deg, #22d3ee 0%, #3b82f6 100%);
+  background-image: linear-gradient(100deg, #45c4d1 0%, #3b82f6 100%);
 }
 
-/* ---- chrome material: top bar, sidebar, ticker, mobile nav ---- */
+/* ---- chrome material: top bar, sidebar, ticker, mobile nav ----
+   v33: solid, quiet chrome — the console frame, not a pane of glass */
 .glass {
   background-color: var(--glass-chrome);
-  background-image: linear-gradient(180deg, var(--glass-sheen), transparent 42%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
   border-color: var(--glass-border);
-  box-shadow: inset 0 1px 0 var(--glass-edge-hi);
 }
 
-/* ---- card material: content panels, KPI tiles ---- */
+/* ---- card material: content panels, KPI tiles — solid (v33) ---- */
 .glass-card {
   position: relative;
   background-color: var(--glass-card);
-  background-image: linear-gradient(180deg, var(--glass-sheen), transparent 34%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  backdrop-filter: blur(14px) saturate(150%);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-edge-hi);
+  box-shadow: var(--glass-shadow);
 }
 
-/* ---- pop material: menus, command palette, notification panel ---- */
+/* ---- pop material: menus, command palette, notification panel ----
+   v33: the ONLY true glass — floating chrome over the flat canvas */
 .glass-pop {
   position: relative;
   background-color: var(--glass-pop);
-  background-image: linear-gradient(180deg, var(--glass-sheen), transparent 30%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
-  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
   border-color: var(--glass-border);
-  box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
+  box-shadow: var(--glass-shadow-pop);
 }
 
-/* ---- modal material: dialogs, sheets ---- */
+/* ---- modal material: dialogs, sheets — glass like pops ---- */
 .glass-modal {
   position: relative;
   background-color: var(--glass-modal);
-  background-image: linear-gradient(180deg, var(--glass-sheen), transparent 28%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
-  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  backdrop-filter: blur(26px) saturate(170%);
   border-color: var(--glass-border);
-  box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
+  box-shadow: var(--glass-shadow-pop);
 }
 
-/* signature specular rim — a hairline of light wrapping the edge.
+/* signature specular rim — floating glass only (pops, modals).
    Brighter top-left / bottom-right, dimmer on the sides: reads as
    a lit glass edge, not a glow. Needs no element restructure. */
-.glass-card::after,
 .glass-pop::after,
 .glass-modal::after {
   content: '';
@@ -530,8 +525,6 @@ html.dark body::before {
 .glass-inset {
   background: var(--glass-inset);
   box-shadow: var(--glass-well);
-  -webkit-backdrop-filter: blur(8px) saturate(140%);
-  backdrop-filter: blur(8px) saturate(140%);
 }
 
 /* ---- field material: inputs, textareas, select triggers ----
@@ -540,20 +533,16 @@ html.dark body::before {
 .glass-field {
   background-color: var(--glass-field);
   background-image: linear-gradient(180deg, var(--glass-well-top), transparent 9px);
-  -webkit-backdrop-filter: blur(6px) saturate(130%);
-  backdrop-filter: blur(6px) saturate(130%);
 }
 
 /* ---- button material: secondary / outline actions ---- */
 .glass-btn {
   background: var(--glass-btn);
   border-color: var(--glass-border);
-  -webkit-backdrop-filter: blur(10px) saturate(150%);
-  backdrop-filter: blur(10px) saturate(150%);
   transition: filter 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 .glass-btn:not(:focus-visible) {
-  box-shadow: inset 0 1px 0 var(--glass-edge-hi), 0 1px 2px rgba(11, 17, 24, 0.12);
+  box-shadow: inset 0 1px 0 var(--glass-edge-hi), 0 1px 2px rgba(11, 17, 24, 0.1);
 }
 .glass-btn:hover {
   background: color-mix(in srgb, var(--glass-btn) 70%, var(--primary) 6%);
@@ -572,41 +561,23 @@ html.dark body::before {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 45%, transparent), inset 0 1px 0 var(--glass-edge-hi);
 }
 
-/* ---- the glass unifier ---------------------------------------
-   Hand-rolled translucent panels across the views (bg-zinc-900/40…70)
-   get frosted in one move — same trick as the palette remap above:
-   one rule, zero component churn. Deliberately near-opaque surfaces
-   (…/80, /95 — terminal chrome, palette) are left solid. */
-[class*="bg-zinc-900/40"],
-[class*="bg-zinc-900/50"],
-[class*="bg-zinc-900/60"],
-[class*="bg-zinc-900/70"] {
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
-  backdrop-filter: blur(10px) saturate(140%);
-}
+/* ---- the glass unifier — RETIRED (v33) ------------------------
+   Hand-rolled translucent panels (bg-zinc-900/40…70) no longer
+   get frosted: the canvas is a flat neutral sheet, so those
+   fills read as solid tinted surfaces — exactly the intent.
+   The .glass-pop/.glass-modal materials carry the only glass. */
 
 /* ---- graceful degradation ---------------------------------- */
 /* browsers without backdrop-filter: solid, fully legible surfaces */
 @supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
   :root {
-    --glass-chrome: #ffffff;
-    --glass-card: #ffffff;
     --glass-pop: #ffffff;
     --glass-modal: #ffffff;
-    --glass-inset: #edf3f8;
-    --glass-field: #ffffff;
-    --glass-btn: #edf3f8;
   }
   html.dark {
-    --glass-chrome: #0e1722;
-    --glass-card: #121e2a;
-    --glass-pop: #172635;
-    --glass-modal: #121e2a;
-    --glass-inset: #0b1118;
-    --glass-field: #121e2a;
-    --glass-btn: #1d3041;
+    --glass-pop: #1b222b;
+    --glass-modal: #151a21;
   }
-  .glass-card::after,
   .glass-pop::after,
   .glass-modal::after {
     content: none;
@@ -616,41 +587,18 @@ html.dark body::before {
 /* a11y: honor the reduced-transparency preference — solid surfaces */
 @media (prefers-reduced-transparency: reduce) {
   :root {
-    --glass-chrome: #ffffff;
-    --glass-card: #ffffff;
     --glass-pop: #ffffff;
     --glass-modal: #ffffff;
-    --glass-inset: #edf3f8;
-    --glass-field: #ffffff;
-    --glass-btn: #edf3f8;
   }
   html.dark {
-    --glass-chrome: #0e1722;
-    --glass-card: #121e2a;
-    --glass-pop: #172635;
-    --glass-modal: #121e2a;
-    --glass-inset: #0b1118;
-    --glass-field: #121e2a;
-    --glass-btn: #1d3041;
+    --glass-pop: #1b222b;
+    --glass-modal: #151a21;
   }
-  .glass,
-  .glass-card,
   .glass-pop,
-  .glass-modal,
-  .glass-inset,
-  .glass-field,
-  .glass-btn {
+  .glass-modal {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  [class*="bg-zinc-900/40"],
-  [class*="bg-zinc-900/50"],
-  [class*="bg-zinc-900/60"],
-  [class*="bg-zinc-900/70"] {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-  .glass-card::after,
   .glass-pop::after,
   .glass-modal::after {
     content: none;
@@ -660,24 +608,24 @@ html.dark body::before {
 /* soft elevation (replaces the old colored glow rings) */
 .glow-cyan { box-shadow: 0 1px 2px rgba(11, 17, 24, 0.08), 0 4px 16px -8px rgba(8, 145, 178, 0.18); }
 .glow-violet { box-shadow: 0 1px 2px rgba(11, 17, 24, 0.08), 0 4px 16px -8px rgba(37, 99, 235, 0.18); }
-.dark .glow-cyan { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(34, 211, 238, 0.12); }
-.dark .glow-violet { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(59, 130, 246, 0.12); }
+.dark .glow-cyan { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(69, 196, 209, 0.1); }
+.dark .glow-violet { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(59, 130, 246, 0.1); }
 
 /* scrollbar + selection in theme */
-::selection { background: rgba(34, 211, 238, 0.25); }
+::selection { background: rgba(69, 196, 209, 0.22); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #c3d2de;
+  background: #c3cdd7;
   border: 2px solid #f4f7fa;
   border-radius: 8px;
 }
-::-webkit-scrollbar-thumb:hover { background: #b9cad8; }
+::-webkit-scrollbar-thumb:hover { background: #aebbc7; }
 .dark ::-webkit-scrollbar-thumb {
-  background: #263746;
-  border-color: #0b1118;
+  background: #2b323c;
+  border-color: #0d1117;
 }
-.dark ::-webkit-scrollbar-thumb:hover { background: #34495a; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #3d4650; }
 
 /* ============================================================
    MOTION & INTERACTION LAYER — restrained by design.
@@ -728,12 +676,12 @@ html.dark body::before {
 .card-hover:hover {
   transform: translateY(-1px);
   border-color: rgba(8, 145, 178, 0.45);
-  box-shadow: 0 6px 18px -10px rgba(23, 37, 54, 0.25), inset 0 1px 0 var(--glass-edge-hi);
+  box-shadow: 0 6px 18px -10px rgba(15, 23, 42, 0.25), 0 1px 2px rgba(15, 23, 42, 0.05);
   filter: brightness(1.02);
 }
 .dark .card-hover:hover {
-  border-color: rgba(34, 211, 238, 0.35);
-  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.55), inset 0 1px 0 var(--glass-edge-hi);
+  border-color: rgba(69, 196, 209, 0.35);
+  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 /* quieter variant for large panels: border brighten only */
@@ -742,7 +690,7 @@ html.dark body::before {
   border-color: rgba(8, 145, 178, 0.4);
 }
 .dark .panel-hover:hover {
-  border-color: rgba(34, 211, 238, 0.3);
+  border-color: rgba(69, 196, 209, 0.3);
 }
 
 /* button / row press feedback */
@@ -786,8 +734,8 @@ html.dark body::before {
 
 /* subtle breathing tint for "live" badges (no strobing) */
 @keyframes glow-breathe {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
-  50%      { box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.15); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(69, 196, 209, 0); }
+  50%      { box-shadow: 0 0 0 3px rgba(69, 196, 209, 0.14); }
 }
 .animate-glow-breathe { animation: glow-breathe 2.8s ease-in-out infinite; }
 :root .animate-glow-breathe {
@@ -812,13 +760,13 @@ html.dark body::before {
 .card-spotlight { position: relative; }
 .card-spotlight::before { content: none; }
 
-/* click ripple — soft cyan wash (span injected by the delegated listener) */
+/* click ripple — soft arctic wash (span injected by the delegated listener) */
 .ripple-span {
   position: absolute;
   border-radius: 9999px;
   pointer-events: none;
   transform: translate(-50%, -50%) scale(0);
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.08) 55%, transparent 70%);
+  background: radial-gradient(circle, rgba(69, 196, 209, 0.16), rgba(69, 196, 209, 0.07) 55%, transparent 70%);
   animation: ripple-go 0.5s ease-out forwards;
 }
 @keyframes ripple-go {
@@ -840,7 +788,7 @@ html.dark body::before {
   mask-composite: exclude;
 }
 .dark .ring-conic::before {
-  background: linear-gradient(135deg, rgba(34, 211, 238, 0.6), rgba(59, 130, 246, 0.4));
+  background: linear-gradient(135deg, rgba(69, 196, 209, 0.5), rgba(59, 130, 246, 0.35));
 }
 
 /* 3D tilt retired — cards stay flat and steady */
@@ -893,7 +841,7 @@ html.dark body::before {
   color: #0891b2;
   animation: caret-blink 1s steps(1) infinite;
 }
-.dark .type-caret::after { color: #22d3ee; }
+.dark .type-caret::after { color: #45c4d1; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 
 /* --- CSS-only tooltip — glass pill --- */
@@ -911,10 +859,10 @@ html.dark body::before {
   padding: 4px 8px;
   border-radius: 7px;
   background: var(--glass-pop);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
   border: 1px solid var(--glass-border);
-  color: #33475c;
+  color: #334155;
   box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
   opacity: 0;
   pointer-events: none;
@@ -922,7 +870,7 @@ html.dark body::before {
   z-index: 70;
 }
 .dark .tip::after {
-  color: #d3dee9;
+  color: #d5dce3;
 }
 .tip:hover::after { opacity: 1; transform: translateX(-50%) scale(1); }
 

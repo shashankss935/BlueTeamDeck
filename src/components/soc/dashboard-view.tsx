@@ -97,7 +97,7 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
   // the training programme, not an arcade banner. Same feature, enterprise
   // framing: quiet ink, no emoji, no cyan blast competing with the queue.
   return (
-    <div className="glass-card card-spotlight relative overflow-hidden rounded-xl border-l-2 border-l-cyan-500/40 p-4">
+    <div className="glass-card card-spotlight relative overflow-hidden rounded-lg border-l-2 border-l-cyan-500/40 p-4">
       <div className="relative flex flex-wrap items-center gap-3">
         <div className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-800/60">
           <ClipboardList className="h-5 w-5 text-zinc-400" />
@@ -337,7 +337,7 @@ export function DashboardView() {
           sub={`${alerts.length} total seen`}
           icon={<Radar className="h-4 w-4 text-zinc-600" />}
           spark={sparkOf('open')}
-          sparkColor="#22d3ee"
+          sparkColor="#45c4d1"
           delta={deltaOf('open', false)}
           target="live backlog"
         />
@@ -459,15 +459,15 @@ export function DashboardView() {
               <AreaChart data={timeline} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gAlerts" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#22D3EE" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#22D3EE" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#45C4D1" stopOpacity={0.45} />
+                    <stop offset="100%" stopColor="#45C4D1" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
                 <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={4} />
                 <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: 'var(--chart-tick-strong)' }} />
-                <Area type="monotone" dataKey="alerts" stroke="#22D3EE" strokeWidth={1.5} fill="url(#gAlerts)" />
+                <Area type="monotone" dataKey="alerts" stroke="#45C4D1" strokeWidth={1.5} fill="url(#gAlerts)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -543,8 +543,9 @@ export function DashboardView() {
             )}
           </div>
         </div>
-        {/* v26: Intel Drop — deterministic daily glossary term, a learning hook that refreshes every day */}
-        <div className="card-hover flex items-start gap-3 rounded-lg border border-cyan-500/25 bg-gradient-to-br from-cyan-500/[0.07] to-violet-500/[0.04] p-4">
+        {/* v26: Intel Drop — deterministic daily glossary term, a learning hook that refreshes every day.
+            v33: standard flat card + a left accent stripe — no gradient panel competing with operations. */}
+        <div className="card-hover flex items-start gap-3 rounded-lg border border-zinc-800 border-l-2 border-l-cyan-500/40 bg-zinc-900/60 p-4">
           <BookMarked className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2 text-[9px] font-bold uppercase tracking-wider text-cyan-300">
@@ -608,8 +609,8 @@ export function DashboardView() {
                 }))} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="gradOpen" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#22D3EE" stopOpacity={0.25} />
-                      <stop offset="100%" stopColor="#22D3EE" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#45C4D1" stopOpacity={0.25} />
+                      <stop offset="100%" stopColor="#45C4D1" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
@@ -617,9 +618,9 @@ export function DashboardView() {
                   <YAxis yAxisId="left" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
                   <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={30} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#22D3EE" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
+                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#45C4D1" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
                   {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="#F87171" strokeWidth={1.5} fill="#F87171" fillOpacity={0.05} /> : null}
-                  {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="#22d3ee" strokeWidth={1.5} fill="#22d3ee" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="#45c4d1" strokeWidth={1.5} fill="#45c4d1" fillOpacity={0.04} /> : null}
                   {trendSeries.has('incidents') ? <Area yAxisId="left" type="monotone" dataKey="incidents" name="Active incidents" stroke="#fb923c" strokeWidth={1.5} fill="#fb923c" fillOpacity={0.05} /> : null}
                   {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" stroke="#34d399" strokeWidth={1.5} fill="#34d399" fillOpacity={0.04} /> : null}
                   {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="#34D399" strokeWidth={1.5} fill="#34D399" fillOpacity={0.04} /> : null}
@@ -644,7 +645,7 @@ export function DashboardView() {
                 <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={9} />
                 <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-                <Area type="monotone" dataKey="in" stroke="#22D3EE" strokeWidth={1.5} fill="#22D3EE" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="in" stroke="#45C4D1" strokeWidth={1.5} fill="#45C4D1" fillOpacity={0.08} />
                 <Area type="monotone" dataKey="out" stroke="#3B82F6" strokeWidth={1.5} fill="#3B82F6" fillOpacity={0.08} />
               </AreaChart>
             </ResponsiveContainer>
@@ -677,7 +678,7 @@ export function DashboardView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" width={86} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 10 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
-                  <Bar dataKey="count" fill="#22D3EE" radius={[0, 3, 3, 0]} barSize={12} />
+                  <Bar dataKey="count" fill="#45C4D1" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -698,7 +699,7 @@ export function DashboardView() {
               </div>
               <div className="xp-shimmer h-1.5 overflow-hidden rounded-full bg-zinc-800">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-700"
+                  className="h-full rounded-full bg-cyan-500 transition-all duration-700"
                   style={{ width: `${level.next ? Math.min(100, ((progress.xp + labXp - level.min) / (level.next.min - level.min)) * 100) : 100}%` }}
                 />
               </div>

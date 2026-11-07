@@ -294,8 +294,8 @@ export function NetworkView() {
             <AreaChart data={chartData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
               <defs>
                 <linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#22D3EE" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#22D3EE" stopOpacity={0.02} />
+                  <stop offset="0%" stopColor="#45C4D1" stopOpacity={0.35} />
+                  <stop offset="100%" stopColor="#45C4D1" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#fbbf24" stopOpacity={0.35} />
@@ -306,7 +306,7 @@ export function NetworkView() {
               <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={14} />
               <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-              <Area type="monotone" dataKey="in" stroke="#22D3EE" strokeWidth={1.5} fill="url(#gIn)" />
+              <Area type="monotone" dataKey="in" stroke="#45C4D1" strokeWidth={1.5} fill="url(#gIn)" />
               <Area type="monotone" dataKey="out" stroke="#fbbf24" strokeWidth={1.5} fill="url(#gOut)" />
             </AreaChart>
           </ResponsiveContainer>
@@ -513,7 +513,7 @@ export function NetworkView() {
             </div>
           }
         >
-          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-[#263746] bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
+          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-[#2b323c] bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
             {filteredLogs.length ? (
               filteredLogs.map((l, i) => {
                 const bad = l.source === 'dns' && /qname=/.test(l.text) && iocFor(/qname=([\w.-]+)/.exec(l.text)?.[1] ?? '')

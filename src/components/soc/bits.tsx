@@ -126,6 +126,9 @@ export function Spark({ points, stroke, className }: { points: number[]; stroke:
   )
 }
 
+/** v33: the arctic accent ink — single source for sparklines/streams */
+export const ACCENT_INK = '#45c4d1'
+
 export interface KpiDelta {
   text: string
   dir: 'up' | 'down' | 'flat'
@@ -141,7 +144,7 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
   const numeric = typeof value === 'number' ? value : null
   const counted = useCountUp(numeric ?? 0)
   return (
-    <div className="card-hover card-spotlight glass-card rounded-xl p-4">
+    <div className="card-hover card-spotlight glass-card rounded-lg p-4">
       <div className="flex items-start justify-between">
         <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">{label}</div>
         {icon ? (
@@ -168,7 +171,7 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
           </span>
         ) : null}
       </div>
-      {spark && spark.length > 1 ? <Spark points={spark} stroke={sparkColor ?? '#22d3ee'} /> : null}
+      {spark && spark.length > 1 ? <Spark points={spark} stroke={sparkColor ?? ACCENT_INK} /> : null}
       {sub ? <div className={cn('text-[11px] text-zinc-500', spark && spark.length > 1 ? 'mt-0.5' : 'mt-0.5')}>{sub}</div> : null}
       {target ? (
         <div className="mt-1 flex items-center gap-1 border-t border-zinc-800/60 pt-1 text-[9px] uppercase tracking-wider text-zinc-600">
@@ -183,11 +186,9 @@ export function Panel({ title, right, children, className }: {
   title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string
 }) {
   return (
-    <div className={cn('panel-hover card-spotlight glass-card overflow-hidden rounded-xl', className)}>
+    <div className={cn('panel-hover card-spotlight glass-card overflow-hidden rounded-lg', className)}>
       {title ? (
         <div className="relative flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
-          {/* neon hairline accent along the header */}
-          <span aria-hidden className="absolute inset-x-0 bottom-[-1px] h-px bg-gradient-to-r from-cyan-400/50 via-violet-400/25 to-transparent" />
           <h3 className="text-sm font-semibold text-zinc-200">{title}</h3>
           {right}
         </div>
