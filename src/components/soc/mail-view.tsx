@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw } from 'lucide-react'
+import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw, CheckCircle2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSoc } from '@/store/soc-client'
 
@@ -105,6 +105,9 @@ export function MailView() {
   const [q, setQ] = useState('')
   const [mailFilter, setMailFilter] = useState<'all' | 'dmarc-fail' | 'attachments' | 'campaign' | 'detonated' | 'untriaged'>('all')
   const [caseQ, setCaseQ] = useState('')
+  // v33: bulk gateway operations — select messages, act on all of them
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -212,6 +215,42 @@ export function MailView() {
     }
   }
 
+  // v33: bulk gateway operations — the incident-responders' move when a wave
+  // lands: select the campaign, quarantine/purge all of it in one sweep.
+  // Every message is still graded individually; the summary tells the truth.
+  const bulkSeg = async (action: 'quarantine' | 'release' | 'purge') => {
+    if (!wire || bulkBusy) return
+    const isQuarantined = (id: string) => {
+      const m = wire.mail.find((x) => x.alertId === id)
+      return !!m && /quarantined by analyst/i.test(m.deliveryStatus)
+    }
+    const targets = [...checked].filter((id) => (action === 'quarantine') !== isQuarantined(id))
+    if (!targets.length) return
+    setBulkBusy(true)
+    setDispoMsg(null)
+    let ok = 0
+    for (const id of targets) {
+      try {
+        const r = await fetch('/api/soc/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'mail-gw', alertId: id, action }) })
+        const j = (await r.json()) as { ok: boolean }
+        if (j.ok) ok += 1
+      } catch { /* keep sweeping — the summary reports the truth */ }
+    }
+    setBulkBusy(false)
+    setChecked(new Set())
+    setDispoMsg(`Bulk ${action} complete — ${ok}/${targets.length} applied. Each message was graded individually; open one to read its verdict.`)
+    await load()
+  }
+
+  function toggleChecked(id: string) {
+    setChecked((cur) => {
+      const n = new Set(cur)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  }
+
   // RFC 5322 view — built from the alert's REAL telemetry (sender IP, geo/ASN
   // enrichment, gateway verdict) so the analyst reads the message the way the
   // SEG logged it. v25: no more "gateway-logged — see delivery log" placeholders.
@@ -296,27 +335,60 @@ export function MailView() {
                 ))}
               </div>
               <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
+                {/* v33: bulk gateway bar */}
+                {checked.size ? (
+                  <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-violet-500/30 bg-violet-500/[0.07] px-2.5 py-2 backdrop-blur">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-violet-300">{checked.size} selected</span>
+                    <button disabled={bulkBusy} onClick={() => void bulkSeg('quarantine')}
+                      className="rounded border border-rose-500/50 px-2 py-0.5 text-[10px] font-bold text-rose-700 transition-colors hover:bg-rose-500/15 disabled:opacity-40 dark:text-rose-300">
+                      {bulkBusy ? '…' : 'Quarantine all'}
+                    </button>
+                    <button disabled={bulkBusy} onClick={() => void bulkSeg('release')}
+                      className="rounded border border-emerald-500/50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 transition-colors hover:bg-emerald-500/15 disabled:opacity-40 dark:text-emerald-300">
+                      {bulkBusy ? '…' : 'Release all'}
+                    </button>
+                    <button disabled={bulkBusy} onClick={() => void bulkSeg('purge')}
+                      className="rounded border border-violet-500/50 px-2 py-0.5 text-[10px] font-bold text-violet-700 transition-colors hover:bg-violet-500/15 disabled:opacity-40 dark:text-violet-300">
+                      {bulkBusy ? '…' : 'Purge all'}
+                    </button>
+                    <button onClick={() => setChecked(new Set())} className="ml-auto text-[10px] text-zinc-500 hover:text-zinc-200">clear</button>
+                  </div>
+                ) : null}
                 {mailList.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-zinc-800 p-6 text-center text-xs text-zinc-500">No messages match this search/filter — clear it or switch intensity; the engine streams new waves continuously.</div>
                 ) : mailList.map((m) => (
-                  <button key={m.alertId} onClick={() => { setSelId(m.alertId); setShowRaw(false) }}
-                    className={cn('w-full rounded-lg border p-3 text-left transition-colors',
-                      selId === m.alertId ? 'border-cyan-500/50 bg-cyan-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-500 dark:hover:border-zinc-600')}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[12px] font-semibold text-zinc-200">{m.subject}</span>
-                      <span className={cn('shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', sevTone(m.severity))}>{m.severity}</span>
-                    </div>
-                    <div className="mt-1 truncate font-mono text-[10px] text-zinc-500">{m.from}</div>
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.spf))}>SPF {/^pass/i.test(m.spf.trim()) ? '✓' : /^softfail/i.test(m.spf.trim()) ? '~' : '✗'}</span>
-                      <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.dkim))}>DKIM {/^pass/i.test(m.dkim.trim()) ? '✓' : '✗'}</span>
-                      <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.dmarc))}>DMARC {/^pass/i.test(m.dmarc.trim()) ? '✓' : '✗'}</span>
-                      {m.phishReported ? <span className="inline-flex items-center gap-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-1 py-0.5 font-mono text-[8px] font-bold text-emerald-700 dark:text-emerald-300"><Flag className="h-2.5 w-2.5" />reported</span> : null}
-                      {m.attachments.length ? <span className="inline-flex items-center gap-0.5 rounded border border-zinc-700 px-1 py-0.5 font-mono text-[8px] text-zinc-500"><Paperclip className="h-2.5 w-2.5" />{m.attachments.length}</span> : null}
-                      {m.detonation ? <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1 py-0.5 font-mono text-[8px] font-bold text-rose-700 dark:text-rose-300">detonated</span> : null}
-                      {m.peers.length ? <span className="inline-flex items-center gap-0.5 rounded border border-violet-500/40 px-1 py-0.5 font-mono text-[8px] text-violet-700 dark:text-violet-300"><Users className="h-2.5 w-2.5" />campaign ×{m.peers.length + 1}</span> : null}
-                    </div>
-                  </button>
+                  <div key={m.alertId} className={cn('relative rounded-lg border p-3 transition-colors',
+                    selId === m.alertId ? 'border-cyan-500/50 bg-cyan-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-500 dark:hover:border-zinc-600')}>
+                    {/* v33: bulk-select checkbox (span nests legally in the row) */}
+                    <span
+                      role="checkbox"
+                      aria-checked={checked.has(m.alertId)}
+                      aria-label={`Select ${m.subject} for bulk gateway action`}
+                      tabIndex={0}
+                      onClick={(e) => { e.stopPropagation(); toggleChecked(m.alertId) }}
+                      onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggleChecked(m.alertId) } }}
+                      className={cn('absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded border transition-colors',
+                        checked.has(m.alertId) ? 'border-violet-400 bg-violet-400/90 text-zinc-950' : 'border-zinc-600 bg-zinc-900/80 text-transparent hover:border-violet-400/60')}
+                    >
+                      <CheckCircle2 className="h-2.5 w-2.5" aria-hidden />
+                    </span>
+                    <button onClick={() => { setSelId(m.alertId); setShowRaw(false) }} className="w-full pr-6 text-left">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[12px] font-semibold text-zinc-200">{m.subject}</span>
+                        <span className={cn('shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', sevTone(m.severity))}>{m.severity}</span>
+                      </div>
+                      <div className="mt-1 truncate font-mono text-[10px] text-zinc-500">{m.from}</div>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.spf))}>SPF {/^pass/i.test(m.spf.trim()) ? '✓' : /^softfail/i.test(m.spf.trim()) ? '~' : '✗'}</span>
+                        <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.dkim))}>DKIM {/^pass/i.test(m.dkim.trim()) ? '✓' : '✗'}</span>
+                        <span className={cn('rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', authChip(m.dmarc))}>DMARC {/^pass/i.test(m.dmarc.trim()) ? '✓' : '✗'}</span>
+                        {m.phishReported ? <span className="inline-flex items-center gap-0.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-1 py-0.5 font-mono text-[8px] font-bold text-emerald-700 dark:text-emerald-300"><Flag className="h-2.5 w-2.5" />reported</span> : null}
+                        {m.attachments.length ? <span className="inline-flex items-center gap-0.5 rounded border border-zinc-700 px-1 py-0.5 font-mono text-[8px] text-zinc-500"><Paperclip className="h-2.5 w-2.5" />{m.attachments.length}</span> : null}
+                        {m.detonation ? <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1 py-0.5 font-mono text-[8px] font-bold text-rose-700 dark:text-rose-300">detonated</span> : null}
+                        {m.peers.length ? <span className="inline-flex items-center gap-0.5 rounded border border-violet-500/40 px-1 py-0.5 font-mono text-[8px] text-violet-700 dark:text-violet-300"><Users className="h-2.5 w-2.5" />campaign ×{m.peers.length + 1}</span> : null}
+                      </div>
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>

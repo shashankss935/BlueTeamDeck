@@ -20,8 +20,11 @@ import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Search, Crosshair, Globe, Skull, CheckCircle2, Info, ShieldAlert, AlertTriangle,
   Radar, ChevronRight, Eye, Ban, Activity, Link2, Server, Wifi, WifiOff, Clock, KeyRound, ExternalLink, ShieldCheck,
-  Sparkles, RefreshCw, Loader2, RadioTower, Send } from 'lucide-react'
+  Sparkles, RefreshCw, Loader2, RadioTower, Send, Pin, PinOff, Download, X,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { loadWatchlist, pinToWatchlist, removeFromWatchlist, annotateWatchlist, watchlistHas, type WatchlistRow } from '@/lib/soc/ioc-watchlist'
+import { watchlistCsv, downloadText } from '@/lib/soc/report-export'
 
 // ---------------- shared styling helpers ----------------
 
@@ -393,6 +396,22 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
     return () => window.clearTimeout(id)
   }, [])
 
+  // v33: pinned IOC watchlist — the CTI "keep an eye on this" list
+  const [watchlist, setWatchlist] = useState<WatchlistRow[]>([])
+  const [showWatchlist, setShowWatchlist] = useState(false)
+  const [noteFor, setNoteFor] = useState<string | null>(null)
+  const [noteText, setNoteText] = useState('')
+  useEffect(() => {
+    const id = window.setTimeout(() => setWatchlist(loadWatchlist()), 0)
+    return () => window.clearTimeout(id)
+  }, [])
+  function pinCurrent() {
+    const v = q.trim()
+    if (!v) return
+    setWatchlist(pinToWatchlist(v, detected ?? 'Unknown', result ? `${result.verdict} · score ${result.score}` : ''))
+  }
+  const pinned = q.trim() ? watchlistHas(watchlist, q.trim()) : false
+
   // rotating status lines while real internet providers answer
   const [step, setStep] = useState(0)
   useEffect(() => {
@@ -441,7 +460,77 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
             {s.label}: <span className="text-zinc-300">{s.value}</span>
           </button>
         ))}
+        {/* v33: watchlist toggle */}
+        <button
+          onClick={() => setShowWatchlist((v) => !v)}
+          className={cn('ml-auto flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
+            watchlist.length ? 'border-amber-500/40 bg-amber-500/10 text-amber-300' : 'border-zinc-800 text-zinc-500 hover:text-zinc-300')}
+        >
+          <Pin className="h-2.5 w-2.5" /> watchlist ({watchlist.length})
+        </button>
       </div>
+
+      {/* v33: the pinned IOC watchlist */}
+      {showWatchlist ? (
+        <div className="mt-1.5 rounded-lg border border-zinc-800 bg-zinc-900/40 p-2.5">
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Pinned IOCs — keep an eye on these</span>
+            {watchlist.length ? (
+              <button
+                onClick={() => downloadText('ioc-watchlist.csv', watchlistCsv(watchlist), 'text/csv;charset=utf-8')}
+                className="ml-auto flex items-center gap-1 rounded border border-zinc-800 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-zinc-400 transition-colors hover:border-cyan-500/40 hover:text-cyan-300"
+              >
+                <Download className="h-2.5 w-2.5" /> CSV
+              </button>
+            ) : null}
+          </div>
+          {watchlist.length ? (
+            <div className="space-y-1">
+              {watchlist.map((w) => (
+                <div key={w.value} className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/70 bg-zinc-900/60 px-2 py-1.5">
+                  <span className="rounded border border-zinc-700/70 bg-zinc-800/60 px-1 text-[8px] font-bold uppercase tracking-wide text-zinc-500">{w.kind}</span>
+                  <button
+                    onClick={() => onRun(w.value)}
+                    className="break-all font-mono text-[11px] font-semibold text-zinc-200 underline-offset-2 hover:text-amber-300 hover:underline"
+                    title="Re-run the live lookup"
+                  >{w.value}</button>
+                  {noteFor === w.value ? (
+                    <span className="flex min-w-[220px] flex-1 items-center gap-1">
+                      <input
+                        value={noteText}
+                        onChange={(e) => setNoteText(e.target.value)}
+                        placeholder="note — why is this pinned?"
+                        className="h-6 flex-1 rounded border border-zinc-700 bg-zinc-900 px-1.5 text-[10px] text-zinc-200 placeholder:text-zinc-600"
+                      />
+                      <button
+                        onClick={() => { setWatchlist(annotateWatchlist(w.value, noteText)); setNoteFor(null) }}
+                        className="rounded border border-emerald-500/40 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-300"
+                      >save</button>
+                      <button onClick={() => setNoteFor(null)} aria-label="Cancel note"><X className="h-3 w-3 text-zinc-500" /></button>
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => { setNoteFor(w.value); setNoteText(w.note) }}
+                      className="min-w-0 flex-1 truncate text-left text-[10px] text-zinc-500 italic hover:text-zinc-300"
+                      title="Edit the note"
+                    >{w.note || '+ add note'}</button>
+                  )}
+                  <span className="font-mono text-[9px] text-zinc-600">{new Date(w.addedAt).toLocaleDateString()}</span>
+                  <button
+                    onClick={() => setWatchlist(removeFromWatchlist(w.value))}
+                    aria-label={`Unpin ${w.value}`}
+                    className="text-zinc-600 transition-colors hover:text-red-400"
+                  >
+                    <PinOff className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[10px] leading-relaxed text-zinc-600">Nothing pinned yet — run a lookup and pin the indicator from the verdict banner. The watchlist persists locally and exports as CSV.</p>
+          )}
+        </div>
+      ) : null}
       {recent.length ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-600"><Clock className="mr-0.5 inline h-2.5 w-2.5" /> recent:</span>
@@ -537,6 +626,17 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
               <span className="flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
                 <LiveDot /> live internet · {result.elapsedMs}ms
               </span>
+            ) : null}
+            {/* v33: pin the indicator to the watchlist */}
+            {!result.internal && q.trim() ? (
+              <button
+                onClick={pinned ? () => setWatchlist(removeFromWatchlist(q.trim())) : pinCurrent}
+                title={pinned ? 'Unpin this indicator from the watchlist' : 'Pin this indicator to the IOC watchlist — persists locally, exports as CSV'}
+                className={cn('ml-auto flex items-center gap-1 rounded border px-2 py-1 text-[9px] font-bold uppercase tracking-wider transition-colors',
+                  pinned ? 'border-amber-500/50 bg-amber-500/15 text-amber-300' : 'border-zinc-700 text-zinc-400 hover:border-amber-500/50 hover:text-amber-300')}
+              >
+                {pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />} {pinned ? 'pinned' : 'pin'}
+              </button>
             ) : null}
             {result.degraded ? (
               <span className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-1 text-[9px] font-bold uppercase tracking-wider text-amber-300">

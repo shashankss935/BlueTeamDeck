@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield,
+  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -23,6 +23,8 @@ import { useCursorFX, useRipple, CommandPalette, type PaletteItem, LiveTicker, C
 import { useLabXp } from './use-lab-xp'
 import { NotifBell } from './notif-bell'
 import { ThemeToggle, useThemeToggle } from './theme-toggle'
+import { useDeepLinks } from './use-deeplinks'
+import { ShortcutsOverlay } from './shortcuts-overlay'
 import { DashboardView } from './dashboard-view'
 import { TriageView } from './triage-view'
 import { IncidentsView } from './incidents-view'
@@ -124,6 +126,9 @@ export function SocApp() {
   useEffect(() => {
     init()
   }, [init])
+
+  // v33: hash deep-link routing — #/triage/alert/ALT-1024 & friends
+  useDeepLinks()
 
   // ---- v21 advanced interaction kit ----
   useCursorFX()   // cursor spotlight + per-card glow (delegated, rAF-throttled)
@@ -227,6 +232,15 @@ export function SocApp() {
       run: () => startOnboardingTour(),
     },
     {
+      id: 'act-shortcuts',
+      label: 'Show keyboard shortcuts',
+      group: 'Actions',
+      keywords: 'keyboard shortcuts hotkeys keys cheat sheet help',
+      icon: <Keyboard className="h-4 w-4" />,
+      hint: '?',
+      run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })),
+    },
+    {
       id: 'act-theme',
       label: themeDark ? 'Switch to light mode' : 'Switch to dark mode',
       group: 'Actions',
@@ -264,6 +278,7 @@ export function SocApp() {
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-transparent font-sans text-zinc-100">
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} items={paletteItems} />
+      <ShortcutsOverlay />
       <Confetti fire={confettiFire} />
       {/* v25: first-visit onboarding tour (restartable from the ⌘K palette) */}
       {ready ? <OnboardingTour /> : null}

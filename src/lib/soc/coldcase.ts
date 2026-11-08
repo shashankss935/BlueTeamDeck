@@ -27,6 +27,8 @@ export interface ColdCaseDTO {
   reopenedAt: string | null
   resolvedAt: string | null
   ageDays: number
+  /** v33: the alert id of the reopened copy in the live queue (deep-link) */
+  reopenedAlertId?: string | null
 }
 
 /** Sealing rules, pure so tests can drive them:
@@ -154,6 +156,8 @@ export async function listColdCases(): Promise<ColdCaseDTO[]> {
     reopenedAt: r.reopenedAt?.toISOString() ?? null,
     resolvedAt: r.resolvedAt?.toISOString() ?? null,
     ageDays: Math.max(0, Math.floor((now - r.sealedAt.getTime()) / 86_400_000)),
+    // data JSON holds { status, reopenedAt, reopenedAlertId } for reopened cases
+    reopenedAlertId: (() => { try { return ((JSON.parse(r.data) as { reopenedAlertId?: string })?.reopenedAlertId) ?? null } catch { return null } })(),
   }))
 }
 

@@ -17,12 +17,37 @@ import { SOC_EXAMS, examKey, isExamPassed, passMark } from '@/lib/soc/academy-ex
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { PLAYBOOKS } from '@/lib/soc/playbooks'
 import { evaluateIoa, loadRuleConfigs } from '@/lib/soc/ioa'
-import { TerminalSquare, CircleDot } from 'lucide-react'
+import { TerminalSquare, CircleDot, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { runSiemQuery, QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
+import { terminalTranscriptTxt, downloadText } from '@/lib/soc/report-export'
 import type { PlatformAlert } from '@/lib/soc/store'
 
 interface Line { kind: 'in' | 'out' | 'err' | 'sys' | 'good'; text: string }
+
+/** v33: the terminal is a workstation, not a view — scrollback and command
+ *  history survive view switches and page reloads (capped, localStorage). */
+const SESSION_KEY = 'soc-terminal-session'
+const MAX_PERSISTED_LINES = 400
+
+function loadSession(): { lines: Line[]; history: string[] } {
+  try {
+    const raw = window.localStorage.getItem(SESSION_KEY)
+    if (!raw) throw new Error('no session')
+    const j = JSON.parse(raw) as { lines?: Line[]; history?: string[] }
+    const lines = Array.isArray(j.lines) ? j.lines.slice(-MAX_PERSISTED_LINES) : []
+    const history = Array.isArray(j.history) ? j.history.slice(0, 100) : []
+    return { lines, history }
+  } catch {
+    return {
+      lines: [
+        { kind: 'sys', text: 'CyberRange SOC — query console v2.0' },
+        { kind: 'sys', text: 'Live alert store + VM findings + internet intel. Type "help" for the command surface.' },
+      ],
+      history: [],
+    }
+  }
+}
 
 const HELP = `SOC query terminal v2 — available commands:
 
@@ -88,12 +113,9 @@ const QUICK_CHIPS = ['intel 185.220.101.34', 'vulns --kev', 'alerts --sev Critic
 
 export function TerminalView() {
   const { alerts, incidents, metrics, progress, shift, vm, logLines, act } = useSoc()
-  const [lines, setLines] = useState<Line[]>([
-    { kind: 'sys', text: 'CyberRange SOC — query console v2.0' },
-    { kind: 'sys', text: 'Live alert store + VM findings + internet intel. Type "help" for the command surface.' },
-  ])
+  const [lines, setLines] = useState<Line[]>(() => loadSession().lines)
   const [input, setInput] = useState('')
-  const [history, setHistory] = useState<string[]>([])
+  const [history, setHistory] = useState<string[]>(() => loadSession().history)
   const [hIdx, setHIdx] = useState(-1)
   const [busy, setBusy] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
@@ -101,6 +123,16 @@ export function TerminalView() {
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [lines.length, busy])
   useEffect(() => { inputRef.current?.focus() }, [])
+
+  // v33: persist scrollback + history (debounced writes, capped payload)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        window.localStorage.setItem(SESSION_KEY, JSON.stringify({ lines: lines.slice(-MAX_PERSISTED_LINES), history: history.slice(0, 100) }))
+      } catch { /* quota / private mode — session just won't persist */ }
+    }, 400)
+    return () => clearTimeout(t)
+  }, [lines, history])
 
   function out(text: string, kind: Line['kind'] = 'out') {
     setLines((l) => [...l, { kind, text }])
@@ -163,6 +195,7 @@ export function TerminalView() {
 
       case 'clear':
         setLines([])
+        out('Screen cleared — history is preserved (arrow keys) and the transcript export still works.', 'sys')
         break
 
       case 'alerts': {
@@ -538,6 +571,16 @@ export function TerminalView() {
         <div className="flex items-center gap-3 text-[10px] text-zinc-600">
           <span className="flex items-center gap-1"><CircleDot className="h-3 w-3 text-emerald-400" /> {sysLines} lines</span>
           {busy ? <span className="text-amber-300">● working…</span> : null}
+          {/* v33: take the session with you */}
+          <button
+            onClick={() => downloadText('siem-terminal-transcript.txt', terminalTranscriptTxt(
+              lines.map((l) => ({ at: Date.now(), cmd: l.kind === 'in' ? l.text : undefined, out: l.text })),
+            ))}
+            className="flex items-center gap-1 rounded border border-zinc-800 px-1.5 py-0.5 font-semibold uppercase tracking-wide text-zinc-500 transition-colors hover:border-cyan-500/40 hover:text-cyan-300"
+            title="Download the full session transcript (.txt) — survives `clear`"
+          >
+            <Download className="h-3 w-3" /> transcript
+          </button>
         </div>
       </div>
 

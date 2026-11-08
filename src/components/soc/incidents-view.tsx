@@ -12,18 +12,22 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { SeverityBadge, EmptyState, timeAgo, fmtClock } from './bits'
 import { EvidenceTabStrip } from './triage-tabs'
+import { EntityGraph } from './entity-graph'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   Flame, CheckCircle2, Circle, ChevronRight, ShieldCheck, NotebookPen, Lock,
-  Link2, BookOpenText, MessageSquarePlus,
+  Link2, BookOpenText, MessageSquarePlus, Plus, Download, Network, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Incident, PlatformAlert } from '@/lib/soc/store'
-import type { AlertEntity, TimelineEvent } from '@/lib/soc/shared/ids'
+import type { AlertEntity, TimelineEvent, Severity } from '@/lib/soc/shared/ids'
+import { incidentReportMd, downloadText } from '@/lib/soc/report-export'
 
 function PhaseStepper({ inc }: { inc: Incident }) {
   return (
@@ -161,11 +165,16 @@ function IncidentDetail({ inc }: { inc: Incident }) {
     setTriageFilter('all')
     setView('triage')
   }
+  function exportReport() {
+    const byId = Object.fromEntries(alerts.map((a) => [a.id, a]))
+    downloadText(`incident-${inc.id.replace(/[^A-Za-z0-9-]/g, '')}.md`, incidentReportMd(inc, byId), 'text/markdown;charset=utf-8')
+  }
 
   const tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'alerts', label: `Alerts (${related.length})` },
     { id: 'entities', label: `Entities (${entities.length})` },
+    { id: 'graph', label: 'Entity graph' },
     { id: 'story', label: 'Attack story' },
     { id: 'activity', label: 'Activity' },
   ]
@@ -173,7 +182,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
   return (
     <div className="space-y-4">
       {/* Sentinel-style header */}
-      <div className="space-y-2">
+      <div className="relative space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-[10px] text-zinc-500">{inc.id}</span>
           <SeverityBadge s={inc.severity} />
@@ -191,6 +200,15 @@ function IncidentDetail({ inc }: { inc: Incident }) {
           </span>
         </div>
         <h2 className="text-base font-bold text-zinc-100">{inc.title}</h2>
+        {/* v33: take the case away with you — Markdown closure report */}
+        <Button
+          size="sm" variant="ghost"
+          onClick={exportReport}
+          className="absolute right-0 top-0 h-7 gap-1.5 px-2 text-[10px] text-zinc-500 hover:text-cyan-300"
+          title="Download the incident report (Markdown) — open cases export as interim reports"
+        >
+          <Download className="h-3 w-3" /> Export report
+        </Button>
         {/* auto tags — Sentinel derives tactics/categories from member alerts */}
         {(categories.length || tactics.length) ? (
           <div className="flex flex-wrap items-center gap-1">
@@ -335,6 +353,20 @@ function IncidentDetail({ inc }: { inc: Incident }) {
           ))}
         </TabsContent>
 
+        {/* ---------- Entity graph: link analysis ---------- */}
+        <TabsContent value="graph" className="mt-3">
+          <p className="mb-2 text-[10px] leading-relaxed text-zinc-600">
+            Link analysis across the member alerts: shared accounts, hosts, IPs and domains connect otherwise separate detections.
+            Bigger entity nodes appear in more alerts — shared attacker infrastructure is the strongest correlation signal.
+          </p>
+          <EntityGraph
+            alerts={related}
+            onPivotEntity={pivotEntity}
+            onOpenAlert={openInTriage}
+            height={360}
+          />
+        </TabsContent>
+
         {/* ---------- Attack story: merged kill chain ---------- */}
         <TabsContent value="story" className="mt-3 space-y-3">
           <p className="text-[10px] leading-relaxed text-zinc-600">
@@ -429,16 +461,156 @@ function IncidentListItem({ inc, selected, onClick, related }: { inc: Incident; 
   )
 }
 
+/* ---------------- v33: manual incident creation ---------------- */
+
+function NewIncidentForm({ onDone }: { onDone: () => void }) {
+  const { act, alerts, selectIncident } = useSoc()
+  const [title, setTitle] = useState('')
+  const [severity, setSeverity] = useState<string>('High')
+  const [linkSearch, setLinkSearch] = useState('')
+  const [linked, setLinked] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState(false)
+
+  const candidates = useMemo(() => {
+    const q = linkSearch.trim().toLowerCase()
+    return alerts
+      .filter((a) => a.status !== 'Resolved')
+      .filter((a) => !q
+        || a.id.toLowerCase().includes(q)
+        || a.title.toLowerCase().includes(q)
+        || a.hostname.toLowerCase().includes(q)
+        || a.username.toLowerCase().includes(q)
+        || a.srcIP.toLowerCase().includes(q)
+        || (a.entities ?? []).some((e) => e.value.toLowerCase().includes(q)))
+      .slice(0, 12)
+  }, [alerts, linkSearch])
+
+  async function create() {
+    if (busy) return
+    setBusy(true)
+    const r = await act({ type: 'incident-create', title: title.trim(), severity, alertIds: [...linked] })
+    setBusy(false)
+    if (r?.ok) {
+      // select the fresh incident (it is first in the list)
+      const st = useSoc.getState()
+      const first = st.incidents[0]
+      if (first) selectIncident(first.id)
+      onDone()
+    }
+  }
+
+  return (
+    <div className="space-y-2.5 rounded-lg border border-cyan-500/25 bg-cyan-500/[0.04] p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+        <Plus className="h-3.5 w-3.5" /> Open a new incident
+      </div>
+      <p className="text-[10px] leading-relaxed text-zinc-500">
+        For cases the engine did not correlate: a single critical alert, a hunt finding, or a judgment call. Links are optional —
+        you can attach member alerts now or grow the case from triage later.
+      </p>
+      <Input
+        value={title} onChange={(e) => setTitle(e.target.value)}
+        placeholder="Incident title — e.g. 'Suspected credential compromise: finance department'"
+        className="h-8 border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600"
+      />
+      <div className="flex items-center gap-2">
+        <Select value={severity} onValueChange={setSeverity}>
+          <SelectTrigger className="h-8 w-36 border-zinc-700 bg-zinc-900 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-zinc-700 bg-zinc-900">
+            {(['Critical', 'High', 'Medium', 'Low', 'Info'] as Severity[]).map((s) => (
+              <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="flex-1" />
+        <Button size="sm" variant="ghost" onClick={onDone} className="h-8 gap-1 px-2 text-[11px] text-zinc-500 hover:text-zinc-200">
+          <X className="h-3.5 w-3.5" /> Cancel
+        </Button>
+        <Button
+          size="sm" disabled={busy || title.trim().length < 5} onClick={() => void create()}
+          className="h-8 gap-1.5 bg-cyan-500 text-xs font-bold text-zinc-950 hover:bg-cyan-400"
+        >
+          {busy ? 'Opening…' : 'Open incident'}
+        </Button>
+      </div>
+      {/* optional member-alert linking */}
+      <div className="space-y-1.5">
+        <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">Link member alerts (optional)</div>
+        <Input
+          value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)}
+          placeholder="Search open alerts by id, host, user, IP, entity…"
+          className="h-7 border-zinc-800 bg-zinc-900 text-[11px] placeholder:text-zinc-600"
+        />
+        {linked.size ? (
+          <div className="flex flex-wrap gap-1">
+            {[...linked].map((id) => (
+              <button
+                key={id}
+                onClick={() => setLinked((cur) => { const n = new Set(cur); n.delete(id); return n })}
+                className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-300 hover:border-red-400/50 hover:text-red-300"
+                title="Remove from the incident"
+              >
+                {id} ✕
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="max-h-40 space-y-1 overflow-y-auto">
+          {candidates.map((a) => {
+            const on = linked.has(a.id)
+            return (
+              <button
+                key={a.id}
+                onClick={() => setLinked((cur) => { const n = new Set(cur); if (n.has(a.id)) n.delete(a.id); else n.add(a.id); return n })}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded border px-2 py-1 text-left text-[10px] transition-colors',
+                  on ? 'border-cyan-500/40 bg-cyan-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-600',
+                )}
+              >
+                <span className={cn('h-2 w-2 shrink-0 rounded-full', on ? 'bg-cyan-400' : 'bg-zinc-700')} aria-hidden />
+                <span className="font-mono text-zinc-500">{a.id}</span>
+                <SeverityBadge s={a.severity} />
+                <span className="min-w-0 flex-1 truncate text-zinc-400">{a.title}</span>
+              </button>
+            )
+          })}
+          {!candidates.length ? <div className="px-1 text-[10px] text-zinc-600">No matching open alerts.</div> : null}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /* ---------------- main view ---------------- */
 
 export function IncidentsView() {
-  const { incidents, selectedIncidentId, selectIncident, alerts } = useSoc()
+  const { incidents, selectedIncidentId, selectIncident, alerts, selectAlert, setView, setQueueSearch, setTriageFilter } = useSoc()
+  const [creating, setCreating] = useState(false)
   const selected = incidents.find((i) => i.id === selectedIncidentId) ?? null
 
   const alertCount = (inc: Incident) =>
     inc.relatedAlerts.filter((id) => alerts.some((a) => a.id === id)).length || inc.relatedAlerts.length
 
   const openCount = incidents.filter((i) => i.status !== 'Closed').length
+
+  function pivotEntity(value: string) {
+    setQueueSearch(value)
+    setTriageFilter('all')
+    setView('triage')
+  }
+  function openInTriage(id: string) {
+    selectAlert(id)
+    setView('triage')
+  }
+
+  const createBtn = (
+    <button
+      onClick={() => setCreating((v) => !v)}
+      className="press flex w-full items-center gap-1.5 border-b border-zinc-800 px-3 py-2 text-left text-[11px] font-semibold text-cyan-300 transition-colors hover:bg-cyan-500/5"
+    >
+      <Plus className="h-3.5 w-3.5" /> {creating ? 'Close the form' : 'Open a new incident…'}
+    </button>
+  )
 
   return (
     <div className="space-y-3">
@@ -451,17 +623,34 @@ export function IncidentsView() {
       </div>
 
       <div className="hidden gap-3 lg:grid lg:grid-cols-[300px_minmax(0,1fr)]">
-        <div className="max-h-[calc(100vh-210px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40">
-          {incidents.length ? (
-            incidents.map((i) => (
-              <IncidentListItem key={i.id} inc={i} selected={i.id === selectedIncidentId} onClick={() => selectIncident(i.id)} related={alertCount(i)} />
-            ))
-          ) : (
-            <EmptyState icon={<Flame className="h-10 w-10" />} title="No incidents yet" hint="Escalate a Critical/High true positive to Tier 3 (IR Team) or CSIRT from the triage view — a well-justified escalation opens a real incident to command." />
-          )}
+        <div className="flex max-h-[calc(100vh-210px)] flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40">
+          {/* v33: manual incident creation entry */}
+          {createBtn}
+          {creating ? <div className="border-b border-zinc-800 p-2"><NewIncidentForm onDone={() => setCreating(false)} /></div> : null}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {incidents.length ? (
+              incidents.map((i) => (
+                <IncidentListItem key={i.id} inc={i} selected={i.id === selectedIncidentId} onClick={() => selectIncident(i.id)} related={alertCount(i)} />
+              ))
+            ) : (
+              <EmptyState icon={<Flame className="h-10 w-10" />} title="No incidents yet" hint="Escalate a Critical/High true positive to Tier 3 (IR Team) or CSIRT from the triage view — or open a case manually above." />
+            )}
+          </div>
         </div>
         <div className="max-h-[calc(100vh-210px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-          {selected ? <IncidentDetail inc={selected} /> : <EmptyState title="Select an incident" />}
+          {selected ? <IncidentDetail inc={selected} /> : (
+            <div className="space-y-3">
+              <EmptyState title="Select an incident" />
+              {/* v33: pool-wide link analysis — the room is useful even with
+                  nothing selected: hunt correlations across the live queue */}
+              <div>
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                  <Network className="h-3.5 w-3.5 text-cyan-300" /> Live queue — link analysis
+                </div>
+                <EntityGraph alerts={alerts} onPivotEntity={pivotEntity} onOpenAlert={openInTriage} />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -472,6 +661,8 @@ export function IncidentsView() {
             <TabsTrigger value="detail" className="text-xs">Detail</TabsTrigger>
           </TabsList>
           <TabsContent value="list" className="mt-2">
+            {createBtn}
+            {creating ? <div className="mb-2 p-2"><NewIncidentForm onDone={() => setCreating(false)} /></div> : null}
             <ScrollArea className="max-h-[55vh] rounded-lg border border-zinc-800 bg-zinc-900/40">
               {incidents.length ? (
                 incidents.map((i) => (

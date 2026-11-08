@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
+import { SLA_MIN, ageMinutes, fmtSlaMin as fmtMin } from '@/lib/soc/sla'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 
@@ -132,8 +133,8 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
   )
 }
 
-// SOC response-time targets (minutes) — mirrors industry-grade queue SLAs
-const SLA_MIN: Record<string, number> = { Critical: 30, High: 240, Medium: 1440 }
+// SOC response-time targets live in lib/soc/sla.ts (shared with the triage
+// queue rows) — re-exported here for the SlaRow math below.
 
 interface SlaRow {
   alert: PlatformAlert
@@ -141,15 +142,6 @@ interface SlaRow {
   slaMin: number
   pct: number
   breached: boolean
-}
-
-function ageMinutes(a: PlatformAlert): number {
-  return (Date.now() - new Date(a.createdAt).getTime()) / 60000
-}
-
-/** compact duration — “1h 40m” / “42m” — used for ages and countdowns */
-function fmtMin(m: number): string {
-  return m < 60 ? `${Math.round(m)}m` : `${Math.floor(m / 60)}h ${Math.round(m % 60)}m`
 }
 
 /** v32: working status → queue-owner readout (who is holding the alert) */
@@ -170,10 +162,12 @@ const RAIL: Record<string, string> = {
 }
 
 export function DashboardView() {
-  const { alerts, metrics, metricsHistory, progress, incidents, netHistory, engine, setView, act, shift } = useSoc()
+  const { alerts, metrics, metricsHistory, progress, incidents, netHistory, engine, setView, act, shift, selectAlert, selectIncident } = useSoc()
   const labXp = useLabXp()
   // v25: switchable trend series — all 8 sampled metrics, toggleable
   const [trendSeries, setTrendSeries] = useState<Set<'open' | 'critical' | 'accuracy' | 'incidents' | 'mttdSec' | 'mttrSec' | 'pool' | 'xp'>>(new Set(['open', 'critical', 'accuracy']))
+  // v33: trend window — 30m / 1h / 4h / everything retained (samples are 1/min)
+  const [trendRange, setTrendRange] = useState<'30m' | '1h' | '4h' | 'all'>('all')
 
   // keep relative ages fresh
   const [, setTick] = useState(0)
@@ -267,6 +261,11 @@ export function DashboardView() {
   // The 1/min server samples are the source of truth; with fewer than two
   // samples the deltas stay hidden instead of showing fake movement.
   const hist = metricsHistory
+  // v33: windowed view of the same samples (1/min → plain tail slice)
+  const trendWindow = useMemo(() => {
+    const n = trendRange === '30m' ? 30 : trendRange === '1h' ? 60 : trendRange === '4h' ? 240 : Infinity
+    return metricsHistory.slice(-n)
+  }, [metricsHistory, trendRange])
   const winMin = Math.min(5, Math.max(1, hist.length - 1))
   const sparkOf = (key: 'open' | 'critical' | 'accuracy' | 'incidents'): number[] =>
     hist.slice(-20).map((s) => s[key] as number)
@@ -400,7 +399,8 @@ export function DashboardView() {
               return (
                 <button
                   key={r.alert.id}
-                  onClick={() => setView('triage')}
+                  onClick={() => { selectAlert(r.alert.id); setView('triage') }}
+                  title={`Open ${r.alert.id} in the triage workspace`}
                   className="group relative grid w-full grid-cols-[84px_1fr_128px] items-center gap-x-3 border-b border-zinc-800/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-zinc-800/30 md:grid-cols-[86px_1fr_110px_96px_150px]"
                 >
                   {/* severity rail */}
@@ -517,11 +517,18 @@ export function DashboardView() {
             <div className="mt-1 text-[10px] text-zinc-600">{queueHealth.open} of {alerts.length} alerts awaiting resolution</div>
           </div>
         </div>
-        <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+        <div className="flex items-start gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
           <Activity className="h-5 w-5 shrink-0 text-teal-400" />
           <div className="min-w-0 flex-1">
             <div className="text-[11px] text-zinc-400">Oldest open alert</div>
-            <div className="truncate text-xs font-semibold text-zinc-200">{queueHealth.oldest ? queueHealth.oldest.title : '—'}</div>
+            <button
+              onClick={() => { if (queueHealth.oldest) { selectAlert(queueHealth.oldest.id); setView('triage') } }}
+              disabled={!queueHealth.oldest}
+              className="block w-full truncate text-left text-xs font-semibold text-zinc-200 transition-colors hover:text-cyan-300 disabled:hover:text-zinc-200"
+              title={queueHealth.oldest ? `Open ${queueHealth.oldest.id} in the triage workspace` : undefined}
+            >
+              {queueHealth.oldest ? queueHealth.oldest.title : '—'}
+            </button>
             <div className="text-[10px] text-zinc-600">{queueHealth.oldest ? `${timeAgo(queueHealth.oldest.createdAt)} · ${queueHealth.oldest.severity}` : 'queue is clear'}</div>
           </div>
         </div>
@@ -567,14 +574,40 @@ export function DashboardView() {
       <Panel
         title="Estate trends — metrics over time"
         right={(
-          <span className="text-[10px] text-zinc-600">
-            {metricsHistory.length > 1
-              ? `${metricsHistory.length} samples · 1/min · since ${new Date(metricsHistory[0].t).toLocaleTimeString([], { hour12: false })}`
-              : 'sampling every 60s — first samples forming'}
-          </span>
+          <div className="flex items-center gap-2">
+            {/* v33: time-range picker — the samples are 1/min, so windows are plain slices */}
+            <div className="flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900/70 p-0.5" role="group" aria-label="Trend window">
+              {(['30m', '1h', '4h'] as const).map((label) => (
+                <button
+                  key={label}
+                  onClick={() => setTrendRange(label)}
+                  className={cn(
+                    'rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors',
+                    trendRange === label ? 'bg-cyan-500/20 text-cyan-200' : 'text-zinc-500 hover:text-zinc-300',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                onClick={() => setTrendRange('all')}
+                className={cn(
+                  'rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors',
+                  trendRange === 'all' ? 'bg-cyan-500/20 text-cyan-200' : 'text-zinc-500 hover:text-zinc-300',
+                )}
+              >
+                ALL
+              </button>
+            </div>
+            <span className="hidden text-[10px] text-zinc-600 sm:inline">
+              {metricsHistory.length > 1
+                ? `${trendWindow.length} samples · 1/min · since ${new Date(trendWindow[0].t).toLocaleTimeString([], { hour12: false })}`
+                : 'sampling every 60s — first samples forming'}
+            </span>
+          </div>
         )}
       >
-        {metricsHistory.length > 1 ? (
+        {trendWindow.length > 1 ? (
           <>
             <div className="mb-1.5 flex flex-wrap gap-1">
               {([
@@ -596,7 +629,7 @@ export function DashboardView() {
             </div>
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={metricsHistory.map((s) => ({
+                <AreaChart data={trendWindow.map((s) => ({
                   t: new Date(s.t).toLocaleTimeString([], { hour12: false, minute: '2-digit' }),
                   open: s.open,
                   critical: s.critical,
@@ -727,7 +760,8 @@ export function DashboardView() {
                 {recent.map((a) => (
                   <button
                     key={a.id}
-                    onClick={() => setView('triage')}
+                    onClick={() => { selectAlert(a.id); setView('triage') }}
+                    title={`Open ${a.id} in the triage workspace`}
                     className="press flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-left transition-colors hover:bg-zinc-800/50"
                   >
                     <SeverityBadge s={a.severity} />
@@ -751,7 +785,7 @@ export function DashboardView() {
           {activeIncidents.length ? (
             <div className="grid gap-2 md:grid-cols-2">
               {activeIncidents.slice(0, 6).map((i) => (
-                <button key={i.id} onClick={() => setView('incidents')} className="card-hover w-full rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 text-left transition-colors">
+                <button key={i.id} onClick={() => { selectIncident(i.id); setView('incidents') }} title={`Open incident room for ${i.id}`} className="card-hover w-full rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5 text-left transition-colors">
                   <div className="flex items-center gap-2">
                     <SeverityBadge s={i.severity} />
                     <span className="font-mono text-[10px] text-zinc-500">{i.id}</span>

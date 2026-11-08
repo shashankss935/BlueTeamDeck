@@ -8,13 +8,14 @@
 // the domain got flagged by a feed after the fact.
 // ============================================================
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Panel, SeverityBadge, EmptyState, timeAgo } from './bits'
 import { cn } from '@/lib/utils'
 import {
-  Archive, RotateCcw, Snowflake, CheckCircle2, Lock, ChevronRight, FileSearch,
+  Archive, RotateCcw, Snowflake, CheckCircle2, Lock, ChevronRight, FileSearch, Search,
 } from 'lucide-react'
 
 interface ColdCaseDTO {
@@ -29,13 +30,19 @@ interface ColdCaseDTO {
   reopenedAt: string | null
   resolvedAt: string | null
   ageDays: number
+  reopenedAlertId?: string | null
 }
 
 export function ColdcaseView() {
-  const { setView, pushNotif } = useSoc()
+  const { setView, pushNotif, selectAlert } = useSoc()
   const [cases, setCases] = useState<ColdCaseDTO[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  // v33: the archive gets a real workbench — search, status/severity filters, age sort
+  const [q, setQ] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'cold' | 'reopened' | 'resolved'>('all')
+  const [sevFilter, setSevFilter] = useState('all')
+  const [sort, setSort] = useState<'oldest' | 'newest' | 'severity'>('oldest')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -60,9 +67,11 @@ export function ColdcaseView() {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ type: 'reopen', id }),
       })
-      const j = (await r.json()) as { ok: boolean; message: string }
+      const j = (await r.json()) as { ok: boolean; message: string; alertId?: string }
       if (j.ok) {
         pushNotif('info', j.message)
+        // v33: deep-link — reopen lands you IN the fresh alert, not just the queue
+        if (j.alertId) selectAlert(j.alertId)
         setView('triage')
       } else {
         pushNotif('warn', j.message)
@@ -78,6 +87,22 @@ export function ColdcaseView() {
   const cold = cases.filter((c) => c.status === 'cold')
   const open = cases.filter((c) => c.status === 'reopened')
   const done = cases.filter((c) => c.status === 'resolved')
+
+  // v33: filter + search + sort — the archive is a workbench now
+  const visible = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    let list = cases.filter((c) => {
+      if (statusFilter !== 'all' && c.status !== statusFilter) return false
+      if (sevFilter !== 'all' && c.severity !== sevFilter) return false
+      if (needle && !`${c.title} ${c.category} ${c.reason} ${c.severity}`.toLowerCase().includes(needle)) return false
+      return true
+    })
+    const sevRank = (s: string) => ['Critical', 'High', 'Medium', 'Low', 'Info'].indexOf(s)
+    if (sort === 'oldest') list = [...list].sort((a, b) => a.sealedAt.localeCompare(b.sealedAt))
+    else if (sort === 'newest') list = [...list].sort((a, b) => b.sealedAt.localeCompare(a.sealedAt))
+    else list = [...list].sort((a, b) => sevRank(a.severity) - sevRank(b.severity) || a.sealedAt.localeCompare(b.sealedAt))
+    return list
+  }, [cases, q, statusFilter, sevFilter, sort])
 
   return (
     <div className="space-y-4">
@@ -109,8 +134,40 @@ export function ColdcaseView() {
           />
         </Panel>
       ) : (
-        <div className="stagger-children grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {[...open, ...cold, ...done].map((c) => (
+        <>
+          {/* v33: workbench controls */}
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the archive — title, category, reason…"
+                className="h-8 border-zinc-700 bg-zinc-900 pl-7 text-xs placeholder:text-zinc-600" />
+            </div>
+            <div className="flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5">
+              {(['all', 'cold', 'reopened', 'resolved'] as const).map((s) => (
+                <button key={s} onClick={() => setStatusFilter(s)}
+                  className={cn('rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors',
+                    statusFilter === s ? 'bg-cyan-500/20 text-cyan-200' : 'text-zinc-500 hover:text-zinc-300')}>
+                  {s}
+                </button>
+              ))}
+            </div>
+            <select value={sevFilter} onChange={(e) => setSevFilter(e.target.value)} aria-label="Filter by severity"
+              className="h-8 rounded border border-zinc-700 bg-zinc-900 px-2 text-[10px] text-zinc-300">
+              <option value="all">All severities</option>
+              {['Critical', 'High', 'Medium', 'Low'].map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort cases"
+              className="h-8 rounded border border-zinc-700 bg-zinc-900 px-2 text-[10px] text-zinc-300">
+              <option value="oldest">Sort: oldest first</option>
+              <option value="newest">Sort: newest first</option>
+              <option value="severity">Sort: severity</option>
+            </select>
+            <span className="font-mono text-[9px] text-zinc-600">{visible.length}/{cases.length} shown</span>
+          </div>
+
+          {visible.length ? (
+            <div className="stagger-children grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {visible.map((c) => (
             <div
               key={c.id}
               className={cn(
@@ -156,7 +213,11 @@ export function ColdcaseView() {
                   <Button
                     size="sm" variant="outline"
                     className="press h-7 border-cyan-400/30 bg-cyan-400/5 px-2 text-[10px] text-cyan-300 hover:border-cyan-400/60"
-                    onClick={() => setView('triage')}
+                    onClick={() => {
+                      // v33: work-it deep-links into the reopened alert itself
+                      if (c.reopenedAlertId) selectAlert(c.reopenedAlertId)
+                      setView('triage')
+                    }}
                   >
                     work it <ChevronRight className="ml-0.5 h-3 w-3" />
                   </Button>
@@ -164,7 +225,17 @@ export function ColdcaseView() {
               </div>
             </div>
           ))}
-        </div>
+            </div>
+          ) : (
+            <Panel>
+              <EmptyState
+                icon={<Search className="h-8 w-8" />}
+                title="No cases match"
+                hint="Adjust the search or filters — the archive keeps every sealed case until it is reopened and resolved."
+              />
+            </Panel>
+          )}
+        </>
       )}
 
       {/* how it works */}

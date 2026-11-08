@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
   evaluateIoa, matchId, loadRuleConfigs, saveRuleConfigs, loadMatchStates, saveMatchState,
+  recordIoaFires, computeRuleTelemetry, type RuleTelemetry,
   IOA_RULES, ruleWindowMs, ruleMinEvents,
   type IoaMatch, type IoaConfigs, type RuleMode, type MatchState, type StoredMatchState, type IoaRule,
 } from '@/lib/soc/ioa'
@@ -24,7 +25,7 @@ import type { IoaFocus } from '@/store/soc-client'
 import {
   ScanSearch, Crosshair, ShieldCheck, X, ChevronDown, ChevronRight, Radar,
   Activity, Target, Zap, Download, ExternalLink, BookOpen, Wrench, Eye, EyeOff,
-  CircleCheck, CircleX, Layers, ListChecks,
+  CircleCheck, CircleX, Layers, ListChecks, Flame,
 } from 'lucide-react'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -38,12 +39,34 @@ const MODES: Array<{ key: RuleMode; label: string; hint: string }> = [
 
 const SEV_FILTERS = ['All', 'Critical', 'High', 'Medium'] as const
 
+/** v33: per-rule performance readout — the numbers a detection engineer
+ *  tunes against: lifetime fires, 24h fires, and the analyst confirm rate. */
+function RuleTelemetryChips({ t }: { t?: RuleTelemetry }) {
+  if (!t || (!t.fires && !t.confirmed && !t.dismissed)) {
+    return <div className="mt-0.5 font-mono text-[9px] text-zinc-700">no telemetry yet — fires are recorded as matches appear</div>
+  }
+  const rate = t.confirmRate
+  return (
+    <div className="mt-0.5 flex flex-wrap items-center gap-1 font-mono text-[9px] text-zinc-600">
+      <span title="Distinct matches ever sighted">{t.fires} fire{t.fires === 1 ? '' : 's'}</span>
+      {t.fires24h ? <span className="text-amber-500/80" title="Fires first sighted in the last 24h">· {t.fires24h} in 24h</span> : null}
+      {rate != null ? (
+        <span className={rate >= 0.5 ? 'text-emerald-500/80' : 'text-zinc-600'} title="Confirmed / (confirmed + dismissed) — your verdicts on this rule's fires">
+          · {Math.round(rate * 100)}% confirmed
+        </span>
+      ) : (
+        <span title="No verdicts on this rule's fires yet">· unjudged</span>
+      )}
+    </div>
+  )
+}
+
 function tacticChipLabel(t: string): string {
   return t.replace(' and ', ' / ').replace('Command and Control', 'C2')
 }
 
 export function DetectionsView() {
-  const { alerts, ready, setView, selectAlert, pushNotif, setHuntSeed, ioaFocus, setIoaFocus } = useSoc()
+  const { alerts, ready, setView, selectAlert, pushNotif, setHuntSeed, ioaFocus, setIoaFocus, act } = useSoc()
 
   const [configs, setConfigs] = useState<IoaConfigs>({})
   const [states, setStates] = useState<Record<string, StoredMatchState>>({})
@@ -82,6 +105,10 @@ export function DetectionsView() {
 
   // ---- live correlation (pure, memoized on the alert window) ----
   const matches = useMemo(() => evaluateIoa(alerts, { configs }), [alerts, configs])
+
+  // v33: record newly-sighted matches into the fire history (rule telemetry)
+  useEffect(() => { recordIoaFires(matches) }, [matches])
+  const telemetry = useMemo(() => computeRuleTelemetry(), [states, matches])
 
   const visible = useMemo(
     () => matches.filter((m) => {
@@ -147,8 +174,20 @@ export function DetectionsView() {
     saveMatchState(id, state)
     setStates(loadMatchStates())
     if (state === 'confirmed') {
-      pushNotif('ok', `IOA confirmed: ${m.ruleName}`, `${m.entity} — contribute it to the incident timeline in Triage.`)
+      pushNotif('ok', `IOA confirmed: ${m.ruleName}`, `${m.entity} — promote it to an incident or contribute it in Triage.`)
     }
+  }
+
+  /** v33: promote a confirmed behavioral match into a real incident —
+   *  the detection-engineering → IR handoff every SOC platform has. */
+  async function promoteToIncident(m: IoaMatch) {
+    const r = await act({
+      type: 'incident-create',
+      title: `IOA: ${m.ruleName} — ${m.entity}`,
+      severity: m.severity,
+      alertIds: m.events.map((e) => e.alert.id),
+    })
+    if (r?.ok) pushNotif('ok', 'IOA match promoted to incident', `${m.ruleName} on ${m.entity} — run the NIST phases in the Incidents module.`)
   }
 
   function openInTriage(alertId: string) {
@@ -343,6 +382,13 @@ export function DetectionsView() {
                             <Button size="sm" variant="outline" className={cn('h-7 gap-1.5 border-zinc-700 bg-zinc-900 text-xs', st === 'dismissed' && 'opacity-60')} onClick={() => verdict(m, st === 'dismissed' ? 'open' : 'dismissed')}>
                               <CircleX className="h-3.5 w-3.5" /> {st === 'dismissed' ? 'Dismissed' : 'Dismiss as noise'}
                             </Button>
+                            {st === 'confirmed' ? (
+                              <Button size="sm" variant="outline" className="h-7 gap-1.5 border-cyan-500/50 bg-zinc-900 text-xs text-cyan-300 hover:bg-cyan-500/15"
+                                title="Open a real incident from this confirmed behavior — member alerts are linked automatically"
+                                onClick={() => void promoteToIncident(m)}>
+                                <Flame className="h-3.5 w-3.5" /> Promote to incident
+                              </Button>
+                            ) : null}
                             {(() => {
                               const hyp = rule ? huntForRule(rule) : null
                               return hyp ? (
@@ -449,6 +495,8 @@ export function DetectionsView() {
                           {firing > 0 ? <span className="shrink-0 rounded bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold text-red-400">{firing}</span> : null}
                         </div>
                         <div className="truncate text-[11px] text-zinc-500">{r.intent}</div>
+                        {/* v33: rule performance telemetry — fires + confirm rate */}
+                        <RuleTelemetryChips t={telemetry[r.id]} />
                       </button>
                       <span className="shrink-0 font-mono text-[10px] text-zinc-600">{r.mitre.id}</span>
                     </div>

@@ -22,9 +22,10 @@ import { Panel, EmptyState } from '../bits'
 import { Confetti, useTypewriter } from '../interaction'
 import { useInterviewVoice, useVoiceRecorder } from './voice'
 import { cn } from '@/lib/utils'
+import { interviewReportMd, downloadText } from '@/lib/soc/report-export'
 import {
   Mic, MicOff, RotateCcw, Keyboard, Send, PhoneOff, Volume2, User, ShieldCheck,
-  Sparkles, AlertTriangle, XCircle, Clock, Copy, Check, ChevronRight, History, Loader2, SkipForward,
+  Sparkles, AlertTriangle, XCircle, Clock, Copy, Check, ChevronRight, History, Loader2, SkipForward, FileText,
 } from 'lucide-react'
 
 /* ---------------- client-side panel constants (no bank import) ---------------- */
@@ -789,6 +790,27 @@ export function InterviewRoom() {
           </Button>
           <Button size="sm" variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={copyShare}>
             {copied ? <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-400" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />} {copied ? 'Copied' : 'Copy result card'}
+          </Button>
+          {/* v33: full transcript + scores as a Markdown report */}
+          <Button size="sm" variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300"
+            onClick={() => downloadText(
+              `interview-${report.level}-${new Date().toISOString().slice(0, 10)}.md`,
+              interviewReportMd(
+                {
+                  level: report.level,
+                  persona: session?.persona?.name ?? 'SOC panel',
+                  avg: report.avg,
+                  count: report.count,
+                  answered: report.answered,
+                  durationSec: report.durationSec,
+                  voiceUsed: report.voiceUsed,
+                  verdict: report.verdict.line,
+                },
+                graded.map((g) => ({ prompt: g.prompt, answer: g.answer, score: g.score, feedback: g.feedback, followUp: g.followUp })),
+              ),
+              'text/markdown;charset=utf-8',
+            )}>
+            <FileText className="mr-1.5 h-3.5 w-3.5" /> Download report
           </Button>
         </div>
       </div>

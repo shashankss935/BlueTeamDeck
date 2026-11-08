@@ -9,7 +9,7 @@ import {
   completeLesson, completeQuiz,
   shiftAction, setGuidedMode, resetProgress,
   trackView, openPeerAlert, checkListItem, executeContainment,
-  adjustSeverity, saveClosureSummary, createCampaignIncident,
+  adjustSeverity, saveClosureSummary, createCampaignIncident, createManualIncident,
   redactAlert, reportPhishAlert, mailGatewayAction, setTargetTrack,
 } from '@/lib/soc/store'
 import type { ActionOutcome } from '@/lib/soc/store'
@@ -33,6 +33,7 @@ type Action =
   | { type: 'mail-gw'; alertId: string; action: 'quarantine' | 'release' | 'purge' }
   | { type: 'set-goal-track'; trackId: string | null }
   | { type: 'campaign-incident'; chainId: string }
+  | { type: 'incident-create'; title: string; severity: string; alertIds?: string[] }
   | { type: 'incident-step'; incidentId: string; stepId: string }
   | { type: 'incident-lessons'; incidentId: string; lessons: string }
   | { type: 'incident-comment'; incidentId: string; text: string }
@@ -84,6 +85,7 @@ export async function POST(req: NextRequest) {
       case 'mail-gw': return ship(await mailGatewayAction(body.alertId, body.action))
       case 'set-goal-track': return ship(await setTargetTrack(body.trackId))
       case 'campaign-incident': return ship(await createCampaignIncident(body.chainId))
+      case 'incident-create': return ship(await createManualIncident(body.title, body.severity as Severity, body.alertIds ?? []))
       case 'incident-step': return ship(await incidentStep(body.incidentId, body.stepId))
       case 'incident-lessons': return ship(await incidentLessons(body.incidentId, body.lessons))
       case 'incident-comment': return ship(incidentComment(body.incidentId, body.text))

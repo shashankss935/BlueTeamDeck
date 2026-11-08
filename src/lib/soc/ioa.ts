@@ -979,6 +979,87 @@ export function loadRuleConfigs(): IoaConfigs {
   }
 }
 
+/* ============================================================
+   v33: rule performance telemetry
+   A tuned rule pack needs numbers: how often each rule fires,
+   how many of those fires the analyst confirmed vs dismissed.
+   The fire history is a localStorage ring buffer of
+   matchId → first-seen timestamp (capped, self-pruning).
+   ============================================================ */
+
+const TELEMETRY_KEY = 'ioa-fire-history-v1'
+const MAX_TELEMETRY = 800
+
+/** matchId → first-seen epoch ms */
+export type IoaFireHistory = Record<string, number>
+
+export function loadFireHistory(): IoaFireHistory {
+  if (typeof window === 'undefined') return {}
+  try {
+    return JSON.parse(window.localStorage.getItem(TELEMETRY_KEY) ?? '{}') as IoaFireHistory
+  } catch {
+    return {}
+  }
+}
+
+/** Record newly-sighted matches (existing ids keep their original first-seen). */
+export function recordIoaFires(matches: Array<IoaMatch>): void {
+  if (typeof window === 'undefined') return
+  try {
+    const hist = loadFireHistory()
+    let changed = false
+    const now = Date.now()
+    for (const m of matches) {
+      const id = matchId(m.ruleId, m.entityKey)
+      if (hist[id] == null) {
+        hist[id] = now
+        changed = true
+      }
+    }
+    if (!changed) return
+    // cap the payload: keep the newest MAX_TELEMETRY entries
+    const entries = Object.entries(hist).sort((a, b) => b[1] - a[1]).slice(0, MAX_TELEMETRY)
+    window.localStorage.setItem(TELEMETRY_KEY, JSON.stringify(Object.fromEntries(entries)))
+  } catch {
+    /* private mode — telemetry is best-effort */
+  }
+}
+
+export interface RuleTelemetry {
+  /** total distinct matches ever recorded for the rule */
+  fires: number
+  /** distinct matches first sighted in the last 24h */
+  fires24h: number
+  confirmed: number
+  dismissed: number
+  /** confirmed / (confirmed + dismissed), or null with no verdicts yet */
+  confirmRate: number | null
+}
+
+export function computeRuleTelemetry(): Record<string, RuleTelemetry> {
+  const hist = loadFireHistory()
+  const states = loadMatchStates()
+  const cutoff = Date.now() - 24 * 3600 * 1000
+  const byRule: Record<string, RuleTelemetry> = {}
+  for (const [id, t] of Object.entries(hist)) {
+    const ruleId = id.split('|')[0]
+    const e = (byRule[ruleId] ??= { fires: 0, fires24h: 0, confirmed: 0, dismissed: 0, confirmRate: null })
+    e.fires += 1
+    if (t >= cutoff) e.fires24h += 1
+  }
+  for (const [id, st] of Object.entries(states)) {
+    const ruleId = id.split('|')[0]
+    const e = (byRule[ruleId] ??= { fires: 0, fires24h: 0, confirmed: 0, dismissed: 0, confirmRate: null })
+    if (st.state === 'confirmed') e.confirmed += 1
+    else if (st.state === 'dismissed') e.dismissed += 1
+  }
+  for (const e of Object.values(byRule)) {
+    const decided = e.confirmed + e.dismissed
+    e.confirmRate = decided ? e.confirmed / decided : null
+  }
+  return byRule
+}
+
 export function saveRuleConfigs(cfgs: IoaConfigs): void {
   if (typeof window === 'undefined') return
   try {

@@ -11,8 +11,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { FileText, Printer, RefreshCw, ShieldCheck, Wrench, Quote, Loader2 } from 'lucide-react'
+import { FileText, Printer, RefreshCw, ShieldCheck, Wrench, Quote, Loader2, Download, Braces } from 'lucide-react'
 import type { AfterActionReport } from '@/lib/soc/after-action'
+import { aarReportMd, downloadText } from '@/lib/soc/report-export'
 
 const fmtClock = (iso: string | undefined) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : '—')
 const fmtDay = (iso: string | undefined) => (iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '—')
@@ -93,6 +94,13 @@ export function AarView() {
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
             <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </Button>
+          {/* v33: take the record with you — Markdown for humans, JSON for tooling */}
+          <Button variant="outline" size="sm" onClick={() => downloadText(`after-action-report.md`, aarReportMd(report), 'text/markdown;charset=utf-8')} title="Download the report as Markdown">
+            <Download className="mr-1.5 h-3.5 w-3.5" /> .md
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => downloadText(`after-action-report.json`, JSON.stringify(report, null, 2), 'application/json')} title="Download the raw report data as JSON">
+            <Braces className="mr-1.5 h-3.5 w-3.5" /> .json
           </Button>
           <Button size="sm" className="bg-violet-600 text-white hover:bg-violet-500" onClick={() => window.print()}>
             <Printer className="mr-1.5 h-3.5 w-3.5" /> Export PDF

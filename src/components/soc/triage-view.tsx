@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils'
 import type { PlatformAlert } from '@/lib/soc/store'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
 import type { AnalystLevel } from '@/lib/soc/training/types'
+import { slaState, fmtSlaMin, slaTone } from '@/lib/soc/sla'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -62,18 +63,53 @@ const riskOf = (a: { riskScore?: number; severity: string }) => a.riskScore ?? R
 
 // ---------------- queue item ----------------
 
-function QueueItem({ a, selected, onClick, level }: { a: PlatformAlert; selected: boolean; onClick: () => void; level: LevelFocus }) {
+/** v33: SLA countdown chip — same clock as the Command Center queue. */
+function SlaChip({ a }: { a: PlatformAlert }) {
+  const s = slaState(a)
+  if (!s) return null
+  const tone = slaTone(s)
+  return (
+    <span
+      title={`Response-time target ${fmtSlaMin(s.slaMin)} — ${s.breached ? `breached ${fmtSlaMin(s.ageMin - s.slaMin)} ago` : `${fmtSlaMin(s.slaMin - s.ageMin)} left`}`}
+      className={cn(
+        'rounded px-1 font-mono text-[9px] font-bold tabular-nums',
+        tone === 'breached' ? 'bg-red-500/15 text-red-400' : tone === 'warn' ? 'bg-orange-500/10 text-orange-300' : 'bg-emerald-500/10 text-emerald-400',
+      )}
+    >
+      {s.breached ? `SLA+${fmtSlaMin(s.ageMin - s.slaMin)}` : `⏱${fmtSlaMin(s.slaMin - s.ageMin)}`}
+    </span>
+  )
+}
+
+function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a: PlatformAlert; selected: boolean; onClick: () => void; level: LevelFocus; checked: boolean; onToggleCheck: () => void }) {
   const risk = riskOf(a)
   const fits = levelsOf(a)
   return (
     <button
       onClick={onClick}
+      data-alert-row={a.id}
       className={cn(
         'w-full border-b border-zinc-800/70 px-3 py-2.5 text-left transition-colors',
         selected ? 'border-l-2 border-l-amber-400 bg-zinc-800/60' : 'border-l-2 border-l-transparent hover:bg-zinc-800/30',
       )}
     >
       <div className="flex items-center gap-2">
+        {/* v33: bulk-select checkbox — span, not input, so it nests legally
+            inside the row button; clicks stop propagation */}
+        <span
+          role="checkbox"
+          aria-checked={checked}
+          aria-label={`Select ${a.id} for bulk action`}
+          tabIndex={0}
+          onClick={(e) => { e.stopPropagation(); onToggleCheck() }}
+          onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onToggleCheck() } }}
+          className={cn(
+            'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors',
+            checked ? 'border-cyan-400 bg-cyan-400/90 text-zinc-950' : 'border-zinc-600 bg-zinc-900 text-transparent hover:border-cyan-400/60',
+          )}
+        >
+          <CheckCircle2 className="h-2.5 w-2.5" aria-hidden />
+        </span>
         <span className="font-mono text-[9px] text-zinc-600">{a.id}</span>
         {a.chainId ? (
           <span className="inline-flex items-center gap-0.5 rounded border border-fuchsia-500/30 bg-fuchsia-500/10 px-1 text-[9px] font-semibold text-fuchsia-300" title={`Correlated campaign: ${a.chainLabel}`}>
@@ -92,6 +128,7 @@ function QueueItem({ a, selected, onClick, level }: { a: PlatformAlert; selected
         <SeverityBadge s={a.severity} />
         <StatusBadge s={a.status} />
         <span className={cn('rounded border px-1 font-mono text-[9px] font-bold', riskTone(risk))} title="Risk score (Splunk RBA-style: severity + intel + asset criticality + confidence)">R:{risk}</span>
+        <SlaChip a={a} />
         <span className={cn('font-mono text-[9px]', sourceColor(a.source))} title={`${a.productVendor ?? ''} — ${a.productName ?? a.source}`}>{a.productVendor ? `${a.productVendor} · ${a.source}` : a.source}</span>
         <span className="font-mono text-[9px] text-zinc-600" title="MITRE ATT&CK technique">{a.mitreId}</span>
         <span className="ml-auto font-mono text-[9px] text-zinc-600" title="Suitable analyst levels">{fits.join('/')}</span>
@@ -594,6 +631,7 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
       <div>
         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Add note</div>
         <Textarea
+          id="triage-note-input"
           value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="What did you check? (e.g. '0 successful logins from src, IP on AbuseIPDB')"
           className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600"
         />
@@ -754,13 +792,16 @@ function PracticeButton({ alertId }: { alertId: string }) {
 // ---------------- main view ----------------
 
 export function TriageView() {
-  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav, queueSearch, setQueueSearch } = useSoc()
+  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav, queueSearch, setQueueSearch, pushNotif } = useSoc()
   const search = queueSearch
   const setSearch = setQueueSearch
   const [sevFilter, setSevFilter] = useState('all')
   const [sourceFilter, setSourceFilter] = useState('all')
   const [catFilter, setCatFilter] = useState('all')
   const [sort, setSort] = useState('priority')
+  // v33: bulk-selection set (alert ids)
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
   const guided = progress?.guidedMode ?? true
   // v13: analyst-level focus — persisted locally, changes queue filtering + coaching
   // (lazy initializer reads localStorage — safe on client components)
@@ -833,6 +874,117 @@ export function TriageView() {
 
   const selected = alerts.find((a) => a.id === selectedAlertId) ?? null
 
+  // ---- v33: keyboard triage workflow ----
+  // j/k walk the filtered queue, Enter opens, i investigates, 1/2/3 classify,
+  // e escalates, n focuses the note box, / focuses search. All keys are
+  // disabled while typing (inputs/textareas/contentEditable) and when a
+  // modifier is held, so they never fight the browser or the palette.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      if (typing) return
+      const key = e.key.toLowerCase()
+      if (key === '/') {
+        e.preventDefault()
+        document.getElementById('queue-search-input')?.focus()
+        return
+      }
+      if (key === 'j' || key === 'k') {
+        e.preventDefault()
+        const ids = filtered.map((a) => a.id)
+        if (!ids.length) return
+        const cur = ids.indexOf(selectedAlertId ?? '')
+        const next = key === 'j'
+          ? (cur < 0 ? 0 : Math.min(ids.length - 1, cur + 1))
+          : (cur < 0 ? 0 : Math.max(0, cur - 1))
+        selectAlert(ids[next])
+        document.querySelector(`[data-alert-row="${ids[next]}"]`)?.scrollIntoView({ block: 'nearest' })
+        return
+      }
+      if (!selectedAlertId) return
+      const sel = useSoc.getState().alerts.find((a) => a.id === selectedAlertId)
+      if (!sel) return
+      if (key === 'enter') {
+        // selection already opens the pane — but ensure evidence detail loads
+        e.preventDefault()
+        document.querySelector(`[data-alert-row="${selectedAlertId}"]`)?.scrollIntoView({ block: 'nearest' })
+      } else if (key === 'i') {
+        if (sel.status === 'New') void act({ type: 'investigate', alertId: sel.id })
+      } else if (key === '1' || key === '2' || key === '3') {
+        if (!sel.classification && sel.status !== 'Resolved') {
+          const classification = key === '1' ? 'True Positive' : key === '2' ? 'Benign True Positive' : 'False Positive'
+          void act({ type: 'classify', alertId: sel.id, classification, confidence: 70 })
+        }
+      } else if (key === 'e') {
+        if (sel.status !== 'Resolved' && sel.status !== 'Escalated') {
+          void act({ type: 'escalate', alertId: sel.id, tier: 1 })
+        }
+      } else if (key === 'n') {
+        e.preventDefault()
+        document.getElementById('triage-note-input')?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [filtered, selectedAlertId, selectAlert, act])
+
+  // ---- v33: bulk operations ----
+  // Sequential graded actions, then one summary notification in the bell
+  // (zero-popup discipline applies to bulk too).
+  const checkedList = useMemo(() => alerts.filter((a) => checked.has(a.id)), [alerts, checked])
+
+  async function runBulk(kind: 'fp' | 'escalate') {
+    if (bulkBusy) return
+    const targets = kind === 'fp'
+      ? checkedList.filter((a) => !a.classification && a.status !== 'Resolved')
+      : checkedList.filter((a) => a.status !== 'Resolved' && a.status !== 'Escalated')
+    if (!targets.length) return
+    setBulkBusy(true)
+    let ok = 0
+    for (const a of targets) {
+      const r = kind === 'fp'
+        ? await act({ type: 'classify', alertId: a.id, classification: 'False Positive', confidence: 70 })
+        : await act({ type: 'escalate', alertId: a.id, tier: 1 })
+      if (r?.ok) ok += 1
+    }
+    setBulkBusy(false)
+    setChecked(new Set())
+    pushNotif('info', `Bulk ${kind === 'fp' ? 'close-as-FP' : 'escalation'} complete`, `${ok}/${targets.length} applied — each alert carries its own graded verdict in the record.`)
+  }
+
+  function toggleCheck(id: string) {
+    setChecked((cur) => {
+      const n = new Set(cur)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  }
+
+  const bulkBar = checked.size ? (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-cyan-500/30 bg-cyan-500/[0.06] px-3 py-2">
+      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-300">{checked.size} selected</span>
+      <Button
+        size="sm" variant="outline" disabled={bulkBusy || !checkedList.some((a) => !a.classification && a.status !== 'Resolved')}
+        onClick={() => void runBulk('fp')}
+        className="h-7 border-zinc-700 bg-zinc-900 text-[11px] hover:border-zinc-400 hover:text-zinc-100"
+      >
+        {bulkBusy ? '…' : 'Close as False Positive'}
+      </Button>
+      <Button
+        size="sm" variant="outline" disabled={bulkBusy || !checkedList.some((a) => a.status !== 'Resolved' && a.status !== 'Escalated')}
+        onClick={() => void runBulk('escalate')}
+        className="h-7 border-zinc-700 bg-zinc-900 text-[11px] hover:border-orange-500/60 hover:text-orange-300"
+      >
+        {bulkBusy ? '…' : 'Escalate to Tier 2'}
+      </Button>
+      <span className="text-[9px] text-zinc-600">each action is graded individually</span>
+      <button onClick={() => setChecked(new Set())} className="ml-auto text-[10px] text-zinc-500 hover:text-zinc-200">clear</button>
+    </div>
+  ) : null
+
   // open a campaign peer while keeping the current investigation recoverable
   function openPeer(id: string) {
     if (!selected) return
@@ -870,8 +1022,9 @@ export function TriageView() {
       <div className="relative">
         <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
         <Input
+          id="queue-search-input"
           value={search} onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search ID, IP, user, host, entity, product…"
+          placeholder="Search ID, IP, user, host, entity, product…  ( / )"
           className="h-8 border-zinc-700 bg-zinc-900 pl-7 text-xs placeholder:text-zinc-600"
         />
       </div>
@@ -925,8 +1078,10 @@ export function TriageView() {
 
   const queueList = (
     <>
+      {/* v33: bulk-actions bar (appears when rows are checked) */}
+      {bulkBar}
       {filtered.length ? (
-        filtered.map((a) => <QueueItem key={a.id} a={a} level={level} selected={a.id === selectedAlertId} onClick={() => selectAlert(a.id)} />)
+        filtered.map((a) => <QueueItem key={a.id} a={a} level={level} selected={a.id === selectedAlertId} checked={checked.has(a.id)} onToggleCheck={() => toggleCheck(a.id)} onClick={() => selectAlert(a.id)} />)
       ) : (
         <EmptyState icon={<Inbox className="h-8 w-8" />} title={level !== 'all' ? `No ${level}-suitable alerts right now` : 'No alerts match'} hint={level !== 'all' ? 'The engine generates level-tagged alerts continuously — or switch to All to see the full queue.' : 'Adjust filters or search — new detections arrive continuously from the engine.'} />
       )}
@@ -974,6 +1129,8 @@ export function TriageView() {
           ))}
         </div>
         <span className="text-[10px] text-zinc-600">{level === 'all' ? 'Full live queue — every level, every source.' : LEVEL_HINTS[level]} Practice any alert at a chosen level with the button in the Actions pane.</span>
+        {/* v33: keyboard lane hint — full sheet under ? */}
+        <span className="ml-auto hidden font-mono text-[9px] text-zinc-600 xl:inline">j/k move · 1/2/3 classify · e escalate · ? all shortcuts</span>
       </div>
 
       {/* Desktop 3-pane */}

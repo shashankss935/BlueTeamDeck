@@ -22,9 +22,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp, X, TerminalSquare, Network, NotebookPen, ExternalLink, ListChecks, Radar, CalendarClock, Lightbulb, FileText, Grid3X3 } from 'lucide-react'
+import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, HelpCircle, History, ChevronDown, ChevronUp, X, TerminalSquare, Network, NotebookPen, ExternalLink, ListChecks, Radar, CalendarClock, Lightbulb, FileText, Grid3X3, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { HuntCandidate, HuntEntityKind, HuntHypothesis, HuntQueryResult, HuntSession, CustomHuntQueryResult } from '@/lib/soc/hunt'
+import { huntReportMd, downloadText } from '@/lib/soc/report-export'
 import { useSoc, type HuntSeed } from '@/store/soc-client'
 
 interface HuntWire {
@@ -202,6 +203,11 @@ export function HuntView() {
     baselined: { label: 'BASELINED', cls: 'border-emerald-500/50 text-emerald-700 dark:text-emerald-300' },
     'gap-found': { label: 'GAP FOUND', cls: 'border-amber-500/50 text-amber-700 dark:text-amber-300' },
     validated: { label: 'VALIDATED', cls: 'border-rose-500/50 text-rose-700 dark:text-rose-300' },
+  }
+
+  // v33: download any hunt session (active or archived) as a Markdown report
+  const downloadHuntReport = (s: HuntSession) => {
+    downloadText(`hunt-${s.id.replace(/[^A-Za-z0-9-]/g, '')}.md`, huntReportMd(s), 'text/markdown;charset=utf-8')
   }
 
   // v24: print a closed hunt as the report an IR lead actually reads —
@@ -725,6 +731,10 @@ export function HuntView() {
                   className="mt-2 w-full rounded border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-200 placeholder:text-zinc-500 focus:border-fuchsia-500/50 focus:outline-none dark:border-zinc-700"
                 />
                 <div className="mt-2 flex items-center justify-between gap-2">
+                  <Button variant="ghost" size="sm" className="gap-1 text-[10px] text-zinc-500" disabled={busy} title="Download this hunt as a Markdown report (works on the active hunt too)"
+                    onClick={() => downloadHuntReport(active)}>
+                    <Download className="h-3 w-3" /> Export
+                  </Button>
                   <Button variant="ghost" size="sm" className="text-[10px] text-zinc-500" disabled={busy}
                     onClick={() => void act({ type: 'abandon', huntId: active.id }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null); setCustomRes(null) })}>
                     <Ban className="mr-1 h-3 w-3" /> Abandon
@@ -889,11 +899,18 @@ export function HuntView() {
                 </span>
                 {s.conclusion ? <p className="w-full text-[11px] italic leading-relaxed text-zinc-500">“{s.conclusion}”</p> : null}
                 {s.status === 'closed' ? (
-                  <button className="ml-auto inline-flex shrink-0 items-center gap-1 rounded border border-zinc-700 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-zinc-400 transition-colors hover:border-cyan-500/50 hover:text-cyan-700 dark:hover:text-cyan-300"
-                    title="Open the printable hunt report — hypothesis, journal, findings, pivots, conclusion"
-                    onClick={() => printHuntReport(s)}>
-                    <FileText className="h-3 w-3" /> Print report
-                  </button>
+                  <>
+                    <button className="inline-flex shrink-0 items-center gap-1 rounded border border-zinc-700 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-zinc-400 transition-colors hover:border-cyan-500/50 hover:text-cyan-700 dark:hover:text-cyan-300"
+                      title="Download the hunt report as Markdown — journal, findings, pivots, conclusion"
+                      onClick={() => downloadHuntReport(s)}>
+                      <Download className="h-3 w-3" /> .md
+                    </button>
+                    <button className="ml-auto inline-flex shrink-0 items-center gap-1 rounded border border-zinc-700 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-zinc-400 transition-colors hover:border-cyan-500/50 hover:text-cyan-700 dark:hover:text-cyan-300"
+                      title="Open the printable hunt report — hypothesis, journal, findings, pivots, conclusion"
+                      onClick={() => printHuntReport(s)}>
+                      <FileText className="h-3 w-3" /> Print report
+                    </button>
+                  </>
                 ) : null}
               </div>
             ))}

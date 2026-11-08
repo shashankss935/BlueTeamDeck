@@ -1162,6 +1162,48 @@ export async function createCampaignIncident(chainId: string): Promise<ActionRes
   return out
 }
 
+/**
+ * v33: manual incident creation — the analyst opens a case without a
+ * campaign chain (single critical alert, a hunt finding, an IOA match
+ * worth promoting, or a judgment call the engine did not correlate).
+ * Mirrors createCampaignIncident: same NIST phases, same timeline shape,
+ * links only alerts that still exist in the live pool.
+ */
+export async function createManualIncident(title: string, severity: Severity, alertIds: string[]): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const cleanTitle = (title ?? '').trim()
+  if (cleanTitle.length < 5) return { ok: false, message: 'Give the incident a descriptive title (at least 5 characters)' }
+  const validSev: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Info']
+  if (!validSev.includes(severity)) return { ok: false, message: 'Invalid severity' }
+  const related = (alertIds ?? []).filter((id) => s.alerts.has(id))
+  const now = new Date().toISOString()
+  const inc: Incident = {
+    id: nextIncidentId(),
+    title: cleanTitle,
+    severity,
+    status: 'Open',
+    phaseIdx: 0,
+    phases: freshPhases(),
+    relatedAlerts: related,
+    createdBy: 'you',
+    createdAt: now,
+    timeline: [
+      { at: now, by: 'you', text: 'Incident opened manually by the analyst' },
+      ...(related.length
+        ? [{ at: now, by: 'system' as const, text: `Linked alerts: ${related.join(', ')}` }]
+        : [{ at: now, by: 'system' as const, text: 'No alerts linked yet — link members from the triage queue or the entity graph' }]),
+    ],
+    lessons: '',
+  }
+  s.incidents.unshift(inc)
+  s.progress.xp += 5
+  touchLiveState()
+  const out: ActionResult = { ok: true, kind: 'good', xpDelta: 5, incidents: s.incidents, message: `Incident ${inc.id} opened${related.length ? ` with ${related.length} linked alert${related.length === 1 ? '' : 's'}` : ''} (+5 XP). Run the NIST response phases in the Incidents module.` }
+  await persistProfile()
+  return out
+}
+
 export async function startInvestigation(alertId: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()

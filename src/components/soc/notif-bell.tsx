@@ -9,8 +9,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useSoc, type NotifSev } from '@/store/soc-client'
-import { Bell } from 'lucide-react'
+import { Bell, Volume2, VolumeX } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { audioCuesEnabled, setAudioCues } from '@/lib/soc/audio-cue'
 
 const DOT: Record<NotifSev, string> = {
   crit: 'bg-red-500',
@@ -21,11 +22,23 @@ const DOT: Record<NotifSev, string> = {
   achievement: 'bg-violet-400',
 }
 
+/** v33: severity filter chips — scan the feed the way an analyst scans a queue. */
+const SEV_FILTERS: Array<{ key: NotifSev | 'all'; label: string; dot: string }> = [
+  { key: 'all', label: 'All', dot: 'bg-zinc-400' },
+  { key: 'crit', label: 'Crit', dot: DOT.crit },
+  { key: 'high', label: 'High', dot: DOT.high },
+  { key: 'warn', label: 'Med', dot: DOT.warn },
+  { key: 'ok', label: 'OK', dot: DOT.ok },
+  { key: 'achievement', label: 'Wins', dot: DOT.achievement },
+]
+
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString([], { hour12: false })
 
 export function NotifBell() {
   const { notifs, notifUnread, markNotifsRead, clearNotifs } = useSoc()
   const [open, setOpen] = useState(false)
+  const [sevFilter, setSevFilter] = useState<NotifSev | 'all'>('all')
+  const [audio, setAudio] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
 
   // close when clicking anywhere outside the panel
@@ -37,6 +50,8 @@ export function NotifBell() {
     return () => document.removeEventListener('click', close)
   }, [])
 
+  const filtered = sevFilter === 'all' ? notifs : notifs.filter((n) => n.sev === sevFilter)
+
   return (
     <div className="relative" ref={wrap}>
       <button
@@ -46,7 +61,12 @@ export function NotifBell() {
           // markNotifsRead() there triggers "setState during render".
           const next = !open
           setOpen(next)
-          if (next) markNotifsRead()
+          if (next) {
+            markNotifsRead()
+            // sync the audio-cue flag from localStorage on open (render-safe:
+            // the panel is only visible after this click, never during SSR)
+            setAudio(audioCuesEnabled())
+          }
         }}
         aria-label={`Notification center — ${notifUnread} unread events`}
         title="Notification Center — every event is logged here silently"
@@ -73,22 +93,50 @@ export function NotifBell() {
         >
           <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2.5">
             <div className="text-xs font-bold text-zinc-100">Notification Center</div>
-            <button
-              onClick={clearNotifs}
-              className="text-[10px] text-zinc-500 transition-colors hover:text-red-400"
-            >
-              Clear all
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                onClick={() => { const next = !audio; setAudio(next); setAudioCues(next) }}
+                title={audio ? 'Critical-alert audio page: ON — a short beep plays when a Critical alert lands' : 'Critical-alert audio page: OFF'}
+                className={cn('flex items-center gap-1 text-[10px] font-semibold transition-colors', audio ? 'text-cyan-300' : 'text-zinc-500 hover:text-zinc-300')}
+              >
+                {audio ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
+                audio cue
+              </button>
+              <button
+                onClick={clearNotifs}
+                className="text-[10px] text-zinc-500 transition-colors hover:text-red-400"
+              >
+                Clear all
+              </button>
+            </div>
+          </div>
+          {/* v33: severity filter chips */}
+          <div className="flex flex-wrap gap-1 border-b border-zinc-800 px-3 py-2">
+            {SEV_FILTERS.map((f) => (
+              <button
+                key={f.key}
+                onClick={() => setSevFilter(f.key)}
+                className={cn(
+                  'flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide transition-colors',
+                  sevFilter === f.key
+                    ? 'border-zinc-500/60 bg-zinc-800/70 text-zinc-100'
+                    : 'border-zinc-800 text-zinc-500 hover:text-zinc-300',
+                )}
+              >
+                <span className={cn('h-1.5 w-1.5 rounded-full', f.dot)} aria-hidden />
+                {f.label}
+              </button>
+            ))}
           </div>
           <div className="flex items-start gap-1.5 border-b border-zinc-800 px-3 py-2 text-[10px] leading-snug text-zinc-600">
             <Bell className="mt-0.5 h-3 w-3 shrink-0 text-emerald-400" aria-hidden />
             Zero popups — every event is logged here silently. Nothing ever appears on screen.
           </div>
           <div className="max-h-80 overflow-y-auto">
-            {notifs.length === 0 ? (
-              <div className="px-3 py-8 text-center text-[11px] text-zinc-600">No notifications yet</div>
+            {filtered.length === 0 ? (
+              <div className="px-3 py-8 text-center text-[11px] text-zinc-600">{notifs.length ? 'No notifications at this severity' : 'No notifications yet'}</div>
             ) : (
-              notifs.slice(0, 40).map((n) => (
+              filtered.slice(0, 40).map((n) => (
                 <div
                   key={n.id}
                   className="flex items-start gap-2.5 border-b border-zinc-800/60 px-3 py-2 last:border-b-0 hover:bg-zinc-800/40"

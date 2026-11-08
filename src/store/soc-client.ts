@@ -7,6 +7,7 @@
 import { create } from 'zustand'
 import { io, type Socket } from 'socket.io-client'
 import type { PlatformAlert, Incident, Metrics, Progress, ShiftState, VmWireState, VmFindingDetail } from '@/lib/soc/store'
+import { cueCriticalAlert } from '@/lib/soc/audio-cue'
 import type { PlaybookStep } from '@/lib/soc/playbooks'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 
@@ -348,6 +349,8 @@ export const useSoc = create<SocState>((set, get) => ({
           : pa.severity === 'Medium' ? 'warn'
           : 'info'
         get().pushNotif(sev, `${pa.severity} · ${pa.type}`, pa.title)
+        // v33: opt-in audio page for new Critical alerts (zero-popup stays)
+        if (pa.severity === 'Critical') cueCriticalAlert()
         scheduleDebouncedRefresh(refresh)
       }
     })
@@ -388,6 +391,7 @@ export const useSoc = create<SocState>((set, get) => ({
             : a.severity === 'Medium' ? 'warn'
             : 'info'
           get().pushNotif(sev, `${a.severity} · ${a.type}`, a.title)
+          if (a.severity === 'Critical') cueCriticalAlert()
         }
       }
       seenAlertIds.clear()
