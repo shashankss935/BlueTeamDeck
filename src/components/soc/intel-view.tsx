@@ -1535,14 +1535,15 @@ export function IntelView() {
         <KpiCard label="Intel-matched alerts" value={intelMatched} sub="live alerts touching known IOCs" tone={intelMatched ? 'text-amber-300' : 'text-zinc-300'} icon={<Link2 className="h-4 w-4" />} />
       </div>
 
-      {/* AI Threat Radar — internet-connected world watch */}
-      <WorldWatchPanel onOpenAlert={openAlert} />
-
+      {/* Real-time IOC search — the primary workbench: live multi-provider lookup */}
       <IntelLookup
         q={lookupQ} onQChange={setLookupQ}
         phase={phase} result={result} visible={visible} error={error}
         onRun={runLookup} onOpenAlert={openAlert}
       />
+
+      {/* AI Threat Radar — internet-connected world watch */}
+      <WorldWatchPanel onOpenAlert={openAlert} />
 
       <div className="grid gap-3 lg:grid-cols-3">
         <IocFeed onPick={runLookup} />
