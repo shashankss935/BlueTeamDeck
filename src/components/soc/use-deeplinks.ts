@@ -36,8 +36,8 @@ export function useDeepLinks(): void {
         if (link.incidentId !== undefined && st.selectedIncidentId !== link.incidentId) st.selectIncident(link.incidentId)
         else if (!link.incidentId && st.selectedIncidentId) st.selectIncident(null)
       } else {
-        // bare URL — reset to the default workspace state
-        if (st.view !== 'dashboard') st.setView('dashboard')
+        // bare URL — land on Home (v37), the standard entry point
+        if (st.view !== 'home') st.setView('home')
         if (st.selectedAlertId) st.selectAlert(null)
         if (st.selectedIncidentId) st.selectIncident(null)
       }

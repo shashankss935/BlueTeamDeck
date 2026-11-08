@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard,
+  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -26,6 +26,7 @@ import { ThemeToggle, useThemeToggle } from './theme-toggle'
 import { useDeepLinks } from './use-deeplinks'
 import { ShortcutsOverlay } from './shortcuts-overlay'
 import { DashboardView } from './dashboard-view'
+import { HomeView } from './home-view'
 import { TriageView } from './triage-view'
 import { IncidentsView } from './incidents-view'
 import { NetworkView } from './network-view'
@@ -45,6 +46,7 @@ import { ColdcaseView } from './coldcase-view'
 import { InterviewView } from './interview-view'
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
+  { id: 'home', label: 'Home', icon: Home, group: 'Overview' },
   { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, group: 'Operations' },
   { id: 'triage', label: 'Alert Triage', icon: Radar, group: 'Operations' },
   { id: 'incidents', label: 'Incidents', icon: Flame, group: 'Operations' },
@@ -469,6 +471,7 @@ export function SocApp() {
           ) : (
             // key={view}: every section switch plays the entrance animation
             <div key={view} className="animate-fade-up mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
+              {view === 'home' ? <HomeView /> : null}
               {view === 'dashboard' ? <DashboardView /> : null}
               {view === 'triage' ? <TriageView /> : null}
               {view === 'incidents' ? <IncidentsView /> : null}

@@ -25,7 +25,7 @@ export interface NotifEntry { id: number; sev: NotifSev; title: string; msg?: st
 let notifSeq = 0
 
 export type SocView =
-  | 'dashboard' | 'triage' | 'incidents' | 'network' | 'intel'
+  | 'home' | 'dashboard' | 'triage' | 'incidents' | 'network' | 'intel'
   | 'vulns' | 'playbooks' | 'terminal' | 'academy' | 'career' | 'training'
   | 'detections' | 'frameworks' | 'aar' | 'hunt' | 'mail'
   | 'coldcase' | 'interview'
@@ -167,7 +167,9 @@ function scheduleDebouncedRefresh(refresh: () => Promise<void>) {
 
 export const useSoc = create<SocState>((set, get) => ({
   ready: false,
-  view: 'dashboard',
+  // v37: the platform boots into a proper Home landing view — the
+  // Command Center is one click away, not the first thing you hit.
+  view: 'home',
   setView: (v) => set({ view: v }),
 
   trainingPreset: null,

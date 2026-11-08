@@ -10,7 +10,7 @@
 // ============================================================
 
 export const DEEPLINK_VIEWS = [
-  'dashboard', 'triage', 'incidents', 'network', 'intel',
+  'home', 'dashboard', 'triage', 'incidents', 'network', 'intel',
   'vulns', 'playbooks', 'terminal', 'academy', 'career', 'training',
   'detections', 'frameworks', 'aar', 'hunt', 'mail', 'coldcase', 'interview',
 ] as const
