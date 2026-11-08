@@ -1,0 +1,583 @@
+check this I understand exactly what you're aiming for.
+You don't want the existing Interview Room to simply read questions aloud and record your answers.
+You want it to feel like joining a real-time technical interview with a human interviewer sitting in front of you.
+You enter the room, meet the interviewer, hear them speak, answer naturally through your microphone, and have a genuine back-and-forth conversation. The interviewer listens, understands your answer, asks follow-up questions, challenges weak reasoning and moves through the interview just like a real technical panel.
+I inspected your actual Interview Room implementation. It already has a surprisingly good foundation, but I agree with your 10/100 assessment.
+1. Why the existing implementation feels basic
+Your current implementation already has:
+```
+| Capability               | Existing implementation |
+| ------------------------ | ----------------------- |
+| L1/L2/L3 personas        | Yes                     |
+| AI interviewer voices    | Yes                     |
+| Spoken questions         | Yes                     |
+| Microphone recording     | Yes                     |
+| Voice activity detection | Yes                     |
+| Speech-to-text           | Yes                     |
+| AI answer grading        | Yes                     |
+| Dynamic follow-up        | Yes                     |
+| Spoken acknowledgements  | Yes                     |
+| Interview history        | Yes                     |
+| Final performance report | Yes                     |
+```
+The implementation uses:
+* interview-room.tsx for the interview experience.
+* voice.ts for microphone recording and audio playback.
+* /api/soc/interview/voice for text-to-speech.
+* /api/soc/interview/transcribe for speech recognition.
+* /api/soc/interview/room for questions, grading, follow-ups and sessions.
+* interview-bank.ts for server-side questions, personas and grading rubrics.
+The fundamental limitation is that you have a voice-enabled question-and-answer workflow, not yet a convincing conversational interview experience.
+Here are the specific weaknesses I found.
+1. The interviewer has no real visual presence.
+Currently, the interface displays a circle containing the interviewer's initials. There is no realistic interviewer portrait, animated face or lip movement.
+2. Audio is processed in separate stages.
+The interviewer generates a complete WAV file before playback. You record your entire answer, upload the recording and wait for speech recognition.
+3. There are no live captions.
+You don't see your words appearing as you speak. The transcript becomes available after the recording finishes.
+4. The conversation is not sufficiently adaptive.
+The interviewer has a dynamic follow-up mechanism, but it generally asks one follow-up based on the current answer. It doesn't maintain a rich conversational understanding of the entire interview.
+5. The interviewer doesn't feel human enough.
+There is limited variation in conversational transitions, interruptions, pauses, clarification and natural questioning.
+6. The interview controls still feel like a software form.
+The interface has buttons for Answer Now, Repeat, Done Speaking, Discard and Type Instead. These are functional, but don't provide the feeling of an actual face-to-face interview.
+7. The grading is too simplistic in its presentation.
+The interviewer returns a score, verdict and coaching note, rather than a sufficiently detailed evaluation of technical correctness, reasoning, practical judgement and communication.
+These are the areas I would improve.
+2. What I would build: a virtual face-to-face interview room
+Target experience: 90/100
+I would redesign the Voice Panels around a virtual interview meeting, not a dashboard containing a microphone widget.
+A. The interviewer's visual presence
+Sophia - Strategy & Growth - dzply. AI Agents
+Professional man with headset in a modern office setting
+At the Top in Cybersecurity - JHU Engineering Magazine
+9
+Your existing three interviewer personas are actually a good foundation:
+```
+| Level | Existing interviewer | Interview personality                            |
+| ----- | -------------------- | ------------------------------------------------ |
+| L1    | Priya Sharma         | Friendly, patient, structured SOC team lead      |
+| L2    | Marcus Webb          | Experienced, direct incident responder           |
+| L3    | Dr. Elena Vasquez    | Senior, analytical, challenging principal hunter |
+```
+I would keep these identities.
+But each interviewer should have a proper visual presence.
+What I want:
+* A realistic, professional fictional interviewer portrait.
+* An animated avatar while speaking.
+* Mouth movement synchronised with the voice.
+* Natural idle animations such as blinking and small head movements.
+* A listening expression while the candidate speaks.
+* Subtle facial-expression changes during conversation.
+* Different personalities for L1, L2 and L3.
+* An appropriate virtual office/interview background.
+The avatar should not be a static photograph with a pulsing microphone icon.
+Use actual lip-sync/viseme information if available from the speech provider. Otherwise, use audio-reactive mouth animation as an initial fallback rather than pretending to have precise lip-sync.
+B. The interview room layout
+This is the kind of interface I would aim for.
+LIVE TECHNICAL INTERVIEW
+00:14:28
+L1 · SOC Analyst
+Technical screening · Round 1
+Professional Woman in Modern Office | AIClips
+aiclips.net
+Priya Sharma
+Speaking
+SOC Team Lead · Interviewer
+"Walk me through how you would investigate a suspicious PowerShell execution on an employee workstation."
+Your microphone
+Ready
+Listening for your response · Live speech captions
+LIVE TRANSCRIPT
+Your spoken words will appear here as the interview progresses…
+Microphone
+Captions
+Pause
+End interview
+Conceptual interface preview — not a screenshot of the implemented application.
+The important design difference is that the interviewer becomes the main focus.
+I would keep the candidate camera optional. The candidate should be able to see the interviewer and speak naturally without being forced to activate their own camera. No facial or appearance-based grading.
+3. Make the voice conversation genuinely conversational
+This is the biggest upgrade.
+Your existing flow is roughly:
+Current voice flow
+1. AI reads the question.
+2. Microphone records the complete answer.
+3. Silence detection stops recording.
+4. Complete recording is uploaded for transcription.
+5. AI grades the text.
+6. AI asks a follow-up if the score is below 85.
+I would change it into a conversational state machine:
+Proposed interview flow
+1. Interviewer speaks
+  The interviewer welcomes the candidate and asks a question naturally.
+2. Candidate speaks
+  Microphone is ready, live speech transcription appears and the candidate can take natural pauses.
+3. AI understands the response
+  The system evaluates the response against the question's existing server-side rubric.
+4. Interviewer responds naturally
+  The interviewer acknowledges the answer and decides whether clarification or probing is necessary.
+5. Adaptive follow-up
+  The interviewer can refer to what the candidate actually said and ask a specific follow-up.
+6. Natural transition
+  The interviewer moves to the next question without displaying a score or making the candidate press Next.
+7. Closing conversation
+  The interviewer concludes the panel naturally and moves to the final assessment.
+3.1 Add natural voice commands
+The interviewer should understand spoken instructions such as:
+```
+| Candidate says                   | Interviewer behaviour                                |
+| -------------------------------- | ---------------------------------------------------- |
+| "Could you repeat the question?" | Repeats it                                           |
+| "Could you clarify that?"        | Explains the question without giving away the answer |
+| "Give me a moment."              | Waits                                                |
+| "Let me think."                  | Does not prematurely stop listening                  |
+| "I don't know."                  | Acknowledges it and continues appropriately          |
+| "Can I give an example?"         | Allows the candidate to elaborate                    |
+| "I have finished."               | Ends the listening turn                              |
+| "Can we move on?"                | Skips to the next question                           |
+```
+These should not accidentally be graded as technical answers.
+3.2 Add natural interruptions
+This is particularly important.
+Imagine Priya is asking a question, but you want to interrupt:
+You say: "Sorry, could I clarify something?"
+The interviewer stops speaking, listens, and responds.
+That is a much more natural interaction than having to wait for the entire audio file to finish or press a button.
+The system should support voice barge-in with echo cancellation and an explicit interrupt control as a fallback.
+3.3 Make follow-up questions intelligent
+Currently, the code uses the current question and current answer to produce a follow-up.
+I would extend the interviewer context to include the relevant earlier conversation.
+Example:
+Interviewer: How would you investigate suspicious PowerShell execution?
+Candidate: I would investigate the command line and check the process tree.
+Interviewer: All right. You mentioned the process tree. What specifically would you look for in the parent process?
+Candidate: Whether it was launched by Word or another unusual application.
+Interviewer: Good. Suppose the parent is WINWORD.EXE. What additional evidence would you collect before deciding that it is malicious?
+This is what I mean by a realistic technical interview.
+The interviewer should understand the context of the response, ask relevant questions and avoid repeating generic follow-ups.
+Important: The interviewer should not ask a follow-up just because a score happens to be 84 instead of 85. It should probe when an important criterion is missing, unclear or unsupported.
+4. Upgrade the audio technology
+This is where a considerable improvement is possible.
+Your current speech stack is based on whole-recording transcription and complete WAV playback.
+I would move towards real-time audio transport.
+```
+| Capability       | Current               | Target                            |
+| ---------------- | --------------------- | --------------------------------- |
+| Interviewer TTS  | Complete WAV response | Streaming or progressive speech   |
+| Candidate speech | Full recording        | Real-time audio processing        |
+| Transcription    | After answer          | Partial live captions             |
+| Turn detection   | Fixed silence timer   | Adaptive voice activity detection |
+| Interruption     | Button                | Natural speech interruption       |
+| Voice playback   | Audio element         | Low-latency managed playback      |
+| Transcript       | Appears after speech  | Appears during conversation       |
+| Audio errors     | Generic fallback      | Recovery and retry                |
+```
+There is an important technical detail: your voice.ts uses ScriptProcessorNode via createScriptProcessor(4096). MDN marks this API as deprecated and recommends AudioWorklet for audio processing. I would migrate the recorder and VAD pipeline to AudioWorkletNode.
+MDN+2
+
+Your existing getUserMedia constraints already request echo cancellation, noise suppression and automatic gain control. Preserve and improve those.
+One limitation to resolve before implementation: I can verify that your current Z.ai SDK calls TTS and ASR in batch mode from the source. I have not verified that the installed z-ai-web-dev-sdk version exposes streaming TTS and streaming ASR methods. Z.ai must inspect the actual SDK and its supported provider documentation before choosing an implementation. It must not invent methods.
+If the existing service cannot stream, introduce an audio-provider adapter so the Interview Room can use an actually supported real-time speech provider without rewriting the interview engine or exposing credentials to the browser.
+5. Make the AI interviewer behave like a real hiring panel
+This is more important than the animated face.
+I want to stop the experience from behaving like an examination application.
+Currently, after each answer, the interface displays:
+* A score out of 100.
+* Grading feedback.
+* An ideal answer.
+* A Next Question button.
+This is useful for practice, but it destroys the realism of a live interview.
+I would change the experience.
+During the interview
+Interviewer mode
+The interviewer speaks naturally, acknowledges responses, asks probing questions and continues the interview.
+No marks, no correct-answer reveal and no grading cards between questions.
+After the interview
+Assessment mode
+Display the evaluation, strengths, weaknesses, question-level feedback, transcripts and recommended learning exercises.
+5.1 The interviewer should remember the conversation
+For example:
+You previously said that you would isolate a compromised endpoint.
+Later, the interviewer should be able to ask:
+"Earlier you mentioned isolating the workstation. How would you determine whether other machines were already affected before containing the incident?"
+That requires conversation history, not just the current answer.
+I would maintain server-side conversation context containing:
+* Questions asked.
+* Candidate answers.
+* Follow-up exchanges.
+* Important claims made.
+* Unresolved topics.
+* Competency areas already evaluated.
+The AI should use that context to conduct a coherent interview, not just generate unrelated questions.
+5.2 Different personalities by level
+The existing interviewer identities should be preserved, but their behaviour should be more distinctive.
+```
+| Behaviour      | L1 Priya                | L2 Marcus           | L3 Elena                          |
+| -------------- | ----------------------- | ------------------- | --------------------------------- |
+| Tone           | Friendly                | Direct              | Analytical                        |
+| Question style | Structured              | Scenario-driven     | Hypothesis-driven                 |
+| Follow-ups     | Clarifying              | Challenge decisions | Challenge assumptions             |
+| Feedback       | Supportive              | Constructive        | Rigorous                          |
+| Difficulty     | Fundamentals and triage | Correlation and IR  | Hunting and detection engineering |
+```
+5.3 Make the interviewer human-like without pretending
+Natural pauses, short acknowledgements, varied transitions and contextual questions matter.
+Examples:
+"All right, I follow you."
+"Let's look at that from another angle."
+"Interesting. What evidence would make you change your conclusion?"
+"Take your time."
+"Before we move on, I want to challenge one part of your approach."
+Avoid repeating "Noted. Let us move on" after every answer.
+6. Interview assessment needs to become professional
+I would improve the final report without changing the existing server-side question bank or replacing the existing grading architecture.
+The existing evaluation should measure:
+```
+| Dimension                 | What should be assessed                                     |
+| ------------------------- | ----------------------------------------------------------- |
+| Technical accuracy        | Are the cybersecurity concepts correct?                     |
+| Technical depth           | Does the candidate understand the underlying behaviour?     |
+| Investigation methodology | Is the sequence logical and evidence-driven?                |
+| Tool knowledge            | Can they identify appropriate logs, tools and artifacts?    |
+| Analytical reasoning      | Can they explain why they reached a conclusion?             |
+| Incident judgement        | Are their containment and escalation decisions appropriate? |
+| Communication             | Can they explain their approach clearly and coherently?     |
+```
+Do not grade accent, gender, voice pitch, appearance or speaking speed. Fluency metrics should not substitute for technical competency.
+The report should include:
+* Overall interview verdict.
+* Per-track performance.
+* Evaluation dimensions.
+* Strongest answers.
+* Weakest answers.
+* Questions where the candidate failed to demonstrate sufficient depth.
+* Better example approaches.
+* Recommended Academy lessons.
+* Recommended Training Lab exercises.
+An important improvement: never let a poor transcription become a poor interview score. The candidate needs the opportunity to repeat or correct words, especially technical terms, product names, event IDs and commands.
+7. What makes this a 90/100 experience?
+I would define success using this quality framework:
+Virtual Interview Quality Standard
+Proposed product acceptance rubric
+Virtual interviewer presence
+15/20
+Natural, uninterrupted voice interaction
+20/20
+Speech recognition and captions
+15/20
+Adaptive conversational intelligence
+20/20
+Realistic interview structure
+10/20
+Professional assessment and feedback
+10/20
+Audio reliability and recovery
+10/20
+90/100 target
+Target quality, not a measured result. Each area must be validated through real interview testing.
+8. The implementation order I recommend
+Don't ask Z.ai to implement everything in one uncontrolled change.
+I'd divide it into four stages:
+```
+| Stage | Upgrade                                                                            | Priority |
+| ----- | ---------------------------------------------------------------------------------- | -------- |
+| 1     | Face-to-face room, interviewer avatars, audio preflight and professional interface | P0       |
+| 2     | Low-latency audio, live captions, interruption and improved microphone handling    | P0       |
+| 3     | Conversational AI, interview memory, contextual follow-ups and natural transitions | P1       |
+| 4     | Professional final evaluation, transcript and coaching report                      | P1       |
+```
+The scoring rubric above should use these denominators: 15, 20, 15, 20, 10, 10 and 10 respectively, for a total of 100 points.
+9. The master prompt I would give Z.ai
+This is the implementation brief I recommend. It deliberately focuses on the existing Interview Room rather than rebuilding your platform.
+CyberRange SOC — Interview Room Transformation
+Upgrade Existing Voice Panels to a Premium Virtual Face-to-Face AI Interview Experience
+1. Objective
+I want to transform the existing Interview Room → Voice Panels into a highly realistic, professional, virtual face-to-face voice interview experience.
+The current implementation is functional but basic. It already supports spoken questions, microphone recording, speech-to-text, AI grading, spoken follow-ups and interview reports.
+I do NOT want another basic voice-enabled question-and-answer interface.
+I want an experience that resembles sitting in a real technical interview with a human interviewer, where:
+* The interviewer has a realistic visual presence.
+* The interviewer speaks naturally.
+* The candidate answers naturally through their microphone.
+* The candidate can interrupt, clarify and ask for questions to be repeated.
+* The interviewer understands what the candidate says.
+* The interviewer remembers earlier answers.
+* The interviewer asks relevant follow-up questions.
+* The conversation progresses naturally without feeling like a quiz.
+* The interview concludes with a professional technical assessment.
+Target: approximately 90/100 experience quality.
+2. Inspect the existing implementation first
+The existing implementation is in:
+* src/components/soc/interview-room.tsx
+* src/components/soc/interview/interview-room.tsx
+* src/components/soc/interview/voice.ts
+* src/components/soc/interview/record-grill.tsx
+* src/app/api/soc/interview/room/route.ts
+* src/app/api/soc/interview/voice/route.ts
+* src/app/api/soc/interview/transcribe/route.ts
+* src/lib/soc/interview-bank.ts
+* src/lib/soc/interview-wav.ts
+Understand the existing audio lifecycle, session management, question bank, AI grading and fallback mechanisms before modifying anything.
+Inspect the actual installed z-ai-web-dev-sdk version and its documented audio capabilities. Determine whether it supports streaming TTS, streaming ASR or real-time voice interaction.
+Do not invent undocumented SDK methods.
+If the existing SDK cannot support the required real-time experience, introduce a provider abstraction and identify the actual provider capabilities and configuration needed. Do not silently introduce an expensive external dependency.
+3. Preserve the existing architecture
+This is an upgrade of an existing feature, not a new application.
+Preserve:
+* Existing Next.js and React architecture.
+* Existing single-player application model.
+* Existing Interview Room navigation.
+* L1, L2 and L3 interview levels.
+* Existing interviewer identities and level-specific voices.
+* LEVEL_PERSONA.
+* Existing question bank.
+* buildPanel().
+* TRACK_PROBES.
+* TRACK_META.
+* Existing quick, standard and deep interview lengths.
+* Existing AI grading and deterministic rubric fallback.
+* Existing InterviewRun history.
+* Existing interview scoring and follow-up recovery calculation.
+* Existing question-bank security boundaries.
+The question bank, goodAnswer and grading rubrics must remain server-side.
+Do not expose expected answers or grading material to the client during an active interview.
+Do not replace the grading system with unrestricted LLM judgement.
+Do not modify Record Grill unnecessarily.
+Do not redesign unrelated SOC workspaces.
+4. Virtual interviewer visual experience
+Create a professional, face-to-face interview interface.
+The interviewer must have a realistic, fictional visual identity.
+Create or integrate dedicated visual assets for the existing three personas:
+* Priya Sharma — L1 SOC Team Lead.
+* Marcus Webb — L2 Senior Incident Responder.
+* Dr. Elena Vasquez — L3 Principal Hunter and Detection Lead.
+The interviewer should not be represented by an initials circle.
+Provide:
+* High-quality interviewer portrait or animated avatar.
+* Natural idle animation.
+* Mouth animation synchronised with speech.
+* Natural blinking and subtle head movements.
+* Speaking state.
+* Listening state.
+* Thinking state.
+* Different interviewer personalities.
+* Appropriate professional virtual office environment.
+Prefer real phoneme/viseme synchronisation when supported. Otherwise implement a sensible audio-reactive fallback.
+Do not generate a new AI video for every sentence.
+The candidate camera must remain optional. If enabled, show a small local preview only. Do not grade facial appearance, facial expressions or eye contact.
+5. Pre-interview waiting room
+Before starting an interview, provide an equipment and readiness check.
+Include:
+* Microphone permission.
+* Microphone device selection.
+* Live input-level test.
+* Speaker/output device test where supported.
+* Playback volume.
+* Test voice sample.
+* Connection status.
+* Caption preference.
+* Clear instructions for using the microphone.
+Do not start the interview until the candidate chooses to enter the room.
+Handle denied permissions gracefully and retain typed-input fallback.
+6. Full face-to-face interview interface
+Redesign the existing live interview screen into a virtual interview room.
+The main visual focus must be the interviewer.
+The candidate should see:
+* Interviewer portrait/avatar.
+* Interviewer name and professional role.
+* Interviewer speaking/listening state.
+* Candidate microphone state.
+* Live audio-level visualisation.
+* Live captions.
+* Interview duration.
+* Subtle question progress.
+* Microphone control.
+* Repeat-question control.
+* Interrupt control.
+* Pause/resume control.
+* Captions on/off.
+* End-interview control.
+The interface should feel like a professional video interview rather than a quiz application.
+Follow the existing Graphite & Electric Cyan design system.
+Use clean, restrained components. Avoid unnecessary neon effects, gaming elements and excessive card layouts.
+7. Real-time voice engine
+Upgrade the current audio pipeline.
+Current implementation records an entire answer and submits the complete WAV to the ASR endpoint. Replace this with the best genuinely supported low-latency audio processing architecture.
+Requirements:
+Interviewer speech
+* Stream audio when the selected provider supports it.
+* Otherwise support progressive sentence/chunk generation and playback.
+* Avoid waiting for a large complete audio file when progressive playback is possible.
+* Preserve voice selection for each interviewer.
+* Maintain consistent loudness.
+* Allow immediate interruption of playback.
+Candidate speech
+* Capture microphone audio efficiently.
+* Replace deprecated ScriptProcessorNode processing with AudioWorkletNode.
+* Implement robust voice activity detection.
+* Use adaptive noise-floor handling.
+* Support natural pauses.
+* Avoid cutting the candidate off during a brief thinking pause.
+* Provide manual end-of-answer control.
+* Support long answers within sensible limits.
+* Properly clean up microphone tracks and audio contexts.
+Speech recognition
+* Provide interim captions during speech when real-time ASR is supported.
+* Obtain a final transcript before grading.
+* Handle technical terms, commands, event IDs and product names carefully.
+* Allow transcript correction or re-recording.
+* Never penalise a candidate for a transcription error.
+Do not label batch transcription as real-time transcription.
+8. Natural conversational controls
+The interviewer must understand voice commands such as:
+* Repeat the question.
+* Clarify the question.
+* Give me a moment.
+* I have finished.
+* Can I provide an example?
+* Skip this question.
+* Let us move on.
+These commands should be handled as conversational controls rather than graded as technical answers.
+Implement voice barge-in:
+When the interviewer is speaking and the candidate starts speaking or explicitly interrupts, stop interviewer playback and enter candidate listening mode.
+Use echo cancellation so the interviewer's own audio is not mistaken for the candidate's speech.
+An explicit interrupt button must remain available as a fallback.
+9. Upgrade the conversation intelligence
+The interviewer must feel like a real technical interviewer.
+Create a server-side conversational controller using the existing interview session.
+Maintain relevant conversation context:
+* Questions already asked.
+* Previous candidate answers.
+* Follow-up questions.
+* Important claims.
+* Missing technical details.
+* Topics already evaluated.
+* Remaining question-bank coverage.
+A follow-up must reference the candidate's actual answer.
+Example:
+Interviewer: How would you investigate suspicious PowerShell execution?
+Candidate: I would check the command line and process tree.
+Interviewer: You mentioned the process tree. What exactly would you investigate about the parent process?
+Candidate: Whether it was launched by Microsoft Word or another suspicious process.
+Interviewer: Good. What other evidence would you collect to establish whether the execution was malicious?
+The AI must not repeat generic follow-ups mechanically.
+Follow-ups must be based on actual missing, unclear or unsupported criteria, not merely a hard-coded score threshold.
+Allow sensible contextual follow-ups, with a reasonable maximum per question.
+Keep the existing deterministic fallback when the AI service is unavailable.
+Do not let the conversation drift away from the selected interview level or question-bank objectives.
+10. Preserve interview realism
+An active interview must not look like a quiz.
+Remove the visible score card and ideal-answer reveal between questions.
+Do not display scores, correct answers or detailed grading feedback while the interview is happening.
+After the candidate finishes answering:
+* Provide a short, natural spoken acknowledgement.
+* Ask a relevant follow-up if genuinely needed.
+* Otherwise move to the next question naturally.
+* Do not require the candidate to click Next after every normal answer.
+Preserve the interview structure, question coverage and L1/L2/L3 difficulty.
+The interviewer should have a natural opening, professional conversation, technical questioning, appropriate transitions and a closing statement.
+The entire exchange must remain understandable even when captions are disabled.
+11. Interview grading and final assessment
+Preserve the existing grading architecture.
+Improve the final evaluation to present:
+* Overall score.
+* Interview verdict.
+* Technical accuracy.
+* Technical depth.
+* Investigation methodology.
+* Evidence and tool knowledge.
+* Analytical reasoning.
+* Incident judgement.
+* Communication structure.
+* Per-track scores.
+* Question-level evaluation.
+* Strongest responses.
+* Weakest responses.
+* Missing technical details.
+* Suggested improvements.
+* Recommended Academy lessons and relevant Training Lab exercises.
+Keep grading server-side.
+Use structured, validated model output where appropriate, with the existing deterministic rubric fallback.
+Do not evaluate accent, gender, appearance, voice pitch or speaking speed.
+Evaluate communication only on job-relevant clarity, relevance and structure.
+The final report should feel like a genuine technical interview assessment, not a game result.
+12. Failure handling and reliability
+Make voice interaction dependable.
+Handle:
+* Microphone denied.
+* Microphone disconnected.
+* Speaker unavailable.
+* TTS failure.
+* ASR failure.
+* AI grading timeout.
+* Network interruption.
+* Empty recordings.
+* Excessive silence.
+* Browser audio autoplay restrictions.
+* Accidental double submission.
+* User leaving an active interview.
+Do not permanently disable all voice output because one TTS request fails.
+Use retry and recovery mechanisms where safe, and only fall back to subtitles or typed input when necessary.
+Never leave the interview stuck in a loading, listening or transcribing state.
+Do not store raw microphone recordings permanently. Keep the existing privacy-conscious transcript and assessment persistence model.
+13. Automated quality tests
+Add tests for:
+1. Full L1 voice interview.
+2. Full L2 voice interview.
+3. Full L3 voice interview.
+4. Spoken question and answer flow.
+5. Live transcript behaviour where supported.
+6. Follow-up questions referencing actual answers.
+7. Voice repeat and clarification commands.
+8. Interviewer interruption.
+9. Microphone permission denial.
+10. TTS failure and recovery.
+11. ASR failure and recovery.
+12. Empty and inaudible speech.
+13. Transcript correction.
+14. Duplicate answer prevention.
+15. Correct final scoring and report generation.
+16. Hidden answer/rubric protection.
+17. Record Grill remains unaffected.
+14. Acceptance criteria
+Do not claim the feature is complete merely because a voice can speak and a microphone can record.
+The finished experience must meet these expectations:
+* A convincing virtual interviewer is visible.
+* Interviewer speech and avatar animation are synchronised.
+* Candidate speech is captured reliably.
+* Captions appear progressively when supported.
+* Normal conversation does not require manual recording and submission buttons.
+* The candidate can interrupt or request clarification.
+* The AI follows the context of earlier answers.
+* Follow-ups are specific and meaningful.
+* There are no intermediate quiz scores or answer reveals.
+* The interview progresses naturally.
+* The final report is professionally detailed.
+* L1/L2/L3 and all existing grading protections remain intact.
+* The existing Interview Room and Record Grill continue working.
+Measure real latency at each audio stage and document provider limitations. Do not invent performance claims.
+15. Implementation discipline
+Work within the existing Interview Room.
+Inspect current source before changing it.
+Reuse existing components and services where appropriate.
+Implement in stages:
+1. Virtual interview interface and avatar.
+2. Audio pipeline and speech handling.
+3. Conversational intelligence.
+4. Final report and testing.
+Do not introduce unrelated features, new SOC workspaces, new question banks, multiplayer, authentication or a replacement architecture.
+Before finishing, run the available lint, TypeScript, automated tests and production build. Report exactly what was implemented, what remains dependent on an external provider and what was actually verified.
+Final objective: CyberRange SOC should provide a realistic virtual technical interviewer who speaks, listens, understands, responds, challenges and conducts an interview naturally — not merely an AI that reads questions aloud.
+10. My strongest recommendation
+There is one thing I would insist on above everything else:
+Don't spend all your development effort on making the avatar look human while leaving the conversation mechanical.
+A beautiful talking face with delayed responses, poor transcription and repetitive follow-ups will still feel like 10/100.
+The actual priority is:
+Voice first. Conversation second. Visual realism third.
+Reliable, low-latency voice interaction
+Context-aware interview intelligence
+Realistic interviewer avatar and face-to-face interface
+Professional assessment and feedback
+I would preserve your existing Record Grill, question bank and L1/L2/L3 architecture. The Voice Panels alone deserve this substantial upgrade.
+That is how I'd turn the existing basic implementation into a genuinely impressive virtual technical interview experience.
