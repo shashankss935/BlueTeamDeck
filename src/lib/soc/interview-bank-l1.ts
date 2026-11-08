@@ -637,4 +637,28 @@ export const L1_BANK: BankQuestion[] = [
       'A tight narrative: where they are coming from, the concrete pull toward detection and response — the thrill of the chase, protecting the business — and proof of self-direction: ranges, labs, certifications in progress. Strong answers close with the specific company angle: managed services focus, structured training roadmap, a career here — not just "I like computers".',
     rubric: ['background', 'interest', 'detection', 'response', 'practice', 'lab', 'certification', 'learn', 'career', 'company'],
   },
+  {
+    id: 'l1-siem-010',
+    level: 'L1',
+    track: 'siem',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'One of your SIEM rules generates 60 alerts a day and the analysts auto-close 59 of them. That rule is yours now. Walk me through how you tune it — and how you prove you did not just make it blind.',
+    goodAnswer:
+      'A tuning method with proof, not a guess: sample the closed alerts and read WHY they are false positives — a benign tool, a test account, an expected maintenance window; find the discriminating attribute that separates the benign cases from the malicious one you want — a specific process, hostname, user group or time window; tune NARROW — add the exception to the query or a threshold that keeps the attack pattern intact — never by raising the threshold until the rule is quiet; then measure: alert volume before and after, and a retro-hunt over the same past window to confirm the true positives still fire under the new logic; document the change with the evidence, and set a review date. The trap the panel is testing: a silent rule is not a working rule — proving you did not go blind is the whole job.',
+    rubric: ['sample', 'false positive', 'discriminat', 'exception', 'threshold', 'retro', 'measure', 'volume', 'document', 'review', 'blind'],
+  },
+  {
+    id: 'l1-ir-004',
+    level: 'L1',
+    track: 'ir',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Mid-incident, a sysadmin proposes rebooting the compromised server "to kick the attacker out." You are the analyst running the ticket. What is your call, and what does that reboot cost the investigation?',
+    goodAnswer:
+      'The reboot destroys the volatile evidence the case runs on: the running process tree, active network connections, injected code in memory, loaded modules — all gone at the power cycle — and any persistence that SURVIVES the reboot means you just evicted nothing while tipping the attacker off. The call: propose the alternative that achieves the goal without burning evidence — network-isolate the host at the EDR or switch port, which cuts the attacker off while preserving the machine exactly as it is; capture what matters while it is live — memory image if the team has the capability, EDR keeps its telemetry; then hand the decision to the incident owner with the trade-off stated plainly — operational recovery versus evidence loss. Strong answers know their lane: the analyst advises with reasons, the incident owner decides — and they never just refuse; they offer the better option.',
+    rubric: ['volatile', 'memory', 'process', 'connection', 'persistence', 'isolate', 'capture', 'owner', 'trade-off', 'evidence', 'alternative'],
+  },
 ]

@@ -148,6 +148,32 @@ export const L1_HANDS_ON: BankQuestion[] = [
     rubric: ['critical', 'domain controller', 'first', 'batch', 'same', 'correlat', 'source', 'handover', 'document', 'reason'],
     probe: 'Halfway through, the DC alert turns out to be a new scheduled task created by a service account at 03:00. What is your next query?',
   },
+  {
+    id: 'l1-ho-siem-003',
+    level: 'L1',
+    track: 'ho-siem',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Your authentication dashboard lights up: one external IP just failed logons for 61 different usernames against the VPN portal in nine minutes. You have the VPN auth logs, the domain controller logs and the SIEM. Walk me through the hands-on work in order — and the exact query that decides whether this is over or just starting.',
+    goodAnswer:
+      'In order: confirm the pattern — pull the VPN auth failures grouped by source IP and username, so you can see the spray shape for yourself; then run the deciding query — did ANY of those 61 usernames get a SUCCESSFUL authentication from that source, inside the spray window or the 48 hours after — cross-referenced with 4624 events on the internal side to catch what the account did next. That one success check is the hinge of the whole incident. If a success exists: disable the account and kill its active session immediately, then treat the host it landed on as in-scope and escalate with the timeline. If none: block the IP at the firewall, check which target accounts were locked out by the spray — that is a helpdesk impact you own — and put a watch on the roster. Document all 61 usernames: a spray list is reconnaissance, and the next campaign will reuse it.',
+    rubric: ['group', 'source ip', 'success', '4624', 'window', 'disable', 'session', 'block', 'lockout', 'roster', 'watch', 'escalate'],
+    probe: 'One of the 61 accounts shows a success from the same IP six hours AFTER you blocked it. What does that tell you — and what do you do first?',
+  },
+  {
+    id: 'l1-ho-edr-003',
+    level: 'L1',
+    track: 'ho-edr',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'You cleaned a workstation this morning — AV is green, processes look normal. Before you close the ticket, the EDR shows a scheduled task named "SysTelemetryCheck" firing every 30 minutes that nobody can attribute. Walk me through the hands-on work, and what has to be true before you call this host clean.',
+    goodAnswer:
+      'Hands-on in order: read the task XML first — the action it runs, the binary path, the trigger, the author field; pull the binary and hash it, check prevalence across the estate and signature status, and detonate it in a sandbox if it is unsigned and rare; then the task history — 4698 and 4702 event logs show when the task was CREATED and MODIFIED, by which account, from which host, and a modification timestamp inside the compromise window is the smoking gun that ties persistence to the incident; then hunt the same task name, binary hash and author tenant-wide, because persistence rarely lives on one host. Before you call it clean: the task is deleted and its creation event is explained, the binary is gone everywhere it landed, the account that created it is identified with its access accounted for, and the tenant-wide hunt for the same tradecraft comes back empty. Closing on "AV is green" is closing on nothing.',
+    rubric: ['task', 'xml', 'action', 'binary', 'hash', 'prevalence', 'sandbox', '4698', '4702', 'created', 'tenant', 'hunt', 'account', 'clean'],
+    probe: 'The task was created two days BEFORE your compromise window by an account that left the company last month. Does that change your scope?',
+  },
 ]
 
 export const L2_HANDS_ON: BankQuestion[] = [
@@ -281,6 +307,45 @@ export const L2_HANDS_ON: BankQuestion[] = [
     rubric: ['4768', 'tgt', 'krbtgt', 'twice', 'reset', 'interval', 'klist', 'flush', '4662', 'verify', 'document'],
     probe: 'CFO asks why the domain will be degraded for a maintenance window over a suspicion. Give me the 30-second answer you actually give.',
   },
+  {
+    id: 'l2-ho-cloud-002',
+    level: 'L2',
+    track: 'ho-cloud',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Cloud identity case on your bench: Azure AD audit logs show a service principal nobody recognizes — "Finance Reporting Sync" — granted Mail.Read and Files.ReadWrite.All application consent at 02:11, from a country you do not operate in. Walk me through the investigation in order — the logs, the pivots — and the containment sequence with its reasons.',
+    goodAnswer:
+      'In order: pull the consent event itself — AuditLogs, operation "Consent to application" — and read WHO consented: a user account, almost certainly phished, plus the app client ID, its reply URLs and publisher; pivot on the client ID: service-principal sign-in logs — every mailbox and file the app actually touched since 02:11, volume and targets; check for persistence — new credentials or owners added to the service principal, extra consent grants from the same victim, inbox rules on the victim mailbox; then containment in order, each step with its reason: remove the consent grant first — that kills the app access instantly without touching the user; disable the victim account and revoke sessions AND refresh tokens — tokens outlive a password reset; block the client ID tenant-wide so it cannot be re-consented; then sweep every user the victim emailed for the same lure, because consent phishing never stops at one victim. Close with recovery: review what was read or modified, notify the data owners, file the client ID and infrastructure as IOCs.',
+    rubric: ['consent', 'audit', 'client id', 'service principal', 'sign-in', 'touched', 'persistence', 'credential', 'revoke', 'disable', 'block', 'sweep', 'mailbox'],
+    probe: 'You revoke everything, then find the same client ID consented by a SECOND user an hour ago. What does that change about the campaign — and about your sweep?',
+  },
+  {
+    id: 'l2-ho-lateral-003',
+    level: 'L2',
+    track: 'ho-lateral',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Lateral movement, hands on: you have a confirmed-compromised analyst workstation, and the EDR process tree shows the operator ran "net group /domain" then reached two file servers over SMB within four minutes. Nothing else has alerted. Walk me through scoping the movement hands-on — your queries in order — and how you decide the containment reach.',
+    goodAnswer:
+      'Scope in order: first, 4624 Type 3 logons for the workstation account across every domain controller — which OTHER hosts did that account authenticate to, and at what times; for each hit, pull 4688 process creation around the logon — what RAN there: net commands, scheduled task creation 4698, service installs 7045, WMI activity Sysmon 19–21; pull 4769 Kerberos ticket requests for the account — service tickets reveal access beyond file shares, and a request for a DC service ticket changes everything; check whether lsass access or dumping tooling appears anywhere — if credentials were harvested, the ACCOUNT is burned, not just the workstation. The containment reach is evidence-driven but asymmetric: every host where the account authenticated AND ran anything unknown gets isolated at the EDR in the same pass — not sequentially, because a contained attacker pivots again with the time you give them — and if dumping is even suspected, reset the account and every account that authenticated from the touched hosts. When the evidence runs out, the reach goes WIDER than what you can prove, never narrower.',
+    rubric: ['4624', 'type 3', '4688', '4769', 'kerberos', '7045', '4698', 'wmi', 'scope', 'isolate', 'same pass', 'reset', 'lsass', 'reach'],
+    probe: 'You find a 4769 for the domain controller service on one of the two file servers, one minute before the SMB contact. What does that sequence mean — and what does it do to your containment plan?',
+  },
+  {
+    id: 'l2-ho-rans-002',
+    level: 'L2',
+    track: 'ho-ransomware',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Containment call, live: encryption just started on the finance file server — 200 shares, 400 users, quarter-end close in six hours. Isolating it now stops the spread but takes finance offline at their worst moment. You are the senior on the floor. Walk me through the decision and the execution, out loud.',
+    goodAnswer:
+      'The call: isolate FIRST, and say the reason out loud — data that is already encrypted is already lost; the only thing still saveable is everything the encryption has NOT reached, and every minute of access risks the backups. A business outage is recoverable; a backup farm encrypted overnight is not. Execution in order: isolate the server at the network layer — EDR isolation or the switch port; immediately check the REACH — which other hosts have that share mounted, is encryption already moving to a second host, hit the canary files to confirm the spread state; preserve the ransom note and a few encrypted file names for family identification; verify the backups are NOT reachable from the infected segment — check that before anyone asks; then page the incident commander with the business framing — what is down, what is lost, what is preserved, the quarter-end impact stated plainly — so leadership can make the negotiation or restoration call with real numbers. Your job is the spread; theirs is the business decision. And no partial containment: rate-limiting SMB instead of isolating is how half the estate dies while everyone watches.',
+    rubric: ['isolate', 'first', 'spread', 'reach', 'canary', 'backup', 'reachable', 'family', 'incident commander', 'business', 'restore', 'order', 'partial'],
+    probe: 'The CFO says the quarter-end close is non-negotiable and asks for one hour before isolation. Give me the exact answer you give them — and what you do during that hour either way.',
+  },
 ]
 
 export const L3_HANDS_ON: BankQuestion[] = [
@@ -413,6 +478,32 @@ export const L3_HANDS_ON: BankQuestion[] = [
       'The lifecycle: source control — every rule in a repository, Sigma as the portable format, changes by pull request, no direct production edits; validation gates — technique replay (Atomic-style) in a test range where the rule must fire on the technique, a false-positive corpus replay where it must stay silent on the benign corpus, lint and schema checks, peer review with an ATT&CK mapping; staging — two weeks in alert-only monitoring with daily review and measured precision before promotion; deployment — versioned rollout through CI with instant rollback, detection-as-code to the SIEM and EDR; measurement — per-rule precision and recall over time, MTTD contribution, alert-volume dashboards that retire noisy rules loudly rather than silently; hygiene — quarterly technique-coverage review against the DeTTECT matrix, explicit retirement criteria (no fire in six months AND technique untested means archive, not decay), and a suppression policy with expiry dates; the pitch to leadership — this pipeline turns detection quality from vibes into numbers: precision, coverage and MTTD per rule, which is also the pitch that funds it.',
     rubric: ['source control', 'sigma', 'pr', 'atomic', 'validation', 'false positive', 'corpus', 'staging', 'monitoring', 'precision', 'rollout', 'mttd', 'quarterly', 'retirement'],
     probe: 'The SOC lead says validation weeks will cost them a product launch window. Give me the counter-argument you actually make — with numbers.',
+  },
+  {
+    id: 'l3-ho-hunt-003',
+    level: 'L3',
+    track: 'ho-hunt-design',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Hunt brief, live: your CI/CD runners build the software that ships to every customer, and intel says your sector is being targeted through build-system implants. Design the hunt with me — hypothesis, telemetry, the actual queries, validation — and tell me what a negative result still buys you.',
+    goodAnswer:
+      'Hypothesis, one falsifiable sentence: a compromised runner beacons or exfiltrates source and artifacts to infrastructure outside the approved set — SCM, package registries, artifact stores. Telemetry first, because runners are a telemetry desert in most estates: process creation, network connections and DNS from runner hosts, plus pipeline audit logs — who added a build step, when, from where. The queries: egress from runner subnets stacked against the destination allowlist — the residual is short and readable; new build-step insertions correlated with unusual actors or hours; child processes of build tools that should never spawn shells or curl to raw IPs. Validation: every anomaly gets provenance — a runner pulling a maintainer image is baseline, a curl to a pastebin is finding-grade — and the surviving query replays against 90 days to measure the base rate before anyone calls it a detection. The negative result still ships two things: the telemetry gaps you hit become the detection-engineering backlog with named owners, and the allowlist you built becomes a standing detection — a hunt that finds nothing is not a wasted hunt, it is a documented coverage line.',
+    rubric: ['hypothesis', 'falsifiable', 'runner', 'telemetry', 'audit', 'build step', 'egress', 'allowlist', 'stack', 'provenance', 'base rate', 'negative', 'gap', 'backlog'],
+    probe: 'Your residual egress list has one entry: a runner pulling from an IP that resolves to your own CDN — except the DNS answer changed two weeks ago. What do you do with it?',
+  },
+  {
+    id: 'l3-ho-mal-002',
+    level: 'L3',
+    track: 'ho-malware',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Senior malware triage, no sample: EDR killed a process on a domain-joined server, the binary self-deleted, and what you hold is a memory capture and the Sysmon logs. Walk me through the triage — what you extract, in what order — and how you turn it into a detection that survives the next recompile.',
+    goodAnswer:
+      'Order of extraction: memory first — volatility pslist and pstree against Sysmon 1 to find the injection topology, then the malicious process memory region: strings, injected shellcode markers, and above all the CONFIG — C2 addresses, rotation schedules, campaign IDs, exclusions; Sysmon corroborates and extends: event 3 network connections give the C2 with timestamps and process attribution, events 10 and 8 give process access and remote-thread injection, events 11 and 13 give the file writes and registry keys for persistence you have not found yet; rebuild the family identity from the config, not the hash — a hash you can never detonate is one IOC, a config is the whole campaign. Into a detection: behavioral, never atomic — the injection pattern (process access to a remote process plus a thread create) and the protocol fingerprint from the C2 conversation, validated by replaying the captured artifacts against the rule in the range until it fires on the technique and stays silent on the corpus. The hash goes to intel and expires; the behavior goes to the rule and survives the recompile — that is the whole point of senior triage.',
+    rubric: ['memory', 'volatility', 'pstree', 'strings', 'config', 'c2', 'sysmon', 'injection', 'persistence', 'family', 'behavior', 'fingerprint', 'replay', 'rule'],
+    probe: 'The config decodes to three C2s, all behind the same ASN, all registered within a day of each other. How do you weaponize that pattern without alerting the operator?',
   },
 ]
 

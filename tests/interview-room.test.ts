@@ -171,9 +171,31 @@ describe('buildProcess — v38 merged 3-round process', () => {
     expect(a).not.toEqual(c)
   })
 
-  test('unknown length falls back to standard', () => {
-    expect(processLength('nonsense').key).toBe('standard')
-    expect(buildProcess('L1', 'nonsense', mulberry32(1)).questions.length).toBe(8)
+  test('unknown length falls back to the FULL process (the designed default)', () => {
+    expect(processLength('nonsense').key).toBe('deep')
+    expect(buildProcess('L1', 'nonsense', mulberry32(1)).questions.length).toBe(11)
+  })
+
+  test('the FULL process (deep) is the spec: 4 questions → 3 live cases → 2 questions + 2 capstone cases', () => {
+    const deep = processLength('deep')
+    expect(deep.mix).toEqual({ r1: 4, r2: 3, r3k: 2, r3h: 2 })
+    for (const lvl of ['L1', 'L2', 'L3'] as InterviewLevel[]) {
+      const p = buildProcess(lvl, 'deep', mulberry32(21))
+      expect(p.rounds.map((r) => r.questions.length)).toEqual([4, 3, 4])
+      const [screen, lab, capstone] = p.rounds
+      // Round 1 — knowledge screen: basic → intermediate ramp
+      expect(screen!.questions.filter((q) => q.difficulty === 'basic').length).toBe(2)
+      expect(screen!.questions.filter((q) => q.difficulty === 'intermediate').length).toBe(2)
+      // Round 2 — hands-on lab: 3 live cases, ramped
+      expect(lab!.questions.map((q) => q.difficulty)).toEqual(['basic', 'intermediate', 'advanced'])
+      // Round 3 — capstone: 2 advanced knowledge + 2 advanced hands-on, interleaved
+      const ck = capstone!.questions.filter((q) => !q.track.startsWith('ho-'))
+      const ch = capstone!.questions.filter((q) => q.track.startsWith('ho-'))
+      expect(ck.length).toBe(2)
+      expect(ch.length).toBe(2)
+      // interleaved: knowledge and hands-on alternate
+      expect(capstone!.questions.map((q) => q.track.startsWith('ho-'))).toEqual([false, true, false, true])
+    }
   })
 
   test('each level runs its OWN named rounds (separate processes, not shared rounds)', () => {
@@ -194,10 +216,10 @@ describe('buildProcess — v38 merged 3-round process', () => {
 describe('v32 hands-on investigation bank', () => {
   const allHandsOn = [...HANDS_ON_BANKS.L1, ...HANDS_ON_BANKS.L2, ...HANDS_ON_BANKS.L3]
 
-  test('ten hands-on cases per level, all field-sourced', () => {
-    expect(HANDS_ON_BANKS.L1.length).toBe(10)
-    expect(HANDS_ON_BANKS.L2.length).toBe(10)
-    expect(HANDS_ON_BANKS.L3.length).toBe(10)
+  test('twelve/thirteen hands-on cases per level, all field-sourced', () => {
+    expect(HANDS_ON_BANKS.L1.length).toBe(12)
+    expect(HANDS_ON_BANKS.L2.length).toBe(13)
+    expect(HANDS_ON_BANKS.L3.length).toBe(12)
     for (const q of allHandsOn) expect(q.source).toBe('field')
   })
 
@@ -227,18 +249,18 @@ describe('v32 hands-on investigation bank', () => {
     }
   })
 
-  test('every level has at least 2 basic / 3 intermediate / 3 advanced cases (deep-process floor)', () => {
+  test('every level has at least 2 basic / 3 intermediate / 6 advanced cases (full-process headroom)', () => {
     for (const lvl of ['L1', 'L2', 'L3'] as InterviewLevel[]) {
       expect(HANDS_ON_BANKS[lvl].filter((q) => q.difficulty === 'basic').length).toBeGreaterThanOrEqual(2)
       expect(HANDS_ON_BANKS[lvl].filter((q) => q.difficulty === 'intermediate').length).toBeGreaterThanOrEqual(3)
-      expect(HANDS_ON_BANKS[lvl].filter((q) => q.difficulty === 'advanced').length).toBeGreaterThanOrEqual(3)
+      expect(HANDS_ON_BANKS[lvl].filter((q) => q.difficulty === 'advanced').length).toBeGreaterThanOrEqual(6)
     }
   })
 
   test('bankStats reports the hands-on banks separately', () => {
     const s = bankStats()
-    expect(s.handsOn.total).toBe(30)
-    expect(s.handsOn.byLevel).toEqual({ L1: 10, L2: 10, L3: 10 })
+    expect(s.handsOn.total).toBe(37)
+    expect(s.handsOn.byLevel).toEqual({ L1: 12, L2: 13, L3: 12 })
     expect(s.total).toBe([...BANKS.L1, ...BANKS.L2, ...BANKS.L3].length) // knowledge total unchanged
   })
 })
@@ -533,7 +555,7 @@ describe('interview room API contract', () => {
     const ok = await POST(req('POST', '', { type: 'start', level: 'L3', length: 'whatever' }))
     expect(ok.status).toBe(200)
     const json = (await ok.json()) as { session: { count: number } }
-    expect(json.session.count).toBe(8) // standard fallback
+    expect(json.session.count).toBe(11) // unknown length → the FULL process (the designed default)
   })
 
   test('full L2 flow: answer → follow-up → followup answer → finish persists + history shows it', async () => {

@@ -259,7 +259,8 @@ function fmtElapsed(sec: number): string {
 export function InterviewRoom() {
   const [phase, setPhase] = useState<Phase>('idle')
   const [level, setLevel] = useState<Level>('L1')
-  const [lengthKey, setLengthKey] = useState('standard')
+  // 'deep' = the FULL PROCESS (4 screen · 3 lab cases · 2+2 capstone) — the designed interview, on by default
+  const [lengthKey, setLengthKey] = useState('deep')
   const [session, setSession] = useState<SessionPub | null>(null)
   const [qIndex, setQIndex] = useState(0)
   const [transcript, setTranscript] = useState('')

@@ -419,4 +419,29 @@ export const L2_BANK: BankQuestion[] = [
       'A specific incident, told with structure: the initial signal, what they personally did — the queries run, the calls made, the containment pushed — what went wrong, and what they changed afterwards. The panel is listening for honest ownership: "I was the one who..." beats "we did...". Strong answers end with the durable lesson — a control, a query, a process that exists because of that night.',
     rubric: ['specific', 'signal', 'my role', 'personally', 'query', 'containment', 'wrong', 'changed', 'lesson', 'honest'],
   },
+  {
+    id: 'l2-inv-013',
+    level: 'L2',
+    track: 'investigation',
+    difficulty: 'basic',
+    source: 'playbook',
+    prompt:
+      'You inherit an open case: three days of notes, no timeline, no scope list, the original analyst off sick. What are your first two actions on the bench, and why those two?',
+    goodAnswer:
+      'Two living documents, built before anything else: the timeline first — every artifact and note sorted chronologically so the story of the case becomes visible and the gaps and contradictions jump out; then the scope list — every host, account, domain and IP the case has touched, each marked confirmed-compromised, suspicious, or cleared. Why those two: the timeline shows you what actually happened and what nobody has answered yet; the scope list stops you re-investigating the same host twice, tells you what is still unexplained, and is exactly what you hand to the next person. Strong answers treat both as maintained case infrastructure, not paperwork — updated as evidence lands, not reconstructed from memory at handover.',
+    rubric: ['timeline', 'chronological', 'gap', 'scope', 'host', 'account', 'indicator', 'confirmed', 'cleared', 'maintain', 'handover'],
+    probe: 'Your timeline shows a two-hour gap with zero events on a host everyone assumed was clean. What do you do with that?',
+  },
+  {
+    id: 'l2-lat-005',
+    level: 'L2',
+    track: 'lateral',
+    difficulty: 'basic',
+    source: 'playbook',
+    prompt:
+      'Define lateral movement for me — and name the Windows log sources that give you the cleanest first picture of it across an estate.',
+    goodAnswer:
+      'Lateral movement is an attacker using one compromised identity or host to reach others — workstation to server, server to server — over remote-execution and remote-access mechanisms: PsExec-style service installs, WMI, WinRM, RDP, scheduled tasks. The cleanest first picture in a Windows estate: Security 4624 with logon Type 3 (network logon) and Type 10 (remote interactive) correlated across hosts — one account suddenly authenticating onto many hosts it never touched before is the signature — plus 4688 process creation for what ran on arrival, and 7045 service installs for PsExec-family tooling. Strong answers name at least two mechanisms AND the specific event IDs, because the log sources are what make the detection real.',
+    rubric: ['lateral', 'credential', 'remote', 'psexec', 'wmi', 'winrm', 'rdp', '4624', 'type 3', '4688', '7045', 'account'],
+  },
 ]

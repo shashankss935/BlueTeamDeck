@@ -151,14 +151,17 @@ export interface ProcessLength {
   mix: { r1: number; r2: number; r3k: number; r3h: number }
 }
 
+/** 'deep' is the FULL PROCESS — the designed interview: 4 screening
+ *  questions, 3 live cases, then 2 questions + 2 capstone cases. It is the
+ *  default; quick/standard are shorter rehearsals of the same rounds. */
 export const PROCESS_LENGTHS: ProcessLength[] = [
   { key: 'quick', label: 'Quick', minutes: '~15 min', mix: { r1: 2, r2: 2, r3k: 1, r3h: 1 } },
   { key: 'standard', label: 'Standard', minutes: '~25 min', mix: { r1: 3, r2: 2, r3k: 2, r3h: 1 } },
-  { key: 'deep', label: 'Deep', minutes: '~40 min', mix: { r1: 4, r2: 3, r3k: 2, r3h: 2 } },
+  { key: 'deep', label: 'Full process', minutes: '~40 min', mix: { r1: 4, r2: 3, r3k: 2, r3h: 2 } },
 ]
 
 export function processLength(key: string): ProcessLength {
-  return PROCESS_LENGTHS.find((p) => p.key === key) ?? PROCESS_LENGTHS[1]!
+  return PROCESS_LENGTHS.find((p) => p.key === key) ?? PROCESS_LENGTHS[2]!
 }
 
 export function processTotal(mix: ProcessLength['mix']): number {

@@ -332,4 +332,28 @@ export const L3_BANK: BankQuestion[] = [
       'Weeks one and two: instrument the pain — alert volume, FP rate, where time actually goes; fix the top three noisiest rules for instant relief. Weeks three to six: focused drills on the top incident types in YOUR environment — phishing, credential compromise, ransomware — run against simulated telemetry, with playbook checklists they write themselves, because authorship builds retention. Add escalation decision cards: exactly when to wake whom. Weeks seven and eight: a full shift simulation with leadership observing, then measure again: time-to-triage, verdict accuracy. Budget goes to range time, not tooling. Strong answers name the retention metric: are juniors staying and growing six months later?',
     rubric: ['measure', 'volume', 'fp', 'tune', 'top rules', 'drill', 'incident types', 'playbook', 'authorship', 'escalation card', 'simulate', 're-measure', 'retention'],
   },
+  {
+    id: 'l3-intel-004',
+    level: 'L3',
+    track: 'intel',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'A vendor feed hands you 400 indicators a day. Walk me through what you actually do with them — and what you refuse to do.',
+    goodAnswer:
+      'Triage by the Pyramid of Pain: hashes and IPs are perishable — they go into automated lookups and blocklists with an expiry date, never into one-alert-per-IOC routing; behavioral and TTP-level intel becomes hunts and durable detections. Everything matches against the LAST 30 days of telemetry first — a retro-hunt, because the intrusion may already be inside — not just from ingest time onward. What you refuse: alerting one-for-one on raw atomic IOCs (that is 400 alerts of fatigue per day), treating vendor confidence as ground truth (measure each feed\'s false-positive rate and cut the ones that never validate), and hoarding intel without recording which feeds actually produced findings. Strong answers close the loop — feed output feeds back into feed choice — and can name which of their feeds earns its keep.',
+    rubric: ['pyramid', 'perishable', 'automate', 'expiry', 'retro', 'behavior', 'ttp', 'confidence', 'false positive', 'fatigue', 'feedback', 'measure'],
+  },
+  {
+    id: 'l3-de-007',
+    level: 'L3',
+    track: 'detection-eng',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'What separates a GOOD detection rule from one that merely works? Give me your quality bar — the things a rule must have before it goes anywhere near production.',
+    goodAnswer:
+      'A stated intent — which technique it detects, mapped to ATT&CK, written in one sentence anyone can audit; a declared data dependency — which telemetry it requires and what happens when that source dies, because a rule over a dead log source is silent, not correct; a MEASURED false-positive rate from staging or production — a number, not a feeling; a validation path — a replay event or purple-team atomic that proves it still fires, checked on a cadence; and maintainability — version control, tags, a named owner, a review date. Strong answers add the honesty clause: the rule documents what it CANNOT see — the telemetry gap it tolerates — so coverage conversations are truthful. A rule that only "works today" with no intent, no dependency note and no owner is technical debt wearing a Sigma tag.',
+    rubric: ['intent', 'att&ck', 'technique', 'telemetry', 'dependency', 'false positive', 'measured', 'validation', 'replay', 'owner', 'review', 'coverage'],
+  },
 ]

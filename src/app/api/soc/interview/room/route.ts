@@ -306,10 +306,11 @@ export async function POST(req: NextRequest) {
 
     if (type === 'start') {
       const level = body.level
-      const length = typeof body.length === 'string' ? body.length : 'standard'
-      if (!isLevel(level)) return NextResponse.json({ ok: false, message: 'level must be L1, L2 or L3' }, { status: 400 })
       // v38: ONE merged process per level — knowledge screen + hands-on lab
       // + capstone. Any legacy `mode` field in the request is ignored.
+      // Default = 'deep', the full process (4 screen · 3 cases · 2+2 capstone).
+      const length = typeof body.length === 'string' ? body.length : 'deep'
+      if (!isLevel(level)) return NextResponse.json({ ok: false, message: 'level must be L1, L2 or L3' }, { status: 400 })
       const process = buildProcess(level, length, Math.random)
       if (!process.questions.length) return NextResponse.json({ ok: false, message: 'bank empty for this level' }, { status: 500 })
       const session: RoomSession = {
