@@ -204,8 +204,8 @@ describe('v33: interview panel report export', () => {
         { prompt: 'Containment trade-offs?', answer: 'Network isolation first.', score: 60, feedback: 'Partial.', followUp: { text: 'What about business impact?', answer: 'Called the app owner.', score: 70 } },
       ],
     )
-    expect(md).toContain('# Interview Panel Report — L2')
-    expect(md).toContain('**Panelist**: Marcus Webb')
+    expect(md).toContain('# Interview Report — L2')
+    expect(md).toContain('**Interviewer**: Marcus Webb')
     expect(md).toContain('**Average score**: 74%')
     expect(md).toContain('10m 15s')
     expect(md).toContain('voice (spoken answers)')

@@ -157,19 +157,29 @@ export interface InterviewExportMeta {
   durationSec: number
   voiceUsed: boolean
   verdict?: string
+  /** v38: the 3-round process breakdown. */
+  perRound?: Array<{ label: string; avg: number; n: number }>
 }
 
 export function interviewReportMd(meta: InterviewExportMeta, items: InterviewExportItem[]): string {
   const out: string[] = []
-  out.push(`# Interview Panel Report — ${meta.level}`)
+  out.push(`# Interview Report — ${meta.level}`)
   out.push('')
-  out.push(`- **Panelist**: ${meta.persona}`)
+  out.push(`- **Interviewer**: ${meta.persona}`)
   out.push(`- **Questions**: ${meta.answered}/${meta.count} answered`)
   out.push(`- **Average score**: ${meta.avg}%`)
   out.push(`- **Duration**: ${fmtDur(meta.durationSec)}`)
   out.push(`- **Answer mode**: ${meta.voiceUsed ? 'voice (spoken answers)' : 'typed'}`)
   if (meta.verdict) out.push(`- **Panel verdict**: ${meta.verdict}`)
   out.push('')
+  if (meta.perRound?.length) {
+    out.push('## Round scores (3-round process)')
+    out.push('')
+    out.push(MD.row(['Round', 'Score', 'Answered']))
+    out.push('|---|---|---|')
+    for (const r of meta.perRound) out.push(MD.row([MD.esc(r.label), r.n ? `${r.avg}%` : '—', `${r.n}/${meta.count}`]))
+    out.push('')
+  }
   items.forEach((it, i) => {
     out.push(`## Q${i + 1}. ${it.prompt}`)
     out.push('')

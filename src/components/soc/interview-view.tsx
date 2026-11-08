@@ -17,7 +17,7 @@ import { InterviewRoom } from './interview/interview-room'
 import { RecordGrill } from './interview/record-grill'
 
 const TABS = [
-  { key: 'voice', label: 'Voice Panels', icon: Mic, hint: 'Pick your job level (L1/L2/L3) + format — knowledge panel or hands-on investigation' },
+  { key: 'voice', label: 'Voice Panels', icon: Mic, hint: 'Pick your job level — each runs its own 3-round interview: knowledge screen, hands-on lab, capstone' },
   { key: 'grill', label: 'Record Grill', icon: ClipboardList, hint: 'A written panel that interrogates your actual graded calls' },
 ] as const
 

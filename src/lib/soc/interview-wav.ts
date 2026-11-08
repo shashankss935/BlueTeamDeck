@@ -112,16 +112,36 @@ function silencePcm(sampleRate: number, channels: number, bits: number, ms: numb
   return Buffer.alloc(frames * bytesPerFrame)
 }
 
+/** Reassemble a canonical 44-byte WAV header around raw PCM. */
+function wavFromPcm(pcm: Buffer, sampleRate: number, channels: number, bits: number): Buffer {
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0, 'ascii')
+  header.writeUInt32LE(36 + pcm.length, 4)
+  header.write('WAVE', 8, 'ascii')
+  header.write('fmt ', 12, 'ascii')
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20) // PCM
+  header.writeUInt16LE(channels, 22)
+  header.writeUInt32LE(sampleRate, 24)
+  header.writeUInt32LE(sampleRate * channels * (bits / 8), 28)
+  header.writeUInt16LE(channels * (bits / 8), 32)
+  header.writeUInt16LE(bits, 34)
+  header.write('data', 36, 'ascii')
+  header.writeUInt32LE(pcm.length, 40)
+  return Buffer.concat([header, pcm])
+}
+
 /** Bring a 16-bit PCM WAV up to a consistent loudness so every interviewer
  *  voice sits at the same perceived volume (the TTS voices differ a LOT —
  *  measured RMS ranged 0.05..0.12 for the same line). Peak-clamped so the
- *  gain can never clip. Returns a NEW buffer (parseWav copies the PCM out,
- *  so the input is never mutated). Pass-through cases return a copy. */
+ *  gain can never clip. ALWAYS returns a complete RIFF/WAVE buffer — the
+ *  pass-through paths re-emit the header too (a headerless PCM stream is
+ *  unplayable in the browser and silently killed the voice room). */
 export function normalizeWavLoudness(buf: Uint8Array | Buffer, targetRms = 0.1, peakCap = 0.95): Buffer {
   const { pcm, sampleRate, channels, bits } = parseWav(buf)
-  if (bits !== 16 || pcm.length < 2) return pcm
+  if (bits !== 16 || pcm.length < 2) return wavFromPcm(pcm, sampleRate, channels, bits)
   const frames = Math.floor(pcm.length / 2 / channels)
-  if (frames < 16) return pcm
+  if (frames < 16) return wavFromPcm(pcm, sampleRate, channels, bits)
   // RMS in one pass (0..1 scale)
   let sumSq = 0
   for (let i = 0; i < frames; i++) {
@@ -131,9 +151,9 @@ export function normalizeWavLoudness(buf: Uint8Array | Buffer, targetRms = 0.1, 
     }
   }
   const rms = Math.sqrt(sumSq / (frames * channels))
-  if (rms < 1e-4) return pcm // digital silence — nothing to normalize
+  if (rms < 1e-4) return wavFromPcm(pcm, sampleRate, channels, bits) // digital silence
   const gain = targetRms / rms
-  if (Math.abs(gain - 1) < 0.04) return pcm // already in the sweet spot
+  if (Math.abs(gain - 1) < 0.04) return wavFromPcm(pcm, sampleRate, channels, bits) // already in the sweet spot
   // Broadcast-style soft limiter: apply the gain, then compress ONLY the
   // peaks (above the knee) with a tanh curve. A hard peak clamp would cap
   // the achievable boost at ~1.3× for high-crest-factor voices; the soft
@@ -153,34 +173,21 @@ export function normalizeWavLoudness(buf: Uint8Array | Buffer, targetRms = 0.1, 
       pcm.writeInt16LE(Math.round(Math.max(-peakCap, Math.min(peakCap, v)) * 32767), off)
     }
   }
-  // reassemble a canonical WAV around the normalized PCM
-  const header = Buffer.alloc(44)
-  header.write('RIFF', 0, 'ascii')
-  header.writeUInt32LE(36 + pcm.length, 4)
-  header.write('WAVE', 8, 'ascii')
-  header.write('fmt ', 12, 'ascii')
-  header.writeUInt32LE(16, 16)
-  header.writeUInt16LE(1, 20) // PCM
-  header.writeUInt16LE(channels, 22)
-  header.writeUInt32LE(sampleRate, 24)
-  header.writeUInt32LE(sampleRate * channels * (bits / 8), 28)
-  header.writeUInt16LE(channels * (bits / 8), 32)
-  header.writeUInt16LE(bits, 34)
-  header.write('data', 36, 'ascii')
-  header.writeUInt32LE(pcm.length, 40)
-  return Buffer.concat([header, pcm])
+  return wavFromPcm(pcm, sampleRate, channels, bits)
 }
 
 /** Concatenate N WAV buffers produced by the same TTS voice/format into one
  *  playable WAV, with optional breathing pauses between parts (so sentence-
- *  split TTS does not machine-gun into the next sentence) and optional
+ *  split TTS does not machine-gun into the next sentence), an optional
+ *  lead-in breath before the first part (unclipped line starts) and optional
  *  loudness normalization of the final stream. Parses RIFF chunk structure
  *  properly (tolerates extra chunks). */
 export function concatWavs(
   buffers: Array<Uint8Array | Buffer>,
-  opts?: { pauseMs?: number; targetRms?: number },
+  opts?: { pauseMs?: number; leadInMs?: number; targetRms?: number },
 ): Buffer {
   const pauseMs = opts?.pauseMs ?? 0
+  const leadInMs = opts?.leadInMs ?? 0
   const parts: Buffer[] = []
   let sampleRate = 24000
   let channels = 1
@@ -192,6 +199,11 @@ export function concatWavs(
     sampleRate = parsed.sampleRate
     channels = parsed.channels
     bits = parsed.bits
+    if (idx === 0 && leadInMs > 0) {
+      const lead = silencePcm(sampleRate, channels, bits, leadInMs)
+      parts.push(lead)
+      dataLen += lead.length
+    }
     if (idx > 0 && pauseMs > 0) {
       const sil = silencePcm(sampleRate, channels, bits, pauseMs)
       parts.push(sil)
@@ -201,21 +213,7 @@ export function concatWavs(
     dataLen += parsed.pcm.length
   })
   if (!parts.length) throw new Error('concatWavs: no data chunks found')
-  const header = Buffer.alloc(44)
-  header.write('RIFF', 0, 'ascii')
-  header.writeUInt32LE(36 + dataLen, 4)
-  header.write('WAVE', 8, 'ascii')
-  header.write('fmt ', 12, 'ascii')
-  header.writeUInt32LE(16, 16)
-  header.writeUInt16LE(1, 20) // PCM
-  header.writeUInt16LE(channels, 22)
-  header.writeUInt32LE(sampleRate, 24)
-  header.writeUInt32LE(sampleRate * channels * (bits / 8), 28)
-  header.writeUInt16LE(channels * (bits / 8), 32)
-  header.writeUInt16LE(bits, 34)
-  header.write('data', 36, 'ascii')
-  header.writeUInt32LE(dataLen, 40)
-  const out = Buffer.concat([header, ...parts])
+  const out = wavFromPcm(Buffer.concat(parts), sampleRate, channels, bits)
   return opts?.targetRms ? normalizeWavLoudness(out, opts.targetRms) : out
 }
 

@@ -67,7 +67,7 @@ const QUICK_GROUPS: Array<{
     items: [
       { view: 'training', label: 'Training Lab', desc: 'Scored hands-on scenarios — learn by doing', icon: Dumbbell },
       { view: 'academy', label: 'Academy', desc: 'Lessons, exams and certification paths', icon: GraduationCap },
-      { view: 'interview', label: 'Interview Room', desc: 'AI voice panels — L1/L2/L3 job prep, knowledge + hands-on', icon: Mic },
+      { view: 'interview', label: 'Interview Room', desc: 'AI interviewer — L1/L2/L3 job prep, separate 3-round processes', icon: Mic },
       { view: 'career', label: 'Career Progress', desc: 'Rank, XP, goal roles and your skill roadmap', icon: TrendingUp },
     ],
   },
