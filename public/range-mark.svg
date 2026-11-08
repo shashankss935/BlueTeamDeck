@@ -1,8 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <!-- CyberRange SOC — RangeMark (Deep Sentinel navy x cobalt identity) -->
-  <path d="M24 3.4 40.8 13.6v20.8L24 44.6 7.2 34.4V13.6L24 3.4Z" fill="#0A1120" stroke="#4D9FFF" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M24 7.1 37.7 15.2v17.6L24 40.9 10.3 32.8V15.2L24 7.1Z" stroke="#4D9FFF" stroke-opacity="0.28" stroke-width="1" stroke-linejoin="round"/>
-  <path d="M11 28h6.5l3.3-8.5 5.6 15 3.2-6.5H37" stroke="#FBBF24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="11" cy="28" r="1.6" fill="#4D9FFF"/>
-  <circle cx="37" cy="28" r="1.6" fill="#4D9FFF"/>
+  <!-- CyberRange SOC — RangeMark v36 (Slate Axiom reticle) -->
+  <path d="M24 3.4 40.8 13.6v20.8L24 44.6 7.2 34.4V13.6L24 3.4Z" fill="#101014" stroke="#818CF8" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="24" cy="24" r="11" stroke="#818CF8" stroke-opacity="0.95" stroke-width="1.8"/>
+  <g stroke="#818CF8" stroke-width="2" stroke-linecap="round">
+    <path d="M24 10.5V16"/>
+    <path d="M24 32v5.5"/>
+    <path d="M10.5 24H16"/>
+    <path d="M32 24h5.5"/>
+  </g>
+  <circle cx="24" cy="24" r="5.1" stroke="#FBBF24" stroke-opacity="0.4" stroke-width="1"/>
+  <circle cx="24" cy="24" r="2.7" fill="#FBBF24"/>
 </svg>

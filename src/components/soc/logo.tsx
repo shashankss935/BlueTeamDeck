@@ -1,12 +1,15 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — RangeMark logo (v27, Graphite & Electric Cyan)
-// A hexagon perimeter (the monitored estate) with a signal
-// trace running through it — one sharp spike is the detection.
-// Ink comes from --mark-* CSS vars so one SVG serves both
-// themes. Deliberately static: no sweep, no blinking — the
-// mark reads cleanly from 16px favicon to hero size.
+// CyberRange SOC — RangeMark logo (v36, Slate Axiom reticle)
+// A hexagon perimeter (the monitored estate) holding a TARGETING
+// RETICLE: a range ring, four crosshair ticks and a gold contact
+// dot at center. "Range" reads as a scope on a training range —
+// precision tracking, not telemetry. The earlier v27 signal-trace
+// zigzag looked like a heart-rate monitor and was retired.
+// Ink comes from --mark-* CSS vars so one SVG serves both themes.
+// Deliberately static: no sweep, no blinking — the mark reads
+// cleanly from 16px favicon to hero size.
 // ============================================================
 
 import { cn } from '@/lib/utils'
@@ -32,25 +35,18 @@ export function RangeMark({ className }: {
         strokeWidth="2"
         strokeLinejoin="round"
       />
-      {/* inner hairline — depth without decoration */}
-      <path
-        d="M24 7.1 37.7 15.2v17.6L24 40.9 10.3 32.8V15.2L24 7.1Z"
-        stroke="var(--mark-line)"
-        strokeOpacity="0.28"
-        strokeWidth="1"
-        strokeLinejoin="round"
-      />
-      {/* signal trace — the detection spike */}
-      <path
-        d="M11 28h6.5l3.3-8.5 5.6 15 3.2-6.5H37"
-        stroke="var(--mark-gold)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* endpoint nodes — live telemetry anchors */}
-      <circle cx="11" cy="28" r="1.6" fill="var(--mark-line)" />
-      <circle cx="37" cy="28" r="1.6" fill="var(--mark-line)" />
+      {/* range ring — the scope glass */}
+      <circle cx="24" cy="24" r="11" stroke="var(--mark-line)" strokeWidth="1.8" strokeOpacity="0.95" />
+      {/* crosshair ticks — precision targeting, crossing the ring */}
+      <g stroke="var(--mark-line)" strokeWidth="2" strokeLinecap="round">
+        <path d="M24 10.5V16" />
+        <path d="M24 32v5.5" />
+        <path d="M10.5 24H16" />
+        <path d="M32 24h5.5" />
+      </g>
+      {/* locked contact — the gold dot the scope is on */}
+      <circle cx="24" cy="24" r="2.7" fill="var(--mark-gold)" />
+      <circle cx="24" cy="24" r="5.1" stroke="var(--mark-gold)" strokeOpacity="0.4" strokeWidth="1" />
     </svg>
   )
 }

@@ -300,10 +300,10 @@ export function SocApp() {
           main content — glass cards create stacking contexts via backdrop-filter */}
       <header className="glass z-30 flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
         <div className="flex items-center gap-2.5">
-          {/* v27: RangeMark — hexagon shield + signal trace */}
-          <div className="ring-conic rounded-lg">
-            <div className="glass-inset flex h-8 w-8 items-center justify-center rounded-lg">
-              <RangeMark className="h-6 w-6" />
+          {/* v36: RangeMark — hexagon range + targeting reticle */}
+          <div className="ring-conic rounded-xl">
+            <div className="glass-inset flex h-9 w-9 items-center justify-center rounded-xl">
+              <RangeMark className="h-7 w-7" />
             </div>
           </div>
           <div className="leading-tight">
