@@ -598,28 +598,28 @@ export function TerminalView() {
       </div>
 
       <div
-        className="flex h-[calc(100vh-300px)] min-h-[420px] flex-col overflow-hidden rounded-lg border border-[#2b323c] bg-black/70"
+        className="flex h-[calc(100vh-300px)] min-h-[420px] flex-col overflow-hidden rounded-lg border border-[#20304E] bg-[#04070F]"
         onClick={() => inputRef.current?.focus()}
       >
-        <div className="flex items-center gap-2 border-b border-[#2b323c] bg-[#0d1117]/80 px-3 py-2">
+        <div className="flex items-center gap-2 border-b border-[#20304E] bg-[#0A1120]/80 px-3 py-2">
           <span className="h-2.5 w-2.5 rounded-full bg-red-500/70" />
           <span className="h-2.5 w-2.5 rounded-full bg-yellow-500/70" />
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/70" />
-          <span className="ml-2 font-mono text-[10px] text-[#64798D]">soc-query — session live · v2</span>
+          <span className="ml-2 font-mono text-[10px] text-[#66789E]">soc-query — session live · v2</span>
         </div>
         <div className="flex-1 overflow-y-auto p-3 font-mono text-[12px] leading-relaxed">
           {lines.map((l, i) => (
             <div key={i} className={cn(
               'whitespace-pre-wrap break-all',
-              l.kind === 'in' ? 'text-[#fcd34d]' : l.kind === 'err' ? 'text-red-400' : l.kind === 'sys' ? 'text-[#64798D]' : l.kind === 'good' ? 'text-[#6ee7b7]' : 'text-[#A7B7C7]',
+              l.kind === 'in' ? 'text-[#fcd34d]' : l.kind === 'err' ? 'text-red-400' : l.kind === 'sys' ? 'text-[#66789E]' : l.kind === 'good' ? 'text-[#6ee7b7]' : 'text-[#9DAAC6]',
             )}>
               {l.kind === 'in' ? '➜ ' : ''}{l.text}
             </div>
           ))}
           <div ref={endRef} />
         </div>
-        <div className="flex items-center gap-2 border-t border-[#2b323c] bg-[#0d1117]/60 px-3 py-2">
-          <span className="font-mono text-xs text-[#45C4D1]">soc➜</span>
+        <div className="flex items-center gap-2 border-t border-[#20304E] bg-[#0A1120]/60 px-3 py-2">
+          <span className="font-mono text-xs text-[#4D9FFF]">soc➜</span>
           <input
             ref={inputRef}
             value={input}
@@ -638,7 +638,7 @@ export function TerminalView() {
                 setInput(ni >= 0 ? history[ni] : '')
               }
             }}
-            className="flex-1 bg-transparent font-mono text-xs text-[#E8F0F7] outline-none placeholder:text-[#64798D]"
+            className="flex-1 bg-transparent font-mono text-xs text-[#E8F0F7] outline-none placeholder:text-[#66789E]"
             placeholder='try: intel <ip> · vulns --kev · net · playbooks · shift start · export · Tab to complete'
             spellCheck={false}
             autoComplete="off"

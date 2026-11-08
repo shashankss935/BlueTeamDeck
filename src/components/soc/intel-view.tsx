@@ -120,7 +120,7 @@ function ProviderCard({ p, revealed }: { p: LiveProviderResult; revealed: boolea
       {p.raw ? (
         <details className="mt-1.5">
           <summary className="cursor-pointer select-none text-[9px] font-bold uppercase tracking-wider text-zinc-600 transition-colors hover:text-zinc-400">raw response</summary>
-          <pre className="mt-1 max-h-40 overflow-auto rounded bg-[#0B1118]/85 p-2 font-mono text-[9px] leading-relaxed text-[#A7B7C7]">{p.raw}</pre>
+          <pre className="mt-1 max-h-40 overflow-auto rounded bg-[#080F1E]/85 p-2 font-mono text-[9px] leading-relaxed text-[#9DAAC6]">{p.raw}</pre>
         </details>
       ) : null}
     </div>
@@ -317,7 +317,7 @@ function KeySettingsPanel({ onSaved, onClose }: { onSaved: () => void; onClose: 
                 placeholder={k.active ? `replace ${k.hint ?? 'current key'}` : 'paste API key…'}
                 className="h-7 flex-1 border-zinc-800 bg-zinc-900 font-mono text-[11px] placeholder:text-zinc-600"
               />
-              <Button size="sm" disabled={busy === k.id || !(drafts[k.id] ?? '').trim()} className="h-7 gap-1 bg-amber-500 px-2.5 text-[10px] font-bold text-black hover:bg-amber-400 disabled:opacity-40" onClick={() => save(k.id)}>
+              <Button size="sm" disabled={busy === k.id || !(drafts[k.id] ?? '').trim()} className="h-7 gap-1 bg-cyan-500 px-2.5 text-[10px] font-bold text-zinc-950 hover:bg-cyan-400 disabled:opacity-40" onClick={() => save(k.id)}>
                 {busy === k.id ? '…' : 'Save'}
               </Button>
               {k.active && k.source === 'runtime' ? (
@@ -443,7 +443,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
             </span>
           ) : null}
         </div>
-        <Button size="sm" disabled={busy} className="h-9 gap-1.5 bg-amber-500 text-black hover:bg-amber-400 disabled:opacity-50" onClick={() => onRun(q)}>
+        <Button size="sm" disabled={busy} className="h-9 gap-1.5 bg-cyan-500 text-zinc-950 hover:bg-cyan-400 disabled:opacity-50" onClick={() => onRun(q)}>
           <Search className="h-3.5 w-3.5" /> {busy ? 'Searching…' : 'Search'}
         </Button>
       </div>
@@ -805,7 +805,7 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
         {['all', 'ip', 'domain', 'hash', 'url', 'email'].map((f) => (
           <button
             key={f} onClick={() => setTypeFilter(f)}
-            className={cn('rounded px-2 py-1 text-[10px] font-bold uppercase transition-colors', typeFilter === f ? 'bg-amber-500 text-black' : 'bg-zinc-800 text-zinc-500 hover:text-zinc-300')}
+            className={cn('rounded px-2 py-1 text-[10px] font-bold uppercase transition-colors', typeFilter === f ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800 text-zinc-500 hover:text-zinc-300')}
           >
             {f}
           </button>

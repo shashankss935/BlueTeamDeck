@@ -358,7 +358,7 @@ export function SocApp() {
             </div>
             {/* v20: "+N XP" floats up from the identity chip on gains */}
             {xpGain ? (
-              <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.5)]">
+              <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(77,159,255,0.5)]">
                 +{xpGain.amount} XP
               </span>
             ) : null}
@@ -395,7 +395,7 @@ export function SocApp() {
             className={cn(
               'press flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
               view === n.id
-                ? 'bg-cyan-400/10 text-cyan-200 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.3)]'
+                ? 'bg-cyan-400/10 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(77,159,255,0.35)]'
                 : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',
             )}
           >
@@ -423,11 +423,11 @@ export function SocApp() {
                   className={cn(
                     'flex w-full items-center gap-2.5 border-l-2 px-4 py-1.5 text-left text-[13px] font-medium transition-all hover:translate-x-0.5',
                     view === n.id
-                      ? 'border-cyan-400 bg-cyan-400/10 text-cyan-200'
+                      ? 'border-cyan-400 bg-gradient-to-r from-cyan-400/[0.16] via-cyan-400/[0.05] to-transparent text-cyan-100'
                       : 'border-transparent text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200',
                   )}
                 >
-                  <n.icon className={cn('h-4 w-4 shrink-0 transition-colors', view === n.id ? 'text-cyan-300' : 'text-zinc-500 group-hover:text-zinc-300')} aria-hidden />
+                  <n.icon className={cn('h-4 w-4 shrink-0 transition-colors', view === n.id ? 'text-cyan-300' : 'text-zinc-500 hover:text-zinc-300')} aria-hidden />
                   <span className="flex-1">{n.label}</span>
                   {n.id === 'triage' && newCount > 0 ? (
                     <span className="rounded-full bg-rose-500 px-1.5 py-px text-[9px] font-bold leading-tight text-white">{newCount}</span>

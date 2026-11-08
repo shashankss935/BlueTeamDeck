@@ -281,7 +281,7 @@ export function DetectionsView() {
                   {SEV_FILTERS.map((f) => (
                     <button key={f} onClick={() => setSevFilter(f)}
                       className={cn('rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors',
-                        sevFilter === f ? 'bg-amber-500 text-black' : 'text-zinc-500 hover:text-zinc-200')}>
+                        sevFilter === f ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-500 hover:text-zinc-200')}>
                       {f}
                     </button>
                   ))}
@@ -484,7 +484,7 @@ export function DetectionsView() {
                       <button
                         role="switch" aria-checked={enabled} aria-label={`Toggle rule ${r.name}`}
                         onClick={() => setRuleConfig(r.id, { enabled: !enabled })}
-                        className={cn('relative h-4.5 w-8 shrink-0 rounded-full transition-colors', enabled ? 'bg-amber-500' : 'bg-zinc-700')}
+                        className={cn('relative h-4.5 w-8 shrink-0 rounded-full transition-colors', enabled ? 'bg-cyan-500' : 'bg-zinc-700')}
                       >
                         <span className={cn('absolute top-0.5 h-3.5 w-3.5 rounded-full bg-zinc-950 transition-all', enabled ? 'left-4' : 'left-0.5')} />
                       </button>
@@ -510,7 +510,7 @@ export function DetectionsView() {
                             {MODES.map((md) => (
                               <button key={md.key} title={md.hint} onClick={() => setRuleConfig(r.id, { mode: md.key })}
                                 className={cn('rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors',
-                                  mode === md.key ? 'bg-amber-500 text-black' : 'text-zinc-500 hover:text-zinc-200')}>
+                                  mode === md.key ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-500 hover:text-zinc-200')}>
                                 {md.label}
                               </button>
                             ))}

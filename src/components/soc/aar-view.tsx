@@ -22,7 +22,7 @@ function Stat({ label, value, accent }: { label: string; value: string | number;
   return (
     <div className="aar-avoid-break rounded-md border border-[#D7E1EA] bg-white px-3 py-2.5">
       <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#526579]">{label}</div>
-      <div className={`mt-0.5 font-mono text-xl font-black tabular-nums ${accent ? 'text-[#0891B2]' : 'text-[#172536]'}`}>{value}</div>
+      <div className={`mt-0.5 font-mono text-xl font-black tabular-nums ${accent ? 'text-[#1F6FEB]' : 'text-[#172536]'}`}>{value}</div>
     </div>
   )
 }
@@ -31,7 +31,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   return (
     <section className="aar-avoid-break mt-6">
       <h2 className="flex items-baseline gap-2 border-b border-[#D7E1EA] pb-1.5 text-[13px] font-black uppercase tracking-[0.18em] text-[#253447]">
-        <span className="font-mono text-[10px] text-[#0891B2]">{String(n).padStart(2, '0')}</span>
+        <span className="font-mono text-[10px] text-[#1F6FEB]">{String(n).padStart(2, '0')}</span>
         {title}
       </h2>
       <div className="mt-3">{children}</div>
@@ -112,7 +112,7 @@ export function AarView() {
       <article className="aar-print rounded-xl border border-[#D7E1EA] bg-[#F4F7FA] p-7 text-[#172536] shadow-sm print:rounded-none print:border-0 print:shadow-none sm:p-9">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#253447] pb-4">
           <div>
-            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#0891B2]">CyberRange SOC — shift debrief</div>
+            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#1F6FEB]">CyberRange SOC — shift debrief</div>
             <h1 className="mt-1 text-2xl font-black tracking-tight">After-Action Report</h1>
             <p className="mt-1 text-xs text-[#526579]">
               Generated {new Date(report.generatedAt).toLocaleString()} · Analyst rank: <strong>{report.analystRank}</strong>
@@ -234,7 +234,7 @@ export function AarView() {
                   </div>
                   <div className="mt-1.5 flex items-center gap-1.5" aria-hidden>
                     {Array.from({ length: i.phasesTotal }).map((_, idx) => (
-                      <span key={idx} className={`h-1.5 flex-1 rounded-full ${idx < i.phasesDone ? 'bg-[#0891B2]' : 'bg-[#ddece2]'}`} />
+                      <span key={idx} className={`h-1.5 flex-1 rounded-full ${idx < i.phasesDone ? 'bg-[#1F6FEB]' : 'bg-[#ddece2]'}`} />
                     ))}
                     <span className="ml-1.5 font-mono text-[10px] text-[#526579]">{i.phasesDone}/{i.phasesTotal} phases · {i.relatedAlerts} alert(s)</span>
                   </div>

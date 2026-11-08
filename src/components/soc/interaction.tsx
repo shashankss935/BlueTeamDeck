@@ -191,7 +191,7 @@ export function CommandPalette({ open, setOpen, items }: {
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors',
                       idx === active
-                        ? 'bg-cyan-400/10 text-zinc-100 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.3)]'
+                        ? 'bg-cyan-400/10 text-zinc-100 shadow-[inset_0_0_0_1px_rgba(77,159,255,0.3)]'
                         : 'text-zinc-400',
                     )}
                   >
@@ -251,7 +251,7 @@ export function LiveTicker({ items }: { items: Array<{ key: string; text: string
 // Confetti — fires a lime/mint/gold burst under the header
 // whenever `fire` changes to a new id.
 // ------------------------------------------------------------
-const CONFETTI_COLORS = ['#45c4d1', '#3b82f6', '#34d399', '#fbbf24', '#e8f0f7']
+const CONFETTI_COLORS = ['#4D9FFF', '#8A7CF6', '#34D399', '#FBBF24', '#E6EDF7']
 
 export function Confetti({ fire }: { fire: number | null }) {
   const [bits, setBits] = useState<Array<{ id: number; tx: number; ty: number; rot: number; color: string; delay: number }>>([])

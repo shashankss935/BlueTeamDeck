@@ -288,26 +288,26 @@ export function NetworkView() {
       </div>
 
       {/* throughput */}
-      <Panel title="Throughput (live)" right={<span className="flex items-center gap-2 text-[10px] text-zinc-500"><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-teal-400" />in</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-400" />out</span></span>}>
+      <Panel title="Throughput (live)" right={<span className="flex items-center gap-2 text-[10px] text-zinc-500"><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-cyan-400" />in</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-violet-400" />out</span></span>}>
         <div className="h-48">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
               <defs>
                 <linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#45C4D1" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#45C4D1" stopOpacity={0.02} />
+                  <stop offset="0%" stopColor="#4D9FFF" stopOpacity={0.35} />
+                  <stop offset="100%" stopColor="#4D9FFF" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#fbbf24" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#fbbf24" stopOpacity={0.02} />
+                  <stop offset="0%" stopColor="#8A7CF6" stopOpacity={0.35} />
+                  <stop offset="100%" stopColor="#8A7CF6" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
               <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
               <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={14} />
               <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-              <Area type="monotone" dataKey="in" stroke="#45C4D1" strokeWidth={1.5} fill="url(#gIn)" />
-              <Area type="monotone" dataKey="out" stroke="#fbbf24" strokeWidth={1.5} fill="url(#gOut)" />
+              <Area type="monotone" dataKey="in" stroke="#4D9FFF" strokeWidth={1.5} fill="url(#gIn)" />
+              <Area type="monotone" dataKey="out" stroke="#8A7CF6" strokeWidth={1.5} fill="url(#gOut)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -505,7 +505,7 @@ export function NetworkView() {
               {LOG_SOURCES.map((s) => (
                 <button
                   key={s} onClick={() => setFilter(s)}
-                  className={cn('rounded px-1.5 py-0.5 text-[9px] font-bold uppercase transition-colors', filter === s ? 'bg-amber-500 text-black' : 'bg-zinc-800 text-zinc-500 hover:text-zinc-300')}
+                  className={cn('rounded px-1.5 py-0.5 text-[9px] font-bold uppercase transition-colors', filter === s ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800 text-zinc-500 hover:text-zinc-300')}
                 >
                   {s}
                 </button>
@@ -513,16 +513,16 @@ export function NetworkView() {
             </div>
           }
         >
-          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-[#2b323c] bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
+          <div ref={logRef} className="max-h-80 overflow-y-auto rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10px] leading-relaxed">
             {filteredLogs.length ? (
               filteredLogs.map((l, i) => {
                 const bad = l.source === 'dns' && /qname=/.test(l.text) && iocFor(/qname=([\w.-]+)/.exec(l.text)?.[1] ?? '')
                 return (
                   <div key={`${l.t}-${i}`} className={cn('whitespace-nowrap', bad ? 'rounded bg-red-500/10' : '')}>
-                    <span className={cn('mr-1.5 font-bold', l.source === 'firewall' ? 'text-red-400' : l.source === 'dns' ? 'text-[#6ee7b7]' : l.source === 'proxy' ? 'text-[#fcd34d]' : l.source === 'windows' ? 'text-[#7dd3fc]' : l.source === 'edr' ? 'text-[#c084fc]' : 'text-[#A7B7C7]')}>
+                    <span className={cn('mr-1.5 font-bold', l.source === 'firewall' ? 'text-red-400' : l.source === 'dns' ? 'text-[#6ee7b7]' : l.source === 'proxy' ? 'text-[#fcd34d]' : l.source === 'windows' ? 'text-[#8cc6ff]' : l.source === 'edr' ? 'text-[#c084fc]' : 'text-[#9DAAC6]')}>
                       [{l.source}]
                     </span>
-                    <span className={bad ? 'font-bold text-[#fca5a5]' : 'text-[#A7B7C7]'}>{l.text}</span>
+                    <span className={bad ? 'font-bold text-[#fca5a5]' : 'text-[#9DAAC6]'}>{l.text}</span>
                     {bad ? <span className="ml-1.5 rounded bg-red-500/15 px-1 text-[8px] font-bold uppercase text-[#fca5a5]">IOC</span> : null}
                   </div>
                 )

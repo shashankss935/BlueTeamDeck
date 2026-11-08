@@ -225,7 +225,7 @@ export function HuntView() {
       .meta{color:#555;font-size:11px;margin-bottom:14px} .tag{display:inline-block;border:1px solid #bbb;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-right:6px}
       table{width:100%;border-collapse:collapse;font-size:11px} td,th{border:1px solid #ddd;padding:4px 7px;text-align:left;vertical-align:top} th{background:#edf3f8;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
       .mono{font-family:ui-monospace,monospace;font-size:10px} .call.suspicious{color:#be123c;font-weight:700}.call.benign{color:#047857;font-weight:700}.call.uncertain{color:#b45309;font-weight:700}
-      .concl{background:#f0f7fa;border-left:3px solid #0891b2;padding:10px 12px;margin-top:6px}
+      .concl{background:#f0f7fa;border-left:3px solid #1F6FEB;padding:10px 12px;margin-top:6px}
       footer{margin-top:26px;color:#888;font-size:10px}
     </style></head><body>
       <h1>Threat Hunt Report — ${esc(s.id)}</h1>

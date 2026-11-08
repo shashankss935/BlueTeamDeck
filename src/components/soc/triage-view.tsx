@@ -177,11 +177,11 @@ function ScenarioCard({ a }: { a: PlatformAlert }) {
           <div className="space-y-1.5">
             <div>
               <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">Splunk SPL</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#2b323c] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-amber-300/90">{sc.spl}</pre>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-amber-300/90">{sc.spl}</pre>
             </div>
             <div>
               <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">Microsoft Sentinel KQL</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#2b323c] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sky-200/90">{sc.kql}</pre>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sky-200/90">{sc.kql}</pre>
             </div>
             <p className="text-[10px] leading-relaxed text-zinc-500"><span className="font-semibold text-zinc-400">What it reveals:</span> {sc.explains}</p>
           </div>
@@ -1034,7 +1034,7 @@ export function TriageView() {
             key={f.id} onClick={() => setTriageFilter(f.id)}
             className={cn(
               'rounded px-2 py-1 text-[10px] font-semibold transition-colors',
-              triageFilter === f.id ? 'bg-amber-500 text-black' : 'bg-zinc-800/70 text-zinc-400 hover:text-zinc-200',
+              triageFilter === f.id ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800/70 text-zinc-400 hover:text-zinc-200',
             )}
           >
             {f.label}

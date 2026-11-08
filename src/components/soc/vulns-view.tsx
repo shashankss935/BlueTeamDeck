@@ -310,7 +310,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
               ) : null}
               {canVerify ? (
                 <Button size="sm" disabled={busy} onClick={() => void run({ type: 'vm-status', findingId: f.id, status: 'Fix-Pending-Verification' })}
-                  className="h-8 bg-amber-500 text-[11px] font-bold text-black hover:bg-amber-400">
+                  className="h-8 bg-cyan-500 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400">
                   <ScanLine className="mr-1 h-3 w-3" /> Submit fix for verification
                 </Button>
               ) : null}
@@ -394,7 +394,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
             <Button size="sm" variant="outline" onClick={() => setRiskOpen(false)} className="h-8 border-zinc-700 bg-zinc-900 text-[11px]">Cancel</Button>
             <Button size="sm" disabled={busy || riskJust.trim().length < 25}
               onClick={() => { setRiskOpen(false); void run({ type: 'vm-risk-accept', findingId: f.id, justification: riskJust, days: parseInt(riskDays, 10), approver: riskBy }) }}
-              className="h-8 bg-amber-500 text-[11px] font-bold text-black hover:bg-amber-400">Accept risk</Button>
+              className="h-8 bg-cyan-500 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400">Accept risk</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -417,7 +417,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
             <Button size="sm" variant="outline" onClick={() => setFpOpen(false)} className="h-8 border-zinc-700 bg-zinc-900 text-[11px]">Cancel</Button>
             <Button size="sm" disabled={busy || fpJust.trim().length < 25}
               onClick={() => { setFpOpen(false); void run({ type: 'vm-fp', findingId: f.id, justification: fpJust }) }}
-              className="h-8 bg-amber-500 text-[11px] font-bold text-black hover:bg-amber-400">Mark false positive</Button>
+              className="h-8 bg-cyan-500 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400">Mark false positive</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -953,11 +953,11 @@ function ScansTab({ nowMs }: { nowMs: number }) {
               <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Scan type</div>
               <div className="flex gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5" role="group" aria-label="Scan type">
                 <button onClick={() => setScanType('discovery')}
-                  className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'discovery' ? 'bg-amber-500 text-black' : 'text-zinc-500 hover:text-zinc-200')}>
+                  className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'discovery' ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-500 hover:text-zinc-200')}>
                   Discovery
                 </button>
                 <button onClick={() => setScanType('credentialed')}
-                  className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'credentialed' ? 'bg-amber-500 text-black' : 'text-zinc-500 hover:text-zinc-200')}>
+                  className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'credentialed' ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-500 hover:text-zinc-200')}>
                   Credentialed
                 </button>
               </div>
@@ -972,7 +972,7 @@ function ScansTab({ nowMs }: { nowMs: number }) {
               <span className="font-mono font-bold text-zinc-200">~{estSec}s</span>
             </div>
             <Button disabled={busy || running.length >= 2} onClick={() => void start()}
-              className="w-full bg-amber-500 text-[11px] font-bold text-black hover:bg-amber-400">
+              className="w-full bg-cyan-500 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400">
               <ScanLine className="mr-1.5 h-3.5 w-3.5" /> Start {scanType} scan
             </Button>
             <div className="text-[9px] leading-relaxed text-zinc-600">
@@ -1111,7 +1111,7 @@ export function VulnsView() {
             <button key={t.id} onClick={() => setTab(t.id)}
               className={cn(
                 'flex min-h-[34px] items-center gap-1.5 rounded px-2.5 text-[11px] font-bold uppercase tracking-wide transition-colors',
-                tab === t.id ? 'bg-amber-500 text-black' : 'text-zinc-500 hover:text-zinc-200',
+                tab === t.id ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-500 hover:text-zinc-200',
               )}>
               <t.icon className="h-3.5 w-3.5" aria-hidden />
               <span className="hidden sm:inline">{t.label}</span>

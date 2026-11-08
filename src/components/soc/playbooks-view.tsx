@@ -178,7 +178,7 @@ export function PlaybooksView() {
             {(['all', 'Critical', 'High', 'Medium'] as const).map((s) => (
               <button
                 key={s} onClick={() => setSevFilter(s)}
-                className={cn('rounded px-1.5 py-0.5 text-[9px] font-bold uppercase transition-colors', sevFilter === s ? 'bg-amber-500 text-black' : 'bg-zinc-800 text-zinc-500 hover:text-zinc-300')}
+                className={cn('rounded px-1.5 py-0.5 text-[9px] font-bold uppercase transition-colors', sevFilter === s ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800 text-zinc-500 hover:text-zinc-300')}
               >
                 {s}
               </button>
@@ -236,7 +236,7 @@ export function PlaybooksView() {
                   size="sm"
                   onClick={() => setOpen((o) => !o)}
                   aria-expanded={open}
-                  className="h-8 gap-1.5 bg-amber-500 text-xs font-bold text-black hover:bg-amber-400"
+                  className="h-8 gap-1.5 bg-cyan-500 text-xs font-bold text-zinc-950 hover:bg-cyan-400"
                 >
                   <Pen className="h-3.5 w-3.5" /> {open ? 'Close amend form' : 'Amend playbook'}
                 </Button>
@@ -304,7 +304,7 @@ export function PlaybooksView() {
                   </div>
                   <div className="flex justify-end gap-2">
                     <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs" onClick={() => setOpen(false)}>Cancel</Button>
-                    <Button size="sm" disabled={!title.trim() || !desc.trim()} className="h-8 bg-amber-500 text-xs font-bold text-black hover:bg-amber-400" onClick={() => void addStep()}>Add step (+10 XP)</Button>
+                    <Button size="sm" disabled={!title.trim() || !desc.trim()} className="h-8 bg-cyan-500 text-xs font-bold text-zinc-950 hover:bg-cyan-400" onClick={() => void addStep()}>Add step (+10 XP)</Button>
                   </div>
                 </div>
               ) : null}

@@ -37,9 +37,9 @@ interface GNode {
 interface GEdge { a: number; b: number }
 
 const ENTITY_COLOR: Record<string, string> = {
-  host: '#45C4D1',
-  account: '#38BDF8',
-  user: '#38BDF8',
+  host: '#4D9FFF',
+  account: '#9BB8FF',
+  user: '#9BB8FF',
   ip: '#FBBF24',
   domain: '#E879F9',
   hash: '#34D399',

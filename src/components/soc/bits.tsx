@@ -126,8 +126,8 @@ export function Spark({ points, stroke, className }: { points: number[]; stroke:
   )
 }
 
-/** v33: the arctic accent ink — single source for sparklines/streams */
-export const ACCENT_INK = '#45c4d1'
+/** v34: the cobalt accent ink — single source for sparklines/streams */
+export const ACCENT_INK = '#4d9fff'
 
 export interface KpiDelta {
   text: string

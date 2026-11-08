@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <!-- CyberRange SOC — RangeMark (Graphite & Electric Cyan, dark identity) -->
-  <path d="M24 3.4 40.8 13.6v20.8L24 44.6 7.2 34.4V13.6L24 3.4Z" fill="#0E1722" stroke="#22D3EE" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M24 7.1 37.7 15.2v17.6L24 40.9 10.3 32.8V15.2L24 7.1Z" stroke="#22D3EE" stroke-opacity="0.28" stroke-width="1" stroke-linejoin="round"/>
+  <!-- CyberRange SOC — RangeMark (Deep Sentinel navy x cobalt identity) -->
+  <path d="M24 3.4 40.8 13.6v20.8L24 44.6 7.2 34.4V13.6L24 3.4Z" fill="#0A1120" stroke="#4D9FFF" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M24 7.1 37.7 15.2v17.6L24 40.9 10.3 32.8V15.2L24 7.1Z" stroke="#4D9FFF" stroke-opacity="0.28" stroke-width="1" stroke-linejoin="round"/>
   <path d="M11 28h6.5l3.3-8.5 5.6 15 3.2-6.5H37" stroke="#FBBF24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="11" cy="28" r="1.6" fill="#22D3EE"/>
-  <circle cx="37" cy="28" r="1.6" fill="#22D3EE"/>
+  <circle cx="11" cy="28" r="1.6" fill="#4D9FFF"/>
+  <circle cx="37" cy="28" r="1.6" fill="#4D9FFF"/>
 </svg>

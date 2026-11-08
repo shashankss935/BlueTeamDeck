@@ -141,7 +141,7 @@ function AttackMapPanel({ map, onDrill, drilling }: { map: InsightsResp['attackM
                         ? 'border-cyan-400/30 text-cyan-200'
                         : 'border-dashed border-zinc-700 text-zinc-600 hover:border-amber-400/50 hover:text-amber-300',
                     )}
-                    style={touched ? { background: `rgba(34, 211, 238, ${0.08 + intensity * 0.3})` } : undefined}
+                    style={touched ? { background: `rgba(77, 159, 255, ${0.08 + intensity * 0.3})` } : undefined}
                   >
                     {cell.mitreId.replace('T', '')}
                     {touched ? <span className="ml-1 text-[8px] text-cyan-300/70">×{cell.count}</span> : null}
@@ -719,7 +719,7 @@ export function CareerView() {
                 <PolarGrid stroke="var(--chart-grid)" />
                 <PolarAngleAxis dataKey="axis" tick={{ fill: 'var(--chart-tick-strong)', fontSize: 10 }} />
                 <PolarRadiusAxis domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 8 }} axisLine={false} />
-                <Radar dataKey="pct" stroke="#45C4D1" fill="#45C4D1" fillOpacity={0.18} strokeWidth={1.5} />
+                <Radar dataKey="pct" stroke="#4D9FFF" fill="#4D9FFF" fillOpacity={0.18} strokeWidth={1.5} />
                 <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} formatter={(v: number | string) => `${v}%`} />
               </RadarChart>
             </ResponsiveContainer>

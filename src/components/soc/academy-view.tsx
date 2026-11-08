@@ -66,7 +66,7 @@ const TIER_STYLES: Record<string, string> = {
 function inline(s: string): string {
   return s
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/`([^`]+)`/g, '<code class="rounded bg-zinc-800 px-1 py-px font-mono text-[12px] text-amber-300">$1</code>')
+    .replace(/`([^`]+)`/g, '<code class="rounded bg-zinc-800 px-1 py-px font-mono text-[12px] text-sky-300">$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-zinc-100">$1</strong>')
     .replace(/\*([^*]+)\*/g, '<em class="italic text-zinc-300">$1</em>')
 }
@@ -108,10 +108,10 @@ function Markdown({ text }: { text: string }) {
       {blocks.map((b, i) => {
         switch (b.type) {
           case 'h':
-            return <h4 key={i} className="pt-1 text-[12px] font-bold uppercase tracking-wider text-amber-300/90" dangerouslySetInnerHTML={{ __html: inline(b.content[0]) }} />
+            return <h4 key={i} className="pt-1 text-[12px] font-bold uppercase tracking-wider text-cyan-300/90" dangerouslySetInnerHTML={{ __html: inline(b.content[0]) }} />
           case 'code':
             return (
-              <pre key={i} className="overflow-x-auto rounded-md border border-[#2b323c] bg-black/70 p-3 font-mono text-[11.5px] leading-relaxed text-[#a5f3fc]">
+              <pre key={i} className="overflow-x-auto rounded-md border border-[#20304E] bg-black/70 p-3 font-mono text-[11.5px] leading-relaxed text-[#a5c8ff]">
 {b.content.join('\n')}
               </pre>
             )
@@ -136,7 +136,7 @@ function Markdown({ text }: { text: string }) {
               <ul key={i} className="space-y-1.5 pl-1">
                 {b.content.map((li, j) => (
                   <li key={j} className="flex gap-2 text-[13px] leading-relaxed text-zinc-300">
-                    <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-amber-400/70" />
+                    <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-cyan-400/70" />
                     <span dangerouslySetInnerHTML={{ __html: inline(li) }} />
                   </li>
                 ))}
@@ -161,7 +161,7 @@ function Ring({ value, size = 72, stroke = 6.5, label }: { value: number; size?:
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-zinc-800" />
         <circle
           cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} strokeLinecap="round"
-          className="stroke-amber-400 transition-all duration-700"
+          className="stroke-cyan-400 transition-all duration-700"
           strokeDasharray={c}
           strokeDashoffset={c - (pct / 100) * c}
         />
@@ -374,7 +374,7 @@ function KnowledgeCheck({ kind, id }: { kind: 'lesson' | 'rewind'; id: string })
           ) : (
             <div className="flex items-center justify-between">
               <span className="text-[10px] text-zinc-600">{allAnswered ? 'ready to submit — graded on the server' : 'answer every question to submit'}</span>
-              <Button size="sm" disabled={!allAnswered || busy} className="h-8 bg-amber-500 px-3 text-[11px] font-bold text-black hover:bg-amber-400" onClick={() => void submit()}>
+              <Button size="sm" disabled={!allAnswered || busy} className="h-8 bg-cyan-500 px-3 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400" onClick={() => void submit()}>
                 Submit answers
               </Button>
             </div>
@@ -488,7 +488,7 @@ function ObjectivesPanel({ objectives }: { objectives: string[] }) {
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
       <div className="flex items-center gap-2">
-        <Target className="h-4 w-4 text-amber-400" />
+        <Target className="h-4 w-4 text-cyan-400" />
         <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-300">What you will be able to do</span>
       </div>
       <ul className="mt-2.5 space-y-2">
@@ -589,7 +589,7 @@ function TakeawayBlock({ takeaway }: { takeaway: string }) {
   return (
     <div className="rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/[0.08] via-amber-500/[0.03] to-transparent p-4">
       <div className="flex items-center gap-2">
-        <Zap className="h-4 w-4 text-amber-400" />
+        <Zap className="h-4 w-4 text-cyan-400" />
         <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-300">Key takeaway — how you will use this on shift</span>
       </div>
       <p className="mt-2 text-[13px] leading-relaxed text-zinc-200">{takeaway}</p>
@@ -632,11 +632,11 @@ function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump, onOpe
   return (
     <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60">
       {/* identity + progress */}
-      <div className="border-b border-zinc-800 bg-gradient-to-br from-amber-500/[0.07] to-transparent p-3.5">
+      <div className="border-b border-zinc-800 bg-gradient-to-br from-cyan-500/[0.07] to-transparent p-3.5">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-px font-mono text-[10px] font-bold text-amber-300">{track.code}</span>
+              <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-px font-mono text-[10px] font-bold text-cyan-300">{track.code}</span>
               <Badge variant="outline" className={cn('border text-[8.5px] uppercase', TIER_STYLES[track.tier])}>{track.tier}</Badge>
             </div>
             <h3 className="mt-1.5 text-[13px] font-bold leading-snug text-zinc-100">{track.name}</h3>
@@ -672,7 +672,7 @@ function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump, onOpe
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-[8.5px] text-zinc-600">
                   {modLessonsDone}/{mod.lessonIds.length}
-                  {modKcOk ? <CheckCircle2 className="h-2.5 w-2.5 text-amber-400" /> : null}
+                  {modKcOk ? <CheckCircle2 className="h-2.5 w-2.5 text-cyan-400" /> : null}
                   {modRewindOk ? <CheckCircle2 className="h-2.5 w-2.5 text-teal-400" /> : null}
                 </span>
               </div>
@@ -687,19 +687,19 @@ function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump, onOpe
                     onClick={() => onJump(i)}
                     className={cn(
                       'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors',
-                      isCurrent ? 'bg-amber-500/15 ring-1 ring-inset ring-amber-500/40' : 'hover:bg-zinc-800/60',
+                      isCurrent ? 'bg-cyan-500/15 ring-1 ring-inset ring-cyan-500/40' : 'hover:bg-zinc-800/60',
                     )}
                   >
                     {isDone ? (
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : isCurrent ? (
-                      <Play className="h-3.5 w-3.5 shrink-0 fill-current text-amber-400" />
+                      <Play className="h-3.5 w-3.5 shrink-0 fill-current text-cyan-400" />
                     ) : (
                       <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
                     )}
                     <span className={cn(
                       'flex-1 truncate text-[11.5px]',
-                      isCurrent ? 'font-semibold text-amber-200' : isDone ? 'text-zinc-500' : 'text-zinc-300',
+                      isCurrent ? 'font-semibold text-cyan-200' : isDone ? 'text-zinc-500' : 'text-zinc-300',
                     )}>
                       <span className="mr-1.5 font-mono text-[9px] text-zinc-600">{String(i + 1).padStart(2, '0')}</span>
                       {track.lessons[i].title}
@@ -736,9 +736,9 @@ function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump, onOpe
         >
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-500">
-              <Medal className="h-3 w-3 text-amber-400" /> certification
+              <Medal className="h-3 w-3 text-cyan-400" /> certification
             </div>
-            <div className="truncate text-[11.5px] font-bold text-zinc-200 group-hover:text-amber-200">{exam.name}</div>
+            <div className="truncate text-[11.5px] font-bold text-zinc-200 group-hover:text-cyan-200">{exam.name}</div>
             <div className="text-[9.5px] text-zinc-600">
               {exam.questions.length} questions · pass {passMark(exam)}
               {scores[examKey(exam)] != null ? ` · best ${scores[examKey(exam)]}/${exam.questions.length}` : ''}
@@ -819,7 +819,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
           <a
             href={`/courses/${COURSE_BOOK.file}`}
             download={COURSE_BOOK.file}
-            className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-semibold text-zinc-400 transition-colors hover:border-amber-500/40 hover:text-amber-300"
+            className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-semibold text-zinc-400 transition-colors hover:border-cyan-500/40 hover:text-cyan-300"
           >
             <Download className="h-3 w-3" /> Course book PDF
           </a>
@@ -841,7 +841,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
               className="flex w-full items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/60 px-3.5 py-2.5"
             >
               <span className="flex items-center gap-2 text-[11.5px] font-bold text-zinc-200">
-                <Compass className="h-4 w-4 text-amber-400" /> Course navigator
+                <Compass className="h-4 w-4 text-cyan-400" /> Course navigator
                 <span className="font-mono text-[10px] font-normal text-zinc-500">
                   {track.lessons.filter((l) => done.includes(l.id)).length}/{track.lessons.length}
                 </span>
@@ -855,7 +855,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
           <div className="mt-3 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/40 lg:mt-0">
             <div className="border-b border-zinc-800 bg-gradient-to-r from-zinc-900/90 via-zinc-900/50 to-transparent p-4 sm:p-5">
               <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-500">
-                <span className="font-mono font-bold text-amber-300/90">{track.code}</span>
+                <span className="font-mono font-bold text-cyan-300/90">{track.code}</span>
                 <ChevronRight className="h-3 w-3 text-zinc-600" />
                 {modInfo ? (
                   <>
@@ -883,7 +883,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
               {lesson.sections.map((s, si) => (
                 <section key={si} className="scroll-mt-20">
                   <h3 className="flex items-baseline gap-2.5">
-                    <span className="font-mono text-[11px] font-bold text-amber-500/80">{String(si + 1).padStart(2, '0')}</span>
+                    <span className="font-mono text-[11px] font-bold text-cyan-500/80">{String(si + 1).padStart(2, '0')}</span>
                     <span className="text-[15px] font-bold text-zinc-100">{s.h}</span>
                   </h3>
                   <div className="mt-2"><Markdown text={s.md} /></div>
@@ -899,7 +899,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
               {lesson.tips.length ? (
                 <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4">
                   <div className="flex items-center gap-2">
-                    <Lightbulb className="h-4 w-4 text-amber-400" />
+                    <Lightbulb className="h-4 w-4 text-cyan-400" />
                     <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-300">Field tips</span>
                   </div>
                   <div className="mt-2 space-y-2">
@@ -948,7 +948,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
                 {done.includes(lesson.id) ? (
                   <span className="flex items-center gap-1.5 text-[11.5px] font-bold text-emerald-400"><CheckCircle2 className="h-4 w-4" /> Completed</span>
                 ) : (
-                  <Button size="sm" className="h-8 bg-amber-500 text-xs font-bold text-black hover:bg-amber-400"
+                  <Button size="sm" className="h-8 bg-cyan-500 text-xs font-bold text-zinc-950 hover:bg-cyan-400"
                     onClick={() => void act({ type: 'lesson-complete', lessonId: lesson.id })}>
                     Mark complete (+8 XP)
                   </Button>
@@ -975,16 +975,16 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
             {nextLesson ? (
               <button
                 onClick={() => jump(lessonIdx + 1)}
-                className="group flex items-center justify-end gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 text-right transition-colors hover:border-amber-500/40"
+                className="group flex items-center justify-end gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 text-right transition-colors hover:border-cyan-500/40"
               >
                 <div className="min-w-0">
                   <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">Up next</div>
-                  <div className="truncate text-xs font-semibold text-zinc-300 group-hover:text-amber-200">{nextLesson.title}</div>
+                  <div className="truncate text-xs font-semibold text-zinc-300 group-hover:text-cyan-200">{nextLesson.title}</div>
                 </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600 group-hover:text-amber-300" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-zinc-600 group-hover:text-cyan-300" />
               </button>
             ) : exam ? (
-              <Button className="h-auto justify-start bg-amber-500 p-3 text-xs font-bold text-black hover:bg-amber-400" onClick={() => onOpenExam(exam.id)}>
+              <Button className="h-auto justify-start bg-cyan-500 p-3 text-xs font-bold text-zinc-950 hover:bg-cyan-400" onClick={() => onOpenExam(exam.id)}>
                 <span className="flex items-center gap-2">
                   <FileSignature className="h-4 w-4" /> Take the {track.code} certification exam
                 </span>
@@ -1069,7 +1069,7 @@ function ExamRunner({ exam, onBack }: { exam: SocExam; onBack: () => void }) {
         <Panel>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-bold text-zinc-100">
-              <FileSignature className="h-5 w-5 text-amber-400" /> {exam.name}
+              <FileSignature className="h-5 w-5 text-cyan-400" /> {exam.name}
             </h2>
             <Badge variant="outline" className={cn('border text-[10px] uppercase', DIFFICULTY_STYLES[exam.difficulty])}>{exam.difficulty} · {exam.tier}</Badge>
           </div>
@@ -1100,7 +1100,7 @@ function ExamRunner({ exam, onBack }: { exam: SocExam; onBack: () => void }) {
             After submitting you get a full answer review with explanations and a per-topic score breakdown. Your best score is kept.
           </div>
 
-          <Button size="sm" className="mt-4 h-10 w-full bg-amber-500 text-sm font-bold text-black hover:bg-amber-400" onClick={() => setStarted(true)}>
+          <Button size="sm" className="mt-4 h-10 w-full bg-cyan-500 text-sm font-bold text-zinc-950 hover:bg-cyan-400" onClick={() => setStarted(true)}>
             <Timer className="mr-1.5 h-4 w-4" /> Start the exam
           </Button>
         </Panel>
@@ -1135,7 +1135,7 @@ function ExamRunner({ exam, onBack }: { exam: SocExam; onBack: () => void }) {
           {/* topic breakdown */}
           <div className="mt-4">
             <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-              <ListChecks className="h-3.5 w-3.5 text-amber-400" /> Score by knowledge area — weakest first
+              <ListChecks className="h-3.5 w-3.5 text-cyan-400" /> Score by knowledge area — weakest first
             </div>
             <div className="space-y-1.5">
               {topicBreakdown.map((t) => {
@@ -1160,10 +1160,10 @@ function ExamRunner({ exam, onBack }: { exam: SocExam; onBack: () => void }) {
               <span className="text-zinc-600">every answer explained below</span>
             </div>
             <div className="flex gap-1.5">
-              <Button size="sm" variant="outline" className={cn('h-7 border-zinc-700 bg-zinc-900 px-2 text-[10.5px]', !showAllReview && 'border-amber-500/50 text-amber-300')} onClick={() => setShowAllReview(false)}>
+              <Button size="sm" variant="outline" className={cn('h-7 border-zinc-700 bg-zinc-900 px-2 text-[10.5px]', !showAllReview && 'border-cyan-500/50 text-cyan-300')} onClick={() => setShowAllReview(false)}>
                 Wrong only
               </Button>
-              <Button size="sm" variant="outline" className={cn('h-7 border-zinc-700 bg-zinc-900 px-2 text-[10.5px]', showAllReview && 'border-amber-500/50 text-amber-300')} onClick={() => setShowAllReview(true)}>
+              <Button size="sm" variant="outline" className={cn('h-7 border-zinc-700 bg-zinc-900 px-2 text-[10.5px]', showAllReview && 'border-cyan-500/50 text-cyan-300')} onClick={() => setShowAllReview(true)}>
                 All {total}
               </Button>
             </div>
@@ -1232,7 +1232,7 @@ function ExamRunner({ exam, onBack }: { exam: SocExam; onBack: () => void }) {
             <Badge variant="outline" className={cn('border text-[9px] uppercase', DIFFICULTY_STYLES[exam.difficulty])}>{exam.difficulty}</Badge>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-zinc-500">
-            <span className="flex items-center gap-1"><Timer className="h-3.5 w-3.5 text-amber-400" /> {mmss}</span>
+            <span className="flex items-center gap-1"><Timer className="h-3.5 w-3.5 text-cyan-400" /> {mmss}</span>
             <span className={cn('font-mono', answered === total ? 'text-emerald-400' : 'text-zinc-400')}>{answered}/{total} answered</span>
           </div>
         </div>
@@ -1249,7 +1249,7 @@ function ExamRunner({ exam, onBack }: { exam: SocExam; onBack: () => void }) {
                 className={cn(
                   'h-6 rounded text-[9.5px] font-mono font-bold transition-colors',
                   answers[i] != null ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
-                    : onPage ? 'bg-amber-500 text-black' : 'bg-zinc-800 text-zinc-500 hover:bg-zinc-700 hover:text-zinc-300',
+                    : onPage ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800 text-zinc-500 hover:bg-zinc-700 hover:text-zinc-300',
                 )}
               >
                 {i + 1}
@@ -1321,7 +1321,7 @@ function ExamRunner({ exam, onBack }: { exam: SocExam; onBack: () => void }) {
           ) : (
             <Button
               size="sm" disabled={busy}
-              className="h-9 bg-amber-500 px-4 text-xs font-bold text-black hover:bg-amber-400"
+              className="h-9 bg-cyan-500 px-4 text-xs font-bold text-zinc-950 hover:bg-cyan-400"
               onClick={() => (unanswered > 0 ? setConfirmOpen(true) : void submit())}
             >
               <FileSignature className="mr-1 h-3.5 w-3.5" /> Submit exam ({answered}/{total})
@@ -1346,7 +1346,7 @@ function Glossary() {
     <Panel>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-100">
-          <BookOpen className="h-4 w-4 text-amber-400" /> Field Glossary
+          <BookOpen className="h-4 w-4 text-cyan-400" /> Field Glossary
           <span className="text-[10px] font-normal text-zinc-600">{FIELD_GLOSSARY.length} terms — the vocabulary of the SOC floor</span>
         </h2>
         <div className="relative w-full sm:w-64">
@@ -1400,17 +1400,17 @@ function CourseCard({ track, done, scores, onOpen }: {
       )}
     >
       <span aria-hidden className={cn('absolute inset-x-0 top-0 h-px',
-        st.complete ? 'bg-gradient-to-r from-teal-400/60 via-teal-400/20 to-transparent' : 'bg-gradient-to-r from-amber-400/60 via-amber-400/20 to-transparent')} />
+        st.complete ? 'bg-gradient-to-r from-teal-400/60 via-teal-400/20 to-transparent' : 'bg-gradient-to-r from-cyan-400/60 via-cyan-400/20 to-transparent')} />
 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-px font-mono text-[10px] font-bold text-amber-300">{track.code}</span>
+            <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-px font-mono text-[10px] font-bold text-cyan-300">{track.code}</span>
             <Badge variant="outline" className={cn('border text-[9px] uppercase', TIER_STYLES[track.tier])}>{track.tier}</Badge>
             {st.complete ? <Badge variant="outline" className="border border-teal-500/40 bg-teal-500/10 text-[9px] uppercase text-teal-300">PATH COMPLETE</Badge> : null}
             {certified ? <Badge variant="outline" className="border border-emerald-500/40 bg-emerald-500/10 text-[9px] uppercase text-emerald-300">CERTIFIED</Badge> : null}
           </div>
-          <h3 className="mt-2 text-[15px] font-bold leading-snug text-zinc-100 group-hover:text-amber-200">{track.name}</h3>
+          <h3 className="mt-2 text-[15px] font-bold leading-snug text-zinc-100 group-hover:text-cyan-200">{track.name}</h3>
           <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-zinc-500">{track.blurb}</p>
         </div>
         <Ring value={(lessonsDone / track.lessons.length) * 100} size={64} stroke={6} label="read" />
@@ -1449,7 +1449,7 @@ function CourseCard({ track, done, scores, onOpen }: {
 
       {/* CTA */}
       <div className="mt-3 flex items-center justify-end">
-        <span className="flex items-center gap-1 rounded-md bg-amber-500 px-2.5 py-1.5 text-[11px] font-bold text-black opacity-80 transition-opacity group-hover:opacity-100">
+        <span className="flex items-center gap-1 rounded-md bg-cyan-500 px-2.5 py-1.5 text-[11px] font-bold text-zinc-950 opacity-80 transition-opacity group-hover:opacity-100">
           {st.complete ? 'Review course' : nextLesson ? (lessonsDone > 0 ? 'Continue course' : 'Start course') : 'Open course'}
           <ChevronRight className="h-3.5 w-3.5" />
         </span>
@@ -1536,8 +1536,8 @@ export function AcademyView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
-            <GraduationCap className="h-5 w-5 text-amber-400" /> SOC Academy
-            <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-[9px] uppercase tracking-wider text-amber-300">Academy 2.0</Badge>
+            <GraduationCap className="h-5 w-5 text-cyan-400" /> SOC Academy
+            <Badge variant="outline" className="border-cyan-500/40 bg-cyan-500/10 text-[9px] uppercase tracking-wider text-cyan-300">Academy 2.0</Badge>
           </h1>
           <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-zinc-500">
             {ACADEMY_TRACKS.length} career courses — {TOTAL_LESSONS} lessons in {totalModules} modules (~{TOTAL_MINUTES} min) with learning objectives, worked
@@ -1547,7 +1547,7 @@ export function AcademyView() {
         <a
           href={`/courses/${COURSE_BOOK.file}`}
           download={COURSE_BOOK.file}
-          className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-[11px] font-bold text-amber-300 transition-colors hover:border-amber-500/40 hover:text-amber-200"
+          className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-[11px] font-bold text-cyan-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-200"
         >
           <Download className="h-3.5 w-3.5" /> Offline course book
           <span className="font-normal text-zinc-600">· all four courses, one PDF</span>
@@ -1562,7 +1562,7 @@ export function AcademyView() {
             onClick={() => setTab(t.id)}
             className={cn(
               'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors',
-              tab === t.id ? 'bg-amber-500 text-black' : 'text-zinc-400 hover:text-zinc-100',
+              tab === t.id ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100',
             )}
           >
             <t.icon className="h-3.5 w-3.5" /> {t.label}
@@ -1576,19 +1576,19 @@ export function AcademyView() {
           {continueStep ? (
             <button
               onClick={() => { setTrackCode(continueStep.track.code); setStartLessonId(continueStep.lessonId) }}
-              className="group relative flex w-full flex-wrap items-center justify-between gap-3 overflow-hidden rounded-xl border border-amber-500/40 bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent p-4 text-left transition-colors hover:border-amber-400"
+              className="group relative flex w-full flex-wrap items-center justify-between gap-3 overflow-hidden rounded-xl border border-cyan-500/40 bg-gradient-to-r from-cyan-500/15 via-cyan-500/5 to-transparent p-4 text-left transition-colors hover:border-cyan-400"
             >
               <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-black">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500 text-zinc-950">
                   <Play className="h-4 w-4 fill-current" />
                 </span>
                 <div>
-                  <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-amber-400/80">Continue where you left off</div>
-                  <div className="text-[13px] font-bold text-amber-100">{continueStep.track.code} — {continueStep.track.name}</div>
+                  <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-cyan-400/80">Continue where you left off</div>
+                  <div className="text-[13px] font-bold text-cyan-100">{continueStep.track.code} — {continueStep.track.name}</div>
                   <div className="text-[10.5px] text-zinc-400">up next: {continueStep.label}</div>
                 </div>
               </div>
-              <span className="flex items-center gap-1 text-[11px] font-bold text-amber-300 group-hover:text-amber-200">
+              <span className="flex items-center gap-1 text-[11px] font-bold text-cyan-300 group-hover:text-cyan-200">
                 Resume <ChevronRight className="h-3.5 w-3.5" />
               </span>
             </button>
@@ -1600,7 +1600,7 @@ export function AcademyView() {
 
           {/* KPI strip */}
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <KpiCard label="Lessons read" value={lessonsRead} sub={`of ${TOTAL_LESSONS} across the curriculum`} icon={<BookOpen className="h-4 w-4 text-amber-400" />} />
+            <KpiCard label="Lessons read" value={lessonsRead} sub={`of ${TOTAL_LESSONS} across the curriculum`} icon={<BookOpen className="h-4 w-4 text-cyan-400" />} />
             <KpiCard label="Knowledge checks passed" value={kcsPassed} sub={`of ${TOTAL_LESSONS} — graded on the server`} icon={<ListChecks className="h-4 w-4 text-teal-300" />} />
             <KpiCard label="Module rewinds passed" value={rewindsPassed} sub={`of ${totalModules} module assessments`} icon={<Route className="h-4 w-4 text-violet-300" />} />
             <KpiCard label="Certifications earned" value={examsPassed} sub={`${pathsComplete}/${ACADEMY_TRACKS.length} paths fully complete`} icon={<Award className="h-4 w-4 text-emerald-400" />} />
@@ -1609,7 +1609,7 @@ export function AcademyView() {
           {/* courses */}
           <div>
             <h2 className="mb-2.5 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
-              <Route className="h-4 w-4 text-amber-400" /> Career learning paths
+              <Route className="h-4 w-4 text-cyan-400" /> Career learning paths
               <span className="hidden text-[10px] font-normal text-zinc-600 sm:inline">lesson → knowledge check → rewind quiz → hands-on lab → capstone → certification</span>
             </h2>
             <div className="grid gap-4 lg:grid-cols-2">
@@ -1628,7 +1628,7 @@ export function AcademyView() {
       {tab === 'exams' ? (
         <div>
           <h2 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
-            <Trophy className="h-4 w-4 text-amber-400" /> Exam Center
+            <Trophy className="h-4 w-4 text-cyan-400" /> Exam Center
             <span className="text-[10px] font-normal text-zinc-600">three career-level exams + four specialist assessments — pass at 70%</span>
           </h2>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -1650,7 +1650,7 @@ export function AcademyView() {
                       {certified ? 'CERTIFIED' : exam.difficulty}
                     </Badge>
                   </div>
-                  <div className="mt-2 text-sm font-bold text-zinc-100 group-hover:text-amber-200">{exam.name}</div>
+                  <div className="mt-2 text-sm font-bold text-zinc-100 group-hover:text-cyan-200">{exam.name}</div>
                   <p className="mt-1 line-clamp-3 flex-1 text-[11px] leading-relaxed text-zinc-500">{exam.blurb}</p>
                   <div className="mt-3 flex items-center justify-between border-t border-zinc-800 pt-2 text-[10px]">
                     <span className="text-zinc-600">{exam.questions.length} questions · pass {passMark(exam)}</span>
