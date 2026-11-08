@@ -44,18 +44,18 @@
 }
 
 /* ============================================================
-   DEEP SENTINEL (v34 — Midnight Navy × Cobalt)
-   Full identity replacement for Graphite & Arctic Cyan (v27–33).
-   The console now lives on a BLUE ground, not a neutral one:
-   • MIDNIGHT NAVY canvas — every neutral is tinted toward
-     cobalt, so depth reads as “command bridge at night”
-     instead of a flat graphite sheet.
-   • COBALT/AZURE accent — the single interaction ink
-     (active nav, focus, primary action, live indicators),
-     paired with an indigo secondary for gradients only.
-   • Depth comes from the navy surface ladder + crisp 1px
-     borders; a whisper of azure breathes at the very top
-     of the canvas (≤6% alpha — ambience, not decoration).
+   SLATE AXIOM (v35 — Graphite × Indigo)
+   Full identity replacement for Deep Sentinel / Midnight Navy
+   × Cobalt (v34) and Graphite & Electric Cyan (v27–33).
+   The console moves to a NEUTRAL ground — the blue cast is
+   gone — and reads as a standard, modern SaaS product:
+   • GRAPHITE canvas — true-neutral surfaces (#0b0b0e ground,
+     #141418 cards) with crisp hairline borders. Depth comes
+     from the surface ladder, never from color.
+   • INDIGO accent — the single interaction ink (active nav,
+     focus, primary action, live data), paired with violet as
+     gradient partner only. Calm, professional, enterprise.
+   • Softer geometry — 10px base radius, quieter shadows.
    Severity semantics (red/orange/amber/blue), L1/L2/L3 level
    inks (teal/amber/fuchsia) and Inter + JetBrains Mono are
    untouched.
@@ -63,74 +63,74 @@
 
 /* ---- semantic surface tokens ---------------------------------- */
 :root {
-  --radius: 0.5rem;
-  /* light — cool cobalt-washed workspace */
-  --background: #edf1f8;
-  --foreground: #101b30;
+  --radius: 0.625rem;
+  /* light — neutral paper workspace */
+  --background: #f5f6f8;
+  --foreground: #18181b;
   --card: #ffffff;
-  --card-foreground: #101b30;
+  --card-foreground: #18181b;
   --popover: #ffffff;
-  --popover-foreground: #101b30;
-  --primary: #1f6feb;
+  --popover-foreground: #18181b;
+  --primary: #4f46e5;
   --primary-foreground: #ffffff;
-  --secondary: #eef2f9;
-  --secondary-foreground: #101b30;
-  --muted: #eef2f9;
-  --muted-foreground: #5a6b87;
-  --accent: #e7edf7;
-  --accent-foreground: #101b30;
+  --secondary: #f1f2f4;
+  --secondary-foreground: #18181b;
+  --muted: #f1f2f4;
+  --muted-foreground: #5c6070;
+  --accent: #eceef2;
+  --accent-foreground: #18181b;
   --destructive: #dc2626;
-  --border: #d8e1ef;
-  --input: #d8e1ef;
-  --ring: #1f6feb;
-  --chart-1: #1f6feb;
-  --chart-2: #6e56cf;
+  --border: #e3e5ea;
+  --input: #e3e5ea;
+  --ring: #4f46e5;
+  --chart-1: #4f46e5;
+  --chart-2: #7c3aed;
   --chart-3: #059669;
   --chart-4: #d97706;
   --chart-5: #dc2626;
   --sidebar: #ffffff;
-  --sidebar-foreground: #101b30;
-  --sidebar-primary: #1f6feb;
+  --sidebar-foreground: #18181b;
+  --sidebar-primary: #4f46e5;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e7edf7;
-  --sidebar-accent-foreground: #101b30;
-  --sidebar-border: #d8e1ef;
-  --sidebar-ring: #1f6feb;
+  --sidebar-accent: #eceef2;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #e3e5ea;
+  --sidebar-ring: #4f46e5;
 }
 
 .dark {
-  /* dark — midnight navy ops canvas: the blue cast is the identity */
-  --background: #060b16;
-  --foreground: #e6edf7;
-  --card: #0c1526;
-  --card-foreground: #e6edf7;
-  --popover: #101b30;
-  --popover-foreground: #e6edf7;
-  --primary: #4d9fff;
-  --primary-foreground: #06101f;
-  --secondary: #16223a;
-  --secondary-foreground: #e6edf7;
-  --muted: #101b30;
-  --muted-foreground: #7e8fad;
-  --accent: #16223a;
-  --accent-foreground: #e6edf7;
+  /* dark — graphite ops canvas: neutrality is the identity */
+  --background: #0b0b0e;
+  --foreground: #f2f2f5;
+  --card: #141418;
+  --card-foreground: #f2f2f5;
+  --popover: #1a1a20;
+  --popover-foreground: #f2f2f5;
+  --primary: #6366f1;
+  --primary-foreground: #ffffff;
+  --secondary: #1c1c22;
+  --secondary-foreground: #f2f2f5;
+  --muted: #17171c;
+  --muted-foreground: #8f8f9c;
+  --accent: #1e1e26;
+  --accent-foreground: #f2f2f5;
   --destructive: #f87171;
-  --border: #20304e;
-  --input: #20304e;
-  --ring: #4d9fff;
-  --chart-1: #4d9fff;
-  --chart-2: #8a7cf6;
+  --border: #26262e;
+  --input: #26262e;
+  --ring: #818cf8;
+  --chart-1: #818cf8;
+  --chart-2: #a78bfa;
   --chart-3: #34d399;
   --chart-4: #fbbf24;
   --chart-5: #f87171;
-  --sidebar: #0a1120;
-  --sidebar-foreground: #e6edf7;
-  --sidebar-primary: #4d9fff;
-  --sidebar-primary-foreground: #06101f;
-  --sidebar-accent: #16223a;
-  --sidebar-accent-foreground: #e6edf7;
-  --sidebar-border: #20304e;
-  --sidebar-ring: #4d9fff;
+  --sidebar: #101014;
+  --sidebar-foreground: #f2f2f5;
+  --sidebar-primary: #6366f1;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #1e1e26;
+  --sidebar-accent-foreground: #f2f2f5;
+  --sidebar-border: #26262e;
+  --sidebar-ring: #818cf8;
 }
 
 @layer base {
@@ -151,12 +151,12 @@
 /*
   Palette remap — one @theme block so every legacy utility class
   (bg-zinc-900/60, text-cyan-300, border-zinc-800, …) renders the
-  Deep Sentinel identity with zero component churn.
+  Slate Axiom identity with zero component churn.
   LIGHT values are the default; the dark twins live in html.dark.
 
-  zinc   → midnight navy neutrals (950 canvas … 100 primary text)
-  cyan   → cobalt azure (primary interaction accent)
-  violet → indigo (secondary accent, gradient partner)
+  zinc   → graphite neutrals (950 canvas … 100 primary text)
+  cyan   → indigo (primary interaction accent)
+  violet → violet (secondary accent, gradient partner)
   sky    → azure info sibling (AI analyst, KQL, beginner tips)
   teal   → emerald (success / benign / L1)
   yellow → amber (Medium severity / L2)
@@ -164,43 +164,43 @@
   red / orange / amber / rose → Critical / High / warning semantics
 */
 @theme {
-  /* midnight navy neutrals — light (cool blue-washed ramp) */
-  --color-zinc-950: #edf1f8;
+  /* graphite neutrals — light (neutral cool-gray ramp) */
+  --color-zinc-950: #f5f6f8;
   --color-zinc-900: #ffffff;
-  --color-zinc-800: #d8e1ef;
-  --color-zinc-700: #b9c8e0;
-  --color-zinc-600: #64769c;
-  --color-zinc-500: #5a6b87;
-  --color-zinc-400: #42536f;
-  --color-zinc-300: #2d3d5c;
-  --color-zinc-200: #1b2a47;
-  --color-zinc-100: #101b30;
+  --color-zinc-800: #e3e5ea;
+  --color-zinc-700: #c9ccd6;
+  --color-zinc-600: #6b7180;
+  --color-zinc-500: #5c6070;
+  --color-zinc-400: #454a59;
+  --color-zinc-300: #33373f;
+  --color-zinc-200: #24262c;
+  --color-zinc-100: #18181b;
 
-  /* cobalt azure — light twins darkened for AA on white */
-  --color-cyan-100: #0a36a0;
-  --color-cyan-200: #0d44bc;
-  --color-cyan-300: #1554ce;
-  --color-cyan-400: #1f6feb;
-  --color-cyan-500: #1f6feb;
-  --color-cyan-600: #1858c0;
-  --color-cyan-700: #144799;
+  /* indigo accent — light twins darkened for AA on white */
+  --color-cyan-100: #312e81;
+  --color-cyan-200: #3730a3;
+  --color-cyan-300: #4338ca;
+  --color-cyan-400: #4f46e5;
+  --color-cyan-500: #4f46e5;
+  --color-cyan-600: #4338ca;
+  --color-cyan-700: #3730a3;
 
-  /* indigo (secondary accent, gradient partner) */
-  --color-violet-200: #3b2e8c;
-  --color-violet-300: #4636a8;
-  --color-violet-400: #5145cd;
-  --color-violet-500: #5a4fde;
-  --color-violet-600: #4636a8;
-  --color-violet-700: #3b2e8c;
+  /* violet (secondary accent, gradient partner) */
+  --color-violet-200: #4c1d95;
+  --color-violet-300: #5b21b6;
+  --color-violet-400: #6d28d9;
+  --color-violet-500: #7c3aed;
+  --color-violet-600: #6d28d9;
+  --color-violet-700: #5b21b6;
 
-  /* hunt / TaHiTI accent — refined violet-purple, readable on white */
-  --color-fuchsia-200: #6b21a8;
-  --color-fuchsia-300: #7e22ce;
-  --color-fuchsia-400: #86198f;
-  --color-fuchsia-500: #a21caf;
-  --color-fuchsia-600: #86198f;
-  --color-fuchsia-700: #6b21a8;
-  --color-fuchsia-800: #581c87;
+  /* hunt / TaHiTI accent — refined fuchsia, readable on white */
+  --color-fuchsia-200: #86198f;
+  --color-fuchsia-300: #a21caf;
+  --color-fuchsia-400: #c026d3;
+  --color-fuchsia-500: #c026d3;
+  --color-fuchsia-600: #a21caf;
+  --color-fuchsia-700: #86198f;
+  --color-fuchsia-800: #6b21a8;
 
   /* emerald success (legacy teal classes) */
   --color-teal-200: #047857;
@@ -239,8 +239,8 @@
   --color-sky-200: #0b4fb0;
   --color-sky-300: #0c5bc8;
   --color-sky-400: #0c5bc8;
-  --color-sky-500: #1f6feb;
-  --color-sky-600: #1858c0;
+  --color-sky-500: #2563eb;
+  --color-sky-600: #1d4ed8;
 
   /* Low severity = blue */
   --color-blue-300: #1d4ed8;
@@ -248,39 +248,39 @@
   --color-blue-500: #2563eb;
 
   /* named identity tokens (legacy names, new inks) */
-  --color-neon-lime: #1f6feb;
-  --color-neon-mint: #5145cd;
+  --color-neon-lime: #4f46e5;
+  --color-neon-mint: #6d28d9;
   --color-neon-gold: #b45309;
 }
 
-/* DARK — the midnight navy identity, scoped under html.dark */
+/* DARK — the graphite identity, scoped under html.dark */
 html.dark {
-  --color-zinc-950: #060b16;
-  --color-zinc-900: #0c1526;
-  --color-zinc-800: #20304e;
-  --color-zinc-700: #2e4066;
-  --color-zinc-600: #7488af;
-  --color-zinc-500: #8fa0be;
-  --color-zinc-400: #a8b6d0;
-  --color-zinc-300: #bcc7dd;
-  --color-zinc-200: #d6deec;
-  --color-zinc-100: #e6edf7;
+  --color-zinc-950: #0b0b0e;
+  --color-zinc-900: #141418;
+  --color-zinc-800: #26262e;
+  --color-zinc-700: #33333c;
+  --color-zinc-600: #7a7a86;
+  --color-zinc-500: #8f8f9c;
+  --color-zinc-400: #a6a6b3;
+  --color-zinc-300: #bcbcc7;
+  --color-zinc-200: #d4d4db;
+  --color-zinc-100: #f2f2f5;
 
-  /* cobalt azure — dark twins */
-  --color-cyan-100: #d9e9ff;
-  --color-cyan-200: #aecfff;
-  --color-cyan-300: #7fb4ff;
-  --color-cyan-400: #4d9fff;
-  --color-cyan-500: #3d8bff;
-  --color-cyan-600: #2f6fe0;
-  --color-cyan-700: #2559b8;
+  /* indigo accent — dark twins */
+  --color-cyan-100: #e0e7ff;
+  --color-cyan-200: #c7d2fe;
+  --color-cyan-300: #a5b4fc;
+  --color-cyan-400: #818cf8;
+  --color-cyan-500: #6366f1;
+  --color-cyan-600: #4f46e5;
+  --color-cyan-700: #4338ca;
 
-  --color-violet-200: #d8d4fe;
-  --color-violet-300: #b4acfe;
-  --color-violet-400: #9287f8;
-  --color-violet-500: #8a7cf6;
-  --color-violet-600: #6e5fe8;
-  --color-violet-700: #9287f8;
+  --color-violet-200: #ddd6fe;
+  --color-violet-300: #c4b5fd;
+  --color-violet-400: #a78bfa;
+  --color-violet-500: #8b5cf6;
+  --color-violet-600: #7c3aed;
+  --color-violet-700: #8b5cf6;
 
   --color-fuchsia-200: #e9d5ff;
   --color-fuchsia-300: #d8b4fe;
@@ -329,29 +329,29 @@ html.dark {
   --color-blue-400: #60a5fa;
   --color-blue-500: #3b82f6;
 
-  --color-neon-lime: #4d9fff;
-  --color-neon-mint: #8a7cf6;
+  --color-neon-lime: #818cf8;
+  --color-neon-mint: #a78bfa;
   --color-neon-gold: #fbbf24;
 }
 
 /* chart structural colors — consumed by recharts props via var() */
 :root {
-  --chart-grid: #e2e9f4;
-  --chart-tick: #5a6b87;
-  --chart-tick-strong: #2d3d5c;
-  --chart-tip-bg: rgba(255, 255, 255, 0.88);
-  --chart-tip-border: rgba(192, 205, 227, 0.65);
-  --chart-tip-text: #2d3d5c;
-  --chart-cursor: rgba(31, 111, 235, 0.06);
+  --chart-grid: #e6e8ec;
+  --chart-tick: #5c6070;
+  --chart-tick-strong: #33373f;
+  --chart-tip-bg: rgba(255, 255, 255, 0.9);
+  --chart-tip-border: rgba(228, 230, 236, 0.8);
+  --chart-tip-text: #33373f;
+  --chart-cursor: rgba(79, 70, 229, 0.05);
 }
 html.dark {
-  --chart-grid: #1c2b48;
-  --chart-tick: #8fa0be;
-  --chart-tick-strong: #bcc7dd;
-  --chart-tip-bg: rgba(12, 21, 38, 0.9);
-  --chart-tip-border: rgba(42, 59, 94, 0.6);
-  --chart-tip-text: #d6deec;
-  --chart-cursor: rgba(77, 159, 255, 0.05);
+  --chart-grid: #232329;
+  --chart-tick: #8f8f9c;
+  --chart-tick-strong: #bcbcc7;
+  --chart-tip-bg: rgba(20, 20, 26, 0.92);
+  --chart-tip-border: rgba(51, 51, 60, 0.7);
+  --chart-tip-text: #d4d4db;
+  --chart-cursor: rgba(129, 140, 248, 0.05);
 }
 /* recharts tooltips become glass: the translucent --chart-tip-bg
    above needs a backdrop blur to read as frosted, not muddy */
@@ -362,23 +362,23 @@ html.dark {
 
 /* RangeMark logo ink — one var pair so the same SVG flips with the theme */
 :root {
-  --mark-line: #1f6feb;
-  --mark-line2: #5145cd;
+  --mark-line: #4f46e5;
+  --mark-line2: #7c3aed;
   --mark-fill: #ffffff;
   --mark-gold: #d97706;
 }
 html.dark {
-  --mark-line: #4d9fff;
-  --mark-line2: #8a7cf6;
-  --mark-fill: #0a1120;
+  --mark-line: #818cf8;
+  --mark-line2: #a78bfa;
+  --mark-fill: #101014;
   --mark-gold: #fbbf24;
 }
 
 /* ============================================================
-   SENTINEL MATERIAL (v34) — navy surfaces, cobalt edges.
-   Content surfaces are SOLID navy steps with crisp 1px borders
-   and a whisper of shadow. Frosted glass survives only on
-   floating chrome: command palette (.glass-pop), dialogs
+   AXIOM MATERIAL (v35) — graphite surfaces, indigo edges.
+   Content surfaces are SOLID graphite steps with crisp 1px
+   borders and a whisper of shadow. Frosted glass survives only
+   on floating chrome: command palette (.glass-pop), dialogs
    (.glass-modal), native-style tooltips. Inputs and segmented
    controls sit in quiet recessed wells.
    Materials: .glass (top bar / sidebar chrome) · .glass-card
@@ -394,48 +394,48 @@ html.dark {
   --glass-sat: 160%;
   --glass-chrome: #ffffff;
   --glass-card: #ffffff;
-  --glass-pop: rgba(255, 255, 255, 0.9);
-  --glass-modal: rgba(255, 255, 255, 0.92);
-  --glass-inset: #edf1f8;
-  --glass-field: #f3f6fb;
-  --glass-btn: #f5f8fc;
-  --glass-border: #d8e1ef;
+  --glass-pop: rgba(255, 255, 255, 0.92);
+  --glass-modal: rgba(255, 255, 255, 0.94);
+  --glass-inset: #f1f2f5;
+  --glass-field: #f4f5f7;
+  --glass-btn: #f7f8fa;
+  --glass-border: #e3e5ea;
   --glass-edge-hi: rgba(255, 255, 255, 0.95);
   --glass-edge-lo: rgba(255, 255, 255, 0.5);
   --glass-sheen: rgba(255, 255, 255, 0.42);
-  --glass-shadow: 0 1px 2px rgba(16, 27, 48, 0.05), 0 2px 8px -2px rgba(16, 27, 48, 0.07);
-  --glass-shadow-pop: 0 4px 12px -6px rgba(16, 27, 48, 0.14), 0 24px 56px -16px rgba(16, 27, 48, 0.28);
-  --glass-well: inset 0 1px 2px rgba(16, 27, 48, 0.06), inset 0 0 0 1px rgba(16, 27, 48, 0.03);
-  --glass-well-top: rgba(16, 27, 48, 0.04);
+  --glass-shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 2px 8px -2px rgba(24, 24, 27, 0.06);
+  --glass-shadow-pop: 0 4px 12px -6px rgba(24, 24, 27, 0.12), 0 24px 56px -16px rgba(24, 24, 27, 0.25);
+  --glass-well: inset 0 1px 2px rgba(24, 24, 27, 0.05), inset 0 0 0 1px rgba(24, 24, 27, 0.03);
+  --glass-well-top: rgba(24, 24, 27, 0.03);
 }
 html.dark {
-  --glass-chrome: #0a1120;
-  --glass-card: #0c1526;
-  --glass-pop: rgba(16, 27, 48, 0.92);
-  --glass-modal: rgba(12, 21, 38, 0.94);
-  --glass-inset: #0a1220;
-  --glass-field: #0a1220;
-  --glass-btn: #14203a;
-  --glass-border: #20304e;
-  --glass-edge-hi: rgba(150, 190, 255, 0.14);
-  --glass-edge-lo: rgba(150, 190, 255, 0.05);
-  --glass-sheen: rgba(150, 190, 255, 0.03);
+  --glass-chrome: #101014;
+  --glass-card: #141418;
+  --glass-pop: rgba(20, 20, 26, 0.92);
+  --glass-modal: rgba(16, 16, 20, 0.94);
+  --glass-inset: #17171c;
+  --glass-field: #17171c;
+  --glass-btn: #1e1e24;
+  --glass-border: #26262e;
+  --glass-edge-hi: rgba(255, 255, 255, 0.08);
+  --glass-edge-lo: rgba(255, 255, 255, 0.03);
+  --glass-sheen: rgba(255, 255, 255, 0.02);
   --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
   --glass-shadow-pop: 0 4px 12px -6px rgba(0, 0, 0, 0.42), 0 28px 64px -16px rgba(0, 0, 0, 0.62);
-  --glass-well: inset 0 1px 3px rgba(0, 0, 0, 0.34), inset 0 0 0 1px rgba(150, 190, 255, 0.02);
-  --glass-well-top: rgba(0, 0, 0, 0.22);
+  --glass-well: inset 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+  --glass-well-top: rgba(0, 0, 0, 0.2);
 }
 
-/* ---- ambient canvas — the command-bridge ground ----------------
-   Dark is a midnight navy sheet with one breath of azure at the
-   very top of the viewport (ambience at ≤6% alpha, never a glow
-   band). Light keeps a whisper of lift so white panels read as
-   elevated above the cool cobalt-washed ground. */
+/* ---- ambient canvas — the graphite ground ----------------
+   Dark is a neutral graphite sheet with one breath of indigo
+   at the very top of the viewport (ambience at ≤5% alpha,
+   never a glow band). Light keeps a whisper of lift so white
+   panels read as elevated above the paper ground. */
 body {
-  background: #edf1f8;
+  background: #f5f6f8;
 }
 html.dark body {
-  background: #060b16;
+  background: #0b0b0e;
 }
 body::before {
   content: '';
@@ -444,25 +444,25 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(1500px 950px at 50% 30%, rgba(255, 255, 255, 0.4), transparent 70%),
-    #edf1f8;
+    radial-gradient(1500px 950px at 50% 30%, rgba(255, 255, 255, 0.5), transparent 70%),
+    #f5f6f8;
 }
 html.dark body::before {
   background:
-    radial-gradient(1700px 760px at 50% -12%, rgba(77, 159, 255, 0.06), transparent 62%),
-    radial-gradient(1200px 900px at 50% 115%, rgba(16, 27, 48, 0.5), transparent 70%),
-    #060b16;
+    radial-gradient(1700px 760px at 50% -12%, rgba(99, 102, 241, 0.05), transparent 62%),
+    radial-gradient(1200px 900px at 50% 115%, rgba(0, 0, 0, 0.42), transparent 70%),
+    #0b0b0e;
 }
 
-/* brand accent — cobalt → indigo, quiet two-ink gradient for short labels */
+/* brand accent — indigo → violet, quiet two-ink gradient for short labels */
 .text-neon-gradient {
-  background-image: linear-gradient(100deg, #1f6feb 0%, #5a4fde 100%);
+  background-image: linear-gradient(100deg, #4f46e5 0%, #7c3aed 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 .dark .text-neon-gradient {
-  background-image: linear-gradient(100deg, #4d9fff 0%, #8a7cf6 100%);
+  background-image: linear-gradient(100deg, #818cf8 0%, #a78bfa 100%);
 }
 
 /* ---- chrome material: top bar, sidebar, ticker, mobile nav ----
@@ -481,7 +481,7 @@ html.dark body::before {
 }
 
 /* ---- pop material: menus, command palette, notification panel ----
-   the ONLY true glass — floating chrome over the navy canvas */
+   the ONLY true glass — floating chrome over the graphite canvas */
 .glass-pop {
   position: relative;
   background-color: var(--glass-pop);
@@ -550,7 +550,7 @@ html.dark body::before {
   transition: filter 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 .glass-btn:not(:focus-visible) {
-  box-shadow: inset 0 1px 0 var(--glass-edge-hi), 0 1px 2px rgba(6, 11, 22, 0.1);
+  box-shadow: inset 0 1px 0 var(--glass-edge-hi), 0 1px 2px rgba(9, 9, 11, 0.08);
 }
 .glass-btn:hover {
   background: color-mix(in srgb, var(--glass-btn) 70%, var(--primary) 6%);
@@ -571,8 +571,8 @@ html.dark body::before {
 
 /* ---- the glass unifier — RETIRED (v33) ------------------------
    Hand-rolled translucent panels (bg-zinc-900/40…70) no longer
-   get frosted: the canvas is a navy sheet, so those fills read as
-   solid tinted surfaces — exactly the intent.
+   get frosted: the canvas is a solid sheet, so those fills read
+   as solid tinted surfaces — exactly the intent.
    The .glass-pop/.glass-modal materials carry the only glass. */
 
 /* ---- graceful degradation ---------------------------------- */
@@ -583,8 +583,8 @@ html.dark body::before {
     --glass-modal: #ffffff;
   }
   html.dark {
-    --glass-pop: #101b30;
-    --glass-modal: #0c1526;
+    --glass-pop: #1a1a20;
+    --glass-modal: #141418;
   }
   .glass-pop::after,
   .glass-modal::after {
@@ -599,8 +599,8 @@ html.dark body::before {
     --glass-modal: #ffffff;
   }
   html.dark {
-    --glass-pop: #101b30;
-    --glass-modal: #0c1526;
+    --glass-pop: #1a1a20;
+    --glass-modal: #141418;
   }
   .glass-pop,
   .glass-modal {
@@ -614,26 +614,26 @@ html.dark body::before {
 }
 
 /* soft elevation (replaces the old colored glow rings) */
-.glow-cyan { box-shadow: 0 1px 2px rgba(6, 11, 22, 0.08), 0 4px 16px -8px rgba(31, 111, 235, 0.18); }
-.glow-violet { box-shadow: 0 1px 2px rgba(6, 11, 22, 0.08), 0 4px 16px -8px rgba(81, 69, 205, 0.18); }
-.dark .glow-cyan { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(77, 159, 255, 0.12); }
-.dark .glow-violet { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(138, 124, 246, 0.12); }
+.glow-cyan { box-shadow: 0 1px 2px rgba(9, 9, 11, 0.06), 0 4px 16px -8px rgba(79, 70, 229, 0.2); }
+.glow-violet { box-shadow: 0 1px 2px rgba(9, 9, 11, 0.06), 0 4px 16px -8px rgba(124, 58, 237, 0.2); }
+.dark .glow-cyan { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(129, 140, 248, 0.14); }
+.dark .glow-violet { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(167, 139, 250, 0.14); }
 
 /* scrollbar + selection in theme */
-::selection { background: rgba(77, 159, 255, 0.24); }
+::selection { background: rgba(129, 140, 248, 0.26); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #c0cde3;
-  border: 2px solid #f3f6fb;
+  background: #c9ccd6;
+  border: 2px solid #f5f6f8;
   border-radius: 8px;
 }
-::-webkit-scrollbar-thumb:hover { background: #aab9d4; }
+::-webkit-scrollbar-thumb:hover { background: #b4b8c2; }
 .dark ::-webkit-scrollbar-thumb {
-  background: #243354;
-  border-color: #060b16;
+  background: #2e2e36;
+  border-color: #0b0b0e;
 }
-.dark ::-webkit-scrollbar-thumb:hover { background: #2e4266; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #3a3a44; }
 
 /* ============================================================
    MOTION & INTERACTION LAYER — restrained by design.
@@ -683,22 +683,22 @@ html.dark body::before {
 }
 .card-hover:hover {
   transform: translateY(-1px);
-  border-color: rgba(31, 111, 235, 0.45);
-  box-shadow: 0 6px 18px -10px rgba(16, 27, 48, 0.25), 0 1px 2px rgba(16, 27, 48, 0.05);
+  border-color: rgba(79, 70, 229, 0.4);
+  box-shadow: 0 6px 18px -10px rgba(24, 24, 27, 0.22), 0 1px 2px rgba(24, 24, 27, 0.05);
   filter: brightness(1.02);
 }
 .dark .card-hover:hover {
-  border-color: rgba(77, 159, 255, 0.35);
+  border-color: rgba(129, 140, 248, 0.32);
   box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 /* quieter variant for large panels: border brighten only */
 .panel-hover { transition: border-color 0.2s ease, box-shadow 0.2s ease; }
 .panel-hover:hover {
-  border-color: rgba(31, 111, 235, 0.4);
+  border-color: rgba(79, 70, 229, 0.38);
 }
 .dark .panel-hover:hover {
-  border-color: rgba(77, 159, 255, 0.3);
+  border-color: rgba(129, 140, 248, 0.28);
 }
 
 /* button / row press feedback */
@@ -742,23 +742,23 @@ html.dark body::before {
 
 /* subtle breathing tint for "live" badges (no strobing) */
 @keyframes glow-breathe {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(77, 159, 255, 0); }
-  50%      { box-shadow: 0 0 0 3px rgba(77, 159, 255, 0.15); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(129, 140, 248, 0); }
+  50%      { box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.15); }
 }
 .animate-glow-breathe { animation: glow-breathe 2.8s ease-in-out infinite; }
 :root .animate-glow-breathe {
   animation-name: glow-breathe-light;
 }
 @keyframes glow-breathe-light {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(31, 111, 235, 0); }
-  50%      { box-shadow: 0 0 0 3px rgba(31, 111, 235, 0.12); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0); }
+  50%      { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
 }
 
 /* ============================================================
    INTERACTION KIT — cursor FX hooks remain wired in JS but the
    decorative layers are retired: the spotlight and per-card
    glare are neutralized (enterprise look), the ripple is a
-   quiet azure wash, the logo ring is a static accent.
+   quiet indigo wash, the logo ring is a static accent.
    ============================================================ */
 
 /* retired: cursor-following spotlight (kept as a no-op for the JSX hook) */
@@ -768,20 +768,20 @@ html.dark body::before {
 .card-spotlight { position: relative; }
 .card-spotlight::before { content: none; }
 
-/* click ripple — soft azure wash (span injected by the delegated listener) */
+/* click ripple — soft indigo wash (span injected by the delegated listener) */
 .ripple-span {
   position: absolute;
   border-radius: 9999px;
   pointer-events: none;
   transform: translate(-50%, -50%) scale(0);
-  background: radial-gradient(circle, rgba(77, 159, 255, 0.16), rgba(77, 159, 255, 0.07) 55%, transparent 70%);
+  background: radial-gradient(circle, rgba(129, 140, 248, 0.16), rgba(129, 140, 248, 0.07) 55%, transparent 70%);
   animation: ripple-go 0.5s ease-out forwards;
 }
 @keyframes ripple-go {
   to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
 }
 
-/* logo chip ring — static cobalt→indigo accent (no rotation) */
+/* logo chip ring — static indigo→violet accent (no rotation) */
 .ring-conic { position: relative; }
 .ring-conic::before {
   content: '';
@@ -789,14 +789,14 @@ html.dark body::before {
   inset: -1px;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(135deg, rgba(31, 111, 235, 0.55), rgba(81, 69, 205, 0.35));
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.55), rgba(124, 58, 237, 0.35));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
 }
 .dark .ring-conic::before {
-  background: linear-gradient(135deg, rgba(77, 159, 255, 0.5), rgba(138, 124, 246, 0.35));
+  background: linear-gradient(135deg, rgba(129, 140, 248, 0.5), rgba(167, 139, 250, 0.35));
 }
 
 /* 3D tilt retired — cards stay flat and steady */
@@ -846,10 +846,10 @@ html.dark body::before {
 .type-caret::after {
   content: '▊';
   margin-left: 3px;
-  color: #1f6feb;
+  color: #4f46e5;
   animation: caret-blink 1s steps(1) infinite;
 }
-.dark .type-caret::after { color: #4d9fff; }
+.dark .type-caret::after { color: #818cf8; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 
 /* --- CSS-only tooltip — glass pill --- */
@@ -870,7 +870,7 @@ html.dark body::before {
   -webkit-backdrop-filter: blur(14px) saturate(150%);
   backdrop-filter: blur(14px) saturate(150%);
   border: 1px solid var(--glass-border);
-  color: #2d3d5c;
+  color: #33373f;
   box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
   opacity: 0;
   pointer-events: none;
@@ -878,7 +878,7 @@ html.dark body::before {
   z-index: 70;
 }
 .dark .tip::after {
-  color: #d6deec;
+  color: #d4d4db;
 }
 .tip:hover::after { opacity: 1; transform: translateX(-50%) scale(1); }
 

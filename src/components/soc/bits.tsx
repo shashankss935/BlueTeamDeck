@@ -60,7 +60,7 @@ export function sevBg(s: string): string {
 
 export function SeverityBadge({ s, className }: { s: string; className?: string }) {
   return (
-    <span className={cn('inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider', sevBg(s), className)}>
+    <span className={cn('inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider', sevBg(s), className)}>
       {s}
     </span>
   )
@@ -75,7 +75,7 @@ export function StatusBadge({ s }: { s: AlertStatus }) {
     Resolved: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
   }
   return (
-    <span className={cn('inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider', map[s])}>
+    <span className={cn('inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider', map[s])}>
       {s}
     </span>
   )
@@ -88,7 +88,7 @@ export function GroundTruthBadge({ g }: { g: GroundTruth }) {
     'Benign True Positive': 'bg-teal-500/15 text-teal-400 border-teal-500/30',
   }
   return (
-    <span className={cn('inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold', map[g])}>
+    <span className={cn('inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold', map[g])}>
       {g}
     </span>
   )
@@ -126,8 +126,8 @@ export function Spark({ points, stroke, className }: { points: number[]; stroke:
   )
 }
 
-/** v34: the cobalt accent ink — single source for sparklines/streams */
-export const ACCENT_INK = '#4d9fff'
+/** v35: the indigo accent ink — single source for sparklines/streams */
+export const ACCENT_INK = '#818cf8'
 
 export interface KpiDelta {
   text: string
@@ -144,11 +144,11 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
   const numeric = typeof value === 'number' ? value : null
   const counted = useCountUp(numeric ?? 0)
   return (
-    <div className="card-hover card-spotlight glass-card rounded-lg p-4">
+    <div className="card-hover card-spotlight glass-card rounded-xl p-4">
       <div className="flex items-start justify-between">
-        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">{label}</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-zinc-500">{label}</div>
         {icon ? (
-          <div className="glass-inset flex h-7 w-7 items-center justify-center rounded-md border border-zinc-800/60">{icon}</div>
+          <div className="glass-inset flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-800/60">{icon}</div>
         ) : null}
       </div>
       <div className="mt-1 flex items-baseline gap-2">
@@ -186,10 +186,10 @@ export function Panel({ title, right, children, className }: {
   title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string
 }) {
   return (
-    <div className={cn('panel-hover card-spotlight glass-card overflow-hidden rounded-lg', className)}>
+    <div className={cn('panel-hover card-spotlight glass-card overflow-hidden rounded-xl', className)}>
       {title ? (
-        <div className="relative flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
-          <h3 className="text-sm font-semibold text-zinc-200">{title}</h3>
+        <div className="relative flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+          <h3 className="text-[13px] font-semibold tracking-wide text-zinc-100">{title}</h3>
           {right}
         </div>
       ) : null}

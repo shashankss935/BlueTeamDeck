@@ -2,8 +2,8 @@
 
 // ============================================================
 // SOC Simulator — application shell
-// v20: view transition choreography, XP-gain toast, rank-up
-// banner, nav micro-interactions — no payload-heavy deps.
+// v35 (Slate Axiom): standard modern SaaS chrome — rounded-pill
+// navigation, quiet graphite frame, indigo interaction ink.
 // ============================================================
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -358,7 +358,7 @@ export function SocApp() {
             </div>
             {/* v20: "+N XP" floats up from the identity chip on gains */}
             {xpGain ? (
-              <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300 drop-shadow-[0_0_6px_rgba(77,159,255,0.5)]">
+              <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300">
                 +{xpGain.amount} XP
               </span>
             ) : null}
@@ -393,9 +393,9 @@ export function SocApp() {
             data-view={n.id}
             aria-current={view === n.id ? 'page' : undefined}
             className={cn(
-              'press flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+              'press flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors',
               view === n.id
-                ? 'bg-cyan-400/10 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(77,159,255,0.35)]'
+                ? 'bg-cyan-500/12 text-cyan-200 ring-1 ring-inset ring-cyan-400/30'
                 : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',
             )}
           >
@@ -413,7 +413,7 @@ export function SocApp() {
         <aside className="glass hidden w-52 shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation">
           {groups.map((grp) => (
             <div key={grp} className="mb-1">
-              <div className="px-4 pb-1 pt-2.5 text-[10px] font-bold uppercase tracking-[0.15em] text-zinc-600">{grp}</div>
+              <div className="px-5 pb-1 pt-2.5 text-[10px] font-bold uppercase tracking-[0.15em] text-zinc-600">{grp}</div>
               {NAV.filter((n) => n.group === grp).map((n) => (
                 <button
                   key={n.id}
@@ -421,10 +421,10 @@ export function SocApp() {
                   data-view={n.id}
                   aria-current={view === n.id ? 'page' : undefined}
                   className={cn(
-                    'flex w-full items-center gap-2.5 border-l-2 px-4 py-1.5 text-left text-[13px] font-medium transition-all hover:translate-x-0.5',
+                    'mx-2 flex w-[calc(100%-16px)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors',
                     view === n.id
-                      ? 'border-cyan-400 bg-gradient-to-r from-cyan-400/[0.16] via-cyan-400/[0.05] to-transparent text-cyan-100'
-                      : 'border-transparent text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200',
+                      ? 'bg-cyan-500/12 text-zinc-100 ring-1 ring-inset ring-cyan-400/25'
+                      : 'text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200',
                   )}
                 >
                   <n.icon className={cn('h-4 w-4 shrink-0 transition-colors', view === n.id ? 'text-cyan-300' : 'text-zinc-500 hover:text-zinc-300')} aria-hidden />

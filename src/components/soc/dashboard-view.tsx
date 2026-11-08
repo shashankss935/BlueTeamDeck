@@ -336,7 +336,7 @@ export function DashboardView() {
           sub={`${alerts.length} total seen`}
           icon={<Radar className="h-4 w-4 text-zinc-600" />}
           spark={sparkOf('open')}
-          sparkColor="#4d9fff"
+          sparkColor="#818cf8"
           delta={deltaOf('open', false)}
           target="live backlog"
         />

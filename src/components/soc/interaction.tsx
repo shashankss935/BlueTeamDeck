@@ -191,7 +191,7 @@ export function CommandPalette({ open, setOpen, items }: {
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors',
                       idx === active
-                        ? 'bg-cyan-400/10 text-zinc-100 shadow-[inset_0_0_0_1px_rgba(77,159,255,0.3)]'
+                        ? 'bg-cyan-400/10 text-zinc-100 shadow-[inset_0_0_0_1px_rgba(129,140,248,0.3)]'
                         : 'text-zinc-400',
                     )}
                   >
