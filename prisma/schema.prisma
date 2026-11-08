@@ -135,6 +135,7 @@ model ColdCase {
 model InterviewRun {
   id          String   @id @default(cuid())
   level       String   // L1 | L2 | L3
+  mode        String   @default("knowledge") // v32: knowledge | hands-on
   questionIds String   // JSON string[]
   answers     String   // JSON [{ questionId, answer, score, aiScored, followUp? }]
   avgScore    Int

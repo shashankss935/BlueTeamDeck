@@ -2,21 +2,25 @@ import { NextRequest, NextResponse } from 'next/server'
 import ZAI from 'z-ai-web-dev-sdk'
 import { db } from '@/lib/db'
 import {
-  LEVEL_PERSONA, TRACK_PROBES, TRACK_META, bankStats, buildPanel, panelLength, rubricScore,
-  type BankQuestion, type InterviewLevel,
+  LEVEL_PERSONA, TRACK_PROBES, TRACK_META, bankStats, buildPanel, panelLength, panelMode, rubricScore,
+  type BankQuestion, type InterviewLevel, type PanelMode,
 } from '@/lib/soc/interview-bank'
+import { HANDS_ON_PROBES } from '@/lib/soc/interview-bank-hands-on'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
 // ============================================================
-// v31 Interview Room — L1/L2/L3 voice panel sessions.
-// The full bank (goodAnswer/rubric) lives ONLY here, server-side;
-// the client receives prompts and ids, never grading material.
-// AI grades like a real panel when available; a deterministic
-// rubric scorer keeps sessions working offline. Weaker answers
-// earn a spoken follow-up probe — one per question, like a real
-// interviewer digging in.
+// v32 Interview Room — L1/L2/L3 voice panel sessions in TWO
+// formats: the knowledge panel (rapid-fire technical questions)
+// and the v32 HANDS-ON LAB (the interviewer hands the candidate
+// a live case and grades the walk-through of the actual
+// investigation). The full bank (goodAnswer/rubric) lives ONLY
+// here, server-side; the client receives prompts and ids, never
+// grading material. AI grades like a real panel when available;
+// a deterministic rubric scorer keeps sessions working offline.
+// Weaker answers earn a spoken follow-up probe — one per
+// question, like a real interviewer digging in.
 // ============================================================
 
 const AI_FORCED_OFF = process.env.NODE_ENV === 'test' && process.env.SOC_INTERVIEW_AI_TEST !== '1'
@@ -35,6 +39,7 @@ interface RoomSession {
   id: string
   createdAt: number
   level: InterviewLevel
+  mode: PanelMode
   length: string
   questions: BankQuestion[] // server-only: includes goodAnswer + rubric
   answers: AnswerRecord[]
@@ -82,12 +87,18 @@ function publicQuestion(q: BankQuestion) {
 
 function sessionPayload(s: RoomSession) {
   const persona = LEVEL_PERSONA[s.level]
+  const handsOn = s.mode === 'hands-on'
   return {
     id: s.id,
     level: s.level,
+    mode: s.mode,
     length: s.length,
     count: s.questions.length,
-    persona: { name: persona.name, role: persona.role, intro: persona.intro },
+    persona: {
+      name: persona.name,
+      role: handsOn ? persona.handsOnRole : persona.role,
+      intro: handsOn ? persona.handsOnIntro : persona.intro,
+    },
     questions: s.questions.map(publicQuestion),
     answered: s.answers.length,
   }
@@ -95,12 +106,18 @@ function sessionPayload(s: RoomSession) {
 
 /* ---------------- AI panel ---------------- */
 
-async function aiGrade(level: InterviewLevel, q: BankQuestion, answer: string, secondTurn?: { followUp: string; answer: string }): Promise<{ score: number; feedback: string } | null> {
+/** The hands-on lab grades OPERATIONAL SPECIFICITY highest: exact log
+ *  sources, event IDs, ordered steps, artifacts, containment calls. */
+const HANDS_ON_GRADE_DIRECTIVE =
+  'FORMAT — HANDS-ON LAB: the candidate is walking you through a LIVE investigation. Grade operational specificity highest: exact log sources and event IDs, queries, ordered steps, artifacts collected, containment and escalation calls with their reasons. Theory without the how, or steps out of order without justification, scores under 40. A precise, ordered, evidence-first walk-through scores over 80.'
+
+async function aiGrade(level: InterviewLevel, q: BankQuestion, answer: string, mode: PanelMode, secondTurn?: { followUp: string; answer: string }): Promise<{ score: number; feedback: string } | null> {
   if (AI_FORCED_OFF) return null
   try {
     const zai = await ZAI.create()
     const persona = LEVEL_PERSONA[level]
     const system = `${persona.gradeStyle}
+${mode === 'hands-on' ? HANDS_ON_GRADE_DIRECTIVE : ''}
 ${secondTurn ? "You are grading the candidate's SECOND TURN: they were asked a follow-up after a weak first answer. Judge whether the follow-up answer shows genuine depth or just recovery. " : ''}Respond with EXACTLY three lines and nothing else:
 SCORE: <integer 0-100>
 VERDICT: <one short sentence, interviewer voice>
@@ -156,20 +173,27 @@ FOLLOWUP: <the question>`
   }
 }
 
-/** Offline probe: pick from the track's canned probes deterministically. */
+/** Offline probe: pick from the track's canned probes deterministically
+ *  (knowledge tracks first, then the v32 hands-on tracks). */
 function cannedProbe(level: InterviewLevel, q: BankQuestion): string {
-  const probes = TRACK_PROBES[level][q.track]
+  const probes = TRACK_PROBES[level][q.track] ?? HANDS_ON_PROBES[level][q.track]
   if (probes?.length) return probes[q.id.length % probes.length]!
   return 'Interesting — now give me the concrete steps you would take, in order.'
 }
 
 /* ---------------- report ---------------- */
 
-function verdictFor(level: InterviewLevel, avg: number, answered: number, total: number): { line: string; tone: 'good' | 'ok' | 'warn' | 'bad' } {
+function verdictFor(level: InterviewLevel, avg: number, answered: number, total: number, mode: PanelMode): { line: string; tone: 'good' | 'ok' | 'warn' | 'bad' } {
   if (answered < total) {
     return { line: `Panel ended early at ${answered} of ${total} — a full ${level} panel gives the complete verdict.`, tone: 'ok' }
   }
   const tier = level === 'L1' ? 'entry' : level === 'L2' ? 'Tier 2' : 'Tier 3'
+  if (mode === 'hands-on') {
+    if (avg >= 85) return { line: `Strong hands-on execution for ${tier} — you walk investigations with the exact steps a live responder needs.`, tone: 'good' }
+    if (avg >= 70) return { line: `Solid hands-on work for ${tier} — the method is there; name more exact queries and artifacts to tighten it.`, tone: 'ok' }
+    if (avg >= 50) return { line: `Developing hands-on skills for ${tier} — your walk-throughs need ordered steps, named log sources and event IDs.`, tone: 'warn' }
+    return { line: `Not ready for ${tier} hands-on yet — practice running the actual console steps out loud, query by query, then sit the lab again.`, tone: 'bad' }
+  }
   if (avg >= 85) return { line: `Strong hire signal for ${tier} — you reason with evidence and own your gaps.`, tone: 'good' }
   if (avg >= 70) return { line: `Solid ${tier} performance — the reasoning is there; depth on the weak tracks is the gap to close.`, tone: 'ok' }
   if (avg >= 50) return { line: `Developing for ${tier} — drill the weak tracks below until the specifics come automatically.`, tone: 'warn' }
@@ -192,9 +216,10 @@ function buildReport(s: RoomSession, durationSec: number) {
   const perTrack = [...byTrack.entries()]
     .map(([track, v]) => ({ track, label: TRACK_META[track] ?? track, avg: Math.round(v.got / v.n), n: v.n }))
     .sort((a, b) => b.avg - a.avg)
-  const verdict = verdictFor(s.level, avg, answered.length, s.questions.length)
+  const verdict = verdictFor(s.level, avg, answered.length, s.questions.length, s.mode)
   const label = panelLength(s.length).label
-  const shareText = `🎤 CyberRange Voice Panel — ${s.level} ${label}: ${avg}% · ${verdict.tone === 'good' ? 'strong hire signal' : verdict.tone === 'ok' ? 'solid, gaps identified' : verdict.tone === 'warn' ? 'developing' : 'needs more drilling'}${perTrack[0] ? ` · strongest: ${perTrack[0].label.toLowerCase()}` : ''}${perTrack.length > 1 ? ` · weakest: ${perTrack[perTrack.length - 1]!.label.toLowerCase()}` : ''}`
+  const modeLabel = s.mode === 'hands-on' ? 'Hands-on Lab' : 'Voice Panel'
+  const shareText = `🎤 CyberRange ${modeLabel} — ${s.level} ${label}: ${avg}% · ${verdict.tone === 'good' ? 'strong hire signal' : verdict.tone === 'ok' ? 'solid, gaps identified' : verdict.tone === 'warn' ? 'developing' : 'needs more drilling'}${perTrack[0] ? ` · strongest: ${perTrack[0].label.toLowerCase()}` : ''}${perTrack.length > 1 ? ` · weakest: ${perTrack[perTrack.length - 1]!.label.toLowerCase()}` : ''}`
   return { avg, perTrack, verdict, shareText, count: s.questions.length, answered: answered.length }
 }
 
@@ -211,7 +236,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         runs: rows.map((r) => ({
-          id: r.id, level: r.level, avgScore: r.avgScore, durationSec: r.durationSec,
+          id: r.id, level: r.level, mode: r.mode as 'knowledge' | 'hands-on', avgScore: r.avgScore, durationSec: r.durationSec,
           voiceUsed: r.voiceUsed, completedAt: r.completedAt,
           questionCount: (() => { try { return (JSON.parse(r.questionIds) as string[]).length } catch { return 0 } })(),
         })),
@@ -236,13 +261,15 @@ export async function POST(req: NextRequest) {
     if (type === 'start') {
       const level = body.level
       const length = typeof body.length === 'string' ? body.length : 'standard'
+      const mode = panelMode(body.mode) // unknown format safely falls back to the knowledge panel
       if (!isLevel(level)) return NextResponse.json({ ok: false, message: 'level must be L1, L2 or L3' }, { status: 400 })
-      const questions = buildPanel(level, length)
+      const questions = buildPanel(level, length, Math.random, mode)
       if (!questions.length) return NextResponse.json({ ok: false, message: 'bank empty for this level' }, { status: 500 })
       const session: RoomSession = {
         id: newId(),
         createdAt: Date.now(),
         level,
+        mode,
         length,
         questions,
         answers: [],
@@ -285,7 +312,7 @@ export async function POST(req: NextRequest) {
         let score = 0
         let feedback = ''
         let aiScored = false
-        const graded = await aiGrade(session.level, q, answer)
+        const graded = await aiGrade(session.level, q, answer, session.mode)
         if (graded) {
           score = graded.score
           feedback = graded.feedback
@@ -349,7 +376,7 @@ export async function POST(req: NextRequest) {
       let secondScore = 0
       let secondFeedback = ''
       let aiScored = false
-      const graded = await aiGrade(session.level, q, answer, { followUp: open.text, answer })
+      const graded = await aiGrade(session.level, q, answer, session.mode, { followUp: open.text, answer })
       if (graded) {
         secondScore = graded.score
         secondFeedback = graded.feedback
@@ -407,6 +434,7 @@ export async function POST(req: NextRequest) {
         const row = await db.interviewRun.create({
           data: {
             level: session.level,
+            mode: session.mode,
             questionIds: JSON.stringify(session.questions.map((q) => q.id)),
             answers: JSON.stringify(session.answers.map((a) => ({
               questionId: a.questionId, answer: a.answer, score: a.score, aiScored: a.aiScored,
@@ -428,6 +456,7 @@ export async function POST(req: NextRequest) {
         run: {
           id: runId,
           level: session.level,
+          mode: session.mode,
           length: session.length,
           ...report,
           durationSec,

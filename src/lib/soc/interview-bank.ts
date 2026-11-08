@@ -12,10 +12,20 @@
 import { L1_BANK } from './interview-bank-l1'
 import { L2_BANK } from './interview-bank-l2'
 import { L3_BANK } from './interview-bank-l3'
+import { HANDS_ON_PROBES, L1_HANDS_ON, L2_HANDS_ON, L3_HANDS_ON } from './interview-bank-hands-on'
 
 export type InterviewLevel = 'L1' | 'L2' | 'L3'
 export type InterviewDifficulty = 'basic' | 'intermediate' | 'advanced'
 export type BankSource = 'guide' | 'playbook' | 'field'
+
+/** v32: interview FORMAT — the knowledge panel (rapid-fire technical
+ *  questions) or the hands-on lab (the interviewer hands the candidate a
+ *  live case and grades the walk-through of the actual investigation). */
+export type PanelMode = 'knowledge' | 'hands-on'
+
+export function panelMode(v: unknown): PanelMode {
+  return v === 'hands-on' ? 'hands-on' : 'knowledge'
+}
 
 export interface BankQuestion {
   id: string
@@ -40,6 +50,16 @@ export const BANKS: Record<InterviewLevel, BankQuestion[]> = {
   L3: L3_BANK,
 }
 
+/** v32 hands-on investigation banks — one per level, drawn only by the
+ *  hands-on lab format. Re-exported for tests and the room route. */
+export const HANDS_ON_BANKS: Record<InterviewLevel, BankQuestion[]> = {
+  L1: L1_HANDS_ON,
+  L2: L2_HANDS_ON,
+  L3: L3_HANDS_ON,
+}
+
+export { HANDS_ON_PROBES }
+
 export const TRACK_META: Record<string, string> = {
   foundations: 'Foundations',
   networking: 'Networking',
@@ -63,6 +83,23 @@ export const TRACK_META: Record<string, string> = {
   'malware-analysis': 'Malware Analysis',
   c2: 'C2 & Evasion',
   program: 'Program Leadership',
+  // v32 hands-on lab tracks
+  'ho-phishing': 'Hands-on: Phishing',
+  'ho-triage': 'Hands-on: Alert Triage',
+  'ho-siem': 'Hands-on: SIEM Work',
+  'ho-edr': 'Hands-on: EDR Console',
+  'ho-escalation': 'Hands-on: Escalation',
+  'ho-scope': 'Hands-on: Scoping',
+  'ho-lateral': 'Hands-on: Lateral Movement',
+  'ho-contain': 'Hands-on: Containment',
+  'ho-forensics': 'Hands-on: Forensics',
+  'ho-cloud': 'Hands-on: Cloud Identity',
+  'ho-ransomware': 'Hands-on: Ransomware',
+  'ho-hunt-design': 'Hands-on: Hunt Design',
+  'ho-detection-build': 'Hands-on: Detection Build',
+  'ho-telemetry': 'Hands-on: Telemetry Coverage',
+  'ho-c2': 'Hands-on: C2 Analysis',
+  'ho-malware': 'Hands-on: Malware Triage',
 }
 
 /* ---------------- panel lengths ---------------- */
@@ -93,6 +130,9 @@ export interface PanelPersona {
   voice: string
   speed: number
   intro: string
+  /** v32: role line + spoken intro for the HANDS-ON lab format. */
+  handsOnRole: string
+  handsOnIntro: string
   /** Rotating post-answer acknowledgements — the interviewer never repeats
    *  the same line twice in a row. Picked by the room route per answer. */
   ackVariants: string[]
@@ -114,6 +154,9 @@ export const LEVEL_PERSONA: Record<InterviewLevel, PanelPersona> = {
     speed: 1.05,
     intro:
       'Good morning, thanks for coming in. I am Priya, the team lead on the SOC floor. Think of this as round one of our technical interview — the basics first: fundamentals, alert triage, and how you think. Speak your answers out loud like we are sitting across the desk; pause when you need to, and think out loud. I care more about how you reason than how fast you answer. Let us begin.',
+    handsOnRole: 'SOC Team Lead — Hands-on Triage Lab',
+    handsOnIntro:
+      'Good morning, thanks for coming in. I am Priya, the team lead on the SOC floor. This is the hands-on part of the interview for the Tier 1 analyst job: I will put real alerts in front of you — a phishing report, a failed-logon burst, a live PowerShell hit — and you walk me through exactly what you do: your searches, your artifacts, your calls, in order. Speak out loud and think step by step; I am grading how you work the console, not what you memorized. Let us start with a real one.',
     ackVariants: [
       'Good — that is exactly how I would want it handled on my floor.',
       'Right. Clear priorities, and you kept the business in mind.',
@@ -130,6 +173,9 @@ export const LEVEL_PERSONA: Record<InterviewLevel, PanelPersona> = {
     speed: 1.0,
     intro:
       'Thanks for making time. I am Marcus, I run incident response here. You cleared the basics; this is round two, the mid-level panel — real investigations: scoping, lateral movement, containment calls, and talking to stakeholders while everything is on fire. Expect follow-ups; that is how the real job works. Answer out loud, take your time. Let us begin.',
+    handsOnRole: 'Senior Incident Responder — Hands-on Investigation Lab',
+    handsOnIntro:
+      'Thanks for making time. I am Marcus, I run incident response here. This is the hands-on round for the Tier 2 investigator job: real cases, live consoles. I will seat you on a beaconing host, a suspected pass-the-hash, a compromised mailbox — and you walk me through the investigation exactly as you would run it: scope, pivots, artifacts, containment, in order, with the why at every step. Precision beats speed; take your time. Let us open the first case.',
     ackVariants: [
       'Solid. You have clearly worked incidents, not just read about them.',
       'Good. That is the level of detail I expect from a Tier 2.',
@@ -146,6 +192,9 @@ export const LEVEL_PERSONA: Record<InterviewLevel, PanelPersona> = {
     speed: 0.98,
     intro:
       'Appreciate you sitting down. I am Elena — I lead hunting and detection engineering. Welcome to round three, the advanced round. I care less about tool names and more about how you think: hypotheses, telemetry, failure modes, and what you would measure. Answer in your own words, out loud — and if you disagree with me, say so. That is a hire signal, not a risk. We will start steady and get harder. Begin when ready.',
+    handsOnRole: 'Principal Hunter & Detection Lead — Hands-on Hunt Lab',
+    handsOnIntro:
+      'Appreciate you sitting down. I am Elena — I lead hunting and detection engineering. This is the hands-on deep dive for the senior job: I will ask you to design hunts, build detections end to end, and work C2 and malware triage with me live — hypotheses, telemetry, validation, measurement. Answer out loud, whiteboard thinking allowed, and push back where you disagree; I want to see how you actually work, not how you rehearsed. We will start steady and get harder. Begin when ready.',
     ackVariants: [
       'Good. That is the level of thinking this team runs on.',
       'Exactly — you attacked the assumption instead of the symptom.',
@@ -216,11 +265,12 @@ function shuffle<T>(arr: T[], rand: () => number): T[] {
   return out
 }
 
-/** Build an ordered panel for a level+length: difficulty ramps basic →
+/** Build an ordered panel for a level+length+mode: difficulty ramps basic →
  *  intermediate → advanced; no duplicate ids; same-track repeats are
- *  spread out where the band allows. */
-export function buildPanel(level: InterviewLevel, length: string, rand: () => number = Math.random): BankQuestion[] {
-  const bank = BANKS[level]
+ *  spread out where the band allows. mode='hands-on' draws ONLY from the
+ *  hands-on investigation banks. */
+export function buildPanel(level: InterviewLevel, length: string, rand: () => number = Math.random, mode: PanelMode = 'knowledge'): BankQuestion[] {
+  const bank = mode === 'hands-on' ? HANDS_ON_BANKS[level] : BANKS[level]
   const mix = panelLength(length).mix
   const bands: Array<[InterviewDifficulty, number]> = [
     ['basic', mix.basic],
@@ -289,6 +339,8 @@ export interface BankStats {
   byLevel: Record<InterviewLevel, number>
   bySource: Record<BankSource, number>
   tracksByLevel: Record<InterviewLevel, string[]>
+  /** v32: the hands-on investigation banks, counted separately. */
+  handsOn: { total: number; byLevel: Record<InterviewLevel, number> }
 }
 
 export function bankStats(): BankStats {
@@ -304,5 +356,9 @@ export function bankStats(): BankStats {
     byLevel: { L1: L1_BANK.length, L2: L2_BANK.length, L3: L3_BANK.length },
     bySource,
     tracksByLevel,
+    handsOn: {
+      total: L1_HANDS_ON.length + L2_HANDS_ON.length + L3_HANDS_ON.length,
+      byLevel: { L1: L1_HANDS_ON.length, L2: L2_HANDS_ON.length, L3: L3_HANDS_ON.length },
+    },
   }
 }

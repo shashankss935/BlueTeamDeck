@@ -26,19 +26,25 @@ import { interviewReportMd, downloadText } from '@/lib/soc/report-export'
 import {
   Mic, MicOff, RotateCcw, Keyboard, Send, PhoneOff, Volume2, User, ShieldCheck,
   Sparkles, AlertTriangle, XCircle, Clock, Copy, Check, ChevronRight, History, Loader2, SkipForward, FileText,
+  Briefcase, MessagesSquare, SearchCheck,
 } from 'lucide-react'
 
 /* ---------------- client-side panel constants (no bank import) ---------------- */
 
 type Level = 'L1' | 'L2' | 'L3'
+type PanelMode = 'knowledge' | 'hands-on'
 
 const LEVEL_CARDS: Array<{
   level: Level
   title: string
   round: string
   role: string
+  /** v32 job-prep framing: the hiring titles this level maps to. */
+  jobLine: string
   persona: string
   desc: string
+  /** v32: what the interview at this level actually tests. */
+  focus: string[]
   ring: string
   text: string
   chipBg: string
@@ -47,9 +53,11 @@ const LEVEL_CARDS: Array<{
     level: 'L1',
     title: 'Round 1 · Basic',
     round: 'Technical Round 1',
-    role: 'SOC Analyst — L1 Screening',
+    role: 'SOC Analyst — Tier 1 · Entry Level',
+    jobLine: 'Hiring titles: SOC Analyst L1 · Security Analyst · Cyber Defense (Entry)',
     persona: 'Priya Sharma · SOC Team Lead',
-    desc: 'How a technical interview starts: fundamentals — CIA triad, ports, SIEM basics — then live alert calls: phishing, brute force, ransomware response.',
+    desc: 'How the entry-level interview starts: fundamentals — CIA triad, ports, SIEM basics — then live alert calls: phishing, brute force, ransomware response.',
+    focus: ['Fundamentals', 'Alert triage', 'SIEM queries', 'Phishing', 'Escalation'],
     ring: 'border-teal-500/40',
     text: 'text-teal-300',
     chipBg: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
@@ -58,9 +66,11 @@ const LEVEL_CARDS: Array<{
     level: 'L2',
     title: 'Round 2 · Mid-Level',
     round: 'Technical Round 2',
-    role: 'Incident Investigator — L2 Panel',
+    role: 'Incident Investigator — Tier 2 · Mid-Level',
+    jobLine: 'Hiring titles: Incident Responder · SOC Analyst L2 · Threat Investigator',
     persona: 'Marcus Webb · Senior Incident Responder',
     desc: 'The mid-level panel: investigations end to end — lateral movement, containment trade-offs, cloud identity cases, forensics artifacts, detection queries.',
+    focus: ['Investigations', 'Lateral movement', 'Containment', 'Forensics', 'Cloud identity'],
     ring: 'border-amber-500/40',
     text: 'text-amber-300',
     chipBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
@@ -69,32 +79,83 @@ const LEVEL_CARDS: Array<{
     level: 'L3',
     title: 'Round 3 · Advanced',
     round: 'Technical Round 3',
-    role: 'Hunter & Detection Lead — L3 Deep Dive',
+    role: 'Threat Hunter / Detection Engineer — Tier 3 · Senior',
+    jobLine: 'Hiring titles: Senior SOC Analyst · Threat Hunter · Detection Engineer',
     persona: 'Dr. Elena Vasquez · Principal Hunter',
     desc: 'The advanced round: hunt methodology, detection engineering, Pyramid of Pain, C2 tradecraft, EDR evasion, program leadership judgments.',
+    focus: ['Hunt design', 'Detection engineering', 'C2 tradecraft', 'Purple team', 'Program'],
     ring: 'border-fuchsia-500/40',
     text: 'text-fuchsia-300',
     chipBg: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30',
   },
 ]
 
+/** v32 interview FORMAT — the knowledge panel or the hands-on lab. */
+const MODE_OPTIONS: Array<{
+  key: PanelMode
+  label: string
+  tagline: string
+  desc: string
+  icon: typeof Mic
+  activeCls: string
+  iconCls: string
+}> = [
+  {
+    key: 'knowledge',
+    label: 'Knowledge panel',
+    tagline: 'Rapid-fire technical interview',
+    desc: 'Fundamentals, judgment and scenario calls across every track for that job level — the classic question round of a real technical interview.',
+    icon: MessagesSquare,
+    activeCls: 'border-cyan-400/50 bg-cyan-400/5',
+    iconCls: 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300',
+  },
+  {
+    key: 'hands-on',
+    label: 'Hands-on investigation',
+    tagline: 'Live cases — walk the actual investigation',
+    desc: 'The interviewer hands you a real alert or case and you talk through the hands-on work out loud: your queries, artifacts, pivots, containment and escalation — step by step.',
+    icon: SearchCheck,
+    activeCls: 'border-amber-400/50 bg-amber-400/5',
+    iconCls: 'border-amber-400/40 bg-amber-400/10 text-amber-300',
+  },
+]
+
+const MODE_LABEL: Record<PanelMode, string> = {
+  knowledge: 'Knowledge panel',
+  'hands-on': 'Hands-on lab',
+}
+
 /** The difficulty bands map to the classic 3-round structure of a real
- *  technical interview — every panel warms up before it digs in. */
-const ROUND_META: Record<string, { round: number; label: string }> = {
-  basic: { round: 1, label: 'Warm-up' },
-  intermediate: { round: 2, label: 'Core' },
-  advanced: { round: 3, label: 'Deep dive' },
+ *  technical interview — every panel warms up before it digs in. The
+ *  hands-on lab runs the same ramp as investigation CASES. */
+const ROUND_META: Record<PanelMode, Record<string, { round: number; label: string }>> = {
+  knowledge: {
+    basic: { round: 1, label: 'Warm-up' },
+    intermediate: { round: 2, label: 'Core' },
+    advanced: { round: 3, label: 'Deep dive' },
+  },
+  'hands-on': {
+    basic: { round: 1, label: 'Warm-up case' },
+    intermediate: { round: 2, label: 'Core case' },
+    advanced: { round: 3, label: 'Deep-dive case' },
+  },
 }
 
 /** Spoken transitions when the panel steps up a round (generic copy — no
  *  grading material, safe to ship client-side). */
-const ROUND_BRIDGE: Record<string, string> = {
-  '1-2': 'Good. Let us step it up — round two, the core of the role.',
-  '2-3': 'Last part now — round three, the deep dive. Take your time with these.',
+const ROUND_BRIDGE: Record<PanelMode, Record<string, string>> = {
+  knowledge: {
+    '1-2': 'Good. Let us step it up — round two, the core of the role.',
+    '2-3': 'Last part now — round three, the deep dive. Take your time with these.',
+  },
+  'hands-on': {
+    '1-2': 'Good. Close that case — the next one is the core of the job.',
+    '2-3': 'Last case now — the deep dive. Take your time with it.',
+  },
 }
 
 function roundOf(difficulty: string): number {
-  return ROUND_META[difficulty]?.round ?? 2
+  return ROUND_META.knowledge[difficulty]?.round ?? 2
 }
 
 const LENGTH_OPTIONS = [
@@ -103,10 +164,17 @@ const LENGTH_OPTIONS = [
   { key: 'deep', label: 'Deep', desc: '8 questions · ~25 min' },
 ]
 
-const DIFF_LABEL: Record<string, string> = {
-  basic: 'Round 1 · warm-up',
-  intermediate: 'Round 2 · core',
-  advanced: 'Round 3 · deep dive',
+const DIFF_LABEL: Record<PanelMode, Record<string, string>> = {
+  knowledge: {
+    basic: 'Round 1 · warm-up',
+    intermediate: 'Round 2 · core',
+    advanced: 'Round 3 · deep dive',
+  },
+  'hands-on': {
+    basic: 'Case 1 · warm-up',
+    intermediate: 'Case 2 · core',
+    advanced: 'Case 3 · deep dive',
+  },
 }
 
 const SRC_LABEL: Record<string, string> = {
@@ -129,6 +197,7 @@ interface QPub {
 interface SessionPub {
   id: string
   level: Level
+  mode: PanelMode
   length: string
   count: number
   persona: { name: string; role: string; intro: string }
@@ -164,6 +233,7 @@ interface GradedItem {
 interface RunReport {
   id: string
   level: Level
+  mode: PanelMode
   length: string
   avg: number
   perTrack: Array<{ track: string; label: string; avg: number; n: number }>
@@ -178,6 +248,7 @@ interface RunReport {
 interface HistoryRow {
   id: string
   level: Level
+  mode: PanelMode
   avgScore: number
   durationSec: number
   voiceUsed: boolean
@@ -206,6 +277,7 @@ function fmtElapsed(sec: number): string {
 export function InterviewRoom() {
   const [phase, setPhase] = useState<Phase>('idle')
   const [level, setLevel] = useState<Level>('L1')
+  const [mode, setMode] = useState<PanelMode>('knowledge')
   const [lengthKey, setLengthKey] = useState('standard')
   const [session, setSession] = useState<SessionPub | null>(null)
   const [qIndex, setQIndex] = useState(0)
@@ -215,7 +287,7 @@ export function InterviewRoom() {
   const [lastResp, setLastResp] = useState<AnswerResp | null>(null)
   const [followUp, setFollowUp] = useState<string | null>(null)
   const [report, setReport] = useState<RunReport | null>(null)
-  const [stats, setStats] = useState<{ total: number; byLevel: Record<string, number>; bySource: Record<string, number> } | null>(null)
+  const [stats, setStats] = useState<{ total: number; byLevel: Record<string, number>; bySource: Record<string, number>; handsOn?: { total: number; byLevel: Record<string, number> } } | null>(null)
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [error, setError] = useState<string | null>(null)
   const [autoListen, setAutoListen] = useState(true)
@@ -452,7 +524,7 @@ export function InterviewRoom() {
       const r = await fetch('/api/soc/interview/room', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ type: 'start', level, length: lengthKey }),
+        body: JSON.stringify({ type: 'start', level, length: lengthKey, mode }),
       })
       const j = (await r.json()) as { ok: boolean; session?: SessionPub; message?: string }
       if (!j.ok || !j.session) {
@@ -472,7 +544,7 @@ export function InterviewRoom() {
     } finally {
       busyRef.current = false
     }
-  }, [level, lengthKey, voice, speakQuestion])
+  }, [level, lengthKey, mode, voice, speakQuestion])
 
   /** Typed-input submit (voice answers bypass this — they auto-submit). */
   const submitAnswer = useCallback(() => {
@@ -550,7 +622,7 @@ export function InterviewRoom() {
     regradeRef.current = false
     const cur = session.questions[qIndex]
     const nxt = session.questions[next]!
-    const bridge = cur ? ROUND_BRIDGE[`${roundOf(cur.difficulty)}-${roundOf(nxt.difficulty)}`] : undefined
+    const bridge = cur ? ROUND_BRIDGE[session.mode][`${roundOf(cur.difficulty)}-${roundOf(nxt.difficulty)}`] : undefined
     setQIndex(next)
     setPhase('question')
     // bridge + question in ONE utterance so it flows like natural speech
@@ -604,6 +676,7 @@ export function InterviewRoom() {
   /* ---------------- derived ---------------- */
 
   const card = LEVEL_CARDS.find((c) => c.level === (session?.level ?? level))!
+  const curMode: PanelMode = session?.mode ?? mode
   const isLast = session ? qIndex >= session.questions.length - 1 : false
   const subtitle =
     phase === 'intro' ? (session?.persona.intro ?? '')
@@ -624,7 +697,7 @@ export function InterviewRoom() {
               <Mic className="h-5 w-5 text-cyan-300" /> Interview Room — Voice Panels
             </h1>
             <p className="text-xs text-zinc-500">
-              Live face-to-face interviews with an AI panel — it talks, you answer out loud. Basic to advanced, tier by tier.
+              Pick the job level you are preparing for, choose your format — knowledge or hands-on — and sit the panel. The AI interviewer talks, you answer out loud.
             </p>
           </div>
         </div>
@@ -635,11 +708,12 @@ export function InterviewRoom() {
           </div>
         ) : null}
 
-        {/* level cards — technical rounds 1/2/3 */}
+        {/* level cards — v32 job-prep: choose the JOB level you are preparing for */}
         <div className="flex items-center gap-2 px-1">
-          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">Choose your technical round</span>
+          <Briefcase className="h-3.5 w-3.5 text-cyan-300" />
+          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">Which job are you preparing for?</span>
           <span className="h-px flex-1 bg-zinc-800" />
-          <span className="text-[10px] text-zinc-600">basic → mid-level → advanced</span>
+          <span className="text-[10px] text-zinc-600">the panel mirrors the real interview for that level</span>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {LEVEL_CARDS.map((c) => (
@@ -653,11 +727,49 @@ export function InterviewRoom() {
             >
               <div className="flex items-center justify-between">
                 <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider', c.chipBg)}>{c.title}</span>
-                {stats ? <span className="font-mono text-[10px] text-zinc-500">{stats.byLevel[c.level] ?? 0} Qs</span> : null}
+                {stats ? <span className="font-mono text-[10px] text-zinc-500">{(stats.byLevel[c.level] ?? 0) + (stats.handsOn?.byLevel[c.level] ?? 0)} Qs</span> : null}
               </div>
               <div className="mt-2 text-sm font-semibold text-zinc-100">{c.role}</div>
-              <div className={cn('text-[10px] font-medium', c.text)}>{c.persona}</div>
+              <div className="mt-0.5 text-[10px] font-medium leading-snug text-zinc-400">{c.jobLine}</div>
+              <div className={cn('mt-0.5 text-[10px] font-medium', c.text)}>{c.persona}</div>
               <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">{c.desc}</p>
+              <div className="mt-2 flex flex-wrap gap-1">
+                {c.focus.map((f) => (
+                  <span key={f} className="rounded bg-zinc-800/70 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400">{f}</span>
+                ))}
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {/* v32 format selector — knowledge panel or hands-on investigation */}
+        <div className="flex items-center gap-2 px-1">
+          <SearchCheck className="h-3.5 w-3.5 text-amber-300" />
+          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">Interview format</span>
+          <span className="h-px flex-1 bg-zinc-800" />
+          <span className="text-[10px] text-zinc-600">both formats run basic → advanced, with spoken follow-ups</span>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          {MODE_OPTIONS.map((m) => (
+            <button
+              key={m.key}
+              onClick={() => setMode(m.key)}
+              className={cn(
+                'glass-card card-hover rounded-xl border p-4 text-left transition-all',
+                mode === m.key ? cn(m.activeCls, 'ring-1 ring-cyan-400/30') : 'border-zinc-800/60 hover:border-zinc-700',
+              )}
+            >
+              <div className="flex items-center gap-2.5">
+                <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border', mode === m.key ? m.iconCls : 'border-zinc-800 bg-zinc-900/60 text-zinc-500')}>
+                  <m.icon className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-zinc-100">{m.label}</div>
+                  <div className="text-[10px] font-medium text-zinc-500">{m.tagline}</div>
+                </div>
+                {mode === m.key ? <Check className="ml-auto h-4 w-4 shrink-0 text-cyan-300" /> : null}
+              </div>
+              <p className="mt-2 text-[11px] leading-snug text-zinc-500">{m.desc}</p>
             </button>
           ))}
         </div>
@@ -686,7 +798,7 @@ export function InterviewRoom() {
           <div className="ml-auto flex items-center gap-3">
             {stats ? (
               <span className="hidden font-mono text-[10px] text-zinc-500 sm:block">
-                bank: {stats.total} Qs · L1 {stats.byLevel.L1 ?? 0} / L2 {stats.byLevel.L2 ?? 0} / L3 {stats.byLevel.L3 ?? 0}
+                bank: {stats.total} knowledge + {stats.handsOn?.total ?? 0} hands-on Qs · L1 {(stats.byLevel.L1 ?? 0) + (stats.handsOn?.byLevel.L1 ?? 0)} / L2 {(stats.byLevel.L2 ?? 0) + (stats.handsOn?.byLevel.L2 ?? 0)} / L3 {(stats.byLevel.L3 ?? 0) + (stats.handsOn?.byLevel.L3 ?? 0)}
               </span>
             ) : null}
             <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={() => void startPanel()} disabled={phase === 'starting'}>
@@ -698,7 +810,7 @@ export function InterviewRoom() {
 
         <p className="text-center text-[11px] text-zinc-600">
           <Volume2 className="mr-1 inline h-3.5 w-3.5" /> The interviewer speaks — answer with your microphone. Your answer sends itself when you stop speaking.
-          <Keyboard className="mx-1 inline h-3.5 w-3.5" /> No mic? Typed input is one click away. Every panel runs basic → advanced, like real rounds.
+          <Keyboard className="mx-1 inline h-3.5 w-3.5" /> No mic? Typed input is one click away. Hands-on cases walk the real investigation, query by query.
         </p>
 
         {/* history */}
@@ -708,6 +820,7 @@ export function InterviewRoom() {
               {history.map((h) => (
                 <div key={h.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2">
                   <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold', LEVEL_CARDS.find((c) => c.level === h.level)?.chipBg)}>{h.level}</span>
+                  <span className={cn('rounded px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider', h.mode === 'hands-on' ? 'bg-amber-500/15 text-amber-300' : 'bg-zinc-800 text-zinc-500')}>{h.mode === 'hands-on' ? 'hands-on' : 'knowledge'}</span>
                   <span className={cn('font-mono text-sm font-bold', h.avgScore >= 85 ? 'text-emerald-400' : h.avgScore >= 70 ? 'text-cyan-300' : h.avgScore >= 50 ? 'text-amber-400' : 'text-red-400')}>{h.avgScore}%</span>
                   <span className="text-[10px] text-zinc-500">{h.questionCount} questions · {fmtElapsed(h.durationSec)} · {h.voiceUsed ? 'voice' : 'typed'}</span>
                   <span className="ml-auto font-mono text-[9px] text-zinc-600">{new Date(h.completedAt).toLocaleDateString()}</span>
@@ -731,7 +844,7 @@ export function InterviewRoom() {
         <Confetti fire={confetti} />
         <div className="glass-card rounded-xl p-6 text-center">
           <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-300">
-            {vIcon} Panel verdict — {report.level}
+            {vIcon} Panel verdict — {report.level} · {MODE_LABEL[report.mode]}
           </div>
           <div className={cn('mt-1 font-mono text-5xl font-black', report.avg >= 85 ? 'text-emerald-400' : report.avg >= 70 ? 'text-cyan-300' : report.avg >= 50 ? 'text-amber-400' : 'text-red-400')}>
             {report.avg}%
@@ -826,6 +939,9 @@ export function InterviewRoom() {
       {/* room header */}
       <div className="glass-card flex flex-wrap items-center gap-3 rounded-xl px-4 py-2.5">
         <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider', card.chipBg)}>{session?.level}</span>
+        <span className={cn('rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider', curMode === 'hands-on' ? 'bg-amber-500/15 text-amber-300' : 'bg-zinc-800 text-zinc-400')}>
+          {MODE_LABEL[curMode]}
+        </span>
         <div className="min-w-0">
           <div className="truncate text-xs font-semibold text-zinc-200">{session?.persona.name}</div>
           <div className="truncate text-[9px] text-zinc-500">{session?.persona.role}</div>
@@ -861,7 +977,7 @@ export function InterviewRoom() {
                     active ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-300' : 'border-zinc-800 text-zinc-600',
                   )}
                 >
-                  Round {r} · {ROUND_META[qs[0]!.difficulty]?.label ?? qs[0]!.difficulty} · {doneCount}/{qs.length}
+                  Round {r} · {ROUND_META[curMode][qs[0]!.difficulty]?.label ?? qs[0]!.difficulty} · {doneCount}/{qs.length}
                 </span>
               )
             })}
@@ -920,7 +1036,7 @@ export function InterviewRoom() {
                 {q && phase !== 'intro' ? (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <span className="rounded bg-zinc-800/80 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-400">{q.trackLabel}</span>
-                    <span className="rounded bg-cyan-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-300">{DIFF_LABEL[q.difficulty] ?? q.difficulty}</span>
+                    <span className="rounded bg-cyan-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-300">{DIFF_LABEL[curMode][q.difficulty] ?? q.difficulty}</span>
                     <span className="text-[9px] text-zinc-600">{SRC_LABEL[q.source] ?? q.source}</span>
                     {followUp ? <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">follow-up</span> : null}
                   </div>
