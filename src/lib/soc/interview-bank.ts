@@ -13,6 +13,15 @@
 // continuous interview per level: a knowledge screen, a
 // hands-on lab, then a capstone deep-dive that mixes advanced
 // knowledge with a final hands-on case.
+//
+// v39 QUESTION SYSTEM — the ramp, like a real company interview:
+// the process starts from the BASICS and climbs. Round 1 asks the
+// basics of EVERY topic area (one warm-up per topic, walked in a
+// fixed curriculum order — fundamentals first, judgment last);
+// Round 2 climbs through live cases (basic → intermediate →
+// advanced); Round 3 is the advanced capstone. Topics are never
+// shuffled randomly and difficulty never zig-zags — one band at
+// a time, curriculum order inside the band.
 // ============================================================
 
 import { L1_BANK } from './interview-bank-l1'
@@ -21,7 +30,7 @@ import { L3_BANK } from './interview-bank-l3'
 import { HANDS_ON_PROBES, L1_HANDS_ON, L2_HANDS_ON, L3_HANDS_ON } from './interview-bank-hands-on'
 import {
   PERSONA_COPY, PROCESS_LENGTHS, ROUND_SPECS,
-  processLength, processTotal,
+  processLength, processTotal, roundMix,
   type InterviewLevelId, type PersonaCopy, type ProcessLength, type RoundKind, type RoundSpec,
 } from './interview-persona'
 
@@ -29,7 +38,7 @@ export type InterviewLevel = InterviewLevelId
 export type InterviewDifficulty = 'basic' | 'intermediate' | 'advanced'
 export type BankSource = 'guide' | 'playbook' | 'field'
 export type { RoundKind, RoundSpec, ProcessLength }
-export { PROCESS_LENGTHS, processLength, processTotal }
+export { PROCESS_LENGTHS, processLength, processTotal, roundMix }
 
 export interface BankQuestion {
   id: string
@@ -242,50 +251,111 @@ function takeBand(bank: BankQuestion[], diff: InterviewDifficulty, want: number,
   return picked
 }
 
-/** Build the v38 MERGED interview process for a level+length: THREE
- *  separate rounds, each level running its own named process —
- *  Round 1 knowledge screen (basic → intermediate ramp), Round 2 hands-on
- *  lab (case ramp), Round 3 capstone: advanced knowledge questions
- *  interleaved with advanced hands-on cases. One continuous interview;
- *  knowledge and hands-on merged, content distinct per level. */
+/** v39 CURRICULUM ORDER — the sequence a real company interview walks the
+ *  topics: definitions before estate, estate before attack classes, attack
+ *  classes before judgment. Round 1 follows THIS order — never a random
+ *  topic shuffle — and the hands-on lab tracks are appended in their
+ *  natural bench order (scope → investigate → contain, hunt → build).
+ *  A track not listed sorts after the listed ones, stably. */
+export const CURRICULUM: Record<InterviewLevel, string[]> = {
+  L1: [
+    'foundations', 'networking', 'windows-ad', 'crypto', 'webapp', 'malware',
+    'siem', 'triage', 'phishing', 'ir', 'intel', 'behavioral',
+    'ho-phishing', 'ho-triage', 'ho-siem', 'ho-edr', 'ho-escalation',
+  ],
+  L2: [
+    'investigation', 'lateral', 'ransomware', 'cloud', 'forensics', 'queries', 'comms',
+    'ho-scope', 'ho-lateral', 'ho-contain', 'ho-forensics', 'ho-cloud', 'ho-ransomware',
+  ],
+  L3: [
+    'hunting', 'detection-eng', 'intel', 'malware-analysis', 'c2', 'cloud', 'program',
+    'ho-hunt-design', 'ho-detection-build', 'ho-telemetry', 'ho-c2', 'ho-malware',
+  ],
+}
+
+function curriculumPos(level: InterviewLevel, track: string): number {
+  const i = CURRICULUM[level].indexOf(track)
+  return i === -1 ? CURRICULUM[level].length : i
+}
+
+/** Build the v39 MERGED interview process for a level+length: THREE
+ *  separate rounds that ramp like a real company interview —
+ *  Round 1: the basics of EVERY topic area (one warm-up per topic, walked
+ *  in curriculum order; any spare slots step up to intermediate),
+ *  Round 2: the hands-on lab, cases climbing basic → intermediate → advanced,
+ *  Round 3: the capstone — advanced knowledge interleaved with advanced cases.
+ *  Difficulty never zig-zags inside a round and topics are never shuffled
+ *  across bands: one band at a time, curriculum order inside the band. */
 export function buildProcess(level: InterviewLevel, length: string, rand: () => number = Math.random): BuiltProcess {
-  const mix = processLength(length).mix
+  const mix = roundMix(level, length)
   const usedIds = new Set<string>()
   const rounds: ProcessRound[] = []
+
+  /**
+   * Order a round's questions by difficulty ONLY (stable sort): basic →
+   * intermediate → advanced. The build already constructs every band in
+   * curriculum order (Round 1's walk, the lab's band climb, the capstone's
+   * knowledge↔case interleave), so a difficulty-only sort keeps those
+   * orders intact while guaranteeing difficulty never zig-zags.
+   */
+  const rampSort = (qs: BankQuestion[]) =>
+    qs.sort((a, b) => orderOf(a.difficulty) - orderOf(b.difficulty))
 
   for (const spec of ROUND_SPECS[level]) {
     let qs: BankQuestion[] = []
     if (spec.kind === 'knowledge') {
-      // screen: basic → intermediate ramp (ceil on basic)
-      const basics = Math.ceil(mix.r1 / 2)
-      qs = [
-        ...takeBand(BANKS[level], 'basic', basics, usedIds, rand),
-        ...takeBand(BANKS[level], 'intermediate', mix.r1 - basics, usedIds, rand),
-      ]
+      // Round 1 — the basics of EVERYTHING, like a real company screen:
+      // walk the curriculum topic by topic, one warm-up basic per area in
+      // interview order; only when every area has had its basic do spare
+      // slots step up to intermediate. The whole round stays one band.
+      const bank = BANKS[level]
+      const tracks = [...new Set(bank.map((q) => q.track))].sort(
+        (a, b) => curriculumPos(level, a) - curriculumPos(level, b),
+      )
+      for (const diff of ['basic', 'intermediate'] as InterviewDifficulty[]) {
+        for (const t of tracks) {
+          if (qs.length >= mix.r1) break
+          const pick = shuffle(
+            bank.filter((q) => q.track === t && q.difficulty === diff && !usedIds.has(q.id)),
+            rand,
+          )[0]
+          if (pick) {
+            qs.push(pick)
+            usedIds.add(pick.id)
+          }
+        }
+        if (qs.length >= mix.r1) break
+      }
     } else if (spec.kind === 'hands-on') {
-      // lab: ramp basic → intermediate → advanced, round-robin over bands
+      // Round 2 — the lab: cases climb basic → intermediate → advanced in
+      // order (the round IS the ramp: b…b i…i a…a).
       const counts: Array<[InterviewDifficulty, number]> = [
-        ['basic', 0],
-        ['intermediate', 0],
-        ['advanced', 0],
+        ['basic', Math.ceil(mix.r2 / 3)],
+        ['intermediate', mix.r2 - Math.ceil(mix.r2 / 3) - Math.floor(mix.r2 / 3)],
+        ['advanced', Math.floor(mix.r2 / 3)],
       ]
-      for (let i = 0; i < mix.r2; i++) counts[i % 3]![1] += 1
-      for (const [diff, n] of counts) qs.push(...takeBand(HANDS_ON_BANKS[level], diff, n, usedIds, rand))
+      for (const [diff, n] of counts) {
+        qs.push(
+          ...takeBand(HANDS_ON_BANKS[level], diff, n, usedIds, rand).sort(
+            (a, b) => curriculumPos(level, a.track) - curriculumPos(level, b.track),
+          ),
+        )
+      }
     } else {
-      // capstone: advanced knowledge interleaved with advanced hands-on cases
-      const ki = [...takeBand(BANKS[level], 'advanced', mix.r3k, usedIds, rand)]
-      const hi = [...takeBand(HANDS_ON_BANKS[level], 'advanced', mix.r3h, usedIds, rand)]
+      // Round 3 — capstone: advanced knowledge interleaved with advanced
+      // cases; both halves walk the curriculum (the round stays advanced).
+      const ki = takeBand(BANKS[level], 'advanced', mix.r3k, usedIds, rand).sort(
+        (a, b) => curriculumPos(level, a.track) - curriculumPos(level, b.track),
+      )
+      const hi = takeBand(HANDS_ON_BANKS[level], 'advanced', mix.r3h, usedIds, rand).sort(
+        (a, b) => curriculumPos(level, a.track) - curriculumPos(level, b.track),
+      )
       while (ki.length || hi.length) {
         if (ki.length) qs.push(ki.shift()!)
         if (hi.length) qs.push(hi.shift()!)
       }
     }
-    // enforce the ramp inside every round (capstone stays advanced)
-    for (let i = 1; i < qs.length; i++) {
-      if (orderOf(qs[i]!.difficulty) < orderOf(qs[i - 1]!.difficulty)) {
-        ;[qs[i - 1], qs[i]] = [qs[i]!, qs[i - 1]!]
-      }
-    }
+    rampSort(qs)
     rounds.push({ ...spec, questions: qs })
   }
 

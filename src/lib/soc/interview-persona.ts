@@ -31,7 +31,7 @@ export const PERSONA_COPY: Record<InterviewLevelId, PersonaCopy> = {
     voice: 'chuichui',
     speed: 1.02,
     intro:
-      'Good morning, thanks for coming in. I am Priya, the team lead on the SOC floor, and this is the complete interview for the Tier 1 analyst job — three rounds, back to back. Round one is the technical screen: fundamentals, networking, and how you triage. Round two is the hands-on lab: I put real alerts in front of you and you walk me through exactly what you do at the console. Round three is the judgment panel: escalations, close calls, and how you finish the job. Speak your answers out loud like we are sitting across the desk; think aloud and pause when you need to. I care more about how you reason than how fast you answer. Let us begin.',
+      'Good morning, thanks for coming in. I am Priya, the team lead on the SOC floor, and this is the complete interview for the Tier 1 analyst job — three rounds, back to back. Round one is the technical screen: we start easy, with the basics of every topic area — fundamentals, networking, Windows, crypto, web, malware, your SIEM and your triage — one warm-up per topic, in order, and it gently gets harder. Round two is the hands-on lab: I put real alerts in front of you and you walk me through exactly what you do at the console. Round three is the judgment panel: escalations, close calls, and how you finish the job. So the day ramps: basics first, then the lab, then the hard calls. Speak your answers out loud like we are sitting across the desk; think aloud and pause when you need to. I care more about how you reason than how fast you answer. Let us begin.',
     ackVariants: [
       'Good — that is exactly how I would want it handled on my floor.',
       'Right. Clear priorities, and you kept the business in mind.',
@@ -45,7 +45,7 @@ export const PERSONA_COPY: Record<InterviewLevelId, PersonaCopy> = {
     voice: 'xiaochen',
     speed: 1.0,
     intro:
-      'Thanks for making time. I am Marcus, I run incident response here. This is the complete interview for the Tier 2 investigator job — three rounds. Round one, the investigation screen: scoping, lateral movement, detection queries. Round two, the hands-on case lab: real cases on live consoles, and you walk me through your pivots, artifacts and containment in order. Round three, the senior judgment panel: ransomware calls, cloud identity, and talking to stakeholders while everything is on fire. Expect follow-ups in every round — that is how the real job works. Answer out loud, take your time, and show your work. Let us begin.',
+      'Thanks for making time. I am Marcus, I run incident response here. This is the complete interview for the Tier 2 investigator job — three rounds, and they ramp. Round one, the investigation screen: we open with the basics of every discipline — scoping, lateral movement, ransomware, cloud, forensics, queries, comms — in order, and build up from there. Round two, the hands-on case lab: real cases on live consoles, and you walk me through your pivots, artifacts and containment in order. Round three, the senior judgment panel: ransomware calls, cloud identity, and talking to stakeholders while everything is on fire. Expect follow-ups in every round — that is how the real job works. Answer out loud, take your time, and show your work. Let us begin.',
     ackVariants: [
       'Solid. You have clearly worked incidents, not just read about them.',
       'Good. That is the level of detail I expect from a Tier 2.',
@@ -84,7 +84,7 @@ export const ROUND_SPECS: Record<InterviewLevelId, RoundSpec[]> = {
       key: 'screen',
       label: 'Technical Screening',
       kind: 'knowledge',
-      brief: 'Fundamentals, networking, SIEM and triage judgment — the classic rapid-fire screen.',
+      brief: 'The basics of EVERY topic area — fundamentals, networking, Windows, crypto, web, malware, SIEM, triage — one warm-up per area, in interview order, easy to harder. Like a real company screen.'
     },
     {
       key: 'lab',
@@ -104,7 +104,7 @@ export const ROUND_SPECS: Record<InterviewLevelId, RoundSpec[]> = {
       key: 'screen',
       label: 'Investigation Screening',
       kind: 'knowledge',
-      brief: 'Investigation depth, lateral movement and detection queries — under a reviewer’s eye.',
+      brief: 'Basics of every investigation discipline — scoping, lateral movement, containment, forensics, queries — in interview order, then the ramp up.'
     },
     {
       key: 'lab',
@@ -124,7 +124,7 @@ export const ROUND_SPECS: Record<InterviewLevelId, RoundSpec[]> = {
       key: 'screen',
       label: 'Methodology Screen',
       kind: 'knowledge',
-      brief: 'Hunt design, detection engineering and intel application — how you think on the whiteboard.',
+      brief: 'Basics of every discipline you lead — hunt design, detection engineering, intel, malware analysis, C2, program — in interview order, then the ramp up.'
     },
     {
       key: 'lab',
@@ -147,21 +147,40 @@ export interface ProcessLength {
   key: 'quick' | 'standard' | 'deep'
   label: string
   minutes: string
-  /** r1 = screening Qs · r2 = lab cases · r3k = capstone Qs · r3h = capstone cases */
-  mix: { r1: number; r2: number; r3k: number; r3h: number }
+  /** r1 = screening Qs · r2 = lab cases · r3k = capstone Qs · r3h = capstone cases.
+   *  r1ByLevel (deep only) overrides r1 per level: the FULL process sizes
+   *  Round 1 to that level's real topic map — one basic question per topic
+   *  area, the "basics of everything" screen. */
+  mix: { r1: number; r2: number; r3k: number; r3h: number; r1ByLevel?: Partial<Record<InterviewLevelId, number>> }
 }
 
-/** 'deep' is the FULL PROCESS — the designed interview: 4 screening
- *  questions, 3 live cases, then 2 questions + 2 capstone cases. It is the
- *  default; quick/standard are shorter rehearsals of the same rounds. */
+/** The three ways to sit the process. 'deep' is the FULL INTERVIEW — the
+ *  designed hiring process: the basics of EVERY topic area in Round 1, a
+ *  live-case lab in Round 2, then the advanced capstone. It is the default;
+ *  quick/standard are shorter REHEARSALS of the same rounds — standard is
+ *  the classic 11-item plan (4 questions · 3 live cases · 2 questions +
+ *  2 capstone cases), quick is the coffee-break cut. Every mode ramps
+ *  basic → advanced and never shuffles topics randomly. */
 export const PROCESS_LENGTHS: ProcessLength[] = [
-  { key: 'quick', label: 'Quick', minutes: '~15 min', mix: { r1: 2, r2: 2, r3k: 1, r3h: 1 } },
-  { key: 'standard', label: 'Standard', minutes: '~25 min', mix: { r1: 3, r2: 2, r3k: 2, r3h: 1 } },
-  { key: 'deep', label: 'Full process', minutes: '~40 min', mix: { r1: 4, r2: 3, r3k: 2, r3h: 2 } },
+  { key: 'quick', label: 'Quick', minutes: '~15 min', mix: { r1: 3, r2: 2, r3k: 1, r3h: 1 } },
+  { key: 'standard', label: 'Standard', minutes: '~30 min', mix: { r1: 4, r2: 3, r3k: 2, r3h: 2 } },
+  { key: 'deep', label: 'Full process', minutes: '~55 min', mix: { r1: 12, r2: 4, r3k: 3, r3h: 2, r1ByLevel: { L2: 7, L3: 7 } } },
 ]
 
 export function processLength(key: string): ProcessLength {
   return PROCESS_LENGTHS.find((p) => p.key === key) ?? PROCESS_LENGTHS[2]!
+}
+
+/** Effective per-level mix — resolves r1ByLevel so every consumer (client
+ *  round plan, server builder) shows and builds the SAME counts. */
+export function roundMix(level: InterviewLevelId, lengthKey: string): ProcessLength['mix'] {
+  const len = processLength(lengthKey)
+  return {
+    r1: len.mix.r1ByLevel?.[level] ?? len.mix.r1,
+    r2: len.mix.r2,
+    r3k: len.mix.r3k,
+    r3h: len.mix.r3h,
+  }
 }
 
 export function processTotal(mix: ProcessLength['mix']): number {

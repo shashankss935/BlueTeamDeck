@@ -19,7 +19,7 @@
 import { describe, expect, test } from 'bun:test'
 import { NextRequest } from 'next/server'
 import {
-  BANKS, HANDS_ON_BANKS, PROCESS_LENGTHS, TRACK_META, bankStats, buildProcess, mulberry32, processLength, processTotal, rubricScore,
+  BANKS, CURRICULUM, HANDS_ON_BANKS, PROCESS_LENGTHS, TRACK_META, bankStats, buildProcess, mulberry32, processLength, processTotal, roundMix, rubricScore,
   type InterviewLevel,
 } from '../src/lib/soc/interview-bank'
 import { concatWavs, downsample, encodeWav, normalizeWavLoudness, splitTtsChunks } from '../src/lib/soc/interview-wav'
@@ -137,7 +137,7 @@ describe('buildProcess — v38 merged 3-round process', () => {
         const p = buildProcess(lvl, len.key, mulberry32(42))
         expect(p.rounds.length).toBe(3)
         expect(p.rounds.map((r) => r.kind)).toEqual(['knowledge', 'hands-on', 'capstone'])
-        expect(p.questions.length).toBe(processTotal(len.mix))
+        expect(p.questions.length).toBe(processTotal(roundMix(lvl, len.key)))
         expect(new Set(p.questions.map((q) => q.id)).size).toBe(p.questions.length) // no dupes
         expect(p.questions.every((q) => q.level === lvl)).toBeTrue()
       }
@@ -147,11 +147,12 @@ describe('buildProcess — v38 merged 3-round process', () => {
   test('per-round counts match the length mix', () => {
     for (const lvl of ['L1', 'L2', 'L3'] as InterviewLevel[]) {
       for (const len of PROCESS_LENGTHS) {
+        const mix = roundMix(lvl, len.key)
         const p = buildProcess(lvl, len.key, mulberry32(42))
-        expect(p.rounds[0]!.questions.length).toBe(len.mix.r1)
-        expect(p.rounds[1]!.questions.length).toBe(len.mix.r2)
-        expect(p.rounds[2]!.questions.length).toBe(len.mix.r3k + len.mix.r3h)
-        expect(p.questions.length).toBe(processLength(len.key).mix.r1 + processLength(len.key).mix.r2 + processLength(len.key).mix.r3k + processLength(len.key).mix.r3h)
+        expect(p.rounds[0]!.questions.length).toBe(mix.r1)
+        expect(p.rounds[1]!.questions.length).toBe(mix.r2)
+        expect(p.rounds[2]!.questions.length).toBe(mix.r3k + mix.r3h)
+        expect(p.questions.length).toBe(mix.r1 + mix.r2 + mix.r3k + mix.r3h)
       }
     }
   })
@@ -191,28 +192,58 @@ describe('buildProcess — v38 merged 3-round process', () => {
 
   test('unknown length falls back to the FULL process (the designed default)', () => {
     expect(processLength('nonsense').key).toBe('deep')
-    expect(buildProcess('L1', 'nonsense', mulberry32(1)).questions.length).toBe(11)
+    expect(buildProcess('L1', 'nonsense', mulberry32(1)).questions.length).toBe(21)
   })
 
-  test('the FULL process (deep) is the spec: 4 questions → 3 live cases → 2 questions + 2 capstone cases', () => {
+  test('v39 RAMP — the FULL process is basics-of-everything → lab climb → advanced capstone, in curriculum order', () => {
     const deep = processLength('deep')
-    expect(deep.mix).toEqual({ r1: 4, r2: 3, r3k: 2, r3h: 2 })
+    expect(deep.mix).toEqual({ r1: 12, r2: 4, r3k: 3, r3h: 2, r1ByLevel: { L2: 7, L3: 7 } })
     for (const lvl of ['L1', 'L2', 'L3'] as InterviewLevel[]) {
       const p = buildProcess(lvl, 'deep', mulberry32(21))
-      expect(p.rounds.map((r) => r.questions.length)).toEqual([4, 3, 4])
+      expect(p.rounds.map((r) => r.questions.length)).toEqual([roundMix(lvl, 'deep').r1, 4, 5])
       const [screen, lab, capstone] = p.rounds
-      // Round 1 — knowledge screen: basic → intermediate ramp
-      expect(screen!.questions.filter((q) => q.difficulty === 'basic').length).toBe(2)
-      expect(screen!.questions.filter((q) => q.difficulty === 'intermediate').length).toBe(2)
-      // Round 2 — hands-on lab: 3 live cases, ramped
-      expect(lab!.questions.map((q) => q.difficulty)).toEqual(['basic', 'intermediate', 'advanced'])
-      // Round 3 — capstone: 2 advanced knowledge + 2 advanced hands-on, interleaved
+      // Round 1 — the basics of EVERYTHING: one basic per topic area, in
+      // curriculum order, never shuffled, never mixed with harder material
+      expect(screen!.questions.every((q) => q.difficulty === 'basic')).toBeTrue()
+      const tracks = [...new Set(screen!.questions.map((q) => q.track))]
+      expect(tracks.length).toBe(screen!.questions.length) // one question per topic area
+      const pos = tracks.map((t) => CURRICULUM[lvl].indexOf(t))
+      expect(pos).toEqual([...pos].sort((a, b) => a - b)) // curriculum order
+      // Round 2 — the lab climbs: basic, basic, intermediate, advanced
+      expect(lab!.questions.map((q) => q.difficulty)).toEqual(['basic', 'basic', 'intermediate', 'advanced'])
+      // Round 3 — the capstone stays advanced: 3 knowledge + 2 cases, interleaved
       const ck = capstone!.questions.filter((q) => !q.track.startsWith('ho-'))
       const ch = capstone!.questions.filter((q) => q.track.startsWith('ho-'))
-      expect(ck.length).toBe(2)
+      expect(ck.length).toBe(3)
       expect(ch.length).toBe(2)
-      // interleaved: knowledge and hands-on alternate
-      expect(capstone!.questions.map((q) => q.track.startsWith('ho-'))).toEqual([false, true, false, true])
+      expect(capstone!.questions.map((q) => q.track.startsWith('ho-'))).toEqual([false, true, false, true, false])
+    }
+  })
+
+  test('v39 RAMP — Standard rehearsal is the classic 11-item plan; Round 1 walks the first 4 curriculum topics', () => {
+    const std = processLength('standard')
+    expect(std.mix).toEqual({ r1: 4, r2: 3, r3k: 2, r3h: 2 })
+    for (const lvl of ['L1', 'L2', 'L3'] as InterviewLevel[]) {
+      const p = buildProcess(lvl, 'standard', mulberry32(21))
+      expect(p.rounds.map((r) => r.questions.length)).toEqual([4, 3, 4])
+      expect(p.questions.length).toBe(11)
+      // Round 1 = the opening four topics of the curriculum, one basic each, in order
+      expect(p.rounds[0]!.questions.map((q) => q.track)).toEqual(CURRICULUM[lvl].filter((t) => !t.startsWith('ho-')).slice(0, 4))
+      expect(p.rounds[0]!.questions.every((q) => q.difficulty === 'basic')).toBeTrue()
+      // Round 2 climbs basic → intermediate → advanced
+      expect(p.rounds[1]!.questions.map((q) => q.difficulty)).toEqual(['basic', 'intermediate', 'advanced'])
+      // Round 3: 2 advanced questions + 2 advanced cases, interleaved
+      expect(p.rounds[2]!.questions.map((q) => q.track.startsWith('ho-'))).toEqual([false, true, false, true])
+    }
+  })
+
+  test('v39 RAMP — Quick rehearsal is the 7-item coffee-break cut, same 3-round shape', () => {
+    expect(processLength('quick').mix).toEqual({ r1: 3, r2: 2, r3k: 1, r3h: 1 })
+    for (const lvl of ['L1', 'L2', 'L3'] as InterviewLevel[]) {
+      const p = buildProcess(lvl, 'quick', mulberry32(5))
+      expect(p.rounds.map((r) => r.questions.length)).toEqual([3, 2, 2])
+      expect(p.questions.length).toBe(7)
+      expect(p.rounds[0]!.questions.every((q) => q.difficulty === 'basic')).toBeTrue()
     }
   })
 
@@ -300,13 +331,13 @@ describe('v38 merged process room API contract', () => {
     expect(json.ok).toBe(true)
     const s = json.session
     expect(s.level).toBe('L1')
-    expect(s.count).toBe(8)
+    expect(s.count).toBe(11)
     expect(s.rounds.length).toBe(3)
     expect(s.rounds.map((r) => r.kind)).toEqual(['knowledge', 'hands-on', 'capstone'])
-    expect(s.rounds.map((r) => r.count)).toEqual([3, 2, 3])
+    expect(s.rounds.map((r) => r.count)).toEqual([4, 3, 4])
     expect(s.persona.intro).toContain('three rounds')
-    expect(s.questions.length).toBe(8)
-    expect(s.questions.map((q) => q.round)).toEqual([0, 0, 0, 1, 1, 2, 2, 2])
+    expect(s.questions.length).toBe(11)
+    expect(s.questions.map((q) => q.round)).toEqual([0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2])
     expect(s.questions.every((q) => typeof q.kind === 'string' && ['knowledge', 'hands-on', 'capstone'].includes(q.kind))).toBeTrue()
     // round 1 is the knowledge screen; round 2 the hands-on lab
     expect(s.questions.filter((q) => q.round === 0).every((q) => !q.trackLabel.startsWith('Hands-on:'))).toBeTrue()
@@ -324,7 +355,7 @@ describe('v38 merged process room API contract', () => {
   test('full L1 quick flow grades with the rubric, closes every round, persists the process', async () => {
     const start = await POST(req('POST', '', { type: 'start', level: 'L1', length: 'quick' }))
     const s = ((await start.json()) as { session: { id: string; questions: Array<{ id: string; round: number }> } }).session
-    expect(s.questions.length).toBe(6)
+    expect(s.questions.length).toBe(7)
 
     const thin = 'I would look at the alert and ask my team lead what to do about it I guess'
     const r1 = (await (await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: s.questions[0]!.id, answer: thin }))).json()) as {
@@ -349,7 +380,7 @@ describe('v38 merged process room API contract', () => {
     expect(r2.progress.answered).toBe(1)
 
     // answer + skip the remaining questions to close the process
-    for (let i = 1; i < 6; i++) {
+    for (let i = 1; i < 7; i++) {
       await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: s.questions[i]!.id, answer: thin }))
       const sk = (await (await POST(req('POST', '', { type: 'skip', sessionId: s.id, questionId: s.questions[i]!.id }))).json()) as { ok: boolean; progress: { answered: number } }
       expect(sk.ok).toBe(true)
@@ -553,9 +584,9 @@ describe('interview room API contract', () => {
     expect(res.status).toBe(200)
     const json = (await res.json()) as { ok: boolean; session: { id: string; count: number; questions: Array<Record<string, unknown>>; persona: { intro: string } } }
     expect(json.ok).toBe(true)
-    expect(json.session.count).toBe(8)
+    expect(json.session.count).toBe(11)
     expect(json.session.persona.intro.length).toBeGreaterThan(40)
-    expect(json.session.questions.length).toBe(8)
+    expect(json.session.questions.length).toBe(11)
     for (const q of json.session.questions) {
       expect(typeof q.prompt).toBe('string')
       expect((q.prompt as string).length).toBeGreaterThan(30)
@@ -573,15 +604,13 @@ describe('interview room API contract', () => {
     const ok = await POST(req('POST', '', { type: 'start', level: 'L3', length: 'whatever' }))
     expect(ok.status).toBe(200)
     const json = (await ok.json()) as { session: { count: number } }
-    expect(json.session.count).toBe(11) // unknown length → the FULL process (the designed default)
+    expect(json.session.count).toBe(16) // unknown length → the FULL process (the designed default; L3 opens with 7 topic basics)
   })
 
   test('full L2 flow: answer → follow-up → followup answer → finish persists + history shows it', async () => {
     const start = await POST(req('POST', '', { type: 'start', level: 'L2', length: 'quick' }))
     const s = ((await start.json()) as { session: { id: string; questions: Array<{ id: string }> } }).session
-    expect(s.questions.length).toBe(6)
-
-    // THIN answer → low rubric score → follow-up must be issued
+    expect(s.questions.length).toBe(7)
     const thin = 'I would check some logs and maybe tell someone about it I guess'
     const r1 = (await (await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: s.questions[0]!.id, answer: thin }))).json()) as {
       ok: boolean; score: number; followUp?: { text: string }; ack?: string; aiScored: boolean; goodAnswer: string; progress: { answered: number; total: number }
@@ -592,7 +621,7 @@ describe('interview room API contract', () => {
     expect(r1.followUp).toBeTruthy()
     expect(r1.followUp!.text.length).toBeGreaterThan(15)
     expect(r1.goodAnswer.length).toBeGreaterThan(60)
-    expect(r1.progress).toEqual({ answered: 0, total: 6 }) // question not done — follow-up open
+    expect(r1.progress).toEqual({ answered: 0, total: 7 }) // question not done — follow-up open
 
     // answer the follow-up with substance → question done, merged score
     const strong =
@@ -621,8 +650,8 @@ describe('interview room API contract', () => {
       expect(r3.progress.answered).toBe(2)
     }
 
-    // q3..q5: thin answer always earns a follow-up → skip it (first score stands)
-    for (let i = 2; i < 5; i++) {
+    // q3..q6: thin answer always earns a follow-up → skip it (first score stands)
+    for (let i = 2; i < 6; i++) {
       await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: s.questions[i]!.id, answer: thin }))
       const rk = (await (await POST(req('POST', '', { type: 'skip', sessionId: s.id, questionId: s.questions[i]!.id }))).json()) as { ok: boolean; progress: { answered: number; total: number } }
       expect(rk.ok).toBe(true)
@@ -630,13 +659,13 @@ describe('interview room API contract', () => {
     }
 
     // last question — resolve whatever the panel does
-    const r5 = (await (await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: s.questions[5]!.id, answer: strong }))).json()) as { ok: boolean; followUp?: unknown; progress: { answered: number } }
+    const r5 = (await (await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: s.questions[6]!.id, answer: strong }))).json()) as { ok: boolean; followUp?: unknown; progress: { answered: number } }
     expect(r5.ok).toBe(true)
     if (r5.followUp) {
-      const sk2 = (await (await POST(req('POST', '', { type: 'skip', sessionId: s.id, questionId: s.questions[5]!.id }))).json()) as { ok: boolean; progress: { answered: number } }
-      expect(sk2.progress.answered).toBe(6)
+      const sk2 = (await (await POST(req('POST', '', { type: 'skip', sessionId: s.id, questionId: s.questions[6]!.id }))).json()) as { ok: boolean; progress: { answered: number } }
+      expect(sk2.progress.answered).toBe(7)
     } else {
-      expect(r5.progress.answered).toBe(6)
+      expect(r5.progress.answered).toBe(7)
     }
 
     // finish → persisted run with report
@@ -647,7 +676,7 @@ describe('interview room API contract', () => {
     expect(fin.ok).toBe(true)
     expect(fin.run.level).toBe('L2')
     expect(fin.run.avg).toBeGreaterThan(0)
-    expect(fin.run.answered).toBe(6)
+    expect(fin.run.answered).toBe(7)
     expect(fin.run.durationSec).toBe(613)
     expect(fin.run.voiceUsed).toBe(true)
     expect(fin.run.perTrack.length).toBeGreaterThan(0)
@@ -659,7 +688,7 @@ describe('interview room API contract', () => {
     // history lists the run — sanitized (no answers, no prompts)
     const hist = (await (await GET(req('GET', '?view=history'))).json()) as { ok: boolean; runs: Array<{ level: string; avgScore: number; questionCount: number; durationSec: number }> }
     expect(hist.ok).toBe(true)
-    const found = hist.runs.find((r) => r.questionCount === 6 && r.durationSec === 613)
+    const found = hist.runs.find((r) => r.questionCount === 7 && r.durationSec === 613)
     expect(found).toBeTruthy()
     expect(found!.level).toBe('L2')
     const hkeys = allKeys(hist)

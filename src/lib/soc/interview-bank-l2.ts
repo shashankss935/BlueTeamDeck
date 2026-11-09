@@ -249,6 +249,18 @@ export const L2_BANK: BankQuestion[] = [
 
   /* ---------------- cloud & identity ---------------- */
   {
+    id: 'l2-cloud-006',
+    level: 'L2',
+    track: 'cloud',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Before the deep cases: what is actually DIFFERENT about investigating an identity in the cloud versus on-prem AD — and which log do you open first?',
+    goodAnswer:
+      'The perimeter moved: identity IS the perimeter — there is no host artifact by default, everything is API and log based, and telemetry must be deliberately switched on (shared responsibility). First stop: the Entra ID sign-in log — success or failure, MFA result, source IP and geo, device compliance, client app, and the conditional-access verdict for each attempt. Then the audit log for what the identity changed. Strong answers name the log, not the concept — and say the on-prem instinct of “pull the box” simply does not exist here.',
+    rubric: ['identity', 'perimeter', 'sign-in', 'log', 'mfa', 'ip', 'geo', 'device', 'conditional', 'audit', 'api', 'telemetry'],
+  },
+  {
     id: 'l2-cloud-001',
     level: 'L2',
     track: 'cloud',
@@ -341,6 +353,18 @@ export const L2_BANK: BankQuestion[] = [
 
   /* ---------------- detection queries ---------------- */
   {
+    id: 'l2-qry-006',
+    level: 'L2',
+    track: 'queries',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Warm-up before the KQL: what are the pieces of a usable detection query — and what separates a query that works from one that drowns the queue in noise?',
+    goodAnswer:
+      'The pieces: a precise log source, a time window, the exact behavior filtered down to its fields — event ID, process name, parameter pattern — and a threshold or condition that separates signal from background. What separates working from noise: testing against historical data before shipping — would it have caught the real incident, how many false positives a day does it cost — and every added condition trades sensitivity for precision, which is a blind-spot decision, not a free win. Strong answers talk about the false-positive budget, not just the syntax.',
+    rubric: ['log source', 'time', 'filter', 'field', 'event id', 'threshold', 'condition', 'noise', 'false positive', 'historical', 'blind'],
+  },
+  {
     id: 'l2-qry-001',
     level: 'L2',
     track: 'queries',
@@ -386,6 +410,18 @@ export const L2_BANK: BankQuestion[] = [
   },
 
   /* ---------------- reporting & comms ---------------- */
+  {
+    id: 'l2-com-005',
+    level: 'L2',
+    track: 'comms',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Start simple: an incident is one hour old. Who have you updated so far — and what does your update actually contain?',
+    goodAnswer:
+      'Two audiences first: the incident lead or commander — so the response stays coordinated — and the affected business owner, in plain language. The update contains: current status in one line, what is CONFIRMED versus what is still suspected, actions in flight and who owns them, what you need from them — a decision, access, a contact — and when the next update lands. No jargon, no speculation dressed as fact. Strong answers keep the same structure every time, so readers can diff one update against the last.',
+    rubric: ['lead', 'commander', 'business', 'owner', 'status', 'confirmed', 'suspected', 'action', 'need', 'next update', 'plain'],
+  },
   {
     id: 'l2-com-001',
     level: 'L2',

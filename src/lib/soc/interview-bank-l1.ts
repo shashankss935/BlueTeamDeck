@@ -397,6 +397,30 @@ export const L1_BANK: BankQuestion[] = [
 
   /* ---------------- triage judgment ---------------- */
   {
+    id: 'l1-triage-009',
+    level: 'L1',
+    track: 'triage',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Alert fundamentals first: define true positive and false positive for me. Then the classic — your SQL injection rule fires on a request for /products?id=3 OR 1=1, and fires again on /products?id=3. Which firing is the true positive, and what made the difference?',
+    goodAnswer:
+      'A true positive is an alert where the malicious activity is real and confirmed by evidence; a false positive is the rule firing on legitimate behavior. The OR 1=1 firing is the true positive — 1=1 is a classic SQLi tautology payload appended to a parameter, so the evidence says someone tested injection. The plain ?id=3 request is a normal shopper, a false positive. Strong answers say the rule alone never decides it — the payload in the parameter is the evidence.',
+    rubric: ['true positive', 'false positive', 'evidence', 'malicious', 'legitimate', '1=1', 'payload', 'parameter', 'rule'],
+  },
+  {
+    id: 'l1-triage-010',
+    level: 'L1',
+    track: 'triage',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'An alert just landed on your queue. Before you touch a single tool — what are you reading first, and what question are you trying to answer?',
+    goodAnswer:
+      'Read the alert itself first: which rule or detection fired and WHY — what condition it matched, on which host, user, process or traffic. The question to answer is “is this real?” — does the raw evidence behind the rule (the event, the log line, the file) actually support what the rule claims. Strong answers never skip straight to containment or dismissal: they validate the alert’s own evidence, then gather context (asset criticality, user history) before deciding.',
+    rubric: ['alert', 'details', 'rule', 'why', 'matched', 'host', 'user', 'evidence', 'context', 'real'],
+  },
+  {
     id: 'l1-triage-001',
     level: 'L1',
     track: 'triage',
@@ -486,6 +510,30 @@ export const L1_BANK: BankQuestion[] = [
   },
 
   /* ---------------- phishing ---------------- */
+  {
+    id: 'l1-phish-003',
+    level: 'L1',
+    track: 'phishing',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Let us start at the definition: what is phishing — and name the variants you will actually meet on the floor: spear phishing, whaling, smishing, vishing.',
+    goodAnswer:
+      'Phishing is a fraudulent message — usually email — masquerading as a trusted sender to steal credentials or deliver malware. Spear phishing targets a specific person or role with researched lures; whaling targets executives; smishing arrives by SMS; vishing by voice call. Strong answers add why the variants matter operationally: targeted variants survive generic mail filters, so detection leans on user reports and header analysis.',
+    rubric: ['email', 'fraud', 'credential', 'malware', 'spear', 'target', 'whal', 'executive', 'smish', 'sms', 'vish', 'voice'],
+  },
+  {
+    id: 'l1-phish-004',
+    level: 'L1',
+    track: 'phishing',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'A suspicious email is in front of you. Walk me through what you actually examine, in order — headers, sender, links, attachments.',
+    goodAnswer:
+      'Order matters. First the envelope: sender address versus display name, and the reply-to — mismatches are the oldest trick. Second the raw headers: SPF, DKIM, DMARC results and the received chain — did the mail really come from where it claims. Third the links: decode them, read the real domain behind the anchor text, spot look-alike domains. Fourth attachments: never open on a production machine — hash them, check VirusTotal, detonate in a sandbox. Then sweep the mail gateway for everyone else who received it. Strong answers name the order and the why behind it.',
+    rubric: ['sender', 'reply-to', 'header', 'spf', 'dkim', 'dmarc', 'received', 'link', 'domain', 'look-alike', 'attachment', 'hash', 'sandbox', 'gateway'],
+  },
   {
     id: 'l1-phish-001',
     level: 'L1',
@@ -998,6 +1046,30 @@ export const L1_BANK: BankQuestion[] = [
   },
 
   /* threat intelligence (v39 track) */
+  {
+    id: 'l1-intel-004',
+    level: 'L1',
+    track: 'intel',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Warm-up: where does threat intelligence actually COME from? Name the sources and platforms you would lean on during a shift.',
+    goodAnswer:
+      'Free platforms first — AlienVault OTX, IBM X-Force Exchange, Cisco Talos, VirusTotal — for indicator lookups and enrichment. Vendor and community sources: Microsoft and vendor threat blogs, The Hacker News, Malwarebytes Labs, HackRead for the daily picture; ISAC feeds for your sector; and the SIEM plus your own incident history — your best intel is what already hit you. A TIP — threat intelligence platform — aggregates and deduplicates the feeds into indicators your tools can consume. Strong answers separate the lookup platforms from the news flow, and say which one they would check FIRST on a suspicious hash.',
+    rubric: ['virustotal', 'otx', 'x-force', 'talos', 'feed', 'blog', 'isac', 'tip', 'aggregat', 'indicator', 'enrich'],
+  },
+  {
+    id: 'l1-intel-005',
+    level: 'L1',
+    track: 'intel',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'IOC versus IOA — what is the difference, and which one can stop an attack while it is still happening?',
+    goodAnswer:
+      'An IOC — indicator of compromise — is evidence that something ALREADY happened: a file hash, a malicious domain, a registry key, a C2 IP. You hunt it to find blast radius; it is reactive by nature. An IOA — indicator of attack — is the behavior of an attack IN PROGRESS: the sequence of steps, like a macro spawning PowerShell that reaches the internet, or a process dumping LSASS. IOAs are proactive — catch the behavior and you block the attack before the artifacts exist. Strong answers give one concrete example of each and land the punchline: IOCs tell you you were hit, IOAs let you stop the hit.',
+    rubric: ['indicator of compromise', 'ioc', 'ioa', 'indicator of attack', 'behavior', 'already', 'in progress', 'reactive', 'proactive', 'hash', 'domain'],
+  },
   {
     id: 'l1-intel-001',
     level: 'L1',

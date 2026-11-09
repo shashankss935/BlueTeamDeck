@@ -31,7 +31,7 @@ import { Confetti, useTypewriter } from '../interaction'
 import { useInterviewVoice, useVoiceRecorder } from './voice'
 import { cn } from '@/lib/utils'
 import { interviewReportMd, downloadText } from '@/lib/soc/report-export'
-import { PERSONA_COPY, ROUND_SPECS, PROCESS_LENGTHS, processTotal, type RoundKind } from '@/lib/soc/interview-persona'
+import { PERSONA_COPY, ROUND_SPECS, PROCESS_LENGTHS, processTotal, roundMix, type RoundKind } from '@/lib/soc/interview-persona'
 import {
   Mic, MicOff, RotateCcw, Keyboard, Send, PhoneOff, Volume2, User, ShieldCheck,
   Sparkles, AlertTriangle, XCircle, Clock, Copy, Check, ChevronRight, History, Loader2, SkipForward, FileText,
@@ -793,6 +793,7 @@ export function InterviewRoom() {
 
   if (phase === 'idle' || phase === 'starting') {
     const selLen = PROCESS_LENGTHS.find((p) => p.key === lengthKey) ?? PROCESS_LENGTHS[1]!
+    const selMix = roundMix(level, selLen.key)
     return (
       <div className="space-y-4">
         <Confetti fire={confetti} />
@@ -802,7 +803,7 @@ export function InterviewRoom() {
               <Mic className="h-5 w-5 text-cyan-300" /> Interview Room — the 3-round process
             </h1>
             <p className="text-xs text-zinc-500">
-              Pick the job level you are preparing for. Each level runs its own complete interview — a knowledge screen, a hands-on lab and a capstone deep-dive, merged into one continuous process. Every round is sampled fresh from that level’s bank, so no two interviews repeat. The AI interviewer talks, you answer out loud.
+              Pick the job level you are preparing for. Each level runs its own complete interview — and the questions ramp like a real company interview: Round 1 opens with the basics of EVERY topic area, the hands-on lab climbs from warm-up cases to hard ones, and the capstone is the advanced hiring round. No random topic shuffling — one difficulty band at a time, in interview order. The AI interviewer talks, you answer out loud.
             </p>
           </div>
         </div>
@@ -863,19 +864,19 @@ export function InterviewRoom() {
             const hoBands = stats?.handsOn?.bandsByLevel?.[level]
             const countLine =
               r.kind === 'knowledge'
-                ? `${selLen.mix.r1} question${selLen.mix.r1 === 1 ? '' : 's'}`
+                ? `${selMix.r1} question${selMix.r1 === 1 ? '' : 's'}`
                 : r.kind === 'hands-on'
-                  ? `${selLen.mix.r2} live case${selLen.mix.r2 === 1 ? '' : 's'}`
-                  : `${selLen.mix.r3k} question${selLen.mix.r3k === 1 ? '' : 's'} + ${selLen.mix.r3h} capstone case${selLen.mix.r3h === 1 ? '' : 's'}`
+                  ? `${selMix.r2} live case${selMix.r2 === 1 ? '' : 's'}`
+                  : `${selMix.r3k} question${selMix.r3k === 1 ? '' : 's'} + ${selMix.r3h} capstone case${selMix.r3h === 1 ? '' : 's'}`
             const poolLine =
               r.kind === 'knowledge'
                 ? bands
-                  ? `drawn fresh from the ${level} bank — ${bands.basic + bands.intermediate} screen questions (${bands.basic} warm-up · ${bands.intermediate} core), different mix every run`
-                  : 'drawn fresh from the level bank — a different mix every run'
+                  ? `the basics of everything — one warm-up per topic area, walked in interview order, from a pool of ${bands.basic} basic ${level} questions · fresh sample every run`
+                  : 'the basics of everything — one warm-up per topic area, walked in interview order · fresh sample every run'
                 : r.kind === 'hands-on'
                   ? stats?.handsOn?.byLevel?.[level]
-                    ? `sampled from ${stats.handsOn.byLevel[level]} live ${level} cases — you never know which console you sit down at`
-                    : 'sampled from the live-case bank — you never know which console you sit down at'
+                    ? `sampled from ${stats.handsOn.byLevel[level]} live ${level} cases — climbs warm-up → core → advanced, in order, every run`
+                    : 'sampled from the live-case bank — climbs warm-up → core → advanced, in order, every run'
                   : bands && hoBands
                     ? `the hiring round — ${bands.advanced} advanced ${level} questions × ${hoBands.advanced} advanced cases, interleaved`
                     : 'the hiring round — advanced questions interleaved with advanced cases'
@@ -906,27 +907,30 @@ export function InterviewRoom() {
             <span className="text-xs font-semibold text-zinc-300">Process length</span>
           </div>
           <div className="flex gap-1">
-            {PROCESS_LENGTHS.map((o) => (
-              <button
-                key={o.key}
-                onClick={() => setLengthKey(o.key)}
-                title={`${o.mix.r1} screen · ${o.mix.r2} lab cases · ${o.mix.r3k}+${o.mix.r3h} capstone · ${o.minutes}`}
-                className={cn(
-                  'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
-                  lengthKey === o.key ? 'bg-cyan-400 text-zinc-950' : 'glass-inset border border-zinc-800/60 text-zinc-400 hover:text-zinc-200',
-                )}
-              >
-                {o.label}
-                {o.key === 'deep' ? (
-                  <span className="ml-1.5 text-[9px] font-bold uppercase tracking-wider opacity-75">the interview</span>
-                ) : (
-                  <span className="ml-1.5 text-[9px] font-medium uppercase tracking-wider opacity-60">rehearsal</span>
-                )}
-              </button>
-            ))}
+            {PROCESS_LENGTHS.map((o) => {
+              const om = roundMix(level, o.key)
+              return (
+                <button
+                  key={o.key}
+                  onClick={() => setLengthKey(o.key)}
+                  title={`${om.r1} screen · ${om.r2} lab cases · ${om.r3k}+${om.r3h} capstone · ${o.minutes}`}
+                  className={cn(
+                    'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
+                    lengthKey === o.key ? 'bg-cyan-400 text-zinc-950' : 'glass-inset border border-zinc-800/60 text-zinc-400 hover:text-zinc-200',
+                  )}
+                >
+                  {o.label}
+                  {o.key === 'deep' ? (
+                    <span className="ml-1.5 text-[9px] font-bold uppercase tracking-wider opacity-75">the interview</span>
+                  ) : (
+                    <span className="ml-1.5 text-[9px] font-medium uppercase tracking-wider opacity-60">rehearsal</span>
+                  )}
+                </button>
+              )
+            })}
           </div>
           <span className="font-mono text-[10px] text-zinc-500">
-            {processTotal(selLen.mix)} items · {selLen.minutes} · round scorecards between rounds · sampled fresh from the bank every run
+            {processTotal(selMix)} items · {selLen.minutes} · ramp: basic → advanced, never shuffled · scorecard between rounds
           </span>
           <div className="ml-auto flex items-center gap-3">
             {stats ? (

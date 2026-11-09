@@ -173,6 +173,18 @@ export const L3_BANK: BankQuestion[] = [
 
   /* ---------------- malware analysis ---------------- */
   {
+    id: 'l3-mal-005',
+    level: 'L3',
+    track: 'malware-analysis',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Calibration question before the deep tradecraft: what questions is malware analysis actually answering for the SOC — and when a new sample arrives, what do you check FIRST?',
+    goodAnswer:
+      'The questions the SOC needs answered: what is this thing capable of — family and capability; what did it do on the host — persistence, files, credentials; what indicators can we hunt and block across the estate; and did AV miss it because of evasion. First check is the cheapest: the hashes — MD5/SHA256 — against known-bad, VirusTotal and X-Force; a known family answer saves hours. Then static triage — strings, imports, embedded URLs — then controlled detonation. Strong answers order the work cheapest-evidence-first and say WHY: sandbox time is expensive, hash lookups are free.',
+    rubric: ['family', 'capability', 'persistence', 'indicator', 'hunt', 'evasion', 'hash', 'virustotal', 'static', 'strings', 'imports', 'sandbox', 'first'],
+  },
+  {
     id: 'l3-mal-001',
     level: 'L3',
     track: 'malware-analysis',
@@ -207,6 +219,18 @@ export const L3_BANK: BankQuestion[] = [
   },
 
   /* ---------------- C2 & evasion ---------------- */
+  {
+    id: 'l3-c2-006',
+    level: 'L3',
+    track: 'c2',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Strip it down for me first: what is command and control at its simplest — and what does a beacon look like from the network side?',
+    goodAnswer:
+      'C2 is the malware’s channel for receiving instructions and returning results — the operator’s hands on the implant, over attacker-controlled infrastructure. A beacon from the network side: periodic callbacks at a rough interval with jitter, consistent small requests out and tasking-sized responses in, destinations the host never talked to before, odd user agents or raw-IP HTTP where TLS belongs, DNS lookups that smell like encoded data. Strong answers know the paradox: real beacons hide in sleeps and domain fronting, so the network-side portrait is statistical — rhythm and novelty — not a single signature.',
+    rubric: ['channel', 'instruction', 'callback', 'interval', 'jitter', 'periodic', 'task', 'exfil', 'user agent', 'dns', 'destination', 'rhythm'],
+  },
   {
     id: 'l3-c2-001',
     level: 'L3',
@@ -254,6 +278,18 @@ export const L3_BANK: BankQuestion[] = [
 
   /* ---------------- cloud & identity (L3) ---------------- */
   {
+    id: 'l3-cloud-003',
+    level: 'L3',
+    track: 'cloud',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Grounding question first: what telemetry exists ONLY because identity moved to the cloud — and what attack does each one let you catch?',
+    goodAnswer:
+      'Sign-in logs with full context — IP, geo, device state, client app, MFA detail per attempt — catch impossible travel, MFA-fatigue bursts and token replay. Conditional-access evaluation results show not just what was allowed but what your policy WOULD have done — policy gaps become visible. Audit logs expose role, permission and OAuth consent changes — consent phishing and admin-grant persistence. Token issuance and refresh patterns expose token theft and pass-the-token. Strong answers contrast with on-prem: a DC never told you the geo of each logon or the MFA method used — cloud identity telemetry is richer, but only if someone is watching it.',
+    rubric: ['sign-in', 'mfa', 'geo', 'impossible travel', 'conditional access', 'audit', 'consent', 'oauth', 'token', 'refresh', 'on-prem'],
+  },
+  {
     id: 'l3-cloud-001',
     level: 'L3',
     track: 'cloud',
@@ -277,6 +313,18 @@ export const L3_BANK: BankQuestion[] = [
   },
 
   /* ---------------- program leadership ---------------- */
+  {
+    id: 'l3-prog-007',
+    level: 'L3',
+    track: 'program',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'Before the program questions: detection engineering and threat hunting — what is the difference as DISCIPLINES, and where does the work hand over?',
+    goodAnswer:
+      'Detection engineering builds durable, tested, automated detections at scale — rules with owners, tests, version control and measured efficacy. Threat hunting searches the NOT-yet-detected — hypotheses driven over telemetry to find what no rule covers. The handover is the flywheel: every confirmed hunt finding graduates into a new detection or a telemetry-coverage request, so hunting shrinks its own future workload and the detection library grows where attacks actually happened. Strong answers can name which side owns validation and which side owns exploration — and why a program needs both.',
+    rubric: ['detection', 'hunt', 'hypothesis', 'telemetry', 'automate', 'rule', 'owner', 'test', 'graduate', 'coverage', 'gap', 'both'],
+  },
   {
     id: 'l3-prog-001',
     level: 'L3',
