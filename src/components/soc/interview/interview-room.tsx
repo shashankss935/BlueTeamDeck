@@ -269,7 +269,13 @@ export function InterviewRoom() {
   const [lastResp, setLastResp] = useState<AnswerResp | null>(null)
   const [followUp, setFollowUp] = useState<string | null>(null)
   const [report, setReport] = useState<RunReport | null>(null)
-  const [stats, setStats] = useState<{ total: number; byLevel: Record<string, number>; bySource: Record<string, number>; handsOn?: { total: number; byLevel: Record<string, number> } } | null>(null)
+  const [stats, setStats] = useState<{
+    total: number
+    byLevel: Record<string, number>
+    bySource: Record<string, number>
+    bandsByLevel?: Record<string, { basic: number; intermediate: number; advanced: number }>
+    handsOn?: { total: number; byLevel: Record<string, number>; bandsByLevel?: Record<string, { basic: number; intermediate: number; advanced: number }> }
+  } | null>(null)
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [error, setError] = useState<string | null>(null)
   const [autoListen, setAutoListen] = useState(true)
@@ -796,7 +802,7 @@ export function InterviewRoom() {
               <Mic className="h-5 w-5 text-cyan-300" /> Interview Room — the 3-round process
             </h1>
             <p className="text-xs text-zinc-500">
-              Pick the job level you are preparing for. Each level runs its own complete interview — a knowledge screen, a hands-on lab and a capstone deep-dive, merged into one continuous process. The AI interviewer talks, you answer out loud.
+              Pick the job level you are preparing for. Each level runs its own complete interview — a knowledge screen, a hands-on lab and a capstone deep-dive, merged into one continuous process. Every round is sampled fresh from that level’s bank, so no two interviews repeat. The AI interviewer talks, you answer out loud.
             </p>
           </div>
         </div>
@@ -853,6 +859,26 @@ export function InterviewRoom() {
         <div className="grid gap-3 md:grid-cols-3">
           {ROUND_SPECS[level].map((r, i) => {
             const km = KIND_META[r.kind]
+            const bands = stats?.bandsByLevel?.[level]
+            const hoBands = stats?.handsOn?.bandsByLevel?.[level]
+            const countLine =
+              r.kind === 'knowledge'
+                ? `${selLen.mix.r1} question${selLen.mix.r1 === 1 ? '' : 's'}`
+                : r.kind === 'hands-on'
+                  ? `${selLen.mix.r2} live case${selLen.mix.r2 === 1 ? '' : 's'}`
+                  : `${selLen.mix.r3k} question${selLen.mix.r3k === 1 ? '' : 's'} + ${selLen.mix.r3h} capstone case${selLen.mix.r3h === 1 ? '' : 's'}`
+            const poolLine =
+              r.kind === 'knowledge'
+                ? bands
+                  ? `drawn fresh from the ${level} bank — ${bands.basic + bands.intermediate} screen questions (${bands.basic} warm-up · ${bands.intermediate} core), different mix every run`
+                  : 'drawn fresh from the level bank — a different mix every run'
+                : r.kind === 'hands-on'
+                  ? stats?.handsOn?.byLevel?.[level]
+                    ? `sampled from ${stats.handsOn.byLevel[level]} live ${level} cases — you never know which console you sit down at`
+                    : 'sampled from the live-case bank — you never know which console you sit down at'
+                  : bands && hoBands
+                    ? `the hiring round — ${bands.advanced} advanced ${level} questions × ${hoBands.advanced} advanced cases, interleaved`
+                    : 'the hiring round — advanced questions interleaved with advanced cases'
             return (
               <div key={r.key} className={cn('glass-card relative rounded-xl border p-4', i === 0 ? 'border-zinc-800/60' : 'border-zinc-800/60')}>
                 <div className="flex items-center justify-between">
@@ -866,13 +892,8 @@ export function InterviewRoom() {
                 </div>
                 <div className="mt-2 text-sm font-semibold text-zinc-100">{r.label}</div>
                 <p className="mt-1 text-[11px] leading-snug text-zinc-500">{r.brief}</p>
-                <div className="mt-2 font-mono text-[10px] text-zinc-600">
-                  {r.kind === 'knowledge'
-                    ? `${selLen.mix.r1} question${selLen.mix.r1 === 1 ? '' : 's'}`
-                    : r.kind === 'hands-on'
-                      ? `${selLen.mix.r2} live case${selLen.mix.r2 === 1 ? '' : 's'}`
-                      : `${selLen.mix.r3k} question${selLen.mix.r3k === 1 ? '' : 's'} + ${selLen.mix.r3h} capstone case${selLen.mix.r3h === 1 ? '' : 's'}`}
-                </div>
+                <div className="mt-2 font-mono text-[11px] font-bold text-zinc-300">{countLine}</div>
+                <div className="mt-0.5 text-[10px] leading-snug text-zinc-600">{poolLine}</div>
               </div>
             )
           })}
@@ -896,11 +917,16 @@ export function InterviewRoom() {
                 )}
               >
                 {o.label}
+                {o.key === 'deep' ? (
+                  <span className="ml-1.5 text-[9px] font-bold uppercase tracking-wider opacity-75">the interview</span>
+                ) : (
+                  <span className="ml-1.5 text-[9px] font-medium uppercase tracking-wider opacity-60">rehearsal</span>
+                )}
               </button>
             ))}
           </div>
           <span className="font-mono text-[10px] text-zinc-500">
-            {processTotal(selLen.mix)} items · {selLen.minutes} · round scorecards between rounds
+            {processTotal(selLen.mix)} items · {selLen.minutes} · round scorecards between rounds · sampled fresh from the bank every run
           </span>
           <div className="ml-auto flex items-center gap-3">
             {stats ? (

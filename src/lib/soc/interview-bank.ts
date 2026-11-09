@@ -75,6 +75,8 @@ export const TRACK_META: Record<string, string> = {
   malware: 'Malware',
   ir: 'Incident Response',
   behavioral: 'Behavioral',
+  webapp: 'Web App Security',
+  crypto: 'Cryptography',
   investigation: 'Investigation Depth',
   lateral: 'Lateral Movement',
   ransomware: 'Ransomware & Containment',
@@ -150,6 +152,9 @@ export const TRACK_PROBES: Record<InterviewLevel, Record<string, string[]>> = {
     phishing: ['How would you find out whether anyone else in the company received the same email?'],
     malware: ['How do you tell whether the malware actually executed, or was just blocked?'],
     ir: ['Who do you notify, in what order, and what do you say to them?'],
+    webapp: ['How would that attack show up in the web or proxy logs — name the pattern you would search for.'],
+    crypto: ['Where does that show up in YOUR daily work — name one artifact you would handle differently because of it.'],
+    intel: ['How would you turn that into something actionable on your shift — name the exact next step.'],
     behavioral: ['Give me the specific thing you changed after that experience.'],
   },
   L2: {
@@ -325,8 +330,11 @@ export interface BankStats {
   byLevel: Record<InterviewLevel, number>
   bySource: Record<BankSource, number>
   tracksByLevel: Record<InterviewLevel, string[]>
+  /** v39: knowledge-bank size per difficulty band, per level — the room's
+   *  round-plan cards show these as the pool each round samples from. */
+  bandsByLevel: Record<InterviewLevel, Record<InterviewDifficulty, number>>
   /** v32: the hands-on investigation banks, counted separately. */
-  handsOn: { total: number; byLevel: Record<InterviewLevel, number> }
+  handsOn: { total: number; byLevel: Record<InterviewLevel, number>; bandsByLevel: Record<InterviewLevel, Record<InterviewDifficulty, number>> }
 }
 
 export function bankStats(): BankStats {
@@ -337,14 +345,21 @@ export function bankStats(): BankStats {
   for (const lvl of Object.keys(BANKS) as InterviewLevel[]) {
     tracksByLevel[lvl] = [...new Set(BANKS[lvl].map((q) => q.track))]
   }
+  const bandsFor = (bank: BankQuestion[]): Record<InterviewDifficulty, number> => ({
+    basic: bank.filter((q) => q.difficulty === 'basic').length,
+    intermediate: bank.filter((q) => q.difficulty === 'intermediate').length,
+    advanced: bank.filter((q) => q.difficulty === 'advanced').length,
+  })
   return {
     total: all.length,
     byLevel: { L1: L1_BANK.length, L2: L2_BANK.length, L3: L3_BANK.length },
     bySource,
     tracksByLevel,
+    bandsByLevel: { L1: bandsFor(L1_BANK), L2: bandsFor(L2_BANK), L3: bandsFor(L3_BANK) },
     handsOn: {
       total: L1_HANDS_ON.length + L2_HANDS_ON.length + L3_HANDS_ON.length,
       byLevel: { L1: L1_HANDS_ON.length, L2: L2_HANDS_ON.length, L3: L3_HANDS_ON.length },
+      bandsByLevel: { L1: bandsFor(L1_HANDS_ON), L2: bandsFor(L2_HANDS_ON), L3: bandsFor(L3_HANDS_ON) },
     },
   }
 }

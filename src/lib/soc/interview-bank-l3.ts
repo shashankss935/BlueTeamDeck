@@ -356,4 +356,97 @@ export const L3_BANK: BankQuestion[] = [
       'A stated intent — which technique it detects, mapped to ATT&CK, written in one sentence anyone can audit; a declared data dependency — which telemetry it requires and what happens when that source dies, because a rule over a dead log source is silent, not correct; a MEASURED false-positive rate from staging or production — a number, not a feeling; a validation path — a replay event or purple-team atomic that proves it still fires, checked on a cadence; and maintainability — version control, tags, a named owner, a review date. Strong answers add the honesty clause: the rule documents what it CANNOT see — the telemetry gap it tolerates — so coverage conversations are truthful. A rule that only "works today" with no intent, no dependency note and no owner is technical debt wearing a Sigma tag.',
     rubric: ['intent', 'att&ck', 'technique', 'telemetry', 'dependency', 'false positive', 'measured', 'validation', 'replay', 'owner', 'review', 'coverage'],
   },
+
+  /* ---------------- v39: field-tested additions ---------------- */
+  {
+    id: 'l3-hunt-006',
+    level: 'L3',
+    track: 'hunting',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt:
+      'There is a maturity model for hunting programs — zero through five. Grade where most SOCs actually sit, and tell me exactly how you move a team one level up.',
+    goodAnswer:
+      'The Taati-style scale: HM0 — no hunting, HM1 — minimal, alert-driven only, HM2 — indicator-driven searches from feeds, HM3 — hypothesis-driven hunts with documented procedures, HM4 — creative, data-driven hunts with custom analytics, HM5 — leading, automated, feeding detection engineering continuously. Most real SOCs sit at HM1-2 — buying feeds and searching for IOCs and calling it hunting. Moving one level, concretely: install the habit, not the ambition — a standing cadence, one hypothesis per cycle, each hunt with a written hypothesis, data stack, query, result and outcome document; turn each finding into either a detection, a telemetry request or a documented negative — that artifact trail is what makes it HM3. Strong answers resist skipping levels: creative hunting HM4 without the HM3 discipline produces one-off brilliance nobody can reproduce.',
+    rubric: ['maturity', 'indicator-driven', 'hypothesis', 'cadence', 'document', 'outcome', 'negative', 'detection', 'telemetry', 'reproduce'],
+    probe: 'Your team ran twelve hypothesis hunts last quarter, all negative. Leadership asks why you are wasting time — answer them.',
+  },
+  {
+    id: 'l3-de-008',
+    level: 'L3',
+    track: 'detection-eng',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt:
+      'What is Sigma, honestly — what does it give you, and where does it stop delivering?',
+    goodAnswer:
+      'Sigma is an open, YAML-based signature format for detections — describe the logic once — field, modifier, condition — and convert it into the query language your SIEM speaks: Splunk, Sentinel, Elastic, QRadar. What it gives: vendor-neutral detections that survive a SIEM migration, a shared public corpus of community rules mapped to ATT&CK, code-reviewable logic in version control. Where it stops: conversion is not translation — field names and content types drift per vendor and per log source, so every converted rule still needs source-specific validation; it expresses stateless event logic well but stateful correlations — multi-event sequences with thresholds — poorly; and it will not fix bad telemetry: a Sigma rule over a log source you do not collect detects nothing. Strong answers treat it as the source format in a detection-as-code pipeline — the YAML is versioned, tested, converted and validated in CI — never as magic portability.',
+    rubric: ['sigma', 'yaml', 'convert', 'siem', 'vendor-neutral', 'version', 'community', 'correlation', 'telemetry', 'validate', 'pipeline'],
+    probe: 'A migrated Sigma rule runs clean but fires on nothing for a week. How do you tell broken conversion from dead telemetry from a truly quiet environment?',
+  },
+  {
+    id: 'l3-de-009',
+    level: 'L3',
+    track: 'detection-eng',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'How do you validate a detection BEFORE production trusts it — walk me through the machinery: atomics, replay, CI.',
+    goodAnswer:
+      'The machinery has three layers. Atomics: each rule ships with a concrete execution that triggers it — an Atomic Red Team technique, a scripted event, a captured packet — so the trigger is reproducible on demand. Replay: the atomics run in a staging tenant or against captured event corpora, and the rule must fire on the atomic corpus AND stay quiet on a benign corpus — both assertions are checked, giving you a measured true-positive rate and a measured false-positive rate as numbers. CI: the pipeline lints the rule, resolves its field mappings per log source, converts to target SIEM syntax, runs the replay assertions, and gates merges — a rule that cannot demonstrate its own trigger does not ship. Then the loop that keeps it true: scheduled re-runs catch telemetry drift — a source that goes quiet breaks the build. Strong answers name the failure mode this kills: the detection that was tested once, in someone’s memory, against an environment that no longer exists.',
+    rubric: ['atomic', 'replay', 'staging', 'corpus', 'assertion', 'true positive', 'false positive', 'ci', 'lint', 'convert', 'drift', 'gate'],
+    probe: 'CI is green but an analyst swears the rule missed a real incident last night. Where does the chain break first?',
+  },
+  {
+    id: 'l3-c2-005',
+    level: 'L3',
+    track: 'c2',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'C2 hiding inside trusted binaries and trusted channels — living-off-the-land C2. How do you build principled detection when every element of the traffic is legitimate?',
+    goodAnswer:
+      'You stop scoring the elements and score the STRUCTURE: the process is legit, the destination is legit, so the tell is the relationship graph — a binary that normally talks to two vendor endpoints now talking to a residential IP; TLS fingerprints — JA3/JA4 — that bind the malware library even inside trusted SNI; beacon timing structure — inter-arrival regularity and jitter fitting a distribution real user activity does not; and traffic economics — outbound volume, connection counts, periodicity per process, baselined per host class. Second pillar: identity and process context — the account the process runs as, its parent chain, whether that binary EVER took that role elsewhere in the estate. Strong answers accept the economics: this is the haystack problem, so the detection is statistical with a tuned threshold and a human review queue — and they name the evasion war honestly: the attacker rotates fingerprints, so the durable detection is on structure and behavior, not on any single fingerprint.',
+    rubric: ['structure', 'graph', 'ja3', 'ja4', 'beacon', 'jitter', 'periodicity', 'baseline', 'process', 'relationship', 'statistical', 'evasion'],
+    probe: 'The operator moves to domain-fronted C2 with valid vendor SNI. Which of your pillars still see it — which go blind?',
+  },
+  {
+    id: 'l3-mal-004',
+    level: 'L3',
+    track: 'malware-analysis',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'The sample is packed — high entropy, three sections, nothing readable. Walk me through your unpacking workflow to get at the real code.',
+    goodAnswer:
+      'The workflow, static first because it is cheap: identify the packer — entropy per section, section names, import table size, signatures from DIE or PEiD — and check whether a public unpacker exists for that packer generation. If not, dynamic: run under a controlled debugger or an instrumented sandbox and catch the moment of handoff — set breakpoints on the transfers: VirtualAlloc or VirtualProtect with RWX, then execution jumping into the newly written region; at the original entry point — OEP — dump the image with Scylla or x64dbg plugins and rebuild the import table. When the sample refuses — anti-debug, VM checks, sleep tricks — escalate to emulation: a Unicorn or qiling harness, or a sandbox with clock and API fakery. Strong answers add the pragmatic branch: for TRIAGE you often never unpack — config extraction tools for the known families, YARA over the dumped memory, and the network behavior — because the mission is detections and IOCs, not a beauty shot of the code.',
+    rubric: ['entropy', 'packer', 'import', 'virtualalloc', 'oep', 'dump', 'scylla', 'emulation', 'anti-debug', 'config', 'yara', 'triage'],
+    probe: 'The sample unpacks a second stage that checks for a specific domain before decrypting. How do you get the config without live infrastructure?',
+  },
+  {
+    id: 'l3-prog-006',
+    level: 'L3',
+    track: 'program',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'You are the first detection engineer hired into a SOC that has only vendor default rules. Walk me through your first ninety days.',
+    goodAnswer:
+      'Days 1-30 — see the ground truth: what telemetry exists, what log sources arrive and their quality, what the default rules actually fire on — and inventory the crown jewels with the business, because detection priorities come from what hurts the business, not from a ATT&CK matrix colormap. Days 31-60 — instrument the baseline: centralize rules in version control with the Sigma-style source format, build the CI validation loop, take the top ten ATT&CK techniques for the real threats and write one quality detection each with measured false-positive rates — this is the proof of value the floor can see. Days 61-90 — make it a program: the coverage map against those priorities, the telemetry gap list with cost to close, the on-call integration — alerts route, document, and get reviewed — and the first purple-team validation cycle with the red team. Strong answers end with the discipline: every rule has an owner, a measured FP rate and a review date — the program is the pipeline, not the rule count.',
+    rubric: ['telemetry', 'inventory', 'crown jewels', 'version control', 'ci', 'validation', 'top', 'coverage', 'gap', 'purple', 'owner', 'false positive'],
+    probe: 'The SOC lead wants 200 rules by day 90 to impress the CISO. Argue against it — what number do you put on the board instead?',
+  },
+  {
+    id: 'l3-intel-005',
+    level: 'L3',
+    track: 'intel',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Leadership reads a vendor report and asks: "Was that actor in our network?" How do you answer with intellectual honesty — attribution discipline in one briefing?',
+    goodAnswer:
+      'You separate three questions the report merges into one. Intrusion: do the CONCRETE indicators — infrastructure, hashes, tooling — exist in our telemetry, when, and what did they touch — this is answerable with a hunt and either a finding or a documented negative. Capability exposure: do we run the technologies the actor’s TTPs target, and do our detections cover those techniques — answerable from the coverage map regardless of the actor. Attribution: WHO did it — and here the discipline holds: state the report’s claim with ITS confidence level, name what would change our assessment, and refuse to upgrade "indicator overlap" into "we were targeted by Actor X" — overlap is shared infrastructure, commodity tooling or coincidence until behavior proves more. Strong answers brief in exactly that order — facts, exposure, then attribution with a confidence label — and write the negative hunts down, because the absence of evidence in un-reviewed telemetry is not evidence of absence.',
+    rubric: ['indicator', 'hunt', 'negative', 'coverage', 'capability', 'attribution', 'confidence', 'evidence', 'commodity', 'overlap', 'briefing'],
+    probe: 'Your hunt finds one overlapping hash on a lab machine, six months ago. What exactly goes in the leadership slide?',
+  },
 ]

@@ -444,4 +444,97 @@ export const L2_BANK: BankQuestion[] = [
       'Lateral movement is an attacker using one compromised identity or host to reach others — workstation to server, server to server — over remote-execution and remote-access mechanisms: PsExec-style service installs, WMI, WinRM, RDP, scheduled tasks. The cleanest first picture in a Windows estate: Security 4624 with logon Type 3 (network logon) and Type 10 (remote interactive) correlated across hosts — one account suddenly authenticating onto many hosts it never touched before is the signature — plus 4688 process creation for what ran on arrival, and 7045 service installs for PsExec-family tooling. Strong answers name at least two mechanisms AND the specific event IDs, because the log sources are what make the detection real.',
     rubric: ['lateral', 'credential', 'remote', 'psexec', 'wmi', 'winrm', 'rdp', '4624', 'type 3', '4688', '7045', 'account'],
   },
+
+  /* ---------------- v39: field-tested additions ---------------- */
+  {
+    id: 'l2-inv-014',
+    level: 'L2',
+    track: 'investigation',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt:
+      'A colleague says they suspect a Golden Ticket in the environment. What does that actually mean technically — how would you confirm or dismiss it, and if it is real, what does remediation look like?',
+    goodAnswer:
+      'A Golden Ticket is a forged TGT signed with the KRBTGT account’s NTLM hash — the attacker owns domain-wide identity: any user, any group, any lifetime they want. Confirming: look for anomalies in 4768/4769 traffic — tickets with absurd lifetimes, usernames that do not exist, missing pre-auth patterns; correlate 4624 type 3 logons whose claims do not match the account’s real group memberships; and pivot on the source that showed credential dumping on the KRBTGT hash — Mimikatz DCSync or lsass access is the usual origin. Remediation is specific and famously painful: reset the KRBTGT password TWICE — the old hash validates existing tickets, so one reset is not enough — from a clean machine, well outside business hours, because the second reset breaks every legitimate ticket too. Strong answers also close the original entry vector: a KRBTGT reset without removing the foothold just re-runs the clock.',
+    rubric: ['krbtgt', 'tgt', 'forge', '4768', '4769', 'lifetime', 'mimikatz', 'reset', 'twice', 'ticket', 'foothold'],
+    probe: 'You reset KRBTGT twice and the beacons stop. Why is the case still open — what have you not proven yet?',
+  },
+  {
+    id: 'l2-inv-015',
+    level: 'L2',
+    track: 'investigation',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Living-off-the-land: an attacker does everything with certutil, bitsadmin and mshta — binaries that belong on the machine. Talk me through how you investigate that, and how you separate abuse from normal admin work.',
+    goodAnswer:
+      'The binaries are trusted, so the signal moves to CONTEXT: process lineage — Sysmon 1 — certutil born from winword or from a user shell is a different animal than certutil from a packaging script; command lines — certutil with -urlcache -f downloading from an IP is exfiltration or dropper behavior, full stop; network correlation — Sysmon 3 — what did the process fetch, from where, and did anything else on the estate touch that infrastructure. Separating abuse from admin: baseline the tool’s normal parents, arguments and destinations per environment — the delta IS the detection; check script-block logging 4104 for the surrounding automation; and weigh frequency — one download from a CDN versus beacon-like pulls. Strong answers accept the hard truth: you cannot block these binaries everywhere, so the detection is on behavior — lineage, arguments, destinations — and they say so.',
+    rubric: ['certutil', 'bitsadmin', 'mshta', 'lineage', 'parent', 'command line', 'sysmon', 'baseline', 'delta', 'behavior', '4104'],
+    probe: 'The same certutil pattern appears on three hosts, always from the same service account. Legit deployment tool or intruder — how do you decide?',
+  },
+  {
+    id: 'l2-lat-006',
+    level: 'L2',
+    track: 'lateral',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Explain DCSync to me — what the attacker actually does — and then walk me through detecting it in the logs.',
+    goodAnswer:
+      'DCSync is abusing the Directory Replication Service: the attacker issues a replication request — MS-DRSR — to a domain controller as if they WERE a domain controller, and the DC hands over every hash in the directory, including KRBTGT. The tell is authorization: replication rights — Replicating Directory Changes and its domain-wide variant — belong to DCs and a handful of admins, so the detection is 4662 on the domain controller with ObjectServer DS and the replication GUIDs, from an account or host that is NOT a DC; pair it with 4624 type 3 to the DC from a workstation — workstations do not replicate — and with 4648 explicit-credential events to the DC. Strong answers name Mimikatz as the classic client, mention that a NEW grant of replication rights — 5136 and ACL changes — is the setup stage to catch, and know the cure if it fired: KRBTGT reset twice, because DCSync is usually the gateway to a Golden Ticket.',
+    rubric: ['dcsync', 'replication', 'drsr', '4662', 'domain controller', 'krbtgt', '4624', 'workstation', '5136', 'mimikatz', 'golden ticket'],
+    probe: '4662 shows replication from a host that turns out to be a retired DC still online. Real threat or false positive — and what do you do with the host either way?',
+  },
+  {
+    id: 'l2-ran-006',
+    level: 'L2',
+    track: 'ransomware',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt:
+      'Ransomware has a preparation phase before a single file encrypts. Talk me through the pre-encryption tells, in order, and what you do the moment you see them.',
+    goodAnswer:
+      'The preparation trail is loud if you watch for it: credential theft and privilege escalation first — lsass access, new Domain Admins; then defense preparation — vssadmin delete shadows or wmic shadowcopy delete — event 4104 and Sysmon process events, security tool services stopped, backups unmounted or their jobs killed; then staging — massive file reads on file shares, archive or rare executables dropped, new services with.bat or.exe payloads pushed to many hosts; the classic last tell is mass file RENAMES starting on one share. The moment any of it shows: isolate the affected hosts immediately — seconds matter more than certainty at this stage — freeze what you can of backups, page the incident commander, and start the reach map of what else holds those shares. Strong answers know the order matters operationally: shadow-copy deletion with no visible backup job is the single highest-signal artifact in the whole chain.',
+    rubric: ['shadow', 'vssadmin', '4104', 'backup', 'service', 'staging', 'rename', 'share', 'isolate', 'page', 'reach'],
+    probe: 'You catch shadow-copy deletion on one file server, nothing else yet. Isolate one host or pull the subnet — argue your call.',
+  },
+  {
+    id: 'l2-qry-005',
+    level: 'L2',
+    track: 'queries',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Write me — in words or in KQL — the detection for Kerberoasting, and tell me what it will miss.',
+    goodAnswer:
+      'The mechanics: the attacker requests TGS tickets for SPNs — service principal names — to crack their hashes offline. The detection lives on the domain controller 4769 events: one ACCOUNT requesting TGS tickets for MANY distinct SPNs in a short window — the count is the signal, humans request a handful; the sharper cut is EncryptionType 0x17 — RC4 — requested by modern systems that normally negotiate AES, because tools default to RC4 for crackability. In KQL shape: SecurityEvent | where EventID == 4769 | where TicketEncryptionType == "0x17" | summarize SPNCount=dcount(ServiceName), FirstRequest=min(TimeGenerated), LastRequest=max(TimeGenerated) by Account | where SPNCount > 10. What it misses: slow-and-low roasting spread over days — so add a 24-48h rolling window per account; AES-roasting tools; and service accounts whose legitimate apps DO request dozens of SPNs — baseline those first or the rule drowns. Strong answers state both the query AND the misses unprompted.',
+    rubric: ['4769', 'tgs', 'spn', 'rc4', '0x17', 'dcount', 'summarize', 'window', 'aes', 'baseline', 'miss'],
+    probe: 'Your rule fires on a monitoring platform every Monday at 06:00. Tune it — without blinding it to a real roast on a Monday at 06:00.',
+  },
+  {
+    id: 'l2-cloud-005',
+    level: 'L2',
+    track: 'cloud',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Adversary-in-the-middle phishing: the user completed MFA and the attacker walked away with a session token. Walk me through the investigation and the immediate containment, in order.',
+    goodAnswer:
+      'First the containment order, because tokens beat passwords: revoke ALL sessions and refresh tokens for the account — sign-in logs show the sessions, Entra ID revokes them; force password reset — the attacker has MFA-satisfied access but usually not the factor itself; kill the OAuth grants and inbox rules they created in the window they held the session. Then the investigation: sign-in logs — the AiTM session shows a datacenter IP, unfamiliar user agent and device state RIGHT AFTER the legitimate one, same user, seconds apart; the phishing domain in proxy logs and mail trace — who else clicked it; and the post-auth actions — mail reads, consent grants, files touched. Strong answers name the systemic fixes: phishing-resistant factors — FIDO2 — conditional access with device compliance, token protection where available, and the honest note that password resets alone do NOT evict a stolen token — revocation is the move.',
+    rubric: ['token', 'session', 'revoke', 'reset', 'oauth', 'inbox rule', 'sign-in', 'datacenter', 'aitm', 'fido2', 'conditional access'],
+    probe: 'You revoked everything, and thirty minutes later the same datacenter IP is back with a fresh session. What did you miss?',
+  },
+  {
+    id: 'l2-com-004',
+    level: 'L2',
+    track: 'comms',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt:
+      'Your incident just became a reportable data breach. Talk me through the notification track — who gets told, by when, and what the analyst owes that process.',
+    goodAnswer:
+      'The track: Legal owns regulatory notification — GDPR gives 72 hours to the supervisory authority from awareness, with content: nature of the breach, categories and approximate numbers of data subjects and records, DPO contact, likely consequences, measures taken; HR and PR own employee and customer communication; leadership owns clients and partners per contract. The analyst’s debt to that machine: FACTS with timestamps — what data categories the affected accounts could reach, evidence-backed first-compromise time, the window of exposure, what was contained when — because legal drafts from your timeline and a wrong hour changes the story they file. Strong answers hold the discipline: never speculate on counts in writing, mark estimates as estimates, and route everything through the incident commander — one voice leaves the room.',
+    rubric: ['gdpr', '72', 'legal', 'notification', 'data subject', 'timeline', 'window', 'estimate', 'incident commander', 'regulator'],
+    probe: 'Leadership wants to say "no data was accessed" and you cannot prove that yet. What do you write instead?',
+  },
 ]

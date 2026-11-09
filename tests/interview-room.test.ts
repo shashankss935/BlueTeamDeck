@@ -77,11 +77,11 @@ describe('interview bank integrity', () => {
     }
   })
 
-  test('bank size per level meets the designed minimums', () => {
-    expect(BANKS.L1.length).toBeGreaterThanOrEqual(50)
-    expect(BANKS.L2.length).toBeGreaterThanOrEqual(30)
-    expect(BANKS.L3.length).toBeGreaterThanOrEqual(25)
-    expect(all.length).toBeGreaterThanOrEqual(105)
+  test('bank size per level meets the designed minimums (v39 expanded pools)', () => {
+    expect(BANKS.L1.length).toBeGreaterThanOrEqual(85)
+    expect(BANKS.L2.length).toBeGreaterThanOrEqual(44)
+    expect(BANKS.L3.length).toBeGreaterThanOrEqual(35)
+    expect(all.length).toBeGreaterThanOrEqual(165)
   })
 
   test('every level has at least 2 basic / 2 intermediate / 2 advanced questions', () => {
@@ -107,6 +107,24 @@ describe('interview bank integrity', () => {
     expect(s.total).toBe(all.length)
     expect(s.byLevel.L1 + s.byLevel.L2 + s.byLevel.L3).toBe(all.length)
     expect(s.bySource.guide + s.bySource.playbook + s.bySource.field).toBe(all.length)
+  })
+
+  test('bankStats exposes per-level difficulty bands (the room pool-depth lines)', () => {
+    const s = bankStats()
+    for (const lvl of ['L1', 'L2', 'L3'] as InterviewLevel[]) {
+      const bands = s.bandsByLevel[lvl]!
+      const sum = bands.basic + bands.intermediate + bands.advanced
+      expect(sum).toBe(BANKS[lvl].length)
+      expect(bands.basic).toBeGreaterThanOrEqual(2)
+      expect(bands.intermediate).toBeGreaterThanOrEqual(2)
+      expect(bands.advanced).toBeGreaterThanOrEqual(2)
+      const ho = s.handsOn.bandsByLevel[lvl]!
+      expect(ho.basic + ho.intermediate + ho.advanced).toBe(HANDS_ON_BANKS[lvl].length)
+    }
+    // v39: the L1 bank carries the field-tested classics — new tracks present
+    expect(s.tracksByLevel.L1).toContain('webapp')
+    expect(s.tracksByLevel.L1).toContain('crypto')
+    expect(s.tracksByLevel.L1).toContain('intel')
   })
 })
 
@@ -216,10 +234,10 @@ describe('buildProcess — v38 merged 3-round process', () => {
 describe('v32 hands-on investigation bank', () => {
   const allHandsOn = [...HANDS_ON_BANKS.L1, ...HANDS_ON_BANKS.L2, ...HANDS_ON_BANKS.L3]
 
-  test('twelve/thirteen hands-on cases per level, all field-sourced', () => {
-    expect(HANDS_ON_BANKS.L1.length).toBe(12)
-    expect(HANDS_ON_BANKS.L2.length).toBe(13)
-    expect(HANDS_ON_BANKS.L3.length).toBe(12)
+  test('fourteen/fifteen/fourteen hands-on cases per level, all field-sourced', () => {
+    expect(HANDS_ON_BANKS.L1.length).toBe(14)
+    expect(HANDS_ON_BANKS.L2.length).toBe(15)
+    expect(HANDS_ON_BANKS.L3.length).toBe(14)
     for (const q of allHandsOn) expect(q.source).toBe('field')
   })
 
@@ -259,8 +277,8 @@ describe('v32 hands-on investigation bank', () => {
 
   test('bankStats reports the hands-on banks separately', () => {
     const s = bankStats()
-    expect(s.handsOn.total).toBe(37)
-    expect(s.handsOn.byLevel).toEqual({ L1: 12, L2: 13, L3: 12 })
+    expect(s.handsOn.total).toBe(43)
+    expect(s.handsOn.byLevel).toEqual({ L1: 14, L2: 15, L3: 14 })
     expect(s.total).toBe([...BANKS.L1, ...BANKS.L2, ...BANKS.L3].length) // knowledge total unchanged
   })
 })

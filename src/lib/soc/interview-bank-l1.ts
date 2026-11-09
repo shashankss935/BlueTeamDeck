@@ -661,4 +661,398 @@ export const L1_BANK: BankQuestion[] = [
       'The reboot destroys the volatile evidence the case runs on: the running process tree, active network connections, injected code in memory, loaded modules — all gone at the power cycle — and any persistence that SURVIVES the reboot means you just evicted nothing while tipping the attacker off. The call: propose the alternative that achieves the goal without burning evidence — network-isolate the host at the EDR or switch port, which cuts the attacker off while preserving the machine exactly as it is; capture what matters while it is live — memory image if the team has the capability, EDR keeps its telemetry; then hand the decision to the incident owner with the trade-off stated plainly — operational recovery versus evidence loss. Strong answers know their lane: the analyst advises with reasons, the incident owner decides — and they never just refuse; they offer the better option.',
     rubric: ['volatile', 'memory', 'process', 'connection', 'persistence', 'isolate', 'capture', 'owner', 'trade-off', 'evidence', 'alternative'],
   },
+
+  /* ---------------- v39: field-tested classics (SOC interview question sets) ---------------- */
+
+  /* foundations — general */
+  {
+    id: 'l1-found-010',
+    level: 'L1',
+    track: 'foundations',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Quick warm-up: black hat, white hat, gray hat — define each, and tell me which one a SOC analyst actually fights every day.',
+    goodAnswer:
+      'Black hats enter systems without the owner’s permission and use vulnerabilities as entry points to deceive, steal or harm — criminals, the adversary. White hats — ethical hackers — are certified and authorized professionals who test and secure systems with consent; organizations and governments hire them precisely because attacks keep rising. Gray hats mix both: they find vulnerabilities without permission and usually without malicious intent, often reporting the issue to the owner, sometimes requesting a small fix fee — still illegal in most jurisdictions. The one a SOC analyst fights daily is the black hat; gray-hat disclosures are often how the vulnerabilities they exploit become public in the first place. Strong answers put authorization as the line separating legitimate security work from crime.',
+    rubric: ['permission', 'authorized', 'ethical', 'malicious', 'consent', 'illegal', 'criminal', 'disclose'],
+  },
+  {
+    id: 'l1-found-011',
+    level: 'L1',
+    track: 'foundations',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'In one sentence each: what is the red team, what is the blue team — and where does purple fit?',
+    goodAnswer:
+      'Red team is the attacker side — offensive security that emulates real adversaries to find the gaps in systems and people. Blue team is the defender side — monitoring, detection, incident response, hardening. Purple is not a third team but the practice of red and blue working together: attacks feed new detections, detections get validated by attacks. Strong answers connect it to their own seat — the SOC floor is blue — and to the payoff: every red-team finding should end up as a new detection or control, not just a report.',
+    rubric: ['offensive', 'attack', 'defensive', 'detect', 'respond', 'purple', 'detection', 'emulate', 'hardening'],
+  },
+  {
+    id: 'l1-found-012',
+    level: 'L1',
+    track: 'foundations',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'What is a security misconfiguration — and give me two you would expect to find in a real environment in your first week.',
+    goodAnswer:
+      'A security misconfiguration is a vulnerability caused by incomplete, incorrect or default configuration — the system works, but it works insecurely. First-week expectations: default credentials left on an appliance or service; a cloud storage bucket or database instance left publicly accessible; verbose error messages and stack traces shown to end users; unnecessary services, ports or sample applications enabled; directory listing turned on; debug endpoints exposed. It sits in the OWASP Top 10 precisely because it is everywhere and it is fixable. Strong answers name the systemic answer: hardening baselines — CIS benchmarks — plus configuration drift detection and a change process, because misconfiguration returns the week after you fix it.',
+    rubric: ['default', 'credential', 'exposed', 'bucket', 'unnecessary', 'service', 'owasp', 'baseline', 'hardening', 'cis', 'drift'],
+  },
+  {
+    id: 'l1-found-013',
+    level: 'L1',
+    track: 'foundations',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'What does compliance mean in security — and is being compliant the same as being secure?',
+    goodAnswer:
+      'Compliance is operating in accordance with a set of standards or controls authorized by a government, an industry body or a contract — PCI DSS for card data, GDPR for personal data, ISO 27001, SOC 2 — proving conformance through audits and evidence. The honest answer the panel wants: compliant does not automatically mean secure — an audit proves the controls existed on audit day, while security is the continuous practice of actually reducing risk. Strong answers frame the relationship: compliance is the floor, security is the building — and the SOC feeds compliance daily with log retention, incident records and audit evidence, so the two reinforce rather than replace each other.',
+    rubric: ['standard', 'regulation', 'gdpr', 'pci', 'iso', 'audit', 'floor', 'risk', 'evidence', 'continuous'],
+  },
+  {
+    id: 'l1-found-014',
+    level: 'L1',
+    track: 'foundations',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Explain AAA — the three As — and give me one example of each from an analyst’s day.',
+    goodAnswer:
+      'Authentication — proving who you are: the user presents login credentials that affirm their identity; the L1 sees it in 4624 events and VPN sign-ins. Authorization — what that identity may do once authenticated: group memberships, file permissions, admin rights; the L1 meets it in access-denied events and privilege-escalation alerts. Accounting — tracking what they actually did while logged in: session duration, data sent and received, IP address, URIs and services accessed — the audit trail the L1 lives in every shift. Strong answers tie the chain together as an investigation method: the AAA sequence is how you move from “someone logged in” to “who, what were they allowed to touch, and what did they touch”.',
+    rubric: ['authentication', 'authorization', 'accounting', 'credentials', 'mfa', 'permission', 'audit', '4624', 'session'],
+  },
+  {
+    id: 'l1-found-015',
+    level: 'L1',
+    track: 'foundations',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Explain two-factor authentication to me like I am your least technical stakeholder — then tell me why it still gets beaten.',
+    goodAnswer:
+      'For the stakeholder: the password is something you know; the second factor is something you have or are — a code from an app, a push approval, a hardware key, your fingerprint. Enter the username and password, then instead of immediate access, one more piece of proof is required — so a thief with a stolen password still cannot get in. Why it still gets beaten: MFA fatigue — spamming push approvals until someone taps accept; SIM swapping to intercept SMS codes; adversary-in-the-middle proxies that steal the session cookie after MFA completes; and helpdesk social engineering that resets the factor itself. Strong answers finish with the mitigations — number matching, hardware keys, conditional access, phishing-resistant factors — because “we have MFA” is not a defense strategy.',
+    rubric: ['something you know', 'something you have', 'push', 'fatigue', 'sim', 'session', 'phishing', 'number matching', 'hardware key'],
+  },
+  {
+    id: 'l1-gen-mitreattack',
+    level: 'L1',
+    track: 'foundations',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'What is MITRE ATT&CK — and how does an L1 analyst actually use it on shift, not in a slide deck?',
+    goodAnswer:
+      'MITRE ATT&CK is a globally accessible knowledge base of adversary tactics and techniques built from real-world observations — tactics are the WHY (initial access, persistence, credential access), techniques are the HOW, each with sub-techniques, procedure examples and detection guidance. It underpins threat models and methodologies across private sector and government. On shift: it gives alerts a common language — tag the case T1566 phishing instead of vague prose; it tells you what to look for NEXT — the technique you just found sits in a chain with known neighbours; and your SIEM rules cite techniques, so when one fires you can pull that technique’s detection advice and data sources. Strong answers distinguish tactics from techniques and mention coverage: ATT&CK is how a SOC measures what it can and cannot see.',
+    rubric: ['tactic', 'technique', 'knowledge base', 'adversary', 'initial access', 'persistence', 'map', 'tag', 'detection', 'coverage'],
+  },
+  {
+    id: 'l1-gen-killchain',
+    level: 'L1',
+    track: 'foundations',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Walk me through the Cyber Kill Chain — name the stages — and tell me where a SOC actually breaks it.',
+    goodAnswer:
+      'Lockheed Martin’s intelligence-driven defense model, seven stages: reconnaissance — the attacker studies the target; weaponization — pairing exploit with payload into a deliverable; delivery — the phishing email, the watering hole, the USB; exploitation — the code executes on the target; installation — malware establishes persistence; command and control — the implant opens its channel; actions on objective — exfiltration, encryption, destruction. The theory: break it early — delivery is the last stage where the attacker has spent everything and gained nothing, so email security, proxies and user reporting are high-leverage. Operationally the SOC most often breaks it at installation and C2 — persistence artifacts and beaconing — because that is where telemetry is strongest. Strong answers know the model’s limits: it assumes a malware-centric intrusion and under-covers identity attacks like token theft — which is exactly why ATT&CK exists alongside it.',
+    rubric: ['reconnaissance', 'weaponization', 'delivery', 'exploitation', 'installation', 'command', 'objective', 'break', 'early', 'detection'],
+  },
+  {
+    id: 'l1-found-016',
+    level: 'L1',
+    track: 'foundations',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'You already know what an IOC is. So what is an IOA — and which one burns out faster in a real hunt?',
+    goodAnswer:
+      'An indicator of compromise is forensic evidence of a potential intrusion that already happened — a hash, an IP, a domain, a registry key — actionable for retro-hunts and blocklists, and shareable with the community. An indicator of attack demonstrates the INTENTION behind an attack and the techniques used to accomplish the objective — the behavior is what matters, not the specific malware arming it: a process injecting into another, a scheduled task created by an Office application, a burst of failed logons followed by one success. IOAs age far better: hashes and IPs rotate in hours while the technique works unchanged next month with new infrastructure. Strong answers land the engineering point: IOCs feed blocklists and retro-hunts; IOAs become the detections that survive indicator churn.',
+    rubric: ['forensic', 'evidence', 'intent', 'technique', 'behavior', 'age', 'rotate', 'detection', 'blocklist', 'hunt'],
+  },
+
+  /* networking */
+  {
+    id: 'l1-net-011',
+    level: 'L1',
+    track: 'networking',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'What is port scanning, why does it set off alarms — and when is the same traffic completely normal?',
+    goodAnswer:
+      'Port scanning is determining which ports on a host are open and could be sending or receiving data — sending packets to specific ports and analyzing the responses to map services and find vulnerabilities. It alarms because a sweep across many ports and hosts is reconnaissance: the attacker is drawing your attack surface before touching anything. But the identical pattern is normal from the right sources — your own vulnerability scanners, asset inventory and monitoring tools on their schedule. The analyst’s job is exactly that discrimination: check the source first — a known scanner host on its window is a benign true positive; the same pattern from an unknown internal box is an insider or a compromised host. Strong answers name nmap as the classic tool and know scan types leave different fingerprints in the logs.',
+    rubric: ['open', 'ports', 'reconnaissance', 'syn', 'nmap', 'source', 'scanner', 'benign', 'internal', 'service'],
+  },
+  {
+    id: 'l1-net-012',
+    level: 'L1',
+    track: 'networking',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'What does ARP do, in plain words — and what does ARP spoofing hand the attacker?',
+    goodAnswer:
+      'ARP — Address Resolution Protocol — discovers the layer 2 MAC address that belongs to an IP address: a host broadcasts “who has this IP?”, the owner answers with its MAC, and traffic knows where to go on the local network. ARP spoofing — poisoning — is answering that broadcast with the attacker’s own MAC for an IP that is not theirs: traffic flows through the attacker, enabling man-in-the-middle sniffing, session hijacking and denial of service on the local segment. Defenses: dynamic ARP inspection and port security on switches, 802.1X for access control. Strong answers know ARP only operates inside the local broadcast domain — you will not see it across routed links, so those alerts come from switch and NAC telemetry, not the perimeter firewall.',
+    rubric: ['ip', 'mac', 'broadcast', 'layer 2', 'spoof', 'poison', 'man-in-the-middle', 'dynamic arp inspection', 'local'],
+  },
+  {
+    id: 'l1-net-013',
+    level: 'L1',
+    track: 'networking',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'What is DHCP for — and name one security event around DHCP an analyst actually cares about.',
+    goodAnswer:
+      'DHCP — Dynamic Host Configuration Protocol — automatically assigns IP addresses and communication parameters to devices on an IP network: the client broadcasts a discover, a server offers an address with lease, gateway and DNS, the client requests and the server acknowledges. Security angles: a rogue DHCP server answering faster than the real one and steering clients through an attacker — DHCP snooping on switches is the control; starvation attacks exhausting the pool for denial of service; and the most useful one for the SOC — lease records tie an IP to a MAC and hostname at a point in time, which is exactly how you resolve “which machine was 10.2.4.17 last night” mid-investigation. Strong answers treat DHCP logs as a daily pivot artifact, not plumbing.',
+    rubric: ['assign', 'lease', 'discover', 'offer', 'rogue', 'snooping', 'starvation', 'log', 'ip', 'mac', 'pivot'],
+  },
+  {
+    id: 'l1-net-014',
+    level: 'L1',
+    track: 'networking',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'HIDS versus NIDS — where does each sit, what does each see, and why would you want both?',
+    goodAnswer:
+      'A HIDS — Host Intrusion Detection System — is located on each host and watches that machine: file integrity, registry changes, process and local log activity. It sees traffic after decryption and knows the host context, but it can be tampered with if the host falls. A NIDS — Network Intrusion Detection System — is located in the network, on a span port or inline, watching traffic as it flows: it sees everything crossing its segment and is invisible and hard to disable from the endpoint, but encrypted content is opaque and per-host context is lost. You want both because each is blind where the other sees: HIDS catches what never crosses the network, NIDS catches the host no agent is installed on. Strong answers name examples — Wazuh or OSSEC for HIDS; Snort, Suricata or Zeek for NIDS.',
+    rubric: ['host', 'file integrity', 'agent', 'network', 'span', 'encrypted', 'tamper', 'snort', 'suricata', 'zeek', 'both'],
+  },
+  {
+    id: 'l1-net-015',
+    level: 'L1',
+    track: 'networking',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Name the four layers of the TCP/IP model and how they map onto OSI — and tell me which mapping matters at your console.',
+    goodAnswer:
+      'TCP/IP four layers: network access — physical and data link, Ethernet and MAC, mapping to OSI layers 1-2; internet — IP addressing and routing, OSI layer 3; transport — TCP and UDP, OSI layer 4; application — everything from session upward — HTTP, DNS, TLS — OSI layers 5-7. The mappings that matter at the console: firewall rules and flow logs live at internet/transport — IPs and ports; WAFs and proxy logs are application-layer; and a device that only sees layers 3-4 cannot stop an application-layer attack riding inside allowed traffic — that is why a WAF exists next to the firewall. Strong answers use the model diagnostically — “connection succeeds but the app fails” means the problem is above transport — and know practitioners argue in TCP/IP while courses argue in OSI.',
+    rubric: ['network access', 'internet', 'transport', 'application', 'ip', 'tcp', 'http', 'waf', 'proxy', 'layer'],
+  },
+  {
+    id: 'l1-net-016',
+    level: 'L1',
+    track: 'networking',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'How does a man-in-the-middle attack actually happen on a modern network — and what genuinely stops it?',
+    goodAnswer:
+      'The attacker positions themselves between victim and destination: ARP spoofing on the local segment, a rogue access point or evil twin, DNS spoofing steering the victim, or an adversary-in-the-middle phishing proxy on the internet side. What they harvest is credentials, session cookies and everything that crosses unencrypted or that they can intercept post-MFA. What genuinely stops it: TLS everywhere WITH certificate validation — the attacker cannot read or alter an encrypted, verified channel without a trusted certificate; HSTS so downgrade tricks fail; certificate pinning or mutual TLS for high-value internal traffic; and on the access side — 802.1X, dynamic ARP inspection and DHCP snooping to keep them off the wire in the first place. Strong answers say the key word precisely: encryption and verification — not just “HTTPS”, because the MFA session cookie is exactly what the proxy is after.',
+    rubric: ['arp', 'rogue', 'dns', 'proxy', 'tls', 'certificate', 'hsts', '802.1x', 'encryption', 'session'],
+  },
+
+  /* web application security (v39 track) */
+  {
+    id: 'l1-web-001',
+    level: 'L1',
+    track: 'webapp',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Rapid fire: the HTTP response code classes — then two specific codes you would care about in an investigation.',
+    goodAnswer:
+      '1xx informational, 2xx success, 3xx redirection, 4xx client-side error, 5xx server-side error — and 404 specifically means the server cannot find the requested resource. Investigation picks: 401 versus 403 — unauthorized versus forbidden — tells you whether credentials were missing or valid-but-insufficient, the difference between a brute force in progress and someone who IS authenticated poking where they should not; 301/302 redirects — phishing chains almost always bounce through redirects before the credential-harvest page; and a sweep of 404s from one source is scanning. Strong answers volunteer the habit: status codes in proxy and web logs are free signal — read them before opening any tool.',
+    rubric: ['informational', 'success', 'redirection', 'client', 'server', '401', '403', 'redirect', '404', 'scan'],
+  },
+  {
+    id: 'l1-web-002',
+    level: 'L1',
+    track: 'webapp',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'What is the OWASP Top 10 — and name three entries you have actually seen alerts for.',
+    goodAnswer:
+      'The OWASP Top 10 is a standard awareness document — a broad consensus about the most critical security risks to web applications, refreshed on a cycle; it is a communication and prioritization tool for developers and defenders, not a certification checklist. Entries a SOC actually sees: injection — SQLi strings in web logs; broken access control — the IDOR case when a user pulls another tenant’s record, number one on the 2021 list; security misconfiguration — exposed admin panels and verbose errors; vulnerable and outdated components — the CVE alert against a web framework. Strong answers connect entries to concrete detections: each one maps to signatures and patterns in proxy, WAF and application logs, which is what makes the document operational rather than academic.',
+    rubric: ['awareness', 'web application', 'risk', 'injection', 'access control', 'idor', 'misconfiguration', 'outdated', 'cve', 'detection'],
+  },
+  {
+    id: 'l1-web-003',
+    level: 'L1',
+    track: 'webapp',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Explain the SQL injection types — in-band, blind, out-of-band — then tell me how the application team should have prevented it.',
+    goodAnswer:
+      'SQL injection is unsanitized user data being executed inside SQL queries. In-band — classical — the query and its result travel the same channel: error-based and UNION-based, easiest to exploit and easiest to see. Inferential — blind — the reply carries no visible data; the attacker asks true/false questions and reads content changes or delays: boolean-based and time-based blind. Out-of-band — the result comes back over a different channel, typically DNS or HTTP callbacks from the database server, when the direct channel is throttled. Prevention, strongest first: parameterized queries and prepared statements — user input is data, never executable SQL; correct ORM usage; allow-list input validation; least-privilege database accounts so a successful injection cannot drop tables or read other schemas; WAF as a speed bump, never the fix. Strong answers know to check ALL user-controlled input — headers and cookies included — and to hunt for the payload grammar: quote characters, UNION SELECT, sleep().',
+    rubric: ['in-band', 'union', 'blind', 'boolean', 'time-based', 'out-of-band', 'dns', 'parameterized', 'prepared', 'least-privilege', 'waf'],
+  },
+  {
+    id: 'l1-web-004',
+    level: 'L1',
+    track: 'webapp',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Cross-site scripting — explain the three types, and tell me which one is the worst to clean up after.',
+    goodAnswer:
+      'XSS is malicious script injected into otherwise benign, trusted websites, executing in the victim’s browser. Reflected — non-persistent — the payload rides inside the request itself, usually a crafted link, and fires when the victim clicks; the most common. Stored — persistent — the payload is permanently uploaded to the application — a comment field, a profile name — and served to every visitor; the most dangerous of the three because it fires on its own, reaches admins, and survives until someone cleans the data. DOM-based — the payload never touches the server; client-side JavaScript reads attacker-controlled DOM data — a URL fragment — and writes it back unsafely, so server logs may show nothing at all. Prevention: output encoding per context, input validation, Content-Security-Policy as backstop, frameworks that auto-escape — plus HttpOnly cookies, because the prize is the session. Strong answers know cleanup for stored XSS is a data problem: every injected record, every cached page.',
+    rubric: ['reflected', 'stored', 'dom', 'persistent', 'payload', 'server', 'encoding', 'csp', 'httponly', 'escape'],
+  },
+  {
+    id: 'l1-web-005',
+    level: 'L1',
+    track: 'webapp',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'What is IDOR, what does it have to do with the top of the OWASP list — and what would an IDOR case look like in your logs?',
+    goodAnswer:
+      'Insecure Direct Object Reference is a vulnerability caused by a missing or improper authorization mechanism: the application exposes an internal object — /invoices/1042 — and trusts the user-supplied identifier without checking it belongs to the caller; change the number, read someone else’s data. It sits under broken access control — number one in the OWASP 2021 list — precisely because authorization failures are everywhere and scanners barely find them. In the logs it looks deceptively quiet: one authenticated user, normal requests, normal 200s — the tell is the pattern: sequential object IDs, a trail of 403s on the objects they were denied, one account touching a volume or range of records no legitimate user would. Prevention is server-side authorization per object, unguessable identifiers as a speed bump, and access-control tests in CI. Strong answers know the response: enumerate everything that account touched, then notify data owners.',
+    rubric: ['object', 'reference', 'authorization', 'access control', 'idor', 'sequential', '403', 'pattern', 'enumerate', 'owasp'],
+  },
+  {
+    id: 'l1-web-006',
+    level: 'L1',
+    track: 'webapp',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'LFI versus RFI — what is the difference, and what does each one hand the attacker?',
+    goodAnswer:
+      'Both are file-inclusion flaws: the application includes a file based on user input without sanitizing it. LFI — local file inclusion — the included file is on the SAME web server hosting the application: dot-dot-slash traversals to /etc/passwd is the classic; with log poisoning or session tricks an attacker escalates LFI to code execution on the box. RFI — remote file inclusion — the file comes from a DIFFERENT server the attacker controls: the application downloads and executes their script directly — usually worse, an immediate foothold, and modern PHP defaults largely kill it. Detection in web logs: traversal sequences and encoded variants, /etc/passwd or boot.ini strings in parameters, external URLs sitting in file parameters. Prevention: allow-lists of includable files, never passing filesystem paths through user input, WAF rules as an extra layer. Strong answers give the one-liner: LFI reads your disk, RFI imports theirs.',
+    rubric: ['local', 'remote', 'include', 'traversal', 'etc/passwd', 'log poisoning', 'code execution', 'allow-list', 'waf', 'sanitize'],
+  },
+  {
+    id: 'l1-web-007',
+    level: 'L1',
+    track: 'webapp',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Explain CSRF — how does an attacker force a victim into an unwanted action, and what kills the attack?',
+    goodAnswer:
+      'Cross-Site Request Forgery forces an end user to execute unwanted actions on a web application they are currently authenticated to: the attacker tricks the browser — a hidden form, an img tag pointed at a transfer URL, a link sent by email or chat — into sending a state-changing request, and the browser helpfully attaches the session cookie; the server sees a valid session and executes it. A normal user loses funds or an email address; an admin account compromises the whole application. What kills it: anti-CSRF tokens — a per-session random value the attacker cannot read, required on every state-changing request; SameSite cookies — lax or strict — so cross-site requests do not carry the cookie at all; re-authentication for sensitive actions. Strong answers separate it from XSS: CSRF abuses the site’s trust in the browser’s cookie, XSS abuses the user’s trust in the site — and note CSRF only matters where actions change state.',
+    rubric: ['forgery', 'authenticated', 'cookie', 'state-changing', 'token', 'samesite', 're-auth', 'hidden', 'xss', 'trust'],
+  },
+
+  /* cryptography (v39 track) */
+  {
+    id: 'l1-cry-001',
+    level: 'L1',
+    track: 'crypto',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Encoding, hashing, encryption — three words people mix up constantly. Give me the clean definition of each with one example.',
+    goodAnswer:
+      'Encoding converts data into a desired format for exchange between different systems — no security intent, no key, trivially reversible: Base64, URL encoding. Hashing is a one-way function producing a fixed-length digest — the original cannot be retrieved from the hash by any means — used for integrity: any change to the input is noticed, SHA-256. Encryption is two-way and keyed: plaintext to ciphertext and back only with the correct key — used for confidentiality: AES, RSA. The analyst’s daily use: logs full of Base64 are NOT encrypted — decode and read, do not open a ticket; password dumps full of hashes need cracking, not decrypting. Strong answers land the one-liners: encoding is for transport, hashing is for integrity, encryption is for confidentiality.',
+    rubric: ['encoding', 'base64', 'reversible', 'no key', 'hash', 'one-way', 'digest', 'integrity', 'encrypt', 'key', 'confidentiality'],
+  },
+  {
+    id: 'l1-cry-002',
+    level: 'L1',
+    track: 'crypto',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Hashing or encryption for storing passwords — which one, and why is the other one wrong?',
+    goodAnswer:
+      'Hashing — specifically salted, deliberately slow, password-specific hashing: bcrypt, scrypt or Argon2. The reasoning: hashing is one-way — the server never needs the password back, only to compare the digest of what you typed; encryption is two-way — store passwords encrypted and whoever holds the key can decrypt every password at once, and that key has to live somewhere. And not all hashing qualifies: fast digests like MD5 and SHA-1 are wrong for passwords because GPUs try billions of guesses per second — the password-specific algorithms are engineered slow and memory-hard. Strong answers add the salt: a unique random value per password so identical passwords produce different hashes — and know where that conversation goes next: rainbow tables.',
+    rubric: ['hash', 'one-way', 'bcrypt', 'argon2', 'encrypt', 'key', 'md5', 'slow', 'salt', 'rainbow'],
+  },
+  {
+    id: 'l1-cry-003',
+    level: 'L1',
+    track: 'crypto',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'What exactly does a salt do for a stored password hash — and which attack dies because of it?',
+    goodAnswer:
+      'A salt is a random value added to the password before hashing, stored alongside the digest. It forces uniqueness — two users with the same password end up with completely different hashes — increases complexity without increasing user requirements, and kills the precomputed-attack economy: rainbow tables are built for UNSALTED hashes, and with a per-password salt the attacker must brute-force every hash individually instead of doing a table lookup. It also stops cross-system correlation — the same password reused on two services produces different hashes, so the salt leaks nothing about password reuse. What it does NOT do: slow per-guess cracking — that is the algorithm’s job, bcrypt or Argon2. Strong answers know salts are not secrets — they are stored in the clear — and that a pepper is the separate, secret additive kept outside the database.',
+    rubric: ['random', 'unique', 'same password', 'rainbow', 'precomputed', 'brute force', 'lookup', 'bcrypt', 'argon2', 'pepper'],
+  },
+
+  /* malware analysis */
+  {
+    id: 'l1-mal-005',
+    level: 'L1',
+    track: 'malware',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Name the places malware achieves persistence on Windows — at least four — and tell me which events watch them.',
+    goodAnswer:
+      'The classics: Run and RunOnce registry keys — HKCU and HKLM — watched by Sysmon 12-14 registry events; the Task Scheduler — task creation is event 4698 with the Sysmon process event on the task host; services — new or modified services — event 7045 for service install and 4697; the startup folders; and the stealth tier — WMI event subscriptions, Sysmon 19-21, plus malicious service DLLs and profile scripts. The triage value: persistence is where the attacker plans to RETURN, so cleanup means enumerating every autorun location — Sysmon plus Autoruns — not just the one you found. Strong answers close the loop: removing the implant but leaving the persistence is how you meet the same attacker tomorrow.',
+    rubric: ['run key', 'scheduled task', '4698', '7045', 'service', 'wmi', 'sysmon', 'startup', 'autoruns', 'return'],
+  },
+
+  /* event log analysis (windows & AD) */
+  {
+    id: 'l1-win-007',
+    level: 'L1',
+    track: 'windows-ad',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Which event logs does Windows give you by default — and which one do you live in as an analyst?',
+    goodAnswer:
+      'Out of the box: Security — the one you live in: logons, logoffs, privilege use, object access, policy changes, the whole 46xx family; Application — crashes, errors, installer events; System — driver, service and boot events including the 7045 new-service event; plus Setup and Forwarded Events, and on domain controllers the Directory Service and DNS Server logs. The force multiplier is Sysmon when the team installed it — process creation with full command lines, network connections, image loads — into its own log. Strong answers know the operational catches: 4688 process auditing and advanced audit policy must be turned ON, log size and retention are real constraints, and forwarders ship everything to the SIEM because a host that wipes its local Security log keeps nothing.',
+    rubric: ['security', 'application', 'system', '4688', '7045', 'sysmon', 'retention', 'forward', 'siem', 'audit'],
+  },
+  {
+    id: 'l1-win-008',
+    level: 'L1',
+    track: 'windows-ad',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Logon forensics, rapid fire: which event ID for successful logons, which for failures — and which logon type says RDP?',
+    goodAnswer:
+      '4624 is the successful logon, 4625 the failed logon — both in the Security log, both carrying the logon type field that decides what kind of access this was. Logon type 10 is RemoteInteractive — the RDP session; type 2 is interactive at the console; type 3 is network — file shares and the classic pass-the-hash signature; type 5 is service; type 7 unlock; type 9 NewCredentials like runas. So the cliché is exactly right: an RDP logon is detected with event 4624 and logon type 10. Strong answers round it out: 4634 and 4647 for logoffs, 4648 logon-with-explicit-credentials for lateral-movement sweeps — and the 4625 sub-status: C0000064 means the user does not exist, which is user enumeration, a different problem from wrong passwords.',
+    rubric: ['4624', '4625', 'logon type', '10', 'rdp', 'type 3', 'network', '4634', '4648', 'sub-status'],
+  },
+
+  /* endpoint products (siem & tooling) */
+  {
+    id: 'l1-siem-011',
+    level: 'L1',
+    track: 'siem',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Sketch the endpoint security landscape for me — antivirus, EDR, XDR, DLP — what does each one actually do?',
+    goodAnswer:
+      'Antivirus — signature and heuristic file verdicts: it knows a bad file and stops it; legacy but real. EDR — Endpoint Detection and Response — endpoint telemetry of process trees, files, registry and network activity plus the response actions: isolate the host, kill the process; it is the SOC’s hands on the machine. XDR — Extended Detection and Response — EDR’s telemetry fused with email, identity, cloud and network, correlating across domains to catch what endpoint-only vision misses: the phish that was clicked, the token that was used, the cloud resource that was touched. DLP — Data Loss Prevention — watches sensitive data leaving by USB, mail or cloud upload and blocks it by policy. Strong answers place them in the SOC flow: AV is the tripwire, EDR is the investigation workbench, XDR is the correlation layer, DLP guards the crown jewels.',
+    rubric: ['antivirus', 'signature', 'edr', 'telemetry', 'isolate', 'xdr', 'correlat', 'email', 'identity', 'dlp', 'data'],
+  },
+
+  /* threat intelligence (v39 track) */
+  {
+    id: 'l1-intel-001',
+    level: 'L1',
+    track: 'intel',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'What is cyber threat intelligence — and what makes intel actually usable on a SOC floor instead of a report nobody reads?',
+    goodAnswer:
+      'Threat intelligence is the analysis of data using tools and techniques to produce meaningful information about existing or emerging threats targeting the organization — who attacks, how, with what infrastructure and intent — so decisions get faster, more informed, and the posture moves from reactive to proactive. Usable intel is specific to YOUR stack and YOUR adversaries, arrives with context — actor, motive, confidence, indicators, detection advice — and lands where it can be acted on: IOCs into the SIEM and the TIP, TTPs into hunts and detections, strategic risk into leadership briefings. Strong answers know the consumer split: L1 consumes indicators and alert context, engineers consume detections, leadership consumes risk — and intel that nobody operationalized is just journalism.',
+    rubric: ['analysis', 'threat', 'decision', 'context', 'ioc', 'ttp', 'siem', 'detection', 'leadership', 'operational'],
+  },
+  {
+    id: 'l1-intel-002',
+    level: 'L1',
+    track: 'intel',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Have you heard of STIX and TAXII? Tell me what problem each one solves — and name a platform built around them.',
+    goodAnswer:
+      'STIX — Structured Threat Information eXpression — is the FORMAT: a standard, machine-readable way to describe indicators, observables, attack patterns and their relationships, so tools exchange intel without losing meaning in translation. TAXII — Trusted Automated eXchange of Intelligence Information — is the TRANSPORT: the service and message protocol — collections, feeds, push and pull — for requesting and delivering that STIX content. Together they solve sharing at machine speed between organizations, ISACs and vendors, instead of PDF reports retyped by hand. Platforms — TIPs, threat intelligence platforms — aggregate the feeds, deduplicate, score and push enriched indicators to the SIEM: MISP, Anomali ThreatStream, IBM X-Force Exchange, Cisco Talos, AlienVault OTX. Strong answers know their own contact point: the TIP is where the enrichment data behind their alerts comes from.',
+    rubric: ['stix', 'taxii', 'format', 'transport', 'machine-readable', 'share', 'misp', 'anomali', 'x-force', 'talos', 'tip'],
+  },
+  {
+    id: 'l1-intel-003',
+    level: 'L1',
+    track: 'intel',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt: 'Threat intelligence comes in flavors — strategic, operational, tactical, technical. Tell me who eats each one.',
+    goodAnswer:
+      'Strategic — the who and why: threat landscapes, actor motivations, geopolitical drivers, risk trends — for executives and boards, non-technical language. Operational — the who and how of specific campaigns: actor groups, their infrastructure, targeting patterns — for incident commanders and security managers deciding where to spend defense. Tactical — adversary TTPs: the techniques an actor uses, mapped to ATT&CK — for detection engineers and hunters building the detections. Technical — the atomic specifics: hashes, IPs, domains, URLs, malware configs — for the SOC floor and automated tooling, fastest to age out. Strong answers order them by shelf life: technical indicators rot in days, TTPs last months, strategic understanding lasts years — and a mature program serves all four to the right consumer.',
+    rubric: ['strategic', 'operational', 'tactical', 'technical', 'ttp', 'ioc', 'executive', 'detection', 'shelf life', 'consumer'],
+  },
+
+  /* behavioral (pre-preparing classics) */
+  {
+    id: 'l1-beh-005',
+    level: 'L1',
+    track: 'behavioral',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Do you know any programming or scripting language — and where would it actually help you as an analyst?',
+    goodAnswer:
+      'Honest level first, then the concrete SOC uses: Python for log parsing, indicator extraction and automation — pulling from VirusTotal or the SIEM API, bulk-decoding artifacts; PowerShell for Windows — it IS the language of the endpoint you investigate, reading event logs and living the same commands attackers abuse; SQL for SIEM queries; bash for Linux triage. The senior move: knowing the languages means you can READ attacker scripts — a candidate who skims a malicious PowerShell or JavaScript dropper and says what it does is worth two who cannot. Strong answers name a real task they scripted, not just the language name — and “basic understanding is a plus” is exactly how they frame their level honestly.',
+    rubric: ['python', 'powershell', 'sql', 'bash', 'parse', 'log', 'api', 'automate', 'script', 'attacker'],
+  },
+  {
+    id: 'l1-beh-006',
+    level: 'L1',
+    track: 'behavioral',
+    difficulty: 'basic',
+    source: 'field',
+    prompt: 'Do you have a project we can look at — a home lab, a write-up, a detection you built? Present it in two minutes.',
+    goodAnswer:
+      'A two-minute story with structure: the WHY — what threat or gap it addresses; the WHAT — the lab, the tooling, the architecture in one diagram; the PROOF — what it produced: a detection that fired, a write-up published, a certification artifact, a CTF placement; the LEARNING — what they would do differently now. A home lab with SIEM plus EDR plus attack simulation beats a stock certificate because it shows initiative and hands-on depth. Strong answers bring the artifacts — a GitHub repo, a blog post, screenshots — and tie the project back to the job: “I built the lateral-movement detection because I kept reading about it and wanted to see it in real logs.” Prepared, specific, honest about scope — that is the whole answer.',
+    rubric: ['project', 'lab', 'why', 'detection', 'write-up', 'github', 'proof', 'learning', 'hands-on', 'initiative'],
+  },
 ]

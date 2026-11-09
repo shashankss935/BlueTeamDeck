@@ -174,6 +174,32 @@ export const L1_HANDS_ON: BankQuestion[] = [
     rubric: ['task', 'xml', 'action', 'binary', 'hash', 'prevalence', 'sandbox', '4698', '4702', 'created', 'tenant', 'hunt', 'account', 'clean'],
     probe: 'The task was created two days BEFORE your compromise window by an account that left the company last month. Does that change your scope?',
   },
+  {
+    id: 'l1-ho-triage-004',
+    level: 'L1',
+    track: 'ho-triage',
+    difficulty: 'basic',
+    source: 'field',
+    prompt:
+      'New alert, your queue: 4625 failed logons for 14 DIFFERENT user accounts in six minutes — but the source is an internal shared workstation, KIOSK-03, not the VPN. Spray attack, broken kiosk, or something else? Walk me through the hands-on triage and the query that decides it.',
+    goodAnswer:
+      'The source changes the first question: before treating it as an attack, characterize KIOSK-03 — who logs on there, what runs at startup, did anything change this morning. Hands-on: pull the 4625 events and READ the failure sub-status — C0000064 means usernames do not exist, which no kiosk misconfiguration produces; C000006A wrong-password bursts for usernames that DO exist, all at the same cadence, smells like one stale stored credential cycling through an app’s recipient or contact list — a broken service or kiosk app retrying with an old password against many local accounts; check for ANY 4624 success from that source, and what account the kiosk last authenticated as successfully; compare timestamps — machine-regular intervals say software, irregular and fast say a human with a tool. The deciding query: failures per account with sub-status and timing from that one source. Disposition either way is documented: a broken app goes to IT with the evidence, a spray from an internal host goes straight to escalation — different doors, and the evidence picks the door.',
+    rubric: ['4625', 'sub-status', 'c0000064', 'c000006a', 'cadence', '4624', 'success', 'kiosk', 'query', 'document', 'escalate'],
+    probe: 'The sub-status says wrong password for all 14, and account number 15 just succeeded. What is your very next action?',
+  },
+  {
+    id: 'l1-ho-phish-003',
+    level: 'L1',
+    track: 'ho-phishing',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt:
+      'The phishing sender you purged yesterday is back — same domain, new subject, and this time the attachment is a password-protected ZIP with the password in the email body. Hands-on: walk me through your work and why the password changes your sandbox routine.',
+    goodAnswer:
+      'The password changes the routine because sandboxes detonate the archive WITHOUT the password and see nothing — that clean result is the attacker’s design, not an all-clear. Hands-on: extract the archive in an isolated detonation environment using the password from the body — never on a production host; capture what exits — the real payload, its behavior, the IOCs; pull headers to confirm the sender infrastructure is the same or rotated; then the tenant-wide sweep matters more than yesterday’s: same sender domain, same subject template, same archive hash AND same attachment-naming pattern — because the password trick usually means the campaign is targeting people who ignored round one; check clicks and submissions for round one recipients; block the sender domain and the archive hash, purge the new wave, and add the naming pattern to mail-rule detection so round three trips a wire. Document the full chain — the password-protected archive is itself the escalation indicator: this campaign is now actively evading controls.',
+    rubric: ['password', 'sandbox', 'detonat', 'isolated', 'headers', 'tenant', 'sweep', 'click', 'purge', 'block', 'pattern', 'evade'],
+    probe: 'Two users already extracted the archive with the password before you saw it. What is your first console, and what are you looking for?',
+  },
 ]
 
 export const L2_HANDS_ON: BankQuestion[] = [
@@ -346,6 +372,32 @@ export const L2_HANDS_ON: BankQuestion[] = [
     rubric: ['isolate', 'first', 'spread', 'reach', 'canary', 'backup', 'reachable', 'family', 'incident commander', 'business', 'restore', 'order', 'partial'],
     probe: 'The CFO says the quarter-end close is non-negotiable and asks for one hour before isolation. Give me the exact answer you give them — and what you do during that hour either way.',
   },
+  {
+    id: 'l2-ho-cloud-003',
+    level: 'L2',
+    track: 'ho-cloud',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt:
+      'Cloud bench case: a user consented to an OAuth application called "Mail Metrics Lite" from a lookalike publisher, and it now holds Mail.Read and Mail.Send via Graph API. Password reset will not evict it. Walk me through the hands-on investigation and remediation, in order, and the tenant-level fix that stops the sequel.',
+    goodAnswer:
+      'In order: pull the consent grant — when it was granted, by whom, from where, and the exact permissions — Mail.Send turns this from snooping into campaign infrastructure; audit the app’s activity — Graph sign-in service principals and Exchange mailbox audit logs show what it read and, worse, what it SENT: a consent-phishing app that mails itself to the victim’s contacts replicates by design; enumerate every other user who consented to the same app ID or publisher — one consent is rarely alone; remediate: revoke the app’s service-principal grants tenant-wide, revoke the affected users’ consent tokens and sessions, sweep for inbox rules the app or its operators created, and check for mail forwarded or sent from the compromised mailboxes. Tenant fix: block user consent to unverified apps — admin consent workflow instead — and alert on new consent grants to unverified publishers. Strong answers close the loop with the users: the contact list was the distribution channel, so the notification list is inside the mailbox audit trail.',
+    rubric: ['consent', 'oauth', 'graph', 'mail.read', 'mail.send', 'service principal', 'audit', 'revoke', 'inbox rule', 'tenant', 'admin consent', 'unverified'],
+    probe: 'The audit shows the app sent mail from 40 mailboxes in two hours. What does that do to your case classification and your next three actions?',
+  },
+  {
+    id: 'l2-ho-for-005',
+    level: 'L2',
+    track: 'ho-forensics',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Timeline bench: at 02:10 an HR file server shows mass file reads, at 02:12 an admin account you do not recognize logged in via 4648-style explicit credentials, at 02:20 the proxy logged 1.1 GB outbound to a file-sharing site. You have Sysmon, Security event logs and proxy logs for three hosts. Build the timeline hands-on — your method, your artifacts, and the one gap that would embarrass you at the debrief.',
+    goodAnswer:
+      'Method: one timeline, all sources, normalized clock — the first discipline is checking time sync across the three hosts, because a five-minute skew rewrites the story. Pull in parallel: Security — 4624/4648 for the admin account’s appearance and origin, 4672 special privileges assigned, 4688 process creation on the server around 02:10-02:20 — what executed and under which account; Sysmon — event 1 process lineage with command lines, event 3 network per process — tie the 1.1 GB to a PROCESS, not just a host; event 11 file writes for staging artifacts like archives; proxy — the exact destination, account context if the proxy authenticates, and the full session window, not just the peak. The deliverable: entry, escalation, access, staging, exfiltration — each step with artifact and timestamp. The gap that embarrasses: declaring the exfiltration contents without file-access evidence — 4663/4656 object access or Sysmon file events on the read share — because "1.1 GB left" without "which files" is the question legal will ask and the log you did not enable is the answer you cannot give.',
+    rubric: ['timeline', 'clock skew', '4624', '4648', '4672', '4688', 'sysmon', 'process', 'proxy', 'staging', '4663', 'file access', 'gap'],
+    probe: 'The proxy window extends forty minutes past your last server event. What does that gap mean — and which artifact closes or confirms it?',
+  },
 ]
 
 export const L3_HANDS_ON: BankQuestion[] = [
@@ -504,6 +556,32 @@ export const L3_HANDS_ON: BankQuestion[] = [
       'Order of extraction: memory first — volatility pslist and pstree against Sysmon 1 to find the injection topology, then the malicious process memory region: strings, injected shellcode markers, and above all the CONFIG — C2 addresses, rotation schedules, campaign IDs, exclusions; Sysmon corroborates and extends: event 3 network connections give the C2 with timestamps and process attribution, events 10 and 8 give process access and remote-thread injection, events 11 and 13 give the file writes and registry keys for persistence you have not found yet; rebuild the family identity from the config, not the hash — a hash you can never detonate is one IOC, a config is the whole campaign. Into a detection: behavioral, never atomic — the injection pattern (process access to a remote process plus a thread create) and the protocol fingerprint from the C2 conversation, validated by replaying the captured artifacts against the rule in the range until it fires on the technique and stays silent on the corpus. The hash goes to intel and expires; the behavior goes to the rule and survives the recompile — that is the whole point of senior triage.',
     rubric: ['memory', 'volatility', 'pstree', 'strings', 'config', 'c2', 'sysmon', 'injection', 'persistence', 'family', 'behavior', 'fingerprint', 'replay', 'rule'],
     probe: 'The config decodes to three C2s, all behind the same ASN, all registered within a day of each other. How do you weaponize that pattern without alerting the operator?',
+  },
+  {
+    id: 'l3-ho-de-004',
+    level: 'L3',
+    track: 'ho-detection-build',
+    difficulty: 'intermediate',
+    source: 'field',
+    prompt:
+      'Detection build, live: pass-the-hash in a Windows estate. Build the detection with me right now — the event, the fields, the logic, the baseline you need, and the atomic test that proves it fires.',
+    goodAnswer:
+      'The mechanics first: PtH authenticates with the NT hash, no plaintext — so the event is 4624 logon type 3 or 9 where LogonProcessName is NTLM, with the giveaway fields: KeyLength 0 in older stacks — no session key for hash-based auth — and the account authenticating from hosts it has no business touching. The build: SecurityEvent | where EventID == 4624 | where LogonType in (3, 9) | where LmPackageName has "NTLM" — then the disciplines that make it survive production: baseline per account — every service account authenticates by NTLM somewhere, so the rule is a DELTA from the account’s known source-host set, not an absolute allow-list; join the target host tier — logons to Tier-0 assets by non-admin sources escalate regardless of baseline; and state the data dependency — 4688 and 4776 would sharpen it, and without DC log telemetry the rule is fiction. The atomic: run a controlled PtH — mimikatz sekurlsa::pth or an Impacket wmiexec with the hash — in the range, assert the rule fires with the right fields, and the negative corpus: normal SMB and service traffic stays quiet. Strong answers name the miss unprompted: AES-only Kerberos environments and pass-the-ticket bypass NTLM telemetry entirely — the PtH rule is one lane of identity detection, not the highway.',
+    rubric: ['4624', 'logon type', 'ntlm', 'keylength', 'baseline', 'delta', 'tier', 'dependency', 'mimikatz', 'impacket', 'atomic', 'negative', 'miss'],
+    probe: 'Two weeks in production, the rule fires exclusively on a monitoring suite’s service account. Tune it live — what exactly changes and what proof ships with the change?',
+  },
+  {
+    id: 'l3-ho-hunt-004',
+    level: 'L3',
+    track: 'ho-hunt-design',
+    difficulty: 'advanced',
+    source: 'field',
+    prompt:
+      'Hunt design, live: DLL search-order hijacking used for persistence. Give me the hypothesis, the exact data stack, the query shape, and what a positive and a negative finding each produce.',
+    goodAnswer:
+      'Hypothesis, falsifiable: an adversary is loading malicious DLLs by placing them where a legitimate, auto-elevating or service-hosted executable resolves them first — so somewhere in the estate, a signed binary is importing code from a non-signed DLL in an application directory. Data stack: Sysmon event 7 — image loads, with Signed and Signature fields; event 11 — file creates, for the drop that preceded the load; event 1 — process lineage, because the loader’s parent matters; event 13 — registry persistence adjacent to the known abuse, the Run keys and KnownDLLs paths. Query shape: image loads where the loaded module is UNSIGNED while the parent process is SIGNED, joined to module names whose legitimate copies live in System32 — the mismatch — clustered by host, parent binary and dropped-file path; sharpen with prevalence — an unsigned dll32.dll seen on one host out of four thousand is the finding, the same shape on a thousand hosts running one internal app is a bad developer. Positive finding: the host, the loader, the dropped DLL — into containment and a new detection with the exact signature. Negative finding: the baseline itself — the table of legitimate unsigned module loads per application, which becomes the reference set that makes next quarter’s hunt one query. Strong answers say the falsifier out loud: if every unsigned load resolves to an accounted-for application, the hypothesis dies this cycle and the document proves it.',
+    rubric: ['hypothesis', 'falsifiable', 'sysmon 7', 'image load', 'unsigned', 'signed', 'prevalence', 'cluster', 'baseline', 'detection', 'negative', 'document'],
+    probe: 'Marketing says they found the same hijack pattern blogged about last week. How do you keep this hunt hypothesis-driven and not blog-driven?',
   },
 ]
 
