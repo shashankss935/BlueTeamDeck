@@ -1,0 +1,667 @@
+// ============================================================
+// Main view — Academy 3.0: Career Paths / Courses / Exams / Glossary
+// ============================================================
+type AcademyTab = 'paths' | 'courses' | 'exams' | 'glossary'
+
+// ---------- path accent styles ----------
+const PATH_ACCENTS: Record<PathAccent, { text: string; chip: string; bar: string; border: string; glow: string }> = {
+  cyan: { text: 'text-cyan-300', chip: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300', bar: 'bg-cyan-500', border: 'hover:border-cyan-500/40', glow: 'from-cyan-400/60 via-cyan-400/20 to-transparent' },
+  teal: { text: 'text-teal-300', chip: 'border-teal-500/40 bg-teal-500/10 text-teal-300', bar: 'bg-teal-500', border: 'hover:border-teal-500/40', glow: 'from-teal-400/60 via-teal-400/20 to-transparent' },
+  amber: { text: 'text-amber-300', chip: 'border-amber-500/40 bg-amber-500/10 text-amber-300', bar: 'bg-amber-500', border: 'hover:border-amber-500/40', glow: 'from-amber-400/60 via-amber-400/20 to-transparent' },
+  violet: { text: 'text-violet-300', chip: 'border-violet-500/40 bg-violet-500/10 text-violet-300', bar: 'bg-violet-500', border: 'hover:border-violet-500/40', glow: 'from-violet-400/60 via-violet-400/20 to-transparent' },
+  fuchsia: { text: 'text-fuchsia-300', chip: 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300', bar: 'bg-fuchsia-500', border: 'hover:border-fuchsia-500/40', glow: 'from-fuchsia-400/60 via-fuchsia-400/20 to-transparent' },
+  emerald: { text: 'text-emerald-300', chip: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300', bar: 'bg-emerald-500', border: 'hover:border-emerald-500/40', glow: 'from-emerald-400/60 via-emerald-400/20 to-transparent' },
+}
+
+// ---------- shared path progress (client-safe: course status + exam meta only) ----------
+interface PathStepState { step: PathStep; kind: 'course' | 'exam' | 'practice'; done: boolean; pct: number | null; sub: string }
+
+function pathStepState(step: PathStep, done: string[], scores: Record<string, number>): PathStepState {
+  if (step.kind === 'course' && step.ref) {
+    const track = trackByCode(step.ref)
+    if (!track) return { step, kind: 'course', done: false, pct: 0, sub: 'course unavailable' }
+    const st = courseStatus(track, { lessonsDone: done, quizScores: scores })
+    const cap = st.capstone.required ? (st.capstone.passed ? 'capstone passed' : 'capstone pending') : null
+    const sub = `${st.modulesComplete}/${st.modules.length} modules${cap ? ` · ${cap}` : ''} · exam ${st.examPassed ? 'passed' : 'pending'}`
+    return { step, kind: 'course', done: st.complete, pct: st.pct, sub }
+  }
+  if (step.kind === 'exam' && step.ref) {
+    const id = step.ref as ExamId
+    const meta = examMetaById(id)
+    const best = scores[examKeyById(id)]
+    const passed = isExamPassedById(id, best)
+    const need = passMarkById(id)
+    const count = meta?.count ?? 0
+    const pct = passed ? 100 : best != null && need > 0 ? Math.min(99, Math.round((best / need) * 100)) : 0
+    const sub = best != null ? `best ${best}/${count} · pass ${need}` : `${count} questions · pass ${need} (${Math.round((meta?.passPct ?? 0.7) * 100)}%)`
+    return { step, kind: 'exam', done: passed, pct, sub }
+  }
+  return { step, kind: 'practice', done: false, pct: null, sub: '' }
+}
+
+function pathProgress(p: CareerPath, done: string[], scores: Record<string, number>): { pct: number; complete: boolean; steps: PathStepState[] } {
+  const steps = p.steps.map((s) => pathStepState(s, done, scores))
+  const tracked = steps.filter((s) => s.pct != null)
+  const pct = tracked.length ? Math.round(tracked.reduce((acc, s) => acc + (s.pct ?? 0), 0) / tracked.length) : 0
+  const complete = tracked.length > 0 && tracked.every((s) => s.done)
+  return { pct, complete, steps }
+}
+
+// ---------- career paths tab ----------
+function PathsTab({ done, scores, onOpenPath }: { done: string[]; scores: Record<string, number>; onOpenPath: (id: string) => void }) {
+  const stats = CAREER_PATHS.map((p) => ({ p, ...pathProgress(p, done, scores) }))
+  const complete = stats.filter((s) => s.complete).length
+  const active = stats.filter((s) => !s.complete && s.pct > 0).length
+  const certs = EXAM_CATALOG.filter((e) => isExamPassedById(e.id, scores[examKeyById(e.id)])).length
+  const lessonsRead = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => done.includes(l.id)).length, 0)
+
+  return (
+    <>
+      <div className="rounded-xl border border-cyan-500/25 bg-gradient-to-r from-cyan-500/10 via-cyan-500/5 to-transparent p-4">
+        <div className="flex items-center gap-2 text-[13px] font-bold text-cyan-100">
+          <Map className="h-4 w-4 text-cyan-300" /> Pick the job, follow the path
+        </div>
+        <p className="mt-1 max-w-3xl text-[11px] leading-relaxed text-zinc-400">
+          Seven role-first study plans chaining real courses, practice stations and certification exams — the same order a mentor would assign them.
+          Every milestone is measured from your actual platform progress, so the percentage is earned, never self-reported.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <KpiCard label="Paths complete" value={complete} sub={`of ${CAREER_PATHS.length} role paths`} icon={<Flag className="h-4 w-4 text-cyan-400" />} />
+        <KpiCard label="Paths in progress" value={active} sub="started but unfinished" icon={<Compass className="h-4 w-4 text-teal-300" />} />
+        <KpiCard label="Certifications earned" value={certs} sub={`of ${EXAM_CATALOG.length} exams in the program`} icon={<Award className="h-4 w-4 text-amber-300" />} />
+        <KpiCard label="Lessons read" value={lessonsRead} sub={`of ${TOTAL_LESSONS} across the curriculum`} icon={<BookOpen className="h-4 w-4 text-violet-300" />} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        {stats.map(({ p, pct, complete: c }) => (
+          <PathCard key={p.id} path={p} pct={pct} complete={c} onOpen={() => onOpenPath(p.id)} />
+        ))}
+      </div>
+    </>
+  )
+}
+
+// ---------- path card (catalog) ----------
+function PathCard({ path, pct, complete, onOpen }: { path: CareerPath; pct: number; complete: boolean; onOpen: () => void }) {
+  const a = PATH_ACCENTS[path.accent]
+  const certs = path.steps.filter((s) => s.kind === 'exam').length
+  const drills = path.steps.filter((s) => s.kind === 'practice').length
+
+  return (
+    <button
+      onClick={onOpen}
+      className={cn(
+        'group relative flex flex-col overflow-hidden rounded-xl border p-5 text-left transition-all hover:-translate-y-0.5',
+        complete ? 'border-emerald-500/30 bg-emerald-500/5' : cn('border-zinc-800 bg-zinc-900/50', a.border, 'hover:bg-zinc-900/80'),
+      )}
+    >
+      <span aria-hidden className={cn('absolute inset-x-0 top-0 h-px',
+        complete ? 'bg-gradient-to-r from-emerald-400/60 via-emerald-400/20 to-transparent' : cn('bg-gradient-to-r', a.glow))} />
+
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-px font-mono text-[10px] font-bold text-zinc-300">{path.code}</span>
+            <Badge variant="outline" className={cn('border text-[9px] uppercase', a.chip)}>{certs} cert{certs > 1 ? 's' : ''}</Badge>
+            {drills > 0 ? <Badge variant="outline" className="border-zinc-700 bg-zinc-800/60 text-[9px] uppercase text-zinc-400">{drills} drill{drills > 1 ? 's' : ''}</Badge> : null}
+            {complete ? <Badge variant="outline" className="border border-emerald-500/40 bg-emerald-500/10 text-[9px] uppercase text-emerald-300">COMPLETE</Badge> : null}
+          </div>
+          <h3 className="mt-2 text-[15px] font-bold leading-snug text-zinc-100 group-hover:text-cyan-200">{path.name}</h3>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-zinc-500">{path.tagline}</p>
+        </div>
+        <Ring value={pct} size={62} stroke={6} label="path" />
+      </div>
+
+      <div className="mt-3 space-y-1.5 text-[10.5px] leading-relaxed text-zinc-500">
+        <div className="flex items-start gap-1.5">
+          <Target className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
+          <span className="line-clamp-2">{path.outcome}</span>
+        </div>
+        <div className="flex items-start gap-1.5">
+          <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
+          <span className="line-clamp-1">{path.outcomeRoles.slice(0, 3).join(' · ')}</span>
+        </div>
+      </div>
+
+      <div className="flex-1" />
+
+      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-900/60 p-2.5">
+        <div className="mb-1.5 flex flex-wrap justify-between gap-1 text-[9.5px] text-zinc-500">
+          <span>{path.steps.length} milestones · {path.skills.length} skills</span>
+          <span className="font-mono">{pct}%</span>
+        </div>
+        <Progress value={pct} className={cn('h-1.5 bg-zinc-800', complete && '[&>div]:bg-emerald-500')} />
+        <div className="mt-1.5 flex flex-wrap justify-between gap-1 text-[9px] text-zinc-600">
+          <span>{path.steps.filter((s) => s.kind === 'course').map((s) => s.ref).join(' · ')}</span>
+          <span>{complete ? 'review any milestone' : 'open for the full plan'}</span>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center justify-end">
+        <span className={cn('flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-bold text-zinc-950 opacity-80 transition-opacity group-hover:opacity-100', a.bar)}>
+          {complete ? 'Review path' : pct > 0 ? 'Continue path' : 'Start path'}
+          <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+    </button>
+  )
+}
+
+// ---------- path console (detail) ----------
+function PathConsole({ path, onBack, onOpenCourse, onOpenExam }: {
+  path: CareerPath
+  onBack: () => void
+  onOpenCourse: (code: string) => void
+  onOpenExam: (id: ExamId) => void
+}) {
+  const { progress, setView } = useSoc()
+  const done = progress?.lessonsDone ?? []
+  const scores = progress?.quizScores ?? {}
+  const { pct, complete, steps } = pathProgress(path, done, scores)
+  const a = PATH_ACCENTS[path.accent]
+  const nextStep = steps.find((s) => !s.done)
+
+  return (
+    <div className="space-y-3">
+      <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={onBack}>
+        <ChevronLeft className="mr-1 h-3.5 w-3.5" /> Career Paths
+      </Button>
+
+      {/* hero */}
+      <Panel>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-px font-mono text-[10px] font-bold text-zinc-300">{path.code}</span>
+              <Badge variant="outline" className={cn('border text-[9px] uppercase', a.chip)}>{complete ? 'path complete' : `${pct}% earned`}</Badge>
+            </div>
+            <h1 className="mt-2 text-lg font-bold text-zinc-100">{path.name}</h1>
+            <p className="mt-0.5 text-[12px] text-zinc-400">{path.tagline}</p>
+            <p className="mt-2 text-[11.5px] leading-relaxed text-zinc-500"><span className="font-semibold text-zinc-400">Outcome:</span> {path.outcome}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {path.outcomeRoles.map((r) => (
+                <span key={r} className="rounded border border-zinc-700 bg-zinc-800/60 px-1.5 py-px text-[10px] text-zinc-300">{r}</span>
+              ))}
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-zinc-500"><span className="font-semibold text-zinc-400">Who it is for:</span> {path.audience}</p>
+          </div>
+          <Ring value={pct} size={86} stroke={7} label="path" />
+        </div>
+      </Panel>
+
+      <div className="grid gap-3 lg:grid-cols-3">
+        {/* milestones */}
+        <div className="space-y-2.5 lg:col-span-2">
+          <h2 className="flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
+            <Route className="h-4 w-4 text-cyan-400" /> Milestones
+            <span className="text-[10px] font-normal text-zinc-600">in order — each measured from real progress</span>
+          </h2>
+          {steps.map((s, i) => {
+            const isNext = nextStep === s && !complete
+            return (
+              <div key={i} className={cn('rounded-xl border p-4',
+                s.done ? 'border-emerald-500/30 bg-emerald-500/5' : isNext ? 'border-cyan-500/40 bg-cyan-500/5' : 'border-zinc-800 bg-zinc-900/50')}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-bold',
+                      s.done ? 'bg-emerald-500 text-zinc-950' : isNext ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800 text-zinc-400')}>
+                      {s.done ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-[13px] font-bold text-zinc-100">{s.step.label}</div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                        {s.kind === 'course' ? 'course' : s.kind === 'exam' ? 'certification exam' : 'practice station'}
+                        {s.step.viewLabel ? ` · ${s.step.viewLabel}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  {s.kind === 'course' && s.step.ref ? (
+                    <Button size="sm" variant="outline" className="h-7 shrink-0 border-zinc-700 bg-zinc-900 px-2 text-[10.5px] hover:text-zinc-100" onClick={() => onOpenCourse(s.step.ref!)}>
+                      Open course <ArrowRight className="ml-1 h-3 w-3" />
+                    </Button>
+                  ) : s.kind === 'exam' && s.step.ref ? (
+                    <Button size="sm" variant="outline" className="h-7 shrink-0 border-zinc-700 bg-zinc-900 px-2 text-[10.5px] hover:text-zinc-100" onClick={() => onOpenExam(s.step.ref as ExamId)}>
+                      Open exam <ArrowRight className="ml-1 h-3 w-3" />
+                    </Button>
+                  ) : s.step.view ? (
+                    <Button size="sm" variant="outline" className="h-7 shrink-0 border-zinc-700 bg-zinc-900 px-2 text-[10.5px] hover:text-zinc-100" onClick={() => setView(s.step.view!)}>
+                      Open station <ArrowRight className="ml-1 h-3 w-3" />
+                    </Button>
+                  ) : null}
+                </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">{s.step.detail}</p>
+                {s.sub ? <p className="mt-1.5 font-mono text-[10px] text-zinc-600">{s.sub}</p> : null}
+                {s.pct != null ? <Progress value={s.pct} className={cn('mt-2 h-1 bg-zinc-800', s.done && '[&>div]:bg-emerald-500')} /> : null}
+              </div>
+            )
+          })}
+        </div>
+
+        {/* skills + method */}
+        <div className="space-y-3">
+          <Panel>
+            <h3 className="flex items-center gap-1.5 text-[12px] font-bold text-zinc-100">
+              <BookMarked className="h-3.5 w-3.5 text-cyan-400" /> Skills you can defend in an interview
+            </h3>
+            <ul className="mt-2.5 space-y-1.5">
+              {path.skills.map((sk) => (
+                <li key={sk} className="flex gap-2 text-[11px] leading-relaxed text-zinc-400">
+                  <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-400/70" />
+                  {sk}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <Panel>
+            <h3 className="flex items-center gap-1.5 text-[12px] font-bold text-zinc-100">
+              <Compass className="h-3.5 w-3.5 text-cyan-400" /> How progress is measured
+            </h3>
+            <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+              Course milestones read the real course state — lessons read, knowledge checks passed, module labs, capstone and final assessment.
+              Exam milestones read your best server-graded score. Practice stations are drills without a score: open them and put the reps in.
+              Nothing on this page is self-reported.
+            </p>
+          </Panel>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------- exam card + exam center ----------
+function ExamCard({ exam, scores, readiness, onOpen }: {
+  exam: AcademyExamMeta
+  scores: Record<string, number>
+  readiness: number | null
+  onOpen: () => void
+}) {
+  const best = scores[examKeyById(exam.id)]
+  const certified = isExamPassedById(exam.id, best)
+  return (
+    <button
+      onClick={onOpen}
+      className={cn(
+        'group flex flex-col rounded-xl border p-4 text-left transition-all hover:-translate-y-0.5',
+        certified ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/50 hover:border-amber-500/40',
+      )}
+    >
+      <div className="flex items-start justify-between">
+        <FileSignature className={cn('h-5 w-5', certified ? 'text-emerald-400' : 'text-zinc-600 group-hover:text-amber-400')} />
+        <Badge variant="outline" className={cn('border text-[9px] uppercase', certified ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : DIFFICULTY_STYLES[exam.difficulty])}>
+          {certified ? 'CERTIFIED' : exam.difficulty}
+        </Badge>
+      </div>
+      <div className="mt-2 text-sm font-bold text-zinc-100 group-hover:text-cyan-200">{exam.name}</div>
+      <p className="mt-1 line-clamp-3 flex-1 text-[11px] leading-relaxed text-zinc-500">{exam.blurb}</p>
+      <div className="mt-2 flex flex-wrap gap-1">
+        {exam.topics.slice(0, 4).map((t) => (
+          <span key={t} className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-px text-[9px] text-zinc-500">{t}</span>
+        ))}
+        {exam.topics.length > 4 ? <span className="rounded px-1 text-[9px] text-zinc-600">+{exam.topics.length - 4} more</span> : null}
+      </div>
+      {readiness != null ? (
+        <div className="mt-2">
+          <div className="flex justify-between text-[9px] text-zinc-600">
+            <span>course readiness</span><span className="font-mono">{readiness}%</span>
+          </div>
+          <Progress value={readiness} className="mt-0.5 h-1 bg-zinc-800" />
+        </div>
+      ) : null}
+      <div className="mt-3 flex items-center justify-between border-t border-zinc-800 pt-2 text-[10px]">
+        <span className="text-zinc-600">{exam.count} questions · pass {passMarkById(exam.id)}</span>
+        <span className={cn('font-bold', certified ? 'text-emerald-400' : best != null ? (certified ? 'text-emerald-400' : 'text-amber-400') : 'text-zinc-600')}>
+          {certified ? `certified · ${best}/${exam.count}` : best != null ? `best ${best}/${exam.count}` : 'not attempted'}
+        </span>
+      </div>
+    </button>
+  )
+}
+
+function ExamCenter({ done, scores, onOpenExam }: { done: string[]; scores: Record<string, number>; onOpenExam: (id: ExamId) => void }) {
+  const earned = EXAM_CATALOG.filter((e) => isExamPassedById(e.id, scores[examKeyById(e.id)]))
+  const readinessFor = (code: string): number | null => {
+    const t = trackByCode(code)
+    return t ? courseStatus(t, { lessonsDone: done, quizScores: scores }).pct : null
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* certificate wallet */}
+      <Panel>
+        <h2 className="flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
+          <Award className="h-4 w-4 text-amber-300" /> Certificate wallet
+          <span className="text-[10px] font-normal text-zinc-600">{earned.length}/{EXAM_CATALOG.length} earned — every certificate is backed by a server-graded score</span>
+        </h2>
+        {earned.length ? (
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            {earned.map((e) => (
+              <div key={e.id} className="rounded-lg border border-amber-500/40 bg-gradient-to-br from-amber-500/10 to-transparent p-3">
+                <div className="flex items-center justify-between">
+                  <Medal className="h-5 w-5 text-amber-300" />
+                  <span className="rounded bg-amber-500/15 px-1.5 py-px text-[9px] font-bold uppercase text-amber-300">certified</span>
+                </div>
+                <div className="mt-2 text-[12px] font-bold leading-snug text-amber-100">{e.certificate}</div>
+                <div className="mt-0.5 text-[10px] text-zinc-500">{e.certifies} · best {scores[examKeyById(e.id)]}/{e.count}</div>
+                <div className="text-[9.5px] text-zinc-600">{e.name}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 text-[11px] leading-relaxed text-zinc-500">
+            No certificates yet. Pass any exam below at 70% and the certificate lands here — permanently, with the score that earned it.
+            Course readiness bars show how close each exam's curriculum already is to done.
+          </p>
+        )}
+      </Panel>
+
+      {/* career certifications */}
+      <div>
+        <h2 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
+          <Trophy className="h-4 w-4 text-cyan-400" /> Career certifications
+          <span className="text-[10px] font-normal text-zinc-600">one gate per level — 100 questions each, pass at 70%</span>
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {CAREER_EXAMS.map((exam) => (
+            <ExamCard key={exam.id} exam={exam} scores={scores} readiness={readinessFor(exam.certifies)} onOpen={() => onOpenExam(exam.id)} />
+          ))}
+        </div>
+      </div>
+
+      {/* specialist assessments */}
+      <div>
+        <h2 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
+          <Layers className="h-4 w-4 text-violet-300" /> Specialist assessments
+          <span className="text-[10px] font-normal text-zinc-600">40-question finals for the electives — same 70% bar, same server-side grading</span>
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {SPECIALIST_EXAMS.map((exam) => (
+            <ExamCard key={exam.id} exam={exam} scores={scores} readiness={readinessFor(exam.certifies)} onOpen={() => onOpenExam(exam.id)} />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------- course catalog card ----------
+function CourseCard({ track, done, scores, onOpen }: {
+  track: AcademyTrack
+  done: string[]
+  scores: Record<string, number>
+  onOpen: () => void
+}) {
+  const extras = trackExtras(track.code)
+  const st = pathStatus(track, extras, done, scores)
+  const lessonsDone = track.lessons.filter((l) => done.includes(l.id)).length
+  const mins = track.lessons.reduce((s, l) => s + l.mins, 0)
+  const modulesN = extras?.modules.length ?? 0
+  const exam = track.examId ? examMetaById(track.examId) : undefined
+  const certified = exam ? isExamPassedById(exam.id, scores[examKeyById(exam.id)]) : false
+  const nextLesson = track.lessons.find((l) => !done.includes(l.id))
+
+  return (
+    <button
+      onClick={onOpen}
+      className={cn(
+        'group relative flex flex-col overflow-hidden rounded-xl border p-5 text-left transition-all hover:-translate-y-0.5',
+        st.complete ? 'border-teal-500/30 bg-teal-500/5' : 'border-zinc-800 bg-zinc-900/50 hover:border-amber-500/40 hover:bg-zinc-900/80',
+      )}
+    >
+      <span aria-hidden className={cn('absolute inset-x-0 top-0 h-px',
+        st.complete ? 'bg-gradient-to-r from-teal-400/60 via-teal-400/20 to-transparent' : 'bg-gradient-to-r from-cyan-400/60 via-cyan-400/20 to-transparent')} />
+
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-px font-mono text-[10px] font-bold text-cyan-300">{track.code}</span>
+            <Badge variant="outline" className={cn('border text-[9px] uppercase', TIER_STYLES[track.tier])}>{track.tier}</Badge>
+            {st.complete ? <Badge variant="outline" className="border border-teal-500/40 bg-teal-500/10 text-[9px] uppercase text-teal-300">PATH COMPLETE</Badge> : null}
+            {certified ? <Badge variant="outline" className="border border-emerald-500/40 bg-emerald-500/10 text-[9px] uppercase text-emerald-300">CERTIFIED</Badge> : null}
+          </div>
+          <h3 className="mt-2 text-[15px] font-bold leading-snug text-zinc-100 group-hover:text-cyan-200">{track.name}</h3>
+          <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-zinc-500">{track.blurb}</p>
+        </div>
+        <Ring value={(lessonsDone / track.lessons.length) * 100} size={64} stroke={6} label="read" />
+      </div>
+
+      {/* course facts */}
+      <div className="mt-3 space-y-1.5 text-[10.5px] leading-relaxed text-zinc-500">
+        <div className="flex items-start gap-1.5">
+          <Target className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
+          <span className="line-clamp-1"><span className="font-semibold text-zinc-400">{track.meta.difficulty}</span> — {track.meta.audience}</span>
+        </div>
+        <div className="flex items-start gap-1.5">
+          <Milestone className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
+          <span className="line-clamp-1">prerequisites: {track.meta.prerequisites}</span>
+        </div>
+        <div className="flex items-start gap-1.5">
+          <Medal className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />
+          <span className="line-clamp-1">certificate: <span className="font-semibold text-zinc-400">{track.meta.certificate}</span></span>
+        </div>
+      </div>
+
+      <div className="flex-1" />
+
+      {/* progress block */}
+      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-900/60 p-2.5">
+        <div className="mb-1.5 flex flex-wrap justify-between gap-1 text-[9.5px] text-zinc-500">
+          <span>{modulesN} modules · {track.lessons.length} lessons · ~{mins} min</span>
+          <span className="font-mono">{lessonsDone}/{track.lessons.length} read</span>
+        </div>
+        <Progress value={(lessonsDone / track.lessons.length) * 100} className="h-1.5 bg-zinc-800" />
+        <div className="mt-1.5 flex flex-wrap justify-between gap-1 text-[9px] text-zinc-600">
+          <span>checks {st.kcsPassed}/{track.lessons.length} · rewinds {st.rewindsPassed}/{modulesN}</span>
+          <span>{exam ? `certifies via ${exam.difficulty} exam` : 'specialist elective'}</span>
+        </div>
+      </div>
+
+      {/* CTA */}
+      <div className="mt-3 flex items-center justify-end">
+        <span className="flex items-center gap-1 rounded-md bg-cyan-500 px-2.5 py-1.5 text-[11px] font-bold text-zinc-950 opacity-80 transition-opacity group-hover:opacity-100">
+          {st.complete ? 'Review course' : nextLesson ? (lessonsDone > 0 ? 'Continue course' : 'Start course') : 'Open course'}
+          <ChevronRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+    </button>
+  )
+}
+
+// ============================================================
+// AcademyView — 3.0 shell: Career Paths / Courses / Exams / Glossary
+// ============================================================
+export function AcademyView() {
+  const { progress, academySeed, setAcademySeed } = useSoc()
+  const [tab, setTab] = useState<AcademyTab>('paths')
+  const [pathId, setPathId] = useState<string | null>(null)
+  const [trackCode, setTrackCode] = useState<string | null>(null)
+  const [startLessonId, setStartLessonId] = useState<string | undefined>(undefined)
+  const [examId, setExamId] = useState<ExamId | null>(null)
+
+  // v26: deep link from the Career roadmaps — open the exact exam or the
+  // module's first lesson, then clear the seed so back-navigation is natural.
+  // Applied on a timeout (async) so no setState fires synchronously in the body.
+  useEffect(() => {
+    if (!academySeed) return
+    const t = setTimeout(() => {
+      if (academySeed.examId) setExamId(academySeed.examId as ExamId)
+      else {
+        if (academySeed.trackCode) { setTrackCode(academySeed.trackCode); setTab('courses') }
+        if (academySeed.lessonId) { setStartLessonId(academySeed.lessonId); setTab('courses') }
+      }
+      setAcademySeed(null)
+    }, 0)
+    return () => clearTimeout(t)
+  }, [academySeed, setAcademySeed])
+
+  const done = progress?.lessonsDone ?? []
+  const scores = progress?.quizScores ?? {}
+
+  if (examId) {
+    return <ExamRunner examId={examId} onBack={() => setExamId(null)} />
+  }
+  if (pathId) {
+    const p = pathById(pathId)
+    if (p) {
+      return (
+        <PathConsole
+          path={p}
+          onBack={() => setPathId(null)}
+          onOpenCourse={(code) => { setTrackCode(code); setStartLessonId(undefined); window.scrollTo({ top: 0 }) }}
+          onOpenExam={(id) => { setExamId(id); window.scrollTo({ top: 0 }) }}
+        />
+      )
+    }
+  }
+  if (trackCode) {
+    const track = ACADEMY_TRACKS.find((t) => t.code === trackCode)
+    if (track) {
+      return <TrackReader track={track} initialLessonId={startLessonId} onBack={() => { setTrackCode(null); setStartLessonId(undefined) }} onOpenExam={(id) => setExamId(id)} />
+    }
+  }
+
+  const lessonsRead = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => done.includes(l.id)).length, 0)
+  const examsPassed = EXAM_CATALOG.filter((e) => isExamPassedById(e.id, scores[examKeyById(e.id)])).length
+  const kcsPassed = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => (scores[lessonKcKey(l.id)] ?? 0) >= KC_PASS).length, 0)
+  const rewindsPassed = ACADEMY_TRACKS.reduce((s, t) => {
+    const extras = trackExtras(t.code)
+    return s + (extras ? extras.modules.filter((m) => (scores[rewindKey(m.id)] ?? 0) >= REWIND_PASS).length : 0)
+  }, 0)
+  const totalModules = ACADEMY_TRACKS.reduce((s, t) => s + (trackExtras(t.code)?.modules.length ?? 0), 0)
+
+  // "Continue where you left off" — first lesson not read, else first unpassed rewind (jump to its last lesson)
+  const continueStep = (() => {
+    for (const t of ACADEMY_TRACKS) {
+      const extras = trackExtras(t.code)
+      const st = pathStatus(t, extras, done, scores)
+      if (st.complete) continue
+      const nextLesson = t.lessons.find((l) => !done.includes(l.id))
+      if (nextLesson) {
+        const mi = moduleOfLesson(extras, nextLesson.id)
+        return { track: t, lessonId: nextLesson.id, label: mi ? `Module ${mi.idx + 1} · ${nextLesson.title}` : nextLesson.title }
+      }
+      const modPending = extras?.modules.find((m) => (scores[rewindKey(m.id)] ?? 0) < REWIND_PASS)
+      if (modPending) {
+        const lastId = modPending.lessonIds[modPending.lessonIds.length - 1]
+        return { track: t, lessonId: lastId, label: `Topic Rewind · ${modPending.title}` }
+      }
+    }
+    return null
+  })()
+
+  const TABS: Array<{ id: AcademyTab; label: string; icon: typeof BookOpen }> = [
+    { id: 'paths', label: 'Career Paths', icon: Map },
+    { id: 'courses', label: 'Courses', icon: Route },
+    { id: 'exams', label: 'Certification Exams', icon: FileSignature },
+    { id: 'glossary', label: 'Field Glossary', icon: BookOpen },
+  ]
+
+  return (
+    <div className="space-y-4">
+      {/* header */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
+            <GraduationCap className="h-5 w-5 text-cyan-400" /> SOC Academy
+            <Badge variant="outline" className="border-cyan-500/40 bg-cyan-500/10 text-[9px] uppercase tracking-wider text-cyan-300">Academy 3.0</Badge>
+          </h1>
+          <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-zinc-500">
+            {CAREER_PATHS.length} career paths · {ACADEMY_TRACKS.length} courses — {TOTAL_LESSONS} lessons in {totalModules} modules (~{TOTAL_MINUTES} min) with learning objectives, worked
+            investigations, guided practice, server-graded knowledge checks and hands-on SOC labs · {EXAM_CATALOG.length} certification assessments · {FIELD_GLOSSARY.length}-term field glossary.
+          </p>
+        </div>
+        <a
+          href={`/courses/${COURSE_BOOK.file}`}
+          download={COURSE_BOOK.file}
+          className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-[11px] font-bold text-cyan-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-200"
+        >
+          <Download className="h-3.5 w-3.5" /> Offline course book
+          <span className="font-normal text-zinc-600">· all four core courses, one PDF</span>
+        </a>
+      </div>
+
+      {/* tabs — segmented control */}
+      <div className="flex w-fit flex-wrap gap-1 rounded-lg border border-zinc-800 bg-zinc-900/60 p-1">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={cn(
+              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors',
+              tab === t.id ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-400 hover:text-zinc-100',
+            )}
+          >
+            <t.icon className="h-3.5 w-3.5" /> {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'paths' ? (
+        <PathsTab done={done} scores={scores} onOpenPath={(id) => { setPathId(id); window.scrollTo({ top: 0 }) }} />
+      ) : null}
+
+      {tab === 'courses' ? (
+        <>
+          {/* continue banner */}
+          {continueStep ? (
+            <button
+              onClick={() => { setTrackCode(continueStep.track.code); setStartLessonId(continueStep.lessonId); window.scrollTo({ top: 0 }) }}
+              className="group relative flex w-full flex-wrap items-center justify-between gap-3 overflow-hidden rounded-xl border border-cyan-500/40 bg-gradient-to-r from-cyan-500/15 via-cyan-500/5 to-transparent p-4 text-left transition-colors hover:border-cyan-400"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500 text-zinc-950">
+                  <Play className="h-4 w-4 fill-current" />
+                </span>
+                <div>
+                  <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-cyan-400/80">Continue where you left off</div>
+                  <div className="text-[13px] font-bold text-cyan-100">{continueStep.track.code} — {continueStep.track.name}</div>
+                  <div className="text-[10.5px] text-zinc-400">up next: {continueStep.label}</div>
+                </div>
+              </div>
+              <span className="flex items-center gap-1 text-[11px] font-bold text-cyan-300 group-hover:text-cyan-200">
+                Resume <ChevronRight className="h-3.5 w-3.5" />
+              </span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-[12px] text-emerald-300">
+              <Award className="h-4 w-4 shrink-0" /> Every course is complete — keep certifying in the Exam Center or run the capstones again.
+            </div>
+          )}
+
+          {/* KPI strip */}
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <KpiCard label="Lessons read" value={lessonsRead} sub={`of ${TOTAL_LESSONS} across the curriculum`} icon={<BookOpen className="h-4 w-4 text-cyan-400" />} />
+            <KpiCard label="Knowledge checks passed" value={kcsPassed} sub={`of ${TOTAL_LESSONS} — graded on the server`} icon={<ListChecks className="h-4 w-4 text-teal-300" />} />
+            <KpiCard label="Module rewinds passed" value={rewindsPassed} sub={`of ${totalModules} module assessments`} icon={<Route className="h-4 w-4 text-violet-300" />} />
+            <KpiCard label="Certifications earned" value={examsPassed} sub={`of ${EXAM_CATALOG.length} in the exam program`} icon={<Award className="h-4 w-4 text-emerald-400" />} />
+          </div>
+
+          {/* courses */}
+          <div>
+            <h2 className="mb-2.5 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
+              <Route className="h-4 w-4 text-cyan-400" /> Course catalog
+              <span className="hidden text-[10px] font-normal text-zinc-600 sm:inline">lesson → knowledge check → rewind quiz → hands-on lab → capstone → certification</span>
+            </h2>
+            <div className="grid gap-4 lg:grid-cols-2">
+              {ACADEMY_TRACKS.map((t) => (
+                <CourseCard
+                  key={t.code} track={t} done={done} scores={scores}
+                  onOpen={() => { setTrackCode(t.code); setStartLessonId(undefined); window.scrollTo({ top: 0 }) }}
+                />
+              ))}
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      {tab === 'exams' ? (
+        <ExamCenter done={done} scores={scores} onOpenExam={(id) => { setExamId(id); window.scrollTo({ top: 0 }) }} />
+      ) : null}
+
+      {tab === 'glossary' ? <Glossary /> : null}
+
+      {ACADEMY_TRACKS.length === 0 ? <EmptyState title="No tracks" /> : null}
+    </div>
+  )
+}

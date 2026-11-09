@@ -1,0 +1,87 @@
+// ---------- field glossary (Academy 3.0: categories + cross-links) ----------
+function Glossary() {
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState<'All' | GlossaryCat>('All')
+
+  const catCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    FIELD_GLOSSARY.forEach((g) => m.set(g.cat, (m.get(g.cat) ?? 0) + 1))
+    return m
+  }, [])
+
+  const hits = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return FIELD_GLOSSARY.filter((g) =>
+      (cat === 'All' || g.cat === cat)
+      && (!needle || (g.term + ' ' + g.def).toLowerCase().includes(needle)))
+  }, [q, cat])
+
+  // when the search is an exact term, surface its related terms as one-click pivots
+  const seeAlso = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    if (!needle) return []
+    const exact = FIELD_GLOSSARY.find((g) => g.term.toLowerCase() === needle)
+    return exact?.related ?? []
+  }, [q])
+
+  return (
+    <Panel>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
+          <BookOpen className="h-4 w-4 text-cyan-400" /> Field Glossary
+          <span className="text-[10px] font-normal text-zinc-600">{FIELD_GLOSSARY.length} terms · {GLOSSARY_CATS.length} knowledge areas — the vocabulary of the SOC floor</span>
+        </h2>
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
+          <Input
+            value={q} onChange={(e) => setQ(e.target.value)} placeholder="search terms…"
+            className="h-8 border-zinc-800 bg-zinc-900 pl-8 text-xs text-zinc-200 placeholder:text-zinc-600"
+          />
+        </div>
+      </div>
+
+      {/* category chips */}
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {(['All', ...GLOSSARY_CATS] as string[]).map((c) => (
+          <button
+            key={c} onClick={() => setCat(c as 'All' | GlossaryCat)}
+            className={cn('rounded-md border px-2 py-1 text-[10.5px] font-semibold transition-colors',
+              cat === c ? 'border-amber-500/50 bg-amber-500/10 text-amber-300' : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200')}
+          >
+            {c}{c === 'All' ? ` · ${FIELD_GLOSSARY.length}` : ` · ${catCounts.get(c) ?? 0}`}
+          </button>
+        ))}
+      </div>
+
+      {/* see-also pivots for an exact term */}
+      {seeAlso.length ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 p-2 text-[10.5px]">
+          <span className="font-bold uppercase tracking-wider text-zinc-500">See also:</span>
+          {seeAlso.map((r) => (
+            <button key={r} onClick={() => setQ(r)} className="rounded border border-amber-500/30 bg-amber-500/5 px-1.5 py-px font-semibold text-amber-300 hover:border-amber-500/60">{r}</button>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {hits.map((g) => (
+          <div key={g.term} className="flex flex-col rounded-lg border border-zinc-800 bg-zinc-900/40 p-2.5">
+            <div className="flex items-start justify-between gap-1.5">
+              <div className="text-[11px] font-bold text-amber-300">{g.term}</div>
+              <span className="shrink-0 rounded bg-zinc-800/80 px-1 py-px text-[8.5px] font-semibold uppercase tracking-wide text-zinc-500">{g.cat}</span>
+            </div>
+            <p className="mt-1 flex-1 text-[10.5px] leading-relaxed text-zinc-500">{g.def}</p>
+            {g.related?.length ? (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {g.related.map((r) => (
+                  <button key={r} onClick={() => setQ(r)} className="rounded border border-zinc-700/70 bg-zinc-800/50 px-1 py-px text-[9px] font-semibold text-zinc-400 hover:border-amber-500/40 hover:text-amber-300">↳ {r}</button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ))}
+        {!hits.length ? <p className="col-span-full py-4 text-center text-xs text-zinc-600">No glossary terms match &ldquo;{q}&rdquo;{cat !== 'All' ? ` in ${cat}` : ''}.</p> : null}
+      </div>
+    </Panel>
+  )
+}

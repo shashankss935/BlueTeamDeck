@@ -13,7 +13,7 @@ import { useSoc } from '@/store/soc-client'
 import { MITRE_LOOKUP, IOCS } from '@/lib/soc/intel'
 import { levelFor } from '@/lib/soc/academy'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
-import { SOC_EXAMS, examKey, isExamPassed, passMark } from '@/lib/soc/academy-exams'
+import { EXAM_CATALOG, examKeyById, isExamPassedById, passMarkById } from '@/lib/soc/academy-exam-registry'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { PLAYBOOKS } from '@/lib/soc/playbooks'
 import { evaluateIoa, loadRuleConfigs } from '@/lib/soc/ioa'
@@ -480,29 +480,29 @@ export function TerminalView() {
         if (!progress) { out('Progress not loaded yet.', 'err'); break }
         const totalLessons = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0)
         const read = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length, 0)
-        const certs = SOC_EXAMS.filter((e) => isExamPassed(e, progress.quizScores[examKey(e)])).length
+        const certs = EXAM_CATALOG.filter((e) => isExamPassedById(e.id, progress.quizScores[examKeyById(e.id)])).length
         out('SOC Academy — career curriculum (L1 → L2 → L3) plus specialist electives (NET-401 · CLOUD-401 · DET-401 · CTI-401):')
         ACADEMY_TRACKS.forEach((t) => {
           const r = t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length
           out(`  ${t.code.padEnd(8)} ${t.name.padEnd(46)} lessons ${r}/${t.lessons.length}`)
         })
         out('\nCertification exams (Exam Center, 40–100 questions, pass at 70%):')
-        SOC_EXAMS.forEach((e) => {
-          const best = progress.quizScores[examKey(e)]
-          const cert = isExamPassed(e, best)
-          out(`  ${e.difficulty.padEnd(7)} ${e.name.padEnd(28)} ${cert ? 'CERTIFIED' : best != null ? `best ${best}/${e.questions.length} (need ${passMark(e)})` : `not attempted (need ${passMark(e)}/${e.questions.length})`}`)
+        EXAM_CATALOG.forEach((e) => {
+          const best = progress.quizScores[examKeyById(e.id)]
+          const cert = isExamPassedById(e.id, best)
+          out(`  ${e.difficulty.padEnd(7)} ${e.name.padEnd(28)} ${cert ? 'CERTIFIED' : best != null ? `best ${best}/${e.count} (need ${passMarkById(e.id)})` : `not attempted (need ${passMarkById(e.id)}/${e.count})`}`)
         })
-        out(`\nOverall: ${read}/${totalLessons} lessons read · ${certs}/${SOC_EXAMS.length} certifications earned · open the Academy view to study and take exams.`)
+        out(`\nOverall: ${read}/${totalLessons} lessons read · ${certs}/${EXAM_CATALOG.length} certifications earned · open the Academy view to study and take exams.`)
         break
       }
 
       case 'exams': {
         if (!progress) { out('Progress not loaded yet.', 'err'); break }
         out('Certification exam program — three career-level exams + four specialist assessments (40–100 questions each):')
-        SOC_EXAMS.forEach((e) => {
-          const best = progress.quizScores[examKey(e)]
-          const cert = isExamPassed(e, best)
-          out(`  ${e.difficulty.padEnd(7)} ${e.name} — ${e.questions.length} questions · pass ${passMark(e)} · ${cert ? `CERTIFIED (best ${best}/${e.questions.length})` : best != null ? `best ${best}/${e.questions.length}` : 'not attempted'}`)
+        EXAM_CATALOG.forEach((e) => {
+          const best = progress.quizScores[examKeyById(e.id)]
+          const cert = isExamPassedById(e.id, best)
+          out(`  ${e.difficulty.padEnd(7)} ${e.name} — ${e.count} questions · pass ${passMarkById(e.id)} · ${cert ? `CERTIFIED (best ${best}/${e.count})` : best != null ? `best ${best}/${e.count}` : 'not attempted'}`)
         })
         out('Take exams in the Academy view → Exam Center.')
         break

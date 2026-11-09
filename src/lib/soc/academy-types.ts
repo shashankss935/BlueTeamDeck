@@ -93,10 +93,26 @@ export interface AcademyTrack {
   lessons: TrackLesson[]
 }
 
-/** Field glossary term. */
+/** Academy 3.0 glossary categories — every term belongs to exactly one. */
+export const GLOSSARY_CATS = [
+  'Core Concepts',
+  'Platforms & Telemetry',
+  'Networking',
+  'Attacks & Malware',
+  'Identity & Cloud',
+  'Detection & Response',
+  'Threat Intelligence',
+  'Forensics & Vulns',
+] as const
+
+export type GlossaryCat = (typeof GLOSSARY_CATS)[number]
+
+/** Field glossary term. `related` names other terms in the same glossary. */
 export interface GlossaryTerm {
   term: string
   def: string
+  cat: GlossaryCat
+  related?: string[]
 }
 
 /** One multiple-choice certification-exam question. */

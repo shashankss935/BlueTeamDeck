@@ -12,7 +12,7 @@ import { useSoc } from '@/store/soc-client'
 import { useLabXp } from './use-lab-xp'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
 import { TOTAL_LESSONS } from '@/lib/soc/academy-curriculum'
-import { SOC_EXAMS, examKey, isExamPassed, passMark } from '@/lib/soc/academy-exams'
+import { EXAM_CATALOG, examKeyById, isExamPassedById, passMarkById } from '@/lib/soc/academy-exam-registry'
 import { Panel } from './bits'
 import { Tilt } from './interaction'
 import { Button } from '@/components/ui/button'
@@ -290,17 +290,17 @@ export function CareerView() {
   const radarData = (() => {
     const base = SKILLS.map((s) => ({ axis: s.label, pct: Math.round(s.test(progress) * 100) }))
     base.push({ axis: 'Knowledge (Academy)', pct: Math.min(100, Math.round((progress.lessonsDone.length / TOTAL_LESSONS) * 100)) })
-    base.push({ axis: 'Certification', pct: Math.round((SOC_EXAMS.filter((e) => isExamPassed(e, progress.quizScores[examKey(e)])).length / SOC_EXAMS.length) * 100) })
+    base.push({ axis: 'Certification', pct: Math.round((EXAM_CATALOG.filter((e) => isExamPassedById(e.id, progress.quizScores[examKeyById(e.id)])).length / EXAM_CATALOG.length) * 100) })
     base.push({ axis: 'Training Lab', pct: tProfile && tProfile.attempts > 0 ? Math.round(tProfile.avgPct) : 0 })
     const triageAxis = base.find((b) => b.axis === 'Alert Triage')
     if (triageAxis) triageAxis.pct = Math.max(triageAxis.pct, metrics?.accuracy ?? 0)
     return base
   })()
 
-  // v14: certifications
-  const certs = SOC_EXAMS.map((e) => {
-    const best = progress.quizScores[examKey(e)]
-    return { exam: e, best, passed: isExamPassed(e, best) }
+  // v14: certifications (metadata only — the answer-key banks never ship to the browser)
+  const certs = EXAM_CATALOG.map((e) => {
+    const best = progress.quizScores[examKeyById(e.id)]
+    return { exam: e, best, passed: isExamPassedById(e.id, best) }
   })
   const certsEarned = certs.filter((c) => c.passed).length
 
@@ -370,7 +370,7 @@ export function CareerView() {
       `  Training Lab          ${tProfile && tProfile.attempts > 0 ? Math.round(tProfile.avgPct) + '%' : 'no attempts yet'}`,
       '',
       'CERTIFICATIONS',
-      ...certs.map((c) => `  ${c.exam.name.padEnd(28)} ${c.passed ? 'PASS ✔' : c.best != null ? `best ${c.best}/${c.exam.questions.length} (pass ${passMark(c.exam)})` : 'not attempted'}`),
+      ...certs.map((c) => `  ${c.exam.name.padEnd(28)} ${c.passed ? 'PASS ✔' : c.best != null ? `best ${c.best}/${c.exam.count} (pass ${passMarkById(c.exam.id)})` : 'not attempted'}`),
       '',
       'ACHIEVEMENTS',
       ...p.achievements.map((a) => `  ✔ ${ACHIEVEMENTS.find((x) => x.id === a.id)?.title ?? a.id}`),
@@ -755,7 +755,7 @@ export function CareerView() {
           </Panel>
 
           {/* v14: certification showcase */}
-          <Panel title="Certifications" right={<span className="text-[10px] text-zinc-600">{certsEarned}/{SOC_EXAMS.length} earned</span>}>
+          <Panel title="Certifications" right={<span className="text-[10px] text-zinc-600">{certsEarned}/{EXAM_CATALOG.length} earned</span>}>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {certs.map(({ exam, best, passed }) => (
                 <div
@@ -769,10 +769,10 @@ export function CareerView() {
                   <div className={cn('text-[11px] font-bold', passed ? 'text-amber-200' : 'text-zinc-400')}>{exam.name}</div>
                   <div className="text-[9px] text-zinc-500">
                     {passed
-                      ? `CERTIFIED · best ${best}/${exam.questions.length}`
+                      ? `CERTIFIED · best ${best}/${exam.count}`
                       : best != null
-                        ? `best ${best}/${exam.questions.length} · pass ${passMark(exam)}`
-                        : `${exam.questions.length} questions · pass ${passMark(exam)}`}
+                        ? `best ${best}/${exam.count} · pass ${passMarkById(exam.id)}`
+                        : `${exam.count} questions · pass ${passMarkById(exam.id)}`}
                   </div>
                 </div>
               ))}
@@ -802,7 +802,7 @@ export function CareerView() {
             { ok: progress.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
             { ok: progress.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
             { ok: (progress.lessonsDone?.length ?? 0) >= 5, text: 'Completed Academy coursework (5+ lessons)' },
-            { ok: SOC_EXAMS.some((e) => isExamPassed(e, (progress.quizScores ?? {})[examKey(e)])), text: 'Earned a certification (career or specialist exam)' },
+            { ok: EXAM_CATALOG.some((e) => isExamPassedById(e.id, (progress.quizScores ?? {})[examKeyById(e.id)])), text: 'Earned a certification (career or specialist exam)' },
             { ok: progress.achievements.length >= 3, text: 'Unlocked 3+ achievements' },
           ].map((c) => (
             <div key={c.text} className={cn('flex items-center gap-2 rounded border px-2.5 py-2 text-[11px]', c.ok ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300' : 'border-zinc-800 bg-zinc-900/40 text-zinc-500')}>

@@ -1,0 +1,297 @@
+// ============================================================
+// CyberRange SOC — Academy 3.0 Career Learning Paths
+//
+// Role-first study plans: pick the job you want, follow the
+// ordered milestones. Every step references a REAL platform
+// asset — a course code, an exam id, or a practice view — so
+// progress is computed from actual completion state, never
+// self-reported. No invented salaries, no fake titles.
+//
+// Progress model (client-safe — reads courseStatus + exam
+// metadata only, never question banks):
+//   course step   → courseStatus(track).complete / .pct
+//   exam step     → examPassed(id) / best-vs-passMark
+//   practice step → optional drill station, no completion state
+// ============================================================
+
+import type { ExamId } from './academy-exam-registry'
+
+export type PathStepKind = 'course' | 'exam' | 'practice'
+
+export interface PathStep {
+  kind: PathStepKind
+  /** course code ('SOC-101') for course steps; exam id ('easy') for exam steps */
+  ref?: string
+  label: string
+  detail: string
+  /** practice steps only: the SPA view this station deep-links to */
+  view?: 'interview' | 'training' | 'hunt' | 'detections' | 'intel' | 'mail'
+  viewLabel?: string
+}
+
+export type PathAccent = 'cyan' | 'teal' | 'amber' | 'violet' | 'fuchsia' | 'emerald'
+
+export interface CareerPath {
+  id: string
+  code: string
+  name: string
+  tagline: string
+  /** who this path is for */
+  audience: string
+  /** the job this path aims at, in one line */
+  outcome: string
+  /** real job titles this maps to in the market */
+  outcomeRoles: string[]
+  accent: PathAccent
+  skills: string[]
+  /** ordered milestones — course → practice → exam */
+  steps: PathStep[]
+}
+
+export const CAREER_PATHS: CareerPath[] = [
+  // ---------------- 01 · first SOC job ----------------
+  {
+    id: 'first-soc-job',
+    code: 'PATH-01',
+    name: 'First SOC Job',
+    tagline: 'From zero to a defensible Tier 1 candidate.',
+    audience: 'Career changers and graduates with no SOC experience yet — the path assumes nothing.',
+    outcome: 'Walk into an L1 interview with proof: a completed course, a graded capstone shift and a certification score.',
+    outcomeRoles: ['SOC Analyst — Tier 1', 'Cyber Defense Analyst (entry)', 'MSSP / MDRO Analyst'],
+    accent: 'cyan',
+    skills: [
+      'Alert triage: prove the negative, flag the positive',
+      'Reading Windows, Linux, proxy and DNS logs',
+      'Phishing analysis end to end (headers, URLs, attachments)',
+      'SIEM queries and EDR basics',
+      'Escalation writing: facts, scope, recommended actions',
+    ],
+    steps: [
+      {
+        kind: 'course', ref: 'SOC-101',
+        label: 'SOC-101 — Security Operations Fundamentals',
+        detail: '15 lessons in 8 modules: SOC operations, networking, OS logs, SIEM/EDR telemetry, the triage workflow, phishing and the Kill Chain. Every module closes with a hands-on lab; the course ends with the Run-the-Queue capstone.',
+      },
+      {
+        kind: 'practice', view: 'interview', viewLabel: 'Interview Room → L1',
+        label: 'L1 Technical Screening rehearsal',
+        detail: 'Run the three-round L1 panel — knowledge screen, hands-on triage lab, judgment & escalation — until the feedback is consistently at offer level. The questions follow a real company interview: basics of every domain first, depth later.',
+      },
+      {
+        kind: 'exam', ref: 'easy',
+        label: 'SOC Foundations Certification',
+        detail: '100 questions, pass at 70%. The L1 gate: SOC operations, networking and OS fundamentals, logs and telemetry, triage, phishing and common attacks, IR basics and the Kill Chain.',
+      },
+    ],
+  },
+
+  // ---------------- 02 · L1 → L2 investigator ----------------
+  {
+    id: 'incident-investigator',
+    code: 'PATH-02',
+    name: 'Incident Investigator',
+    tagline: 'Answer "what actually happened and how far it spread".',
+    audience: 'Working L1 analysts who keep handing off escalations and want to own the investigation instead.',
+    outcome: 'Scope incidents across identity, endpoint and network telemetry and drive them through the NIST lifecycle.',
+    outcomeRoles: ['SOC Analyst — Tier 2', 'Incident Investigator', 'CSIRT Analyst'],
+    accent: 'teal',
+    skills: [
+      'Investigation methodology: timeline, scope, facts vs hypotheses',
+      'Windows forensics: process trees, persistence, logon types',
+      'Identity attack detection: Kerberoast, DCSync, spray, AiTM',
+      'Correlating endpoint, network and identity evidence',
+      'Malware triage: static indicators, sandbox verdicts, IOCs',
+    ],
+    steps: [
+      {
+        kind: 'course', ref: 'SOC-201',
+        label: 'SOC-201 — Incident Investigation and Analysis',
+        detail: '14 lessons in 10 modules: methodology, advanced OS analysis, persistence, identity attacks, endpoint-network correlation, malware triage and cloud investigations — capped by the L2 Investigation Capstone.',
+      },
+      {
+        kind: 'practice', view: 'training', viewLabel: 'Training Lab → IR Exercise',
+        label: 'IR Exercise reps',
+        detail: 'Work multi-stage incident campaigns end to end at L2 difficulty — the graded decision scripts score correlation, containment calls and reporting.',
+      },
+      {
+        kind: 'exam', ref: 'medium',
+        label: 'SOC Investigator Certification',
+        detail: '100 questions, pass at 70%. The L2 gate: investigation methodology, advanced Windows/Linux analysis, persistence, identity attacks, correlation, malware triage and IR at scope.',
+      },
+    ],
+  },
+
+  // ---------------- 03 · senior: hunt & detect ----------------
+  {
+    id: 'senior-hunter',
+    code: 'PATH-03',
+    name: 'Senior Craft: Hunt & Detect',
+    tagline: 'Find what no rule caught; fix what every rule misses.',
+    audience: 'L2 investigators ready for hypothesis-driven hunting and detection engineering ownership.',
+    outcome: 'Run mature hunts, write tuned detections, and produce the reports leadership quotes.',
+    outcomeRoles: ['SOC Analyst — Tier 3', 'Senior Analyst', 'Threat Hunter', 'Detection Engineer (junior)'],
+    accent: 'amber',
+    skills: [
+      'Hunting methodology: hypotheses, PEAK loops, documented outcomes',
+      'SPL and KQL at working speed',
+      'Detection engineering: Sigma, tuning, ATT&CK coverage',
+      'Endpoint, identity and network hunt playbooks',
+      'Purple-team validation of new logic',
+    ],
+    steps: [
+      {
+        kind: 'course', ref: 'SOC-301',
+        label: 'SOC-301 — Threat Hunting & Detection Engineering',
+        detail: '16 lessons in 9 modules: advanced incident analysis, intel-driven hypotheses, hunting across endpoint/identity/network, query languages, detection engineering and coverage — capped by the Hunt & Detect Capstone.',
+      },
+      {
+        kind: 'practice', view: 'hunt', viewLabel: 'Threat Hunt view',
+        label: 'Close real hunts',
+        detail: 'File hunt reports from the Threat Hunt view — intel-driven, TTP-driven and anomaly-driven hypotheses each count as different fieldwork. A GAP outcome feeds the IOA detection pack.',
+      },
+      {
+        kind: 'exam', ref: 'hard',
+        label: 'SOC Specialist Certification',
+        detail: '100 questions, pass at 70%. The L3 gate: advanced incident analysis, hunting methodology, endpoint/identity/network hunting, SPL and KQL, detection engineering and tuning.',
+      },
+    ],
+  },
+
+  // ---------------- 04 · network forensics ----------------
+  {
+    id: 'network-forensics',
+    code: 'PATH-04',
+    name: 'Network Forensics Specialist',
+    tagline: 'Read the wire: packets, protocols and the stories they tell.',
+    audience: 'Analysts who want network-depth: traffic analysis, C2 detection and lateral-movement evidence.',
+    outcome: 'Reconstruct intrusions from the network side — packet to timeline.',
+    outcomeRoles: ['Network Security Analyst', 'NDR Specialist', 'SOC Analyst (network pod)'],
+    accent: 'violet',
+    skills: [
+      'Packet analysis: TCP behavior, TLS metadata, HTTP evidence',
+      'DNS forensics: tunneling, DGAs, beacon resolution patterns',
+      'Lateral-movement traffic: SMB, RDP, WinRM fingerprints',
+      'Zeek/NetFlow-style metadata analysis',
+      'Visibility engineering: sensor placement and blind spots',
+    ],
+    steps: [
+      {
+        kind: 'course', ref: 'NET-401',
+        label: 'NET-401 — Network Security Monitoring',
+        detail: '20 lessons in 9 modules: protocol behavior, packet and flow analysis, DNS and C2 traffic, lateral movement, detection and visibility engineering.',
+      },
+      {
+        kind: 'exam', ref: 'wire',
+        label: 'NET-401 Wire Assessment',
+        detail: '40 questions on the actual curriculum — packet analysis, protocol behavior, DNS and C2, lateral movement, detection and incident reconstruction. Pass at 70%.',
+      },
+    ],
+  },
+
+  // ---------------- 05 · cloud & identity ----------------
+  {
+    id: 'cloud-identity',
+    code: 'PATH-05',
+    name: 'Cloud & Identity Specialist',
+    tagline: 'Where the breaches are: tenants, tokens and trust paths.',
+    audience: 'Analysts moving into M365/Azure/AWS security monitoring and identity-led detection.',
+    outcome: 'Investigate cloud incidents from sign-in logs to OAuth abuse to hybrid attack paths.',
+    outcomeRoles: ['Cloud Security Analyst', 'M365 / Entra ID Security Engineer', 'SOC Cloud Pod Analyst'],
+    accent: 'fuchsia',
+    skills: [
+      'Entra ID sign-in and audit log analysis',
+      'OAuth and consent abuse detection',
+      'AiTM and session-token theft response',
+      'M365 Unified Audit Log and BEC investigation',
+      'AWS CloudTrail and hybrid identity attack paths',
+    ],
+    steps: [
+      {
+        kind: 'course', ref: 'CLOUD-401',
+        label: 'CLOUD-401 — Cloud & Identity Security Operations',
+        detail: '8 lessons in 4 modules: the cloud SOC model, Entra ID evidence, OAuth/consent abuse, AiTM and stolen sessions, M365 audit and BEC, AWS CloudTrail and storage exposure.',
+      },
+      {
+        kind: 'exam', ref: 'cloud',
+        label: 'CLOUD-401 Cloud & Identity Assessment',
+        detail: '40 questions on the curriculum — cloud SOC model, sign-in evidence, OAuth abuse, AiTM, M365 audit and BEC, CloudTrail and hybrid paths. Pass at 70%.',
+      },
+    ],
+  },
+
+  // ---------------- 06 · detection engineering ----------------
+  {
+    id: 'detection-engineer',
+    code: 'PATH-06',
+    name: 'Detection Engineer',
+    tagline: 'Turn TTPs into tuned, tested, honest detection logic.',
+    audience: 'Senior analysts and hunters who want to own the rule pipeline from idea to validated detection.',
+    outcome: 'Ship detections that survive benign traffic — documented, versioned and ATT&CK-mapped.',
+    outcomeRoles: ['Detection Engineer', 'Detection & Response Engineer', 'Security Engineer (detections)'],
+    accent: 'emerald',
+    skills: [
+      'The detection lifecycle: idea → logic → test → deploy → tune',
+      'Sigma authoring and detection-as-code pipelines',
+      'YARA for malware family detection',
+      'Purple-team efficacy testing with Atomic-style reps',
+      'Tuning without coverage loss: exclusions as engineering artifacts',
+    ],
+    steps: [
+      {
+        kind: 'course', ref: 'DET-401',
+        label: 'DET-401 — Detection Engineering',
+        detail: '8 lessons in 4 modules: the detection lifecycle, telemetry and coverage, Sigma authoring, detection-as-code, YARA, purple-team efficacy testing and tuning.',
+      },
+      {
+        kind: 'practice', view: 'detections', viewLabel: 'IOA Detections view',
+        label: 'Work the rule bench',
+        detail: 'Review the IOA rule pack: trigger telemetry, benign lookalikes and tuning state — then close a hunt with a GAP outcome and hand it to the pack.',
+      },
+      {
+        kind: 'exam', ref: 'det',
+        label: 'DET-401 Detection Engineering Assessment',
+        detail: '40 questions on the curriculum — lifecycle, coverage, Sigma, detection-as-code, YARA, purple teaming and tuning. Pass at 70%.',
+      },
+    ],
+  },
+
+  // ---------------- 07 · threat intelligence ----------------
+  {
+    id: 'threat-intel',
+    code: 'PATH-07',
+    name: 'Threat Intelligence Analyst',
+    tagline: 'Know the adversary: campaigns, TTPs and early warning.',
+    audience: 'Analysts who want to run the intelligence cycle and operationalize it for the SOC.',
+    outcome: 'Turn raw reporting into prioritized requirements, detections and stakeholder briefings.',
+    outcomeRoles: ['Cyber Threat Intelligence Analyst', 'CTI Specialist', 'Intel-Driven SOC Analyst'],
+    accent: 'cyan',
+    skills: [
+      'PIRs and the intelligence lifecycle',
+      'Collection planning and source evaluation (Admiralty grading)',
+      'F3EAD and structured analytic techniques',
+      'Actor tracking, attribution confidence and bias control',
+      'STIX/TAXII/MISP/OpenCTI operationalization',
+    ],
+    steps: [
+      {
+        kind: 'course', ref: 'CTI-401',
+        label: 'CTI-401 — Cyber Threat Intelligence',
+        detail: '8 lessons in 3 modules: PIRs and the intelligence lifecycle, collection and source evaluation, F3EAD, actor tracking and attribution, STIX/TAXII/MISP/OpenCTI and stakeholder products.',
+      },
+      {
+        kind: 'practice', view: 'intel', viewLabel: 'Threat Intel view',
+        label: 'Run live lookups',
+        detail: 'Pivot through the intel workbench — real-time IOC searches, feed triage and watchlist curation are the collection half of the cycle.',
+      },
+      {
+        kind: 'exam', ref: 'cti',
+        label: 'CTI-401 Cyber Threat Intelligence Assessment',
+        detail: '40 questions on the curriculum — PIRs, the intelligence lifecycle, F3EAD, attribution, STIX/TAXII/MISP and operationalization. Pass at 70%.',
+      },
+    ],
+  },
+]
+
+export function pathById(id: string): CareerPath | undefined {
+  return CAREER_PATHS.find((p) => p.id === id)
+}

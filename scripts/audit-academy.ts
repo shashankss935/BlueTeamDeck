@@ -18,6 +18,9 @@ import { ACADEMY_MODULES } from '../src/lib/soc/academy-modules'
 import { LESSON_QUIZZES, REWIND_QUIZZES } from '../src/lib/soc/academy-quiz-bank'
 import { LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PASS_PCT, lessonKcKey, rewindKey } from '../src/lib/soc/academy-quiz-types'
 import { ACADEMY_EXAM_META } from '../src/lib/soc/academy-exam-meta'
+import { CAREER_PATHS } from '../src/lib/soc/academy-paths'
+import { EXAM_CATALOG, passMarkById, isExamPassedById } from '../src/lib/soc/academy-exam-registry'
+import { GLOSSARY_CATS } from '../src/lib/soc/academy-types'
 import { KILL_CHAIN_STAGES, CRIMSON_TOLL } from '../src/lib/soc/kill-chain'
 import type { KillChainStage } from '../src/lib/soc/academy-types'
 
@@ -135,12 +138,8 @@ for (const e of exams) {
   console.log(`  ${e.name} key spread — A:${dist[0]} B:${dist[1]} C:${dist[2]} D:${dist[3]}`)
 }
 
-// --- Glossary ---
+// --- Glossary --- (Academy 3.0 checks live further down; basic sanity here)
 check(Array.isArray(FIELD_GLOSSARY) && FIELD_GLOSSARY.length >= 70, `glossary: expected ≥70 terms, got ${FIELD_GLOSSARY?.length}`)
-const gTerms = (FIELD_GLOSSARY || []).map(g => g.term.toLowerCase())
-const dupG = gTerms.filter((t2, i) => gTerms.indexOf(t2) !== i)
-check(dupG.length === 0, `duplicate glossary terms: ${[...new Set(dupG)].join(', ')}`)
-console.log(`  GLOSSARY: ${FIELD_GLOSSARY.length} terms`)
 
 // --- Kill Chain data ---
 check(KILL_CHAIN_STAGES.length === 7, `kill chain: expected 7 stages, got ${KILL_CHAIN_STAGES.length}`)
@@ -250,6 +249,71 @@ check(dupExamQuiz.length === 0, `quiz questions reused from exam bank: ${dupExam
 const maxQuizShare = Math.max(...quizDist) / allQuizTexts.length
 check(maxQuizShare <= 0.4, `quiz answer key biased — A:${quizDist[0]} B:${quizDist[1]} C:${quizDist[2]} D:${quizDist[3]}`)
 console.log(`  QUIZZES: ${LESSON_QUIZZES.length} knowledge checks (${LESSON_QUIZZES.length * LESSON_KC_QUESTIONS} q) + ${REWIND_QUIZZES.length} module assessments (${REWIND_QUIZZES.length * REWIND_QUESTIONS} q) — key spread A:${quizDist[0]} B:${quizDist[1]} C:${quizDist[2]} D:${quizDist[3]}`)
+
+// --- Academy 3.0: exam registry consistency (client-safe mirror of the meta table) ---
+check(EXAM_CATALOG.length === ACADEMY_EXAM_META.length, `registry: ${EXAM_CATALOG.length} exams vs meta ${ACADEMY_EXAM_META.length}`)
+for (const e of ACADEMY_EXAM_META) {
+  check(passMarkById(e.id) === Math.ceil(e.count * e.passPct), `registry passMark mismatch for ${e.id}`)
+  check(isExamPassedById(e.id, passMarkById(e.id)), `registry: passMarkById(${e.id}) must pass isExamPassedById`)
+  check(!isExamPassedById(e.id, passMarkById(e.id) - 1), `registry: one-below pass must fail for ${e.id}`)
+  check(isExamPassedById(e.id, undefined) === false, `registry: undefined best must not pass for ${e.id}`)
+  check(Array.isArray(e.topics) && e.topics.length >= 3, `exam meta ${e.id}: needs ≥3 topics for the Exam Center cards`)
+}
+console.log(`  REGISTRY: ${EXAM_CATALOG.length} exams mirrored client-safe (no banks imported)`)
+
+// --- Academy 3.0: career learning paths ---
+const allCourseCodes = ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401', 'CLOUD-401', 'DET-401', 'CTI-401']
+check(CAREER_PATHS.length === 7, `paths: expected 7, got ${CAREER_PATHS.length}`)
+const pathIds = CAREER_PATHS.map((p) => p.id)
+check(new Set(pathIds).size === pathIds.length, 'paths: duplicate path ids')
+const pathCodes = CAREER_PATHS.map((p) => p.code)
+check(new Set(pathCodes).size === pathCodes.length, 'paths: duplicate path codes')
+const coveredCourses = new Set<string>()
+const coveredExams = new Set<string>()
+for (const p of CAREER_PATHS) {
+  check(!!p.name && p.name.length > 3, `path ${p.id}: weak name`)
+  check(!!p.tagline && p.tagline.length > 10, `path ${p.id}: weak tagline`)
+  check(!!p.audience && p.audience.length > 20, `path ${p.id}: thin audience`)
+  check(!!p.outcome && p.outcome.length > 20, `path ${p.id}: thin outcome`)
+  check(p.outcomeRoles.length >= 1, `path ${p.id}: no outcome roles`)
+  check(p.skills.length >= 3, `path ${p.id}: needs ≥3 skills, got ${p.skills.length}`)
+  check(p.steps.length >= 2, `path ${p.id}: needs ≥2 milestones, got ${p.steps.length}`)
+  check(p.steps.some((s) => s.kind === 'course'), `path ${p.id}: no course milestone`)
+  check(p.steps.some((s) => s.kind === 'exam'), `path ${p.id}: no exam milestone`)
+  for (const [i, s] of p.steps.entries()) {
+    check(!!s.label && s.label.length > 5, `path ${p.id} step ${i}: weak label`)
+    check(!!s.detail && s.detail.length > 40, `path ${p.id} step ${i}: thin detail`)
+    if (s.kind === 'course') {
+      check(!!s.ref && allCourseCodes.includes(s.ref), `path ${p.id} step ${i}: bad course ref "${s.ref}"`)
+      if (s.ref) coveredCourses.add(s.ref)
+    } else if (s.kind === 'exam') {
+      check(!!s.ref && EXAM_CATALOG.some((e) => e.id === s.ref), `path ${p.id} step ${i}: bad exam ref "${s.ref}"`)
+      if (s.ref) coveredExams.add(s.ref)
+    } else {
+      check(!!s.view, `path ${p.id} step ${i}: practice step missing target view`)
+      check(!!s.viewLabel, `path ${p.id} step ${i}: practice step missing viewLabel`)
+    }
+  }
+}
+for (const code of allCourseCodes) check(coveredCourses.has(code), `paths: no path covers course ${code}`)
+for (const e of EXAM_CATALOG) check(coveredExams.has(e.id), `paths: no path covers exam ${e.id}`)
+console.log(`  PATHS: ${CAREER_PATHS.length} paths · courses ${[...coveredCourses].join(',')} · exams ${[...coveredExams].join(',')}`)
+
+// --- Academy 3.0: glossary (categorized, cross-linked) ---
+check(FIELD_GLOSSARY.length >= 240, `glossary: expected ≥240 terms, got ${FIELD_GLOSSARY.length}`)
+check(FIELD_GLOSSARY.length <= 400, `glossary: >400 terms suggests padding — got ${FIELD_GLOSSARY.length}`)
+const gTerms = (FIELD_GLOSSARY || []).map(g => g.term.toLowerCase())
+const dupG = gTerms.filter((t2, i) => gTerms.indexOf(t2) !== i)
+check(dupG.length === 0, `duplicate glossary terms: ${[...new Set(dupG)].join(', ')}`)
+const badCatG = FIELD_GLOSSARY.filter((g) => !(GLOSSARY_CATS as readonly string[]).includes(g.cat))
+check(badCatG.length === 0, `glossary terms with invalid category: ${badCatG.map((g) => g.term).join(', ')}`)
+const gTermSet = new Set(FIELD_GLOSSARY.map((g) => g.term))
+const badRel = FIELD_GLOSSARY.filter((g) => (g.related ?? []).some((r) => !gTermSet.has(r)))
+check(badRel.length === 0, `glossary related-links that do not resolve: ${badRel.map((g) => `${g.term}→${(g.related ?? []).filter((r) => !gTermSet.has(r))}`).slice(0, 5).join('; ')}`)
+const relatedCount = FIELD_GLOSSARY.filter((g) => (g.related ?? []).length > 0).length
+check(relatedCount >= 40, `glossary: expected ≥40 cross-linked terms, got ${relatedCount}`)
+check(FIELD_GLOSSARY.every((g) => g.def.length > 30), 'glossary: every def must be >30 chars')
+console.log(`  GLOSSARY: ${FIELD_GLOSSARY.length} terms across ${new Set(FIELD_GLOSSARY.map((g) => g.cat)).size} categories, ${relatedCount} cross-linked`)
 
 // --- Pass-mark consistency (Academy 2.0: 70% threshold) ---
 const kcPass = Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)

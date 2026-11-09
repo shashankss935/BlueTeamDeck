@@ -53,8 +53,9 @@ export async function POST(req: NextRequest) {
   if (!exam) return NextResponse.json({ ok: false, message: 'exam not found' }, { status: 404 })
   const total = exam.questions.length
   const optionCount = exam.questions[0]?.options.length ?? 0
+  // -1 = unanswered (counts as wrong); valid picks are 0..optionCount-1
   if (!Array.isArray(body.answers) || body.answers.length !== total
-    || body.answers.some((a) => !Number.isInteger(a) || (a as number) < 0 || (a as number) >= optionCount)) {
+    || body.answers.some((a) => !Number.isInteger(a) || (a as number) < -1 || (a as number) >= optionCount)) {
     return NextResponse.json({ ok: false, message: 'invalid answers array' }, { status: 400 })
   }
 

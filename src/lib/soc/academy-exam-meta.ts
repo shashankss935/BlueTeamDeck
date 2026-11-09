@@ -26,6 +26,8 @@ export interface AcademyExamMeta {
   certifies: string
   /** exact certificate name awarded on course completion */
   certificate: string
+  /** knowledge areas graded by this exam (powers the Exam Center cards) */
+  topics: string[]
 }
 
 export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
@@ -40,6 +42,7 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
     count: 100,
     certifies: 'SOC-101',
     certificate: 'SOC Foundations Certificate',
+    topics: ['SOC Operations', 'Networking', 'OS & Logs', 'Triage Workflow', 'Phishing & Attacks', 'Incident Response', 'Kill Chain'],
   },
   {
     id: 'medium',
@@ -52,6 +55,7 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
     count: 100,
     certifies: 'SOC-201',
     certificate: 'SOC Investigation Certificate',
+    topics: ['Investigation Method', 'Windows & Linux Forensics', 'Persistence', 'Identity Attacks', 'Endpoint-Network Correlation', 'Malware Triage', 'Cloud Investigations'],
   },
   {
     id: 'hard',
@@ -64,6 +68,7 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
     count: 100,
     certifies: 'SOC-301',
     certificate: 'Threat Hunting and Detection Engineering Certificate',
+    topics: ['Hunting Methodology', 'Endpoint & Identity Hunting', 'Network Hunting', 'SPL & KQL', 'Detection Engineering', 'Tuning & Coverage'],
   },
   {
     id: 'wire',
@@ -76,6 +81,7 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
     count: 40,
     certifies: 'NET-401',
     certificate: 'NET-401 Wire Assessment Certificate',
+    topics: ['Packet Analysis', 'Protocol Behavior', 'DNS & C2 Traffic', 'Lateral Movement', 'Detection & Visibility', 'Incident Reconstruction'],
   },
   {
     id: 'cloud',
@@ -88,6 +94,7 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
     count: 40,
     certifies: 'CLOUD-401',
     certificate: 'Cloud and Identity Security Operations Certificate',
+    topics: ['Cloud SOC Model', 'Entra ID Sign-in Evidence', 'OAuth & Consent Abuse', 'AiTM & Session Theft', 'M365 Audit & BEC', 'AWS CloudTrail', 'Hybrid Attack Paths'],
   },
   {
     id: 'det',
@@ -100,6 +107,7 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
     count: 40,
     certifies: 'DET-401',
     certificate: 'Detection Engineering Certificate',
+    topics: ['Detection Lifecycle', 'Telemetry & Coverage', 'Sigma Authoring', 'Detection-as-Code', 'YARA', 'Purple Teaming', 'Tuning & Exclusions'],
   },
   {
     id: 'cti',
@@ -112,6 +120,7 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
     count: 40,
     certifies: 'CTI-401',
     certificate: 'Cyber Threat Intelligence Analyst Certificate',
+    topics: ['PIRs & Intelligence Cycle', 'Collection & Sources', 'F3EAD & Analysis', 'Actors & Attribution', 'STIX/TAXII/MISP', 'Operationalization'],
   },
 ]
 
