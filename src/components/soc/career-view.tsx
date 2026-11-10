@@ -123,7 +123,7 @@ function AttackMapPanel({ map, onDrill, drilling }: { map: InsightsResp['attackM
           <div key={col.tactic}>
             <div className="mb-1 flex items-baseline gap-2">
               <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">{col.tactic}</span>
-              <span className="text-[8px] text-zinc-700">{col.cells.filter((c) => c.count > 0).length}/{col.cells.length} worked</span>
+              <span className="text-[8px] text-zinc-600">{col.cells.filter((c) => c.count > 0).length}/{col.cells.length} worked</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {col.cells.map((cell) => {

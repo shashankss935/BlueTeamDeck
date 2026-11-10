@@ -43,7 +43,7 @@ const SEV_FILTERS = ['All', 'Critical', 'High', 'Medium'] as const
  *  tunes against: lifetime fires, 24h fires, and the analyst confirm rate. */
 function RuleTelemetryChips({ t }: { t?: RuleTelemetry }) {
   if (!t || (!t.fires && !t.confirmed && !t.dismissed)) {
-    return <div className="mt-0.5 font-mono text-[9px] text-zinc-700">no telemetry yet — fires are recorded as matches appear</div>
+    return <div className="mt-0.5 font-mono text-[9px] text-zinc-600">no telemetry yet — fires are recorded as matches appear</div>
   }
   const rate = t.confirmRate
   return (

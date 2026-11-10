@@ -355,7 +355,7 @@ export function LevelTracks({
                 <div className="flex items-center gap-2">
                   <span className={cn('rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-black', LEVEL_TONE[lv.id].chip)}>{lv.id}</span>
                   <span className="text-[11px] font-bold text-zinc-100">{lv.tier.replace('Tier 1 · ', '').replace('Tier 2 · ', '').replace('Tier 3 · ', '')}</span>
-                  {lv.id !== 'L1' ? <Lock className="ml-auto h-3 w-3 text-zinc-700" /> : <Play className="ml-auto h-3 w-3 text-zinc-600" />}
+                  {lv.id !== 'L1' ? <Lock className="ml-auto h-3 w-3 text-zinc-600" /> : <Play className="ml-auto h-3 w-3 text-zinc-600" />}
                 </div>
                 <p className="mt-1 text-[10px] leading-snug text-zinc-500">{lv.tagline}</p>
                 <div className="mt-2 flex items-center gap-2">
@@ -393,7 +393,7 @@ export function LevelTracks({
                 {l ? <l.icon className={cn('h-4 w-4', complete ? 'text-emerald-400' : tone.text)} /> : null}
                 <span className="text-[11px] font-bold text-zinc-100">{t.name}</span>
                 <span className={cn('rounded border px-1 py-px font-mono text-[8px] font-black', tone.chip)}>{t.level}</span>
-                {complete ? <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-emerald-400" /> : started ? <span className="ml-auto font-mono text-[9px] text-amber-400">IN PROGRESS</span> : <Circle className="ml-auto h-3.5 w-3.5 text-zinc-700" />}
+                {complete ? <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-emerald-400" /> : started ? <span className="ml-auto font-mono text-[9px] text-amber-400">IN PROGRESS</span> : <Circle className="ml-auto h-3.5 w-3.5 text-zinc-600" />}
               </div>
               <div className="mt-1 text-[11px] font-semibold text-zinc-300">{t.title}</div>
               <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-zinc-500">{t.shift}</p>

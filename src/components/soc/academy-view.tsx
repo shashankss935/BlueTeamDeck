@@ -876,7 +876,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
                 ) : null}
                 <span>Lesson {lessonIdx + 1} of {track.lessons.length}</span>
               </div>
-              <h1 className="mt-1.5 text-lg font-bold leading-snug text-zinc-50 sm:text-xl">{lesson.title}</h1>
+              <h1 className="mt-1.5 text-lg font-bold leading-snug text-zinc-100 sm:text-xl">{lesson.title}</h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-zinc-500">
                 <span className="flex items-center gap-1"><Clock className="h-3 w-3" /> {lesson.mins} min read</span>
                 <span className="flex items-center gap-1"><ListChecks className="h-3 w-3" /> {LESSON_KC_QUESTIONS}-question knowledge check below</span>

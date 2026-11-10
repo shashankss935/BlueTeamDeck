@@ -185,7 +185,7 @@ export function HomeView() {
                 <span className={cn('h-1.5 w-1.5 rounded-full', engine.connected ? 'animate-pulse-soft bg-emerald-400' : 'bg-red-400')} />
                 {engine.connected ? 'Engine live' : 'Engine retrying'}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-indigo-300">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-cyan-300">
                 <Radar className="h-3 w-3" /> {metrics?.openAlerts ?? 0} open alerts
               </span>
               {openCriticals > 0 ? (
@@ -202,10 +202,10 @@ export function HomeView() {
         </div>
 
         <div className="relative mt-5 flex flex-wrap gap-2">
-          <Button className="press h-9 bg-indigo-600 text-xs font-bold text-white hover:bg-indigo-500" onClick={() => setView('dashboard')}>
+          <Button className="press h-9 bg-cyan-500 text-xs font-bold text-zinc-950 hover:bg-cyan-400" onClick={() => setView('dashboard')}>
             <LayoutDashboard className="mr-1.5 h-4 w-4" /> Command Center <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
           </Button>
-          <Button variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-indigo-400/50 hover:text-indigo-300" onClick={() => setView('triage')}>
+          <Button variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => setView('triage')}>
             <Radar className="mr-1.5 h-4 w-4" /> Go to triage
           </Button>
           <Button variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-violet-400/50 hover:text-violet-300" onClick={() => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' })}>
@@ -234,12 +234,12 @@ export function HomeView() {
                 onClick={() => runStep(s.run)}
                 className={cn(
                   'card-hover card-spotlight glass-card group rounded-xl p-4 text-left transition-colors',
-                  done ? 'opacity-80' : 'hover:border-indigo-400/40',
+                  done ? 'opacity-80' : 'hover:border-cyan-400/40',
                 )}
               >
                 <div className="flex items-center justify-between">
                   <div className={cn('flex h-8 w-8 items-center justify-center rounded-lg border',
-                    done ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400' : 'border-zinc-800 bg-zinc-900/60 text-indigo-300')}>
+                    done ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400' : 'border-zinc-800 bg-zinc-900/60 text-cyan-300')}>
                     {done ? <Check className="h-4 w-4" /> : <s.icon className="h-4 w-4" />}
                   </div>
                   <span className="font-mono text-[10px] font-bold text-zinc-600">{s.n}</span>
@@ -247,7 +247,7 @@ export function HomeView() {
                 <div className="mt-2.5 text-[13px] font-bold text-zinc-100">{s.title}</div>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-500">{s.desc}</p>
                 <div className={cn('mt-2 inline-flex items-center gap-1 text-[11px] font-semibold',
-                  done ? 'text-emerald-400' : 'text-indigo-300 group-hover:text-indigo-200')}>
+                  done ? 'text-emerald-400' : 'text-cyan-300 group-hover:text-cyan-200')}>
                   {done ? 'done — revisit' : s.cta} <ArrowRight className="h-3 w-3" />
                 </div>
               </button>
@@ -270,16 +270,16 @@ export function HomeView() {
                       <button
                         key={it.view}
                         onClick={() => setView(it.view)}
-                        className="group flex items-start gap-2.5 rounded-lg border border-zinc-800/70 bg-zinc-900/40 p-2.5 text-left transition-colors hover:border-indigo-400/40 hover:bg-zinc-900/70"
+                        className="group flex items-start gap-2.5 rounded-lg border border-zinc-800/70 bg-zinc-900/40 p-2.5 text-left transition-colors hover:border-cyan-400/40 hover:bg-zinc-900/70"
                       >
-                        <div className="glass-inset mt-px flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-zinc-800/60 text-zinc-400 transition-colors group-hover:text-indigo-300">
+                        <div className="glass-inset mt-px flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-zinc-800/60 text-zinc-400 transition-colors group-hover:text-cyan-300">
                           <it.icon className="h-3.5 w-3.5" />
                         </div>
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-zinc-200 transition-colors group-hover:text-zinc-100">{it.label}</div>
                           <div className="truncate text-[10.5px] leading-snug text-zinc-500">{it.desc}</div>
                         </div>
-                        <ChevronRight className="ml-auto mt-1 h-3.5 w-3.5 shrink-0 text-zinc-700 transition-colors group-hover:text-indigo-300" />
+                        <ChevronRight className="ml-auto mt-1 h-3.5 w-3.5 shrink-0 text-zinc-600 transition-colors group-hover:text-cyan-300" />
                       </button>
                     ))}
                   </div>
@@ -296,7 +296,7 @@ export function HomeView() {
             right={<Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-zinc-400 hover:text-zinc-200" onClick={() => setView('career')}>Career <ChevronRight className="ml-0.5 h-3 w-3" /></Button>}
           >
             <div className="flex items-center gap-2.5">
-              <div className="glass-inset flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-800/60 text-indigo-300">
+              <div className="glass-inset flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-800/60 text-cyan-300">
                 <Shield className="h-4.5 w-4.5" />
               </div>
               <div>
@@ -310,7 +310,7 @@ export function HomeView() {
             </div>
             <div className="mt-3">
               <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-500" style={{ width: `${xpPct}%` }} />
+                <div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-violet-500 transition-all duration-500" style={{ width: `${xpPct}%` }} />
               </div>
               <div className="mt-1 flex justify-between font-mono text-[9px] text-zinc-600">
                 <span>{level.name}</span>
@@ -343,7 +343,7 @@ export function HomeView() {
           >
             <div className="space-y-2 text-[11.5px]">
               {[
-                { label: 'Open alerts', value: metrics?.openAlerts ?? 0, tone: 'text-indigo-300' },
+                { label: 'Open alerts', value: metrics?.openAlerts ?? 0, tone: 'text-cyan-300' },
                 { label: 'Critical open', value: openCriticals, tone: openCriticals ? 'text-red-400' : 'text-zinc-400' },
                 { label: 'Active incidents', value: metrics?.activeIncidents ?? 0, tone: metrics?.activeIncidents ? 'text-orange-300' : 'text-zinc-400' },
                 { label: 'Detection engine uptime', value: engine.uptimeSec > 0 ? `${Math.floor(engine.uptimeSec / 60)}m` : '—', tone: 'text-zinc-300' },
