@@ -32,6 +32,7 @@ import {
 import { CAREER_PATHS, pathById, type CareerPath, type PathStep, type PathAccent } from '@/lib/soc/academy-paths'
 import type {
   AcademyTrack, WorkedInvestigation, LessonPractice, KillChainStage, GlossaryCat,
+  BaselineRow, EvidenceArtifact, LessonRef, LessonSummary,
 } from '@/lib/soc/academy-types'
 import { GLOSSARY_CATS } from '@/lib/soc/academy-types'
 import {
@@ -52,6 +53,7 @@ import {
   Clock, Lightbulb, Award, Search, FileSignature, RotateCcw, Timer, Target, ListChecks,
   FlaskConical, Route, Play, Puzzle, RefreshCw, HelpCircle, Download, Compass, AlertTriangle,
   PenLine, Zap, Medal, Milestone, Map as MapIcon, Flag, Layers, Sparkles, ArrowRight, BookMarked,
+  Scale, FileCode, MessagesSquare, Link2, ExternalLink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -608,6 +610,292 @@ function TakeawayBlock({ takeaway }: { takeaway: string }) {
   )
 }
 
+// ============================================================
+// Academy 5.0 lesson-workspace panels — the enrichment overlay
+// rendered as structured learning sections: practical intro +
+// prerequisites, in-lesson navigation, normal-vs-suspicious
+// baseline, evidence artifacts, interview preparation,
+// references and the summary/next-lesson close.
+// ============================================================
+
+/** Why this lesson exists — the on-shift problem it solves. */
+function LessonIntro({ intro, prereqs, track, onJump }: {
+  intro: string
+  prereqs?: string[]
+  track: AcademyTrack
+  onJump: (lessonIdx: number) => void
+}) {
+  // prereq chips: clickable when the string is a lesson id in this course
+  const chips = (prereqs ?? []).map((p) => {
+    const idx = track.lessons.findIndex((l) => l.id === p)
+    return { label: idx >= 0 ? track.lessons[idx].title : p, idx }
+  })
+  return (
+    <div id="ls-intro" className="scroll-mt-24 rounded-xl border border-zinc-800 bg-zinc-900/30 p-4 sm:p-5">
+      <div className="flex items-center gap-2">
+        <Compass className="h-4 w-4 text-cyan-400" />
+        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-300">Why this lesson exists</span>
+      </div>
+      <p className="mt-2 text-[13.5px] leading-relaxed text-zinc-300">{intro}</p>
+      {chips.length ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-zinc-600">Builds on</span>
+          {chips.map((c, i) =>
+            c.idx >= 0 ? (
+              <button
+                key={i}
+                onClick={() => onJump(c.idx)}
+                className="rounded-full border border-cyan-500/30 bg-cyan-500/5 px-2 py-0.5 text-[10.5px] text-cyan-300 transition-colors hover:border-cyan-400 hover:text-cyan-200"
+                title="jump to this lesson"
+              >
+                {c.label}
+              </button>
+            ) : (
+              <span key={i} className="rounded-full border border-zinc-700 bg-zinc-800/60 px-2 py-0.5 text-[10.5px] text-zinc-400">{c.label}</span>
+            ),
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** In-lesson section navigation — jump chips under the lesson header. */
+function SectionNav({ items }: { items: Array<{ id: string; label: string }> }) {
+  if (items.length < 2) return null
+  return (
+    <nav aria-label="Lesson sections" className="flex flex-wrap gap-1.5 border-b border-zinc-800 bg-zinc-950/30 px-4 py-2.5 sm:px-5">
+      {items.map((it, i) => (
+        <a
+          key={it.id}
+          href={`#${it.id}`}
+          className="rounded-md px-2 py-1 text-[10.5px] font-semibold text-zinc-500 transition-colors hover:bg-zinc-800/60 hover:text-cyan-300"
+        >
+          <span className="mr-1 font-mono text-[9px] text-zinc-600">{String(i + 1).padStart(2, '0')}</span>{it.label}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+/** Normal versus suspicious — the baseline before any verdict. */
+function BaselinePanel({ baseline }: { baseline: BaselineRow[] }) {
+  return (
+    <section id="ls-baseline" className="scroll-mt-24">
+      <h3 className="flex items-baseline gap-2.5">
+        <Scale className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
+        <span className="text-[15px] font-bold text-zinc-100">Normal versus suspicious — build the baseline first</span>
+      </h3>
+      <p className="mt-1 text-[12px] leading-relaxed text-zinc-500">
+        No single row below is evidence of compromise on its own. The analyst&apos;s job is to know what the left column
+        looks like in this environment, then demand the corroborating evidence named in the last column before moving
+        an activity toward the right column.
+      </p>
+      {/* table on md+, stacked cards below */}
+      <div className="mt-3 hidden overflow-hidden rounded-xl border border-zinc-800 md:block">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="bg-zinc-900/70 text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-500">
+              <th className="w-[18%] px-3 py-2">Activity</th>
+              <th className="w-[27%] px-3 py-2 text-emerald-500/90">Normal looks like</th>
+              <th className="w-[27%] px-3 py-2 text-amber-500/90">Suspicious looks like</th>
+              <th className="w-[28%] px-3 py-2 text-cyan-500/90">What settles it</th>
+            </tr>
+          </thead>
+          <tbody>
+            {baseline.map((b, i) => (
+              <tr key={i} className="border-t border-zinc-800/70 align-top text-[12px] leading-relaxed">
+                <td className="px-3 py-2.5 font-semibold text-zinc-300">{b.context}</td>
+                <td className="px-3 py-2.5 text-zinc-400">{b.normal}</td>
+                <td className="px-3 py-2.5 text-zinc-400">{b.suspicious}</td>
+                <td className="px-3 py-2.5 text-zinc-500">{b.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 space-y-2 md:hidden">
+        {baseline.map((b, i) => (
+          <div key={i} className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-3">
+            <div className="text-[12px] font-bold text-zinc-200">{b.context}</div>
+            <dl className="mt-1.5 space-y-1.5 text-[11.5px] leading-relaxed">
+              <div className="flex gap-2"><dt className="w-[74px] shrink-0 font-bold uppercase tracking-wide text-emerald-500/90">Normal</dt><dd className="text-zinc-400">{b.normal}</dd></div>
+              <div className="flex gap-2"><dt className="w-[74px] shrink-0 font-bold uppercase tracking-wide text-amber-500/90">Suspicious</dt><dd className="text-zinc-400">{b.suspicious}</dd></div>
+              <div className="flex gap-2"><dt className="w-[74px] shrink-0 font-bold uppercase tracking-wide text-cyan-500/90">Settles it</dt><dd className="text-zinc-500">{b.note}</dd></div>
+            </dl>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** The artifact label shown on every evidence block — always synthetic. */
+const EVIDENCE_KIND_LABEL: Record<EvidenceArtifact['kind'], string> = {
+  winevent: 'Windows Event Log', sysmon: 'Sysmon', linux: 'Linux log', edr: 'EDR telemetry',
+  netflow: 'NetFlow', dns: 'DNS', pcap: 'PCAP', proxy: 'Proxy log', firewall: 'Firewall log',
+  email: 'Email header', entra: 'Entra ID log', cloudtrail: 'CloudTrail', m365: 'M365 audit',
+  registry: 'Registry artifact', forensic: 'Forensic artifact', rule: 'Detection rule',
+  query: 'Query', zeek: 'Zeek log', dhcp: 'DHCP', other: 'Artifact',
+}
+
+/** Realistic evidence artifacts with field-by-field reading. */
+function EvidencePanel({ evidence }: { evidence: EvidenceArtifact[] }) {
+  return (
+    <section id="ls-evidence" className="scroll-mt-24">
+      <h3 className="flex items-baseline gap-2.5">
+        <FileCode className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
+        <span className="text-[15px] font-bold text-zinc-100">The evidence you will actually see</span>
+      </h3>
+      <p className="mt-1 text-[12px] leading-relaxed text-zinc-500">
+        Every artifact below is <span className="font-semibold text-amber-300">synthetic training data</span> written
+        for this lesson — realistic in structure and field semantics, but not a real capture. Learn to read the fields,
+        then learn what the record can and cannot prove on its own.
+      </p>
+      <div className="mt-3 space-y-3">
+        {evidence.map((ev, i) => (
+          <article key={i} className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/30">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/50 px-3.5 py-2.5">
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-bold text-zinc-200">{ev.label}</div>
+                <div className="mt-0.5 text-[10.5px] text-zinc-500">{ev.source}</div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-400">
+                  {EVIDENCE_KIND_LABEL[ev.kind]}
+                </span>
+                <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-wider text-amber-300">
+                  synthetic
+                </span>
+              </div>
+            </header>
+            <pre className="overflow-x-auto px-3.5 py-3 font-mono text-[11px] leading-relaxed text-zinc-300">{ev.content}</pre>
+            {ev.fields?.length ? (
+              <div className="border-t border-zinc-800/70 px-3.5 py-3">
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-zinc-500">Reading the fields</div>
+                <dl className="mt-1.5 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+                  {ev.fields.map((f, j) => (
+                    <div key={j} className="flex gap-2 text-[11.5px] leading-relaxed">
+                      <dt className="shrink-0 font-mono font-bold text-cyan-300/90">{f.name}</dt>
+                      <dd className="text-zinc-400">{f.meaning}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ) : null}
+            <div className="grid gap-px border-t border-zinc-800/70 bg-zinc-800/60 sm:grid-cols-2">
+              <div className="bg-zinc-900/40 px-3.5 py-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-emerald-400/90">Supports (when correlated)</div>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-zinc-400">{ev.proves}</p>
+              </div>
+              <div className="bg-zinc-900/40 px-3.5 py-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-red-400/90">Does not prove alone</div>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-zinc-400">{ev.doesNotProve}</p>
+              </div>
+            </div>
+            {ev.correlateWith?.length ? (
+              <footer className="flex flex-wrap items-center gap-1.5 border-t border-zinc-800/70 px-3.5 py-2">
+                <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.14em] text-zinc-600"><Link2 className="h-3 w-3" /> correlate with</span>
+                {ev.correlateWith.map((c, j) => (
+                  <span key={j} className="rounded-full border border-zinc-700 bg-zinc-800/50 px-2 py-0.5 text-[10px] text-zinc-400">{c}</span>
+                ))}
+              </footer>
+            ) : null}
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** Interview preparation at the lesson's level. */
+function InterviewPanel({ interview, tier }: { interview: string[]; tier: string }) {
+  return (
+    <section id="ls-interview" className="scroll-mt-24 rounded-xl border border-violet-500/20 bg-violet-500/[0.03] p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <MessagesSquare className="h-4 w-4 text-violet-300" />
+        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-violet-300">Interview preparation</span>
+        <span className="text-[10px] text-zinc-600">realistic {tier}-level questions — answer out loud, with evidence</span>
+      </div>
+      <ol className="mt-2.5 space-y-2.5">
+        {interview.map((q, i) => (
+          <li key={i} className="flex gap-2.5 text-[12.5px] leading-relaxed text-zinc-300">
+            <span className="mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-violet-500/40 bg-zinc-950 font-mono text-[9px] font-bold text-violet-300">{i + 1}</span>
+            <span>{q}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-600">
+        Strong answers name the evidence, state what it cannot prove, and finish with the next action — practice that
+        shape rather than memorizing sentences.
+      </p>
+    </section>
+  )
+}
+
+/** Authoritative references for further study. */
+function ReferencesPanel({ refs }: { refs: LessonRef[] }) {
+  return (
+    <section id="ls-refs" className="scroll-mt-24 rounded-xl border border-zinc-800 bg-zinc-950/30 p-4">
+      <div className="flex items-center gap-2">
+        <BookMarked className="h-4 w-4 text-cyan-400" />
+        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-300">References — verify it at the source</span>
+      </div>
+      <ul className="mt-2.5 space-y-2">
+        {refs.map((r, i) => (
+          <li key={i} className="flex gap-2.5 text-[12px] leading-relaxed">
+            <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-600" />
+            <div>
+              <span className="font-semibold text-zinc-300">{r.label}</span>
+              {r.note ? <span className="text-zinc-500"> — {r.note}</span> : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Structured summary + explicit next-lesson connection. */
+function SummaryPanel({ summary, nextLesson, done }: { summary: LessonSummary; nextLesson?: { title: string; onJump: () => void }; done: boolean }) {
+  return (
+    <section id="ls-summary" className="scroll-mt-24 rounded-xl border border-cyan-500/25 bg-gradient-to-r from-cyan-500/[0.06] via-cyan-500/[0.02] to-transparent p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <ListChecks className="h-4 w-4 text-cyan-300" />
+          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-300">Lesson summary — what you can now do</span>
+        </div>
+        {done ? (
+          <span className="flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-px text-[9.5px] font-bold text-emerald-400"><CheckCircle2 className="h-3 w-3" /> completed</span>
+        ) : null}
+      </div>
+      <ul className="mt-2.5 space-y-1.5">
+        {summary.keyPoints.map((k, i) => (
+          <li key={i} className="flex gap-2.5 text-[12.5px] leading-relaxed text-zinc-300">
+            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400/70" />
+            <span>{k}</span>
+          </li>
+        ))}
+      </ul>
+      {nextLesson ? (
+        <button
+          onClick={nextLesson.onJump}
+          className="group mt-3 flex w-full items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3.5 py-2.5 text-left transition-colors hover:border-cyan-500/40"
+        >
+          <div className="min-w-0">
+            <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-600">Where this goes next</div>
+            <div className="mt-0.5 text-[12.5px] font-bold text-zinc-200">{nextLesson.title}</div>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-zinc-500">{summary.next}</p>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-cyan-400 transition-transform group-hover:translate-x-0.5" />
+        </button>
+      ) : (
+        <p className="mt-3 border-t border-zinc-800/70 pt-2.5 text-[11.5px] leading-relaxed text-zinc-500">{summary.next}</p>
+      )}
+    </section>
+  )
+}
+
 function KillChainChips({ stages }: { stages: KillChainStage[] }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -807,6 +1095,21 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId, backLabel }: 
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  // Academy 5.0 — in-lesson section navigation (only the sections this lesson has)
+  const sectionNavItems = [
+    lesson.intro ? { id: 'ls-intro', label: 'Intro' } : null,
+    { id: 'ls-objectives', label: 'Objectives' },
+    lesson.sections.length ? { id: 'ls-concepts', label: 'Concepts' } : null,
+    lesson.baseline?.length ? { id: 'ls-baseline', label: 'Normal vs suspicious' } : null,
+    lesson.evidence?.length ? { id: 'ls-evidence', label: 'Evidence' } : null,
+    lesson.worked ? { id: 'ls-worked', label: 'Worked investigation' } : null,
+    lesson.mistakes?.length ? { id: 'ls-mistakes', label: 'Mistakes' } : null,
+    lesson.practice ? { id: 'ls-practice', label: 'Practice' } : null,
+    lesson.interview?.length ? { id: 'ls-interview', label: 'Interview' } : null,
+    lesson.summary ? { id: 'ls-summary', label: 'Summary' } : null,
+    { id: 'ls-kc', label: 'Knowledge check' },
+  ].filter((x): x is { id: string; label: string } => !!x)
+
   const navigator = (
     <CourseNavigator
       track={track} extras={extras} lessonIdx={lessonIdx} done={done} scores={scores}
@@ -887,25 +1190,46 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId, backLabel }: 
               </div>
             </div>
 
-            <div className="space-y-5 p-4 sm:p-6">
-              {/* objectives */}
-              {lesson.objectives.length ? <ObjectivesPanel objectives={lesson.objectives} /> : null}
+            {/* Academy 5.0 — in-lesson navigation */}
+            <SectionNav items={sectionNavItems} />
 
-              {/* numbered sections */}
-              {lesson.sections.map((s, si) => (
-                <section key={si} className="scroll-mt-20">
-                  <h3 className="flex items-baseline gap-2.5">
-                    <span className="font-mono text-[11px] font-bold text-cyan-500/80">{String(si + 1).padStart(2, '0')}</span>
-                    <span className="text-[15px] font-bold text-zinc-100">{s.h}</span>
-                  </h3>
-                  <div className="mt-2"><Markdown text={s.md} /></div>
-                </section>
-              ))}
+            <div className="space-y-5 p-4 sm:p-6">
+              {/* why this lesson exists (enrichment) */}
+              {lesson.intro ? (
+                <LessonIntro intro={lesson.intro} prereqs={lesson.prereqs} track={track} onJump={jump} />
+              ) : null}
+
+              {/* objectives */}
+              <div id="ls-objectives" className="scroll-mt-24">
+                {lesson.objectives.length ? <ObjectivesPanel objectives={lesson.objectives} /> : null}
+              </div>
+
+              {/* numbered sections — the core concepts */}
+              <div id="ls-concepts" className="space-y-5 scroll-mt-24">
+                {lesson.sections.map((s, si) => (
+                  <section key={si} className="scroll-mt-20">
+                    <h3 className="flex items-baseline gap-2.5">
+                      <span className="font-mono text-[11px] font-bold text-cyan-500/80">{String(si + 1).padStart(2, '0')}</span>
+                      <span className="text-[15px] font-bold text-zinc-100">{s.h}</span>
+                    </h3>
+                    <div className="mt-2"><Markdown text={s.md} /></div>
+                  </section>
+                ))}
+              </div>
+
+              {/* normal vs suspicious (enrichment) */}
+              {lesson.baseline?.length ? <BaselinePanel baseline={lesson.baseline} /> : null}
+
+              {/* evidence artifacts (enrichment) */}
+              {lesson.evidence?.length ? <EvidencePanel evidence={lesson.evidence} /> : null}
 
               {/* pedagogy blocks */}
-              {lesson.worked ? <WorkedPanel worked={lesson.worked} /> : null}
-              {lesson.mistakes?.length ? <MistakesPanel mistakes={lesson.mistakes} /> : null}
-              {lesson.practice ? <PracticePanel practice={lesson.practice} /> : null}
+              <div id="ls-worked" className="scroll-mt-24">{lesson.worked ? <WorkedPanel worked={lesson.worked} /> : null}</div>
+              <div id="ls-mistakes" className="scroll-mt-24">{lesson.mistakes?.length ? <MistakesPanel mistakes={lesson.mistakes} /> : null}</div>
+              <div id="ls-practice" className="scroll-mt-24">{lesson.practice ? <PracticePanel practice={lesson.practice} /> : null}</div>
+
+              {/* interview preparation (enrichment) */}
+              {lesson.interview?.length ? <InterviewPanel interview={lesson.interview} tier={track.tier} /> : null}
 
               {/* field tips */}
               {lesson.tips.length ? (
@@ -925,12 +1249,26 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId, backLabel }: 
                 </div>
               ) : null}
 
+              {/* references (enrichment) */}
+              {lesson.refs?.length ? <ReferencesPanel refs={lesson.refs} /> : null}
+
               {/* takeaway + kill chain */}
               {lesson.takeaway ? <TakeawayBlock takeaway={lesson.takeaway} /> : null}
               {lesson.killChain?.length ? <KillChainChips stages={lesson.killChain} /> : null}
 
+              {/* structured summary + next lesson (enrichment) */}
+              {lesson.summary ? (
+                <SummaryPanel
+                  summary={lesson.summary}
+                  done={done.includes(lesson.id)}
+                  nextLesson={nextLesson ? { title: nextLesson.title, onJump: () => jump(lessonIdx + 1) } : undefined}
+                />
+              ) : null}
+
               {/* server-graded knowledge check */}
-              <KnowledgeCheck kind="lesson" id={lesson.id} />
+              <div id="ls-kc" className="scroll-mt-24">
+                <KnowledgeCheck kind="lesson" id={lesson.id} />
+              </div>
 
               {/* module rewind at the end of every module */}
               {isModuleEnd && modInfo ? (

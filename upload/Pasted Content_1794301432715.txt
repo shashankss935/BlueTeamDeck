@@ -1,0 +1,865 @@
+# Master Implementation Prompt: Deep Curriculum and Practical Lesson Redesign
+
+## 1. Main objective
+
+I want you to significantly improve the existing cybersecurity courses and lessons in this platform.
+
+The current content must become a serious, structured, technically accurate and practical learning experience for people preparing to work in Security Operations Centres (SOC), incident response, threat hunting, network forensics, cloud security, detection engineering and threat intelligence.
+
+**Do not interpret this task as simply making the lessons longer.**
+
+The objective is to make every lesson more useful, more technically detailed, easier to understand, connected to real security operations and capable of developing practical analyst skills.
+
+A learner should not finish a lesson having only memorised definitions. They should understand:
+
+- What the technology, security concept or attack actually is.
+- How it works internally and how its components interact.
+- What normal and suspicious behaviour looks like.
+- What evidence it produces.
+- Where that evidence can be found.
+- How to investigate that evidence.
+- How to distinguish malicious behaviour from legitimate activity.
+- What conclusions can and cannot be drawn from the evidence.
+- What to do next, when to escalate and how to communicate findings.
+
+The final result must feel like professional cybersecurity training rather than a collection of introductory articles.
+
+---
+
+## 2. First understand the existing application
+
+Before changing anything, inspect the existing repository and understand how the Academy currently works.
+
+Review:
+
+- Current course and lesson source files.
+- Course IDs, module IDs and lesson IDs.
+- The Academy navigation and course overview.
+- The existing lesson page and its components.
+- The lesson content structure and rendering system.
+- Knowledge checks, quizzes and assessment logic.
+- Practical labs and their relationship with lessons.
+- Lesson and course progress tracking.
+- The existing PDF export functionality.
+- `scripts/export/extract-courses.ts`.
+- Existing database models and APIs used by the Academy.
+- Existing training, investigation and simulator integrations.
+
+Do not assume the repository matches older documentation or previously discussed architecture. Confirm the actual implementation before modifying it.
+
+### Existing source-of-truth requirements
+
+The Academy and PDF export must use the same authoritative course content.
+
+In particular:
+
+- Treat the existing course source and `scripts/export/extract-courses.ts` as important parts of the content pipeline.
+- Do not hand-edit PDFs independently of the actual course content.
+- Do not create different versions of the same lesson for the application and PDF.
+- Ensure the PDF includes the complete student-facing lesson, including its examples, diagrams, practical exercises and learning checks.
+- Preserve existing course IDs and established references.
+- Do not break lesson progress, course progress, module navigation or existing assessments.
+- Preserve server-side grading and answer-key protection.
+- Never expose correct answers, ground truth, hidden grading criteria or assessment solutions in client-side lesson data or student-facing PDF exports.
+
+If the current architecture requires a structural improvement to support deeper content, make that improvement without unnecessarily replacing unrelated systems.
+
+---
+
+## 3. Curriculum scope
+
+Use the seven learning paths and their supplied curriculum as the target scope.
+
+| Learning path | Target lessons |
+|---|---:|
+| SOC L1 | 26 |
+| SOC L2 | 24 |
+| SOC L3 | 24 |
+| Network Forensics Specialist | 28 |
+| Cloud & Identity Specialist | 18 |
+| Detection Engineer | 16 |
+| Threat Intelligence Analyst | 16 |
+| **Total** | **152** |
+
+The existing SOC-101, SOC-201, SOC-301 and NET-401 course identities must be preserved. Map the supplied specialist paths to their existing IDs rather than inventing replacements.
+
+Use the full lesson catalogue I have supplied as the curriculum baseline. Reconcile it against the actual repository and report any missing, duplicated, incomplete or incorrectly mapped content.
+
+Do not silently remove topics, merge away important learning objectives or rename course IDs.
+
+The existing lesson count is not a reason to produce shallow content. Each lesson must be developed to the depth its subject requires.
+
+If an overloaded lesson needs to be split into smaller lessons, preserve the original course identity and references, update the catalogue and progress mapping safely, and ensure the new structure is reflected in PDF exports.
+
+---
+
+## 4. Establish clear learning levels
+
+The three SOC levels must represent genuinely different professional capabilities.
+
+### L1 — SOC Analyst: guided triage and escalation
+
+The learner should develop the ability to:
+
+- Understand normal security operations.
+- Recognise common threats and suspicious activity.
+- Navigate SIEM and EDR evidence.
+- Investigate alerts using a repeatable workflow.
+- Interpret common Windows, Linux, network, email and identity logs.
+- Identify false positives, benign true positives and genuine suspicious activity.
+- Collect supporting evidence.
+- Assess severity, urgency and business context.
+- Decide whether to close, monitor or escalate.
+- Document findings and perform an effective handover.
+
+L1 must not be reduced to memorising definitions or following instructions without understanding why.
+
+### L2 — Incident Investigator: correlation, scoping and containment
+
+The learner should develop the ability to:
+
+- Investigate incidents independently.
+- Form and test investigation hypotheses.
+- Correlate endpoint, identity, network, email and cloud evidence.
+- Reconstruct timelines and process relationships.
+- Investigate persistence, lateral movement, credential abuse and data exfiltration.
+- Interpret forensic artifacts.
+- Scope affected accounts, systems and assets.
+- Validate whether an activity is malicious, authorised or inconclusive.
+- Recommend and perform appropriate containment within authority.
+- Preserve evidence and communicate findings to stakeholders.
+
+### L3 — Senior Analyst / Threat Hunter: independent analysis and technical leadership
+
+The learner should develop the ability to:
+
+- Conduct hypothesis-driven threat hunts.
+- Challenge existing detections and investigation assumptions.
+- Analyse incomplete, conflicting or manipulated evidence.
+- Identify telemetry gaps and blind spots.
+- Develop advanced queries and behavioural detections.
+- Validate detection effectiveness and identify false negatives.
+- Investigate complex campaigns and attacker behaviour.
+- Evaluate threat intelligence and attribution confidence.
+- Lead major investigations and communicate analytical risk.
+- Recommend improvements to SOC operations, architecture and detection coverage.
+
+### Specialist pathways
+
+The specialist courses must provide genuine technical depth rather than repeat SOC fundamentals.
+
+- **Network Forensics:** packet reconstruction, TCP/IP, DNS, TLS, flow analysis, Wireshark, Zeek, PCAP, C2, tunnelling, IDS/IPS and network incident reconstruction.
+- **Cloud & Identity:** Entra ID, Microsoft 365, AWS, cloud audit logs, IAM, OAuth, identity abuse, workload identities, Kubernetes and hybrid identity.
+- **Detection Engineering:** detection lifecycle, SPL/KQL, Sigma, telemetry design, detection-as-code, testing, false-positive tuning, query performance, YARA and production detection management.
+- **Threat Intelligence:** collection, source evaluation, actor profiling, infrastructure intelligence, attribution confidence, STIX/TAXII, MISP, OSINT, intelligence products and operationalising intelligence.
+
+---
+
+## 5. Required structure for every lesson
+
+Redesign the lesson content around a consistent learning framework.
+
+Not every lesson needs identical length or the same number of sections, but every lesson must deliver the learning outcomes appropriate to its topic and level.
+
+### Section 1 — Lesson introduction
+
+Include:
+
+- A clear title.
+- A practical introduction explaining why the topic matters.
+- The problem an analyst needs to solve.
+- What the learner will be able to do after the lesson.
+- Prerequisites, where relevant.
+- An appropriate estimated learning duration.
+
+Do not use generic introductions that could be copied into any lesson.
+
+### Section 2 — Learning objectives
+
+Provide measurable objectives.
+
+For example, avoid:
+
+"Understand DNS."
+
+Prefer:
+
+"Interpret DNS query and response records, identify suspicious query patterns, distinguish possible DNS tunnelling from normal application behaviour, and identify the additional evidence needed before reaching a conclusion."
+
+### Section 3 — Core concepts and foundations
+
+Explain the topic properly, including:
+
+- Important terminology.
+- How it works.
+- Its components and relationships.
+- Relevant architecture and workflows.
+- Protocols, processes or security mechanisms.
+- Why the technology exists.
+- How it is used in normal environments.
+- How attackers may abuse it.
+
+Assume the learner is serious about developing professional skills, but do not assume they already understand every prerequisite.
+
+Explain difficult concepts progressively. Define technical terms when first introduced.
+
+### Section 4 — Technical deep dive
+
+This section must go beyond surface-level definitions.
+
+Include relevant technical details such as:
+
+- Protocol behaviour.
+- Event fields and their meanings.
+- Operating-system artefacts.
+- Process relationships.
+- Network flows.
+- Authentication mechanisms.
+- Command-line tools.
+- SIEM query patterns.
+- Registry locations.
+- File paths.
+- Relevant APIs and cloud audit events.
+- Common attacker techniques.
+- Detection limitations.
+- Technical edge cases.
+
+Only include details relevant to the lesson. Do not add technical information merely to increase word count.
+
+Commands and queries must be accurate, explained and appropriate for the environment they target.
+
+### Section 5 — Normal versus suspicious behaviour
+
+Show the learner how to establish a baseline before labelling activity malicious.
+
+For relevant topics, include:
+
+- Normal activity examples.
+- Suspicious activity examples.
+- Clearly malicious examples.
+- Legitimate administrative behaviour.
+- Benign software and service behaviour.
+- Unusual but explainable activity.
+- Evidence that would support or weaken each interpretation.
+
+Teach the learner not to treat a port number, IP address, process name, tool name, indicator or detection label as proof of compromise by itself.
+
+### Section 6 — Real-world security evidence
+
+This is one of the most important sections.
+
+Teach each topic through the artifacts a working analyst would actually encounter.
+
+Depending on the lesson, use realistic examples of:
+
+- SIEM events.
+- Windows Event Logs.
+- Sysmon records.
+- Linux authentication logs.
+- EDR process trees.
+- Firewall and proxy logs.
+- DNS queries and responses.
+- DHCP leases.
+- PCAP excerpts.
+- Zeek logs.
+- Email headers.
+- Entra sign-in events.
+- CloudTrail records.
+- Microsoft 365 audit events.
+- Registry artifacts.
+- Prefetch, Amcache and SRUM evidence.
+- Malware analysis reports.
+- Detection rules.
+- SPL and KQL query results.
+
+For every artifact, explain:
+
+1. What the artifact represents.
+2. Where it originates.
+3. What each important field means.
+4. Why an analyst should care about it.
+5. What conclusions can be supported.
+6. What cannot be concluded from it alone.
+7. What other evidence should be correlated.
+
+Use code blocks and structured visual representations when appropriate.
+
+**Synthetic examples must be clearly labelled as synthetic training data.** Never present fabricated records, IP enrichment, ASN attribution, malware intelligence or timestamps as real external evidence.
+
+### Section 7 — Worked investigation
+
+Every practical lesson should include a realistic investigation that demonstrates how an analyst reasons.
+
+Structure it around:
+
+- Initial alert or investigative question.
+- Environment and relevant asset context.
+- Available evidence.
+- Investigation hypotheses.
+- Investigation steps.
+- Commands or SIEM queries where appropriate.
+- Results and their interpretation.
+- Correlation with other telemetry.
+- Alternative explanations.
+- Missing evidence and limitations.
+- Final assessment and confidence.
+- Recommended next actions.
+
+Do not jump directly from an alert to a conclusion.
+
+Show why each investigation step is performed and what its outcome means.
+
+Include cases where an apparently suspicious alert is legitimate, cases where apparently normal activity is malicious, and cases where the correct answer is inconclusive pending more evidence.
+
+### Section 8 — Common mistakes and misconceptions
+
+Identify mistakes analysts actually make.
+
+Explain:
+
+- The incorrect assumption.
+- Why it is incorrect.
+- What the learner should do instead.
+- What the mistake could cause during a real investigation.
+
+### Section 9 — Guided practical exercise
+
+Give the learner an opportunity to perform the investigation.
+
+Use realistic artifacts and progressive guidance.
+
+The learner should have to:
+
+- Inspect the evidence.
+- Identify useful fields.
+- Select investigation steps.
+- Run or interpret queries where supported.
+- Correlate records.
+- Decide what evidence is missing.
+- Make a reasoned assessment.
+
+Hints should help the learner think, not reveal the complete solution immediately.
+
+### Section 10 — Independent practical challenge
+
+Provide a new scenario that is not merely a copy of the worked example.
+
+Remove most of the guidance.
+
+The learner must demonstrate the skills taught in the lesson independently.
+
+Include incomplete evidence, realistic uncertainty and plausible benign explanations where appropriate.
+
+Assess the reasoning process, not just whether the learner guessed a predetermined label.
+
+### Section 11 — Knowledge check
+
+Include a useful range of assessment types:
+
+- Conceptual questions.
+- Technical knowledge questions.
+- Log and artifact interpretation.
+- Query interpretation.
+- Scenario-based decisions.
+- Investigation judgement.
+
+Avoid relying entirely on simple multiple-choice definition questions.
+
+After submission, provide appropriate explanations through the existing assessment and grading system. Do not expose answer keys in advance.
+
+### Section 12 — Professional application and interview preparation
+
+Include relevant questions that might be asked in:
+
+- SOC L1 interviews.
+- SOC L2 incident investigation interviews.
+- SOC L3 senior analyst or threat-hunting interviews.
+- Relevant specialist interviews.
+
+Questions must match the lesson's technical depth.
+
+Where useful, ask the learner to explain an investigation, defend a conclusion or describe what additional evidence they would request.
+
+### Section 13 — Lesson summary and next steps
+
+Finish every lesson properly.
+
+Include:
+
+- Key concepts.
+- Practical skills acquired.
+- Important artifacts and fields.
+- Common mistakes to avoid.
+- What an analyst should now be capable of doing.
+- The connection to the next lesson.
+- A meaningful completion state.
+
+The lesson must feel like a complete learning unit, not an article that abruptly ends.
+
+---
+
+## 6. Make the curriculum progressively connected
+
+The courses must build on one another.
+
+Do not treat each lesson as an isolated page.
+
+For example:
+
+- Networking fundamentals should prepare the learner to understand DNS, TCP, TLS, firewall logs and PCAP investigations.
+- Windows fundamentals should prepare the learner for Sysmon, process trees, persistence and endpoint forensics.
+- Identity fundamentals should prepare the learner for Kerberos, OAuth, MFA abuse and cloud identity investigations.
+- SIEM fundamentals should prepare the learner for practical SPL/KQL investigations.
+- L1 alert triage should prepare the learner for L2 investigation and L3 hunting.
+- Threat intelligence fundamentals should prepare the learner to operationalise intelligence in hunts and detections.
+- Detection fundamentals should lead to detection engineering, validation and production management.
+
+Include links or references to prerequisite and follow-on lessons where the application supports them.
+
+Identify prerequisite knowledge rather than repeatedly re-explaining every foundation in full.
+
+---
+
+## 7. Course-specific content requirements
+
+Audit all seven paths against the complete curriculum I supplied.
+
+### SOC L1
+
+Ensure the learner develops practical foundations in:
+
+- SOC operations and responsibilities.
+- Risk, security controls and business impact.
+- IPv4, IPv6 and core networking.
+- Identity, Active Directory, authentication and MFA.
+- Windows and Linux logs.
+- SIEM and EDR telemetry.
+- Search and filtering.
+- Alert triage and evidence enrichment.
+- Phishing, email authentication and web threats.
+- Incident response and handover.
+- Malware, vulnerability and social engineering awareness.
+- Cyber Kill Chain.
+- OSINT and safe enrichment.
+
+Include additional coverage where needed for account compromise, password spraying, credential stuffing, process trees, asset criticality, timestamp handling, evidence preservation and missing telemetry.
+
+The learner must finish L1 able to investigate a realistic alert queue safely and make an appropriate close, monitor or escalate decision.
+
+### SOC L2
+
+Ensure substantial practical depth in:
+
+- Investigation plans and timelines.
+- ATT&CK mapping.
+- Windows and Linux artifacts.
+- Sysmon and registry investigation.
+- Anti-forensics and log tampering.
+- Memory forensics.
+- Persistence.
+- Identity and authentication attacks.
+- Network traffic analysis.
+- SPL/KQL investigations.
+- Malware triage.
+- Threat intelligence.
+- Attacker infrastructure.
+- Cloud security monitoring.
+- BEC and payment fraud.
+- Vulnerability response.
+- Containment, eradication and recovery.
+- Ransomware.
+- Insider threats.
+- Data exfiltration.
+- Diamond Model and Pyramid of Pain.
+
+A learner must be able to correlate evidence across multiple systems, establish scope and recommend defensible containment actions.
+
+### SOC L3
+
+Ensure practical depth in:
+
+- Advanced incident analysis.
+- Major incident command.
+- Intelligence-led analysis and campaign tracking.
+- Threat hunting and hypothesis development.
+- Advanced behavioural analytics.
+- ATT&CK coverage evaluation.
+- Statistical hunting and baselining.
+- Advanced endpoint, identity and network hunting.
+- Malware and forensic analysis.
+- Cloud hunting.
+- Advanced SPL/KQL.
+- Detection engineering and security data engineering.
+- Adversary emulation and purple teaming.
+- SOC architecture and automation.
+- AI-assisted security analysis and its limitations.
+
+The learner must demonstrate independent analytical judgement, be able to challenge assumptions and communicate defensible recommendations.
+
+### Network Forensics Specialist
+
+Do not compress this pathway into general networking theory.
+
+Include substantial hands-on coverage of:
+
+- Packet and protocol reconstruction.
+- IPv4, IPv6, subnetting and routing.
+- TCP connection states and retransmissions.
+- UDP and application protocols.
+- DNS and DHCP investigations.
+- NAT and proxy attribution.
+- HTTP, TLS, QUIC and encrypted traffic.
+- Email protocols.
+- VPN and wireless investigations.
+- Wireshark capture and display filters.
+- PCAP analysis.
+- Scapy and controlled validation.
+- DNS tunnelling and C2.
+- Reconnaissance and scanning.
+- Kerberos, LDAP and SMB over the network.
+- Segmentation and firewall behaviour.
+- Zeek, NetFlow and flow analytics.
+- Snort and Suricata.
+- JA3/JA3S and JA4 limitations.
+- NDR operations.
+- Cross-source network incident reconstruction.
+
+### Cloud & Identity Specialist
+
+Provide realistic cloud investigation material.
+
+Include:
+
+- Entra sign-in and audit events.
+- Conditional Access, PIM and identity protection.
+- Defender XDR.
+- OAuth consent and application persistence.
+- MFA fatigue and AiTM.
+- Microsoft 365 audit evidence.
+- AWS CloudTrail, GuardDuty and identity abuse.
+- Azure Activity Logs, ARM and RBAC.
+- Kubernetes audit events.
+- Container security and supply chains.
+- CI/CD attacks.
+- Secrets and credentials.
+- Cloud storage exposure.
+- Hybrid Active Directory and Entra identity investigations.
+
+Explain where evidence originates, what it proves and what it does not prove.
+
+### Detection Engineer
+
+Teach the complete detection lifecycle.
+
+Include:
+
+- Detection objectives and hypotheses.
+- Telemetry coverage and requirements.
+- SPL/KQL construction.
+- ETW/eBPF/EDR telemetry where appropriate.
+- Sigma.
+- Detection-as-code.
+- Automated testing and replay.
+- Network detections.
+- Behavioural and statistical detections.
+- Data normalization and schema differences.
+- Query performance.
+- YARA.
+- Detection validation and purple-team testing.
+- False-positive and false-negative measurement.
+- Threat-intelligence-to-detection workflows.
+- Metadata and ATT&CK tagging.
+- Version control, lifecycle and deprecation.
+
+Learners must create, test and improve detections—not merely read about detection rules.
+
+### Threat Intelligence Analyst
+
+Teach intelligence as an operational discipline.
+
+Include:
+
+- Intelligence requirements and collection planning.
+- Source reliability and information credibility.
+- Structured analytical techniques.
+- Actor profiling and clustering.
+- Attribution confidence and uncertainty.
+- STIX/TAXII, MISP and OpenCTI.
+- Malware and infrastructure intelligence.
+- Ransomware ecosystems and fraud economies.
+- Geopolitical context.
+- Safe and legal OSINT.
+- Dark-web source validation.
+- Intelligence-to-hunt and intelligence-to-detection workflows.
+- Intelligence products.
+- TLP and sharing.
+- Measuring intelligence value.
+
+Teach learners to distinguish an indicator, an assessment and a defensible intelligence conclusion.
+
+---
+
+## 8. Technical accuracy and source verification
+
+Technical correctness is more important than presentation or volume.
+
+Before adding technical material, verify it against authoritative and current references where relevant.
+
+Prefer:
+
+- RFCs and standards documents.
+- NIST publications.
+- MITRE ATT&CK.
+- Microsoft Learn and official Microsoft technical documentation.
+- AWS documentation.
+- Official Linux documentation.
+- Wireshark and Zeek documentation.
+- Splunk and Microsoft Sentinel documentation.
+- Official security product documentation.
+- Relevant original research papers and reputable technical references.
+
+Every lesson should have appropriate references, not a generic bibliography copied across unrelated topics.
+
+For each reference, include enough information for a learner to find the relevant material. Where a standard, product or protocol version matters, identify it.
+
+Audit existing content for misleading simplifications and technical errors.
+
+Specific examples already identified for additional scrutiny include:
+
+- Documentation-only IP ranges such as `203.0.113.0/24` must not be treated as real Internet infrastructure or given real ASN attribution.
+- TCP must not be described as an unconditional guarantee of delivery.
+- Incomplete TCP handshakes must not automatically be labelled as malicious scans.
+- QUIC and HTTP/3 must be explained accurately.
+- DHCP must correctly explain the DORA process.
+- NAT investigations must account for original and translated tuples and timestamps.
+- A MAC address is not a permanent, universal identifier for a host across routed networks.
+- High-entropy DNS labels alone do not prove DNS tunnelling.
+- JA3/JA3S fingerprints are not unique device identities or proof of malware.
+- TLS visibility limitations, including encrypted ClientHello, must be handled accurately.
+- A user name, executable path, process identity, file identity and host identity must not be confused.
+- A proxy not showing a connection does not automatically prove the connection was benign or bypassed the proxy.
+- A detection label must not be presented as confirmed incident evidence.
+
+Check these and other technical details against appropriate authoritative sources before incorporating them.
+
+Do not fabricate sources, product features, commands, protocol behaviour, enrichment results or log fields.
+
+---
+
+## 9. Redesign the lesson experience, not just the lesson text
+
+The current lesson presentation needs a proper learning experience.
+
+Do not keep the appearance of a basic one-page article placed inside a console interface.
+
+Create a clear educational hierarchy.
+
+The learner should be able to understand:
+
+- Which course they are taking.
+- Which module they are in.
+- What this lesson teaches.
+- What they have completed.
+- What remains.
+- Where to find the practical exercise.
+- How to check their understanding.
+- What comes next.
+
+A possible structure:
+
+**Course overview**
+- Course description and intended professional level.
+- Skills and competencies.
+- Module roadmap.
+- Lesson completion.
+- Practical lab availability.
+- Assessment and course completion information.
+
+**Module overview**
+- Module objectives.
+- Relevant prerequisites.
+- Lessons and their relationship.
+- Practical outcomes.
+- Module-level assessment or review.
+
+**Lesson workspace**
+- Lesson navigation.
+- Structured learning sections.
+- Technical examples and diagrams.
+- Artifact inspection.
+- Worked investigation.
+- Guided practice.
+- Independent challenge.
+- Knowledge checks.
+- References.
+- Completion and next lesson.
+
+Use a suitable combination of tabs, section navigation, expandable technical explanations, evidence panels, code blocks, diagrams and practical activities.
+
+Do not make every section a separate card. Use layout to communicate the learning structure, not to decorate every paragraph.
+
+The lesson page should work properly on both desktop and smaller screens. It should also remain readable in light and dark themes.
+
+Maintain the existing application design system unless a focused design improvement is necessary.
+
+---
+
+## 10. Connect lessons to practical training
+
+Theory and practice must reinforce each other.
+
+Where the existing platform supports it, connect lessons to relevant Training Lab or investigation activities.
+
+For example:
+
+- A Windows process lesson should lead to a process-tree investigation.
+- A DNS lesson should lead to suspicious DNS investigation.
+- A phishing lesson should lead to an email-analysis exercise.
+- An identity lesson should lead to a sign-in and authentication investigation.
+- A network forensics lesson should lead to PCAP analysis.
+- A detection engineering lesson should lead to writing and testing a detection.
+- A threat intelligence lesson should lead to an intelligence-enrichment and assessment exercise.
+
+The relationship should be explicit: explain what the learner learned in the lesson, then make them apply that knowledge.
+
+Do not replace the existing Training Lab, SOC Simulator, SIEM engine or investigation engine. Reuse existing functionality and improve integration only where needed.
+
+Do not pretend that a simplified query interface is a complete commercial Splunk or Sentinel deployment. Clearly describe the capabilities and limitations of the platform's actual tools.
+
+---
+
+## 11. Assessment standards
+
+Assess practical competence instead of memorisation alone.
+
+A strong assessment should evaluate:
+
+- Technical understanding.
+- Correct interpretation of evidence.
+- Selection of useful investigation steps.
+- Correlation of related artifacts.
+- Recognition of benign explanations.
+- Recognition of missing evidence.
+- Confidence and uncertainty.
+- Decision quality.
+- Communication and documentation.
+
+Use the existing server-side assessment infrastructure wherever possible.
+
+Do not introduce a competing XP, scoring, grading or competency system without a demonstrated need.
+
+Correctness, scoring logic, answer keys and ground truth must stay server-side. Only safe student-facing questions, scenario state, evidence and feedback should reach the browser.
+
+For exercises that involve incomplete evidence, do not force a definitive answer when the evidence does not justify one.
+
+---
+
+## 12. Implementation workflow
+
+Do the work in controlled stages, but the final goal is a complete implementation.
+
+### Phase A — Repository and content audit
+
+Inspect the existing code and produce a detailed mapping of all courses, modules and lessons.
+
+For each lesson record:
+
+- Existing content quality.
+- Missing concepts.
+- Technical accuracy problems.
+- Missing evidence and examples.
+- Missing practical exercises.
+- Missing learning objectives.
+- Relevant prerequisites.
+- Required changes.
+
+Do not spend the entire task producing a proposal. Use the audit to guide implementation.
+
+### Phase B — Establish the lesson template
+
+Develop a high-quality lesson structure using representative lessons from:
+
+- SOC L1.
+- SOC L2.
+- SOC L3.
+- Network Forensics Specialist.
+- Cloud & Identity Specialist.
+- Detection Engineer.
+- Threat Intelligence Analyst.
+
+Test that the template supports beginner, intermediate, advanced and specialist material without forcing unsuitable sections into every lesson.
+
+### Phase C — Build the content
+
+Upgrade every lesson in the supplied curriculum.
+
+Do not upgrade only the first module and leave the remaining course catalogue as placeholder content.
+
+Do not produce shallow lessons simply to claim that all 152 are complete.
+
+Maintain a completion matrix that records each lesson's content, technical validation, practical activities, assessment and export status.
+
+### Phase D — Implement the lesson experience
+
+Update the Academy presentation, course overviews, module navigation, lesson rendering and progress experience as needed.
+
+Ensure that the new content architecture is maintainable and does not require hand-maintaining separate versions of the same lesson.
+
+### Phase E — Connect practice and assessments
+
+Connect relevant lessons to available exercises, labs and existing assessments.
+
+Ensure learners can progress from explanation to evidence analysis and independent application.
+
+### Phase F — Verify the finished work
+
+Run appropriate checks for:
+
+- TypeScript and lint errors.
+- Build failures.
+- Broken course and lesson references.
+- Missing lesson content.
+- Incorrect module sequencing.
+- Broken progress tracking.
+- Assessment and grading regressions.
+- Answer-key leakage.
+- PDF export completeness.
+- Desktop and mobile layout issues.
+- Light and dark theme consistency.
+- Broken practical exercise links.
+
+Test actual representative lessons from every pathway rather than relying only on a successful build.
+
+---
+
+## 13. Definition of done
+
+The redesign is not complete just because the lesson pages look better.
+
+A successful result must meet all of the following:
+
+1. All supplied learning paths and lesson topics are accounted for.
+2. Every lesson has meaningful, level-appropriate learning objectives.
+3. Technical explanations are accurate and sufficiently detailed.
+4. Relevant lessons include realistic, clearly identified training artifacts.
+5. Worked investigations show actual reasoning rather than jumping to conclusions.
+6. Guided and independent exercises test practical understanding.
+7. Knowledge checks assess more than definitions.
+8. L1, L2 and L3 have clearly different expected professional capabilities.
+9. Specialist tracks deliver genuine technical depth.
+10. Course progression and prerequisites make sense.
+11. Lessons connect to relevant practical activities where supported.
+12. Academy content and PDF exports remain consistent.
+13. Existing course identities, progress and unrelated application functionality are preserved.
+14. Server-side grading and answer-key protection remain intact.
+15. The new lesson experience is easy to navigate and works across screen sizes and themes.
+
+## 14. Final instruction
+
+Prioritise **educational quality, technical correctness, realistic evidence and practical skill development** over the number of words, number of cards, visual effects or number of new features.
+
+I want a learner to be able to study a lesson, understand the underlying technology, investigate realistic evidence, practise the process, make a decision and explain that decision confidently.
+
+The final platform should help prepare someone for the actual work of a SOC analyst or cybersecurity specialist—not just help them pass a quiz.
+
+Inspect the real codebase, use the supplied curriculum and previous lesson reviews, preserve existing architecture where possible, and implement the redesign thoroughly.

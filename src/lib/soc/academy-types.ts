@@ -40,6 +40,71 @@ export interface LessonPractice {
   challenge: string
 }
 
+// ---------- Academy 5.0 lesson enrichment (curriculum redesign) ----------
+// Seven additional dimensions applied as a validated overlay on top of the
+// existing lesson content (see academy-enrich.ts): practical introduction,
+// prerequisite chain, normal-vs-suspicious baseline, real-world evidence
+// artifacts, interview preparation, authoritative references and a
+// structured summary. All fields optional so the core TrackLesson stays
+// backward compatible; the audit script enforces full coverage.
+
+/** One row of the normal-vs-suspicious baseline table. */
+export interface BaselineRow {
+  /** the activity dimension being compared, e.g. 'Outbound DNS volume per host' */
+  context: string
+  /** what this looks like in a healthy environment */
+  normal: string
+  /** what warrants a closer look — never proof by itself */
+  suspicious: string
+  /** the evidence that would confirm or weaken each reading */
+  note: string
+}
+
+/** Evidence kinds the lesson workspace knows how to badge. */
+export type EvidenceKind =
+  | 'winevent' | 'sysmon' | 'linux' | 'edr' | 'netflow' | 'dns' | 'pcap'
+  | 'proxy' | 'firewall' | 'email' | 'entra' | 'cloudtrail' | 'm365' | 'registry'
+  | 'forensic' | 'rule' | 'query' | 'zeek' | 'dhcp' | 'other'
+
+/**
+ * A realistic training artifact shown in the lesson. ALL artifact content in
+ * the Academy is synthetic training data written for the lesson — the label
+ * requirement is enforced by the renderer and the export pipeline so nothing
+ * synthetic can ever present itself as a real-world capture.
+ */
+export interface EvidenceArtifact {
+  /** human label, e.g. 'Windows Security event 4624 — interactive logon' */
+  label: string
+  /** where the artifact originates, e.g. 'Windows Security log, forwarded to the SIEM' */
+  source: string
+  kind: EvidenceKind
+  /** the artifact itself (synthetic training data) — rendered in a code block */
+  content: string
+  /** the fields an analyst must be able to read, and what each means */
+  fields?: Array<{ name: string; meaning: string }>
+  /** what this artifact can support when correlated */
+  proves: string
+  /** what it must never be treated as proof of on its own */
+  doesNotProve: string
+  /** other telemetry to correlate with */
+  correlateWith?: string[]
+}
+
+/** Authoritative reference for further study (RFC, NIST, vendor doc, research). */
+export interface LessonRef {
+  /** enough information to find the material, e.g. 'RFC 1035 — Domain Names (1987)' */
+  label: string
+  /** why/when to consult it */
+  note?: string
+}
+
+/** Structured end-of-lesson summary and the connection to the next lesson. */
+export interface LessonSummary {
+  keyPoints: string[]
+  /** how this lesson feeds the next one in the course order */
+  next: string
+}
+
 /** A full lesson chapter with structured pedagogy. Quizzes live server-side. */
 export interface TrackLesson {
   id: string
@@ -59,6 +124,22 @@ export interface TrackLesson {
   takeaway?: string
   /** kill-chain stages this lesson gives evidence for (cross-course campaign) */
   killChain?: KillChainStage[]
+
+  // ---- Academy 5.0 enrichment (applied via academy-enrich.ts) ----
+  /** why this lesson exists: the on-shift problem it solves (2–4 sentences) */
+  intro?: string
+  /** prerequisite lesson ids in this course, or short free-text pointers */
+  prereqs?: string[]
+  /** normal vs suspicious activity comparison — baseline thinking */
+  baseline?: BaselineRow[]
+  /** realistic synthetic evidence artifacts with field-by-field reading */
+  evidence?: EvidenceArtifact[]
+  /** interview preparation questions at the lesson's level */
+  interview?: string[]
+  /** authoritative references (RFCs, NIST, vendor documentation, research) */
+  refs?: LessonRef[]
+  /** structured summary and the connection to the next lesson */
+  summary?: LessonSummary
 }
 
 /** Static course facts shown on the course overview page. */
