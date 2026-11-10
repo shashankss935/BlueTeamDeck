@@ -9,6 +9,8 @@
 // 40-question Wire Assessment (examId 'wire').
 // ============================================================
 import type { AcademyTrack } from './academy-types'
+import { insertLessons } from './academy-lesson-insert'
+import { NETX_EXPANSION } from './academy-lessons-netx'
 
 export const NET_TRACK: AcademyTrack = {
   code: 'NET-401',
@@ -30,7 +32,7 @@ export const NET_TRACK: AcademyTrack = {
     ],
     certificate: 'NET-401 Wire Assessment Certificate',
   },
-  lessons: [
+  lessons: insertLessons([
 
 
     // ----------------------------------------------------------
@@ -978,6 +980,6 @@ Run the filters before trusting the tables: the tshark pull yields the exact ses
       takeaway: 'Reconstruction is join discipline: corrected clocks, DHCP lease windows, NAT translations and session boundaries turn mute logs into one story, and per-destination statistics turn a stranger into a classified relationship. On shift this is the difference between an alert narrative and a defensible case file — every link named with its witnesses, every gap quantified, every stage labeled against the evidence actually held. Reports that separate proved from presumed survive review; the rest get rewritten at 2 a.m.',
       killChain: ['Reconnaissance', 'Weaponization', 'Delivery', 'Exploitation', 'Installation', 'Command and Control', 'Actions on Objectives'],
     },
-  ],
+  ], NETX_EXPANSION),
 }
 

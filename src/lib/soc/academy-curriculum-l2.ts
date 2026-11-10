@@ -3,6 +3,8 @@
 // SOC Analyst L2 — Investigation & Response. 11 deep lessons.
 // ============================================================
 import type { AcademyTrack } from './academy-types'
+import { insertLessons } from './academy-lesson-insert'
+import { L2X_EXPANSION } from './academy-lessons-l2x'
 
 export const L2_TRACK: AcademyTrack = {
   code: 'SOC-201',
@@ -24,7 +26,7 @@ export const L2_TRACK: AcademyTrack = {
     ],
     certificate: 'SOC Investigation Certificate',
   },
-  lessons: [
+  lessons: insertLessons([
 
 
 
@@ -744,5 +746,5 @@ One incident, five translations. The executive version answers three questions: 
       killChain: ['Command and Control'],
     },
 
-  ],
+  ], L2X_EXPANSION),
 }

@@ -33,13 +33,13 @@ function check(cond: boolean, msg: string) {
 
 // --- Lessons ---
 const tracks = [
-  { name: 'L1', track: L1_TRACK, expect: 15 },
-  { name: 'L2', track: L2_TRACK, expect: 14 },
-  { name: 'L3', track: L3_TRACK, expect: 16 },
-  { name: 'NET', track: NET_TRACK, expect: 20 },
-  { name: 'CLOUD', track: CLOUD_TRACK, expect: 8 },
-  { name: 'DET', track: DET_TRACK, expect: 8 },
-  { name: 'CTI', track: CTI_TRACK, expect: 8 },
+  { name: 'L1', track: L1_TRACK, expect: 26 },
+  { name: 'L2', track: L2_TRACK, expect: 24 },
+  { name: 'L3', track: L3_TRACK, expect: 24 },
+  { name: 'NET', track: NET_TRACK, expect: 28 },
+  { name: 'CLOUD', track: CLOUD_TRACK, expect: 18 },
+  { name: 'DET', track: DET_TRACK, expect: 16 },
+  { name: 'CTI', track: CTI_TRACK, expect: 16 },
 ]
 const allLessonIds: string[] = []
 const allLessonTitles: string[] = []
@@ -162,7 +162,7 @@ const tracksForModules = [
   { name: 'DET', track: DET_TRACK, code: 'DET-401' },
   { name: 'CTI', track: CTI_TRACK, code: 'CTI-401' },
 ]
-const expectedModules: Record<string, number> = { 'SOC-101': 8, 'SOC-201': 10, 'SOC-301': 9, 'NET-401': 9, 'CLOUD-401': 4, 'DET-401': 4, 'CTI-401': 3 }
+const expectedModules: Record<string, number> = { 'SOC-101': 14, 'SOC-201': 16, 'SOC-301': 14, 'NET-401': 14, 'CLOUD-401': 9, 'DET-401': 8, 'CTI-401': 8 }
 const allModuleIds: string[] = []
 const moduleLessonRefs: Array<{ mod: string; lessonId: string }> = []
 const rewindIds: string[] = []

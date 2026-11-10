@@ -4,6 +4,8 @@
 // 16 deep lessons.
 // ============================================================
 import type { AcademyTrack } from './academy-types'
+import { insertLessons } from './academy-lesson-insert'
+import { L3X_EXPANSION } from './academy-lessons-l3x'
 
 export const L3_TRACK: AcademyTrack = {
   code: 'SOC-301',
@@ -25,7 +27,7 @@ export const L3_TRACK: AcademyTrack = {
     ],
     certificate: 'Threat Hunting and Detection Engineering Certificate',
   },
-  lessons: [
+  lessons: insertLessons([
 
     // ----------------------------------------------------------
     {
@@ -926,5 +928,5 @@ The schema mapping is the port: \`InitiatingProcess*\` fields are the parent, \`
       takeaway: 'This is the engineering floor under everything else an L3 does: telemetry as costed decisions, automation that earns trust in boring increments, and dashboards that let the platform detect its own failures before an attack does. On shift your influence shows up as hours returned to the queue and parser outages caught in hours instead of weeks. The rule that never changes: automate gathering aggressively, and gate consequences behind humans until the data says otherwise.',
     },
 
-  ],
+  ], L3X_EXPANSION),
 }

@@ -6,6 +6,8 @@
 // CloudTrail, storage exposure and hybrid identity attack paths.
 // ============================================================
 import type { AcademyTrack } from './academy-types'
+import { insertLessons } from './academy-lesson-insert'
+import { CLOUDX_EXPANSION } from './academy-lessons-cloudx'
 
 export const CLOUD_TRACK: AcademyTrack = {
   code: 'CLOUD-401',
@@ -27,7 +29,7 @@ export const CLOUD_TRACK: AcademyTrack = {
     ],
     certificate: 'Cloud and Identity Security Operations Certificate',
   },
-  lessons: [
+  lessons: insertLessons([
 
     // ----------------------------------------------------------
     {
@@ -387,5 +389,5 @@ export const CLOUD_TRACK: AcademyTrack = {
       takeaway: 'Hybrid estates fail at the bridges: the sync account, the token-signing certificate and the federation trust are the paths that turn an on-prem foothold into cloud admin and back. Watch the short list of trust-boundary events, treat bridge infrastructure as tier-0, and remember the Golden SAML signature — valid signatures, satisfied MFA, unusual infrastructure, many identities, one source.',
       killChain: ['Exploitation', 'Installation', 'Command and Control', 'Actions on Objectives'],
     },
-  ],
+  ], CLOUDX_EXPANSION),
 }

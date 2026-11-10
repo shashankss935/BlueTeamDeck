@@ -3,6 +3,8 @@
 // SOC Analyst L1 — Foundations. 15 deep lessons, no quizzes.
 // ============================================================
 import type { AcademyTrack } from './academy-types'
+import { insertLessons } from './academy-lesson-insert'
+import { L1X_EXPANSION } from './academy-lessons-l1x'
 
 export const L1_TRACK: AcademyTrack = {
   code: 'SOC-101',
@@ -24,7 +26,7 @@ export const L1_TRACK: AcademyTrack = {
     ],
     certificate: 'SOC Foundations Certificate',
   },
-  lessons: [
+  lessons: insertLessons([
 
 
 
@@ -849,5 +851,5 @@ Two rules keep the labels honest. First, **the label names its evidence**: "Susp
       killChain: ['Reconnaissance', 'Weaponization', 'Delivery', 'Exploitation', 'Installation', 'Command and Control', 'Actions on Objectives'],
     },
     // ----------------------------------------------------------
-  ],
+  ], L1X_EXPANSION),
 }

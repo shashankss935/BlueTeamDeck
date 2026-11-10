@@ -6,6 +6,8 @@
 // exclusions and intelligence-driven content.
 // ============================================================
 import type { AcademyTrack } from './academy-types'
+import { insertLessons } from './academy-lesson-insert'
+import { DETX_EXPANSION } from './academy-lessons-detx'
 
 export const DET_TRACK: AcademyTrack = {
   code: 'DET-401',
@@ -27,7 +29,7 @@ export const DET_TRACK: AcademyTrack = {
     ],
     certificate: 'Detection Engineering Certificate',
   },
-  lessons: [
+  lessons: insertLessons([
 
     // ----------------------------------------------------------
     {
@@ -386,5 +388,5 @@ export const DET_TRACK: AcademyTrack = {
       takeaway: 'Intel becomes detection value through a translation discipline: extract behaviors, not indicators; prioritize by applicability, feasibility and precision; write with the generalization on the label; validate, sweep and feed results back. The best intel rules age in one direction — from actor-specific to behavior-generic — and that migration is planned in the first version, not hoped for later.',
       killChain: ['Delivery', 'Installation', 'Command and Control'],
     },
-  ],
+  ], DETX_EXPANSION),
 }

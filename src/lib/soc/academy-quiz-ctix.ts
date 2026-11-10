@@ -1,0 +1,860 @@
+// ============================================================
+// CyberRange SOC — Academy 4.0 quiz bank expansion · CTI-401
+// SERVER-SIDE ONLY — imported exclusively by the quiz grading
+// API. Never import from client components: answers ship nowhere.
+// Every question must be answerable from the new lesson content.
+// ============================================================
+import type { QuizBankEntry } from './academy-quiz-types'
+
+/** Knowledge checks — 5 questions per new lesson; ids = lesson ids. */
+export const CTIX_KC: QuizBankEntry[] = [
+  {
+    id: 'cti-09',
+    questions: [
+      {
+        q: 'Vendor A names a banking trojan LUNARWOLF with seven IOCs; Vendor B names an infostealer SABLEKEY with nine. Your sandbox extracts configs from all sixteen samples: identical field order, the same 4-byte magic header, the same custom base62-plus-RC4 encoding. Version tags read 4.1-4.2 in the first set and 5.1-5.3 in the second. What is the defensible conclusion?',
+        options: [
+          'Two distinct families that independently converged on identical config architectures',
+          'One toolkit at different versions — the vendor names are aliases of one family, not two families',
+          'The same operators are certain, since both sets use one encoding scheme',
+          'A new family has forked from an older lineage and deserves a third signature set',
+        ],
+        answer: 1,
+        explain: 'Identical config schema across sixteen samples is developer-level evidence: two independently developed toolkits do not produce the same field order, magic header and encoding. The version tags place the two vendor sightings on one development line — same toolkit, different versions, both names aliased to one internal cluster record.',
+        hint: 'Revisit the cluster hierarchy and config-comparison steps of the worked case: schema identity is toolkit-layer evidence, not operator evidence.',
+      },
+      {
+        q: 'In a config from a fresh sample, the sleep interval is 3000ms with 20 percent jitter — identical to every sample of the family you hold — while the campaign key appears in only three prior samples. Which reading is correct?',
+        options: [
+          'Both fields are operator choices, and the crew clearly values patience',
+          'The campaign key is a build default and the sleep value identifies the operator',
+          'The sleep value is a build default; the campaign key is operator-set and groups this deployment with three prior ones',
+          'Neither field supports any claim until code-level analysis confirms them',
+        ],
+        answer: 2,
+        explain: 'Sorting config fields into build defaults versus operator-set values is the analysis itself: a sleep value identical across every sample ships with the developer, while a campaign key chosen at build time groups deployments. Reading intent into the default is the classic misread the lesson warns against.',
+        hint: 'The config extraction section sorts every field into two classes — decide which class each field belongs to before reading intent.',
+      },
+      {
+        q: 'Two samples from different sectors share a campaign key but nothing else you can find: different C2 lists, different lures, different delivery chains. What does the shared key let you claim?',
+        options: [
+          'The same operator ran both deployments, with certainty',
+          'A shared deployment grouping at the campaign layer, with operator identity explicitly unknown',
+          'The same toolkit author personally compiled both samples',
+          'The samples are unrelated and the key match is coincidence',
+        ],
+        answer: 1,
+        explain: 'The cluster hierarchy is a one-way ratchet: a shared campaign key implies shared handling at the campaign layer, but crews share toolkits, access and even handling infrastructure. The claim stays at the layer the evidence supports, and the operator question stays open until convergent multi-class evidence answers it.',
+        hint: 'The toolkit-build-campaign-operator hierarchy prices every claim to its layer — which layer does a campaign key live at?',
+      },
+      {
+        q: 'Your YARA rules written on the config parser routine and the mutex format logic retrohunt the corpus and match samples your team had filed under three different vendor family names. Config extraction shows one schema across all of them. What is the correct record update?',
+        options: [
+          'Create three new internal clusters, one per vendor name, to preserve the vendor mapping',
+          'Adopt the newest vendor name as the canonical family name and re-tag everything to it',
+          'Retire the YARA rules, since vendor naming supersedes structural matching',
+          'Map all three vendor names as aliases of one internal cluster id, with the merge rationale recorded',
+        ],
+        answer: 3,
+        explain: 'Naming discipline: internal cluster ids are the keys, vendor names are aliases with merge rationale attached, and downstream content keys on the internal id. The YARA-on-structural-traits census plus config schema identity is exactly the evidence that collapses three vendor labels into one cluster record.',
+        hint: 'The YARA clustering and naming discipline section handles this collision: internal ids are keys, vendor names are aliases.',
+      },
+      {
+        q: 'A quarterly config diff of a tracked family shows the 5.4 build dropped a legacy exfil protocol and added just-in-time config decryption. What is the correct operational conversion?',
+        options: [
+          'A detection update for the new exfil handling and a hunt hypothesis for the changed staging behavior',
+          'Nothing until a vendor report independently confirms the change',
+          'A rename of the family, since the toolkit has clearly changed owners',
+          'A blocklist entry for every historical sample of the 5.3 line',
+        ],
+        answer: 0,
+        explain: 'Version diffs convert directly into operations: a changed exfil protocol implies the old one burned somewhere and becomes a detection update; new config decryption implies the crew read the same reporting you did. A version change is not an ownership change — the attribution brake stays on.',
+        hint: 'The family evolution section treats version diffs as the raw material of detections and hunts, not of renaming.',
+      },
+    ],
+  },
+  {
+    id: 'cti-10',
+    questions: [
+      {
+        q: 'An EDR alert shows one beacon to update-service-check[.]net. You pull the TLS certificate fingerprint from sandbox session data and query certificate transparency: seven sibling domains were issued under the same certificate over five months. What does the cert reuse establish?',
+        options: [
+          'The seven siblings and the beacon domain form one infrastructure cluster — reuse is a strong clustering property',
+          'The certificate authority is complicit in the campaign',
+          'The domains belong to a CDN and must never appear on a blocklist',
+          'The operator of the beacon is the same person who registered the siblings, with certainty',
+        ],
+        answer: 0,
+        explain: 'Certificate reuse is the strongest single clustering property in the kit, because reissue is cheap and reuse is a habit; the siblings enter the cluster on first-pass evidence pending confirmation from registration and timing. It establishes nothing about complicity, CDN status or the humans involved — those are separate questions with separate evidence.',
+        hint: 'The clustering methods section weights cert reuse as a habit-based linkage, not an attribution.',
+      },
+      {
+        q: 'Four domains in your cluster are registered, one carries a fresh certificate, and none has ever resolved — passive DNS returns nothing for any of them. Why do they still belong in the cluster record?',
+        options: [
+          'They are likely sinkholed and should be treated as burned infrastructure',
+          'They are false positives from certificate transparency noise and should be dropped',
+          'They belong to the malware developer rather than the operators and can be ignored',
+          'They are staging domains — pre-positioned inventory that passive DNS is structurally blind to',
+        ],
+        answer: 3,
+        explain: 'The lifecycle model: registered-but-unresolved domains with fresh certs are staging inventory, and the coverage statement exists precisely because passive DNS only sees what resolves. They go on the watchlist with alert-on-resolution, converting adversary pre-positioning into your early warning.',
+        hint: 'The collection sources section covers the passive DNS blind spot; the lifecycle section names the staging state.',
+      },
+      {
+        q: 'A five-year-old domain with a clean history and real search presence starts resolving to a fresh VPS with a certificate issued last week. Why does this weight higher in triage than a bulk-registered domain from yesterday?',
+        options: [
+          'Older domains always carry more malware infrastructure than new ones',
+          'Pre-existing reputation passes age filters and allowlists on merit — someone invested in that history on purpose',
+          'The age makes blocking legally riskier, so it must be deprioritized',
+          'It is certainly a compromised legitimate domain and should be handled as a victim',
+        ],
+        answer: 1,
+        explain: 'Aged domains are the expensive signal: their history passes the age-based controls and sometimes the allowlists that stop bulk-registered domains, implying planning or a purchased portfolio. It is scarier because the controls that stop the cheap signal do not stop it — not because age itself implies malice.',
+        hint: 'The lifecycle section grades the scariness of bulk-registered versus aged domains.',
+      },
+      {
+        q: 'A tracked loader beacons to a hostname that resolves to a major CDN anycast IP range shared with millions of legitimate customers. What is the correct control placement?',
+        options: [
+          'Block the anycast IP range at the firewall to stop the beacon',
+          'Operate the control at the hostname layer — DNS sinkhole or proxy rules on the name, never a block of the shared edge IP',
+          'Report the CDN itself as malicious infrastructure to its registrar',
+          'Take no action, because CDN-fronted infrastructure cannot be controlled',
+        ],
+        answer: 1,
+        explain: 'The hosting chain section: blocking the observable IP of a CDN-fronted domain blocks thousands of innocent tenants — that outage writes itself. The malicious signal lives in the hostname, so DNS-level sinkholing or proxy hostname rules are the controls; doing nothing mistakes a hard case for an impossible one.',
+        hint: 'The hosting chain section covers CDN abuse and names the layer where the control belongs.',
+      },
+      {
+        q: 'Your 40-domain cluster summary goes to the sector ISAC with the note that it was characterized from passive DNS plus certificate transparency. What does the coverage statement add to the product?',
+        options: [
+          'It excuses the team from running the hunt sweep against historical telemetry',
+          'It proves the cluster is attributable to a specific crew and shortens the sharing path',
+          'It tells recipients what the sources cannot see — never-resolved staging domains may be undercounted',
+          'It converts the blocklist into a permanent shared asset with no expiry',
+        ],
+        answer: 2,
+        explain: 'The professional habit from the collection-sources section: every cluster record states which sources characterized it and what they are blind to. Passive DNS misses staging domains and CT sees issuance rather than deployment — the caveat is part of the product, and it is why the watchlist matters.',
+        hint: 'The collection sources section makes the blind-spot statement part of the record itself.',
+      },
+    ],
+  },
+  {
+    id: 'cti-11',
+    questions: [
+      {
+        q: 'Three victims in your sector were encrypted with the same RaaS brand\'s product, but the intrusions show different initial access, different loaders and different exfil staging patterns. What does the shared encryptor identity actually tell you?',
+        options: [
+          'One crew ran all three intrusions — the brand is the crew',
+          'The RaaS operator personally intruded into all three victims',
+          'The brand used is a rented product; the crews inside the networks are the trackable layer and may all differ',
+          'The brand match is a coincidence and carries no analytical meaning',
+        ],
+        answer: 2,
+        explain: 'The franchise model splits the labor: operators build the encryptor and affiliates run the intrusions, so the encryptor tells you the brand, not the crew. Intrusion-level attribution lives in the middle game — movement, staging, exfil habits — which is exactly what differs across these three victims.',
+        hint: 'The franchise economics section draws the attribution boundary between the brand and the crew.',
+      },
+      {
+        q: 'An access-market listing reads: "Company, 40M annual revenue, logistics sector, domain admin plus VPN, verified this week, escrow accepted." What is the defensive reading of the freshness field?',
+        options: [
+          'The access was verified by market administrators and is guaranteed to work',
+          'The victim is already fully compromised and encrypted, so prevention is moot',
+          'Freshness proves the listing is genuine and not a scam',
+          'Freshness is a pricing axis — verified-this-week access costs more because it goes stale — and the IAB collection period is your prevention window',
+        ],
+        answer: 3,
+        explain: 'Listings are claims, not guarantees, and freshness is one of the pricing axes alongside revenue, sector and privilege. The defensive implication: the IAB\'s collection period — stealer infections, edge-device probing — runs weeks before any buyer acts, which makes access-market chatter a leading indicator rather than a curiosity.',
+        hint: 'The initial access broker section prices listings by revenue, sector, privilege and freshness — and reads the timing implication.',
+      },
+      {
+        q: 'A new extortion brand, BLOOMLOCK, posts three sector victims in six weeks. Your crew tracker shows the middle game — archive-then-upload staging to one storage class, nighttime exfil in one timezone — matches tracked affiliate cluster AFF-CL-022, last seen under the RAVENSTONE brand. The loader in all three is a marketplace commodity. What is the defensible claim?',
+        options: [
+          'BLOOMLOCK and RAVENSTONE are the same operator program',
+          'All three victims bought their access from the same IAB',
+          'The middle-game match is coincidental because the loader is commercially available',
+          'Same affiliate at moderate confidence, operating under a new brand; the BLOOMLOCK operator identity is unknown',
+        ],
+        answer: 3,
+        explain: 'TTP continuity in the middle game is the affiliate tell, and it earns moderate confidence — behavioral evidence, the strongest class, with the shared-loader caveat priced in. It says nothing about the brand\'s operator, and the shared loader is exactly why the claim rests on the crew\'s own performance rather than the toolkit.',
+        hint: 'The affiliate-overlap section weights middle-game continuity over toolkit identity and caps the claim.',
+      },
+      {
+        q: 'Why is data-theft-only extortion described as both harder to detect and worse for disclosure than encryption-based ransomware?',
+        options: [
+          'It encrypts files so quietly that EDR misses the rewrite events',
+          'It leaves a ransom note that is often ignored, and disclosure rules do not cover theft',
+          'It only targets backup systems, which most disclosure policies exclude',
+          'It has no encryptor telemetry and no mass file-rewrite anomaly — just an exfiltration that can resemble cloud sync — and the stolen data is the entire incident for notification purposes',
+        ],
+        answer: 3,
+        explain: 'Encryption-free extortion trades the loud finale for a quiet egress: no ransom note, no rewrite storm, an exfiltration that looks like misconfigured sync unless egress volume and archive staging are watched. And with no operational disruption to point at, the stolen data carries the full weight of the notification analysis.',
+        hint: 'The data-theft-only section compares the telemetry gap and the disclosure math.',
+      },
+      {
+        q: 'Leadership asks whether sector ransomware payments are rising, citing a leak site\'s growing victim count. You also hold payment estimates from an incident-response firm\'s client base. What belongs in the honest answer?',
+        options: [
+          'A single figure from the most recent negotiation chat you observed',
+          'A confident yes or no, because leadership needs a decision, not caveats',
+          'A referral to the RaaS brand\'s own published statistics',
+          'Error bars and source limits: leak sites show non-payers only, and IR-firm data samples its clients rather than the sector',
+        ],
+        answer: 3,
+        explain: 'Trend data earns the name only in aggregate with its bias stated: leak-site data is structurally limited to non-payers, and IR-firm payment figures describe their client population, not the sector. Single chats are gossip; the calibrated aggregate is the answer leadership can repeat safely in a board meeting.',
+        hint: 'The negotiation-intel section sets the standard for answering payment-trend questions with error bars.',
+      },
+    ],
+  },
+  {
+    id: 'cti-12',
+    questions: [
+      {
+        q: 'A stealer log advertising your domain appears in market chatter. Your IdP logs show one finance account with sessions from residential-proxy ASNs in three countries over nine days — the device fingerprint changing while the cookie persists. What does the pattern indicate?',
+        options: [
+          'The user travels frequently and the proxy ASNs belong to airline Wi-Fi',
+          'A password-spray attack that failed before the MFA prompt',
+          'A malware infection on the IdP itself',
+          'A session-cookie replay: the authenticated session was stolen and reused, bypassing MFA entirely',
+        ],
+        answer: 3,
+        explain: 'The shape is the tell: the cookie persists while the fingerprint changes and the origin jumps impossibly — the session was stolen and replayed. Session-cookie resale bypasses MFA because the session on the far side of the prompt is already authenticated; this is why resets must revoke sessions, not just rotate passwords.',
+        hint: 'The stealer-log section covers session-cookie replay and its detection shape in IdP telemetry.',
+      },
+      {
+        q: 'Why does BEC activity remain invisible to endpoint detection despite running for weeks inside a compromised mailbox?',
+        options: [
+          'BEC crews use custom zero-day malware that EDR cannot parse',
+          'The conversations are end-to-end encrypted by the attackers',
+          'BEC happens exclusively on mobile devices that EDR does not cover',
+          'BEC has no malware, no infrastructure to block and no hash to hunt — it is conversation fraud worked by humans against the payment process',
+        ],
+        answer: 3,
+        explain: 'The wire-room model: conversationalists working the inbox with templates against lead lists, timed to invoice cycles, moving money through mule networks. Detection lives at the mail gateway, the finance process (payment-change verification callbacks) and identity monitoring — not on the endpoint, which the crew never touches.',
+        hint: 'The BEC ecosystem section explains the EDR blindness and where detection actually lives.',
+      },
+      {
+        q: 'A market teaser for a stealer-log bundle exposes 3 email addresses in cleartext. Two match current finance employees; the third matches an employee who departed 14 months ago. What does the partial, mixed-age match support?',
+        options: [
+          'The data is fake, because real logs never contain departed employees',
+          'A full purchase of the bundle to confirm the exact scope of exposure',
+          'Genuine log data with mixed ages — consistent with a real pool containing older material, verified at the minimum needed to act',
+          'Nothing at all until the seller confirms the departure date',
+        ],
+        answer: 2,
+        explain: 'Verification works on exposure minimums: the teaser alone supports "genuine, mixed-age, at least finance-adjacent" — the departed-employee row is evidence of authenticity, not against it. Purchasing the bundle to see the scope converts the collection operation into criminal commerce, which is the line the lesson draws absolutely.',
+        hint: 'The verification discipline and the collection-tradecraft boundary from the worked case apply to teaser-only evidence.',
+      },
+      {
+        q: 'A stealer-log exposure names your finance roles. Which response sequence does the lesson\'s playbook direct?',
+        options: [
+          'Force a password rotation for the two matched accounts only, and log the event',
+          'Wait for confirmed fraud before acting, to avoid false positives',
+          'Buy the bundle, then decide the scope of the reset based on its contents',
+          'Alert the identity team, revoke all sessions and force resets for matched and presumed-exposed roles, ship the residential-proxy-plus-cookie-age detection, and record dates and outcomes',
+        ],
+        answer: 3,
+        explain: 'The playbook is session-shaped and scoped: revoke sessions first (the replayed cookie is the intrusion), reset matched and time-boxed presumed-exposed roles, ship the detection pattern the incident justified, and write the ledger entry the same day. Buying the bundle is refused regardless of the coverage it promises.',
+        hint: 'The market-intel-to-defenses section and the worked case define the sequence and its recording discipline.',
+      },
+      {
+        q: 'Your team captures fraud-market chatter weekly and stores it in the intel platform. What do the legal and privacy boundaries require of the collection, its contents and its retention schedule?',
+        options: [
+          'Full retention of all captured market data, in case it becomes useful later',
+          'Engaging sellers anonymously to verify listings before capture',
+          'Storing stolen credentials in the intel platform for future sweep queries',
+          'Collect only what is publicly observable, never purchase or probe, handle personal data under the regimes that bind you, and destroy captures on a documented schedule',
+        ],
+        answer: 3,
+        explain: 'The line: observe the storefront only, keep verification to exposure minimums, run a documented lawful basis and purpose for any personal data, and enforce the destruction schedule — retained-just-in-case captures accumulate liability without adding intelligence. Engagement and possession beyond minimums are refused outright.',
+        hint: 'The legal boundaries section sets the collection, possession and retention rules for market captures.',
+      },
+    ],
+  },
+  {
+    id: 'cti-13',
+    questions: [
+      {
+        q: 'You brief leadership on a state-tier disruption capability that spreads through a software-update mechanism used worldwide, citing the 2017 case where an attack aimed at one country\'s financial sector caused global damage to shipping and pharma. What is the operational lesson you are teaching?',
+        options: [
+          'Destructive attacks only matter to organizations inside the target country',
+          'Software updates should never be trusted and must be blocked at the perimeter',
+          'Your supply chain is someone else\'s battlefield — shared dependencies turn a geographically aimed attack into global collateral',
+          'Disruption doctrine is operationally identical to espionage doctrine',
+        ],
+        answer: 2,
+        explain: 'The case is taught as mechanics, not names: a disruption-tier capability delivered through a shared update chain escaped its intended geography because the world shared the dependency. Collateral damage is an accepted property of state-tier operations, which puts spillover scenarios on your risk register whenever shared dependencies exist.',
+        hint: 'The spillover section draws the supply-chain lesson from the case mechanics.',
+      },
+      {
+        q: 'During rising regional tension, you observe scanning of OT-adjacent IT surface tripling, credential phishing against grid-adjacent staff rising in precision, and dormant domain registrations by tracked clusters. Which actor category most likely shows this preparation-shaped pattern with this discipline?',
+        options: [
+          'Tolerated patriotic hackers, who stage infrastructure for months before acting',
+          'Criminal ransomware affiliates, who prefer dormant domains over active ones',
+          'The site\'s own red team, running an unannounced exercise',
+          'State-consistent actors — the pattern fits pre-positioning by espionage-economy trackers shifting toward preparation',
+        ],
+        answer: 3,
+        explain: 'The pattern — precision credential collection, dormant infrastructure, resilience-focused recon — is preparation-shaped activity by clusters with state-consistent discipline. Patriotic hackers are the noisy tier, ransomware crews monetize rather than hoard, and a red-team explanation is a hypothesis to check, not a default.',
+        hint: 'The actor categories section profiles risk tolerance; the strategic warning section reads the shift.',
+      },
+      {
+        q: 'A newly unsealed indictment names a unit, tool versions, infrastructure and an activity window of 2019-2021, based on FBI knowledge "as of 2018". What is the correct reading discipline?',
+        options: [
+          'The indictment proves the named unit conducted every intrusion in the window',
+          'The knowledge date means all described activity ended in 2018',
+          'The document should be ignored because it is legal rather than technical material',
+          'Allegations are a prosecution theory, knowledge dates are floors, and the technique appendices are checkable intel — a named tool with an activity window is a retrohunt you did not have to pay for',
+        ],
+        answer: 3,
+        explain: 'Court documents are free primary sources read with three rules: allegations are not convictions; "as of 2018" tells you when the bureau learned something, not when it stopped being true; and the factual technique sections often carry tool-and-window specificity you can sweep your own historical telemetry against.',
+        hint: 'The sanctions-and-indictments section gives the three reading rules and the sweep conversion.',
+      },
+      {
+        q: 'You draft a strategic warning that activity against your energy sector is shifting from collection toward operational preparation. Which formulation matches the calibrated standard the lesson sets?',
+        options: [
+          '"An attack on the grid is imminent and will occur within thirty days"',
+          '"State X is preparing to attack the energy sector, per our assessment"',
+          '"Something is happening and we are watching it closely"',
+          '"We assess with moderate confidence that activity is shifting toward operational preparation across at least three tracked clusters; timing and intent are unknown" — with watchpoints and owners attached',
+        ],
+        answer: 3,
+        explain: 'Warning without timing is prophecy: the calibrated form states the shift at its confidence, explicitly withholds the timing and intent claim, and arms checkable watchpoints with owners so the assessment updates on evidence. Imminent-attack claims and government attribution are both outside what this evidence supports.',
+        hint: 'The strategic warning section defines calibrated warning language and its checkable watchpoints.',
+      },
+      {
+        q: 'Who owns the political statement that a named state sponsored an operation, and what does your SOC own instead?',
+        options: [
+          'The SOC owns both, since it holds the technical evidence',
+          'Vendors own it, and your SOC repeats their attribution as its own assessment',
+          'The national CERT owns it, and your SOC must never characterize activity at all',
+          'Governments own the political attribution statement; your products own the evidence and confidence classes, kept apolitical',
+        ],
+        answer: 3,
+        explain: 'The division of labor: governments hold intelligence you will never see and carry the diplomatic weight of the claim. Your products state evidence and confidence — consistent with a category, indicators pointing toward a region, no sponsorship assessment — and stay apolitical, because a product that reads like foreign policy hands half your readers a reason to dismiss it.',
+        hint: 'The attribution-to-government section assigns statement ownership and the apolitical product rule.',
+      },
+    ],
+  },
+  {
+    id: 'cti-14',
+    questions: [
+      {
+        q: 'While monitoring a fraud forum, you find a post advertising VPN credentials for your own company. A colleague suggests logging in once to verify the listing is real. What is the correct call?',
+        options: [
+          'Log in briefly from a burner VM to confirm, since verification strengthens the intelligence value',
+          'Ask the seller for a screenshot instead, which involves no technical access',
+          'Forward the credentials to the national CERT and let them log in',
+          'Verify passively — capture, hash, route to identity response — but never authenticate with leaked credentials: that is unauthorized access, a crime regardless of intent',
+        ],
+        answer: 3,
+        explain: 'The line does not bend for verification: logging into an account with leaked credentials is unauthorized access even when the account belongs to criminals, and probing an advertised access sale is an intrusion into a third party\'s system. Verification minimums exist precisely so the question never needs to be asked.',
+        hint: 'The legal line section is absolute about authentication with leaked credentials and about probing.',
+      },
+      {
+        q: 'Why does passive-first discipline forbid visiting a suspected C2 domain directly to see what it serves?',
+        options: [
+          'The page would likely be a phishing kit that steals analyst credentials',
+          'Passive DNS already provides full page content for every domain',
+          'It is forbidden only when the domain uses a self-signed certificate',
+          'Direct visits are an active signal — they tell the operator someone is watching, and the third-party copy answers the same question without the tell',
+        ],
+        answer: 3,
+        explain: 'If the adversary can learn from your collection — that you exist, that you watch, what you watch — the OPSEC test has failed. Passive records, archives and third-party copies answer most questions while your footprint stays indistinguishable from ambient noise; direct interaction converts observation into a signal aimed at you.',
+        hint: 'The passive-first section frames collection as indistinguishable from ambient noise to the adversary.',
+      },
+      {
+        q: 'Your sock-puppet account on a research venue has never posted, but a teammate suggests engaging in threads to build reputation and unlock a subforum. What does the lesson say about the proposal?',
+        options: [
+          'It is fine, because reputation-building is passive observation of the community',
+          'It is acceptable if the engagement uses a writing style unlike your own',
+          'The decision belongs to whichever analyst created the account',
+          'A puppet observes; a puppet never talks — engagement is an undercover operation with legal and ethical weight the SOC does not carry',
+        ],
+        answer: 3,
+        explain: 'Scope creep is the standing puppet risk: observing is collection, conversing is engagement — and engagement brings platform-terms exposure, the attribution-of-collection problem, and legal weight that belongs to other authorities. The escalation path for needed engagement is upward, not improvised at the keyboard.',
+        hint: 'The sock-puppet section separates collection from engagement and names the abstention cases.',
+      },
+      {
+        q: 'You capture a forum listing at 14:02 UTC that shows a post edited at 09:47 the same day. What does the provenance discipline require of the record?',
+        options: [
+          'Only the capture time matters; edit times are noise',
+          'A screenshot with the analyst\'s initials is sufficient provenance',
+          'The record should be rewritten to reflect the edit time as the true capture time',
+          'The capture hashed with SHA-256, both timestamps in UTC with capture time distinguished from content time, and archival where possible — the chain that makes the intel usable in month six',
+        ],
+        answer: 3,
+        explain: 'Provenance is what makes collection admissible later: hash at capture, UTC timestamps with capture time separated from content time (edited 09:47, captured 14:02 is exactly the detail that survives scrutiny), third-party archive where possible, and the analyst, purpose and plan recorded alongside the capture.',
+        hint: 'The source capture and provenance section defines the chain that survives month six.',
+      },
+      {
+        q: 'Your forum-monitoring puppet has been checking the venue every Tuesday and Friday at 09:00 for two months. What team-OPSEC risk does this create, and what is the corrective?',
+        options: [
+          'None — a fixed schedule proves professional discipline',
+          'The risk is analyst burnout; rotate analysts instead of varying cadence',
+          'The schedule is safe because the venue cannot see account login times',
+          'The pattern is observable and can be detected and fed — vary the cadence, and treat suspiciously convenient finds as potential feedback aimed at your monitor',
+        ],
+        answer: 3,
+        explain: 'Your monitoring is observable: a collector on a fixed schedule is a signal, and adversaries can detect it and feed disinformation to the watch pattern. The corrections are cadence variation, logging what collection touched, and healthy suspicion of conveniently timed finds — plus rotation on ban waves rather than fighting them.',
+        hint: 'The team OPSEC section covers monitors that get detected and fed.',
+      },
+    ],
+  },
+  {
+    id: 'cti-15',
+    questions: [
+      {
+        q: 'A Tor-market listing claims 2.1M customer records from your company. The 50-row sample: 31 emails match current customers, 9 match customers who churned three years ago, 10 match nothing, and the purchase-history fields use an export schema retired three years ago. What is the leading verdict?',
+        options: [
+          'A fresh breach of 2.1M records requiring immediate customer notification',
+          'A scraped-public-data fake, because 10 rows matched nothing',
+          'Unverifiable, so no action is possible until the dataset is purchased',
+          'Genuine but old data — likely a re-sale of the third-party vendor breach from three years ago — at moderate-to-high confidence',
+        ],
+        answer: 3,
+        explain: 'The verification worksheet reads: genuine-data inconsistencies with mixed ages (current, departed, unmatched rows), a retired schema dating the extraction, and a prior vendor breach matching count and fields. Old wine sold as new — and the response keys off the verdict, not the headline, with the fresh-exfiltration alternative honestly kept alive.',
+        hint: 'The verification discipline section and the worked case walk this exact sample math to its verdict.',
+      },
+      {
+        q: 'Across the source layers — clearnet fringe, Telegram-style channels, Tor markets, closed invite communities — what defines the closed invite tier?',
+        options: [
+          'Highest access difficulty and highest value, with the program\'s monitoring risk concentrated in the access itself',
+          'Lowest value, because invitation communities never discuss real operations',
+          'The only tier where commercial monitoring services are permitted to operate',
+          'Trivially accessible and mostly noise, useful only for trend visibility',
+        ],
+        answer: 0,
+        explain: 'The layers trade effort against value, and the closed tier holds the most exclusive material while demanding the most access capital — vouches, invitations, relationships — which is exactly where exposure concentrates. The program design treats the top tier as a deliberate decision, not a checkbox.',
+        hint: 'The source layers section grades access difficulty against value at each tier.',
+      },
+      {
+        q: 'A seller offers a "breach" of your company whose records turn out to match public marketing-list data: consistent formatting, no internal inconsistencies, no fields that could only come from your systems. Which scam class is this?',
+        options: [
+          'A genuine insider leak with poor data hygiene',
+          'An old re-sale of a prior genuine breach',
+          'A proof-of-concept sample from the actual attacker',
+          'The re-used/scraped breach scam — public data packaged as a hack',
+        ],
+        answer: 3,
+        explain: 'Verification exists to separate four verdicts: genuine-and-fresh, genuine-but-old, partial-match, and likely-fake — and the scraped-package class is the standing scam. Real dumps carry the ugly inconsistencies of real data; suspiciously clean records matching public formats are the tell.',
+        hint: 'The verification section lists the re-used/scraped scam as a named verdict class.',
+      },
+      {
+        q: 'Your program must decide between a commercial monitoring service and standing up own collection on a specific niche venue your sector leaks into. Which framing matches the lesson\'s trade-off?',
+        options: [
+          'Commercial always, because own collection is illegal in every jurisdiction',
+          'Own collection always, because vendors add unacceptable latency to every alert',
+          'Alternate quarterly between the two to keep vendor pricing competitive',
+          'A coverage-cost-legal triangle: commercial for breadth and legal cover, own collection for the named venue — reviewed annually against what each layer actually caught',
+        ],
+        answer: 3,
+        explain: 'The trade-off is a triangle: services buy breadth, a legal wrapper and alerting at the cost of money, latency and formulaic context; own collection buys control, speed and context at the cost of access risk and analyst hours. The mature posture is hybrid and audited — a stack nobody audits is a subscription, not a program.',
+        hint: 'The tooling trade-off section frames coverage, cost and legal cover as the decision triangle.',
+      },
+      {
+        q: 'At the annual review of the dark web monitoring program, which scoreboard does the lesson accept as honest?',
+        options: [
+          'Total mentions collected, as a measure of coverage',
+          'Vendor risk scores averaged across the year',
+          'Alert response times, measured from mention to ticket',
+          'Mentions that became real incidents — the verified exposure that drove a reset, the access sale that found a real foothold — named with dates',
+        ],
+        answer: 3,
+        explain: 'The honest scoreboard counts outcomes, not inputs: mentions collected is the vanity metric that lets a monitoring budget die of irrelevance. Six real catches a year with names and dates beats six thousand mentions, and the budget conversation goes very differently when you can point to the catches.',
+        hint: 'The decision-tree section defines the scoreboard the program is measured on.',
+      },
+    ],
+  },
+  {
+    id: 'cti-16',
+    questions: [
+      {
+        q: 'You receive an intelligence product labeled TLP:AMBER+STRICT from an ISAC peer. Your detection engineering lead asks you to forward it to a vendor contact who would find it useful. What is the correct action?',
+        options: [
+          'Forward it, because the vendor will keep it confidential in practice',
+          'Relabel it TLP:AMBER and forward, since that label permits organizational sharing',
+          'Post a sanitized version to a public research channel for broader benefit',
+          'Refuse: AMBER+STRICT means recipients only, no onward sharing — the routing rule is honored mechanically, whatever the operational temptation',
+        ],
+        answer: 3,
+        explain: 'TLP 2.0 routing is mechanical: AMBER+STRICT limits the material to the named recipients with no onward sharing. One violation ends your standing — venues remember, communities talk to each other, and the trade is a career asset for a moment of looking sharp. When in doubt, share less rather than mislabel more.',
+        hint: 'The TLP 2.0 section makes the routing rules mechanical rather than judgment calls.',
+      },
+      {
+        q: 'Your quarterly contribution to the ISAC is due. Which package matches the lesson\'s standard for what to share?',
+        options: [
+          'The full raw indicator export from the quarter, all 14,000 entries',
+          'An unverified rumor about a new crew, flagged as potentially interesting',
+          'The victim hostnames and ticket numbers from your latest case, for completeness',
+          'Sanitized incident learnings with timeline and detection gaps, indicators with campaign context and expiry, and the cluster correction that collapsed two vendor names into one family',
+        ],
+        answer: 3,
+        explain: 'The sharing test is the decision it enables for the receiver: learnings, contextualized indicators and cluster corrections are community gold — the reconciliation work you already did, saved for every member. Raw IOC spam, unverified claims and unsanitized victim details are the value-negative and the leak risk respectively.',
+        hint: 'The what-to-share section ranks learnings, contextual indicators and corrections over raw lists.',
+      },
+      {
+        q: 'Before sending the cluster correction to the ISAC, you strip your organization\'s name, the hostnames and usernames from the underlying case, and remove mention of the collection capability that produced the intel. What is this process, and why does it exist?',
+        options: [
+          'Triage — it prioritizes what the ISAC sees first',
+          'Normalization — it converts indicators into canonical form',
+          'Curation — it selects the most relevant intelligence for the venue',
+          'The sanitization pass — it removes identity, victim details and sources, protecting your organization and the collection methods future coverage depends on',
+        ],
+        answer: 3,
+        explain: 'Sanitization is the outbound discipline: your identity (the large-European-manufacturer pass), victim details that map the intrusion to a network, and sources that expose collection capability. A share that leaks any of the three costs the next six months of coverage — and the sanitized correction still carries its full analytical value.',
+        hint: 'The sanitization section names the three strips: identity, victim details, sources.',
+      },
+      {
+        q: 'An ISAC flash arrives describing a phishing pattern hitting your sector. Four days later it is still sitting unread in the shared inbox. What has the team failed, per the lesson?',
+        options: [
+          'Nothing — flash products are informational and carry no deadline',
+          'The TLP label was wrong on the sender\'s side',
+          'The sharing agreement, which requires acknowledging every flash',
+          'The intake workflow: community intel must reach internal action within days — triage against PIRs, the were-we-touched sweep, routing to hunts and detections',
+        ],
+        answer: 3,
+        explain: 'Receiving well is a workflow, not a mailbox: triage against your PIRs, sweep your telemetry for the described pattern, and route to hunts, detections or watchlists — within days. A shared warning that sits unread was never received, whatever the log says, and the intake metrics feed the value ledger.',
+        hint: 'The receiving-well section defines the intake workflow and its clock.',
+      },
+      {
+        q: 'At the quarterly review, a stakeholder proposes reporting reports published, indicators consumed and mentions collected as the CTI program\'s value metrics. What does the lesson direct instead?',
+        options: [
+          'Accept them, since volume metrics are what leadership expects to see',
+          'Report them alongside the real metrics, for completeness',
+          'Replace them with the number of sources subscribed per PIR',
+          'Kill them as vanity metrics; report actioned intel with dates and outcomes, time-saved estimates with method shown, detections influenced, and decisions changed',
+        ],
+        answer: 3,
+        explain: 'The vanity metrics to kill on sight: reports published (no reader data), indicators consumed (input volume), mentions collected (the cti-15 lesson). The survivors have cases attached: actioned products, honest time-saved estimates, detections traced to catches, decisions changed and named — the ledger carries what metrics alone cannot.',
+        hint: 'The proving-value section names the vanity metrics and their case-backed replacements.',
+      },
+    ],
+  },
+]
+
+/** Module assessments — 5 questions per new module; ids = module ids. */
+export const CTIX_REWIND: QuizBankEntry[] = [
+  {
+    id: 'cti401-m4',
+    questions: [
+      {
+        q: 'You extract a config from a TRACKMULE loader sample listing 12 C2 domains. Querying certificate transparency on the beacon domain\'s cert fingerprint returns seven siblings; the registration cohort and lockstep resolution timing expand the set to 40 domains, four of which have never resolved. Where do the four belong operationally?',
+        options: [
+          'On the blocklist immediately, since they are part of the cluster',
+          'In the burned pile, because domains that never served traffic are abandoned',
+          'Nowhere — unresolved domains cannot be attributed to the cluster',
+          'On the watchlist with alert-on-resolution — staging domains are pre-positioned inventory, and passive DNS is blind to them until they go live',
+        ],
+        answer: 3,
+        explain: 'The combined craft: config extraction feeds the pivot, cert reuse and registration patterns build the cluster, and the lifecycle model classifies the unresolved four as staging — the highest-value entries. They go to the watchlist as early warning, not the blocklist, and the coverage statement records the passive-DNS blind spot for the recipients.',
+        hint: 'cti-10\'s lifecycle section classifies staging domains; cti-09\'s config work is what fed the pivot.',
+      },
+      {
+        q: 'A loader config shows the C2 rotation interval changed from 24 hours to 4 hours between version 5.1 and 5.2, while the sleep value and mutex format are unchanged. What is the defensible reading?',
+        options: [
+          'The developer rewrote the toolkit between the two versions',
+          'All config fields change at the same rate in family evolution, so the diff is anomalous',
+          'The version numbering is wrong, since one field cannot change alone',
+          'The rotation change is operator-relevant evolution — pressure somewhere burned the slower cadence — while the unchanged fields are build defaults carrying no operator signal',
+        ],
+        answer: 3,
+        explain: 'Config diffing reads evolution: what changed implies pressure (a faster rotation suggests the old cadence was detected or burned somewhere), and what never changes is the developer\'s defaults. The misread to avoid is intent in defaults; the operational conversion is a detection update on the new C2 handling and a hunt for the changed behavior.',
+        hint: 'cti-09\'s sections on config classes and family evolution define how to read the diff.',
+      },
+      {
+        q: 'Your 40-domain infra cluster sweep against 180 days of proxy and DNS logs finds two hosts with callbacks to a staging domain five weeks ago — sessions closed at the time as unknown SaaS. No follow-on payload appears in endpoint telemetry. How should the finding be stated?',
+        options: [
+          'Both hosts are compromised and should be rebuilt immediately',
+          'The hosts are clean since no payload was found — close the case as a false positive',
+          'Wait for the staging domain to resolve again before reopening anything',
+          'Reopen both with cluster context, hand off to IR, and state the honest unknown: delivery failed or follow-on pending — the uncertainty goes in the case notes',
+        ],
+        answer: 3,
+        explain: 'The sweep converts an unexplained observation into a scoped question, and the discipline is stating the unknown: no follow-on visible means failed delivery or pending follow-on, and the verdict carries that explicitly rather than picking the comfortable reading. Reopening with cluster context is what the hunt sweep exists for.',
+        hint: 'cti-10\'s worked case handles exactly this finding-and-uncertainty pattern.',
+      },
+      {
+        q: 'Two vendors publish "different" families the same week. Config schema comparison shows identical field order, magic header and encoding across all sixteen samples; version tags run 4.1 through 5.3 with continuous build timestamps; two campaign keys appear in both sets. Detection engineering has drafted two signature sets. What do you direct?',
+        options: [
+          'Ship both sets — vendor naming should be respected in signatures',
+          'Ship the set from whichever vendor published the larger IOC count',
+          'Ship neither until a third vendor independently confirms the merge',
+          'Ship one consolidated signature set keyed to the internal cluster id, with both vendor names as aliases, and run one hunt sweep against the union IOC set',
+        ],
+        answer: 3,
+        explain: 'The cluster correction in practice: schema identity plus version-line continuity is high-confidence same-toolkit evidence; the alias table absorbs the vendor names and downstream content keys on the internal id. One signature set and one union sweep replace the duplicated effort — the correction is operational, not just editorial.',
+        hint: 'cti-09\'s worked case publishes exactly this correction and its operational impact.',
+      },
+      {
+        q: 'Across malware and infrastructure tracking, which statement represents the attribution brake both lessons enforce?',
+        options: [
+          'Shared toolkit and shared infrastructure together establish the same operator at high confidence',
+          'Once a YARA rule matches across samples, operator identity is established by definition',
+          'Attribution is unnecessary for operational work and should never be attempted',
+          'Toolkit identity and infrastructure overlap are single evidence classes — the operator claim waits for convergent TTP evidence, because crimeware is shared and infra is rentable',
+        ],
+        answer: 3,
+        explain: 'Both lessons park the human question at the same place: a traded loader serving three crews is the market working normally, and crews rent the same ASNs — so toolkit and infra are each one class. The cti-05 convergence standard applies before any operator claim, and the cluster records say so explicitly rather than implying it.',
+        hint: 'Both lessons end on the same brake — see cti-09\'s attribution caution and cti-10\'s cluster-record discipline.',
+      },
+    ],
+  },
+  {
+    id: 'cti401-m5',
+    questions: [
+      {
+        q: 'An IAB sells access to a mid-size manufacturer; an affiliate buys it, deploys a marketplace loader, exfiltrates with archive-then-upload staging, and encrypts with a RaaS brand\'s product before the leak site posts the victim. At which point in this chain is the tradecraft most attributable to a specific crew?',
+        options: [
+          'The access sale — the IAB\'s listing style identifies the buyer',
+          'The leak-site posting format, which is unique per crew',
+          'The encryptor — the brand is the crew',
+          'The middle of the intrusion — the affiliate\'s own movement, staging and exfil choices — because entry is bought, the loader is traded and the encryptor is rented',
+        ],
+        answer: 3,
+        explain: 'The assembled chain makes each hand-off an attribution boundary: IAB tradecraft ends at the sale, the loader is a commodity, the encryptor belongs to the brand. What persists across brand churn is the affiliate\'s middle game — which is where tracking pays and where hunt hypotheses come from.',
+        hint: 'cti-11\'s assembled-chain section marks the hand-offs and names the trackable layer.',
+      },
+      {
+        q: 'Your monitoring flags a channel advertising stealer logs indexed by domain, naming your company with finance and treasury roles in the preview. Per the combined lessons, what is the correct first move?',
+        options: [
+          'Purchase the bundle to scope which identities are affected',
+          'Message the seller to ask for a fresher sample',
+          'Wait for the logs to appear in a breach-notification service',
+          'Capture with provenance, validate the teaser rows against real records, and route to the identity team for session revocation — no purchase, no engagement, ever',
+        ],
+        answer: 3,
+        explain: 'The fraud-economy discipline: capture and hash first, verify the teaser at exposure minimums, then act session-first — revoke, reset, and ship the residential-proxy-plus-cookie-age pattern. Buying the bundle makes you a customer of the crime scene; the teaser supports enough to act proportionately without it.',
+        hint: 'cti-12\'s worked case and collection-tradecraft section define the sequence and its refusals.',
+      },
+      {
+        q: 'A finance manager\'s mailbox shows a reply-chain conversation with a vendor about updated payment details, from a lookalike domain registered two weeks ago. No malware appears on any endpoint. Which detection layer actually catches this?',
+        options: [
+          'EDR process telemetry on the finance manager\'s workstation',
+          'The proxy blocklist, once the domain is fed into it',
+          'Network intrusion detection signatures for BEC traffic patterns',
+          'Mail-gateway anomalies, lookalike-domain registration monitoring, and the payment-change verification callback in the finance process',
+        ],
+        answer: 3,
+        explain: 'BEC is conversation fraud: no malware, no hash, no infrastructure an EDR or NIDS sees. The wire room works the inbox and the payment process, so detection lives at the mail gateway (reply-chain breaks, new mail rules), lookalike registration monitoring, and the callback control that actually works — finance-process verification.',
+        hint: 'cti-12\'s BEC section maps where detection lives for conversation fraud.',
+      },
+      {
+        q: 'A new RaaS brand posts sector victims whose intrusions match your tracked affiliate cluster\'s exfil staging, timing windows and persistence pattern; the loader is a marketplace commodity. Leadership asks if the new brand is a new crew. What answer does the evidence support?',
+        options: [
+          'Yes — a new brand is by definition a new crew',
+          'No — the brand is certainly the same program as the old one under a new logo',
+          'The question is unanswerable and should not be attempted',
+          'Probably not new at the intrusion level: same affiliate at moderate confidence on middle-game continuity; the brand\'s operator identity is genuinely unknown',
+        ],
+        answer: 3,
+        explain: 'The TTP-continuity tell: a middle-game match is behavioral evidence, the strongest class, with the shared-loader caveat priced in. It buys an affiliate-level claim at moderate confidence and nothing about the program\'s operators — which is stated plainly rather than papered over, because that is the discipline.',
+        hint: 'cti-11\'s affiliate-overlap section sets both the claim and its ceiling.',
+      },
+      {
+        q: 'Your CISO asks whether ransomware payments in the sector are rising, citing a leak site\'s growing victim count. What combined-lesson answer is correct?',
+        options: [
+          'Yes — more leak-site postings prove more attacks and more payments',
+          'No — the payment rate is clearly falling',
+          'The question should be answered from the most recent negotiation chat observed',
+          'Leak-site counts show non-payers only and say nothing about payment rates; the honest answer aggregates tracker and IR-firm data with selection bias stated, at declared confidence',
+        ],
+        answer: 3,
+        explain: 'The two lessons converge on the same honesty: leak data structurally shows only victims who did not pay, and payment statistics come from trackers and IR firms whose samples skew to their clients. Aggregates with stated bias at declared confidence are intelligence; the victim count alone is a chart looking for a claim.',
+        hint: 'cti-11\'s negotiation-intel section sets the standard for trend answers with error bars.',
+      },
+    ],
+  },
+  {
+    id: 'cti401-m6',
+    questions: [
+      {
+        q: 'Your tracked clusters shift from quarterly probing to weekly scanning of OT-adjacent IT, credential phishing that names grid-adjacent staff roles, and registrations of domains that resolve to nothing. Normalization confirms the trend is real and not a sensor artifact. What product does this pattern call for?',
+        options: [
+          'A tactical IOC blocklist for the newly registered domains',
+          'A press release naming the suspected state sponsor',
+          'An incident report declaring an active intrusion in progress',
+          'A strategic warning: activity consistent with a shift from collection toward operational preparation, at moderate confidence, with timing and intent explicitly unknown',
+        ],
+        answer: 3,
+        explain: 'The shift from collection-shaped to preparation-shaped activity across clusters is the warning pattern — reconnaissance intensification, credential scaling, infrastructure staging. The product states it at moderate confidence with the unknowns named, watchpoints armed, and decision support attached; anything louder is prophecy, and prophecies burn credibility.',
+        hint: 'cti-13\'s strategic warning section defines the shift indicators and the calibrated product.',
+      },
+      {
+        q: 'Applying the NotPetya mechanics to your own estate, you identify a managed service provider used by thousands of organizations as the shared dependency. Which assessment belongs in the risk register?',
+        options: [
+          'A hypothetical to note but deprioritize, since your sector is nobody\'s target',
+          'A recommendation to terminate the MSP contract immediately',
+          'An assertion that state actors never target managed service providers',
+          'The spillover scenario with mechanics attached: a disruption-tier capability delivered through the shared MSP chain would make your organization collateral regardless of intent',
+        ],
+        answer: 3,
+        explain: 'The 2017 lesson taught as mechanics: disruption aimed at one geography escaped through a shared update chain, and the damaged organizations were nobody\'s target. The register entry prices the scenario with its mechanics — shared dependency plus state-tier capability equals accepted collateral risk — rather than dismissing it for irrelevance.',
+        hint: 'cti-13\'s spillover section builds the risk-register habit from the case mechanics.',
+      },
+      {
+        q: 'A newly unsealed indictment describes a tool version and an activity window that overlaps your historical telemetry. What is the correct operational conversion?',
+        options: [
+          'Cite the indictment in the next board deck as proof of attribution',
+          'Request the underlying evidence from the prosecutors',
+          'Reassign the analysis, since legal documents are outside the CTI remit',
+          'Sweep your historical telemetry for the named tool in the stated window — the technique appendix is a retrohunt you did not have to pay for — while treating the allegations as a prosecution theory, not established fact',
+        ],
+        answer: 3,
+        explain: 'Indictments are free primary sources with three reading rules: allegations are theories, knowledge dates are floors, and the factual technique sections are checkable intel. A named tool with an activity window converts directly into a historical sweep — the highest-value query in intelligence, applied to a free document.',
+        hint: 'cti-13\'s sanctions-and-indictments section gives the reading rules and the sweep conversion.',
+      },
+      {
+        q: 'A journalist calls your SOC asking whether the latest energy-sector campaign was sponsored by a named state. Your assessment shows infrastructure consistent with a state-adjacent actor. What is the professional response?',
+        options: [
+          'Confirm the sponsorship, since the infrastructure evidence points that way',
+          'Speculate off the record, since background conversations are not attribution',
+          'Refer the journalist to the vendor whose report started the claim',
+          'Decline to characterize, route the question to the appropriate communications and government channels, and keep your products to evidence and confidence classes',
+        ],
+        answer: 3,
+        explain: 'The political attribution statement belongs to governments; your products state evidence and confidence and stay apolitical. Infrastructure consistency with a category is not sponsorship, off-the-record speculation is still attribution, and the moment your intel reads like foreign policy, half your readers gain a reason to dismiss all of it.',
+        hint: 'cti-13\'s attribution section assigns statement ownership and the apolitical product rule.',
+      },
+      {
+        q: 'During a national CERT briefing on your sensitive energy-sector findings, the CERT asks for your raw cluster data. What reciprocal routing behavior does the statecraft lesson establish?',
+        options: [
+          'Withhold everything, since sharing raw data always leaks eventually',
+          'Publish the raw data on your blog to demonstrate transparency',
+          'Share only with vendors, who have better analysis capacity than CERTs',
+          'Route the raw material to the body that aggregates across victims, per the sensitive-findings protocol, while your public-facing products stay sanitized and apolitical',
+        ],
+        answer: 3,
+        explain: 'National CERTs are the path by which your raw material reaches bodies that can aggregate across victims — the protocol exists for sensitive infrastructure findings. The reciprocity runs both ways: you contribute the raw material they cannot see from outside, and their aggregation gives back the cross-victim picture you cannot build alone.',
+        hint: 'cti-13\'s working-with-CERTs protocol covers sensitive-findings routing.',
+      },
+    ],
+  },
+  {
+    id: 'cti401-m7',
+    questions: [
+      {
+        q: 'You are standing up monitoring of a fraud forum that requires an account to read threads. Which element of the collection plan exists specifically to keep the operation inside the legal and safety line?',
+        options: [
+          'The twice-weekly review cadence, which limits exposure hours',
+          'The normalized JSON capture format, which avoids storing personal data',
+          'The puppet account name, chosen to be unmemorable',
+          'The explicit refusal list — no engagement, no payment, no probing — signed by analyst and lead before the tooling is built, plus a VM-and-sandbox architecture that enforces it',
+        ],
+        answer: 3,
+        explain: 'The line is drawn before the temptation, in writing: the prohibitions are named and signed, and the architecture — a read-only account that never posts, a snapshot-revert VM, sandboxed downloads — enforces what willpower cannot. Cadence and format are operational choices; the refusal list is the safety instrument.',
+        hint: 'cti-14\'s worked case builds the plan and its explicit prohibitions before any tooling.',
+      },
+      {
+        q: 'A dump on a Tor market claims 2.1M records from your company. Before any response decision, what does the verification discipline require?',
+        options: [
+          'A purchase of the dataset to confirm its contents in full',
+          'An immediate customer notification, to be safe',
+          'A message to the vendor asking for proof of authenticity',
+          'Sample validation against real records, age-of-data analysis through schema and hash formats, and re-use detection against known prior breaches — producing a verdict with confidence before the decision tree runs',
+        ],
+        answer: 3,
+        explain: 'The same headline covers fresh breaches, old re-sales and packaged public data, and the responses are not interchangeable. Verification runs the worksheet — match rates, dating, cross-checks — to a labeled verdict first; only then does the decision tree run. Purchase and engagement are refused regardless of what they would reveal.',
+        hint: 'cti-15\'s verification section defines the worksheet that precedes every response decision.',
+      },
+      {
+        q: 'While researching a crew, you discover their C2 panel is exposed at an IP found in a sandbox report. A teammate proposes visiting the panel to screenshot it as evidence. What does passive-first discipline say?',
+        options: [
+          'Visit it once from the collection VM, since a screenshot is not interaction',
+          'Visit it through Tor, which makes the visit anonymous and therefore passive',
+          'Scan the panel first to confirm it is really theirs, then visit',
+          'Take the third-party copy — sandbox session data, passive records, archive services — because the visit itself is an active signal telling the operator someone is watching',
+        ],
+        answer: 3,
+        explain: 'If the adversary could learn from your collection — that you exist, that you watch, what you watch — the OPSEC test has failed. The visit and the scan are both active signals; the third-party copy answers the evidentiary question without the tell. Tor anonymizes the visitor, not the event.',
+        hint: 'cti-14\'s passive-first section frames collection as indistinguishable from ambient noise.',
+      },
+      {
+        q: 'A niche closed community keeps surfacing access sales aimed at your sector, but access requires a vouch from an existing member, and your legal team is uneasy. What is the lesson\'s framework for the decision?',
+        options: [
+          'Vouching is always acceptable, because commercial services do it constantly',
+          'Access is access — if the intelligence is valuable, the risk is justified by definition',
+          'Closed communities are overrated; the same material always appears on Telegram within days',
+          'Weigh the access ladder\'s risk ledger — vouches make your monitor visible to an insider and depend on a relationship you do not control — and prefer commercial coverage or legal sign-off before own collection at that tier',
+        ],
+        answer: 3,
+        explain: 'Every rung of the access ladder buys coverage with risk: vouching creates insider visibility and dependence, payment is criminal commerce, invitations are identity metadata. The mature posture prices the tier honestly — commercial coverage where the legal wrapper matters, own collection only with sign-off, and the honesty to decline coverage whose risk outruns its value.',
+        hint: 'cti-15\'s access-economics section runs the risk ledger for each access method.',
+      },
+      {
+        q: 'Six months into your fraud-forum monitoring, the venue announces it will purge accounts that have not paid for an upgrade. What does the OPSEC and reproducibility discipline direct?',
+        options: [
+          'Pay the upgrade from an anonymous wallet to preserve the collection asset',
+          'Escalate to the venue administrators and argue the research value of the account',
+          'Abandon dark web monitoring entirely as unworkable',
+          'Treat the ban wave as a rotation signal, not a crisis: document the loss in the collection registry, re-run from the documented plan, and let the quarterly review weigh the venue\'s continued value on capture data',
+        ],
+        answer: 3,
+        explain: 'A puppet lost is a rotation, not a catastrophe — the plan, architecture and query set live in the collection registry so another analyst can rebuild. Payment converts the collection operation into customer status with criminals; arguing with administrators announces the research account. The quarterly review decides on evidence whether the venue still earns its cost.',
+        hint: 'cti-14\'s worked case treats bans as rotation signals, and its reproducibility section covers the rebuild.',
+      },
+    ],
+  },
+  {
+    id: 'cti401-m8',
+    questions: [
+      {
+        q: 'Quarter end. Your ledger shows six actioned products: a cluster sweep that found two callbacks, a stealer-log response, a strategic warning with its 30-day review held, a cluster correction that consolidated two signature sets, an ISAC-sourced patch acceleration, and a hunt that documented a clean absence. How does the lesson direct you to present this?',
+        options: [
+          'As six case entries with dates, owners and outcomes — including the documented absence, which proves the pipeline is honest — with the attribution difficulty stated plainly',
+          'As a count of six, with the two most impressive cases described briefly',
+          'Alongside reports-published and indicators-consumed totals for context',
+          'As projected risk-avoidance figures for each case, annualized',
+        ],
+        answer: 0,
+        explain: 'Cases survive cross-examination; counts do not. The ledger entry carries date produced, date actioned, owner, outcome and verification method; the absence is kept because honesty is the credibility asset; and the counterfactual caveat is stated rather than hidden — which is exactly why the numbers hold up under questioning.',
+        hint: 'cti-16\'s worked case assembles exactly this ledger and its presentation rules.',
+      },
+      {
+        q: 'You want to share the LUNARWOLF/SABLEKEY cluster correction with your ISAC: one toolkit, two vendor names, evidence attached. Which label and package are correct?',
+        options: [
+          'TLP:CLEAR, with your internal sample hashes and sandbox report URLs attached',
+          'TLP:RED, because malware analysis is inherently sensitive',
+          'No label, since ISAC members are all trusted and labels are bureaucratic',
+          'TLP:AMBER with the correction sanitized of your identity and collection sources — learnings and evidence in, victim details and methods out',
+        ],
+        answer: 3,
+        explain: 'The correction is community gold — the reconciliation work every member is spared — and the workhorse label for community intel is AMBER. The sanitization pass strips identity, victim details and sources before anything leaves the building, and labels are chosen at creation and honored mechanically, never skipped as bureaucracy.',
+        hint: 'cti-16\'s TLP and sanitization sections govern the outbound package.',
+      },
+      {
+        q: 'An informal trusted group of peers flags a phishing kit targeting your sector, a day before any public post. What does the intake discipline require to make this receiving rather than just reading?',
+        options: [
+          'A thank-you message to the peer who shared it',
+          'Forwarding it to your other communities to maximize its value',
+          'Filing it in the intel platform with the TLP label attached',
+          'Triage against your PIRs, the were-we-touched sweep against your own telemetry, and routing to hunts or detections — within days, with the outcome recorded in the ledger',
+        ],
+        answer: 3,
+        explain: 'Receiving well is a workflow with a clock: community intel that sits in an inbox was never received. The flash gets triaged against requirements, swept against telemetry, and routed to hunts, detections or watchlists within days — and the actioned outcome becomes one of the cheapest wins the value ledger can book.',
+        hint: 'cti-16\'s receiving-well section defines the intake workflow and its clock.',
+      },
+      {
+        q: 'Your ISAC contribution history shows eleven months of consuming alerts and one contribution. What consequence and correction does the reciprocity culture predict?',
+        options: [
+          'None — consumption is the point of membership',
+          'The ISAC will bill you for consumption at year end',
+          'Reciprocity only applies to indicators, not to analysis products',
+          'Access follows contribution: a member who only takes is quietly routed around — track what you give, and schedule contributions like the incident learnings you already produce',
+        ],
+        answer: 3,
+        explain: 'The sharing economy runs on reciprocity: contribute or lose access, and communities quietly route around pure consumers. The correction is a contribution ledger — what you gave, not just what you took — and incident learnings, contextualized indicators and cluster corrections are products you already produce internally.',
+        hint: 'cti-16\'s reciprocity section tracks what you give, not just what you take.',
+      },
+      {
+        q: 'The CISO asks what the annual threat assessment should contain so it can survive the executive meeting. What structure does the lesson prescribe for the flagship?',
+        options: [
+          'Every cluster the team tracks, exhaustively, with full indicator annexes',
+          'A summary of the year\'s vendor reports the team found most interesting',
+          'A metrics dashboard: reports published, indicators consumed, mentions collected',
+          'Sector trends, the top clusters that actually touched your estate with evidence, and the budget-caseable risks — a document leadership can carry upstairs without translation',
+        ],
+        answer: 3,
+        explain: 'The flagship is built for its consumer: sector trends, the clusters with evidence touching your estate, and budget-caseable risks with the data attached — the one product a CISO can carry into an executive meeting without translation. Exhaustiveness is the enemy; the annual assessment argues for decisions, not for its own length.',
+        hint: 'cti-16\'s flagship section defines the assessment\'s structure and its audience.',
+      },
+    ],
+  },
+]

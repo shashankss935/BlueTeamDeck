@@ -7,6 +7,8 @@
 // practice, operationalization and stakeholder products.
 // ============================================================
 import type { AcademyTrack } from './academy-types'
+import { insertLessons } from './academy-lesson-insert'
+import { CTIX_EXPANSION } from './academy-lessons-ctix'
 
 export const CTI_TRACK: AcademyTrack = {
   code: 'CTI-401',
@@ -28,7 +30,7 @@ export const CTI_TRACK: AcademyTrack = {
     ],
     certificate: 'Cyber Threat Intelligence Analyst Certificate',
   },
-  lessons: [
+  lessons: insertLessons([
 
     // ----------------------------------------------------------
     {
@@ -387,5 +389,5 @@ export const CTI_TRACK: AcademyTrack = {
       },
       takeaway: 'Products are decisions in writing: match the type to the audience, lead with the BLUF and its confidence, keep the evidence-inference boundary on the page, choose TLP at creation, and reserve flashes for material change. Measure use, not opens — and retire products nobody acts on with the same discipline you apply to rules. The audience decides the product; the product exists only to change something.',
     },
-  ],
+  ], CTIX_EXPANSION),
 }
