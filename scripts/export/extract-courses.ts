@@ -72,6 +72,14 @@ const SOURCE_FILES = [
   'src/lib/soc/academy-glossary.ts',
   'src/lib/soc/training/types.ts',
   'src/components/soc/academy-view.tsx',
+  'src/components/soc/academy/markdown.tsx',
+  'src/components/soc/academy/bits.tsx',
+  'src/components/soc/academy/panels.tsx',
+  'src/components/soc/academy/quiz.tsx',
+  'src/components/soc/academy/navigator.tsx',
+  'src/components/soc/academy/lesson-studio.tsx',
+  'src/components/soc/academy/exam-runner.tsx',
+  'src/components/soc/academy/catalog.tsx',
 ]
 
 // ---------- md-lite statistics (verbatim content accounting) ----------
