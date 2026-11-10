@@ -12,6 +12,13 @@
 // Technique descriptions follow the public MITRE ATT&CK
 // Enterprise knowledge base (attack.mitre.org), condensed for
 // analyst training.
+//
+// ATT&CK alignment: v20 (released 2026-10-13). The Enterprise
+// matrix has 15 tactics since v19 (April 2026) split the former
+// Defense Evasion tactic into Stealth (TA0005 — concealment,
+// blending in) and Defense Impairment (TA0112 — breaking
+// defensive mechanisms and tooling). Live counts verified
+// against attack.mitre.org on 2026-11-10 — see ATTACK_META.
 // ============================================================
 
 import type { KillChainStage } from './academy-types'
@@ -23,6 +30,29 @@ export interface TierLens {
   l2: string
   l3: string
 }
+
+/* ---------------- ATT&CK Enterprise version metadata ---------------- */
+
+/**
+ * Live-matrix metadata, sourced from attack.mitre.org.
+ * v20 (2026-10-13): Enterprise = 15 tactics / 227 techniques /
+ * 479 sub-techniques / 178 groups / 842 software / 44 mitigations.
+ * v19 (2026-04-28) split the former Defense Evasion tactic into
+ * Stealth (TA0005) and Defense Impairment (TA0112).
+ */
+export const ATTACK_META = {
+  version: 'v20',
+  released: 'October 13, 2026',
+  domain: 'Enterprise',
+  tactics: 15,
+  techniques: 227,
+  subTechniques: 479,
+  groups: 178,
+  software: 842,
+  mitigations: 44,
+  source: 'attack.mitre.org',
+  verifiedOn: '2026-11-10',
+} as const
 
 /* ---------------- ATT&CK Enterprise tactics ---------------- */
 
@@ -106,14 +136,25 @@ export const ATTACK_TACTICS: AttackTactic[] = [
     },
   },
   {
-    id: 'TA0005', name: 'Defense Evasion',
-    goal: 'Avoid being detected — disable tools, clear logs, masquerade, abuse trusted binaries.',
-    blurb: 'AV tampering, event-log clearing, valid-account abuse, living-off-the-land binaries. Log-gap and log-clear alerts are the classic signals.',
+    id: 'TA0005', name: 'Stealth',
+    goal: 'Hide and conceal hostile actions so they look like normal behavior.',
+    blurb: 'Masquerading as legitimate binaries, obfuscated payloads, hidden files and accounts, selective indicator cleanup — concealment WITHOUT touching security controls: defenses stay up, they just never notice. (Renamed from “Defense Evasion” when ATT&CK v19 split it in two.)',
     killChain: ['Exploitation', 'Installation', 'Command and Control'],
     tier: {
-      l1: 'Treat AV-disable and log-clear alerts as HIGH-priority: they usually mean the attacker is already inside.',
-      l2: 'Establish WHAT was evaded and correlate the evasion window with other activity — the gap has edges.',
-      l3: 'Hunt INSIDE the gaps (alternate telemetry: netflow, proxy, cloud logs) and build tamper-resilient detections.',
+      l1: 'Masquerading and obfuscation alerts are context plays: an unsigned binary named svchost.exe in Temp is a flag — check name vs path vs signer before dismissing.',
+      l2: 'Reconstruct what was hidden and for how long: renamed binaries, hidden files and mailbox rules, encoded payloads — correlate with the actor timeline.',
+      l3: 'Hunt look-alike names/locations and encoded payloads; baseline the legitimate noise first so detections survive admin obfuscation.',
+    },
+  },
+  {
+    id: 'TA0112', name: 'Defense Impairment',
+    goal: 'Break security mechanisms, pipelines and tooling so defenders cannot see or trust what is happening.',
+    blurb: 'AV/EDR disabled or uninstalled, event and cloud logs stopped or cleared, trust controls subverted, registry and policy tampered — the attacker edits the DEFENSE layer itself. Log-gap and tamper alerts are the classic near-zero-noise escalation signals. (Born in ATT&CK v19 when Defense Evasion split.)',
+    killChain: ['Exploitation', 'Installation', 'Command and Control'],
+    tier: {
+      l1: 'Treat AV-disable, log-stop and log-clear alerts as HIGH-priority: they usually mean the attacker is already inside.',
+      l2: 'Establish WHAT was impaired and the blind window — which tools, which logs, from when to when. The gap has edges; hunt both sides of it.',
+      l3: 'Hunt INSIDE the gaps (alternate telemetry: netflow, proxy, cloud logs, agent heartbeats) and build tamper-resilient collection: protected logging, redundant pipelines.',
     },
   },
   {
@@ -418,30 +459,80 @@ export const ATTACK_TECHNIQUES: AttackTechnique[] = [
     killChain: ['Exploitation'],
   },
 
-  /* ---- Defense Evasion ---- */
+  /* ---- Stealth (TA0005 — concealment, blending in; renamed from Defense Evasion in v19) ---- */
   {
-    id: 'T1562', name: 'Impair Defenses', tactic: 'Defense Evasion',
-    what: 'The adversary turns protection OFF: disabling AV/EDR, stopping logging, uninstalling agents, modifying firewall rules. These alerts are high-priority precisely because they usually mean the actor is ALREADY inside.',
-    sources: ['EDR tamper events', 'Windows 1102/7045/7036', 'Agent health telemetry'],
-    detection: ['Alert on EDR/AV disable attempts and service stops of security tooling', 'Monitor agent heartbeat gaps as an out-of-band tamper signal'],
+    id: 'T1036', name: 'Masquerading', tactic: 'Stealth',
+    what: 'The adversary makes malicious artifacts look legitimate — renaming payloads as svchost.exe, dropping them into system paths, matching legitimate resource names, double extensions (“invoice.pdf.exe”), right-to-left overrides. No defense is broken: the goal is to be indistinguishable from the noise floor of normal software.',
+    sources: ['EDR process telemetry', 'Sysmon EID 1 (image path, hash, signature)', 'File system metadata'],
+    detection: ['Flag unsigned binaries running under system-binary names or from system paths', 'Match name vs signature vs location: “svchost.exe” outside System32 is a masquerade by definition', 'Alert on double extensions and RTLO characters in filenames'],
+    lookalikes: ['In-house tooling named after system binaries by convention', 'IT-repackaged software without vendor signatures'],
+    killChain: ['Installation', 'Command and Control'],
+  },
+  {
+    id: 'T1027', name: 'Obfuscated Files or Information', tactic: 'Stealth',
+    what: 'Encoding and packing payloads so content inspection sees nothing: base64 -enc blobs, XOR/staged loaders, packers and crypters. The decoder must run on the victim side — which is exactly what script-block logging and command-line telemetry catch.',
+    sources: ['PowerShell 4104 script blocks', 'EDR process command lines', 'Sandbox detonation'],
+    detection: ['Long base64/hex strings, -enc/-w hidden, IEX/DownloadString cradle patterns', 'High-entropy written files; decode-then-execute chains in one process tree'],
+    lookalikes: ['Legitimate installers with packed payloads', 'Admin scripts encoding configuration blobs on purpose'],
+    killChain: ['Exploitation', 'Command and Control'],
+  },
+  {
+    id: 'T1564', name: 'Hide Artifacts', tactic: 'Stealth',
+    what: 'Hiding the intrusion where standard tooling does not look: hidden files and directories, NTFS alternate data streams, hidden users, hidden file systems, and mailbox rules that quietly conceal phishing evidence inside a compromised inbox.',
+    sources: ['Sysmon EID 11/12/13', 'EDR file & registry telemetry', 'Mailbox audit logs'],
+    detection: ['Alert on hidden-attribute flips and ADS writes from user processes', 'Canary files in hidden locations; diff hidden-flag changes at scale', 'Audit inbox-rule creation — “mark as read and move to RSS” on a VIP mailbox is a hunt hit'],
+    lookalikes: ['Admin scripts legitimately hiding config files', 'Applications using ADS for metadata'],
+    killChain: ['Installation'],
+  },
+  {
+    id: 'T1070', name: 'Indicator Removal', tactic: 'Stealth',
+    what: 'SELECTIVE cleanup: delete the dropped tools, clear command history, timestomp files, remove network-share connections — remove the crumbs while keeping the system looking normal. Since ATT&CK v19, clearing Windows event logs is no longer here: log clearing breaks the defense pipeline and lives in Defense Impairment (T1685.005).',
+    sources: ['EDR file-delete telemetry', 'Shell history files', 'Sysmon EID 2', 'File timestamp analytics'],
+    detection: ['Correlate deletion bursts with earlier alerts on the same host', 'Timestamp anomalies: future-dated files or identical timestamps across ranges', 'History-file truncation and rapid deletions around escalation events'],
+    lookalikes: ['Cleanup scripts, uninstalls and log rotation done by policy'],
+    killChain: ['Installation', 'Actions on Objectives'],
+  },
+
+  /* ---- Defense Impairment (TA0112 — breaking defensive mechanisms; split from Defense Evasion in v19) ---- */
+  {
+    id: 'T1685', name: 'Disable or Modify Tools', tactic: 'Defense Impairment',
+    what: 'The adversary turns the defense layer OFF or edits it: disabling AV/EDR real-time protection, stopping security services, spoofing tool UIs, impairing autonomous defenses. This is not hiding — it is breaking the pipes defenders drink from. These alerts are high-priority precisely because they usually mean the actor is ALREADY inside. (Restructured from the old T1562 Impair Defenses.)',
+    sources: ['EDR tamper events', 'Windows 1102/7045/7036', 'Agent health telemetry', 'Cloud audit logs'],
+    detection: ['Alert on EDR/AV disable attempts and service stops of security tooling', 'Monitor agent heartbeat gaps as an out-of-band tamper signal', 'Watch cloud-trail/audit configuration changes that disable logging'],
     lookalikes: ['Change-approved maintenance disabling tools during patch windows'],
     killChain: ['Installation', 'Command and Control'],
   },
   {
-    id: 'T1562.002', name: 'Disable Windows Event Logging', tactic: 'Defense Evasion',
-    what: 'Stopping the EventLog service or tweaking audit policy to blind the SIEM. The resulting log GAP is itself a detection: silence during an active investigation window is a screaming alarm.',
+    id: 'T1685.001', name: 'Disable or Modify Windows Event Log', tactic: 'Defense Impairment',
+    what: 'Stopping the EventLog service, shrinking log sizes or tweaking audit policy to blind the SIEM at the source. The resulting log GAP is itself a detection: silence during an active investigation window is a screaming alarm.',
     sources: ['Windows 1102/1104', 'Service control events', 'Forwarder health'],
     detection: ['Alert on audit-policy changes and EventLog service stops', 'Detect forwarder heartbeats going silent from critical assets'],
     lookalikes: ['Log-rotation misconfigurations and index/forwarder outages — verify scope'],
     killChain: ['Installation'],
   },
   {
-    id: 'T1070.001', name: 'Clear Windows Event Logs', tactic: 'Defense Evasion',
-    what: 'wevtutil cl / Clear-EventLog wipes the trail. Event 1102 fires on clearing the Security log — treat it as a hostile act on servers unless a change window explains it, then reconstruct from OTHER telemetry.',
+    id: 'T1685.005', name: 'Clear Windows Event Logs', tactic: 'Defense Impairment',
+    what: 'wevtutil cl / Clear-EventLog wipes the trail. Event 1102 fires on clearing the Security log — treat it as a hostile act on servers unless a change window explains it, then reconstruct from OTHER telemetry. (Was T1070.001 Indicator Removal until ATT&CK v19 moved log-clearing into Defense Impairment.)',
     sources: ['Windows 1102', 'SIEM ingestion (compare retained vs local)', 'EDR process telemetry'],
     detection: ['1102 on servers is near-zero-noise: alert directly', 'Detect wevtutil/Clear-EventLog process invocations'],
     lookalikes: ['Log maintenance scripts during decommissioning — verify the host and window'],
     killChain: ['Installation'],
+  },
+  {
+    id: 'T1112', name: 'Modify Registry', tactic: 'Defense Impairment',
+    what: 'Registry edits that change how the system defends itself: disabling Defender real-time monitoring via policy keys, weakening UAC, changing audit configuration, subverting driver loading. The registry is the configuration plane of Windows — editing it edits the defenses.',
+    sources: ['Sysmon EID 12/13/14', 'EDR registry telemetry', 'Windows 4657'],
+    detection: ['Canary keys: alert on ANY write to security-relevant policy paths', 'Baseline-diff the policy hives; alert on Defender/UAC/audit keys touched from user contexts'],
+    lookalikes: ['Group Policy writes from domain controllers at scale — verify the writer context'],
+    killChain: ['Installation', 'Command and Control'],
+  },
+  {
+    id: 'T1553', name: 'Subvert Trust Controls', tactic: 'Defense Impairment',
+    what: 'Undermining the machinery that decides what to trust: installing rogue root certificates, code-signing policy changes, Gatekeeper/SIP bypasses on macOS, mark-of-the-web removal. Once the trust layer says “safe”, every downstream control stops looking.',
+    sources: ['Certificate store events', 'Sysmon registry/file telemetry', 'macOS system logs (Gatekeeper)'],
+    detection: ['Alert on new root/enterprise certificate installs outside the PKI process', 'Watch MOTW stripping and signature-policy changes from unsigned processes'],
+    lookalikes: ['Corporate PKI rollouts and TLS-inspection deployments — check change control'],
+    killChain: ['Installation', 'Command and Control'],
   },
 
   /* ---- Credential Access ---- */
@@ -666,7 +757,7 @@ export const KILL_CHAIN_BRIDGE: BridgeRow[] = [
   { stage: 'Weaponization', tactics: ['Resource Development'], note: 'Happens on the ATTACKER’s infrastructure; both models struggle to see it from victim telemetry.' },
   { stage: 'Delivery', tactics: ['Initial Access'], note: 'Delivery by phishing ≈ Phishing (T1566); delivery by exploit ≈ Exploit Public-Facing Application (T1190).' },
   { stage: 'Exploitation', tactics: ['Initial Access', 'Execution', 'Privilege Escalation'], note: 'Exploitation fans out: the chain has one stage, ATT&CK splits it by what the code achieved — access, execution, elevation.' },
-  { stage: 'Installation', tactics: ['Persistence', 'Privilege Escalation', 'Defense Evasion'], note: 'Persistence is the core mapping; tampering for survival pulls in Defense Evasion.' },
+  { stage: 'Installation', tactics: ['Persistence', 'Privilege Escalation', 'Stealth', 'Defense Impairment'], note: 'Persistence is the core mapping; staying unseen pulls in Stealth, and tampering with security tooling to survive is Defense Impairment.' },
   { stage: 'Command and Control', tactics: ['Command and Control', 'Discovery', 'Lateral Movement'], note: 'The C2 tactic is the namesake; discovery and pivoting usually ride the same channel.' },
   { stage: 'Actions on Objectives', tactics: ['Collection', 'Exfiltration', 'Impact', 'Credential Access'], note: 'The mission stage maps to several tactics because "objectives" differ per actor: theft, ransom, sabotage, mining.' },
 ]
@@ -681,7 +772,7 @@ export interface CompareRow {
 
 export const FRAMEWORK_COMPARE: CompareRow[] = [
   { aspect: 'Model type', killChain: 'Attack PROGRESSION model — a storyline of stages from outside to objective', attack: 'Behavior CATALOG — a matrix of tactics (goals) and techniques (methods)' },
-  { aspect: 'Granularity', killChain: '7 broad stages', attack: '14 tactics, 200+ techniques & sub-techniques (Enterprise)' },
+  { aspect: 'Granularity', killChain: '7 broad stages', attack: '15 tactics, 227 techniques & 479 sub-techniques (Enterprise, v20 — Oct 2026)' },
   { aspect: 'Flow assumption', killChain: 'Mostly linear, outside-in; real intrusions skip and loop stages', attack: 'Non-linear by design: attackers bounce between tactics throughout the intrusion' },
   { aspect: 'Best used for', killChain: 'Structuring the NARRATIVE: "we stopped them at Delivery", telling the story to leadership', attack: 'Naming behaviors precisely, mapping detections, measuring coverage, writing intel reports' },
   { aspect: 'Blind spots', killChain: 'Coarse: a stage seen once says little about HOW; insider/cloud attacks may skip stages', attack: 'No timeline: the matrix alone cannot tell you what happened first or whether a technique SUCCEEDED' },

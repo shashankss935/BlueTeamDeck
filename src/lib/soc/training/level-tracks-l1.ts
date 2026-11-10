@@ -386,7 +386,7 @@ export const L1_TRACKS: ModuleTrack[] = [
       },
       {
         title: 'Read the ATT&CK mapping',
-        action: 'Pick a rule and open its detail: find the ATT&CK technique ID (e.g., T1562.001 Impair Defenses).',
+        action: 'Pick a rule and open its detail: find the ATT&CK technique ID (e.g., T1685.001 Disable or Modify Windows Event Log).',
         observe: 'The technique ID links this rule to the encyclopedia of attacker behavior — same ID appears in hunts, intel and frameworks.',
         pass: 'You can say which technique your rule detects and what that technique means in plain words.',
       },

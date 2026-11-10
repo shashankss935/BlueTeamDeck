@@ -47,7 +47,7 @@ function catalogTechniques(): Map<string, TemplateMitre[]> {
 /** Tactic display order — the kill-chain order the templates actually use. */
 const TACTIC_ORDER = [
   'Reconnaissance', 'Resource Development', 'Initial Access', 'Execution',
-  'Persistence', 'Privilege Escalation', 'Defense Evasion', 'Credential Access',
+  'Persistence', 'Privilege Escalation', 'Stealth', 'Defense Impairment', 'Credential Access',
   'Discovery', 'Lateral Movement', 'Collection', 'Command and Control',
   'Exfiltration', 'Impact',
 ]

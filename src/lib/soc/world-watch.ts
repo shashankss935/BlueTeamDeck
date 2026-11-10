@@ -186,7 +186,7 @@ function parseJsonArray(s: string): unknown[] | null {
 
 const MITRE_RE = /^T\d{4}(?:\.\d{3})?$/
 const MITRE_TACTICS = ['Reconnaissance', 'Resource Development', 'Initial Access', 'Execution', 'Persistence',
-  'Privilege Escalation', 'Defense Evasion', 'Credential Access', 'Discovery', 'Lateral Movement',
+  'Privilege Escalation', 'Stealth', 'Defense Impairment', 'Credential Access', 'Discovery', 'Lateral Movement',
   'Collection', 'Command and Control', 'Exfiltration', 'Impact']
 
 // ---------------- the pipeline ----------------

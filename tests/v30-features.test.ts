@@ -237,7 +237,7 @@ describe('#12 ATT&CK coverage map', () => {
   test('tactics are in kill-chain display order', () => {
     const map = buildAttackMap({})
     const tactics = map.columns.map((c) => c.tactic)
-    const ORDER = ['Reconnaissance', 'Resource Development', 'Initial Access', 'Execution', 'Persistence', 'Privilege Escalation', 'Defense Evasion', 'Credential Access', 'Discovery', 'Lateral Movement', 'Collection', 'Command and Control', 'Exfiltration', 'Impact']
+    const ORDER = ['Reconnaissance', 'Resource Development', 'Initial Access', 'Execution', 'Persistence', 'Privilege Escalation', 'Stealth', 'Defense Impairment', 'Credential Access', 'Discovery', 'Lateral Movement', 'Collection', 'Command and Control', 'Exfiltration', 'Impact']
     const idx = tactics.map((t) => ORDER.indexOf(t))
     for (const i of idx) expect(i).toBeGreaterThanOrEqual(0) // every tactic known
     for (let i = 1; i < idx.length; i++) expect(idx[i]!).toBeGreaterThanOrEqual(idx[i - 1]!)

@@ -782,7 +782,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     )
     if (key === 'impossible-travel') {
       mitre.push(
-        { id: 'T1078.004', name: 'Valid Accounts: Cloud Accounts', tactic: 'Defense Evasion', subTechnique: '.004', explanation: 'Attacker is using the REAL account with a replayed session token — avoids tripping password checks.' },
+        { id: 'T1078.004', name: 'Valid Accounts: Cloud Accounts', tactic: 'Stealth', subTechnique: '.004', explanation: 'Attacker is using the REAL account with a replayed session token — avoids tripping password checks.' },
         { id: 'T1621', name: 'Multi-Factor Authentication Request Generation', tactic: 'Credential Access', explanation: 'Applies to the MFA-fatigue variant: repeated push generation to wear the user down.' },
       )
     }
@@ -856,7 +856,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
         { id: 'T1486', name: 'Data Encrypted for Impact', tactic: 'Impact', explanation: 'Mass in-place encryption with extension change.' },
       )
     } else if (isPs) {
-      mitre.push({ id: 'T1027', name: 'Obfuscated Files or Information', tactic: 'Defense Evasion', explanation: 'Base64-encoded (-enc) scriptblock hides the payload from string-based detection.' })
+      mitre.push({ id: 'T1027', name: 'Obfuscated Files or Information', tactic: 'Stealth', explanation: 'Base64-encoded (-enc) scriptblock hides the payload from string-based detection.' })
     } else if (isLat) {
       mitre.push({ id: 'T1021.006', name: 'Remote Services: Windows Remote Management', tactic: 'Lateral Movement', subTechnique: isLat ? '.006' : undefined, explanation: 'WMI/PsExec remote execution to pivot from the initial foothold.' })
     } else if (key === 'priv-esc') {
@@ -1032,7 +1032,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     )
     if (isKey) mitre.push(
       { id: 'T1528', name: 'Steal Application Access Token', tactic: 'Credential Access', explanation: 'Static cloud keys committed to a public repo — attacker used them directly.' },
-      { id: 'T1078.004', name: 'Valid Accounts: Cloud Accounts', tactic: 'Defense Evasion', subTechnique: '.004', explanation: 'Valid key = legitimate-looking API calls; detection relies on behavior baselines.' },
+      { id: 'T1078.004', name: 'Valid Accounts: Cloud Accounts', tactic: 'Stealth', subTechnique: '.004', explanation: 'Valid key = legitimate-looking API calls; detection relies on behavior baselines.' },
     )
     relatedAssets = ['AWS account prod', ...(cloud.resources ?? []).slice(0, 2)]
   }
@@ -1168,9 +1168,9 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
       tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'EDR rule'),
     )
     mitre.push(
-      ...(isMiner ? [{ id: 'T1036', name: 'Masquerading', tactic: 'Defense Evasion', explanation: 'Random-named unsigned binary in Temp impersonating a helper process.' }] : []),
+      ...(isMiner ? [{ id: 'T1036', name: 'Masquerading', tactic: 'Stealth', explanation: 'Random-named unsigned binary in Temp impersonating a helper process.' }] : []),
       ...(isAv ? [
-        { id: 'T1562.001', name: 'Impair Defenses: Disable or Modify Tools', tactic: 'Defense Evasion', explanation: 'Real-time protection disabled via Set-MpPreference before payload staging.' },
+        { id: 'T1685', name: 'Disable or Modify Tools', tactic: 'Defense Impairment', explanation: 'Real-time protection disabled via Set-MpPreference before payload staging.' },
         { id: 'T1059.001', name: 'PowerShell', tactic: 'Execution', explanation: 'AV disable delivered through a PowerShell one-liner spawned by the document.' },
       ] : []),
       ...(isSvc ? [{ id: 'T1035', name: 'Service Execution', tactic: 'Execution', explanation: 'Payload launched via a registered service running as LOCAL SYSTEM.' }] : []),
@@ -1363,7 +1363,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
       log('Windows Security', 55, createdAt, `${isoMinus(createdAt, 55)} SecurityEvent eid=${isGap ? '7040 service=SplunkUniversalForwarder start_type=disabled actor=' + u : '1102 "The audit log was cleared" actor=' + u} host=${h} — LAST EVENT BEFORE ${isGap ? 'BLACKOUT' : 'CLEARANCE'}`),
       log('SIEM Health', 1, createdAt, `${isoMinus(createdAt, 1)} siem health=${isGap ? 'source_silent' : 'clearance_event'} host=${h} expected_eps=${rr(40, 140)} current_eps=${isGap ? 0 : 'n/a'} alert="${meta?.rule}"`),
     )
-    mitre.push({ id: 'T1070.001', name: 'Clear Windows Event Logs', tactic: 'Defense Evasion', explanation: isGap ? 'Stopping the forwarder achieves the same blindness as clearing logs, without the 1102 event — check for both.' : 'Manual clearance of the Security log is a hallmark anti-forensic action.' })
+    mitre.push({ id: 'T1685.005', name: 'Clear Windows Event Logs', tactic: 'Defense Impairment', explanation: isGap ? 'Stopping the forwarder achieves the same blindness as clearing logs, without the 1102 event — check for both.' : 'Manual clearance of the Security log is a hallmark anti-forensic action.' })
     relatedAssets = [h]
   }
 

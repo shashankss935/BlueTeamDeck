@@ -309,7 +309,7 @@ export const UNIFIED_KILL_CHAIN: UkcPhase[] = [
   { n: 4, name: 'Social Engineering', cycle: 'In', note: 'Manipulate a person, with or without a payload (T1566, T1598). The UKC promotes this to a full phase — humans are the exploit.' },
   { n: 5, name: 'Exploitation', cycle: 'In', note: 'Trigger the vulnerability or run the payload (Execution TA0002). Where "delivered" becomes "running".' },
   { n: 6, name: 'Persistence', cycle: 'In', note: 'Survive reboots and credential changes (Persistence TA0003). The phase whose absence explains "we re-imaged and they came back".' },
-  { n: 7, name: 'Defense Evasion', cycle: 'In', note: 'Disable, hide, masquerade (Defense Evasion TA0005). AV-disabled and log-tampering alerts live here — and they are escalation triggers, not noise.' },
+  { n: 7, name: 'Defense Evasion', cycle: 'In', note: 'Disable, hide, masquerade — ATT&CK v19 split this behavior space into Stealth (TA0005: masquerading, obfuscation) and Defense Impairment (TA0112: AV-disabled and log-tampering alerts — escalation triggers, not noise).' },
   { n: 8, name: 'Command & Control', cycle: 'In', note: 'Open the management channel (C2 TA0011). Most L1 "suspicious network" alerts are this phase knocking.' },
   // --- Through: moving through the environment ---
   { n: 9, name: 'Pivoting', cycle: 'Through', note: 'Turn the foothold into a launchpad: routes, tunnels, proxies through the compromised host. The phase most SOCs cannot see and should hunt.' },

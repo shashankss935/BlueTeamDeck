@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { useSoc } from '@/store/soc-client'
 import { KILL_CHAIN_STAGES, CRIMSON_TOLL } from '@/lib/soc/kill-chain'
 import {
-  ATTACK_TACTICS, ATTACK_TECHNIQUES, KILL_CHAIN_BRIDGE, FRAMEWORK_COMPARE, TIER_USAGE,
+  ATTACK_TACTICS, ATTACK_TECHNIQUES, ATTACK_META, KILL_CHAIN_BRIDGE, FRAMEWORK_COMPARE, TIER_USAGE,
   techniquesForTactic, type AttackTechnique,
 } from '@/lib/soc/frameworks'
 import {
@@ -330,11 +330,17 @@ function AttackTab() {
         <div className="flex flex-wrap items-center gap-2">
           <Network className="h-4 w-4 text-cyan-300" />
           <h3 className="text-sm font-black text-zinc-100">MITRE ATT&amp;CK Enterprise — the tactics &amp; techniques catalog</h3>
+          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{ATTACK_META.version} · {ATTACK_META.released}</Chip>
           <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{ATTACK_TACTICS.length} tactics</Chip>
-          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{ATTACK_TECHNIQUES.length} techniques taught here</Chip>
+          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{ATTACK_META.techniques} techniques in the live matrix</Chip>
+          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{ATTACK_META.subTechniques} sub-techniques</Chip>
+          <Chip className="border-teal-500/40 bg-teal-500/10 text-teal-300">{ATTACK_TECHNIQUES.length} curated &amp; taught here</Chip>
         </div>
         <p className="mt-1.5 text-[11px] leading-snug text-zinc-400">
           ATT&amp;CK does not describe an attack ORDER — it names WHAT an attacker can do and HOW to see it. Tactics answer “what is the attacker trying to achieve right now?”, techniques answer “how, exactly?”. Every alert in this simulator carries its technique tag (e.g. <span className="font-mono text-cyan-300">T1566.001</span>) — the cards below cross-link each technique to the platform alerts that exercise it.
+        </p>
+        <p className="mt-1.5 rounded-md border border-cyan-500/20 bg-cyan-500/5 px-2 py-1.5 text-[10px] leading-snug text-zinc-500">
+          <span className="font-bold text-cyan-300/90">Live-matrix numbers — verified {ATTACK_META.verifiedOn} against {ATTACK_META.source} (ATT&amp;CK {ATTACK_META.version}, released {ATTACK_META.released}).</span> Since v19 (April 2026) the former <span className="font-semibold text-zinc-300">Defense Evasion</span> tactic is two: <span className="font-semibold text-zinc-300">Stealth (TA0005)</span> — hiding in plain sight, masquerading, obfuscation — and <span className="font-semibold text-zinc-300">Defense Impairment (TA0112)</span> — breaking security tools, logs and trust controls. The {ATTACK_TECHNIQUES.length} techniques below are this platform&rsquo;s curated teaching set: every one of the {ATTACK_META.techniques} in the live matrix is fair game on shift.
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <div className="flex min-w-[200px] flex-1 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-950/60 px-2 py-1.5">

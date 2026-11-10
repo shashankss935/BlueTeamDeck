@@ -520,7 +520,7 @@ export const IOA_RULES: IoaRule[] = [
     name: 'Cloud Identity Takeover + Persistence',
     intent: 'Stolen cloud session turning into durable access.',
     severity: 'Critical',
-    mitre: { tactic: 'Defense Evasion', technique: 'Valid Accounts: Cloud Accounts', id: 'T1078.004' },
+    mitre: { tactic: 'Stealth', technique: 'Valid Accounts: Cloud Accounts', id: 'T1078.004' },
     windowMin: 90,
     minEvents: 2,
     tags: ['cloud', 'identity', 'persistence'],

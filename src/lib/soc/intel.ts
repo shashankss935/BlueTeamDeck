@@ -76,7 +76,7 @@ export const MITRE_MATRIX: Array<{ tactic: string; techniques: Technique[] }> = 
   { tactic: 'Execution', techniques: [{ id: 'T1059', name: 'Scripting Interpreter', detectionCoverage: 77 }, { id: 'T1204', name: 'User Execution', detectionCoverage: 69 }] },
   { tactic: 'Persistence', techniques: [{ id: 'T1547', name: 'Boot/Logon Autostart', detectionCoverage: 58 }, { id: 'T1136', name: 'Create Account', detectionCoverage: 47 }] },
   { tactic: 'Privilege Escalation', techniques: [{ id: 'T1548', name: 'Abuse Elevation Control', detectionCoverage: 61 }, { id: 'T1611', name: 'Escape to Host', detectionCoverage: 39 }] },
-  { tactic: 'Defense Evasion', techniques: [{ id: 'T1078', name: 'Valid Accounts', detectionCoverage: 55 }, { id: 'T1027', name: 'Obfuscation', detectionCoverage: 42 }] },
+  { tactic: 'Stealth', techniques: [{ id: 'T1078', name: 'Valid Accounts', detectionCoverage: 55 }, { id: 'T1027', name: 'Obfuscation', detectionCoverage: 42 }] },
   { tactic: 'Credential Access', techniques: [{ id: 'T1110', name: 'Brute Force', detectionCoverage: 83 }, { id: 'T1558', name: 'Kerberos tickets', detectionCoverage: 52 }] },
   { tactic: 'Discovery', techniques: [{ id: 'T1046', name: 'Network Service Discovery', detectionCoverage: 78 }] },
   { tactic: 'Lateral Movement', techniques: [{ id: 'T1021', name: 'Remote Services', detectionCoverage: 66 }, { id: 'T1047', name: 'WMI', detectionCoverage: 59 }] },
@@ -89,7 +89,7 @@ export const MITRE_MATRIX: Array<{ tactic: string; techniques: Technique[] }> = 
 export const MITRE_LOOKUP: Record<string, { name: string; tactic: string; description: string }> = {
   T1110: { name: 'Brute Force', tactic: 'Credential Access', description: 'Repeatedly attempting to guess credentials — includes password guessing (T1110.001) and spraying (T1110.003).' },
   T1566: { name: 'Phishing', tactic: 'Initial Access', description: 'Adversary sends emails with links (T1566.002) or attachments (T1566.001) to gain initial access.' },
-  T1078: { name: 'Valid Accounts', tactic: 'Defense Evasion / Persistence / Priv Esc', description: 'Using legitimate stolen credentials to blend in — bypasses many controls since activity "looks authorized".' },
+  T1078: { name: 'Valid Accounts', tactic: 'Stealth / Persistence / Priv Esc', description: 'Using legitimate stolen credentials to blend in — bypasses many controls since activity "looks authorized".' },
   T1059: { name: 'Command & Scripting Interpreter', tactic: 'Execution', description: 'Abusing PowerShell (T1059.001), bash, etc. to execute code — extremely common post-compromise.' },
   T1071: { name: 'Application Layer Protocol', tactic: 'Command and Control', description: 'C2 over web (T1071.001) or DNS (T1071.004) protocols to blend with normal traffic.' },
   T1048: { name: 'Exfiltration Over Alternative Protocol', tactic: 'Exfiltration', description: 'Stealing data over unusual channels (cloud storage, DNS) to evade DLP focused on standard egress.' },
