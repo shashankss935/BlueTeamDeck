@@ -36,7 +36,7 @@ from book_lib import (  # noqa: E402
     TocDocTemplate, PartStart, page_decorations, cover_html_combined,
 )
 from reportlab.lib.pagesizes import A4
-from reportlab.platypus import Paragraph, Spacer, PageBreak, KeepTogether, CondPageBreak, HRFlowable
+from reportlab.platypus import Paragraph, Spacer, PageBreak, KeepTogether, CondPageBreak, HRFlowable, Preformatted
 from reportlab.platypus.tableofcontents import TableOfContents
 from pypdf import PdfReader, PdfWriter
 
@@ -72,9 +72,13 @@ def about_coursework(manifests: list) -> list:
         'curriculum. It collects all four Career Learning Paths — '
         + ', '.join(m['course']['code'] for m in manifests)
         + ' — in a single book, in the same order the platform presents them. Every lesson is '
-        'reproduced verbatim from the course source: all sections, field tips, knowledge checks, '
-        'rewind quizzes, lab presets, capstone exercises and the full certification-exam question '
-        'banks. Nothing has been summarized, shortened or rewritten.'), S['body']))
+        'reproduced verbatim from the course source: the practical introduction, learning '
+        'objectives, all core sections, the normal-versus-suspicious baseline, the synthetic '
+        'evidence artifacts with field-by-field readings, the worked investigation, common '
+        'mistakes, guided practice and the solo challenge, field tips, interview preparation, '
+        'references, the takeaway and the structured summary, plus the server-graded knowledge '
+        'checks, rewind quizzes, lab presets, capstone exercises and the full certification-exam '
+        'question banks. Nothing has been summarized, shortened or rewritten.'), S['body']))
     story.append(Spacer(1, 4))
 
     story.append(Paragraph('<b>The four learning paths</b>', S['h3']))
@@ -96,12 +100,15 @@ def about_coursework(manifests: list) -> list:
     story.append(Paragraph('<b>How each part is organized</b>', S['h3']))
     story.append(Paragraph(
         'Each part mirrors the Career Learning Paths interface exactly: the path opens with its '
-        'course facts and module map, then walks the modules in order. Every lesson prints its '
-        'full sections and field tips and closes with its server-graded Knowledge Check. Every '
-        'module closes with a Topic Rewind (the key takeaways plus the rewind quiz) and the '
-        'hands-on lab preset that the app launches in the Training Lab. The path ends with its '
-        'capstone exercise and — for the three career tracks — the full certification-exam '
-        'question bank.', S['body']))
+        'course facts and module map, then walks the modules in order. Every lesson prints the '
+        'full Academy 5.0 learning arc — why the lesson exists, what you will be able to do, the '
+        'core sections, the normal-versus-suspicious baseline, the evidence artifacts (all '
+        'synthetic training data, labeled as such), the worked investigation, common mistakes, '
+        'guided practice and the challenge, field tips, interview preparation, references and the '
+        'structured summary — and closes with its server-graded Knowledge Check. Every module '
+        'closes with a Topic Rewind (the key takeaways plus the rewind quiz) and the hands-on lab '
+        'preset that the app launches in the Training Lab. The path ends with its capstone '
+        'exercise and the full certification-exam question bank.', S['body']))
 
     story.append(Paragraph('<b>How to use this book</b>', S['h3']))
     story.append(Paragraph(
@@ -156,6 +163,10 @@ def part_opener(m: dict, part_idx: int, part_count: int) -> list:
         ['Reading time', f"~{st['minutes']} minutes of lesson reading"],
         ['Lesson sections', f"{st['sections']} titled sections ({st['sectionChars']:,} characters of source content)"],
         ['Field tips', str(st['tips'])],
+        ['Evidence artifacts', f"{st.get('evidenceArtifacts', 0)} synthetic artifacts with {st.get('evidenceFieldDefs', 0)} field definitions"],
+        ['Baseline comparisons', f"{st.get('baselineRows', 0)} normal-versus-suspicious rows"],
+        ['Interview questions', str(st.get('interviewQuestions', 0))],
+        ['References', str(st.get('references', 0))],
         ['Knowledge checks', f"{st['knowledgeCheckQuestions']} questions across {st['lessons']} lesson checks (server-graded)"],
         ['Rewind quizzes', f"{st['rewindQuestions']} questions across {st['modules']} module rewinds (server-graded)"],
         ['Certification exam', exam_line],
@@ -204,9 +215,30 @@ def lesson_chapter_els(m: dict, code: str, lesson: dict, lesson_no: int) -> list
         f"<font name='DejaVuSans' size='7.6' color='#5a7a96'>{lesson['id']}</font>"
         f"  ·  ~{lesson['mins']} min read  ·  {len(lesson['sections'])} sections",
         S['meta'])
+
+    # ---- Academy 5.0: the complete student-facing lesson ----
+    intro_els = [head, meta]
+
+    # 1) why this lesson exists (+ prerequisites)
+    if lesson.get('intro'):
+        intro_els.append(Spacer(1, 4))
+        story.extend(safe_keep_together(intro_els))
+        story.append(callout_box('WHY THIS LESSON EXISTS', [Paragraph(inline(lesson['intro']), S['calloutBody'])]))
+        if lesson.get('prereqs'):
+            story.append(Paragraph('Builds on: ' + esc(', '.join(lesson['prereqs'])), S['meta']))
+    else:
+        story.extend(safe_keep_together(intro_els))
+
+    # 2) objectives
+    if lesson.get('objectives'):
+        story.append(Paragraph('<b>What you will be able to do</b>', S['h4']))
+        for o in lesson['objectives']:
+            story.append(Paragraph(inline(o), S['bullet'], bulletText='✓'))
+
+    # 3) core sections
     first_sec = lesson['sections'][0]
     sec_head = Paragraph(inline(first_sec['h']), S['h3'])
-    story.extend(safe_keep_together([head, meta, sec_head]))
+    story.extend(safe_keep_together([sec_head]))
     body = []
     md_to_flowables(first_sec['md'], body)
     story.extend(body)
@@ -215,6 +247,63 @@ def lesson_chapter_els(m: dict, code: str, lesson: dict, lesson_no: int) -> list
         story.extend(safe_keep_together([sh]))
         md_to_flowables(sec['md'], story)
 
+    # 4) normal vs suspicious baseline
+    if lesson.get('baseline'):
+        story.append(Paragraph('<b>Normal versus suspicious — build the baseline first</b>', S['h3']))
+        story.append(Paragraph(
+            'No single row is evidence of compromise on its own; the last column names the evidence '
+            'that settles each reading.', S['meta']))
+        rows = [[b['context'], b['normal'], b['suspicious'], b['note']] for b in lesson['baseline']]
+        story.append(simple_table(['Activity', 'Normal looks like', 'Suspicious looks like', 'What settles it'],
+                                  rows, [0.17, 0.27, 0.28, 0.28]))
+
+    # 5) evidence artifacts (synthetic training data, always labeled)
+    if lesson.get('evidence'):
+        story.append(Paragraph('<b>The evidence you will actually see</b>', S['h3']))
+        story.append(Paragraph(
+            'All artifacts below are synthetic training data written for this lesson — realistic in '
+            'structure and field semantics, but not real captures.', S['meta']))
+        for ev in lesson['evidence']:
+            ev_els = [Paragraph(inline(f"Artifact {ev['n']}: {ev['label']}"), S['h4']),
+                      Paragraph(f"Source: {esc(ev['source'])} · kind: {esc(ev['kind'])} · SYNTHETIC TRAINING DATA", S['meta'])]
+            story.extend(safe_keep_together(ev_els))
+            code = [Paragraph('```', S['code']), Preformatted(ev['content'], S['code']), Paragraph('```', S['code'])]
+            story.extend(safe_keep_together(code))
+            if ev.get('fields'):
+                story.append(simple_table(
+                    ['Field', 'Meaning'],
+                    [[f['name'], f['meaning']] for f in ev['fields']], [0.24, 0.76]))
+            story.append(Paragraph(f"<b>Supports (when correlated):</b> {esc(ev['proves'])}", S['body']))
+            story.append(Paragraph(f"<b>Does not prove alone:</b> {esc(ev['doesNotProve'])}", S['body']))
+            if ev.get('correlateWith'):
+                story.append(Paragraph('Correlate with: ' + esc(', '.join(ev['correlateWith'])), S['meta']))
+            story.append(Spacer(1, 4))
+
+    # 6) worked investigation
+    if lesson.get('worked'):
+        w = lesson['worked']
+        story.append(Paragraph('<b>Worked investigation — watch the reasoning</b>', S['h3']))
+        story.append(callout_box('THE SITUATION HANDED TO YOU', [Paragraph(inline(w['scenario']), S['calloutBody'])]))
+        for st in w['steps']:
+            story.append(Paragraph(f"<b>Step {st['n']} — {inline(st['action'])}</b>", S['body']))
+            story.append(Paragraph(inline(st['detail']), S['body']))
+        story.append(callout_box('VERDICT — AND THE EVIDENCE BEHIND IT',
+                                 [Paragraph(inline(w['verdict']), S['calloutBody'])]))
+
+    # 7) common mistakes
+    if lesson.get('mistakes'):
+        story.append(Paragraph('<b>Common mistakes</b>', S['h4']))
+        for mi in lesson['mistakes']:
+            story.append(Paragraph(inline(mi), S['bullet'], bulletText='✕'))
+
+    # 8) guided practice + challenge
+    if lesson.get('practice'):
+        story.append(Paragraph('<b>Guided practice</b>', S['h4']))
+        story.append(Paragraph(inline(lesson['practice']['guided']), S['body']))
+        story.append(Paragraph('<b>Your challenge (solo)</b>', S['h4']))
+        story.append(Paragraph(inline(lesson['practice']['challenge']), S['body']))
+
+    # 9) field tips
     if lesson.get('tips'):
         story.append(Spacer(1, 2))
         tip_els = [Paragraph('<b>Field tips</b>', S['h4'])]
@@ -223,10 +312,41 @@ def lesson_chapter_els(m: dict, code: str, lesson: dict, lesson_no: int) -> list
                                      S['bullet'], bulletText='•'))
         story.extend(safe_keep_together(tip_els))
 
+    # 10) interview preparation
+    if lesson.get('interview'):
+        story.append(Paragraph('<b>Interview preparation</b>', S['h4']))
+        story.append(Paragraph(
+            'Answer out loud, with evidence. Strong answers name the evidence, state what it cannot '
+            'prove, and finish with the next action.', S['meta']))
+        for i, q in enumerate(lesson['interview'], 1):
+            story.append(Paragraph(inline(q), S['bullet'], bulletText=f'{i}.'))
+
+    # 11) references
+    if lesson.get('refs'):
+        story.append(Paragraph('<b>References — verify it at the source</b>', S['h4']))
+        for r in lesson['refs']:
+            label = r['label'] if isinstance(r, dict) else r
+            note = r.get('note') if isinstance(r, dict) else None
+            txt = f"<b>{esc(label)}</b>" + (f" — {esc(note)}" if note else '')
+            story.append(Paragraph(inline(txt), S['bullet'], bulletText='▪'))
+
+    # 12) takeaway
+    if lesson.get('takeaway'):
+        story.append(callout_box('KEY TAKEAWAY — HOW YOU WILL USE THIS ON SHIFT',
+                                 [Paragraph(inline(lesson['takeaway']), S['calloutBody'])]))
+
+    # 13) structured summary + next
+    if lesson.get('summary'):
+        story.append(Paragraph('<b>Lesson summary — what you can now do</b>', S['h4']))
+        for k in lesson['summary']['keyPoints']:
+            story.append(Paragraph(inline(k), S['bullet'], bulletText='✓'))
+        story.append(Paragraph('<b>Where this goes next:</b> ' + inline(lesson['summary']['next']), S['body']))
+
+    # 14) knowledge check (questions only; answers withheld by policy)
     if lesson.get('_kc'):
         story.append(Paragraph('<b>Knowledge Check</b>', S['h3']))
         story.append(Paragraph(
-            'Two questions on this lesson, exactly as served by the app.', S['meta']))
+            'Questions exactly as served by the app — graded there, answers never printed here.', S['meta']))
         quiz_block(lesson['_kc'], 'lesson', story)
     return story
 
@@ -276,7 +396,13 @@ def capstone_chapter(m: dict) -> list:
         'The capstone is flagged "no hand-holding" in the app: no step guidance, no hints — '
         'everything from this path, under real shift conditions.', S['meta']))
     story.append(Spacer(1, 4))
-    story.append(lab_callout(cap['lab'], 'Everything from this path, under real shift conditions.'))
+    if cap.get('lab'):
+        story.append(lab_callout(cap['lab'], 'Everything from this path, under real shift conditions.'))
+    else:
+        # exam-based capstones (NET-401 Wire Assessment) carry no lab preset
+        story.append(callout_box('ASSESSMENT CAPSTONE', [
+            Paragraph(inline('This capstone is the linked certification assessment itself — '
+                             'taken in the app, graded on the server, answers never printed here.'), S['calloutBody'])]))
     return story
 
 
@@ -342,10 +468,13 @@ def lab_appendix(manifests: list) -> list:
                                 f"{lab['level']} · {lab['modeName']} · {lab['difficultyName']} · {lab['lengthName']}",
                                 ', '.join(c['name'] for c in lab['categories'])])
         cap = m['capstone']
-        lab = cap['lab']
-        preset_rows.append(['Capstone', cap['title'],
-                            f"{lab['level']} · {lab['modeName']} · {lab['difficultyName']} · {lab['lengthName']}",
-                            ', '.join(c['name'] for c in lab['categories'])])
+        if cap.get('lab'):
+            lab = cap['lab']
+            preset_rows.append(['Capstone', cap['title'],
+                                f"{lab['level']} · {lab['modeName']} · {lab['difficultyName']} · {lab['lengthName']}",
+                                ', '.join(c['name'] for c in lab['categories'])])
+        else:
+            preset_rows.append(['Capstone', cap['title'], 'linked certification assessment (no lab preset)', '—'])
         story.append(Paragraph(f"<b>{code}</b>", S['h4']))
         story.append(simple_table(['Slot', 'Lab title', 'Preset', 'Scenario categories'],
                                   preset_rows, [0.13, 0.37, 0.27, 0.23]))

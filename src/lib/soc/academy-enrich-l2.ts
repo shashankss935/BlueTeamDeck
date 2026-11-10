@@ -387,7 +387,7 @@ SRUM excerpt (network usage per app, 30-min buckets):
     ],
     refs: [
       { label: 'Microsoft documentation — Prefetch files and Superfetch/SysMain behavior; SANS Windows Forensic Analysis posters', note: 'artifact internals from the source plus the classic field reference' },
-      { label: 'SRUM research — 'Forensic Implications of Windows 10 SRUM\' (SANS DFIR literature)', note: 'the original public documentation of SRUM forensics' },
+      { label: "SRUM research — 'Forensic Implications of Windows 10 SRUM' (SANS DFIR literature)", note: 'the original public documentation of SRUM forensics' },
     ],
     summary: {
       keyPoints: [
@@ -597,7 +597,7 @@ their use across the estate started (scope expansion).`,
     ],
     refs: [
       { label: 'The Volatility 3 documentation and command reference (Volatility Foundation)', note: 'the tool set these triage sequences are built on' },
-      { label: 'HAL Pfeffer — 'Working with Volatility\' / SANS FOR526 memory-forensics course literature', note: 'the practitioner-level methodology this lesson mirrors' },
+      { label: "HAL Pfeffer — 'Working with Volatility' / SANS FOR526 memory-forensics course literature", note: 'the practitioner-level methodology this lesson mirrors' },
     ],
     summary: {
       keyPoints: [
@@ -1858,7 +1858,7 @@ minimum for completeness during incidents.`,
           { name: 'PROCESS FINDING', meaning: 'the permanent improvement: the incident proved the inventory gap; the fix outlives the case' },
         ],
         proves: 'The vulnerable-asset hunt as a defensible completeness claim — with the numbers and sources shown',
-        doesNotProprove: 'That the union found literally everything — it proves diligence and source coverage; the finding honestly targets the residual risk',
+        doesNotProve: 'That the union found literally everything — it proves diligence and source coverage; the finding honestly targets the residual risk',
         correlateWith: ['the patch-management system', 'the emergency change process', 'post-patch verification scans'],
       },
     ],
@@ -2515,7 +2515,7 @@ built on hash+IP counts — cheap for us, cheaper for them.`,
           { name: 'the anti-pattern callout', meaning: 'why base-level metrics mislead: they measure OUR effort, not THEIR cost' },
         ],
         proves: 'The pyramid as a resource-allocation tool tied to observed adversary economics',
-        doesNotProprove: 'That TTP detections are easy — they are the most expensive to build and tune; the table says where value lives, not that it is free',
+        doesNotProve: 'That TTP detections are easy — they are the most expensive to build and tune; the table says where value lives, not that it is free',
         correlateWith: ['the diamond clustering (what THIS adversary re-tools vs reuses)', 'detection backlog and its effort tracking'],
       },
     ],

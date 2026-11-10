@@ -275,7 +275,7 @@ Body: names the real CFO, the real vendor and a real contract
           { name: 'Action requested', meaning: 'credential harvest (A) vs payment fraud (B) — different playbooks, different stakeholders' },
         ],
         proves: 'With header authentication results and domain age: the difference between a blast you ride out and a targeted operation warranting a proactive sweep',
-        doesNotProprove: 'Who the attacker is — attribution is an intelligence function, not an L1 deliverable',
+        doesNotProve: 'Who the attacker is — attribution is an intelligence function, not an L1 deliverable',
         correlateWith: ['email authentication results (SPF/DKIM/DMARC)', 'domain registration data (WHOIS/RDAP)', 'finance process owners for BEC'],
       },
       {

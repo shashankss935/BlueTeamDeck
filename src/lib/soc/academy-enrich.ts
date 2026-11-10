@@ -84,9 +84,10 @@ export function enrichTrack(track: AcademyTrack, enrichment: TrackEnrichment): A
 }
 
 function pickEnrichFields(e: LessonEnrichment): Partial<TrackLesson> {
+  const src = e as unknown as Record<string, unknown>
   const out: Record<string, unknown> = {}
   for (const f of ENRICH_FIELDS) {
-    const v = (e as Record<string, unknown>)[f]
+    const v = src[f]
     if (v !== undefined) out[f] = v
   }
   return out as Partial<TrackLesson>

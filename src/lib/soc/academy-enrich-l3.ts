@@ -95,7 +95,7 @@ LEGEND: [O] = observed (raw telemetry)   [R] = reconstructed
           { name: 'the OPEN ITEM format', meaning: 'inconclusive with the specific resolving evidence named — bounded uncertainty instead of forced closure' },
         ],
         proves: 'The master timeline as a defensible instrument: fact/reconstruction separation, method citations, honest open items',
-        doesNotProprove: 'That the open items will ever close — some never do; the format guarantees the LIMITS are as rigorous as the claims',
+        doesNotProve: 'That the open items will ever close — some never do; the format guarantees the LIMITS are as rigorous as the claims',
         correlateWith: ['the skew analyses (A-1, A-2)', 'the exfil analysis (A-4)', 'the missing-evidence analysis (A-7)'],
       },
     ],
@@ -200,7 +200,7 @@ single point of failure and the incident owns you.`,
           { name: 'the closing rule', meaning: 'the lead as integrator, not sole analyst: the scalability (and survivability) principle' },
         ],
         proves: 'The cadence that keeps a major incident coherent without burning the lead',
-        doesNotProprove: 'That every incident fits the loop — majors diverge; the loop is the restore point you return to, not a cage',
+        doesNotProve: 'That every incident fits the loop — majors diverge; the loop is the restore point you return to, not a cage',
         correlateWith: ['the war-room board', 'the decision log', 'the two-tier master timeline'],
       },
     ],
@@ -401,6 +401,7 @@ OPEN QUESTIONS: initial-access broker relationship (does
       },
       {
         label: 'The cluster split — when evidence diverges', source: 'Campaign tracking records (synthetic training data)',
+        kind: 'other',
         content: `CLUSTER SPLIT RECORD — C-104 → C-104 + C-121 [SYNTHETIC]
 
 BACKGROUND: C-104 ("ExampleCrypt ransomware cluster") had
@@ -1365,6 +1366,7 @@ OPERATING NUMBERS: 40/day in; 85% auto-extracted; ~3
       },
       {
         label: 'The shared-component conflation, caught and corrected', source: 'Campaign tracking records (synthetic training data)',
+        kind: 'other',
         content: `REVIEW FINDING — the conflation that almost merged two
 campaigns [SYNTHETIC]
 
@@ -1855,6 +1857,7 @@ staging in 3 hours (retro-verified).`,
       },
       {
         label: 'The aggregate insider hunt — fair by construction', source: 'Hunt program records (synthetic training data)',
+        kind: 'query',
         content: `STANDING HUNT H-INSIDER-02 (monthly) — AGGREGATE ONLY:
 
 DESIGN PRINCIPLE: hunt PATTERNS across the estate, never
@@ -1969,6 +1972,7 @@ PRODUCT: detection = breadth>40 AND pacing>60s AND
       },
       {
         label: 'Kubernetes — the exec and token patterns', source: 'Cloud hunt program (synthetic training data)',
+        kind: 'other',
         content: `HUNT H-K8S-02 — audit-log analytics (weekly):
 
 EXPECTED-EDGE MODEL (built first):
@@ -2221,6 +2225,7 @@ MONITORING CONTRACT:
       },
       {
         label: 'The deprecation that proved the program works', source: 'Detection engineering records (synthetic training data)',
+        kind: 'other',
         content: `DEPRECATION RECORD — DET-041 "rare hash execution"
 
 HISTORY: deployed 2 years ago; fires on first-seen hashes on
@@ -2333,6 +2338,7 @@ PROGRAM OUTPUT: expected-volume model per source (learned
       },
       {
         label: 'The enrichment decision — where context joins', source: 'Data engineering design note (synthetic training data)',
+        kind: 'other',
         content: `DESIGN NOTE: asset-role enrichment, three options weighed
 
 OPTION A — query-time join (lookup at search):
@@ -2368,7 +2374,7 @@ THE PRINCIPLE (recorded for the next decision):
           { name: 'the closing principle', meaning: 'enrichment-as-claim: join position = aging behavior — the reusable design rule' },
         ],
         proves: 'Enrichment layering as an explicit, recorded engineering decision with a reusable principle',
-        doesNotProprove: 'That Option C is universally right — the decision is per-context-type; the principle generalizes, the choice does not',
+        doesNotProve: 'That Option C is universally right — the decision is per-context-type; the principle generalizes, the choice does not',
         correlateWith: ['the CMDB sync pipeline (its own SLOs)', 'the hunt queries\' join patterns', 'the re-enrich job monitoring'],
       },
     ],
@@ -2445,11 +2451,12 @@ DEPLOYMENT RECORD: tested vs 6 months of history (would
           { name: 'the suspension rule', meaning: 'partial data manufactures anomalies: the detection REFUSES to run degraded — fail-loud as a design property' },
         ],
         proves: 'A statistical detection with the full production wrapper: state, budget, drift alarms, tested history',
-        doesNotProprove: 'That p99-based thresholds stay optimal — the auto-tuning trigger and seasonal guard exist because they will not',
+        doesNotProve: 'That p99-based thresholds stay optimal — the auto-tuning trigger and seasonal guard exist because they will not',
         correlateWith: ['the daily state-update job (its own SLO)', 'the fixtures from 6 months of history', 'the triage sampling feedback loop'],
       },
       {
         label: 'The burst pattern — windowed counting at alert speed', source: 'Detection engineering records (synthetic training data)',
+        kind: 'rule',
         content: `DETECTION DET-128 — "authentication burst" (windowed
 counting, the simplest statistic that earns alert-speed)
 
@@ -2575,6 +2582,7 @@ RESULTS (the heatmap-moving table):
       },
       {
         label: 'The debrief discipline — findings to backlog', source: 'Purple team records (synthetic training data)',
+        kind: 'other',
         content: `DEBRIEF FORMAT PT-2026-03 (90 minutes, structured):
 
 PART 1 — TIMELINE RECONCILIATION (red actions vs blue
@@ -2695,6 +2703,7 @@ METRICS (its operating contract):
       },
       {
         label: 'The alert-ergonomics retrofit — a queue, before and after', source: 'SOC architecture worklog (synthetic training data)',
+        kind: 'other',
         content: `PROBLEM (the numbers that demanded redesign):
   480 alerts/day to L1; per-alert enrichment lookups: 6
   manual steps; duplicate rate: 38% of queue volume; median
@@ -2734,7 +2743,7 @@ THE ARCHITECTURE LESSON: the SOC\'s capacity was never
           { name: 'the closing lesson', meaning: 'capacity = cognitive load, not volume: the reframe that makes SOC architecture tractable' },
         ],
         proves: 'Alert ergonomics as measurable architecture: load attacked, capacity recovered, quality metrics up',
-        doesNotProprove: 'That the retrofit is one-time — rules drift, duplicates evolve, the survey re-runs; ergonomics is a maintained property',
+        doesNotProve: 'That the retrofit is one-time — rules drift, duplicates evolve, the survey re-runs; ergonomics is a maintained property',
         correlateWith: ['the precision metrics per rule', 'the analyst survey cadence', 'the tuning backlog (the low-precision retirement path)'],
       },
     ],
@@ -2814,11 +2823,12 @@ MEASURED (quarterly, program review):
           { name: 'the measured rates', meaning: '31%/22% correction rates: the policy is empirical, not paranoid — and the numbers keep the protocol honest' },
         ],
         proves: 'AI assistance with verification discipline: delegated drafting, claim-class verification, labeled provenance, measured error rates',
-        doesNotProprove: 'That verification catches everything — it catches the measured classes; the program reviews the rates quarterly for new shapes',
+        doesNotProve: 'That verification catches everything — it catches the measured classes; the program reviews the rates quarterly for new shapes',
         correlateWith: ['the approved-platform list (data boundaries)', 'the sandbox for query testing', 'the quarterly program review'],
       },
       {
         label: 'Where AI genuinely helps — the honest capability map', source: 'SOC AI-usage program review (synthetic training data)',
+        kind: 'other',
         content: `CAPABILITY MAP (from a year of measured usage):
 
 STRONG (measured time savings, low risk with protocol):

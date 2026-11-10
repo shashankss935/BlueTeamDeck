@@ -23,6 +23,7 @@ import { EXAM_CATALOG, passMarkById, isExamPassedById } from '../src/lib/soc/aca
 import { GLOSSARY_CATS } from '../src/lib/soc/academy-types'
 import { KILL_CHAIN_STAGES, CRIMSON_TOLL } from '../src/lib/soc/kill-chain'
 import type { KillChainStage } from '../src/lib/soc/academy-types'
+import { ACADEMY_TRACKS } from '../src/lib/soc/academy-curriculum'
 
 let problems: string[] = []
 let ok = 0
@@ -321,6 +322,45 @@ const rewindPass = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)
 check(kcPass === 4 && rewindPass === 4, `pass marks must be 4/5 at 70% — got KC ${kcPass}, assessment ${rewindPass}`)
 void lessonKcKey
 void rewindKey
+
+// --- Academy 5.0 enrichment coverage (the curriculum redesign) ---
+{
+  let enriched = 0, withBaseline = 0, withEvidence = 0, withInterview = 0, withRefs = 0, withSummary = 0, withIntro = 0, withPrereqs = 0
+  let artifacts = 0, baselineRows = 0
+  const evidenceKinds = new Set(['winevent', 'sysmon', 'linux', 'edr', 'netflow', 'dns', 'pcap', 'proxy', 'firewall', 'email', 'entra', 'cloudtrail', 'm365', 'registry', 'forensic', 'rule', 'query', 'zeek', 'dhcp', 'other'])
+  for (const t of ACADEMY_TRACKS) {
+    for (const l of t.lessons) {
+      if (l.intro) { withIntro++; enriched++ } else problems.push(`enrichment: ${t.code} ${l.id}: missing intro`)
+      if ((l.prereqs ?? []).length > 0) withPrereqs++
+      if ((l.baseline ?? []).length >= 3) withBaseline++
+      else if (l.baseline) problems.push(`enrichment: ${t.code} ${l.id}: baseline has <3 rows`)
+      if ((l.evidence ?? []).length >= 1) withEvidence++
+      else if (l.evidence) problems.push(`enrichment: ${t.code} ${l.id}: empty evidence array`)
+      if ((l.interview ?? []).length >= 3) withInterview++
+      else if (l.interview) problems.push(`enrichment: ${t.code} ${l.id}: interview has <3 questions`)
+      if ((l.refs ?? []).length >= 1) withRefs++
+      if (l.summary && l.summary.keyPoints.length >= 3) withSummary++
+      else if (l.summary) problems.push(`enrichment: ${t.code} ${l.id}: thin summary`)
+      for (const ev of l.evidence ?? []) {
+        artifacts++
+        if (!evidenceKinds.has(ev.kind)) problems.push(`enrichment: ${t.code} ${l.id}: unknown evidence kind "${ev.kind}"`)
+        if (!ev.content || ev.content.length < 80) problems.push(`enrichment: ${t.code} ${l.id}: evidence "${ev.label.slice(0, 40)}" content too thin`)
+        if (!ev.proves || !ev.doesNotProve) problems.push(`enrichment: ${t.code} ${l.id}: evidence missing proves/doesNotProve`)
+        if (!/synthetic/i.test(ev.source)) problems.push(`enrichment: ${t.code} ${l.id}: evidence source not labeled synthetic: "${ev.source.slice(0, 50)}"`)
+      }
+      baselineRows += (l.baseline ?? []).length
+      // prereqs referencing lessons must exist in the same course
+      for (const p of l.prereqs ?? []) {
+        if (/^[a-z]+-\d+$/.test(p) && !t.lessons.some((x) => x.id === p)) problems.push(`enrichment: ${t.code} ${l.id}: prereq "${p}" is not a lesson id in this course`)
+      }
+    }
+  }
+  const total = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0)
+  check(withIntro === total, `enrichment: every lesson needs an intro (${withIntro}/${total})`)
+  check(withBaseline >= total - 2, `enrichment: baseline coverage ${withBaseline}/${total}`)
+  check(withEvidence >= total - 2, `enrichment: evidence coverage ${withEvidence}/${total}`)
+  console.log(`  ENRICHMENT: ${enriched}/${total} intros · ${withBaseline} baselines (${baselineRows} rows) · ${withEvidence} evidence lessons (${artifacts} artifacts) · ${withInterview} interview sets · ${withRefs} reference sets · ${withSummary} summaries · ${withPrereqs} with prereq chains`)
+}
 
 console.log(`\n${ok} checks passed, ${problems.length} problems found`)
 if (problems.length) {

@@ -46,6 +46,17 @@ const SOURCE_FILES = [
   'src/lib/soc/academy-curriculum-l2.ts',
   'src/lib/soc/academy-curriculum-l3.ts',
   'src/lib/soc/academy-curriculum-net.ts',
+  'src/lib/soc/academy-curriculum-cloud.ts',
+  'src/lib/soc/academy-curriculum-det.ts',
+  'src/lib/soc/academy-curriculum-cti.ts',
+  'src/lib/soc/academy-enrich.ts',
+  'src/lib/soc/academy-enrich-l1.ts',
+  'src/lib/soc/academy-enrich-l2.ts',
+  'src/lib/soc/academy-enrich-l3.ts',
+  'src/lib/soc/academy-enrich-net.ts',
+  'src/lib/soc/academy-enrich-cloud.ts',
+  'src/lib/soc/academy-enrich-det.ts',
+  'src/lib/soc/academy-enrich-cti.ts',
   'src/lib/soc/academy-modules.ts',
   'src/lib/soc/academy-quiz-bank.ts',
   'src/lib/soc/academy-quiz-l1.ts',
@@ -80,6 +91,14 @@ function lessonOut(l: TrackLesson, srcPrefix: string) {
     id: l.id,
     title: l.title,
     mins: l.mins,
+    // Academy 5.0: the COMPLETE student-facing lesson is exported —
+    // introduction, objectives, prerequisites, core sections, baseline
+    // (normal vs suspicious), evidence artifacts (synthetic, labeled),
+    // worked investigation, mistakes, practice, interview prep,
+    // references, takeaway and the structured summary.
+    intro: l.intro ?? null,
+    objectives: l.objectives,
+    prereqs: l.prereqs ?? [],
     sections: l.sections.map((s, i) => ({
       sourceId: `${srcPrefix}/lesson/${l.id}/section/${i + 1}`,
       n: i + 1,
@@ -87,7 +106,40 @@ function lessonOut(l: TrackLesson, srcPrefix: string) {
       md: s.md,
       stats: mdStats(s.md),
     })),
+    baseline: (l.baseline ?? []).map((b, i) => ({
+      sourceId: `${srcPrefix}/lesson/${l.id}/baseline/${i + 1}`,
+      n: i + 1,
+      context: b.context,
+      normal: b.normal,
+      suspicious: b.suspicious,
+      note: b.note,
+    })),
+    evidence: (l.evidence ?? []).map((ev, i) => ({
+      sourceId: `${srcPrefix}/lesson/${l.id}/evidence/${i + 1}`,
+      n: i + 1,
+      label: ev.label,
+      source: ev.source,
+      kind: ev.kind,
+      synthetic: true,
+      content: ev.content,
+      fields: (ev.fields ?? []).map((f) => ({ name: f.name, meaning: f.meaning })),
+      proves: ev.proves,
+      doesNotProve: ev.doesNotProve,
+      correlateWith: ev.correlateWith ?? [],
+    })),
+    worked: l.worked ? {
+      sourceId: `${srcPrefix}/lesson/${l.id}/worked`,
+      scenario: l.worked.scenario,
+      steps: l.worked.steps.map((st, i) => ({ n: i + 1, action: st.action, detail: st.detail })),
+      verdict: l.worked.verdict,
+    } : null,
+    mistakes: l.mistakes ?? [],
+    practice: l.practice ? { guided: l.practice.guided, challenge: l.practice.challenge } : null,
+    interview: l.interview ?? [],
+    refs: (l.refs ?? []).map((r) => ({ label: r.label, note: r.note ?? null })),
     tips: l.tips.map((t, i) => ({ sourceId: `${srcPrefix}/lesson/${l.id}/tip/${i + 1}`, n: i + 1, text: t })),
+    takeaway: l.takeaway ?? null,
+    summary: l.summary ? { keyPoints: l.summary.keyPoints, next: l.summary.next } : null,
   }
 }
 
@@ -250,6 +302,15 @@ for (const track of ACADEMY_TRACKS) {
         codeBlocks: allSections.reduce((s, x) => s + x.stats.codeBlocks, 0),
         tables: allSections.reduce((s, x) => s + x.stats.tables, 0),
         bullets: allSections.reduce((s, x) => s + x.stats.bullets, 0),
+        // Academy 5.0 enrichment depth
+        intros: lessonsFlat.filter((l) => l.intro).length,
+        baselineRows: lessonsFlat.reduce((s, l) => s + l.baseline.length, 0),
+        evidenceArtifacts: lessonsFlat.reduce((s, l) => s + l.evidence.length, 0),
+        evidenceFieldDefs: lessonsFlat.reduce((s, l) => s + l.evidence.reduce((n, e) => n + e.fields.length, 0), 0),
+        workedInvestigations: lessonsFlat.filter((l) => l.worked).length,
+        interviewQuestions: lessonsFlat.reduce((s, l) => s + l.interview.length, 0),
+        references: lessonsFlat.reduce((s, l) => s + l.refs.length, 0),
+        summaries: lessonsFlat.filter((l) => l.summary).length,
         knowledgeCheckQuestions: kcQuestionCount,
         rewindQuestions: rewindQuestionCount,
         examQuestions: exam?.questionCount ?? 0,
@@ -271,7 +332,9 @@ for (const track of ACADEMY_TRACKS) {
           sourceId: `${srcPrefix}/capstone`,
           title: extras.capstone.title,
           blurb: extras.capstone.blurb,
-          lab: labOut(extras.capstone.lab, `${srcPrefix}/capstone`),
+          // exam-based capstones (NET-401 Wire Assessment) carry no lab preset
+          lab: extras.capstone.lab ? labOut(extras.capstone.lab, `${srcPrefix}/capstone`) : null,
+          examId: extras.capstone.examId ?? null,
         }
       : null,
     knowledgeChecks,
@@ -313,12 +376,17 @@ for (const track of ACADEMY_TRACKS) {
 }
 
 // ---------- global expectations (mirror scripts/audit-academy.ts) ----------
-const EXPECT_LESSONS: Record<string, number> = { 'SOC-101': 14, 'SOC-201': 11, 'SOC-301': 10, 'NET-401': 19 }
+const EXPECT_LESSONS: Record<string, number> = {
+  'SOC-101': 26, 'SOC-201': 24, 'SOC-301': 24, 'NET-401': 28,
+  'CLOUD-401': 18, 'DET-401': 16, 'CTI-401': 16,
+}
 for (const c of inventory.courses) {
   if (EXPECT_LESSONS[c.code] && c.stats.lessons !== EXPECT_LESSONS[c.code])
     problems.push(`${c.code}: expected ${EXPECT_LESSONS[c.code]} lessons, got ${c.stats.lessons}`)
-  if (c.examId && c.stats.examQuestions !== 100)
-    problems.push(`${c.code}: expected 100 exam questions, got ${c.stats.examQuestions}`)
+  // career exams carry 100 questions; the four specialist assessments carry 40
+  const expectExam = ['SOC-101', 'SOC-201', 'SOC-301'].includes(c.code) ? 100 : 40
+  if (c.examId && c.stats.examQuestions !== expectExam)
+    problems.push(`${c.code}: expected ${expectExam} exam questions, got ${c.stats.examQuestions}`)
 }
 
 inventory.expectations = EXPECT_LESSONS
@@ -332,6 +400,7 @@ for (const c of inventory.courses) {
   console.log(`${c.code}  ${c.name}`)
   console.log(`  modules ${c.modules} · lessons ${s.lessons} · ~${s.minutes} min · sections ${s.sections} (${s.sectionChars} chars) · tips ${s.tips}`)
   console.log(`  code blocks ${s.codeBlocks} · md tables ${s.tables} · bullets ${s.bullets}`)
+  console.log(`  enrichment: intros ${s.intros} · baseline rows ${s.baselineRows} · evidence ${s.evidenceArtifacts} (${s.evidenceFieldDefs} field defs) · worked ${s.workedInvestigations} · interview Qs ${s.interviewQuestions} · refs ${s.references} · summaries ${s.summaries}`)
   console.log(`  KC questions ${s.knowledgeCheckQuestions} · rewind questions ${s.rewindQuestions} · exam questions ${s.examQuestions} (answers withheld: ${s.knowledgeCheckQuestions + s.rewindQuestions + s.examQuestions})`)
 }
 console.log(`\nglossary terms: ${FIELD_GLOSSARY.length}`)
