@@ -12,7 +12,7 @@
 // Jump contract unchanged: onJump(lessonIndex).
 // ============================================================
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { AcademyTrack } from '@/lib/soc/academy-types'
 import type { TrackExtras } from '@/lib/soc/academy-modules'
 import { examMetaById, examKeyById, passMarkById, isExamPassedById, type ExamId } from '@/lib/soc/academy-exam-registry'
@@ -49,10 +49,13 @@ export function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump
     return n
   })
 
-  // lesson navigation (prev/next/jump) always reveals the module it lands on
-  useEffect(() => {
+  // lesson navigation (prev/next/jump) always reveals the module it lands on —
+  // adjusted during render (not in an effect) to avoid cascading renders
+  const [prevModIdx, setPrevModIdx] = useState(currentModuleIdx)
+  if (currentModuleIdx !== prevModIdx) {
+    setPrevModIdx(currentModuleIdx)
     if (currentModuleIdx >= 0) setOpenMods((s) => (s.has(currentModuleIdx) ? s : new Set(s).add(currentModuleIdx)))
-  }, [currentModuleIdx])
+  }
 
   return (
     <div className="flex max-h-[calc(100vh-108px)] flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">

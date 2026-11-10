@@ -4,11 +4,17 @@
 // CyberRange SOC — Academy 6.0 · the Lesson Studio
 // The redesigned course page — a focused learning player:
 //
-//   ┌ player bar (sticky) ── back · position · reading ▓▓░ · ▀ ▶ · ✓ ┐
+//   ┌ player bar (sticky) ── back · contents · position · ▓▓░ · ▀ ▶ · ✓ ┐
 //   ├ navigator (left) ┬ lesson canvas (center, 82ch) ┬ on-this-lesson (right)
 //   │ course modules   │ chapter timeline with stops  │ scroll-spy rail
 //   │ live status      │ editorial reading type       │ click to jump
 //   │ certification    │ checkpoint band · complete   │
+//
+// Full-page reading (v41): the layout toggle in the status strip (or the
+// F key) hides BOTH rails and widens the canvas to ~1240px, so evidence
+// panels and tables breathe. The navigator never disappears — it moves
+// into a slide-over drawer opened from the player bar's Contents button.
+// Preference persists in localStorage (soc.academy.focus).
 //
 // Fixes over the old TrackReader:
 //   • reading progress + scroll position are tracked against the
@@ -24,7 +30,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import type { AcademyTrack } from '@/lib/soc/academy-types'
-import { trackExtras } from '@/lib/soc/academy-modules'
+import { trackExtras, type TrackExtras } from '@/lib/soc/academy-modules'
 import {
   examMetaById, examKeyById, isExamPassedById,
   type ExamId,
@@ -43,8 +49,9 @@ import {
 import { Markdown } from './markdown'
 import { KC_PASS, pathStatus } from './bits'
 import {
-  ArrowLeft, ArrowRight, Award, BookOpen, CheckCircle2, ChevronDown, ChevronLeft,
-  Clock, Compass, Download, FileSignature, Flag, ListChecks, Route,
+  ArrowLeft, ArrowRight, Award, BookOpen, CheckCircle2, ChevronLeft,
+  Clock, Compass, Download, FileSignature, Flag, ListChecks, Maximize2, Minimize2,
+  Route, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -74,7 +81,18 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
     const i = initialLessonId ? track.lessons.findIndex((l) => l.id === initialLessonId) : -1
     return i >= 0 ? i : 0
   })
-  const [navOpen, setNavOpen] = useState(false)
+  // v41: course navigator lives in a slide-over drawer on small screens
+  // AND in full-page reading mode (where the desktop sidebar is hidden).
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  // full-page reading: hide both rails, widen the canvas. Persisted so a
+  // learner who prefers the wide canvas keeps it across lessons/sessions.
+  // LessonStudio mounts client-side only (it appears after a click inside
+  // the app shell — never during SSR), so reading localStorage in the lazy
+  // initializer is hydration-safe.
+  const [focusMode, setFocusMode] = useState(() => {
+    if (typeof window === 'undefined') return false
+    try { return window.localStorage.getItem('soc.academy.focus') === '1' } catch { return false }
+  })
   const [activeSection, setActiveSection] = useState(0)
   const [readPct, setReadPct] = useState(0)
   const [confetti, setConfetti] = useState<number | null>(null)
@@ -88,14 +106,25 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
   const isDone = done.includes(lesson.id)
   const kcPassed = (scores[lessonKcKey(lesson.id)] ?? 0) >= KC_PASS
 
-  // module bookkeeping
-  const modInfo = useMemo(() => {
-    if (!extras) return null
+  const toggleFocus = () => {
+    setFocusMode((v) => {
+      const next = !v
+      try { window.localStorage.setItem('soc.academy.focus', next ? '1' : '0') } catch { /* ignore */ }
+      return next
+    })
+  }
+
+  // module bookkeeping — computed inline; React Compiler memoizes it, and a
+  // manual useMemo here was rejected by its preserve-memoization check
+  let modInfo: { mod: TrackExtras['modules'][number]; idx: number } | null = null
+  if (extras) {
     for (let idx = 0; idx < extras.modules.length; idx++) {
-      if (extras.modules[idx].lessonIds.includes(lesson.id)) return { mod: extras.modules[idx], idx }
+      if (extras.modules[idx].lessonIds.includes(lesson.id)) {
+        modInfo = { mod: extras.modules[idx], idx }
+        break
+      }
     }
-    return null
-  }, [extras, lesson.id])
+  }
   const isModuleEnd = !!modInfo && modInfo.mod.lessonIds[modInfo.mod.lessonIds.length - 1] === lesson.id
   const isTrackEnd = lessonIdx === track.lessons.length - 1
   const exam = track.examId ? examMetaById(track.examId) : undefined
@@ -126,14 +155,17 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
   // ---- scroll plumbing (the container is <main>, not the window) ----
   const getMain = () => articleRef.current?.closest('main') as HTMLElement | null
 
-  const jump = useCallback((i: number) => {
+  // plain function (not useCallback): it closes over getMain, which the
+  // compiler could not reconcile with an empty manual deps array — React
+  // Compiler memoizes it automatically instead
+  const jump = (i: number) => {
     setLessonIdx(i)
-    setNavOpen(false)
+    setDrawerOpen(false)
     setJustCompleted(false)
     setReadPct(0)
     setActiveSection(0)
     requestAnimationFrame(() => getMain()?.scrollTo({ top: 0, behavior: 'smooth' }))
-  }, [])
+  }
 
   const scrollToSection = useCallback((id: string) => {
     const el = document.getElementById(id)
@@ -177,10 +209,26 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
       if (e.key === 'ArrowLeft' && lessonIdx > 0) jump(lessonIdx - 1)
       else if (e.key === 'ArrowRight' && lessonIdx < track.lessons.length - 1) jump(lessonIdx + 1)
+      else if (e.key === 'f' || e.key === 'F') toggleFocus()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [lessonIdx, track.lessons.length, jump])
+  }, [lessonIdx, track.lessons.length, jump, toggleFocus])
+
+  // navigator drawer: Escape closes it and the scroll container locks
+  // while it is open, so the page behind never drifts
+  useEffect(() => {
+    if (!drawerOpen) return
+    const main = getMain()
+    const prevOverflow = main?.style.overflow ?? ''
+    if (main) main.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawerOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      if (main) main.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [drawerOpen])
 
   const completeLesson = async () => {
     await act({ type: 'lesson-complete', lessonId: lesson.id })
@@ -209,6 +257,23 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{backLabel ?? 'All courses'}</span>
+            </button>
+
+            {/* course contents — always on <lg, and on lg+ only in full-page
+                reading mode (there the sidebar is hidden, so the navigator
+                lives in the slide-over drawer) */}
+            <button
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open course contents"
+              title="Course contents"
+              className={cn(
+                'flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 text-[11px] font-semibold text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100',
+                'lg:hidden',
+                focusMode && 'lg:flex',
+              )}
+            >
+              <Compass className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="hidden sm:inline">Contents</span>
             </button>
 
             {/* position */}
@@ -298,41 +363,46 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
         {certified ? (
           <span className="flex items-center gap-1 rounded-md bg-teal-500/15 px-2 py-1 font-bold uppercase tracking-wider text-teal-300"><Award className="h-3 w-3" /> certified</span>
         ) : null}
-        <a
-          href={`/courses/${COURSE_BOOK.file}`}
-          download={COURSE_BOOK.file}
-          className="ml-auto flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-semibold text-zinc-500 transition-colors hover:border-cyan-500/40 hover:text-cyan-300"
-        >
-          <Download className="h-3 w-3" /> Course book PDF
-        </a>
+        <div className="ml-auto flex items-center gap-2">
+          {/* full-page reading toggle (desktop) — widens the canvas and
+              moves the navigator into a drawer */}
+          <button
+            onClick={toggleFocus}
+            aria-pressed={focusMode}
+            title="Full-page reading (F) — hide the side rails and widen the lesson canvas"
+            className="hidden items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-semibold text-zinc-500 transition-colors hover:border-cyan-500/40 hover:text-cyan-300 lg:flex"
+          >
+            {focusMode ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+            {focusMode ? 'Exit full-page' : 'Full-page reading'}
+            <span className="rounded border border-zinc-700/70 bg-zinc-800/70 px-1 py-px font-mono text-[8.5px] font-bold text-zinc-500">F</span>
+          </button>
+          <a
+            href={`/courses/${COURSE_BOOK.file}`}
+            download={COURSE_BOOK.file}
+            className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-semibold text-zinc-500 transition-colors hover:border-cyan-500/40 hover:text-cyan-300"
+          >
+            <Download className="h-3 w-3" /> Course book PDF
+          </a>
+        </div>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[290px_minmax(0,1fr)] 2xl:grid-cols-[290px_minmax(0,1fr)_212px]">
-        {/* ============ left: course navigator (desktop) ============ */}
-        <aside className="hidden lg:sticky lg:top-[84px] lg:block">
-          {navigator}
-        </aside>
+      <div
+        className={cn(
+          'grid items-start gap-5',
+          focusMode
+            ? 'grid-cols-1'
+            : 'lg:grid-cols-[290px_minmax(0,1fr)] 2xl:grid-cols-[290px_minmax(0,1fr)_212px]',
+        )}
+      >
+        {/* ============ left: course navigator (desktop, regular mode) ============ */}
+        {!focusMode ? (
+          <aside className="hidden lg:sticky lg:top-[84px] lg:block">
+            {navigator}
+          </aside>
+        ) : null}
 
         {/* ============ center: the lesson canvas ============ */}
         <div className="min-w-0">
-          {/* mobile navigator toggle */}
-          <div className="lg:hidden">
-            <button
-              onClick={() => setNavOpen((o) => !o)}
-              className="flex w-full items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/60 px-3.5 py-2.5"
-            >
-              <span className="flex min-w-0 items-center gap-2 text-[11.5px] font-bold text-zinc-200">
-                <Compass className="h-4 w-4 shrink-0 text-cyan-400" />
-                <span className="truncate">Course navigator</span>
-                <span className="shrink-0 font-mono text-[10px] font-normal text-zinc-500">
-                  {track.lessons.filter((l) => done.includes(l.id)).length}/{track.lessons.length}
-                </span>
-              </span>
-              <ChevronDown className={cn('h-4 w-4 shrink-0 text-zinc-500 transition-transform', navOpen && 'rotate-180')} />
-            </button>
-            {navOpen ? <div className="mt-2">{navigator}</div> : null}
-          </div>
-
           {/* lesson hero */}
           <header className={cn('relative overflow-hidden rounded-2xl border p-5 sm:p-7',
             isDone ? 'border-teal-500/25 bg-gradient-to-br from-teal-500/[0.07] via-zinc-900/40 to-zinc-900/20' : 'border-zinc-800 bg-gradient-to-br from-cyan-500/[0.07] via-zinc-900/40 to-zinc-900/20')}>
@@ -360,12 +430,13 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                 <CheckCircle2 className="h-3 w-3" /> {kcPassed ? 'checkpoint passed' : 'checkpoint not passed yet'}
               </span>
               <span className="hidden items-center gap-1.5 text-zinc-600 sm:flex"><BookOpen className="h-3.5 w-3.5" /> use ← / → to change lessons</span>
+              <span className="hidden items-center gap-1.5 text-zinc-600 lg:flex"><Maximize2 className="h-3.5 w-3.5" /> press F for full-page reading</span>
             </div>
           </header>
 
           {/* the article: chapter timeline */}
           <article ref={articleRef} className="mt-6 pb-2">
-            <div className="mx-auto w-full max-w-[840px] space-y-10">
+            <div className={cn('mx-auto w-full space-y-10', focusMode ? 'max-w-[1240px]' : 'max-w-[840px]')}>
               {sections.map((sec, si) => (
                 <section
                   key={sec.id}
@@ -491,7 +562,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
           </article>
 
           {/* ============ complete & continue footer ============ */}
-          <div className="mx-auto mt-8 w-full max-w-[840px]">
+          <div className={cn('mx-auto mt-8 w-full', focusMode ? 'max-w-[1240px]' : 'max-w-[840px]')}>
             {isDone ? (
               <div className="relative overflow-hidden rounded-2xl border border-teal-500/30 bg-gradient-to-r from-teal-500/10 via-teal-500/5 to-transparent p-5">
                 {justCompleted ? (
@@ -566,8 +637,9 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
           </div>
         </div>
 
-        {/* ============ right: on-this-lesson scroll-spy rail ============ */}
-        <aside className="hidden 2xl:block">
+        {/* ============ right: on-this-lesson scroll-spy rail (regular mode) ============ */}
+        {!focusMode ? (
+          <aside className="hidden 2xl:block">
           <div className="sticky top-[84px] rounded-2xl border border-zinc-800 bg-zinc-900/40 p-3">
             <div className="px-1 pb-2 text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-600">On this lesson</div>
             <nav aria-label="Lesson sections" className="space-y-0.5">
@@ -609,7 +681,34 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
             </div>
           </div>
         </aside>
+        ) : null}
       </div>
+
+      {/* ============ course navigator drawer (small screens + full-page mode) ============ */}
+      {drawerOpen ? (
+        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Course contents">
+          <button
+            aria-label="Close course contents"
+            onClick={() => setDrawerOpen(false)}
+            className="absolute inset-0 h-full w-full cursor-default bg-zinc-950/70 backdrop-blur-[2px] animate-in fade-in duration-200"
+          />
+          <div className="absolute inset-y-0 left-0 flex w-[348px] max-w-[88vw] flex-col border-r border-zinc-800 bg-zinc-950 p-2.5 shadow-2xl shadow-black/50 animate-in slide-in-from-left fade-in duration-200">
+            <div className="flex shrink-0 items-center justify-between px-1.5 pb-1 pt-1">
+              <span className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-500">
+                <Compass className="h-3.5 w-3.5 text-cyan-400" /> course contents
+              </span>
+              <button
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close"
+                className="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-900 hover:text-zinc-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 [&>div]:max-h-full">{navigator}</div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

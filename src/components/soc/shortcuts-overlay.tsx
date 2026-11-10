@@ -21,6 +21,12 @@ export const GLOBAL_SHORTCUTS: ShortcutDef[] = [
   { keys: 'Esc', label: 'Close overlays (palette, shortcuts, dialogs)' },
 ]
 
+/** Lesson Studio (Academy course reader) bindings — active inside an open course. */
+export const ACADEMY_SHORTCUTS: ShortcutDef[] = [
+  { keys: '← / →', label: 'Previous / next lesson (Lesson Studio)' },
+  { keys: 'F', label: 'Full-page reading on / off (Lesson Studio)' },
+]
+
 /** Triage workspace bindings — active in Alert Triage (keyboard triage mode). */
 export const TRIAGE_SHORTCUTS: ShortcutDef[] = [
   { keys: 'J / K', label: 'Move down / up the queue (selection follows)' },
@@ -34,6 +40,7 @@ export const TRIAGE_SHORTCUTS: ShortcutDef[] = [
 
 const SECTIONS: Array<{ title: string; items: ShortcutDef[] }> = [
   { title: 'Global', items: GLOBAL_SHORTCUTS },
+  { title: 'Lesson Studio — Academy course reader', items: ACADEMY_SHORTCUTS },
   { title: 'Alert Triage — keyboard workflow', items: TRIAGE_SHORTCUTS },
 ]
 
