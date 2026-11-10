@@ -774,11 +774,12 @@ function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump, onOpe
 // TrackReader — the redesigned course page:
 // navigator sidebar + lesson reader with full pedagogy.
 // ============================================================
-function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
+function TrackReader({ track, onBack, onOpenExam, initialLessonId, backLabel }: {
   track: AcademyTrack
   onBack: () => void
   onOpenExam: (id: ExamId) => void
   initialLessonId?: string
+  backLabel?: string
 }) {
   const { act, progress } = useSoc()
   const extras = trackExtras(track.code)
@@ -818,7 +819,7 @@ function TrackReader({ track, onBack, onOpenExam, initialLessonId }: {
       {/* top bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={onBack}>
-          <ChevronLeft className="mr-1 h-3.5 w-3.5" /> All courses
+          <ChevronLeft className="mr-1 h-3.5 w-3.5" /> {backLabel ?? 'All courses'}
         </Button>
         <div className="flex items-center gap-2 text-[10px]">
           {status.complete ? (
@@ -1993,6 +1994,11 @@ export function AcademyView() {
   const [trackCode, setTrackCode] = useState<string | null>(null)
   const [startLessonId, setStartLessonId] = useState<string | undefined>(undefined)
   const [examId, setExamId] = useState<ExamId | null>(null)
+  // v39 fix: opening a course from a career path must clear `pathId`, or the
+  // path console keeps render priority and the course never appears (it only
+  // surfaced after the user clicked back). We remember the origin path so the
+  // course's own back button returns to the path console, not the catalog.
+  const [courseFromPath, setCourseFromPath] = useState<string | null>(null)
 
   // v26: deep link from the Career roadmaps — open the exact exam or the
   // module's first lesson, then clear the seed so back-navigation is natural.
@@ -2023,7 +2029,13 @@ export function AcademyView() {
         <PathConsole
           path={p}
           onBack={() => setPathId(null)}
-          onOpenCourse={(code) => { setTrackCode(code); setStartLessonId(undefined); window.scrollTo({ top: 0 }) }}
+          onOpenCourse={(code) => {
+            setCourseFromPath(pathId)
+            setPathId(null)
+            setTrackCode(code)
+            setStartLessonId(undefined)
+            window.scrollTo({ top: 0 })
+          }}
           onOpenExam={(id) => { setExamId(id); window.scrollTo({ top: 0 }) }}
         />
       )
@@ -2032,7 +2044,24 @@ export function AcademyView() {
   if (trackCode) {
     const track = ACADEMY_TRACKS.find((t) => t.code === trackCode)
     if (track) {
-      return <TrackReader track={track} initialLessonId={startLessonId} onBack={() => { setTrackCode(null); setStartLessonId(undefined) }} onOpenExam={(id) => setExamId(id)} />
+      return (
+        <TrackReader
+          track={track}
+          initialLessonId={startLessonId}
+          backLabel={courseFromPath ? 'Back to path' : undefined}
+          onBack={() => {
+            setTrackCode(null)
+            setStartLessonId(undefined)
+            // opened from a career path → return to that path console
+            if (courseFromPath) {
+              setPathId(courseFromPath)
+              setCourseFromPath(null)
+              window.scrollTo({ top: 0 })
+            }
+          }}
+          onOpenExam={(id) => setExamId(id)}
+        />
+      )
     }
   }
 
