@@ -37,6 +37,8 @@ import {
 } from '@/lib/soc/frameworks-extra'
 import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import { metaForKey } from '@/lib/soc/shared/evidence'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { FrameworkTutorData } from '@/lib/soc/ai-tasks'
 import { TRAINING_CATEGORIES, difficultySpec, lengthSpec, modeSpec } from '@/lib/soc/training/types'
 import { levelsForKey } from '@/lib/soc/shared/level-fit'
 import type { AnalystLevel, TrainingSelection } from '@/lib/soc/training/types'
@@ -261,6 +263,8 @@ function TechniqueCard({ tech, idx, open, onToggle, templateIdx }: {
 }) {
   const setTrainingPreset = useSoc((s) => s.setTrainingPreset)
   const setView = useSoc((s) => s.setView)
+  // v42: AI technique tutor — plain-English + per-tier on-shift usage
+  const tutor = useAiTask<FrameworkTutorData>('framework-tutor')
   const refs = templateIdx.get(tech.id) ?? []
 
   return (
@@ -276,7 +280,50 @@ function TechniqueCard({ tech, idx, open, onToggle, templateIdx }: {
       </button>
       {open ? (
         <div className="space-y-3 border-t border-zinc-800/60 p-3">
-          <p className="text-[11px] leading-relaxed text-zinc-300">{tech.what}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-zinc-300">{tech.what}</p>
+            <AiButton onClick={() => void tutor.run({ techniqueId: tech.id })} busy={tutor.busy} label="AI tutor" className="h-7" />
+          </div>
+
+          {/* v42: AI technique tutor panel */}
+          {tutor.data || tutor.error ? (
+            <AiPanel
+              title={`AI tutor — ${tech.id}`}
+              busy={tutor.busy}
+              error={tutor.error}
+              source={tutor.source}
+              onRetry={() => void tutor.run({ techniqueId: tech.id })}
+              onClose={tutor.clear}
+              note="behavior-first, tier-aware"
+            >
+              {tutor.data ? (
+                <div className="space-y-2">
+                  <p className="text-[11px] leading-relaxed text-zinc-300">{tutor.data.plain}</p>
+                  <div className="grid gap-1.5 sm:grid-cols-3">
+                    {([['L1', tutor.data.onShift.l1, 'text-teal-300 border-teal-500/40 bg-teal-500/5'], ['L2', tutor.data.onShift.l2, 'text-amber-300 border-amber-500/40 bg-amber-500/5'], ['L3', tutor.data.onShift.l3, 'text-fuchsia-300 border-fuchsia-500/40 bg-fuchsia-500/5']] as const).map(([tier, text, tone]) => (
+                      <div key={tier} className={cn('rounded border px-2 py-1.5', tone)}>
+                        <div className="font-mono text-[9px] font-bold uppercase tracking-wider">{tier}</div>
+                        <p className="mt-0.5 text-[10px] leading-relaxed text-zinc-300/90">{text}</p>
+                      </div>
+                    ))}
+                  </div>
+                  {tutor.data.detect.length ? (
+                    <div>
+                      <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">detection angles</span>
+                      <ul className="mt-1 space-y-1">
+                        {tutor.data.detect.map((d, i) => (
+                          <li key={i} className="flex items-start gap-1.5 text-[10.5px] leading-relaxed text-zinc-400">
+                            <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-emerald-400" /> {d}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <p className="text-[10px] leading-relaxed text-cyan-700 dark:text-cyan-300/90">{tutor.data.here}</p>
+                </div>
+              ) : null}
+            </AiPanel>
+          ) : null}
           <div className="grid gap-3 md:grid-cols-2">
             <Block title="Data sources" items={tech.sources} tone="text-cyan-400/90" />
             <Block title="Detection advice" items={tech.detection} tone="text-emerald-400/90" />

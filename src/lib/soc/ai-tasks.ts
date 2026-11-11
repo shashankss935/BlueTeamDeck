@@ -22,9 +22,19 @@
 //   career-roadmap    → Career Progress (AI development coach)
 //   nl-query          → SIEM Terminal (natural language → query)
 //   copilot           → Global ⌘J copilot drawer (every view)
+//
+// v42 — "AI everywhere, phase 2" (the remaining high-value surfaces):
+//   sigma-review      → Sigma Lab (AI detection-engineering coach)
+//   mail-analyst      → Mail & Malware (AI email analyst, verdict-safe)
+//   ioa-tuning        → IOA Detections (AI rule-pack tuner)
+//   network-analyst   → Network Monitor (AI traffic analyst)
+//   playbook-advisor  → Playbooks (AI SOAR coverage advisor)
+//   coldcase-review   → Cold Cases (AI case consultant)
+//   framework-tutor   → Frameworks (AI ATT&CK technique tutor)
+//   home-guide        → Home (AI range instructor — "what now?")
 // ============================================================
 
-import { getFullState, redactAlert, type PlatformAlert, type Progress, type Metrics } from '@/lib/soc/store'
+import { getFullState, getAlertById, redactAlert, type PlatformAlert, type Progress, type Metrics } from '@/lib/soc/store'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-tracks'
 import { skillProfile, readiness, recommendNext, type SkillProfile } from '@/lib/soc/training/engine'
 import type { LevelReadiness } from '@/lib/soc/training/types'
@@ -32,14 +42,21 @@ import { calibrationReport, readTechniqueLog } from '@/lib/soc/insights'
 import { buildAfterActionReport } from '@/lib/soc/after-action'
 import { levelFor } from '@/lib/soc/academy'
 import { QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
+import { ATTACK_TECHNIQUES, type AttackTechnique } from '@/lib/soc/frameworks'
+import { PLAYBOOKS } from '@/lib/soc/playbooks'
+import { IOA_RULES } from '@/lib/soc/ioa'
+import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
+import { db } from '@/lib/db'
 import { aiJson, aiChat } from './ai'
 
 export type AiTask =
   | 'briefing' | 'quiz-coach' | 'study-plan' | 'hunt-hypotheses'
   | 'incident-narrative' | 'vuln-brief' | 'career-roadmap'
   | 'nl-query' | 'copilot'
+  | 'sigma-review' | 'mail-analyst' | 'ioa-tuning' | 'network-analyst'
+  | 'playbook-advisor' | 'coldcase-review' | 'framework-tutor' | 'home-guide'
 
-export const AI_TASKS: AiTask[] = ['briefing', 'quiz-coach', 'study-plan', 'hunt-hypotheses', 'incident-narrative', 'vuln-brief', 'career-roadmap', 'nl-query', 'copilot']
+export const AI_TASKS: AiTask[] = ['briefing', 'quiz-coach', 'study-plan', 'hunt-hypotheses', 'incident-narrative', 'vuln-brief', 'career-roadmap', 'nl-query', 'copilot', 'sigma-review', 'mail-analyst', 'ioa-tuning', 'network-analyst', 'playbook-advisor', 'coldcase-review', 'framework-tutor', 'home-guide']
 
 export interface TaskOutcome {
   ok: boolean
@@ -556,6 +573,425 @@ function careerRoadmapFallback(c: CareerCtx): CareerRoadmapData {
 }
 
 /* ============================================================
+   v42 tasks — AI everywhere, phase 2
+   Sigma Lab · Mail & Malware · IOA Detections · Network
+   Monitor · Playbooks · Cold Cases · Frameworks · Home
+   ============================================================ */
+
+/* ---------------- Task: sigma-review — Sigma Lab coach ---------------- */
+
+export interface SigmaReviewPayload {
+  scenario: string
+  brief: string
+  goal: string
+  mustFire: string[]
+  mustSilence: string[]
+  yaml: string
+  fired: string[]
+  silent: string[]
+  parseErrors?: string[]
+}
+
+export interface SigmaReviewData {
+  read: string
+  gaps: string[]
+  next: string
+  concepts: string[]
+}
+
+function isSigmaReviewPayload(p: unknown): p is SigmaReviewPayload {
+  if (typeof p !== 'object' || p === null) return false
+  const s = p as SigmaReviewPayload
+  return typeof s.scenario === 'string' && s.scenario.trim().length > 0
+    && typeof s.yaml === 'string' && s.yaml.length > 0 && s.yaml.length <= 6000
+    && Array.isArray(s.fired) && Array.isArray(s.silent)
+}
+
+/** Deterministic rule coach: compares the last run against the exercise
+ *  goal and names the gap WITHOUT writing the solution rule. */
+function sigmaReviewFallback(p: SigmaReviewPayload): SigmaReviewData {
+  const missed = (Array.isArray(p.mustFire) ? p.mustFire : []).filter((id) => !p.fired.includes(id))
+  const falseHits = (Array.isArray(p.mustSilence) ? p.mustSilence : []).filter((id) => p.fired.includes(id))
+  const gaps: string[] = []
+  const concepts: string[] = []
+  if (p.parseErrors?.length) {
+    gaps.push(`The YAML does not parse yet: ${p.parseErrors[0]} — fix the structure before tuning logic.`)
+    concepts.push('Sigma structure: title → logsource → detection (selections + condition)')
+  }
+  if (falseHits.length) {
+    gaps.push(`The rule fires on benign row${falseHits.length > 1 ? 's' : ''} ${falseHits.join(', ')} — compare that row's field values against a row it should catch: the discriminator is a FIELD they do not share, not a lower threshold.`)
+    concepts.push('fields are AND (tighten); value lists are OR (widen)')
+  }
+  if (missed.length) {
+    gaps.push(`The rule stays silent on malicious row${missed.length > 1 ? 's' : ''} ${missed.join(', ')} — the selection is too narrow: does every field in it actually appear (same value shape) on those rows?`)
+    concepts.push('Modifiers: |contains / |startswith / |endswith / |re')
+  }
+  if (!gaps.length) {
+    gaps.push('The run passes — now harden it: would the rule survive the attacker changing one value (a different parent binary, a different domain)? Match the behavior, not the exact string.')
+    concepts.push('falsepositives: documents the known benign — the rule should exclude it structurally')
+  }
+  return {
+    read: `Your rule currently fires on ${p.fired.length ? p.fired.join(', ') : 'nothing'} and stays silent on ${p.silent.length ? p.silent.join(', ') : 'everything'}. Goal: ${p.goal}`,
+    gaps: gaps.slice(0, 3),
+    next: p.parseErrors?.length
+      ? 'Fix the parse error first, then Validate & run to get a baseline.'
+      : falseHits.length
+        ? 'Add a second selection for the discriminator and require both in the condition (selection and discriminator).'
+        : missed.length
+          ? 'Loosen the over-specific field — try a modifier instead of an exact match.'
+          : 'Pass achieved — try the next scenario, or tighten the rule against one-value evasion.',
+    concepts: concepts.slice(0, 3),
+  }
+}
+
+/* ---------------- Task: mail-analyst — Mail & Malware ---------------- */
+
+export interface MailAnalystData {
+  read: string
+  authStory: string
+  indicators: Array<{ what: string; why: string }>
+  nextSteps: string[]
+}
+
+/** Verdict-safe email digest — same discipline as buildAlertDigest:
+ *  grading fields (groundTruth/why/actions) never enter the prompt.
+ *  Sandbox verdicts and URL reputation ARE analyst-visible evidence
+ *  (the Mail view renders them), so they are safe to include. */
+export function buildMailDigest(a: PlatformAlert) {
+  const ev = a.evidence as Record<string, unknown> | undefined
+  const email = (ev?.email ?? {}) as Record<string, unknown>
+  const endpoint = (ev?.endpoint ?? null) as Record<string, unknown> | null
+  const pick = <T,>(v: unknown, n: number): T[] => (Array.isArray(v) ? (v.slice(0, n) as T[]) : [])
+  return {
+    alert: buildAlertDigest(a),
+    email: {
+      from: str(email.from, 120), replyTo: str(email.replyTo, 120), subject: str(email.subject, 160),
+      recipients: pick<string>(email.recipients, 6),
+      spf: str(email.spf, 40), dkim: str(email.dkim, 40), dmarc: str(email.dmarc, 40),
+      deliveryStatus: str(email.deliveryStatus, 60),
+      attachments: pick<Record<string, unknown>>(email.attachments, 6).map((x) => ({
+        name: str(x.name, 60), type: str(x.type, 40), size: str(x.size, 20), sandboxVerdict: str(x.sandboxVerdict, 60),
+      })),
+      urls: pick<Record<string, unknown>>(email.urls, 8).map((x) => ({ url: str(x.url, 120), verdict: str(x.verdict, 40) })),
+    },
+    detonation: endpoint
+      ? {
+          deviceId: str(endpoint.deviceId, 40), os: str(endpoint.os, 40), sandboxVerdict: str(endpoint.sandboxVerdict, 60),
+          processes: pick<Record<string, unknown>>(endpoint.processTree, 8).map((x) => ({ name: str(x.name, 40), cmd: str(x.cmd, 120), verdict: str(x.verdict, 40) })),
+        }
+      : null,
+  }
+}
+
+function mailAnalystFallback(d: ReturnType<typeof buildMailDigest>): MailAnalystData {
+  const e = d.email
+  const bad = (v: string) => /fail|none|softfail/i.test(v)
+  const authBits: string[] = []
+  const indicators: Array<{ what: string; why: string }> = []
+  if (bad(e.spf)) authBits.push(`SPF ${e.spf}`)
+  if (bad(e.dkim)) authBits.push(`DKIM ${e.dkim}`)
+  if (bad(e.dmarc)) authBits.push(`DMARC ${e.dmarc}`)
+  if (authBits.length) indicators.push({ what: `Authentication failure: ${authBits.join(' · ')}`, why: 'The sending domain did not authorize this message — spoofing is on the table. Check whether the sender domain is a lookalike of a real one.' })
+  const badAtt = e.attachments.filter((x) => /malicious|ransom|crypto|phish|credential|c2/i.test(x.sandboxVerdict))
+  if (badAtt.length) indicators.push({ what: `Attachment detonated malicious: ${badAtt.map((x) => x.name).join(', ')}`, why: 'The sandbox observed malicious behavior — treat the message as weaponized regardless of the sender story.' })
+  const badUrls = e.urls.filter((x) => /malicious|phish|credential/i.test(x.verdict))
+  if (badUrls.length) indicators.push({ what: `URL flagged: ${badUrls.slice(0, 3).map((x) => x.url).join(' · ')}`, why: 'Reputation verdicts on links are strong triage signals — check the domain against the registered sender.' })
+  if (e.replyTo && e.from && e.replyTo.toLowerCase() !== e.from.toLowerCase()) indicators.push({ what: `Reply-To differs from From (${e.replyTo} vs ${e.from})`, why: 'Classic reply-chain setup — replies would go to the attacker, not the displayed sender.' })
+  if (d.detonation?.sandboxVerdict && /malicious/i.test(d.detonation.sandboxVerdict)) indicators.push({ what: `Endpoint detonation: ${d.detonation.sandboxVerdict}`, why: 'The payload executed on an endpoint — pivot to the host and check persistence and C2.' })
+  if (!indicators.length) indicators.push({ what: 'No hard indicators in the visible evidence', why: 'Decide from context: sender/recipient relationship, thread plausibility, and what the raw headers say about the path.' })
+  return {
+    read: `"${e.subject}" from ${e.from}${e.recipients.length ? ` to ${e.recipients.join(', ')}` : ''} — delivery ${e.deliveryStatus || 'delivered'}.`,
+    authStory: authBits.length
+      ? `The message FAILED the internet-level authentication checks (${authBits.join(', ')}) — the sending infrastructure is not authorized by the domain in the From header.`
+      : 'Authentication passes — the message came from infrastructure the domain authorizes. That does not clear it (compromised accounts send authenticated phishing too), but spoofing is less likely.',
+    indicators: indicators.slice(0, 4),
+    nextSteps: [
+      'Open the raw headers (RFC 5322) and read the Received chain — who actually connected (IP/ASN) vs who the From claims.',
+      'Pivot every URL and attachment hash into the Threat Intel view.',
+      'Check campaign peers — the same chain hitting multiple recipients changes the disposition math.',
+      'Decide the disposition (report phish / release / quarantine) and record WHY in the triage notes.',
+    ],
+  }
+}
+
+/* ---------------- Task: ioa-tuning — IOA rule pack ---------------- */
+
+export interface IoaTuningPayload {
+  modes: Record<string, unknown>
+  telemetry: Array<{ id: string; fires: number; fires24h: number; confirmRate: number | null }>
+  openMatches: Array<{ id: string; entity: string; severity: string }>
+}
+
+export interface IoaTuningData {
+  headline: string
+  tune: Array<{ rule: string; change: 'quiet' | 'balanced' | 'aggressive' | 'keep'; why: string }>
+  coverage: string
+  watch: string
+}
+
+function isIoaTuningPayload(p: unknown): p is IoaTuningPayload {
+  if (typeof p !== 'object' || p === null) return false
+  const s = p as IoaTuningPayload
+  return typeof s.modes === 'object' && s.modes !== null && Array.isArray(s.telemetry)
+}
+
+function ioaRuleName(id: string): string {
+  return IOA_RULES.find((r) => r.id === id)?.name ?? id
+}
+
+function ioaTuningFallback(p: IoaTuningPayload): IoaTuningData {
+  const tune: IoaTuningData['tune'] = []
+  for (const t of p.telemetry.slice(0, 20)) {
+    if (t.fires >= 3 && t.confirmRate != null && t.confirmRate < 0.34) {
+      tune.push({ rule: ioaRuleName(t.id), change: 'quiet', why: `${t.fires} fires but only ${Math.round(t.confirmRate * 100)}% confirmed — the thresholds are looser than your standard. Quiet mode raises the floor.` })
+    } else if (t.fires === 0) {
+      const r = IOA_RULES.find((x) => x.id === t.id)
+      tune.push({ rule: ioaRuleName(t.id), change: r?.severity === 'Critical' ? 'aggressive' : 'keep', why: r?.severity === 'Critical' ? 'No fires yet on a Critical-severity behavior — aggressive mode widens the window so the first sighting is not missed.' : 'No fires and no noise — leave it as it is.' })
+    } else if (t.confirmRate == null) {
+      tune.push({ rule: ioaRuleName(t.id), change: 'keep', why: `${t.fires} fire${t.fires === 1 ? '' : 's'} still unjudged — verdict them (confirm/dismiss) before tuning; unjudged fires tune blind.` })
+    }
+  }
+  const noisy = tune.filter((x) => x.change === 'quiet').length
+  const seen = new Set(p.telemetry.map((t) => t.id))
+  const hottest = p.telemetry.slice().sort((a, b) => b.fires24h - a.fires24h)[0]
+  return {
+    headline: `${p.openMatches.length} open correlation match${p.openMatches.length === 1 ? '' : 'es'} · ${noisy} rule${noisy === 1 ? '' : 's'} trending noisy${noisy ? ' — quiet-mode candidates' : ''} · ${p.telemetry.filter((t) => t.fires === 0).length} rule(s) never fired.`,
+    tune: tune.slice(0, 4),
+    coverage: `Pack in view: ${seen.size} of ${IOA_RULES.length} rules. Rules with zero lifetime fires are coverage, not waste — they are the tripwires you hope stay dark. Check the Threat Hunt view for techniques with NO rule coverage at all.`,
+    watch: hottest && hottest.fires24h > 0
+      ? `${ioaRuleName(hottest.id)} is the fastest-moving rule in the last 24h — watch its confirm rate.`
+      : 'No rule fired in the last 24h — the floor is quiet.',
+  }
+}
+
+/* ---------------- Task: network-analyst — Network Monitor ---------------- */
+
+export interface NetworkDigestPayload {
+  flows: number
+  dns: number
+  ids: number
+  topTalkers: Array<{ ip: string; hits: number; denied: number; ports: string[] }>
+  dnsHot: Array<{ qname: string; qtype: string; client: string; malicious?: boolean }>
+  idsHits: Array<{ sigId: string; msg: string }>
+  iocs: Array<{ value: string; kinds: string[] }>
+  anomaly?: string
+}
+
+export interface NetworkAnalystData {
+  headline: string
+  findings: Array<{ title: string; detail: string; severity: 'high' | 'medium' | 'low' }>
+  pivots: string[]
+}
+
+function isNetworkDigestPayload(p: unknown): p is NetworkDigestPayload {
+  if (typeof p !== 'object' || p === null) return false
+  const s = p as NetworkDigestPayload
+  return typeof s.flows === 'number' && Array.isArray(s.topTalkers) && Array.isArray(s.idsHits)
+}
+
+function networkAnalystFallback(p: NetworkDigestPayload): NetworkAnalystData {
+  const findings: NetworkAnalystData['findings'] = []
+  const top = p.topTalkers[0]
+  if (top && top.denied > 20) {
+    findings.push({ title: `${top.ip} is hammering the perimeter`, detail: `${top.denied} denied connections across ports ${top.ports.slice(0, 4).join(', ') || 'multiple'} — this deny volume reads as scanning or brute force, not human browsing.`, severity: top.denied > 60 ? 'high' : 'medium' })
+  }
+  const mal = p.dnsHot.filter((q) => q.malicious)
+  if (mal.length) {
+    findings.push({ title: `${mal.length} DNS lookup${mal.length === 1 ? '' : 's'} matched threat-intel IOCs`, detail: `Domains: ${mal.slice(0, 3).map((q) => q.qname).join(', ')}${mal.length > 3 ? ` (+${mal.length - 3} more)` : ''}. A host resolving known-malicious infrastructure is the strongest pivot on this screen.`, severity: 'high' })
+  }
+  const brut = p.idsHits.filter((h) => /brut|password|auth/i.test(h.msg))
+  if (brut.length) findings.push({ title: 'IDS sees credential attacks', detail: `${brut.length} signature hit${brut.length === 1 ? '' : 's'} matching authentication attack patterns (${brut[0]?.msg.slice(0, 60)}…) — join against IAM logs for the same source.`, severity: 'medium' })
+  if (p.iocs.length) findings.push({ title: `${p.iocs.length} distinct IOC sighting${p.iocs.length === 1 ? '' : 's'}`, detail: `${p.iocs.slice(0, 4).map((i) => i.value).join(', ')} — pivot each into the Threat Intel view for feed context.`, severity: 'medium' })
+  if (!findings.length) findings.push({ title: 'No single standout on the wire', detail: `${p.flows} flows and ${p.dns} DNS lookups parsed; the IDS log is quiet. Watch for NEW external destinations from internal servers — east-west rules catch what the perimeter never sees.`, severity: 'low' })
+  return {
+    headline: `${p.flows} flows · ${p.dns} DNS · ${p.ids} IDS hits · ${p.iocs.length} IOC sightings${p.anomaly ? ` · engine anomaly: ${p.anomaly}` : ''}`,
+    findings: findings.slice(0, 4),
+    pivots: [
+      'Sort the flow table by DENY count — the top external source is usually the story.',
+      'Cross-reference DNS qnames against the IOC index (flame icons flag them inline).',
+      'Export the table (CSV) and join source IPs in the SIEM terminal: query src_ip=<ip> | stats count by type.',
+    ],
+  }
+}
+
+/* ---------------- Task: playbook-advisor — SOAR coverage ---------------- */
+
+export interface PlaybookAdvisorData {
+  headline: string
+  covered: Array<{ alert: string; playbook: string }>
+  gaps: Array<{ need: string; why: string }>
+  improve: string[]
+}
+
+function playbookCtx(state: Awaited<ReturnType<typeof getFullState>>) {
+  const open = state.alerts.filter((a) => a.status !== 'Resolved')
+  const rows = open.map((a) => {
+    const matches = PLAYBOOKS.filter((pb) => {
+      const wants = pb.appliesTo.map((w) => w.toLowerCase())
+      return wants.some((w) => a.type.toLowerCase().includes(w) || w.includes(a.type.toLowerCase()) || a.title.toLowerCase().includes(w))
+    }).map((pb) => pb.title)
+    return { alert: a.title, type: a.type, severity: a.severity, playbooks: matches }
+  })
+  return {
+    openCount: open.length,
+    rows,
+    matchedPairs: rows.filter((r) => r.playbooks.length > 0).flatMap((r) => r.playbooks.slice(0, 2).map((pb) => ({ alert: r.alert, playbook: pb }))),
+    uncovered: rows.filter((r) => r.playbooks.length === 0),
+  }
+}
+
+function playbookAdvisorFallback(ctx: ReturnType<typeof playbookCtx>): PlaybookAdvisorData {
+  return {
+    headline: `${ctx.openCount} open alert${ctx.openCount === 1 ? '' : 's'} · ${ctx.matchedPairs.length} covered by a playbook · ${ctx.uncovered.length} with NO matching playbook.`,
+    covered: ctx.matchedPairs.slice(0, 4),
+    gaps: ctx.uncovered.slice(0, 3).map((r) => ({
+      need: r.alert,
+      why: `Category ${r.type} — no playbook's appliesTo matches it. Either it belongs to an existing playbook's scope (amend the playbook) or it needs a new one.`,
+    })),
+    improve: [
+      'Run a playbook against its matched alerts from the Playbooks view — run history is tracked per step.',
+      'Amend playbooks where your real steps diverge from the canned ones (amendments are kept in the run).',
+      'Check coverage BEFORE the queue grows — matched pairs deep-link straight into triage.',
+    ],
+  }
+}
+
+/* ---------------- Task: coldcase-review — Cold Case consultant ---------------- */
+
+export interface ColdcaseReviewData {
+  story: string
+  leads: Array<{ lead: string; why: string }>
+  lesson: string
+  reopen: string
+}
+
+/** Verdict-safe cold-case digest. The UI already frames cold cases as
+ *  real intrusions that outlasted the queue (public), but the grading
+ *  fields (groundTruth/why/actions/triageGuide) still never enter the
+ *  AI prompt — the consultant reconstructs from telemetry, not truth. */
+export async function coldcaseDigest(id: string) {
+  const row = await db.coldCase.findUnique({ where: { id } }).catch(() => null)
+  if (!row) return null
+  let snap: Record<string, unknown> = {}
+  try { snap = JSON.parse(row.snapshot) as Record<string, unknown> } catch { snap = {} }
+  const { groundTruth, why, actions, triageGuide, ...rest } = snap as Record<string, unknown> & { groundTruth?: unknown; why?: unknown; actions?: unknown; triageGuide?: unknown }
+  void groundTruth; void why; void actions; void triageGuide
+  return {
+    id: row.id, title: row.title, severity: row.severity, category: row.category, reason: row.reason,
+    status: row.status, sealedAt: row.sealedAt.toISOString(),
+    ageDays: Math.max(0, Math.round((Date.now() - row.sealedAt.getTime()) / 86_400_000)),
+    snapshot: rest,
+  }
+}
+
+function coldcaseReviewFallback(d: NonNullable<Awaited<ReturnType<typeof coldcaseDigest>>>): ColdcaseReviewData {
+  const a = d.snapshot as { type?: string; mitreName?: string; mitreTactic?: string; description?: string }
+  return {
+    story: `${d.title} (${d.severity}, ${d.category}) is an intrusion that outlasted the queue — sealed ${d.ageDays} day${d.ageDays === 1 ? '' : 's'} ago${a.mitreName ? ` carrying ${a.mitreTactic ? `${a.mitreTactic} / ` : ''}${a.mitreName}` : ''}. The full detection payload survived in the snapshot: everything the original analyst could see is still there.`,
+    leads: [
+      { lead: 'Re-read the raw log line', why: 'The snapshot keeps the original detection context — timestamps, host, and the exact field values the rule fired on.' },
+      { lead: 'Work the evidence tabs', why: 'Endpoint/network/email evidence from the original alert is preserved — rebuild the timeline before deciding anything.' },
+      { lead: 'Use the retro intel hit on reopen', why: 'The reopened copy re-enters the live queue with a feed verdict on the IOC — third-party attribution the original analyst never had.' },
+    ],
+    lesson: 'Cold cases are the cost of slow triage: SLA clocks are not paperwork, they are the difference between an alert and an incident.',
+    reopen: 'Reopen the case to inherit it as a fresh alert with the new intel hit, then work it through Alert Triage like any live detection.',
+  }
+}
+
+/* ---------------- Task: framework-tutor — ATT&CK technique tutor ---------------- */
+
+export interface FrameworkTutorData {
+  plain: string
+  onShift: { l1: string; l2: string; l3: string }
+  detect: string[]
+  here: string
+}
+
+/** Platform templates exercising a technique (same index the Frameworks
+ *  view builds client-side — groundTruth labels are public there). */
+function templateRefsFor(mitreId: string): Array<{ key: string; title: string; severity: string }> {
+  const out: Array<{ key: string; title: string; severity: string }> = []
+  for (const t of ALERT_TEMPLATES) {
+    const g = t.gen()
+    if (g.mitreId === mitreId || g.mitreId.split('.')[0] === mitreId) out.push({ key: t.key, title: g.title, severity: g.severity })
+  }
+  return out.slice(0, 6)
+}
+
+function frameworkTutorFallback(tech: AttackTechnique, templates: Array<{ key: string; title: string; severity: string }>): FrameworkTutorData {
+  return {
+    plain: `${tech.name} (${tech.id}, ${tech.tactic}): ${tech.what}`,
+    onShift: {
+      l1: `Recognize the tag: an alert carrying ${tech.id} means the behavior is ${tech.tactic.toLowerCase()} — answer that tactic's question instead of memorizing the technique name.`,
+      l2: `Correlate: place it in the stage progression, scope every host/user showing it, and separate observed from inferred.`,
+      l3: `Engineer the detection: ${tech.lookalikes[0] ? `beware the benign lookalike — ${tech.lookalikes[0]}` : 'write and tune the rule'} — the lookalike staying quiet is the quality bar.`,
+    },
+    detect: tech.detection.slice(0, 3),
+    here: templates.length
+      ? `Live in this platform: ${templates.slice(0, 3).map((t) => `${t.title} (${t.severity})`).join(' · ')} — train them from the ATT&CK tab.`
+      : 'No alert template currently exercises this technique — it is in the library for theory.',
+  }
+}
+
+/* ---------------- Task: home-guide — AI range instructor ---------------- */
+
+export interface HomeGuideData {
+  now: string
+  nowWhy: string
+  path: Array<{ step: string; where: string }>
+  tip: string
+}
+
+async function homeGuideContext() {
+  const state = await getFullState()
+  const [ready, recs] = await Promise.all([readiness(), recommendNext()])
+  const academy = academyCtx(state.progress)
+  const openCrit = state.alerts.filter((a) => a.severity === 'Critical' && a.status !== 'Resolved').length
+  const coldCount = await db.coldCase.count({ where: { status: 'cold' } }).catch(() => 0)
+  return { state, ready, recs, academy, openCrit, coldCount }
+}
+
+function homeGuideFallback(ctx: Awaited<ReturnType<typeof homeGuideContext>>): HomeGuideData {
+  const { state, academy, openCrit, coldCount, recs } = ctx
+  const firstTime = state.progress.totalTriages === 0 && academy.doneCount === 0
+  if (firstTime) {
+    return {
+      now: 'Take the 2-minute onboarding tour, then triage your first alert',
+      nowWhy: 'The tour wires the floor into your head — and the first classification is what every later stat builds on.',
+      path: [
+        { step: 'Onboarding tour (2 min)', where: 'home' },
+        { step: 'Triage one alert end-to-end with the AI mentor tab open', where: 'triage' },
+        { step: `First lesson: ${academy.nextLesson}`, where: 'academy' },
+      ],
+      tip: 'The AI mentor never gives the verdict — it teaches the path. That is deliberate: the judgment call is the skill.',
+    }
+  }
+  if (openCrit > 0) {
+    return {
+      now: `Work the ${openCrit} critical alert${openCrit === 1 ? '' : 's'} in the queue`,
+      nowWhy: 'Critical SLA is 30 minutes — the fastest XP and the sharpest risk on the floor right now.',
+      path: [
+        { step: 'Clear the critical queue', where: 'triage' },
+        { step: recs[0] ? `Training Lab: ${recs[0].label}` : 'Run a Training Lab scenario', where: 'training' },
+        { step: academy.doneCount < academy.totalLessons ? `Next lesson: ${academy.nextLesson}` : 'Sit a certification exam', where: 'academy' },
+      ],
+      tip: 'Log pre-disposition confidence — the calibration coach on Career Progress only gets sharper with data.',
+    }
+  }
+  const rec = recs[0]
+  return {
+    now: rec ? rec.label : 'Run a Training Lab scenario at your level',
+    nowWhy: rec ? rec.reason : 'Scenario decisions build the skill profile every recommendation personalizes from.',
+    path: [
+      { step: rec ? rec.label : 'Training Lab scenario', where: 'training' },
+      { step: academy.doneCount < academy.totalLessons ? `Lesson: ${academy.nextLesson}` : 'Rewind quiz on your weakest track', where: 'academy' },
+      { step: coldCount > 0 ? `Reopen a cold case (${coldCount} waiting)` : 'Interview Room: one technical round', where: coldCount > 0 ? 'coldcase' : 'interview' },
+    ],
+    tip: `Streak: ${state.progress.streak} day${state.progress.streak === 1 ? '' : 's'} — one session a day keeps it alive.`,
+  }
+}
+
+/* ============================================================
    Task: nl-query — SIEM Terminal natural language → query
    ============================================================ */
 
@@ -616,6 +1052,22 @@ async function copilotContext(p: CopilotPayload): Promise<{ system: string; user
     const a = state.alerts.find((x) => x.id === p.alertId)
     if (a) ctxBlock = `The analyst is triaging this alert:\n${JSON.stringify(buildAlertDigest(a))}\n\nHARD RULE: NEVER state or hint at the alert's hidden verdict fields (whether it is truly malicious). Teach HOW to decide — what evidence would confirm or rule out the suspicion.`
     else ctxBlock = 'The analyst is in Alert Triage with no specific alert selected.'
+  } else if (p.view === 'mail' && p.alertId) {
+    const a = await getAlertById(p.alertId)
+    if (a?.evidence?.email) {
+      ctxBlock = `The analyst is triaging this email in Mail & Malware:\n${JSON.stringify(buildMailDigest(a))}\n\nHARD RULE: NEVER state or hint at the alert's hidden verdict fields. Teach the decision path: headers, SPF/DKIM/DMARC, URLs, detonation evidence.`
+    } else {
+      ctxBlock = 'The analyst is in Mail & Malware with no message selected.'
+    }
+  } else if (p.view === 'coldcase') {
+    const cases = await db.coldCase.findMany({ orderBy: { sealedAt: 'desc' }, take: 8 }).catch(() => [])
+    ctxBlock = cases.length
+      ? `The analyst is in the Cold Case archive (unsolved true positives that aged out of the queue — public framing):\n${JSON.stringify(cases.map((c) => ({ id: c.id, title: c.title, severity: c.severity, category: c.category, status: c.status })))}`
+      : 'The analyst is in the Cold Case archive; it is currently empty.'
+  } else if (p.view === 'detections') {
+    ctxBlock = `The analyst is in IOA Detections (a behavioral correlation rule pack with quiet/balanced/aggressive modes). Rules: ${IOA_RULES.slice(0, 12).map((r) => `${r.name} (${r.mitre.id})`).join('; ')}. The Sigma Lab (hand-written Sigma YAML exercises) is on this screen too.\n\nLive ops picture:\n${JSON.stringify(buildOpsDigest(state))}`
+  } else if (p.view === 'playbooks') {
+    ctxBlock = `The analyst is in Playbooks (SOAR). Catalog: ${PLAYBOOKS.map((pb) => `${pb.title} [${pb.severity}, applies to: ${pb.appliesTo.join('/')}]`).join('; ')}.\n\nOpen alerts now:\n${state.alerts.filter((a) => a.status !== 'Resolved').slice(0, 10).map(alertLine).join('\n') || 'none'}`
   } else if (p.view === 'dashboard') {
     ctxBlock = `Live ops picture:\n${JSON.stringify(buildOpsDigest(state))}`
   } else if (p.view === 'academy') {
@@ -696,6 +1148,47 @@ Grammar:\n${QUERY_GRAMMAR}
 Data shape in THIS environment: severity uses capitalized values (Critical/High/Medium/Low/Info); the richest fields are severity, type, source, host, user, mitre_id, mitre_tactic, risk; alert status values are New/Investigating/Classified/Escalated/Resolved — there is no "failed" status, so for failed-logon asks query the technique or keyword instead (e.g. query mitre_id=T1110 or query "Failed password").
 Output JSON: {"query": string (MUST start with "query ", single line, <=${QUERY_LIMITS.maxQueryLength} chars, <=${QUERY_LIMITS.maxStages} pipe stages), "explain": string (<=140 chars, what the query returns in plain words)}
 If the ask is impossible in this grammar, return the CLOSEST answerable query and explain the limitation in "explain".`,
+  },
+  /* ---------- v42 prompts ---------- */
+  sigmaReview: {
+    system: `You are the AI detection-engineering coach in the Sigma Lab of CyberRange SOC. The trainee wrote a Sigma YAML rule for a canned exercise; you get the exercise brief, the goal (which events must fire / stay silent), their current YAML and the last run result.
+Output JSON: {"read": string (<=160 chars: what their rule currently does, in words), "gaps": [1-3 strings: the SPECIFIC gap — name the rows and the shape of the discriminating field, Socratically], "next": string (<=140 chars: ONE concrete next move), "concepts": [1-3 Sigma concepts to review: modifiers, lists-as-OR, fields-as-AND, conditions, falsepositives]}
+HARD RULE: never write or outline a complete corrected detection block or the exact solution values — coach the DISCIPLINE (which field family discriminates, which modifier shape), not the answer. If their rule already passes, coach hardening and evasion-resistance.`,
+  },
+  mailAnalyst: {
+    system: `You are the AI email analyst in the Mail & Malware view of CyberRange SOC, coaching a trainee triaging one message. You get a verdict-safe digest: headers, SPF/DKIM/DMARC, attachments with sandbox verdicts, URLs, detonation.
+Output JSON: {"read": string (<=200 chars: the message story in one breath), "authStory": string (<=220 chars: what the auth results do and do NOT prove), "indicators": [{"what": string, "why": string (<=140 chars)}] (2-4, ordered by triage weight), "nextSteps": [3-4 strings, each a concrete check or pivot]}
+Rules: NEVER state the alert's final graded verdict — teach the decision path. Tie advice to the actual field values given. Call out Reply-To vs From mismatches and lookalike domains when the data shows them.`,
+  },
+  ioaTuning: {
+    system: `You are the AI detection engineer for the IOA rule pack in CyberRange SOC. The trainee manages behavioral correlation rules (quiet/balanced/aggressive modes); you get rule metadata, their current modes, fire telemetry, confirm rates and open matches.
+Output JSON: {"headline": string (<=140 chars with real numbers), "tune": [{"rule": string (rule name), "change": "quiet"|"balanced"|"aggressive"|"keep", "why": string (<=150 chars)}] (2-4 items, only where a change is actually justified), "coverage": string (<=200 chars: what the pack does NOT see — honest gaps), "watch": string (<=140 chars)}
+Discipline: recommend tuning only from EVIDENCE (fires vs confirm rate); unjudged fires are a verdict-first problem, not a threshold problem. Never recommend aggressive mode just to "catch more".`,
+  },
+  networkAnalyst: {
+    system: `You are the AI network analyst in the Network Monitor of CyberRange SOC. You get a compact digest of the current wire: flow counts, top talkers (deny counts + ports), DNS hot list, IDS signature hits, IOC sightings and the engine anomaly flag.
+Output JSON: {"headline": string (<=140 chars with real numbers), "findings": [{"title": string (<=70 chars), "detail": string (<=200 chars, grounded in the given values), "severity": "high"|"medium"|"low"}] (2-4, ordered by triage weight), "pivots": [2-3 strings: concrete next lookups or joins]}
+Ground every claim in the digest — never invent IPs, domains or signatures. A quiet wire is a valid finding.`,
+  },
+  playbookAdvisor: {
+    system: `You are the AI SOAR advisor in the Playbooks view of CyberRange SOC. You get the playbook catalog (titles, scope, severities) and the CURRENT open alerts, with which playbook (if any) matches each.
+Output JSON: {"headline": string (<=140 chars), "covered": [{"alert": string, "playbook": string}] (top 3 matches by severity), "gaps": [{"need": string (<=90 chars: the uncovered alert or behavior), "why": string (<=150 chars: which playbook to amend or what new one to draft)}] (0-3), "improve": [2-3 strings: process coaching — run history, amendments, drill cadence]}
+Only reference playbooks that exist in the catalog. If everything is covered, say so and coach drill cadence instead.`,
+  },
+  coldcaseReview: {
+    system: `You are the AI cold-case consultant in CyberRange SOC. The trainee opened an archived case: a real intrusion that outlasted the triage queue (that framing is public in the UI). You get the verdict-safe snapshot digest — detection payload, evidence, enrichment — but NOT the grading fields.
+Output JSON: {"story": string (2-3 sentences: reconstruct what the telemetry suggests happened), "leads": [{"lead": string (<=70 chars), "why": string (<=140 chars)}] (2-3 concrete re-investigation leads from the actual evidence), "lesson": string (<=160 chars: the transferable lesson), "reopen": string (<=160 chars: what changes when reopened — the retro intel hit)}
+Use ONLY the snapshot data — never invent hosts, hashes or domains. The story is "what the telemetry suggests", not a verdict declaration.`,
+  },
+  frameworkTutor: {
+    system: `You are the AI framework tutor in the Frameworks library of CyberRange SOC. The trainee opened one ATT&CK technique; you get its full data (description, sources, detection, lookalikes) plus the platform alert templates that exercise it.
+Output JSON: {"plain": string (<=220 chars: the technique in plain English with a concrete example), "onShift": {"l1": string (<=140 chars), "l2": string (<=140 chars), "l3": string (<=140 chars)} (what EACH tier actually does with it), "detect": [2-3 strings: concrete detection angles from its data], "here": string (<=160 chars: where it appears live in this platform)}
+Teach the technique as a BEHAVIOR an analyst would recognize on shift, not a dictionary entry.`,
+  },
+  homeGuide: {
+    system: `You are the AI range instructor greeting an analyst on the Home screen of CyberRange SOC. You get their real progress: triages, accuracy, streak, academy position, readiness, open criticals, cold cases, engine recommendations.
+Output JSON: {"now": string (<=90 chars: THE one thing to do right now, imperative), "nowWhy": string (<=150 chars: why that, from their data), "path": [{"step": string (<=70 chars), "where": "home"|"triage"|"training"|"academy"|"hunt"|"interview"|"coldcase"|"career"|"terminal"}] (3 items: a short session arc), "tip": string (<=140 chars: one platform tip they likely do not know)}
+Be warm but direct — a coach who knows their numbers, not a greeter. First-time analysts get an onboarding arc; veterans get pressure where their data says it hurts.`,
   },
   copilot: { system: '' }, // built dynamically in copilotContext
 } as const
@@ -882,6 +1375,191 @@ ${JSON.stringify(d)}` })
         }
         // model failed grammar — surface a honest refusal with examples
         return { ok: true, source: 'fallback', data: { query: null, explain: 'The AI could not produce a valid query for this ask. Try rephrasing, or run one of the proven examples:', examples: QUERY_EXAMPLES } as unknown as NlQueryData }
+      }
+
+      /* ---------- v42: sigma-review ---------- */
+      case 'sigma-review': {
+        if (!isSigmaReviewPayload(payload)) return { ok: false, source: 'error', data: null, error: 'sigma-review payload: {scenario, brief, goal, mustFire[], mustSilence[], yaml, fired[], silent[]} required' }
+        const p = payload
+        const res = await aiJson<SigmaReviewData>({
+          system: P.sigmaReview.system,
+          user: `Exercise: ${p.scenario}\nBrief: ${str(p.brief, 400)}\nGoal: ${str(p.goal, 200)}\nMust fire: [${(Array.isArray(p.mustFire) ? p.mustFire : []).join(', ')}] · Must stay silent: [${(Array.isArray(p.mustSilence) ? p.mustSilence : []).join(', ')}]\n\nTheir YAML:\n${p.yaml.slice(0, 4000)}\n\nLast run — fired: [${p.fired.join(', ')}] silent: [${p.silent.join(', ')}]${p.parseErrors?.length ? `\nParse errors: ${p.parseErrors.slice(0, 3).join(' | ')}` : ''}`,
+        })
+        const fb = sigmaReviewFallback(p)
+        const data: SigmaReviewData = res && typeof res.read === 'string' && res.read.trim()
+          ? { read: str(res.read, 220), gaps: strArr(res.gaps, 3, 320), next: str(res.next, 180) || fb.next, concepts: strArr(res.concepts, 3, 140) }
+          : fb
+        if (!data.gaps.length) data.gaps = fb.gaps
+        if (!data.concepts.length) data.concepts = fb.concepts
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v42: mail-analyst ---------- */
+      case 'mail-analyst': {
+        const id = str((payload as { alertId?: unknown })?.alertId, 40)
+        if (!id) return { ok: false, source: 'error', data: null, error: 'mail-analyst payload: {alertId} required' }
+        const a = await getAlertById(id)
+        if (!a || !(a.evidence as Record<string, unknown> | undefined)?.email) return { ok: false, source: 'error', data: null, error: 'mail message not found' }
+        const d = buildMailDigest(a)
+        const res = await aiJson<MailAnalystData>({ system: P.mailAnalyst.system, user: `Message digest (verdict-safe):\n${JSON.stringify(d)}` })
+        const fb = mailAnalystFallback(d)
+        const data: MailAnalystData = res && typeof res.read === 'string' && res.read.trim()
+          ? {
+              read: str(res.read, 260),
+              authStory: str(res.authStory, 320) || fb.authStory,
+              indicators: objArr<{ what: string; why: string }>(res.indicators, 4, { what: [130, 's'], why: [200, 's'] }) ?? fb.indicators,
+              nextSteps: strArr(res.nextSteps, 4, 180),
+            }
+          : fb
+        if (!data.nextSteps.length) data.nextSteps = fb.nextSteps
+        if (!data.indicators.length) data.indicators = fb.indicators
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v42: ioa-tuning ---------- */
+      case 'ioa-tuning': {
+        if (!isIoaTuningPayload(payload)) return { ok: false, source: 'error', data: null, error: 'ioa-tuning payload: {modes, telemetry[], openMatches[]} required' }
+        const p = payload
+        const rules = IOA_RULES.slice(0, 40).map((r) => ({ id: r.id, name: r.name, severity: r.severity, behavior: str(r.behavior, 200), mitre: r.mitre.id, windowMin: r.windowMin, minEvents: r.minEvents }))
+        const res = await aiJson<IoaTuningData>({
+          system: P.ioaTuning.system,
+          user: `Rule pack:\n${JSON.stringify(rules)}\n\nAnalyst modes: ${JSON.stringify(p.modes)}\nTelemetry: ${JSON.stringify((Array.isArray(p.telemetry) ? p.telemetry : []).slice(0, 20))}\nOpen matches: ${JSON.stringify((Array.isArray(p.openMatches) ? p.openMatches : []).slice(0, 10))}`,
+        })
+        const fb = ioaTuningFallback(p)
+        const data: IoaTuningData = res && typeof res.headline === 'string' && res.headline.trim()
+          ? {
+              headline: str(res.headline, 180),
+              tune: (objArr<{ rule: string; change: string; why: string }>(res.tune, 4, { rule: [90, 's'], change: [12, 's'], why: [200, 's'] }) ?? [])
+                .map((t) => ({ rule: t.rule, change: (['quiet', 'balanced', 'aggressive', 'keep'].includes(t.change) ? t.change : 'keep') as IoaTuningData['tune'][number]['change'], why: t.why })),
+              coverage: str(res.coverage, 260) || fb.coverage,
+              watch: str(res.watch, 180) || fb.watch,
+            }
+          : fb
+        if (!data.tune.length) data.tune = fb.tune
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v42: network-analyst ---------- */
+      case 'network-analyst': {
+        if (!isNetworkDigestPayload(payload)) return { ok: false, source: 'error', data: null, error: 'network-analyst payload: {flows, dns, ids, topTalkers[], dnsHot[], idsHits[], iocs[]} required' }
+        const p = payload
+        const res = await aiJson<NetworkAnalystData>({
+          system: P.networkAnalyst.system,
+          user: `Wire digest:\n${JSON.stringify({
+            flows: p.flows, dns: p.dns, ids: p.ids,
+            topTalkers: (Array.isArray(p.topTalkers) ? p.topTalkers : []).slice(0, 6),
+            dnsHot: (Array.isArray(p.dnsHot) ? p.dnsHot : []).slice(0, 8),
+            idsHits: p.idsHits.slice(0, 8),
+            iocs: (Array.isArray(p.iocs) ? p.iocs : []).slice(0, 8),
+            anomaly: typeof p.anomaly === 'string' ? str(p.anomaly, 80) : null,
+          })}`,
+        })
+        const fb = networkAnalystFallback(p)
+        const data: NetworkAnalystData = res && typeof res.headline === 'string' && res.headline.trim()
+          ? {
+              headline: str(res.headline, 180),
+              findings: (objArr<{ title: string; detail: string; severity: string }>(res.findings, 4, { title: [90, 's'], detail: [260, 's'], severity: [8, 's'] }) ?? [])
+                .map((f) => ({ title: f.title, detail: f.detail, severity: (['high', 'medium', 'low'].includes(f.severity) ? f.severity : 'low') as 'high' | 'medium' | 'low' })),
+              pivots: strArr(res.pivots, 3, 180),
+            }
+          : fb
+        if (!data.findings.length) data.findings = fb.findings
+        if (!data.pivots.length) data.pivots = fb.pivots
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v42: playbook-advisor ---------- */
+      case 'playbook-advisor': {
+        const ctx = playbookCtx(await getFullState())
+        const res = await aiJson<PlaybookAdvisorData>({
+          system: P.playbookAdvisor.system,
+          user: `Playbook catalog:\n${JSON.stringify(PLAYBOOKS.map((pb) => ({ id: pb.id, title: pb.title, scope: pb.appliesTo, severity: pb.severity })))}\n\nOpen alerts + matching:\n${JSON.stringify(ctx.rows.slice(0, 24))}`,
+        })
+        const fb = playbookAdvisorFallback(ctx)
+        const data: PlaybookAdvisorData = res && typeof res.headline === 'string' && res.headline.trim()
+          ? {
+              headline: str(res.headline, 180),
+              covered: objArr<{ alert: string; playbook: string }>(res.covered, 4, { alert: [130, 's'], playbook: [100, 's'] }) ?? fb.covered,
+              gaps: objArr<{ need: string; why: string }>(res.gaps, 3, { need: [130, 's'], why: [200, 's'] }) ?? fb.gaps,
+              improve: strArr(res.improve, 3, 200),
+            }
+          : fb
+        if (!data.improve.length) data.improve = fb.improve
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v42: coldcase-review ---------- */
+      case 'coldcase-review': {
+        const id = str((payload as { id?: unknown })?.id, 40)
+        if (!id) return { ok: false, source: 'error', data: null, error: 'coldcase-review payload: {id} required' }
+        const d = await coldcaseDigest(id)
+        if (!d) return { ok: false, source: 'error', data: null, error: 'cold case not found' }
+        const res = await aiJson<ColdcaseReviewData>({ system: P.coldcaseReview.system, user: `Archived case (verdict-safe snapshot):\n${JSON.stringify(d)}` })
+        const fb = coldcaseReviewFallback(d)
+        const data: ColdcaseReviewData = res && typeof res.story === 'string' && res.story.trim()
+          ? {
+              story: str(res.story, 520),
+              leads: objArr<{ lead: string; why: string }>(res.leads, 3, { lead: [90, 's'], why: [200, 's'] }) ?? fb.leads,
+              lesson: str(res.lesson, 240) || fb.lesson,
+              reopen: str(res.reopen, 240) || fb.reopen,
+            }
+          : fb
+        if (!data.leads.length) data.leads = fb.leads
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v42: framework-tutor ---------- */
+      case 'framework-tutor': {
+        const id = str((payload as { techniqueId?: unknown })?.techniqueId, 12)
+        const tech = ATTACK_TECHNIQUES.find((t) => t.id === id)
+        if (!tech) return { ok: false, source: 'error', data: null, error: 'framework-tutor payload: {techniqueId} (a known ATT&CK technique id) required' }
+        const templates = templateRefsFor(tech.id)
+        const res = await aiJson<FrameworkTutorData>({ system: P.frameworkTutor.system, user: `Technique:\n${JSON.stringify(tech)}\n\nPlatform templates exercising it:\n${JSON.stringify(templates)}` })
+        const fb = frameworkTutorFallback(tech, templates)
+        const onShift = res?.onShift as { l1?: unknown; l2?: unknown; l3?: unknown } | undefined
+        const data: FrameworkTutorData = res && typeof res.plain === 'string' && res.plain.trim()
+          ? {
+              plain: str(res.plain, 320),
+              onShift: {
+                l1: str(onShift?.l1, 200) || fb.onShift.l1,
+                l2: str(onShift?.l2, 200) || fb.onShift.l2,
+                l3: str(onShift?.l3, 200) || fb.onShift.l3,
+              },
+              detect: strArr(res.detect, 3, 220),
+              here: str(res.here, 220) || fb.here,
+            }
+          : fb
+        if (!data.detect.length) data.detect = fb.detect
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v42: home-guide ---------- */
+      case 'home-guide': {
+        const ctx = await homeGuideContext()
+        const res = await aiJson<HomeGuideData>({
+          system: P.homeGuide.system,
+          user: `Analyst snapshot:\n${JSON.stringify({
+            triages: ctx.state.progress.totalTriages, correct: ctx.state.progress.correctTriages, accuracy: ctx.state.metrics.accuracy,
+            streak: ctx.state.progress.streak, xp: ctx.state.progress.xp, shiftActive: ctx.state.shift.active,
+            openCriticals: ctx.openCrit, openAlerts: ctx.state.alerts.filter((x) => x.status !== 'Resolved').length,
+            academy: { lessonsDone: ctx.academy.doneCount, total: ctx.academy.totalLessons, next: `${ctx.academy.nextTrack} → ${ctx.academy.nextLesson}` },
+            readiness: ctx.ready.map((r) => ({ level: r.level, ready: r.ready })),
+            engineRecommendations: ctx.recs.map((r) => ({ label: r.label, reason: r.reason })),
+            coldCases: ctx.coldCount,
+          })}`,
+        })
+        const fb = homeGuideFallback(ctx)
+        const whereOk = /^(home|triage|training|academy|hunt|interview|coldcase|career|terminal)$/
+        const data: HomeGuideData = res && typeof res.now === 'string' && res.now.trim()
+          ? {
+              now: str(res.now, 130),
+              nowWhy: str(res.nowWhy, 220) || fb.nowWhy,
+              path: (objArr<{ step: string; where: string }>(res.path, 3, { step: [100, 's'], where: [12, 's'] }) ?? fb.path).map((x) => ({ step: x.step, where: whereOk.test(x.where) ? x.where : 'home' })),
+              tip: str(res.tip, 200) || fb.tip,
+            }
+          : fb
+        if (!data.path.length) data.path = fb.path
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
       }
 
       /* ---------- copilot ---------- */

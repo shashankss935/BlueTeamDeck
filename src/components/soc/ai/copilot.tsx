@@ -40,6 +40,12 @@ const SUGGESTIONS: Partial<Record<SocView, string[]>> = {
   career: ['Am I ready for the next tier?', 'How do I close my skill gaps?'],
   terminal: ['How does the query grammar work?', 'Show me an example hunt query'],
   interview: ['How do I pass an L2 panel?', 'What do interviewers look for in follow-ups?'],
+  mail: ['How do I read the SPF/DKIM/DMARC story?', 'What makes an email phish vs legit?'],
+  detections: ['How do I decide quiet vs aggressive mode?', 'What makes a correlation rule noisy?'],
+  network: ['What does beaconing look like on the wire?', 'Which flow fields matter most?'],
+  playbooks: ['Which playbook fits an incident?', 'How do I amend a runbook?'],
+  coldcase: ['Why do cases go cold?', 'What changes when I reopen one?'],
+  frameworks: ['Explain lateral movement like an L1', 'How do Kill Chain and ATT&CK relate?'],
 }
 
 interface Msg { role: 'user' | 'assistant'; content: string }
@@ -101,7 +107,7 @@ export function CopilotDrawer() {
         view,
         question: q,
         history,
-        alertId: view === 'triage' ? selectedAlertId ?? undefined : undefined,
+        alertId: view === 'triage' || view === 'mail' ? selectedAlertId ?? undefined : undefined,
       })
       if (out.ok && out.data?.reply) {
         setMsgs((m) => [...m, { role: 'assistant', content: out.data!.reply }])

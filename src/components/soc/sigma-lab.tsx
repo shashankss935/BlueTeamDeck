@@ -17,6 +17,8 @@
 import { useMemo, useState } from 'react'
 import { FlaskConical, Play, CheckCircle2, XCircle, RotateCcw, ChevronDown, ChevronUp, FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { SigmaReviewData } from '@/lib/soc/ai-tasks'
 
 /* ---------------- Sigma YAML subset parser ---------------- */
 
@@ -409,6 +411,10 @@ export function SigmaLab() {
   const [scenarioId, setScenarioId] = useState(SIGMA_SCENARIOS[0].id)
   const [yaml, setYaml] = useState(SIGMA_SCENARIOS[0].starter)
   const [outcome, setOutcome] = useState<TestOutcome | null>(null)
+  // v42: the AI detection-engineering coach — reviews the CURRENT yaml
+  // against the last run. Socratic by contract: it never writes the
+  // solution rule (enforced server-side in the prompt + fallback).
+  const coach = useAiTask<SigmaReviewData>('sigma-review')
 
   const scenario = SIGMA_SCENARIOS.find((s) => s.id === scenarioId) ?? SIGMA_SCENARIOS[0]
 
@@ -417,6 +423,24 @@ export function SigmaLab() {
     setScenarioId(id)
     setYaml(s.starter)
     setOutcome(null)
+    coach.clear()
+  }
+
+  const askCoach = () => {
+    // parse fresh inside the handler — the render memo (parsedPreview)
+    // stays a pure render concern for the compiler
+    const preview = parseSigmaYaml(yaml)
+    void coach.run({
+      scenario: scenario.name,
+      brief: scenario.brief,
+      goal: scenario.goal,
+      mustFire: scenario.mustFire,
+      mustSilence: scenario.mustSilence,
+      yaml,
+      fired: outcome?.parseOk ? outcome.fired.map((f) => f.ev._id) : [],
+      silent: outcome?.parseOk ? outcome.silent.map((s) => s.ev._id) : scenario.events.map((e) => e._id),
+      parseErrors: outcome && !outcome.parseOk ? outcome.parseErrors : preview.ok ? [] : preview.errors,
+    })
   }
 
   const run = () => {
@@ -520,10 +544,13 @@ export function SigmaLab() {
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">test run — {scenario.events.length} events</span>
-                <button onClick={run}
-                  className="inline-flex items-center gap-1.5 rounded bg-violet-600 px-3 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-violet-500">
-                  <Play className="h-3 w-3" /> Validate &amp; run
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <AiButton onClick={askCoach} busy={coach.busy} label="AI rule coach" className="h-7 border-violet-500/40 text-violet-300 hover:border-violet-400/70 hover:text-violet-200" />
+                  <button onClick={run}
+                    className="inline-flex items-center gap-1.5 rounded bg-violet-600 px-3 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-violet-500">
+                    <Play className="h-3 w-3" /> Validate &amp; run
+                  </button>
+                </div>
               </div>
               {outcome ? (
                 outcome.parseOk ? (
@@ -569,6 +596,43 @@ export function SigmaLab() {
                   The starter rule is deliberately too broad — it fires on the benign rows too. Tighten the selection (add the discriminator field) until the run passes.
                 </div>
               )}
+
+              {coach.data || coach.error ? (
+                <AiPanel
+                  title="AI rule coach"
+                  busy={coach.busy}
+                  error={coach.error}
+                  source={coach.source}
+                  onRetry={askCoach}
+                  onClose={coach.clear}
+                  note="socratic — it coaches, never writes the rule"
+                >
+                  {coach.data ? (
+                    <div className="space-y-2">
+                      <p className="text-[11.5px] leading-relaxed text-zinc-300">{coach.data.read}</p>
+                      {coach.data.gaps.length ? (
+                        <ul className="space-y-1.5">
+                          {coach.data.gaps.map((g, i) => (
+                            <li key={i} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-400">
+                              <span className="mt-1 h-1 w-1 shrink-0 rounded-full bg-violet-400" /> {g}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <div className="rounded border border-violet-500/30 bg-violet-500/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-violet-700 dark:text-violet-200">
+                        Next: {coach.data.next}
+                      </div>
+                      {coach.data.concepts.length ? (
+                        <div className="flex flex-wrap gap-1">
+                          {coach.data.concepts.map((c, i) => (
+                            <span key={i} className="rounded border border-zinc-700/80 bg-zinc-900/60 px-1.5 py-0.5 font-mono text-[9px] text-zinc-500">{c}</span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </AiPanel>
+              ) : null}
             </div>
           </div>
         </div>

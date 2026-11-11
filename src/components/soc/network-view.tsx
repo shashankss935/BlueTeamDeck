@@ -10,6 +10,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { KpiCard, Panel, EmptyState } from './bits'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { NetworkAnalystData } from '@/lib/soc/ai-tasks'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts'
@@ -249,6 +251,23 @@ export function NetworkView() {
   const extFlows = flows.filter((f) => f.external).length
   const dnsMalRate = dnsQueries.length ? Math.round((dnsQueries.filter((q) => q.malicious).length / dnsQueries.length) * 100) : 0
 
+  // v42: AI traffic analyst — digests the client-derived wire state
+  // (flows / top talkers / DNS / IDS / IOC sightings are all parsed from
+  // the engine log stream client-side, so the payload carries the digest)
+  const analyst = useAiTask<NetworkAnalystData>('network-analyst')
+  const askAnalyst = () => {
+    void analyst.run({
+      flows: flows.length,
+      dns: dnsQueries.length,
+      ids: idsHits.length,
+      topTalkers: topTalkers.slice(0, 6).map((t) => ({ ip: t.ip, hits: t.hits, denied: t.denied, ports: [...t.ports].slice(0, 6) })),
+      dnsHot: dnsQueries.slice(-8).map((q) => ({ qname: q.qname, qtype: q.qtype, client: q.client, malicious: q.malicious })),
+      idsHits: idsHits.slice(-8).map((h) => ({ sigId: h.sigId, msg: h.msg })),
+      iocs: iocSightings.slice(0, 8).map((s) => ({ value: s.ioc.value, kinds: [...s.kinds] })),
+      anomaly: anomaly ?? undefined,
+    })
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -259,6 +278,7 @@ export function NetworkView() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <AiButton onClick={askAnalyst} busy={analyst.busy} label="AI traffic analyst" className="border-amber-500/40 text-amber-300 hover:border-amber-400/70 hover:text-amber-200" />
           <Button
             size="sm" variant="outline"
             className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/50 hover:text-amber-300"
@@ -276,6 +296,48 @@ export function NetworkView() {
           </div>
         </div>
       </div>
+
+      {/* v42: AI traffic analyst panel */}
+      {analyst.data || analyst.error ? (
+        <AiPanel
+          title="AI traffic analyst"
+          busy={analyst.busy}
+          error={analyst.error}
+          source={analyst.source}
+          onRetry={askAnalyst}
+          onClose={analyst.clear}
+          note="grounded in the parsed wire"
+        >
+          {analyst.data ? (
+            <div className="space-y-2.5">
+              <p className="text-[11.5px] font-semibold text-zinc-200">{analyst.data.headline}</p>
+              {analyst.data.findings.length ? (
+                <div className="space-y-1.5">
+                  {analyst.data.findings.map((f, i) => (
+                    <div key={i} className="rounded border border-zinc-700/70 bg-zinc-900/40 px-2.5 py-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className={cn('rounded px-1.5 py-px font-mono text-[9px] font-bold uppercase',
+                          f.severity === 'high' ? 'bg-rose-500/15 text-rose-300' : f.severity === 'medium' ? 'bg-amber-500/15 text-amber-300' : 'bg-zinc-700/50 text-zinc-400')}>{f.severity}</span>
+                        <span className="text-[11px] font-semibold text-zinc-200">{f.title}</span>
+                      </div>
+                      <p className="mt-1 text-[10.5px] leading-relaxed text-zinc-500">{f.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {analyst.data.pivots.length ? (
+                <ul className="space-y-1">
+                  {analyst.data.pivots.map((p, i) => (
+                    <li key={i} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-400">
+                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-cyan-400" /> {p}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+        </AiPanel>
+      ) : null}
 
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

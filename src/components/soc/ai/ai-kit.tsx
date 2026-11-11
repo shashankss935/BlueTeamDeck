@@ -21,6 +21,8 @@ export type AiTask =
   | 'briefing' | 'quiz-coach' | 'study-plan' | 'hunt-hypotheses'
   | 'incident-narrative' | 'vuln-brief' | 'career-roadmap'
   | 'nl-query' | 'copilot'
+  | 'sigma-review' | 'mail-analyst' | 'ioa-tuning' | 'network-analyst'
+  | 'playbook-advisor' | 'coldcase-review' | 'framework-tutor' | 'home-guide'
 
 export interface AiOutcome<T> {
   ok: boolean

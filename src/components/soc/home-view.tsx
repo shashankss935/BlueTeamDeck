@@ -17,6 +17,8 @@ import { Button } from '@/components/ui/button'
 import { Panel } from './bits'
 import { useSoc, type SocView } from '@/store/soc-client'
 import { levelFor } from '@/lib/soc/academy'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { HomeGuideData } from '@/lib/soc/ai-tasks'
 import { RangeMark } from './logo'
 import { startOnboardingTour, TOUR_DONE_KEY } from './onboarding-tour'
 import { useLabXp } from './use-lab-xp'
@@ -24,7 +26,7 @@ import { cn } from '@/lib/utils'
 import {
   Radar, Flame, Archive, Activity, Crosshair, Target, BookOpen, ScanSearch, Bug,
   Terminal, FileText, Dumbbell, GraduationCap, Mic, TrendingUp, Compass, Zap,
-  ChevronRight, Shield, Check, Play, LayoutDashboard, CircleDashed, ArrowRight,
+  ChevronRight, Shield, Check, Play, LayoutDashboard, CircleDashed, ArrowRight, Sparkles,
 } from 'lucide-react'
 
 /* ---------------- quick launch — every workspace, one line each ---------------- */
@@ -121,6 +123,9 @@ export function HomeView() {
   const level = levelFor(totalXp)
 
   const [tourDone, setTourDone] = useState(false)
+  // v42: AI range instructor — the personal "what should I do right now?"
+  // answer, grounded in real progress (readiness, academy, queue, streak)
+  const guide = useAiTask<HomeGuideData>('home-guide')
   useEffect(() => {
     // localStorage read happens after mount, outside the synchronous effect
     // body (same pattern as the onboarding tour) — avoids cascading renders
@@ -217,6 +222,56 @@ export function HomeView() {
             </Button>
           ) : null}
         </div>
+      </section>
+
+      {/* ---------------- v42: AI range instructor ---------------- */}
+      <section className="glass-card rounded-xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.14em] text-zinc-400">
+              <Sparkles className="h-4 w-4 text-cyan-300" /> AI range instructor
+            </h2>
+            <p className="mt-1 text-xs text-zinc-500">A coach that knows your numbers — ask it what today's session should be.</p>
+          </div>
+          <AiButton onClick={() => void guide.run({})} busy={guide.busy} label="What should I do today?" />
+        </div>
+        {guide.data || guide.error ? (
+          <div className="mt-3">
+            <AiPanel
+              title="Today's session"
+              busy={guide.busy}
+              error={guide.error}
+              source={guide.source}
+              onRetry={() => void guide.run({})}
+              onClose={guide.clear}
+              note="grounded in your live progress"
+            >
+              {guide.data ? (
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/[0.06] px-3 py-2.5">
+                    <div className="text-[12.5px] font-bold text-zinc-100">{guide.data.now}</div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">{guide.data.nowWhy}</p>
+                  </div>
+                  {guide.data.path.length ? (
+                    <div className="grid gap-1.5 sm:grid-cols-3">
+                      {guide.data.path.map((p, i) => (
+                        <button key={i} onClick={() => p.where !== 'home' && setView(p.where as never)}
+                          className="group rounded-lg border border-zinc-700/80 bg-zinc-900/50 px-2.5 py-2 text-left transition-colors hover:border-cyan-400/50">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">step {i + 1} · {p.where}</span>
+                            <ChevronRight className="h-3 w-3 text-zinc-600 transition-colors group-hover:text-cyan-300" />
+                          </div>
+                          <div className="mt-0.5 text-[11px] font-semibold leading-snug text-zinc-200">{p.step}</div>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <p className="text-[10.5px] leading-relaxed text-zinc-500">Tip: {guide.data.tip}</p>
+                </div>
+              ) : null}
+            </AiPanel>
+          </div>
+        ) : null}
       </section>
 
       {/* ---------------- start here ---------------- */}

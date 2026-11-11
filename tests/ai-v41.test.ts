@@ -149,7 +149,11 @@ describe('v41 JSON extraction', () => {
 describe('v41 AI tasks (AI off → deterministic fallback)', () => {
   test('every task name is registered', () => {
     expect(AI_TASKS).toContain('briefing')
-    expect(AI_TASKS.length).toBe(9)
+    // v42 grew the registry (9 → 17): the v41 nine must all remain present
+    expect(AI_TASKS.length).toBeGreaterThanOrEqual(9)
+    for (const t of ['briefing', 'quiz-coach', 'study-plan', 'hunt-hypotheses', 'incident-narrative', 'vuln-brief', 'career-roadmap', 'nl-query', 'copilot']) {
+      expect(AI_TASKS).toContain(t)
+    }
   })
 
   test('briefing falls back to a real queue picture', async () => {

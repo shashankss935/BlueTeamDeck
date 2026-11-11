@@ -17,6 +17,8 @@ import { Button } from '@/components/ui/button'
 import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw, CheckCircle2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSoc } from '@/store/soc-client'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { MailAnalystData } from '@/lib/soc/ai-tasks'
 
 interface DetonationMini {
   deviceId: string
@@ -121,6 +123,8 @@ export function MailView() {
   // v25: the mailbox is a live queue — poll every 20s so new phishing waves
   // stream in without a view remount, plus a manual refresh affordance.
   const [lastRefresh, setLastRefresh] = useState<number>(0)
+  // v42: AI email analyst — per selected message, verdict-safe by contract
+  const analyst = useAiTask<MailAnalystData>('mail-analyst')
   useEffect(() => {
     const t = setInterval(() => { void load() }, 20_000)
     return () => clearInterval(t)
@@ -372,7 +376,7 @@ export function MailView() {
                     >
                       <CheckCircle2 className="h-2.5 w-2.5" aria-hidden />
                     </span>
-                    <button onClick={() => { setSelId(m.alertId); setShowRaw(false) }} className="w-full pr-6 text-left">
+                    <button onClick={() => { setSelId(m.alertId); setShowRaw(false); analyst.clear() }} className="w-full pr-6 text-left">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-[12px] font-semibold text-zinc-200">{m.subject}</span>
                         <span className={cn('shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', sevTone(m.severity))}>{m.severity}</span>
@@ -401,9 +405,12 @@ export function MailView() {
                     <h2 className="text-[15px] font-bold text-zinc-100">{sel.subject}</h2>
                     <div className="mt-0.5 font-mono text-[10px] text-zinc-500">{sel.alertId} · received {new Date(sel.receivedAt).toLocaleTimeString([], { hour12: false })} · status {sel.status}{sel.classification ? ` · ${sel.classification}` : ''}</div>
                   </div>
-                  <Button size="sm" variant="outline" className="text-[10px]" onClick={() => openInTriage(sel.alertId)}>
-                    <ExternalLink className="mr-1 h-3 w-3" /> Investigate in Alert Triage
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AiButton onClick={() => void analyst.run({ alertId: sel.alertId })} busy={analyst.busy} label="AI email analyst" className="h-7" />
+                    <Button size="sm" variant="outline" className="text-[10px]" onClick={() => openInTriage(sel.alertId)}>
+                      <ExternalLink className="mr-1 h-3 w-3" /> Investigate in Alert Triage
+                    </Button>
+                  </div>
                 </div>
 
                 {/* v22: graded disposition — the verdict, without leaving the mailbox */}
@@ -458,6 +465,48 @@ export function MailView() {
                   <p className="mt-1 text-[9px] leading-relaxed text-zinc-600">Graded exactly like Alert Triage — evidence-first: authentication alone is not a verdict (SPF fails on forwarded mail too); let the attachment detonation, URL reputation and recipient scope decide.</p>
                   {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">{dispoMsg}</p> : null}
                 </div>
+
+                {/* v42: AI email analyst — header/auth/URL/detonation coaching */}
+                {analyst.data || analyst.error ? (
+                  <AiPanel
+                    title="AI email analyst"
+                    busy={analyst.busy}
+                    error={analyst.error}
+                    source={analyst.source}
+                    onRetry={() => void analyst.run({ alertId: sel.alertId })}
+                    onClose={analyst.clear}
+                    note="verdict-safe — it teaches the decision path"
+                  >
+                    {analyst.data ? (
+                      <div className="space-y-2.5">
+                        <p className="text-[11.5px] leading-relaxed text-zinc-300">{analyst.data.read}</p>
+                        <div className="rounded border border-zinc-700/70 bg-zinc-900/60 px-2.5 py-1.5">
+                          <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">auth story</span>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">{analyst.data.authStory}</p>
+                        </div>
+                        {analyst.data.indicators.length ? (
+                          <div className="space-y-1.5">
+                            {analyst.data.indicators.map((ind, i) => (
+                              <div key={i} className="rounded border border-zinc-700/70 bg-zinc-900/40 px-2.5 py-1.5">
+                                <div className="text-[11px] font-semibold text-zinc-200">{ind.what}</div>
+                                <div className="mt-0.5 text-[10.5px] leading-relaxed text-zinc-500">{ind.why}</div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                        {analyst.data.nextSteps.length ? (
+                          <ul className="space-y-1">
+                            {analyst.data.nextSteps.map((s, i) => (
+                              <li key={i} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-400">
+                                <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-cyan-400" /> {s}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </AiPanel>
+                ) : null}
 
                 {/* header authentication */}
                 <div>

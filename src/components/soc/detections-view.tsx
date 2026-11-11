@@ -21,6 +21,8 @@ import {
 } from '@/lib/soc/ioa'
 import { HUNT_HYPOTHESES, huntForRule, rulesForHunt } from '@/lib/soc/hunt'
 import { SigmaLab } from './sigma-lab'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { IoaTuningData } from '@/lib/soc/ai-tasks'
 import type { IoaFocus } from '@/store/soc-client'
 import {
   ScanSearch, Crosshair, ShieldCheck, X, ChevronDown, ChevronRight, Radar,
@@ -67,6 +69,8 @@ function tacticChipLabel(t: string): string {
 
 export function DetectionsView() {
   const { alerts, ready, setView, selectAlert, pushNotif, setHuntSeed, ioaFocus, setIoaFocus, act } = useSoc()
+  // v42: AI rule-pack tuner — reviews modes + telemetry + confirm rates
+  const tuner = useAiTask<IoaTuningData>('ioa-tuning')
 
   const [configs, setConfigs] = useState<IoaConfigs>({})
   const [states, setStates] = useState<Record<string, StoredMatchState>>({})
@@ -169,6 +173,26 @@ export function DetectionsView() {
     saveRuleConfigs(next)
   }
 
+  // v42: build the tuner payload from the analyst's live rule-pack state
+  // (localStorage-backed configs + fire telemetry + open matches — none of
+  // it is secret; the server adds the rule metadata itself)
+  const askTuner = () => {
+    const modes: Record<string, string> = {}
+    for (const r of IOA_RULES) modes[r.id] = configs[r.id]?.mode ?? 'balanced'
+    const telemetryRows = IOA_RULES.map((r) => {
+      const t = telemetry[r.id]
+      return { id: r.id, fires: t?.fires ?? 0, fires24h: t?.fires24h ?? 0, confirmRate: t?.confirmRate ?? null }
+    })
+    void tuner.run({
+      modes,
+      telemetry: telemetryRows,
+      openMatches: matches
+        .filter((m) => (states[matchId(m.ruleId, m.entityKey)]?.state ?? 'open') === 'open')
+        .slice(0, 10)
+        .map((m) => ({ id: m.ruleId, entity: m.entity, severity: m.severity })),
+    })
+  }
+
   function verdict(m: IoaMatch, state: MatchState) {
     const id = matchId(m.ruleId, m.entityKey)
     saveMatchState(id, state)
@@ -229,6 +253,7 @@ export function DetectionsView() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <AiButton onClick={askTuner} busy={tuner.busy} label="AI rule-pack tuner" className="border-amber-500/40 text-amber-300 hover:border-amber-400/70 hover:text-amber-200" />
           <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/50 hover:text-amber-300" disabled={!matches.length} onClick={exportCsv}>
             <Download className="mr-1.5 h-3.5 w-3.5" /> Export (CSV)
           </Button>
@@ -237,6 +262,39 @@ export function DetectionsView() {
           </div>
         </div>
       </div>
+
+      {/* v42: AI rule-pack tuner panel */}
+      {tuner.data || tuner.error ? (
+        <AiPanel
+          title="AI rule-pack tuner"
+          busy={tuner.busy}
+          error={tuner.error}
+          source={tuner.source}
+          onRetry={askTuner}
+          onClose={tuner.clear}
+          note="evidence-based — fires vs confirm rate"
+        >
+          {tuner.data ? (
+            <div className="space-y-2.5">
+              <p className="text-[11.5px] font-semibold text-zinc-200">{tuner.data.headline}</p>
+              {tuner.data.tune.length ? (
+                <div className="space-y-1.5">
+                  {tuner.data.tune.map((t, i) => (
+                    <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-zinc-700/70 bg-zinc-900/40 px-2.5 py-1.5">
+                      <span className={cn('rounded px-1.5 py-px font-mono text-[9px] font-bold uppercase',
+                        t.change === 'quiet' ? 'bg-sky-500/15 text-sky-300' : t.change === 'aggressive' ? 'bg-rose-500/15 text-rose-300' : 'bg-zinc-700/50 text-zinc-400')}>{t.change}</span>
+                      <span className="min-w-0 flex-1 text-[11px] font-semibold text-zinc-200">{t.rule}</span>
+                      <span className="w-full text-[10.5px] leading-relaxed text-zinc-500 sm:w-auto sm:flex-[1_1_100%]">{t.why}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <p className="text-[10.5px] leading-relaxed text-zinc-500">{tuner.data.coverage}</p>
+              <p className="text-[10.5px] leading-relaxed text-amber-700 dark:text-amber-300/90">Watch: {tuner.data.watch}</p>
+            </div>
+          ) : null}
+        </AiPanel>
+      ) : null}
 
       {/* one-shot banner: a closed hunt handed its detection gap over */}
       {gapFocus ? (

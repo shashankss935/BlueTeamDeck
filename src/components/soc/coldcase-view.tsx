@@ -13,9 +13,11 @@ import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Panel, SeverityBadge, EmptyState, timeAgo } from './bits'
+import { AiPanel, useAiTask } from './ai/ai-kit'
+import type { ColdcaseReviewData } from '@/lib/soc/ai-tasks'
 import { cn } from '@/lib/utils'
 import {
-  Archive, RotateCcw, Snowflake, CheckCircle2, Lock, ChevronRight, FileSearch, Search,
+  Archive, RotateCcw, Snowflake, CheckCircle2, Lock, ChevronRight, FileSearch, Search, Sparkles,
 } from 'lucide-react'
 
 interface ColdCaseDTO {
@@ -38,6 +40,13 @@ export function ColdcaseView() {
   const [cases, setCases] = useState<ColdCaseDTO[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  // v42: AI case consultant — per case, verdict-safe snapshot story
+  const consult = useAiTask<ColdcaseReviewData>('coldcase-review')
+  const [consultId, setConsultId] = useState<string | null>(null)
+  const askConsult = (id: string) => {
+    setConsultId(id)
+    void consult.run({ id })
+  }
   // v33: the archive gets a real workbench — search, status/severity filters, age sort
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'cold' | 'reopened' | 'resolved'>('all')
@@ -222,7 +231,48 @@ export function ColdcaseView() {
                     work it <ChevronRight className="ml-0.5 h-3 w-3" />
                   </Button>
                 ) : null}
+                <button
+                  onClick={() => (consultId === c.id ? (setConsultId(null), consult.clear()) : askConsult(c.id))}
+                  className={cn('press inline-flex items-center gap-1 rounded border px-1.5 py-1 text-[9px] font-bold uppercase tracking-wide transition-colors',
+                    consultId === c.id ? 'border-cyan-400/60 text-cyan-300' : 'border-zinc-700 text-zinc-500 hover:border-cyan-400/50 hover:text-cyan-300')}
+                  title="AI case consultant — reconstruct the story from the sealed snapshot"
+                >
+                  <Sparkles className="h-3 w-3" /> AI consult
+                </button>
               </div>
+
+              {/* v42: AI case consultant panel (inside the card) */}
+              {consultId === c.id ? (
+                <div className="mt-2">
+                  <AiPanel
+                    title="AI case consultant"
+                    busy={consult.busy}
+                    error={consult.error}
+                    source={consult.source}
+                    onRetry={() => askConsult(c.id)}
+                    onClose={() => { setConsultId(null); consult.clear() }}
+                    note="verdict-safe — telemetry, not truth"
+                  >
+                    {consult.data ? (
+                      <div className="space-y-2">
+                        <p className="text-[11px] leading-relaxed text-zinc-300">{consult.data.story}</p>
+                        {consult.data.leads.length ? (
+                          <div className="space-y-1">
+                            {consult.data.leads.map((l, i) => (
+                              <div key={i} className="rounded border border-zinc-700/70 bg-zinc-900/40 px-2 py-1.5">
+                                <div className="text-[10.5px] font-semibold text-zinc-200">{l.lead}</div>
+                                <div className="mt-0.5 text-[10px] leading-relaxed text-zinc-500">{l.why}</div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                        <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300/90">Lesson: {consult.data.lesson}</p>
+                        <p className="text-[10px] leading-relaxed text-cyan-700 dark:text-cyan-300/90">{consult.data.reopen}</p>
+                      </div>
+                    ) : null}
+                  </AiPanel>
+                </div>
+              ) : null}
             </div>
           ))}
             </div>

@@ -12,6 +12,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { PLAYBOOKS, type Playbook } from '@/lib/soc/playbooks'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { PlaybookAdvisorData } from '@/lib/soc/ai-tasks'
 import { Panel, EmptyState, SeverityBadge, timeAgo } from './bits'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -46,6 +48,9 @@ function saveRuns(r: Record<string, RunRecord>) {
 
 export function PlaybooksView() {
   const { playbooks, act, alerts, setView, setQueueSearch } = useSoc()
+  // v42: AI SOAR coverage advisor — server matches the catalog against
+  // the live open queue and coaches coverage gaps
+  const advisor = useAiTask<PlaybookAdvisorData>('playbook-advisor')
   const [selected, setSelected] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
@@ -128,12 +133,68 @@ export function PlaybooksView() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-zinc-100">Playbooks & Process</h1>
-        <p className="text-xs text-zinc-500">
-          SOAR console framing: match runbooks against the live queue, execute step-by-step, track run history and amend steps — exactly how real SOC runbooks evolve.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold text-zinc-100">Playbooks & Process</h1>
+          <p className="text-xs text-zinc-500">
+            SOAR console framing: match runbooks against the live queue, execute step-by-step, track run history and amend steps — exactly how real SOC runbooks evolve.
+          </p>
+        </div>
+        <AiButton onClick={() => void advisor.run({})} busy={advisor.busy} label="AI coverage advisor" />
       </div>
+
+      {/* v42: AI coverage advisor panel */}
+    {advisor.data || advisor.error ? (
+      <AiPanel
+        title="AI SOAR advisor"
+        busy={advisor.busy}
+        error={advisor.error}
+        source={advisor.source}
+        onRetry={() => void advisor.run({})}
+        onClose={advisor.clear}
+        note="catalog matched against the live queue"
+      >
+        {advisor.data ? (
+          <div className="space-y-2.5">
+            <p className="text-[11.5px] font-semibold text-zinc-200">{advisor.data.headline}</p>
+            {advisor.data.covered.length ? (
+              <div>
+                <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">covered now</span>
+                <div className="mt-1 space-y-1">
+                  {advisor.data.covered.map((c, i) => (
+                    <div key={i} className="rounded border border-emerald-500/25 bg-emerald-500/[0.05] px-2.5 py-1.5 text-[11px] text-zinc-300">
+                      {c.alert} <span className="text-zinc-500">→</span> <span className="font-semibold text-emerald-700 dark:text-emerald-300">{c.playbook}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {advisor.data.gaps.length ? (
+              <div>
+                <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">coverage gaps</span>
+                <div className="mt-1 space-y-1">
+                  {advisor.data.gaps.map((g, i) => (
+                    <div key={i} className="rounded border border-amber-500/25 bg-amber-500/[0.05] px-2.5 py-1.5">
+                      <div className="text-[11px] font-semibold text-zinc-200">{g.need}</div>
+                      <div className="mt-0.5 text-[10.5px] leading-relaxed text-zinc-500">{g.why}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {advisor.data.improve.length ? (
+              <ul className="space-y-1">
+                {advisor.data.improve.map((s, i) => (
+                  <li key={i} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-400">
+                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-cyan-400" /> {s}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </AiPanel>
+    ) : null}
 
       {/* v14 stats row */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

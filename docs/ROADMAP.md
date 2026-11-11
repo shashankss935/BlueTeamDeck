@@ -136,3 +136,20 @@ Each item above is sized to be one focused PR with its own tests; none requires 
 - **Why:** AI existed in only 4 spots (interview room, triage mentor, threat radar, world-watch); every other surface was static/rule-based.
 - **Built:** shared LLM service (`lib/soc/ai.ts`: quota bucket + cache + timeouts + JSON mode), 9-task registry (`lib/soc/ai-tasks.ts`, server-side context + deterministic fallbacks), one gateway (`POST /api/soc/ai`), and 9 new surfaces: dashboard AI briefing, academy AI tutor + study plan, hunt AI hypotheses, incident + AAR AI narratives, vulns AI executive brief, career AI roadmap, terminal NL→query builder, and the global ⌘J AI Copilot.
 - **Acceptance:** 25 new tests (`tests/ai-v41.test.ts`); live E2E — every task returned `source: ai` with grounded output; verdict-leak scan green; full suite 276/276; lint/tsc/build clean.
+
+## 11. v42 — AI everywhere, phase 2 (2026-11-12)
+
+### R23. The remaining 8 surfaces get AI — ✅ DONE (verified live 2026-11-12)
+- **Why:** after v41, 8 high-value surfaces were still static: Sigma Lab, Mail & Malware, IOA Detections, Network Monitor, Playbooks, Cold Cases, Frameworks, Home. Each is a natural AI coaching moment in the SOC training loop.
+- **Built (same v41 recipe — server-side context, house prompt, clamped JSON, deterministic fallback, quota/cache/timeout through `lib/soc/ai.ts`):**
+  - `sigma-review` — Sigma Lab **AI rule coach**: reviews the trainee's YAML against the exercise goal; Socratic by contract (prompt hard rule + fallback assert: it never writes the corrected detection block or solution values).
+  - `mail-analyst` — Mail & Malware **AI email analyst**: per selected message; `buildMailDigest()` ships headers + SPF/DKIM/DMARC + attachments/URL verdicts + detonation with verdict fields (groundTruth/why/actions) stripped — same discipline as `buildAlertDigest`.
+  - `ioa-tuning` — IOA Detections **AI rule-pack tuner**: reads the analyst's localStorage rule modes + fire telemetry + confirm rates; evidence-based only (noisy → quiet, unjudged → verdict-first, never aggressive to "catch more").
+  - `network-analyst` — Network Monitor **AI traffic analyst**: client-parsed wire digest (top talkers/DNS/IDS/IOC sightings — all derived from the engine log stream client-side, so the payload carries the digest).
+  - `playbook-advisor` — Playbooks **AI SOAR coverage advisor**: server-side catalog ↔ live open-queue matching, covered pairs + honest gaps.
+  - `coldcase-review` — Cold Cases **AI case consultant**: verdict-safe snapshot story (groundTruth/why/actions/triageGuide stripped before the prompt; the UI's "unsolved TP" framing stays public).
+  - `framework-tutor` — Frameworks **AI ATT&CK tutor**: per-technique plain-English + L1/L2/L3 on-shift usage + detection angles + where it runs live in the platform.
+  - `home-guide` — Home **AI range instructor**: the "what should I do right now?" answer grounded in real progress (readiness, academy position, open criticals, cold cases, streak); first-timers get an onboarding arc.
+  - Copilot upgrades: view-aware context blocks for mail (selected message), coldcase (archive), detections (rule pack), playbooks (catalog + open queue); suggested chips for all 8 surfaces; alertId now passed from mail too.
+- **Leak discipline (tested):** mail digest and cold-case digest carry no verdict fields; sigma-review fallback provably contains no solution YAML (`detection:` block / `ParentImage` / `FromBase64String` scan).
+- **Acceptance:** 18 new tests (`tests/ai-v42.test.ts`; registry 17 tasks, fallback quality, payload guards, leak scans, route contract); full suite **294/294**; lint 0; tsc clean; build green. **Live E2E:** all 8 tasks returned `source: ai` with grounded output (quota-paced; framework-tutor verified again after upstream cool-down — the graceful fallback in between was the designed degradation). **Browser E2E:** Home instructor (3-step clickable session arc), Detections tuner panel, Sigma Lab Socratic coach panel, Mail analyst panel with auth story — zero console/page errors.
