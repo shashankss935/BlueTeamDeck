@@ -42,6 +42,8 @@
     "skills",
     "tests",
     "scripts",
-    "mini-services"
+    "mini-services",
+    "download",
+    "upload"
   ]
 }

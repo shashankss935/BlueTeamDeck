@@ -10,11 +10,14 @@
 //   │ live status      │ editorial reading type       │ click to jump
 //   │ certification    │ checkpoint band · complete   │
 //
-// Full-page reading (v41): the layout toggle in the status strip (or the
-// F key) hides BOTH rails and widens the canvas to ~1240px, so evidence
-// panels and tables breathe. The navigator never disappears — it moves
-// into a slide-over drawer opened from the player bar's Contents button.
-// Preference persists in localStorage (soc.academy.focus).
+// Full-page reading (v42): THE DEFAULT layout. The lesson canvas widens
+// to ~1240px with BOTH rails hidden, so evidence panels and tables
+// breathe across the whole page. The course navigator — formerly the
+// permanent left sidebar — moved into a slide-over drawer opened from the
+// player bar's Contents button (accented, top left). Learners who prefer
+// the classic split view restore the left sidebar via the status-strip
+// toggle or F. Preference persists in localStorage (soc.academy.focus:
+// '0' = sidebar chosen; anything else = full-page).
 //
 // Fixes over the old TrackReader:
 //   • reading progress + scroll position are tracked against the
@@ -28,6 +31,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useSoc } from '@/store/soc-client'
 import type { AcademyTrack } from '@/lib/soc/academy-types'
 import { trackExtras, type TrackExtras } from '@/lib/soc/academy-modules'
@@ -50,8 +54,8 @@ import { Markdown } from './markdown'
 import { KC_PASS, pathStatus } from './bits'
 import {
   ArrowLeft, ArrowRight, Award, BookOpen, CheckCircle2, ChevronLeft,
-  Clock, Compass, Download, FileSignature, Flag, ListChecks, Maximize2, Minimize2,
-  Route, X,
+  Clock, Compass, Download, FileSignature, Flag, ListChecks, Maximize2,
+  PanelLeft, Route, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -81,17 +85,19 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
     const i = initialLessonId ? track.lessons.findIndex((l) => l.id === initialLessonId) : -1
     return i >= 0 ? i : 0
   })
-  // v41: course navigator lives in a slide-over drawer on small screens
-  // AND in full-page reading mode (where the desktop sidebar is hidden).
+  // course navigator lives in a slide-over drawer: always on small
+  // screens, and on lg+ in the default full-page layout (the embedded
+  // sidebar only exists in the opt-in split view).
   const [drawerOpen, setDrawerOpen] = useState(false)
-  // full-page reading: hide both rails, widen the canvas. Persisted so a
-  // learner who prefers the wide canvas keeps it across lessons/sessions.
+  // v42: full-page reading is the DEFAULT — hide both rails, widen the
+  // canvas. Only an explicit opt-out ('0') restores the split view, so a
+  // learner who prefers the sidebar keeps it across lessons/sessions.
   // LessonStudio mounts client-side only (it appears after a click inside
   // the app shell — never during SSR), so reading localStorage in the lazy
   // initializer is hydration-safe.
   const [focusMode, setFocusMode] = useState(() => {
-    if (typeof window === 'undefined') return false
-    try { return window.localStorage.getItem('soc.academy.focus') === '1' } catch { return false }
+    if (typeof window === 'undefined') return true
+    try { return window.localStorage.getItem('soc.academy.focus') !== '0' } catch { return true }
   })
   const [activeSection, setActiveSection] = useState(0)
   const [readPct, setReadPct] = useState(0)
@@ -259,20 +265,23 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
               <span className="hidden sm:inline">{backLabel ?? 'All courses'}</span>
             </button>
 
-            {/* course contents — always on <lg, and on lg+ only in full-page
-                reading mode (there the sidebar is hidden, so the navigator
-                lives in the slide-over drawer) */}
+            {/* course contents — the navigator's new home. Always visible
+                below lg, and on lg+ whenever the embedded sidebar is hidden
+                (i.e. in the default full-page layout). Accented because in
+                those cases it IS the course map. */}
             <button
               onClick={() => setDrawerOpen(true)}
               aria-label="Open course contents"
               title="Course contents"
               className={cn(
-                'flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 text-[11px] font-semibold text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100',
+                'flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-300 transition-colors hover:border-cyan-400 hover:text-cyan-200',
                 'lg:hidden',
-                focusMode && 'lg:flex',
+                focusMode
+                  ? 'lg:flex'
+                  : 'lg:border-zinc-800 lg:bg-zinc-900/70 lg:text-zinc-400 lg:hover:border-zinc-600 lg:hover:text-zinc-100',
               )}
             >
-              <Compass className="h-3.5 w-3.5 text-cyan-400" />
+              <Compass className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Contents</span>
             </button>
 
@@ -364,16 +373,16 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
           <span className="flex items-center gap-1 rounded-md bg-teal-500/15 px-2 py-1 font-bold uppercase tracking-wider text-teal-300"><Award className="h-3 w-3" /> certified</span>
         ) : null}
         <div className="ml-auto flex items-center gap-2">
-          {/* full-page reading toggle (desktop) — widens the canvas and
-              moves the navigator into a drawer */}
+          {/* layout toggle (desktop) — full-page reading is the default;
+              this restores the classic left sidebar (or re-enters full-page) */}
           <button
             onClick={toggleFocus}
             aria-pressed={focusMode}
-            title="Full-page reading (F) — hide the side rails and widen the lesson canvas"
+            title={focusMode ? 'Show the course sidebar (F)' : 'Full-page reading (F) — hide the side rails and widen the canvas'}
             className="hidden items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-semibold text-zinc-500 transition-colors hover:border-cyan-500/40 hover:text-cyan-300 lg:flex"
           >
-            {focusMode ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
-            {focusMode ? 'Exit full-page' : 'Full-page reading'}
+            {focusMode ? <PanelLeft className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+            {focusMode ? 'Show sidebar' : 'Full-page'}
             <span className="rounded border border-zinc-700/70 bg-zinc-800/70 px-1 py-px font-mono text-[8.5px] font-bold text-zinc-500">F</span>
           </button>
           <a
@@ -430,7 +439,10 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                 <CheckCircle2 className="h-3 w-3" /> {kcPassed ? 'checkpoint passed' : 'checkpoint not passed yet'}
               </span>
               <span className="hidden items-center gap-1.5 text-zinc-600 sm:flex"><BookOpen className="h-3.5 w-3.5" /> use ← / → to change lessons</span>
-              <span className="hidden items-center gap-1.5 text-zinc-600 lg:flex"><Maximize2 className="h-3.5 w-3.5" /> press F for full-page reading</span>
+              <span className="hidden items-center gap-1.5 text-zinc-600 lg:flex">
+                {focusMode ? <PanelLeft className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                {focusMode ? 'press F to show the course sidebar' : 'press F for full-page reading'}
+              </span>
             </div>
           </header>
 
@@ -684,8 +696,14 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
         ) : null}
       </div>
 
-      {/* ============ course navigator drawer (small screens + full-page mode) ============ */}
-      {drawerOpen ? (
+      {/* ============ course navigator drawer (small screens + full-page mode) ============
+          Rendered through a portal on <body>: the view container keeps an
+          identity-matrix transform after its animate-fade-up entrance, and a
+          non-none transform makes it the containing block for position:fixed
+          — anchoring the drawer to the (very tall) content column instead of
+          the viewport. document.body has no such ancestor, so the overlay
+          truly pins to the screen at any scroll offset. */}
+      {drawerOpen ? createPortal(
         <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Course contents">
           <button
             aria-label="Close course contents"
@@ -707,7 +725,8 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
             </div>
             <div className="min-h-0 flex-1 [&>div]:max-h-full">{navigator}</div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   )
