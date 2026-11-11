@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — v38 Interview Room: the merged interview
+// CyberRange SOC — v40 Interview Room: the merged interview
 // process. Each level (L1 / L2 / L3) is its own COMPLETE job
 // interview with THREE separate rounds, and knowledge +
 // hands-on are one continuous flow now:
@@ -12,10 +12,16 @@
 // A round scorecard closes every round before the next opens,
 // exactly like a real multi-round interview day.
 //
-// v38 voice: the interviewer's next line is prefetch-fetched
-// while the current one plays (zero dead air), line audio gets
-// a lead-in breath + loudness normalization server-side, and
-// mic answers are silence-trimmed / peak-normalized before ASR.
+// v40 mic process (the quota-aware redesign): the whole answer
+// is recorded locally and uploaded ONCE after the candidate
+// stops — zero ASR traffic while speaking (the v39 in-flight
+// pipeline tripped the upstream rate limit mid-answer and
+// returned "transcription came back empty"). If transcription
+// is rate-limited, the recorded audio is KEPT and a single
+// "Try again" re-sends it — no re-recording. Spoken leads
+// before questions and the LLM-written, answer-referencing
+// acknowledgements make the panel feel like a conversation
+// with a senior human interviewer, not a quiz tape.
 //
 // NOTE: this module must never import interview-bank* — the
 // bank (goodAnswer/rubric) is server-only and must not ship
@@ -103,6 +109,23 @@ const ROUND_CLOSE: Record<Level, Record<string, string>> = {
   L2: { screen: 'That closes the investigation screen.', lab: 'That closes the case lab.' },
   L3: { screen: 'That closes the methodology screen.', lab: 'That closes the hunt and detection lab.' },
 }
+
+/** v40 conversational leads — short human transitions spoken BEFORE a
+ *  question (never before the first question, never before a round bridge,
+ *  which already carries its own transition). Deterministic per question
+ *  index so the TTS prefetch key matches what is actually spoken. */
+const QUESTION_LEADS = [
+  'Alright — next one.',
+  'Okay, let us keep going.',
+  'Good. Now this.',
+  'Moving on.',
+  'Here is another.',
+  'Next question.',
+  'Let me push a little deeper.',
+  'Same drill, new topic.',
+  'Carry that energy into this one.',
+  'Right — on to the next.',
+]
 
 /** Spoken bridges into the next round — one utterance with the next
  *  question so the process flows like natural speech. */
@@ -293,6 +316,11 @@ export function InterviewRoom() {
   /** set when the current review/edit came from "fix the transcript" — the
    *  next submit re-grades instead of double-answering. */
   const regradeRef = useRef(false)
+  /** v40: the last recorded take's audio, kept while its transcription is
+   *  pending/failed so "Try transcription again" can re-send it without
+   *  forcing the candidate to re-record. */
+  const pendingAudioRef = useRef<string | null>(null)
+  const [retryInSec, setRetryInSec] = useState<number | null>(null)
 
   const voice = useInterviewVoice()
   const rec = useVoiceRecorder()
@@ -335,7 +363,8 @@ export function InterviewRoom() {
   /* ---------------- flow helpers ---------------- */
 
   /** The exact utterance for question `idx` (bridge + prompt when it opens a
-   *  new round). Used for BOTH prefetch and speak so the cache always hits. */
+   *  new round, conversational lead otherwise). Used for BOTH prefetch and
+   *  speak so the cache always hits. */
   const lineForIndex = useCallback(
     (idx: number): string | null => {
       if (!session) return null
@@ -349,7 +378,9 @@ export function InterviewRoom() {
         const bridge = ROUND_BRIDGE[session.level]?.[`${fromKey}-${toKey}`]
         return bridge ? `${bridge} ${nxt.prompt}` : nxt.prompt
       }
-      return nxt.prompt
+      // same-round question: a short human lead, then the prompt
+      const lead = QUESTION_LEADS[idx % QUESTION_LEADS.length]!
+      return `${lead} ${nxt.prompt}`
     },
     [session],
   )
@@ -444,55 +475,108 @@ export function InterviewRoom() {
     runGradingRef.current = runGrading
   }, [runGrading])
 
-  /* ---------------- v39: pipelined multi-part transcription ----------------
-   * The recorder cuts long answers into ≤ 26 s parts at natural pauses and
-   * emits each one WHILE the candidate is still speaking. Parts transcribe
-   * sequentially (parallel calls trip the ASR burst throttle), texts land
-   * in order, and the joined answer submits itself when the take ends —
-   * only when EVERY part succeeded. A failed part keeps whatever did
-   * transcribe and opens the review editor so nothing is silently lost. */
+  /* ---------------- v40: one-take, one-upload transcription ----------------
+   * The recorder captures the WHOLE answer locally and hands back a single
+   * conditioned WAV when the take ends. It is POSTed to the ASR route
+   * exactly once — the SERVER splits long takes into ≤ 28 s parts and paces
+   * them against the measured upstream quota (see src/lib/soc/asr-quota.ts).
+   * Success auto-submits to grading like finishing a sentence across the
+   * desk; rate-limit or empty results keep the audio for a one-tap retry. */
 
   /** take guard — discard results from a discarded/cancelled take */
   const takeIdRef = useRef(0)
-  /** ordered part texts + failure flag, owned by the current take */
-  const segStateRef = useRef<{ texts: string[]; failed: boolean }>({ texts: [], failed: false })
-  /** sequential transcription queue — one part in flight at a time */
-  const segQueueRef = useRef<Promise<void>>(Promise.resolve())
-  const [partsTotal, setPartsTotal] = useState(0)
-  const [partsDone, setPartsDone] = useState(0)
+  const [asrBusy, setAsrBusy] = useState(false)
 
   const resetTake = useCallback(() => {
     takeIdRef.current += 1
-    segStateRef.current = { texts: [], failed: false }
-    setPartsTotal(0)
-    setPartsDone(0)
+    pendingAudioRef.current = null
+    setRetryInSec(null)
+    setAsrBusy(false)
   }, [])
 
-  /** POST one part to the ASR route — one automatic retry with backoff,
-   *  hard 90 s timeout so a hung request can never wedge the flow. */
-  const postTranscribe = useCallback(async (wavBase64: string): Promise<string | null> => {
-    const attempt = (): Promise<string | null> =>
-      new Promise((resolve) => {
-        const ctl = new AbortController()
-        const to = setTimeout(() => ctl.abort(), 90_000)
-        fetch('/api/soc/interview/transcribe', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ audio_base64: wavBase64 }),
-          signal: ctl.signal,
-        })
-          .then(async (r) => {
-            clearTimeout(to)
-            const j = (await r.json().catch(() => null)) as { ok?: boolean; text?: string } | null
-            resolve(j?.ok ? (j.text ?? '').trim() || null : null)
-          })
-          .catch(() => {
-            clearTimeout(to)
-            resolve(null)
-          })
+  /** POST the finished take's audio to the ASR route — ONE request; the
+   *  server owns segmentation + quota pacing. Hard 4-minute timeout so a
+   *  hung request can never wedge the flow. */
+  const postTranscribe = useCallback(async (
+    wavBase64: string,
+  ): Promise<{ ok?: boolean; text?: string; code?: string; message?: string; parts?: { total: number; done: number; failed: number }; retryInSec?: number } | null> => {
+    const ctl = new AbortController()
+    const to = setTimeout(() => ctl.abort(), 240_000)
+    try {
+      const r = await fetch('/api/soc/interview/transcribe', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ audio_base64: wavBase64 }),
+        signal: ctl.signal,
       })
-    return (await attempt()) ?? (await new Promise<string | null>((r) => setTimeout(() => void attempt().then(r), 900)))
+      return (await r.json().catch(() => null)) as { ok?: boolean; text?: string; code?: string; message?: string; parts?: { total: number; done: number; failed: number }; retryInSec?: number } | null
+    } catch {
+      return null
+    } finally {
+      clearTimeout(to)
+    }
   }, [])
+
+  /** Transcribe a finished take and route the outcome. Shared by the live
+   *  take path and the "Try transcription again" retry button. */
+  const transcribeTake = useCallback(
+    (wavBase64: string, myTake: number) => {
+      setAsrBusy(true)
+      void postTranscribe(wavBase64).then((j) => {
+        if (takeIdRef.current !== myTake) return // a newer take owns the flow
+        setAsrBusy(false)
+        const text = (j?.text ?? '').trim()
+        if (j?.ok && text.length >= 3) {
+          // the whole answer transcribed — it submits itself, exactly like
+          // finishing a sentence in a face-to-face interview
+          pendingAudioRef.current = null
+          setRetryInSec(null)
+          voiceUsedRef.current = true
+          setTranscript(text)
+          setTypedMode(false)
+          const rg = regradeRef.current
+          regradeRef.current = false
+          void runGradingRef.current(text, rg)
+          return
+        }
+        if (j?.ok && text.length > 0 && (j.parts?.failed ?? 0) > 0) {
+          // a part failed but most of the answer survived — let the
+          // candidate review/edit instead of auto-submitting a hole
+          setError('part of the answer could not be transcribed — check the text, then submit')
+          setTranscript(text)
+          setTypedMode(false)
+          setPhase('review')
+          return
+        }
+        if (j && j.ok === false && j.code === 'quota') {
+          // rate-limited upstream — the audio is KEPT; retry in a minute
+          // or type. Never lose a candidate's spoken answer to a quota.
+          setError(j.message ?? 'the transcription service needs a moment — try again shortly')
+          pendingAudioRef.current = wavBase64
+          setRetryInSec(j.retryInSec ?? 60)
+          setTypedMode(true)
+          setTranscript('')
+          setPhase('review')
+          return
+        }
+        if (text.length > 0) {
+          // very short but non-empty — treat as reviewable
+          setTranscript(text)
+          setTypedMode(false)
+          setPhase('review')
+          return
+        }
+        // empty result — keep the audio for retry; typed input stays open
+        setError('transcription came back empty — you can retry it in a moment, or type your answer')
+        pendingAudioRef.current = wavBase64
+        setRetryInSec(60)
+        setTypedMode(true)
+        setTranscript('')
+        setPhase('review')
+      })
+    },
+    [postTranscribe],
+  )
 
   const beginListening = useCallback(() => {
     if (rec.state !== 'idle') return
@@ -503,33 +587,8 @@ export function InterviewRoom() {
     resetTake()
     setPhase('listening')
     const myTake = takeIdRef.current
-    const enqueuePart = (wavBase64: string) => {
-      const state = segStateRef.current
-      segQueueRef.current = segQueueRef.current
-        .then(async () => {
-          if (takeIdRef.current !== myTake) return
-          const text = await postTranscribe(wavBase64)
-          if (takeIdRef.current !== myTake) return
-          if (text) {
-            state.texts.push(text)
-            setPartsDone((n) => n + 1)
-            // progressive "You said" caption as parts land
-            setTranscript(state.texts.join(' '))
-          } else {
-            state.failed = true
-          }
-        })
-        .catch(() => {
-          if (takeIdRef.current === myTake) state.failed = true
-        })
-    }
     rec.start({
       autoStop: true,
-      onSegment: (seg) => {
-        if (takeIdRef.current !== myTake) return
-        setPartsTotal((n) => Math.max(n, seg.index + 1))
-        enqueuePart(seg.wavBase64)
-      },
       onFinish: (info, reason) => {
         if (takeIdRef.current !== myTake) return
         if (reason === 'fail') {
@@ -543,39 +602,20 @@ export function InterviewRoom() {
           setPhase('question')
           return
         }
-        // the take is closed — show transcription immediately; queued parts
-        // (incl. the tail) may still be transcribing in the background
+        if (reason === 'nospeech' || !info.take) {
+          // the VAD never armed — no point spending an ASR call on silence
+          setError('no speech detected — speak up and try again, or type your answer')
+          setPhase('review')
+          setTypedMode(true)
+          setTranscript('')
+          return
+        }
+        // the take is closed — ONE upload, server-paced
         setPhase('transcribing')
-        void segQueueRef.current.then(() => {
-          if (takeIdRef.current !== myTake) return
-          const state = segStateRef.current
-          const joined = state.texts.join(' ').replace(/\s+/g, ' ').trim()
-          if (joined.length >= 3 && !state.failed) {
-            // the whole answer transcribed — it submits itself, exactly like
-            // finishing a sentence in a face-to-face interview
-            voiceUsedRef.current = true
-            setTranscript(joined)
-            setTypedMode(false)
-            const rg = regradeRef.current
-            regradeRef.current = false
-            void runGradingRef.current(joined, rg)
-          } else if (joined.length >= 3) {
-            // a part failed but most of the answer survived — let the
-            // candidate review/edit instead of auto-submitting a hole
-            setError('part of the answer could not be transcribed — check the text, then submit')
-            setTranscript(joined)
-            setTypedMode(false)
-            setPhase('review')
-          } else {
-            setError('transcription came back empty — type or re-record your answer')
-            setTypedMode(true)
-            setTranscript('')
-            setPhase('review')
-          }
-        })
+        transcribeTake(info.take.wavBase64, myTake)
       },
     })
-  }, [rec, resetTake, postTranscribe])
+  }, [rec, resetTake, transcribeTake])
 
   useEffect(() => { beginListeningRef.current = beginListening }, [beginListening])
 
@@ -823,6 +863,16 @@ export function InterviewRoom() {
     setTypedMode(true)
     setPhase('review')
   }, [rec, voice, typedMode, resetTake])
+
+  /** v40: re-send the KEPT audio to the ASR route — for quota cool-downs
+   *  and transient empty results. No re-recording needed. */
+  const retryTranscription = useCallback(() => {
+    const wav = pendingAudioRef.current
+    if (!wav || asrBusy) return
+    setError(null)
+    setPhase('transcribing')
+    transcribeTake(wav, takeIdRef.current)
+  }, [asrBusy, transcribeTake])
 
   const copyShare = useCallback(() => {
     if (!report) return
@@ -1317,8 +1367,8 @@ export function InterviewRoom() {
               <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 {phase === 'intro' || phase === 'question' ? 'your turn is coming'
                   : phase === 'listening' ? (rec.speechStarted ? 'listening… speak your answer' : 'listening… start speaking')
-                    : phase === 'transcribing' ? (partsTotal > 1 ? `catching your words… part ${Math.min(partsDone + 1, partsTotal)}/${partsTotal}` : 'catching your words…')
-                      : phase === 'grading' ? 'sending to the panel…'
+                    : phase === 'transcribing' ? 'catching your words…'
+                      : phase === 'grading' ? 'the panel is considering your answer…'
                         : phase === 'review' ? 'review your answer'
                           : phase === 'graded' ? 'answer delivered'
                             : phase === 'round-break' ? 'round complete'
@@ -1326,23 +1376,15 @@ export function InterviewRoom() {
               </div>
               {phase === 'listening' ? (
                 <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
-                  {fmtElapsed(rec.elapsedSec)} · {rec.speechStarted
-                    ? partsTotal > 1
-                      ? `part ${partsTotal} of your answer recorded · auto-sends after a pause`
-                      : 'sends itself after a pause'
-                    : 'silence is fine'}
-                  {partsDone > 0 && partsDone < partsTotal ? ` · part ${partsDone} transcribed` : ''}
+                  {fmtElapsed(rec.elapsedSec)} · {rec.speechStarted ? 'sends itself after a pause' : 'silence is fine'}
                 </div>
               ) : null}
               {phase === 'transcribing' || phase === 'grading' ? (
-                <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
-                  {partsTotal > 1 ? `assembling your answer — ${partsDone}/${partsTotal} parts transcribed` : 'no typing needed'}
-                </div>
+                <div className="mt-0.5 font-mono text-[10px] text-zinc-500">no typing needed</div>
               ) : null}
             </div>
-            {/* the panel "hears" you — live caption of the spoken answer
-                (grows part by part while you are still talking) */}
-            {(phase === 'listening' || phase === 'transcribing' || phase === 'grading' || phase === 'graded') && transcript.trim() ? (
+            {/* the panel "hears" you — live caption of the spoken answer */}
+            {(phase === 'transcribing' || phase === 'grading' || phase === 'graded') && transcript.trim() ? (
               <div className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-2 text-left">
                 <div className="text-[8px] font-bold uppercase tracking-[0.2em] text-cyan-400/80">You said</div>
                 <p className="mt-0.5 line-clamp-3 text-[10px] leading-snug text-zinc-300">{transcript}</p>
@@ -1390,7 +1432,6 @@ export function InterviewRoom() {
               </Button>
             </>
           ) : null}
-
           {phase === 'round-break' ? (
             <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={continueToNextRound} disabled={voice.loading}>
               <ChevronRight className="mr-1.5 h-3.5 w-3.5" /> Continue to {session?.rounds[breakRound + 1] ? `Round ${breakRound + 2} — ${session.rounds[breakRound + 1]!.label}` : 'the next round'}
@@ -1490,11 +1531,18 @@ export function InterviewRoom() {
               placeholder="Your spoken answer appears here — fix any misheard words, or type your answer…"
               className="border-zinc-700 bg-zinc-900/70 text-sm leading-relaxed placeholder:text-zinc-600 focus-visible:ring-cyan-400/40"
             />
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[9px] text-zinc-600">
                 {regradeRef.current ? 'corrected transcript — the panel re-grades this answer' : `${transcript.trim().split(/\s+/).filter(Boolean).length} words · graded on evidence, structure and honesty`}
               </span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {pendingAudioRef.current ? (
+                  <Button size="sm" variant="outline" className="press h-8 border-cyan-500/40 bg-zinc-900 text-xs text-cyan-300 hover:border-cyan-400/60" onClick={retryTranscription} disabled={asrBusy}>
+                    {asrBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
+                    {asrBusy ? 'Transcribing…' : 'Try transcription again'}
+                    {retryInSec && !asrBusy ? <span className="ml-1.5 font-mono text-[9px] opacity-70">~{retryInSec}s</span> : null}
+                  </Button>
+                ) : null}
                 {!typedMode ? (
                   <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={beginListening}>
                     <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Redo

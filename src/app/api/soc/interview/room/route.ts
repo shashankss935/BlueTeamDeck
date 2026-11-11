@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
 // ============================================================
-// v38 Interview Room — the MERGED 3-round interview process.
+// v40 Interview Room — the MERGED 3-round interview process.
 // Each level (L1/L2/L3) runs its OWN multi-round interview:
 // Round 1 knowledge screen → Round 2 hands-on lab → Round 3
 // capstone deep-dive (advanced knowledge interleaved with a
@@ -19,11 +19,21 @@ export const maxDuration = 120
 // continuous process now — no separate formats. The full bank
 // (goodAnswer/rubric) lives ONLY here, server-side; the client
 // receives prompts, ids and round metadata, never grading
-// material. AI grades like a real panel when available (with
-// kind-aware directives: hands-on specificity vs capstone
-// stretch); a deterministic rubric scorer keeps sessions
-// working offline. Weaker answers earn a spoken follow-up
-// probe — one per question, like a real interviewer digging in.
+// material.
+//
+// v40 GRADING — SEMANTIC, NOT TEXTBOOK-MATCHING: candidates in
+// a live SPOKEN interview never answer in book language, and
+// the panel grades UNDERSTANDING — paraphrases, synonyms,
+// analogies and war stories earn full credit; only missing
+// CONCEPTS lose points. ASR-transcript artifacts (filler words,
+// homophones, missing punctuation) are explicitly ignored.
+//
+// v40 CONVERSATION — ONE LLM call per answer returns score,
+// coaching AND the interviewer's spoken acknowledgement that
+// REFERENCES what the candidate actually said (plus the
+// follow-up probe when the answer was imperfect) — the panel
+// sounds like a senior human listening, not a quiz tape, and
+// the LLM call count per answer drops from two to one.
 // ============================================================
 
 const AI_FORCED_OFF = process.env.NODE_ENV === 'test' && process.env.SOC_INTERVIEW_AI_TEST !== '1'
@@ -134,34 +144,71 @@ function sessionPayload(s: RoomSession) {
 
 /* ---------------- AI panel ---------------- */
 
+/** v40 — THE core grading contract. Real interviewers grade UNDERSTANDING,
+ *  not wording: a candidate who explains the concept correctly in their own
+ *  words, with a synonym or a war story, scores the same as one who quotes
+ *  the textbook verbatim. Expecting book language from a spoken answer is a
+ *  GRADING ERROR, and this directive makes that explicit. */
+const SEMANTIC_GRADING_DIRECTIVE = [
+  'SEMANTIC GRADING — NOT TEXTBOOK MATCHING: grade the candidate\'s UNDERSTANDING, never their wording. Nobody answers in textbook language in a live spoken interview — and that is fine. Paraphrases, synonyms, analogies, plain-language explanations, personal war stories and first-principles reasoning earn FULL credit. A candidate who says "the bad guy moved sideways to other machines" has demonstrated the concept of lateral movement just as much as one who says "lateral movement". Only missing or wrong CONCEPTS lose points — never unusual phrasing.',
+  'SPOKEN TRANSCRIPT AWARENESS: this answer was transcribed from speech by ASR. Completely ignore filler words (um, uh, like, you know), grammar slips, missing punctuation, run-ons, self-corrections, and obvious ASR homophones (their/there, lead/led, through/threw). Read for MEANING. Never penalize transcription artifacts.',
+  'LENGTH: a short, dense, correct answer beats a long padded one; a medium answer with structure beats a ramble. But NEVER reward length itself — a confident two-sentence answer that nails the concept can score 90+.',
+].join(' ')
+
 /** The hands-on work grades OPERATIONAL SPECIFICITY highest: exact log
- *  sources, event IDs, ordered steps, artifacts, containment calls. */
+ *  sources, event IDs, ordered steps, artifacts, containment calls — in the
+ *  candidate's OWN words. */
 const HANDS_ON_GRADE_DIRECTIVE =
-  'FORMAT — HANDS-ON INVESTIGATION: the candidate is walking you through a LIVE case. Grade operational specificity highest: exact log sources and event IDs, queries, ordered steps, artifacts collected, containment and escalation calls with their reasons. Theory without the how, or steps out of order without justification, scores under 40. A precise, ordered, evidence-first walk-through scores over 80.'
+  'FORMAT — HANDS-ON INVESTIGATION: the candidate is walking you through a LIVE case, spoken, out loud. Grade operational specificity highest: exact log sources and event IDs (any naming style counts — "4624 failed logon event" = "the Windows login failure event"), queries, ordered steps, artifacts collected, containment and escalation calls with their reasons. Theory without the how, or steps out of order without justification, scores under 40. A precise, ordered, evidence-first walk-through in plain words scores over 80.'
 
 /** The capstone round is the hiring decision: stretch for judgment. */
 const CAPSTONE_GRADE_DIRECTIVE =
   'FORMAT — CAPSTONE DEEP-DIVE: this is the final round of the interview, where the hire is decided. Grade judgment and depth: trade-offs and second-order effects, what they would measure, how they handle the unknown, and whether they know where their answer breaks. Confident-but-shallow answers score under 50; methodical answers with named failure modes score over 80.'
 
-async function aiGrade(level: InterviewLevel, q: BankQuestion, kind: RoundKind, answer: string, secondTurn?: { followUp: string; answer: string }): Promise<{ score: number; feedback: string } | null> {
+interface PanelVerdict {
+  score: number
+  feedback: string
+  ack: string | null
+  followUp: string | null
+}
+
+/** ONE LLM call per answer: score + coaching + the interviewer's spoken
+ *  acknowledgement (referencing what the candidate actually said) + the
+ *  follow-up probe for imperfect answers. Falls back to null so the
+ *  deterministic rubric + canned ack/probe keep the session alive offline. */
+async function aiPanelTurn(
+  level: InterviewLevel,
+  q: BankQuestion,
+  kind: RoundKind,
+  answer: string,
+  opts?: { followUp?: string },
+): Promise<PanelVerdict | null> {
   if (AI_FORCED_OFF) return null
   try {
     const zai = await ZAI.create()
     const persona = LEVEL_PERSONA[level]
     const directive = kind === 'capstone' ? CAPSTONE_GRADE_DIRECTIVE : kind === 'hands-on' ? HANDS_ON_GRADE_DIRECTIVE : ''
+    const secondTurn = opts?.followUp
     const system = `${persona.gradeStyle}
+${SEMANTIC_GRADING_DIRECTIVE}
 ${directive}
-${secondTurn ? "You are grading the candidate's SECOND TURN: they were asked a follow-up after a weak first answer. Judge whether the follow-up answer shows genuine depth or just recovery. " : ''}Respond with EXACTLY three lines and nothing else:
+${secondTurn ? "This is the candidate's SECOND TURN — they answered a follow-up after an imperfect first answer. Judge whether the follow-up shows genuine depth or just recovery. " : ''}You are ${persona.name}, speaking OUT LOUD to the candidate in a voice interview. Respond with EXACTLY five lines and nothing else:
 SCORE: <integer 0-100>
-VERDICT: <one short sentence, interviewer voice>
-NOTE: <one sentence, the single most valuable coaching point>`
+VERDICT: <one short sentence, interviewer voice, about their answer's substance>
+NOTE: <one sentence, the single most valuable coaching point>
+ACK: <one short conversational sentence you would actually SAY to the candidate right now, acknowledging their specific answer — reference what they said, natural human spoken tone, no praise inflation, no buzzwords. Example: "Got it — the way you scoped that to the domain controller first makes sense.">
+FOLLOWUP: <if their answer left a gap, ONE sharp follow-up question a real interviewer would ask next; otherwise write none>`
+    const concepts = q.rubric.slice(0, 8).map((r) => `• ${r}`).join('\n')
     const user = `Interview question (${q.track}):
 ${q.prompt}
 
-What a strong answer contains:
+What a strong answer contains (CONCEPTS to look for — credit them in ANY wording, paraphrase or synonym; this is guidance for you, not a checklist the candidate must recite):
 ${q.goodAnswer}
 
-${secondTurn ? `Follow-up you asked: ${secondTurn.followUp}\nCandidate's follow-up answer:\n${secondTurn.answer.slice(0, 3000)}\n\n(Their first answer scored low; judge the recovery.)` : `Candidate answer:\n${answer.slice(0, 4000)}`}`
+Key concepts (match them semantically, any phrasing counts):
+${concepts}
+
+${secondTurn ? `Follow-up you asked: ${secondTurn}\nCandidate's follow-up answer:\n${answer.slice(0, 3000)}\n\n(Their first answer scored low; judge the recovery.)` : `Candidate answer (spoken, ASR-transcribed — read for meaning, ignore transcript artifacts):\n${answer.slice(0, 4000)}`}`
     const completion = await zai.chat.completions.create({
       messages: [
         { role: 'assistant', content: system },
@@ -173,36 +220,21 @@ ${secondTurn ? `Follow-up you asked: ${secondTurn.followUp}\nCandidate's follow-
     const m = /SCORE:\s*(\d{1,3})/i.exec(reply)
     const v = /VERDICT:\s*(.+)/i.exec(reply)
     const note = /NOTE:\s*(.+)/i.exec(reply)
+    const ackM = /ACK:\s*(.+)/i.exec(reply)
+    const fuM = /FOLLOWUP:\s*(.+)/i.exec(reply)
     if (!m) return null
     const score = Math.max(0, Math.min(100, parseInt(m[1]!, 10)))
     const feedback = [v?.[1]?.trim(), note?.[1]?.trim()].filter(Boolean).join(' — ') || 'Graded.'
-    return { score, feedback }
+    // ACK: must be a sayable sentence, not "none" — otherwise the canned
+    // rotation takes over (still human, just not answer-referencing)
+    const ackRaw = ackM?.[1]?.trim() ?? ''
+    const ack = ackRaw && !/^none\b/i.test(ackRaw) && ackRaw.length >= 12 && ackRaw.length <= 220 ? ackRaw : null
+    // FOLLOWUP: only meaningful while there is a gap to probe
+    const fuRaw = fuM?.[1]?.trim() ?? ''
+    const followUp = score < 85 && fuRaw && !/^none\b/i.test(fuRaw) && fuRaw.length > 10 && fuRaw.length < 400 ? fuRaw : null
+    return { score, feedback, ack, followUp }
   } catch {
     return null // AI unavailable → rubric fallback
-  }
-}
-
-async function aiFollowUp(level: InterviewLevel, q: BankQuestion, answer: string): Promise<string | null> {
-  if (AI_FORCED_OFF) return null
-  try {
-    const zai = await ZAI.create()
-    const persona = LEVEL_PERSONA[level]
-    const system = `You are ${persona.name}, ${persona.role}, conducting a live voice interview. The candidate just gave an imperfect answer. Ask exactly ONE sharp follow-up question a real interviewer would — probe the gap, demand the how, or push for a concrete example. Reference their actual words where useful. Two sentences maximum, conversational spoken tone. Respond with EXACTLY one line:
-FOLLOWUP: <the question>`
-    const user = `Question asked: ${q.prompt}\n\nCandidate answer: ${answer.slice(0, 3000)}`
-    const completion = await zai.chat.completions.create({
-      messages: [
-        { role: 'assistant', content: system },
-        { role: 'user', content: user },
-      ],
-      thinking: { type: 'disabled' },
-    })
-    const reply = completion.choices[0]?.message?.content ?? ''
-    const m = /FOLLOWUP:\s*(.+)/i.exec(reply)
-    const text = m?.[1]?.trim()
-    return text && text.length > 10 && text.length < 400 ? text : null
-  } catch {
-    return null
   }
 }
 
@@ -361,24 +393,30 @@ export async function POST(req: NextRequest) {
         let score = 0
         let feedback = ''
         let aiScored = false
-        const graded = await aiGrade(session.level, q, kind, answer)
-        if (graded) {
-          score = graded.score
-          feedback = graded.feedback
+        let ack: string | null = null
+        let followUp: string | null = null
+        let followUpAi = false
+        // v40: ONE call returns the score, the coaching, the spoken ack that
+        // references the candidate's answer, AND the follow-up probe
+        const verdict = await aiPanelTurn(session.level, q, kind, answer)
+        if (verdict) {
+          score = verdict.score
+          feedback = verdict.feedback
+          ack = verdict.ack
           aiScored = true
-        } else {
+          followUp = verdict.followUp
+          followUpAi = verdict.followUp != null
+        }
+        if (!aiScored) {
           const fb = rubricScore(q.rubric, answer)
           score = fb.score
           feedback = fb.feedback
         }
-
         // follow-up probe on imperfect answers (like a real panel digging in)
-        let followUp: string | null = null
-        let followUpAi = false
-        if (score < 85) {
-          followUp = await aiFollowUp(session.level, q, answer)
-          if (followUp) followUpAi = true
-          else followUp = cannedProbe(session.level, q)
+        if (score < 85 && !followUp) {
+          followUp = cannedProbe(session.level, q)
+        } else if (score >= 85) {
+          followUp = null
         }
 
         if (existing) {
@@ -410,7 +448,9 @@ export async function POST(req: NextRequest) {
           aiScored,
           goodAnswer: q.goodAnswer,
           round: roundHit?.index ?? 0,
-          ...(followUp ? { followUp: { text: followUp, aiGenerated: followUpAi } } : { ack: ackFor(session.level, questionId + answer.slice(0, 64)) }),
+          ...(followUp
+            ? { followUp: { text: followUp, aiGenerated: followUpAi } }
+            : { ack: ack ?? ackFor(session.level, questionId + answer.slice(0, 64)) }),
           progress: { answered: answeredDone, total },
           ...(answeredDone >= total ? { verdict: buildReport(session, 0).verdict } : {}),
         })
@@ -426,10 +466,10 @@ export async function POST(req: NextRequest) {
       let secondScore = 0
       let secondFeedback = ''
       let aiScored = false
-      const graded = await aiGrade(session.level, q, kind, answer, { followUp: open.text, answer })
-      if (graded) {
-        secondScore = graded.score
-        secondFeedback = graded.feedback
+      const verdict = await aiPanelTurn(session.level, q, kind, answer, { followUp: open.text })
+      if (verdict) {
+        secondScore = verdict.score
+        secondFeedback = verdict.feedback
         aiScored = true
       } else {
         const fb = rubricScore(q.rubric, answer)

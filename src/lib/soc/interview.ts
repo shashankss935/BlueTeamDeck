@@ -9,6 +9,7 @@
 // ============================================================
 
 import { db } from '@/lib/db'
+import { rubricCoverage } from '@/lib/soc/interview-match'
 
 export type InterviewQuestionKind =
   | 'defend-call'      // anchor: a real graded decision
@@ -214,22 +215,23 @@ export function buildQuestions(ctx: { attempts: InterviewAttemptCtx[]; weakestSk
 
 /* ---------------- deterministic fallback scorer ---------------- */
 
-/** Keyword-rubric scoring for when the AI is unavailable: substance = rubric
- *  hits, floor for length, penalty for one-liners. 0-100. */
+/** Concept-rubric scoring for when the AI is unavailable — v40 grades
+ *  CONCEPTS in any wording (stemming + security-domain synonyms, see
+ *  interview-match.ts), the same semantic contract the AI panel is
+ *  instructed with. 0-100. */
 export function fallbackScore(question: InterviewQuestion, answer: string): { score: number; feedback: string } {
-  const text = answer.toLowerCase()
-  const words = text.split(/\s+/).filter(Boolean).length
+  const words = (answer ?? '').trim().split(/\s+/).filter(Boolean).length
   if (words < 8) {
     return { score: 15, feedback: 'Too thin for an interview answer — a hiring manager needs your reasoning, not a headline. Name the evidence, the decision, the trade-off.' }
   }
-  const hits = question.rubric.filter((k) => text.includes(k)).length
-  const coverage = hits / question.rubric.length
+  const { hits, total } = rubricCoverage(question.rubric, answer)
+  const coverage = hits / Math.max(1, total)
   const lengthFactor = Math.min(1, words / 80) // full credit at ~80 words of substance
   const score = Math.round(Math.min(100, 25 + coverage * 55 + lengthFactor * 20))
   const verdict = score >= 80 ? 'Strong answer — structured, evidence-based.' : score >= 55 ? 'Decent, but it stays surface-level. Push one layer deeper into the WHY.' : 'Weak — the panel would probe this. What evidence drives the call?'
   return {
     score,
-    feedback: `${verdict} (rubric hits: ${hits}/${question.rubric.length}${score < 80 ? ` — look for: ${question.rubric.slice(0, 3).join(', ')}` : ''})`,
+    feedback: `${verdict} (concepts covered: ${hits}/${total}${score < 80 ? ` — the panel was listening for: ${question.rubric.slice(0, 3).join(', ')}` : ''})`,
   }
 }
 

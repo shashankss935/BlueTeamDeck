@@ -1,27 +1,31 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — v39 Interview Room: voice I/O hooks
+// CyberRange SOC — v40 Interview Room: voice I/O hooks
 // useInterviewVoice — speaks panel lines via the TTS route
 //   (WAV blob → HTMLAudioElement, replay + barge-in support).
 //   A PREFETCH pipeline fetches the next line's audio in
 //   the background while the current one plays, so the
 //   interviewer continues speaking with zero dead air.
-// useVoiceRecorder — v39 mic process (major upgrade):
+// useVoiceRecorder — v40 mic process (the quota-aware redesign):
 //   AudioWorklet capture (no dropped frames under main-thread
 //   load; ScriptProcessor only as a legacy fallback), ambient-
 //   floor VAD calibration (adaptive threshold per room), min-
-//   -speech arming before auto-stop, and IN-FLIGHT SEGMENTA-
-//   TION: long answers are cut at natural pauses into ≤ 26 s
-//   parts and streamed to the ASR route WHILE the candidate is
-//   still speaking (the upstream ASR rejects > 30 s files —
-//   the v38 failure "transcription unavailable" was exactly
-//   that limit). Each part is silence-trimmed + peak-normalized
-//   before the 16 kHz downsample and WAV encode.
+//   -speech arming before auto-stop — and ONE TAKE, ONE UPLOAD:
+//   the whole answer is recorded locally (silence-trimmed, peak-
+//   normalized and downsampled to 16 kHz at stop) and sent to
+//   the ASR route exactly ONCE, AFTER the candidate finishes.
+//   The v39 design streamed one ASR call per 12–26 s part while
+//   the candidate was still speaking, which tripped the upstream
+//   service's rate limit mid-answer (the "transcription came
+//   back empty" failure). Splitting long takes into ≤ 28 s parts
+//   is now the SERVER's job, paced by the global quota bucket.
+//   A no-speech take is detected locally and never wastes an ASR
+//   call on silence.
 // ============================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { arrayBufferToBase64, downsample, encodeWav, findCutIndex } from '@/lib/soc/interview-wav'
+import { arrayBufferToBase64, downsample, encodeWav } from '@/lib/soc/interview-wav'
 
 /* ---------------- interviewer voice (TTS) ---------------- */
 
@@ -208,21 +212,26 @@ export function useInterviewVoice(): InterviewVoiceState {
   return { speaking, loading, error, speak, prefetch, stop, unavailable }
 }
 
-/* ---------------- candidate mic (recorder + VAD) — v39 ---------------- */
+/* ---------------- candidate mic (recorder + VAD) — v40 ---------------- */
 
 export type RecorderState = 'idle' | 'requesting' | 'listening' | 'processing'
 
-/** One completed part of a take, ready for the ASR route (16 kHz WAV). */
-export interface RecorderSegment {
+/** A finished take, ready for ONE upload to the ASR route (16 kHz WAV). */
+export interface RecorderTake {
   wavBase64: string
   durationSec: number
-  index: number
 }
+
+/** Why a take ended. 'nospeech' = nothing above the VAD threshold was said —
+ *  the client refuses to waste an ASR call on silence. */
+export type TakeEndReason = 'done' | 'cancel' | 'fail' | 'nospeech'
 
 /** Summary of a finished take. */
 export interface RecorderTakeInfo {
   segments: number
   totalSec: number
+  take: RecorderTake | null
+  reason: TakeEndReason
 }
 
 export interface VoiceRecorder {
@@ -230,16 +239,10 @@ export interface VoiceRecorder {
   level: number // 0..1, throttled for the UI meter
   speechStarted: boolean
   elapsedSec: number
-  /** parts already cut & emitted (grows live while the candidate speaks) */
-  segmentsDone: number
   error: string | null
   start: (opts?: {
     autoStop?: boolean
-    /** fired for EVERY completed part in order — transcribe immediately
-     *  (pipelined ASR: by the time the candidate stops talking, most of
-     *  the answer is already transcribed). */
-    onSegment?: (seg: RecorderSegment) => void
-    onFinish?: (info: RecorderTakeInfo | null, reason: 'done' | 'cancel' | 'fail') => void
+    onFinish?: (info: RecorderTakeInfo | null, reason: TakeEndReason) => void
   }) => void
   stop: () => Promise<RecorderTakeInfo | null>
   cancel: () => void
@@ -257,13 +260,7 @@ const TRIM_THRESHOLD = 0.008 // |sample| below this counts as silence when trimm
 const TRIM_PAD_SEC = 0.3 // keep this much breathing room around the speech
 const PEAK_TARGET = 0.85 // normalize the recording's peak here (quiet mics)
 const PEAK_GAIN_MAX = 4.0 // never boost pure noise by more than this
-// in-flight segmentation (ASR upstream limit: 30 s per file)
-const SEG_MIN_MS = 12_000 // earliest a natural pause closes a part
-const SEG_TARGET_MS = 26_000 // hard close (server ceiling 28 s, upstream 30 s)
-const SEG_PAUSE_MS = 550 // a pause this long closes the part once SEG_MIN passed
-const SEG_CUT_SEARCH_SEC = 3 // hard cut searches the quietest window in this tail
-const SEG_EDGE_GUARD_SEC = 0.3 // never cut closer than this to the live edge
-const MIN_SEGMENT_SEC = 0.35 // a part shorter than this rolls into the next
+const MIN_TAKE_SEC = 0.4 // below this the take counts as "no speech" — never hits ASR
 
 /** Trim leading/trailing silence and peak-normalize — cleaner ASR input. */
 function conditionSamples(x: Float32Array, rate: number): Float32Array {
@@ -306,7 +303,6 @@ export function useVoiceRecorder(): VoiceRecorder {
   const [level, setLevel] = useState(0)
   const [speechStarted, setSpeechStarted] = useState(false)
   const [elapsedSec, setElapsedSec] = useState(0)
-  const [segmentsDone, setSegmentsDone] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
   const streamRef = useRef<MediaStream | null>(null)
@@ -317,12 +313,9 @@ export function useVoiceRecorder(): VoiceRecorder {
   const workletRef = useRef<AudioWorkletNode | null>(null)
   const srcRef = useRef<MediaStreamAudioSourceNode | null>(null)
   const hpRef = useRef<BiquadFilterNode | null>(null)
-  /** chunks of the CURRENT segment only — cut parts are emitted & cleared */
+  /** the WHOLE take accumulates here — v40 keeps one buffer, no cutting */
   const chunksRef = useRef<Float32Array[]>([])
-  const segFramesRef = useRef(0) // frames in the current segment
   const totalFramesRef = useRef(0) // frames in the whole take
-  const segIndexRef = useRef(0)
-  const segSilentFromRef = useRef<number | null>(null) // frame idx (segment-relative) where the current pause began
   const calRef = useRef({ n: 0, minRms: 1 }) // ambient-floor calibration
   const thresholdRef = useRef(SPEECH_THRESHOLD)
   const speechRef = useRef(false)
@@ -332,8 +325,7 @@ export function useVoiceRecorder(): VoiceRecorder {
   const autoStopRef = useRef(true)
   const levelAccRef = useRef({ last: 0, val: 0 })
   const stoppingRef = useRef(false)
-  const onFinishRef = useRef<((info: RecorderTakeInfo | null, reason: 'done' | 'cancel' | 'fail') => void) | null>(null)
-  const onSegmentRef = useRef<((seg: RecorderSegment) => void) | null>(null)
+  const onFinishRef = useRef<((info: RecorderTakeInfo | null, reason: TakeEndReason) => void) | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const stateRef = useRef<RecorderState>('idle')
 
@@ -369,27 +361,22 @@ export function useVoiceRecorder(): VoiceRecorder {
 
   const resetTakeState = useCallback(() => {
     chunksRef.current = []
-    segFramesRef.current = 0
     totalFramesRef.current = 0
-    segIndexRef.current = 0
-    segSilentFromRef.current = null
     calRef.current = { n: 0, minRms: 1 }
     thresholdRef.current = SPEECH_THRESHOLD
     speechRef.current = false
     speechMsRef.current = 0
     setSpeechStarted(false)
-    setSegmentsDone(0)
     setLevel(0)
   }, [])
 
-  /** Close the current segment and emit it for transcription. Recording
-   *  CONTINUES with whatever follows the cut. `mode`:
-   *  - 'pause' — a natural pause ≥ SEG_PAUSE_MS landed at segSilentFrom
-   *  - 'hard'  — SEG_TARGET reached; cut at the quietest window in the tail
-   *  - 'tail'  — recording ended; everything remaining is the last part */
-  const cutSegment = useCallback((mode: 'pause' | 'hard' | 'tail', rate: number): void => {
+  /** Merge the accumulated chunks into one conditioned 16 kHz WAV take.
+   *  Returns null when the take holds no real speech (VAD never armed) or
+   *  is too short to bother the ASR service with — the caller shows
+   *  "no speech detected" instead of wasting a quota slot on silence. */
+  const buildTake = useCallback((rate: number): RecorderTake | null => {
     const chunks = chunksRef.current
-    if (!chunks.length) return
+    if (!chunks.length || !rate) return null
     let total = 0
     for (const c of chunks) total += c.length
     const merged = new Float32Array(total)
@@ -398,51 +385,21 @@ export function useVoiceRecorder(): VoiceRecorder {
       merged.set(c, off)
       off += c.length
     }
-    let cutAt: number
-    if (mode === 'tail') {
-      cutAt = merged.length
-    } else if (mode === 'pause') {
-      cutAt = Math.max(0, Math.min(merged.length, segSilentFromRef.current ?? merged.length))
-    } else {
-      const endSec = Math.max(0.5, merged.length / rate - SEG_EDGE_GUARD_SEC)
-      const fromSec = Math.max(0.3, endSec - SEG_CUT_SEARCH_SEC)
-      cutAt = findCutIndex(merged, rate, { fromSec, toSec: endSec })
-    }
-    const segSamples = merged.subarray(0, cutAt)
-    const remainder = merged.subarray(cutAt)
-    // a too-small part (e.g. an immediate hard cut) rolls into the next
-    if (segSamples.length < rate * MIN_SEGMENT_SEC) {
-      chunksRef.current = [new Float32Array(merged)] // own copy; keep accumulating
-      segSilentFromRef.current = null
-      return
-    }
-    const conditioned = conditionSamples(segSamples, rate)
-    if (conditioned.length >= rate * MIN_SEGMENT_SEC) {
-      const pcm16k = downsample(conditioned, rate, 16000)
-      const wav = encodeWav(pcm16k, 16000)
-      const seg: RecorderSegment = {
-        wavBase64: arrayBufferToBase64(wav),
-        durationSec: conditioned.length / rate,
-        index: segIndexRef.current,
-      }
-      segIndexRef.current += 1
-      setSegmentsDone(segIndexRef.current)
-      onSegmentRef.current?.(seg)
-    }
-    // the remainder (with any trailing pause) opens the next segment
-    chunksRef.current = remainder.length ? [new Float32Array(remainder)] : []
-    segFramesRef.current = remainder.length
-    segSilentFromRef.current = null
+    if (merged.length < rate * MIN_TAKE_SEC) return null
+    const conditioned = conditionSamples(merged, rate)
+    if (conditioned.length < rate * MIN_TAKE_SEC) return null
+    const pcm16k = downsample(conditioned, rate, 16000)
+    const wav = encodeWav(pcm16k, 16000)
+    return { wavBase64: arrayBufferToBase64(wav), durationSec: conditioned.length / rate }
   }, [])
 
-  /** Per-block audio analysis: level meter, ambient calibration, VAD,
-   *  in-flight segmentation. `owned` = the buffer is already a private copy
-   *  (worklet path); otherwise we copy (ScriptProcessor reuses its buffer). */
+  /** Per-block audio analysis: level meter, ambient calibration, VAD.
+   *  `owned` = the buffer is already a private copy (worklet path);
+   *  otherwise we copy (ScriptProcessor reuses its buffer). */
   const onAudio = useCallback(
     (input: Float32Array, owned: boolean, rate: number) => {
       chunksRef.current.push(owned ? input : new Float32Array(input))
       const frames = input.length
-      segFramesRef.current += frames
       totalFramesRef.current += frames
       let sum = 0
       for (let i = 0; i < frames; i++) sum += input[i]! * input[i]!
@@ -463,28 +420,13 @@ export function useVoiceRecorder(): VoiceRecorder {
       if (rms > thr) {
         lastLoudRef.current = Date.now()
         speechMsRef.current += (frames / rate) * 1000
-        segSilentFromRef.current = null
         if (!speechRef.current && speechMsRef.current >= 80) {
           speechRef.current = true
           setSpeechStarted(true)
         }
-      } else if (segSilentFromRef.current == null) {
-        segSilentFromRef.current = segFramesRef.current - frames
-      }
-      // in-flight segmentation — keeps every ASR call ≤ 30 s AND pipelines
-      // transcription while the candidate is still speaking
-      const segMs = (segFramesRef.current / rate) * 1000
-      if (segMs >= SEG_TARGET_MS) {
-        cutSegment('hard', rate)
-      } else if (
-        segMs >= SEG_MIN_MS &&
-        segSilentFromRef.current != null &&
-        ((segFramesRef.current - segSilentFromRef.current) / rate) * 1000 >= SEG_PAUSE_MS
-      ) {
-        cutSegment('pause', rate)
       }
     },
-    [cutSegment],
+    [],
   )
 
   const stop = useCallback(async (): Promise<RecorderTakeInfo | null> => {
@@ -504,26 +446,27 @@ export function useVoiceRecorder(): VoiceRecorder {
       stoppingRef.current = false
       return null
     }
-    // final tail part (if any real audio remains)
-    if (chunksRef.current.length) cutSegment('tail', rate)
+    // ONE take, ONE upload — the whole answer as a single conditioned WAV
+    const take = buildTake(rate)
+    const reason: TakeEndReason = take ? 'done' : 'nospeech'
     const info: RecorderTakeInfo = {
-      segments: segIndexRef.current,
+      segments: take ? Math.max(1, Math.ceil(take.durationSec / 28)) : 0,
       totalSec: totalFrames / rate,
+      take,
+      reason,
     }
-    onSegmentRef.current = null
     const cb = onFinishRef.current
     onFinishRef.current = null
     resetTakeState()
     setSt('idle') // ready for another take immediately
-    if (cb) cb(info, 'done')
+    if (cb) cb(info, reason)
     stoppingRef.current = false
     return info
-  }, [teardown, cutSegment, resetTakeState])
+  }, [teardown, buildTake, resetTakeState])
 
   const cancel = useCallback(() => {
     if (stateRef.current === 'idle') return
     teardown()
-    onSegmentRef.current = null
     onFinishRef.current = null
     resetTakeState()
     setSt('idle')
@@ -532,14 +475,12 @@ export function useVoiceRecorder(): VoiceRecorder {
   const start = useCallback(
     (opts?: {
       autoStop?: boolean
-      onSegment?: (seg: RecorderSegment) => void
-      onFinish?: (info: RecorderTakeInfo | null, reason: 'done' | 'cancel' | 'fail') => void
+      onFinish?: (info: RecorderTakeInfo | null, reason: TakeEndReason) => void
     }) => {
       if (stateRef.current === 'listening' || stateRef.current === 'requesting') return
       setError(null)
       setSt('requesting')
       autoStopRef.current = opts?.autoStop !== false
-      onSegmentRef.current = opts?.onSegment ?? null
       onFinishRef.current = opts?.onFinish ?? null
       resetTakeState()
       startedAtRef.current = Date.now()
@@ -645,7 +586,6 @@ export function useVoiceRecorder(): VoiceRecorder {
           // let the component drop into typed input instead of hanging on a dead mic
           const cb = onFinishRef.current
           onFinishRef.current = null
-          onSegmentRef.current = null
           if (cb) cb(null, 'fail')
         })
     },
@@ -657,5 +597,5 @@ export function useVoiceRecorder(): VoiceRecorder {
 
   useEffect(() => () => teardown(), [teardown])
 
-  return { state, level, speechStarted, elapsedSec: elapsedView, segmentsDone, error, start, stop, cancel }
+  return { state, level, speechStarted, elapsedSec: elapsedView, error, start, stop, cancel }
 }

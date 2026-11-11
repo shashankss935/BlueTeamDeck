@@ -28,6 +28,7 @@ import { L1_BANK } from './interview-bank-l1'
 import { L2_BANK } from './interview-bank-l2'
 import { L3_BANK } from './interview-bank-l3'
 import { HANDS_ON_PROBES, L1_HANDS_ON, L2_HANDS_ON, L3_HANDS_ON } from './interview-bank-hands-on'
+import { rubricCoverage } from './interview-match'
 import {
   PERSONA_COPY, PROCESS_LENGTHS, ROUND_SPECS,
   processLength, processTotal, roundMix,
@@ -365,11 +366,15 @@ export function buildProcess(level: InterviewLevel, length: string, rand: () => 
 
 /* ---------------- deterministic offline scorer ---------------- */
 
-/** Keyword-rubric scoring for when the AI panel is unavailable:
- *  substance = rubric hits, floor for length, penalty for one-liners. */
+/** Concept-rubric scoring for when the AI panel is unavailable.
+ *  v40: grades CONCEPTS, not keywords — the same semantic contract the
+ *  AI panel is instructed with. "the attacker moved sideways to other
+ *  machines" hits the "lateral movement" rubric entry via stemming and
+ *  the security-domain synonym table (see interview-match.ts). Nobody
+ *  recites the book in a spoken interview; the offline scorer must not
+ *  punish them for it. */
 export function rubricScore(rubric: string[], answer: string): { score: number; feedback: string } {
-  const text = (answer ?? '').toLowerCase()
-  const words = text.split(/\s+/).filter(Boolean).length
+  const words = (answer ?? '').trim().split(/\s+/).filter(Boolean).length
   if (words < 8) {
     return {
       score: 15,
@@ -377,19 +382,19 @@ export function rubricScore(rubric: string[], answer: string): { score: number; 
         'Too thin for a spoken answer — the panel needs your reasoning, not a headline. Name the evidence, the decision, the trade-off, and speak for at least twenty seconds.',
     }
   }
-  const hits = rubric.filter((k) => text.includes(k)).length
-  const coverage = hits / Math.max(1, rubric.length)
+  const { hits, total } = rubricCoverage(rubric, answer)
+  const coverage = hits / Math.max(1, total)
   const lengthFactor = Math.min(1, words / 80)
   const score = Math.round(Math.min(100, 25 + coverage * 55 + lengthFactor * 20))
   const verdict =
     score >= 80
-      ? 'Strong answer — structured and evidence-based.'
+      ? 'Strong answer — the concepts came through in your own words.'
       : score >= 55
         ? 'Decent, but it stays surface-level. Push one layer deeper into the why.'
         : 'Weak — the panel would probe this. What evidence drives the call?'
   return {
     score,
-    feedback: `${verdict} (rubric hits: ${hits}/${rubric.length}${score < 80 ? ` — look for: ${rubric.slice(0, 3).join(', ')}` : ''})`,
+    feedback: `${verdict} (concepts covered: ${hits}/${total}${score < 80 ? ` — the panel was listening for: ${rubric.slice(0, 3).join(', ')}` : ''})`,
   }
 }
 
