@@ -22,12 +22,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   Flame, CheckCircle2, Circle, ChevronRight, ShieldCheck, NotebookPen, Lock,
-  Link2, BookOpenText, MessageSquarePlus, Plus, Download, Network, X,
+  Link2, BookOpenText, MessageSquarePlus, Plus, Download, Network, X, Sparkles, Loader2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Incident, PlatformAlert } from '@/lib/soc/store'
 import type { AlertEntity, TimelineEvent, Severity } from '@/lib/soc/shared/ids'
 import { incidentReportMd, downloadText } from '@/lib/soc/report-export'
+import { useAiTask } from './ai/ai-kit'
+import type { IncidentNarrativeData } from '@/lib/soc/ai-tasks'
 
 function PhaseStepper({ inc }: { inc: Incident }) {
   return (
@@ -123,6 +125,8 @@ function IncidentDetail({ inc }: { inc: Incident }) {
   const [lessons, setLessons] = useState(inc.lessons)
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
+  // v41: AI case narrative — the IR writer's draft of what happened and what remains
+  const ai = useAiTask<IncidentNarrativeData>('incident-narrative')
   const related = useMemo(
     () => inc.relatedAlerts.map((id) => alerts.find((a) => a.id === id)).filter(Boolean) as PlatformAlert[],
     [inc.relatedAlerts, alerts],
@@ -199,6 +203,16 @@ function IncidentDetail({ inc }: { inc: Incident }) {
             {new Date(firstSeen).toISOString().replace('T', ' ').substring(0, 19)}Z → {new Date(lastSeen).toISOString().replace('T', ' ').substring(0, 19)}Z
           </span>
         </div>
+        {/* v41: AI case narrative — written from the live case record */}
+        <Button
+          size="sm" variant="ghost"
+          onClick={() => void (ai.data ? ai.clear() : ai.run({ incidentId: inc.id }))}
+          className="absolute right-28 top-0 h-7 gap-1.5 px-2 text-[10px] text-cyan-400 hover:text-cyan-300"
+          title="Draft an AI case narrative from the live incident record"
+        >
+          <Sparkles className={cn('h-3 w-3', ai.busy ? 'animate-pulse' : '')} />
+          {ai.busy ? 'Writing…' : ai.data ? 'Hide narrative' : 'AI narrative'}
+        </Button>
         <h2 className="text-base font-bold text-zinc-100">{inc.title}</h2>
         {/* v33: take the case away with you — Markdown closure report */}
         <Button
@@ -272,6 +286,59 @@ function IncidentDetail({ inc }: { inc: Incident }) {
               <ShieldCheck className="mr-1.5 inline h-4 w-4" /> Incident closed after full lifecycle — eradication verified, recovery validated, lessons recorded.
             </div>
           )}
+
+          {/* v41: the AI case narrative — summary, timeline, impact, containment */}
+          {(ai.data || ai.busy || ai.error) ? (
+            <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.04] p-4">
+              <div className="mb-2 flex items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
+                <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">AI case narrative</span>
+                {ai.source ? (
+                  <span className={cn('rounded px-1.5 py-px font-mono text-[9px] uppercase', ai.source === 'ai' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-zinc-700/50 text-zinc-400')}>
+                    {ai.source === 'ai' ? 'ai' : 'offline rules'}
+                  </span>
+                ) : null}
+                <span className="flex-1" />
+                {ai.error ? <button className="press text-[10px] font-bold text-cyan-400 underline underline-offset-2" onClick={() => void ai.run({ incidentId: inc.id })}>retry</button> : null}
+                <button onClick={() => ai.clear()} className="press text-zinc-500 hover:text-zinc-200" aria-label="Dismiss narrative">✕</button>
+              </div>
+              {ai.busy ? (
+                <p className="flex items-center gap-2 text-[12px] text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" /> writing the case narrative from the live record…</p>
+              ) : ai.error ? (
+                <p className="text-[12px] text-red-400">{ai.error}</p>
+              ) : ai.data ? (
+                <div className="space-y-2.5">
+                  <p className="text-[12.5px] leading-relaxed text-zinc-200">{ai.data.summary}</p>
+                  {ai.data.timeline ? (
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Timeline</div>
+                      <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">{ai.data.timeline}</p>
+                    </div>
+                  ) : null}
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div className="rounded-lg border border-zinc-800/70 bg-zinc-950/50 p-2.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Impact</div>
+                      <p className="mt-1 text-[12px] leading-relaxed text-zinc-300">{ai.data.impact}</p>
+                    </div>
+                    <div className="rounded-lg border border-zinc-800/70 bg-zinc-950/50 p-2.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Containment</div>
+                      <p className="mt-1 text-[12px] leading-relaxed text-zinc-300">{ai.data.containment}</p>
+                    </div>
+                  </div>
+                  {ai.data.recommendations.length ? (
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Recommendations</div>
+                      <ul className="mt-1 space-y-1">
+                        {ai.data.recommendations.map((r, i) => (
+                          <li key={i} className="flex items-start gap-1.5 text-[12px] leading-relaxed text-zinc-300"><ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" /> {r}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* lessons learned */}
           <div>

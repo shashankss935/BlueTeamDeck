@@ -39,6 +39,8 @@ import { LessonStudio } from './academy/lesson-studio'
 import { ExamRunner } from './academy/exam-runner'
 import { CourseCard, ExamCenter, Glossary, PathConsole, PathsTab } from './academy/catalog'
 import { KC_PASS, REWIND_PASS, pathStatus, moduleOfLesson, type PathStatus } from './academy/bits'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { StudyPlanData } from '@/lib/soc/ai-tasks'
 import {
   Award, BookOpen, Download, GraduationCap, ListChecks, Play, Route,
 } from 'lucide-react'
@@ -69,6 +71,8 @@ export function AcademyView() {
   // appears. We remember the origin path so the course's own back button
   // returns to the path console, not the catalog.
   const [courseFromPath, setCourseFromPath] = useState<string | null>(null)
+  // v41: AI study coach — a personalized next-steps plan from real progress data
+  const plan = useAiTask<StudyPlanData>('study-plan')
 
   // v26: deep link from the Career roadmaps — open the exact exam or the
   // module's first lesson, then clear the seed so back-navigation is natural.
@@ -241,6 +245,43 @@ export function AcademyView() {
             <KpiCard label="Module rewinds passed" value={rewindsPassed} sub={`of ${totalModules} module assessments`} icon={<Route className="h-4 w-4 text-violet-300" />} />
             <KpiCard label="Certifications earned" value={examsPassed} sub={`of ${EXAM_CATALOG.length} in the exam program`} icon={<Award className="h-4 w-4 text-teal-400" />} />
           </div>
+
+          {/* v41: AI study plan — what to study next and why, from real scores */}
+          {(!plan.data && !plan.busy && !plan.error) ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3">
+              <div className="text-[12px] text-zinc-400">
+                <span className="font-semibold text-zinc-200">Not sure what to study next?</span> The AI coach builds a plan from your checkpoint scores, rewind results and unfinished lessons.
+              </div>
+              <AiButton busy={plan.busy} label="Build my AI study plan" onClick={() => void plan.run()} />
+            </div>
+          ) : (
+            <AiPanel
+              title="AI study plan"
+              busy={plan.busy}
+              error={plan.error}
+              onRetry={() => void plan.run()}
+              onClose={() => plan.clear()}
+              source={plan.source}
+            >
+              {plan.data ? (
+                <div className="space-y-2.5">
+                  <p className="text-[13px] font-semibold leading-snug text-zinc-100">{plan.data.focus}</p>
+                  <div className="space-y-1.5">
+                    {plan.data.steps.map((s, i) => (
+                      <div key={i} className="flex items-start gap-2 rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-3 py-2">
+                        <span className="mt-px font-mono text-[10px] font-bold text-cyan-400">{i + 1}.</span>
+                        <div>
+                          <div className="text-[12.5px] font-semibold text-zinc-100">{s.title}</div>
+                          <div className="text-[11.5px] leading-snug text-zinc-500">{s.detail}{s.track ? <span className="ml-1.5 rounded bg-zinc-800/80 px-1.5 py-px font-mono text-[9px] uppercase text-zinc-400">{s.track}</span> : null}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] italic text-zinc-500">Milestone: {plan.data.milestone}</p>
+                </div>
+              ) : null}
+            </AiPanel>
+          )}
 
           {/* courses */}
           <div>

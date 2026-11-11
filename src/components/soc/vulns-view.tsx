@@ -30,6 +30,8 @@ import {
   Clock, Lock, Wrench, FileQuestion, History, Activity, Zap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { VulnBriefData } from '@/lib/soc/ai-tasks'
 
 type Tab = 'overview' | 'findings' | 'assets' | 'scans'
 
@@ -431,6 +433,8 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
 function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
   const { vm, act } = useSoc()
+  // v41: AI executive brief — the VM lead's read of the queue, for the SOC lead
+  const ai = useAiTask<VulnBriefData>('vuln-brief')
   if (!vm) return null
   const m = vm.metrics
   const donut = (['Critical', 'High', 'Medium', 'Low', 'Info'] as const).map((s) => ({ name: s, value: m.bySeverity[s] })).filter((x) => x.value > 0)
@@ -453,6 +457,48 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
         <KpiCard label="MTTR (verified fixes)" value={m.mttrDays != null ? `${m.mttrDays}d` : '—'} sub={`${m.fixedVerified} fixes proven by re-scan`} tone="text-emerald-400" icon={<Clock className="h-4 w-4" />} />
         <KpiCard label="Scan coverage 7d" value={`${m.coveragePct}%`} sub={`${vm.assets.length} assets in scope`} tone={m.coveragePct >= 80 ? 'text-emerald-400' : 'text-yellow-400'} icon={<Radar className="h-4 w-4" />} />
       </div>
+
+      {/* v41: AI executive brief — what to patch first and why, board-ready */}
+      {(!ai.data && !ai.busy && !ai.error) ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3.5 py-2.5">
+          <span className="text-[11.5px] text-zinc-400"><span className="font-semibold text-zinc-200">Need the one-brief version?</span> The AI risk lead orders the patch queue and writes the board note from the live findings.</span>
+          <AiButton busy={ai.busy} label="AI executive brief" onClick={() => void ai.run()} />
+        </div>
+      ) : (
+        <AiPanel
+          title="AI executive brief — vulnerability posture"
+          busy={ai.busy}
+          error={ai.error}
+          onRetry={() => void ai.run()}
+          onClose={() => ai.clear()}
+          source={ai.source}
+        >
+          {ai.data ? (
+            <div className="space-y-2.5">
+              <p className="text-[13px] font-semibold leading-snug text-zinc-100">{ai.data.headline}</p>
+              {ai.data.topRisks.length ? (
+                <div className="space-y-1.5">
+                  {ai.data.topRisks.map((r, i) => (
+                    <div key={i} className="flex items-start gap-2">
+                      <span className="mt-px font-mono text-[10px] font-bold text-red-400">{i + 1}.</span>
+                      <p className="text-[12px] leading-snug"><span className="font-mono font-semibold text-zinc-100">{r.name}</span> <span className="text-zinc-500">— {r.why}</span></p>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {ai.data.patchOrder.length ? (
+                <div className="rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-3 py-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Patch order</div>
+                  <ul className="mt-1 space-y-0.5">
+                    {ai.data.patchOrder.map((p, i) => <li key={i} className="font-mono text-[11px] text-cyan-200/85">{i + 1}. {p}</li>)}
+                  </ul>
+                </div>
+              ) : null}
+              <p className="text-[11.5px] italic text-zinc-500">Board note: {ai.data.boardNote}</p>
+            </div>
+          ) : null}
+        </AiPanel>
+      )}
 
       {/* teach banner */}
       <div className="flex items-start gap-2 rounded-lg border border-teal-500/20 bg-teal-500/5 p-3 text-[11px] leading-relaxed text-zinc-400">

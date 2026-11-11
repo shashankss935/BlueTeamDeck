@@ -17,11 +17,13 @@ import { EXAM_CATALOG, examKeyById, isExamPassedById, passMarkById } from '@/lib
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { PLAYBOOKS } from '@/lib/soc/playbooks'
 import { evaluateIoa, loadRuleConfigs } from '@/lib/soc/ioa'
-import { TerminalSquare, CircleDot, Download } from 'lucide-react'
+import { TerminalSquare, CircleDot, Download, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { runSiemQuery, QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
 import { terminalTranscriptTxt, downloadText } from '@/lib/soc/report-export'
 import type { PlatformAlert } from '@/lib/soc/store'
+import { useAiTask } from './ai/ai-kit'
+import type { NlQueryData } from '@/lib/soc/ai-tasks'
 
 interface Line { kind: 'in' | 'out' | 'err' | 'sys' | 'good'; text: string }
 
@@ -120,6 +122,32 @@ export function TerminalView() {
   const [busy, setBusy] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // v41: AI query builder — describe what you want, get a valid bounded query
+  const nlq = useAiTask<NlQueryData>('nl-query')
+  const [aiOpen, setAiOpen] = useState(false)
+  const [aiInput, setAiInput] = useState('')
+  const [aiResult, setAiResult] = useState<NlQueryData | null>(null)
+
+  async function askAi() {
+    const q = aiInput.trim()
+    if (!q || nlq.busy) return
+    const res = await nlq.run({ question: q })
+    if (res) {
+      setAiResult(res)
+      if (res.query) out(`[ai] ${q}\n[ai] → ${res.query}`, 'sys')
+    }
+  }
+
+  function insertQuery(runIt: boolean) {
+    if (!aiResult?.query) return
+    if (runIt) {
+      void exec(aiResult.query)
+      setInput('')
+    } else {
+      setInput(aiResult.query)
+      inputRef.current?.focus()
+    }
+  }
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [lines.length, busy])
   useEffect(() => { inputRef.current?.focus() }, [])
@@ -618,6 +646,57 @@ export function TerminalView() {
           ))}
           <div ref={endRef} />
         </div>
+        {/* v41: AI query builder — describe the ask in plain language */}
+        {aiOpen ? (
+          <div className="border-t border-[#20304E] bg-[#0A1120]/80 px-3 py-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+              <input
+                value={aiInput}
+                onChange={(e) => setAiInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void askAi() } }}
+                className="flex-1 bg-transparent font-mono text-xs text-[#E8F0F7] outline-none placeholder:text-[#66789E]"
+                placeholder="describe what you want to see — e.g. show failed logons on HR machines grouped by user"
+                maxLength={300}
+                spellCheck={false}
+                aria-label="Natural language query ask"
+              />
+              <button
+                onClick={() => void askAi()}
+                disabled={nlq.busy || !aiInput.trim()}
+                className="press rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 font-mono text-[10px] font-bold text-cyan-300 transition-opacity hover:bg-cyan-500/20 disabled:opacity-40"
+              >
+                {nlq.busy ? 'writing…' : 'build query'}
+              </button>
+              <button onClick={() => { setAiOpen(false); setAiResult(null) }} className="press text-[#66789E] hover:text-[#9DAAC6]" aria-label="Close AI query builder">✕</button>
+            </div>
+            {nlq.busy ? (
+              <p className="mt-2 text-[10.5px] text-[#66789E]">translating your ask into the bounded query grammar…</p>
+            ) : null}
+            {nlq.error ? <p className="mt-2 text-[10.5px] text-red-400">{nlq.error}</p> : null}
+            {aiResult && !nlq.busy ? (
+              aiResult.query ? (
+                <div className="mt-2 rounded border border-cyan-500/30 bg-cyan-500/5 p-2">
+                  <div className="font-mono text-[11px] leading-relaxed text-cyan-200">{aiResult.query}</div>
+                  <div className="mt-1 text-[10px] text-[#9DAAC6]">{aiResult.explain}</div>
+                  <div className="mt-1.5 flex gap-2">
+                    <button onClick={() => insertQuery(false)} className="press rounded border border-[#20304E] px-2 py-0.5 font-mono text-[10px] text-[#9DAAC6] hover:border-cyan-500/40 hover:text-cyan-200">insert</button>
+                    <button onClick={() => insertQuery(true)} className="press rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-300 hover:bg-cyan-500/20">insert &amp; run</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2 rounded border border-[#20304E] bg-[#0A1120] p-2">
+                  <p className="text-[10.5px] leading-relaxed text-[#fcd34d]">{aiResult.explain}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {(aiResult.examples ?? []).map((ex) => (
+                      <button key={ex} onClick={() => { setInput(ex); inputRef.current?.focus() }} className="rounded border border-[#20304E] px-1.5 py-0.5 font-mono text-[9.5px] text-[#9DAAC6] hover:border-cyan-500/40 hover:text-cyan-200">{ex}</button>
+                    ))}
+                  </div>
+                </div>
+              )
+            ) : null}
+          </div>
+        ) : null}
         <div className="flex items-center gap-2 border-t border-[#20304E] bg-[#0A1120]/60 px-3 py-2">
           <span className="font-mono text-xs text-[#4D9FFF]">soc➜</span>
           <input
@@ -644,6 +723,17 @@ export function TerminalView() {
             autoComplete="off"
             aria-label="SIEM query input"
           />
+          <button
+            onClick={() => setAiOpen((v) => !v)}
+            title="AI query builder — describe what you want in plain language"
+            className={cn(
+              'press flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors',
+              aiOpen ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300' : 'border-[#20304E] text-[#66789E] hover:border-cyan-500/40 hover:text-cyan-300',
+            )}
+            aria-label="Toggle AI query builder"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
     </div>

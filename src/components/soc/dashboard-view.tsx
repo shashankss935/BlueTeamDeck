@@ -29,6 +29,8 @@ import type { PlatformAlert } from '@/lib/soc/store'
 import { SLA_MIN, ageMinutes, fmtSlaMin as fmtMin } from '@/lib/soc/sla'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import type { TrainingSelection } from '@/lib/soc/training/types'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { BriefingData } from '@/lib/soc/ai-tasks'
 
 const SEV_COLORS: Record<string, string> = {
   Critical: '#F87171', High: '#FB923C', Medium: '#FBBF24', Low: '#3B82F6', Info: '#7E93A8',
@@ -48,6 +50,9 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
   const [data, setData] = useState<DailyResp | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  // v41: AI shift briefing — the queue picture, spoken by the AI shift lead,
+  // grounded in the live metrics (rule-based fallback keeps it alive offline)
+  const ai = useAiTask<BriefingData>('briefing')
 
   useEffect(() => {
     fetch('/api/soc/daily', { cache: 'no-store' }).then((r) => r.json() as Promise<DailyResp>).then(setData).catch(() => setData(null))
@@ -118,17 +123,62 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
               <div className={cn('font-mono text-lg font-black leading-none tabular-nums', today.pct >= 80 ? 'text-emerald-400' : today.pct >= 60 ? 'text-yellow-400' : 'text-orange-400')}>{today.pct}%</div>
               <div className="mt-0.5 text-[9px] text-zinc-600">{today.hintsUsed} hint{today.hintsUsed === 1 ? '' : 's'} · {Math.max(1, Math.round(today.durationSec / 60))} min</div>
             </div>
+            <AiButton busy={ai.busy} label="AI briefing" onClick={() => void (ai.data ? ai.clear() : ai.run())} />
             <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => void share()}>
               {copied ? <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-400" /> : <Share2 className="mr-1.5 h-3.5 w-3.5" />}
               {copied ? 'Copied' : 'Share'}
             </Button>
           </div>
         ) : (
-          <Button size="sm" className="press h-8 text-xs font-bold" disabled={busy} onClick={() => void startDaily()}>
-            <Play className="mr-1.5 h-3.5 w-3.5" /> {busy ? 'Starting…' : 'Run scenario'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <AiButton busy={ai.busy} label="AI briefing" onClick={() => void (ai.data ? ai.clear() : ai.run())} />
+            <Button size="sm" className="press h-8 text-xs font-bold" disabled={busy} onClick={() => void startDaily()}>
+              <Play className="mr-1.5 h-3.5 w-3.5" /> {busy ? 'Starting…' : 'Run scenario'}
+            </Button>
+          </div>
         )}
       </div>
+
+      {/* v41: the AI shift lead's read of the live queue */}
+      {(ai.data || ai.busy || ai.error) ? (
+        <AiPanel
+          title="AI shift briefing"
+          className="mt-3 border-l-cyan-500/30 bg-zinc-950/40"
+          busy={ai.busy}
+          error={ai.error}
+          onRetry={() => void ai.run()}
+          onClose={() => ai.clear()}
+          source={ai.source}
+        >
+          {ai.data ? (
+            <div className="space-y-2.5">
+              <p className="text-[13px] font-semibold leading-snug text-zinc-100">{ai.data.headline}</p>
+              {ai.data.focus.length ? (
+                <ul className="space-y-1">
+                  {ai.data.focus.map((f, i) => (
+                    <li key={i} className="flex items-start gap-1.5 text-[12px] text-zinc-300">
+                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-cyan-400" /> {f}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {ai.data.actions.length ? (
+                <div className="space-y-1.5 border-t border-zinc-800/60 pt-2.5">
+                  {ai.data.actions.map((a, i) => (
+                    <div key={i} className="flex items-start gap-2">
+                      <span className="mt-px font-mono text-[10px] font-bold text-cyan-400">{i + 1}.</span>
+                      <p className="text-[12px] leading-snug"><span className="font-semibold text-zinc-100">{a.title}</span> <span className="text-zinc-500">— {a.why}</span></p>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {ai.data.watch ? (
+                <p className="text-[11px] italic text-zinc-500">Watch: {ai.data.watch}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </AiPanel>
+      ) : null}
     </div>
   )
 }

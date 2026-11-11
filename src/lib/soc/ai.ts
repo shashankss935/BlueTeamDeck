@@ -1,0 +1,292 @@
+// ============================================================
+// CyberRange SOC — v41: shared LLM service layer.
+//
+// Before v41 the platform called the LLM ad-hoc from four
+// places (interview grading, triage mentor, threat radar,
+// world-watch). This module makes AI a first-class platform
+// service with the same discipline the v40 ASR work taught us:
+//
+//   • ONE process-wide token bucket paces every chat call
+//     (LLM sits on its own upstream bucket, separate from
+//     ASR/TTS — measured 2026-11; conservative limits here
+//     because a 429 on a button press looks like a broken
+//     feature, unlike the interview where pacing is expected)
+//   • a 429 cools the bucket exponentially so dogpiling
+//     requests queue instead of re-tripping the quota
+//   • a short-TTL response cache dedupes identical asks
+//     (the AI briefing button gets pressed repeatedly)
+//   • hard timeouts so no UI spinner hangs past the deadline
+//   • callers always get a graceful null → the task layer
+//     (ai-tasks.ts) swaps in a deterministic fallback so the
+//     feature NEVER appears broken when AI is unavailable
+//
+// Pure, dependency-free, unit-testable via an injected clock.
+// Global state lives on globalThis so hot reloads and
+// concurrent route modules share one bucket + one cache.
+// ============================================================
+
+export interface AiClock {
+  now: () => number
+  sleep: (ms: number) => Promise<void>
+}
+
+const DEFAULT_CLOCK: AiClock = {
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}
+
+/** Bucket tuning. The interview panel already proved ~1 LLM call
+ *  per spoken answer flows fine; every other feature is a
+ *  user-pressed button (briefing, roadmap, narrative…). Capacity
+ *  3 + refill 15 s absorbs a user clicking through several AI
+ *  features in a minute without ever tripping the upstream. */
+export const AI_LLM_QUOTA = {
+  capacity: 3,
+  refillMs: 15_000,
+  /** first 429 cool-down */
+  cooldownBaseMs: 45_000,
+  cooldownMaxMs: 300_000,
+  /** never wait longer than this INSIDE one acquire — caller decides */
+  maxWaitMs: 50_000,
+} as const
+
+interface BucketState {
+  tokens: number
+  lastRefill: number
+  /** timestamp until which calls must not be attempted (429 backoff) */
+  cooldownUntil: number
+  /** consecutive 429s — drives the exponential cool-down */
+  strikes: number
+}
+
+interface AiRuntime {
+  bucket: BucketState
+  chain: Promise<unknown>
+  cache: Map<string, { at: number; value: string }>
+}
+
+const g = globalThis as unknown as { __socAiRuntime?: AiRuntime }
+
+function rt(): AiRuntime {
+  if (!g.__socAiRuntime) {
+    g.__socAiRuntime = {
+      bucket: { tokens: AI_LLM_QUOTA.capacity, lastRefill: Date.now(), cooldownUntil: 0, strikes: 0 },
+      chain: Promise.resolve(),
+      cache: new Map(),
+    }
+  }
+  return g.__socAiRuntime
+}
+
+/** Refill tokens for elapsed time (never above capacity). */
+function refill(state: BucketState, now: number): void {
+  const elapsed = now - state.lastRefill
+  if (elapsed >= AI_LLM_QUOTA.refillMs) {
+    const add = Math.floor(elapsed / AI_LLM_QUOTA.refillMs)
+    state.tokens = Math.min(AI_LLM_QUOTA.capacity, state.tokens + add)
+    state.lastRefill += add * AI_LLM_QUOTA.refillMs
+  }
+}
+
+/** Reset the bucket + cache (tests). */
+export function resetAiForTest(clock: AiClock = DEFAULT_CLOCK): void {
+  g.__socAiRuntime = {
+    bucket: { tokens: AI_LLM_QUOTA.capacity, lastRefill: clock.now(), cooldownUntil: 0, strikes: 0 },
+    chain: Promise.resolve(),
+    cache: new Map(),
+  }
+}
+
+/** Milliseconds until the next token is available (0 = now). Test-visible. */
+export function aiQuotaWaitMs(clock: AiClock = DEFAULT_CLOCK): number {
+  const { bucket } = rt()
+  const now = clock.now()
+  refill(bucket, now)
+  const cooldown = bucket.cooldownUntil - now
+  if (cooldown > 0) return cooldown
+  if (bucket.tokens >= 1) return 0
+  return bucket.lastRefill + AI_LLM_QUOTA.refillMs - now
+}
+
+/** Report a success — clears the 429 strike counter. */
+export function aiQuotaReportOk(clock: AiClock = DEFAULT_CLOCK): void {
+  rt().bucket.strikes = 0
+  rt().bucket.cooldownUntil = 0
+  rt().bucket.lastRefill = clock.now()
+}
+
+/** Report a 429 — extends the cool-down exponentially. */
+export function aiQuotaReportRateLimited(clock: AiClock = DEFAULT_CLOCK): void {
+  const { bucket } = rt()
+  bucket.strikes += 1
+  const backoff = Math.min(AI_LLM_QUOTA.cooldownMaxMs, AI_LLM_QUOTA.cooldownBaseMs * 2 ** (bucket.strikes - 1))
+  bucket.cooldownUntil = Math.max(bucket.cooldownUntil, clock.now() + backoff)
+  bucket.tokens = 0
+}
+
+/**
+ * Acquire one LLM call slot — serialized through one promise chain
+ * so concurrent requests queue in order instead of racing.
+ * Resolves true when acquired within `deadlineMs`, false when the
+ * caller should fall back immediately.
+ */
+export async function aiQuotaAcquire(deadlineMs: number = AI_LLM_QUOTA.maxWaitMs, clock: AiClock = DEFAULT_CLOCK): Promise<boolean> {
+  const r = rt()
+  const run = r.chain.then(async () => {
+    const deadline = clock.now() + deadlineMs
+    for (;;) {
+      const wait = aiQuotaWaitMs(clock)
+      if (wait <= 0) {
+        r.bucket.tokens -= 1
+        return true
+      }
+      if (clock.now() + wait > deadline) return false
+      await clock.sleep(Math.min(wait, 2_500)) // re-check cadence
+    }
+  })
+  r.chain = run.catch(() => {}) // never break the chain on caller errors
+  return run
+}
+
+/* ---------------- response cache ---------------- */
+
+const CACHE_TTL_MS = 10 * 60_000
+const CACHE_CAP = 60
+
+export function cacheKey(task: string, system: string, user: string): string {
+  // tiny FNV-1a over the full prompt — no crypto dependency needed
+  let h = 0x811c9dc5
+  const s = `${task}\u0000${system}\u0000${user}`
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(36) + ':' + s.length.toString(36)
+}
+
+export function cacheGet(key: string, clock: AiClock = DEFAULT_CLOCK): string | null {
+  const e = rt().cache.get(key)
+  if (!e) return null
+  if (clock.now() - e.at > CACHE_TTL_MS) {
+    rt().cache.delete(key)
+    return null
+  }
+  return e.value
+}
+
+export function cachePut(key: string, value: string, clock: AiClock = DEFAULT_CLOCK): void {
+  const c = rt().cache
+  if (c.size >= CACHE_CAP) {
+    // evict the oldest entry
+    let oldestKey = ''
+    let oldestAt = Infinity
+    for (const [k, v] of c) {
+      if (v.at < oldestAt) { oldestAt = v.at; oldestKey = k }
+    }
+    if (oldestKey) c.delete(oldestKey)
+  }
+  c.set(key, { at: clock.now(), value })
+}
+
+export function cacheClearForTest(): void {
+  rt().cache.clear()
+}
+
+/* ---------------- the chat call ---------------- */
+
+/** Test mode mirrors the interview room convention: bun tests run
+ *  with AI off so route tests are deterministic; SOC_AI_TEST=1
+ *  opts a test back into live calls. */
+export const AI_FORCED_OFF = process.env.NODE_ENV === 'test' && process.env.SOC_AI_TEST !== '1'
+
+export interface AiCall {
+  system: string
+  user: string
+  /** hard wall-clock budget for the whole call (default 55 s) */
+  timeoutMs?: number
+  clock?: AiClock
+}
+
+async function rawChat(call: AiCall): Promise<string | null> {
+  const ZAI = (await import('z-ai-web-dev-sdk')).default
+  const zai = await ZAI.create()
+  const completion = await zai.chat.completions.create({
+    messages: [
+      { role: 'assistant', content: call.system },
+      { role: 'user', content: call.user },
+    ],
+    thinking: { type: 'disabled' },
+  })
+  return completion.choices[0]?.message?.content ?? null
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, clock: AiClock): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), Math.min(ms, 2 ** 31 - 1))
+  })
+  void clock // clock kept for symmetry with tests; setTimeout is fine here
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * One paced, cached, time-boxed LLM chat call.
+ * Returns null on ANY failure (quota exhausted, timeout, provider
+ * error, empty reply) — the caller falls back, the UI never breaks.
+ */
+export async function aiChat(call: AiCall): Promise<string | null> {
+  if (AI_FORCED_OFF) return null
+  const clock = call.clock ?? DEFAULT_CLOCK
+  const timeoutMs = call.timeoutMs ?? 55_000
+
+  // 1. cache hit → free
+  const key = cacheKey('chat', call.system, call.user)
+  const hit = cacheGet(key, clock)
+  if (hit !== null) return hit
+
+  // 2. quota slot — bail out fast if the bucket is cooling hard
+  const got = await aiQuotaAcquire(Math.min(timeoutMs, AI_LLM_QUOTA.maxWaitMs), clock)
+  if (!got) return null
+
+  // 3. the call itself — one retry on transient failure
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const text = await withTimeout(rawChat(call), timeoutMs, clock)
+      if (text === null) throw new Error('timeout or empty')
+      if (!text.trim()) throw new Error('empty reply')
+      aiQuotaReportOk(clock)
+      cachePut(key, text, clock)
+      return text
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (/429|rate/i.test(msg)) aiQuotaReportRateLimited(clock)
+      if (attempt === 1) return null // give up → caller falls back
+      await clock.sleep(1_500)
+    }
+  }
+  return null
+}
+
+/** Tolerant JSON extraction: models wrap JSON in prose or fences. */
+export function extractJson<T>(text: string): T | null {
+  if (!text) return null
+  // strip markdown fences if present
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)
+  const body = fenced ? fenced[1]! : text
+  const start = body.indexOf('{')
+  const end = body.lastIndexOf('}')
+  if (start === -1 || end <= start) return null
+  try {
+    return JSON.parse(body.slice(start, end + 1)) as T
+  } catch {
+    return null
+  }
+}
+
+/** Structured variant of aiChat — parses the reply as JSON, returns
+ *  null when the model would not produce parseable JSON. */
+export async function aiJson<T>(call: AiCall): Promise<T | null> {
+  const text = await aiChat({ ...call, system: `${call.system}\nRespond with ONLY valid JSON — no prose, no markdown fences.` })
+  if (!text) return null
+  return extractJson<T>(text)
+}

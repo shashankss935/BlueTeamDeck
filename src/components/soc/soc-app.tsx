@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home,
+  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -25,6 +25,7 @@ import { NotifBell } from './notif-bell'
 import { ThemeToggle, useThemeToggle } from './theme-toggle'
 import { useDeepLinks } from './use-deeplinks'
 import { ShortcutsOverlay } from './shortcuts-overlay'
+import { CopilotDrawer, toggleCopilot } from './ai/copilot'
 import { DashboardView } from './dashboard-view'
 import { HomeView } from './home-view'
 import { TriageView } from './triage-view'
@@ -243,6 +244,15 @@ export function SocApp() {
       run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })),
     },
     {
+      id: 'act-copilot',
+      label: 'Ask the AI Copilot',
+      group: 'Actions',
+      keywords: 'ai copilot assistant chat ask mentor help question bot',
+      icon: <Sparkles className="h-4 w-4" />,
+      hint: '⌘J',
+      run: toggleCopilot,
+    },
+    {
       id: 'act-theme',
       label: themeDark ? 'Switch to light mode' : 'Switch to dark mode',
       group: 'Actions',
@@ -281,6 +291,8 @@ export function SocApp() {
     <div className="relative flex h-screen flex-col overflow-hidden bg-transparent font-sans text-zinc-100">
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} items={paletteItems} />
       <ShortcutsOverlay />
+      {/* v41: the global AI Copilot — one drawer on every view (⌘J / orb) */}
+      {ready ? <CopilotDrawer /> : null}
       <Confetti fire={confettiFire} />
       {/* v25: first-visit onboarding tour (restartable from the ⌘K palette) */}
       {ready ? <OnboardingTour /> : null}

@@ -17,6 +17,7 @@ export interface ShortcutDef { keys: string; label: string; where?: string }
 /** Global bindings — active on every view (unless typing in a field). */
 export const GLOBAL_SHORTCUTS: ShortcutDef[] = [
   { keys: '⌘K / Ctrl+K', label: 'Command palette — jump to any view or engine action' },
+  { keys: '⌘J / Ctrl+J', label: 'AI Copilot — context-aware assistant on every view' },
   { keys: '?', label: 'This shortcuts sheet' },
   { keys: 'Esc', label: 'Close overlays (palette, shortcuts, dialogs)' },
 ]

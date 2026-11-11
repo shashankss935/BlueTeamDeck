@@ -27,6 +27,8 @@ import {
   Compass, Map, CircleCheck, Circle, ArrowRight, Crosshair as CrosshairIcon, Scale, Play,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { AiButton, useAiTask } from './ai/ai-kit'
+import type { CareerRoadmapData } from '@/lib/soc/ai-tasks'
 import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
 import { SKILLS as TRAINING_SKILLS, TRAINING_PATHS, skillName } from '@/lib/soc/training/types'
 import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCourses, trackCerts, trackSkillTargets, type CareerMetricBag, type CareerReq, type CareerCourseRef } from '@/lib/soc/career-paths'
@@ -209,6 +211,8 @@ export function CareerView() {
   const { progress, metrics, alerts, resetProgress, setView, setTrainingPreset, setAcademySeed } = useSoc()
   const labXp = useLabXp()
   const [confirmReset, setConfirmReset] = useState(false)
+  // v41: AI development coach — a candid roadmap from the analyst's real record
+  const coach = useAiTask<CareerRoadmapData>('career-roadmap')
   // v13: training-lab skill profile, readiness and attempt history
   const [tProfile, setTProfile] = useState<TrainingProfile | null>(null)
   const [tReadiness, setTReadiness] = useState<LevelReadiness[]>([])
@@ -406,9 +410,17 @@ export function CareerView() {
           </h1>
           <p className="text-xs text-zinc-500">Your analyst development record — XP, rank, skills, certifications and achievements. Progress persists in the database across sessions.</p>
         </div>
-        <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/50 hover:text-amber-300" onClick={exportReport}>
-          <Download className="mr-1.5 h-3.5 w-3.5" /> Export report (.txt)
-        </Button>
+        <div className="flex items-center gap-2">
+          <AiButton
+            busy={coach.busy}
+            label={coach.data ? 'Refresh AI roadmap' : 'Ask the AI coach'}
+            onClick={() => void coach.run()}
+            className="border-amber-500/40 text-amber-300 hover:border-amber-400/70 hover:text-amber-200"
+          />
+          <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/50 hover:text-amber-300" onClick={exportReport}>
+            <Download className="mr-1.5 h-3.5 w-3.5" /> Export report (.txt)
+          </Button>
+        </div>
       </div>
 
       {/* rank card — v21 3D tilt + cursor glare */}
@@ -692,6 +704,72 @@ export function CareerView() {
               <p className="text-[11px] text-zinc-500">Every track requirement is green — you have outgrown the platform. Time for the interviews.</p>
             )}
           </Panel>
+
+          {/* v41: the AI development coach — candid, data-grounded roadmap */}
+          {(coach.data || coach.busy || coach.error) ? (
+            <Panel
+              title={
+                <span className="flex items-center gap-1.5">
+                  AI development coach
+                  {coach.source ? (
+                    <span className={cn('rounded px-1.5 py-px font-mono text-[8.5px] uppercase', coach.source === 'ai' ? 'bg-amber-500/15 text-amber-300' : 'bg-zinc-700/50 text-zinc-400')}>
+                      {coach.source === 'ai' ? 'ai' : 'offline rules'}
+                    </span>
+                  ) : null}
+                </span>
+              }
+              right={
+                <span className="flex items-center gap-1.5">
+                  {coach.error ? <button className="press text-[10px] font-bold text-amber-400 underline underline-offset-2" onClick={() => void coach.run()}>retry</button> : null}
+                  {coach.data || coach.error ? <button className="press text-zinc-500 hover:text-zinc-300" onClick={() => coach.clear()} aria-label="Dismiss AI roadmap">✕</button> : null}
+                </span>
+              }
+            >
+              {coach.busy ? (
+                <div className="space-y-2">
+                  <div className="h-3.5 w-3/4 animate-pulse rounded bg-zinc-800/70" />
+                  <div className="h-3.5 w-1/2 animate-pulse rounded bg-zinc-800/70" />
+                  <p className="text-[10.5px] text-zinc-500">Reading the full development record…</p>
+                </div>
+              ) : coach.error ? (
+                <p className="text-[11px] text-red-400">{coach.error}</p>
+              ) : coach.data ? (
+                <div className="space-y-2.5">
+                  <p className="text-[11.5px] leading-relaxed text-zinc-300">{coach.data.summary}</p>
+                  {coach.data.strengths.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {coach.data.strengths.map((s, i) => (
+                        <span key={i} className="rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-300">{s}</span>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="space-y-1.5">
+                    {coach.data.next30.map((n, i) => (
+                      <div key={i} className="rounded-md border border-amber-500/25 bg-amber-500/5 p-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="text-[11px] font-bold text-amber-200">{n.title}</div>
+                          {n.target ? (
+                            <button
+                              className="press shrink-0 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400 hover:border-amber-400/50 hover:text-amber-300"
+                              onClick={() => setView(n.target as Parameters<typeof setView>[0])}
+                            >
+                              go →
+                            </button>
+                          ) : null}
+                        </div>
+                        <div className="mt-0.5 text-[10px] leading-snug text-zinc-500">{n.why}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {coach.data.risks.length ? (
+                    <div className="border-t border-zinc-800 pt-2">
+                      {coach.data.risks.map((r, i) => <p key={i} className="text-[10.5px] italic leading-snug text-red-400/90">{r}</p>)}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </Panel>
+          ) : null}
           <Panel title="Training path progress" right={<span className="text-[10px] text-zinc-600">{pathsTouched}/{TRAINING_PATHS.length} touched</span>}>
             <div className="space-y-1.5">
               {pathProgress.map(({ path, done, best }) => (

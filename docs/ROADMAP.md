@@ -129,3 +129,10 @@ Continuous:         R17-R20 polish             open
 ```
 
 Each item above is sized to be one focused PR with its own tests; none requires a schema change except R7 and R15 (both additive, `prisma db push` with a `db/custom.db` backup first).
+
+## 10. v41 — AI everywhere (2026-11-11)
+
+### R22. Platform-wide AI layer — ✅ DONE (verified live 2026-11-11)
+- **Why:** AI existed in only 4 spots (interview room, triage mentor, threat radar, world-watch); every other surface was static/rule-based.
+- **Built:** shared LLM service (`lib/soc/ai.ts`: quota bucket + cache + timeouts + JSON mode), 9-task registry (`lib/soc/ai-tasks.ts`, server-side context + deterministic fallbacks), one gateway (`POST /api/soc/ai`), and 9 new surfaces: dashboard AI briefing, academy AI tutor + study plan, hunt AI hypotheses, incident + AAR AI narratives, vulns AI executive brief, career AI roadmap, terminal NL→query builder, and the global ⌘J AI Copilot.
+- **Acceptance:** 25 new tests (`tests/ai-v41.test.ts`); live E2E — every task returned `source: ai` with grounded output; verdict-leak scan green; full suite 276/276; lint/tsc/build clean.

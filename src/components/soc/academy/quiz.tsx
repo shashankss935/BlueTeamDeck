@@ -23,6 +23,8 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { CheckCircle2, HelpCircle, Lightbulb, RefreshCw, RotateCcw, Route, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { AiButton, AiPanel, useAiTask } from '../ai/ai-kit'
+import type { QuizCoachData } from '@/lib/soc/ai-tasks'
 
 interface QuizPostResponse {
   ok: boolean
@@ -44,6 +46,8 @@ export function KnowledgeCheck({ kind, id }: { kind: 'lesson' | 'rewind'; id: st
   const [busy, setBusy] = useState(false)
   const [showHint, setShowHint] = useState<Record<number, boolean>>({})
   const [retaking, setRetaking] = useState(false)
+  // v41: the Academy AI tutor — teaches the misconception behind every miss
+  const coach = useAiTask<QuizCoachData>('quiz-coach')
 
   const key = kind === 'rewind' ? rewindKey(id) : lessonKcKey(id)
   const best = progress?.quizScores?.[key]
@@ -79,6 +83,16 @@ export function KnowledgeCheck({ kind, id }: { kind: 'lesson' | 'rewind'; id: st
 
   const isRewind = kind === 'rewind'
   const accent = isRewind ? 'text-teal-300' : 'text-cyan-300'
+
+  // v41: missed questions → the AI tutor payload (sent only AFTER grading,
+  // when the server has already revealed the explanations)
+  const wrongItems = result && questions
+    ? result.results.flatMap((res, qi) => {
+        const q = questions[qi]
+        if (!q || res.correct) return []
+        return [{ i: qi, q: q.q, options: q.options, picked: q.options[answers[qi] ?? -1] ?? '(none)', correct: q.options[res.answerIndex] ?? '', explain: res.explain }]
+      })
+    : []
 
   return (
     <div className={cn('rounded-2xl border p-5', isRewind ? 'border-teal-500/25 bg-teal-500/[0.04]' : 'border-cyan-500/25 bg-cyan-500/[0.03]')}>
@@ -225,10 +239,19 @@ export function KnowledgeCheck({ kind, id }: { kind: 'lesson' | 'rewind'; id: st
                   </div>
                 </div>
               </div>
-              <Button size="sm" variant="outline" className="h-9 border-zinc-700 bg-zinc-900 px-3 text-[11.5px] hover:text-zinc-100"
-                onClick={() => { setAnswers({}); setResult(null); setShowHint({}) }}>
-                <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> {result.passed ? 'Run it again' : 'Retry — best score is kept'}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {wrongItems.length > 0 ? (
+                  <AiButton
+                    busy={coach.busy}
+                    label={coach.data ? 'Hide AI tutor' : `AI tutor — explain ${wrongItems.length} miss${wrongItems.length > 1 ? 'es' : ''}`}
+                    onClick={() => void (coach.data ? coach.clear() : coach.run({ items: wrongItems }))}
+                  />
+                ) : null}
+                <Button size="sm" variant="outline" className="h-9 border-zinc-700 bg-zinc-900 px-3 text-[11.5px] hover:text-zinc-100"
+                  onClick={() => { setAnswers({}); setResult(null); setShowHint({}); coach.clear() }}>
+                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> {result.passed ? 'Run it again' : 'Retry — best score is kept'}
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -238,6 +261,37 @@ export function KnowledgeCheck({ kind, id }: { kind: 'lesson' | 'rewind'; id: st
               </Button>
             </div>
           )}
+
+          {/* v41: the Academy AI tutor — one diagnosis per missed question */}
+          {result && (coach.data || coach.busy || coach.error) ? (
+            <AiPanel
+              title="AI tutor — why you missed these"
+              busy={coach.busy}
+              error={coach.error}
+              onRetry={() => void coach.run({ items: wrongItems })}
+              onClose={() => coach.clear()}
+              source={coach.source}
+            >
+              {coach.data ? (
+                <div className="space-y-2.5">
+                  <p className="text-[12.5px] leading-relaxed text-zinc-300">{coach.data.summary}</p>
+                  {coach.data.coaching.map((c) => {
+                    const q = questions?.[c.i]
+                    if (!q) return null
+                    return (
+                      <div key={c.i} className="rounded-lg border border-zinc-800/70 bg-zinc-950/50 p-3">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Q{c.i + 1} · {q.q.slice(0, 90)}{q.q.length > 90 ? '…' : ''}</div>
+                        <p className="mt-1.5 text-[12.5px] leading-relaxed text-zinc-300">{c.diagnosis}</p>
+                        <p className="mt-1.5 flex items-start gap-1.5 text-[11.5px] italic text-cyan-300/90">
+                          <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Remember: {c.remember}
+                        </p>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : null}
+            </AiPanel>
+          ) : null}
         </div>
       ) : null}
     </div>

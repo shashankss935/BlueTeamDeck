@@ -27,6 +27,8 @@ import { cn } from '@/lib/utils'
 import type { HuntCandidate, HuntEntityKind, HuntHypothesis, HuntQueryResult, HuntSession, CustomHuntQueryResult } from '@/lib/soc/hunt'
 import { huntReportMd, downloadText } from '@/lib/soc/report-export'
 import { useSoc, type HuntSeed } from '@/store/soc-client'
+import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
+import type { HuntHypothesesData } from '@/lib/soc/ai-tasks'
 
 interface HuntWire {
   hypotheses: HuntHypothesis[]
@@ -92,6 +94,8 @@ export function HuntView() {
   const [showTimeline, setShowTimeline] = useState(true)
   // one-shot seed from IOA Detections ("hunt this behavior") — consumed after the wire loads
   const [seeded, setSeeded] = useState<HuntSeed | null>(null)
+  // v41: AI hypothesis generator — three testable hypotheses tailored to the live pool
+  const aiHyp = useAiTask<HuntHypothesesData>('hunt-hypotheses')
 
   const load = useCallback(async () => {
     try {
@@ -787,7 +791,52 @@ export function HuntView() {
           <div className="mb-3 flex items-center gap-2">
             <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">Targeted hypotheses</h2>
             <span className="rounded bg-zinc-800/70 px-2 py-0.5 font-mono text-[9px] uppercase text-zinc-500">pick one → hunt runs against the live pool</span>
+            <span className="flex-1" />
+            <AiButton
+              busy={aiHyp.busy}
+              label={aiHyp.data ? 'Hide AI hypotheses' : 'Generate AI hypotheses'}
+              onClick={() => void (aiHyp.data ? aiHyp.clear() : aiHyp.run())}
+              className="border-fuchsia-500/40 text-fuchsia-300 hover:border-fuchsia-400/70 hover:text-fuchsia-200"
+            />
           </div>
+          {/* v41: AI hunting hypotheses — tailored to what is actually in the pool */}
+          {(aiHyp.data || aiHyp.busy || aiHyp.error) ? (
+            <AiPanel
+              title="AI hypothesis generator"
+              className="mb-4 border-fuchsia-500/25 bg-fuchsia-500/[0.04]"
+              busy={aiHyp.busy}
+              error={aiHyp.error}
+              onRetry={() => void aiHyp.run()}
+              onClose={() => aiHyp.clear()}
+              source={aiHyp.source}
+              note="advisory — start the match from the catalog below"
+            >
+              {aiHyp.data ? (
+                <div className="grid gap-2.5 md:grid-cols-3">
+                  {aiHyp.data.hypotheses.map((h, i) => (
+                    <div key={i} className="rounded-lg border border-zinc-800 bg-zinc-950/50 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[9px] font-bold uppercase text-fuchsia-300">{h.attackId ?? `AI-${i + 1}`}</span>
+                        {h.dataSources.slice(0, 2).map((d) => (
+                          <span key={d} className="rounded bg-zinc-800/70 px-1.5 py-0.5 font-mono text-[8.5px] text-zinc-400">{d}</span>
+                        ))}
+                      </div>
+                      <h4 className="mt-1.5 text-[12.5px] font-bold leading-snug text-zinc-100">{h.title}</h4>
+                      <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{h.statement}</p>
+                      {h.queryPlan.length ? (
+                        <div className="mt-2 space-y-1 border-t border-zinc-800 pt-1.5">
+                          {h.queryPlan.map((q, qi) => (
+                            <p key={qi} className="font-mono text-[9.5px] leading-snug text-cyan-200/80">{qi + 1}. {q}</p>
+                          ))}
+                        </div>
+                      ) : null}
+                      {h.baseline ? <p className="mt-1.5 text-[10px] italic text-amber-200/70">baseline: {h.baseline}</p> : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </AiPanel>
+          ) : null}
           {(() => {
             // v24: hunt program coverage board — the cadence view a hunt lead runs:
             // which hypotheses are tested, what they proved, what is still untouched.

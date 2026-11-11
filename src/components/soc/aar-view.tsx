@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button'
 import { FileText, Printer, RefreshCw, ShieldCheck, Wrench, Quote, Loader2, Download, Braces } from 'lucide-react'
 import type { AfterActionReport } from '@/lib/soc/after-action'
 import { aarReportMd, downloadText } from '@/lib/soc/report-export'
+import { AiButton, useAiTask } from './ai/ai-kit'
+import type { IncidentNarrativeData } from '@/lib/soc/ai-tasks'
 
 const fmtClock = (iso: string | undefined) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : '—')
 const fmtDay = (iso: string | undefined) => (iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '—')
@@ -48,6 +50,8 @@ const VERDICT_STYLE: Record<string, string> = {
 export function AarView() {
   const [report, setReport] = useState<AfterActionReport | null>(null)
   const [loading, setLoading] = useState(true)
+  // v41: AI analyst narrative — the manager-voiced story of the shift, printed with the report
+  const ai = useAiTask<IncidentNarrativeData>('incident-narrative')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -95,6 +99,11 @@ export function AarView() {
           <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
             <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
           </Button>
+          <AiButton
+            busy={ai.busy}
+            label={ai.data ? 'Rewrite narrative' : 'Write AI narrative'}
+            onClick={() => void ai.run({ aar: true })}
+          />
           {/* v33: take the record with you — Markdown for humans, JSON for tooling */}
           <Button variant="outline" size="sm" onClick={() => downloadText(`after-action-report.md`, aarReportMd(report), 'text/markdown;charset=utf-8')} title="Download the report as Markdown">
             <Download className="mr-1.5 h-3.5 w-3.5" /> .md
@@ -268,6 +277,41 @@ export function AarView() {
               </ul>
             </div>
           )}
+
+          {/* v41: the AI analyst narrative — written from the shift record, prints with the report */}
+          {(ai.data || ai.busy || ai.error) ? (
+            <div className="aar-avoid-break mt-3 rounded-md border border-[#B9CFE8] bg-[#EEF4FB] p-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#1F4E8C]">
+                ✦ AI analyst narrative
+                <span className="rounded border border-[#B9CFE8] bg-white px-1.5 py-px font-mono text-[8.5px] font-bold uppercase text-[#526579]">
+                  {ai.busy ? 'writing…' : ai.error ? 'unavailable' : ai.source === 'ai' ? 'ai-written' : 'rule-based'}
+                </span>
+                {ai.error ? (
+                  <button className="no-print press text-[10px] font-bold underline underline-offset-2" onClick={() => void ai.run({ aar: true })}>retry</button>
+                ) : null}
+              </div>
+              {ai.busy ? (
+                <p className="no-print mt-2 flex items-center gap-2 text-[11.5px] italic text-[#526579]"><Loader2 className="h-3 w-3 animate-spin" /> writing the narrative from the shift record…</p>
+              ) : ai.data ? (
+                <div className="mt-2 space-y-2 text-[12px] leading-relaxed text-[#253447]">
+                  <p>{ai.data.summary}</p>
+                  <p><span className="font-bold">How it unfolded.</span> {ai.data.timeline}</p>
+                  <p><span className="font-bold">Impact.</span> {ai.data.impact}</p>
+                  <p><span className="font-bold">Closure state.</span> {ai.data.containment}</p>
+                  {ai.data.recommendations.length ? (
+                    <div>
+                      <span className="font-bold">Recommendations.</span>
+                      <ul className="mt-1 space-y-1">
+                        {ai.data.recommendations.map((r, i) => <li key={i}>→ {r}</li>)}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-2 text-[11.5px] italic text-[#96690f]">{ai.error}</p>
+              )}
+            </div>
+          ) : null}
         </Section>
 
         <Section n={5} title="Recognition & record">
