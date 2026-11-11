@@ -2,11 +2,14 @@
 # CyberRange SOC — Course-book generator (Phase 3 + 6)
 #
 # Reads the per-course manifests produced by extract-courses.ts
-# and renders four complete PDF course books:
+# and renders seven complete PDF course books:
 #   SOC-101-Complete-Course.pdf
 #   SOC-201-Complete-Course.pdf
 #   SOC-301-Complete-Course.pdf
 #   NET-401-Complete-Course.pdf
+#   CLOUD-401-Complete-Course.pdf
+#   DET-401-Complete-Course.pdf
+#   CTI-401-Complete-Course.pdf
 #
 # Pipeline per book: ReportLab body (TOC + chapters + appendices,
 # auto TOC via TocDocTemplate/multiBuild) → HTML cover (cover.md
@@ -191,7 +194,14 @@ def capstone_chapter(m: dict) -> list:
         'The capstone is flagged "no hand-holding" in the app: no step guidance, no hints — '
         'everything from this path, under real shift conditions.', S['meta']))
     story.append(Spacer(1, 4))
-    story.append(lab_callout(cap['lab'], 'Everything from this path, under real shift conditions.'))
+    if cap.get('lab'):
+        story.append(lab_callout(cap['lab'], 'Everything from this path, under real shift conditions.'))
+    else:
+        # exam-based capstones (NET-401 Wire Assessment and the specialist
+        # assessments) carry no lab preset — the exam IS the capstone
+        story.append(callout_box('ASSESSMENT CAPSTONE', [
+            Paragraph(inline('This capstone is the linked certification assessment itself — '
+                             'taken in the app, graded on the server, answers never printed here.'), S['calloutBody'])]))
     return story
 
 
@@ -252,10 +262,14 @@ def lab_appendix(m: dict) -> list:
                             f"{lab['level']} · {lab['modeName']} · {lab['difficultyName']} · {lab['lengthName']}",
                             ', '.join(c['name'] for c in lab['categories'])])
     cap = m['capstone']
-    lab = cap['lab']
-    preset_rows.append(['Capstone', cap['title'],
-                        f"{lab['level']} · {lab['modeName']} · {lab['difficultyName']} · {lab['lengthName']}",
-                        ', '.join(c['name'] for c in lab['categories'])])
+    if cap.get('lab'):
+        lab = cap['lab']
+        preset_rows.append(['Capstone', cap['title'],
+                            f"{lab['level']} · {lab['modeName']} · {lab['difficultyName']} · {lab['lengthName']}",
+                            ', '.join(c['name'] for c in lab['categories'])])
+    else:
+        # exam-based capstones carry no lab preset — the exam IS the capstone
+        preset_rows.append(['Capstone', cap['title'], 'linked certification assessment (no lab preset)', '—'])
     story.append(simple_table(['Slot', 'Lab title', 'Preset', 'Scenario categories'],
                               preset_rows, [0.13, 0.37, 0.27, 0.23]))
     story.append(Spacer(1, 8))
@@ -423,7 +437,7 @@ def main():
     import datetime
     GENERATED_AT = datetime.datetime.utcnow().strftime('%Y-%m-%d')
     os.makedirs(DOWNLOAD, exist_ok=True)
-    codes = sys.argv[1:] or ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401']
+    codes = sys.argv[1:] or ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401', 'CLOUD-401', 'DET-401', 'CTI-401']
     results = []
     for code in codes:
         path = build_course(code)

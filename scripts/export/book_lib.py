@@ -559,12 +559,18 @@ def cover_html_for(manifest: dict, generated_at: str) -> str:
 
 
 def cover_html_combined(manifests: list, generated_at: str) -> str:
-    """Single-volume cover: same Template 07 layout, all four course codes."""
+    """Single-volume cover: same Template 07 layout, all seven course codes."""
     tot = lambda k: sum(m['course']['stats'][k] for m in manifests)  # noqa: E731
     exam_courses = [m for m in manifests if m.get('exam')]
     exam_q = sum(m['course']['stats']['examQuestions'] for m in exam_courses)
-    codes = ' · '.join(m['course']['code'] for m in manifests)
-    stats = (f"<b>{len(manifests)}</b> learning paths  ·  <b>{tot('modules')}</b> modules  ·  "
+    # seven codes do not fit one display line: split career ladder /
+    # specialist electives onto two balanced lines at a smaller size
+    career = [m['course']['code'] for m in manifests if m['course']['code'].startswith('SOC')]
+    specialist = [m['course']['code'] for m in manifests if not m['course']['code'].startswith('SOC')]
+    code_html = esc(' · '.join(career))
+    if specialist:
+        code_html += '<br>' + esc(' · '.join(specialist))
+    stats = (f"<b>{len(manifests)}</b> courses  ·  <b>{tot('modules')}</b> modules  ·  "
              f"<b>{tot('lessons')}</b> lessons  ·  ~<b>{tot('minutes')}</b> minutes<br>"
              f"<b>{tot('sections')}</b> lesson sections  ·  <b>{tot('tips')}</b> field tips  ·  "
              f"<b>{tot('knowledgeCheckQuestions')}</b> knowledge-check questions<br>"
@@ -572,17 +578,18 @@ def cover_html_combined(manifests: list, generated_at: str) -> str:
              f"<b>{len(exam_courses)} certification exams ({exam_q} questions)</b>  ·  "
              f"<b>{len(manifests[0]['glossary']['terms'])}</b>-term field glossary")
     html = COVER_HTML
-    # four course codes instead of one: same anchor grid, smaller code line
-    html = html.replace('font-size: 50pt', 'font-size: 23pt')
+    # seven course codes instead of one: smaller code line, two rows
+    html = html.replace('font-size: 50pt', 'font-size: 19pt')
     html = html.replace('__KICKER__', 'CyberRange SOC Academy — Complete Coursework')
-    html = html.replace('__CODE__', esc(codes))
+    html = html.replace('__CODE__', code_html)
     html = html.replace('__TITLE__', 'The Complete SOC Analyst Career Curriculum — '
                                      'Foundations to Specialist Mastery')
     html = html.replace('__SUMMARY__', esc(
-        'Four complete career learning paths in one volume: every lesson, field tip, knowledge '
-        'check, rewind quiz, hands-on lab preset, capstone exercise and certification-exam '
-        'question bank, reproduced verbatim from the CyberRange SOC Academy course source.'))
+        'Seven complete courses in one volume — the three career learning paths and the four '
+        'specialist electives: every lesson, field tip, knowledge check, rewind quiz, hands-on '
+        'lab preset, capstone exercise and certification-exam question bank, reproduced '
+        'verbatim from the CyberRange SOC Academy course source.'))
     html = html.replace('__STATS__', stats)
-    html = html.replace('__FOOT_LEFT__', 'SOC ACADEMY · CAREER LEARNING PATHS')
+    html = html.replace('__FOOT_LEFT__', 'SOC ACADEMY · CAREER PATHS + SPECIALIST ELECTIVES')
     html = html.replace('__FOOT_RIGHT__', generated_at[:10])
     return html

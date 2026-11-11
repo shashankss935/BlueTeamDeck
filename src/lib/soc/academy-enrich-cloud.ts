@@ -377,8 +377,8 @@ GOVERNANCE OUTPUTS (from this case):
 THE DIVERGENCES (each weak, together decisive):
  1. device: unmanaged/no-deviceId on a user whose 90-day
     history is 100% managed-laptop-3390
- 2. ASN: 203.0.113.201 (residential-class, never seen for
-    this user) — while the MFA push went to a phone in the
+ 2. IP: 203.0.113.201 (residential-class network, never seen
+    for this user) — while the MFA push went to a phone in the
     user's home region (the proxy relays the REAL user's
     factor while the session originates elsewhere)
  3. behavior: first action = new mail rule (17 min in);

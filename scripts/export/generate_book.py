@@ -2,18 +2,21 @@
 # CyberRange SOC — Combined course-book generator (Phases 3-7)
 #
 # Reads the per-course manifests produced by extract-courses.ts
-# and renders ONE complete PDF volume containing all four career
-# learning paths:
+# and renders ONE complete PDF volume containing all seven Academy
+# courses:
 #
 #   CyberRange-SOC-Academy-Complete-Coursework.pdf
-#     Part I   — SOC-101  Foundations
-#     Part II  — SOC-201  Investigation & Response
-#     Part III — SOC-301  Hunting, Forensics & Detection Engineering
-#     Part IV  — NET-401  Networking Mastery (specialist elective)
+#     Part I   — SOC-101   Foundations
+#     Part II  — SOC-201   Investigation & Response
+#     Part III — SOC-301   Hunting, Forensics & Detection Engineering
+#     Part IV  — NET-401   Networking Mastery (specialist elective)
+#     Part V   — CLOUD-401 Cloud & Identity Compromise (specialist)
+#     Part VI  — DET-401   Detection Engineering (specialist elective)
+#     Part VII — CTI-401   Threat Intelligence Operations (specialist)
 #     Appendix A — Hands-On Lab Companion (shared reference, once)
 #     Appendix B — Field Glossary (shared, once)
 #
-# Pipeline: ReportLab body (master TOC + 4 parts + appendices,
+# Pipeline: ReportLab body (master TOC + 7 parts + appendices,
 # auto TOC via TocDocTemplate/multiBuild) → HTML cover (cover.md
 # Template 07, rendered by html2poster.js) → pypdf merge →
 # download/ + public/courses/.
@@ -68,8 +71,9 @@ def about_coursework(manifests: list) -> list:
     story = chapter_head('CYBER-RANGE SOC ACADEMY', 'About This Coursework')
     tot = lambda k: sum(m['course']['stats'][k] for m in manifests)  # noqa: E731
     story.append(Paragraph(inline(
-        'This volume is the complete offline edition of the CyberRange SOC Academy career '
-        'curriculum. It collects all four Career Learning Paths — '
+        'This volume is the complete offline edition of the CyberRange SOC Academy '
+        'curriculum. It collects all seven Academy courses — the three career learning '
+        'paths plus the four specialist electives — '
         + ', '.join(m['course']['code'] for m in manifests)
         + ' — in a single book, in the same order the platform presents them. Every lesson is '
         'reproduced verbatim from the course source: the practical introduction, learning '
@@ -81,12 +85,12 @@ def about_coursework(manifests: list) -> list:
         'question banks. Nothing has been summarized, shortened or rewritten.'), S['body']))
     story.append(Spacer(1, 4))
 
-    story.append(Paragraph('<b>The four learning paths</b>', S['h3']))
+    story.append(Paragraph('<b>The seven courses</b>', S['h3']))
     rows = []
     for i, m in enumerate(manifests):
         c, st = m['course'], m['course']['stats']
         exam = f"{m['exam']['name']} ({m['exam']['questionCount']} questions)" if m.get('exam') \
-            else 'none — specialist elective'
+            else '40-question specialist assessment'
         rows.append([
             f"Part {ROMAN[i]}", c['code'], c['name'], f"{c['tier']} path",
             f"{st['modules']} modules · {st['lessons']} lessons · ~{st['minutes']} min",
@@ -115,9 +119,10 @@ def about_coursework(manifests: list) -> list:
         'Read a lesson, answer its knowledge check on paper, then open the app to have it graded '
         '— the checks are graded on the server, so the book alone cannot tell you your score. '
         'Close each module with the Topic Rewind quiz, run every lab preset in the Training Lab, '
-        'and finish each path with its capstone. Work the parts in order: SOC-101 assumes no '
-        'prior SOC experience, SOC-201 builds on it, SOC-301 assumes both, and NET-401 is a '
-        'stand-alone specialist elective that can be taken at any point.', S['body']))
+        'and finish each course with its capstone. Work the career ladder in order: SOC-101 '
+        'assumes no prior SOC experience, SOC-201 builds on it, SOC-301 assumes both. The four '
+        'specialist electives — NET-401, CLOUD-401, DET-401 and CTI-401 — are stand-alone '
+        'deep dives that can be taken at any point after SOC-201.', S['body']))
 
     story.append(Paragraph('<b>Where the answers are</b>', S['h3']))
     story.append(Paragraph(
@@ -530,8 +535,9 @@ def build_body_pdf(manifests: list, body_path: str) -> None:
         leftMargin=MARGIN, rightMargin=MARGIN, topMargin=MARGIN, bottomMargin=MARGIN,
         title=f"{BOOK_TITLE} ({' · '.join(m['course']['code'] for m in manifests)})",
         author='Z.ai', creator='Z.ai',
-        subject='Complete offline coursework book for the CyberRange SOC Academy career '
-                'learning paths: SOC-101, SOC-201, SOC-301 and NET-401',
+        subject='Complete offline coursework book for the CyberRange SOC Academy: '
+                'the three career learning paths and four specialist electives — '
+                + ', '.join(m['course']['code'] for m in manifests),
     )
     doc._book_title = BOOK_TITLE
     doc._book_footer = BOOK_TITLE
@@ -623,7 +629,7 @@ def main() -> None:
     os.makedirs(PUBLIC_COURSES, exist_ok=True)
 
     manifests = []
-    for code in ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401']:
+    for code in ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401', 'CLOUD-401', 'DET-401', 'CTI-401']:
         with open(f'{OUT}/manifest-{code}.json') as f:
             manifests.append(json.load(f))
 
@@ -633,8 +639,9 @@ def main() -> None:
 
     cover_path = render_cover(manifests)
     title = f"{BOOK_TITLE} ({' · '.join(m['course']['code'] for m in manifests)})"
-    subject = ('Complete offline coursework book for the CyberRange SOC Academy career learning '
-               'paths: SOC-101, SOC-201, SOC-301 and NET-401')
+    subject = ('Complete offline coursework book for the CyberRange SOC Academy: the three '
+               'career learning paths and four specialist electives — '
+               + ', '.join(m['course']['code'] for m in manifests))
     final = f'{DOWNLOAD}/{BOOK_FILE}'
     merge_with_cover(cover_path, body_path, final, title, subject)
     shutil.copyfile(final, f'{PUBLIC_COURSES}/{BOOK_FILE}')

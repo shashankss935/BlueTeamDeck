@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-10T10:39:08.298Z",
+  "generatedAt": "2026-11-11T12:59:31.825Z",
   "exporter": "scripts/export/extract-courses.ts",
   "course": {
     "sourceId": "SOC-301/track",
@@ -5281,7 +5281,7 @@
               "source": "Cloud hunt program (synthetic training data)",
               "kind": "cloudtrail",
               "synthetic": true,
-              "content": "HUNT H-CL-04 — \"enumeration at human pace\"\n(the cloud recon signature: automation bursts, humans WALK)\n\nQUERY (the shape, not the volume):\n  CloudTrail management events, 24h window\n  | where eventSource in (*.s3.*, *.ec2.*, *.iam.*)\n    and eventName startswith (List OR Describe OR Get)\n  | stats count, dc(eventName) as breadth,\n      stdev(inter_call_gap) as pacing by userIdentity.arn,\n      sourceIp\n  | where breadth > 40                    <- walked widely\n    and pacing > 60s                      <- human-paced,\n                                           NOT CI burst\n    and sourceIp NOT IN (known_automation)\n  -> 2 rows:\n     row-1: contractor IAM user, 61 distinct List/Describe\n       calls over 47 min from corporate VPN — access-review\n       documentation matched their ticket (benign, listed)\n     row-2: assumed-role session at 03:14, 83 distinct calls\n       over 22 min from 198.51.100.77 (the campaign ASN)\n       — NO ticket, follow-on GetObject concentration on\n       finance-backups (the INC-2299 cloud staging — the\n       walking enumeration preceded the transfer by 40 min)\n\nPRODUCT: detection = breadth>40 AND pacing>60s AND\n  not-automation — deployed; the benign contractor pattern\n  documented as the first baseline entry.",
+              "content": "HUNT H-CL-04 — \"enumeration at human pace\"\n(the cloud recon signature: automation bursts, humans WALK)\n\nQUERY (the shape, not the volume):\n  CloudTrail management events, 24h window\n  | where eventSource in (*.s3.*, *.ec2.*, *.iam.*)\n    and eventName startswith (List OR Describe OR Get)\n  | stats count, dc(eventName) as breadth,\n      stdev(inter_call_gap) as pacing by userIdentity.arn,\n      sourceIp\n  | where breadth > 40                    <- walked widely\n    and pacing > 60s                      <- human-paced,\n                                           NOT CI burst\n    and sourceIp NOT IN (known_automation)\n  -> 2 rows:\n     row-1: contractor IAM user, 61 distinct List/Describe\n       calls over 47 min from corporate VPN — access-review\n       documentation matched their ticket (benign, listed)\n     row-2: assumed-role session at 03:14, 83 distinct calls\n       over 22 min from 198.51.100.77 (the campaign IP)\n       — NO ticket, follow-on GetObject concentration on\n       finance-backups (the INC-2299 cloud staging — the\n       walking enumeration preceded the transfer by 40 min)\n\nPRODUCT: detection = breadth>40 AND pacing>60s AND\n  not-automation — deployed; the benign contractor pattern\n  documented as the first baseline entry.",
               "fields": [
                 {
                   "name": "breadth + pacing pair",

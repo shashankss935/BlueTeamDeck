@@ -1953,7 +1953,7 @@ QUERY (the shape, not the volume):
        calls over 47 min from corporate VPN — access-review
        documentation matched their ticket (benign, listed)
      row-2: assumed-role session at 03:14, 83 distinct calls
-       over 22 min from 198.51.100.77 (the campaign ASN)
+       over 22 min from 198.51.100.77 (the campaign IP)
        — NO ticket, follow-on GetObject concentration on
        finance-backups (the INC-2299 cloud staging — the
        walking enumeration preceded the transfer by 40 min)

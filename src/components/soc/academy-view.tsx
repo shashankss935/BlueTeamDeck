@@ -45,9 +45,9 @@ import {
 
 // Offline course book (generated from the same curriculum source by
 // scripts/export/generate_book.py — rerun that script after lesson edits).
-// One volume covering the four core career paths: SOC-101 · SOC-201 ·
-// SOC-301 · NET-401. The specialist electives (CLOUD-401, DET-401,
-// CTI-401) are in-app only until the next book export.
+// One volume covering all seven Academy courses: the three career paths
+// (SOC-101 · SOC-201 · SOC-301) and the four specialist electives
+// (NET-401 · CLOUD-401 · DET-401 · CTI-401) — 152 lessons, one PDF.
 const COURSE_BOOK = {
   file: 'CyberRange-SOC-Academy-Complete-Coursework.pdf',
 }
@@ -194,7 +194,7 @@ export function AcademyView() {
           className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-[11.5px] font-bold text-cyan-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-200"
         >
           <Download className="h-3.5 w-3.5" /> Offline course book
-          <span className="font-normal text-zinc-600">· all four core courses, one PDF</span>
+          <span className="font-normal text-zinc-600">· all seven courses, one PDF</span>
         </a>
       </div>
 

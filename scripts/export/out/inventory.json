@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-10T10:39:08.298Z",
+  "generatedAt": "2026-11-11T12:59:31.825Z",
   "sourceOfTruth": [
     "src/lib/soc/academy-types.ts",
     "src/lib/soc/academy-curriculum.ts",
@@ -32,7 +32,15 @@
     "src/lib/soc/exam-balance.ts",
     "src/lib/soc/academy-glossary.ts",
     "src/lib/soc/training/types.ts",
-    "src/components/soc/academy-view.tsx"
+    "src/components/soc/academy-view.tsx",
+    "src/components/soc/academy/markdown.tsx",
+    "src/components/soc/academy/bits.tsx",
+    "src/components/soc/academy/panels.tsx",
+    "src/components/soc/academy/quiz.tsx",
+    "src/components/soc/academy/navigator.tsx",
+    "src/components/soc/academy/lesson-studio.tsx",
+    "src/components/soc/academy/exam-runner.tsx",
+    "src/components/soc/academy/catalog.tsx"
   ],
   "courses": [
     {

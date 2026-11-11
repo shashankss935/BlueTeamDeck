@@ -71,9 +71,9 @@ FIRST THREE QUERIES (each tied to a hypothesis):
           MSG-88214] [C: high]
 09:11:42  j.abiodun visited credential page (proxy: hxxps://
           mail-lookalike-example.com/verify) [C: high]
-09:12:03  IdP: sign-in FAILURE j.abiodun (new ASN 203.0.113.201)
-          [C: high]
-09:12:29  IdP: sign-in SUCCESS j.abiodun (same ASN) [C: high]
+09:12:03  IdP: sign-in FAILURE j.abiodun (new IP 203.0.113.201,
+          network unseen for this user) [C: high]
+09:12:29  IdP: sign-in SUCCESS j.abiodun (same IP) [C: high]
 --- GAP 09:12:29-09:31: no mailbox audit available yet
           (requested 10:07; provider latency ~2h) ---
 09:31:15  MFA method change? UNCONFIRMED - requires mailbox +
@@ -869,7 +869,8 @@ READING:
         content: `# Timeline of an identity compromise via phishing:
 
 09:11:42  User j.abiodun clicks phishing link (proxy log)
-09:12:29  Sign-in success j.abiodun from 203.0.113.201 (new ASN)
+09:12:29  Sign-in success j.abiodun from 203.0.113.201 (new IP,
+          network unseen for this user)
 09:44:02  Mail rule created: forward "Invoice" to external addr
 10:31:17  OAuth2PermissionGrant: j.abiodun consented
           "Productivity Suite Pro" app:
@@ -1622,7 +1623,7 @@ READING:
         content: `# Sign-in log excerpt (synthetic):
 
 09:12:29  user j.abiodun@corp.example
-  IP: 203.0.113.201 (ASN: residential-broadband-class)
+  IP: 203.0.113.201 (network class: residential broadband)
   Location: new country (no prior history for user)
   Client app: Browser; Platform: Windows
   MFA: satisfied (method: push, at 09:12:27 — 1 push, 1 success)

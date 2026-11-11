@@ -711,7 +711,7 @@ THE INVESTIGATION HOOKS:
         label: 'The mailbox harvest, seen in IMAP', source: 'Mail server logs (synthetic training data)',
         kind: 'linux',
         content: `IMAP SESSION LOG (synthetic) [SYNTHETIC DATA]:
-09:41:02 CONNECT from 203.0.113.201 (attacker ASN)
+09:41:02 CONNECT from 203.0.113.201 (attacker IP)
 09:41:03 AUTHENTICATE PLAIN -> j.abiodun@corp.example OK
 09:41:05 SELECT INBOX (exists 1,204)
 09:41:06 SEARCH SINCE 1-Jan-2026 -> 1,190 messages
@@ -1255,7 +1255,7 @@ THE TOKEN: a fake AWS key planted in a decoy config file
   in the deception inventory)
 
 THE USE: the key appeared in an sts:GetCallerIdentity call
-  from 203.0.113.201 (the campaign ASN — the same actor
+  from 203.0.113.201 (the campaign IP — the same actor
   from the case files) at 02:14
 
 WHY THIS ALERT IS NEAR-ZERO-FALSE-POSITIVE BY CONSTRUCTION:
