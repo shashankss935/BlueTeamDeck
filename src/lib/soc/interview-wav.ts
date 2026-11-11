@@ -217,6 +217,125 @@ export function concatWavs(
   return opts?.targetRms ? normalizeWavLoudness(out, opts.targetRms) : out
 }
 
+/* ---------------- v39: ASR segmentation (0–30s upstream limit) ---------------- */
+//
+// The ASR service rejects any file longer than 30 s (upstream error 1214:
+// "transcriptions文件时长限制为0-30秒"). Spoken interview answers routinely
+// run past that, so long recordings are split into segments, transcribed
+// one by one and the texts joined. Cuts land in the QUIETEST window near
+// the boundary target so words are not sheared mid-syllable.
+
+/** Default per-segment ceiling with a 2 s safety margin under the 30 s limit. */
+export const ASR_SEGMENT_MAX_SEC = 28
+
+/** Find the start index of the quietest `winMs` window of Float32 mono
+ *  samples inside [fromSec, toSec). Falls back to `toSec` when the range
+ *  is degenerate. Pure — used by the client recorder's in-flight cuts and
+ *  unit-tested directly. */
+export function findCutIndex(
+  samples: Float32Array,
+  rate: number,
+  opts: { fromSec: number; toSec: number; winMs?: number },
+): number {
+  const winMs = opts.winMs ?? 220
+  const win = Math.max(1, Math.floor((rate * winMs) / 1000))
+  const from = Math.max(0, Math.min(samples.length - 1, Math.floor(opts.fromSec * rate)))
+  const to = Math.max(from + 1, Math.min(samples.length, Math.ceil(opts.toSec * rate)))
+  if (to - from <= win) return from
+  // rolling sum of squares over the window
+  let sumSq = 0
+  for (let i = from; i < from + win && i < samples.length; i++) sumSq += (samples[i] ?? 0) ** 2
+  let bestIdx = from
+  let best = sumSq
+  for (let i = from + 1; i + win <= to; i++) {
+    sumSq -= (samples[i - 1] ?? 0) ** 2
+    sumSq += (samples[i + win - 1] ?? 0) ** 2
+    if (sumSq < best) {
+      best = sumSq
+      bestIdx = i
+    }
+  }
+  return bestIdx
+}
+
+/**
+ * Server-side safety net: split a WAV buffer into segments that each respect
+ * the ASR service's duration limit. Short input passes through as ONE
+ * canonical WAV. Cuts prefer the quietest ~220 ms window in the tail search
+ * zone of each segment (searching BACKWARD from the ceiling, so a segment
+ * can never exceed `maxSec`). Works for any PCM format the parser accepts
+ * (our client sends 16 kHz mono; TTS pipelines emit 24 kHz mono).
+ */
+export function splitWavForAsr(
+  buf: Uint8Array | Buffer,
+  opts?: { maxSec?: number; searchSec?: number },
+): Buffer[] {
+  const maxSec = opts?.maxSec ?? ASR_SEGMENT_MAX_SEC
+  const searchSec = opts?.searchSec ?? 2.5
+  const u = isUint8(buf) ? Buffer.from(buf) : buf
+  const { pcm, sampleRate, channels, bits } = parseWav(u)
+  const bytesPerFrame = channels * (bits / 8)
+  if (pcm.length < bytesPerFrame) return [wavFromPcm(pcm, sampleRate, channels, bits)]
+  const totalFrames = Math.floor(pcm.length / bytesPerFrame)
+  const maxFrames = Math.floor(maxSec * sampleRate)
+  if (totalFrames <= maxFrames) return [wavFromPcm(pcm, sampleRate, channels, bits)]
+
+  const winFrames = Math.max(1, Math.floor((sampleRate * 220) / 1000))
+  /** quietest window start (frame idx) inside [fromFrame, toFrame). Only
+   *  16-bit PCM gets energy analysis; other depths cut deterministically at
+   *  the start of the zone (still frame-aligned, still ≤ maxSec). */
+  const quietest = (fromFrame: number, toFrame: number): number => {
+    const from = Math.max(0, fromFrame)
+    const to = Math.min(totalFrames, toFrame)
+    if (to - from <= winFrames || bits !== 16) return from
+    const amp = (f: number): number => {
+      let s = 0
+      for (let c = 0; c < channels; c++) s += Math.abs(pcm.readInt16LE((f * channels + c) * 2))
+      return (s / (channels * 32768)) ** 2
+    }
+    let sumSq = 0
+    for (let f = from; f < from + winFrames; f++) sumSq += amp(f)
+    let bestIdx = from
+    let best = sumSq
+    for (let f = from + 1; f + winFrames <= to; f++) {
+      sumSq -= amp(f - 1)
+      sumSq += amp(f + winFrames - 1)
+      if (sumSq < best) {
+        best = sumSq
+        bestIdx = f
+      }
+    }
+    return bestIdx
+  }
+
+  const cuts: number[] = [0]
+  while (totalFrames - cuts[cuts.length - 1]! > maxFrames) {
+    const segStart = cuts[cuts.length - 1]!
+    const ceiling = segStart + maxFrames // never cut past this
+    const searchFrom = Math.max(segStart + Math.floor(maxFrames * 0.55), ceiling - Math.floor(searchSec * sampleRate))
+    cuts.push(quietest(searchFrom, ceiling))
+  }
+  const segments: Buffer[] = []
+  for (let i = 0; i < cuts.length; i++) {
+    const s = cuts[i]!
+    const e = i + 1 < cuts.length ? cuts[i + 1]! : totalFrames
+    if (e > s) segments.push(wavFromPcm(pcm.subarray(s * bytesPerFrame, e * bytesPerFrame), sampleRate, channels, bits))
+  }
+  return segments.length ? segments : [wavFromPcm(pcm, sampleRate, channels, bits)]
+}
+
+/** Duration of a WAV buffer in seconds (from its own header), or 0 when
+ *  unparseable. Cheap — no PCM copy. */
+export function wavDurationSec(buf: Uint8Array | Buffer): number {
+  try {
+    const u = isUint8(buf) ? Buffer.from(buf) : buf
+    const { pcm, sampleRate, channels, bits } = parseWav(u)
+    return pcm.length / (sampleRate * channels * (bits / 8))
+  } catch {
+    return 0
+  }
+}
+
 /* ---------------- shared: TTS chunking ---------------- */
 
 /** Split text on sentence boundaries into chunks within the TTS API's

@@ -22,8 +22,9 @@ import {
   BANKS, CURRICULUM, HANDS_ON_BANKS, PROCESS_LENGTHS, TRACK_META, bankStats, buildProcess, mulberry32, processLength, processTotal, roundMix, rubricScore,
   type InterviewLevel,
 } from '../src/lib/soc/interview-bank'
-import { concatWavs, downsample, encodeWav, normalizeWavLoudness, splitTtsChunks } from '../src/lib/soc/interview-wav'
+import { concatWavs, downsample, encodeWav, findCutIndex, normalizeWavLoudness, splitTtsChunks, splitWavForAsr, wavDurationSec } from '../src/lib/soc/interview-wav'
 import { GET, POST } from '../src/app/api/soc/interview/room/route'
+import { POST as POST_TRANSCRIBE } from '../src/app/api/soc/interview/transcribe/route'
 
 const BASE = 'http://localhost:3000/api/soc/interview/room'
 
@@ -561,6 +562,123 @@ describe('WAV utilities', () => {
     // (90 ms @ 24 kHz mono 16-bit = 2160 frames = 4320 bytes)
     const led = concatWavs([a, b], { leadInMs: 90 })
     expect(led.length).toBe(44 + 7200 + 4320)
+  })
+})
+
+/* ---------------- 4b. v39 ASR segmentation (0–30 s upstream limit) ----------------
+ * The upstream ASR service rejects any file longer than 30 s (error 1214).
+ * This is what produced "transcription unavailable — type your answer
+ * instead" whenever a spoken answer ran long. These tests pin the fix. */
+
+describe('v39 ASR segmentation (0-30s upstream limit)', () => {
+  /** synthetic speech-like audio: tone bursts with pauses, `sec` long */
+  function speechWav(sec: number, rate = 16000, opts?: { silenceAtSec?: number; silenceLenSec?: number }): Uint8Array {
+    const n = Math.floor(sec * rate)
+    const s = new Float32Array(n)
+    const silAt = opts?.silenceAtSec
+    const silLen = Math.floor((opts?.silenceLenSec ?? 1.2) * rate)
+    for (let i = 0; i < n; i++) {
+      const t = i / rate
+      if (silAt !== undefined && t >= silAt && t < silAt + silLen / rate) {
+        s[i] = 0 // a known digital-silence gap
+        continue
+      }
+      // 4 Hz tone bursts with short gaps = speech-like envelope
+      const burst = Math.sin(t * Math.PI * 2 * 4) > -0.3
+      s[i] = burst ? Math.sin(t * Math.PI * 2 * 220) * 0.4 : 0
+    }
+    return new Uint8Array(encodeWav(s, rate))
+  }
+
+  test('a WAV within the limit passes through as ONE canonical segment', () => {
+    const wav = speechWav(20)
+    const segs = splitWavForAsr(wav)
+    expect(segs.length).toBe(1)
+    expect(segs[0]!.toString('ascii', 0, 4)).toBe('RIFF')
+    expect(wavDurationSec(segs[0]!)).toBeCloseTo(20, 1)
+  })
+
+  test('a 75 s answer splits into segments that each respect the 28 s ceiling', () => {
+    const segs = splitWavForAsr(speechWav(75))
+    expect(segs.length).toBeGreaterThanOrEqual(3)
+    let sum = 0
+    for (const seg of segs) {
+      expect(seg.toString('ascii', 0, 4)).toBe('RIFF')
+      expect(seg.toString('ascii', 36, 40)).toBe('data')
+      const d = wavDurationSec(seg)
+      expect(d).toBeLessThanOrEqual(28.001) // the ASR limit, with margin
+      expect(d).toBeGreaterThanOrEqual(1) // no degenerate crumbs
+      sum += d
+    }
+    expect(sum).toBeCloseTo(75, 1) // nothing lost, nothing duplicated
+  })
+
+  test('cuts land in the known silence gap, not mid-word', () => {
+    // 60 s of speech with a guaranteed 1.2 s silence starting at 26.0 s —
+    // inside the first segment's tail search zone [25.5, 28]
+    const segs = splitWavForAsr(speechWav(60, 16000, { silenceAtSec: 26.0, silenceLenSec: 1.2 }))
+    expect(segs.length).toBeGreaterThanOrEqual(2)
+    const first = wavDurationSec(segs[0]!)
+    // the cut must fall inside the silent window [26.0, 27.2]
+    expect(first).toBeGreaterThanOrEqual(26.0)
+    expect(first).toBeLessThanOrEqual(27.21)
+  })
+
+  test('extremely long input (150 s hard cap) yields well-formed parts only', () => {
+    const segs = splitWavForAsr(speechWav(150, 16000, { silenceAtSec: 3, silenceLenSec: 0 }))
+    for (const seg of segs) {
+      expect(wavDurationSec(seg)).toBeLessThanOrEqual(28.001)
+      expect(seg.length).toBeGreaterThan(44)
+    }
+    const total = segs.reduce((a, s) => a + wavDurationSec(s), 0)
+    expect(total).toBeCloseTo(150, 0)
+  })
+
+  test('findCutIndex picks the quietest window in the search range (client-side hard cut)', () => {
+    const rate = 16000
+    const s = new Float32Array(rate * 10) // 10 s
+    // loud everywhere except [6.0, 6.4)
+    for (let i = 0; i < s.length; i++) {
+      const t = i / rate
+      s[i] = t >= 6.0 && t < 6.4 ? 0 : Math.sin(t * Math.PI * 2 * 200) * 0.5
+    }
+    const cut = findCutIndex(s, rate, { fromSec: 4, toSec: 9 })
+    expect(cut / rate).toBeGreaterThanOrEqual(5.9)
+    expect(cut / rate).toBeLessThan(6.4)
+  })
+
+  test('transcribe route: a 66 s WAV transcribes as joined multi-part text (stub ASR)', async () => {
+    // NODE_ENV=test forces the deterministic stub — each part answers with
+    // its position, proving the route split, transcribed every part in
+    // order and joined the texts (the real service 400s anything > 30 s).
+    const wav = speechWav(66)
+    const b64 = Buffer.from(wav).toString('base64')
+    const r = await POST_TRANSCRIBE(
+      new NextRequest('http://localhost:3000/api/soc/interview/transcribe', {
+        method: 'POST',
+        body: JSON.stringify({ audio_base64: b64 }),
+        headers: { 'content-type': 'application/json' },
+      }) as NextRequest,
+    )
+    expect(r.status).toBe(200)
+    const j = (await r.json()) as { ok: boolean; text: string; segments: number; durationSec: number }
+    expect(j.ok).toBe(true)
+    expect(j.segments).toBeGreaterThanOrEqual(3)
+    expect(j.durationSec).toBeCloseTo(66, 0)
+    for (let i = 1; i <= j.segments; i++) expect(j.text).toContain(`stub part ${i} of ${j.segments}`)
+  })
+
+  test('transcribe route: rejects missing audio and non-WAV payloads', async () => {
+    const mk = (body: unknown) =>
+      new NextRequest('http://localhost:3000/api/soc/interview/transcribe', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: { 'content-type': 'application/json' },
+      }) as NextRequest
+    const noAudio = await POST_TRANSCRIBE(mk({}))
+    expect(noAudio.status).toBe(400)
+    const notWav = await POST_TRANSCRIBE(mk({ audio_base64: Buffer.from('definitely not a wav file at all').toString('base64') }))
+    expect(notWav.status).toBe(400)
   })
 })
 

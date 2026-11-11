@@ -444,39 +444,55 @@ export function InterviewRoom() {
     runGradingRef.current = runGrading
   }, [runGrading])
 
-  const transcribe = useCallback(async (wavBase64: string) => {
-    setPhase('transcribing')
-    try {
-      const r = await fetch('/api/soc/interview/transcribe', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ audio_base64: wavBase64 }),
-      })
-      const j = (await r.json()) as { ok: boolean; text?: string; message?: string }
-      if (j.ok && (j.text ?? '').trim().length >= 3) {
-        voiceUsedRef.current = true
-        setTranscript(j.text ?? '')
-        setTypedMode(false)
-        // straight to the panel — the spoken answer submits itself,
-        // exactly like finishing a sentence in a face-to-face interview
-        const rg = regradeRef.current
-        regradeRef.current = false
-        void runGradingRef.current(j.text ?? '', rg)
-      } else {
-        setError(j.message ?? 'transcription came back empty — type or re-record your answer')
-        setTypedMode(true)
-        setTranscript('')
-        setPhase('review')
-      }
-    } catch {
-      setError('transcription failed — type your answer instead')
-      setTypedMode(true)
-      setPhase('review')
-    }
+  /* ---------------- v39: pipelined multi-part transcription ----------------
+   * The recorder cuts long answers into ≤ 26 s parts at natural pauses and
+   * emits each one WHILE the candidate is still speaking. Parts transcribe
+   * sequentially (parallel calls trip the ASR burst throttle), texts land
+   * in order, and the joined answer submits itself when the take ends —
+   * only when EVERY part succeeded. A failed part keeps whatever did
+   * transcribe and opens the review editor so nothing is silently lost. */
+
+  /** take guard — discard results from a discarded/cancelled take */
+  const takeIdRef = useRef(0)
+  /** ordered part texts + failure flag, owned by the current take */
+  const segStateRef = useRef<{ texts: string[]; failed: boolean }>({ texts: [], failed: false })
+  /** sequential transcription queue — one part in flight at a time */
+  const segQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const [partsTotal, setPartsTotal] = useState(0)
+  const [partsDone, setPartsDone] = useState(0)
+
+  const resetTake = useCallback(() => {
+    takeIdRef.current += 1
+    segStateRef.current = { texts: [], failed: false }
+    setPartsTotal(0)
+    setPartsDone(0)
   }, [])
 
-  const transcribeRef = useRef(transcribe)
-  useEffect(() => { transcribeRef.current = transcribe }, [transcribe])
+  /** POST one part to the ASR route — one automatic retry with backoff,
+   *  hard 90 s timeout so a hung request can never wedge the flow. */
+  const postTranscribe = useCallback(async (wavBase64: string): Promise<string | null> => {
+    const attempt = (): Promise<string | null> =>
+      new Promise((resolve) => {
+        const ctl = new AbortController()
+        const to = setTimeout(() => ctl.abort(), 90_000)
+        fetch('/api/soc/interview/transcribe', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ audio_base64: wavBase64 }),
+          signal: ctl.signal,
+        })
+          .then(async (r) => {
+            clearTimeout(to)
+            const j = (await r.json().catch(() => null)) as { ok?: boolean; text?: string } | null
+            resolve(j?.ok ? (j.text ?? '').trim() || null : null)
+          })
+          .catch(() => {
+            clearTimeout(to)
+            resolve(null)
+          })
+      })
+    return (await attempt()) ?? (await new Promise<string | null>((r) => setTimeout(() => void attempt().then(r), 900)))
+  }, [])
 
   const beginListening = useCallback(() => {
     if (rec.state !== 'idle') return
@@ -484,14 +500,38 @@ export function InterviewRoom() {
     // "fix the transcript" is still a correction of the same graded answer.
     setTranscript('')
     setTypedMode(false)
+    resetTake()
     setPhase('listening')
+    const myTake = takeIdRef.current
+    const enqueuePart = (wavBase64: string) => {
+      const state = segStateRef.current
+      segQueueRef.current = segQueueRef.current
+        .then(async () => {
+          if (takeIdRef.current !== myTake) return
+          const text = await postTranscribe(wavBase64)
+          if (takeIdRef.current !== myTake) return
+          if (text) {
+            state.texts.push(text)
+            setPartsDone((n) => n + 1)
+            // progressive "You said" caption as parts land
+            setTranscript(state.texts.join(' '))
+          } else {
+            state.failed = true
+          }
+        })
+        .catch(() => {
+          if (takeIdRef.current === myTake) state.failed = true
+        })
+    }
     rec.start({
       autoStop: true,
-      onFinish: (res, reason) => {
-        if (res) {
-          void transcribeRef.current(res.wavBase64)
-          return
-        }
+      onSegment: (seg) => {
+        if (takeIdRef.current !== myTake) return
+        setPartsTotal((n) => Math.max(n, seg.index + 1))
+        enqueuePart(seg.wavBase64)
+      },
+      onFinish: (info, reason) => {
+        if (takeIdRef.current !== myTake) return
         if (reason === 'fail') {
           // mic denied/absent — drop straight into typed input, never hang
           setTypedMode(true)
@@ -499,10 +539,43 @@ export function InterviewRoom() {
           setPhase('review')
           return
         }
-        setPhase('question')
+        if (reason === 'cancel' || !info) {
+          setPhase('question')
+          return
+        }
+        // the take is closed — show transcription immediately; queued parts
+        // (incl. the tail) may still be transcribing in the background
+        setPhase('transcribing')
+        void segQueueRef.current.then(() => {
+          if (takeIdRef.current !== myTake) return
+          const state = segStateRef.current
+          const joined = state.texts.join(' ').replace(/\s+/g, ' ').trim()
+          if (joined.length >= 3 && !state.failed) {
+            // the whole answer transcribed — it submits itself, exactly like
+            // finishing a sentence in a face-to-face interview
+            voiceUsedRef.current = true
+            setTranscript(joined)
+            setTypedMode(false)
+            const rg = regradeRef.current
+            regradeRef.current = false
+            void runGradingRef.current(joined, rg)
+          } else if (joined.length >= 3) {
+            // a part failed but most of the answer survived — let the
+            // candidate review/edit instead of auto-submitting a hole
+            setError('part of the answer could not be transcribed — check the text, then submit')
+            setTranscript(joined)
+            setTypedMode(false)
+            setPhase('review')
+          } else {
+            setError('transcription came back empty — type or re-record your answer')
+            setTypedMode(true)
+            setTranscript('')
+            setPhase('review')
+          }
+        })
       },
     })
-  }, [rec])
+  }, [rec, resetTake, postTranscribe])
 
   useEffect(() => { beginListeningRef.current = beginListening }, [beginListening])
 
@@ -722,6 +795,7 @@ export function InterviewRoom() {
   const exitPanel = useCallback(() => {
     voice.stop()
     rec.cancel()
+    resetTake()
     if (session) {
       void fetch(`/api/soc/interview/room?session=${session.id}`, { method: 'DELETE' }).catch(() => {})
     }
@@ -730,7 +804,7 @@ export function InterviewRoom() {
     setFollowUp(null)
     setLastResp(null)
     setPhase('idle')
-  }, [session, voice, rec])
+  }, [session, voice, rec, resetTake])
 
   const answerNow = useCallback(() => {
     if (voice.speaking || voice.loading) {
@@ -743,11 +817,12 @@ export function InterviewRoom() {
 
   const typeInstead = useCallback(() => {
     if (rec.state === 'listening') rec.cancel()
+    resetTake()
     voice.stop()
     if (!typedMode) setTranscript('')
     setTypedMode(true)
     setPhase('review')
-  }, [rec, voice, typedMode])
+  }, [rec, voice, typedMode, resetTake])
 
   const copyShare = useCallback(() => {
     if (!report) return
@@ -1242,7 +1317,7 @@ export function InterviewRoom() {
               <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 {phase === 'intro' || phase === 'question' ? 'your turn is coming'
                   : phase === 'listening' ? (rec.speechStarted ? 'listening… speak your answer' : 'listening… start speaking')
-                    : phase === 'transcribing' ? 'catching your words…'
+                    : phase === 'transcribing' ? (partsTotal > 1 ? `catching your words… part ${Math.min(partsDone + 1, partsTotal)}/${partsTotal}` : 'catching your words…')
                       : phase === 'grading' ? 'sending to the panel…'
                         : phase === 'review' ? 'review your answer'
                           : phase === 'graded' ? 'answer delivered'
@@ -1251,15 +1326,23 @@ export function InterviewRoom() {
               </div>
               {phase === 'listening' ? (
                 <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
-                  {fmtElapsed(rec.elapsedSec)} · {rec.speechStarted ? 'sends itself after a pause' : 'silence is fine'}
+                  {fmtElapsed(rec.elapsedSec)} · {rec.speechStarted
+                    ? partsTotal > 1
+                      ? `part ${partsTotal} of your answer recorded · auto-sends after a pause`
+                      : 'sends itself after a pause'
+                    : 'silence is fine'}
+                  {partsDone > 0 && partsDone < partsTotal ? ` · part ${partsDone} transcribed` : ''}
                 </div>
               ) : null}
               {phase === 'transcribing' || phase === 'grading' ? (
-                <div className="mt-0.5 font-mono text-[10px] text-zinc-500">no typing needed</div>
+                <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
+                  {partsTotal > 1 ? `assembling your answer — ${partsDone}/${partsTotal} parts transcribed` : 'no typing needed'}
+                </div>
               ) : null}
             </div>
-            {/* the panel "hears" you — live caption of the spoken answer */}
-            {(phase === 'transcribing' || phase === 'grading' || phase === 'graded') && transcript.trim() ? (
+            {/* the panel "hears" you — live caption of the spoken answer
+                (grows part by part while you are still talking) */}
+            {(phase === 'listening' || phase === 'transcribing' || phase === 'grading' || phase === 'graded') && transcript.trim() ? (
               <div className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-2 text-left">
                 <div className="text-[8px] font-bold uppercase tracking-[0.2em] text-cyan-400/80">You said</div>
                 <p className="mt-0.5 line-clamp-3 text-[10px] leading-snug text-zinc-300">{transcript}</p>
@@ -1302,7 +1385,7 @@ export function InterviewRoom() {
               <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={() => void rec.stop()}>
                 <Send className="mr-1.5 h-3.5 w-3.5" /> Done speaking
               </Button>
-              <Button size="sm" variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-red-400/50 hover:text-red-300" onClick={() => { rec.cancel(); setPhase('question') }}>
+              <Button size="sm" variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-red-400/50 hover:text-red-300" onClick={() => { rec.cancel(); resetTake(); setPhase('question') }}>
                 <MicOff className="mr-1.5 h-3.5 w-3.5" /> Discard
               </Button>
             </>
