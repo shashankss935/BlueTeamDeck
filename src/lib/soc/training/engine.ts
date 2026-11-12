@@ -23,6 +23,7 @@ import { LEVELS, TRAINING_CATEGORIES, difficultySpec, skillName } from './types'
 import { compileScript, gradeDecision, toDecisionDTO, type CompiledSet } from './decisions'
 import { grantTrainingRewards, completeLab } from '@/lib/soc/store'
 import { dayNumberOf, recordTechnique } from '@/lib/soc/insights'
+import { coverageForTechnique } from '@/lib/soc/ioa'
 
 /* ---------------- catalog ---------------- */
 
@@ -653,6 +654,24 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
   const durationSec = Math.max(1, Math.round((new Date(inst.completedAt).getTime() - new Date(inst.startedAt).getTime()) / 1000))
   const recs = await recommendNext(skillScores, inst.selection)
 
+  // v48 R16: the detection-gap loop — for detection-mode runs, name which
+  // benign/FP noise templates the CURRENT IOA rule pack would miss (no rule
+  // watches their technique), each with the covering rule when one exists.
+  // This is the report section that teaches detection engineering: the gap
+  // narrative, not just a graded tuning choice.
+  const detectionGaps = inst.selection.mode === 'detection'
+    ? inst.queue
+      .filter((q) => q.role === 'noise')
+      .map((q) => getAlertRaw(q.alertId))
+      .filter((x): x is PlatformAlert => Boolean(x) && x!.groundTruth !== 'True Positive')
+      .map((x) => {
+        const cov = coverageForTechnique(x.mitreId)
+        return { title: x.title, mitreId: x.mitreId, covered: cov.length > 0, ruleName: cov[0]?.name }
+      })
+      .sort((a, b) => Number(a.covered) - Number(b.covered))
+      .slice(0, 6)
+    : undefined
+
   const report: ScenarioReport = {
     scenarioKey: inst.scenarioKey,
     title: scenarioTitle(inst.scenarioKey),
@@ -666,6 +685,7 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
     mistakes: mistakes.slice(0, 5),
     strengths: strengths.slice(0, 4),
     nextUp: recs,
+    detectionGaps,
     // v25: tier-calibrated verdict lines — the bar rises with the tier, so an
     // 85% at L1 and an 85% at L3 no longer read as the same achievement.
     verdictLine: pct >= (inst.selection.level === 'L1' ? 85 : inst.selection.level === 'L2' ? 80 : 75)

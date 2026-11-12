@@ -141,7 +141,7 @@ export type DecisionKind =
   | 'prioritize' | 'classify' | 'evidence-select' | 'entity-pivot'
   | 'related-select' | 'timeline-order' | 'scope-select' | 'query-select'
   | 'containment-select' | 'escalate' | 'summary' | 'hypothesis'
-  | 'findings' | 'tune' | 'rule-review'
+  | 'findings' | 'tune' | 'rule-review' | 'detection-gap'
 
 export interface DecisionOption {
   id: string
@@ -234,6 +234,10 @@ export interface ScenarioReport {
   strengths: string[]
   nextUp: NextRecommendation[]
   verdictLine: string
+  /* v48 R16 — detection-mode only: the benign/FP noise templates whose
+   * technique the CURRENT IOA rule pack does not watch (the real gaps),
+   * each with the covering rule name when one exists. */
+  detectionGaps?: Array<{ title: string; mitreId: string; covered: boolean; ruleName?: string }>
 }
 
 export interface NextRecommendation {
@@ -636,5 +640,5 @@ export const DECISION_POINTS_MAX: Record<DecisionKind, number> = {
   classify: 20, 'evidence-select': 15, 'entity-pivot': 10, 'related-select': 15,
   'timeline-order': 10, 'scope-select': 15, 'query-select': 10,
   'containment-select': 15, escalate: 10, summary: 20, prioritize: 10,
-  hypothesis: 10, findings: 15, tune: 15, 'rule-review': 10,
+  hypothesis: 10, findings: 15, tune: 15, 'rule-review': 10, 'detection-gap': 10,
 }

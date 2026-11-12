@@ -88,8 +88,10 @@ function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a:
     <button
       onClick={onClick}
       data-alert-row={a.id}
+      // v48 R18: keyboard focus must be visible on queue rows (Tab cycles
+      // the queue; Enter/Space opens the alert in the workspace)
       className={cn(
-        'w-full border-b border-zinc-800/70 px-3 py-2.5 text-left transition-colors',
+        'w-full border-b border-zinc-800/70 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400/70',
         selected ? 'border-l-2 border-l-amber-400 bg-zinc-800/60' : 'border-l-2 border-l-transparent hover:bg-zinc-800/30',
       )}
     >
@@ -104,7 +106,7 @@ function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a:
           onClick={(e) => { e.stopPropagation(); onToggleCheck() }}
           onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onToggleCheck() } }}
           className={cn(
-            'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors',
+            'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70',
             checked ? 'border-cyan-400 bg-cyan-400/90 text-zinc-950' : 'border-zinc-600 bg-zinc-900 text-transparent hover:border-cyan-400/60',
           )}
         >
@@ -561,7 +563,7 @@ function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
                   disabled={busy || done || executed}
                   onClick={() => void run({ type: 'contain', alertId: a.id, action: c })}
                   className={cn(
-                    'flex w-full items-start gap-2 rounded border px-2.5 py-1.5 text-left text-[11px] leading-snug transition-colors',
+                    'flex w-full items-start gap-2 rounded border px-2.5 py-1.5 text-left text-[11px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70',
                     executed ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-300' : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:border-orange-500/50 hover:text-orange-200',
                   )}
                 >
@@ -717,7 +719,7 @@ function LevelCoach({ level, guided, a, all, onOpenPeer }: { level: LevelFocus; 
             <div className="mt-1 flex flex-wrap gap-1">
               {peers.slice(0, 4).map((p) => (
                 <button key={p.id} onClick={() => onOpenPeer(p.id)} title={p.title}
-                  className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-200 transition-colors hover:border-amber-400/60 hover:bg-amber-500/20">
+                  className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-200 transition-colors hover:border-amber-400/60 hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70">
                   {p.severity} · {p.type}
                 </button>
               ))}
@@ -981,7 +983,7 @@ export function TriageView() {
         {bulkBusy ? '…' : 'Escalate to Tier 2'}
       </Button>
       <span className="text-[9px] text-zinc-600">each action is graded individually</span>
-      <button onClick={() => setChecked(new Set())} className="ml-auto text-[10px] text-zinc-500 hover:text-zinc-200">clear</button>
+      <button onClick={() => setChecked(new Set())} className="ml-auto rounded px-1.5 py-0.5 text-[10px] text-zinc-500 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70">clear</button>
     </div>
   ) : null
 
@@ -1033,7 +1035,7 @@ export function TriageView() {
           <button
             key={f.id} onClick={() => setTriageFilter(f.id)}
             className={cn(
-              'rounded px-2 py-1 text-[10px] font-semibold transition-colors',
+              'rounded px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70',
               triageFilter === f.id ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800/70 text-zinc-400 hover:text-zinc-200',
             )}
           >

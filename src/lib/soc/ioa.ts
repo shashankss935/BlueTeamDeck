@@ -33,6 +33,19 @@ export interface IoaMitreRef {
   id: string
 }
 
+/** v48 R16: which IOA rules watch a technique (or its tactic family)?
+ *  Prefix match on the ATT&CK id (T1110 covers T1110.001) so a behavioral
+ *  rule and a sub-technique alert link up. Empty → the technique is a
+ *  DETECTION GAP: nothing in the rule pack would surface it. */
+export function coverageForTechnique(mitreId: string): IoaRule[] {
+  if (!mitreId) return []
+  const base = mitreId.split('.')[0]
+  return IOA_RULES.filter((r) => {
+    const rid = r.mitre.id
+    return rid === mitreId || rid.split('.')[0] === base || (base !== '' && rid.startsWith(`${base}.`))
+  })
+}
+
 /** Context handed to every rule's evaluate() — already time-filtered. */
 export interface IoaEvalCtx {
   alerts: PlatformAlert[]

@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils'
 import {
   GraduationCap, Lightbulb, CheckCircle2, XCircle, AlertTriangle, ChevronUp, ChevronDown,
   Send, Flag, ArrowLeft, Trophy, Target, BookMarked, Sparkles, TrendingUp,
-  BookOpen, Users, Crosshair, Lock,
+  BookOpen, Users, Crosshair, Lock, ShieldAlert,
 } from 'lucide-react'
 
 /* ---------------- per-level tone + briefing ---------------- */
@@ -228,7 +228,7 @@ function DecisionInput({ d, onSubmit, busy }: { d: DecisionDTO; onSubmit: (answe
   const [text, setText] = useState('')
 
   const isMulti = d.kind === 'evidence-select' || d.kind === 'scope-select' || d.kind === 'containment-select'
-    || d.kind === 'related-select' || d.kind === 'findings' || d.kind === 'rule-review'
+    || d.kind === 'related-select' || d.kind === 'findings' || d.kind === 'rule-review' || d.kind === 'detection-gap'
 
   if (d.kind === 'classify') {
     const tones: Record<string, string> = {
@@ -378,10 +378,11 @@ function FeedbackCard({ d }: { d: DecisionDTO }) {
 
 /* ---------------- report card ---------------- */
 
-export function ReportCard({ report, onBack, onRetry, onFollow }: {
+export function ReportCard({ report, onBack, onRetry, onOpenDetections, onFollow }: {
   report: ScenarioReport
   onBack: () => void
   onRetry: () => void
+  onOpenDetections?: () => void
   onFollow: (sel: ScenarioReport['nextUp'][number]['selection']) => void
 }) {
   const tone = report.pct >= 85 ? 'text-emerald-400' : report.pct >= 65 ? 'text-teal-400' : report.pct >= 40 ? 'text-yellow-400' : 'text-red-400'
@@ -477,6 +478,34 @@ export function ReportCard({ report, onBack, onRetry, onFollow }: {
         </div>
       </div>
 
+      {/* v48 R16: the detection-gap loop — the report NAMES what the current
+          rule pack would miss, each with the covering rule card to open. */}
+      {report.detectionGaps?.length ? (
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300"><ShieldAlert className="h-3.5 w-3.5" /> Detection gap — what your current rules would miss</div>
+            {onOpenDetections ? (
+              <Button size="sm" variant="outline" onClick={onOpenDetections} className="h-7 border-amber-500/40 bg-zinc-900 px-2 text-[10px] text-amber-300 hover:border-amber-400/60 hover:text-amber-200">
+                Open IOA Detections
+              </Button>
+            ) : null}
+          </div>
+          <div className="space-y-1.5">
+            {report.detectionGaps.map((g, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2 text-[11px] leading-snug">
+                <span className={cn('rounded px-1.5 py-px font-mono text-[9px] font-bold uppercase', g.covered ? 'bg-teal-500/15 text-teal-400' : 'bg-red-500/15 text-red-400')}>
+                  {g.covered ? 'covered' : 'gap'}
+                </span>
+                <span className="font-mono text-[9px] text-zinc-500">{g.mitreId}</span>
+                <span className="min-w-0 flex-1 truncate text-zinc-300" title={g.title}>{g.title}</span>
+                <span className="text-[10px] text-zinc-500">{g.covered && g.ruleName ? `${g.ruleName} watches this family` : 'no behavioral rule — cover it or document the risk'}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[10px] leading-snug text-zinc-500">A real attacker picks the gap, not the noise. Every `gap` row here is a detection-engineering ticket: write the rule, or write down why you accept the risk.</p>
+        </div>
+      ) : null}
+
       <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
         <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-teal-300"><Sparkles className="h-3.5 w-3.5" /> Recommended next — targeted at your weakest skills</div>
         <div className="grid gap-2 sm:grid-cols-3">
@@ -506,7 +535,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
   const [hints, setHints] = useState<Record<string, string[]>>({})
   const [report, setReport] = useState<ScenarioReport | null>(null)
   const [decisions, setDecisions] = useState<DecisionDTO[]>(instance.decisions)
-  const { refresh } = useSoc()
+  const { refresh, setView } = useSoc()
 
   const sel = instance.selection
   const answered = decisions.filter((d) => d.answered)
@@ -618,6 +647,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
         report={report}
         onBack={onBack}
         onRetry={() => { setReport(null); onBack() }}
+        onOpenDetections={() => { setView('detections') }}
         onFollow={(selection) => { onBack(); void fetch('/api/soc/training', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'start', selection }) }).then(() => window.location.reload()) }}
       />
     )

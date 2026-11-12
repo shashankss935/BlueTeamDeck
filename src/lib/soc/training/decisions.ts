@@ -15,6 +15,7 @@ import type {
 import { difficultySpec, lengthSpec, DECISION_POINTS_MAX } from './types'
 import type { AlertEntity, GroundTruth, Severity } from '@/lib/soc/shared/ids'
 import { pick, rr } from '@/lib/soc/shared/ids'
+import { coverageForTechnique } from '@/lib/soc/ioa'
 
 /* ============================================================
    Option / decoy building blocks
@@ -547,6 +548,49 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
     }
   }
 
+  /** v48 R16: the detection-gap decision — which benign/FP queue items would
+   *  the CURRENT rule pack MISS? Correct = queue items whose technique no
+   *  IOA rule watches (a real gap); distractors = benign items an existing
+   *  rule family already covers. Skipped when the noise happens to be fully
+   *  covered or nothing is covered — the decision must stay answerable. */
+  const detectionGapDecision = (noise: PlatformAlert[]): Omit<DecisionDef, 'step'> | null => {
+    const benign = noise.filter((x) => {
+      const gt = x.groundTruth
+      return gt !== 'True Positive'
+    })
+    const uncovered = benign.filter((x) => coverageForTechnique(x.mitreId).length === 0)
+    const covered = benign.filter((x) => coverageForTechnique(x.mitreId).length > 0)
+    if (!uncovered.length || !covered.length) return null
+    const opt = (x: PlatformAlert, coveredHere: boolean) => ({
+      id: x.id,
+      label: `${x.severity} · ${x.type} — ${x.title.slice(0, 70)}`,
+      detail: coveredHere
+        ? `MITRE ${x.mitreId} — ${coverageForTechnique(x.mitreId)[0]?.name ?? 'covered'} watches this family`
+        : `MITRE ${x.mitreId} — no rule in the pack watches this technique`,
+      _covered: coveredHere,
+    })
+    const gaps = uncovered.slice(0, 4).map((x) => opt(x, false))
+    const watched = covered.slice(0, 3).map((x) => opt(x, true))
+    const all = shuffleWith(gaps, watched)
+    return {
+      id: 'detection-gap', kind: 'detection-gap',
+      prompt: 'Detection gap analysis: which of these benign queue items would your CURRENT rule pack MISS entirely?',
+      context: 'A rule pack covers techniques, not severities. A benign template carrying an unwatched technique is the gap a real attacker would drive through — cover it, or accept and document the risk.',
+      options: all.map(({ _covered, ...o }) => o),
+      minSelections: 1, maxSelections: 4,
+      skills: ['detection-tuning', 'fp-analysis'],
+      points: T['rule-review'],
+      grading: 'set',
+      correct: { ids: gaps.map((g) => g.id) },
+      hints: [
+        'Check each item\'s MITRE id against what the IOA pack actually watches — not how noisy the alert is.',
+        'An item sharing a technique family with an existing rule is covered, even if it fires annoyingly.',
+        `${gaps.length} item${gaps.length === 1 ? '' : 's'} sit outside every rule's technique family — those are the gaps.`,
+      ],
+      hintPenalty: diff.hintPenalty,
+    }
+  }
+
   const tuneDecision = (a: PlatformAlert): Omit<DecisionDef, 'step'> => {
     const rule = a.detectionRule ?? 'DETECTION-RULE'
     const good = opt(`Tune ${rule}: require the malicious precondition (e.g. failures>threshold AND external source AND no matching scheduled job) and allowlist the verified benign pattern`, { detail: 'raises precision, keeps TP coverage' })
@@ -666,6 +710,8 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
   }
 
   if (mode === 'detection') {
+    const gapDecision = detectionGapDecision(alerts.noise)
+    if (gapDecision) push(gapDecision)
     push(ruleReviewDecision(primary))
     push(findingsDecision(primary))
     push(tuneDecision(primary))
