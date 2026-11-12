@@ -182,6 +182,7 @@ export function SocApp() {
   const labXp = useLabXp()
   const totalXp = (progress?.xp ?? 0) + labXp
   const totalLevel = levelFor(totalXp)
+  const rankName = totalLevel?.name ?? null
 
   // v20 reward juice: watch XP + rank transitions (only once data is real)
   const juiceActive = ready && !!progress
@@ -189,19 +190,29 @@ export function SocApp() {
   const [rankUp, setRankUp] = useState<string | null>(null)
   const prevRank = useRef<string | null>(null)
   useEffect(() => {
-    if (!juiceActive || !totalLevel) return
+    if (!juiceActive || !rankName) return
     const prev = prevRank.current
-    prevRank.current = totalLevel.name
-    if (prev && prev !== totalLevel.name) {
+    prevRank.current = rankName
+    if (prev && prev !== rankName) {
       // schedule outside the effect body (async setState — lint-clean)
       const raf = requestAnimationFrame(() => {
-        setRankUp(totalLevel.name)
+        setRankUp(rankName)
         setConfettiFire(Date.now())
       })
-      const t = setTimeout(() => setRankUp(null), 5000)
-      return () => { cancelAnimationFrame(raf); clearTimeout(t) }
+      return () => cancelAnimationFrame(raf)
     }
-  }, [juiceActive, totalLevel, setRankUp, setConfettiFire])
+    // v56.2: depend on the rank NAME (primitive) — levelFor() returns a fresh
+    // object per render, so depending on the object re-ran this effect on
+    // every engine tick and its cleanup kept killing the dismiss timer
+  }, [juiceActive, rankName, setRankUp, setConfettiFire])
+
+  // v56.2: dismissal keyed on the banner itself (same pattern as the overdrive
+  // banner) — the 5s timer survives re-renders and always fires exactly once
+  useEffect(() => {
+    if (!rankUp) return
+    const t = setTimeout(() => setRankUp(null), 5000)
+    return () => clearTimeout(t)
+  }, [rankUp])
 
   const groups = Array.from(new Set(NAV.map((n) => n.group)))
 
