@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { SeverityBadge, EmptyState, timeAgo, fmtClock } from './bits'
 import { EvidenceTabStrip } from './triage-tabs'
-import { EntityGraph } from './entity-graph'
+import { LinkAnalysis } from './link-analysis'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -423,14 +423,16 @@ function IncidentDetail({ inc }: { inc: Incident }) {
         {/* ---------- Entity graph: link analysis ---------- */}
         <TabsContent value="graph" className="mt-3">
           <p className="mb-2 text-[10px] leading-relaxed text-zinc-600">
-            Link analysis across the member alerts: shared accounts, hosts, IPs and domains connect otherwise separate detections.
-            Bigger entity nodes appear in more alerts — shared attacker infrastructure is the strongest correlation signal.
+            Link-analysis workbench across the member alerts — the industry-standard layout: searchable entity inventory on the left,
+            the correlation graph in the middle, the full record of whatever you click on the right. Investigate mode grows the graph
+            from one focal entity; find-path shows how two entities connect through shared alerts.
           </p>
-          <EntityGraph
+          <LinkAnalysis
             alerts={related}
             onPivotEntity={pivotEntity}
             onOpenAlert={openInTriage}
-            height={360}
+            height={440}
+            scope={{ kind: 'incident', id: inc.id, title: inc.title }}
           />
         </TabsContent>
 
@@ -718,13 +720,13 @@ export function IncidentsView() {
               <EmptyState title="Select an incident" />
               {/* v33: pool-wide link analysis — the room is useful even with
                   nothing selected: hunt correlations across the live queue.
-                  v44: interactive graph — zoom/pan/hover neighborhoods, type
-                  filters, top-shared chips, incident rings. */}
+                  v45: industry-standard workbench — entity rail + SVG graph
+                  + inspector, investigate mode, find-path, AI correlation. */}
               <div>
                 <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  <Network className="h-3.5 w-3.5 text-cyan-300" /> Live queue — link analysis
+                  <Network className="h-3.5 w-3.5 text-cyan-300" /> Live queue — link analysis workbench
                 </div>
-                <EntityGraph alerts={alerts} onPivotEntity={pivotEntity} onOpenAlert={openInTriage} incidentAlertIds={incidentAlertIds} height={460} />
+                <LinkAnalysis alerts={alerts} onPivotEntity={pivotEntity} onOpenAlert={openInTriage} incidentAlertIds={incidentAlertIds} height={520} />
               </div>
             </div>
           )}

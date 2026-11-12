@@ -48,6 +48,7 @@ import { IOA_RULES } from '@/lib/soc/ioa'
 import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import { db } from '@/lib/db'
 import { aiJson, aiChat } from './ai'
+import { buildGraphDigest, type GraphDigest } from '@/lib/soc/entity-graph-model'
 
 export type AiTask =
   | 'briefing' | 'quiz-coach' | 'study-plan' | 'hunt-hypotheses'
@@ -55,8 +56,9 @@ export type AiTask =
   | 'nl-query' | 'copilot'
   | 'sigma-review' | 'mail-analyst' | 'ioa-tuning' | 'network-analyst'
   | 'playbook-advisor' | 'coldcase-review' | 'framework-tutor' | 'home-guide'
+  | 'graph-correlator'
 
-export const AI_TASKS: AiTask[] = ['briefing', 'quiz-coach', 'study-plan', 'hunt-hypotheses', 'incident-narrative', 'vuln-brief', 'career-roadmap', 'nl-query', 'copilot', 'sigma-review', 'mail-analyst', 'ioa-tuning', 'network-analyst', 'playbook-advisor', 'coldcase-review', 'framework-tutor', 'home-guide']
+export const AI_TASKS: AiTask[] = ['briefing', 'quiz-coach', 'study-plan', 'hunt-hypotheses', 'incident-narrative', 'vuln-brief', 'career-roadmap', 'nl-query', 'copilot', 'sigma-review', 'mail-analyst', 'ioa-tuning', 'network-analyst', 'playbook-advisor', 'coldcase-review', 'framework-tutor', 'home-guide', 'graph-correlator']
 
 export interface TaskOutcome {
   ok: boolean
@@ -1095,6 +1097,69 @@ Rules:
   return { system: sys, user }
 }
 
+/* ---------------- Task: graph-correlator — link-analysis correlation desk ---------------- */
+
+export interface GraphCorrelatorPayload {
+  scope: 'pool' | 'incident'
+  incidentId?: string
+}
+
+export interface GraphCorrelatorData {
+  headline: string
+  clusters: Array<{ entities: string; read: string; strength: 'high' | 'medium' | 'low' }>
+  pivots: string[]
+  caution: string
+}
+
+/** Deterministic correlation read from the digest — the offline answer. */
+export function graphCorrelatorFallback(d: GraphDigest): GraphCorrelatorData {
+  const clusters: GraphCorrelatorData['clusters'] = []
+  for (const t of d.topShared.slice(0, 3)) {
+    const [type, ...rest] = t.key.split(':')
+    const value = rest.join(':')
+    const reported = t.incidentCount > 0
+    clusters.push({
+      entities: `${value} (${type})`,
+      read: `Shared by ${t.degree} alert${t.degree === 1 ? '' : 's'}${reported
+        ? ` — ${t.incidentCount} of them already sit in an incident, so the cluster is REPORTED; read it as campaign scope, not a new case`
+        : ' — no incident touches them yet; if these alerts check out, this is the unreported campaign on the board'}.`,
+      strength: t.degree >= 3 ? 'high' : 'medium',
+    })
+  }
+  if (!clusters.length) {
+    clusters.push({
+      entities: '—',
+      read: d.alertCount
+        ? `${d.alertCount} alerts on the board but no entity is shared by two of them yet — correlation forms as the engine seeds more of the campaign.`
+        : 'The board is empty — the engine seeds the first alerts within seconds.',
+      strength: 'low',
+    })
+  }
+
+  const strongest = d.topShared[0]
+  const unreported = d.topShared.find((t) => t.incidentCount === 0 && t.degree >= 2)
+  const caution = unreported
+    ? `A ${unreported.degree}-alert cluster around ${unreported.key.split(':').slice(1).join(':')} has no incident yet — verify the member alerts before opening one, and open ONE case for the campaign, not N tickets.`
+    : strongest
+      ? `Every strong cluster around ${strongest.key.split(':').slice(1).join(':')} is already attached to an incident — do not double-report; pivot the queue for NEW shared infrastructure instead.`
+      : 'Nothing shared yet — avoid pattern-matching single alerts into a campaign.'
+
+  return {
+    headline: `${d.alertCount} alert${d.alertCount === 1 ? '' : 's'} · ${d.entityCount} entities${strongest ? ` · strongest link: ${strongest.key} ×${strongest.degree}` : ' · no shared entities yet'}${d.scope === 'incident' ? ' · incident scope' : ''}`,
+    clusters,
+    pivots: [
+      strongest
+        ? `Pivot the queue on ${strongest.key.split(':').slice(1).join(':')} — its ${strongest.degree} alerts are the correlation story.`
+        : 'Scan the entity rail for values appearing in 2+ alerts as the queue grows.',
+      'Read the member alerts of the strongest cluster in Triage before deciding — shared infrastructure is a lead, not a verdict.',
+      d.scope === 'pool'
+        ? 'Ring-less clusters (no dashed cyan) are unreported — candidates for a new incident once verified.'
+        : 'Check whether related alerts outside this incident share the same entities — the campaign may be bigger than the case.',
+    ].slice(0, 3),
+    caution,
+  }
+}
+
 /* ============================================================
    Prompts + parse + the dispatcher
    ============================================================ */
@@ -1189,6 +1254,11 @@ Teach the technique as a BEHAVIOR an analyst would recognize on shift, not a dic
     system: `You are the AI range instructor greeting an analyst on the Home screen of CyberRange SOC. You get their real progress: triages, accuracy, streak, academy position, readiness, open criticals, cold cases, engine recommendations.
 Output JSON: {"now": string (<=90 chars: THE one thing to do right now, imperative), "nowWhy": string (<=150 chars: why that, from their data), "path": [{"step": string (<=70 chars), "where": "home"|"triage"|"training"|"academy"|"hunt"|"interview"|"coldcase"|"career"|"terminal"}] (3 items: a short session arc), "tip": string (<=140 chars: one platform tip they likely do not know)}
 Be warm but direct — a coach who knows their numbers, not a greeter. First-time analysts get an onboarding arc; veterans get pressure where their data says it hurts.`,
+  },
+  graphCorrelator: {
+    system: `You are the AI correlation desk on CyberRange SOC's link-analysis workbench. You get a verdict-safe digest of the alerts on the board (ids, severities, statuses, titles, timestamps, entity lists) and the entities shared across them.
+Output JSON: {"headline": string (<=140 chars: the correlation picture in one line with real numbers), "clusters": [{"entities": string (<=60 chars: the shared entity value + type), "read": string (<=200 chars: what the linkage means — attacker infrastructure vs coincidence, which alerts it ties, first→last seen spread if it matters), "strength": "high"|"medium"|"low"}] (2-4 clusters, strongest first), "pivots": [2-3 strings: concrete next pivots an analyst can act on], "caution": string (<=180 chars: the one mistake to avoid — double-reporting an already-incident cluster, chasing benign shared infra like a DNS server or mail relay)}
+Ground everything in the digest ONLY. Shared external IPs/domains/accounts across alerts are the strongest correlation; shared internal hosts may just be popular servers. A cluster whose alerts are already in an incident is REPORTED — say so instead of recommending a new one.`,
   },
   copilot: { system: '' }, // built dynamically in copilotContext
 } as const
@@ -1559,6 +1629,45 @@ ${JSON.stringify(d)}` })
             }
           : fb
         if (!data.path.length) data.path = fb.path
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v45: graph-correlator (link-analysis workbench) ---------- */
+      case 'graph-correlator': {
+        const p = payload as { scope?: unknown; incidentId?: unknown }
+        const scope = p?.scope === 'incident' ? 'incident' : p?.scope === 'pool' ? 'pool' : null
+        if (!scope) return { ok: false, source: 'error', data: null, error: 'graph-correlator payload: {scope: "pool"|"incident", incidentId?} required' }
+        const state = await getFullState()
+        let alerts = state.alerts
+        let incidentTitle: string | undefined
+        if (scope === 'incident') {
+          const iid = str(p?.incidentId, 40)
+          const inc = state.incidents.find((i) => i.id === iid)
+          if (!inc) return { ok: false, source: 'error', data: null, error: 'incident not found' }
+          incidentTitle = inc.title
+          const ids = new Set(inc.relatedAlerts)
+          alerts = state.alerts.filter((a) => ids.has(a.id))
+        }
+        // verdict-safe by construction: only board-visible fields cross the wire
+        const incidentIds = new Set(state.incidents.flatMap((i) => i.relatedAlerts))
+        const d = buildGraphDigest(scope, alerts, { incidentTitle, incidentAlertIds: incidentIds })
+        const res = await aiJson<GraphCorrelatorData>({
+          system: P.graphCorrelator.system,
+          user: `Correlation digest (${scope}${incidentTitle ? ` — incident "${incidentTitle}"` : ' — live queue'}):
+${JSON.stringify(d)}`,
+        })
+        const fb = graphCorrelatorFallback(d)
+        const data: GraphCorrelatorData = res && typeof res.headline === 'string' && res.headline.trim()
+          ? {
+              headline: str(res.headline, 180),
+              clusters: (objArr<{ entities: string; read: string; strength: string }>(res.clusters, 4, { entities: [70, 's'], read: [220, 's'], strength: [8, 's'] }) ?? fb.clusters)
+                .map((c) => ({ entities: c.entities, read: c.read, strength: (['high', 'medium', 'low'].includes(c.strength) ? c.strength : 'low') as GraphCorrelatorData['clusters'][number]['strength'] })),
+              pivots: strArr(res.pivots, 3, 200),
+              caution: str(res.caution, 200) || fb.caution,
+            }
+          : fb
+        if (!data.clusters.length) data.clusters = fb.clusters
+        if (!data.pivots.length) data.pivots = fb.pivots
         return { ok: true, source: res ? 'ai' : 'fallback', data }
       }
 

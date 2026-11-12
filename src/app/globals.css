@@ -909,3 +909,14 @@ html.dark body::before {
   .aar-avoid-break { break-inside: avoid; page-break-inside: avoid; }
   @page { margin: 14mm 12mm; }
 }
+
+/* ============================================================
+   v45 link-analysis workbench
+   ============================================================ */
+/* find-path edges "flow" — the classic directed-chain affordance */
+@keyframes la-flow {
+  to { stroke-dashoffset: -24; }
+}
+.la-flow {
+  animation: la-flow 1.1s linear infinite;
+}

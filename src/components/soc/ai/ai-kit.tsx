@@ -23,6 +23,7 @@ export type AiTask =
   | 'nl-query' | 'copilot'
   | 'sigma-review' | 'mail-analyst' | 'ioa-tuning' | 'network-analyst'
   | 'playbook-advisor' | 'coldcase-review' | 'framework-tutor' | 'home-guide'
+  | 'graph-correlator'
 
 export interface AiOutcome<T> {
   ok: boolean
