@@ -32,6 +32,12 @@
 //   coldcase-review   → Cold Cases (AI case consultant)
 //   framework-tutor   → Frameworks (AI ATT&CK technique tutor)
 //   home-guide        → Home (AI range instructor — "what now?")
+//
+// v47 — AI audit close-out (the still-manual surfaces):
+//   handover-writer   → Dashboard shift handover (AI relief-shift note)
+//   hunt-report       → Hunt archive (AI report debrief per closed hunt)
+//   interview-coach   → Interview Room report (AI drill plan from score shape)
+//   (quiz-coach reused on the Academy exam results screen — same contract)
 // ============================================================
 
 import { getFullState, getAlertById, redactAlert, type PlatformAlert, type Progress, type Metrics } from '@/lib/soc/store'
@@ -57,8 +63,9 @@ export type AiTask =
   | 'sigma-review' | 'mail-analyst' | 'ioa-tuning' | 'network-analyst'
   | 'playbook-advisor' | 'coldcase-review' | 'framework-tutor' | 'home-guide'
   | 'graph-correlator'
+  | 'handover-writer' | 'hunt-report' | 'interview-coach'
 
-export const AI_TASKS: AiTask[] = ['briefing', 'quiz-coach', 'study-plan', 'hunt-hypotheses', 'incident-narrative', 'vuln-brief', 'career-roadmap', 'nl-query', 'copilot', 'sigma-review', 'mail-analyst', 'ioa-tuning', 'network-analyst', 'playbook-advisor', 'coldcase-review', 'framework-tutor', 'home-guide', 'graph-correlator']
+export const AI_TASKS: AiTask[] = ['briefing', 'quiz-coach', 'study-plan', 'hunt-hypotheses', 'incident-narrative', 'vuln-brief', 'career-roadmap', 'nl-query', 'copilot', 'sigma-review', 'mail-analyst', 'ioa-tuning', 'network-analyst', 'playbook-advisor', 'coldcase-review', 'framework-tutor', 'home-guide', 'graph-correlator', 'handover-writer', 'hunt-report', 'interview-coach']
 
 export interface TaskOutcome {
   ok: boolean
@@ -1161,6 +1168,181 @@ export function graphCorrelatorFallback(d: GraphDigest): GraphCorrelatorData {
 }
 
 /* ============================================================
+   v47 Task: handover-writer — the shift handover note
+   ============================================================ */
+
+export interface HandoverWriterData {
+  headline: string
+  note: string
+  carryover: string[]
+  risks: string[]
+}
+
+/** Server-built handover context: the shift window record + the open
+ *  queue picture. Board-visible fields only — same wire diet. */
+async function handoverContext() {
+  const state = await getFullState()
+  const shift = state.shift
+  const open = state.alerts.filter((a) => a.status !== 'Resolved')
+  const crit = open.filter((a) => a.severity === 'Critical')
+  const escalated = open.filter((a) => a.status === 'Escalated')
+  const unclassified = open.filter((a) => !a.classification)
+  const oldest = open.slice().sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())[0] ?? null
+  return { state, shift, open, crit, escalated, unclassified, oldest, incidents: state.incidents.filter((i) => i.status !== 'Closed') }
+}
+
+function handoverFallback(ctx: Awaited<ReturnType<typeof handoverContext>>): HandoverWriterData {
+  const { shift, open, crit, escalated, unclassified, oldest, incidents, state } = ctx
+  const acc = shift.triageDuringShift ? Math.round((shift.correctDuringShift / shift.triageDuringShift) * 100) : null
+  const note = [
+    shift.triageDuringShift
+      ? `Window covered ${shift.triageDuringShift} triage${shift.triageDuringShift === 1 ? '' : 's'} — ${shift.correctDuringShift} correct (${acc}%).`
+      : 'The window stayed quiet — no classifications logged.',
+    crit.length ? `${crit.length} critical alert${crit.length === 1 ? '' : 's'} still open — first call of the next window.` : 'No criticals open.',
+    escalated.length ? `${escalated.length} escalated item${escalated.length === 1 ? '' : 's'} waiting on tier 2.` : 'Nothing sitting in the escalation lane.',
+    incidents.length ? `${incidents.length} incident${incidents.length === 1 ? '' : 's'} still open — keep the case thread alive.` : 'No open incidents.',
+  ].join(' ')
+  return {
+    headline: `${shift.triageDuringShift} triaged · ${open.length} open${crit.length ? ` · ${crit.length} critical` : ''}${escalated.length ? ` · ${escalated.length} escalated` : ''}`,
+    note,
+    carryover: [
+      crit.length
+        ? `Work the criticals first: ${crit.slice(0, 2).map((a) => `${a.id} (${a.severity})`).join(', ')}${crit.length > 2 ? ` +${crit.length - 2} more` : ''}.`
+        : 'Queue starts clean of criticals — protect that SLA streak.',
+      escalated.length
+        ? 'Check the escalation lane for tier-2 responses before starting fresh triage.'
+        : unclassified.length
+          ? `${unclassified.length} unclassified alert${unclassified.length === 1 ? '' : 's'} need a first pass.`
+          : 'No escalations, no backlog — Training Lab between alerts.',
+      oldest
+        ? `Oldest open item is ${oldest.id} (${oldest.severity}) at ${ageMin(oldest)}m — past due for a disposition.`
+        : 'Nothing aging in the queue.',
+    ].slice(0, 3),
+    risks: [
+      acc !== null && acc < 60 ? `Accuracy dipped to ${acc}% this window — slow down on the next similar detections.` : null,
+      state.metrics.mttdSec !== null && state.metrics.mttdSec > 900 ? 'MTTD is stretching — keep the queue sorted by severity and work top-down.' : null,
+    ].filter((x): x is string => Boolean(x)),
+  }
+}
+
+/* ============================================================
+   v47 Task: hunt-report — AI narrative for the hunt report
+   ============================================================ */
+
+export interface HuntReportPayload {
+  id: string
+  title: string
+  kind: string
+  entry: string
+  outcome?: 'tp' | 'bp' | 'gap' | null
+  candidatesCount: number
+  findings: Array<{ title: string; call: 'suspicious' | 'benign' | 'uncertain'; note?: string }>
+  queries: number
+  pivots: number
+  steps: number
+  alternativesConsidered?: string[]
+  conclusion?: string
+}
+
+export interface HuntReportData {
+  narrative: string
+  assessment: string
+  nextHunt: string
+}
+
+function isHuntReportPayload(p: unknown): p is HuntReportPayload {
+  if (typeof p !== 'object' || p === null) return false
+  const r = p as Partial<HuntReportPayload>
+  if (typeof r.id !== 'string' || !r.id.trim() || typeof r.title !== 'string' || !r.title.trim() || typeof r.kind !== 'string') return false
+  if (!Array.isArray(r.findings) || r.findings.length > 40) return false
+  return r.findings.every((f) => f && typeof f.title === 'string' && (f.call === 'suspicious' || f.call === 'benign' || f.call === 'uncertain'))
+}
+
+function huntReportFallback(p: HuntReportPayload): HuntReportData {
+  const susp = p.findings.filter((f) => f.call === 'suspicious')
+  const unc = p.findings.filter((f) => f.call === 'uncertain')
+  const ben = p.findings.filter((f) => f.call === 'benign')
+  const outcome = p.outcome ?? null
+  const narrative = [
+    outcome === 'tp'
+      ? `The hunt confirmed a true positive: ${susp.length} suspicious finding${susp.length === 1 ? '' : 's'} backed the closure of "${p.title}".`
+      : outcome === 'bp'
+        ? `The hunt proved benign: every triaged candidate resolved against the baseline, closing "${p.title}" with a documented negative.`
+        : outcome === 'gap'
+          ? `The hunt documented a detection gap: ${unc.length} uncertain lead${unc.length === 1 ? '' : 's'} and no rule coverage — "${p.title}" closed as a hand-off to engineering.`
+          : `The hunt "${p.title}" has no recorded outcome yet — leads are still open.`,
+    `Method: ${p.queries} quer${p.queries === 1 ? 'y' : 'ies'} and ${p.pivots} pivot${p.pivots === 1 ? '' : 's'} across ${p.steps} journal step${p.steps === 1 ? '' : 's'}; ${p.candidatesCount} candidate${p.candidatesCount === 1 ? '' : 's'} surfaced from the live pool, ${p.findings.length} triaged (${susp.length} suspicious, ${ben.length} benign, ${unc.length} uncertain).`,
+    p.alternativesConsidered?.length ? `Rival hypotheses weighed (PEAK): ${p.alternativesConsidered.slice(0, 2).join('; ')}.` : '',
+    p.conclusion ? `Analyst conclusion: ${p.conclusion}` : '',
+  ].filter(Boolean).join(' ')
+  const assessment = outcome === 'tp'
+    ? 'A rule did not catch this — the hunt did. Promote the pivot that surfaced it into a detection rule so the next one trips the wire.'
+    : outcome === 'bp'
+      ? 'A proven negative is telemetry, not a wasted afternoon: the baseline recorded here is the reference for the next hunt on this data source.'
+      : outcome === 'gap'
+        ? 'The gap is real product: hand engineering the uncertain leads with the exact query that could not resolve them.'
+        : 'Close the hunt with an outcome before the leads age out — an unclosed hunt is an undocumented gap.'
+  const nextHunt = susp.length
+    ? 'Pivot the suspicious findings through link analysis — shared entities across them are the next hypothesis.'
+    : unc.length
+      ? 'Re-run the uncertain leads against a longer window; uncertainty on a short window is often baseline noise.'
+      : 'Pick the next hypothesis from the catalog against the freshest pool composition — the queue rotates fast.'
+  return { narrative, assessment, nextHunt }
+}
+
+/* ============================================================
+   v47 Task: interview-coach — post-report drill plan
+   ============================================================ */
+
+export interface InterviewCoachPayload {
+  level: string
+  avg: number
+  count: number
+  answered: number
+  verdictLine?: string
+  voiceUsed?: boolean
+  perTrack: Array<{ track: string; label: string; avg: number; n: number }>
+}
+
+export interface InterviewCoachData {
+  read: string
+  drills: Array<{ title: string; detail: string; where: string }>
+  focus: string
+}
+
+function isInterviewCoachPayload(p: unknown): p is InterviewCoachPayload {
+  if (typeof p !== 'object' || p === null) return false
+  const r = p as Partial<InterviewCoachPayload>
+  if (typeof r.level !== 'string' || typeof r.avg !== 'number' || !Number.isFinite(r.avg)) return false
+  if (!Array.isArray(r.perTrack) || r.perTrack.length === 0 || r.perTrack.length > 12) return false
+  return r.perTrack.every((t) => t && typeof t.track === 'string' && typeof t.label === 'string' && typeof t.avg === 'number' && Number.isFinite(t.avg) && typeof t.n === 'number' && Number.isFinite(t.n))
+}
+
+function interviewCoachFallback(p: InterviewCoachPayload): InterviewCoachData {
+  const scored = p.perTrack.filter((t) => t.n > 0)
+  const weakest = [...scored].sort((a, b) => a.avg - b.avg)[0] ?? p.perTrack[0]
+  const strongest = [...scored].sort((a, b) => b.avg - a.avg)[0]
+  const drills: InterviewCoachData['drills'] = [
+    { title: `Re-grill: ${weakest.label}`, detail: `One Record Grill round on this track only — typed answers are fine, the reps matter more than the voice. Target: beat ${weakest.avg}%.`, where: 'interview' },
+    { title: 'Scenario reps at panel difficulty', detail: 'A Training Lab run at the same difficulty as the panel — decisions under time pressure are what the rubric actually scores.', where: 'training' },
+  ]
+  if (strongest && strongest.avg < 90) {
+    drills.push({ title: `Polish: ${strongest.label}`, detail: `Your strongest track (${strongest.avg}%) is close to excellent — push it past 90 so it carries the overall.`, where: 'academy' })
+  } else {
+    drills.push({ title: 'Lesson rewind on the weakest topic', detail: 'The Academy quiz on the weakest track topic is the fastest way to close a conceptual gap the panel exposed.', where: 'academy' })
+  }
+  return {
+    read: `${p.avg}% across ${p.count} item${p.count === 1 ? '' : 's'} at ${p.level}${p.verdictLine ? ` — ${p.verdictLine}` : ''}. Weakest track: ${weakest.label} at ${weakest.avg}%.`,
+    drills,
+    focus: p.avg >= 85
+      ? 'You are interview-ready on paper — drill the weakest track once more and schedule a full mock.'
+      : p.avg >= 70
+        ? 'Solid base. The spread between tracks, not the average, is what a panel probes — close the weakest one.'
+        : 'Work the fundamentals before another full panel: scenario reps plus the weakest-track lessons, then re-sit.',
+  }
+}
+
+/* ============================================================
    Prompts + parse + the dispatcher
    ============================================================ */
 
@@ -1259,6 +1441,22 @@ Be warm but direct — a coach who knows their numbers, not a greeter. First-tim
     system: `You are the AI correlation desk on CyberRange SOC's link-analysis workbench. You get a verdict-safe digest of the alerts on the board (ids, severities, statuses, titles, timestamps, entity lists) and the entities shared across them.
 Output JSON: {"headline": string (<=140 chars: the correlation picture in one line with real numbers), "clusters": [{"entities": string (<=60 chars: the shared entity value + type), "read": string (<=200 chars: what the linkage means — attacker infrastructure vs coincidence, which alerts it ties, first→last seen spread if it matters), "strength": "high"|"medium"|"low"}] (2-4 clusters, strongest first), "pivots": [2-3 strings: concrete next pivots an analyst can act on], "caution": string (<=180 chars: the one mistake to avoid — double-reporting an already-incident cluster, chasing benign shared infra like a DNS server or mail relay)}
 Ground everything in the digest ONLY. Shared external IPs/domains/accounts across alerts are the strongest correlation; shared internal hosts may just be popular servers. A cluster whose alerts are already in an incident is REPORTED — say so instead of recommending a new one.`,
+  },
+  /* ---------- v47 prompts ---------- */
+  handoverWriter: {
+    system: `You are the SOC handover writer in CyberRange SOC: at the end of a shift window you draft the note the NEXT shift actually reads. You get the window record (triage counts, accuracy), the open queue (criticals, escalations, unclassified backlog, oldest item) and the open incidents.
+Output JSON: {"headline": string (<=120 chars: the window in numbers), "note": string (2-4 sentences, past tense: what the window did and what the queue looks like now), "carryover": [2-3 strings: exactly what the next shift should pick up, naming real alert ids where given], "risks": [0-2 strings: honest watch items tied to the data]}
+Rules: use ONLY the provided data — never invent alert ids, hosts or numbers. Operational prose a relief analyst can act on, not coaching. No blame.`,
+  },
+  huntReport: {
+    system: `You are an IR-report writer (GCFA) drafting the AI summary section of a threat-hunt report in CyberRange SOC. You get a digest of the hunt session: hypothesis title, outcome, candidate/finding counts, the triaged findings with their calls, method stats (queries, pivots, journal steps), rival hypotheses considered, and the analyst's own conclusion.
+Output JSON: {"narrative": string (ONE flowing paragraph, past tense: what was hunted, what the telemetry showed, how it closed — weave the finding titles in), "assessment": string (<=220 chars: what the outcome MEANS — a TP hunt's pivot should become a detection rule, a benign-proven hunt banks a baseline, a gap hands engineering a query), "nextHunt": string (<=180 chars: the concrete next hunt or pivot this session points at)}
+Rules: use ONLY the digest — never invent indicators, hosts or counts. If no outcome is recorded yet, say so honestly instead of inventing a conclusion.`,
+  },
+  interviewCoach: {
+    system: `You are the interview coach in CyberRange SOC's Interview Room. The candidate just finished a panel; you get the aggregate verdict and the per-track scores. You do NOT see the questions or answers — coach from the score SHAPE only.
+Output JSON: {"read": string (<=200 chars: what the score shape says — the spread between tracks matters more than the average), "drills": [{"title": string (<=70 chars), "detail": string (<=180 chars: the concrete rep and the target number), "where": "training"|"academy"|"interview"|"hunt"|"triage"|"coldcase"}] (3 items, weakest track first), "focus": string (<=180 chars: the one sentence to remember before the next panel)}
+Tone: a straight-talking mentor preparing someone for the real hiring loop — numbers-honest, never sugarcoating, never cruel.`,
   },
   copilot: { system: '' }, // built dynamically in copilotContext
 } as const
@@ -1668,6 +1866,82 @@ ${JSON.stringify(d)}`,
           : fb
         if (!data.clusters.length) data.clusters = fb.clusters
         if (!data.pivots.length) data.pivots = fb.pivots
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v47: handover-writer (dashboard shift handover) ---------- */
+      case 'handover-writer': {
+        const ctx = await handoverContext()
+        const res = await aiJson<HandoverWriterData>({ system: P.handoverWriter.system, user: `Shift window + queue record:\n${JSON.stringify({
+          window: { startedAt: ctx.shift.startedAt ?? null, endedAt: ctx.shift.endedAt ?? null, active: ctx.shift.active, triaged: ctx.shift.triageDuringShift, correct: ctx.shift.correctDuringShift, accuracyPct: ctx.shift.triageDuringShift ? Math.round((ctx.shift.correctDuringShift / ctx.shift.triageDuringShift) * 100) : null },
+          open: { total: ctx.open.length, criticals: ctx.crit.map((a) => `${a.id} [${a.severity}] ${a.title}`), escalations: ctx.escalated.map((a) => `${a.id} ${a.title}`), unclassified: ctx.unclassified.length, oldest: ctx.oldest ? `${ctx.oldest.id} [${ctx.oldest.severity}] ${ctx.oldest.title}, age ${ageMin(ctx.oldest)}m` : null },
+          incidents: ctx.incidents.map((i) => `${i.id} [${i.severity}] ${i.title} — ${i.status}`),
+          overall: { accuracy: ctx.state.metrics.accuracy, streak: ctx.state.progress.streak, shiftCount: ctx.state.progress.shiftCount },
+        })}` })
+        const fb = handoverFallback(ctx)
+        const data: HandoverWriterData = res && typeof res.note === 'string' && res.note.trim()
+          ? {
+              headline: str(res.headline, 160) || fb.headline,
+              note: str(res.note, 900),
+              carryover: strArr(res.carryover, 3, 260),
+              risks: strArr(res.risks, 2, 200),
+            }
+          : fb
+        if (!data.carryover.length) data.carryover = fb.carryover
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v47: hunt-report (hunt archive debrief) ---------- */
+      case 'hunt-report': {
+        if (!isHuntReportPayload(payload)) return { ok: false, source: 'error', data: null, error: 'hunt-report payload: {id, title, kind, entry, findings: [{title, call}]} required' }
+        const p = payload
+        const clean: HuntReportPayload = {
+          ...p,
+          id: p.id.slice(0, 40),
+          title: p.title.slice(0, 200),
+          kind: p.kind.slice(0, 40),
+          entry: p.entry.slice(0, 40),
+          outcome: p.outcome === 'tp' || p.outcome === 'bp' || p.outcome === 'gap' ? p.outcome : null,
+          candidatesCount: Math.max(0, Math.round(p.candidatesCount || 0)),
+          findings: p.findings.slice(0, 40).map((f) => ({ title: f.title.slice(0, 160), call: f.call, note: typeof f.note === 'string' ? f.note.slice(0, 200) : undefined })),
+          queries: Math.max(0, Math.round(p.queries || 0)),
+          pivots: Math.max(0, Math.round(p.pivots || 0)),
+          steps: Math.max(0, Math.round(p.steps || 0)),
+          alternativesConsidered: Array.isArray(p.alternativesConsidered) ? p.alternativesConsidered.filter((x): x is string => typeof x === 'string').slice(0, 4).map((x) => x.slice(0, 120)) : undefined,
+          conclusion: typeof p.conclusion === 'string' ? p.conclusion.slice(0, 400) : undefined,
+        }
+        const res = await aiJson<HuntReportData>({ system: P.huntReport.system, user: `Hunt session digest:\n${JSON.stringify(clean)}` })
+        const fb = huntReportFallback(clean)
+        const data: HuntReportData = res && typeof res.narrative === 'string' && res.narrative.trim()
+          ? { narrative: str(res.narrative, 1200), assessment: str(res.assessment, 260) || fb.assessment, nextHunt: str(res.nextHunt, 220) || fb.nextHunt }
+          : fb
+        return { ok: true, source: res ? 'ai' : 'fallback', data }
+      }
+
+      /* ---------- v47: interview-coach (post-report drill plan) ---------- */
+      case 'interview-coach': {
+        if (!isInterviewCoachPayload(payload)) return { ok: false, source: 'error', data: null, error: 'interview-coach payload: {level, avg, count, answered, perTrack: [{track, label, avg, n}]} required' }
+        const p = payload
+        const clean: InterviewCoachPayload = {
+          level: p.level.slice(0, 8),
+          avg: Math.max(0, Math.min(100, p.avg)),
+          count: Math.max(0, Math.round(p.count || 0)),
+          answered: Math.max(0, Math.round(p.answered || 0)),
+          verdictLine: typeof p.verdictLine === 'string' ? p.verdictLine.slice(0, 300) : undefined,
+          voiceUsed: Boolean(p.voiceUsed),
+          perTrack: p.perTrack.slice(0, 12).map((t) => ({ track: t.track.slice(0, 40), label: t.label.slice(0, 60), avg: Math.max(0, Math.min(100, t.avg)), n: Math.max(0, Math.round(t.n || 0)) })),
+        }
+        const res = await aiJson<InterviewCoachData>({ system: P.interviewCoach.system, user: `Panel result:\n${JSON.stringify(clean)}` })
+        const fb = interviewCoachFallback(clean)
+        const whereOk = /^(training|academy|interview|hunt|triage|coldcase)$/
+        const data: InterviewCoachData = res && typeof res.read === 'string' && res.read.trim()
+          ? {
+              read: str(res.read, 260),
+              drills: (objArr<{ title: string; detail: string; where: string }>(res.drills, 3, { title: [90, 's'], detail: [220, 's'], where: [12, 's'] }) ?? fb.drills).map((d) => ({ ...d, where: whereOk.test(d.where) ? d.where : 'training' })),
+              focus: str(res.focus, 220) || fb.focus,
+            }
+          : fb
+        if (!data.drills.length) data.drills = fb.drills
         return { ok: true, source: res ? 'ai' : 'fallback', data }
       }
 

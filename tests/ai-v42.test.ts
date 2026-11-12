@@ -62,9 +62,9 @@ function mailAlertFixture(): PlatformAlert {
 /* ---------------- 1. registry + fallbacks ---------------- */
 
 describe('v42 task registry', () => {
-  test('all 8 new surfaces are registered (18 total after v45 added graph-correlator)', () => {
+  test('all 8 new surfaces are registered (21 total after v45 graph-correlator + v47 audit)', () => {
     for (const t of NEW_TASKS) expect(AI_TASKS).toContain(t)
-    expect(AI_TASKS.length).toBe(18)
+    expect(AI_TASKS.length).toBe(21)
   })
 })
 

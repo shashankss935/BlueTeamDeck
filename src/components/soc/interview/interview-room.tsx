@@ -35,6 +35,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Panel, EmptyState } from '../bits'
 import { Confetti, useTypewriter } from '../interaction'
 import { useInterviewVoice, useVoiceRecorder } from './voice'
+import { AiButton, AiPanel, useAiTask } from '../ai/ai-kit'
+import type { InterviewCoachData } from '@/lib/soc/ai-tasks'
 import { cn } from '@/lib/utils'
 import { interviewReportMd, downloadText } from '@/lib/soc/report-export'
 import { PERSONA_COPY, ROUND_SPECS, PROCESS_LENGTHS, processTotal, roundMix, type RoundKind } from '@/lib/soc/interview-persona'
@@ -292,6 +294,9 @@ export function InterviewRoom() {
   const [lastResp, setLastResp] = useState<AnswerResp | null>(null)
   const [followUp, setFollowUp] = useState<string | null>(null)
   const [report, setReport] = useState<RunReport | null>(null)
+  // v47: AI interview coach — the post-report drill plan, coached from the
+  // score SHAPE only (no question or answer content crosses the gateway)
+  const coach = useAiTask<InterviewCoachData>('interview-coach')
   const [stats, setStats] = useState<{
     total: number
     byLevel: Record<string, number>
@@ -1176,6 +1181,58 @@ export function InterviewRoom() {
                 </div>
               ))}
             </div>
+            {/* v47: the coach reads the score shape and drills the weakest track */}
+            <div className="mt-4 border-t border-zinc-800 pt-3">
+              <AiButton
+                busy={coach.busy}
+                label={coach.data ? 'Hide coach' : 'AI coach — drill plan'}
+                onClick={() => void (coach.data ? coach.clear() : coach.run({
+                  level: report.level,
+                  avg: report.avg,
+                  count: report.count,
+                  answered: report.answered,
+                  verdictLine: report.verdict.line,
+                  voiceUsed: report.voiceUsed,
+                  perTrack: report.perTrack.map((t) => ({ track: t.track, label: t.label, avg: t.avg, n: t.n })),
+                }))}
+              />
+            </div>
+            {(coach.data || coach.busy || coach.error) ? (
+              <AiPanel
+                className="mt-3"
+                title="AI interview coach"
+                busy={coach.busy}
+                error={coach.error}
+                onRetry={() => void coach.run({
+                  level: report.level,
+                  avg: report.avg,
+                  count: report.count,
+                  answered: report.answered,
+                  verdictLine: report.verdict.line,
+                  voiceUsed: report.voiceUsed,
+                  perTrack: report.perTrack.map((t) => ({ track: t.track, label: t.label, avg: t.avg, n: t.n })),
+                })}
+                onClose={() => coach.clear()}
+                source={coach.source}
+              >
+                {coach.data ? (
+                  <div className="space-y-2.5">
+                    <p className="text-[12.5px] font-semibold leading-snug text-zinc-100">{coach.data.read}</p>
+                    {coach.data.drills.length ? (
+                      <div className="space-y-1.5">
+                        {coach.data.drills.map((d, i) => (
+                          <div key={i} className="flex items-start gap-2">
+                            <span className="mt-px font-mono text-[10px] font-bold text-cyan-400">{i + 1}.</span>
+                            <p className="text-[12px] leading-snug"><span className="font-semibold text-zinc-100">{d.title}</span> <span className="text-zinc-500">— {d.detail}</span></p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {coach.data.focus ? <p className="text-[11px] italic text-cyan-300/80">Focus: {coach.data.focus}</p> : null}
+                  </div>
+                ) : null}
+              </AiPanel>
+            ) : null}
           </Panel>
         ) : null}
 
@@ -1218,7 +1275,7 @@ export function InterviewRoom() {
         </Panel>
 
         <div className="flex flex-wrap justify-center gap-2">
-          <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={() => { setPhase('idle'); setReport(null); setSession(null) }}>
+          <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={() => { setPhase('idle'); setReport(null); setSession(null); coach.clear() }}>
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Run another interview
           </Button>
           <Button size="sm" variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={copyShare}>

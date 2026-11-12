@@ -28,7 +28,7 @@ import type { HuntCandidate, HuntEntityKind, HuntHypothesis, HuntQueryResult, Hu
 import { huntReportMd, downloadText } from '@/lib/soc/report-export'
 import { useSoc, type HuntSeed } from '@/store/soc-client'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { HuntHypothesesData } from '@/lib/soc/ai-tasks'
+import type { HuntHypothesesData, HuntReportData, HuntReportPayload } from '@/lib/soc/ai-tasks'
 
 interface HuntWire {
   hypotheses: HuntHypothesis[]
@@ -96,6 +96,26 @@ export function HuntView() {
   const [seeded, setSeeded] = useState<HuntSeed | null>(null)
   // v41: AI hypothesis generator — three testable hypotheses tailored to the live pool
   const aiHyp = useAiTask<HuntHypothesesData>('hunt-hypotheses')
+  // v47: AI hunt debrief — the report's summary section, drafted from the session digest
+  const debrief = useAiTask<HuntReportData>('hunt-report')
+  const [aiHuntId, setAiHuntId] = useState<string | null>(null)
+
+  /** v47: verdict-safe hunt digest — the analyst's own session telemetry
+   *  (calls + notes are public in the archive row), counts only. */
+  const huntDigest = (s: HuntSession): HuntReportPayload => ({
+    id: s.id,
+    title: s.title,
+    kind: s.kind,
+    entry: s.entry,
+    outcome: s.outcome ?? null,
+    candidatesCount: s.candidates.length,
+    findings: s.findings.slice(0, 40).map((f) => ({ title: f.title, call: f.call, note: f.note || undefined })),
+    queries: s.queriesRun.length,
+    pivots: s.pivots.length,
+    steps: s.steps.length,
+    alternativesConsidered: s.alternativesConsidered?.length ? s.alternativesConsidered : undefined,
+    conclusion: s.conclusion || undefined,
+  })
 
   const load = useCallback(async () => {
     try {
@@ -960,6 +980,39 @@ export function HuntView() {
                       <FileText className="h-3 w-3" /> Print report
                     </button>
                   </>
+                ) : null}
+                {/* v47: AI debrief — the report's summary section, drafted from this session */}
+                <AiButton
+                  className="h-7 shrink-0 px-2 text-[10px]"
+                  busy={aiHuntId === s.id && debrief.busy}
+                  label={aiHuntId === s.id && debrief.data ? 'Hide debrief' : 'AI debrief'}
+                  onClick={() => {
+                    if (aiHuntId === s.id && debrief.data) { setAiHuntId(null); debrief.clear(); return }
+                    setAiHuntId(s.id)
+                    void debrief.run(huntDigest(s))
+                  }}
+                />
+                {aiHuntId === s.id ? (
+                  <div className="w-full">
+                    <AiPanel
+                      title={`AI hunt debrief — ${s.id}`}
+                      busy={debrief.busy}
+                      error={debrief.error}
+                      onRetry={() => void debrief.run(huntDigest(s))}
+                      onClose={() => { setAiHuntId(null); debrief.clear() }}
+                      source={debrief.source}
+                    >
+                      {debrief.data ? (
+                        <div className="space-y-2.5">
+                          <p className="text-[12.5px] leading-relaxed text-zinc-300">{debrief.data.narrative}</p>
+                          <div className="space-y-1.5 border-t border-zinc-800/60 pt-2.5">
+                            <p className="text-[12px] leading-snug"><span className="font-semibold text-zinc-100">Assessment</span> <span className="text-zinc-400">— {debrief.data.assessment}</span></p>
+                            <p className="text-[12px] leading-snug"><span className="font-semibold text-zinc-100">Next hunt</span> <span className="text-zinc-400">— {debrief.data.nextHunt}</span></p>
+                          </div>
+                        </div>
+                      ) : null}
+                    </AiPanel>
+                  </div>
                 ) : null}
               </div>
             ))}

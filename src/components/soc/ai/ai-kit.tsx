@@ -24,6 +24,7 @@ export type AiTask =
   | 'sigma-review' | 'mail-analyst' | 'ioa-tuning' | 'network-analyst'
   | 'playbook-advisor' | 'coldcase-review' | 'framework-tutor' | 'home-guide'
   | 'graph-correlator'
+  | 'handover-writer' | 'hunt-report' | 'interview-coach'
 
 export interface AiOutcome<T> {
   ok: boolean

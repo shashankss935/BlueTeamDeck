@@ -22,6 +22,8 @@ import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Panel } from '../bits'
+import { AiButton, AiPanel, useAiTask } from '../ai/ai-kit'
+import type { QuizCoachData } from '@/lib/soc/ai-tasks'
 import {
   AlertTriangle, Award, CheckCircle2, ChevronLeft, FileSignature, ListChecks,
   RefreshCw, RotateCcw, Target, Timer,
@@ -71,6 +73,9 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [showAllReview, setShowAllReview] = useState(false)
   const [elapsed, setElapsed] = useState(0)
+  // v47: AI exam debrief — quiz-coach reused on the graded result (the guard
+  // caps items at 12; larger miss counts coach the first 12 honestly)
+  const coach = useAiTask<QuizCoachData>('quiz-coach')
 
   const key = examKeyById(examId)
   const best = progress?.quizScores?.[key]
@@ -114,6 +119,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
       const d = (await r.json()) as ExamPostResponse
       if (d?.ok) {
         setResult(d)
+        coach.clear() // v47: a new attempt gets a fresh debrief
         void refresh()
         document.querySelector('main[role="main"]')?.scrollTo({ top: 0, behavior: 'smooth' })
       }
@@ -122,6 +128,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
 
   const retake = () => {
     setAnswers({}); setPage(0); setResult(null); setConfirmOpen(false); setShowAllReview(false); setElapsed(0); setStarted(false)
+    coach.clear() // v47: stale debrief must not survive into the retake
   }
 
   const mmss = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`
@@ -219,6 +226,20 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
     const reviewList = exam.questions
       .map((q, i) => ({ q, i, res: result.results[i] }))
       .filter(({ res }) => showAllReview || !res.correct)
+    // v47: debrief payload — only MISSED questions, answer text from the graded
+    // result (public post-grading), capped to the quiz-coach guard's 12 items
+    const missedList = exam.questions
+      .map((q, i) => ({ q, i, res: result.results[i] }))
+      .filter(({ res }) => !res.correct)
+    const wrongItems = missedList
+    const coachItems = missedList.slice(0, 12).map(({ q, i, res }) => ({
+      i,
+      q: q.q,
+      options: q.options,
+      picked: answers[i] !== undefined && q.options[answers[i]] ? q.options[answers[i]]! : '(left unanswered)',
+      correct: q.options[res.answerIndex] ?? '(n/a)',
+      explain: res.explain,
+    }))
     return (
       <div className="mx-auto max-w-3xl space-y-4">
         <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={onBack}>
@@ -267,7 +288,17 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
               </span>
               <span className="text-zinc-600">every answer explained below</span>
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex items-center gap-1.5">
+              {/* v47: AI exam debrief — the tutor reads the graded result and coaches
+                  the misconception behind the misses (post-grading: answers are public) */}
+              {wrongItems.length ? (
+                <AiButton
+                  className="h-8"
+                  busy={coach.busy}
+                  label={coach.data ? 'Hide debrief' : 'AI debrief'}
+                  onClick={() => void (coach.data ? coach.clear() : coach.run({ items: coachItems }))}
+                />
+              ) : null}
               <Button size="sm" variant="outline" className={cn('h-8 border-zinc-700 bg-zinc-900 px-2.5 text-[11px]', !showAllReview && 'border-cyan-500/50 text-cyan-300')} onClick={() => setShowAllReview(false)}>
                 Wrong only
               </Button>
@@ -276,6 +307,38 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
               </Button>
             </div>
           </div>
+
+          {/* v47: the AI debrief panel — summary + per-miss coaching */}
+          {(coach.data || coach.busy || coach.error) ? (
+            <AiPanel
+              title="AI exam debrief"
+              className="mt-4"
+              busy={coach.busy}
+              error={coach.error}
+              onRetry={() => void coach.run({ items: coachItems })}
+              onClose={() => coach.clear()}
+              source={coach.source}
+              note={wrong > coachItems.length ? `coaching the first ${coachItems.length} misses` : undefined}
+            >
+              {coach.data ? (
+                <div className="space-y-2.5">
+                  <p className="text-[12.5px] font-semibold leading-snug text-zinc-100">{coach.data.summary}</p>
+                  {coach.data.coaching.length ? (
+                    <div className="space-y-1.5">
+                      {coach.data.coaching.map((c) => (
+                        <div key={c.i} className="flex items-start gap-2">
+                          <span className="mt-px font-mono text-[10px] font-bold text-cyan-400">Q{c.i + 1}</span>
+                          <p className="text-[12px] leading-snug text-zinc-300">
+                            {c.diagnosis}{c.remember ? <span className="block text-[11px] text-zinc-500">Remember: {c.remember}</span> : null}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </AiPanel>
+          ) : null}
 
           <ScrollArea className="mt-4 max-h-[calc(100vh-560px)] pr-2">
             <div className="space-y-3">

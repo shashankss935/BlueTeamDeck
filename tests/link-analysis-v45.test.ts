@@ -205,9 +205,9 @@ describe('v45: buildGraphDigest', () => {
 /* ---------------- 5. the graph-correlator AI task ---------------- */
 
 describe('v45: graph-correlator AI task', () => {
-  test('registered — 18 tasks total', () => {
+  test('registered — 21 tasks total (after v47 audit close-out)', () => {
     expect(AI_TASKS).toContain('graph-correlator')
-    expect(AI_TASKS.length).toBe(18)
+    expect(AI_TASKS.length).toBe(21)
   })
 
   test('deterministic fallback reads the digest — clusters, pivots, caution', () => {

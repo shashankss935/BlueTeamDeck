@@ -30,7 +30,7 @@ import { SLA_MIN, ageMinutes, fmtSlaMin as fmtMin } from '@/lib/soc/sla'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { BriefingData } from '@/lib/soc/ai-tasks'
+import type { BriefingData, HandoverWriterData } from '@/lib/soc/ai-tasks'
 
 const SEV_COLORS: Record<string, string> = {
   Critical: '#F87171', High: '#FB923C', Medium: '#FBBF24', Low: '#3B82F6', Info: '#7E93A8',
@@ -213,6 +213,9 @@ const RAIL: Record<string, string> = {
 
 export function DashboardView() {
   const { alerts, metrics, metricsHistory, progress, incidents, netHistory, engine, setView, act, shift, selectAlert, selectIncident } = useSoc()
+  // v47: AI handover writer — the relief-shift note drafted from the live
+  // window record + queue (rule-based fallback keeps it alive offline)
+  const handover = useAiTask<HandoverWriterData>('handover-writer')
   const labXp = useLabXp()
   // v25: switchable trend series — all 8 sampled metrics, toggleable
   const [trendSeries, setTrendSeries] = useState<Set<'open' | 'critical' | 'accuracy' | 'incidents' | 'mttdSec' | 'mttrSec' | 'pool' | 'xp'>>(new Set(['open', 'critical', 'accuracy']))
@@ -582,7 +585,7 @@ export function DashboardView() {
             <div className="text-[10px] text-zinc-600">{queueHealth.oldest ? `${timeAgo(queueHealth.oldest.createdAt)} · ${queueHealth.oldest.severity}` : 'queue is clear'}</div>
           </div>
         </div>
-        {/* v14: shift handover summary */}
+        {/* v14: shift handover summary — v47: AI handover draft */}
         <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
           <ClipboardList className={cn('h-5 w-5 shrink-0', shift?.active ? 'text-emerald-400' : 'text-zinc-600')} />
           <div className="min-w-0 flex-1">
@@ -598,6 +601,12 @@ export function DashboardView() {
                 <div className="text-[10px] text-zinc-600">triage auto-arms the shift window — work logs into the handover report</div>
               </>
             )}
+            <AiButton
+              className="mt-1.5 h-7 px-2 text-[10px]"
+              busy={handover.busy}
+              label="AI handover draft"
+              onClick={() => void (handover.data ? handover.clear() : handover.run())}
+            />
           </div>
         </div>
         {/* v26: Intel Drop — deterministic daily glossary term, a learning hook that refreshes every day.
@@ -617,6 +626,39 @@ export function DashboardView() {
           </div>
         </div>
       </div>
+
+      {/* v47: the AI handover note — full width below the strip so the
+          relief-shift paragraph gets the room the compact card cannot give */}
+      {(handover.data || handover.busy || handover.error) ? (
+        <AiPanel
+          title="AI handover draft — for the next window"
+          busy={handover.busy}
+          error={handover.error}
+          onRetry={() => void handover.run()}
+          onClose={() => handover.clear()}
+          source={handover.source}
+        >
+          {handover.data ? (
+            <div className="space-y-2.5">
+              <p className="text-[13px] font-semibold leading-snug text-zinc-100">{handover.data.headline}</p>
+              <p className="text-[12.5px] leading-relaxed text-zinc-300">{handover.data.note}</p>
+              {handover.data.carryover.length ? (
+                <div className="space-y-1.5 border-t border-zinc-800/60 pt-2.5">
+                  <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-cyan-300">Carryover</div>
+                  {handover.data.carryover.map((c, i) => (
+                    <p key={i} className="flex items-start gap-1.5 text-[12px] leading-snug text-zinc-300">
+                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-cyan-400" /> {c}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              {handover.data.risks.length ? (
+                <p className="text-[11px] italic text-amber-300/80">Watch: {handover.data.risks.join(' · ')}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </AiPanel>
+      ) : null}
 
       {/* v17 — metrics over time (server-sampled every 60s, survives restarts).
           v25: the full 8-series sample set is switchable — MTTD/MTTR/pool/XP
