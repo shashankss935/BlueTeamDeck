@@ -420,6 +420,11 @@ export function CareerView() {
           <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/50 hover:text-amber-300" onClick={exportReport}>
             <Download className="mr-1.5 h-3.5 w-3.5" /> Export report (.txt)
           </Button>
+          {/* v51: the portfolio transcript — printable HTML → PDF from the browser */}
+          <Button size="sm" variant="outline" className="h-8 border-cyan-500/40 bg-zinc-900 text-xs text-cyan-300 hover:border-cyan-400/60 hover:text-cyan-200"
+            onClick={() => window.open('/api/soc/transcript', '_blank', 'noopener')}>
+            <GraduationCap className="mr-1.5 h-3.5 w-3.5" /> Training transcript (PDF)
+          </Button>
         </div>
       </div>
 

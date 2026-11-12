@@ -606,7 +606,7 @@ function scoreInstance(inst: ScenarioInstance): { score: number; maxScore: numbe
   return { score, maxScore, skillScores }
 }
 
-function scenarioTitle(key: string): string {
+export function scenarioTitle(key: string): string {
   const cat = scenarioCatalog().find((s) => s.key === key)
   return cat?.title ?? key
 }
