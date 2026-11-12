@@ -655,6 +655,14 @@ export function IncidentsView() {
   const [creating, setCreating] = useState(false)
   const selected = incidents.find((i) => i.id === selectedIncidentId) ?? null
 
+  // v44: pool-wide link analysis marks alerts already attached to an incident
+  // (dashed cyan ring) — a cluster wearing rings is reported, a big cluster
+  // without them is a campaign still brewing. That difference IS the hunt.
+  const incidentAlertIds = useMemo(
+    () => new Set(incidents.flatMap((i) => i.relatedAlerts)),
+    [incidents],
+  )
+
   const alertCount = (inc: Incident) =>
     inc.relatedAlerts.filter((id) => alerts.some((a) => a.id === id)).length || inc.relatedAlerts.length
 
@@ -709,12 +717,14 @@ export function IncidentsView() {
             <div className="space-y-3">
               <EmptyState title="Select an incident" />
               {/* v33: pool-wide link analysis — the room is useful even with
-                  nothing selected: hunt correlations across the live queue */}
+                  nothing selected: hunt correlations across the live queue.
+                  v44: interactive graph — zoom/pan/hover neighborhoods, type
+                  filters, top-shared chips, incident rings. */}
               <div>
                 <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                   <Network className="h-3.5 w-3.5 text-cyan-300" /> Live queue — link analysis
                 </div>
-                <EntityGraph alerts={alerts} onPivotEntity={pivotEntity} onOpenAlert={openInTriage} />
+                <EntityGraph alerts={alerts} onPivotEntity={pivotEntity} onOpenAlert={openInTriage} incidentAlertIds={incidentAlertIds} height={460} />
               </div>
             </div>
           )}
