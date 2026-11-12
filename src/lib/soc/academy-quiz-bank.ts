@@ -21,6 +21,7 @@ import { NETX_KC, NETX_REWIND } from './academy-quiz-netx'
 import { CLOUDX_KC, CLOUDX_REWIND } from './academy-quiz-cloudx'
 import { DETX_KC, DETX_REWIND } from './academy-quiz-detx'
 import { CTIX_KC, CTIX_REWIND } from './academy-quiz-ctix'
+import { UPGRADE_QUIZZES, UPGRADE_REWINDS } from './academy-upgrade'
 
 // Deterministic answer-key balancing is applied to EVERY entry (stable,
 // seeded by entry id + question text — see exam-balance.ts) so hand-authored
@@ -30,12 +31,14 @@ export const LESSON_QUIZZES: QuizBankEntry[] = [
   ...L1_LESSON_QUIZZES, ...L2_LESSON_QUIZZES, ...L3_LESSON_QUIZZES, ...NET_LESSON_QUIZZES,
   ...CLOUD_LESSON_QUIZZES, ...DET_LESSON_QUIZZES, ...CTI_LESSON_QUIZZES,
   ...L1X_KC, ...L2X_KC, ...L3X_KC, ...NETX_KC, ...CLOUDX_KC, ...DETX_KC, ...CTIX_KC,
+  ...UPGRADE_QUIZZES,
 ].map(balanceQuizEntry)
 
 export const REWIND_QUIZZES: QuizBankEntry[] = [
   ...L1_REWIND_QUIZZES, ...L2_REWIND_QUIZZES, ...L3_REWIND_QUIZZES, ...NET_REWIND_QUIZZES,
   ...CLOUD_REWIND_QUIZZES, ...DET_REWIND_QUIZZES, ...CTI_REWIND_QUIZZES,
   ...L1X_REWIND, ...L2X_REWIND, ...L3X_REWIND, ...NETX_REWIND, ...CLOUDX_REWIND, ...DETX_REWIND, ...CTIX_REWIND,
+  ...UPGRADE_REWINDS,
 ].map(balanceQuizEntry)
 
 export function lessonQuiz(lessonId: string): QuizBankEntry | undefined {

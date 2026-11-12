@@ -17,6 +17,7 @@
 // ============================================================
 
 import type { TrainingSelection } from './training/types'
+import { UPGRADE_MODULES } from './academy-upgrade'
 
 export interface AcademyModule {
   /** also the module-assessment (rewind-quiz) id, e.g. 'soc101-m1' */
@@ -708,6 +709,14 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
 
 export function trackExtras(trackCode: string): TrackExtras | undefined {
   return ACADEMY_MODULES[trackCode]
+}
+
+// v56 — the 2026 currency modules authored by the upgrade layer slot in last.
+// Mutating the record at module-init time keeps every trackExtras() consumer
+// (navigator, career deep-links, PDF export) seeing the same complete list.
+for (const [code, mod] of Object.entries(UPGRADE_MODULES)) {
+  const tx = ACADEMY_MODULES[code]
+  if (tx && !tx.modules.some((m) => m.id === mod.id)) tx.modules = [...tx.modules, mod]
 }
 
 /** All module ids across every track (module-assessment quiz ids). */
