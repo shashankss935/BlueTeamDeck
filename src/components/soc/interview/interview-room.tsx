@@ -433,7 +433,7 @@ export function InterviewRoom() {
               pendingListenRef.current = false
               beginListeningRef.current()
             }
-          })
+          }, 'question')
         } else {
           if (isFollowUp) {
             setGraded((prev) =>
@@ -458,7 +458,9 @@ export function InterviewRoom() {
           }
           setFollowUp(null)
           setPhase('graded')
-          voice.speak(j.ack ?? 'Noted. Let us move on.', session.level)
+          // v46: acks are quick conversational interjections — spoken a touch
+          // faster than questions, the way a panelist actually responds
+          voice.speak(j.ack ?? 'Noted. Let us move on.', session.level, undefined, 'ack')
         }
       } catch {
         setError('grading failed — check your connection')
@@ -559,6 +561,21 @@ export function InterviewRoom() {
           setPhase('review')
           return
         }
+        // v46: SERVICE-LEVEL failure (route 502 / network drop / hard
+        // timeout → j is null). This is NOT an empty result — the audio was
+        // fine but the service never answered, so the copy must say that
+        // (not "came back empty") and never blame the candidate's speech.
+        // The take is kept: the retry button re-sends it once the service
+        // recovers, with no countdown promise.
+        if (!j || j.ok === false) {
+          setError('transcription unavailable — type your answer instead')
+          pendingAudioRef.current = wavBase64
+          setRetryInSec(null)
+          setTypedMode(true)
+          setTranscript('')
+          setPhase('review')
+          return
+        }
         if (text.length > 0) {
           // very short but non-empty — treat as reviewable
           setTranscript(text)
@@ -566,8 +583,10 @@ export function InterviewRoom() {
           setPhase('review')
           return
         }
-        // empty result — keep the audio for retry; typed input stays open
-        setError('transcription came back empty — you can retry it in a moment, or type your answer')
+        // empty result — the service heard nothing usable. The audio is
+        // kept for a retry, typed input opens, and re-recording is one
+        // tap away — the candidate is never stuck.
+        setError('transcription came back empty — type or re-record your answer')
         pendingAudioRef.current = wavBase64
         setRetryInSec(60)
         setTypedMode(true)
@@ -725,7 +744,7 @@ export function InterviewRoom() {
     } catch { /* the first score already stands */ }
     setFollowUp(null)
     setPhase('graded')
-    voice.speak('Understood — let us move on.', session.level)
+    voice.speak('Understood — let us move on.', session.level, undefined, 'bridge')
   }, [session, q, voice])
 
   const finishPanel = useCallback(async () => {
@@ -776,7 +795,8 @@ export function InterviewRoom() {
       // round boundary — show the scorecard before the next round opens
       setBreakRound(cur.round)
       setPhase('round-break')
-      voice.speak(ROUND_CLOSE[session.level]?.[session.rounds[cur.round]?.key ?? 'screen'] ?? 'That closes the round.', session.level)
+      // v46: round closes/bridges are deliberate transitions — slower pace
+      voice.speak(ROUND_CLOSE[session.level]?.[session.rounds[cur.round]?.key ?? 'screen'] ?? 'That closes the round.', session.level, undefined, 'bridge')
       // prefetch the full bridge + first question of the next round NOW
       const fromKey = session.rounds[cur.round]?.key ?? 'screen'
       const toKey = session.rounds[nxt.round]?.key ?? 'lab'

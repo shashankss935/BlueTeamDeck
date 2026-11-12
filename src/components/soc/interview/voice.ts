@@ -7,6 +7,12 @@
 //   A PREFETCH pipeline fetches the next line's audio in
 //   the background while the current one plays, so the
 //   interviewer continues speaking with zero dead air.
+// v46: every line carries a delivery KIND (question / ack /
+//   bridge) — the server paces acks slightly faster and round
+//   bridges slightly slower, like a human panelist. The kind
+//   rides through speak() and prefetch() and is part of the
+//   prefetch cache key so a line is always replayed at the
+//   pace it was requested with.
 // useVoiceRecorder — v40 mic process (the quota-aware redesign):
 //   AudioWorklet capture (no dropped frames under main-thread
 //   load; ScriptProcessor only as a legacy fallback), ambient-
@@ -29,13 +35,18 @@ import { arrayBufferToBase64, downsample, encodeWav } from '@/lib/soc/interview-
 
 /* ---------------- interviewer voice (TTS) ---------------- */
 
+import { isSpeechKind, type SpeechKind } from '@/lib/soc/interview-speech'
+
 export interface InterviewVoiceState {
   speaking: boolean
   loading: boolean
   error: string | null
-  speak: (text: string, level: string, onDone?: () => void) => void
+  /** `kind` paces the delivery server-side (v46): 'ack' lines are quicker,
+   *  'bridge' lines deliberate; questions (the default) keep the persona's
+   *  measured speed. */
+  speak: (text: string, level: string, onDone?: () => void, kind?: SpeechKind) => void
   /** Background-fetch a line's audio so the next utterance starts instantly. */
-  prefetch: (text: string, level: string) => void
+  prefetch: (text: string, level: string, kind?: SpeechKind) => void
   stop: () => void
   unavailable: boolean
 }
@@ -76,17 +87,18 @@ export function useInterviewVoice(): InterviewVoiceState {
     if (cb) cb()
   }, [cleanup])
 
-  /** Play a blob URL through the shared audio element. */
+  /** Play a blob URL through the shared audio element. `cacheKey` is the
+   *  prefetch-map key to consume when this audio came from the cache. */
   const playBlob = useCallback(
-    (url: string, consumePrefetch: boolean, text?: string) => {
+    (url: string, consumePrefetch: boolean, cacheKey?: string) => {
       cleanup()
       urlRef.current = url
       const audio = new Audio(url)
       audioRef.current = audio
       audio.onended = () => {
         setSpeaking(false)
-        if (consumePrefetch && text) {
-          prefetchRef.current.delete(text)
+        if (consumePrefetch && cacheKey) {
+          prefetchRef.current.delete(cacheKey)
         }
         if (urlRef.current) {
           URL.revokeObjectURL(urlRef.current)
@@ -99,7 +111,7 @@ export function useInterviewVoice(): InterviewVoiceState {
       audio.onerror = () => {
         setSpeaking(false)
         setError('playback failed')
-        if (consumePrefetch && text) prefetchRef.current.delete(text)
+        if (consumePrefetch && cacheKey) prefetchRef.current.delete(cacheKey)
         const cb = onDoneRef.current
         onDoneRef.current = null
         if (cb) cb()
@@ -109,7 +121,7 @@ export function useInterviewVoice(): InterviewVoiceState {
       void audio.play().catch(() => {
         // autoplay blocked — fire the callback so the flow continues
         setSpeaking(false)
-        if (consumePrefetch && text) prefetchRef.current.delete(text)
+        if (consumePrefetch && cacheKey) prefetchRef.current.delete(cacheKey)
         const cb = onDoneRef.current
         onDoneRef.current = null
         if (cb) cb()
@@ -119,7 +131,9 @@ export function useInterviewVoice(): InterviewVoiceState {
   )
 
   const speak = useCallback(
-    (text: string, level: string, onDone?: () => void) => {
+    (text: string, level: string, onDone?: () => void, kind?: SpeechKind) => {
+      const k: SpeechKind = isSpeechKind(kind) ? kind : 'question'
+      const cacheKey = `${k}|${text}`
       onDoneRef.current = onDone ?? null
       // once the voice route has failed repeatedly, run subtitle-only without
       // re-paying a network round-trip on every line — but a single failure
@@ -133,9 +147,9 @@ export function useInterviewVoice(): InterviewVoiceState {
       setError(null)
       onDoneRef.current = onDone ?? null
       // prefetched? play instantly — zero network, zero gap
-      const cached = prefetchRef.current.get(text)
+      const cached = prefetchRef.current.get(cacheKey)
       if (cached) {
-        playBlob(cached, true, text)
+        playBlob(cached, true, cacheKey)
         return
       }
       setLoading(true)
@@ -143,7 +157,7 @@ export function useInterviewVoice(): InterviewVoiceState {
         fetch('/api/soc/interview/voice', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ text, level }),
+          body: JSON.stringify({ text, level, kind: k }),
         }).then(async (r) => {
           if (!r.ok) throw new Error('voice route unavailable')
           const blob = await r.blob()
@@ -177,10 +191,14 @@ export function useInterviewVoice(): InterviewVoiceState {
 
   /** Background-fetch a line's audio. The room calls this for the NEXT line
    *  (next question, round bridge) the moment the current one starts — by
-   *  the time it is needed, playback begins with no loading gap. */
-  const prefetch = useCallback((text: string, level: string) => {
+   *  the time it is needed, playback begins with no loading gap. The
+   *  prefetch map is keyed by `kind|text` so a line is replayed at exactly
+   *  the pace it was requested with. */
+  const prefetch = useCallback((text: string, level: string, kind?: SpeechKind) => {
     if (!text || unavailableRef.current) return
-    if (prefetchRef.current.has(text) || inFlightRef.current.has(text)) return
+    const k: SpeechKind = isSpeechKind(kind) ? kind : 'question'
+    const cacheKey = `${k}|${text}`
+    if (prefetchRef.current.has(cacheKey) || inFlightRef.current.has(cacheKey)) return
     if (prefetchRef.current.size >= PREFETCH_CAP) {
       // FIFO trim — revoke the oldest blob
       const oldest = prefetchRef.current.keys().next().value as string | undefined
@@ -190,21 +208,21 @@ export function useInterviewVoice(): InterviewVoiceState {
         prefetchRef.current.delete(oldest)
       }
     }
-    inFlightRef.current.add(text)
+    inFlightRef.current.add(cacheKey)
     fetch('/api/soc/interview/voice', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, level }),
+      body: JSON.stringify({ text, level, kind: k }),
     })
       .then(async (r) => {
         if (!r.ok) return
         const blob = await r.blob()
-        if (blob.size) prefetchRef.current.set(text, URL.createObjectURL(blob))
+        if (blob.size) prefetchRef.current.set(cacheKey, URL.createObjectURL(blob))
       })
       .catch(() => {
         /* prefetch is best-effort — speak() still fetches on demand */
       })
-      .finally(() => inFlightRef.current.delete(text))
+      .finally(() => inFlightRef.current.delete(cacheKey))
   }, [])
 
   useEffect(() => cleanup, [cleanup])

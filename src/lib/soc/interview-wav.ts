@@ -179,15 +179,20 @@ export function normalizeWavLoudness(buf: Uint8Array | Buffer, targetRms = 0.1, 
 /** Concatenate N WAV buffers produced by the same TTS voice/format into one
  *  playable WAV, with optional breathing pauses between parts (so sentence-
  *  split TTS does not machine-gun into the next sentence), an optional
- *  lead-in breath before the first part (unclipped line starts) and optional
- *  loudness normalization of the final stream. Parses RIFF chunk structure
- *  properly (tolerates extra chunks). */
+ *  lead-in breath before the first part, an optional tail after the last
+ *  part (unclipped line ends) and optional loudness normalization of the
+ *  final stream. `pauses` (one entry PER GAP, i.e. buffers.length - 1)
+ *  overrides the uniform `pauseMs` per gap — the v46 punctuation-aware
+ *  pauses ride on it. Parses RIFF chunk structure properly (tolerates
+ *  extra chunks). */
 export function concatWavs(
   buffers: Array<Uint8Array | Buffer>,
-  opts?: { pauseMs?: number; leadInMs?: number; targetRms?: number },
+  opts?: { pauseMs?: number; pauses?: number[]; leadInMs?: number; tailMs?: number; targetRms?: number },
 ): Buffer {
   const pauseMs = opts?.pauseMs ?? 0
+  const pauses = opts?.pauses
   const leadInMs = opts?.leadInMs ?? 0
+  const tailMs = opts?.tailMs ?? 0
   const parts: Buffer[] = []
   let sampleRate = 24000
   let channels = 1
@@ -204,15 +209,23 @@ export function concatWavs(
       parts.push(lead)
       dataLen += lead.length
     }
-    if (idx > 0 && pauseMs > 0) {
-      const sil = silencePcm(sampleRate, channels, bits, pauseMs)
-      parts.push(sil)
-      dataLen += sil.length
+    if (idx > 0) {
+      const gap = pauses?.[idx - 1] ?? pauseMs
+      if (gap > 0) {
+        const sil = silencePcm(sampleRate, channels, bits, gap)
+        parts.push(sil)
+        dataLen += sil.length
+      }
     }
     parts.push(parsed.pcm)
     dataLen += parsed.pcm.length
   })
   if (!parts.length) throw new Error('concatWavs: no data chunks found')
+  if (tailMs > 0) {
+    const tail = silencePcm(sampleRate, channels, bits, tailMs)
+    parts.push(tail)
+    dataLen += tail.length
+  }
   const out = wavFromPcm(Buffer.concat(parts), sampleRate, channels, bits)
   return opts?.targetRms ? normalizeWavLoudness(out, opts.targetRms) : out
 }

@@ -3,6 +3,7 @@ import ZAI from 'z-ai-web-dev-sdk'
 import { createHash } from 'crypto'
 import { LEVEL_PERSONA, type InterviewLevel } from '@/lib/soc/interview-bank'
 import { concatWavs, splitTtsChunks } from '@/lib/soc/interview-wav'
+import { speakable, gapPauseMs, speechSpeed, isSpeechKind, TAIL_MS, type SpeechKind } from '@/lib/soc/interview-speech'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -23,6 +24,19 @@ export const maxDuration = 120
 //   • a 90 ms lead-in breath + the existing pauses remove
 //     the clipped, machine-gun line starts;
 //   • voices/speeds are audition-measured (scripts/measure-tts.ts).
+//
+// v46 humanization pass (the "human panelist" pass):
+//   • lines carry a KIND (question / ack / bridge) — acks are
+//     spoken a touch faster (conversational interjections),
+//     round bridges a touch slower (deliberate transitions);
+//   • inter-part pauses come from the PREVIOUS part's final
+//     punctuation (sentence 300 ms, clause 200 ms) with a
+//     deterministic ±40 ms breathing wobble — no more
+//     metronome rhythm between synthesized parts;
+//   • a 140 ms tail after the last part so line ENDS don't
+//     clip (the v38 lead-in fixed starts);
+//   • speakable() now also folds em-dashes, ellipses and
+//     markdown emphasis into spoken clause breaks.
 // ============================================================
 
 interface CacheEntry { buf: Buffer; at: number }
@@ -36,36 +50,13 @@ const CACHE_CAP = 96
 const CACHE_TTL_MS = 2 * 60 * 60 * 1000
 const MAX_TTS_CHARS = 4000
 
-/** Rewrite text so the TTS engine pronounces it correctly and smoothly.
- *  Ordered, case-aware, conservative: only tokens that measurably break
- *  pronunciation or cadence get rewritten. */
-function speakable(text: string): string {
-  let t = text
-  // the ATT&CK framework — the raw ampersand garbles the whole name
-  t = t.replace(/ATT&CK/gi, 'ATT and CK')
-  // remaining bare ampersands read as "and" (e.g. "R&D", "S&P")
-  t = t.replace(/ & /g, ' and ').replace(/&/g, ' and ')
-  // arrows and comparison symbols appear in prompt copy
-  t = t.replace(/→/g, ' to ').replace(/<->/g, ' to ').replace(/=>/g, ' to ')
-  // percentages and hashes
-  t = t.replace(/(\d)\s*%/g, '$1 percent')
-  t = t.replace(/#/g, ' number ')
-  // latin abbreviations the engine reads letter-by-letter or skips
-  t = t.replace(/\be\.g\.,?/gi, 'for example,')
-  t = t.replace(/\bi\.e\.,?/gi, 'that is,')
-  t = t.replace(/\betc\./gi, 'et cetera')
-  t = t.replace(/\bvs\.?\b/gi, 'versus')
-  // C2 (command and control) spoken naturally
-  t = t.replace(/\bC2\b/g, 'C-two')
-  // collapse whitespace the rewrites may have produced
-  return t.replace(/\s+/g, ' ').trim()
-}
-
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { text?: unknown; level?: unknown }
+    const body = (await req.json()) as { text?: unknown; level?: unknown; kind?: unknown }
     const raw = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : ''
     const level = body.level
+    // v46: the line's delivery kind — unknown values fall back to 'question'
+    const kind: SpeechKind = isSpeechKind(body.kind) ? body.kind : 'question'
     if (!raw) return NextResponse.json({ ok: false, message: 'text is required' }, { status: 400 })
     if (raw.length > MAX_TTS_CHARS) {
       return NextResponse.json({ ok: false, message: `text too long (max ${MAX_TTS_CHARS})` }, { status: 400 })
@@ -73,9 +64,10 @@ export async function POST(req: NextRequest) {
     const persona =
       level === 'L1' || level === 'L2' || level === 'L3' ? LEVEL_PERSONA[level as InterviewLevel] : LEVEL_PERSONA.L1
     const text = speakable(raw)
+    const speed = speechSpeed(kind, persona.speed)
 
-    // cache lookup — identical line + voice returns instantly
-    const key = createHash('sha1').update(`${persona.voice}|${persona.speed}|${text}`).digest('hex')
+    // cache lookup — identical line + voice + delivery returns instantly
+    const key = createHash('sha1').update(`${persona.voice}|${speed}|${text}`).digest('hex')
     const hit = cache().get(key)
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
       return new NextResponse(new Uint8Array(hit.buf), {
@@ -98,7 +90,7 @@ export async function POST(req: NextRequest) {
           const resp = await zai.audio.tts.create({
             input: chunk,
             voice: persona.voice,
-            speed: persona.speed,
+            speed,
             response_format: 'wav',
             stream: false,
           })
@@ -111,10 +103,13 @@ export async function POST(req: NextRequest) {
       if (!buf) throw lastErr ?? new Error('tts failed')
       bufs.push(buf)
     }
-    // 90 ms lead-in breath (unclipped line starts), 260 ms pauses between
-    // sentence-boundary splits, loudness normalization across the line so
-    // every interviewer sits at the same perceived volume
-    const wav = concatWavs(bufs, { pauseMs: 260, leadInMs: 90, targetRms: 0.1 })
+    // 90 ms lead-in breath (unclipped line starts); pauses BETWEEN parts are
+    // punctuation-aware with a breathing wobble (v46) instead of one fixed
+    // beat; a 140 ms tail keeps line ends from clipping; loudness
+    // normalization across the line so every interviewer sits at the same
+    // perceived volume
+    const pauses = bufs.slice(0, -1).map((_, i) => gapPauseMs(chunks[i] ?? ''))
+    const wav = concatWavs(bufs, { pauses, leadInMs: 90, tailMs: TAIL_MS, targetRms: 0.1 })
 
     // simple LRU trim
     const c = cache()
