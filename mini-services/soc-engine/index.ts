@@ -203,7 +203,10 @@ function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversar
     const tmpl = ALERT_TEMPLATES.find((t) => t.key === step.template)
     if (!tmpl) continue
     setTimeout(() => {
-      emitAlert(buildAlert(tmpl, ctx, chainId, label))
+      // guarded: a throwing template gen() must never kill the process —
+      // the live feed outlives any single bad alert
+      try { emitAlert(buildAlert(tmpl, ctx, chainId, label)) }
+      catch (err) { console.error('[engine] alert generation failed (suppressed):', err) }
     }, delay)
   }
 }
@@ -212,23 +215,30 @@ let alertTimer: ReturnType<typeof setTimeout> | null = null
 function scheduleNextAlert() {
   const [min, max] = intensity.alertEvery
   alertTimer = setTimeout(() => {
-    if (forceReturnNext) {
-      // dev/demo hook: force the next campaign to be a returning adversary
-      // (short idle gate — the hook is for demos/verification, not realism)
-      forceReturnNext = false
-      const ret = pickReturningAdversary(memory, Date.now(), 5_000)
-      if (ret) startChain({ returning: ret })
-      else startChain()
-    } else if (Math.random() < intensity.chainChance) {
-      // v52: ~30% of chains are a returning adversary (when memory has one
-      // that went quiet); the rest are fresh infrastructure
-      const ret = Math.random() < RETURN_CHANCE ? pickReturningAdversary(memory, Date.now(), RETURN_MIN_AGE_MS) : null
-      if (ret) startChain({ returning: ret })
-      else startChain()
-    } else {
-      emitAlert(buildAlert(weightedTemplate()))
+    // guarded: the loop ALWAYS re-arms — a throw in generation logic must
+    // degrade to a skipped alert, never a silent stop of the whole feed
+    try {
+      if (forceReturnNext) {
+        // dev/demo hook: force the next campaign to be a returning adversary
+        // (short idle gate — the hook is for demos/verification, not realism)
+        forceReturnNext = false
+        const ret = pickReturningAdversary(memory, Date.now(), 5_000)
+        if (ret) startChain({ returning: ret })
+        else startChain()
+      } else if (Math.random() < intensity.chainChance) {
+        // v52: ~30% of chains are a returning adversary (when memory has one
+        // that went quiet); the rest are fresh infrastructure
+        const ret = Math.random() < RETURN_CHANCE ? pickReturningAdversary(memory, Date.now(), RETURN_MIN_AGE_MS) : null
+        if (ret) startChain({ returning: ret })
+        else startChain()
+      } else {
+        emitAlert(buildAlert(weightedTemplate()))
+      }
+    } catch (err) {
+      console.error('[engine] alert scheduling error (suppressed):', err)
+    } finally {
+      scheduleNextAlert()
     }
-    scheduleNextAlert()
   }, rr(min, max))
 }
 
@@ -276,9 +286,14 @@ io.on('connection', (socket) => {
 // ------------------------------------------------------------
 // Boot
 // ------------------------------------------------------------
+// guarded ticks: a one-off throw inside a 1-second loop must degrade to a
+// skipped tick, never take down the engine (and with it the live feed)
+const guarded = (fn: () => void) => () => {
+  try { fn() } catch (err) { console.error('[engine] tick error (suppressed):', err) }
+}
 netTick()
-setInterval(netTick, 1000)
-setInterval(logTick, 1100)
+setInterval(guarded(netTick), 1000)
+setInterval(guarded(logTick), 1100)
 scheduleNextAlert()
 
 httpServer.listen(PORT, () => {
