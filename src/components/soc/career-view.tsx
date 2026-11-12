@@ -12,6 +12,8 @@ import { useSoc } from '@/store/soc-client'
 import { useLabXp } from './use-lab-xp'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
 import { TOTAL_LESSONS } from '@/lib/soc/academy-curriculum'
+import { KC_PASS } from '@/lib/soc/academy-progress'
+import { lessonKcKey } from '@/lib/soc/academy-quiz-types'
 import { EXAM_CATALOG, examKeyById, isExamPassedById, passMarkById } from '@/lib/soc/academy-exam-registry'
 import { Panel } from './bits'
 import { Tilt } from './interaction'
@@ -280,6 +282,12 @@ export function CareerView() {
   const level = levelFor(progress.xp + labXp)
   const unlocked = new Set(progress.achievements.map((a) => a.id))
 
+  // v54: verified lessons = read AND knowledge check passed — the honest
+  // Academy signal. A click-through without the checkpoint does not count.
+  const verifiedLessons = progress.lessonsDone.filter(
+    (id) => (progress.quizScores[lessonKcKey(id)] ?? 0) >= KC_PASS,
+  )
+
   // practical skills observed from the session
   const seenTypes = new Set(alerts.map((a) => a.type))
   const practical = [
@@ -293,7 +301,7 @@ export function CareerView() {
   // is trivial; a useMemo after the early return would break hook order)
   const radarData = (() => {
     const base = SKILLS.map((s) => ({ axis: s.label, pct: Math.round(s.test(progress) * 100) }))
-    base.push({ axis: 'Knowledge (Academy)', pct: Math.min(100, Math.round((progress.lessonsDone.length / TOTAL_LESSONS) * 100)) })
+    base.push({ axis: 'Knowledge (verified)', pct: Math.min(100, Math.round((verifiedLessons.length / TOTAL_LESSONS) * 100)) })
     base.push({ axis: 'Certification', pct: Math.round((EXAM_CATALOG.filter((e) => isExamPassedById(e.id, progress.quizScores[examKeyById(e.id)])).length / EXAM_CATALOG.length) * 100) })
     base.push({ axis: 'Training Lab', pct: tProfile && tProfile.attempts > 0 ? Math.round(tProfile.avgPct) : 0 })
     const triageAxis = base.find((b) => b.axis === 'Alert Triage')
@@ -319,7 +327,7 @@ export function CareerView() {
     incidentsClosed: progress.incidentsClosed,
     playbooksUsed: progress.playbooksUsed,
     shifts: progress.shiftCount,
-    lessons: progress.lessonsDone.length,
+    lessons: verifiedLessons.length,
     certs: certsEarned,
     achievements: progress.achievements.length,
     scenarios: tProfile?.attempts ?? 0,
@@ -370,7 +378,7 @@ export function CareerView() {
       '',
       'SKILLS',
       ...SKILLS.map((s) => `  ${s.label.padEnd(24)} ${Math.round(s.test(p) * 100)}%`),
-      `  Knowledge (Academy)   ${Math.min(100, Math.round((p.lessonsDone.length / TOTAL_LESSONS) * 100))}%  (${p.lessonsDone.length} lessons)`,
+      `  Knowledge (Academy)   ${Math.min(100, Math.round((verifiedLessons.length / TOTAL_LESSONS) * 100))}%  (${verifiedLessons.length} verified lessons)`,
       `  Training Lab          ${tProfile && tProfile.attempts > 0 ? Math.round(tProfile.avgPct) + '%' : 'no attempts yet'}`,
       '',
       'CERTIFICATIONS',
@@ -386,7 +394,7 @@ export function CareerView() {
         { ok: p.escalations >= 3, text: 'Practiced escalation judgment with handoffs' },
         { ok: p.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
         { ok: p.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
-        { ok: (p.lessonsDone?.length ?? 0) >= 5, text: 'Completed Academy coursework (5+ lessons)' },
+        { ok: verifiedLessons.length >= 5, text: 'Completed Academy coursework (5+ verified lessons)' },
         { ok: certsEarned >= 1, text: 'Earned a certification (career or specialist exam)' },
       ].map((c) => `  [${c.ok ? 'x' : ' '}] ${c.text}`),
       '',

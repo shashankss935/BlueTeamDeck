@@ -12,6 +12,7 @@
 import { NextResponse } from 'next/server'
 import { getFullState } from '@/lib/soc/store'
 import { history, scenarioTitle } from '@/lib/soc/training/engine'
+import { lessonKcKey, LESSON_KC_QUESTIONS, QUIZ_PASS_PCT } from '@/lib/soc/academy-quiz-types'
 import { db } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
@@ -57,7 +58,10 @@ export async function GET() {
     const now = new Date()
 
     /* ---- academy: lessons + quizzes + exams ---- */
-    const lessonCount = p.lessonsDone.length
+    // v54: verified lessons (knowledge check passed) — matches the career record
+    const lessonCount = p.lessonsDone.filter(
+      (id) => (p.quizScores[lessonKcKey(id)] ?? 0) >= Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT),
+    ).length
     const quizEntries = Object.entries(p.quizScores)
     const examRows = quizEntries.filter(([k]) => k.startsWith('exam:')).map(([k, v]) => {
       const id = k.slice('exam:'.length)

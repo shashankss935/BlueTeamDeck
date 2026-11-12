@@ -42,6 +42,7 @@
 
 import { getFullState, getAlertById, redactAlert, type PlatformAlert, type Progress, type Metrics } from '@/lib/soc/store'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-tracks'
+import { lessonKcKey, LESSON_KC_QUESTIONS, QUIZ_PASS_PCT } from '@/lib/soc/academy-quiz-types'
 import { skillProfile, readiness, recommendNext, type SkillProfile } from '@/lib/soc/training/engine'
 import type { LevelReadiness } from '@/lib/soc/training/types'
 import { calibrationReport, readTechniqueLog } from '@/lib/soc/insights'
@@ -246,8 +247,12 @@ interface AcademyCtx {
 
 function academyCtx(progress: Progress): AcademyCtx {
   const totalLessons = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0)
-  const done = progress.lessonsDone ?? []
   const scores = progress.quizScores ?? {}
+  // v54: verified lessons only (checkpoint passed) — the AI briefs on the
+  // career record, and "next" points at lessons that still owe a checkpoint
+  const verified = (id: string): boolean =>
+    (scores[lessonKcKey(id)] ?? 0) >= Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)
+  const done = (progress.lessonsDone ?? []).filter(verified)
   const weakest = Object.entries(scores)
     .map(([key, score]) => ({ key, score }))
     .sort((a, b) => a.score - b.score)

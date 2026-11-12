@@ -1969,13 +1969,20 @@ export async function completeLesson(lessonId: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
   if (s.progress.lessonsDone.includes(lessonId)) return { ok: true, kind: 'info', message: 'Lesson already completed.' }
+  // v54: completion is earned, not clicked — the server-graded knowledge
+  // check must be passed before a lesson banks (Academy 2.0 rule: lesson =
+  // read AND checkpoint ≥70%). XP comes from the graded check itself
+  // (completeQuiz), never from the click.
+  const kc = s.progress.quizScores[lessonKcKey(lessonId)] ?? 0
+  if (kc < Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT)) {
+    return { ok: false, kind: 'bad', message: `Checkpoint not passed yet (${kc}/${LESSON_KC_QUESTIONS}) — pass the knowledge check to complete this lesson.` }
+  }
   s.progress.lessonsDone.push(lessonId)
-  s.progress.xp += 8
   await db.lessonProgress.create({ data: { id: lessonId } }).catch(() => {})
   await checkScholarAchievements()
   await checkPathGraduate()
   await persistProfile()
-  return { ok: true, kind: 'good', xpDelta: 8, message: 'Lesson complete. +8 XP' }
+  return { ok: true, kind: 'good', message: 'Lesson verified — checkpoint passed.' }
 }
 
 export async function completeQuiz(moduleId: string, score: number, total: number, xpPerCorrect = 6): Promise<ActionResult> {
@@ -2060,7 +2067,10 @@ async function checkPathGraduate(): Promise<void> {
 
 async function checkScholarAchievements(): Promise<void> {
   const s = store()
-  const lessonsDone = s.progress.lessonsDone.length
+  // v54: scholar ranks count VERIFIED lessons (checkpoint passed), not clicks
+  const lessonsDone = s.progress.lessonsDone.filter(
+    (id) => (s.progress.quizScores[lessonKcKey(id)] ?? 0) >= Math.ceil(LESSON_KC_QUESTIONS * QUIZ_PASS_PCT),
+  ).length
   if (lessonsDone >= 1) await unlock('scholar-1')
   if (lessonsDone >= 10) await unlock('scholar-10')
   const examAch: Record<string, string> = { easy: 'scholar-l1', medium: 'scholar-l2', hard: 'scholar-l3', wire: 'scholar-wire' }

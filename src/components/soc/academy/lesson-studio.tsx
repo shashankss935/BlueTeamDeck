@@ -54,7 +54,7 @@ import { Markdown } from './markdown'
 import { KC_PASS, pathStatus } from './bits'
 import {
   ArrowLeft, ArrowRight, Award, BookOpen, CheckCircle2, ChevronLeft,
-  Clock, Compass, Download, FileSignature, Flag, ListChecks, Maximize2,
+  Clock, Compass, Download, FileSignature, Flag, ListChecks, Lock, Maximize2,
   PanelLeft, Route, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -237,7 +237,8 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
   }, [drawerOpen])
 
   const completeLesson = async () => {
-    await act({ type: 'lesson-complete', lessonId: lesson.id })
+    const res = await act({ type: 'lesson-complete', lessonId: lesson.id })
+    if (!res?.ok) return // server gate rejected — the bell explains what is missing
     setJustCompleted(true)
     setConfetti(Date.now())
   }
@@ -350,10 +351,16 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                 <span className="hidden sm:inline">Completed</span>
               </span>
             ) : (
-              <Button size="sm" className="h-8 shrink-0 bg-cyan-500 px-3 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400" onClick={() => void completeLesson()}>
+              <Button
+                size="sm"
+                className="h-8 shrink-0 bg-cyan-500 px-3 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400"
+                onClick={() => void completeLesson()}
+                disabled={!kcPassed}
+                title={kcPassed ? 'Mark this lesson complete' : `Pass the knowledge check (${KC_PASS}/${LESSON_KC_QUESTIONS}) to complete`}
+              >
                 <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Complete</span>
-                <span className="font-mono text-[9px] opacity-70">+8</span>
+                <span className="hidden sm:inline">{kcPassed ? 'Complete' : 'Checkpoint first'}</span>
+                <Lock className="h-3 w-3 opacity-70 sm:ml-1" />
               </Button>
             )}
           </div>
@@ -579,7 +586,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
               <div className="relative overflow-hidden rounded-2xl border border-teal-500/30 bg-gradient-to-r from-teal-500/10 via-teal-500/5 to-transparent p-5">
                 {justCompleted ? (
                   <div className="absolute right-4 top-3 rounded-full bg-teal-500/15 px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-teal-300">
-                    +8 XP earned
+                    Checkpoint verified
                   </div>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-3">
@@ -597,11 +604,19 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
                 <div className="min-w-0">
-                  <div className="text-[13.5px] font-bold text-zinc-100">Finished reading?</div>
-                  <div className="text-[11.5px] text-zinc-500">Mark it complete to bank the XP and unlock the next lesson.</div>
+                  <div className="text-[13.5px] font-bold text-zinc-100">{kcPassed ? 'Checkpoint passed — claim the lesson' : 'Finished reading? Prove it.'}</div>
+                  <div className="text-[11.5px] text-zinc-500">
+                    {kcPassed
+                      ? 'Your knowledge-check score is banked. Mark the lesson complete to log it on your career record.'
+                      : `Take the knowledge check above — score ${KC_PASS}/${LESSON_KC_QUESTIONS} or better and the lesson completes for real. XP comes from the check, not the click.`}
+                  </div>
                 </div>
-                <Button className="h-10 bg-cyan-500 px-5 text-[12.5px] font-bold text-zinc-950 hover:bg-cyan-400" onClick={() => void completeLesson()}>
-                  <CheckCircle2 className="mr-2 h-4 w-4" /> Mark complete (+8 XP)
+                <Button
+                  className="h-10 bg-cyan-500 px-5 text-[12.5px] font-bold text-zinc-950 hover:bg-cyan-400"
+                  onClick={() => void completeLesson()}
+                  disabled={!kcPassed}
+                >
+                  <CheckCircle2 className="mr-2 h-4 w-4" /> {kcPassed ? 'Mark complete' : 'Checkpoint required'}
                 </Button>
               </div>
             )}
