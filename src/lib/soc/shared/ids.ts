@@ -255,6 +255,10 @@ export interface ChainContext {
   campaignSteps?: number     // total stages
   stageEventTs?: string      // ISO — when THIS stage's main event happened
   campaignBaseTs?: string    // ISO — when stage 1 happened (delivery / first touch)
+  /* v52 campaign memory: analyst-visible annotation appended to the alert
+   * description when the adversary is RETURNING (infrastructure previously
+   * observed). Public context — no grading material. */
+  campaignNote?: string
 }
 
 // ---------- RNG helpers ----------

@@ -1771,6 +1771,11 @@ export function weightedTemplate(): AlertTemplate {
 
 export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: string, chainLabel?: string): EngineAlert {
   const content = t.gen(ctx)
+  // v52 campaign memory: a returning adversary carries an analyst-visible
+  // annotation — the same infrastructure was seen before (no grading meta).
+  if (ctx?.campaignNote) {
+    content.description = `${content.description} ${ctx.campaignNote}`
+  }
   const createdAt = new Date().toISOString()
   const meta = metaForKey(t.key)
   const evidence = buildEvidence({ key: t.key, a: content, ctx, chainId, chainLabel, createdAt })

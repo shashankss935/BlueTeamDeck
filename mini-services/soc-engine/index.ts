@@ -4,6 +4,7 @@
 // generated alerts into the Next.js platform ingest API.
 // ============================================================
 import { createServer } from 'http'
+import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { Server } from 'socket.io'
 import {
   rr, pick, hex, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
@@ -12,6 +13,10 @@ import {
 import {
   ALERT_TEMPLATES, CHAINS, weightedTemplate, buildAlert,
 } from '../../src/lib/soc/shared/templates'
+import {
+  emptyMemory, rememberEncounter, pickReturningAdversary, memoryNote,
+  type AdversaryMemory,
+} from '../../src/lib/soc/shared/adversary-memory'
 
 const PORT = 3004
 const NEXT_INGEST = 'http://localhost:3000/api/soc/ingest'
@@ -46,6 +51,27 @@ let intensity: IntensitySpec = INTENSITIES.normal
 let generated = 0
 const startedAt = Date.now()
 const logBuffer: Array<{ t: number; source: string; level: string; text: string }> = []
+
+// ------------------------------------------------------------
+// v52 campaign memory — the adversary remembers.
+// Every staged chain records its infrastructure (extIP + domain);
+// with chance RETURN_CHANCE the next campaign is a RETURNING
+// adversary reusing recorded infrastructure (escalating story,
+// analyst-visible annotation, cross-day link-analysis clusters).
+// Memory persists in memory.json next to this file (survives
+// restarts — the campaign spans days, not process lifetimes).
+// ------------------------------------------------------------
+const MEMORY_FILE = new URL('./memory.json', import.meta.url).pathname
+const RETURN_CHANCE = 0.3
+const RETURN_MIN_AGE_MS = 8 * 60_000 // the actor went quiet before returning
+let memory: AdversaryMemory = emptyMemory()
+try {
+  if (existsSync(MEMORY_FILE)) memory = JSON.parse(readFileSync(MEMORY_FILE, 'utf8')) as AdversaryMemory
+} catch { memory = emptyMemory() }
+function saveMemory() {
+  try { writeFileSync(MEMORY_FILE, JSON.stringify(memory)) } catch { /* transient */ }
+}
+let forceReturnNext = false
 
 // ------------------------------------------------------------
 // Network telemetry state (smoothed random walk)
@@ -145,18 +171,31 @@ function emitAlert(alert: EngineAlert) {
   void pushToPlatform(alert)
 }
 
-function startChain() {
+function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversary> }) {
   const chain = pick(CHAINS)
+  const ret = opts?.returning
   const ctx: ChainContext = {
-    extIP: pick(EXTERNAL_IPS),
+    // v52: a returning adversary REUSES its recorded infrastructure — every
+    // alert in this campaign links to the older one through shared entities
+    extIP: ret ? ret.adversary.extIP : pick(EXTERNAL_IPS),
     intIP: pick(INTERNAL_IPS),
     host: pick(WORKSTATIONS),
     user: pick(USERNAMES),
-    domain: pick(MALICIOUS_DOMAINS),
+    domain: ret ? ret.adversary.domain : pick(MALICIOUS_DOMAINS),
+    ...(ret ? { campaignNote: memoryNote(ret) } : {}),
   }
-  const chainId = `CHAIN-${hex(4).toUpperCase()}`
+  const chainId = ret ? `RETURN-${hex(4).toUpperCase()}` : `CHAIN-${hex(4).toUpperCase()}`
+  const label = ret
+    ? `${chain.label} — returning adversary (encounter ${ret.encounterNumber})`
+    : chain.label
   anomalyUntil = Date.now() + 60_000 // telemetry follows the story
-  console.log(`[engine] starting chain ${chain.key} (${chain.label})`)
+  console.log(`[engine] starting ${ret ? 'RETURNING' : 'fresh'} chain ${chain.key} (${label})`)
+  // v52: remember the encounter BEFORE the alerts land — memory spans restarts
+  rememberEncounter(memory, {
+    extIP: ctx.extIP, domain: ctx.domain,
+    chainId, label, mitreIds: chain.steps.map((s) => ALERT_TEMPLATES.find((t) => t.key === s.template)?.gen().mitreId ?? '').filter(Boolean),
+  })
+  saveMemory()
   let delay = 0
   for (const step of chain.steps) {
     const stepDelay = step.delaySec[0] === 0 && delay === 0 ? 0 : rr(step.delaySec[0], step.delaySec[1]) * 1000
@@ -164,7 +203,7 @@ function startChain() {
     const tmpl = ALERT_TEMPLATES.find((t) => t.key === step.template)
     if (!tmpl) continue
     setTimeout(() => {
-      emitAlert(buildAlert(tmpl, ctx, chainId, chain.label))
+      emitAlert(buildAlert(tmpl, ctx, chainId, label))
     }, delay)
   }
 }
@@ -173,8 +212,19 @@ let alertTimer: ReturnType<typeof setTimeout> | null = null
 function scheduleNextAlert() {
   const [min, max] = intensity.alertEvery
   alertTimer = setTimeout(() => {
-    if (Math.random() < intensity.chainChance) {
-      startChain()
+    if (forceReturnNext) {
+      // dev/demo hook: force the next campaign to be a returning adversary
+      // (short idle gate — the hook is for demos/verification, not realism)
+      forceReturnNext = false
+      const ret = pickReturningAdversary(memory, Date.now(), 5_000)
+      if (ret) startChain({ returning: ret })
+      else startChain()
+    } else if (Math.random() < intensity.chainChance) {
+      // v52: ~30% of chains are a returning adversary (when memory has one
+      // that went quiet); the rest are fresh infrastructure
+      const ret = Math.random() < RETURN_CHANCE ? pickReturningAdversary(memory, Date.now(), RETURN_MIN_AGE_MS) : null
+      if (ret) startChain({ returning: ret })
+      else startChain()
     } else {
       emitAlert(buildAlert(weightedTemplate()))
     }
@@ -212,6 +262,12 @@ io.on('connection', (socket) => {
     if (setIntensity(key)) console.log(`[engine] intensity -> ${key}`)
   })
   socket.on('status:req', () => socket.emit('engine:status', statusPayload()))
+  // v52 dev/demo hook: force the next campaign to be a returning adversary
+  socket.on('adversary:force-return', () => {
+    forceReturnNext = true
+    socket.emit('engine:status', statusPayload())
+    console.log('[engine] next campaign will be a RETURNING adversary')
+  })
   socket.on('disconnect', () => {
     console.log(`[engine] client left, total=${io.engine.clientsCount}`)
   })

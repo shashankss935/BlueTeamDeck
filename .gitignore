@@ -55,3 +55,4 @@ server.log
 # runtime intel API keys (user-set at runtime, never commit)
 data/
 tool-results/
+memory.json
