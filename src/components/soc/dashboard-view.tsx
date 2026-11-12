@@ -595,7 +595,7 @@ export function DashboardView() {
             ) : (
               <>
                 <div className="text-xs font-semibold text-zinc-200">Off shift · {progress?.shiftCount ?? 0} completed</div>
-                <div className="text-[10px] text-zinc-600">start a shift to track triage against handover metrics</div>
+                <div className="text-[10px] text-zinc-600">triage auto-arms the shift window — work logs into the handover report</div>
               </>
             )}
           </div>

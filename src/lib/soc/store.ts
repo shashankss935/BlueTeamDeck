@@ -703,6 +703,12 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.classification) return { ok: false, message: `Already classified as ${a.classification}` }
   const now = new Date().toISOString()
+  // v43 — the shift window auto-arms on the first classification (see
+  // autoArmShift): the triage that opens the window counts into it, so the
+  // handover report and AAR window start at the analyst's first real action
+  // instead of at wherever they happened to find the START SHIFT button.
+  const autoArmed = autoArmShift(s.shift, now)
+  if (autoArmed) touchLiveState()
   a.classification = classification
   a.classificationCorrect = classification === a.groundTruth
   a.classifiedAt = now
@@ -737,7 +743,7 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
     s.progress.xp += xp
     const out: ActionResult = {
       ok: true, kind: 'good', xpDelta: xp, alert: a,
-      message: `Correct — ${classification}. +${xp} XP${s.progress.streak >= 3 ? ` (streak x${s.progress.streak})` : ''}`,
+      message: `Correct — ${classification}. +${xp} XP${s.progress.streak >= 3 ? ` (streak x${s.progress.streak})` : ''}${autoArmed ? ' · shift window armed — triage logs to handover' : ''}`,
     }
     await checkTriageAchievements(out)
     return out
@@ -747,7 +753,7 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
   s.progress.xp = Math.max(0, s.progress.xp + penalty)
   return {
     ok: true, kind: 'bad', xpDelta: penalty, alert: a,
-    message: `Incorrect — this was a ${a.groundTruth}, not ${classification}. ${a.why}`,
+    message: `Incorrect — this was a ${a.groundTruth}, not ${classification}. ${a.why}${autoArmed ? ' · shift window armed — triage logs to handover' : ''}`,
   }
 }
 
@@ -2069,6 +2075,25 @@ async function checkScholarAchievements(): Promise<void> {
 }
 
 // ---------------- shift ----------------
+/** v43 — auto-arm: the shift window opens itself the moment the analyst
+ *  actually works. Off-shift triage always counted toward XP and global
+ *  stats, but the handover card and the AAR window only see work done
+ *  inside a shift — so instead of requiring the START SHIFT button to be
+ *  found first, the first classification opens the window. The engine's
+ *  alert stream was never gated on this state (it runs continuously), so
+ *  nothing about the queue changes — only the reporting window is armed.
+ *  Pure + exported for tests; the manual start/end controls remain fully
+ *  functional (start from minute zero, end for the handover + achievement). */
+export function autoArmShift(s: ShiftState, now: string): boolean {
+  if (s.active) return false
+  s.active = true
+  s.startedAt = now
+  delete s.endedAt
+  s.triageDuringShift = 0
+  s.correctDuringShift = 0
+  return true
+}
+
 export async function shiftAction(action: 'start' | 'end'): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
@@ -2076,7 +2101,7 @@ export async function shiftAction(action: 'start' | 'end'): Promise<ActionResult
     if (s.shift.active) return { ok: false, message: 'Shift already active' }
     s.shift = { active: true, startedAt: new Date().toISOString(), triageDuringShift: 0, correctDuringShift: 0 }
     touchLiveState()
-    return { ok: true, kind: 'good', message: 'Shift started — the alert stream is live. Watch the queue: Critical and ongoing items first.' }
+    return { ok: true, kind: 'good', message: 'Shift started — triages now log into the handover report. Watch the queue: Critical and ongoing items first.' }
   }
   if (!s.shift.active) return { ok: false, message: 'No active shift' }
   s.shift.active = false

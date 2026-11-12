@@ -385,7 +385,7 @@ export function TerminalView() {
           out(
             shift?.active
               ? `ON SHIFT since ${shift.startedAt ? new Date(shift.startedAt).toLocaleTimeString([], { hour12: false }) : '—'} · triaged ${shift.triageDuringShift} · correct ${shift.correctDuringShift}\n  use "shift end" to close the shift and log the handover.`
-              : 'Off shift. Use "shift start" to open a monitored shift — triage during a shift counts toward handover metrics.'
+              : 'Off shift. Use "shift start" to open the shift window from minute zero — or just triage: the window auto-arms on your first classification and counts toward handover metrics.'
           )
         }
         break

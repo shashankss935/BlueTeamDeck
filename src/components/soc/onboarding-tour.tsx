@@ -49,7 +49,7 @@ const STEPS: TourStep[] = [
   },
   {
     title: 'Ready, analyst',
-    text: 'Start a shift from the header when you want handover metrics, and check the After-Action Report when you end one. Good hunting.',
+    text: 'The shift window arms itself as you triage — start one from the header to clock in from minute zero, and check the After-Action Report when you end a shift. Good hunting.',
   },
 ]
 

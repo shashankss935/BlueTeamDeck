@@ -109,7 +109,7 @@ const STEPS = [
     key: 'shift',
     n: '04',
     title: 'Go on shift',
-    desc: 'Start a shift and keep the SLA queue green.',
+    desc: 'Work the live queue — the shift window arms itself as you triage.',
     cta: 'Start shift',
     icon: Zap,
     run: 'shift' as const,

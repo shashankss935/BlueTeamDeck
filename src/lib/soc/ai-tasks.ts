@@ -180,7 +180,7 @@ function briefingFallback(ctx: OpsCtx): BriefingData {
     focus: [
       ops.breachedCount > 0 ? 'SLA pressure: work the breach list top-down' : 'No SLA breaches — good queue health',
       crit > 0 ? `Critical/High backlog: ${crit} waiting` : 'No critical backlog',
-      ops.shift === 'active' ? 'Shift is live — keep the classification streak going' : 'Start a shift to build streak XP',
+      ops.shift === 'active' ? 'Shift is live — keep the classification streak going' : 'Off shift — classify an alert to arm the shift window',
     ],
     actions: actions.slice(0, 3),
     watch: ops.worst ?? 'Nothing is aging out of SLA right now.',
