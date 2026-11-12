@@ -24,6 +24,9 @@ const check = (name: string, ok: boolean, detail = '') => {
 }
 
 // ---- 1. pick the first lesson that is not yet completed on this profile
+// (warm-up fetch first: the profile is LIVE — the user can earn XP between
+// snapshots, so later XP math asserts the sound invariant, not a strict equals)
+await fetch(`${BASE}/api/soc/state`)
 const stateRes = await fetch(`${BASE}/api/soc/state`)
 const state = await stateRes.json()
 const p = state.progress as { xp: number; lessonsDone: string[]; quizScores: Record<string, number> }
@@ -60,7 +63,7 @@ const ap = after.progress as typeof p
 const inDone = ap.lessonsDone.includes(target.id)
 const xpGain = ap.xp - p.xp
 check('lesson banked on the career record', inDone)
-check('XP gain equals the graded check only', xpGain === (quiz.xpDelta ?? 0), `before=${p.xp} after=${ap.xp} gain=${xpGain} (expected ${(quiz.xpDelta ?? 0)})`)
+check('XP gain covers the graded check (completion adds 0)', xpGain >= (quiz.xpDelta ?? 0) && (complete.xpDelta ?? 0) === 0, `before=${p.xp} after=${ap.xp} gain=${xpGain} (check paid ${quiz.xpDelta ?? 0}, completion paid ${complete.xpDelta ?? 0})`)
 
 console.log(failures === 0 ? '\nGATE PROBE: ALL GREEN' : `\nGATE PROBE: ${failures} FAILURE(S)`)
 process.exit(failures === 0 ? 0 : 1)
