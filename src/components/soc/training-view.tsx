@@ -77,6 +77,9 @@ export function TrainingView() {
   const [length, setLength] = useState<ScenarioLength>('standard')
   const [skills, setSkills] = useState<SkillId[]>([])
   const [pathId, setPathId] = useState<string | undefined>(undefined)
+  // v48 R12: optional generation seed — same seed reproduces the same scenario
+  // values (replays, bug reports). Blank = random, as always.
+  const [seedText, setSeedText] = useState('')
   const [libSearch, setLibSearch] = useState('')
   const [showLib, setShowLib] = useState(false)
   const [tab, setTab] = useState<'school' | 'lab'>('school')
@@ -137,7 +140,8 @@ export function TrainingView() {
     }
   }
 
-  const selection: TrainingSelection = { level, mode, categories: cats, difficulty, length, skills, pathId }
+  const seedNum = seedText.trim() !== '' && Number.isFinite(Number(seedText)) ? Math.abs(Math.floor(Number(seedText))) : undefined
+  const selection: TrainingSelection = { level, mode, categories: cats, difficulty, length, skills, pathId, ...(seedNum !== undefined ? { seed: seedNum } : {}) }
 
   if (loading) {
     return (
@@ -417,10 +421,22 @@ export function TrainingView() {
             Ready: <span className="text-cyan-300">{level}</span> · {modeSpec(mode).name} · {difficultySpec(difficulty).name} · {lengthSpec(length).name}
             {path ? <span className="text-amber-400"> · {path.name}</span> : null}
           </div>
-          <div className="text-[10px] text-zinc-500">
-            {cats.length ? `${cats.length} categor${cats.length === 1 ? 'y' : 'ies'}` : 'all categories'}
-            {skills.length ? ` · objectives: ${skills.map((s) => skillName(s)).slice(0, 3).join(', ')}${skills.length > 3 ? '…' : ''}` : ' · all objectives'}
-            {' · '}{lengthSpec(length).decisionCap} graded decisions max
+          <div className="flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
+            <span>
+              {cats.length ? `${cats.length} categor${cats.length === 1 ? 'y' : 'ies'}` : 'all categories'}
+              {skills.length ? ` · objectives: ${skills.map((s) => skillName(s)).slice(0, 3).join(', ')}${skills.length > 3 ? '…' : ''}` : ' · all objectives'}
+              {' · '}{lengthSpec(length).decisionCap} graded decisions max
+            </span>
+            {/* v48 R12: seed replay input — reproducible scenarios */}
+            <input
+              value={seedText}
+              onChange={(e) => setSeedText(e.target.value.replace(/[^0-9]/g, '').slice(0, 9))}
+              placeholder="seed (optional)"
+              title="Optional generation seed — the same number reproduces the same scenario values. Leave blank for random."
+              className="h-6 w-28 rounded border border-zinc-700 bg-zinc-900 px-1.5 font-mono text-[10px] text-zinc-300 placeholder:text-zinc-600 focus:border-cyan-500/60 focus:outline-none"
+              aria-label="Generation seed (optional)"
+            />
+            {seedNum !== undefined ? <span className="rounded bg-cyan-500/15 px-1 py-px font-mono text-[9px] text-cyan-400/80">seeded</span> : null}
           </div>
         </div>
         <Button
@@ -442,7 +458,7 @@ export function TrainingView() {
                   <span className="rounded bg-zinc-800 px-1 font-mono text-[9px] font-bold text-zinc-300">{h.level}</span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[11px] text-zinc-300">{h.title}</div>
-                    <div className="text-[9px] text-zinc-600">{new Date(h.completedAt).toLocaleString()} · {Math.round(h.durationSec / 60)} min · weakest: {h.weakestSkills.map((s) => skillName(s)).join(', ') || '—'}</div>
+                    <div className="text-[9px] text-zinc-600">{new Date(h.completedAt).toLocaleString()} · {Math.round(h.durationSec / 60)} min · weakest: {h.weakestSkills.map((s) => skillName(s)).join(', ') || '—'}{h.templateVersion ? <span className="ml-1 font-mono text-[8px] text-zinc-700" title="Template library version">tpl {h.templateVersion}</span> : null}</div>
                   </div>
                   <span className={cn('font-mono text-xs font-bold', h.pct >= 80 ? 'text-emerald-400' : h.pct >= 50 ? 'text-teal-400' : 'text-red-400')}>{h.pct}%</span>
                 </div>

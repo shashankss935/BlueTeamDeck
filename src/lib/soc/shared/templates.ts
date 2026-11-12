@@ -19,6 +19,12 @@ import { buildEvidence, metaForKey } from './evidence'
 import { productFor, riskScoreFor, entitiesForAlert, huntQueriesFor } from './siem'
 import { levelsForKey } from './level-fit'
 
+/** v48 R7: version stamp for the template library. Bumped by hand whenever a
+ *  template's content changes (payload, evidence, ground truth); attempts and
+ *  reports carry it so a historical report always names the exact generation
+ *  it was graded against. */
+export const TEMPLATE_VERSION = '2026-11-12.1'
+
 export type AlertContent = Omit<EngineAlert, 'id' | 'createdAt'>
 
 export interface AlertTemplate {

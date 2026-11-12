@@ -8,10 +8,10 @@
 import { db } from '@/lib/db'
 import type { PlatformAlert } from '@/lib/soc/store'
 import { ingestAlert, getAlertRaw, getAlertsByChain } from '@/lib/soc/store'
-import { ALERT_TEMPLATES, CHAINS, buildAlert, type AlertTemplate } from '@/lib/soc/shared/templates'
+import { ALERT_TEMPLATES, CHAINS, buildAlert, TEMPLATE_VERSION, type AlertTemplate } from '@/lib/soc/shared/templates'
 import { metaForKey } from '@/lib/soc/shared/evidence'
 import {
-  pick, rr, hex, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES, MALICIOUS_DOMAINS,
+  pick, rr, hex, setSeed, clearSeed, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES, MALICIOUS_DOMAINS,
   type ChainContext,
 } from '@/lib/soc/shared/ids'
 import type {
@@ -407,7 +407,25 @@ export function buildCampaign(chainKey: string): CampaignBuild {
   return { chainId, chainLabel: chainDef.label, ctx: baseCtx, primary, chain }
 }
 
+/** v48 R12: run a generation step under an optional seed. When the selection
+ *  carries `seed`, the whole synchronous generation (picking, campaign ctx,
+ *  noise) draws from the deterministic stream; the seed is cleared afterwards
+ *  so unrelated generation stays random. */
+function withSeed<T>(seed: number | undefined, fn: () => T): T {
+  if (typeof seed !== 'number' || !Number.isFinite(seed)) return fn()
+  setSeed(Math.floor(seed))
+  try {
+    return fn()
+  } finally {
+    clearSeed()
+  }
+}
+
 export function startScenario(sel: TrainingSelection): StartResult {
+  return withSeed(sel.seed, () => startScenarioUnseeded(sel))
+}
+
+function startScenarioUnseeded(sel: TrainingSelection): StartResult {
   const { key, kind } = pickScenarioKey(sel)
   const chainDef = kind === 'chain' ? CHAINS.find((c) => c.key === key) : undefined
 
@@ -434,6 +452,7 @@ export function startScenario(sel: TrainingSelection): StartResult {
   const instance: ScenarioInstance = {
     id: `SCN-${Date.now()}-${hex(3)}`,
     scenarioKey: key,
+    templateVersion: TEMPLATE_VERSION,
     selection: sel,
     startedAt: new Date().toISOString(),
     queue: [
@@ -488,6 +507,7 @@ export function startFromAlert(alertId: string, level: AnalystLevel, mode: Learn
   const instance: ScenarioInstance = {
     id: `SCN-${Date.now()}-${hex(3)}`,
     scenarioKey: tplKey || 'adhoc',
+    templateVersion: TEMPLATE_VERSION,
     selection: sel,
     startedAt: new Date().toISOString(),
     queue: [
@@ -636,6 +656,7 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
   const report: ScenarioReport = {
     scenarioKey: inst.scenarioKey,
     title: scenarioTitle(inst.scenarioKey),
+    templateVersion: inst.templateVersion,
     selection: inst.selection,
     score, maxScore, pct, durationSec,
     skillScores,
@@ -667,6 +688,7 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
       data: {
         id: inst.id,
         scenarioKey: inst.scenarioKey,
+        templateVersion: inst.templateVersion,
         level: inst.selection.level,
         mode: inst.selection.mode,
         difficulty: inst.selection.difficulty,
@@ -776,6 +798,7 @@ export async function history(limit = 20): Promise<AttemptSummary[]> {
     } catch { /* ignore */ }
     return {
       id: r.id, scenarioKey: r.scenarioKey, title: scenarioTitle(r.scenarioKey),
+      templateVersion: r.templateVersion ?? undefined,
       level: r.level as AnalystLevel, mode: r.mode as LearningMode, difficulty: r.difficulty as TrainingSelection['difficulty'],
       score: r.score, maxScore: r.maxScore, pct: r.maxScore ? Math.round((r.score / r.maxScore) * 100) : 0,
       durationSec: r.durationSec, hintsUsed: r.hintsUsed, completedAt: r.completedAt.toISOString(),

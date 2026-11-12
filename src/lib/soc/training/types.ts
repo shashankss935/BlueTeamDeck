@@ -109,6 +109,14 @@ export interface TrainingSelection {
   /* v30 — set by the Daily Challenge launcher: the local date (YYYY-MM-DD)
    * this run counts for. completeScenario() records the DailyRun row. */
   daily?: string
+  /* v48 R12 — optional generation seed: the same seed reproduces the same
+   * scenario values (hosts, IPs, hashes, noise mix) for replays and bug
+   * reports. Timestamps still anchor on the wall clock. */
+  seed?: number
+  /* v48 R11 — cross-level replay: the analyst deliberately re-runs a scenario
+   * from another tier ("remap this scenario to my level"). templateKey pins
+   * the exact scenario; the new level reshapes hints, noise and difficulty. */
+  crossLevel?: boolean
 }
 
 /* ---------------- scenario catalog ---------------- */
@@ -190,6 +198,9 @@ export interface ScenarioQueueItem {
 export interface ScenarioInstance {
   id: string
   scenarioKey: string
+  /* v48 R7 — TEMPLATE_VERSION at generation time: template edits no longer
+   * silently change what an old report refers to. */
+  templateVersion: string
   selection: TrainingSelection
   startedAt: string
   queue: ScenarioQueueItem[]
@@ -207,6 +218,9 @@ export interface SkillScore { got: number; max: number }
 export interface ScenarioReport {
   scenarioKey: string
   title: string
+  /* v48 R7 — carried from the instance so the report names the exact
+   * template generation it was graded against. */
+  templateVersion: string
   selection: TrainingSelection
   score: number
   maxScore: number
@@ -265,6 +279,9 @@ export interface AttemptSummary {
   id: string
   scenarioKey: string
   title: string
+  /* v48 R7 — the template generation this attempt was graded against
+   * (absent on pre-v48 rows). */
+  templateVersion?: string
   level: AnalystLevel
   mode: LearningMode
   difficulty: string

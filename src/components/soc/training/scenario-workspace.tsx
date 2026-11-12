@@ -391,12 +391,49 @@ export function ReportCard({ report, onBack, onRetry, onFollow }: {
         <Trophy className={cn('h-8 w-8', tone)} />
         <div>
           <div className="text-lg font-bold text-zinc-100">{report.pct}% <span className="text-sm font-normal text-zinc-500">· {report.title}</span></div>
-          <div className="text-[11px] text-zinc-500">{report.score}/{report.maxScore} points · {Math.round(report.durationSec / 60)} min · {report.selection.level} · {modeSpec(report.selection.mode).name} · {difficultySpec(report.selection.difficulty).name}</div>
+          <div className="text-[11px] text-zinc-500">{report.score}/{report.maxScore} points · {Math.round(report.durationSec / 60)} min · {report.selection.level} · {modeSpec(report.selection.mode).name} · {difficultySpec(report.selection.difficulty).name}{report.templateVersion ? <span className="ml-1 rounded bg-zinc-800 px-1 py-px font-mono text-[9px] text-zinc-500" title="Template library version this run was graded against">tpl {report.templateVersion}</span> : null}{report.selection.crossLevel ? <span className="ml-1 rounded bg-teal-500/15 px-1 py-px font-mono text-[9px] text-teal-400/80" title="Cross-level replay of another tier's scenario">cross-level</span> : null}</div>
         </div>
         <Button size="sm" variant="outline" onClick={onBack} className="ml-auto border-zinc-700 bg-zinc-900 text-xs">
           <ArrowLeft className="mr-1 h-3 w-3" /> Learning Center
         </Button>
         <Button size="sm" variant="outline" onClick={onRetry} className="border-zinc-700 bg-zinc-900 text-xs">Retry same setup</Button>
+      </div>
+
+      {/* v48 R11: cross-level replays — re-run THIS scenario at another tier.
+          Same evidence generator, same decision script family; the new level
+          recompiles hints (L1 directive / L3 Socratic), noise mix and the
+          difficulty spec, so the same incident teaches a different tier. */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2.5">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Remap this scenario to</span>
+        {(['L1', 'L2', 'L3'] as const).map((lv) => {
+          const isSame = lv === report.selection.level
+          const diff = lv === 'L3' ? 'advanced' : lv === 'L2' ? 'intermediate' : 'standard'
+          return (
+            <button
+              key={lv}
+              disabled={isSame}
+              onClick={() => onFollow({
+                level: lv,
+                mode: report.selection.mode,
+                categories: [],
+                difficulty: diff,
+                length: report.selection.length,
+                skills: [],
+                templateKey: report.scenarioKey,
+                crossLevel: true,
+              })}
+              className={cn(
+                'rounded-md border px-2.5 py-1 font-mono text-[10px] font-bold transition-colors',
+                isSame
+                  ? 'cursor-not-allowed border-zinc-800 bg-zinc-900/60 text-zinc-600'
+                  : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-teal-500/60 hover:text-teal-300',
+              )}
+              title={isSame ? `Already graded at ${lv}` : `Re-run this scenario at ${lv} — same evidence family, ${lv} script`}
+            >
+              {lv}{isSame ? ' · current' : ''}
+            </button>
+          )
+        })}
       </div>
 
       <p className={cn('rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 text-xs leading-relaxed text-zinc-300', 'border-l-2 border-l-teal-500/60')}>{report.verdictLine}</p>

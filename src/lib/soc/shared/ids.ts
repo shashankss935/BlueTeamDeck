@@ -258,8 +258,39 @@ export interface ChainContext {
 }
 
 // ---------- RNG helpers ----------
+// v48 R12: seedable generation. When a seed is set, rr/pick/hex draw from a
+// deterministic mulberry32 stream instead of Math.random, so the same seed
+// reproduces the same scenario VALUES (hosts, IPs, domains, hashes, ports,
+// noise mix) — reproducible bug reports, replays and stable test fixtures.
+// Timestamps still anchor on the wall clock by design. Default state is
+// unseeded: every existing call site keeps today's behavior.
+let _rngState = 0
+let _rngSeeded = false
+
+export function setSeed(seed: number): void {
+  _rngState = (seed >>> 0) || 1
+  _rngSeeded = true
+}
+
+export function clearSeed(): void {
+  _rngSeeded = false
+}
+
+export function seedActive(): boolean {
+  return _rngSeeded
+}
+
+function nextRand(): number {
+  if (!_rngSeeded) return Math.random()
+  _rngState = (_rngState + 0x6d2b79f5) | 0
+  let t = _rngState
+  t = Math.imul(t ^ (t >>> 15), t | 1)
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+
 export function rr(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min
+  return Math.floor(nextRand() * (max - min + 1)) + min
 }
 
 export function pick<T>(arr: readonly T[]): T {
