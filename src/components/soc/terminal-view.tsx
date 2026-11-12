@@ -514,7 +514,7 @@ export function TerminalView() {
           const r = t.lessons.filter((l) => progress.lessonsDone.includes(l.id)).length
           out(`  ${t.code.padEnd(8)} ${t.name.padEnd(46)} lessons ${r}/${t.lessons.length}`)
         })
-        out('\nCertification exams (Exam Center, 40–100 questions, pass at 70%):')
+        out('\nCertification exams (Exam Center, 40–110 questions incl. investigation cases, pass at 70%):')
         EXAM_CATALOG.forEach((e) => {
           const best = progress.quizScores[examKeyById(e.id)]
           const cert = isExamPassedById(e.id, best)
@@ -526,7 +526,7 @@ export function TerminalView() {
 
       case 'exams': {
         if (!progress) { out('Progress not loaded yet.', 'err'); break }
-        out('Certification exam program — three career-level exams + four specialist assessments (40–100 questions each):')
+        out('Certification exam program — three career-level exams + four specialist assessments (40–110 questions each, including hands-on investigation cases):')
         EXAM_CATALOG.forEach((e) => {
           const best = progress.quizScores[examKeyById(e.id)]
           const cert = isExamPassedById(e.id, best)

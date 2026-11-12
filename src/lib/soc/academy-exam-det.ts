@@ -1,12 +1,13 @@
 // ============================================================
 // CyberRange SOC — Certification exam · DET-401
-// Detection Engineering & Threat Content — 40 questions drawn
+// Detection Engineering & Threat Content — 40 knowledge questions + 5 investigation cases (v53) drawn
 // from the actual curriculum: lifecycle, telemetry, Sigma,
 // detection-as-code, YARA, efficacy testing, tuning and
 // intel-driven content.
 // ============================================================
 import type { ExamQuestion, SocExam } from './academy-types'
 import { balanceExam } from './exam-balance'
+import { INV_DET } from './academy-exam-investigations'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- lifecycle (6) ----
@@ -67,8 +68,8 @@ export const DET_EXAM: SocExam = balanceExam({
   name: 'DET-401 Detection Engineering Assessment',
   difficulty: 'Hard',
   tier: 'SPECIALIST',
-  blurb: 'The DET-401 final: 40 questions covering the actual curriculum — the detection lifecycle, telemetry and coverage, Sigma authoring, detection-as-code, YARA, purple-team efficacy testing, tuning and exclusions, and intelligence-driven content. 70% to pass. Grading is server-side; answers are never sent to the browser before you submit.',
+  blurb: 'The DET-401 final, in two parts: 40 knowledge questions covering the actual curriculum — the detection lifecycle, telemetry and coverage, Sigma authoring, detection-as-code, YARA, purple-team efficacy testing, tuning and exclusions, and intelligence-driven content — plus 5 hands-on detection-review cases (rule logic, FP tuning calls, efficacy results). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
   passPct: 0.7,
   xpPerCorrect: 12,
-  questions: QUESTIONS,
+  questions: [...QUESTIONS, ...INV_DET], // v53: + 5 detection-review cases
 })

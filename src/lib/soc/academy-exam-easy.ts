@@ -1,11 +1,13 @@
 // ============================================================
 // CyberRange SOC — Certification exam · EASY (Level 1)
-// 100 questions: foundational concepts and the basics of
+// 100 knowledge questions + 10 investigation cases (v53):
+// foundational concepts and the basics of
 // everything — SOC operations, networking, operating systems,
 // logs, SIEM, triage, common attacks, email, IR, tooling, intel.
 // ============================================================
 import type { ExamQuestion, SocExam } from './academy-types'
 import { balanceExam } from './exam-balance'
+import { INV_EASY } from './academy-exam-investigations'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- SOC & roles (10) ----
@@ -136,10 +138,10 @@ const EASY_EXAM_RAW: SocExam = {
   name: 'SOC Foundations Certification',
   difficulty: 'Easy',
   tier: 'L1',
-  blurb: 'Foundational concepts and the basics of everything: SOC operations, networking, Windows, Linux, logs, SIEM, triage, common attacks, email, incident response, tooling and threat intel. Passing this certifies L1-readiness.',
+  blurb: 'Foundational concepts and the basics of everything, in two parts: 100 knowledge questions across SOC operations, networking, Windows, Linux, logs, SIEM, triage, common attacks, email, incident response, tooling and threat intel — plus 10 hands-on investigation cases (real-looking logs, email headers and alert timelines) testing the calls an L1 makes on shift. Passing this certifies L1-readiness.',
   passPct: 0.7,
   xpPerCorrect: 3,
-  questions: QUESTIONS,
+  questions: [...QUESTIONS, ...INV_EASY], // v53: + 10 L1 investigation cases
 }
 
 // Deterministically spread the answer key across A/B/C/D (stable across reloads).

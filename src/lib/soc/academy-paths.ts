@@ -49,11 +49,11 @@ export interface CareerPath {
 }
 
 export const CAREER_PATHS: CareerPath[] = [
-  // ---------------- 01 · first SOC job ----------------
+  // ---------------- 01 · SOC Analyst Tier 1 ----------------
   {
     id: 'first-soc-job',
     code: 'PATH-01',
-    name: 'First SOC Job',
+    name: 'SOC Analyst — Tier 1',
     tagline: 'From zero to a defensible Tier 1 candidate.',
     audience: 'Career changers and graduates with no SOC experience yet — the path assumes nothing.',
     outcome: 'Walk into an L1 interview with proof: a completed course, a graded capstone shift and a certification score.',
@@ -80,16 +80,16 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'exam', ref: 'easy',
         label: 'SOC Foundations Certification',
-        detail: '100 questions, pass at 70%. The L1 gate: SOC operations, networking and OS fundamentals, logs and telemetry, triage, phishing and common attacks, IR basics and the Kill Chain.',
+        detail: '110 questions (100 knowledge + 10 hands-on investigation cases with real-looking logs, email headers and alert timelines), pass at 70% overall. The L1 gate: SOC operations, networking and OS fundamentals, logs and telemetry, triage, phishing and common attacks, IR basics and the Kill Chain — plus the on-shift analyst calls an L1 must make.',
       },
     ],
   },
 
-  // ---------------- 02 · L1 → L2 investigator ----------------
+  // ---------------- 02 · SOC Analyst Tier 2: investigator ----------------
   {
     id: 'incident-investigator',
     code: 'PATH-02',
-    name: 'Incident Investigator',
+    name: 'SOC Analyst — Tier 2',
     tagline: 'Answer "what actually happened and how far it spread".',
     audience: 'Working L1 analysts who keep handing off escalations and want to own the investigation instead.',
     outcome: 'Scope incidents across identity, endpoint and network telemetry and drive them through the NIST lifecycle.',
@@ -116,16 +116,16 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'exam', ref: 'medium',
         label: 'SOC Investigator Certification',
-        detail: '100 questions, pass at 70%. The L2 gate: investigation methodology, advanced Windows/Linux analysis, persistence, identity attacks, correlation, malware triage and IR at scope.',
+        detail: '110 questions (100 knowledge + 10 hands-on investigation cases: process trees, auth timelines, sandbox verdicts), pass at 70% overall. The L2 gate: investigation methodology, advanced Windows/Linux analysis, persistence, identity attacks, correlation, malware triage and IR at scope — plus actually scoping and working a case.',
       },
     ],
   },
 
-  // ---------------- 03 · senior: hunt & detect ----------------
+  // ---------------- 03 · SOC Analyst Tier 3: hunt & detect ----------------
   {
     id: 'senior-hunter',
     code: 'PATH-03',
-    name: 'Senior Craft: Hunt & Detect',
+    name: 'SOC Analyst — Tier 3',
     tagline: 'Find what no rule caught; fix what every rule misses.',
     audience: 'L2 investigators ready for hypothesis-driven hunting and detection engineering ownership.',
     outcome: 'Run mature hunts, write tuned detections, and produce the reports leadership quotes.',
@@ -152,7 +152,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'exam', ref: 'hard',
         label: 'SOC Specialist Certification',
-        detail: '100 questions, pass at 70%. The L3 gate: advanced incident analysis, hunting methodology, endpoint/identity/network hunting, SPL and KQL, detection engineering and tuning.',
+        detail: '110 questions (100 knowledge + 10 hands-on investigation cases: detection reviews, hunt telemetry, query debugging), pass at 70% overall. The L3 gate: advanced incident analysis, hunting methodology, endpoint/identity/network hunting, SPL and KQL, detection engineering and tuning.',
       },
     ],
   },
@@ -161,7 +161,7 @@ export const CAREER_PATHS: CareerPath[] = [
   {
     id: 'network-forensics',
     code: 'PATH-04',
-    name: 'Network Forensics Specialist',
+    name: 'Network Security Monitoring Specialist',
     tagline: 'Read the wire: packets, protocols and the stories they tell.',
     audience: 'Analysts who want network-depth: traffic analysis, C2 detection and lateral-movement evidence.',
     outcome: 'Reconstruct intrusions from the network side — packet to timeline.',
@@ -183,7 +183,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'exam', ref: 'wire',
         label: 'NET-401 Wire Assessment',
-        detail: '40 questions on the actual curriculum — packet analysis, protocol behavior, DNS and C2, lateral movement, detection and incident reconstruction. Pass at 70%.',
+        detail: '45 questions (40 knowledge + 5 hands-on wire-investigation cases) on the actual curriculum — packet analysis, protocol behavior, DNS and C2, lateral movement, detection and incident reconstruction. Pass at 70%.',
       },
     ],
   },
@@ -214,7 +214,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'exam', ref: 'cloud',
         label: 'CLOUD-401 Cloud & Identity Assessment',
-        detail: '40 questions on the curriculum — cloud SOC model, sign-in evidence, OAuth abuse, AiTM, M365 audit and BEC, CloudTrail and hybrid paths. Pass at 70%.',
+        detail: '45 questions (40 knowledge + 5 hands-on tenant-investigation cases) on the curriculum — cloud SOC model, sign-in evidence, OAuth abuse, AiTM, M365 audit and BEC, CloudTrail and hybrid paths. Pass at 70%.',
       },
     ],
   },
@@ -250,7 +250,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'exam', ref: 'det',
         label: 'DET-401 Detection Engineering Assessment',
-        detail: '40 questions on the curriculum — lifecycle, coverage, Sigma, detection-as-code, YARA, purple teaming and tuning. Pass at 70%.',
+        detail: '45 questions (40 knowledge + 5 hands-on detection-review cases: rule logic, FP tuning calls, efficacy results) on the curriculum — lifecycle, coverage, Sigma, detection-as-code, YARA, purple teaming and tuning. Pass at 70%.',
       },
     ],
   },
@@ -286,7 +286,7 @@ export const CAREER_PATHS: CareerPath[] = [
       {
         kind: 'exam', ref: 'cti',
         label: 'CTI-401 Cyber Threat Intelligence Assessment',
-        detail: '40 questions on the curriculum — PIRs, the intelligence lifecycle, F3EAD, attribution, STIX/TAXII/MISP and operationalization. Pass at 70%.',
+        detail: '45 questions (40 knowledge + 5 hands-on intel-investigation cases: IOC pivoting, campaign clustering, feed grading) on the curriculum — PIRs, the intelligence lifecycle, F3EAD, attribution, STIX/TAXII/MISP and operationalization. Pass at 70%.',
       },
     ],
   },

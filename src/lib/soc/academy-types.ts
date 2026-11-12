@@ -196,7 +196,24 @@ export interface GlossaryTerm {
   related?: string[]
 }
 
-/** One multiple-choice certification-exam question. */
+/** One synthetic evidence artifact inside an exam investigation case (v53). */
+export interface ExamCaseArtifact {
+  /** human label, e.g. 'Windows Security event 4688 — process creation' */
+  label: string
+  /** evidence kind — reuses the lesson-workspace badges */
+  kind: EvidenceKind
+  /** the artifact itself (synthetic training data) — rendered in a code block */
+  content: string
+}
+
+/** v53 — the case file handed to the analyst before an investigation question. */
+export interface ExamCaseFile {
+  /** the alert / incident context the analyst is handed */
+  scenario: string
+  artifacts: ExamCaseArtifact[]
+}
+
+/** One certification-exam question. Investigation questions (v53) carry a case file. */
 export interface ExamQuestion {
   q: string
   options: string[]
@@ -204,6 +221,8 @@ export interface ExamQuestion {
   explain: string
   /** knowledge area, e.g. 'Networking' — powers the score breakdown */
   topic: string
+  /** v53 — when present the question is a hands-on investigation: scenario + evidence first, analyst call after */
+  caseFile?: ExamCaseFile
 }
 
 /** A certification exam in the course program (incl. the specialist assessments). */

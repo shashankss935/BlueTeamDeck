@@ -1,6 +1,7 @@
 // ============================================================
 // CyberRange SOC — Certification exam · HARD (Level 3)
-// 100 questions: the specialist tier — threat hunting,
+// 100 knowledge questions + 10 investigation cases (v53): the
+// specialist tier — threat hunting,
 // digital forensics, advanced malware analysis, APT campaign
 // tracking, detection engineering, purple teaming, major
 // incident command, behavioral analytics, insider threat,
@@ -8,6 +9,7 @@
 // ============================================================
 import type { ExamQuestion, SocExam } from './academy-types'
 import { balanceExam } from './exam-balance'
+import { INV_HARD } from './academy-exam-investigations'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- threat hunting (12) ----
@@ -136,10 +138,10 @@ const HARD_EXAM_RAW: SocExam = {
   name: 'SOC Specialist Certification',
   difficulty: 'Hard',
   tier: 'L3',
-  blurb: 'The specialist tier: threat hunting methodology, disk and memory forensics, advanced malware analysis, APT campaign tracking, detection engineering as code, purple-team validation, major incident command, behavioral analytics, insider threat, and SOC architecture & automation. Passing this certifies L3-readiness.',
+  blurb: 'The specialist tier, in two parts: 100 knowledge questions across threat hunting methodology, disk and memory forensics, advanced malware analysis, APT campaign tracking, detection engineering as code, purple-team validation, major incident command, behavioral analytics, insider threat, and SOC architecture & automation — plus 10 hands-on investigation cases (detection reviews, hunt telemetry, query debugging) testing senior judgment. Passing this certifies L3-readiness.',
   passPct: 0.7,
   xpPerCorrect: 8,
-  questions: QUESTIONS,
+  questions: [...QUESTIONS, ...INV_HARD], // v53: + 10 L3 investigation cases
 }
 
 // Deterministically spread the answer key across A/B/C/D (stable across reloads).

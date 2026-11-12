@@ -481,7 +481,7 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
       <div>
         <h2 className="mb-2.5 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
           <Trophy className="h-4 w-4 text-cyan-400" /> Career certifications
-          <span className="text-[10.5px] font-normal text-zinc-600">one gate per level — 100 questions each, pass at 70%</span>
+          <span className="text-[10.5px] font-normal text-zinc-600">one gate per level — {CAREER_EXAMS[0]?.count ?? 110} questions each (knowledge + investigation cases), pass at 70%</span>
         </h2>
         <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
           {CAREER_EXAMS.map((exam) => (

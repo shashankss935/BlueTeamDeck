@@ -1,6 +1,6 @@
 // ============================================================
 // CyberRange SOC — Certification exam · CTI-401
-// Cyber Threat Intelligence Analyst — 40 questions drawn from
+// Cyber Threat Intelligence Analyst — 40 knowledge questions + 5 investigation cases (v53) drawn from
 // the actual curriculum: PIRs and the lifecycle, collection and
 // feeds, F3EAD and analytic technique, actor tracking,
 // attribution, STIX/TAXII/MISP/OpenCTI, operationalization and
@@ -8,6 +8,7 @@
 // ============================================================
 import type { ExamQuestion, SocExam } from './academy-types'
 import { balanceExam } from './exam-balance'
+import { INV_CTI } from './academy-exam-investigations'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- lifecycle & PIRs (6) ----
@@ -68,8 +69,8 @@ export const CTI_EXAM: SocExam = balanceExam({
   name: 'CTI-401 Cyber Threat Intelligence Assessment',
   difficulty: 'Medium',
   tier: 'SPECIALIST',
-  blurb: 'The CTI-401 final: 40 questions covering the actual curriculum — PIRs and the intelligence lifecycle, collection and source evaluation, F3EAD and analytic techniques, actor tracking and attribution, STIX/TAXII/MISP/OpenCTI, operationalization and stakeholder products. 70% to pass. Grading is server-side; answers are never sent to the browser before you submit.',
+  blurb: 'The CTI-401 final, in two parts: 40 knowledge questions covering the actual curriculum — PIRs and the intelligence lifecycle, collection and source evaluation, F3EAD and analytic techniques, actor tracking and attribution, STIX/TAXII/MISP/OpenCTI, operationalization and stakeholder products — plus 5 hands-on intel-investigation cases (IOC pivoting, campaign clustering, feed grading). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
   passPct: 0.7,
   xpPerCorrect: 12,
-  questions: QUESTIONS,
+  questions: [...QUESTIONS, ...INV_CTI], // v53: + 5 intel-investigation cases
 })

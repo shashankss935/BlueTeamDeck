@@ -1,19 +1,21 @@
 // ============================================================
-// CyberRange SOC — NET-401 Wire Assessment (40 questions)
+// CyberRange SOC — NET-401 Wire Assessment (45: 40 knowledge + 5 investigation cases)
 // Server-side only: answers ship via /api/soc/academy/exam, which
 // strips them before delivery and grades after submission.
 // ============================================================
 import type { SocExam } from './academy-types'
+import { INV_WIRE } from './academy-exam-investigations'
 
 export const WIRE_EXAM: SocExam = {
   id: 'wire',
   name: 'NET-401 Wire Assessment',
   difficulty: 'Medium',
   tier: 'SPECIALIST',
-  blurb: 'The NET-401 final: 40 questions covering the actual curriculum — packet analysis, protocol behavior, DNS and C2 traffic, lateral movement, detection and visibility, and incident reconstruction. 70% to pass. Grading is server-side; answers are never sent to the browser before you submit.',
+  blurb: 'The NET-401 final, in two parts: 40 knowledge questions covering the actual curriculum — packet analysis, protocol behavior, DNS and C2 traffic, lateral movement, detection and visibility, and incident reconstruction — plus 5 hands-on wire-investigation cases (packet and flow evidence, beacon reconstruction). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
   passPct: 0.7,
   xpPerCorrect: 12,
-  questions: [
+  questions: [ // v53: + 5 wire-investigation cases spread across the bank
+    ...INV_WIRE,
     // ---- Packet Fundamentals (5) ----
     { topic: 'Packet Fundamentals', q: 'One outbound HTTPS session crosses an access switch, the core router, the stateful edge firewall and the forward proxy, and each device logs it differently. Which statement explains the four records?', options: ['NAT rewrites the conversation at every hop, so only the proxy saw the true addresses', 'The devices use different NTP sources, so each effectively recorded a different conversation', 'Encapsulation assigns each device a reading depth — the switch sees Ethernet (MACs), the router IP addresses, the firewall the 5-tuple, and the proxy the full application request — so each log holds different fields', 'Only the proxy actually forwarded the session; the other three devices merely observed copies of it'], answer: 2, explain: 'Encapsulation is a division of labor: each layer only reads its own header, so a switch logs MACs, a router logs IPs, a stateful firewall logs the 5-tuple and a proxy logs the URL, host and user agent. NAT happens at the edge, not every hop; clock skew changes when an event appears to happen, not which fields a device can record; and switches and routers really do forward the frames.' },
     { topic: 'Packet Fundamentals', q: 'You hold a SPAN capture from the core switch covering a 20-minute window. A reviewer asks why a suspicious file transfer between two same-VLAN workstations appears nowhere in it. The defensible answer:', options: ['Same-subnet frames switch directly and never traverse the monitored uplink, so absence from this capture is expected — pull a port-level capture or the switch CAM and flow data', 'The transfer was encrypted, so Wireshark dropped those packets from the file', 'The workstations used IPv6, which SPAN ports cannot mirror', 'The switch discarded the frames because they violated the VLAN access policy'], answer: 0, explain: 'A SPAN sees only what crosses the monitored ports; same-VLAN traffic short-circuits the uplink entirely, so "absent from my pcap" is not "absent from the network" — record the gap and pivot to CAM, port-level capture or flow data. Encryption hides content, not packets; IPv6 mirrors like any other traffic; and a policy violation would itself have produced a DENY record.' },

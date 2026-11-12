@@ -25,7 +25,15 @@ export async function GET(req: NextRequest) {
   const id = searchParams.get('id') ?? ''
   const exam = findExam(id)
   if (!exam) return NextResponse.json({ ok: false, message: 'exam not found' }, { status: 404 })
-  const questions = exam.questions.map((q) => ({ q: q.q, options: q.options, topic: q.topic }))
+  // v53: investigation case files ship WITH the question — they contain
+  // only the scenario + synthetic evidence artifacts, never answer data.
+  // `answer` and `explain` remain server-only until POST grading.
+  const questions = exam.questions.map((q) => ({
+    q: q.q,
+    options: q.options,
+    topic: q.topic,
+    ...(q.caseFile ? { caseFile: q.caseFile } : {}),
+  }))
   return NextResponse.json({
     ok: true,
     id: exam.id,

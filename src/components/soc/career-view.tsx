@@ -861,7 +861,7 @@ export function CareerView() {
               ))}
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-zinc-600">
-              Exams are 40–100 questions each in the Academy Exam Center — pass mark 70%. Certified exams stay on your record.
+              Exams are 40–110 questions each in the Academy Exam Center (specialist + career gates include hands-on investigation cases) — pass mark 70%. Certified exams stay on your record.
             </p>
           </Panel>
         </div>

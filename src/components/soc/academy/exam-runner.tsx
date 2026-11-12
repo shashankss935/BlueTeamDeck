@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { DIFFICULTY_STYLES, isExamPassedById, examKeyById, type ExamId } from '@/lib/soc/academy-exam-registry'
 import type { QuizGradeResult } from '@/lib/soc/academy-quiz-types'
+import type { ExamCaseFile } from '@/lib/soc/academy-types'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
@@ -25,12 +26,36 @@ import { Panel } from '../bits'
 import { AiButton, AiPanel, useAiTask } from '../ai/ai-kit'
 import type { QuizCoachData } from '@/lib/soc/ai-tasks'
 import {
-  AlertTriangle, Award, CheckCircle2, ChevronLeft, FileSignature, ListChecks,
+  AlertTriangle, Award, CheckCircle2, ChevronLeft, FileSignature, FolderOpen, ListChecks,
   RefreshCw, RotateCcw, Target, Timer,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 10
+
+/** v53 — the case file an investigation question is answered from: scenario + synthetic evidence artifacts. */
+function CaseFileBlock({ caseFile }: { caseFile: ExamCaseFile }) {
+  return (
+    <div className="mt-2.5 rounded-xl border border-violet-500/25 bg-violet-500/[0.04] p-3">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-violet-300">
+        <FolderOpen className="h-3.5 w-3.5" /> Case file — investigation
+      </div>
+      <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-300">{caseFile.scenario}</p>
+      <div className="mt-2.5 space-y-2">
+        {caseFile.artifacts.map((a, ai) => (
+          <div key={ai} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/80">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-2.5 py-1.5">
+              <span className="text-[10.5px] font-semibold leading-snug text-zinc-300">{a.label}</span>
+              <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-px font-mono text-[9px] uppercase text-zinc-500">{a.kind}</span>
+            </div>
+            <pre className="overflow-x-auto px-2.5 py-2 font-mono text-[10.5px] leading-relaxed text-zinc-400">{a.content}</pre>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[10.5px] italic text-zinc-600">All evidence above is synthetic training data authored for this exam.</p>
+    </div>
+  )
+}
 
 /** Wire shape of GET /api/soc/academy/exam — questions with answers/explanations stripped. */
 interface ExamWire {
@@ -44,7 +69,7 @@ interface ExamWire {
   xpPerCorrect: number
   total: number
   topics: string[]
-  questions: Array<{ q: string; options: string[]; topic: string }>
+  questions: Array<{ q: string; options: string[]; topic: string; caseFile?: ExamCaseFile }>
 }
 
 /** Wire shape of POST /api/soc/academy/exam — the server's authoritative grading result. */
@@ -100,6 +125,8 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   }, [started, result])
 
   const total = exam?.questions.length ?? 0
+  // v53: the investigation part — questions that carry a case file
+  const invCount = exam?.questions.filter((q) => q.caseFile).length ?? 0
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const answered = Object.keys(answers).length
   const need = exam?.passMark ?? 0
@@ -206,10 +233,22 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             ))}
           </div>
 
+          {/* v53: the investigation part */}
+          {invCount > 0 ? (
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5 text-[12px] leading-relaxed text-violet-200">
+              <FolderOpen className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" />
+              <span>
+                <span className="font-bold text-violet-300">Part B — investigation ({invCount} case-file question{invCount > 1 ? 's' : ''}):</span> these hand you the
+                artifacts a real analyst works from — logs, email headers, event timelines, sandbox reports — and ask for the call you would make on shift.
+                Same server-side grading, same pass mark; the case files are marked violet in the question palette.
+              </span>
+            </div>
+          ) : null}
+
           <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5 text-[11.5px] leading-relaxed text-zinc-500">
-            <span className="font-bold text-zinc-300">How it works:</span> {total} multiple-choice questions served {PAGE_SIZE} per page, delivered and graded on the server —
-            the correct answers never exist in your browser until you submit. Unanswered questions count as wrong. After submitting you get a full answer review with
-            explanations and a per-topic score breakdown. Your best score is kept; only the improvement pays XP.
+            <span className="font-bold text-zinc-300">How it works:</span> {total} questions served {PAGE_SIZE} per page ({invCount > 0 ? `${total - invCount} knowledge + ${invCount} investigation` : 'all knowledge'}),
+            delivered and graded on the server — the correct answers never exist in your browser until you submit. Unanswered questions count as wrong. After submitting you get a full
+            answer review with explanations and a per-topic score breakdown. Your best score is kept; only the improvement pays XP.
           </div>
 
           <Button size="sm" className="mt-5 h-11 w-full bg-cyan-500 text-sm font-bold text-zinc-950 hover:bg-cyan-400" onClick={() => setStarted(true)}>
@@ -345,12 +384,14 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
               {reviewList.map(({ q, i, res }) => {
                 const chosen = answers[i]
                 return (
-                  <div key={i} className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+                  <div key={i} className={cn('rounded-xl border bg-zinc-900/40 p-4', q.caseFile ? 'border-violet-500/30' : 'border-zinc-800')}>
                     <div className="text-[13px] font-semibold leading-snug text-zinc-200">
                       <span className="mr-2 font-mono text-[10px] text-zinc-500">Q{i + 1}</span>
-                      <span className="mr-2 rounded bg-zinc-800 px-1.5 py-px text-[9px] uppercase tracking-wide text-zinc-500">{q.topic}</span>
+                      <span className={cn('mr-2 rounded px-1.5 py-px text-[9px] uppercase tracking-wide',
+                        q.caseFile ? 'bg-violet-500/15 text-violet-300' : 'bg-zinc-800 text-zinc-500')}>{q.topic}</span>
                       {q.q}
                     </div>
+                    {q.caseFile ? <CaseFileBlock caseFile={q.caseFile} /> : null}
                     <div className="mt-2.5 space-y-1.5">
                       {q.options.map((o, oi) => {
                         const isAnswer = res.answerIndex === oi
@@ -407,17 +448,19 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
         </div>
         <Progress value={(answered / total) * 100} className="mt-2.5 h-1 bg-zinc-800" />
 
-        {/* question palette */}
+        {/* question palette — investigation items marked violet */}
         <div className="mt-3 grid grid-cols-10 gap-1 sm:grid-cols-[repeat(20,minmax(0,1fr))]">
-          {exam.questions.map((_, i) => {
+          {exam.questions.map((q, i) => {
             const onPage = i >= page * PAGE_SIZE && i < (page + 1) * PAGE_SIZE
+            const isInv = q.caseFile != null
             return (
               <button
                 key={i}
                 onClick={() => setPage(Math.floor(i / PAGE_SIZE))}
                 className={cn(
                   'h-6 rounded-md text-[9.5px] font-mono font-bold transition-colors',
-                  answers[i] != null ? 'bg-teal-500/20 text-teal-300 hover:bg-teal-500/30'
+                  answers[i] != null
+                    ? isInv ? 'bg-violet-500/25 text-violet-300 hover:bg-violet-500/40' : 'bg-teal-500/20 text-teal-300 hover:bg-teal-500/30'
                     : onPage ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800 text-zinc-500 hover:bg-zinc-700 hover:text-zinc-300',
                 )}
               >
@@ -434,14 +477,16 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
           const qi = page * PAGE_SIZE + pageQs.indexOf(q)
           const chosen = answers[qi]
           return (
-            <Panel key={qi}>
+            <Panel key={qi} className={cn(q.caseFile && 'border-violet-500/30')}>
               <div className="flex items-start justify-between gap-2.5">
                 <div className="text-[13px] font-semibold leading-snug text-zinc-200">
                   <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-md border border-zinc-700 bg-zinc-900 font-mono text-[10px] font-bold text-cyan-300">{qi + 1}</span>
                   {q.q}
                 </div>
-                <span className="shrink-0 rounded-md bg-zinc-800 px-1.5 py-px text-[9px] uppercase tracking-wide text-zinc-500">{q.topic}</span>
+                <span className={cn('shrink-0 rounded-md px-1.5 py-px text-[9px] uppercase tracking-wide',
+                  q.caseFile ? 'bg-violet-500/15 text-violet-300' : 'bg-zinc-800 text-zinc-500')}>{q.topic}</span>
               </div>
+              {q.caseFile ? <CaseFileBlock caseFile={q.caseFile} /> : null}
               <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
                 {q.options.map((o, oi) => {
                   const isChosen = chosen === oi

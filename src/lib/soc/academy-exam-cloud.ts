@@ -1,12 +1,13 @@
 // ============================================================
 // CyberRange SOC — Certification exam · CLOUD-401
-// Cloud & Identity Security Operations — 40 questions drawn from
+// Cloud & Identity Security Operations — 40 knowledge questions + 5 investigation cases (v53) drawn from
 // the actual curriculum: cloud SOC model, Entra ID sign-ins,
 // OAuth abuse, AiTM and stolen sessions, M365 and BEC, AWS
 // CloudTrail, storage exposure, hybrid identity.
 // ============================================================
 import type { ExamQuestion, SocExam } from './academy-types'
 import { balanceExam } from './exam-balance'
+import { INV_CLOUD } from './academy-exam-investigations'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- cloud SOC model (6) ----
@@ -67,8 +68,8 @@ export const CLOUD_EXAM: SocExam = balanceExam({
   name: 'CLOUD-401 Cloud & Identity Assessment',
   difficulty: 'Medium',
   tier: 'SPECIALIST',
-  blurb: 'The CLOUD-401 final: 40 questions covering the actual curriculum — the cloud SOC model, Entra ID sign-in evidence, OAuth and consent abuse, AiTM and stolen sessions, M365 audit and BEC, AWS CloudTrail, storage exposure and hybrid attack paths. 70% to pass. Grading is server-side; answers are never sent to the browser before you submit.',
+  blurb: 'The CLOUD-401 final, in two parts: 40 knowledge questions covering the actual curriculum — the cloud SOC model, Entra ID sign-in evidence, OAuth and consent abuse, AiTM and stolen sessions, M365 audit and BEC, AWS CloudTrail, storage exposure and hybrid attack paths — plus 5 hands-on tenant-investigation cases (sign-in logs, audit trails, consent grants). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
   passPct: 0.7,
   xpPerCorrect: 12,
-  questions: QUESTIONS,
+  questions: [...QUESTIONS, ...INV_CLOUD], // v53: + 5 tenant-investigation cases
 })

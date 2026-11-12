@@ -89,13 +89,14 @@ check(dupTitles.length === 0, `duplicate lesson titles: ${[...new Set(dupTitles)
 
 // --- Exams ---
 const exams = [
-  { name: 'EASY', exam: EASY_EXAM, expect: 100 },
-  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 100 },
-  { name: 'HARD', exam: HARD_EXAM, expect: 100 },
-  { name: 'WIRE', exam: WIRE_EXAM, expect: 40 },
-  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 40 },
-  { name: 'DET', exam: DET_EXAM, expect: 40 },
-  { name: 'CTI', exam: CTI_EXAM, expect: 40 },
+  // v53: 100 knowledge + 10 investigation cases for the career gates, 40 + 5 for specialists
+  { name: 'EASY', exam: EASY_EXAM, expect: 110, expectCases: 10 },
+  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 110, expectCases: 10 },
+  { name: 'HARD', exam: HARD_EXAM, expect: 110, expectCases: 10 },
+  { name: 'WIRE', exam: WIRE_EXAM, expect: 45, expectCases: 5 },
+  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 45, expectCases: 5 },
+  { name: 'DET', exam: DET_EXAM, expect: 45, expectCases: 5 },
+  { name: 'CTI', exam: CTI_EXAM, expect: 45, expectCases: 5 },
 ]
 const allQTexts: string[] = []
 for (const e of exams) {
@@ -112,8 +113,21 @@ for (const e of exams) {
     check(!!q.explain && q.explain.length > 20, `${e.name} q${i + 1} "${q.q.slice(0, 40)}": weak explanation`)
     const optSet = new Set(q.options || [])
     check(optSet.size === (q.options || []).length, `${e.name} q${i + 1} "${q.q.slice(0, 40)}": duplicate options`)
+    // v53: investigation case files must be complete — scenario + labeled evidence artifacts
+    if (q.caseFile) {
+      check(!!q.caseFile.scenario && q.caseFile.scenario.length > 20, `${e.name} q${i + 1} "${q.q.slice(0, 40)}": case-file scenario too thin`)
+      check(Array.isArray(q.caseFile.artifacts) && q.caseFile.artifacts.length >= 1, `${e.name} q${i + 1}: case file has no evidence artifacts`)
+      q.caseFile.artifacts.forEach((a, ai) => {
+        check(!!a.label && a.label.length > 5, `${e.name} q${i + 1} artifact ${ai}: missing label`)
+        check(!!a.content && a.content.length > 20, `${e.name} q${i + 1} artifact ${ai}: empty evidence content`)
+        check(!!a.kind, `${e.name} q${i + 1} artifact ${ai}: missing evidence kind`)
+      })
+    }
   }
-  console.log(`  ${e.name}: ${qs.length} questions, ${seenTopics.size} topics`)
+  // v53: every certification exam must have its hands-on investigation part
+  const caseCount = qs.filter((q) => q.caseFile).length
+  check(caseCount === e.expectCases, `${e.name}: expected ${e.expectCases} investigation cases, got ${caseCount}`)
+  console.log(`  ${e.name}: ${qs.length} questions (${caseCount} investigation cases), ${seenTopics.size} topics`)
 }
 const dupQ = allQTexts.filter((q, i) => allQTexts.indexOf(q) !== i)
 check(dupQ.length === 0, `duplicate question texts: ${[...new Set(dupQ)].slice(0, 5).join(' | ')}`)
