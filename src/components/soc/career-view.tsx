@@ -24,9 +24,10 @@ import {
 } from 'recharts'
 import {
   Trophy, TrendingUp, RotateCcw, Award, Target, Brain, Flame,
-  BookOpen, Wrench, Siren, Radar as RadarIcon, Crosshair, Lock, Shield, ShieldCheck,
+  BookOpen, Wrench, Siren, Radar as RadarIcon, Crosshair, ShieldAlert, Shield, ShieldCheck,
   GraduationCap, Dumbbell, Star, Route, Download, Medal, FlaskConical,
-  Compass, Map, CircleCheck, Circle, ArrowRight, Crosshair as CrosshairIcon, Scale, Play,
+  Compass, Map, CircleCheck, Circle, ArrowRight, Crosshair as CrosshairIcon, Scale,
+  Network, Radio, Search, CheckCircle2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AiButton, useAiTask } from './ai/ai-kit'
@@ -36,6 +37,7 @@ import { SKILLS as TRAINING_SKILLS, TRAINING_PATHS, skillName } from '@/lib/soc/
 import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCourses, trackCerts, trackSkillTargets, type CareerMetricBag, type CareerReq, type CareerCourseRef } from '@/lib/soc/career-paths'
 import { trackExtras } from '@/lib/soc/academy-modules'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
+import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import type { HuntSession } from '@/lib/soc/hunt'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 
@@ -199,13 +201,14 @@ const ACH_ICONS: Record<string, typeof Trophy> = {
   medal: Award, pen: BookOpen, book: BookOpen, wrench: Wrench, graduation: Trophy,
   award: Trophy, coffee: Trophy, zap: Flame, shield: Shield, 'shield-check': ShieldCheck, crown: Trophy,
   'book-open': BookOpen, certificate: Award, dumbbell: Dumbbell, star: Star, crosshair: Crosshair,
-  route: Route,
+  route: Route, target: Target, 'check-circle': CheckCircle2, radar: RadarIcon,
+  network: Network, search: Search, radio: Radio,
 }
 
 const SKILLS = [
   { id: 'triage', label: 'Alert Triage', icon: RadarIcon, test: (p: { totalTriages: number; correctTriages: number }) => p.totalTriages > 0 ? (p.correctTriages / Math.max(1, p.totalTriages)) * Math.min(1, p.totalTriages / 15) : 0 },
   { id: 'escalation', label: 'Escalation Judgment', icon: Siren, test: (p: { escalations: number }) => Math.min(1, p.escalations / 8) },
-  { id: 'ir', label: 'Incident Response', icon: Lock, test: (p: { incidentsClosed: number }) => Math.min(1, p.incidentsClosed / 3) },
+  { id: 'ir', label: 'Incident Response', icon: ShieldAlert, test: (p: { incidentsClosed: number }) => Math.min(1, p.incidentsClosed / 3) },
   { id: 'playbooks', label: 'Process & Playbooks', icon: BookOpen, test: (p: { playbooksUsed: number }) => Math.min(1, p.playbooksUsed / 4) },
 ]
 
@@ -288,10 +291,12 @@ export function CareerView() {
     (id) => (progress.quizScores[lessonKcKey(id)] ?? 0) >= KC_PASS,
   )
 
-  // practical skills observed from the session
+  // practical skills observed from the session (denominator derived from the
+  // template library — a hardcoded count had gone stale as alerts grew)
   const seenTypes = new Set(alerts.map((a) => a.type))
+  const TOTAL_ALERT_TYPES = new Set(ALERT_TEMPLATES.map((t) => t.type)).size
   const practical = [
-    { label: 'Alert scenarios observed', value: `${seenTypes.size}/28`, pct: Math.min(1, seenTypes.size / 28), hint: 'Different detection types you have actually worked' },
+    { label: 'Alert scenarios observed', value: `${seenTypes.size}/${TOTAL_ALERT_TYPES}`, pct: Math.min(1, seenTypes.size / TOTAL_ALERT_TYPES), hint: 'Different detection types you have actually worked' },
     { label: 'Attack chains handled', value: `${new Set(alerts.filter((a) => a.chainId).map((a) => a.chainId)).size}`, pct: Math.min(1, new Set(alerts.filter((a) => a.chainId).map((a) => a.chainId)).size / 5), hint: 'Correlated multi-stage campaigns seen through' },
     { label: 'Intel pivots available', value: `${alerts.filter((a) => a.enrichment.intelHits.some((h) => !h.verdict.includes('no hits') && !h.verdict.includes('clean'))).length} enriched`, pct: 1, hint: 'Alerts with real intel context to practice pivoting' },
   ]
@@ -365,8 +370,8 @@ export function CareerView() {
       'CYBERRANGE SOC — ANALYST CAREER REPORT',
       `Generated: ${new Date().toISOString()}`,
       '',
-      `Rank: ${level.name} (${level.role}) — ${p.xp} XP`,
-      level.next ? `Next: ${level.next.name} in ${level.next.min - p.xp} XP` : 'Maximum rank achieved',
+      `Rank: ${level.name} (${level.role}) — ${p.xp + labXp} XP${labXp ? ` (incl. ${labXp} Investigation School)` : ''}`,
+      level.next ? `Next: ${level.next.name} in ${level.next.min - p.xp - labXp} XP` : 'Maximum rank achieved',
       '',
       'PERFORMANCE',
       `  Triage accuracy      : ${metrics?.accuracy ?? 0}% (${p.correctTriages}/${p.totalTriages} correct)`,
@@ -378,7 +383,7 @@ export function CareerView() {
       '',
       'SKILLS',
       ...SKILLS.map((s) => `  ${s.label.padEnd(24)} ${Math.round(s.test(p) * 100)}%`),
-      `  Knowledge (Academy)   ${Math.min(100, Math.round((verifiedLessons.length / TOTAL_LESSONS) * 100))}%  (${verifiedLessons.length} verified lessons)`,
+      `  Knowledge (Academy)   ${Math.min(100, Math.round((verifiedLessons.length / TOTAL_LESSONS) * 100))}%  (${verifiedLessons.length} verified of ${p.lessonsDone.length} read)`,
       `  Training Lab          ${tProfile && tProfile.attempts > 0 ? Math.round(tProfile.avgPct) + '%' : 'no attempts yet'}`,
       '',
       'CERTIFICATIONS',
@@ -396,9 +401,11 @@ export function CareerView() {
         { ok: p.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
         { ok: verifiedLessons.length >= 5, text: 'Completed Academy coursework (5+ verified lessons)' },
         { ok: certsEarned >= 1, text: 'Earned a certification (career or specialist exam)' },
+        { ok: bag.huntsClosed >= 1, text: 'Filed a threat hunt report with a documented outcome' },
+        { ok: p.achievements.length >= 3, text: 'Unlocked 3+ achievements' },
       ].map((c) => `  [${c.ok ? 'x' : ' '}] ${c.text}`),
       '',
-      'Generated by CyberRange SOC training platform — https://example.local',
+      'Generated by CyberRange SOC training platform',
     ]
     const blob = new Blob([lines.join('\n')], { type: 'text/plain' })
     const url = URL.createObjectURL(blob)
@@ -416,7 +423,7 @@ export function CareerView() {
           <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
             <TrendingUp className="h-5 w-5 text-amber-400" /> Career Progress
           </h1>
-          <p className="text-xs text-zinc-500">Your analyst development record — XP, rank, skills, certifications and achievements. Progress persists in the database across sessions.</p>
+          <p className="text-xs text-zinc-500">Your analyst development record — every number here is earned from graded work: knowledge checks passed, exams scored, scenarios graded, hunts filed. Persisted in the database across sessions.</p>
         </div>
         <div className="flex items-center gap-2">
           <AiButton
@@ -463,13 +470,17 @@ export function CareerView() {
         </div>
       </Tilt>
 
-      {/* stats grid */}
+      {/* stats grid — the verified record at a glance */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
           { label: 'Triage accuracy', value: `${metrics?.accuracy ?? 0}%`, sub: `${progress.correctTriages}/${progress.totalTriages} correct` },
           { label: 'Best streak', value: progress.bestStreak, sub: 'consecutive correct' },
           { label: 'Escalations', value: progress.escalations, sub: 'tier transfers made' },
           { label: 'Incidents closed', value: progress.incidentsClosed, sub: 'full NIST lifecycle' },
+          { label: 'Verified lessons', value: verifiedLessons.length, sub: `of ${TOTAL_LESSONS} · ${progress.lessonsDone.length} read` },
+          { label: 'Certifications', value: `${certsEarned}/${EXAM_CATALOG.length}`, sub: 'exams passed at the gate' },
+          { label: 'Graded scenarios', value: bag.scenarios, sub: `avg ${bag.avgPct}% in the Training Lab` },
+          { label: 'Hunt reports', value: bag.huntsClosed, sub: `${bag.huntTp} TP · ${bag.huntGap} gap${bag.huntGap === 1 ? '' : 's'} found` },
         ].map((s) => (
           <div key={s.label} className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
             <div className="text-[10px] uppercase tracking-wider text-zinc-500">{s.label}</div>
@@ -892,8 +903,9 @@ export function CareerView() {
             { ok: progress.escalations >= 3, text: 'Practiced escalation judgment with handoffs' },
             { ok: progress.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
             { ok: progress.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
-            { ok: (progress.lessonsDone?.length ?? 0) >= 5, text: 'Completed Academy coursework (5+ lessons)' },
+            { ok: verifiedLessons.length >= 5, text: 'Completed Academy coursework (5+ verified lessons)' },
             { ok: EXAM_CATALOG.some((e) => isExamPassedById(e.id, (progress.quizScores ?? {})[examKeyById(e.id)])), text: 'Earned a certification (career or specialist exam)' },
+            { ok: bag.huntsClosed >= 1, text: 'Filed a threat hunt report with a documented outcome' },
             { ok: progress.achievements.length >= 3, text: 'Unlocked 3+ achievements' },
           ].map((c) => (
             <div key={c.text} className={cn('flex items-center gap-2 rounded border px-2.5 py-2 text-[11px]', c.ok ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300' : 'border-zinc-800 bg-zinc-900/40 text-zinc-500')}>

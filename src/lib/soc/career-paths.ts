@@ -318,7 +318,7 @@ const COURSES: Record<string, CareerCourseRef[]> = {
     { ref: 'soc101-m4', kind: 'module', label: 'SOC-101 · SIEM, EDR, and Security Telemetry', note: 'Know the sensors that generate every alert you judge.' },
     { ref: 'soc101-m6', kind: 'module', label: 'SOC-101 · Phishing and Common Attack Indicators', note: 'Pattern library for the phishing you will see daily.' },
     { ref: 'soc101-m8', kind: 'module', label: 'SOC-101 · Cyber Kill Chain Fundamentals', note: 'Place every alert on the chain before you classify it.' },
-    { ref: 'easy', kind: 'exam', label: 'SOC-101 · SOC Foundations Certification', note: 'The L1 gate exam — 100 questions, 70% to pass.' },
+    { ref: 'easy', kind: 'exam', label: 'SOC-101 · SOC Foundations Certification', note: 'The L1 gate exam — 110 questions incl. investigation cases, 77 to pass.' },
     { ref: 'foundations', kind: 'lab', label: 'Lab · SOC Analyst Foundations', note: 'Guided L1 scenarios on the Foundations path.' },
   ],
   'soc-l2': [
@@ -326,7 +326,7 @@ const COURSES: Record<string, CareerCourseRef[]> = {
     { ref: 'soc201-m6', kind: 'module', label: 'SOC-201 · Endpoint and Network Correlation', note: 'Stitch process trees to flow records — the L2 core skill.' },
     { ref: 'soc201-m7', kind: 'module', label: 'SOC-201 · Malware Triage', note: 'Detonation artifacts, process trees, IOC extraction.' },
     { ref: 'soc201-m9', kind: 'module', label: 'SOC-201 · Incident Scope and Response', note: 'Declare, scope and command an incident end to end.' },
-    { ref: 'medium', kind: 'exam', label: 'SOC-201 · SOC Investigator Certification', note: 'The L2 certification — 100 questions.' },
+    { ref: 'medium', kind: 'exam', label: 'SOC-201 · SOC Investigator Certification', note: 'The L2 certification — 110 questions incl. investigation cases.' },
     { ref: 'ir-path', kind: 'lab', label: 'Lab · Incident Response Path', note: 'Multi-stage IR exercises at L2 difficulty.' },
   ],
   'soc-l3': [
@@ -385,6 +385,21 @@ const COURSES: Record<string, CareerCourseRef[]> = {
     { ref: 'ir-path', kind: 'lab', label: 'Lab · Incident Response Path', note: 'You will sign off on these decisions — make them first.' },
     { ref: 'advanced-ir', kind: 'lab', label: 'Lab · Advanced IR Path', note: 'Command-level exercises for after-action culture.' },
   ],
+  'vuln-mgmt': [
+    { ref: 'det401-m1', kind: 'module', label: 'DET-401 · Lifecycle and Telemetry Foundations', note: 'Where vulnerability and exploit telemetry comes from.' },
+    { ref: 'soc201-m13', kind: 'module', label: 'SOC-201 · Attacker Tooling and Infrastructure', note: 'Exploit and tooling behavior — context for VPR-style scoring.' },
+    { ref: 'easy', kind: 'exam', label: 'SOC-101 · SOC Foundations Certification', note: 'The credibility baseline the VM reqs ask for.' },
+    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Assessment', note: 'The specialist exam closest to the VM bench.' },
+    { ref: 'siem', kind: 'lab', label: 'Lab · SIEM Query Craft Path', note: 'Query fluency over the scan and exploit data VM runs on.' },
+  ],
+  'malware-analyst': [
+    { ref: 'soc201-m7', kind: 'module', label: 'SOC-201 · Malware Triage', note: 'Detonation artifacts, process trees, IOC extraction.' },
+    { ref: 'soc201-m3', kind: 'module', label: 'SOC-201 · Persistence and Suspicious Execution', note: 'The persistence mechanisms every sample hunt checks.' },
+    { ref: 'soc201-m13', kind: 'module', label: 'SOC-201 · Attacker Tooling and Infrastructure', note: 'C2 and loader infrastructure — campaign clustering input.' },
+    { ref: 'det401-m3', kind: 'module', label: 'DET-401 · YARA and Efficacy Testing', note: 'Turn sample behavior into tested signature logic.' },
+    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Assessment', note: 'The specialist exam for the signature bench.' },
+    { ref: 'detection-eng', kind: 'lab', label: 'Lab · Detection Engineering Path', note: 'Signature-logic drills on real scenario behavior.' },
+  ],
 }
 
 export function trackCourses(trackId: string): CareerCourseRef[] {
@@ -421,17 +436,17 @@ const INDUSTRY_CERTS: Record<string, IndustryCert[]> = {
   'threat-hunter': [
     { name: 'eCTHP', vendor: 'INE/eLearnSecurity', note: 'Purpose-built for the hypothesis-driven hunt loop.' },
     { name: 'GCTI', vendor: 'GIAC (SANS)', note: 'Threat intelligence — intel-driven hunts.' },
-    { name: 'TH100/TH200', vendor: 'Triage & Active Countermeasures', note: 'Practical hunting coursework.' },
+    { name: 'GCIH', vendor: 'GIAC (SANS)', note: 'Incident handling — where a confirmed hunt hands off.' },
   ],
   'detection-engineer': [
-    { name: 'GEDIC', vendor: 'GIAC (SANS)', note: 'Detection engineering — the exact role bench.' },
+    { name: 'GCDA', vendor: 'GIAC (SANS)', note: 'Certified Detection Analyst — the exact role bench.' },
     { name: 'eCIR', vendor: 'INE/eLearnSecurity', note: 'Incident response with detection focus.' },
     { name: 'SC-200', vendor: 'Microsoft', note: 'Analytics rules and detections in Sentinel.' },
   ],
   dfir: [
     { name: 'GCFE', vendor: 'GIAC (SANS)', note: 'Windows forensics — the entry DFIR cert.' },
     { name: 'GCFA', vendor: 'GIAC (SANS)', note: 'Advanced forensics — memory, timeline depth.' },
-    { name: 'CDFP', vendor: ' Practical DFIR', note: 'Vendor-neutral forensic practitioner.' },
+    { name: 'CHFI', vendor: 'EC-Council', note: 'Computer hacking forensic investigator — vendor-neutral alternative.' },
   ],
   cti: [
     { name: 'GCTI', vendor: 'GIAC (SANS)', note: 'The CTI credential — cycle, products, attribution.' },
@@ -449,7 +464,7 @@ const INDUSTRY_CERTS: Record<string, IndustryCert[]> = {
     { name: 'CISM', vendor: 'ISACA', note: 'Security management — the manager cert.' },
   ],
   'vuln-mgmt': [
-    { name: 'CompTIA Vulnerability Management', vendor: 'CompTIA', note: 'Purpose-built VM cert (VULN-001).' },
+    { name: 'CySA+', vendor: 'CompTIA', note: 'Vulnerability management is its core domain — the natural VM cert.' },
     { name: 'Security+', vendor: 'CompTIA', note: 'Baseline for system-owner conversations.' },
     { name: 'GPEN', vendor: 'GIAC (SANS)', note: 'Penetration-testing literacy sharpens scanner judgment.' },
   ],

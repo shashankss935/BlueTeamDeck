@@ -277,3 +277,23 @@ Each item above is sized to be one focused PR with its own tests; none requires 
 - **Live probe** (`scripts/probe-v54-gate.ts`, against the running dev server): naked click → rejected `(0/5)`; real graded check → 5/5 +15 XP; same click → succeeds with `xpDelta=0`; record banks the lesson; profile XP gain = graded check only. **ALL GREEN.**
 - **Tests:** full suite **388/388** (0 new tests needed — the gate is behavior-preserving for every legitimately completed lesson); lint 0; tsc clean; build green. Probe footprint disclosed: the probe passed SOC-101/l1-01's check legitimately (5/5) and banked it, +15 XP on the dev profile.
 
+## 24. v55 — Career Progress full redesign: every line audited, every content claim verified (2026-11-12)
+
+### R36. Twelve defects found and fixed; every number on the page is earned, derived, or web-verified — ✅ DONE (verified 2026-11-12)
+- **Why (user feedback):** "completely redesign the Career Progress — check every code, every mistake, every place of content." A line-by-line audit of `career-view.tsx` (1031 lines), `career-paths.ts` (527), `academy.ts`, `training/types.ts`, the exam registry and `use-lab-xp` surfaced twelve real defects:
+  1. **UI job-readiness checklist still counted raw `lessonsDone`** — v54 fixed only the export copy; the on-screen "5+ lessons" item now uses the verified count.
+  2. **Achievement icon map missed 6 keys** (`target`, `check-circle`, `radar`, `network`, `search`, `radio`) — 6 achievements silently rendered the generic Trophy fallback; real icons wired (Target, CheckCircle2, Radar, Network, Search, Radio).
+  3. **Stale exam counts in 4 achievement descriptions** — "100 questions" → 110 (scholar-l1/l2/l3), wire "40 questions" → 45.
+  4. **Stale exam counts in course notes** — easy "100 questions, 70% to pass" → "110 questions incl. investigation cases, 77 to pass"; medium → 110.
+  5. **vuln-mgmt + malware-analyst had NO curriculum** — the two v26 tracks were never added to the COURSES map; built from verified ids only (det401-m1, soc201-m13, soc201-m7/m3, det401-m3, `det` exam, `siem`/`detection-eng` paths).
+  6. **Invented vendor certifications** — web-verified and replaced: GEDIC → **GCDA** (GIAC Certified Detection Analyst, giac.org); "CDFP / ` Practical DFIR`" (unverifiable + leading-space typo) → **CHFI** (EC-Council); "TH100/TH200 Triage & Active Countermeasures" → **GCIH**; "CompTIA Vulnerability Management (VULN-001)" (no evidence it exists) → **CySA+**. The rest (BTL1/2, SC-200, AZ-500, GCIH/GCFA/GCFE/GCTI/GPEN/GREM, CTIA, eCTHP, CISM, PMP, ISO 27001 LI) are real and kept.
+  7. **"Alert scenarios observed x/28" — the 28 was hardcoded**; the template library carries 46 distinct types. Now derived from `ALERT_TEMPLATES` so it cannot go stale again.
+  8. **Export report XP mismatch** — the rank line used raw `p.xp` while the UI rank uses `xp + labXp`; both now consistent (Investigation School included and labeled).
+  9. **Placeholder URL in the export footer** (`https://example.local`) — removed.
+  10. **Icon hygiene** — Incident Response skill used the `Lock` icon (v54's lock leaked onto the wrong element) → `ShieldAlert`; dead `Play` import removed.
+  11. **Stats grid grew from 4 to 8 cards** — adds Verified lessons (x/152 · y read), Certifications (n/7), Graded scenarios (avg %), Hunt reports (TP/gap) — the verified record at a glance.
+  12. **UI and export checklists diverged** — synced to the same 9 items; both gain "Filed a threat hunt report with a documented outcome".
+  - Header subtitle rewritten to the verified-work contract ("every number here is earned from graded work").
+- **Tests:** `tests/career-v55.test.ts` — 11 regression tests pinning every fix: curriculum completeness (no track without courses), every ref resolves to a real module/exam/lab id, 110/45 copy matches the exam meta, no invented cert names, verified replacements present, vendor whitespace guard, skill targets only name graded skills, achievement-icon map covers every used key (source-parsed), alert-type denominator derived (≥40). Suite **388 → 399/399**; lint 0; tsc clean; build green. Live: SPA 200, insights API serving, v54 gate probe still ALL GREEN (check +15 XP, completion +0).
+
+
