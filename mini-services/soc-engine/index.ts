@@ -303,12 +303,21 @@ function emitAlert(alert: EngineAlert, meta: EmitMeta) {
   if (alert.chainId) mix.campaign += 1
   else if (alert.groundTruth === 'True Positive') mix.attack += 1
   else mix.noise += 1
+  // v60 P1.8: per-lane counters + severity distribution
+  const lane = meta.eventKind === 'attack-single' ? 'attackSingle' : meta.eventKind
+  if (lane && lane in queueMix) queueMix[lane as keyof typeof queueMix] += 1
+  severityCounts[alert.severity] = (severityCounts[alert.severity] ?? 0) + 1
   io.emit('alert:new', publicAlert)
   void pushToPlatform(alert, grading)
 }
 
 // v59 — what the queue is made of (mirrored into engine:status)
 const mix = { noise: 0, attack: 0, campaign: 0 }
+// v60 P1.8 — HONEST queue telemetry: the five pipeline lanes (not three)
+// plus the severity distribution, so probes and dashboards can assert the
+// real queue shape. Legacy `mix` stays for older consumers.
+const queueMix = { noise: 0, attackSingle: 0, campaign: 0, burst: 0, duplicate: 0 }
+const severityCounts: Record<string, number> = { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0 }
 /** spacing state for the decision model — burst/campaign cooldowns */
 let lastCampaignAt = 0
 let lastBurstAt = 0
@@ -501,6 +510,9 @@ function statusPayload() {
     generated,
     // v59: what the queue is made of — noise vs attack singles vs campaigns
     mix: { ...mix },
+    // v60 P1.8: the honest five-lane mix + severity distribution
+    queueMix: { ...queueMix },
+    severityCounts: { ...severityCounts },
     // v60: the tier actually driving generation right now (session override or global)
     effectiveTier: { key: active.key, label: active.label, source: sessions.size === 1 && sessions.values().next().value?.tier ? 'session' : 'global' },
     sessions: sessions.size,

@@ -7,7 +7,26 @@
 import { io } from 'socket.io-client'
 
 const seconds = Number(process.argv[2] ?? 180)
-const socket = io('http://127.0.0.1:3004', { path: '/', transports: ['polling'], timeout: 8000 })
+const ASSERT = process.argv.includes('--assert')
+
+// v60 P1.2: fetch a handshake ticket from the platform when it is reachable
+// (strict mode requires it; insecure dev falls back to anonymous analyst)
+async function ticket(): Promise<string | undefined> {
+  try {
+    const r = await fetch('http://localhost:3000/api/soc/engine-ticket', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'queue-probe' }),
+    })
+    if (!r.ok) return undefined
+    const d = await r.json() as { ticket?: string }
+    return d.ticket
+  } catch { return undefined }
+}
+
+const ticketPromise = ticket()
+const socket = io('http://127.0.0.1:3004', {
+  path: '/', transports: ['polling'], timeout: 8000,
+  auth: async (cb) => cb({ ticket: await ticketPromise, sessionId: 'queue-probe' }),
+})
 
 const t0 = Date.now()
 let noise = 0, attack = 0, campaign = 0, total = 0
@@ -24,6 +43,20 @@ setTimeout(() => {
   console.log(`severity=${JSON.stringify(sevCount)}`)
   const top = Object.entries(byRule).sort((a, b) => b[1] - a[1]).slice(0, 6)
   console.log(`topRules=${top.map(([k, n]) => `${k}:${n}`).join(' ')}`)
+  if (ASSERT) {
+    // v60 P1.8 — the probe asserts what the reference document claims:
+    // noise dominates the singles at advance, and severity is not stuck high
+    const singles = noise + attack
+    const share = noise / Math.max(1, singles)
+    const problems: string[] = []
+    if (total < 60) problems.push(`sample too small: ${total}`)
+    if (share < 0.5) problems.push(`noise share of singles ${share.toFixed(2)} < 0.5 at advance`)
+    const critHigh = (sevCount['Critical'] ?? 0) + (sevCount['High'] ?? 0)
+    if (critHigh / Math.max(1, total) > 0.6) problems.push(`Critical+High ${(critHigh / total * 100).toFixed(0)}% > 60% — the firehose is back`)
+    console.log(`ASSERT noiseShareOfSingles=${share.toFixed(2)} critHigh=${(critHigh / Math.max(1, total) * 100).toFixed(0)}%`)
+    done(problems.length ? 1 : 0)
+    return
+  }
   done(0)
 }, seconds * 1000)
 

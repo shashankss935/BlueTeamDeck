@@ -37,6 +37,10 @@ export interface AdversaryMemory {
 export const MEMORY_VERSION = 1
 export const MAX_ADVERSARIES = 12
 export const MAX_ENCOUNTERS = 20
+/** v60 P1.7: global budget across the whole memory file — belt and braces
+ *  on top of the per-adversary / per-pool caps. When the budget is hit, the
+ *  OLDEST encounters (least-recently-active adversary first) rotate out. */
+export const TOTAL_ENCOUNTERS_CAP = 500
 
 export function memoryKey(extIP: string, domain: string): string {
   return `${extIP}|${domain}`
@@ -73,6 +77,20 @@ export function rememberEncounter(
   if (mem.adversaries.length > MAX_ADVERSARIES) {
     mem.adversaries.sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : -1))
     mem.adversaries.length = MAX_ADVERSARIES
+  }
+  // v60 P1.7: global encounter budget — rotate the oldest encounters out
+  let total = mem.adversaries.reduce((n, a) => n + a.encounters.length, 0)
+  if (total > TOTAL_ENCOUNTERS_CAP) {
+    const oldestFirst = [...mem.adversaries].sort((a, b) => (a.lastSeen > b.lastSeen ? 1 : -1))
+    for (const a of oldestFirst) {
+      while (total > TOTAL_ENCOUNTERS_CAP && a.encounters.length) {
+        a.encounters.shift()
+        total -= 1
+      }
+      if (total <= TOTAL_ENCOUNTERS_CAP) break
+    }
+    // drop adversaries left with no encounters at all
+    mem.adversaries = mem.adversaries.filter((a) => a.encounters.length > 0)
   }
   return mem
 }
