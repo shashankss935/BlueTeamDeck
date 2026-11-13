@@ -293,6 +293,34 @@ function nextRand(): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
+// v60 P1.3: the rng becomes a first-class object — `mulberry32(seed)` returns
+// an explicit `Rng` that the DECISION layer threads through its pure functions
+// (decideNextAlert & co). The content layer (rr/pick/hex via setSeed) keeps the
+// module-scoped stream: one seed at session start reproduces the whole run.
+export interface Rng {
+  next(): number
+}
+
+export function mulberry32(seed: number): Rng {
+  let a = (seed >>> 0) || 1
+  return {
+    next(): number {
+      a = (a + 0x6d2b79f5) | 0
+      let t = a
+      t = Math.imul(t ^ (t >>> 15), t | 1)
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    },
+  }
+}
+
+/** One draw from the active stream: Math.random when unseeded, the seeded
+ *  mulberry32 stream after setSeed(). Used by code that cannot take an
+ *  explicit Rng parameter (weighted catalogue picks, content builders). */
+export function rand(): number {
+  return nextRand()
+}
+
 export function rr(min: number, max: number): number {
   return Math.floor(nextRand() * (max - min + 1)) + min
 }

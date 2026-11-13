@@ -7,7 +7,7 @@ import { createServer } from 'http'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { Server } from 'socket.io'
 import {
-  rr, pick, hex, makeAlertId, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
+  rr, pick, hex, makeAlertId, mulberry32, setSeed, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
   MALICIOUS_DOMAINS, type EngineAlert, type ChainContext,
 } from '../../src/lib/soc/shared/ids'
 import {
@@ -20,7 +20,7 @@ import {
 import {
   INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey,
   advanceChainPick, ADVANCE_RETURN_CHANCE,
-  decideNextAlert, pickNoiseTemplate, activityFactor, REPEAT_EVERY_MS,
+  decideNextAlert, pickNoiseTemplate, activityFactor, companyClock, REPEAT_EVERY_MS,
   type IntensitySpec, type BurstFamily,
 } from '../../src/lib/soc/shared/intensity'
 
@@ -69,6 +69,22 @@ let intensity: IntensitySpec = loadIntensity()
 let generated = 0
 const startedAt = Date.now()
 const logBuffer: Array<{ t: number; source: string; level: string; text: string }> = []
+
+// ------------------------------------------------------------
+// v60 P1.3 — seeded session. One seed drives BOTH randomness
+// layers: the explicit decision rng (decideNextAlert & picks) and
+// the content stream (setSeed → rr/pick/hex/rand). Same seed +
+// same synthetic clock reproduces the same run (replays, tests).
+// SOC_SESSION_SEED pins the seed; otherwise crypto-random.
+// ------------------------------------------------------------
+const SESSION_SEED = process.env.SOC_SESSION_SEED
+  ? (Number(process.env.SOC_SESSION_SEED) >>> 0 || 1)
+  : new Uint32Array(crypto.getRandomValues(new Uint32Array(1)))[0] || 1
+setSeed(SESSION_SEED)
+const sessionRng = mulberry32(SESSION_SEED)
+
+// v60 P1.4 — the business-day rhythm follows the COMPANY's clock
+const COMPANY_TZ = process.env.COMPANY_TZ || undefined
 
 // ------------------------------------------------------------
 // v52 campaign memory — the adversary remembers.
@@ -203,8 +219,8 @@ let lastBurstAt = 0
 
 function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversary> }) {
   // v58 advance: campaigns prefer the longest, most multi-step chains —
-  // an advanced adversary runs the full kill chain
-  const chain = intensity.key === 'advance' ? advanceChainPick(CHAINS) : pick(CHAINS)
+  // an advanced adversary runs the full kill chain (rng injected, v60 P1.3)
+  const chain = intensity.key === 'advance' ? advanceChainPick(CHAINS, sessionRng) : pick(CHAINS)
   const ret = opts?.returning
   const ctx: ChainContext = {
     // v52: a returning adversary REUSES its recorded infrastructure — every
@@ -257,10 +273,10 @@ function startBurst(family: BurstFamily) {
     : null
   console.log(`[engine] burst ${family.key} (${family.label}) — ${count} alerts over ${(windowMs / 1000).toFixed(0)}s`)
   for (let i = 0; i < count; i++) {
-    const tmplKey = family.templateKeys[Math.floor(Math.random() * family.templateKeys.length)]
+    const tmplKey = family.templateKeys[Math.floor(sessionRng.next() * family.templateKeys.length)]
     const tmpl = ALERT_TEMPLATES.find((t) => t.key === tmplKey)
     if (!tmpl) continue
-    const at = Math.random() * windowMs
+    const at = sessionRng.next() * windowMs
     setTimeout(() => {
       // guarded: the live feed outlives any single bad alert
       try {
@@ -292,15 +308,16 @@ function scheduleNextAlert() {
     // degrade to a skipped alert, never a silent stop of the whole feed
     try {
       const now = Date.now()
-      const d = new Date(now)
-      // v59 business-day rhythm: the company clock drives the tempo
-      const factor = activityFactor(d.getHours(), d.getDay() === 0 || d.getDay() === 6, intensity.activityBias)
+      // v60 P1.4: hour/weekend come from the COMPANY clock (COMPANY_TZ), not
+      // the host clock — the rhythm follows the company, wherever it sits
+      const { hour, weekend } = companyClock(now, COMPANY_TZ)
+      const factor = activityFactor(hour, weekend, intensity.activityBias)
       const decision = decideNextAlert(intensity, {
         now,
-        hour: d.getHours(),
-        weekend: d.getDay() === 0 || d.getDay() === 6,
+        hour,
+        weekend,
         lastCampaignAt, lastBurstAt,
-      })
+      }, sessionRng)
       if (decision.kind === 'campaign') {
         lastCampaignAt = now
         // v52: ~30% of chains are a returning adversary; v58 advance
@@ -308,7 +325,7 @@ function scheduleNextAlert() {
         const returnChance = intensity.key === 'advance' ? ADVANCE_RETURN_CHANCE : RETURN_CHANCE
         const ret = forceReturnNext
           ? (forceReturnNext = false, pickReturningAdversary(memory, now, 5_000))
-          : (Math.random() < returnChance ? pickReturningAdversary(memory, now, RETURN_MIN_AGE_MS) : null)
+          : (sessionRng.next() < returnChance ? pickReturningAdversary(memory, now, RETURN_MIN_AGE_MS) : null)
         startChain(ret ? { returning: ret } : undefined)
       } else if (decision.kind === 'burst') {
         lastBurstAt = now
@@ -332,8 +349,8 @@ function scheduleNextAlert() {
 
 /** current activity factor for the re-arm delay */
 function activityFactorNow(): number {
-  const d = new Date()
-  return activityFactor(d.getHours(), d.getDay() === 0 || d.getDay() === 6, intensity.activityBias)
+  const { hour, weekend } = companyClock(Date.now(), COMPANY_TZ)
+  return activityFactor(hour, weekend, intensity.activityBias)
 }
 
 function setIntensity(key: string): boolean {

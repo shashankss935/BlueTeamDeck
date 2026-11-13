@@ -24,6 +24,7 @@
 // Extracted from the engine service so all of it is testable.
 // ============================================================
 import { ALERT_TEMPLATES, weightedTemplate, type AlertTemplate } from './templates'
+import type { Rng } from './ids'
 
 export interface IntensitySpec {
   key: string
@@ -101,25 +102,30 @@ export const BURST_MIN_GAP_MS = 90_000
 export const REPEAT_EVERY_MS: [number, number] = [8_000, 30_000]
 
 /** Decide what the engine generates next. Pure: same inputs → same
- *  distribution, no I/O, no clock reads (the caller passes `now`). */
-export function decideNextAlert(spec: IntensitySpec, st: QueueModelState): QueueDecision {
-  const roll = Math.random()
+ *  distribution, no I/O, no clock reads (the caller passes `now`).
+ *  v60 P1.3: randomness is an injected `Rng` — same seed reproduces the
+ *  same decision sequence. Omitted rng falls back to Math.random (the
+ *  legacy behavior; the engine always injects). */
+export function decideNextAlert(spec: IntensitySpec, st: QueueModelState, rng?: Rng): QueueDecision {
+  const next = rng ? () => rng.next() : Math.random
+  const roll = next()
   if (roll < spec.campaignChance && st.now - st.lastCampaignAt > CAMPAIGN_MIN_GAP_MS) {
     return { kind: 'campaign', repeats: 0 }
   }
   if (roll < spec.campaignChance + spec.burstChance && st.now - st.lastBurstAt > BURST_MIN_GAP_MS) {
-    return { kind: 'burst', burstFamily: pickBurstFamily(), repeats: 0 }
+    return { kind: 'burst', burstFamily: pickBurstFamily(rng), repeats: 0 }
   }
   // single alert — noise or attack; noise dominates at every tier
   const night = st.hour >= 22 || st.hour < 7
-  if (Math.random() < spec.noiseShare) {
-    return { kind: 'noise-single', prefer: night ? 'automation' : 'user', repeats: refires(spec) }
+  if (next() < spec.noiseShare) {
+    return { kind: 'noise-single', prefer: night ? 'automation' : 'user', repeats: refires(spec, rng) }
   }
-  return { kind: 'attack-single', repeats: refires(spec) }
+  return { kind: 'attack-single', repeats: refires(spec, rng) }
 }
 
-function refires(spec: IntensitySpec): number {
-  return Math.random() < spec.repeatChance ? 1 + Math.floor(Math.random() * 3) : 0
+function refires(spec: IntensitySpec, rng?: Rng): number {
+  const next = rng ? () => rng.next() : Math.random
+  return next() < spec.repeatChance ? 1 + Math.floor(next() * 3) : 0
 }
 
 // ------------------------------------------------------------
@@ -147,8 +153,9 @@ export const BURST_FAMILIES: BurstFamily[] = [
   { key: 'mail-storm',    label: 'Bulk mail storm',            templateKeys: ['marketing-blast', 'mail-autoresponder-links'],    count: [5, 10], windowSec: [30, 80],  sharedInfrastructure: false },
 ]
 
-export function pickBurstFamily(): BurstFamily {
-  return BURST_FAMILIES[Math.floor(Math.random() * BURST_FAMILIES.length)]
+export function pickBurstFamily(rng?: Rng): BurstFamily {
+  const next = rng ? () => rng.next() : Math.random
+  return BURST_FAMILIES[Math.floor(next() * BURST_FAMILIES.length)]
 }
 
 // ------------------------------------------------------------
@@ -168,19 +175,30 @@ export const NOISE_USER_KEYS = new Set([
   'crm-quarter-export', 'mail-autoresponder-links', 'vpn-mfa-flaky', 'pentest',
 ])
 
+/** noise/FP/benign pool — templates are static, so the ground-truth filter
+ *  runs once and is cached (v60: was 98 gen() calls per pick). */
+let _noisePool: AlertTemplate[] | null = null
+function noisePool(): AlertTemplate[] {
+  if (!_noisePool) {
+    _noisePool = ALERT_TEMPLATES.filter((t) => {
+      const g = t.gen().groundTruth
+      return g === 'False Positive' || g === 'Benign True Positive'
+    })
+  }
+  return _noisePool
+}
+
 /** pick a noise/FP/benign template, optionally flavored for the clock.
  *  Weighted within the eligible subset; falls back to the full noise
- *  set when the preferred subset is empty. */
-export function pickNoiseTemplate(prefer?: 'automation' | 'user'): AlertTemplate {
-  const noise = ALERT_TEMPLATES.filter((t) => {
-    const g = t.gen().groundTruth
-    return g === 'False Positive' || g === 'Benign True Positive'
-  })
+ *  set when the preferred subset is empty. v60 P1.3: rng injected. */
+export function pickNoiseTemplate(prefer?: 'automation' | 'user', rng?: Rng): AlertTemplate {
+  const next = rng ? () => rng.next() : Math.random
+  const noise = noisePool()
   const keys = prefer === 'automation' ? NOISE_AUTOMATION_KEYS : prefer === 'user' ? NOISE_USER_KEYS : null
   const pool = keys ? noise.filter((t) => keys.has(t.key)) : []
   const chosen = pool.length ? pool : noise
   const total = chosen.reduce((s, t) => s + t.weight, 0)
-  let roll = Math.random() * total
+  let roll = next() * total
   for (const t of chosen) {
     roll -= t.weight
     if (roll <= 0) return t
@@ -222,11 +240,36 @@ export const ADVANCE_RETURN_CHANCE = 0.6
 /** advance: campaigns pick the longest, most multi-step chains —
  *  an advanced adversary runs the full kill chain, not a 2-step
  *  smash-and-grab. Pure preference order on CHAINS. */
-export function advanceChainPick<T extends { steps: Array<unknown> }>(chains: T[]): T {
+export function advanceChainPick<T extends { steps: Array<unknown> }>(chains: T[], rng?: Rng): T {
   if (!chains.length) throw new Error('advanceChainPick: empty chains')
   // prefer 4+ step chains, then 3, then any; tie-break random
+  const next = rng ? () => rng.next() : Math.random
   const rank = (c: T) => c.steps.length >= 4 ? 0 : c.steps.length === 3 ? 1 : 2
   const best = Math.min(...chains.map(rank))
   const top = chains.filter((c) => rank(c) === best)
-  return top[Math.floor(Math.random() * top.length)]
+  return top[Math.floor(next() * top.length)]
+}
+
+// ------------------------------------------------------------
+// v60 P1.4 — company timezone clock. The business-day rhythm and
+// the night/day noise flavor follow the COMPANY's clock, not the
+// host clock. `COMPANY_TZ` is an IANA zone name (default: host
+// local time, preserving today's behavior). Invalid zones degrade
+// to local time — never throw.
+// ------------------------------------------------------------
+export function companyClock(nowMs: number, tz?: string): { hour: number; weekend: boolean } {
+  if (!tz) {
+    const d = new Date(nowMs)
+    return { hour: d.getHours(), weekend: d.getDay() === 0 || d.getDay() === 6 }
+  }
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hour12: false, hour: '2-digit', weekday: 'short',
+    }).formatToParts(new Date(nowMs))
+    const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0') % 24
+    const wd = parts.find((p) => p.type === 'weekday')?.value ?? 'Mon'
+    return { hour, weekend: wd === 'Sat' || wd === 'Sun' }
+  } catch {
+    return companyClock(nowMs, undefined)
+  }
 }

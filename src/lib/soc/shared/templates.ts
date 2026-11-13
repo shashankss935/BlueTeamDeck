@@ -12,7 +12,7 @@
 
 import {
   type EngineAlert, type Severity, type ChainContext,
-  rr, pick, hex, logTs, isoMinus, EXTERNAL_IPS, INTERNAL_IPS, HOSTNAMES, WORKSTATIONS,
+  rr, pick, hex, logTs, isoMinus, rand, EXTERNAL_IPS, INTERNAL_IPS, HOSTNAMES, WORKSTATIONS,
   USERNAMES, MALICIOUS_DOMAINS, enrichmentFor, makeAlertId,
 } from './ids'
 import { buildEvidence, metaForKey } from './evidence'
@@ -1902,7 +1902,9 @@ export const CHAINS: ChainDef[] = [
 
 export function weightedTemplate(): AlertTemplate {
   const total = ALERT_TEMPLATES.reduce((s, t) => s + t.weight, 0)
-  let roll = Math.random() * total
+  // v60 P1.3: draw from the seedable stream (rand()) instead of Math.random
+  // so setSeed() reproduces attack-single picks too
+  let roll = rand() * total
   for (const t of ALERT_TEMPLATES) {
     roll -= t.weight
     if (roll <= 0) return t
