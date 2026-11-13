@@ -122,18 +122,27 @@ describe('v59: the queue decision model', () => {
     }
   })
 
-  test('night hours prefer automation noise, day prefers user noise', () => {
+  test('night hours prefer automation noise, day prefers user noise (rhythm ON — the kept v59 behavior)', () => {
     let nightAuto = 0, dayUser = 0
     for (let n = 0; n < 500; n++) {
-      const d = decideNextAlert(INTENSITIES.normal, { ...open, hour: 3 })
+      const d = decideNextAlert(INTENSITIES.normal, { ...open, hour: 3 }, undefined, true)
       if (d.kind === 'noise-single' && d.prefer === 'automation') nightAuto += 1
     }
     for (let n = 0; n < 500; n++) {
-      const d = decideNextAlert(INTENSITIES.normal, { ...open, hour: 14 })
+      const d = decideNextAlert(INTENSITIES.normal, { ...open, hour: 14 }, undefined, true)
       if (d.kind === 'noise-single' && d.prefer === 'user') dayUser += 1
     }
     expect(nightAuto).toBeGreaterThan(0)
     expect(dayUser).toBeGreaterThan(0)
+  })
+
+  test('v60 P1.4: rhythm OFF (default) — noise draws from the whole slice, no clock preference', () => {
+    for (let n = 0; n < 500; n++) {
+      const d = decideNextAlert(INTENSITIES.normal, { ...open, hour: 3 })
+      if (d.kind === 'noise-single') expect(d.prefer).toBeUndefined()
+      const d2 = decideNextAlert(INTENSITIES.normal, { ...open, hour: 14 })
+      if (d2.kind === 'noise-single') expect(d2.prefer).toBeUndefined()
+    }
   })
 
   test('refires: some singles spawn near-duplicate clusters', () => {
@@ -191,18 +200,25 @@ describe('v59: noise picking', () => {
 })
 
 describe('v59: business-day rhythm', () => {
-  test('mid-morning is faster than 03:00 (higher factor)', () => {
-    expect(activityFactor(10, false, 1)).toBeGreaterThan(activityFactor(3, false, 1))
+  test('mid-morning is faster than 03:00 (higher factor) — rhythm ON', () => {
+    expect(activityFactor(10, false, 1, true)).toBeGreaterThan(activityFactor(3, false, 1, true))
   })
 
-  test('weekends are quieter than the same weekday hour', () => {
-    expect(activityFactor(14, true, 0.8)).toBeLessThan(activityFactor(14, false, 0.8))
+  test('weekends are quieter than the same weekday hour — rhythm ON', () => {
+    expect(activityFactor(14, true, 0.8, true)).toBeLessThan(activityFactor(14, false, 0.8, true))
   })
 
-  test('bias 0 flattens the day curve (weekend damp is separate)', () => {
+  test('bias 0 flattens the day curve (weekend damp is separate) — rhythm ON', () => {
     for (let h = 0; h < 24; h++) {
-      expect(activityFactor(h, false, 0)).toBe(1)
-      expect(activityFactor(h, true, 0)).toBeCloseTo(0.6)
+      expect(activityFactor(h, false, 0, true)).toBe(1)
+      expect(activityFactor(h, true, 0, true)).toBeCloseTo(0.6)
+    }
+  })
+
+  test('v60 P1.4: rhythm OFF (the default) — the factor is exactly 1.0 everywhere', () => {
+    for (let h = 0; h < 24; h++) {
+      expect(activityFactor(h, false, 1)).toBe(1)
+      expect(activityFactor(h, true, 1)).toBe(1)
     }
   })
 

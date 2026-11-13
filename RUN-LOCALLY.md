@@ -120,8 +120,9 @@ control), the instructor token to instructor (per-session tier). The
 
 Other v60 engine variables (all optional, defaults in `.env.example`):
 `SOC_ENGINE_INTENSITY` (boot tier), `SOC_DIFFICULTY` (training/standard/
-realistic/interview — what the live feed reveals), `COMPANY_TZ` (business-day
-rhythm timezone), `SOC_SESSION_SEED` (deterministic replay),
+realistic/interview — what the live feed reveals), `SOC_ACTIVITY_RHYTHM`
+(on = business-day tempo + night-automation noise; off by default — flat
+tempo, intervals as written), `SOC_SESSION_SEED` (fixed-seed replay),
 `SOC_PLATFORM_URL`, `SOC_ENGINE_PORT`, `SOC_ENGINE_STATE_DIR`,
 `SOC_ALLOWED_ORIGINS`.
 

@@ -96,9 +96,13 @@ describe('v60 P1.4: company timezone clock', () => {
     expect(c.hour).toBeGreaterThanOrEqual(0)
     expect(c.hour).toBeLessThanOrEqual(23)
   })
-  test('activityFactor stays pure and hour-based (unchanged contract)', () => {
-    expect(activityFactor(10, false, 0.8)).toBeGreaterThan(1)
-    expect(activityFactor(3, false, 0.8)).toBeLessThan(1)
-    expect(activityFactor(3, true, 0.8)).toBeLessThan(activityFactor(3, false, 0.8))
+  test('activityFactor stays pure and hour-based (contract; rhythm now opt-in per P1.4 revised)', () => {
+    // rhythm ON: the v59 curve (kept for SOC_ACTIVITY_RHYTHM=on)
+    expect(activityFactor(10, false, 0.8, true)).toBeGreaterThan(1)
+    expect(activityFactor(3, false, 0.8, true)).toBeLessThan(1)
+    expect(activityFactor(3, true, 0.8, true)).toBeLessThan(activityFactor(3, false, 0.8, true))
+    // rhythm OFF (the default): flat 1.0 — tier intervals apply as written
+    expect(activityFactor(10, false, 0.8)).toBe(1)
+    expect(activityFactor(3, true, 0.8)).toBe(1)
   })
 })

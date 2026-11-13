@@ -34,7 +34,7 @@ services:
       # SOC_ALLOW_INSECURE_DEV: "1"   # throwaway local only — see header
       NODE_ENV: production
       # DATABASE_URL / SOC_INGEST_TOKEN / SOC_ENGINE_SECRET / SOC_ADMIN_TOKEN /
-      # SOC_INSTRUCTOR_TOKEN / SOC_DIFFICULTY / COMPANY_TZ / ZAI_* come from .env
+      # SOC_INSTRUCTOR_TOKEN / SOC_DIFFICULTY / SOC_ACTIVITY_RHYTHM / ZAI_* come from .env
       # via env_file and are shared with the engine below.
     env_file:
       - .env
@@ -61,7 +61,7 @@ services:
       SOC_ENGINE_STATE_DIR: "/app/data"
       # SOC_ALLOW_INSECURE_DEV: "1"   # throwaway local only — see header
       # SOC_INGEST_TOKEN / SOC_ENGINE_SECRET / SOC_ENGINE_INTENSITY /
-      # SOC_DIFFICULTY / COMPANY_TZ / SOC_ALLOWED_ORIGINS come from .env.
+      # SOC_DIFFICULTY / SOC_ACTIVITY_RHYTHM / SOC_ALLOWED_ORIGINS come from .env.
     env_file:
       - .env
     volumes:

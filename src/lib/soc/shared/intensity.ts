@@ -112,31 +112,36 @@ export const REPEAT_EVERY_MS: [number, number] = [8_000, 30_000]
  *  v60 P1.5 (V5 finding): bands are exclusive. A campaign-band roll
  *  blocked by the campaign cooldown falls through to a SINGLE — it can
  *  no longer start a burst on the same roll, and vice versa. The
- *  decision carries `blocked` so the telemetry can count it. */
-export function decideNextAlert(spec: IntensitySpec, st: QueueModelState, rng?: Rng): QueueDecision {
+ *  decision carries `blocked` so the telemetry can count it.
+ *  v60 P1.4 (revised spec): `rhythm` (SOC_ACTIVITY_RHYTHM, default OFF)
+ *  only affects the noise FLAVOR here — ON keeps the v59 night-automation
+ *  / office-user preference; OFF draws noise from the whole FP/benign
+ *  slice. Tempo shaping via activityFactor() is the caller's choice. */
+export function decideNextAlert(spec: IntensitySpec, st: QueueModelState, rng?: Rng, rhythm = false): QueueDecision {
   const next = rng ? () => rng.next() : Math.random
   const roll = next()
   if (roll < spec.campaignChance) {
     if (st.now - st.lastCampaignAt > CAMPAIGN_MIN_GAP_MS) {
       return { kind: 'campaign', repeats: 0 }
     }
-    return single(spec, st, next, 'campaign')
+    return single(spec, st, next, rhythm, 'campaign')
   }
   if (roll < spec.campaignChance + spec.burstChance) {
     if (st.now - st.lastBurstAt > BURST_MIN_GAP_MS) {
       return { kind: 'burst', burstFamily: pickBurstFamily(rng), repeats: 0 }
     }
-    return single(spec, st, next, 'burst')
+    return single(spec, st, next, rhythm, 'burst')
   }
-  return single(spec, st, next)
+  return single(spec, st, next, rhythm)
 }
 
-/** single-alert path: noise dominates at every tier; the night/day
- *  switch flavors the noise pool */
-function single(spec: IntensitySpec, st: QueueModelState, next: () => number, blocked?: 'campaign' | 'burst'): QueueDecision {
+/** single-alert path: noise dominates at every tier; with the rhythm ON
+ *  the night/day switch flavors the noise pool; OFF = whole slice */
+function single(spec: IntensitySpec, st: QueueModelState, next: () => number, rhythm: boolean, blocked?: 'campaign' | 'burst'): QueueDecision {
   const night = st.hour >= 22 || st.hour < 7
   if (next() < spec.noiseShare) {
-    return { kind: 'noise-single', prefer: night ? 'automation' : 'user', repeats: refires(spec, next), blocked }
+    const prefer = !rhythm ? undefined : (night ? 'automation' : 'user')
+    return { kind: 'noise-single', prefer, repeats: refires(spec, next), blocked }
   }
   return { kind: 'attack-single', repeats: refires(spec, next), blocked }
 }
@@ -224,7 +229,11 @@ export function pickNoiseTemplate(prefer?: 'automation' | 'user', rng?: Rng): Al
 }
 
 // ------------------------------------------------------------
-// Business-day rhythm — company queues follow the office clock
+// Business-day rhythm — company queues follow the office clock.
+// v60 P1.4 (revised spec): this is OPTIONAL and OFF by default
+// (SOC_ACTIVITY_RHYTHM=off|on). Off = flat tempo: factor 1.0,
+// Table 3 intervals apply as written, noise draws from the whole
+// FP/benign slice. The curve stays exported for later use.
 // ------------------------------------------------------------
 
 /** hour → relative activity (1.0 = average). Office hours peak,
@@ -236,10 +245,34 @@ const HOUR_ACTIVITY: number[][] = [
   [0.90, 1.20, 1.25, 1.25, 1.20, 1.10, 0.85, 0.75, 0.70, 0.60, 0.48, 0.40],
 ]
 
+export type RhythmMode = 'off' | 'on'
+
+/** v60 P1.4: resolve SOC_ACTIVITY_RHYTHM. Unknown/unset values degrade
+ *  to 'off' (the default), never throw. */
+export function resolveRhythm(raw: string | undefined | null): RhythmMode {
+  const v = (raw ?? '').trim().toLowerCase()
+  return v === 'on' || v === '1' || v === 'true' || v === 'yes' ? 'on' : 'off'
+}
+
+/** v60 P1.4: engine-side convenience — is the rhythm switch on? */
+export function rhythmOn(): boolean {
+  return resolveRhythm(process.env.SOC_ACTIVITY_RHYTHM) === 'on'
+}
+
+/** v60 P1.4: the tempo multiplier as a function of the mode. Off →
+ *  constant 1.0 (flat); on → the v59 curve. */
+export function withRhythm(mode: RhythmMode, bias: number): (hour: number, weekend: boolean) => number {
+  if (mode === 'off') return () => 1.0
+  return (hour, weekend) => activityFactor(hour, weekend, bias, true)
+}
+
 /** Tempo multiplier for a point in the week. `bias` scales how far the
  *  curve moves from flat: 0 → always 1.0, 1 → full day/night swing.
- *  The engine divides its base interval by this factor. */
-export function activityFactor(hour: number, weekend: boolean, bias: number): number {
+ *  The engine divides its base interval by this factor.
+ *  v60 P1.4 (revised): `rhythm` (default false) gates the curve — off
+ *  returns exactly 1.0 so tier intervals apply as written in Table 3. */
+export function activityFactor(hour: number, weekend: boolean, bias: number, rhythm = false): number {
+  if (!rhythm) return 1.0
   const h = ((hour % 24) + 24) % 24
   const base = h < 12 ? HOUR_ACTIVITY[0][h] : HOUR_ACTIVITY[1][h - 12]
   const curbed = 1 + (base - 1) * Math.max(0, Math.min(1, bias))

@@ -23,7 +23,7 @@ import {
 import {
   INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey,
   advanceChainPick, ADVANCE_RETURN_CHANCE,
-  decideNextAlert, pickNoiseTemplate, activityFactor, companyClock, REPEAT_EVERY_MS,
+  decideNextAlert, pickNoiseTemplate, companyClock, resolveRhythm, withRhythm, REPEAT_EVERY_MS,
   type IntensitySpec, type BurstFamily,
 } from '../../src/lib/soc/shared/intensity'
 import { verifyEngineTicket, roleAtLeast, type EngineRole } from '../../src/lib/soc/shared/engine-ticket'
@@ -160,8 +160,12 @@ const SESSION_SEED = process.env.SOC_SESSION_SEED
 setSeed(SESSION_SEED)
 const sessionRng = mulberry32(SESSION_SEED)
 
-// v60 P1.4 — the business-day rhythm follows the COMPANY's clock
-const COMPANY_TZ = process.env.COMPANY_TZ || undefined
+// v60 P1.4 (revised spec) — flat tempo by default. The business-day
+// rhythm is OPT-IN via SOC_ACTIVITY_RHYTHM=on (off by default, unknown
+// values degrade to off). No COMPANY_TZ: when the rhythm is on it
+// follows the host clock; off means factor 1.0, tier intervals apply
+// as written, and noise draws from the whole FP/benign slice.
+const RHYTHM = resolveRhythm(process.env.SOC_ACTIVITY_RHYTHM)
 
 // ------------------------------------------------------------
 // v60 P1.1 — the public / grading split. The socket feed carries
@@ -448,16 +452,15 @@ function scheduleNextAlert() {
     // degrade to a skipped alert, never a silent stop of the whole feed
     try {
       const now = Date.now()
-      // v60 P1.4: hour/weekend come from the COMPANY clock (COMPANY_TZ), not
-      // the host clock — the rhythm follows the company, wherever it sits
-      const { hour, weekend } = companyClock(now, COMPANY_TZ)
-      const factor = activityFactor(hour, weekend, active.activityBias)
+      // v60 P1.4 (revised): flat tempo by default. The rhythm (if on)
+      // follows the host clock; off means factor 1.0 and whole-slice noise.
+      const { hour, weekend } = companyClock(now)
       const decision = decideNextAlert(active, {
         now,
         hour,
         weekend,
         lastCampaignAt, lastBurstAt,
-      }, sessionRng)
+      }, sessionRng, RHYTHM === 'on')
       if (decision.kind === 'campaign') {
         lastCampaignAt = now
         // v52: ~30% of chains are a returning adversary; v58 advance
@@ -489,10 +492,11 @@ function scheduleNextAlert() {
   }, rr(min, max) / activityFactorNow())
 }
 
-/** current activity factor for the re-arm delay */
+/** current activity factor for the re-arm delay — 1.0 unless the
+ *  rhythm is explicitly on (v60 P1.4: flat tempo by default) */
 function activityFactorNow(): number {
-  const { hour, weekend } = companyClock(Date.now(), COMPANY_TZ)
-  return activityFactor(hour, weekend, effectiveIntensity().activityBias)
+  const { hour, weekend } = companyClock(Date.now())
+  return withRhythm(RHYTHM, effectiveIntensity().activityBias)(hour, weekend)
 }
 
 function setIntensity(key: string): boolean {
