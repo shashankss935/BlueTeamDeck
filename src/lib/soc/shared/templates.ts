@@ -11,7 +11,7 @@
 // ============================================================
 
 import {
-  type EngineAlert, type Severity, type ChainContext,
+  type EngineAlert, type Severity, type ChainContext, type Rng,
   rr, pick, hex, logTs, isoMinus, rand, EXTERNAL_IPS, INTERNAL_IPS, HOSTNAMES, WORKSTATIONS,
   USERNAMES, MALICIOUS_DOMAINS, enrichmentFor, makeAlertId,
 } from './ids'
@@ -1900,13 +1900,24 @@ export const CHAINS: ChainDef[] = [
   },
 ]
 
-export function weightedTemplate(): AlertTemplate {
-  const total = ALERT_TEMPLATES.reduce((s, t) => s + t.weight, 0)
-  // v60 P1.3: draw from the seedable stream (rand()) instead of Math.random
-  // so setSeed() reproduces attack-single picks too
-  let roll = rand() * total
+/** v60 P1.3 (revised): weighted catalogue pick with anti-repeat
+ *  sampling. `recent` is the caller's recent-history window (last K
+ *  template keys): items inside it are down-weighted to 1/8 so the
+ *  learner meets the whole catalogue, and when every candidate is in
+ *  the window the pick falls back to plain weights (never throws).
+ *  `rng` optional (module stream when omitted — legacy callers).
+ *  Pure + deterministic given the rng and the window contents. */
+export function weightedTemplate(rng?: Rng | (() => number), recent?: readonly string[]): AlertTemplate {
+  const next = typeof rng === 'function' ? rng : rng ? () => rng.next() : rand
+  const inWindow = recent?.length ? new Set(recent) : null
+  const hits = inWindow ? ALERT_TEMPLATES.filter((t) => inWindow.has(t.key)).length : 0
+  // only down-weight when it discriminates: some, but not all, in window
+  const downWeight = inWindow && hits > 0 && hits < ALERT_TEMPLATES.length
+  const weightOf = (t: AlertTemplate) => (downWeight && inWindow!.has(t.key) ? t.weight * 0.125 : t.weight)
+  const total = ALERT_TEMPLATES.reduce((s, t) => s + weightOf(t), 0)
+  let roll = next() * total
   for (const t of ALERT_TEMPLATES) {
-    roll -= t.weight
+    roll -= weightOf(t)
     if (roll <= 0) return t
   }
   return ALERT_TEMPLATES[0]

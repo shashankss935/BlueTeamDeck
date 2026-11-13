@@ -213,16 +213,27 @@ function noisePool(): AlertTemplate[] {
 /** pick a noise/FP/benign template, optionally flavored for the clock.
  *  Weighted within the eligible subset; falls back to the full noise
  *  set when the preferred subset is empty. v60 P1.3: rng injected. */
-export function pickNoiseTemplate(prefer?: 'automation' | 'user', rng?: Rng): AlertTemplate {
+/** v60 P1.3 (revised): anti-repeat sampling — `recent` (last K template
+ *  keys, the caller's history window) down-weights window items to 1/8
+ *  so noise picks spread across the whole FP/benign slice. When EVERY
+ *  candidate is in the window (small pools saturate K=15 quickly) the
+ *  relative weights are preserved as-is — the window then only shifts
+ *  the draw, never blocks it. */
+export function pickNoiseTemplate(prefer?: 'automation' | 'user', rng?: Rng, recent?: readonly string[]): AlertTemplate {
   const next = rng ? () => rng.next() : Math.random
   const noise = noisePool()
   const keys = prefer === 'automation' ? NOISE_AUTOMATION_KEYS : prefer === 'user' ? NOISE_USER_KEYS : null
   const pool = keys ? noise.filter((t) => keys.has(t.key)) : []
   const chosen = pool.length ? pool : noise
-  const total = chosen.reduce((s, t) => s + t.weight, 0)
+  const inWindow = recent?.length ? new Set(recent) : null
+  const hits = inWindow ? chosen.filter((t) => inWindow.has(t.key)).length : 0
+  // only down-weight when it discriminates: some, but not all, in window
+  const downWeight = inWindow && hits > 0 && hits < chosen.length
+  const weightOf = (t: AlertTemplate) => (downWeight && inWindow!.has(t.key) ? t.weight * 0.125 : t.weight)
+  const total = chosen.reduce((s, t) => s + weightOf(t), 0)
   let roll = next() * total
   for (const t of chosen) {
-    roll -= t.weight
+    roll -= weightOf(t)
     if (roll <= 0) return t
   }
   return chosen[0] ?? weightedTemplate()

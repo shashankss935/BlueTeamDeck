@@ -160,6 +160,17 @@ const SESSION_SEED = process.env.SOC_SESSION_SEED
 setSeed(SESSION_SEED)
 const sessionRng = mulberry32(SESSION_SEED)
 
+// v60 P1.3 (revised): anti-repeat window — the last K single-alert template
+// keys. Passed into weightedTemplate()/pickNoiseTemplate() so recent picks
+// are down-weighted and learners meet the whole catalogue. Part of engine
+// state, derived only from the seeded draws -> replays stay identical.
+const RECENT_K = 15
+const recentKeys: string[] = []
+function rememberKey(key: string): void {
+  recentKeys.push(key)
+  if (recentKeys.length > RECENT_K) recentKeys.shift()
+}
+
 // v60 P1.4 (revised spec) — flat tempo by default. The business-day
 // rhythm is OPT-IN via SOC_ACTIVITY_RHYTHM=on (off by default, unknown
 // values degrade to off). No COMPANY_TZ: when the rhythm is on it
@@ -475,12 +486,18 @@ function scheduleNextAlert() {
         startBurst(decision.burstFamily!)
       } else if (decision.kind === 'noise-single') {
         // v60 P1.10: rng threaded — without it the pick fell back to
-        // Math.random and seeded boots diverged on the first noise alert
-        const a = buildAlert(pickNoiseTemplate(decision.prefer, sessionRng))
+        // Math.random and seeded boots diverged on the first noise alert.
+        // v60 P1.3 (revised): the recent-history window down-weights the
+        // last K singles so the learner meets the whole catalogue.
+        const t = pickNoiseTemplate(decision.prefer, sessionRng, recentKeys)
+        rememberKey(t.key)
+        const a = buildAlert(t)
         emitAlert(a, { eventKind: 'noise' })
         if (decision.repeats) scheduleRefires(a, decision.repeats)
       } else {
-        const a = buildAlert(weightedTemplate())
+        const t = weightedTemplate(sessionRng, recentKeys)
+        rememberKey(t.key)
+        const a = buildAlert(t)
         emitAlert(a, { eventKind: 'attack-single' })
         if (decision.repeats) scheduleRefires(a, decision.repeats)
       }
