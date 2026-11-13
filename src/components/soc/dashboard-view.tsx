@@ -865,7 +865,7 @@ export function DashboardView() {
                 ))}
               </div>
             ) : (
-              <EmptyState title="Queue is empty" hint="Alerts stream in every few seconds at normal intensity." />
+              <EmptyState title="Queue is empty" hint="Alerts stream in every few seconds at advance intensity." />
             )}
           </ScrollArea>
         </Panel>

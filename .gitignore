@@ -56,3 +56,4 @@ server.log
 data/
 tool-results/
 memory.json
+intensity.json

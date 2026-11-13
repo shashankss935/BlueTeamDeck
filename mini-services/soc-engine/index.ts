@@ -17,6 +17,11 @@ import {
   emptyMemory, rememberEncounter, pickReturningAdversary, memoryNote,
   type AdversaryMemory,
 } from '../../src/lib/soc/shared/adversary-memory'
+import {
+  INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey,
+  advanceSevereTemplate, advanceChainPick, ADVANCE_RETURN_CHANCE,
+  type IntensitySpec,
+} from '../../src/lib/soc/shared/intensity'
 
 const PORT = 3004
 const NEXT_INGEST = 'http://localhost:3000/api/soc/ingest'
@@ -32,22 +37,34 @@ const io = new Server(httpServer, {
   pingInterval: 25000,
 })
 
-interface IntensitySpec {
-  key: string
-  label: string
-  desc: string
-  alertEvery: [number, number]
-  chainChance: number
+// ------------------------------------------------------------
+// v58 — intensity: shared 5-tier ladder (calm/normal/busy/advance/
+// storm) with ADVANCE as the default, persisted next to this file
+// so the choice survives restarts ("from now" means from now).
+// Resolution order: env SOC_ENGINE_INTENSITY → intensity.json →
+// default advance. The file only stores the key; unknown keys or a
+// corrupt file degrade to the default, never to a crash.
+// ------------------------------------------------------------
+const INTENSITY_FILE = new URL('./intensity.json', import.meta.url).pathname
+function loadIntensity(): IntensitySpec {
+  const fromEnv = process.env.SOC_ENGINE_INTENSITY
+  if (fromEnv && resolveIntensityKey(fromEnv) !== fromEnv.trim().toLowerCase()) {
+    console.warn(`[engine] SOC_ENGINE_INTENSITY="${fromEnv}" is not a tier (calm|normal|busy|advance|storm) — ignoring`)
+  }
+  if (fromEnv && resolveIntensityKey(fromEnv) === fromEnv.trim().toLowerCase()) {
+    return INTENSITIES[fromEnv.trim().toLowerCase()]
+  }
+  try {
+    if (existsSync(INTENSITY_FILE)) {
+      const key = resolveIntensityKey(JSON.parse(readFileSync(INTENSITY_FILE, 'utf8'))?.key)
+      console.log(`[engine] restored intensity=${key} (persisted)`)
+      return INTENSITIES[key]
+    }
+  } catch { /* corrupt file — fall through to default */ }
+  return INTENSITIES[DEFAULT_INTENSITY]
 }
 
-const INTENSITIES: Record<string, IntensitySpec> = {
-  calm:   { key: 'calm',   label: 'Calm',     desc: 'Quiet shift — occasional alerts',            alertEvery: [14000, 26000], chainChance: 0.08 },
-  normal: { key: 'normal', label: 'Normal',   desc: 'Standard operations tempo',                  alertEvery: [7000, 14000],  chainChance: 0.14 },
-  busy:   { key: 'busy',   label: 'Busy',     desc: 'High alert volume — prioritize ruthlessly',  alertEvery: [3500, 7000],   chainChance: 0.22 },
-  storm:  { key: 'storm',  label: 'Storm',    desc: 'Alert flood — SOC stress conditions',        alertEvery: [1600, 3600],  chainChance: 0.30 },
-}
-
-let intensity: IntensitySpec = INTENSITIES.normal
+let intensity: IntensitySpec = loadIntensity()
 let generated = 0
 const startedAt = Date.now()
 const logBuffer: Array<{ t: number; source: string; level: string; text: string }> = []
@@ -172,7 +189,9 @@ function emitAlert(alert: EngineAlert) {
 }
 
 function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversary> }) {
-  const chain = pick(CHAINS)
+  // v58 advance: campaigns prefer the longest, most multi-step chains —
+  // an advanced adversary runs the full kill chain
+  const chain = intensity.key === 'advance' ? advanceChainPick(CHAINS) : pick(CHAINS)
   const ret = opts?.returning
   const ctx: ChainContext = {
     // v52: a returning adversary REUSES its recorded infrastructure — every
@@ -218,6 +237,7 @@ function scheduleNextAlert() {
     // guarded: the loop ALWAYS re-arms — a throw in generation logic must
     // degrade to a skipped alert, never a silent stop of the whole feed
     try {
+      const advance = intensity.key === 'advance'
       if (forceReturnNext) {
         // dev/demo hook: force the next campaign to be a returning adversary
         // (short idle gate — the hook is for demos/verification, not realism)
@@ -227,12 +247,18 @@ function scheduleNextAlert() {
         else startChain()
       } else if (Math.random() < intensity.chainChance) {
         // v52: ~30% of chains are a returning adversary (when memory has one
-        // that went quiet); the rest are fresh infrastructure
-        const ret = Math.random() < RETURN_CHANCE ? pickReturningAdversary(memory, Date.now(), RETURN_MIN_AGE_MS) : null
+        // that went quiet); the rest are fresh infrastructure.
+        // v58 advance: returning-adversary chance doubles (60%) — the
+        // advanced tier is a persistent cast of actors, not random noise
+        const returnChance = advance ? ADVANCE_RETURN_CHANCE : RETURN_CHANCE
+        const ret = Math.random() < returnChance ? pickReturningAdversary(memory, Date.now(), RETURN_MIN_AGE_MS) : null
         if (ret) startChain({ returning: ret })
         else startChain()
       } else {
-        emitAlert(buildAlert(weightedTemplate()))
+        // v58 advance: single alerts bias toward severe detections
+        // (Critical/High) — an advanced adversary lands real attacks,
+        // not scanner noise
+        emitAlert(buildAlert(advance ? advanceSevereTemplate() : weightedTemplate()))
       }
     } catch (err) {
       console.error('[engine] alert scheduling error (suppressed):', err)
@@ -246,6 +272,8 @@ function setIntensity(key: string): boolean {
   const spec = INTENSITIES[key]
   if (!spec) return false
   intensity = spec
+  // v58: persist the choice — "advance from now" survives restarts
+  try { writeFileSync(INTENSITY_FILE, JSON.stringify({ key: spec.key, at: new Date().toISOString() })) } catch { /* transient */ }
   io.emit('engine:status', statusPayload())
   return true
 }

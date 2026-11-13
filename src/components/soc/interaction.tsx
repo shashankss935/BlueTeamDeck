@@ -346,6 +346,9 @@ export function useTypewriter(text: string, speed = 26) {
 // ------------------------------------------------------------
 // Segmented — sliding-pill segmented control. The indicator is
 // positioned from the active button's offset, so it glides.
+// v58: wraps into multiple rows when options don't fit one line
+// (the intensity ladder grew to 5 tiers) — the pill measures all
+// four coordinates so it lands correctly on any row.
 // ------------------------------------------------------------
 export function Segmented<T extends { key: string; label: string; desc?: string }>({ options, active, onSelect, className }: {
   options: T[]
@@ -354,12 +357,12 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
   className?: string
 }) {
   const wrapRef = useRef<HTMLDivElement>(null)
-  const [pill, setPill] = useState<{ left: number; width: number } | null>(null)
+  const [pill, setPill] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
 
   useLayoutEffect(() => {
     const measure = () => {
       const el = wrapRef.current?.querySelector<HTMLElement>(`[data-key="${active}"]`)
-      if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth })
+      if (el) setPill({ left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight })
     }
     measure()
     // re-measure once fonts settle
@@ -368,12 +371,12 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
   }, [active, options.length])
 
   return (
-    <div ref={wrapRef} className={cn('glass-inset relative flex items-center gap-0.5 rounded-lg border border-zinc-800/60 p-0.5', className)} role="group">
+    <div ref={wrapRef} className={cn('glass-inset relative flex flex-wrap items-center gap-0.5 rounded-lg border border-zinc-800/60 p-0.5', className)} role="group">
       {pill ? (
         <span
           aria-hidden
-          className="absolute top-0.5 bottom-0.5 rounded-[6px] bg-cyan-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_1px_3px_rgba(11,17,24,0.3)] transition-all duration-300 ease-out"
-          style={{ left: pill.left, width: pill.width }}
+          className="absolute rounded-[6px] bg-cyan-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_1px_3px_rgba(11,17,24,0.3)] transition-all duration-300 ease-out"
+          style={{ left: pill.left, top: pill.top, width: pill.width, height: pill.height }}
         />
       ) : null}
       {options.map((o) => (

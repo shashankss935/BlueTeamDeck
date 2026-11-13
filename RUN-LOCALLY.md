@@ -103,6 +103,29 @@ SOC_INGEST_TOKEN=some-long-random-value bun run index.ts
 
 Without the variable (local dev) the ingest endpoint stays open — zero-config.
 
+### Alert volume — intensity tiers (v58)
+
+The engine ships **five intensity tiers** and defaults to **Advance** — advanced
+adversaries: faster than Busy, 42% of generated alerts are multi-step campaigns,
+single alerts bias toward severe (Critical/High) detections, and returning
+adversaries reappear twice as often. Switch any time in the sidebar ("Detection
+Engine" → "Alert volume") or the ⌘K palette; the choice is **persisted** to
+`mini-services/soc-engine/intensity.json` and survives restarts.
+
+| Tier | Alert interval | Campaign share | Character |
+| --- | --- | --- | --- |
+| Calm | 14–26 s | 8% | quiet shift |
+| Normal | 7–14 s | 14% | standard tempo |
+| Busy | 3.5–7 s | 22% | high volume |
+| **Advance (default)** | 2.6–5.2 s | 42% | advanced adversaries — full kill chains, severe hits |
+| Storm | 1.6–3.6 s | 30% | raw alert flood — stress conditions |
+
+To pin a tier regardless of the persisted choice (e.g. a demo laptop):
+
+```bash
+SOC_ENGINE_INTENSITY=busy bun run index.ts
+```
+
 ## What's inside
 
 | Area | Where |

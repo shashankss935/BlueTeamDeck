@@ -278,7 +278,9 @@ export const useSoc = create<SocState>((set, get) => ({
   metricsHistory: [],
   logLines: [],
   engine: {
-    connected: false, intensity: 'normal', intensityLabel: 'Normal', intensities: [], generated: 0, uptimeSec: 0, clients: 0,
+    // v58: placeholder matches the engine's new default tier (advance) so
+    // the sidebar selector doesn't flash "Normal" before the first status
+    connected: false, intensity: 'advance', intensityLabel: 'Advance', intensities: [], generated: 0, uptimeSec: 0, clients: 0,
   },
 
   notifs: [],
