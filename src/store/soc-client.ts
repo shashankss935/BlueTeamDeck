@@ -104,6 +104,7 @@ interface SocState {
   alerts: AlertView[]
   incidents: Incident[]
   metrics: Metrics | null
+  engineTicket: string | null
   progress: Progress | null
   shift: ShiftState | null
   vm: VmWireState | null
@@ -172,6 +173,38 @@ function scheduleDebouncedRefresh(refresh: () => Promise<void>) {
   refreshTimer = setTimeout(() => { refreshTimer = null; void refresh() }, 2500)
 }
 
+
+// ---- v60 P1.2: engine handshake ticket + session identity ----
+/** latest ticket from the platform; the socket auth callback reads this */
+let cachedTicket: string | null = null
+
+function getSessionId(): string {
+  if (typeof window === 'undefined') return 'ssr'
+  const KEY = 'soc-session-id'
+  let sid = window.sessionStorage.getItem(KEY)
+  if (!sid) {
+    sid = (crypto.randomUUID?.() ?? `sess-${Math.random().toString(36).slice(2)}`)
+    window.sessionStorage.setItem(KEY, sid)
+  }
+  return sid
+}
+
+async function refreshEngineTicket(sessionId: string, onTicket?: (t: string) => void) {
+  try {
+    const r = await fetch('/api/soc/engine-ticket', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    })
+    if (!r.ok) return
+    const data = await r.json() as { ticket?: string }
+    if (data.ticket) {
+      cachedTicket = data.ticket
+      onTicket?.(data.ticket)
+    }
+  } catch { /* platform warming up — the auth callback sends what we have */ }
+}
+
 export const useSoc = create<SocState>((set, get) => ({
   ready: false,
   // v37: the platform boots into a proper Home landing view — the
@@ -194,6 +227,7 @@ export const useSoc = create<SocState>((set, get) => ({
 
   alerts: [],
   catalogue: null,
+  engineTicket: null,
   incidents: [],
   metrics: null,
   progress: null,
@@ -309,6 +343,11 @@ export const useSoc = create<SocState>((set, get) => ({
     // Engine socket via the same-origin /engine/ proxy (Next rewrites ->
     // 127.0.0.1:3004). Polling transport survives every proxy/tunnel; the
     // engine pushes ticks continuously so it behaves like realtime.
+    // v60 P1.2: the handshake carries a short-lived HMAC ticket (role) and
+    // the session id that per-session tier state binds to. The role comes
+    // from the platform (analyst by default; admin/instructor need the env
+    // token — see /api/soc/engine-ticket).
+    const sessionId = getSessionId()
     socket = io({
       path: '/engine/',
       transports: ['polling'],
@@ -317,9 +356,15 @@ export const useSoc = create<SocState>((set, get) => ({
       reconnectionAttempts: 20,
       reconnectionDelay: 1500,
       timeout: 10000,
+      auth: (cb) => cb({ ticket: cachedTicket ?? get().engineTicket ?? undefined, sessionId }),
     })
+    void refreshEngineTicket(sessionId, (t) => set({ engineTicket: t }))
 
-    socket.on('connect', () => set({ engine: { ...get().engine, connected: true } }))
+    socket.on('connect', () => {
+      set({ engine: { ...get().engine, connected: true } })
+      // pre-fetch the next ticket so a reconnect always has a fresh one
+      void refreshEngineTicket(sessionId, (t) => set({ engineTicket: t }))
+    })
     socket.on('disconnect', () => set({ engine: { ...get().engine, connected: false } }))
 
     socket.on('net:tick', (tick: NetTick) => {

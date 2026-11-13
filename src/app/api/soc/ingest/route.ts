@@ -1,37 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { timingSafeEqual } from 'crypto'
 import { ingestAlert } from '@/lib/soc/store'
+import { ingestAuthOk } from '@/lib/soc/ingest-auth'
 import type { EngineAlert, GradingRecord } from '@/lib/soc/shared/ids'
 
 export const dynamic = 'force-dynamic'
 
-/**
- * R3 (2026-11-06): the ingest endpoint is the one write path that mints
- * platform alerts from outside the app, so it spoofs the training
- * environment when left anonymous. When SOC_INGEST_TOKEN is set (any
- * deployment), requests must carry the same value in the
- * `x-soc-ingest-token` header. Unset → local dev stays open so the
- * simulator engine keeps working with zero configuration.
- * v60 P1.2 (pending): the token becomes mandatory unless
- * SOC_ALLOW_INSECURE_DEV=1 — landed in the auth commit.
- */
-function tokenOk(req: NextRequest): boolean {
-  const want = process.env.SOC_INGEST_TOKEN
-  if (!want) return true
-  const got = req.headers.get('x-soc-ingest-token') ?? ''
-  const a = Buffer.from(got)
-  const b = Buffer.from(want)
-  if (a.length !== b.length) return false
-  return timingSafeEqual(a, b)
-}
+// v60 P1.2: the ingest token is MANDATORY unless SOC_ALLOW_INSECURE_DEV=1.
+// logic lives in ingest-auth (unit-tested); the route only wires HTTP codes.
+let warnedInsecure = false
 
 // Detection engine pushes generated alerts here.
 // v60 P1.1 payload: { alert, grading } — the platform stores the grading
 // record server-side keyed by alert id. A bare EngineAlert (legacy engine
 // builds) is still accepted; it simply carries no grading record.
 export async function POST(req: NextRequest) {
-  if (!tokenOk(req)) {
+  const auth = ingestAuthOk(req)
+  if (!auth.ok) {
+    if (auth.reason === 'no-token-configured') {
+      return NextResponse.json({ error: 'ingest disabled: set SOC_INGEST_TOKEN (or SOC_ALLOW_INSECURE_DEV=1 for local dev)' }, { status: 503 })
+    }
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  }
+  if (auth.insecureDev && !warnedInsecure) {
+    warnedInsecure = true
+    console.warn('[api/soc/ingest] SOC_INGEST_TOKEN is NOT set — the ingest endpoint is OPEN because SOC_ALLOW_INSECURE_DEV=1. Local development only; never run this shared.')
   }
   try {
     const body = (await req.json()) as { alert?: EngineAlert; grading?: GradingRecord } & EngineAlert

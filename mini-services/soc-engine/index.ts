@@ -24,19 +24,82 @@ import {
   decideNextAlert, pickNoiseTemplate, activityFactor, companyClock, REPEAT_EVERY_MS,
   type IntensitySpec, type BurstFamily,
 } from '../../src/lib/soc/shared/intensity'
+import { verifyEngineTicket, roleAtLeast, type EngineRole } from '../../src/lib/soc/shared/engine-ticket'
 
-const PORT = 3004
-const NEXT_INGEST = 'http://localhost:3000/api/soc/ingest'
+const PORT = process.env.SOC_ENGINE_PORT ? Number(process.env.SOC_ENGINE_PORT) : 3004
+const NEXT_INGEST = process.env.SOC_PLATFORM_URL || 'http://localhost:3000/api/soc/ingest'
 // R3: shared secret with the platform ingest route. Set the SAME value in the
 // platform's env (SOC_INGEST_TOKEN) to close anonymous alert injection.
 const INGEST_TOKEN = process.env.SOC_INGEST_TOKEN
 
+// ------------------------------------------------------------
+// v60 P1.2 — security posture. The engine REFUSES to start in an
+// open configuration: a production boot needs SOC_INGEST_TOKEN and
+// SOC_ENGINE_SECRET; SOC_ALLOW_INSECURE_DEV=1 explicitly re-opens
+// local development (loud warning). Handshake tickets carry the
+// caller's role; control events are role-gated server-side.
+// ------------------------------------------------------------
+const INSECURE_DEV = process.env.SOC_ALLOW_INSECURE_DEV === '1'
+const ENGINE_SECRET = process.env.SOC_ENGINE_SECRET
+if (!INGEST_TOKEN && !INSECURE_DEV) {
+  console.error('[engine] REFUSING TO START: SOC_INGEST_TOKEN is not set. The ingest path would inject unauthenticated alerts into the platform. Set SOC_INGEST_TOKEN (same value on the platform), or SOC_ALLOW_INSECURE_DEV=1 for explicit local development.')
+  process.exit(1)
+}
+if (!ENGINE_SECRET && !INSECURE_DEV) {
+  console.error('[engine] REFUSING TO START: SOC_ENGINE_SECRET is not set. Socket control events would be unauthenticated. Set SOC_ENGINE_SECRET (same value on the platform), or SOC_ALLOW_INSECURE_DEV=1 for explicit local development.')
+  process.exit(1)
+}
+if (INSECURE_DEV) {
+  console.warn('[engine] *** SOC_ALLOW_INSECURE_DEV=1 — ingest and socket auth are OPEN. Local development ONLY; never run this configuration shared or exposed. ***')
+}
+
+/** browser origins allowed to open a socket. Absent Origin header (server
+ *  probes) passes; present-but-unlisted origins are rejected. */
+const ALLOWED_ORIGINS = (process.env.SOC_ALLOWED_ORIGINS
+  ?? (INSECURE_DEV ? '*' : 'http://localhost:3000'))
+  .split(',').map((s) => s.trim()).filter(Boolean)
+function originAllowed(origin: string): boolean {
+  if (ALLOWED_ORIGINS.includes('*')) return true
+  return ALLOWED_ORIGINS.includes(origin)
+}
+
 const httpServer = createServer()
 const io = new Server(httpServer, {
   path: '/',
-  cors: { origin: '*', methods: ['GET', 'POST'] },
+  cors: { origin: ALLOWED_ORIGINS.includes('*') ? true : ALLOWED_ORIGINS, methods: ['GET', 'POST'] },
   pingTimeout: 60000,
   pingInterval: 25000,
+})
+
+// ------------------------------------------------------------
+// v60 P1.2 — handshake gate: origin allowlist + role ticket.
+// Analysts are the default role (minimal identity, see report);
+// admin/instructor require a ticket the platform issued after an
+// env-token check. In insecure dev, anonymous = analyst.
+// ------------------------------------------------------------
+let insecureWarned = false
+io.use((socket, next) => {
+  const origin = (socket.handshake.headers.origin as string | undefined) ?? ''
+  if (origin && !originAllowed(origin)) {
+    return next(new Error(`origin not allowed: ${origin}`))
+  }
+  const auth = (socket.handshake.auth ?? {}) as { ticket?: string; token?: string; sessionId?: string }
+  const payload = verifyEngineTicket(auth.ticket ?? auth.token, ENGINE_SECRET ?? '')
+  if (payload) {
+    socket.data.role = payload.role
+    socket.data.sessionId = payload.sid ?? auth.sessionId
+    return next()
+  }
+  if (INSECURE_DEV) {
+    if (!insecureWarned) {
+      insecureWarned = true
+      console.warn('[engine] accepting UNAUTHENTICATED socket connections as analyst (SOC_ALLOW_INSECURE_DEV=1)')
+    }
+    socket.data.role = 'analyst'
+    socket.data.sessionId = auth.sessionId
+    return next()
+  }
+  return next(new Error('unauthorized: missing or invalid engine ticket (POST /api/soc/engine-ticket)'))
 })
 
 // ------------------------------------------------------------
@@ -252,7 +315,7 @@ let lastBurstAt = 0
 function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversary> }) {
   // v58 advance: campaigns prefer the longest, most multi-step chains —
   // an advanced adversary runs the full kill chain (rng injected, v60 P1.3)
-  const chain = intensity.key === 'advance' ? advanceChainPick(CHAINS, sessionRng) : pick(CHAINS)
+  const chain = effectiveIntensity().key === 'advance' ? advanceChainPick(CHAINS, sessionRng) : pick(CHAINS)
   const ret = opts?.returning
   const ctx: ChainContext = {
     // v52: a returning adversary REUSES its recorded infrastructure — every
@@ -338,7 +401,8 @@ function scheduleRefires(alert: EngineAlert, repeats: number) {
 
 let alertTimer: ReturnType<typeof setTimeout> | null = null
 function scheduleNextAlert() {
-  const [min, max] = intensity.alertEvery
+  const active = effectiveIntensity() // v60 P1.7: session tier can drive the lane
+  const [min, max] = active.alertEvery
   alertTimer = setTimeout(() => {
     // guarded: the loop ALWAYS re-arms — a throw in generation logic must
     // degrade to a skipped alert, never a silent stop of the whole feed
@@ -347,8 +411,8 @@ function scheduleNextAlert() {
       // v60 P1.4: hour/weekend come from the COMPANY clock (COMPANY_TZ), not
       // the host clock — the rhythm follows the company, wherever it sits
       const { hour, weekend } = companyClock(now, COMPANY_TZ)
-      const factor = activityFactor(hour, weekend, intensity.activityBias)
-      const decision = decideNextAlert(intensity, {
+      const factor = activityFactor(hour, weekend, active.activityBias)
+      const decision = decideNextAlert(active, {
         now,
         hour,
         weekend,
@@ -358,7 +422,7 @@ function scheduleNextAlert() {
         lastCampaignAt = now
         // v52: ~30% of chains are a returning adversary; v58 advance
         // doubles that — a persistent cast of actors, not random noise
-        const returnChance = intensity.key === 'advance' ? ADVANCE_RETURN_CHANCE : RETURN_CHANCE
+        const returnChance = active.key === 'advance' ? ADVANCE_RETURN_CHANCE : RETURN_CHANCE
         const ret = forceReturnNext
           ? (forceReturnNext = false, pickReturningAdversary(memory, now, 5_000))
           : (sessionRng.next() < returnChance ? pickReturningAdversary(memory, now, RETURN_MIN_AGE_MS) : null)
@@ -386,7 +450,7 @@ function scheduleNextAlert() {
 /** current activity factor for the re-arm delay */
 function activityFactorNow(): number {
   const { hour, weekend } = companyClock(Date.now(), COMPANY_TZ)
-  return activityFactor(hour, weekend, intensity.activityBias)
+  return activityFactor(hour, weekend, effectiveIntensity().activityBias)
 }
 
 function setIntensity(key: string): boolean {
@@ -399,7 +463,36 @@ function setIntensity(key: string): boolean {
   return true
 }
 
+// ------------------------------------------------------------
+// v60 P1.7 — per-session tier state. Tier selection becomes
+// per-session: an authenticated analyst may retune THEIR session.
+// When exactly one session is connected (the solo-training case)
+// its tier drives the single generation lane; with several sessions
+// the global tier applies and only admin may change it.
+// ------------------------------------------------------------
+interface SessionState { tier?: string; sockets: Set<string> }
+const sessions = new Map<string, SessionState>()
+
+function effectiveIntensity(): IntensitySpec {
+  if (sessions.size === 1) {
+    const only = [...sessions.values()][0]
+    if (only?.tier && INTENSITIES[only.tier]) return INTENSITIES[only.tier]
+  }
+  return intensity
+}
+
+function setSessionTier(sessionId: string, key: string): boolean {
+  const spec = INTENSITIES[resolveIntensityKey(key)]
+  if (!spec || spec.key !== key) return false
+  const st = sessions.get(sessionId)
+  if (!st) return false
+  st.tier = spec.key
+  io.emit('engine:status', statusPayload())
+  return true
+}
+
 function statusPayload() {
+  const active = effectiveIntensity()
   return {
     intensity: intensity.key,
     intensityLabel: intensity.label,
@@ -407,6 +500,9 @@ function statusPayload() {
     generated,
     // v59: what the queue is made of — noise vs attack singles vs campaigns
     mix: { ...mix },
+    // v60: the tier actually driving generation right now (session override or global)
+    effectiveTier: { key: active.key, label: active.label, source: sessions.size === 1 && sessions.values().next().value?.tier ? 'session' : 'global' },
+    sessions: sessions.size,
     uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
     clients: io.engine.clientsCount,
   }
@@ -416,20 +512,56 @@ function statusPayload() {
 // Socket wiring
 // ------------------------------------------------------------
 io.on('connection', (socket) => {
-  console.log(`[engine] client connected (${socket.id}), total=${io.engine.clientsCount}`)
+  const role = (socket.data.role ?? 'analyst') as EngineRole
+  const sid = (socket.data.sessionId ?? `sock:${socket.id}`) as string
+  {
+    const st = sessions.get(sid) ?? { sockets: new Set<string>() }
+    st.sockets.add(socket.id)
+    sessions.set(sid, st)
+  }
+  console.log(`[engine] client connected (${socket.id}, role=${role}, session=${sid.slice(0, 8)}), total=${io.engine.clientsCount}`)
   socket.emit('engine:status', statusPayload())
   socket.emit('log:backlog', logBuffer.slice(-40))
-  socket.on('intensity:set', (key: string) => {
+  // v60 P1.2 — RBAC on control events, enforced here (the client never decides):
+  //   global tier change      -> admin only (per-session retune = P1.7, analyst OK)
+  //   adversary:force-return  -> instructor/admin AND the dev-tools flag
+  //   status:req              -> any authenticated connection
+  socket.on('intensity:set', (payload: string | { key?: string; sessionId?: string }) => {
+    const key = typeof payload === 'string' ? payload : payload?.key ?? ''
+    const wantedSession = typeof payload === 'object' ? payload?.sessionId : undefined
+    if (wantedSession) {
+      if (wantedSession !== sid && !roleAtLeast(role, 'admin')) {
+        socket.emit('engine:error', { code: 'forbidden', message: 'per-session tier: only your own session (analyst) or admin' })
+        return
+      }
+      if (setSessionTier(wantedSession, key)) console.log(`[engine] session ${wantedSession.slice(0, 8)} intensity -> ${key}`)
+      else socket.emit('engine:error', { code: 'bad-request', message: `unknown tier "${key}" or session not connected` })
+      return
+    }
+    if (!roleAtLeast(role, 'admin')) {
+      socket.emit('engine:error', { code: 'forbidden', message: 'global intensity requires an admin ticket (POST /api/soc/engine-ticket with SOC_ADMIN_TOKEN)' })
+      return
+    }
     if (setIntensity(key)) console.log(`[engine] intensity -> ${key}`)
+    else socket.emit('engine:error', { code: 'bad-request', message: `unknown tier "${key}"` })
   })
   socket.on('status:req', () => socket.emit('engine:status', statusPayload()))
   // v52 dev/demo hook: force the next campaign to be a returning adversary
   socket.on('adversary:force-return', () => {
+    if (!roleAtLeast(role, 'instructor') || process.env.SOC_ALLOW_DEV_TOOLS !== '1') {
+      socket.emit('engine:error', { code: 'forbidden', message: 'adversary:force-return needs an instructor/admin ticket AND SOC_ALLOW_DEV_TOOLS=1' })
+      return
+    }
     forceReturnNext = true
     socket.emit('engine:status', statusPayload())
     console.log('[engine] next campaign will be a RETURNING adversary')
   })
   socket.on('disconnect', () => {
+    const st = sessions.get(sid)
+    if (st) {
+      st.sockets.delete(socket.id)
+      if (!st.sockets.size) sessions.delete(sid) // the session's tier dies with its last socket
+    }
     console.log(`[engine] client left, total=${io.engine.clientsCount}`)
   })
 })

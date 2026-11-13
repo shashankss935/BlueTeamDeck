@@ -1,9 +1,11 @@
 // ============================================================
 // CyberRange SOC — ingest auth contract tests (bun:test)
-// R3 (2026-11-06): when SOC_INGEST_TOKEN is set, POST /api/soc/ingest
-// must reject requests without a matching x-soc-ingest-token header
-// (401) and accept the detection engine's push when the header
-// matches. Unset token = local dev, endpoint stays open.
+// R3 (2026-11-06) + v60 P1.2: when SOC_INGEST_TOKEN is set, POST
+// /api/soc/ingest must reject requests without a matching
+// x-soc-ingest-token header (401) and accept the detection engine's
+// push when the header matches. Unset token = CLOSED by default now;
+// only SOC_ALLOW_INSECURE_DEV=1 re-opens local development (503 with
+// an actionable message otherwise).
 // Run: bun test tests/
 // ============================================================
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test'
@@ -57,11 +59,31 @@ describe('R3: ingest token gate', () => {
     expect(res.status).toBe(400)
   })
 
-  test('token unset → endpoint stays open for local dev', async () => {
+  test('v60 P1.2: token unset → 503 with an actionable message (dev must opt in)', async () => {
     delete process.env.SOC_INGEST_TOKEN
+    delete process.env.SOC_ALLOW_INSECURE_DEV
+    const res = await POST(post(makeAlert()))
+    expect(res.status).toBe(503)
+    const json = await res.json() as { error?: string }
+    expect(json.error).toContain('SOC_INGEST_TOKEN')
+    expect(json.error).toContain('SOC_ALLOW_INSECURE_DEV')
+  })
+
+  test('v60 P1.2: token unset + SOC_ALLOW_INSECURE_DEV=1 → open with a loud warning', async () => {
+    delete process.env.SOC_INGEST_TOKEN
+    process.env.SOC_ALLOW_INSECURE_DEV = '1'
     const res = await POST(post(makeAlert()))
     expect(res.status).toBe(200)
     const json = await res.json() as { ok?: boolean }
     expect(json.ok).toBe(true)
+    delete process.env.SOC_ALLOW_INSECURE_DEV
+  })
+
+  test('v60 P1.2: insecure flag never bypasses a configured token', async () => {
+    process.env.SOC_INGEST_TOKEN = 'test-token-123'
+    process.env.SOC_ALLOW_INSECURE_DEV = '1'
+    const res = await POST(post(makeAlert(), 'nope'))
+    expect(res.status).toBe(401)
+    delete process.env.SOC_ALLOW_INSECURE_DEV
   })
 })
