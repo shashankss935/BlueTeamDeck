@@ -82,6 +82,9 @@ export interface QueueDecision {
   prefer?: 'automation' | 'user'
   /** near-duplicate refires that follow the base alert (0 = none) */
   repeats: number
+  /** v60 P1.5: set when the rolled band was cooldown-blocked and fell
+   *  through to a single — honest telemetry for the queue-mix counters */
+  blocked?: 'campaign' | 'burst'
 }
 
 export interface QueueModelState {
@@ -105,26 +108,40 @@ export const REPEAT_EVERY_MS: [number, number] = [8_000, 30_000]
  *  distribution, no I/O, no clock reads (the caller passes `now`).
  *  v60 P1.3: randomness is an injected `Rng` — same seed reproduces the
  *  same decision sequence. Omitted rng falls back to Math.random (the
- *  legacy behavior; the engine always injects). */
+ *  legacy behavior; the engine always injects).
+ *  v60 P1.5 (V5 finding): bands are exclusive. A campaign-band roll
+ *  blocked by the campaign cooldown falls through to a SINGLE — it can
+ *  no longer start a burst on the same roll, and vice versa. The
+ *  decision carries `blocked` so the telemetry can count it. */
 export function decideNextAlert(spec: IntensitySpec, st: QueueModelState, rng?: Rng): QueueDecision {
   const next = rng ? () => rng.next() : Math.random
   const roll = next()
-  if (roll < spec.campaignChance && st.now - st.lastCampaignAt > CAMPAIGN_MIN_GAP_MS) {
-    return { kind: 'campaign', repeats: 0 }
+  if (roll < spec.campaignChance) {
+    if (st.now - st.lastCampaignAt > CAMPAIGN_MIN_GAP_MS) {
+      return { kind: 'campaign', repeats: 0 }
+    }
+    return single(spec, st, next, 'campaign')
   }
-  if (roll < spec.campaignChance + spec.burstChance && st.now - st.lastBurstAt > BURST_MIN_GAP_MS) {
-    return { kind: 'burst', burstFamily: pickBurstFamily(rng), repeats: 0 }
+  if (roll < spec.campaignChance + spec.burstChance) {
+    if (st.now - st.lastBurstAt > BURST_MIN_GAP_MS) {
+      return { kind: 'burst', burstFamily: pickBurstFamily(rng), repeats: 0 }
+    }
+    return single(spec, st, next, 'burst')
   }
-  // single alert — noise or attack; noise dominates at every tier
-  const night = st.hour >= 22 || st.hour < 7
-  if (next() < spec.noiseShare) {
-    return { kind: 'noise-single', prefer: night ? 'automation' : 'user', repeats: refires(spec, rng) }
-  }
-  return { kind: 'attack-single', repeats: refires(spec, rng) }
+  return single(spec, st, next)
 }
 
-function refires(spec: IntensitySpec, rng?: Rng): number {
-  const next = rng ? () => rng.next() : Math.random
+/** single-alert path: noise dominates at every tier; the night/day
+ *  switch flavors the noise pool */
+function single(spec: IntensitySpec, st: QueueModelState, next: () => number, blocked?: 'campaign' | 'burst'): QueueDecision {
+  const night = st.hour >= 22 || st.hour < 7
+  if (next() < spec.noiseShare) {
+    return { kind: 'noise-single', prefer: night ? 'automation' : 'user', repeats: refires(spec, next), blocked }
+  }
+  return { kind: 'attack-single', repeats: refires(spec, next), blocked }
+}
+
+function refires(spec: IntensitySpec, next: () => number): number {
   return next() < spec.repeatChance ? 1 + Math.floor(next() * 3) : 0
 }
 
