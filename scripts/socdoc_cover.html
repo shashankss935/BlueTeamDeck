@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:794px;height:1123px}
+  body{
+    background:#0a1628;
+    font-family:'Liberation Sans','Noto Sans SC',sans-serif;
+    color:#e8f0f8;position:relative;overflow:hidden;
+  }
+  .bg{position:absolute;inset:0;overflow:hidden}
+  .glow1{position:absolute;left:-180px;top:-160px;width:620px;height:620px;border-radius:50%;
+    background:radial-gradient(circle,#2d7ab3 0%,rgba(45,122,179,0) 70%);opacity:0.07}
+  .glow2{position:absolute;right:-220px;bottom:-180px;width:700px;height:700px;border-radius:50%;
+    background:radial-gradient(circle,#2d7ab3 0%,rgba(45,122,179,0) 70%);opacity:0.08}
+  .frame{position:absolute;left:60px;right:60px;top:80px;bottom:80px;border:2px solid #4da8da}
+  .kicker{
+    position:absolute;left:90px;top:135px;
+    font-size:11pt;font-weight:300;color:#4da8da;
+    letter-spacing:5px;text-transform:uppercase;
+  }
+  .hero{
+    position:absolute;left:90px;top:236px;width:600px;
+    font-family:'Noto Serif SC',serif;font-weight:900;
+    font-size:50pt;line-height:1.14;color:#e8f0f8;
+    text-shadow:0 0 24px rgba(77,168,218,0.35);
+  }
+  .hero .thin{font-weight:300;color:#a9c6de}
+  .summary{
+    position:absolute;left:90px;top:505px;max-width:520px;
+    font-size:15pt;line-height:1.7;color:#7a9bb8;font-weight:300;
+  }
+  .stack{
+    position:absolute;left:90px;top:806px;
+    font-size:11pt;color:#4da8da;letter-spacing:1px;font-weight:300;
+  }
+  .org{
+    position:absolute;left:90px;top:852px;
+    font-size:18pt;color:#e8f0f8;font-weight:400;
+  }
+  .date{
+    position:absolute;left:90px;top:988px;
+    font-size:10pt;color:#7a9bb8;letter-spacing:3px;text-transform:uppercase;font-weight:300;
+  }
+</style>
+</head>
+<body>
+  <div class="bg">
+    <div class="glow1"></div>
+    <div class="glow2"></div>
+  </div>
+  <div class="frame"></div>
+
+  <div class="kicker">CyberRange SOC · Training Simulator Platform</div>
+
+  <div class="hero">
+    SOC Detection<br>Engine
+    <div class="thin" style="font-size:26pt;margin-top:18px;">Technical Reference</div>
+  </div>
+
+  <div class="summary">
+    A complete internal reference to the alert-generation engine that drives the
+    SOC investigation simulator: system architecture, the generation pipeline, the
+    template and evidence contract, campaign chains with adversary memory, runtime
+    operations and platform integration &mdash; including a full comparison of the
+    previous generation model (v58 and earlier) with the new company-realistic
+    queue model (v59).
+  </div>
+
+  <div class="stack">Next.js (TypeScript) &nbsp;&middot;&nbsp; Bun engine service &nbsp;&middot;&nbsp; socket.io &nbsp;&middot;&nbsp; SQLite / Prisma</div>
+  <div class="org">Written for AI agents and engineers taking over the codebase</div>
+  <div class="date">November 2026 &nbsp;&middot;&nbsp; Engine v59 &nbsp;&middot;&nbsp; Test baseline 445 / 445</div>
+</body>
+</html>

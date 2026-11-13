@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root{
+    --deep:#1a4a7a; --accent:#2d7ab3; --lum:#4da8da;
+    --card:#e4ecf5; --stripe:#eef3fa; --border:#c0d0e2;
+    --text:#142840; --muted:#5a7a96; --bg:#f5f8fc;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#ffffff;font-family:'Liberation Sans','Noto Sans SC',sans-serif;color:var(--text)}
+  .diagram{background:#ffffff;position:relative;overflow:hidden;margin:0 0 40px 0}
+  #d1{width:1500px;height:760px}
+  #d2{width:1500px;height:800px}
+  .col{position:absolute;border:2px solid var(--border);border-radius:10px;background:var(--bg);overflow:hidden}
+  .col-h{background:var(--deep);color:#e8f0f8;font-size:19px;font-weight:700;padding:12px 16px;line-height:1.25}
+  .col-h small{display:block;font-size:12.5px;font-weight:400;color:#a9c6de;margin-top:2px}
+  .chips{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+  .chip{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 11px;font-size:14.5px;line-height:1.32;color:var(--text)}
+  .chip b{color:var(--deep)}
+  .chip .mono{font-family:'Liberation Mono',monospace;font-size:12.5px;color:var(--accent)}
+  svg.edges{position:absolute;left:0;top:0;pointer-events:none}
+  .lbl{position:absolute;font-size:13px;color:var(--text);background:#fff;border:1.5px solid var(--border);border-radius:12px;padding:3px 10px;white-space:nowrap;line-height:1.2}
+  .lbl.acc{color:var(--deep);border-color:var(--accent)}
+  .lbl.thin{color:var(--muted);border-color:var(--border);font-size:12px}
+  .marker{position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid var(--accent);color:var(--deep);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
+  /* pipeline nodes */
+  .pnode{position:absolute;border:2px solid var(--border);border-radius:10px;background:var(--bg);padding:12px 16px}
+  .pnode h4{font-size:17px;color:var(--deep);margin-bottom:4px;line-height:1.2}
+  .pnode p{font-size:13.5px;color:var(--text);line-height:1.35}
+  .pnode p .mono{font-family:'Liberation Mono',monospace;font-size:12px;color:var(--accent)}
+  .pnode.step{border-top:6px solid var(--accent)}
+  .pnode.branch{border-top:6px solid var(--deep)}
+  .pnode.out{border-top:6px solid var(--lum)}
+  .note{position:absolute;background:var(--stripe);border:1.5px dashed var(--muted);border-radius:8px;font-size:12.5px;color:var(--muted);padding:7px 11px;line-height:1.35}
+</style>
+</head>
+<body>
+
+<!-- ============ DIAGRAM 1 : SYSTEM ARCHITECTURE ============ -->
+<div class="diagram" id="d1" data-name="architecture">
+  <svg class="edges" width="1500" height="760">
+    <defs>
+      <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+        <path d="M0,0 L8,4.5 L0,9 z" fill="#2d7ab3"/>
+      </marker>
+      <marker id="arg" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+        <path d="M0,0 L8,4.5 L0,9 z" fill="#5a7a96"/>
+      </marker>
+    </defs>
+    <!-- socket.io: engine top -> over the top -> browser top -->
+    <path d="M 935 88 L 935 46 L 195 46 L 195 88" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ar)"/>
+    <!-- intensity:set: browser -> engine (dashed, slightly below) -->
+    <path d="M 230 108 L 230 62 L 918 62" fill="none" stroke="#5a7a96" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#arg)"/>
+    <!-- browser -> platform HTTP -->
+    <path d="M 368 260 L 396 260" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ar)"/>
+    <!-- engine -> platform ingest -->
+    <path d="M 768 300 L 736 300" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ar)"/>
+    <!-- engine -> files -->
+    <path d="M 1108 300 L 1136 300" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ar)"/>
+    <!-- platform -> sqlite (routed under columns C) -->
+    <path d="M 565 640 L 565 710 L 1305 710 L 1305 646" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ar)"/>
+  </svg>
+
+  <div class="lbl acc"  style="left:420px;top:30px">socket.io :3004 — alert:new &nbsp;·&nbsp; net:tick &nbsp;·&nbsp; log:line &nbsp;·&nbsp; engine:status</div>
+  <div class="lbl thin" style="left:520px;top:52px">intensity:set (tier switch, persisted)</div>
+  <!-- numbered markers for the short inter-column arrows; legend at the bottom -->
+  <div class="marker" style="left:369px;top:249px">1</div>
+  <div class="marker" style="left:739px;top:289px">2</div>
+  <div class="marker" style="left:1109px;top:289px">3</div>
+  <div class="lbl acc"  style="left:790px;top:697px">Prisma ORM → SQLite &nbsp;<span style="font-size:11.5px;color:#5a7a96">db/custom.db</span></div>
+  <div class="note" style="left:30px;top:724px;width:1440px">
+    ① browser → platform: HTTP fetch /api/soc/* &nbsp;&nbsp; ② engine → platform: POST /api/soc/ingest (+ x-soc-ingest-token) &nbsp;&nbsp; ③ engine ⇄ files: intensity.json · memory.json (tier choice + campaign history)
+  </div>
+
+  <div class="col" style="left:30px;top:88px;width:330px;height:552px">
+    <div class="col-h">Browser Client<small>Next.js React UI — plain fetch + socket.io-client</small></div>
+    <div class="chips">
+      <div class="chip"><b>Live feed &amp; triage queue</b> — real-time alerts from the engine socket</div>
+      <div class="chip"><b>Investigation workspace</b> — evidence, enrichment, actions, grading</div>
+      <div class="chip"><b>AI copilot · Academy · Interview</b> — chat, voice (ASR/TTS)</div>
+      <div class="chip"><b>Intensity selector</b> — 5-tier switch, sends <span class="mono">intensity:set</span></div>
+    </div>
+  </div>
+
+  <div class="col" style="left:400px;top:88px;width:330px;height:552px">
+    <div class="col-h">Next.js Platform<small>TypeScript · App Router · port 3000</small></div>
+    <div class="chips">
+      <div class="chip"><b>26 API routes</b> under <span class="mono">/api/soc</span> — ingest, ai, hunt, daily, vuln…</div>
+      <div class="chip"><b>Prisma ORM</b> — 12 models (AnalystProfile, ColdCase, TrainingAttempt…)</div>
+      <div class="chip"><b>zai.ts</b> — config-aware z-ai SDK accessor (cached instance)</div>
+      <div class="chip"><b>Ingest guard</b> — validates alerts, optional shared-secret token</div>
+    </div>
+  </div>
+
+  <div class="col" style="left:770px;top:88px;width:330px;height:552px">
+    <div class="col-h">Detection Engine<small>Bun + TypeScript · socket.io server · port 3004</small></div>
+    <div class="chips">
+      <div class="chip"><b>decideNextAlert()</b> — v59 queue decision model</div>
+      <div class="chip"><b>98 templates · 7 chains · 5 burst families</b> — shared catalogue with the platform</div>
+      <div class="chip"><b>Adversary memory</b> — returning actors reuse infrastructure</div>
+      <div class="chip"><b>Telemetry ticks</b> — net + log random walks (≈1 s)</div>
+      <div class="chip"><b>Guarded loops</b> — any single throw degrades to a skipped tick</div>
+    </div>
+  </div>
+
+  <div class="col" style="left:1140px;top:88px;width:330px;height:552px">
+    <div class="col-h">Persistence &amp; Files<small>local, no external services</small></div>
+    <div class="chips">
+      <div class="chip"><b>db/custom.db</b> — SQLite via Prisma</div>
+      <div class="chip"><b>intensity.json</b> — chosen tier survives restarts</div>
+      <div class="chip"><b>memory.json</b> — campaign history across restarts</div>
+      <div class="chip"><b>.z-ai-config / env</b> — ZAI_API_KEY, ZAI_BASE_URL, SOC_INGEST_TOKEN</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ DIAGRAM 2 : GENERATION PIPELINE ============ -->
+<div class="diagram" id="d2" data-name="pipeline">
+  <svg class="edges" width="1500" height="800">
+    <defs>
+      <marker id="ar2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+        <path d="M0,0 L8,4.5 L0,9 z" fill="#2d7ab3"/>
+      </marker>
+    </defs>
+    <!-- row 1 chain -->
+    <path d="M 468 106 L 516 106" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ar2)"/>
+    <path d="M 1030 106 L 1078 106" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ar2)"/>
+    <!-- decision fan-out to 4 branches -->
+    <path d="M 1210 176 L 1210 218 L 213 218 L 213 258" fill="none" stroke="#2d7ab3" stroke-width="2" marker-end="url(#ar2)"/>
+    <path d="M 1210 176 L 1210 218 L 555 218 L 555 258" fill="none" stroke="#2d7ab3" stroke-width="2" marker-end="url(#ar2)"/>
+    <path d="M 1210 176 L 1210 218 L 897 218 L 897 258" fill="none" stroke="#2d7ab3" stroke-width="2" marker-end="url(#ar2)"/>
+    <path d="M 1210 176 L 1210 258" fill="none" stroke="#2d7ab3" stroke-width="2" marker-end="url(#ar2)"/>
+    <!-- branches converge to buildAlert -->
+    <path d="M 213 434 L 213 496 L 480 496" fill="none" stroke="#2d7ab3" stroke-width="2" marker-end="url(#ar2)"/>
+    <path d="M 555 434 L 555 496" fill="none" stroke="#2d7ab3" stroke-width="2" marker-end="url(#ar2)"/>
+    <path d="M 897 434 L 897 496 L 632 496" fill="none" stroke="#2d7ab3" stroke-width="2" marker-end="url(#ar2)"/>
+    <path d="M 1240 434 L 1240 496 L 660 496" fill="none" stroke="#2d7ab3" stroke-width="2" marker-end="url(#ar2)"/>
+    <!-- buildAlert -> emit -> deliver -->
+    <path d="M 870 548 L 918 548" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ar2)"/>
+    <path d="M 1230 548 L 1278 548" fill="none" stroke="#2d7ab3" stroke-width="2.5" marker-end="url(#ar2)"/>
+  </svg>
+
+  <div class="lbl acc" style="left:1208px;top:470px">every generated alert</div>
+
+  <div class="pnode step" style="left:30px;top:64px;width:438px;height:112px">
+    <h4>1 · Re-arm timer — <span class="mono">scheduleNextAlert()</span></h4>
+    <p>waits <span class="mono">rr(alertEvery) ÷ activityFactor()</span> ms, then decides;
+       always re-arms in a <span class="mono">finally</span> block — a throw skips one alert, never stops the feed</p>
+  </div>
+  <div class="pnode step" style="left:516px;top:64px;width:514px;height:112px">
+    <h4>2 · Business-day clock — <span class="mono">activityFactor()</span></h4>
+    <p>hourly curve 0.28–1.25 × <span class="mono">activityBias</span>, weekends ×0.6;
+       divides the base interval, so tempo follows office hours</p>
+  </div>
+  <div class="pnode step" style="left:1078px;top:64px;width:392px;height:112px">
+    <h4>3 · Decision — <span class="mono">decideNextAlert()</span></h4>
+    <p>pure function: tier spec + clock + cooldown state → one of four event kinds</p>
+  </div>
+
+  <div class="pnode branch" style="left:30px;top:258px;width:366px;height:176px">
+    <h4>CAMPAIGN — startChain()</h4>
+    <p><span class="mono">roll &lt; campaignChance</span> and &gt;60 s since last campaign.
+       Runs a multi-step kill chain on shared entities; 30 % (60 % on advance) is a
+       <b>returning adversary</b> from <span class="mono">memory.json</span> reusing its infrastructure.
+       Cooldown resets: <span class="mono">lastCampaignAt</span></p>
+  </div>
+  <div class="pnode branch" style="left:372px;top:258px;width:366px;height:176px">
+    <h4>BURST — startBurst(family)</h4>
+    <p><span class="mono">roll &lt; campaign + burstChance</span>, &gt;90 s since last burst.
+       Picks one of 5 families (phishing wave, patch storm, scanner sweep, commodity
+       malware, mail storm); 3–16 alerts spread over 25–240 s, optionally on shared extIP + domain</p>
+  </div>
+  <div class="pnode branch" style="left:714px;top:258px;width:366px;height:176px">
+    <h4>NOISE SINGLE — pickNoiseTemplate()</h4>
+    <p><span class="mono">rand &lt; noiseShare</span> (40–70 % of singles).
+       FP / benign-true-positive template, weighted; flavored by the clock —
+       <b>automation</b> noise at night, <b>user</b> noise in office hours</p>
+  </div>
+  <div class="pnode branch" style="left:1056px;top:258px;width:414px;height:176px">
+    <h4>ATTACK SINGLE — weightedTemplate()</h4>
+    <p>the remaining share: a weighted pick across the full 98-template catalogue
+       (mostly true positives). At advance tier, campaigns prefer 4+ step chains
+       (<span class="mono">advanceChainPick</span>)</p>
+  </div>
+
+  <div class="note" style="left:30px;top:452px;width:700px">
+    near-duplicate refires: singles may schedule +1…3 copies of the SAME alert on the same entity, 8–30 s apart (<span style="font-family:'Liberation Mono',monospace">repeatChance</span> · REPEAT_EVERY_MS) — the most recognizable trait of a real queue
+  </div>
+
+  <div class="pnode out" style="left:480px;top:510px;width:390px;height:110px">
+    <h4>4 · <span class="mono">buildAlert()</span></h4>
+    <p>fills the full contract: evidence bundle, enrichment + intel verdict, MITRE mapping,
+       risk score, entities, hunt queries, category, event time — hidden grading fields included</p>
+  </div>
+  <div class="pnode out" style="left:918px;top:510px;width:312px;height:110px">
+    <h4>5 · <span class="mono">emitAlert()</span></h4>
+    <p>counts queue-mix telemetry: noise / attack / campaign</p>
+  </div>
+  <div class="pnode out" style="left:1278px;top:510px;width:192px;height:110px">
+    <h4>6 · Deliver</h4>
+    <p><span class="mono">alert:new</span> over socket.io + POST to the ingest API</p>
+  </div>
+
+  <div class="note" style="left:30px;top:650px;width:1440px">
+    delivery paths: browser subscribers receive the alert in real time (socket.io) — the platform receives the same object at POST /api/soc/ingest (4 s timeout, optional x-soc-ingest-token); if the platform is restarting the engine skips the push silently and the live feed keeps running
+  </div>
+</div>
+
+</body>
+</html>
