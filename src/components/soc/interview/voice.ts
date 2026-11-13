@@ -159,28 +159,46 @@ export function useInterviewVoice(): InterviewVoiceState {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ text, level, kind: k }),
         }).then(async (r) => {
-          if (!r.ok) throw new Error('voice route unavailable')
+          if (!r.ok) {
+            // v57: surface the server's setup guidance (AI config
+            // missing) instead of a generic failure
+            let msg = 'voice route unavailable'
+            try {
+              const j = (await r.clone().json()) as { message?: string }
+              if (typeof j?.message === 'string' && j.message) msg = j.message
+            } catch { /* non-JSON body — keep the generic message */ }
+            throw new Error(msg)
+          }
           const blob = await r.blob()
           if (!blob.size) throw new Error('empty audio')
           return blob
         })
       // two tries: the TTS backend throttles in bursts, and one retry with
-      // backoff absorbs the vast majority of transient failures
+      // backoff absorbs the vast majority of transient failures — but NOT a
+      // setup problem (v57: retrying "not configured" is pure waste)
       fetchVoice()
-        .catch(() => new Promise<Blob>((resolve, reject) =>
-          setTimeout(() => fetchVoice().then(resolve, reject), 1100),
-        ))
+        .catch((firstErr: Error) => {
+          if (/not configured|\.z-ai-config/i.test(firstErr.message)) throw firstErr
+          return new Promise<Blob>((resolve, reject) =>
+            setTimeout(() => fetchVoice().then(resolve, reject), 1100),
+          )
+        })
         .then((blob) => {
           unavailableRef.current = false
           setUnavailable(false)
           playBlob(URL.createObjectURL(blob), false)
         })
-        .catch(() => {
+        .catch((err: Error) => {
           setLoading(false)
           setSpeaking(false)
           unavailableRef.current = true
           setUnavailable(true)
-          setError('interviewer voice unavailable — subtitles only')
+          // v57: pass the server's setup guidance through when present
+          setError(
+            /not configured|\.z-ai-config/i.test(err?.message ?? '')
+              ? err.message
+              : 'interviewer voice unavailable — subtitles only',
+          )
           const cb = onDoneRef.current
           onDoneRef.current = null
           if (cb) cb()
@@ -504,8 +522,29 @@ export function useVoiceRecorder(): VoiceRecorder {
       startedAtRef.current = Date.now()
       lastLoudRef.current = Date.now()
 
-      navigator.mediaDevices
-        ?.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      // v57: browsers only expose mediaDevices on SECURE origins
+      // (localhost / 127.0.0.1 / HTTPS). On http://<lan-ip> or any
+      // non-secure host navigator.mediaDevices is undefined — the old
+      // optional-chain + .then combination turned that into a TypeError
+      // inside this async path and the recorder hung on "requesting"
+      // FOREVER with no error (user-reported: "voice record is not
+      // working even once"). Guard FIRST, with a clear message.
+      const media = navigator.mediaDevices
+      if (!media?.getUserMedia) {
+        const secure = typeof window !== 'undefined' && (window.isSecureContext ?? false)
+        setError(
+          secure
+            ? 'this browser cannot access the microphone — use Chrome/Edge/Firefox, or type your answer'
+            : 'microphone needs a secure origin — open the app on http://localhost:3000 (or HTTPS), not a network IP',
+        )
+        setSt('idle')
+        const cb = onFinishRef.current
+        onFinishRef.current = null
+        if (cb) cb(null, 'fail')
+        return
+      }
+      media
+        .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
         .then(async (stream) => {
           streamRef.current = stream
           const Ctor: typeof AudioContext =

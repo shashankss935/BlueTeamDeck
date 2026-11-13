@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import ZAI from 'z-ai-web-dev-sdk'
+import { getZai, ZaiNotConfiguredError } from '@/lib/soc/zai'
 import { createHash } from 'crypto'
 import { LEVEL_PERSONA, type InterviewLevel } from '@/lib/soc/interview-bank'
 import { concatWavs, splitTtsChunks } from '@/lib/soc/interview-wav'
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
     }
 
     const chunks = splitTtsChunks(text)
-    const zai = await ZAI.create()
+    const zai = await getZai()
     const bufs: Buffer[] = []
     for (const chunk of chunks) {
       // the TTS API rate-limits in bursts (429) — retry with backoff so a
@@ -124,6 +124,12 @@ export async function POST(req: NextRequest) {
       headers: { 'content-type': 'audio/wav', 'content-length': String(wav.length), 'cache-control': 'no-store' },
     })
   } catch (e) {
+    if (e instanceof ZaiNotConfiguredError) {
+      // v57: the #1 downloaded-copy failure — tell the user exactly
+      // how to turn AI voice on instead of a bare 503
+      console.error('[api/soc/interview/voice POST] AI not configured')
+      return NextResponse.json({ ok: false, code: 'not-configured', message: e.message }, { status: 503 })
+    }
     console.error('[api/soc/interview/voice POST]', e)
     // client falls back to subtitle-only mode
     return NextResponse.json({ ok: false, message: 'interviewer voice unavailable' }, { status: 503 })

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import ZAI from 'z-ai-web-dev-sdk'
+import { getZai } from '@/lib/soc/zai'
 import {
   buildQuestions, fallbackScore, interviewContext, interviewVerdict,
   type InterviewSession,
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
     let feedback = ''
     let aiScored = false
     try {
-      const zai = await ZAI.create()
+      const zai = await getZai()
       const system = `You are a SOC hiring manager on an interview panel for a tier-${q.kind === 'priority' ? '1' : '1-3'} analyst role, grading one written answer. Grade STRICTLY like a real panel: vague or evasive answers score low (under 40); concrete, evidence-based, self-aware answers score high (over 80).
 Respond with EXACTLY three lines and nothing else:
 SCORE: <integer 0-100>

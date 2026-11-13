@@ -1112,10 +1112,16 @@ export function VulnsView() {
 
   const running = vm?.scans.some((r) => r.status === 'running') ?? false
 
-  // fast poll while scans advance (progress bars + completions)
+  // fast poll while scans advance (progress bars + completions).
+  // v57: a hidden tab pauses the tick — the scan clock advances
+  // server-side and the next visible poll catches up in one shot
+  // instead of burning a request every 2.5 s in the background.
   useEffect(() => {
     if (!running) return
-    const t = setInterval(() => void vmTick(), 2500)
+    const t = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      void vmTick()
+    }, 2500)
     return () => clearInterval(t)
   }, [running, vmTick])
 

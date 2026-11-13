@@ -1,0 +1,5 @@
+{
+  "_comment": "Copy this file to .z-ai-config (same folder) and fill in your own values, then restart the dev server. Every AI feature needs it: the AI copilot, AI Threat Radar (web search), interview grading, interviewer voice (TTS) and speech-to-text (ASR). Alternatively set ZAI_API_KEY + ZAI_BASE_URL environment variables (e.g. in .env.local) — env vars win over this file.",
+  "baseUrl": "https://api.example.com/v1",
+  "apiKey": "paste-your-api-key-here"
+}

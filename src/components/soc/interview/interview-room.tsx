@@ -572,6 +572,17 @@ export function InterviewRoom() {
         // (not "came back empty") and never blame the candidate's speech.
         // The take is kept: the retry button re-sends it once the service
         // recovers, with no countdown promise.
+        // v57: when the server says AI is not configured, show its setup
+        // guidance — the #1 downloaded-copy failure, fixable in one minute.
+        if (j?.code === 'not-configured' && j.message) {
+          setError(j.message)
+          pendingAudioRef.current = wavBase64
+          setRetryInSec(null)
+          setTypedMode(true)
+          setTranscript('')
+          setPhase('review')
+          return
+        }
         if (!j || j.ok === false) {
           setError('transcription unavailable — type your answer instead')
           pendingAudioRef.current = wavBase64

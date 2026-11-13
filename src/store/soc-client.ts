@@ -364,8 +364,12 @@ export const useSoc = create<SocState>((set, get) => ({
     void refresh()
     // Poll: every 3s until the first successful refresh (so a flaky/slow link
     // recovers quickly instead of hanging on "Connecting"), then every 10s.
+    // v57: a hidden tab skips ticks entirely (the socket still delivers
+    // real-time events the moment it matters) — a background tab used to
+    // burn a /api/soc/state round-trip every 3–10 s forever.
     let lastRefreshAt = Date.now()
     setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
       const now = Date.now()
       if (get().ready && now - lastRefreshAt < 10000) return
       lastRefreshAt = now

@@ -208,8 +208,8 @@ export interface AiCall {
 }
 
 async function rawChat(call: AiCall): Promise<string | null> {
-  const ZAI = (await import('z-ai-web-dev-sdk')).default
-  const zai = await ZAI.create()
+  const { getZai } = await import('./zai')
+  const zai = await getZai()
   const completion = await zai.chat.completions.create({
     messages: [
       { role: 'assistant', content: call.system },

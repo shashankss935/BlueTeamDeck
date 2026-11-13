@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import ZAI from 'z-ai-web-dev-sdk'
+import { getZai } from '@/lib/soc/zai'
 import { db } from '@/lib/db'
 import {
   LEVEL_PERSONA, TRACK_PROBES, TRACK_META, bankStats, buildProcess, processLength, rubricScore,
@@ -185,7 +185,7 @@ async function aiPanelTurn(
 ): Promise<PanelVerdict | null> {
   if (AI_FORCED_OFF) return null
   try {
-    const zai = await ZAI.create()
+    const zai = await getZai()
     const persona = LEVEL_PERSONA[level]
     const directive = kind === 'capstone' ? CAPSTONE_GRADE_DIRECTIVE : kind === 'hands-on' ? HANDS_ON_GRADE_DIRECTIVE : ''
     const secondTurn = opts?.followUp

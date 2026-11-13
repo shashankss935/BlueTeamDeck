@@ -24,6 +24,48 @@ npm run dev
 That's it. The SQLite database (`db/custom.db`) ships inside the package, so your
 training progress, XP and certifications persist between runs.
 
+## Enable the AI features + voice (interview, copilot, threat radar)
+
+The app boots fine without AI — but the AI Copilot, the AI Threat Radar (live web
+scan), interview grading, the interviewer's voice and speech-to-text all need an
+AI provider key. On a freshly downloaded copy they are OFF, because the config
+file that stores the key is deliberately excluded from the download (a key should
+never travel inside a zip). You will see honest "not configured" messages until
+you add one.
+
+**Option A — config file (recommended):**
+
+```bash
+# 1. copy the template
+cp .z-ai-config.example .z-ai-config
+
+# 2. edit .z-ai-config — replace baseUrl and apiKey with your own values
+
+# 3. restart the dev server
+```
+
+**Option B — environment variables (`.env.local`):**
+
+```
+ZAI_BASE_URL=https://your-endpoint.example.com/v1
+ZAI_API_KEY=your-key
+```
+
+Env variables win over the file. Either way, restart `npm run dev` afterwards —
+the config is read once at first use.
+
+**About the voice interview specifically (two separate things):**
+
+1. *The interviewer speaking (TTS)* and *your speech being transcribed (ASR)* are
+   AI services — they need the key above. Without it the interview runs in
+   subtitle/typing mode (by design, not a bug).
+2. *The microphone itself* needs a **secure origin**: open the app at
+   `http://localhost:3000` (or `127.0.0.1:3000`), or serve it over HTTPS. If you
+   open it via a network IP like `http://192.168.x.x:3000`, Chrome blocks mic
+   access entirely — use `localhost` or an HTTPS tunnel (e.g. `ngrok http 3000`).
+   Also allow the microphone when the browser asks, and check the icon in the
+   address bar if recording never starts.
+
 ## Get your own permanent public address (free)
 
 The app is a standard Next.js project, so any Node host works.

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import ZAI from 'z-ai-web-dev-sdk'
+import { getZai } from '@/lib/soc/zai'
 import { getAlertById } from '@/lib/soc/store'
 
 export const dynamic = 'force-dynamic'
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       const question = (body.question ?? '').trim()
       if (!question) return NextResponse.json({ error: 'question required' }, { status: 400 })
 
-      const zai = await ZAI.create()
+      const zai = await getZai()
       // two targeted searches: the question as asked + a SOC-lens variant
       const searchPlan = [
         { query: question.slice(0, 180), num: 6 },
@@ -149,7 +149,7 @@ Rules:
       ? `Alert context:\n${JSON.stringify(ctx)}\n\nTrainee question: ${body.question.trim()}`
       : `Alert context:\n${JSON.stringify(ctx)}\n\nGive your triage coaching for this alert.`
 
-    const zai = await ZAI.create()
+    const zai = await getZai()
     const completion = await zai.chat.completions.create({
       messages: [
         { role: 'assistant', content: system },

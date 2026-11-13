@@ -126,7 +126,12 @@ export function MailView() {
   // v42: AI email analyst — per selected message, verdict-safe by contract
   const analyst = useAiTask<MailAnalystData>('mail-analyst')
   useEffect(() => {
-    const t = setInterval(() => { void load() }, 20_000)
+    // v57: hidden tab pauses the mail poll — the socket still
+    // delivers real-time mail; this interval is just a catch-up
+    const t = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      void load()
+    }, 20_000)
     return () => clearInterval(t)
   }, [load])
 

@@ -11,7 +11,7 @@
 // Server-only: needs z-ai-web-dev-sdk + network.
 // ============================================================
 
-import ZAI from 'z-ai-web-dev-sdk'
+import { getZai, ZaiNotConfiguredError } from '@/lib/soc/zai'
 import { ALERT_TEMPLATES, buildAlert } from '@/lib/soc/shared/templates'
 import type { EngineAlert, Severity } from '@/lib/soc/shared/ids'
 import { ingestAlert, pushWorldWatchReport, applyWorldWatchToIncidents } from './store'
@@ -233,7 +233,7 @@ export async function runWorldWatch(mode: 'quick' | 'deep' = 'quick'): Promise<W
   st.running = true
 
   try {
-    const zai = await ZAI.create()
+    const zai = await getZai()
 
     // ---------- 1. live web search ----------
     const queries = pickQueries(mode)
@@ -442,7 +442,13 @@ Rules:
     return report
   } catch (e) {
     report.status = 'failed'
-    report.note = `World Watch failed: ${e instanceof Error ? e.message : 'unknown error'}. No alerts were injected.`
+    // v57: a missing AI config is the #1 downloaded-copy failure —
+    // append the setup pointer so the radar banner tells the user
+    // exactly what to do instead of the SDK's raw file paths
+    const hint = e instanceof ZaiNotConfiguredError
+      ? ' (see .z-ai-config.example in the project root — copy it to .z-ai-config, fill in your key, restart)'
+      : ''
+    report.note = `World Watch failed: ${e instanceof Error ? e.message : 'unknown error'}${hint}. No alerts were injected.`
     report.finishedAt = new Date().toISOString()
     report.elapsedMs = Date.now() - t0
     st.lastFinishedAt = Date.now()

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import ZAI from 'z-ai-web-dev-sdk'
+import { getZai, ZaiNotConfiguredError } from '@/lib/soc/zai'
 import { splitWavForAsr, wavDurationSec } from '@/lib/soc/interview-wav'
 import { asrQuotaAcquire, asrQuotaReportOk, asrQuotaReportRateLimited } from '@/lib/soc/asr-quota'
 
@@ -58,7 +58,7 @@ async function transcribeSegment(wav: Buffer, index: number, total: number): Pro
     await new Promise((r) => setTimeout(r, 1))
     return { text: `stub part ${index + 1} of ${total}`, ok: true }
   }
-  const zai = await ZAI.create()
+  const zai = await getZai()
   for (let attempt = 1; attempt <= SEGMENT_ATTEMPTS; attempt++) {
     const gotSlot = await asrQuotaAcquire(TRANSCRIBE_BUDGET_MS)
     if (!gotSlot) return { text: '', ok: false } // budget spent — give this part up
@@ -126,6 +126,10 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ ok: true, text, parts: { total, done, failed }, segments: total, durationSec })
   } catch (e) {
+    if (e instanceof ZaiNotConfiguredError) {
+      console.error('[api/soc/interview/transcribe POST] AI not configured')
+      return NextResponse.json({ ok: false, code: 'not-configured', message: e.message }, { status: 503 })
+    }
     console.error('[api/soc/interview/transcribe POST]', e)
     return NextResponse.json(
       { ok: false, code: 'unavailable', message: 'transcription unavailable — try again, or type your answer' },
