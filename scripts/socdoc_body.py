@@ -98,6 +98,10 @@ for k, (iv, ns, cc, bc, rc, ab) in TIERS_V59.items():
     }
 v58_camp = {k: mean_pair(iv) / cc / 1000.0 for k, (iv, cc) in TIERS_V58.items()}
 A = stats['advance']
+# v60 MEASURED spacing on advance (seeded 100k-tick sim, flat tempo, exclusive
+# cooldown bands) — replaces the naive reciprocal the doc previously printed
+CAMP_MEAN_S, CAMP_MED_S = 145.1, 117.9
+BURST_MEAN_S, BURST_MED_S = 199.5, 164.6
 print('== derived stats (verify before trusting) ==')
 print('v58 advance campaign every %.1f s; v59 advance campaign every %.1f s (x%.1f slower)' %
       (v58_camp['advance'], A['camp_s'], A['camp_s'] / v58_camp['advance']))
@@ -631,9 +635,11 @@ bullets([
 h2('6.2', 'Where the previous model still applies')
 p('One part of the previous model survives unchanged and should not be "upgraded away" by a future '
   'maintainer: the tier ladder itself, the advance default, and the three adversary behaviours of '
-  'section 6 are all still in force (the severe-bias function was the one piece v59 removed, because '
-  'attack singles returned to the full weighted catalogue - real attackers do not only land Critical '
-  'alerts). The v58 code remains reachable in git history at tag %s, which is the reference for any '
+  'section 6 are all still in force. On the severity question the history is: v58 carried a severe-bias '
+  'function that weighted attack singles toward Critical / High; v59 removed it and returned attack '
+  'singles to the full weighted catalogue (real attackers do not only land Critical alerts - the '
+  'measured v60 distribution at advance is roughly Low 28%% / Medium 37%% / High 27%% / Critical 8%%). '
+  'The v58 code remains reachable in git history at tag %s, which is the reference for any '
   'behavioural regression question about the old model.' % M('550f240'))
 
 # ================================================================ CH 7
@@ -673,7 +679,7 @@ p('At every tier, most single alerts are noise: false positives and benign true 
   'nothing the picker falls back to the whole noise slice, so the distribution never collapses.' % (
       M('pickNoiseTemplate()'), M('NOISE_AUTOMATION_KEYS (5 templates)'), M('NOISE_USER_KEYS (11 templates)')))
 
-h2('7.2', 'The business-day rhythm')
+h2('7.2', 'The business-day rhythm (optional since v60, off by default)')
 p('%s maps the hour of day to a tempo multiplier (1.0 = average): nights trough at 0.28, office hours '
   'peak at 1.25 with a lunch dip, and the whole curve is dampened by the tier\'s %s before the engine '
   'divides its base interval by it. Weekends multiply the result by 0.6. On advance (bias 0.8) the '
@@ -685,20 +691,31 @@ p('%s maps the hour of day to a tempo multiplier (1.0 = average): nights trough 
       M('activityFactor()'), M('activityBias'), h_peak, h_trough, h_trough * 0.6,
       mean_pair(TIERS_V59['advance'][0]) / h_peak / 1000.0,
       mean_pair(TIERS_V59['advance'][0]) / (h_trough * 0.6) / 1000.0))
+p('<b>v60 change:</b> the rhythm is now <b>optional and off by default</b> (%s=on to enable). With it '
+  'off the tempo is flat - the factor is exactly 1.0, tier intervals apply as written in Table 3, and '
+  'noise draws from the whole FP/benign slice with no night-automation preference. The curve, its '
+  'helpers and the tests are kept for deployments that want the shift-change experience.' % M('SOC_ACTIVITY_RHYTHM'))
 figure(os.path.join(ASSETS, 'activity-curve.png'), 440,
        'The business-day activity curve at advance (bias 0.8): weekday tempo (solid) and its weekend '
-       'dampening (dashed). The engine divides its base interval by this factor.', 3)
+       'dampening (dashed). Optional since v60 (SOC_ACTIVITY_RHYTHM, off by default).', 3)
 
 h2('7.3', 'Cooldown-gated campaigns and bursts')
 p('Campaigns still start stochastically, but the dice are re-weighted and gated: on advance the '
   'campaign chance is 0.045 per tick, and a new campaign cannot start within 60 seconds of the previous '
-  'one. The expected spacing between campaign starts is therefore about %.0f seconds - roughly a '
-  '<b>nine-fold slowdown</b> of the v58 conveyor (%.1f seconds), which is precisely the difference '
-  'between "adversaries exist" and "a chain every nine seconds". Bursts follow the same pattern with a '
-  '90-second cooldown and an expected spacing of about %.0f seconds on advance. Both cooldowns are part '
-  'of the decision state (%s and %s), and because the decision function is pure, the spacing behaviour '
-  'is directly unit-testable with synthetic clocks.' % (
-      A['camp_s'], v58_camp['advance'], A['burst_s'], M('lastCampaignAt'), M('lastBurstAt')))
+  'one. A naive reciprocal (mean interval divided by the chance) puts the spacing at about %.0f seconds, '
+  'but that arithmetic ignores cooldown blocking: campaign-band rolls that arrive inside the 60-second '
+  'gate are wasted, so the <b>measured</b> mean spacing (v60 seeded simulation, 100k ticks, flat tempo) '
+  'is <b>%.0f seconds</b> (median %.0f s) - the figure this reference previously quoted as about 87 s '
+  'was the naive number, and v59 code additionally let a campaign-band roll blocked by the cooldown '
+  'fall through to the burst band, which v60 made explicit and exclusive. Either way the result is '
+  'roughly a <b>nine-fold slowdown</b> of the v58 conveyor (%.1f seconds), which is precisely the '
+  'difference between "adversaries exist" and "a chain every nine seconds". Bursts follow the same '
+  'pattern with a 90-second cooldown and a measured mean spacing of <b>%.0f seconds</b> on advance '
+  '(median %.0f s; the previously quoted about-111 s figure was again the naive reciprocal). Both '
+  'cooldowns are part of the decision state (%s and %s), and because the decision function is pure, '
+  'the spacing behaviour is directly unit-testable with synthetic clocks.' % (
+      A['camp_s'], CAMP_MEAN_S, CAMP_MED_S, v58_camp['advance'], BURST_MEAN_S, BURST_MED_S,
+      M('lastCampaignAt'), M('lastBurstAt')))
 
 h2('7.4', 'Queue-mix telemetry: the model checks itself')
 p('A model this shape would be easy to get wrong silently, so v59 added self-observability. %s counts '
@@ -750,10 +767,10 @@ mk_table(
         ['Queue composition', 'attack firehose: ~85% attack weight by template; no noise concept',
          'noise-dominated singles: 40-70% of singles are FP / benign, clock-flavoured'],
         ['Campaign pacing', 'chain every %.1f s at advance - overlapping campaigns' % v58_camp['advance'],
-         'chain every ~%.0f s at advance, 60 s cooldown floor' % A['camp_s']],
+         'measured %.0f s mean at advance, 60 s cooldown floor (v60 sim; the ~%.0f s naive figure is cooldown-blind)' % (CAMP_MEAN_S, A['camp_s'])],
         ['Alert storms', 'none - volume was smooth', '5 burst families, 3-16 alerts over 25-240 s, 90 s cooldown'],
         ['Duplicates', 'never re-fired', 'singles refire 1-3x at 8-30 s spacing (repeatChance)'],
-        ['Tempo over time', 'flat 24/7', 'business-day curve x bias, weekends x0.6'],
+        ['Tempo over time', 'flat 24/7', 'v59: business-day curve x bias, weekends x0.6; v60: flat by default, curve opt-in (SOC_ACTIVITY_RHYTHM=on)'],
         ['Severity mix', 'advance biased singles to Critical / High (removed in v59)',
          'singles from the full weighted catalogue; severity follows the template'],
         ['Self-observability', 'a generated counter only', 'mix counters (noise / attack / campaign) in engine:status + live probe'],

@@ -35,7 +35,9 @@ ax.fill_between(hours, weekday, 1.0, where=[v > 1 for v in weekday], color=ACCEN
 ax.annotate('office-hours peak 1.20x', xy=(10, weekday[10]), xytext=(6.2, 1.30),
             fontsize=8.5, color=DEEP,
             arrowprops=dict(arrowstyle='-', color=MUTED, lw=0.8))
-ax.annotate('night trough 0.32x -> automation noise only', xy=(2.6, weekday[2]), xytext=(0.3, 0.52),
+# v60 fix: at bias 0.8 the 03:00 trough (raw 0.28) curbs to 1 + (0.28-1)*0.8
+# = 0.42x — the old label said 0.32x (the raw, un-biased number)
+ax.annotate('night trough 0.42x -> automation noise only', xy=(2.6, weekday[2]), xytext=(0.3, 0.52),
             fontsize=8.5, color=DEEP,
             arrowprops=dict(arrowstyle='-', color=MUTED, lw=0.8))
 
