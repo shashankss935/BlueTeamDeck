@@ -61,3 +61,6 @@ intensity.json
 # v60 P1.6: engine runtime state
 mini-services/soc-engine/pending.jsonl
 mini-services/soc-engine/dead.jsonl
+
+# secrets — never commit
+.env
