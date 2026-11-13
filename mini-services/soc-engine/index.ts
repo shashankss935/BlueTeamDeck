@@ -7,7 +7,7 @@ import { createServer } from 'http'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { Server } from 'socket.io'
 import {
-  rr, pick, hex, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
+  rr, pick, hex, makeAlertId, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
   MALICIOUS_DOMAINS, type EngineAlert, type ChainContext,
 } from '../../src/lib/soc/shared/ids'
 import {
@@ -19,8 +19,9 @@ import {
 } from '../../src/lib/soc/shared/adversary-memory'
 import {
   INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey,
-  advanceSevereTemplate, advanceChainPick, ADVANCE_RETURN_CHANCE,
-  type IntensitySpec,
+  advanceChainPick, ADVANCE_RETURN_CHANCE,
+  decideNextAlert, pickNoiseTemplate, activityFactor, REPEAT_EVERY_MS,
+  type IntensitySpec, type BurstFamily,
 } from '../../src/lib/soc/shared/intensity'
 
 const PORT = 3004
@@ -184,9 +185,21 @@ async function pushToPlatform(alert: EngineAlert) {
 
 function emitAlert(alert: EngineAlert) {
   generated += 1
+  // v59 queue-mix telemetry: count what the queue is made of, so the
+  // sidebar can show analysts (and the live probe can assert) the
+  // noise/attack balance instead of just "generated N alerts"
+  if (alert.chainId) mix.campaign += 1
+  else if (alert.groundTruth === 'True Positive') mix.attack += 1
+  else mix.noise += 1
   io.emit('alert:new', alert)
   void pushToPlatform(alert)
 }
+
+// v59 — what the queue is made of (mirrored into engine:status)
+const mix = { noise: 0, attack: 0, campaign: 0 }
+/** spacing state for the decision model — burst/campaign cooldowns */
+let lastCampaignAt = 0
+let lastBurstAt = 0
 
 function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversary> }) {
   // v58 advance: campaigns prefer the longest, most multi-step chains —
@@ -230,6 +243,47 @@ function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversar
   }
 }
 
+/** v59 — burst family: an alert storm the way real queues produce them
+ *  (phishing wave, patch storm, scanner sweep, commodity cluster, mail
+ *  storm). Alerts spread over a window; shared-infrastructure families
+ *  pin extIP + domain so link-analysis clusters the storm like one
+ *  campaign — the analyst sees a wave, not N unrelated alerts. */
+function startBurst(family: BurstFamily) {
+  const count = rr(family.count[0], family.count[1])
+  const windowMs = rr(family.windowSec[0], family.windowSec[1]) * 1000
+  const burstId = `BURST-${hex(4).toUpperCase()}`
+  const shared: { extIP: string; domain: string } | null = family.sharedInfrastructure
+    ? { extIP: pick(EXTERNAL_IPS), domain: pick(MALICIOUS_DOMAINS) }
+    : null
+  console.log(`[engine] burst ${family.key} (${family.label}) — ${count} alerts over ${(windowMs / 1000).toFixed(0)}s`)
+  for (let i = 0; i < count; i++) {
+    const tmplKey = family.templateKeys[Math.floor(Math.random() * family.templateKeys.length)]
+    const tmpl = ALERT_TEMPLATES.find((t) => t.key === tmplKey)
+    if (!tmpl) continue
+    const at = Math.random() * windowMs
+    setTimeout(() => {
+      // guarded: the live feed outlives any single bad alert
+      try {
+        const ctx = shared
+          ? { extIP: shared.extIP, intIP: pick(INTERNAL_IPS), host: pick(WORKSTATIONS), user: pick(USERNAMES), domain: shared.domain }
+          : undefined
+        emitAlert(buildAlert(tmpl, ctx))
+      } catch (err) { console.error('[engine] burst alert generation failed (suppressed):', err) }
+    }, at)
+  }
+}
+
+/** v59 — near-duplicate refires: the same rule re-triggering on the same
+ *  entity minutes later — the most recognizable trait of a real queue. */
+function scheduleRefires(alert: EngineAlert, repeats: number) {
+  for (let i = 1; i <= repeats; i++) {
+    setTimeout(() => {
+      try { emitAlert({ ...alert, id: `${makeAlertId()}-${hex(3)}`, createdAt: new Date().toISOString() }) }
+      catch (err) { console.error('[engine] refire generation failed (suppressed):', err) }
+    }, i * rr(REPEAT_EVERY_MS[0], REPEAT_EVERY_MS[1]))
+  }
+}
+
 let alertTimer: ReturnType<typeof setTimeout> | null = null
 function scheduleNextAlert() {
   const [min, max] = intensity.alertEvery
@@ -237,35 +291,49 @@ function scheduleNextAlert() {
     // guarded: the loop ALWAYS re-arms — a throw in generation logic must
     // degrade to a skipped alert, never a silent stop of the whole feed
     try {
-      const advance = intensity.key === 'advance'
-      if (forceReturnNext) {
-        // dev/demo hook: force the next campaign to be a returning adversary
-        // (short idle gate — the hook is for demos/verification, not realism)
-        forceReturnNext = false
-        const ret = pickReturningAdversary(memory, Date.now(), 5_000)
-        if (ret) startChain({ returning: ret })
-        else startChain()
-      } else if (Math.random() < intensity.chainChance) {
-        // v52: ~30% of chains are a returning adversary (when memory has one
-        // that went quiet); the rest are fresh infrastructure.
-        // v58 advance: returning-adversary chance doubles (60%) — the
-        // advanced tier is a persistent cast of actors, not random noise
-        const returnChance = advance ? ADVANCE_RETURN_CHANCE : RETURN_CHANCE
-        const ret = Math.random() < returnChance ? pickReturningAdversary(memory, Date.now(), RETURN_MIN_AGE_MS) : null
-        if (ret) startChain({ returning: ret })
-        else startChain()
+      const now = Date.now()
+      const d = new Date(now)
+      // v59 business-day rhythm: the company clock drives the tempo
+      const factor = activityFactor(d.getHours(), d.getDay() === 0 || d.getDay() === 6, intensity.activityBias)
+      const decision = decideNextAlert(intensity, {
+        now,
+        hour: d.getHours(),
+        weekend: d.getDay() === 0 || d.getDay() === 6,
+        lastCampaignAt, lastBurstAt,
+      })
+      if (decision.kind === 'campaign') {
+        lastCampaignAt = now
+        // v52: ~30% of chains are a returning adversary; v58 advance
+        // doubles that — a persistent cast of actors, not random noise
+        const returnChance = intensity.key === 'advance' ? ADVANCE_RETURN_CHANCE : RETURN_CHANCE
+        const ret = forceReturnNext
+          ? (forceReturnNext = false, pickReturningAdversary(memory, now, 5_000))
+          : (Math.random() < returnChance ? pickReturningAdversary(memory, now, RETURN_MIN_AGE_MS) : null)
+        startChain(ret ? { returning: ret } : undefined)
+      } else if (decision.kind === 'burst') {
+        lastBurstAt = now
+        startBurst(decision.burstFamily!)
+      } else if (decision.kind === 'noise-single') {
+        const a = buildAlert(pickNoiseTemplate(decision.prefer))
+        emitAlert(a)
+        if (decision.repeats) scheduleRefires(a, decision.repeats)
       } else {
-        // v58 advance: single alerts bias toward severe detections
-        // (Critical/High) — an advanced adversary lands real attacks,
-        // not scanner noise
-        emitAlert(buildAlert(advance ? advanceSevereTemplate() : weightedTemplate()))
+        const a = buildAlert(weightedTemplate())
+        emitAlert(a)
+        if (decision.repeats) scheduleRefires(a, decision.repeats)
       }
     } catch (err) {
       console.error('[engine] alert scheduling error (suppressed):', err)
     } finally {
       scheduleNextAlert()
     }
-  }, rr(min, max))
+  }, rr(min, max) / activityFactorNow())
+}
+
+/** current activity factor for the re-arm delay */
+function activityFactorNow(): number {
+  const d = new Date()
+  return activityFactor(d.getHours(), d.getDay() === 0 || d.getDay() === 6, intensity.activityBias)
 }
 
 function setIntensity(key: string): boolean {
@@ -284,6 +352,8 @@ function statusPayload() {
     intensityLabel: intensity.label,
     intensities: Object.values(INTENSITIES).map((i) => ({ key: i.key, label: i.label, desc: i.desc })),
     generated,
+    // v59: what the queue is made of — noise vs attack singles vs campaigns
+    mix: { ...mix },
     uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
     clients: io.engine.clientsCount,
   }

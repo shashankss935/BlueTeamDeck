@@ -475,6 +475,15 @@ const KEY_META: Record<string, KeyMeta> = {
   'admin-psexec-legit': { category: 'Endpoint Security', rule: 'EDR-PSEXEC-REMOTE-SVC', zone: 'Internal corporate', role: 'Server fleet (admin plane)', confidence: 'Low', device: 'Windows Server fleet (SMB)' },
   'saas-oauth-approved': { category: 'Identity Security', rule: 'IAM-OAUTH-ILLEGAL-GRANT', zone: 'Identity plane', role: 'SaaS mailbox (OAuth)', confidence: 'Low', device: 'M365 / Graph API' },
   'devtools-api-testing': { category: 'Web Security', rule: 'APIGW-ENUM-SCRAPE-401', zone: 'DMZ', role: 'Public API gateway', confidence: 'Low', device: 'API gateway (rate-limited)' },
+  // ---- v59 company-realistic noise expansion ----
+  'vpn-mfa-flaky': { category: 'Identity Security', rule: 'VPN-MFA-FATIGUE-01', zone: 'Remote access', role: 'VPN gateway', confidence: 'Low', device: 'VPN gateway + IdP MFA feed' },
+  'usb-charge-mount': { category: 'Data Security', rule: 'DLP-USB-MOUNT-UNENC', zone: 'Internal corporate', role: 'User workstation', confidence: 'High', device: 'DLP endpoint agent' },
+  'onboarding-lockout': { category: 'Identity Security', rule: 'IAM-LOCKOUT-03', zone: 'Identity plane', role: 'Domain controller', confidence: 'Medium', device: 'Active Directory / LDAP' },
+  'patch-wave-fleet': { category: 'Endpoint Security', rule: 'EDR-MASS-SCRIPT-02', zone: 'Internal corporate', role: 'Endpoint fleet (deployment ring)', confidence: 'High', device: 'EDR + SCCM pipeline' },
+  'cdn-intel-stale': { category: 'Network Security', rule: 'PROXY-TI-IP-MATCH', zone: 'Internet egress', role: 'Web proxy', confidence: 'Medium', device: 'Zscaler proxy + TI feed join' },
+  'crm-quarter-export': { category: 'Data Security', rule: 'SAAS-DL-EXCESS-05', zone: 'SaaS tenant', role: 'CRM tenant (sanctioned)', confidence: 'Low', device: 'SaaS CASB integration' },
+  'mail-autoresponder-links': { category: 'Email Security', rule: 'EGW-PHISH-04', zone: 'Email perimeter', role: 'Email security gateway', confidence: 'Low', device: 'mail-gateway (SEG appliance)' },
+  'legacy-scanner-bug': { category: 'Network Security', rule: 'IDS-LEGACY-SIG-MISFIRE', zone: 'Internal corporate', role: 'Observability appliance', confidence: 'Low', device: 'Perimeter IDS (legacy signatures)' },
   // ---- v14 playbook-coverage expansion ----
   'fw-exfil-volume': { category: 'Data Security', rule: 'FW-EGRESS-VOLUME-SKEW', zone: 'Internet egress', role: 'User workstation', confidence: 'High', device: 'Perimeter NGFW (Palo Alto)' },
   'ti-domain-hit': { category: 'Network Security', rule: 'PROXY-TI-DOMAIN-MATCH', zone: 'Internet egress', role: 'User workstation', confidence: 'High', device: 'Zscaler proxy + TI feed join' },

@@ -23,7 +23,7 @@ import { levelsForKey } from './level-fit'
  *  template's content changes (payload, evidence, ground truth); attempts and
  *  reports carry it so a historical report always names the exact generation
  *  it was graded against. */
-export const TEMPLATE_VERSION = '2026-11-12.1'
+export const TEMPLATE_VERSION = '2026-11-13.2'
 
 export type AlertContent = Omit<EngineAlert, 'id' | 'createdAt'>
 
@@ -1147,6 +1147,147 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
       why: 'The source is the engineering release subnet, the auth material is a staging key, and the pattern matches the deploy/QA window of the current release sprint. Developer testing that tripped the enumeration heuristic — false positive, worth an allowlist rule for the staging key.',
       actions: ['Confirm source subnet ownership with engineering', 'Match the request window to the release calendar', 'Close as developer QA testing with the release record cited', 'Allowlist the staging key with a rate cap for future sprints'],
       enrichment: enrichmentFor('scanner'),
+    }),
+  },
+  // ---- v59 company-realistic noise expansion (queue-model upgrade) ----
+  // The engine's generation model now produces a company-like queue:
+  // noise-dominated singles, burst families, near-duplicate refires and
+  // a business-day rhythm (see shared/intensity.ts). These templates are
+  // the new flavors real corporate queues produce all day long.
+  {
+    key: 'vpn-mfa-flaky', type: 'SIEM Noise', source: 'VPN', severity: 'Medium', weight: 8,
+    gen: () => ({
+      type: 'SIEM Noise', source: 'VPN', severity: 'Medium',
+      title: 'Repeated VPN MFA push fatigue pattern',
+      description: `Rule VPN-MFA-FATIGUE-01 fired: ${rr(4, 9)} MFA pushes to ${pick(USERNAMES)} within 4 minutes, ${rr(2, 5)} approved. The user is connecting from a new city after a red-eye and the phone is auto-approving from a pocket. Identity provider shows the same device ID and FIDO key as the registered profile.`,
+      srcIP: pick(EXTERNAL_IPS), dstIP: pick(INTERNAL_IPS), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: `vpn-gw-${pick(['01', '02'])}`, username: pick(USERNAMES),
+      rawLog: `ts=${logTs(6)} rule=VPN-MFA-FATIGUE-01 user=${pick(USERNAMES)} pushes=${rr(4, 9)} window=4m approved=${rr(2, 5)} device_id=${hex(8)} registered_device=true auth_method=fido2 new_geo=true travel_history="prior week: office"`,
+      mitreId: 'T1621', mitreName: 'Multi-Factor Authentication Request Generation', mitreTactic: 'Credential Access',
+      groundTruth: 'False Positive',
+      triageGuide: 'Fatigue-pattern rules cannot see the phone in the pocket. Establish identity continuity: is the device ID the registered one, did the user connect from this city before, does the travel make sense against calendar or HR data? MFA fatigue as an attack shows DENIED pushes and a final success after pressure — compare approval ratios before deciding.',
+      why: 'The same registered device and FIDO key approved the pushes from a plausible new location. The rule counts pushes but never weighs device continuity — travel-day MFA patterns are its classic blind spot.',
+      actions: ['Verify device ID against the registered profile', 'Check prior-connection history for the new geo', 'Confirm approval ratio (attack fatigue shows denials first)', 'Close as user-driven MFA retries on travel day'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'usb-charge-mount', type: 'SIEM Noise', source: 'DLP', severity: 'Low', weight: 7,
+    gen: () => ({
+      type: 'SIEM Noise', source: 'DLP', severity: 'Low',
+      title: 'USB mass-storage mount on workstation',
+      description: `DLP device-control policy flagged a USB mass-storage mount on ${pick(WORKSTATIONS)} by ${pick(USERNAMES)} — policy requires encryption. Volume label "SANDISK_${hex(4).toUpperCase()}" mounted, ${rr(2, 30)} photos copied to the local Pictures folder; direction is device-to-host (inbound), no corporate data touched.`,
+      srcIP: pick(INTERNAL_IPS), dstIP: pick(INTERNAL_IPS), srcPort: null, dstPort: null, protocol: 'USB',
+      hostname: pick(WORKSTATIONS), username: pick(USERNAMES),
+      rawLog: `${logTs(2)} dlp host=${pick(WORKSTATIONS)} user=${pick(USERNAMES)} event=usb_mount vid=0781 pid=5583 volume="SANDISK_${hex(4).toUpperCase()}" serial=${hex(10).toUpperCase()} files_read=${rr(2, 30)} files_written=0 direction=device_to_host policy=usb_encrypted_only`,
+      mitreId: 'T1091', mitreName: 'Replication Through Removable Media', mitreTactic: 'Lateral Movement',
+      groundTruth: 'Benign True Positive',
+      triageGuide: 'The mount is real — the question is data direction. Read the DLP counters: files_read vs files_written. A corporate-data exfil shows host-to-device writes; personal photos inbound show the inverse. Then check the user against the policy exception list.',
+      why: 'A genuine device-control detection, but the traffic direction is inbound personal files with zero corporate writes. The policy fires on ANY unencrypted mount regardless of direction — correct detection, benign activity.',
+      actions: ['Verify files_written counter is zero', 'Check the serial against prior mounts for this user', 'Remind the user of the encryption policy', 'Close as inbound personal media, no data egress'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'onboarding-lockout', type: 'SIEM Noise', source: 'IAM', severity: 'Medium', weight: 6,
+    gen: () => ({
+      type: 'SIEM Noise', source: 'IAM', severity: 'Medium',
+      title: 'Account lockout from onboarding-day typo pattern',
+      description: `Rule IAM-LOCKOUT-03: ${pick(USERNAMES)} locked after ${rr(5, 12)} failed logons in 10 minutes from ${pick(INTERNAL_IPS)}. Account was provisioned this morning (start date today); failures are wrong-password on day one, helpdesk ticket SD-${rr(10000, 99999)} already open for "new laptop password setup".`,
+      srcIP: pick(INTERNAL_IPS), dstIP: pick(INTERNAL_IPS), srcPort: eport(), dstPort: 389, protocol: 'TCP',
+      hostname: pick(WORKSTATIONS), username: pick(USERNAMES),
+      rawLog: `ts=${logTs(8)} rule=IAM-LOCKOUT-03 user=${pick(USERNAMES)} failures=${rr(5, 12)} window=10m src=${pick(INTERNAL_IPS)} account_age_days=0 hr_start_date=today helpdesk=SD-${rr(10000, 99999)} "new laptop password setup" pattern=single_user_repeat`,
+      mitreId: 'T1110.001', mitreName: 'Brute Force: Password Guessing', mitreTactic: 'Credential Access',
+      groundTruth: 'False Positive',
+      triageGuide: 'Lockout rules cannot tell a first-day typo from a password guess. Check the account age (provisioned today?), the failure pattern (same user repeated = typo; many users = spray), and whether a helpdesk ticket predates the lockout.',
+      why: 'Day-one password typos by a single new-hire account with an open helpdesk ticket. The brute-force rule keys on failure count alone — onboarding days generate this pattern every time.',
+      actions: ['Check account age and HR start date', 'Confirm single-user failure pattern (not a spray)', 'Match the helpdesk ticket timestamp', 'Close as onboarding-day typos; note for tuning'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'patch-wave-fleet', type: 'SIEM Noise', source: 'EDR', severity: 'Medium', weight: 7,
+    gen: () => ({
+      type: 'SIEM Noise', source: 'EDR', severity: 'Medium',
+      title: 'Fleet-wide deployment pipeline execution',
+      description: `Rule EDR-MASS-SCRIPT-02: software-deployment service executed PowerShell on ${rr(40, 260)} endpoints within 15 minutes. All executions descend from the SCCM distribution service with publisher "${pick(['dist.corp.example', 'sccm.corp.example'])}"; the window matches maintenance ring ${rr(1, 4)} of the current patch cycle.`,
+      srcIP: pick(INTERNAL_IPS), dstIP: '10.0.3.15', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: pick(WORKSTATIONS), username: 'svc_sccm',
+      rawLog: `ts=${logTs(3)} rule=EDR-MASS-SCRIPT-02 parent=sccm_distribution_service.exe hosts=${rr(40, 260)} window=15m publisher="dist.corp.example" signature=verified ring=${rr(1, 4)} cycle=patch_tuesday decoded_intent="Install-SoftwareUpdate" fleet_scope=ring_${rr(1, 4)}`,
+      mitreId: 'T1059.001', mitreName: 'Command & Scripting Interpreter: PowerShell', mitreTactic: 'Execution',
+      groundTruth: 'Benign True Positive',
+      triageGuide: 'Mass scripting is hostile until proven operational. Verify the parent service identity (SCCM distribution, not a jumped Office process), the publisher signature, and the host count against the maintenance-ring size. One endpoint outside the ring changes the disposition.',
+      why: 'A correctly firing mass-execution detection whose source is the sanctioned deployment pipeline inside a scheduled maintenance ring. Fleet-wide scale with verified publisher context is change management, not compromise.',
+      actions: ['Confirm parent is the SCCM distribution service', 'Verify publisher signature on a sample host', 'Cross-check host count against ring size', 'Close as patch-cycle deployment, ring documented'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'cdn-intel-stale', type: 'SIEM Noise', source: 'Web Proxy', severity: 'High', weight: 6,
+    gen: () => ({
+      type: 'SIEM Noise', source: 'Web Proxy', severity: 'High',
+      title: 'CDN node hit on stale threat-intel entry',
+      description: `Proxy correlation matched ${pick(EXTERNAL_IPS)} (CDN edge for a major provider) against a threat feed entry ${rr(8, 20)} months old. ${rr(30, 300)} users reached the same edge this hour; the feed entry predates a sinkhole operation that released the range. whois shows the current registrant as the CDN provider.`,
+      srcIP: pick(EXTERNAL_IPS), dstIP: pick(INTERNAL_IPS), srcPort: 443, dstPort: eport(), protocol: 'HTTPS',
+      hostname: 'proxy-gw-01', username: pick(USERNAMES),
+      rawLog: `ts=${logTs(1)} proxy user=${pick(USERNAMES)} dst=${pick(EXTERNAL_IPS)} sni=cdn-${hex(6)}.akamaiedge-example.net feed_match=age_${rr(8, 20)}m feed_verdict="c2 (historic)" users_same_edge=${rr(30, 300)} whois_registrant="cdn provider" sinkhole_release="range returned to provider" confidence=feed_stale`,
+      mitreId: 'T1071.001', mitreName: 'Application Layer Protocol: Web Protocols', mitreTactic: 'Command and Control',
+      groundTruth: 'False Positive',
+      triageGuide: 'A High severity from a feed match deserves a real look — context decides. Check the feed entry age and history (was the range part of a sinkhole release?), how many users hit the same edge (CDN scale vs targeted beaconing), and the SNI actually served. Beaconing to a dead C2 does not carry a thousand users on one edge node.',
+      why: 'The IP matched a historic feed entry, but the range was released back to the CDN provider after a sinkhole operation and now serves mainstream content to hundreds of users. Stale intel on shared infrastructure — the classic feed-hygiene false positive.',
+      actions: ['Check feed entry age and sinkhole-release history', 'Count distinct users on the same edge node', 'Verify the served SNI is the mainstream CDN domain', 'Report the stale entry to the feed owner for hygiene'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'crm-quarter-export', type: 'SIEM Noise', source: 'SaaS', severity: 'Medium', weight: 6,
+    gen: () => ({
+      type: 'SIEM Noise', source: 'SaaS', severity: 'Medium',
+      title: 'Large CRM export by sales operations',
+      description: `Rule SAAS-DL-EXCESS-05: ${pick(USERNAMES)} exported ${rr(8, 60)}k records (${rr(20, 300)} MB CSV) from the CRM in one pull. The user is the sales-operations manager; quarterly board reporting is due this week and the same export size ran last quarter. Data stays inside the sanctioned tenant; no sharing-policy change.`,
+      srcIP: pick(INTERNAL_IPS), dstIP: '10.0.1.30', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
+      hostname: pick(WORKSTATIONS), username: pick(USERNAMES),
+      rawLog: `ts=${logTs(10)} rule=SAAS-DL-EXCESS-05 app=crm tenant=corp user=${pick(USERNAMES)} role=sales_ops_manager records=${rr(8, 60)}k size_mb=${rr(20, 300)} export_scope="own team pipeline" quarterly_pattern=matches_prior_quarter board_reporting=due_this_week sharing_change=none`,
+      mitreId: 'T1567', mitreName: 'Exfiltration Over Web Service', mitreTactic: 'Exfiltration',
+      groundTruth: 'False Positive',
+      triageGuide: 'Size rules need ownership context. Check the user role (sales ops?), whether the export scope is their own team pipeline, and whether the same volume pattern recurs on the quarterly cadence. Insiders take quietly; board reporting is loud and scheduled.',
+      why: 'A scheduled quarterly reporting export by the sanctioned role, matching the prior quarter volume exactly, with no sharing-policy change. The rule fires on record count and ignores role and cadence.',
+      actions: ['Verify role and export scope (own pipeline)', 'Compare volume against prior-quarter exports', 'Confirm no sharing-policy or forwarding changes', 'Close as quarterly reporting; whitelist pattern review'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'mail-autoresponder-links', type: 'SIEM Noise', source: 'Email Gateway', severity: 'Low', weight: 6,
+    gen: () => ({
+      type: 'SIEM Noise', source: 'Email Gateway', severity: 'Low',
+      title: 'Autoresponder wave tripping phish heuristics',
+      description: `Heuristic EGW-PHISH-04 flagged ${rr(60, 400)} outbound auto-responses ("out of office", calendar accepts) containing the corporate SSO link and an attachment. All senders are internal, SPF/DKIM aligned; the wave tracks a company-wide town-hall invite sent to the all-staff list.`,
+      srcIP: '10.0.1.5', dstIP: 'internal', srcPort: 25, dstPort: null, protocol: 'SMTP',
+      hostname: 'mail-gateway', username: pick(USERNAMES),
+      rawLog: `ts=${logTs(2)} gw=egw-01 rule=EGW-PHISH-04 direction=outbound autos=${rr(60, 400)} senders=internal spf=pass dkim=pass links="sso.corp.example" attach="calendar.ics" trigger="link+attachment" root_cause="all-staff town-hall invite" list=all_staff`,
+      mitreId: 'T1566.001', mitreName: 'Spearphishing Attachment', mitreTactic: 'Initial Access',
+      groundTruth: 'False Positive',
+      triageGuide: 'Direction and authentication decide this one. The wave is OUTBOUND, every sender is internal and aligned, and the link is the corporate SSO domain. Find the root cause (all-staff invite) that explains the volume, then check a sample of the autoresponses for anything off-pattern.',
+      why: 'An all-staff town-hall invite generated a wave of internal, authenticated autoresponses that superficially match link+attachment phish heuristics. The heuristic lacks direction and sender-reputation context.',
+      actions: ['Confirm direction is outbound and senders internal', 'Verify the link domain is corporate-owned', 'Identify the all-staff invite as the root cause', 'Close as autoresponder wave; suggest direction-aware tuning'],
+      enrichment: enrichmentFor('clean'),
+    }),
+  },
+  {
+    key: 'legacy-scanner-bug', type: 'SIEM Noise', source: 'IDS/IPS', severity: 'Low', weight: 6,
+    gen: () => ({
+      type: 'SIEM Noise', source: 'IDS/IPS', severity: 'Low',
+      title: 'Legacy IDS signature misfiring on heartbeat traffic',
+      description: `Signature ${rr(2010000, 2099999)} fired ${rr(200, 3000)} times on keepalive traffic between ${pick(INTERNAL_IPS)} and the monitoring appliance — the pattern matches a 2019-era exploit that shipped in the heartbeat protocol. The peer is the sanctioned observability agent; vendor KB${rr(10000, 99999)} documents this signature-protocol collision with a recommended signature disable.`,
+      srcIP: pick(INTERNAL_IPS), dstIP: '10.0.3.20', srcPort: eport(), dstPort: 8125, protocol: 'TCP',
+      hostname: 'obs-appliance-01', username: 'svc_observability',
+      rawLog: `ts=${logTs(4)} ids sig=${rr(2010000, 2099999)} "EXPLOIT 2019 proto heartbeat malformed" src=${pick(INTERNAL_IPS)} dst=10.0.3.20:8125 count=${rr(200, 3000)} peer="observability agent" agent_verified=true vendor_kb=KB${rr(10000, 99999)} recommendation="disable signature (documented FP)"`,
+      mitreId: 'T1203', mitreName: 'Exploitation for Client Execution', mitreTactic: 'Execution',
+      groundTruth: 'False Positive',
+      triageGuide: 'Volume from one signature on one flow pair is a tuning problem, not an attack wave. Confirm the destination is the sanctioned observability appliance, the peer agent is verified, and the vendor KB covers this exact signature on this protocol. Then verify the agent version is patched anyway — trust, but patch.',
+      why: 'The 2019-exploit signature pattern-collides with the observability agent\'s heartbeat framing. The vendor documents the collision and recommends disabling the signature — a rule-quality false positive, not exploitation.',
+      actions: ['Confirm destination is the sanctioned appliance', 'Match vendor KB against signature + protocol', 'Verify agent version is current (defense in depth)', 'Apply the KB recommendation and document the tuning'],
+      enrichment: enrichmentFor('clean'),
     }),
   },
 ]

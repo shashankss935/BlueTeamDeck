@@ -33,6 +33,15 @@ export const LEVEL_FIT: Record<string, FitLevel[]> = {
   'saas-oauth-approved': ['L1'],
   'devtools-api-testing': ['L1'],
   'software-update-powershell': ['L1', 'L2'],
+  // ---- v59 company-realistic noise expansion ----
+  'vpn-mfa-flaky': ['L1', 'L2'],
+  'usb-charge-mount': ['L1'],
+  'onboarding-lockout': ['L1'],
+  'patch-wave-fleet': ['L1', 'L2'],
+  'cdn-intel-stale': ['L2'],
+  'crm-quarter-export': ['L2'],
+  'mail-autoresponder-links': ['L1'],
+  'legacy-scanner-bug': ['L2'],
   // ---- L2 intermediate ----
   'password-spray': ['L1', 'L2'],
   'mfa-fatigue': ['L2'],

@@ -1,18 +1,26 @@
 // ============================================================
-// v58 — engine intensity ladder regression tests
+// v58/v59 — engine intensity + queue-model regression tests.
 //
-// The engine service itself boots a socket server on import, so
-// the ladder + advance-tier adversary behavior live in the shared
-// lib and are pinned here. The engine's persistence wiring (env →
-// intensity.json → default) is verified live in ROADMAP v58 and
-// the restart probe below ships in scripts/ as a manual check.
+// v58 pinned the 5-tier ladder (calm→normal→busy→advance→storm,
+// advance default, persisted choice). v59 upgraded the GENERATION
+// MODEL on top of the same ladder: noise-dominated singles, burst
+// families, near-duplicate refires, business-day rhythm. This file
+// pins both: the ladder contract (v58) and the company-realistic
+// queue model (v59).
+//
+// The engine service boots a socket server on import, so everything
+// lives in the shared lib and is tested here; the engine wiring is
+// verified live (ROADMAP v59 + scripts/engine-intensity-probe.ts).
 //
 // Run: bun test tests/engine-intensity-v58.test.ts
 // ============================================================
 import { describe, expect, test } from 'bun:test'
 import {
   INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey, intensityLadder,
-  advanceSevereTemplate, advanceChainPick, ADVANCE_RETURN_CHANCE,
+  advanceChainPick, ADVANCE_RETURN_CHANCE,
+  decideNextAlert, pickBurstFamily, BURST_FAMILIES, pickNoiseTemplate,
+  activityFactor, NOISE_AUTOMATION_KEYS, NOISE_USER_KEYS,
+  CAMPAIGN_MIN_GAP_MS, BURST_MIN_GAP_MS,
 } from '../src/lib/soc/shared/intensity'
 import { ALERT_TEMPLATES, CHAINS } from '../src/lib/soc/shared/templates'
 
@@ -22,53 +30,39 @@ describe('v58: intensity ladder', () => {
     expect(ladder).toEqual(['calm', 'normal', 'busy', 'advance', 'storm'])
   })
 
-  test('existing tiers keep their historical numbers (no silent rebalancing)', () => {
-    expect(INTENSITIES.calm.alertEvery).toEqual([14000, 26000])
-    expect(INTENSITIES.calm.chainChance).toBe(0.08)
-    expect(INTENSITIES.normal.alertEvery).toEqual([7000, 14000])
-    expect(INTENSITIES.normal.chainChance).toBe(0.14)
-    expect(INTENSITIES.busy.alertEvery).toEqual([3500, 7000])
-    expect(INTENSITIES.busy.chainChance).toBe(0.22)
-    expect(INTENSITIES.storm.alertEvery).toEqual([1600, 3600])
-    expect(INTENSITIES.storm.chainChance).toBe(0.30)
-  })
-
-  test('advance sits between busy and storm on tempo, and above storm on chain share', () => {
-    expect(INTENSITIES.advance.alertEvery[0]).toBeLessThan(INTENSITIES.busy.alertEvery[0])
-    expect(INTENSITIES.advance.alertEvery[1]).toBeGreaterThan(INTENSITIES.storm.alertEvery[1])
-    expect(INTENSITIES.advance.chainChance).toBeGreaterThan(INTENSITIES.storm.chainChance)
-  })
-
   test('the default is ADVANCE — the engine trains at the advanced tier from now on', () => {
     expect(DEFAULT_INTENSITY).toBe('advance')
     expect(INTENSITIES[DEFAULT_INTENSITY]).toBeDefined()
   })
 
-  test('every tier ships a key, label, desc and valid ranges', () => {
+  test('advance is faster than busy, slower than storm', () => {
+    expect(INTENSITIES.advance.alertEvery[0]).toBeLessThan(INTENSITIES.busy.alertEvery[0])
+    expect(INTENSITIES.advance.alertEvery[1]).toBeGreaterThan(INTENSITIES.storm.alertEvery[1])
+  })
+
+  test('every tier ships a key, label, desc and valid parameters', () => {
     for (const i of intensityLadder()) {
       expect(i.key).toBeTruthy()
       expect(i.label).toBeTruthy()
       expect(i.desc.length).toBeGreaterThan(10)
       expect(i.alertEvery[0]).toBeLessThanOrEqual(i.alertEvery[1])
-      expect(i.chainChance).toBeGreaterThanOrEqual(0)
-      expect(i.chainChance).toBeLessThanOrEqual(1)
+      expect(i.noiseShare).toBeGreaterThan(0)
+      expect(i.noiseShare).toBeLessThan(1)
+      expect(i.campaignChance).toBeGreaterThanOrEqual(0)
+      expect(i.campaignChance + i.burstChance).toBeLessThan(1)
+      expect(i.repeatChance).toBeGreaterThanOrEqual(0)
+      expect(i.activityBias).toBeGreaterThanOrEqual(0)
+      expect(i.activityBias).toBeLessThanOrEqual(1)
     }
   })
 })
 
 describe('v58: key resolution (env + persisted file + default)', () => {
-  test('known keys pass through', () => {
+  test('known keys pass through; unknown/empty/null resolve to the default', () => {
     for (const k of ['calm', 'normal', 'busy', 'advance', 'storm']) {
       expect(resolveIntensityKey(k)).toBe(k)
     }
-  })
-
-  test('case/whitespace variants resolve to the canonical key', () => {
     expect(resolveIntensityKey('  ADVANCE ')).toBe('advance')
-    expect(resolveIntensityKey('Storm')).toBe('storm')
-  })
-
-  test('unknown, empty and missing values resolve to the default (advance)', () => {
     expect(resolveIntensityKey('extreme')).toBe('advance')
     expect(resolveIntensityKey('')).toBe('advance')
     expect(resolveIntensityKey(null)).toBe('advance')
@@ -76,27 +70,157 @@ describe('v58: key resolution (env + persisted file + default)', () => {
   })
 })
 
-describe('v58: advance-tier adversary behavior', () => {
-  test('single alerts bias toward severe detections (Critical/High)', () => {
-    for (let n = 0; n < 200; n++) {
-      expect(['Critical', 'High']).toContain(advanceSevereTemplate().severity)
+describe('v59: the queue decision model', () => {
+  // far past → spacing gates open; now-1ms → gates closed
+  const open = { now: 10_000_000, hour: 14, weekend: false, lastCampaignAt: 0, lastBurstAt: 0 }
+  const closed = {
+    now: 10_000_000, hour: 14, weekend: false,
+    lastCampaignAt: 10_000_000 - CAMPAIGN_MIN_GAP_MS + 1,
+    lastBurstAt: 10_000_000 - BURST_MIN_GAP_MS + 1,
+  }
+
+  test('singles dominate: over 400 decisions, campaigns+bursts stay a small minority', () => {
+    let camp = 0, burst = 0, singles = 0
+    for (let n = 0; n < 400; n++) {
+      const d = decideNextAlert(INTENSITIES.advance, open)
+      if (d.kind === 'campaign') camp += 1
+      else if (d.kind === 'burst') burst += 1
+      else singles += 1
+    }
+    // advance: campaignChance 0.045, burstChance 0.035 → ~90% singles
+    expect(singles).toBeGreaterThan(300)
+    expect(camp + burst).toBeLessThan(100)
+  })
+
+  test('campaign starts respect the minimum gap — a closed gate never fires', () => {
+    for (let n = 0; n < 300; n++) {
+      expect(decideNextAlert(INTENSITIES.advance, closed).kind).not.toBe('campaign')
+      expect(decideNextAlert(INTENSITIES.advance, closed).kind).not.toBe('burst')
     }
   })
 
+  test('noise singles dominate the calm→advance tiers; storm stays incident-day hot but never noise-free', () => {
+    for (const spec of intensityLadder()) {
+      let noise = 0, atk = 0
+      for (let n = 0; n < 600; n++) {
+        const d = decideNextAlert(spec, open)
+        if (d.kind === 'noise-single') noise += 1
+        if (d.kind === 'attack-single') atk += 1
+      }
+      if (spec.key === 'storm') {
+        // incident-day: attacks may lead, but the baseline noise never
+        // stops — it still floods in on top of the incident
+        const noiseShare = noise / (noise + atk)
+        expect(noiseShare).toBeGreaterThan(0.3)
+      } else {
+        expect(noise).toBeGreaterThan(atk)
+      }
+    }
+  })
+
+  test('night hours prefer automation noise, day prefers user noise', () => {
+    let nightAuto = 0, dayUser = 0
+    for (let n = 0; n < 500; n++) {
+      const d = decideNextAlert(INTENSITIES.normal, { ...open, hour: 3 })
+      if (d.kind === 'noise-single' && d.prefer === 'automation') nightAuto += 1
+    }
+    for (let n = 0; n < 500; n++) {
+      const d = decideNextAlert(INTENSITIES.normal, { ...open, hour: 14 })
+      if (d.kind === 'noise-single' && d.prefer === 'user') dayUser += 1
+    }
+    expect(nightAuto).toBeGreaterThan(0)
+    expect(dayUser).toBeGreaterThan(0)
+  })
+
+  test('refires: some singles spawn near-duplicate clusters', () => {
+    let withRepeats = 0
+    for (let n = 0; n < 1000; n++) {
+      const d = decideNextAlert(INTENSITIES.normal, open)
+      if ((d.kind === 'noise-single' || d.kind === 'attack-single') && d.repeats > 0) withRepeats += 1
+    }
+    expect(withRepeats).toBeGreaterThan(100) // ~20% at normal
+    expect(withRepeats).toBeLessThan(350)
+  })
+})
+
+describe('v59: burst families', () => {
+  test('five families ship with valid shapes', () => {
+    expect(BURST_FAMILIES.length).toBe(5)
+    for (const f of BURST_FAMILIES) {
+      expect(f.key).toBeTruthy()
+      expect(f.label).toBeTruthy()
+      expect(f.count[0]).toBeLessThan(f.count[1])
+      expect(f.windowSec[0]).toBeLessThan(f.windowSec[1])
+      expect(f.templateKeys.length).toBeGreaterThan(0)
+      for (const k of f.templateKeys) {
+        expect(ALERT_TEMPLATES.some((t) => t.key === k)).toBeTrue()
+      }
+    }
+  })
+
+  test('pickBurstFamily returns only defined families', () => {
+    for (let n = 0; n < 50; n++) {
+      expect(BURST_FAMILIES).toContain(pickBurstFamily())
+    }
+  })
+})
+
+describe('v59: noise picking', () => {
+  test('pickNoiseTemplate only returns FP/BTP templates, ever', () => {
+    for (let n = 0; n < 200; n++) {
+      const g = pickNoiseTemplate().gen().groundTruth
+      expect(g === 'False Positive' || g === 'Benign True Positive').toBeTrue()
+    }
+  })
+
+  test('automation flavor comes from the automation key set', () => {
+    for (let n = 0; n < 100; n++) {
+      expect(NOISE_AUTOMATION_KEYS.has(pickNoiseTemplate('automation').key)).toBeTrue()
+    }
+  })
+
+  test('user flavor comes from the user key set', () => {
+    for (let n = 0; n < 100; n++) {
+      expect(NOISE_USER_KEYS.has(pickNoiseTemplate('user').key)).toBeTrue()
+    }
+  })
+})
+
+describe('v59: business-day rhythm', () => {
+  test('mid-morning is faster than 03:00 (higher factor)', () => {
+    expect(activityFactor(10, false, 1)).toBeGreaterThan(activityFactor(3, false, 1))
+  })
+
+  test('weekends are quieter than the same weekday hour', () => {
+    expect(activityFactor(14, true, 0.8)).toBeLessThan(activityFactor(14, false, 0.8))
+  })
+
+  test('bias 0 flattens the day curve (weekend damp is separate)', () => {
+    for (let h = 0; h < 24; h++) {
+      expect(activityFactor(h, false, 0)).toBe(1)
+      expect(activityFactor(h, true, 0)).toBeCloseTo(0.6)
+    }
+  })
+
+  test('factors stay in a sane band for every hour at full bias', () => {
+    for (let h = 0; h < 24; h++) {
+      const f = activityFactor(h, false, 1)
+      expect(f).toBeGreaterThan(0.2)
+      expect(f).toBeLessThan(1.4)
+    }
+  })
+})
+
+describe('v58/v59: advance-tier adversary behavior', () => {
   test('advance chain pick prefers multi-step campaigns (4+ steps)', () => {
-    // run enough picks that random tie-breaks can't fake a pass
     for (let n = 0; n < 100; n++) {
       expect(advanceChainPick(CHAINS).steps.length).toBeGreaterThanOrEqual(4)
     }
   })
 
   test('advance chain pick degrades gracefully on short-only chain sets', () => {
-    const short: Array<{ steps: Array<unknown> }> = [
-      { steps: [1, 2] },
-      { steps: [1, 2, 3] },
-    ]
-    const picked = advanceChainPick(short)
-    expect(short).toContain(picked)
+    const short: Array<{ steps: Array<unknown> }> = [{ steps: [1, 2] }, { steps: [1, 2, 3] }]
+    expect(short).toContain(advanceChainPick(short))
   })
 
   test('advance chain pick throws on an empty chain set (fail loud, not fake)', () => {
@@ -105,5 +229,26 @@ describe('v58: advance-tier adversary behavior', () => {
 
   test('returning-adversary chance doubles the historical 30%', () => {
     expect(ADVANCE_RETURN_CHANCE).toBe(0.6)
+  })
+})
+
+describe('v59: catalogue reality (the numbers behind the model)', () => {
+  test('the noise set grew: at least 20 FP/BTP templates now exist', () => {
+    const noise = ALERT_TEMPLATES.filter((t) => {
+      const g = t.gen().groundTruth
+      return g === 'False Positive' || g === 'Benign True Positive'
+    })
+    expect(noise.length).toBeGreaterThanOrEqual(20)
+  })
+
+  test('every noise key in the flavor sets maps to a real noise template', () => {
+    const noiseKeys = new Set(
+      ALERT_TEMPLATES
+        .filter((t) => { const g = t.gen().groundTruth; return g === 'False Positive' || g === 'Benign True Positive' })
+        .map((t) => t.key),
+    )
+    for (const k of [...NOISE_AUTOMATION_KEYS, ...NOISE_USER_KEYS]) {
+      expect(noiseKeys.has(k)).toBeTrue()
+    }
   })
 })

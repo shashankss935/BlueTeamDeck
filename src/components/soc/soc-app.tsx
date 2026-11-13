@@ -468,6 +468,16 @@ export function SocApp() {
               <div>generated <span className="font-mono text-cyan-300/90">{engine.generated}</span> alerts</div>
               <div>uptime <span className="font-mono text-cyan-300/90">{fmtDur(engine.uptimeSec)}</span></div>
               <div>clients <span className="font-mono text-cyan-300/90">{engine.clients}</span></div>
+              {/* v59: what the queue is made of — the company-realistic mix
+                  (noise dominates; attacks hide inside; campaigns cluster) */}
+              {engine.mix && engine.mix.noise + engine.mix.attack + engine.mix.campaign > 0 ? (
+                <div className="mt-1" title="v59 queue model — noise/FP-benign singles vs attack singles vs campaign steps">
+                  queue mix{' '}
+                  <span className="font-mono text-zinc-400">
+                    {engine.mix.noise}N / {engine.mix.attack}A / {engine.mix.campaign}C
+                  </span>
+                </div>
+              ) : null}
               {/* v32: simulation controller — alert-volume intensity lives
                   here now, out of the operational chrome (⌘K also works) */}
               {engine.intensities.length ? (

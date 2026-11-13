@@ -103,22 +103,27 @@ SOC_INGEST_TOKEN=some-long-random-value bun run index.ts
 
 Without the variable (local dev) the ingest endpoint stays open — zero-config.
 
-### Alert volume — intensity tiers (v58)
+### Alert volume — intensity tiers & the company-realistic queue model (v59)
 
-The engine ships **five intensity tiers** and defaults to **Advance** — advanced
-adversaries: faster than Busy, 42% of generated alerts are multi-step campaigns,
-single alerts bias toward severe (Critical/High) detections, and returning
-adversaries reappear twice as often. Switch any time in the sidebar ("Detection
-Engine" → "Alert volume") or the ⌘K palette; the choice is **persisted** to
-`mini-services/soc-engine/intensity.json` and survives restarts.
+The engine ships **five intensity tiers** and defaults to **Advance**. Since v59 the
+generation model itself is company-realistic: the queue is **noise-dominated**
+(most alerts are false positives and benign true positives — VPN/MFA quirks,
+scheduled scans, patch storms, stale threat intel, bulk mail), attack singles and
+multi-step campaigns hide inside it, **burst families** storm the queue (mass
+phishing wave, patch-Tuesday storm, scanner sweep, commodity-malware cluster),
+rules **refire as near-duplicates** on the same entity, and the tempo follows a
+**business-day rhythm** (office hours peak, nights run automation noise,
+weekends quiet). The sidebar's Detection Engine box shows the live queue mix
+(`noise/attack/campaign`). Switch tiers in the sidebar or ⌘K; the choice is
+**persisted** to `mini-services/soc-engine/intensity.json` and survives restarts.
 
-| Tier | Alert interval | Campaign share | Character |
-| --- | --- | --- | --- |
-| Calm | 14–26 s | 8% | quiet shift |
-| Normal | 7–14 s | 14% | standard tempo |
-| Busy | 3.5–7 s | 22% | high volume |
-| **Advance (default)** | 2.6–5.2 s | 42% | advanced adversaries — full kill chains, severe hits |
-| Storm | 1.6–3.6 s | 30% | raw alert flood — stress conditions |
+| Tier | Base interval | Noise share (singles) | Campaign / burst chance | Character |
+| --- | --- | --- | --- | --- |
+| Calm | 14–26 s | 70% | 4.5% / 3% | quiet shift — mostly automation noise |
+| Normal | 7–14 s | 64% | 6% / 5% | standard noise-heavy queue |
+| Busy | 3.5–7 s | 56% | 7.5% / 6% | high volume — triage ruthlessly |
+| **Advance (default)** | 2.6–5.2 s | 52% | 4.5% / 3.5% | advanced adversaries hiding in the noise |
+| Storm | 1.6–3.6 s | 40% | 5% / 5% | incident-day flood — attacks pile on |
 
 To pin a tier regardless of the persisted choice (e.g. a demo laptop):
 

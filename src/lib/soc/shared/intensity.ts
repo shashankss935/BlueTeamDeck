@@ -1,21 +1,27 @@
 // ============================================================
-// v58 — engine intensity tiers, shared by the soc-engine service
-// and the platform (tests, docs, future UI hints).
-// Extracted from mini-services/soc-engine/index.ts so the ladder
-// is testable without booting the socket server.
+// v59 — company-realistic queue model (the engine upgrade).
 //
-// v58 semantics — a 5-tier ladder where ADVANCE is the default:
-//   calm    → quiet shift (unchanged)
-//   normal  → standard tempo (unchanged)
-//   busy    → high volume (unchanged)
-//   advance → NEW advanced-adversary tier: faster than busy, and
-//             not just faster — 42% of generated alerts are
-//             multi-step campaigns, single alerts bias toward
-//             severe detections (Critical/High), and returning
-//             adversaries come back twice as often. The tier a
-//             graduated analyst should train on.
-//   storm   → raw alert flood (unchanged — stays the extreme
-//             stress tier, ABOVE advance)
+// v58 added the advance TIER; v59 upgrades the GENERATION MODEL
+// itself so the queue looks like a company SOC environment:
+//   • noise-dominated singles — most rules firing are FPs and
+//     benign true positives (VPN/MFA quirks, scanners, patch
+//     storms, stale intel, marketing mail), with attacks hiding
+//     inside — not an attack firehose (the v58-and-earlier model
+//     was 85% attack weight by template);
+//   • burst families — alert storms the way real queues produce
+//     them (mass phishing wave, patch-Tuesday change storm,
+//     scanner sweep, commodity-malware cluster, bulk mail);
+//   • near-duplicate refires — the same rule re-triggering on
+//     the same entity within minutes (the most recognizable
+//     trait of a real queue);
+//   • business-day rhythm — tempo follows office hours and
+//     weekends; at night the noise that remains is automation
+//     (batch jobs, backups), not users.
+//
+// The tier ladder from v58 is kept (calm → normal → busy →
+// advance → storm, advance still the default) but every tier now
+// carries queue-model parameters instead of a single chainChance.
+// Extracted from the engine service so all of it is testable.
 // ============================================================
 import { ALERT_TEMPLATES, weightedTemplate, type AlertTemplate } from './templates'
 
@@ -23,22 +29,29 @@ export interface IntensitySpec {
   key: string
   label: string
   desc: string
-  /** ms between generated alerts, [min, max] */
+  /** ms between generated single alerts, [min, max] (before the activity factor) */
   alertEvery: [number, number]
-  /** chance a generated alert is an ATTACK CHAIN (campaign) */
-  chainChance: number
+  /** share of SINGLE alerts that are noise / FP / benign — the company-queue signature */
+  noiseShare: number
+  /** chance a generation tick starts an attack campaign (multi-step chain) */
+  campaignChance: number
+  /** chance a generation tick starts a burst family (alert storm) */
+  burstChance: number
+  /** chance a single alert refires as a near-duplicate cluster (rule re-trigger) */
+  repeatChance: number
+  /** 0..1 — how strongly the business-day rhythm modulates tempo */
+  activityBias: number
 }
 
 export const INTENSITIES: Record<string, IntensitySpec> = {
-  calm:    { key: 'calm',    label: 'Calm',    desc: 'Quiet shift — occasional alerts',                    alertEvery: [14000, 26000], chainChance: 0.08 },
-  normal:  { key: 'normal',  label: 'Normal',  desc: 'Standard operations tempo',                          alertEvery: [7000, 14000],  chainChance: 0.14 },
-  busy:    { key: 'busy',    label: 'Busy',    desc: 'High alert volume — prioritize ruthlessly',          alertEvery: [3500, 7000],   chainChance: 0.22 },
-  advance: { key: 'advance', label: 'Advance', desc: 'Advanced adversaries — fast campaigns, severe hits', alertEvery: [2600, 5200],  chainChance: 0.42 },
-  storm:   { key: 'storm',   label: 'Storm',   desc: 'Alert flood — SOC stress conditions',                alertEvery: [1600, 3600],   chainChance: 0.30 },
+  calm:    { key: 'calm',    label: 'Calm',    desc: 'Quiet shift — mostly automation noise, rare campaigns',     alertEvery: [14000, 26000], noiseShare: 0.70, campaignChance: 0.045, burstChance: 0.030, repeatChance: 0.22, activityBias: 0.5 },
+  normal:  { key: 'normal',  label: 'Normal',  desc: 'Standard operations tempo — noise-heavy queue',             alertEvery: [7000, 14000],  noiseShare: 0.64, campaignChance: 0.060, burstChance: 0.050, repeatChance: 0.20, activityBias: 0.6 },
+  busy:    { key: 'busy',    label: 'Busy',    desc: 'High volume — prioritize ruthlessly through the noise',     alertEvery: [3500, 7000],   noiseShare: 0.56, campaignChance: 0.075, burstChance: 0.060, repeatChance: 0.18, activityBias: 0.7 },
+  advance: { key: 'advance', label: 'Advance', desc: 'Advanced adversaries hiding in a company-realistic queue', alertEvery: [2600, 5200],  noiseShare: 0.52, campaignChance: 0.045, burstChance: 0.035, repeatChance: 0.16, activityBias: 0.8 },
+  storm:   { key: 'storm',   label: 'Storm',   desc: 'Alert flood — incident-day conditions',                     alertEvery: [1600, 3600],   noiseShare: 0.40, campaignChance: 0.050, burstChance: 0.050, repeatChance: 0.14, activityBias: 0.4 },
 }
 
-/** v58: the tier a fresh installation trains at. Advance — the
- *  engine defaults to advanced adversaries from now on. */
+/** v58: the tier a fresh installation trains at (unchanged by v59). */
 export const DEFAULT_INTENSITY = 'advance'
 
 /** Resolve any string to a valid intensity key: known keys pass
@@ -55,25 +68,152 @@ export function intensityLadder(): IntensitySpec[] {
 }
 
 // ------------------------------------------------------------
-// v58 — advance-tier adversary behavior (pure, testable)
+// v59 — the generation decision model (pure, testable)
 // ------------------------------------------------------------
 
-/** advance: how the engine biases SINGLE alerts toward severe
- *  detections (Critical/High) — an advanced adversary lands real
- *  attacks, not scanner noise. Weighted pick among the severe
- *  subset of the shared catalogue, no duplicated data. */
-const SEVERE = new Set(['Critical', 'High'])
-export function advanceSevereTemplate(): AlertTemplate {
-  const inScope = ALERT_TEMPLATES.filter((t) => SEVERE.has(t.severity))
-  if (!inScope.length) return weightedTemplate()
-  const total = inScope.reduce((s, t) => s + t.weight, 0)
+export type QueueEventKind = 'noise-single' | 'attack-single' | 'campaign' | 'burst'
+
+export interface QueueDecision {
+  kind: QueueEventKind
+  /** for bursts: which family to run */
+  burstFamily?: BurstFamily
+  /** for noise singles: what flavor of noise fits the clock */
+  prefer?: 'automation' | 'user'
+  /** near-duplicate refires that follow the base alert (0 = none) */
+  repeats: number
+}
+
+export interface QueueModelState {
+  now: number
+  hour: number
+  weekend: boolean
+  /** engine feeds these so families/campaigns stay spaced */
+  lastCampaignAt: number
+  lastBurstAt: number
+}
+
+/** minimum spacing between campaign starts (ms) — v58 advance fired a
+ *  chain every ~9 s; a company sees adversaries, not a conveyor belt */
+export const CAMPAIGN_MIN_GAP_MS = 60_000
+/** minimum spacing between burst families (ms) */
+export const BURST_MIN_GAP_MS = 90_000
+/** refire spacing window for near-duplicate clusters, [min, max] ms */
+export const REPEAT_EVERY_MS: [number, number] = [8_000, 30_000]
+
+/** Decide what the engine generates next. Pure: same inputs → same
+ *  distribution, no I/O, no clock reads (the caller passes `now`). */
+export function decideNextAlert(spec: IntensitySpec, st: QueueModelState): QueueDecision {
+  const roll = Math.random()
+  if (roll < spec.campaignChance && st.now - st.lastCampaignAt > CAMPAIGN_MIN_GAP_MS) {
+    return { kind: 'campaign', repeats: 0 }
+  }
+  if (roll < spec.campaignChance + spec.burstChance && st.now - st.lastBurstAt > BURST_MIN_GAP_MS) {
+    return { kind: 'burst', burstFamily: pickBurstFamily(), repeats: 0 }
+  }
+  // single alert — noise or attack; noise dominates at every tier
+  const night = st.hour >= 22 || st.hour < 7
+  if (Math.random() < spec.noiseShare) {
+    return { kind: 'noise-single', prefer: night ? 'automation' : 'user', repeats: refires(spec) }
+  }
+  return { kind: 'attack-single', repeats: refires(spec) }
+}
+
+function refires(spec: IntensitySpec): number {
+  return Math.random() < spec.repeatChance ? 1 + Math.floor(Math.random() * 3) : 0
+}
+
+// ------------------------------------------------------------
+// Burst families — alert storms the way real queues produce them
+// ------------------------------------------------------------
+
+export interface BurstFamily {
+  key: string
+  label: string
+  /** templates drawn from during the storm */
+  templateKeys: string[]
+  count: [number, number]
+  /** window the alerts spread over, seconds */
+  windowSec: [number, number]
+  /** share attacker infrastructure (extIP + domain) across the storm
+   *  so link-analysis clusters it like one campaign */
+  sharedInfrastructure: boolean
+}
+
+export const BURST_FAMILIES: BurstFamily[] = [
+  { key: 'phish-wave',    label: 'Mass phishing wave',         templateKeys: ['phishing-attachment', 'phishing-url-click'],      count: [6, 14], windowSec: [40, 120], sharedInfrastructure: true },
+  { key: 'patch-storm',   label: 'Patch-Tuesday change storm', templateKeys: ['software-update-powershell', 'patch-wave-fleet'], count: [8, 16], windowSec: [60, 240], sharedInfrastructure: false },
+  { key: 'scanner-sweep', label: 'External scanner sweep',     templateKeys: ['port-scan', 'authorized-scan'],                   count: [4, 10], windowSec: [25, 70],  sharedInfrastructure: true },
+  { key: 'av-commodity',  label: 'Commodity malware cluster',  templateKeys: ['malware-dropper'],                               count: [3, 8],  windowSec: [30, 90],  sharedInfrastructure: true },
+  { key: 'mail-storm',    label: 'Bulk mail storm',            templateKeys: ['marketing-blast', 'mail-autoresponder-links'],    count: [5, 10], windowSec: [30, 80],  sharedInfrastructure: false },
+]
+
+export function pickBurstFamily(): BurstFamily {
+  return BURST_FAMILIES[Math.floor(Math.random() * BURST_FAMILIES.length)]
+}
+
+// ------------------------------------------------------------
+// Noise flavor — what kind of noise fits the clock
+// ------------------------------------------------------------
+
+/** noise whose drivers run at 03:00 — batch jobs, backups, scheduled jobs */
+export const NOISE_AUTOMATION_KEYS = new Set([
+  'batch-logins', 'backup-exfil-lookalike', 'scheduled-egress-lookalike',
+  'patch-wave-fleet', 'legacy-scanner-bug',
+])
+
+/** noise whose drivers need awake humans */
+export const NOISE_USER_KEYS = new Set([
+  'marketing-blast', 'new-hire-anomaly', 'vpn-geo-change', 'saas-oauth-approved',
+  'devtools-api-testing', 'usb-charge-mount', 'onboarding-lockout',
+  'crm-quarter-export', 'mail-autoresponder-links', 'vpn-mfa-flaky', 'pentest',
+])
+
+/** pick a noise/FP/benign template, optionally flavored for the clock.
+ *  Weighted within the eligible subset; falls back to the full noise
+ *  set when the preferred subset is empty. */
+export function pickNoiseTemplate(prefer?: 'automation' | 'user'): AlertTemplate {
+  const noise = ALERT_TEMPLATES.filter((t) => {
+    const g = t.gen().groundTruth
+    return g === 'False Positive' || g === 'Benign True Positive'
+  })
+  const keys = prefer === 'automation' ? NOISE_AUTOMATION_KEYS : prefer === 'user' ? NOISE_USER_KEYS : null
+  const pool = keys ? noise.filter((t) => keys.has(t.key)) : []
+  const chosen = pool.length ? pool : noise
+  const total = chosen.reduce((s, t) => s + t.weight, 0)
   let roll = Math.random() * total
-  for (const t of inScope) {
+  for (const t of chosen) {
     roll -= t.weight
     if (roll <= 0) return t
   }
-  return inScope[0]
+  return chosen[0] ?? weightedTemplate()
 }
+
+// ------------------------------------------------------------
+// Business-day rhythm — company queues follow the office clock
+// ------------------------------------------------------------
+
+/** hour → relative activity (1.0 = average). Office hours peak,
+ *  nights trough, weekends dampen. */
+const HOUR_ACTIVITY: number[][] = [
+  // 0    1    2    3    4    5    6    7    8    9    10   11
+  [0.35, 0.30, 0.28, 0.28, 0.30, 0.35, 0.45, 0.65, 0.95, 1.20, 1.25, 1.20],
+  // 12   13   14   15   16   17   18   19   20   21   22   23
+  [0.90, 1.20, 1.25, 1.25, 1.20, 1.10, 0.85, 0.75, 0.70, 0.60, 0.48, 0.40],
+]
+
+/** Tempo multiplier for a point in the week. `bias` scales how far the
+ *  curve moves from flat: 0 → always 1.0, 1 → full day/night swing.
+ *  The engine divides its base interval by this factor. */
+export function activityFactor(hour: number, weekend: boolean, bias: number): number {
+  const h = ((hour % 24) + 24) % 24
+  const base = h < 12 ? HOUR_ACTIVITY[0][h] : HOUR_ACTIVITY[1][h - 12]
+  const curbed = 1 + (base - 1) * Math.max(0, Math.min(1, bias))
+  return weekend ? curbed * 0.6 : curbed
+}
+
+// ------------------------------------------------------------
+// v58 carryovers (still the semantics of the advance tier)
+// ------------------------------------------------------------
 
 /** advance: chance the next campaign is a RETURNING adversary
  *  (fresh actor otherwise). Doubles the historical 30%. */

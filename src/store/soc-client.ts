@@ -43,6 +43,8 @@ interface EngineStatus {
   intensityLabel: string
   intensities: Array<{ key: string; label: string; desc: string }>
   generated: number
+  /** v59: queue composition — noise vs attack singles vs campaign steps */
+  mix?: { noise: number; attack: number; campaign: number }
   uptimeSec: number
   clients: number
 }
