@@ -9,11 +9,14 @@ import { mkdirSync, readFileSync, existsSync, rmSync } from 'fs'
 import { IngestOutbox, type OutboxItem } from '../mini-services/soc-engine/outbox'
 import { ALERT_TEMPLATES, buildAlert } from '../src/lib/soc/shared/templates'
 import { toGradingRecord } from '../src/lib/soc/shared/ids'
-import { ingestAlert } from '../src/lib/soc/store'
+import { ingestAlert, resetStoreForTests } from '../src/lib/soc/store'
 
 const DIR = '/tmp/v60-outbox-test'
 rmSync(DIR, { recursive: true, force: true })
 mkdirSync(DIR, { recursive: true })
+// the store is a global singleton shared across test files; without the
+// reset, the async snapshot hydration from db/custom.db races this test
+resetStoreForTests()
 
 function pair(key = 'port-scan', ordinal = 1) {
   const t = ALERT_TEMPLATES.find((x) => x.key === key)!
@@ -104,6 +107,7 @@ describe('v60 P1.6: the outbox delivers through platform downtime', () => {
   })
 
   test('platform-side idempotency: the same alert id posted twice stores once', () => {
+    resetStoreForTests() // never race the previous tests' state or hydration
     const { alert, grading } = pair('c2-beacon', 3)
     const first = ingestAlert(alert, grading)
     expect(first.stored).toBeTrue()

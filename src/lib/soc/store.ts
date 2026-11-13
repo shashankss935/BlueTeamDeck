@@ -263,6 +263,22 @@ interface SocStore {
 
 const g = globalThis as unknown as { __socStore?: SocStore }
 
+/** v60 P1.10: test isolation. The store is a global singleton, so a test
+ *  that exercises ingestAlert races the async loadPersisted() hydration
+ *  (which pulls the real persisted shift snapshot into the same store —
+ *  on a dev machine that is 250 live alerts). Tests call this to get a
+ *  pristine, already-"loaded" store: hydration is marked done so nothing
+ *  async ever mutates the store mid-test. Test-only by contract. */
+export function resetStoreForTests(): void {
+  const s = store()
+  s.alerts.clear()
+  s.alertOrder = []
+  s.grading.clear()
+  s.incidents = []
+  s.loaded = true            // block loadPersisted() from hydrating mid-test
+  s.loadingPromise = Promise.resolve()
+}
+
 function freshVmState() {
   return { findingState: {}, scans: [], scanSeq: 41, scansSeeded: false, events: [] as Array<{ id: string; kind: 'ok' | 'info' | 'crit'; text: string }> }
 }
