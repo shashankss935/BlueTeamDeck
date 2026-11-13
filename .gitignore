@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# the documented template ships with the repo — real .env files never do
+!.env.example
 
 # vercel
 .vercel
@@ -64,3 +66,4 @@ mini-services/soc-engine/dead.jsonl
 
 # secrets — never commit
 .env
+!.env.example

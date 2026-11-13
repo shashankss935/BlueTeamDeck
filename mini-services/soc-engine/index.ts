@@ -111,7 +111,17 @@ io.use((socket, next) => {
 // default advance. The file only stores the key; unknown keys or a
 // corrupt file degrade to the default, never to a crash.
 // ------------------------------------------------------------
-const INTENSITY_FILE = new URL('./intensity.json', import.meta.url).pathname
+// ------------------------------------------------------------
+// v60 P1.9 — state directory. All runtime state files (intensity.json,
+// memory.json, pending.jsonl, dead.jsonl) default to sitting next to
+// this source file, but SOC_ENGINE_STATE_DIR moves them elsewhere —
+// the Docker image points it at a named volume so tier choice,
+// adversary memory and outbox delivery state survive rebuilds.
+// ------------------------------------------------------------
+const STATE_DIR = process.env.SOC_ENGINE_STATE_DIR
+  ?? new URL('./', import.meta.url).pathname
+
+const INTENSITY_FILE = `${STATE_DIR.replace(/\/$/, '')}/intensity.json`
 function loadIntensity(): IntensitySpec {
   const fromEnv = process.env.SOC_ENGINE_INTENSITY
   if (fromEnv && resolveIntensityKey(fromEnv) !== fromEnv.trim().toLowerCase()) {
@@ -175,7 +185,7 @@ let alertOrdinal = 0
 // Memory persists in memory.json next to this file (survives
 // restarts — the campaign spans days, not process lifetimes).
 // ------------------------------------------------------------
-const MEMORY_FILE = new URL('./memory.json', import.meta.url).pathname
+const MEMORY_FILE = `${STATE_DIR.replace(/\/$/, '')}/memory.json`
 const RETURN_CHANCE = 0.3
 const RETURN_MIN_AGE_MS = 8 * 60_000 // the actor went quiet before returning
 let memory: AdversaryMemory = emptyMemory()
@@ -278,7 +288,7 @@ async function pushToPlatform(alert: EngineAlert, grading: GradingRecord) {
 const outbox = new IngestOutbox({
   url: NEXT_INGEST,
   token: INGEST_TOKEN,
-  dir: new URL('./', import.meta.url).pathname,
+  dir: STATE_DIR,
 })
 
 /** meta describing which pipeline lane produced this alert */

@@ -1,0 +1,32 @@
+# ============================================================
+# CyberRange SOC — platform image (Next.js standalone, :3000)
+# Build from the repository root:
+#   docker build -f Dockerfile.platform -t cyberrange-platform .
+# Used by docker-compose.yml (v60 P1.9).
+# ============================================================
+
+# ---- 1. install + build -----------------------------------------------
+FROM oven/bun:1 AS build
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
+COPY . .
+# prisma client + next build (standalone output)
+RUN bunx prisma generate && bun run build
+
+# ---- 2. run ------------------------------------------------------------
+FROM oven/bun:1 AS run
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
+COPY --from=build /app/public ./public
+# prisma engine + schema for db push on first boot
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=build /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=build /app/prisma ./prisma
+# fresh sqlite volume mount point (named volume keeps data across rebuilds)
+RUN mkdir -p db
+EXPOSE 3000
+# ensure the sqlite file exists in the mounted volume, then serve
+CMD ["sh", "-c", "test -f db/custom.db || bunx prisma db push --accept-data-loss; exec bun server.js"]

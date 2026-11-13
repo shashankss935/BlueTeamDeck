@@ -89,19 +89,46 @@ The alert-generation simulator is a separate mini-service:
 cd mini-services/soc-engine && bun install && bun run index.ts   # port 3004
 ```
 
-It pushes generated alerts into the platform at `/api/soc/ingest`. On any shared
-deployment, set the same shared secret in BOTH processes so anonymous callers
-cannot inject fake alerts:
+It pushes generated alerts into the platform at `/api/soc/ingest`.
+
+**v60 security posture (changed):** since v60 the engine and the ingest route
+**refuse open configurations**. The engine exits at boot without
+`SOC_INGEST_TOKEN` + `SOC_ENGINE_SECRET`, and the ingest route answers
+`503`/`401` unless the shared secret matches. For a local single-user dev box
+you can opt out explicitly with `SOC_ALLOW_INSECURE_DEV=1` (a loud warning is
+logged — never use it on anything shared). The recommended setup is one `.env`
+file in the project root that BOTH processes read (see `.env.example`):
 
 ```bash
-# platform (Next.js)
-SOC_INGEST_TOKEN=some-long-random-value npm start
+cp .env.example .env
+# edit .env: set SOC_INGEST_TOKEN and SOC_ENGINE_SECRET
+#   (openssl rand -hex 32 for each), optionally SOC_ADMIN_TOKEN /
+#   SOC_INSTRUCTOR_TOKEN for elevated roles
 
-# engine (separate terminal)
-SOC_INGEST_TOKEN=some-long-random-value bun run index.ts
+# platform (Next.js) — terminal 1
+npm run dev            # reads .env automatically
+
+# engine — terminal 2
+cd mini-services/soc-engine && bun install && bun run index.ts
+# bun also auto-loads the project-root .env
 ```
 
-Without the variable (local dev) the ingest endpoint stays open — zero-config.
+Optional roles: browsers are anonymous analysts by default; posting the admin
+token to `/api/soc/engine-ticket` upgrades a session to admin (global tier
+control), the instructor token to instructor (per-session tier). The
+`adversary:force-return` dev hook additionally requires `SOC_ALLOW_DEV_TOOLS=1`.
+
+Other v60 engine variables (all optional, defaults in `.env.example`):
+`SOC_ENGINE_INTENSITY` (boot tier), `SOC_DIFFICULTY` (training/standard/
+realistic/interview — what the live feed reveals), `COMPANY_TZ` (business-day
+rhythm timezone), `SOC_SESSION_SEED` (deterministic replay),
+`SOC_PLATFORM_URL`, `SOC_ENGINE_PORT`, `SOC_ENGINE_STATE_DIR`,
+`SOC_ALLOWED_ORIGINS`.
+
+**Docker (new):** `docker compose up --build` runs both services with the same
+`.env`, SQLite in a named volume (`dbdata`), engine state in another
+(`enginedata`), and the engine pointed at `http://platform:3000/api/soc/ingest`
+by default.
 
 ### Alert volume — intensity tiers & the company-realistic queue model (v59)
 

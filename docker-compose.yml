@@ -1,0 +1,73 @@
+# ============================================================
+# CyberRange SOC — local stack via docker compose (v60 P1.9)
+#
+#   docker compose up --build
+#     platform  →  http://localhost:3000
+#     engine    →  http://localhost:3004 (socket path "/")
+#
+# Both containers read the SAME secrets from .env (see
+# .env.example) — copy it first:
+#
+#   cp .env.example .env   # then set SOC_INGEST_TOKEN + SOC_ENGINE_SECRET
+#
+# The compose file intentionally has no defaults for the secrets:
+# a missing token makes both services refuse to start (their v60
+# secure-boot check), which is the correct failure on a shared host.
+# For a throwaway local run without .env, uncomment the
+# SOC_ALLOW_INSECURE_DEV line in the engine + platform environment.
+#
+# SQLite lives in the named volume "dbdata" (mounted on /app/db), so
+# training progress, XP and certifications survive rebuilds. The
+# engine's runtime state files (intensity.json, memory.json,
+# pending.jsonl, dead.jsonl) live in "enginedata" and survive too.
+# ============================================================
+
+services:
+  platform:
+    build:
+      context: .
+      dockerfile: Dockerfile.platform
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: "file:./db/custom.db"
+      # SOC_ALLOW_INSECURE_DEV: "1"   # throwaway local only — see header
+      NODE_ENV: production
+      # DATABASE_URL / SOC_INGEST_TOKEN / SOC_ENGINE_SECRET / SOC_ADMIN_TOKEN /
+      # SOC_INSTRUCTOR_TOKEN / SOC_DIFFICULTY / COMPANY_TZ / ZAI_* come from .env
+      # via env_file and are shared with the engine below.
+    env_file:
+      - .env
+    volumes:
+      - dbdata:/app/db
+    depends_on:
+      - engine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/soc/state').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  engine:
+    build:
+      context: .
+      dockerfile: Dockerfile.engine
+    ports:
+      - "3004:3004"
+    environment:
+      SOC_PLATFORM_URL: "http://platform:3000/api/soc/ingest"
+      SOC_ENGINE_STATE_DIR: "/app/data"
+      # SOC_ALLOW_INSECURE_DEV: "1"   # throwaway local only — see header
+      # SOC_INGEST_TOKEN / SOC_ENGINE_SECRET / SOC_ENGINE_INTENSITY /
+      # SOC_DIFFICULTY / COMPANY_TZ / SOC_ALLOWED_ORIGINS come from .env.
+    env_file:
+      - .env
+    volumes:
+      - enginedata:/app/data
+    restart: unless-stopped
+
+volumes:
+  dbdata:
+  enginedata:
