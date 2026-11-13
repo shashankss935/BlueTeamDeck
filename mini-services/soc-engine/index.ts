@@ -25,6 +25,7 @@ import {
   type IntensitySpec, type BurstFamily,
 } from '../../src/lib/soc/shared/intensity'
 import { verifyEngineTicket, roleAtLeast, type EngineRole } from '../../src/lib/soc/shared/engine-ticket'
+import { IngestOutbox } from './outbox'
 
 const PORT = process.env.SOC_ENGINE_PORT ? Number(process.env.SOC_ENGINE_PORT) : 3004
 const NEXT_INGEST = process.env.SOC_PLATFORM_URL || 'http://localhost:3000/api/soc/ingest'
@@ -263,22 +264,22 @@ function logTick() {
 // Alert generation (single + chains)
 // ------------------------------------------------------------
 async function pushToPlatform(alert: EngineAlert, grading: GradingRecord) {
-  try {
-    await fetch(NEXT_INGEST, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(INGEST_TOKEN ? { 'x-soc-ingest-token': INGEST_TOKEN } : {}),
-      },
-      // v60 P1.1: the platform receives the FULL alert plus its grading
-      // record over the authenticated path — the browser never does
-      body: JSON.stringify({ alert, grading }),
-      signal: AbortSignal.timeout(4000),
-    })
-  } catch {
-    // Platform restarting / not ready — skip silently, WS clients still get it
-  }
+  // v60 P1.6: the durable outbox owns delivery (retry + backoff + dead-letter)
+  outbox.enqueue(alert, grading)
 }
+
+// ------------------------------------------------------------
+// v60 P1.6 — durable ingest outbox. The platform push is no longer
+// fire-and-forget: every alert is appended to pending.jsonl first,
+// retried with exponential backoff + jitter, dead-lettered after 8
+// attempts, and delivery health ships in engine:status. The live
+// socket feed never waits on delivery.
+// ------------------------------------------------------------
+const outbox = new IngestOutbox({
+  url: NEXT_INGEST,
+  token: INGEST_TOKEN,
+  dir: new URL('./', import.meta.url).pathname,
+})
 
 /** meta describing which pipeline lane produced this alert */
 interface EmitMeta {
@@ -503,6 +504,8 @@ function statusPayload() {
     // v60: the tier actually driving generation right now (session override or global)
     effectiveTier: { key: active.key, label: active.label, source: sessions.size === 1 && sessions.values().next().value?.tier ? 'session' : 'global' },
     sessions: sessions.size,
+    // v60 P1.6: durable delivery health (pending / dead-lettered / delivered)
+    delivery: outbox.health(),
     uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
     clients: io.engine.clientsCount,
   }
@@ -577,6 +580,7 @@ const guarded = (fn: () => void) => () => {
 netTick()
 setInterval(guarded(netTick), 1000)
 setInterval(guarded(logTick), 1100)
+outbox.start() // v60 P1.6: durable delivery loop
 scheduleNextAlert()
 
 httpServer.listen(PORT, () => {

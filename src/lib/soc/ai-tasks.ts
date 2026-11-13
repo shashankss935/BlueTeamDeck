@@ -840,11 +840,14 @@ export interface PlaybookAdvisorData {
 function playbookCtx(state: Awaited<ReturnType<typeof getFullState>>) {
   const open = state.alerts.filter((a) => a.status !== 'Resolved')
   const rows = open.map((a) => {
+    // defensive: legacy/persisted alerts can predate the typed catalogue
+    const type = typeof a.type === 'string' ? a.type.toLowerCase() : ''
+    const title = typeof a.title === 'string' ? a.title.toLowerCase() : ''
     const matches = PLAYBOOKS.filter((pb) => {
       const wants = pb.appliesTo.map((w) => w.toLowerCase())
-      return wants.some((w) => a.type.toLowerCase().includes(w) || w.includes(a.type.toLowerCase()) || a.title.toLowerCase().includes(w))
+      return wants.some((w) => type.includes(w) || w.includes(type) || title.includes(w))
     }).map((pb) => pb.title)
-    return { alert: a.title, type: a.type, severity: a.severity, playbooks: matches }
+    return { alert: a.title, type: a.type ?? '', severity: a.severity, playbooks: matches }
   })
   return {
     openCount: open.length,

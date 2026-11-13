@@ -26,15 +26,25 @@ export async function POST(req: NextRequest) {
     console.warn('[api/soc/ingest] SOC_INGEST_TOKEN is NOT set — the ingest endpoint is OPEN because SOC_ALLOW_INSECURE_DEV=1. Local development only; never run this shared.')
   }
   try {
-    const body = (await req.json()) as { alert?: EngineAlert; grading?: GradingRecord } & EngineAlert
-    const alert = (body && typeof body.id === 'string' && typeof body.title === 'string')
-      ? (body.alert && typeof body.alert.id === 'string' ? body.alert : body)
-      : null
-    if (!alert || typeof alert.id !== 'string' || typeof alert.title !== 'string') {
+    // v60 P1.1 payload: { alert, grading }. Legacy engines post a bare
+    // EngineAlert. Both are accepted; grading must match the alert id.
+    const body = (await req.json()) as EngineAlert | { alert?: EngineAlert; grading?: GradingRecord }
+    const candidate = body && typeof body === 'object' && 'alert' in body && body.alert?.id
+      ? (body as { alert: EngineAlert; grading?: GradingRecord }).alert
+      : (body as EngineAlert)
+    if (
+      !candidate ||
+      typeof candidate.id !== 'string' ||
+      typeof candidate.title !== 'string' ||
+      typeof candidate.type !== 'string' ||   // data quality: type drives playbook/scenario mapping
+      typeof candidate.severity !== 'string'
+    ) {
       return NextResponse.json({ error: 'invalid alert payload' }, { status: 400 })
     }
-    const grading = body.grading && body.grading.alertId === alert.id ? body.grading : undefined
-    const { stored } = ingestAlert(alert, grading)
+    const grading = 'grading' in body && (body as { grading?: GradingRecord }).grading?.alertId === candidate.id
+      ? (body as { grading: GradingRecord }).grading
+      : undefined
+    const { stored } = ingestAlert(candidate, grading)
     return NextResponse.json({ ok: true, stored })
   } catch (e) {
     console.error('[api/soc/ingest]', e)

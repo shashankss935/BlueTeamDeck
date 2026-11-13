@@ -15,6 +15,7 @@
 // Run: bun test tests/engine-intensity-v58.test.ts
 // ============================================================
 import { describe, expect, test } from 'bun:test'
+import { mulberry32 } from '../src/lib/soc/shared/ids'
 import {
   INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey, intensityLadder,
   advanceChainPick, ADVANCE_RETURN_CHANCE,
@@ -100,10 +101,13 @@ describe('v59: the queue decision model', () => {
   })
 
   test('noise singles dominate the calm→advance tiers; storm stays incident-day hot but never noise-free', () => {
+    // v60 P1.3: pinned seeded rng — a statistical test over Math.random was
+    // ~3% flaky at advance (noiseShare 0.52 is barely above half)
     for (const spec of intensityLadder()) {
+      const rng = mulberry32(20261113)
       let noise = 0, atk = 0
       for (let n = 0; n < 600; n++) {
-        const d = decideNextAlert(spec, open)
+        const d = decideNextAlert(spec, open, rng)
         if (d.kind === 'noise-single') noise += 1
         if (d.kind === 'attack-single') atk += 1
       }
