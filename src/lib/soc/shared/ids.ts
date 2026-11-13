@@ -332,6 +332,27 @@ export function rand(): number {
   return nextRand()
 }
 
+/** v60 P1.10 determinism fix: telemetry helpers. Ambient telemetry (net
+ *  ticks, synthetic log lines) fires on wall-clock timers that interleave
+ *  with alert generation differently on every boot — when those draws came
+ *  from the seeded stream they de-synchronized the replayable alert
+ *  sequence (found live: two SOC_SESSION_SEED=424242 boots diverged at
+ *  alert #1). Telemetry draws from Math.random ALWAYS, so the seeded
+ *  stream belongs exclusively to alert/decision content. */
+export function telRR(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min
+}
+
+export function telPick<T>(arr: readonly T[]): T {
+  return arr[telRR(0, arr.length - 1)]
+}
+
+export function telHex(len: number): string {
+  let s = ''
+  for (let i = 0; i < len; i++) s += '0123456789abcdef'[telRR(0, 15)]
+  return s
+}
+
 export function rr(min: number, max: number): number {
   return Math.floor(nextRand() * (max - min + 1)) + min
 }

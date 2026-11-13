@@ -3,10 +3,10 @@
 // singles, campaign steps, burst clusters (same-second arrivals),
 // near-duplicate refires (same rule re-triggering), and severity mix.
 // Usage:
-//   bun scripts/engine-queue-probe.ts [seconds]
+//   bun scripts/engine-queue-probe.ts [seconds] [--assert]
 import { io } from 'socket.io-client'
 
-const seconds = Number(process.argv[2] ?? 180)
+const seconds = Number(process.argv.slice(2).find((a) => /^\d+$/.test(a)) ?? 180)
 const ASSERT = process.argv.includes('--assert')
 
 // v60 P1.2: fetch a handshake ticket from the platform when it is reachable

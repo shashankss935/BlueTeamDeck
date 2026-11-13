@@ -7,7 +7,9 @@ import { createServer } from 'http'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { Server } from 'socket.io'
 import {
-  rr, pick, hex, makeAlertId, mulberry32, setSeed, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
+  rr, pick, hex, makeAlertId, mulberry32, setSeed,
+  telRR, telPick, telHex,
+  EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
   MALICIOUS_DOMAINS, type EngineAlert, type ChainContext, type GradingRecord, type Difficulty,
   toPublicAlert, toGradingRecord, visibilityPolicy,
 } from '../../src/lib/soc/shared/ids'
@@ -206,13 +208,15 @@ let netConns = 1840
 let anomalyUntil = 0
 
 function netTick() {
+  // telemetry draws use telRR/telPick (Math.random, NEVER the seeded stream)
+  // — see the determinism note in shared/ids.ts
   const now = Date.now()
   const hourWave = Math.sin(now / 60000) * 60
-  netIn = Math.max(120, netIn + rr(-45, 45) + hourWave * 0.05)
-  netOut = Math.max(80, netOut + rr(-30, 30))
-  netConns = Math.max(900, netConns + rr(-140, 140))
+  netIn = Math.max(120, netIn + telRR(-45, 45) + hourWave * 0.05)
+  netOut = Math.max(80, netOut + telRR(-30, 30))
+  netConns = Math.max(900, netConns + telRR(-140, 140))
   const anomaly = now < anomalyUntil
-  if (anomaly) { netIn += rr(180, 420); netOut += rr(60, 160) }
+  if (anomaly) { netIn += telRR(180, 420); netOut += telRR(60, 160) }
   io.emit('net:tick', {
     t: now,
     inMbps: Math.round(netIn),
@@ -229,34 +233,36 @@ function netTick() {
 const LOG_SOURCES = ['firewall', 'dns', 'proxy', 'windows', 'edr', 'ids'] as const
 
 function makeLogLine(): { t: number; source: string; level: string; text: string } {
-  const src = pick(LOG_SOURCES)
+  // telemetry draws use telRR/telPick/telHex (Math.random, NEVER the
+  // seeded stream) — ambient noise is not part of the replayable scenario
+  const src = telPick(LOG_SOURCES)
   const t = Date.now()
   const ts = new Date(t).toISOString().replace('T', ' ').substring(11, 19)
   let text = ''
   let level = 'info'
   switch (src) {
     case 'firewall':
-      text = `${ts} fw-edge-${rr(1, 2)} DENY src=${pick(EXTERNAL_IPS)}:${rr(40000, 65000)} dst=${pick(INTERNAL_IPS)}:${pick([22, 23, 445, 3389, 5900])} proto=tcp rule=BLOCK-INBOUND-BAD-GEO count=${rr(1, 30)}`
+      text = `${ts} fw-edge-${telRR(1, 2)} DENY src=${telPick(EXTERNAL_IPS)}:${telRR(40000, 65000)} dst=${telPick(INTERNAL_IPS)}:${telPick([22, 23, 445, 3389, 5900])} proto=tcp rule=BLOCK-INBOUND-BAD-GEO count=${telRR(1, 30)}`
       break
     case 'dns':
-      text = `${ts} resolver qname=${pick(['cdn.jsdelivr.net', 'fonts.gstatic.com', 'api.github.com', 's3.amazonaws.com', 'update.microsoft.com', 'ocsp.digicert.com', 'ntp.ubuntu.com', pick(MALICIOUS_DOMAINS)])} qtype=${pick(['A', 'AAAA', 'HTTPS'])} rcode=NOERROR client=${pick(INTERNAL_IPS)}`
+      text = `${ts} resolver qname=${telPick(['cdn.jsdelivr.net', 'fonts.gstatic.com', 'api.github.com', 's3.amazonaws.com', 'update.microsoft.com', 'ocsp.digicert.com', 'ntp.ubuntu.com', telPick(MALICIOUS_DOMAINS)])} qtype=${telPick(['A', 'AAAA', 'HTTPS'])} rcode=NOERROR client=${telPick(INTERNAL_IPS)}`
       break
     case 'proxy':
-      text = `${ts} proxy ALLOW user=${pick(USERNAMES)} host=${pick(WORKSTATIONS)} url=https://${pick(['teams.microsoft.com', 'slack.com', 'figma.com', 'confluence.corp.example', 'jenkins.corp.example', 'cloud.example'])}/${hex(4)} cat=productive risk=low bytes=${rr(2000, 900000)}`
+      text = `${ts} proxy ALLOW user=${telPick(USERNAMES)} host=${telPick(WORKSTATIONS)} url=https://${telPick(['teams.microsoft.com', 'slack.com', 'figma.com', 'confluence.corp.example', 'jenkins.corp.example', 'cloud.example'])}/${telHex(4)} cat=productive risk=low bytes=${telRR(2000, 900000)}`
       break
     case 'windows':
-      text = pick([
-        `${ts} 4624 An account logged on: ${pick(USERNAMES)} logon=Interactive src=${pick(INTERNAL_IPS)} proc=winlogon.exe`,
-        `${ts} 4634 Logoff: ${pick(USERNAMES)}`,
+      text = telPick([
+        `${ts} 4624 An account logged on: ${telPick(USERNAMES)} logon=Interactive src=${telPick(INTERNAL_IPS)} proc=winlogon.exe`,
+        `${ts} 4634 Logoff: ${telPick(USERNAMES)}`,
         `${ts} 4688 New process: C:\\Windows\\System32\\svchost.exe -k netsvcs by SYSTEM`,
-        `${ts} 4776 Computer attempted to validate credentials ${pick(USERNAMES)} NTLM`,
+        `${ts} 4776 Computer attempted to validate credentials ${telPick(USERNAMES)} NTLM`,
       ])
       break
     case 'edr':
-      text = `${ts} edr host=${pick(WORKSTATIONS)} sig= BehavioralIdle low-risk hash=${hex(32)} proc=chrome.exe action=allow score=${rr(1, 29)}`
+      text = `${ts} edr host=${telPick(WORKSTATIONS)} sig= BehavioralIdle low-risk hash=${telHex(32)} proc=chrome.exe action=allow score=${telRR(1, 29)}`
       break
     case 'ids':
-      text = `${ts} ids [1:${rr(2000000, 2300000)}:${rr(1, 9)}] ET INFO ${pick(['TLS SNI observed', 'JA3 hash observed', 'User-Agent observed'])} ${pick(EXTERNAL_IPS)} -> ${pick(INTERNAL_IPS)}`
+      text = `${ts} ids [1:${telRR(2000000, 2300000)}:${telRR(1, 9)}] ET INFO ${telPick(['TLS SNI observed', 'JA3 hash observed', 'User-Agent observed'])} ${telPick(EXTERNAL_IPS)} -> ${telPick(INTERNAL_IPS)}`
       level = 'info'
       break
   }
@@ -365,10 +371,13 @@ function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversar
     delay += stepDelay
     const tmpl = ALERT_TEMPLATES.find((t) => t.key === step.template)
     if (!tmpl) continue
+    // v60 P1.10 determinism: build at SCHEDULING time (draw order follows
+    // the seed, not wall-clock timer interleaving — see startBurst note)
+    const stepAlert = buildAlert(tmpl, ctx, chainId, label)
     setTimeout(() => {
       // guarded: a throwing template gen() must never kill the process —
       // the live feed outlives any single bad alert
-      try { emitAlert(buildAlert(tmpl, ctx, chainId, label), { eventKind: 'campaign' }) }
+      try { emitAlert(stepAlert, { eventKind: 'campaign' }) }
       catch (err) { console.error('[engine] alert generation failed (suppressed):', err) }
     }, delay)
   }
@@ -392,13 +401,20 @@ function startBurst(family: BurstFamily) {
     const tmpl = ALERT_TEMPLATES.find((t) => t.key === tmplKey)
     if (!tmpl) continue
     const at = sessionRng.next() * windowMs
+    // v60 P1.10 determinism: draw ALL seeded randomness at SCHEDULING time.
+    // Building the alert inside the timer callback made the draw order
+    // depend on wall-clock interleaving between the burst timers, chain
+    // steps, refires and the main loop — two boots of the same
+    // SOC_SESSION_SEED diverged. Prebuilding the alert pins the draw order
+    // to the scheduling order, which the seed fully determines.
+    const ctx = shared
+      ? { extIP: shared.extIP, intIP: pick(INTERNAL_IPS), host: pick(WORKSTATIONS), user: pick(USERNAMES), domain: shared.domain }
+      : undefined
+    const alert = buildAlert(tmpl, ctx)
     setTimeout(() => {
       // guarded: the live feed outlives any single bad alert
       try {
-        const ctx = shared
-          ? { extIP: shared.extIP, intIP: pick(INTERNAL_IPS), host: pick(WORKSTATIONS), user: pick(USERNAMES), domain: shared.domain }
-          : undefined
-        emitAlert(buildAlert(tmpl, ctx), { eventKind: 'burst', burstId })
+        emitAlert(alert, { eventKind: 'burst', burstId })
       } catch (err) { console.error('[engine] burst alert generation failed (suppressed):', err) }
     }, at)
   }
@@ -408,14 +424,18 @@ function startBurst(family: BurstFamily) {
  *  entity minutes later — the most recognizable trait of a real queue. */
 function scheduleRefires(alert: EngineAlert, repeats: number) {
   for (let i = 1; i <= repeats; i++) {
+    // v60 P1.10 determinism: mint the refire id + delay at SCHEDULING time
+    // so timer interleaving cannot reorder seeded draws (see startBurst note)
+    const refireId = `${makeAlertId()}-${hex(3)}`
+    const gap = rr(REPEAT_EVERY_MS[0], REPEAT_EVERY_MS[1])
     setTimeout(() => {
       try {
         emitAlert(
-          { ...alert, id: `${makeAlertId()}-${hex(3)}`, createdAt: new Date().toISOString() },
+          { ...alert, id: refireId, createdAt: new Date().toISOString() },
           { eventKind: 'duplicate', duplicateOf: alert.id },
         )
       } catch (err) { console.error('[engine] refire generation failed (suppressed):', err) }
-    }, i * rr(REPEAT_EVERY_MS[0], REPEAT_EVERY_MS[1]))
+    }, i * gap)
   }
 }
 
@@ -451,7 +471,9 @@ function scheduleNextAlert() {
         lastBurstAt = now
         startBurst(decision.burstFamily!)
       } else if (decision.kind === 'noise-single') {
-        const a = buildAlert(pickNoiseTemplate(decision.prefer))
+        // v60 P1.10: rng threaded — without it the pick fell back to
+        // Math.random and seeded boots diverged on the first noise alert
+        const a = buildAlert(pickNoiseTemplate(decision.prefer, sessionRng))
         emitAlert(a, { eventKind: 'noise' })
         if (decision.repeats) scheduleRefires(a, decision.repeats)
       } else {
@@ -528,6 +550,10 @@ function statusPayload() {
     sessions: sessions.size,
     // v60 P1.6: durable delivery health (pending / dead-lettered / delivered)
     delivery: outbox.health(),
+    // v60 P1.10: the difficulty policy shaping the live feed (guidance /
+    // response / timeline / chain linkage visibility) — consumers and the
+    // V1 leak probe assert against what this says
+    difficulty: DIFFICULTY,
     uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
     clients: io.engine.clientsCount,
   }
