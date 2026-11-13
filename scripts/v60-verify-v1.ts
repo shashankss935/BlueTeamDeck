@@ -38,7 +38,23 @@ let firstFrame: unknown = null
 let difficulty: string = 'training' // learned from engine:status
 const forbiddenHits = new Map<string, number>()
 
-const socket = io('http://127.0.0.1:3004', { path: '/', transports: ['polling'], timeout: 8000 })
+// P1.10: V1_STORM=1 runs the scan at the storm tier (per-session intensity
+// set, analyst-allowed) so 500 frames arrive in minutes instead of hours —
+// the allowlist is tier-independent, and engine:status reports the override.
+const STORM = process.env.V1_STORM === '1'
+const socket = io('http://127.0.0.1:3004', {
+  path: '/', transports: ['polling'], timeout: 8000,
+  auth: { sessionId: 'v1-leak-probe' },
+})
+if (STORM) {
+  socket.on('connect', () => {
+    // let the engine finish registering the handshake session first
+    setTimeout(() => {
+      socket.emit('intensity:set', { key: 'storm', sessionId: 'v1-leak-probe' })
+      console.log('V1_STORM=1 — per-session tier set to storm for a fast 500-frame scan')
+    }, 250)
+  })
+}
 
 /** the keys that must NOT appear, given the engine's live difficulty */
 function expectedForbidden(): string[] {
