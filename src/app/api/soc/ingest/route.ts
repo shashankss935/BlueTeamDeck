@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 import { ingestAlert } from '@/lib/soc/store'
-import type { EngineAlert } from '@/lib/soc/shared/ids'
+import type { EngineAlert, GradingRecord } from '@/lib/soc/shared/ids'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,6 +12,8 @@ export const dynamic = 'force-dynamic'
  * deployment), requests must carry the same value in the
  * `x-soc-ingest-token` header. Unset → local dev stays open so the
  * simulator engine keeps working with zero configuration.
+ * v60 P1.2 (pending): the token becomes mandatory unless
+ * SOC_ALLOW_INSECURE_DEV=1 — landed in the auth commit.
  */
 function tokenOk(req: NextRequest): boolean {
   const want = process.env.SOC_INGEST_TOKEN
@@ -24,16 +26,23 @@ function tokenOk(req: NextRequest): boolean {
 }
 
 // Detection engine pushes generated alerts here.
+// v60 P1.1 payload: { alert, grading } — the platform stores the grading
+// record server-side keyed by alert id. A bare EngineAlert (legacy engine
+// builds) is still accepted; it simply carries no grading record.
 export async function POST(req: NextRequest) {
   if (!tokenOk(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
   try {
-    const alert = (await req.json()) as EngineAlert
+    const body = (await req.json()) as { alert?: EngineAlert; grading?: GradingRecord } & EngineAlert
+    const alert = (body && typeof body.id === 'string' && typeof body.title === 'string')
+      ? (body.alert && typeof body.alert.id === 'string' ? body.alert : body)
+      : null
     if (!alert || typeof alert.id !== 'string' || typeof alert.title !== 'string') {
       return NextResponse.json({ error: 'invalid alert payload' }, { status: 400 })
     }
-    const { stored } = ingestAlert(alert)
+    const grading = body.grading && body.grading.alertId === alert.id ? body.grading : undefined
+    const { stored } = ingestAlert(alert, grading)
     return NextResponse.json({ ok: true, stored })
   } catch (e) {
     console.error('[api/soc/ingest]', e)

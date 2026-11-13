@@ -8,7 +8,8 @@ import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { Server } from 'socket.io'
 import {
   rr, pick, hex, makeAlertId, mulberry32, setSeed, EXTERNAL_IPS, INTERNAL_IPS, WORKSTATIONS, USERNAMES,
-  MALICIOUS_DOMAINS, type EngineAlert, type ChainContext,
+  MALICIOUS_DOMAINS, type EngineAlert, type ChainContext, type GradingRecord, type Difficulty,
+  toPublicAlert, toGradingRecord, visibilityPolicy,
 } from '../../src/lib/soc/shared/ids'
 import {
   ALERT_TEMPLATES, CHAINS, weightedTemplate, buildAlert,
@@ -85,6 +86,21 @@ const sessionRng = mulberry32(SESSION_SEED)
 
 // v60 P1.4 — the business-day rhythm follows the COMPANY's clock
 const COMPANY_TZ = process.env.COMPANY_TZ || undefined
+
+// ------------------------------------------------------------
+// v60 P1.1 — the public / grading split. The socket feed carries
+// ONLY toPublicAlert() output (allowlist): grading keys never travel
+// to a browser, and the investigation-difficulty dial withholds
+// guidance / response / timeline / chain linkage from the live feed
+// for non-training policies. The full alert + its GradingRecord go
+// to the platform over the authenticated ingest path.
+// ------------------------------------------------------------
+const DIFFICULTY: Difficulty = (['training', 'standard', 'realistic', 'interview'] as const)
+  .includes(process.env.SOC_DIFFICULTY as Difficulty)
+  ? (process.env.SOC_DIFFICULTY as Difficulty)
+  : 'training'
+const POLICY = visibilityPolicy(DIFFICULTY)
+let alertOrdinal = 0
 
 // ------------------------------------------------------------
 // v52 campaign memory — the adversary remembers.
@@ -183,7 +199,7 @@ function logTick() {
 // ------------------------------------------------------------
 // Alert generation (single + chains)
 // ------------------------------------------------------------
-async function pushToPlatform(alert: EngineAlert) {
+async function pushToPlatform(alert: EngineAlert, grading: GradingRecord) {
   try {
     await fetch(NEXT_INGEST, {
       method: 'POST',
@@ -191,7 +207,9 @@ async function pushToPlatform(alert: EngineAlert) {
         'content-type': 'application/json',
         ...(INGEST_TOKEN ? { 'x-soc-ingest-token': INGEST_TOKEN } : {}),
       },
-      body: JSON.stringify(alert),
+      // v60 P1.1: the platform receives the FULL alert plus its grading
+      // record over the authenticated path — the browser never does
+      body: JSON.stringify({ alert, grading }),
       signal: AbortSignal.timeout(4000),
     })
   } catch {
@@ -199,16 +217,30 @@ async function pushToPlatform(alert: EngineAlert) {
   }
 }
 
-function emitAlert(alert: EngineAlert) {
+/** meta describing which pipeline lane produced this alert */
+interface EmitMeta {
+  eventKind: NonNullable<EngineAlert['eventKind']>
+  burstId?: string
+  duplicateOf?: string
+}
+
+function emitAlert(alert: EngineAlert, meta: EmitMeta) {
   generated += 1
-  // v59 queue-mix telemetry: count what the queue is made of, so the
-  // sidebar can show analysts (and the live probe can assert) the
-  // noise/attack balance instead of just "generated N alerts"
+  alertOrdinal += 1
+  // v60 P1.1: stamp the non-grading pipeline telemetry, build the grading
+  // record, then emit the PUBLIC projection to browsers
+  alert.eventKind = meta.eventKind
+  if (meta.burstId) alert.burstId = meta.burstId
+  if (meta.duplicateOf) alert.duplicateOf = meta.duplicateOf
+  const grading = toGradingRecord(alert, { seed: SESSION_SEED, ordinal: alertOrdinal, eventKind: meta.eventKind })
+  const publicAlert = toPublicAlert(alert, POLICY)
+  // v59 queue-mix telemetry: count what the queue is made of (computed on
+  // the FULL alert — the browser's copy carries no grading material)
   if (alert.chainId) mix.campaign += 1
   else if (alert.groundTruth === 'True Positive') mix.attack += 1
   else mix.noise += 1
-  io.emit('alert:new', alert)
-  void pushToPlatform(alert)
+  io.emit('alert:new', publicAlert)
+  void pushToPlatform(alert, grading)
 }
 
 // v59 — what the queue is made of (mirrored into engine:status)
@@ -253,7 +285,7 @@ function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversar
     setTimeout(() => {
       // guarded: a throwing template gen() must never kill the process —
       // the live feed outlives any single bad alert
-      try { emitAlert(buildAlert(tmpl, ctx, chainId, label)) }
+      try { emitAlert(buildAlert(tmpl, ctx, chainId, label), { eventKind: 'campaign' }) }
       catch (err) { console.error('[engine] alert generation failed (suppressed):', err) }
     }, delay)
   }
@@ -283,7 +315,7 @@ function startBurst(family: BurstFamily) {
         const ctx = shared
           ? { extIP: shared.extIP, intIP: pick(INTERNAL_IPS), host: pick(WORKSTATIONS), user: pick(USERNAMES), domain: shared.domain }
           : undefined
-        emitAlert(buildAlert(tmpl, ctx))
+        emitAlert(buildAlert(tmpl, ctx), { eventKind: 'burst', burstId })
       } catch (err) { console.error('[engine] burst alert generation failed (suppressed):', err) }
     }, at)
   }
@@ -294,8 +326,12 @@ function startBurst(family: BurstFamily) {
 function scheduleRefires(alert: EngineAlert, repeats: number) {
   for (let i = 1; i <= repeats; i++) {
     setTimeout(() => {
-      try { emitAlert({ ...alert, id: `${makeAlertId()}-${hex(3)}`, createdAt: new Date().toISOString() }) }
-      catch (err) { console.error('[engine] refire generation failed (suppressed):', err) }
+      try {
+        emitAlert(
+          { ...alert, id: `${makeAlertId()}-${hex(3)}`, createdAt: new Date().toISOString() },
+          { eventKind: 'duplicate', duplicateOf: alert.id },
+        )
+      } catch (err) { console.error('[engine] refire generation failed (suppressed):', err) }
     }, i * rr(REPEAT_EVERY_MS[0], REPEAT_EVERY_MS[1]))
   }
 }
@@ -332,11 +368,11 @@ function scheduleNextAlert() {
         startBurst(decision.burstFamily!)
       } else if (decision.kind === 'noise-single') {
         const a = buildAlert(pickNoiseTemplate(decision.prefer))
-        emitAlert(a)
+        emitAlert(a, { eventKind: 'noise' })
         if (decision.repeats) scheduleRefires(a, decision.repeats)
       } else {
         const a = buildAlert(weightedTemplate())
-        emitAlert(a)
+        emitAlert(a, { eventKind: 'attack-single' })
         if (decision.repeats) scheduleRefires(a, decision.repeats)
       }
     } catch (err) {

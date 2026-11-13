@@ -7,13 +7,13 @@
 // Pure functions — usable from server, client and tests.
 // ============================================================
 
-import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertView } from '@/lib/soc/store'
 
 /** Response-time targets in minutes — industry-grade queue SLAs. */
 export const SLA_MIN: Record<string, number> = { Critical: 30, High: 240, Medium: 1440 }
 
 /** Alerts that still carry an SLA clock (open + severity has a target). */
-export function slaEligible(a: PlatformAlert): boolean {
+export function slaEligible(a: AlertView): boolean {
   return !['Resolved'].includes(a.status) && !!SLA_MIN[a.severity]
 }
 
@@ -24,12 +24,12 @@ export interface SlaState {
   breached: boolean
 }
 
-export function ageMinutes(a: Pick<PlatformAlert, 'createdAt'>, now = Date.now()): number {
+export function ageMinutes(a: Pick<AlertView, 'createdAt'>, now = Date.now()): number {
   return (now - new Date(a.createdAt).getTime()) / 60000
 }
 
 /** SLA readout for one alert, or null when no target applies. */
-export function slaState(a: PlatformAlert, now = Date.now()): SlaState | null {
+export function slaState(a: AlertView, now = Date.now()): SlaState | null {
   const slaMin = SLA_MIN[a.severity]
   if (!slaMin || ['Resolved'].includes(a.status)) return null
   const ageMin = ageMinutes(a, now)

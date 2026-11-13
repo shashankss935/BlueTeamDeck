@@ -21,7 +21,7 @@ import { TerminalSquare, CircleDot, Download, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { runSiemQuery, QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
 import { terminalTranscriptTxt, downloadText } from '@/lib/soc/report-export'
-import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertView } from '@/lib/soc/store'
 import { useAiTask } from './ai/ai-kit'
 import type { NlQueryData } from '@/lib/soc/ai-tasks'
 
@@ -166,7 +166,7 @@ export function TerminalView() {
     setLines((l) => [...l, { kind, text }])
   }
 
-  function printAlert(a: PlatformAlert): string {
+  function printAlert(a: AlertView): string {
     const cls = a.classification ? ` class=${a.classification}` : ''
     const esc = a.escalationTier ? ` esc=T${a.escalationTier}` : ''
     return `${a.id}  [${a.severity.toUpperCase().padEnd(8)}] ${a.status.padEnd(13)} ${a.srcIP} -> ${a.dstIP}:${a.dstPort ?? '-'}  ${a.type}${cls}${esc}\n      ${a.title}`

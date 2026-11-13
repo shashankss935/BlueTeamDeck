@@ -10,7 +10,7 @@
 //         style) and the leak-safe AI correlation digest.
 // ============================================================
 
-import type { PlatformAlert } from './store'
+import type { AlertView } from './store'
 
 export interface GraphNode {
   /** 'e:type:value' for entities, 'a:<alertId>' for alerts */
@@ -54,7 +54,7 @@ export interface GraphModel {
 }
 
 /** minimal entity set when an alert carries no explicit entities */
-export function fallbackEntities(a: PlatformAlert): Array<{ type: string; value: string }> {
+export function fallbackEntities(a: AlertView): Array<{ type: string; value: string }> {
   const out: Array<{ type: string; value: string }> = []
   if (a.username) out.push({ type: 'account', value: a.username })
   if (a.hostname) out.push({ type: 'host', value: a.hostname })
@@ -63,7 +63,7 @@ export function fallbackEntities(a: PlatformAlert): Array<{ type: string; value:
   return out
 }
 
-export function entitiesOf(a: PlatformAlert): Array<{ type: string; value: string }> {
+export function entitiesOf(a: AlertView): Array<{ type: string; value: string }> {
   return a.entities?.length ? a.entities : fallbackEntities(a)
 }
 
@@ -93,15 +93,15 @@ export interface EntityIndex {
   /** sorted by degree desc, then value — the rail's default order */
   records: EntityRecord[]
   byKey: Map<string, EntityRecord>
-  alertsById: Map<string, PlatformAlert>
+  alertsById: Map<string, AlertView>
   /** entity type → count across ALL entities (facet chips, uncapped) */
   typeCounts: Record<string, number>
   totalAlerts: number
 }
 
-export function buildEntityIndex(alerts: PlatformAlert[], incidentAlertIds?: ReadonlySet<string>): EntityIndex {
+export function buildEntityIndex(alerts: AlertView[], incidentAlertIds?: ReadonlySet<string>): EntityIndex {
   const byKey = new Map<string, EntityRecord>()
-  const alertsById = new Map<string, PlatformAlert>()
+  const alertsById = new Map<string, AlertView>()
   const typeCounts: Record<string, number> = {}
 
   for (const a of alerts) {
@@ -231,7 +231,7 @@ export function buildInvestigation(index: EntityIndex, opts: InvestigationOpts):
   const focusRec = index.byKey.get(focusKey)
   if (focusRec && !hidden(focusRec.type)) visibleEntities.set(focusRec.key, focusRec)
 
-  const visibleAlerts = new Map<string, PlatformAlert>()
+  const visibleAlerts = new Map<string, AlertView>()
   // alerts revealed by expanded entities
   for (const [ek, rec] of index.byKey) {
     if (!expanded.has(`e:${ek}`) || hidden(rec.type)) continue
@@ -327,7 +327,7 @@ export interface BuildGraphOpts {
   height?: number
 }
 
-export function buildGraphModel(alerts: PlatformAlert[], opts: BuildGraphOpts = {}): GraphModel {
+export function buildGraphModel(alerts: AlertView[], opts: BuildGraphOpts = {}): GraphModel {
   const { maxEntities = 30, hiddenTypes, incidentAlertIds, prevPositions, width = 520, height = 420 } = opts
 
   // ---- aggregate visible entities → alert ids ----
@@ -474,7 +474,7 @@ export interface GraphDigest {
 
 export function buildGraphDigest(
   scope: 'pool' | 'incident',
-  alerts: PlatformAlert[],
+  alerts: AlertView[],
   opts: { incidentTitle?: string; incidentAlertIds?: ReadonlySet<string>; maxAlerts?: number } = {},
 ): GraphDigest {
   const { incidentTitle, incidentAlertIds, maxAlerts = 40 } = opts

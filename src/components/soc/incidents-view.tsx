@@ -25,7 +25,7 @@ import {
   Link2, BookOpenText, MessageSquarePlus, Plus, Download, Network, X, Sparkles, Loader2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { Incident, PlatformAlert } from '@/lib/soc/store'
+import type { Incident, AlertView } from '@/lib/soc/store'
 import type { AlertEntity, TimelineEvent, Severity } from '@/lib/soc/shared/ids'
 import { incidentReportMd, downloadText } from '@/lib/soc/report-export'
 import { useAiTask } from './ai/ai-kit'
@@ -59,7 +59,7 @@ function PhaseStepper({ inc }: { inc: Incident }) {
 
 /* ---------------- entity aggregation across related alerts ---------------- */
 
-function fallbackEntities(a: PlatformAlert): AlertEntity[] {
+function fallbackEntities(a: AlertView): AlertEntity[] {
   const out: AlertEntity[] = []
   if (a.username) out.push({ type: 'account', value: a.username, role: 'primary account' })
   if (a.hostname) out.push({ type: 'host', value: a.hostname, role: 'primary asset' })
@@ -70,7 +70,7 @@ function fallbackEntities(a: PlatformAlert): AlertEntity[] {
 
 interface AggEntity { type: string; value: string; alertIds: string[]; roles: string[] }
 
-function aggregateEntities(alerts: PlatformAlert[]): AggEntity[] {
+function aggregateEntities(alerts: AlertView[]): AggEntity[] {
   const map = new Map<string, AggEntity>()
   for (const a of alerts) {
     for (const e of (a.entities?.length ? a.entities : fallbackEntities(a))) {
@@ -88,7 +88,7 @@ function aggregateEntities(alerts: PlatformAlert[]): AggEntity[] {
 
 interface StoryEntry extends TimelineEvent { alertId?: string }
 
-function buildAttackStory(alerts: PlatformAlert[]): StoryEntry[] {
+function buildAttackStory(alerts: AlertView[]): StoryEntry[] {
   const out: StoryEntry[] = []
   const seenEvent = new Set<string>()
   for (const a of alerts) {
@@ -128,7 +128,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
   // v41: AI case narrative — the IR writer's draft of what happened and what remains
   const ai = useAiTask<IncidentNarrativeData>('incident-narrative')
   const related = useMemo(
-    () => inc.relatedAlerts.map((id) => alerts.find((a) => a.id === id)).filter(Boolean) as PlatformAlert[],
+    () => inc.relatedAlerts.map((id) => alerts.find((a) => a.id === id)).filter(Boolean) as AlertView[],
     [inc.relatedAlerts, alerts],
   )
   // pull the full evidence blob for every member alert so the attack story

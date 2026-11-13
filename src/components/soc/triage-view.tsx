@@ -30,9 +30,8 @@ import {
   Link2, SearchCheck, BookOpen, Search, ChevronLeft, ChevronDown, ChevronUp, ShieldCheck, SlidersHorizontal,
   Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame,
 } from 'lucide-react'
-import { scenarioFor } from '@/lib/soc/shared/scenario-questions'
 import { cn } from '@/lib/utils'
-import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertView } from '@/lib/soc/store'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
 import type { AnalystLevel } from '@/lib/soc/training/types'
 import { slaState, fmtSlaMin, slaTone } from '@/lib/soc/sla'
@@ -55,7 +54,7 @@ const LEVEL_HINTS: Record<Exclude<LevelFocus, 'all'>, string> = {
   L2: 'Correlation work: identity attacks, persistence, lateral movement, campaign scoping.',
   L3: 'Hunting-grade: C2, tunneling, Kerberoasting, cloud keys — no guides, hunt-first workflow.',
 }
-const levelsOf = (a: PlatformAlert): string[] => (a.levels?.length ? a.levels : ['L1', 'L2', 'L3'])
+const levelsOf = (a: AlertView): string[] => (a.levels?.length ? a.levels : ['L1', 'L2', 'L3'])
 
 // fallback risk score when the alert predates the v12 product-realism engine
 const RISK_FALLBACK: Record<string, number> = { Critical: 88, High: 72, Medium: 46, Low: 20, Info: 8 }
@@ -64,7 +63,7 @@ const riskOf = (a: { riskScore?: number; severity: string }) => a.riskScore ?? R
 // ---------------- queue item ----------------
 
 /** v33: SLA countdown chip — same clock as the Command Center queue. */
-function SlaChip({ a }: { a: PlatformAlert }) {
+function SlaChip({ a }: { a: AlertView }) {
   const s = slaState(a)
   if (!s) return null
   const tone = slaTone(s)
@@ -81,7 +80,7 @@ function SlaChip({ a }: { a: PlatformAlert }) {
   )
 }
 
-function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a: PlatformAlert; selected: boolean; onClick: () => void; level: LevelFocus; checked: boolean; onToggleCheck: () => void }) {
+function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a: AlertView; selected: boolean; onClick: () => void; level: LevelFocus; checked: boolean; onToggleCheck: () => void }) {
   const risk = riskOf(a)
   const fits = levelsOf(a)
   return (
@@ -141,8 +140,9 @@ function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a:
 
 // ---------------- scenario challenge (from the SOC Analyst Playbook) ----------------
 
-function ScenarioCard({ a }: { a: PlatformAlert }) {
-  const sc = scenarioFor(a.templateKey)
+function ScenarioCard({ a }: { a: AlertView }) {
+  // v60 P1.1: the scenario is resolved SERVER-side (templateKey never ships)
+  const sc = a.scenario
   const [open, setOpen] = useState(false)
   if (!sc) return null
   return (
@@ -195,7 +195,7 @@ function ScenarioCard({ a }: { a: PlatformAlert }) {
 
 // ---------------- overview tab ----------------
 
-function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boolean }) {
+function OverviewTab({ alert: a, guided }: { alert: AlertView; guided: boolean }) {
   const prod = productFor(a.source)
   return (
     <div className="space-y-4">
@@ -273,12 +273,12 @@ function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boole
             <GroundTruthBadge g={a.classification} />
             <span className="text-zinc-500">·</span>
             <span className="text-zinc-400">Answer:</span>
-            <GroundTruthBadge g={a.groundTruth} />
+            {a.groundTruth ? <GroundTruthBadge g={a.groundTruth} /> : null}
             <span className={cn('ml-auto font-mono text-[10px]', a.classificationCorrect ? 'text-emerald-400' : 'text-red-400')}>
               {a.classificationCorrect ? 'CORRECT' : 'REVIEW'}
             </span>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-400"><span className="font-semibold text-zinc-300">Why:</span> {a.why}</p>
+          <p className="mt-2 text-xs leading-relaxed text-zinc-400"><span className="font-semibold text-zinc-300">Why:</span> {a.why ?? 'revealed at debrief'}</p>
         </div>
       ) : null}
 
@@ -313,7 +313,7 @@ function OverviewTab({ alert: a, guided }: { alert: PlatformAlert; guided: boole
 
 // ---------------- notes tab ----------------
 
-function NotesTab({ a }: { a: PlatformAlert }) {
+function NotesTab({ a }: { a: AlertView }) {
   return (
     <div className="space-y-3">
       <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-600">Investigation notes ({a.triageNotes.length})</div>
@@ -342,10 +342,10 @@ function NotesTab({ a }: { a: PlatformAlert }) {
 // ---------------- detail pane with context-sensitive tabs ----------------
 
 function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident, onPivot }: {
-  alert: PlatformAlert
+  alert: AlertView
   guided: boolean
   level: LevelFocus
-  all: PlatformAlert[]
+  all: AlertView[]
   onOpenPeer: (id: string) => void
   onCreateIncident: () => void
   onPivot: (value: string) => void
@@ -423,7 +423,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
 
 // ---------------- actions pane ----------------
 
-function ActionsPane({ alert: a }: { alert: PlatformAlert }) {
+function ActionsPane({ alert: a }: { alert: AlertView }) {
   const { act } = useSoc()
   const [tier, setTier] = useState('1')
   const [note, setNote] = useState('')
@@ -686,7 +686,7 @@ const LEVEL_METHOD: Record<Exclude<LevelFocus, 'all'>, { icon: typeof Route; tit
   },
 }
 
-function LevelCoach({ level, guided, a, all, onOpenPeer }: { level: LevelFocus; guided: boolean; a: PlatformAlert; all: PlatformAlert[]; onOpenPeer: (id: string) => void }) {
+function LevelCoach({ level, guided, a, all, onOpenPeer }: { level: LevelFocus; guided: boolean; a: AlertView; all: AlertView[]; onOpenPeer: (id: string) => void }) {
   if (level === 'all') return null
   const m = LEVEL_METHOD[level]
   const Icon = m.icon

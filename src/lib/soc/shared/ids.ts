@@ -235,6 +235,17 @@ export interface EngineAlert {
   /* v13 training additions */
   templateKey?: string          // source template key — drives level suitability
   levels?: string[]             // analyst levels this alert is suitable for (L1/L2/L3)
+  /* ---- v60 P1.1 — public/grading split ---- */
+  /** analyst-visible returning-adversary note. NO LONGER concatenated into
+   *  description by buildAlert: the public split needs to be able to withhold
+   *  it (difficulty policies) while the platform re-joins it server-side. */
+  campaignNote?: string
+  /** non-grading pipeline telemetry — which lane produced this alert */
+  eventKind?: 'noise' | 'attack-single' | 'campaign' | 'burst' | 'duplicate'
+  /** burst-family grouping id (BURST-XXXX) when eventKind = 'burst' */
+  burstId?: string
+  /** base alert id when eventKind = 'duplicate' (near-duplicate refire) */
+  duplicateOf?: string
 }
 
 export interface ChainContext {
@@ -337,6 +348,115 @@ export function hex(len: number): string {
 
 export function nowIso(): string {
   return new Date().toISOString()
+}
+
+// ============================================================
+// v60 P1.1 — the public / grading split.
+//
+// ALLOWLIST, not blocklist: the browser receives a PublicAlert built
+// by toPublicAlert(), which copies approved fields only. Grading data
+// (groundTruth / levels / templateKey) NEVER travels on the socket;
+// policy-controlled fields (guidance, response plan, attack timeline,
+// chain linkage) are withheld by non-training difficulty policies and
+// revealed later through authenticated platform APIs — never the feed.
+// ============================================================
+
+/** Investigation difficulty dial (B) — independent of queue intensity (A). */
+export type Difficulty = 'training' | 'standard' | 'realistic' | 'interview'
+
+/** What a difficulty policy withholds from the live feed. Default
+ *  ('training') keeps the v59 behavior so the UI does not change. */
+export interface VisibilityPolicy {
+  difficulty: Difficulty
+  /** triageGuide, why, actions */
+  showGuidance: boolean
+  /** evidence.response (the containment / remediation plan) */
+  showResponse: boolean
+  /** evidence.attackTimeline (pre-detection reconstruction) */
+  showTimeline: boolean
+  /** chainId / chainLabel / returning-adversary note */
+  showChainLinkage: boolean
+}
+
+export function visibilityPolicy(difficulty: Difficulty | undefined | null): VisibilityPolicy {
+  switch (difficulty) {
+    case 'standard':
+    case 'realistic':
+    case 'interview':
+      return { difficulty, showGuidance: false, showResponse: false, showTimeline: false, showChainLinkage: false }
+    default:
+      return { difficulty: 'training', showGuidance: true, showResponse: true, showTimeline: true, showChainLinkage: true }
+  }
+}
+
+/** The alert as the browser may see it: everything EXCEPT the grading
+ *  key and the difficulty-controlled material (removed by policy). */
+export type PublicAlert = Omit<EngineAlert, 'groundTruth' | 'levels' | 'templateKey'>
+
+/** Server-side grading record, keyed by alert id. Produced by the engine
+ *  for every generated alert, stored by the platform at ingest, and read
+ *  only by authenticated grading routes — never shipped to the browser
+ *  with the feed. */
+export interface GradingRecord {
+  alertId: string
+  groundTruth: GroundTruth
+  levels?: string[]
+  templateKey: string
+  severity: Severity
+  eventKind: NonNullable<EngineAlert['eventKind']>
+  createdAt: string
+  chainId?: string
+  /** session seed + this alert's ordinal in the run (replay handle) */
+  seed: number
+  ordinal: number
+}
+
+/** Strip the always-hidden grading keys, then apply the visibility policy
+ *  to the controlled material. Returns a NEW object; the input is untouched. */
+export function toPublicAlert(a: EngineAlert, policy?: VisibilityPolicy): PublicAlert {
+  const p = policy ?? visibilityPolicy('training')
+  const { groundTruth: _g, levels: _l, templateKey: _t, ...rest } = a
+  // mutate through a record view: several EngineAlert fields are required,
+  // so `delete` is not expressible on the PublicAlert type directly
+  const out = rest as PublicAlert
+  const mut = out as unknown as Record<string, unknown>
+  if (!p.showGuidance) {
+    delete mut.triageGuide
+    delete mut.why
+    mut.actions = []
+  }
+  if (!p.showChainLinkage) {
+    delete mut.chainId
+    delete mut.chainLabel
+    delete mut.campaignNote
+  }
+  if ((!p.showResponse || !p.showTimeline || !p.showChainLinkage) && out.evidence) {
+    const ev = { ...out.evidence } as unknown as Record<string, unknown>
+    if (!p.showResponse) delete ev.response
+    if (!p.showTimeline) delete ev.attackTimeline
+    if (!p.showChainLinkage) delete ev.correlation
+    mut.evidence = ev
+  }
+  return out
+}
+
+/** Extract the grading record from a fully-built internal alert. */
+export function toGradingRecord(
+  a: EngineAlert,
+  meta: { seed: number; ordinal: number; eventKind: GradingRecord['eventKind'] },
+): GradingRecord {
+  return {
+    alertId: a.id,
+    groundTruth: a.groundTruth,
+    levels: a.levels,
+    templateKey: a.templateKey ?? '',
+    severity: a.severity,
+    eventKind: meta.eventKind,
+    createdAt: a.createdAt,
+    chainId: a.chainId,
+    seed: meta.seed,
+    ordinal: meta.ordinal,
+  }
 }
 
 export function isoMinus(iso: string, sec: number): string {

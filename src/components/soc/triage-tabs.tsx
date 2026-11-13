@@ -8,7 +8,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertView } from '@/lib/soc/store'
 import type {
   CloudMeta, EmailMeta, EndpointMeta, IdentityMeta, NetworkMeta,
   ConnectionEntry, AuthEntry, SessionEntry, LogEntry, EventEntry,
@@ -127,7 +127,7 @@ export function EvidenceTabStrip({ children }: { children: React.ReactNode }) {
 
 // ---------- raw logs + related events ----------
 
-export function LogsTab({ a }: { a: PlatformAlert }) {
+export function LogsTab({ a }: { a: AlertView }) {
   const logs: LogEntry[] = a.evidence?.logs ?? [{ source: a.source, ts: a.createdAt, text: a.rawLog }]
   const events: EventEntry[] = a.evidence?.events ?? []
   return (
@@ -169,7 +169,7 @@ export function LogsTab({ a }: { a: PlatformAlert }) {
 
 // ---------- attack timeline (merged with analyst timeline) ----------
 
-export function TimelineTab({ a }: { a: PlatformAlert }) {
+export function TimelineTab({ a }: { a: AlertView }) {
   const attack = a.evidence?.attackTimeline ?? []
   const analyst = a.timeline
   return (
@@ -575,7 +575,7 @@ export function CloudTab({ e }: { e: CloudMeta }) {
 
 // ---------- threat intel ----------
 
-export function IntelTab({ a }: { a: PlatformAlert }) {
+export function IntelTab({ a }: { a: AlertView }) {
   const en = a.enrichment
   return (
     <div className="space-y-4">
@@ -610,7 +610,7 @@ export function IntelTab({ a }: { a: PlatformAlert }) {
 
 // ---------- MITRE ----------
 
-export function MitreTab({ a }: { a: PlatformAlert }) {
+export function MitreTab({ a }: { a: AlertView }) {
   const techniques = a.evidence?.mitre ?? [{
     id: a.mitreId, name: a.mitreName, tactic: a.mitreTactic,
     explanation: `${a.source} rule maps to this technique.`,
@@ -639,8 +639,8 @@ export function MitreTab({ a }: { a: PlatformAlert }) {
 // ---------- campaign / correlation ----------
 
 export function RelatedTab({ a, all, onOpenPeer, onCreateIncident }: {
-  a: PlatformAlert
-  all: PlatformAlert[]
+  a: AlertView
+  all: AlertView[]
   onOpenPeer: (id: string) => void
   onCreateIncident: () => void
 }) {
@@ -727,7 +727,7 @@ export function RelatedTab({ a, all, onOpenPeer, onCreateIncident }: {
 
 // ---------- score card ----------
 
-export function ScoreCard({ a }: { a: PlatformAlert }) {
+export function ScoreCard({ a }: { a: AlertView }) {
   const s = a.investigationScore
   if (!s) return null
   return (
@@ -760,7 +760,7 @@ export function ScoreCard({ a }: { a: PlatformAlert }) {
 
 // ---------- checklist ----------
 
-export function ChecklistPanel({ a, onToggle }: { a: PlatformAlert; onToggle: (item: string) => void }) {
+export function ChecklistPanel({ a, onToggle }: { a: AlertView; onToggle: (item: string) => void }) {
   const items = a.evidence?.checklist ?? []
   if (!items.length) return null
   return (
@@ -810,7 +810,7 @@ const ENTITY_COLOR: Record<string, string> = {
   mailbox: 'text-teal-300', 'cloud-account': 'text-emerald-300', container: 'text-zinc-300',
 }
 
-function entityMatches(a: PlatformAlert, type: string, value: string): boolean {
+function entityMatches(a: AlertView, type: string, value: string): boolean {
   const v = value.toLowerCase()
   if (type === 'account') return a.username.toLowerCase() === v || (a.relatedUsers ?? []).some((u) => u.toLowerCase() === v)
   if (type === 'host') return a.hostname.toLowerCase() === v || (a.relatedAssets ?? []).some((x) => x.toLowerCase() === v)
@@ -820,7 +820,7 @@ function entityMatches(a: PlatformAlert, type: string, value: string): boolean {
   return a.rawLog.toLowerCase().includes(v)
 }
 
-export function EntitiesTab({ a, all, onPivot }: { a: PlatformAlert; all: PlatformAlert[]; onPivot: (value: string) => void }) {
+export function EntitiesTab({ a, all, onPivot }: { a: AlertView; all: AlertView[]; onPivot: (value: string) => void }) {
   const fallback: AlertEntity[] = []
   if (!a.entities?.length) {
     if (a.username) fallback.push({ type: 'account', value: a.username, role: 'primary account' })
@@ -878,7 +878,7 @@ const ENGINE_BADGE: Record<string, string> = {
   'Pivot': 'border-amber-500/40 bg-amber-500/10 text-amber-300',
 }
 
-export function HuntTab({ a }: { a: PlatformAlert }) {
+export function HuntTab({ a }: { a: AlertView }) {
   const [copied, setCopied] = useState<string | null>(null)
   const queries = a.huntQueries?.length ? a.huntQueries : huntQueriesFor(a)
 
@@ -922,7 +922,7 @@ export function HuntTab({ a }: { a: PlatformAlert }) {
 
 // ---------- AI analyst ----------
 
-export function AiAnalystTab({ a, initialLevel }: { a: PlatformAlert; initialLevel?: 'L1' | 'L2' | 'L3' }) {
+export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?: 'L1' | 'L2' | 'L3' }) {
   const [reply, setReply] = useState<string | null>(null)
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1055,7 +1055,7 @@ export function AiAnalystTab({ a, initialLevel }: { a: PlatformAlert; initialLev
 /** L3-only bench: the detection rule under review, what it fired on, the
  *  tuning levers an L3 is expected to justify, and the residual-risk line.
  *  Rendered exclusively by the Training workspace at level L3. */
-export function DetectionTab({ a }: { a: PlatformAlert }) {
+export function DetectionTab({ a }: { a: AlertView }) {
   const rule = a.detectionRule ?? 'unspecified rule'
   const levers = [
     { k: 'Threshold', d: 'the condition count that must be exceeded before the rule fires — raise only with a verified benign baseline' },

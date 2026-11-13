@@ -6,7 +6,9 @@
 
 import { create } from 'zustand'
 import { io, type Socket } from 'socket.io-client'
-import type { PlatformAlert, Incident, Metrics, Progress, ShiftState, VmWireState, VmFindingDetail } from '@/lib/soc/store'
+import type { AlertView, Incident, Metrics, Progress, ShiftState, VmWireState, VmFindingDetail } from '@/lib/soc/store'
+import type { CatalogueSummary } from '@/lib/soc/catalogue'
+import type { PublicAlert } from '@/lib/soc/shared/ids'
 import { cueCriticalAlert } from '@/lib/soc/audio-cue'
 import type { PlaybookStep } from '@/lib/soc/playbooks'
 import type { TrainingSelection } from '@/lib/soc/training/types'
@@ -50,7 +52,7 @@ interface EngineStatus {
 }
 
 interface FullStateResponse {
-  alerts: PlatformAlert[]
+  alerts: AlertView[]
   incidents: Incident[]
   metrics: Metrics
   metricsHistory?: MetricSample[]
@@ -58,6 +60,7 @@ interface FullStateResponse {
   shift: ShiftState
   vm: VmWireState
   playbooks: Array<{ id: string; steps: PlaybookStep[] }>
+  catalogue?: CatalogueSummary
   levels: Array<{ min: number; name: string; role: string }>
 }
 
@@ -66,7 +69,7 @@ export interface ActionResponse {
   message: string
   kind?: 'good' | 'bad' | 'info' | 'achievement'
   xpDelta?: number
-  alert?: PlatformAlert
+  alert?: AlertView
   incidents?: Incident[]
   progress?: Progress
   metrics?: Metrics
@@ -98,7 +101,7 @@ interface SocState {
   intelSeed: IntelSeed | null
   setIntelSeed: (s: IntelSeed | null) => void
 
-  alerts: PlatformAlert[]
+  alerts: AlertView[]
   incidents: Incident[]
   metrics: Metrics | null
   progress: Progress | null
@@ -107,6 +110,8 @@ interface SocState {
   vmDetail: Record<string, VmFindingDetail>
   playbooks: FullStateResponse['playbooks']
   levels: FullStateResponse['levels']
+  /** v60 P1.1: catalogue metadata resolved server-side (no template catalogue in client JS) */
+  catalogue: CatalogueSummary | null
 
   selectedAlertId: string | null
   selectAlert: (id: string | null) => void
@@ -188,6 +193,7 @@ export const useSoc = create<SocState>((set, get) => ({
   setIntelSeed: (s) => set({ intelSeed: s }),
 
   alerts: [],
+  catalogue: null,
   incidents: [],
   metrics: null,
   progress: null,
@@ -216,7 +222,7 @@ export const useSoc = create<SocState>((set, get) => ({
         detailFetched.delete(id) // allow retry on next open
         return
       }
-      const full = (await r.json()) as PlatformAlert
+      const full = (await r.json()) as AlertView
       if (!full?.evidence) return
       // v23: upsert — deep links (hunt pivot, incident timeline, notifications)
       // can select an alert that is in the server pool but below the client's
@@ -332,9 +338,9 @@ export const useSoc = create<SocState>((set, get) => ({
       if (Array.isArray(lines) && lines.length) set({ logLines: lines.slice(-120) })
     })
 
-    socket.on('alert:new', (alert: PlatformAlert) => {
+    socket.on('alert:new', (alert: PublicAlert) => {
       // prepend locally with platform defaults
-      const pa: PlatformAlert = {
+      const pa: AlertView = {
         ...alert,
         status: 'New',
         triageNotes: [],
@@ -423,6 +429,7 @@ export const useSoc = create<SocState>((set, get) => ({
       set({
         ready: true,
         alerts: merged,
+        catalogue: data.catalogue ?? get().catalogue,
         incidents: data.incidents,
         metrics: data.metrics,
         metricsHistory: data.metricsHistory ?? [],

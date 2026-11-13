@@ -1914,11 +1914,10 @@ export function weightedTemplate(): AlertTemplate {
 
 export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: string, chainLabel?: string): EngineAlert {
   const content = t.gen(ctx)
-  // v52 campaign memory: a returning adversary carries an analyst-visible
-  // annotation — the same infrastructure was seen before (no grading meta).
-  if (ctx?.campaignNote) {
-    content.description = `${content.description} ${ctx.campaignNote}`
-  }
+  // v60 P1.1: the returning-adversary annotation travels as its OWN field so
+  // the public/grading split can withhold it (difficulty policies) and the
+  // platform re-joins it into the description server-side. UI text unchanged.
+  const campaignNote = ctx?.campaignNote
   const createdAt = new Date().toISOString()
   const meta = metaForKey(t.key)
   const evidence = buildEvidence({ key: t.key, a: content, ctx, chainId, chainLabel, createdAt })
@@ -1969,5 +1968,6 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
     riskScore,
     entities,
     huntQueries,
+    ...(campaignNote ? { campaignNote } : {}),
   }
 }

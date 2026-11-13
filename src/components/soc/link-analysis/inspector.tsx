@@ -16,7 +16,7 @@ import { useMemo } from 'react'
 import { Crosshair, Link2, Search, X, ExternalLink, ChevronRight, Boxes } from 'lucide-react'
 import type { EntityIndex, EntityRecord } from '@/lib/soc/entity-graph-model'
 import { entitiesOf } from '@/lib/soc/entity-graph-model'
-import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertView } from '@/lib/soc/store'
 import { SeverityBadge, timeAgo } from '../bits'
 import { entityColor, IN_INCIDENT } from './palette'
 import { cn } from '@/lib/utils'
@@ -80,7 +80,7 @@ function EntityInspector({
   onFindPathFrom: (key: string) => void
 }) {
   const linkedAlerts = useMemo(
-    () => record.alertIds.map((id) => index.alertsById.get(id)).filter((a): a is PlatformAlert => !!a),
+    () => record.alertIds.map((id) => index.alertsById.get(id)).filter((a): a is AlertView => !!a),
     [record, index],
   )
   // co-occurring entities — what else rides along with this one
@@ -184,7 +184,7 @@ function EntityInspector({
 function AlertInspector({
   alert, index, onSelectEntity, onOpenAlert,
 }: {
-  alert: PlatformAlert
+  alert: AlertView
   index: EntityIndex
   onSelectEntity: (key: string) => void
   onOpenAlert: (id: string) => void

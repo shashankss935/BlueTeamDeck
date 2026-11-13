@@ -8,7 +8,7 @@
 // ============================================================
 
 import type { HuntSession } from '@/lib/soc/hunt'
-import type { Incident, PlatformAlert } from '@/lib/soc/store'
+import type { Incident, AlertView } from '@/lib/soc/store'
 import type { AfterActionReport } from '@/lib/soc/after-action'
 
 /** Trigger a client-side file download. No-op outside the browser. */
@@ -91,7 +91,7 @@ export function huntReportMd(session: HuntSession): string {
 
 /* ---------------- incident closure report ---------------- */
 
-export function incidentReportMd(incident: Incident, alertsById: Record<string, PlatformAlert>): string {
+export function incidentReportMd(incident: Incident, alertsById: Record<string, AlertView>): string {
   const out: string[] = []
   const done = incident.phases.reduce((s, p) => s + p.steps.filter((st) => st.done).length, 0)
   const total = incident.phases.reduce((s, p) => s + p.steps.length, 0)

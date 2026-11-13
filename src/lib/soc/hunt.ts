@@ -12,7 +12,7 @@
 // Server-only. Sessions persist via the v17 shift snapshot.
 // ============================================================
 
-import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertView } from '@/lib/soc/store'
 import { IOA_RULES, type IoaRule } from '@/lib/soc/ioa'
 
 export type HuntKind = 'intel' | 'technique' | 'anomaly' | 'data-source'
@@ -294,7 +294,7 @@ export function rulesForHunt(hyp: HuntHypothesis): IoaRule[] {
 
 /* ---------------- candidate matching over the live pool ---------------- */
 
-interface Matcher { (a: PlatformAlert): string | null }
+interface Matcher { (a: AlertView): string | null }
 
 const matchers: Record<string, Matcher> = {
   'tech-t1059': (a) => {
@@ -347,10 +347,10 @@ const matchers: Record<string, Matcher> = {
   },
 }
 
-export function huntCandidates(hypothesisId: string, alerts: PlatformAlert[], poolCap = 30): HuntCandidate[] {
+export function huntCandidates(hypothesisId: string, alerts: AlertView[], poolCap = 30): HuntCandidate[] {
   const m = matchers[hypothesisId]
   if (!m) return []
-  const found: Array<{ a: PlatformAlert; reason: string }> = []
+  const found: Array<{ a: AlertView; reason: string }> = []
   for (const a of alerts) {
     const reason = m(a)
     if (reason) found.push({ a, reason })
@@ -390,7 +390,7 @@ export type HuntEntityKind = 'host' | 'user' | 'ip' | 'domain' | 'type'
 const DOMAIN_IN_LOG = /(?:https?:\/\/|hxxp:\/\/|qname="|domain=)([a-z0-9][a-z0-9.-]{2,}\.[a-z]{2,})/i
 
 /** Pull a pivotable entity value out of an alert (fields first, rawLog fallback). */
-export function huntEntityValue(a: PlatformAlert, kind: HuntEntityKind): string | null {
+export function huntEntityValue(a: AlertView, kind: HuntEntityKind): string | null {
   switch (kind) {
     case 'host': return a.hostname || null
     case 'user': return a.username || null
@@ -450,7 +450,7 @@ const QUERY_DIMS: Record<string, HuntEntityKind[]> = {
  * is too sparse to read, widen to the whole pool and mark every row as
  * hunt-relevant or baseline — exactly how a hunter reads sparse results.
  */
-export function runHuntQuery(hypothesisId: string, qIdx: number, alerts: PlatformAlert[]): HuntQueryResult | null {
+export function runHuntQuery(hypothesisId: string, qIdx: number, alerts: AlertView[]): HuntQueryResult | null {
   const hyp = HUNT_HYPOTHESES.find((h) => h.id === hypothesisId)
   const m = matchers[hypothesisId]
   if (!hyp || !m) return null
@@ -483,7 +483,7 @@ export function runHuntQuery(hypothesisId: string, qIdx: number, alerts: Platfor
 }
 
 /** Entity pivot: every pool alert sharing the given entity value (the hunt's real power move). */
-export function pivotHunt(kind: HuntEntityKind, value: string, alerts: PlatformAlert[], excludeId?: string, cap = 12): HuntCandidate[] {
+export function pivotHunt(kind: HuntEntityKind, value: string, alerts: AlertView[], excludeId?: string, cap = 12): HuntCandidate[] {
   if (kind === 'type' || !value.trim()) return []
   const needle = value.trim().toLowerCase()
   const out: HuntCandidate[] = []
@@ -510,7 +510,7 @@ export interface HuntStoreSection {
   seq: number
 }
 
-export function startHunt(section: HuntStoreSection, hyp: HuntHypothesis, alerts: PlatformAlert[]): HuntSession {
+export function startHunt(section: HuntStoreSection, hyp: HuntHypothesis, alerts: AlertView[]): HuntSession {
   section.seq += 1
   const startedAt = new Date().toISOString()
   const s: HuntSession = {
@@ -565,7 +565,7 @@ export interface CustomHuntQueryResult {
 const CUSTOM_FIELDS = ['type', 'host', 'user', 'ip', 'domain', 'sev', 'attack', 'chain', 'source'] as const
 type CustomField = (typeof CUSTOM_FIELDS)[number]
 
-function alertFieldValue(a: PlatformAlert, field: CustomField): string | null {
+function alertFieldValue(a: AlertView, field: CustomField): string | null {
   switch (field) {
     case 'type': return a.type || null
     case 'host': return a.hostname || null
@@ -581,7 +581,7 @@ function alertFieldValue(a: PlatformAlert, field: CustomField): string | null {
 
 const SEV_ALIAS: Record<string, string> = { crit: 'Critical', critical: 'Critical', high: 'High', med: 'Medium', medium: 'Medium', low: 'Low', info: 'Info' }
 
-export function runCustomHuntQuery(q: string, alerts: PlatformAlert[], hypothesisId?: string): CustomHuntQueryResult {
+export function runCustomHuntQuery(q: string, alerts: AlertView[], hypothesisId?: string): CustomHuntQueryResult {
   const matcher = hypothesisId ? matchers[hypothesisId] : undefined
   const tokens = q.trim().split(/\s+/)
   const parsed: Array<{ field: CustomField; value: string }> = []
@@ -596,7 +596,7 @@ export function runCustomHuntQuery(q: string, alerts: PlatformAlert[], hypothesi
     }
   }
 
-  const ok = (a: PlatformAlert) => {
+  const ok = (a: AlertView) => {
     for (const p of parsed) {
       const v = alertFieldValue(a, p.field)
       // comma-separated alternatives, case-insensitive; bare substring otherwise

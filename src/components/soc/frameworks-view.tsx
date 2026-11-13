@@ -35,7 +35,6 @@ import {
   HUNTING_META, PEAK_PHASES, PEAK_HUNT_TYPES, HMM_LEVELS,
   TOOLKIT_SECTIONS,
 } from '@/lib/soc/frameworks-extra'
-import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import { metaForKey } from '@/lib/soc/shared/evidence'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type { FrameworkTutorData } from '@/lib/soc/ai-tasks'
@@ -84,9 +83,13 @@ function Block({ title, items, tone }: { title: string; items: string[]; tone?: 
 
 /* ---------------- technique ↔ platform-template mapping ---------------- */
 
-interface TemplateRef { key: string; title: string; severity: string; source: string; groundTruth: string }
+interface TemplateRef { key: string; title: string; severity: string; source: string }
 
 function useTemplateIndex(): Map<string, TemplateRef[]> {
+  // v60 P1.1: the template catalogue is served by the platform (see
+  // /api/soc/catalogue) — nothing about the 98 templates, least of all
+  // their ground truths, ships in client JS anymore
+  const catalogue = useSoc((s) => s.catalogue)
   return useMemo(() => {
     const idx = new Map<string, TemplateRef[]>()
     const put = (id: string, ref: TemplateRef) => {
@@ -94,15 +97,14 @@ function useTemplateIndex(): Map<string, TemplateRef[]> {
       arr.push(ref)
       idx.set(id, arr)
     }
-    for (const t of ALERT_TEMPLATES) {
-      const g = t.gen()
-      const ref: TemplateRef = { key: t.key, title: g.title, severity: g.severity, source: g.source, groundTruth: g.groundTruth }
-      put(g.mitreId, ref)
-      const base = g.mitreId.split('.')[0]
-      if (base !== g.mitreId) put(base, ref)
+    for (const t of catalogue?.templates ?? []) {
+      const ref: TemplateRef = { key: t.key, title: t.title, severity: t.severity, source: t.source }
+      put(t.mitreId, ref)
+      const base = t.mitreId.split('.')[0]
+      if (base !== t.mitreId) put(base, ref)
     }
     return idx
-  }, [])
+  }, [catalogue])
 }
 
 function trainSelectionFor(key: string): TrainingSelection {

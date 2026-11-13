@@ -25,7 +25,7 @@
 // ============================================================
 
 import { useMemo, useState } from 'react'
-import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertView } from '@/lib/soc/store'
 import {
   buildEntityIndex, buildGraphModel, buildInvestigation, findEntityPath,
   type EntityRecord, type PathStep,
@@ -47,7 +47,7 @@ export interface LinkAnalysisScope {
 }
 
 export interface LinkAnalysisProps {
-  alerts: PlatformAlert[]
+  alerts: AlertView[]
   /** entity click → pivot the triage queue */
   onPivotEntity: (value: string) => void
   /** alert click → open in triage */

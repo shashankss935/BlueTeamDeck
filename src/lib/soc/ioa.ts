@@ -18,7 +18,7 @@
 // platform is learning WHAT to detect and WHY.
 // ============================================================
 
-import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertView } from '@/lib/soc/store'
 import type { Severity } from '@/lib/soc/shared/ids'
 
 /* ============================================================
@@ -48,7 +48,7 @@ export function coverageForTechnique(mitreId: string): IoaRule[] {
 
 /** Context handed to every rule's evaluate() — already time-filtered. */
 export interface IoaEvalCtx {
-  alerts: PlatformAlert[]
+  alerts: AlertView[]
   windowMs: number
   nowMs: number
 }
@@ -93,7 +93,7 @@ export interface IoaMatch extends IoaMatchCore {
   score: number
   firstSeen: string
   lastSeen: string
-  events: Array<{ alert: PlatformAlert }>
+  events: Array<{ alert: AlertView }>
   intelHostile: number
   detail?: string
 }
@@ -122,15 +122,15 @@ const EXFIL = ['Data Exfiltration']
 const CLOUD_ID = ['Cloud Compromise', 'Impossible Travel', 'Account Compromise']
 const CLOUD_PERSIST = ['OAuth Grant', 'API Abuse', 'Persistence']
 
-function of(a: PlatformAlert, types: string[]): boolean {
+function of(a: AlertView, types: string[]): boolean {
   return types.includes(a.type)
 }
 
-function ageMs(a: PlatformAlert, nowMs: number): number {
+function ageMs(a: AlertView, nowMs: number): number {
   return nowMs - new Date(a.createdAt).getTime()
 }
 
-function intelHostileCount(as: PlatformAlert[]): number {
+function intelHostileCount(as: AlertView[]): number {
   let n = 0
   for (const a of as) {
     if (a.enrichment?.intelHits?.some((h) => !/no hits|clean/i.test(h.verdict))) n += 1
@@ -139,8 +139,8 @@ function intelHostileCount(as: PlatformAlert[]): number {
 }
 
 /** group alerts by a key extracted per-alert (skipping empty keys) */
-function group<K>(alerts: PlatformAlert[], key: (a: PlatformAlert) => K): Map<K, PlatformAlert[]> {
-  const m = new Map<K, PlatformAlert[]>()
+function group<K>(alerts: AlertView[], key: (a: AlertView) => K): Map<K, AlertView[]> {
+  const m = new Map<K, AlertView[]>()
   for (const a of alerts) {
     const k = key(a)
     if (k == null || k === '' || k === 'unknown') continue
@@ -156,8 +156,8 @@ function distinct<T>(xs: T[]): number {
 }
 
 /** pick the best entity group that satisfies `pred`, preferring the most recent activity */
-function bestGroup<K>(alerts: PlatformAlert[], key: (a: PlatformAlert) => K, pred: (g: PlatformAlert[]) => boolean): PlatformAlert[] | null {
-  let best: PlatformAlert[] | null = null
+function bestGroup<K>(alerts: AlertView[], key: (a: AlertView) => K, pred: (g: AlertView[]) => boolean): AlertView[] | null {
+  let best: AlertView[] | null = null
   for (const g of group(alerts, key).values()) {
     if (!pred(g)) continue
     if (!best || g.length > best.length) best = g
@@ -246,7 +246,7 @@ export const IOA_RULES: IoaRule[] = [
         return hasLure && hasExec && (hasClick || grp.length >= 2)
       })
       if (!g) return null
-      const stages: PlatformAlert[] = []
+      const stages: AlertView[] = []
       for (const pool of [lure, click, exec]) {
         const hit = g.find((a) => pool.includes(a) || pool.some((p) => p.id === a.id))
         if (hit) stages.push(...g.filter((a) => pool.some((p) => p.id === a.id)))
@@ -883,7 +883,7 @@ export function ruleMinEvents(rule: IoaRule, mode: RuleMode): number {
   return rule.minEvents
 }
 
-function scoreMatch(rule: IoaRule, events: PlatformAlert[], mode: RuleMode): number {
+function scoreMatch(rule: IoaRule, events: AlertView[], mode: RuleMode): number {
   let score = events.reduce((acc, a) => acc + SEV_W[a.severity], 0)
   score += Math.min(16, intelHostileCount(events) * 8)
   if (events.some((a) => a.chainId)) score += 6
@@ -898,7 +898,7 @@ export interface IoaEvaluateOptions {
 }
 
 /** Correlate the current alert window into IOA matches. Pure — no I/O. */
-export function evaluateIoa(alerts: PlatformAlert[], opts: IoaEvaluateOptions = {}): IoaMatch[] {
+export function evaluateIoa(alerts: AlertView[], opts: IoaEvaluateOptions = {}): IoaMatch[] {
   const nowMs = opts.nowMs ?? Date.now()
   const matches: IoaMatch[] = []
 

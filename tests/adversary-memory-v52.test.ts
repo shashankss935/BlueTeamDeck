@@ -89,17 +89,20 @@ describe('v52 adversary memory: lifecycle', () => {
 
 /* ---------------- 2. buildAlert integration ---------------- */
 
-describe('v52 campaignNote lands in the alert description', () => {
-  test('a returning-ctx alert carries the note in its description; fresh ctx does not', () => {
+describe('v52 campaignNote — v60 P1.1 contract: separate field, platform re-joins', () => {
+  test('a returning-ctx alert carries the note as its own field; the platform re-joins it at ingest', () => {
     const tmpl = ALERT_TEMPLATES[0]
     const note = 'INFRASTRUCTURE MATCH: 198.51.100.7 / cdn-attacker.example was observed before — encounter 2.'
     const returning = buildAlert(tmpl, { extIP: '198.51.100.7', domain: 'cdn-attacker.example', campaignNote: note }, 'RETURN-AB12', 'C2 beaconing — returning adversary (encounter 2)')
-    expect(returning.description).toContain(note)
+    // v60 P1.1: the note travels as its own field so the socket split can
+    // withhold it; the platform re-joins it into the description server-side
+    expect(returning.campaignNote).toBe(note)
+    expect(returning.description).not.toContain('INFRASTRUCTURE MATCH')
     expect(returning.chainId).toBe('RETURN-AB12')
     const fresh = buildAlert(tmpl, { extIP: '203.0.113.5', domain: 'other.example' })
-    expect(fresh.description).not.toContain('INFRASTRUCTURE MATCH')
+    expect(fresh.campaignNote).toBeUndefined()
     // the note is PUBLIC context — it must never leak grading fields
-    expect(returning.description).not.toMatch(/groundTruth|correct disposition/)
+    expect(returning.campaignNote).not.toMatch(/groundTruth|correct disposition/)
   })
 
   test('every chain provides step techniques the engine can remember', () => {

@@ -37,7 +37,6 @@ import { SKILLS as TRAINING_SKILLS, TRAINING_PATHS, skillName } from '@/lib/soc/
 import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCourses, trackCerts, trackSkillTargets, type CareerMetricBag, type CareerReq, type CareerCourseRef } from '@/lib/soc/career-paths'
 import { trackExtras } from '@/lib/soc/academy-modules'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
-import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import type { HuntSession } from '@/lib/soc/hunt'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 
@@ -213,7 +212,7 @@ const SKILLS = [
 ]
 
 export function CareerView() {
-  const { progress, metrics, alerts, resetProgress, setView, setTrainingPreset, setAcademySeed } = useSoc()
+  const { progress, metrics, alerts, catalogue, resetProgress, setView, setTrainingPreset, setAcademySeed } = useSoc()
   const labXp = useLabXp()
   const [confirmReset, setConfirmReset] = useState(false)
   // v41: AI development coach — a candid roadmap from the analyst's real record
@@ -294,7 +293,7 @@ export function CareerView() {
   // practical skills observed from the session (denominator derived from the
   // template library — a hardcoded count had gone stale as alerts grew)
   const seenTypes = new Set(alerts.map((a) => a.type))
-  const TOTAL_ALERT_TYPES = new Set(ALERT_TEMPLATES.map((t) => t.type)).size
+  const TOTAL_ALERT_TYPES = catalogue?.totalTypes ?? 0
   const practical = [
     { label: 'Alert scenarios observed', value: `${seenTypes.size}/${TOTAL_ALERT_TYPES}`, pct: Math.min(1, seenTypes.size / TOTAL_ALERT_TYPES), hint: 'Different detection types you have actually worked' },
     { label: 'Attack chains handled', value: `${new Set(alerts.filter((a) => a.chainId).map((a) => a.chainId)).size}`, pct: Math.min(1, new Set(alerts.filter((a) => a.chainId).map((a) => a.chainId)).size / 5), hint: 'Correlated multi-stage campaigns seen through' },

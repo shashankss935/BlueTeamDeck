@@ -25,7 +25,7 @@ import {
   AlarmClock, Hourglass, Activity, ClipboardList, BookMarked, Share2, Check, Play,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { PlatformAlert } from '@/lib/soc/store'
+import type { AlertView } from '@/lib/soc/store'
 import { SLA_MIN, ageMinutes, fmtSlaMin as fmtMin } from '@/lib/soc/sla'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import type { TrainingSelection } from '@/lib/soc/training/types'
@@ -187,7 +187,7 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
 // queue rows) — re-exported here for the SlaRow math below.
 
 interface SlaRow {
-  alert: PlatformAlert
+  alert: AlertView
   ageMin: number
   slaMin: number
   pct: number
@@ -195,7 +195,7 @@ interface SlaRow {
 }
 
 /** v32: working status → queue-owner readout (who is holding the alert) */
-function ownerOf(a: PlatformAlert): { label: string; tone: string } {
+function ownerOf(a: AlertView): { label: string; tone: string } {
   switch (a.status) {
     case 'New': return { label: 'unassigned', tone: 'text-amber-300/90' }
     case 'Investigating': return { label: 'you', tone: 'text-cyan-300' }
@@ -301,7 +301,7 @@ export function DashboardView() {
     const ratio = alerts.length ? Math.round((open / alerts.length) * 100) : 0
     const oldest = alerts
       .filter((a) => !['Resolved'].includes(a.status))
-      .reduce<PlatformAlert | null>((acc, a) => (!acc || new Date(a.createdAt) < new Date(acc.createdAt) ? a : acc), null)
+      .reduce<AlertView | null>((acc, a) => (!acc || new Date(a.createdAt) < new Date(acc.createdAt) ? a : acc), null)
     return { open, ratio, oldest }
   }, [alerts])
 
