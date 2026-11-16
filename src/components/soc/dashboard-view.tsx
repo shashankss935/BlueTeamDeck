@@ -21,7 +21,7 @@ import {
   PieChart, Pie, Cell, BarChart, Bar,
 } from 'recharts'
 import {
-  Flame, Radar, Timer, Target, TrendingUp, ChevronRight, Zap, ShieldCheck,
+  Flame, Radar, Timer, Target, TrendingUp, ChevronRight, ShieldCheck,
   AlarmClock, Hourglass, Activity, ClipboardList, BookMarked, Share2, Check, Play,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -347,16 +347,16 @@ export function DashboardView() {
               aria-hidden
               className={cn('h-1.5 w-1.5 rounded-full', engine.connected ? 'animate-pulse-soft bg-emerald-400' : 'bg-red-400')}
             />
-            SOC environment online · engine intensity <span className="font-semibold text-amber-300">{engine.intensityLabel}</span>
-            {shift?.active ? <span className="ml-1 text-emerald-400">● ON SHIFT</span> : <span className="ml-1 text-zinc-500">○ off shift</span>}
+            {/* v69: show the tier actually driving generation (session
+                override annotated) — not the global baseline */}
+            SOC environment online · engine intensity{' '}
+            <span className="font-semibold text-amber-300">{engine.effectiveTier?.label ?? engine.intensityLabel}</span>
+            {engine.effectiveTier?.source === 'session' ? <span className="ml-0.5 text-[10px] text-cyan-300/80">(this session)</span> : null}
           </p>
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => setView('triage')}>
             <Radar className="mr-1.5 h-3.5 w-3.5" /> Go triage
-          </Button>
-          <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-violet-400/50 hover:text-violet-300" onClick={() => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' })}>
-            <Zap className="mr-1.5 h-3.5 w-3.5" /> {shift?.active ? 'End shift' : 'Start shift'}
           </Button>
         </div>
       </div>
@@ -585,20 +585,22 @@ export function DashboardView() {
             <div className="text-[10px] text-zinc-600">{queueHealth.oldest ? `${timeAgo(queueHealth.oldest.createdAt)} · ${queueHealth.oldest.severity}` : 'queue is clear'}</div>
           </div>
         </div>
-        {/* v14: shift handover summary — v47: AI handover draft */}
+        {/* v14: shift handover summary — v47: AI handover draft; v75: the
+            window is automatic (arms on work, closes on idle) so the card
+            reports it without any start/end controls */}
         <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
           <ClipboardList className={cn('h-5 w-5 shrink-0', shift?.active ? 'text-emerald-400' : 'text-zinc-600')} />
           <div className="min-w-0 flex-1">
             <div className="text-[11px] text-zinc-400">Shift handover</div>
             {shift?.active ? (
               <>
-                <div className="text-xs font-semibold text-zinc-200">On shift since {shift.startedAt ? fmtClock(shift.startedAt) : '—'}</div>
+                <div className="text-xs font-semibold text-zinc-200">Session window since {shift.startedAt ? fmtClock(shift.startedAt) : '—'}</div>
                 <div className="text-[10px] text-zinc-600">triaged {shift.triageDuringShift} · correct {shift.correctDuringShift} — logs into the handover report</div>
               </>
             ) : (
               <>
-                <div className="text-xs font-semibold text-zinc-200">Off shift · {progress?.shiftCount ?? 0} completed</div>
-                <div className="text-[10px] text-zinc-600">triage auto-arms the shift window — work logs into the handover report</div>
+                <div className="text-xs font-semibold text-zinc-200">{progress?.shiftCount ?? 0} sessions banked</div>
+                <div className="text-[10px] text-zinc-600">the window opens as you work and banks itself after idle — nothing to press</div>
               </>
             )}
             <AiButton

@@ -25,8 +25,8 @@ import { useLabXp } from './use-lab-xp'
 import { cn } from '@/lib/utils'
 import {
   Radar, Flame, Archive, Activity, Crosshair, Target, BookOpen, ScanSearch, Bug,
-  Terminal, FileText, Dumbbell, GraduationCap, Mic, TrendingUp, Compass, Zap,
-  ChevronRight, Shield, Check, Play, LayoutDashboard, CircleDashed, ArrowRight, Sparkles,
+  Terminal, FileText, Dumbbell, GraduationCap, Mic, TrendingUp, Compass,
+  ChevronRight, Shield, Check, LayoutDashboard, CircleDashed, ArrowRight, Sparkles,
 } from 'lucide-react'
 
 /* ---------------- quick launch — every workspace, one line each ---------------- */
@@ -106,13 +106,13 @@ const STEPS = [
     run: 'training' as const,
   },
   {
-    key: 'shift',
+    key: 'hunt',
     n: '04',
-    title: 'Go on shift',
-    desc: 'Work the live queue — the shift window arms itself as you triage.',
-    cta: 'Start shift',
-    icon: Zap,
-    run: 'shift' as const,
+    title: 'Hunt the estate',
+    desc: 'Run a TaHiTI hunt session — form hypotheses, query, prove or kill them.',
+    cta: 'Open hunting',
+    icon: Radar,
+    run: 'triage' as const,
   },
 ]
 
@@ -150,9 +150,8 @@ export function HomeView() {
   const xpSpan = next ? next.min - level.min : 1
   const xpPct = next ? Math.min(100, Math.round((xpInto / xpSpan) * 100)) : 100
 
-  const runStep = (run: 'tour' | 'triage' | 'training' | 'shift') => {
+  const runStep = (run: 'tour' | 'triage' | 'training') => {
     if (run === 'tour') startOnboardingTour()
-    else if (run === 'shift') void act({ type: 'shift', action: shift?.active ? 'end' : 'start' })
     else setView(run)
   }
 
@@ -188,7 +187,7 @@ export function HomeView() {
               <span className={cn('inline-flex items-center gap-1.5 rounded-md border px-2 py-1',
                 engine.connected ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-red-500/30 bg-red-500/10 text-red-400')}>
                 <span className={cn('h-1.5 w-1.5 rounded-full', engine.connected ? 'animate-pulse-soft bg-emerald-400' : 'bg-red-400')} />
-                {engine.connected ? 'Engine live' : 'Engine retrying'}
+                {engine.connected ? 'Engine live' : engine.everConnected ? 'Engine reconnecting' : 'Engine offline'}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-cyan-300">
                 <Radar className="h-3 w-3" /> {metrics?.openAlerts ?? 0} open alerts
@@ -198,10 +197,6 @@ export function HomeView() {
                   <Flame className="h-3 w-3" /> {openCriticals} critical
                 </span>
               ) : null}
-              <span className={cn('inline-flex items-center gap-1.5 rounded-md border px-2 py-1',
-                shift?.active ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-zinc-700 bg-zinc-800/40 text-zinc-400')}>
-                {shift?.active ? '● on shift' : '○ off shift'}
-              </span>
             </div>
           </div>
         </div>
@@ -212,9 +207,6 @@ export function HomeView() {
           </Button>
           <Button variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => setView('triage')}>
             <Radar className="mr-1.5 h-4 w-4" /> Go to triage
-          </Button>
-          <Button variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-violet-400/50 hover:text-violet-300" onClick={() => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' })}>
-            <Play className="mr-1.5 h-3.5 w-3.5" /> {shift?.active ? 'End shift' : 'Start shift'}
           </Button>
           {!tourDone ? (
             <Button variant="ghost" className="press h-9 text-xs text-zinc-400 hover:text-zinc-200" onClick={() => startOnboardingTour()}>

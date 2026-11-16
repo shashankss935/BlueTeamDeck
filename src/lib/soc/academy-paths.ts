@@ -182,8 +182,8 @@ export const CAREER_PATHS: CareerPath[] = [
       },
       {
         kind: 'exam', ref: 'wire',
-        label: 'NET-401 Wire Assessment',
-        detail: '45 questions (40 knowledge + 5 hands-on wire-investigation cases) on the actual curriculum — packet analysis, protocol behavior, DNS and C2, lateral movement, detection and incident reconstruction. Pass at 70%.',
+        label: 'NET-401 Network Security Certification',
+        detail: '110 questions (100 knowledge + 10 hands-on wire-investigation cases) on the actual curriculum — packet analysis, protocol behavior, DNS and C2, lateral movement, detection and incident reconstruction. Pass at 70%.',
       },
     ],
   },
@@ -213,8 +213,8 @@ export const CAREER_PATHS: CareerPath[] = [
       },
       {
         kind: 'exam', ref: 'cloud',
-        label: 'CLOUD-401 Cloud & Identity Assessment',
-        detail: '45 questions (40 knowledge + 5 hands-on tenant-investigation cases) on the curriculum — cloud SOC model, sign-in evidence, OAuth abuse, AiTM, M365 audit and BEC, CloudTrail and hybrid paths. Pass at 70%.',
+        label: 'CLOUD-401 Cloud & Identity Certification',
+        detail: '110 questions (100 knowledge + 10 hands-on tenant-investigation cases) on the curriculum — cloud SOC model, sign-in evidence, OAuth abuse, AiTM, M365 audit and BEC, CloudTrail and hybrid paths. Pass at 70%.',
       },
     ],
   },
@@ -249,8 +249,8 @@ export const CAREER_PATHS: CareerPath[] = [
       },
       {
         kind: 'exam', ref: 'det',
-        label: 'DET-401 Detection Engineering Assessment',
-        detail: '45 questions (40 knowledge + 5 hands-on detection-review cases: rule logic, FP tuning calls, efficacy results) on the curriculum — lifecycle, coverage, Sigma, detection-as-code, YARA, purple teaming and tuning. Pass at 70%.',
+        label: 'DET-401 Detection Engineering Certification',
+        detail: '110 questions (100 knowledge + 10 hands-on detection-review cases: rule logic, FP tuning calls, efficacy results) on the curriculum — lifecycle, coverage, Sigma, detection-as-code, YARA, purple teaming and tuning. Pass at 70%.',
       },
     ],
   },
@@ -285,8 +285,8 @@ export const CAREER_PATHS: CareerPath[] = [
       },
       {
         kind: 'exam', ref: 'cti',
-        label: 'CTI-401 Cyber Threat Intelligence Assessment',
-        detail: '45 questions (40 knowledge + 5 hands-on intel-investigation cases: IOC pivoting, campaign clustering, feed grading) on the curriculum — PIRs, the intelligence lifecycle, F3EAD, attribution, STIX/TAXII/MISP and operationalization. Pass at 70%.',
+        label: 'CTI-401 Cyber Threat Intelligence Certification',
+        detail: '110 questions (100 knowledge + 10 hands-on intel-investigation cases: IOC pivoting, campaign clustering, feed grading) on the curriculum — PIRs, the intelligence lifecycle, F3EAD, attribution, STIX/TAXII/MISP and operationalization. Pass at 70%.',
       },
     ],
   },

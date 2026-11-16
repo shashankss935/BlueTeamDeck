@@ -37,7 +37,9 @@ import {
 
 export type InterviewLevel = InterviewLevelId
 export type InterviewDifficulty = 'basic' | 'intermediate' | 'advanced'
-export type BankSource = 'guide' | 'playbook' | 'field'
+/** v78: 'resume' — questions derived from the candidate's uploaded
+ *  resume, merged into the process rounds by the room route. */
+export type BankSource = 'guide' | 'playbook' | 'field' | 'resume'
 export type { RoundKind, RoundSpec, ProcessLength }
 export { PROCESS_LENGTHS, processLength, processTotal, roundMix }
 
@@ -76,6 +78,9 @@ export const HANDS_ON_BANKS: Record<InterviewLevel, BankQuestion[]> = {
 export { HANDS_ON_PROBES }
 
 export const TRACK_META: Record<string, string> = {
+  /** v78: the resume track — questions built from the candidate's own
+   *  uploaded resume (claims, tools, record reconciliation). */
+  resume: 'Your Resume',
   foundations: 'Foundations',
   networking: 'Networking',
   'windows-ad': 'Windows & AD',
@@ -303,7 +308,7 @@ export function buildProcess(level: InterviewLevel, length: string, rand: () => 
     qs.sort((a, b) => orderOf(a.difficulty) - orderOf(b.difficulty))
 
   for (const spec of ROUND_SPECS[level]) {
-    let qs: BankQuestion[] = []
+    const qs: BankQuestion[] = []
     if (spec.kind === 'knowledge') {
       // Round 1 — the basics of EVERYTHING, like a real company screen:
       // walk the curriculum topic by topic, one warm-up basic per area in
@@ -364,6 +369,59 @@ export function buildProcess(level: InterviewLevel, length: string, rand: () => 
   return { rounds, questions }
 }
 
+/* ---------------- v78: resume merge ---------------- */
+
+/** Merge resume-derived questions into a built process — NOT a separate
+ *  round or mode: each resume question slots into the round where its kind
+ *  naturally belongs, positioned like a real panel reads a resume (after
+ *  the warm-ups, before the hardest material — the panel has been reading
+ *  your resume while you answered the basics):
+ *    rs-claim-*  (the "you wrote this, defend it" deep-dive) → Round 1,
+ *                AFTER the curriculum walk so the screen still opens with
+ *                the basics of everything
+ *    rs-tool-*   (tool-grounded operational)                  → Round 2 lab,
+ *                inserted mid-lab (warm-up case → resume tool → ramp)
+ *    rs-record-* (resume-vs-simulation-record, L2/L3)         → Round 3
+ *                capstone, as the final question — the classic
+ *                "last consistency check" real panels end on
+ *  Bank questions are never displaced — resume questions ADD to the
+ *  process, so the deterministic backbone stays intact offline. */
+export function mergeResumeQuestions(process: BuiltProcess, resumeQs: BankQuestion[]): BuiltProcess {
+  if (!resumeQs.length) return process
+  const rounds = process.rounds.map((r) => ({ ...r, questions: [...r.questions] }))
+  const find = (idPrefix: string) => resumeQs.find((q) => q.id.startsWith(idPrefix))
+
+  // Round 1 — claim deep-dive lands after the basics walk (position 2+,
+  // or last if the screen is short)
+  const claim = find('rs-claim-')
+  if (claim && rounds[0]) {
+    const pos = Math.min(Math.max(1, rounds[0].questions.length - 1), Math.max(1, 2))
+    rounds[0].questions.splice(pos, 0, claim)
+  }
+
+  // Round 2 — the tool question slots mid-lab, after the warm-up band
+  const tool = find('rs-tool-')
+  if (tool && rounds[1]) {
+    const pos = Math.max(1, Math.ceil(rounds[1].questions.length / 2))
+    rounds[1].questions.splice(pos, 0, tool)
+  }
+
+  // Round 3 — the record reconciliation closes the capstone (last question)
+  const rec = find('rs-record-')
+  if (rec && rounds[2]) {
+    rounds[2].questions.push(rec)
+  }
+
+  // any resume question that did not match a slot (shouldn't happen, but
+  // the merge must never silently DROP a question) → append to round 1
+  const placedIds = new Set([claim?.id, tool?.id, rec?.id].filter((x): x is string => typeof x === 'string'))
+  for (const q of resumeQs) {
+    if (!placedIds.has(q.id) && rounds[0]) rounds[0].questions.push(q)
+  }
+
+  return { rounds, questions: rounds.flatMap((r) => r.questions) }
+}
+
 /* ---------------- deterministic offline scorer ---------------- */
 
 /** Concept-rubric scoring for when the AI panel is unavailable.
@@ -414,7 +472,7 @@ export interface BankStats {
 
 export function bankStats(): BankStats {
   const all = [...L1_BANK, ...L2_BANK, ...L3_BANK]
-  const bySource: Record<BankSource, number> = { guide: 0, playbook: 0, field: 0 }
+  const bySource: Record<BankSource, number> = { guide: 0, playbook: 0, field: 0, resume: 0 }
   const tracksByLevel: Record<InterviewLevel, string[]> = { L1: [], L2: [], L3: [] }
   for (const q of all) bySource[q.source] += 1
   for (const lvl of Object.keys(BANKS) as InterviewLevel[]) {

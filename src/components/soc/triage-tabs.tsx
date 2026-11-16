@@ -12,7 +12,7 @@ import type { AlertView } from '@/lib/soc/store'
 import type {
   CloudMeta, EmailMeta, EndpointMeta, IdentityMeta, NetworkMeta,
   ConnectionEntry, AuthEntry, SessionEntry, LogEntry, EventEntry,
-  AlertEntity, HuntQuery,
+  AlertEntity, HuntQuery, CorpContext,
 } from '@/lib/soc/shared/ids'
 import { huntQueriesFor } from '@/lib/soc/shared/siem'
 import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState } from './bits'
@@ -25,6 +25,7 @@ import {
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
   Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair, Bot,
   Cloud, Search, ChevronLeft, ChevronRight, SlidersHorizontal,
+  Briefcase, TicketCheck, History, Users, Lock,
 } from 'lucide-react'
 
 // ---------- primitives ----------
@@ -608,6 +609,144 @@ export function IntelTab({ a }: { a: AlertView }) {
   )
 }
 
+// ---------- corporate context (v77) ----------
+
+/** The company records a real analyst pivots through: HR status, change
+ *  tickets, the CMDB asset record, prior activity on the same entities.
+ *  Depth is level-gated:
+ *    L1 — asset criticality + HR basics (is this person who/where we expect?)
+ *    L2 — + change tickets + prior activity (the authorization pivots)
+ *    L3 — + peer baseline + full CMDB notes (program-level context)      */
+export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1' | 'L2' | 'L3' }) {
+  const c = a.evidence?.corp as CorpContext | undefined
+  if (!c) return <EmptyState title="No corporate context on this alert" />
+  const full = level === 'L3'
+  const showTickets = level !== 'L1'
+  const tierTone = c.asset.criticality === 'Tier-0'
+    ? 'text-red-300'
+    : c.asset.criticality === 'Tier-1' ? 'text-orange-300' : 'text-zinc-300'
+
+  return (
+    <div className="space-y-4">
+      {/* asset record */}
+      <div>
+        <SectionTitle icon={<Server className="h-3 w-3" />}>Asset record (CMDB)</SectionTitle>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <Cell k="Asset" v={c.asset.name} tone="text-amber-300" />
+          <Cell k="Criticality" v={c.asset.criticality} mono={false} tone={tierTone} />
+          <Cell k="Data classification" v={c.asset.dataClassification} mono={false} />
+          <Cell k="Environment" v={c.asset.environment} mono={false} />
+          <Cell k="Business owner" v={c.asset.businessOwner} mono={false} />
+          <Cell k="IT owner" v={c.asset.itOwner} mono={false} />
+          <Cell k="Exposure" v={c.asset.exposure} mono={false} />
+          <Cell k="Patch state" v={c.asset.patchedWithin} mono={false} />
+        </div>
+        {full ? (
+          <ul className="mt-1.5 space-y-1">
+            {c.asset.notes.map((n, i) => (
+              <li key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px] text-zinc-400">{n}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+
+      {/* HR record */}
+      <div>
+        <SectionTitle icon={<Briefcase className="h-3 w-3" />}>Employee record (HR)</SectionTitle>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <Cell k="Employee" v={c.hr.employee} mono={false} tone="text-amber-300" />
+          <Cell k="Title" v={c.hr.title} mono={false} />
+          <Cell k="Department" v={c.hr.department} mono={false} />
+          <Cell k="Manager" v={c.hr.manager} mono={false} />
+          <Cell k="Site" v={c.hr.site} mono={false} />
+          <Cell k="Status" v={c.hr.status} mono={false} tone={/approved|on site|remote/.test(c.hr.status) && !/no travel/.test(c.hr.travelNote ?? '') ? undefined : 'text-yellow-300'} />
+          <Cell k="Hired" v={c.hr.hireDate} />
+        </div>
+        {c.hr.travelNote ? (
+          <div className={cn(
+            'mt-1.5 rounded border px-2.5 py-1.5 text-[11px] leading-snug',
+            /NO approved travel/i.test(c.hr.travelNote)
+              ? 'border-red-500/25 bg-red-500/5 text-red-200/90'
+              : 'border-emerald-500/25 bg-emerald-500/5 text-emerald-200/90',
+          )}>
+            <span className="font-semibold">Travel: </span>{c.hr.travelNote}
+          </div>
+        ) : null}
+        {c.hr.flags.length ? (
+          <ul className="mt-1.5 space-y-1">
+            {c.hr.flags.map((f, i) => (
+              <li key={i} className="flex gap-1.5 rounded border border-yellow-500/20 bg-yellow-500/5 px-2.5 py-1.5 text-[11px] text-zinc-300">
+                <Lock className="mt-0.5 h-3 w-3 shrink-0 text-yellow-400" />{f}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="mt-1 text-[10px] leading-relaxed text-zinc-600">HR data is privacy-gated: use it to verify authorization, never quote it in alert notes — reference the ticket instead.</p>
+      </div>
+
+      {/* change tickets — L2+ */}
+      {showTickets ? (
+        <div>
+          <SectionTitle icon={<TicketCheck className="h-3 w-3" />}>Change tickets touching this asset/user ({c.changes.length})</SectionTitle>
+          {c.changes.length ? (
+            <div className="mt-1.5 space-y-1.5">
+              {c.changes.map((t) => (
+                <div key={t.id} className={cn(
+                  'rounded-md border px-3 py-2',
+                  t.covers ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-yellow-500/25 bg-zinc-900/60',
+                )}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] font-bold text-zinc-200">{t.id}</span>
+                    <span className="text-[11px] text-zinc-300">{t.title}</span>
+                    <span className={cn(
+                      'ml-auto rounded px-1.5 py-px font-mono text-[9px] font-bold',
+                      t.covers ? 'bg-emerald-500/15 text-emerald-300' : 'bg-yellow-500/15 text-yellow-300',
+                    )}>
+                      {t.covers ? 'COVERS THIS ACTIVITY' : 'DOES NOT COVER'}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[10px] text-zinc-500">window: {t.window} · requested by {t.requester} · approved: {t.approver}</div>
+                  <div className="mt-1 text-[11px] leading-snug text-zinc-400">{t.note}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1.5 rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-[11px] text-zinc-500">
+              No change tickets on file for this asset or user — for production systems that is itself an anomaly worth noting.
+            </p>
+          )}
+        </div>
+      ) : null}
+
+      {/* prior activity — L2+ */}
+      {showTickets ? (
+        <div>
+          <SectionTitle icon={<History className="h-3 w-3" />}>Prior SOC activity on these entities</SectionTitle>
+          <div className="mt-1.5 space-y-1">
+            {c.priors.map((p, i) => (
+              <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[9px] text-zinc-600">{p.when}</span>
+                  <span className="text-zinc-300">{p.what}</span>
+                </div>
+                <div className="mt-0.5 text-zinc-500">outcome: {p.outcome} · matched on {p.sameEntity}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {/* peer baseline — L3 */}
+      {full && c.peerBaseline ? (
+        <div>
+          <SectionTitle icon={<Users className="h-3 w-3" />}>Peer baseline — is this normal for the team?</SectionTitle>
+          <p className="mt-1.5 rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-[11px] leading-snug text-zinc-400">{c.peerBaseline}</p>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 // ---------- MITRE ----------
 
 export function MitreTab({ a }: { a: AlertView }) {
@@ -880,13 +1019,15 @@ const ENGINE_BADGE: Record<string, string> = {
 
 export function HuntTab({ a }: { a: AlertView }) {
   const [copied, setCopied] = useState<string | null>(null)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const queries = a.huntQueries?.length ? a.huntQueries : huntQueriesFor(a)
 
   async function copy(q: HuntQuery) {
     try {
       await navigator.clipboard.writeText(q.query)
       setCopied(q.label)
-      setTimeout(() => setCopied(null), 1600)
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopied(null), 1600)
     } catch { /* clipboard unavailable */ }
   }
 

@@ -157,8 +157,8 @@ describe('v59: the queue decision model', () => {
 })
 
 describe('v59: burst families', () => {
-  test('five families ship with valid shapes', () => {
-    expect(BURST_FAMILIES.length).toBe(5)
+  test('burst families ship with valid shapes (5 core + 6 added in v60.1 P1B)', () => {
+    expect(BURST_FAMILIES.length).toBeGreaterThanOrEqual(9) // spec 1B.2: at least 9
     for (const f of BURST_FAMILIES) {
       expect(f.key).toBeTruthy()
       expect(f.label).toBeTruthy()

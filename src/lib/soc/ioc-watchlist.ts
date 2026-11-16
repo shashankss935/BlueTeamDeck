@@ -24,12 +24,16 @@ export function loadWatchlist(): WatchlistRow[] {
 }
 
 function save(rows: WatchlistRow[]): WatchlistRow[] {
+  // v67: return the PERSISTED set — the caller previously received the
+  // unsliced array while storage held the capped one, and the extra oldest
+  // row vanished on next load (in-memory set diverged from localStorage)
+  const capped = rows.slice(0, MAX_ROWS)
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(rows.slice(0, MAX_ROWS)))
+    window.localStorage.setItem(KEY, JSON.stringify(capped))
   } catch {
     /* private mode — session-only watchlist */
   }
-  return rows
+  return capped
 }
 
 export function watchlistHas(rows: WatchlistRow[], value: string): boolean {

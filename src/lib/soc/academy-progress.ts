@@ -40,7 +40,13 @@ export function labKey(moduleId: string): string {
   return `lab:${moduleId}`
 }
 export function capstoneKey(trackCode: string): string {
-  return `lab:${trackCode}-capstone`
+  // v71: case-proof the capstone key. The training engine writes the score
+  // under the preset id from academy-modules ('soc101-capstone'), while older
+  // readers constructed 'lab:SOC-101-capstone' — two spellings that never
+  // matched, so capstone completion silently never registered. Normalizing to
+  // lowercase on BOTH sides makes every historical and new spelling of the
+  // same capstone resolve to one key.
+  return `lab:${trackCode.toLowerCase()}-capstone`
 }
 
 export interface LessonStatus {
@@ -114,9 +120,19 @@ export function courseStatus(track: AcademyTrack, p: ProgressView): CourseStatus
   const modules = (extras?.modules ?? []).map((m) => moduleStatus(m, p))
   const modulesComplete = modules.filter((m) => m.complete).length
   const capstoneRequired = !!extras
-  const capstonePassed = extras ? (p.quizScores[capstoneKey(track.code)] ?? 0) >= LAB_PASS_PCT : true
+  // v71: exam-only capstones (no lab, e.g. NET-401) complete through the exam
+  // itself; lab capstones read the case-normalized key plus the legacy
+  // uppercase spelling so historical scores still count.
+  const capstoneHasLab = !!extras?.capstone?.lab
+  const capstoneScore = Math.max(
+    p.quizScores[capstoneKey(track.code)] ?? 0,
+    p.quizScores[`lab:${track.code}-capstone`] ?? 0,
+  )
   const examId = track.examId
   const examOk = examId ? examPassed(examId, p) : false
+  const capstonePassed = !capstoneRequired ? true
+    : capstoneHasLab ? capstoneScore >= LAB_PASS_PCT
+      : examOk
   const complete = capstoneRequired
     ? modulesComplete === modules.length && capstonePassed && examOk
     : modulesComplete === modules.length

@@ -1025,7 +1025,7 @@ QUESTION 2: does the raw-IP fallback still connect?
 
 RECORDED OUTPUT: probe scripts, responses, and the two
 confirmations filed against CHG-4471. The mitigations
-validated; the case\'s containment section updated with
+validated; the case's containment section updated with
 "verified active-block, not just configured-block".`,
         fields: [
           { name: 'the authorization block position', meaning: 'first artifact, before any packet: scope, window, rates, ticket — the difference between testing and attacking' },
@@ -1538,7 +1538,7 @@ THE WIRE-SIDE READING:
         content: `LDAP SESSION (synthetic) [SYNTHETIC DATA]:
 host 10.10.24.31 -> dc-01 (10.30.1.5):389, 22:04-22:09
 
-QUERY SEQUENCE (from the DC\'s directory-service logging):
+QUERY SEQUENCE (from the DC's directory-service logging):
   base: dc=corp,dc=example  filter: (objectClass=group)
   -> ALL groups enumerated (1,842 results)
   base: ...  filter: (member:1.2.840...:=CN=Domain Admins)
@@ -1632,7 +1632,7 @@ THE CHAIN, WRITTEN FOR THE CASE:
   likely the ticket reuse from L3-14's hunt — recorded as
   the open attribution question)
 
-WORKFLOW LESSON: each hop\'s egress channels were enumerated
+WORKFLOW LESSON: each hop's egress channels were enumerated
   before moving on; the chain terminated at the EXTERNAL
   boundary (staging), not at the first contained host. Scope
   = where the chain ends, and it ended outside.`,
@@ -1738,7 +1738,7 @@ FINDING 1 (the big one): user VLAN (10.10.24.0/19) ->
 
 FINDING 2: management VLAN reaching DMZ hosts on ANY port
   (admin full-open rule) — intended: specific ports, per-
-  system. The full-open rule defeats the DMZ\'s containment
+  system. The full-open rule defeats the DMZ's containment
   purpose from the inside.
 
 FINDING 3 (positive): no flows cross the OT/IT boundary
@@ -1946,7 +1946,7 @@ OVERLAY VIEW (CNI/mesh logs):
 THE COMBINED STORY: the flow logs proved SOMETHING crossed
 nodes; the mesh logs proved WHAT and under WHICH policy;
 the control-plane audit proved the policy itself was the
-intrusion\'s preparation (the attacker with the pipeline
+intrusion's preparation (the attacker with the pipeline
 credential pre-opened the path).
 
 THE RULE: cloud/container network investigations are
@@ -2085,7 +2085,7 @@ STEP 2 — the rare-stack query (rarity WITH context):
    1 = ja4 "t13d1516h2_8daaf6152771_b186095e22b6" (a
        Python-requests-shaped stack) on corp-wks-0142,
        to 203.0.113.99:443 — the C2. The stack MATCHES
-       the campaign sandbox (the loader\'s Python-based
+       the campaign sandbox (the loader's Python-based
        stager), the destination matches the case, the
        process was Temp\\update.exe: THREE legs converge.
 
@@ -2179,7 +2179,7 @@ TOOL 3 — the SIEM join (cross-source):
 THE WORKFLOW LESSON: each tool answered ITS question
   (rhythm → protocol/stack → process/identity); the case
   emerged from the chain, not from any single output —
-  and every tool\'s output was TRIAGED, never forwarded.`,
+  and every tool's output was TRIAGED, never forwarded.`,
         fields: [
           { name: 'tool 1 + its stated limits', meaning: 'RITA owns the rhythm question and nothing more — the honest tool boundary written into the workflow' },
           { name: 'the three-leg convergence', meaning: 'rhythm + stack fingerprint + replaced-binary attribution: the compound forming across tools' },

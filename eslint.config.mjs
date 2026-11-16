@@ -8,40 +8,35 @@ const __dirname = dirname(__filename);
 
 const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
   rules: {
-    // TypeScript rules
+    // R17 (shipped v84): the lint relaxations from v1 are gone for every
+    // rule that now passes clean — 15 rules re-enabled after measuring
+    // real violations (scripts/r17-lint-probe.mjs) and fixing them
+    // (scripts/r17-fix-escapes.mjs): prefer-const, no-useless-escape,
+    // and 13 zero-violation rules (no-debugger, no-empty, no-unreachable,
+    // no-fallthrough, no-redeclare, no-case-declarations,
+    // no-irregular-whitespace, no-mixed-spaces-and-tabs,
+    // ban-ts-comment, prefer-as-const, display-name, no-img-element,
+    // no-html-link-for-pages). The heavy style rules below stay OFF —
+    // each would demand hundreds of judgment-call edits (no-unused-vars
+    // 272, no-non-null-assertion 155, no-console 56, no-explicit-any 19)
+    // with real regression risk in a 200k-line codebase.
+
+    // TypeScript rules — still off (judgment-call heavy)
     "@typescript-eslint/no-explicit-any": "off",
     "@typescript-eslint/no-unused-vars": "off",
     "@typescript-eslint/no-non-null-assertion": "off",
-    "@typescript-eslint/ban-ts-comment": "off",
-    "@typescript-eslint/prefer-as-const": "off",
-    "@typescript-eslint/no-unused-disable-directive": "off",
-    
-    // React rules
+
+    // React rules — still off (hooks semantics / purity need case review)
     "react-hooks/exhaustive-deps": "off",
     "react-hooks/purity": "off",
     "react/no-unescaped-entities": "off",
-    "react/display-name": "off",
     "react/prop-types": "off",
     "react-compiler/react-compiler": "off",
-    
-    // Next.js rules
-    "@next/next/no-img-element": "off",
-    "@next/next/no-html-link-for-pages": "off",
-    
-    // General JavaScript rules
-    "prefer-const": "off",
+
+    // General JavaScript rules — still off (style / logging policy)
     "no-unused-vars": "off",
     "no-console": "off",
-    "no-debugger": "off",
-    "no-empty": "off",
-    "no-irregular-whitespace": "off",
-    "no-case-declarations": "off",
-    "no-fallthrough": "off",
-    "no-mixed-spaces-and-tabs": "off",
-    "no-redeclare": "off",
     "no-undef": "off",
-    "no-unreachable": "off",
-    "no-useless-escape": "off",
   },
 }, {
   ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "scripts/**", "download/**", "upload/**", "public/*.html"]

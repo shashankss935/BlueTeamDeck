@@ -1,6 +1,8 @@
 // ============================================================
 // v60 P1.1 — the public / grading split.
-// The browser NEVER receives groundTruth / levels / templateKey;
+// The browser NEVER receives groundTruth / templateKey; since v73d the
+// L1/L2/L3 `levels` tag SHIPS again (v58/v59 behavior — tier routing,
+// not grading data; it powers the triage level queues);
 // non-training difficulty policies withhold guidance, response plan,
 // attack timeline and chain linkage from the live feed; the platform
 // redaction extends to the whole REST surface; the template catalogue
@@ -24,7 +26,7 @@ function sampleFull(): EngineAlert {
   return a
 }
 
-const FORBIDDEN = ['groundTruth', 'levels', 'templateKey']
+const FORBIDDEN = ['groundTruth', 'templateKey'] // v73d: levels deliberately removed — they are tier routing, not grading
 
 function keysDeep(obj: unknown, prefix = ''): string[] {
   if (obj === null || obj === undefined || typeof obj !== 'object') return []
@@ -37,7 +39,7 @@ function keysDeep(obj: unknown, prefix = ''): string[] {
 }
 
 describe('v60 P1.1: toPublicAlert is an allowlist — grading keys never travel', () => {
-  test('no difficulty policy ever emits groundTruth / levels / templateKey at any depth', () => {
+  test('no difficulty policy ever emits groundTruth / templateKey at any depth', () => {
     const difficulties: (Difficulty | undefined)[] = ['training', 'standard', 'realistic', 'interview', undefined]
     for (const d of difficulties) {
       const pub = toPublicAlert(sampleFull(), visibilityPolicy(d))
@@ -45,6 +47,14 @@ describe('v60 P1.1: toPublicAlert is an allowlist — grading keys never travel'
       for (const f of FORBIDDEN) {
         expect(keys.filter((k) => k === f || k.endsWith(`.${f}`))).toEqual([])
       }
+    }
+  })
+
+  test('v73d: levels (tier routing) ride the wire under every policy', () => {
+    const difficulties: (Difficulty | undefined)[] = ['training', 'standard', 'realistic', 'interview', undefined]
+    for (const d of difficulties) {
+      const pub = toPublicAlert(sampleFull(), visibilityPolicy(d))
+      expect(pub.levels).toEqual(['L1', 'L2'])
     }
   })
 
@@ -116,13 +126,13 @@ describe('v60 P1.1: platform redaction covers the whole REST surface', () => {
     return a
   })()
 
-  test('templateKey + levels are ALWAYS stripped (even after classification)', () => {
+  test('v73d: templateKey ALWAYS stripped; levels SHIP (even after classification)', () => {
     const pre = redactAlert({ ...full, classification: undefined })
     expect(pre.templateKey).toBeUndefined()
-    expect(pre.levels).toBeUndefined()
+    expect(pre.levels).toEqual(full.levels) // tier routing restored (v58/v59 merge)
     const post = redactAlert({ ...full, classification: 'True Positive' })
     expect(post.templateKey).toBeUndefined()
-    expect(post.levels).toBeUndefined()
+    expect(post.levels).toEqual(full.levels)
   })
 
   test('groundTruth / why stay gated until classification (v13 contract intact)', () => {

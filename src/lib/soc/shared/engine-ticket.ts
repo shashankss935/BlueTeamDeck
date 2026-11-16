@@ -28,6 +28,15 @@ export interface TicketPayload {
 
 export const TICKET_TTL_MS = 10 * 60_000
 
+/** v67: the documented insecure-dev fallback secret. BOTH sides must use
+ *  this SAME value — the platform's engine-ticket route signs with it when
+ *  SOC_ENGINE_SECRET is unset, and the engine verifies against it in
+ *  insecure-dev mode. Before v67 the engine verified against '' so every
+ *  platform-issued admin/instructor ticket silently failed verification
+ *  and degraded to anonymous analyst (role-gated controls never worked
+ *  locally). Local development only — never a real deployment. */
+export const INSECURE_DEV_SECRET = 'insecure-dev-secret'
+
 function b64url(s: Buffer | string): string {
   return Buffer.from(s).toString('base64url')
 }

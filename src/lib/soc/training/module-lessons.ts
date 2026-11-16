@@ -213,10 +213,10 @@ export const MODULE_LESSONS: ModuleLesson[] = [
       { term: 'Severity mix', plain: 'The proportion of Critical/High/Medium/Low in the current window.', why: 'A sudden shift toward Critical usually means a real campaign, not noise.' },
       { term: 'Top attack types', plain: 'Which detection categories dominate the stream.', why: 'One type spiking above its baseline is the fastest campaign tell.' },
       { term: 'Analyst standing', plain: 'Your accuracy score and XP on this platform.', why: 'Accuracy measures how often your classifications match ground truth.' },
-      { term: 'Shift state', plain: 'Whether the sensor stream is armed and for how long.', why: 'No shift, no fresh telemetry — start the shift before judging volume.' },
+      { term: 'Work window', plain: 'The reporting window that arms itself while you work.', why: 'Everything you triage logs itself into the handover and After-Action Report automatically — nothing to start, nothing to press.' },
     ],
     steps: [
-      { title: 'Arm the sensors', action: 'Press START SHIFT so the engine streams live telemetry.', detail: 'Metrics and the alert stream stay frozen until a shift is running.', linkTo: 'dashboard' },
+      { title: 'Watch the live stream', action: 'Open the Command Center and watch the alert ticker and KPI tiles refresh as the engine streams live telemetry.', detail: 'Telemetry runs continuously — metrics and the alert stream are always live.', linkTo: 'dashboard' },
       { title: 'Read the KPI row left to right', action: 'Note open alerts, Critical open, active incidents and accuracy.', detail: 'You are comparing against a mental baseline — any number moving fast is a flag.' },
       { title: 'Check the time-sensitive panel', action: 'Identify the Critical/High alert that has waited the longest.', detail: 'Age is the triage priority: oldest Critical first, newest noise last.' },
       { title: 'Scan severity mix and top attack types', action: 'Look for a category or severity spiking above its normal share.', detail: 'A phishing spike at 09:00 on a Monday is campaign-shaped, not random.' },
@@ -224,7 +224,7 @@ export const MODULE_LESSONS: ModuleLesson[] = [
       { title: 'Commit to a starting point', action: 'Jump into Alert Triage with the oldest Critical.', detail: 'The Command Center is for orientation — never classify from it.', linkTo: 'triage' },
     ],
     missions: [
-      { id: 'cc-shift', title: 'Start a shift', howto: 'Press START SHIFT in the top bar and watch the alert stream go live.', xp: 10 },
+      { id: 'cc-stream', title: 'Watch the live stream', howto: 'Open the Command Center and confirm the engine badge reads live, with the ticker moving and KPI tiles refreshing.', xp: 10 },
       { id: 'cc-kpis', title: 'Read the KPI row', howto: 'Note how many alerts are open and how many are Critical right now.', xp: 10 },
       { id: 'cc-attack', title: 'Name the top attack type', howto: 'Find the Top attack types panel and identify the current leader.', xp: 10 },
       { id: 'cc-standing', title: 'Check your analyst standing', howto: 'Find your accuracy percentage and XP on the dashboard.', xp: 10 },

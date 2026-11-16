@@ -760,11 +760,11 @@ export function HuntView() {
                     <Download className="h-3 w-3" /> Export
                   </Button>
                   <Button variant="ghost" size="sm" className="text-[10px] text-zinc-500" disabled={busy}
-                    onClick={() => void act({ type: 'abandon', huntId: active.id }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null); setCustomRes(null) })}>
+                    onClick={() => void act({ type: 'abandon', huntId: active.id }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null); setCustomRes(null); setJournalDraft(''); setCustomQ('') })}>
                     <Ban className="mr-1 h-3 w-3" /> Abandon
                   </Button>
                   <Button size="sm" className="bg-fuchsia-600 text-white hover:bg-fuchsia-500" disabled={busy || conclusion.trim().length < 30}
-                    onClick={() => void act({ type: 'close', huntId: active.id, conclusion, outcome }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null); setCustomRes(null) })}>
+                    onClick={() => void act({ type: 'close', huntId: active.id, conclusion, outcome }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null); setCustomRes(null); setJournalDraft(''); setCustomQ('') })}>
                     Close hunt & file report
                   </Button>
                 </div>
@@ -928,7 +928,7 @@ export function HuntView() {
                       )
                     })()}
                     <Button size="sm" variant="outline" className="border-fuchsia-500/50 text-[11px] text-fuchsia-700 hover:bg-fuchsia-500/15 dark:text-fuchsia-300" disabled={busy}
-                      onClick={() => void act({ type: 'start', hypothesisId: h.id }).then(() => { setQueryResults({}); setPivot(null); setCustomRes(null) })}>
+                      onClick={() => void act({ type: 'start', hypothesisId: h.id }).then(() => { setQueryResults({}); setPivot(null); setCustomRes(null); setJournalDraft(''); setCustomQ('') })}>
                       <Crosshair className="mr-1 h-3 w-3" /> Start hunt
                     </Button>
                   </div>

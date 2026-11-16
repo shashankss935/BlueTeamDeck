@@ -10,10 +10,11 @@
 import {
   type AlertCategory, type AlertEvidence, type ChainContext, type Enrichment,
   type EventEntry, type LogEntry, type TimelineEvent, type ResponsePlan,
-  type MitreEntry, type CorrelationEvidence,
+  type MitreEntry, type CorrelationEvidence, type EmailMeta,
   rr, pick, hex, isoMinus,
   HOSTNAMES, USERNAMES, MALICIOUS_DOMAINS,
 } from './ids'
+import { buildCorpContext } from './corp-context'
 
 export interface AlertContentLite {
   type: string
@@ -33,6 +34,8 @@ export interface AlertContentLite {
   mitreName: string
   mitreTactic: string
   enrichment: Enrichment
+  /** v77 — the corp-context builder keys authorization records off it */
+  groundTruth: 'True Positive' | 'False Positive' | 'Benign True Positive'
 }
 
 export interface EvidenceInput {
@@ -417,7 +420,7 @@ function checklistFor(cat: AlertCategory): string[] {
 
 // ---------------- category metadata (defaults per key) ----------------
 
-interface KeyMeta {
+export interface KeyMeta {
   category: AlertCategory
   rule: string
   zone: string
@@ -560,6 +563,190 @@ function chainCorrelation(a: AlertContentLite, ctx: ChainContext | undefined, ch
 
 // ---------------- main builder ----------------
 
+/* ---------------- v79: the rest of the email channel ----------------
+ * Per-template email evidence profiles for every Email Gateway template
+ * that the v18 email block did not cover. Each profile mirrors the
+ * template's OWN story (sender, subject, auth outcome, artifacts) — the
+ * mailbox row and the raw log must never contradict each other. Fields
+ * come from the raw log when present (from=, subject=, spf/dkim/dmarc=,
+ * recipients=, to=); the profile fills the rest. */
+interface EmailV79Profile {
+  from: string
+  replyTo?: string
+  subject: string
+  delivery: string
+  /** auth outcome when the raw log carries no spf/dkim/dmarc= fields —
+   *  each story KNOWS its own authentication intent (internal aligned
+   *  noise vs spoofed attacks); defaulting everything to fail made
+   *  benign mail read as hostile in the mailbox. */
+  auth?: { spf?: 'pass' | 'fail'; dkim?: 'pass' | 'fail' | 'none'; dmarc?: 'pass' | 'fail' }
+  attach?: Array<{ name: string; type: string; size: string; verdict: string }>
+  urls?: Array<{ url: string; verdict: string }>
+  mitre?: MitreEntry
+  note?: string
+}
+
+export const EMAIL_V79_KEYS = new Set([
+  'qr-phishing', 'html-smuggling', 'callback-phishing', 'bec-bank-detail', 'vendor-impersonation',
+  'calendar-invite-phish', 'exec-impersonation', 'mail-autoresponder-links',
+  'noise-newsletter-trackers', 'noise-phish-sim-click', 'noise-vendor-invoice-link',
+  'noise-dmarc-report', 'noise-esign-service', 'noise-mailbox-full-autoresponder',
+  // post-delivery mailbox RULE detections — the mailbox is where the rule
+  // lives, so these belong in the queue too (rule-change records)
+  'coll-mailbox-rule', 'mailbox-forward-rule', 'noise-shared-mailbox-rule',
+])
+
+const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
+  'qr-phishing': {
+    from: 'IT-Security <no-reply@{d}>',
+    subject: 'Scan to re-verify your MFA',
+    delivery: 'delivered — QR images bypass URL rewriting (no link to strip)',
+    attach: [{ name: 'mfa-verify.png', type: 'QR code image (PNG)', size: '21.4 KB', verdict: 'QR decodes to hxxps://{d}/mfa — Microsoft look-alike credential form' }],
+    urls: [{ url: 'hxxps://{d}/mfa', verdict: 'credential harvesting (decoded from QR) — phones bypass the proxy' }],
+    mitre: { id: 'T1598.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'The lure lives in an image so link filters see nothing; the decoded URL is the indicator.' },
+    note: 'QR content only visible after image decode — gateway URL scanning saw zero links on this message.',
+  },
+  'html-smuggling': {
+    from: 'DHL Tracking <tracking@{d}>',
+    subject: 'Your shipment is on the way — details attached',
+    delivery: 'delivered — static scan clean (no URL, no macro; payload assembled client-side)',
+    attach: [{ name: 'shipment.html', type: 'HTML attachment', size: '182.7 KB', verdict: 'JS decodes base64 blob into ISO download at open — payload never existed in transit' }],
+    mitre: { id: 'T1566.001', name: 'Phishing: Spearphishing Attachment', tactic: 'Initial Access', explanation: 'HTML smuggling: the browser assembles the payload locally, defeating static attachment scanning.' },
+    note: 'Sandbox had to EXECUTE the HTML to see the ISO — static verdicts were clean, dynamic verdict is malicious.',
+  },
+  'callback-phishing': {
+    from: 'GeekSquad Support <billing@{d}>',
+    subject: 'Your renewal charge is scheduled — call to cancel',
+    delivery: 'delivered — no links, no attachments (pure text social engineering)',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },  // spoofed sender
+    urls: [],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Voice callback lure: the payload is the phone conversation, not a link.' },
+    note: 'The +1-555 number in the body is the ONLY indicator — vishing operators answer and push remote-access tools.',
+  },
+  'bec-bank-detail': {
+    from: '"Meridian Logistics (AP)" <remittance@{d}>',
+    replyTo: 'payments.meridian@{d}',
+    subject: 'RE: Invoice INV-4471 — updated remittance details',
+    delivery: 'delivered — thread REPLAYS a genuine hijacked invoice thread (mailbox compromise)',
+    attach: [{ name: 'Remittance_Update_Q4.pdf', type: 'PDF (bank letter)', size: '96.1 KB', verdict: 'clean file — the fraud is the content, not the file' }],
+    urls: [{ url: 'hxxps://{d}/bank-update', verdict: 'fake bank-detail form — domain differs from real vendor by one character' }],
+    mitre: { id: 'T1534', name: 'Internal Spearphishing', tactic: 'Lateral Movement', explanation: 'Replayed genuine thread from a compromised partner mailbox — trust is the attack.' },
+    note: 'Domain is days old and differs from the REAL vendor domain by one character — compare sender against the ERP vendor master before any payment action.',
+  },
+  'vendor-impersonation': {
+    from: 'MDM Licensing <renewals@{d}>',
+    subject: 'Annual license renewal — pay via portal to avoid lapse',
+    delivery: 'delivered — registered-days-old look-alike of the real MDM vendor',
+    urls: [{ url: 'hxxps://{d}/portal', verdict: 'card-skimming payment form — real vendor never bills by unsolicited link' }],
+    mitre: { id: 'T1598.003', name: 'Phishing: Harvest via Website', tactic: 'Credential Access', explanation: 'Payment-portal skimmer — credential and card capture under vendor branding.' },
+    note: 'Real MDM vendor invoices come through AP with a PO — an unsolicited portal link is the tell.',
+  },
+  'calendar-invite-phish': {
+    from: 'Corporate Training <training@{d}>',
+    subject: 'Mandatory: Security training re-enrollment',
+    delivery: 'delivered + AUTO-ACCEPTED by calendar policy — meeting starts in minutes',
+    urls: [{ url: 'hxxps://{d}/join', verdict: 'phishing page as the meeting "location" — rendered as a one-click join button' }],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'The calendar client launders the link into a trusted join button.' },
+    note: 'Invite auto-accepted by policy — the "location" is the phishing URL; urgency built into the 5-minute meeting start.',
+  },
+  'exec-impersonation': {
+    from: '"Jon Frasier (CEO)" <ceo.personal.42@{d}>',
+    subject: 'I need this handled today — private',
+    delivery: 'delivered — free-mail adjacent look-alike; display name IS the social engineering',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },  // free-mail adjacent look-alike
+    urls: [],
+    mitre: { id: 'T1534', name: 'Internal Spearphishing', tactic: 'Lateral Movement', explanation: 'CEO display-name impersonation with urgency + confidentiality pressure for wire fraud.' },
+    note: 'Reply-to differs from the corporate address; the request pattern (urgent, confidential, wire) is the BEC fingerprint.',
+  },
+  'mail-autoresponder-links': {
+    from: 'various internal senders <*@corp.example>',
+    subject: 'RE: Town-hall all-staff invite (auto-responses)',
+    delivery: 'outbound wave — internal, SPF/DKIM aligned, direction-aware rule should exempt',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // internal aligned senders
+    attach: [{ name: 'calendar.ics', type: 'iCalendar auto-response', size: '4.2 KB', verdict: 'clean — internal autoresponder with corporate SSO link' }],
+    urls: [{ url: 'https://sso.corp.example/owa', verdict: 'benign — corporate SSO domain, internal direction' }],
+    note: 'Direction (outbound) + internal aligned senders + corporate link = the benign fingerprint. Root cause: all-staff town-hall invite.',
+  },
+  'noise-newsletter-trackers': {
+    from: 'Tech Weekly <news@{d}>',
+    subject: 'Your weekly tech digest',
+    delivery: 'delivered — legitimate subscription (consent logged)',
+    urls: [
+      { url: 'https://click.{d}/track?utm=weekly', verdict: 'tracking redirect — final destination benign (news sites)' },
+      { url: 'https://news.{d}/article', verdict: 'benign destination after redirect hop' },
+    ],
+    note: 'SPF/DKIM/DMARC all pass, unsubscribe honored, subscriptions user-initiated — marketing, not phishing.',
+  },
+  'noise-phish-sim-click': {
+    from: 'Awareness Program <no-reply@{d}>',
+    subject: 'Invoice attached (simulation)',
+    delivery: 'delivered by DESIGN — contracted simulation platform campaign',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // contracted vendor, aligned
+    urls: [{ url: 'https://{d}/invoice/sim', verdict: 'training redirect — corporate awareness vendor, feeds the dashboard not IR' }],
+    note: 'Domain belongs to the contracted simulation vendor (inventory check). Close and fix routing so sims bypass the SOC queue.',
+  },
+  'noise-vendor-invoice-link': {
+    from: 'Nordwind Logistics <ar@{d}>',
+    subject: 'Invoice NW-88231 — payment portal',
+    delivery: 'delivered — contracted vendor, domain 6 years old, matches ERP vendor master',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // ERP vendor master match
+    urls: [{ url: 'hxxps://pay.{d}/NW-88231', verdict: 'benign — portal recorded in the ERP vendor record for 4 years' }],
+    note: 'Vendor + portal both verifiable against the ERP master. Fires the finance-link rule monthly — candidate for tuning.',
+  },
+  'noise-dmarc-report': {
+    from: 'dmarc-report@{d}',
+    subject: 'Report Domain: corp.example Submitter: {d}',
+    delivery: 'delivered — RFC 7489 aggregate report (scheduled, expected volume)',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // machine mail, aligned
+    attach: [{ name: 'corp.example!{d}!1611000000!1611086400.xml.gz', type: 'DMARC aggregate report (gzip XML)', size: '312 KB', verdict: 'clean — authentication telemetry, not mail content' }],
+    note: 'Aggregate reports arrive on schedule from participating receivers — the bulk-sender rule misreads machine mail.',
+  },
+  'noise-esign-service': {
+    from: 'DocuSign <dse@docusign.net>',
+    subject: 'Completed: Please sign the master services agreement',
+    delivery: 'delivered — contracted e-signature SaaS, SPF/DKIM/DMARC aligned',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // SaaS aligned
+    urls: [{ url: 'https://na3.docusign.net/Signing/ViewDocument', verdict: 'benign — legitimate e-signature envelope' }],
+    note: 'Vendor domain is the contracted e-sign service — embedded links are envelope views. Whitelist candidate.',
+  },
+  'noise-mailbox-full-autoresponder': {
+    from: '"Out of Office" <newsletter@{d}>',
+    subject: 'Undeliverable — mailbox full (auto-response)',
+    delivery: 'bounce wave — mailbox over quota, MTA generating NDR cascade',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // internal MTA bounces
+    urls: [],
+    note: 'NDR loop: one over-quota mailbox auto-responds to every list mail. Fix the quota, not the mail.',
+  },
+  // post-delivery rule-change detections: the "message" the analyst needs is
+  // the RULE itself — from = the mailbox owner, subject names the rule
+  'coll-mailbox-rule': {
+    from: '{u}@corp.example (mailbox rule change)',
+    subject: 'New-InboxRule: forward ALL inbound to external freemail',
+    delivery: 'rule active — mail exfiltration in progress until the rule is removed',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // rule via authenticated EWS session
+    urls: [],
+    mitre: { id: 'T1114.003', name: 'Email Collection: Email Forwarding Rule', tactic: 'Collection', explanation: 'Auto-forward to an external freemail address is silent, continuous collection.' },
+    note: 'Rule created 1-12h after an impossible-travel sign-in on the same account — the rule IS the second stage.',
+  },
+  'mailbox-forward-rule': {
+    from: '{u}@corp.example (mailbox rule change)',
+    subject: 'New-InboxRule: forward invoice|payment|bank mail to external domain',
+    delivery: 'rule active — keyword-scoped forwarding to an external domain',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // compromised but authenticated session
+    urls: [],
+    mitre: { id: 'T1114.003', name: 'Email Collection: Email Forwarding Rule', tactic: 'Collection', explanation: 'Finance-keyword forwarding from a session in an unusual location — collection aimed at AP fraud.' },
+    note: 'Creator session geo (SG/NL) does not match the user baseline; destination is external. Compare against delegation records.',
+  },
+  'noise-shared-mailbox-rule': {
+    from: 'customer-invoices@corp.example (shared mailbox rule change)',
+    subject: 'New-InboxRule: forward to assistant work mailbox',
+    delivery: 'rule active — delegation-consistent (verify against the delegation record)',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // delegated corporate action
+    urls: [],
+    note: 'Creator holds explicit delegation; destination is the assistant corporate WORK mailbox from the corporate network — the benign fingerprint.',
+  },
+}
+
 export function buildEvidence(inp: EvidenceInput): AlertEvidence {
   const { key, a, ctx, chainId, chainLabel, createdAt } = inp
   const meta = KEY_META[key]
@@ -638,8 +825,12 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
           ? { spf: `softfail (domain owner suggests ~all)`, dkim: `pass (d=${d} — DKIM-aligned)`, dmarc: 'pass (aligned via DKIM) — authentication ≠ safe, see sandbox verdict' }
           : { spf: 'fail (sending IP not in SPF)', dkim: 'none — no signature present', dmarc: 'fail — policy p=none (QUARANTINE RECOMMENDED)' }
     const authShort = { spf: auth.spf.split(' ')[0], dkim: auth.dkim.split(' ')[0], dmarc: auth.dmarc.startsWith('fail') ? 'fail' : auth.dmarc.split(' ')[0] }
+    // v79: from= comes from the raw log when the template logged one —
+    // variants can rewrite the sender, and a hardcoded from contradicted
+    // the log on variant builds
+    const logFrom = /from="([^"]+)"/.exec(a.rawLog)?.[1]
     email = {
-      from: key === 'bec' ? `"Jonathan Frasier (CEO)" <j.frasier@corp-ceo.net>` : key === 'email-spoofing' ? `it-support@${d}` : key === 'marketing-blast' ? 'marketing@corp.example' : `"IT-Helpdesk" <it-helpdesk@${d}>`,
+      from: logFrom ?? (key === 'bec' ? `"Jonathan Frasier (CEO)" <j.frasier@corp-ceo.net>` : key === 'email-spoofing' ? `it-support@${d}` : key === 'marketing-blast' ? 'marketing@corp.example' : `"IT-Helpdesk" <it-helpdesk@${d}>`),
       replyTo: key === 'bec' ? 'payments.urgent@proton.me' : key === 'email-spoofing' ? `helpdesk@${d}` : undefined,
       subject: key === 'bec' ? 'URGENT: Process this wire before 3PM — confidential' : key === 'email-spoofing' ? 'Action required: mailbox quota exceeded' : key === 'marketing-blast' ? 'Your Q3 newsletter' : 'Urgent: Password reset required within 24h',
       messageId: `<${hex(12)}.${hex(8)}@${key === 'marketing-blast' ? 'corp.example' : d}>`,
@@ -719,6 +910,60 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     }
     if (key === 'email-spoofing') {
       mitre.push({ id: 'T1656', name: 'Impersonation', tactic: 'Initial Access', explanation: 'Direct domain spoofing with SPF fail — no compromise of the real domain required.' })
+    }
+  }
+
+  // ============ EMAIL v79 — the rest of the email channel ============
+  // v79 fix: the mailbox (Mail & Malware Triage) renders alerts that carry
+  // evidence.email, but only 5 of 22 email-channel templates produced it —
+  // the other 17 put their email context into rawLog strings only, so the
+  // mailbox was empty for long stretches at every tier (39% of pool samples
+  // at the default advance tier; the "try BUSY or STORM" hint was wrong —
+  // intensity barely moves the share). Every Email Gateway source template
+  // now emits structured email evidence faithful to its own story.
+  if (EMAIL_V79_KEYS.has(key)) {
+    const vFrom = a.rawLog.match(/from="([^"]+)"/)?.[1]
+    const vSubject = a.rawLog.match(/subject="([^"]+)"/)?.[1]
+    const vSpf = a.rawLog.match(/\bspf=(\w+)/i)?.[1]
+    const vDkim = a.rawLog.match(/\bdkim=(\w+)/i)?.[1]
+    const vDmarc = a.rawLog.match(/\bdmarc=(\w+)/i)?.[1]
+    const rawDom = domainFrom(a.rawLog)
+    const rcptMatch = a.rawLog.match(/recipients=(\d+)/)?.[1]
+    const nRcpt = rcptMatch ? parseInt(rcptMatch, 10) : 1
+    const toMatch = a.rawLog.match(/to="([^"]+)"/)?.[1]
+    // shared helpers for this block
+    const manyRcpt = (n: number): string[] => {
+      const out: string[] = []
+      const pool = [...USERNAMES]
+      for (let i = 0; i < Math.min(n, pool.length); i++) out.push(pool.splice(rr(0, pool.length - 1), 1)[0] + '@corp.example')
+      for (let i = out.length; i < n; i++) out.push(`user${String(i + 1).padStart(2, '0')}@corp.example`)
+      return out
+    }
+    const profile = EMAIL_V79_PROFILES[key]
+    const authLine = {
+      spf: vSpf ?? profile?.auth?.spf ?? 'fail',
+      dkim: vDkim ?? profile?.auth?.dkim ?? 'none',
+      dmarc: vDmarc ?? profile?.auth?.dmarc ?? 'fail',
+    }
+    if (profile) {
+      const fill = (s: string) => s.replace(/\{d\}/g, rawDom || d).replace(/\{u\}/g, u)
+      const built: EmailMeta = {
+        from: vFrom ?? fill(profile.from),
+        replyTo: profile.replyTo ? fill(profile.replyTo) : undefined,
+        subject: vSubject ?? fill(profile.subject),
+        messageId: `<${hex(12)}.${hex(8)}@${rawDom || d}>`,
+        recipients: toMatch ? [toMatch] : manyRcpt(nRcpt),
+        spf: authLine.spf === 'pass' ? 'pass (aligned)' : authLine.spf === 'fail' ? 'fail (sending IP not in SPF)' : `${authLine.spf} — see raw headers`,
+        dkim: authLine.dkim === 'pass' ? 'pass (signed)' : authLine.dkim === 'fail' ? 'fail (body hash mismatch)' : 'none — no signature present',
+        dmarc: authLine.dmarc === 'pass' ? 'pass (aligned)' : authLine.dmarc === 'fail' ? 'fail — policy p=none (QUARANTINE RECOMMENDED)' : `${authLine.dmarc} — see SEG verdict`,
+        deliveryStatus: profile.delivery,
+        attachments: profile.attach?.map((at) => ({ name: at.name, type: at.type, size: at.size, sha256: h64 ?? sha(), sandboxVerdict: at.verdict })) ?? [],
+        urls: profile.urls?.map((uu) => ({ url: fill(uu.url), verdict: uu.verdict })) ?? [],
+      }
+      email = built
+      logs.push(log('Email Gateway', 2, createdAt, `${isoMinus(createdAt, 2)} SEG delivery: mailfrom=<${built.from}> rcpt_count=${built.recipients.length} auth_results="spf=${authLine.spf} dkim=${authLine.dkim} dmarc=${authLine.dmarc}" queue_id="${hex(10).toUpperCase()}"`))
+      if (profile.mitre) mitre.push(profile.mitre)
+      if (profile.note) events.push(ev('SEG-4471', 3, createdAt, 'Gateway message detail', profile.note))
     }
   }
 
@@ -1315,7 +1560,11 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
   // ============ v14 EMAIL CAMPAIGN (blast radius) ============
   if (key === 'phish-campaign') {
     const recipients: string[] = []
-    const n = rr(28, 40)
+    // v79 data-quality fix: the count is parsed from the raw log — the
+    // template draws its OWN rr(28,40) for recipients=<N>, and this second
+    // independent draw made the Email tab's purge list disagree with the
+    // raw log (log=31 vs evidence=37) on every build.
+    const n = parseInt(/recipients=(\d+)/.exec(a.rawLog)?.[1] ?? '31', 10)
     const pool = [...USERNAMES]
     for (let i = 0; i < Math.min(n, pool.length); i++) recipients.push(pool.splice(rr(0, pool.length - 1), 1)[0] + '@corp.example')
     for (let i = recipients.length; i < n; i++) recipients.push(`user${String(i + 1).padStart(2, '0')}@corp.example`)
@@ -1379,6 +1628,15 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
   // correlation evidence for chains
   const correlation = chainId ? chainCorrelation(a, ctx, chainLabel) : undefined
 
+  // v77 — corporate context: HR, change tickets, CMDB asset record and prior
+  // activity, derived from the alert's own entities + ground truth so the
+  // records always agree with the story the evidence tabs tell.
+  const corp = buildCorpContext({
+    key, hostname: h, username: u, srcIP: s,
+    zone: meta?.zone, role: meta?.role,
+    groundTruth: a.groundTruth,
+  })
+
   // defensive chronology guarantees (gold-standard data-quality rule): no
   // artifact may be timestamped after the detection instant, and every
   // chronology reads in order regardless of builder branch order
@@ -1390,6 +1648,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     logs, events, attackTimeline, mitre, response, checklist,
     email, identity, endpoint, network, file, cloud,
     ...(correlation ? { correlation } : {}),
+    ...(corp ? { corp } : {}),
   }
 }
 
@@ -1397,4 +1656,11 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
 
 export function metaForKey(key: string): KeyMeta | undefined {
   return KEY_META[key]
+}
+
+/** v60.1 P1B: register KEY_META for catalogue batches (called from the
+ *  batch meta modules at import time — keeps the registry the single
+ *  source templates.ts pulls in). Later explicit keys win. */
+export function mergeKeyMeta(extra: Record<string, KeyMeta>): void {
+  Object.assign(KEY_META, extra)
 }

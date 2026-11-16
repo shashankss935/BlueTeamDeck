@@ -49,7 +49,7 @@ const STEPS: TourStep[] = [
   },
   {
     title: 'Ready, analyst',
-    text: 'The shift window arms itself as you triage — start one from the header to clock in from minute zero, and check the After-Action Report when you end a shift. Good hunting.',
+    text: 'Everything you do logs itself: a work window opens as you triage and banks into the After-Action Report when you go idle — no clock to punch, no buttons to press. Good hunting.',
   },
 ]
 

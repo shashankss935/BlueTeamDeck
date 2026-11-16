@@ -162,6 +162,7 @@ const SRC_LABEL: Record<string, string> = {
   guide: 'from your L1 guide',
   playbook: 'from your playbook',
   field: 'field-tested',
+  resume: 'from your resume',
 }
 
 const MODE_HISTORY_LABEL: Record<string, string> = {
@@ -198,6 +199,16 @@ interface SessionPub {
   length: string
   count: number
   persona: { name: string; role: string; intro: string }
+  /** v78: public resume summary when the panel was started with one */
+  resume: {
+    name: string | null
+    title: string | null
+    years: number | null
+    tools: string[]
+    certs: string[]
+    skills: string[]
+    resumeQuestionCount: number
+  } | null
   rounds: RoundPub[]
   questions: QPub[]
 }
@@ -306,6 +317,11 @@ export function InterviewRoom() {
   } | null>(null)
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [error, setError] = useState<string | null>(null)
+  /* v78 resume layer: the candidate's uploaded resume file + the parsed
+   * summary echoed back by the server when the panel starts. */
+  const [resumeFile, setResumeFile] = useState<File | null>(null)
+  const [resumePasted, setResumePasted] = useState('')
+  const [resumeOpen, setResumeOpen] = useState(false)
   const [autoListen, setAutoListen] = useState(true)
   const [elapsed, setElapsed] = useState(0)
   const [confetti, setConfetti] = useState<number | null>(null)
@@ -700,17 +716,34 @@ export function InterviewRoom() {
     voiceUsedRef.current = false
     setPhase('starting')
     try {
-      const r = await fetch('/api/soc/interview/room', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ type: 'start', level, length: lengthKey }),
-      })
-      const j = (await r.json()) as { ok: boolean; session?: SessionPub; message?: string }
+      // v78: resume upload travels as multipart when a file (or pasted
+      // resume text) is on the desk — same start endpoint, richer panel.
+      const hasResume = !!resumeFile || resumePasted.trim().length >= 40
+      let r: Response
+      if (hasResume) {
+        const fd = new FormData()
+        fd.set('type', 'start')
+        fd.set('level', level)
+        fd.set('length', lengthKey)
+        if (resumeFile) fd.set('resume', resumeFile)
+        else fd.set('resumeText', resumePasted.trim())
+        r = await fetch('/api/soc/interview/room', { method: 'POST', body: fd })
+      } else {
+        r = await fetch('/api/soc/interview/room', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ type: 'start', level, length: lengthKey }),
+        })
+      }
+      const j = (await r.json()) as { ok: boolean; session?: SessionPub; message?: string; warning?: string }
       if (!j.ok || !j.session) {
         setError(j.message ?? 'could not start the interview')
         setPhase('idle')
         return
       }
+      // resume parse hiccups (e.g. a DOCX) surface as a warning — the panel
+      // still runs bank-only, the candidate is told why
+      if (j.warning) setError(j.warning)
       setSession(j.session)
       startedAtRef.current = Date.now()
       setPhase('intro')
@@ -724,7 +757,7 @@ export function InterviewRoom() {
     } finally {
       busyRef.current = false
     }
-  }, [level, lengthKey, voice])
+  }, [level, lengthKey, voice, resumeFile, resumePasted])
 
   const speakQuestionRef = useRef<(idx: number, isFollowUp?: boolean) => void>(() => {})
   useEffect(() => { speakQuestionRef.current = speakQuestion }, [speakQuestion])
@@ -1061,6 +1094,85 @@ export function InterviewRoom() {
           })}
         </div>
 
+        {/* v78: resume desk — upload before the panel; questions derived from
+            it are merged into the rounds (claim deep-dive in the screen,
+            tool question in the lab, record reconciliation in the capstone) */}
+        <div className="glass-card rounded-xl p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <FileText className="h-4 w-4 text-amber-300" />
+            <span className="text-xs font-semibold text-zinc-200">Resume desk</span>
+            <span className="rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-300">optional</span>
+            <span className="text-[11px] text-zinc-500">real panels read your resume before you walk in — upload it and the interviewer will quote it back at you</span>
+            <button
+              onClick={() => setResumeOpen((v) => !v)}
+              className="ml-auto rounded-lg border border-zinc-800/60 px-2.5 py-1 text-[11px] font-semibold text-zinc-400 hover:text-zinc-200"
+            >
+              {resumeOpen ? 'Hide' : resumeFile || resumePasted.trim().length >= 40 ? 'Edit resume' : 'Add resume'}
+            </button>
+          </div>
+
+          {(resumeFile || resumePasted.trim().length >= 40) && !resumeOpen ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2">
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="text-[11px] text-emerald-200/90">
+                {resumeFile
+                  ? `${resumeFile.name} (${Math.max(1, Math.round(resumeFile.size / 1024))} KB) on the desk`
+                  : 'pasted resume on the desk'}
+              </span>
+              <span className="text-[10px] text-zinc-500">— the panel will ask about your claims, your tools and, at L2/L3, how the resume squares with your simulation record</span>
+              <button
+                onClick={() => { setResumeFile(null); setResumePasted('') }}
+                className="ml-auto rounded border border-zinc-700 px-2 py-0.5 text-[10px] font-semibold text-zinc-400 hover:text-red-300"
+              >
+                Remove
+              </button>
+            </div>
+          ) : null}
+
+          {resumeOpen ? (
+            <div className="mt-3 space-y-2.5">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/40 px-4 py-5 text-center transition-colors hover:border-cyan-400/50">
+                  <FileText className="h-5 w-5 text-zinc-500 group-hover:text-cyan-300" />
+                  <span className="text-[11px] font-semibold text-zinc-300">Upload resume file</span>
+                  <span className="text-[10px] text-zinc-600">PDF or .txt / .md · max 4 MB · parsed server-side, never stored</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.txt,.md,text/plain,application/pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) { setResumeFile(f); setResumeOpen(false) }
+                    }}
+                  />
+                </label>
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-semibold text-zinc-300">…or paste the text</span>
+                  <Textarea
+                    value={resumePasted}
+                    onChange={(e) => setResumePasted(e.target.value)}
+                    placeholder={'Jordan Reyes\nSOC Analyst — 5+ years\nBuilt Splunk detections · Led phishing IR · CISSP, Security+…'}
+                    className="min-h-[88px] flex-1 rounded-xl border border-zinc-800 bg-zinc-900/60 text-[11px] leading-relaxed text-zinc-300"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setResumeOpen(false)}
+                      disabled={resumePasted.trim().length < 40}
+                      className="rounded-lg bg-cyan-400 px-3 py-1.5 text-[11px] font-bold text-zinc-950 disabled:opacity-40"
+                    >
+                      Put it on the desk
+                    </button>
+                    <span className="font-mono text-[9px] text-zinc-600">{resumePasted.trim().length} chars</span>
+                  </div>
+                </div>
+              </div>
+              <p className="text-[10px] leading-relaxed text-zinc-600">
+                The parser reads your name, title, years, tools, certifications and claim lines (bullets like “built X”, “led Y”). Nothing is saved — the resume lives only in this interview session. DOCX is not parsed: export as PDF or paste the text.
+              </p>
+            </div>
+          ) : null}
+        </div>
+
         {/* length + begin */}
         <div className="glass-card flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
           <div className="flex items-center gap-2">
@@ -1371,6 +1483,13 @@ export function InterviewRoom() {
                 </span>
               )
             })}
+            {session.resume && session.resume.resumeQuestionCount > 0 ? (
+              <span className="flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-300">
+                <FileText className="h-2.5 w-2.5" />
+                {session.resume.resumeQuestionCount} question{session.resume.resumeQuestionCount === 1 ? '' : 's'} from your resume
+                {session.resume.name ? <span className="font-medium normal-case tracking-normal text-amber-200/70">· {session.resume.name}</span> : null}
+              </span>
+            ) : null}
           </div>
           <div className="flex gap-1">
             {session.questions.map((qq, i) => {
@@ -1425,6 +1544,11 @@ export function InterviewRoom() {
                 </p>
                 {q && phase !== 'intro' ? (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {q.source === 'resume' ? (
+                      <span className="flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                        <FileText className="h-2.5 w-2.5" /> FROM YOUR RESUME
+                      </span>
+                    ) : null}
                     <span className="rounded bg-zinc-800/80 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-400">{q.trackLabel}</span>
                     <span className="rounded bg-cyan-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-300">{DIFF_LABEL[q.kind][q.difficulty] ?? q.difficulty}</span>
                     <span className="text-[9px] text-zinc-600">{SRC_LABEL[q.source] ?? q.source}</span>

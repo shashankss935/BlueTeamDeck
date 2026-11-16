@@ -567,7 +567,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                                 <Route className="h-4 w-4 shrink-0" />
                                 {exam
                                   ? `Learning path complete — every lesson read, every knowledge check and rewind quiz passed. Finish the ${exam.difficulty} certification exam to be fully certified at this tier.`
-                                  : 'Learning path complete — every lesson read, every knowledge check and rewind quiz passed. Specialist elective mastered.'}
+                                  : 'Learning path complete — every lesson read, every knowledge check and rewind quiz passed. Finish the final certification exam to be fully certified.'}
                               </div>
                             ) : null}
                           </div>

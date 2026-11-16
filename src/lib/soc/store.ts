@@ -25,6 +25,7 @@ import { SOC_EXAMS, examById, examKey, isExamPassed } from '@/lib/soc/academy-ex
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import { trackExtras } from '@/lib/soc/academy-modules'
 import { lessonKcKey, rewindKey, LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PASS_PCT } from '@/lib/soc/academy-quiz-types'
+import { capstoneKey } from '@/lib/soc/academy-progress'
 import { recordCalibration, recordTechnique } from '@/lib/soc/insights'
 import { sealColdCases } from '@/lib/soc/coldcase'
 
@@ -72,14 +73,20 @@ export type AlertView = Omit<PlatformAlert, 'groundTruth' | 'levels' | 'template
 // Hidden grading truth (groundTruth / why) must never reach the client before
 // the analyst has committed a classification. Once classified, the verdict is
 // already revealed by the grading feedback, so the full record ships again.
-// v60 P1.1: the ALWAYS-hidden set grows to templateKey + levels (they map to
-// ground truth through the catalogue / grading), and the playbook scenario is
-// resolved server-side so the UI no longer needs the key either.
+// v60 P1.1: templateKey joins the ALWAYS-hidden set (key + catalogue maps to
+// ground truth), and the playbook scenario is resolved server-side so the UI
+// no longer needs the key either.
+// v73d: `levels` LEAVES the hidden set (restores the v58/v59 level-aware
+// triage). Levels are tier-routing tags, not grading data: many templates
+// share the same triple, noise templates map to L1/L2 too, and "fits L2"
+// never reveals true/false-positive. With templateKey still hidden, the
+// triple alone cannot fingerprint a template. This makes Alert Triage's
+// L1/L2/L3 queues real again — since v60 P1.1 stripped it, every alert fell
+// back to ['L1','L2','L3'] and all three queues were identical.
 export function redactAlert<T extends PlatformAlert>(a: T): T {
   const base = {
     ...a,
     templateKey: undefined as unknown as T['templateKey'],
-    levels: undefined as unknown as T['levels'],
     scenario: a.templateKey ? scenarioFor(a.templateKey) : undefined,
   }
   if (a.classification) return base as T
@@ -133,6 +140,10 @@ export interface ShiftState {
   endedAt?: string
   triageDuringShift: number
   correctDuringShift: number
+  /** v75 — epoch-ms heartbeat of the analyst's last work action. Drives the
+   *  automatic idle-close of the background shift window. Not a UI concept;
+   *  never rendered anywhere. */
+  lastActivityAtMs?: number
 }
 
 export interface Metrics {
@@ -486,11 +497,78 @@ export function applyWorldWatchToIncidents(findings: WorldWatchFinding[]): Array
 let snapshotTimer: ReturnType<typeof setTimeout> | null = null
 let snapshotWriting = false
 
+/** v75 — automatic shift lifecycle. The START/END SHIFT buttons are gone
+ *  from the UI; the shift window survives as a pure background construct
+ *  because the AAR, the handover card and the shift achievements key on
+ *  it. Rules (pure + exported for tests):
+ *    • autoArmShift (v43): the window opens itself on the analyst's first
+ *      work action — classification, escalation, incident work, lab run.
+ *    • autoCloseShiftIfIdle: the window closes itself once the analyst has
+ *      been idle for SHIFT_IDLE_CLOSE_MS, banking the shiftCount and the
+ *      "shift-complete" achievement the way END SHIFT used to.
+ *    • re-arm after close: the next work action opens a fresh window, so
+ *      the cycle runs entirely in the background, hands-off. */
+export const SHIFT_IDLE_CLOSE_MS = 15 * 60 * 1000
+
+/** v75 — pure idle-close logic. Closes the window (banks shiftCount +
+ *  achievement counters) if the shift is active AND the last activity is
+ *  older than the idle threshold. Returns true when a close happened. */
+export function autoCloseShiftIfIdle(
+  s: ShiftState & { shiftCountBank?: never },
+  nowMs: number,
+  lastActivityMs: number | null | undefined,
+  opts?: { idleMs?: number; onShiftClosed?: (closed: ShiftState) => void },
+): boolean {
+  if (!s.active) return false
+  const idleMs = opts?.idleMs ?? SHIFT_IDLE_CLOSE_MS
+  if (lastActivityMs == null || nowMs - lastActivityMs < idleMs) return false
+  s.active = false
+  s.endedAt = new Date(nowMs).toISOString()
+  opts?.onShiftClosed?.(s)
+  return true
+}
+
 /** Mark live SOC state as dirty — debounced gzip snapshot to SQLite (2.5s).
  *  Cheap to call from every mutator; the write happens once, after bursts.
  *  Never writes before loadPersisted() has hydrated — otherwise a premature
  *  engine ingest at cold start could overwrite the stored shift with an
- *  almost-empty state and wipe the analyst's queue. */
+ *  almost-empty state and wipe the analyst's queue.
+ *  v75: also the "the analyst is here" heartbeat — every touched state
+ *  refreshes lastActivityAtMs and re-arms the idle-close timer that closes
+ *  the background shift window after 15 minutes of inactivity. */
+let shiftIdleTimer: ReturnType<typeof setTimeout> | null = null
+
+/** v75 — heartbeat + idle-close for the background shift window. Called from
+ *  touchLiveState on every work-driven mutation. Best-effort async: banking
+ *  the shiftCount and the shift-complete achievement touches the profile
+ *  (persistProfile), which is already the pattern shiftAction used. */
+function markAnalystActivity(s: SocStore): void {
+  s.shift.lastActivityAtMs = Date.now()
+  armShiftIdleTimer()
+}
+
+function armShiftIdleTimer(): void {
+  if (shiftIdleTimer) clearTimeout(shiftIdleTimer)
+  shiftIdleTimer = setTimeout(() => {
+    shiftIdleTimer = null
+    const s = store()
+    const now = Date.now()
+    const last = s.shift.lastActivityAtMs
+    const closed = autoCloseShiftIfIdle(s.shift, now, last, {
+      onShiftClosed: () => {
+        // bank exactly what END SHIFT banked: shiftCount + achievement + persist.
+        // The achievement unlock persists server-side via unlock(); the browser
+        // picks it up on the next state refresh (same as every other unlock).
+        s.progress.shiftCount += 1
+        void unlock('shift-complete')
+        void persistProfile()
+        touchLiveState()
+      },
+    })
+    if (closed) console.log(`[soc-store] background shift auto-closed after idle (ended ${new Date(now).toISOString()})`)
+  }, SHIFT_IDLE_CLOSE_MS + 5_000) // check a beat AFTER the threshold
+}
+
 function touchLiveState(): void {
   const s = store()
   if (!s.loaded) {
@@ -499,6 +577,7 @@ function touchLiveState(): void {
     void s.loadingPromise.then(() => touchLiveState()).catch(() => { /* load errors surface elsewhere */ })
     return
   }
+  markAnalystActivity(s)
   if (snapshotTimer) return
   snapshotTimer = setTimeout(() => {
     snapshotTimer = null
@@ -766,7 +845,7 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
   // autoArmShift): the triage that opens the window counts into it, so the
   // handover report and AAR window start at the analyst's first real action
   // instead of at wherever they happened to find the START SHIFT button.
-  const autoArmed = autoArmShift(s.shift, now)
+  const autoArmed = armShiftOnWork(s, now)
   if (autoArmed) touchLiveState()
   a.classification = classification
   a.classificationCorrect = classification === a.groundTruth
@@ -855,6 +934,12 @@ export async function mailGatewayAction(alertId: string, action: 'quarantine' | 
   if (!a) return { ok: false, message: 'Alert not found' }
   const e = a.evidence?.email
   if (!e) return { ok: false, message: 'No email evidence on this alert — SEG actions apply to mailbox items only' }
+  // v67: SEG action feedback discloses the verdict ("this was the malicious
+  // message") — on an UNCLASSIFIED alert it was a free truth oracle for the
+  // whole queue. Same discipline as containment (v13): classify first.
+  if (!a.classification) {
+    return { ok: false, message: 'Classify the alert first — SEG actions grade against ground truth, so their feedback would disclose the verdict.' }
+  }
   const now = new Date().toISOString()
   const malicious = a.groundTruth === 'True Positive'
 
@@ -921,6 +1006,8 @@ async function checkTriageAchievements(out: ActionResult): Promise<void> {
 export async function escalateAlert(alertId: string, tier: number): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — any work action arms it
+  armShiftOnWork(s)
   const a = s.alerts.get(alertId)
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
@@ -988,6 +1075,8 @@ export async function escalateAlert(alertId: string, tier: number): Promise<Acti
 export async function resolveAlert(alertId: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — any work action arms it
+  armShiftOnWork(s)
   const a = s.alerts.get(alertId)
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.status === 'Resolved') return { ok: false, message: 'Already resolved' }
@@ -1122,8 +1211,12 @@ export function checkListItem(alertId: string, item: string): ActionResult {
     return { ok: true, kind: 'info', alert: a, message: '' }
   }
   a.checklistDone.push(item)
-  a.timeline.push({ at: new Date().toISOString(), by: 'you', text: `Checklist: ${item}` })
-  const capped = a.checklistDone.length <= 4
+  // v67: XP only on the FIRST check of an item — the tick/untick/re-tick loop
+  // re-granted +1 XP every time (unlimited faucet) and duplicated the
+  // "Checklist: …" timeline entry on every re-tick.
+  const firstCheck = !a.timeline.some((t) => t.text === `Checklist: ${item}`)
+  if (firstCheck) a.timeline.push({ at: new Date().toISOString(), by: 'you', text: `Checklist: ${item}` })
+  const capped = firstCheck && a.checklistDone.length <= 4
   if (capped) s.progress.xp += 1
   return {
     ok: true, kind: 'good', xpDelta: capped ? 1 : 0, alert: a,
@@ -1134,6 +1227,8 @@ export function checkListItem(alertId: string, item: string): ActionResult {
 export async function executeContainment(alertId: string, action: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — any work action arms it
+  armShiftOnWork(s)
   const a = s.alerts.get(alertId)
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
@@ -1198,6 +1293,8 @@ export async function saveClosureSummary(alertId: string, summary: string): Prom
 export async function createCampaignIncident(chainId: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — any work action arms it
+  armShiftOnWork(s)
   const related = s.alertOrder.map((id) => s.alerts.get(id)!).filter((x) => x && x.chainId === chainId)
   if (!related.length) return { ok: false, message: 'No alerts found for this campaign' }
   const label = related[0].chainLabel ?? 'Correlated campaign'
@@ -1237,6 +1334,8 @@ export async function createCampaignIncident(chainId: string): Promise<ActionRes
 export async function createManualIncident(title: string, severity: Severity, alertIds: string[]): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — any work action arms it
+  armShiftOnWork(s)
   const cleanTitle = (title ?? '').trim()
   if (cleanTitle.length < 5) return { ok: false, message: 'Give the incident a descriptive title (at least 5 characters)' }
   const validSev: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Info']
@@ -1286,6 +1385,8 @@ export async function startInvestigation(alertId: string): Promise<ActionResult>
 export async function addNote(alertId: string, text: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — any work action arms it
+  armShiftOnWork(s)
   const a = s.alerts.get(alertId)
   if (!a) return { ok: false, message: 'Alert not found' }
   const now = new Date().toISOString()
@@ -1310,6 +1411,8 @@ export function deleteAlert(alertId: string): ActionResult {
 export async function incidentStep(incidentId: string, stepId: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — any work action arms it
+  armShiftOnWork(s)
   const inc = s.incidents.find((i) => i.id === incidentId)
   if (!inc) return { ok: false, message: 'Incident not found' }
   if (inc.status === 'Closed') return { ok: false, message: 'Incident is closed' }
@@ -1338,6 +1441,8 @@ export async function incidentStep(incidentId: string, stepId: string): Promise<
 export async function incidentLessons(incidentId: string, lessons: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — any work action arms it
+  armShiftOnWork(s)
   const inc = s.incidents.find((i) => i.id === incidentId)
   if (!inc) return { ok: false, message: 'Incident not found' }
   inc.lessons = lessons
@@ -1360,6 +1465,8 @@ export function incidentComment(incidentId: string, text: string): ActionResult 
 export async function incidentClose(incidentId: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — any work action arms it
+  armShiftOnWork(s)
   const inc = s.incidents.find((i) => i.id === incidentId)
   if (!inc) return { ok: false, message: 'Incident not found' }
   const last = inc.phases[inc.phases.length - 1]
@@ -1881,6 +1988,7 @@ export async function vmRiskAccept(findingId: string, justification: string, day
   ov.activity = [...(ov.activity ?? []), { at: new Date().toISOString(), by: 'you', text: `Risk accepted by ${by} for ${d} days: "${j}"` }]
   persistFinding(findingId, ov)
   s.progress.xp += 5
+  await persistProfile() // v67: the +5 XP must survive a restart like every sibling reward path
   return { ok: true, kind: 'good', xpDelta: 5, progress: s.progress, message: `Risk accepted for ${d} days — it reopens automatically on expiry, so the debt stays visible. +5 XP` }
 }
 
@@ -1899,6 +2007,7 @@ export async function vmFalsePositive(findingId: string, justification: string):
   ov.activity = [...(ov.activity ?? []), { at: new Date().toISOString(), by: 'you', text: `Marked false positive: "${j}"` }]
   persistFinding(findingId, ov)
   s.progress.xp += 5
+  await persistProfile() // v67: persist the XP like every sibling reward path
   return { ok: true, kind: 'good', xpDelta: 5, progress: s.progress, message: 'Marked false positive with evidence — the plugin owner should hear about this. +5 XP' }
 }
 
@@ -2047,6 +2156,8 @@ export async function completeLesson(lessonId: string): Promise<ActionResult> {
 export async function completeQuiz(moduleId: string, score: number, total: number, xpPerCorrect = 6): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
+  // v75: background shift window — training work arms it too
+  armShiftOnWork(s)
   const prior = s.progress.quizScores[moduleId]
   const exam = moduleId.startsWith('exam:') ? examById(moduleId.slice(5)) : undefined
   const per = exam?.xpPerCorrect ?? xpPerCorrect
@@ -2108,15 +2219,26 @@ async function checkPathGraduate(): Promise<void> {
       return lessonsOk && assessOk && labOk
     })
     if (!modulesOk) continue
-    const capstoneOk = (s.progress.quizScores[`lab:${track.code}-capstone`] ?? 0) >= 70
-    if (!capstoneOk) continue
+    // v71: exam-only capstones (no lab, e.g. NET-401) complete through the
+    // exam itself; lab capstones read the case-normalized key plus the
+    // legacy uppercase spelling so historical scores still count.
+    const capstoneHasLab = !!extras.capstone?.lab
+    if (capstoneHasLab) {
+      const capScore = Math.max(
+        s.progress.quizScores[capstoneKey(track.code)] ?? 0,
+        s.progress.quizScores[`lab:${track.code}-capstone`] ?? 0,
+      )
+      if (capScore < 70) continue
+    }
     const exam = track.examId ? examById(track.examId) : undefined
     const examOk = exam ? isExamPassed(exam, s.progress.quizScores[examKey(exam)]) : false
     if (!examOk) continue
-    // course certificate achievement (one per course)
+    // course certificate achievement (one per course — v71: all seven)
     const certAch: Record<string, string> = {
       'SOC-101': 'cert-soc-foundations', 'SOC-201': 'cert-soc-investigation',
-      'SOC-301': 'cert-threat-hunting', 'NET-401': 'cert-wire-assessment',
+      'SOC-301': 'cert-threat-hunting', 'NET-401': 'cert-network-monitoring',
+      'CLOUD-401': 'cert-cloud-identity', 'DET-401': 'cert-detection-engineering',
+      'CTI-401': 'cert-threat-intelligence',
     }
     const achId = certAch[track.code]
     if (achId) await unlock(achId)
@@ -2132,13 +2254,18 @@ async function checkScholarAchievements(): Promise<void> {
   ).length
   if (lessonsDone >= 1) await unlock('scholar-1')
   if (lessonsDone >= 10) await unlock('scholar-10')
-  const examAch: Record<string, string> = { easy: 'scholar-l1', medium: 'scholar-l2', hard: 'scholar-l3', wire: 'scholar-wire' }
+  // v71: every exam in the program awards its scholar achievement — the
+  // three tier gates and the four advanced certifications, equal footing.
+  const examAch: Record<string, string> = {
+    easy: 'scholar-l1', medium: 'scholar-l2', hard: 'scholar-l3',
+    wire: 'scholar-net', cloud: 'scholar-cloud', det: 'scholar-det', cti: 'scholar-cti',
+  }
   for (const exam of SOC_EXAMS) {
     if (isExamPassed(exam, s.progress.quizScores[examKey(exam)])) {
       await unlock(examAch[exam.id])
     }
   }
-  const allPassed = SOC_EXAMS.filter((e) => e.id !== 'wire')
+  const allPassed = SOC_EXAMS
     .every((e) => isExamPassed(e, s.progress.quizScores[examKey(e)]))
   if (allPassed) await unlock('scholar-all')
 }
@@ -2153,6 +2280,15 @@ async function checkScholarAchievements(): Promise<void> {
  *  nothing about the queue changes — only the reporting window is armed.
  *  Pure + exported for tests; the manual start/end controls remain fully
  *  functional (start from minute zero, end for the handover + achievement). */
+/** v75 — arm the background shift window on ANY analyst work action
+ *  (escalation, containment, incident work, notes, labs). Thin wrapper over
+ *  autoArmShift that stamps the heartbeat too; returns true if it opened. */
+function armShiftOnWork(s: SocStore, nowIso?: string): boolean {
+  const opened = autoArmShift(s.shift, nowIso ?? new Date().toISOString())
+  markAnalystActivity(s)
+  return opened
+}
+
 export function autoArmShift(s: ShiftState, now: string): boolean {
   if (s.active) return false
   s.active = true
@@ -2166,24 +2302,16 @@ export function autoArmShift(s: ShiftState, now: string): boolean {
 export async function shiftAction(action: 'start' | 'end'): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
-  if (action === 'start') {
-    if (s.shift.active) return { ok: false, message: 'Shift already active' }
-    s.shift = { active: true, startedAt: new Date().toISOString(), triageDuringShift: 0, correctDuringShift: 0 }
-    touchLiveState()
-    return { ok: true, kind: 'good', message: 'Shift started — triages now log into the handover report. Watch the queue: Critical and ongoing items first.' }
-  }
-  if (!s.shift.active) return { ok: false, message: 'No active shift' }
-  s.shift.active = false
-  s.shift.endedAt = new Date().toISOString()
-  s.progress.shiftCount += 1
-  touchLiveState()
-  const out: ActionResult = {
-    ok: true, kind: 'info',
-    message: `Shift ended — ${s.shift.correctDuringShift}/${s.shift.triageDuringShift} correct triages this shift.`,
-  }
-  const t = await unlock('shift-complete'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
-  await persistProfile()
-  return out
+  // v75 — the manual shift controls are retired. The shift window is a
+  // background construct now: it arms itself on the analyst's first work
+  // action (autoArmShift) and closes itself after 15 idle minutes
+  // (autoCloseShiftIfIdle via the touchLiveState heartbeat). The action
+  // stays routable (older clients, the terminal, the API) but no longer
+  // changes the lifecycle — it only reports the current window.
+  const win = s.shift.active
+    ? `Shift window active since ${s.shift.startedAt ? new Date(s.shift.startedAt).toLocaleTimeString([], { hour12: false }) : '—'} — it closes itself after 15 idle minutes.`
+    : 'No shift window open — your next triage opens one automatically. Nothing to press: work logs itself.'
+  return { ok: true, kind: 'info', message: win }
 }
 
 export async function setGuidedMode(enabled: boolean): Promise<ActionResult> {
@@ -2309,7 +2437,7 @@ export async function huntAction(body:
 
   if (body.type === 'pivot' || body.type === 'pivot-value') {
     if (hunt.status !== 'active') return { ok: false, message: 'Hunt is closed' }
-    let kind = body.kind
+    const kind = body.kind
     let value = body.type === 'pivot-value' ? body.value : ''
     if (body.type === 'pivot') {
       const alert = s.alerts.get(body.alertId)

@@ -379,8 +379,11 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             </AiPanel>
           ) : null}
 
+          {/* R19 (shipped v84): the review list mounts up to 110 question
+              cards (all-questions mode) — cv-list skips layout/paint for
+              cards scrolled outside the ScrollArea viewport */}
           <ScrollArea className="mt-4 max-h-[calc(100vh-560px)] pr-2">
-            <div className="space-y-3">
+            <div className="cv-list space-y-3">
               {reviewList.map(({ q, i, res }) => {
                 const chosen = answers[i]
                 return (

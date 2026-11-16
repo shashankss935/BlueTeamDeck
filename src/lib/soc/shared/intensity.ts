@@ -69,6 +69,34 @@ export function intensityLadder(): IntensitySpec[] {
 }
 
 // ------------------------------------------------------------
+// v69 — lane tier resolution. The engine runs ONE generation lane,
+// and a tier click must actually change what the learner sees. The
+// v60 solo rule (sessions.size === 1) never fired in practice: every
+// browser tab minted its own sessionStorage id, so two open tabs
+// meant "multiple sessions" and the per-session tier was stored but
+// never drove anything. New rule: the LAST tier write wins —
+//   • a session retune (analyst, own session) makes that session
+//     the lane driver;
+//   • an admin global set takes the wheel back (latest write);
+//   • the driver's last socket leaving reverts to the global tier.
+// ------------------------------------------------------------
+
+/** Pure lane resolution: which tier drives generation right now.
+ *  `laneSessionId` is the last writer (a session id, or null after an
+ *  admin global set); `sessionTiers` maps LIVE session ids to their
+ *  chosen tier (absent = no tier). A driver that left, an unknown id
+ *  or a vanished tier degrades to the global tier — never throws. */
+export function resolveLaneTier(
+  globalKey: string,
+  laneSessionId: string | null,
+  sessionTiers: Record<string, string | undefined>,
+): { key: string; source: 'session' | 'global' } {
+  const tier = laneSessionId ? sessionTiers[laneSessionId] : undefined
+  if (tier && INTENSITIES[tier]) return { key: tier, source: 'session' }
+  return { key: resolveIntensityKey(globalKey), source: 'global' }
+}
+
+// ------------------------------------------------------------
 // v59 — the generation decision model (pure, testable)
 // ------------------------------------------------------------
 
@@ -173,6 +201,16 @@ export const BURST_FAMILIES: BurstFamily[] = [
   { key: 'scanner-sweep', label: 'External scanner sweep',     templateKeys: ['port-scan', 'authorized-scan'],                   count: [4, 10], windowSec: [25, 70],  sharedInfrastructure: true },
   { key: 'av-commodity',  label: 'Commodity malware cluster',  templateKeys: ['malware-dropper'],                               count: [3, 8],  windowSec: [30, 90],  sharedInfrastructure: true },
   { key: 'mail-storm',    label: 'Bulk mail storm',            templateKeys: ['marketing-blast', 'mail-autoresponder-links'],    count: [5, 10], windowSec: [30, 80],  sharedInfrastructure: false },
+  // ---- v60.1 P1B.2: new families (spec 1B.2; definitions mirrored from
+  // catalogue-v601-b4-meta, which the intensity module cannot import
+  // without a cycle — the b4 meta module is the authoring source, this
+  // array is the runtime registry) ----
+  { key: 'stuffing-wave', label: 'Credential-stuffing wave',   templateKeys: ['net-login-portal-stuffing', 'batch-logins', 'noise-sso-outage'], count: [6, 18], windowSec: [30, 120], sharedInfrastructure: true },
+  { key: 'volumetric-ddos', label: 'Volumetric DDoS burst',    templateKeys: ['ddos', 'fw-block-flood'],                         count: [10, 24], windowSec: [20, 60], sharedInfrastructure: true },
+  { key: 'vuln-scan-storm', label: 'Vulnerability-scan storm', templateKeys: ['port-scan', 'disc-lan-port-sweep', 'authorized-scan'], count: [8, 20], windowSec: [40, 150], sharedInfrastructure: true },
+  { key: 'reset-wave',   label: 'Password-reset wave after policy change', templateKeys: ['noise-reset-wave', 'batch-logins', 'noise-sso-outage'], count: [10, 26], windowSec: [60, 240], sharedInfrastructure: false },
+  { key: 'phish-qr-wave', label: 'QR phishing wave',           templateKeys: ['qr-phishing', 'phishing-attachment', 'phishing-url-click'], count: [6, 16], windowSec: [40, 140], sharedInfrastructure: true },
+  { key: 'portal-brute-storm', label: 'Login-portal brute storm', templateKeys: ['net-rdp-bruteforce', 'net-login-portal-stuffing', 'ssh-bruteforce'], count: [8, 22], windowSec: [30, 100], sharedInfrastructure: true },
 ]
 
 export function pickBurstFamily(rng?: Rng): BurstFamily {
@@ -227,9 +265,17 @@ export function pickNoiseTemplate(prefer?: 'automation' | 'user', rng?: Rng, rec
   const chosen = pool.length ? pool : noise
   const inWindow = recent?.length ? new Set(recent) : null
   const hits = inWindow ? chosen.filter((t) => inWindow.has(t.key)).length : 0
-  // only down-weight when it discriminates: some, but not all, in window
-  const downWeight = inWindow && hits > 0 && hits < chosen.length
-  const weightOf = (t: AlertTemplate) => (downWeight && inWindow!.has(t.key) ? t.weight * 0.125 : t.weight)
+  // v60.1 P1B.4 (final): the draw is WITHOUT-REPLACEMENT among non-window
+  // candidates whenever any exist — no template repeats within the window
+  // (spec 1B.4), uniformly sampled. Only when EVERY candidate is in the
+  // window (pool smaller than the window) does the weighted draw return,
+  // with window items down-weighted to 1/8. Pure + deterministic given
+  // the rng and the window.
+  if (inWindow && hits > 0 && hits < chosen.length) {
+    const fresh = chosen.filter((t) => !inWindow.has(t.key))
+    if (fresh.length) return fresh[Math.floor(next() * fresh.length)]
+  }
+  const weightOf = (t: AlertTemplate) => (inWindow?.has(t.key) ? t.weight * 0.125 : t.weight)
   const total = chosen.reduce((s, t) => s + weightOf(t), 0)
   let roll = next() * total
   for (const t of chosen) {

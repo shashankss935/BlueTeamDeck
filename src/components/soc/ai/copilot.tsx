@@ -128,11 +128,16 @@ export function CopilotDrawer() {
         aria-label="Open AI copilot (Ctrl+J)"
         // NOTE: no .tip here — .tip's unlayered `position: relative` would
         // override .fixed and pin the orb at the top-left corner.
-        className="press fixed bottom-4 right-4 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-cyan-400/40 bg-zinc-950/90 text-cyan-300 shadow-lg transition-all hover:scale-105 hover:border-cyan-300 hover:text-cyan-200"
+        // v82: docked, not floating — a small muted spark in the corner at
+        // 60% opacity; brightens and names itself on hover so it stays
+        // discoverable without competing with the workspace. ⌘J still works.
+        className="group press fixed bottom-4 right-4 z-40 flex h-8 w-8 items-center justify-center rounded-full border border-zinc-800 bg-zinc-950/70 text-zinc-500 opacity-60 shadow-none transition-all hover:scale-110 hover:border-cyan-400/40 hover:bg-zinc-950/90 hover:text-cyan-300 hover:opacity-100"
         title="AI Copilot — ⌘J"
       >
-        <Sparkles className="h-5 w-5" />
-        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-cyan-400 animate-pulse-soft" />
+        <Sparkles className="h-3.5 w-3.5" />
+        <span className="pointer-events-none absolute right-9 hidden whitespace-nowrap rounded border border-zinc-800 bg-zinc-900/95 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-zinc-300 shadow-sm group-hover:block">
+          AI Copilot ⌘J
+        </span>
       </button>
     )
   }

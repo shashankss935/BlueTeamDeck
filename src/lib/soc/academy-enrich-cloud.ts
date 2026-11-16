@@ -111,14 +111,14 @@ sessionId: a1b2c3...
 
 READING (the analyst's parse):
  - errorCode 0: SUCCESS; but riskLevel MEDIUM with
-   "unfamiliar sign-in properties" — the provider\'s
+   "unfamiliar sign-in properties" — the provider's
    analytics flagged the very session we know is AiTM
  - deviceDetail all-null/unmanaged: no corporate device
    context — for a user with a registered laptop, the
    absence IS the anomaly
  - mfaDetail "push approved 09:12:27": two seconds before
    the sign-in completed — in the AiTM case, that approval
-   happened on the VICTIM\'s phone (proxied prompt), so
+   happened on the VICTIM's phone (proxied prompt), so
    "approved" is true and "legitimate" is false — the
    field proves policy compliance, not human presence
    (the L2-08 lesson, at field level)`,
@@ -1296,7 +1296,7 @@ PATH 4 — Federation trust forgery (Golden-SAML-class):
     the no-signin-activity detection (activity without
     authentication) — deployed from this reference
 
-THE MAP\'S LESSON: every bridge is bidirectional and every
+THE MAP'S LESSON: every bridge is bidirectional and every
   bridge has its own evidence family. Hybrid hunting =
   watching the bridges, not just the shores.`,
         fields: [

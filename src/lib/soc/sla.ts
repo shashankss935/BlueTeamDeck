@@ -39,8 +39,11 @@ export function slaState(a: AlertView, now = Date.now()): SlaState | null {
 
 /** compact duration — “1h 40m” / “42m” — used for ages and countdowns */
 export function fmtSlaMin(m: number): string {
-  if (m < 0) return '0m'
-  return m < 60 ? `${Math.round(m)}m` : `${Math.floor(m / 60)}h ${Math.round(m % 60)}m`
+  // v67: round FIRST, then decompose — Math.round(m % 60) could yield 60
+  // and render "1h 60m" for 119.6-120 minute ages
+  const t = Math.max(0, Math.round(m))
+  if (t < 60) return `${t}m`
+  return `${Math.floor(t / 60)}h ${t % 60}m`
 }
 
 /** tone bucket for the countdown chip — shared by dashboard + triage rows */

@@ -67,3 +67,19 @@ mini-services/soc-engine/dead.jsonl
 # secrets — never commit
 .env
 !.env.example
+
+# v65b engine supervisor output
+engine.log
+
+# v70c: generated PDF artifacts — regenerable by scripts/, never commit
+# (the ONLY tracked PDFs are public/courses/CyberRange-SOC-Academy-Complete-Coursework.pdf
+# served by the Academy download button, and the three upload/ source files)
+download/*.pdf
+scripts/export/out/
+scripts/book/
+scripts/codepdf/
+scripts/doc-build/
+scripts/docpdf/
+scripts/report-assets/
+scripts/socdoc_body.pdf
+scripts/socdoc_cover.pdf

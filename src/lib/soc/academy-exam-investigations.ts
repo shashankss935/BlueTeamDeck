@@ -1148,6 +1148,167 @@ export const INV_WIRE: ExamQuestion[] = [
       ],
     },
   },
+  // ---- v72: five more wire cases (10 total, same as the tier gates) ----
+  {
+    topic: 'Investigation — Packet Evidence',
+    q: 'The firewall session record and the Zeek ssl.log disagree. What actually happened?',
+    options: [
+      'The firewall is misconfigured and must be re-checked first',
+      'Zeek lost the packets — sensor health is the problem',
+      'Two different things were measured: the firewall allowed the 5-tuple at policy time, while the TLS handshake failed right after — a policy ALLOW is not an application-layer success',
+      'The destination refused the connection at the network layer',
+    ],
+    answer: 2,
+    explain: 'Each witness reports its own layer: the firewall verdict (ALLOW) proves the session was permitted to attempt; Zeek\'s ClientHello→RST with no session data proves the application conversation died at the handshake. Reading both at their own depth reconciles them in one sentence — and tells you the next question (why did TLS fail?) instead of sending you to re-check two healthy devices.',
+    caseFile: {
+      scenario: 'You are reconciling firewall and sensor records for a reported "failed HTTPS session" from WS-0142.',
+      artifacts: [
+        {
+          label: 'Firewall session log (synthetic)',
+          kind: 'firewall',
+          content: [
+            '2026-11-15T09:14:02Z ALLOW TCP 10.44.12.7:51322 → 198.51.100.30:443',
+            'bytes: 1,241 out / 892 in   duration: 3s   end reason: TCP RST (peer)',
+          ].join('\n'),
+        },
+        {
+          label: 'Zeek ssl.log excerpt (synthetic)',
+          kind: 'zeek',
+          content: [
+            '09:14:02Z  10.44.12.7 → 198.51.100.30:443',
+            '  version: TLS 1.3   cipher: TLS_AES_256_GCM_SHA384',
+            '  server_name: api-metrics-sync.example',
+            '  last alert: close_notify after handshake — no application data exchanged',
+            '  resumed: false   establishment: failed (client received fatal alert)',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — C2 Reconstruction',
+    q: 'Flow data shows the host quiet for six hours, then steady sessions. What does the resume pattern support?',
+    options: [
+      'The operator paused the implant — human-controlled scheduling on the channel',
+      'The host rebooted and lost the implant — the new sessions are unrelated software',
+      'A failed C2 channel with retry backoff — the quiet hours are failed attempts you cannot see',
+      'Normal laptop sleep/wake: the gap matches the machine\'s power state, and the sessions resuming with an identical client fingerprint match its scheduled software',
+    ],
+    answer: 3,
+    explain: 'The honest read requires the alternates to fit: quiet-then-resume at fixed cadence with matching JA4 and ~2 KB payloads matches sleep/wake plus a scheduled client, and "the machine was asleep" is checkable in one query (endpoint power logs). Declaring operator scheduling or backoff without power-state corroboration is narrative ahead of evidence — the discipline is: find the cheapest fact that separates the hypotheses, pull it, then write the verdict.',
+    caseFile: {
+      scenario: 'You are assessing whether a six-hour gap in an alerting host\'s outbound pattern changes the C2 hypothesis.',
+      artifacts: [
+        {
+          label: 'Flow summary — WS-0142 outbound TLS (synthetic)',
+          kind: 'netflow',
+          content: [
+            'window: 2026-11-14T00:00Z–24:00Z',
+            '00:00–03:10Z  sessions every 60s±10s to 203.0.113.145:443 (~2 KB out each)',
+            '03:10–09:04Z  zero sessions (gap)',
+            '09:04–24:00Z  sessions every 60s±10s resume to same destination, same ~2 KB shape',
+            'endpoint power log: sleep 03:09Z, wake 09:04Z',
+          ].join('\n'),
+        },
+        {
+          label: 'TLS fingerprint record (synthetic)',
+          kind: 'zeek',
+          content: 'JA4 before gap: t13d1516h2_8daaf6152771_e5627efa2ab1 — JA4 after gap: identical (same client personality)',
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Lateral Movement on the Wire',
+    q: 'The Kerberos request pattern below appears in DC events. What is the best-supported verdict?',
+    options: [
+      'Normal Monday-morning service activity — bursty authentication is expected',
+      'Kerberoasting: one principal requesting service tickets across many distinct SPNs at machine speed with RC4 downgrade — offline-cracking exposure, so follow with the account\'s logon history',
+      'A golden-ticket attack — forged tickets always show RC4 etype',
+      'A DCSync attempt, because the DC is involved',
+    ],
+    answer: 1,
+    explain: 'The signature is the SHAPE of requests: many distinct SPNs, one principal, seconds apart, all downgraded to RC4 (etype 0x17) — legitimate service usage asks for the SPNs it needs, once, at logon cadence. What this proves is exposure to offline cracking (the tickets traveled; the cracking happens off-wire), so the follow-up is the service account\'s subsequent logons — anomalous use confirms compromise. Golden tickets are forged TGTs (different evidence entirely), and DCSync is directory replication, not ticket requests.',
+    caseFile: {
+      scenario: 'You are reviewing DC security events for a finance service account during a compromise window.',
+      artifacts: [
+        {
+          label: 'DC event 4769 rollup — svc-fin-reporting (synthetic)',
+          kind: 'winevent',
+          content: [
+            '02:47:11Z–02:48:41Z: 34 TGS requests',
+            'SPNs: 34 distinct (MSSQLSvc/sql-01, MSSQLSvc/sql-02, HTTP/intranet, HOST/backup…)',
+            'ticket etype: 0x17 (RC4-HMAC) on all 34',
+            'requesting host: WS-0142   pre-auth type: Kerberos',
+            'baseline for svc-fin-reporting: 2–4 TGS/day, AES-only',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Network Telemetry Gaps',
+    q: 'Hunt results reference a subnet that produced zero flow records for the entire incident window. What is the correct handling?',
+    options: [
+      'Record the subnet as clean — no flow records means no activity',
+      'Exclude the subnet from the hunt permanently',
+      'Record a measurement hole: verify whether flow logging covers that subnet at all, and mark any "no evidence" conclusion from it as unprovable until coverage is confirmed',
+      'Restart the flow collector — that always restores missing subnets',
+    ],
+    answer: 2,
+    explain: 'Flow logs are opt-in per subnet and per format: a silent subnet is first a coverage question, and only after configuration is verified does silence begin to mean anything. Entering it as a quantified measurement hole (with the coverage check result) keeps the reconstruction honest — "not observed, coverage unconfirmed" — while treating silence as cleanliness or deleting the scope are both ways of writing fiction into the case file.',
+    caseFile: {
+      scenario: 'During incident scoping you must account for every subnet the reporting touches.',
+      artifacts: [
+        {
+          label: 'Coverage worksheet — VPC flow logs (synthetic)',
+          kind: 'other',
+          content: [
+            'subnet-a (10.44.0.0/22): flow logs ON, all formats — 2.1M rows in window',
+            'subnet-b (10.44.4.0/24): flow logs ON, all formats — 0 rows in window',
+            'subnet-c (10.44.8.0/24): not in flow-log configuration — coverage unknown',
+            'incident systems by subnet: 3 in subnet-a, 2 in subnet-b, 1 in subnet-c',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Exfiltration Reconstruction',
+    q: 'The evidence below joins endpoint and wire records. What is the defensible phrasing for the report?',
+    options: [
+      'Exfiltration confirmed — 212 MB at 04:02Z is proof enough',
+      'Exfiltration ruled out — the egress window shows nothing leaving',
+      'Collection staged, exfiltration not witnessed: the archive write is on-disk evidence of collection; the capture gap is a quantified measurement hole, so exfiltration stays suspected with the hole documented',
+      'Both stages proven — the archive proves collection and the gap proves transfer',
+    ],
+    answer: 2,
+    explain: 'Two stages, two witnesses: the archive write proves collection (endpoint witness), and exfiltration requires egress evidence (wire witness) — which the capture gap withholds. The honest entry stages both facts: collection established, exfiltration suspected, gap 03:57–04:19Z quantified with zero witnesses. The mirror overreads ("confirmed" from disk, "ruled out" from silence) are the two ways this exact evidence gets miswritten into real reports.',
+    caseFile: {
+      scenario: 'You are writing the exfiltration finding for an incident report from endpoint and sensor evidence.',
+      artifacts: [
+        {
+          label: 'Endpoint telemetry — FRT-APP-02 (synthetic)',
+          kind: 'edr',
+          content: [
+            '04:02:11Z  process: rar.exe (signed, baseline-present)',
+            '  action: archive write  D:\\temp\\q3_final.rar  212 MB',
+            '  source files: 14 files from \\\\fileserver\\finance\\',
+            '04:02:44Z  rar.exe exits — no network activity recorded by the agent',
+          ].join('\n'),
+        },
+        {
+          label: 'Egress sensor coverage window (synthetic)',
+          kind: 'other',
+          content: [
+            'DMZ sensor capture: 03:57Z–04:19Z — sensor restart (planned maintenance)',
+            'witnessed sessions from FRT-APP-02 in gap: 0 (no sensor, not "no traffic")',
+            'flow data (outside sensor): FRT-APP-02 egress total in gap — unavailable',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
 ]
 
 // ---------------- Specialist · CLOUD-401 (5 cases) ----------------
@@ -1290,6 +1451,157 @@ export const INV_CLOUD: ExamQuestion[] = [
             '            Mail.Read (Application)',
             '  Consent:  admin consent granted by svc-desk session (from Tor exit, see prior alert)',
             '  first Graph calls: 11:03–11:07 — ListMessages across 14 mailboxes',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  // ---- v72: five more cloud cases (10 total, same as the tier gates) ----
+  {
+    topic: 'Investigation — Cloud Sign-in Evidence',
+    q: 'The sign-in below succeeded with MFA satisfied. What does the error code and context establish?',
+    options: [
+      'A failed sign-in — 50126 means invalid credentials, so nothing happened',
+      'MFA was bypassed by a bug — escalate to the identity vendor',
+      'AiTM session theft: the user\'s real MFA was satisfied by a proxy attack — error 5567 on the token presentation plus the impossible-travel shape and non-browser client mark the session as stolen and replayed, not bypassed',
+      'A legitimate new device — first-seen clients are always risky-looking but benign',
+    ],
+    answer: 2,
+    explain: 'Error 5567 (invalid grant due to token anomaly) appearing on a session that "succeeded" is the replay signature: the attacker\'s proxy captured the user\'s session token after the real MFA, so the MFA verdict is genuine but the presenter is not the user. The impossible-travel shape (two continents in 40 minutes) plus a non-browser client on a user with no such baseline completes the AiTM picture — contain by revoking sessions/refresh tokens, not by resetting a password the attacker never used.',
+    caseFile: {
+      scenario: 'You are triaging an Entra ID risky-sign-in alert for a finance user.',
+      artifacts: [
+        {
+          label: 'Entra ID sign-in log — two entries (synthetic)',
+          kind: 'entra',
+          content: [
+            '11:04:02Z  user: a.moreau@corp.example  result: success',
+            '  location: Paris, FR   IP: 80.67.x.x (residential ISP)   device: managed laptop',
+            '  client: Browser   MFA: satisfied (authenticator app)   risk: low',
+            '11:44:57Z  user: a.moreau@corp.example  result: success (token presented)',
+            '  location: Singapore, SG   IP: 103.74.x.x (hosting)   device: unmanaged',
+            '  client: python-requests/2.31   MFA: satisfied by session token',
+            '  error code: 5567 (invalid grant — token anomaly)   risk: high',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Tenant Compromise',
+    q: 'CloudTrail shows the control-plane calls below from a CI role. What is the correct scope-expansion question?',
+    options: [
+      'Which build triggered the role — the pipeline is the patient zero, close the case there',
+      'Whether data events show reads/writes after the permission changes — role trust modification and key creation are the ACCESS story, and the blast radius is what the new trust and key then touched',
+      'Whether the developers rotated their personal passwords',
+      'Whether the region matters — restrict scope to the logged region only',
+    ],
+    answer: 1,
+    explain: 'The control-plane sequence (UpdateAssumeRolePolicy + CreateAccessKey) establishes persistence and broadened access, but damage assessment requires the data plane: what did the new trusted principal and the new key read, write or delete afterward? Scoping to the pipeline answers "how they got in," scoping to data events answers "what did they get" — an incident report needs both, and the second is the one that decides notification.',
+    caseFile: {
+      scenario: 'You are scoping a CI/CD role compromise in an AWS account.',
+      artifacts: [
+        {
+          label: 'CloudTrail — management events (synthetic)',
+          kind: 'cloudtrail',
+          content: [
+            '13:02:11Z  UpdateAssumeRolePolicy  role: ci-deploy-prod',
+            '  new trusted principal: arn:aws:iam::REDACTED-ACCT:root (external account)',
+            '13:02:34Z  CreateAccessKey       user: ci-deploy-prod  keyId: AKIA…Q7F2',
+            '13:03:02Z  AttachUserPolicy      policy: AdministratorAccess',
+            '13:03:40Z  source IP: 198.51.100.77 (not the CI runner subnet)',
+          ].join('\n'),
+        },
+        {
+          label: 'CloudTrail — data events coverage (synthetic)',
+          kind: 'cloudtrail',
+          content: [
+            'S3 data events: enabled for bucket class "finance-*" only (4 of 61 buckets)',
+            'DynamoDB data events: not configured',
+            'window after 13:02Z: 2,304 GETs on finance-audit-archive (data events present)',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Cloud Sign-in Evidence',
+    q: 'The M365 audit trail below follows a reported BEC. What does the evidence establish about the mailbox rule?',
+    options: [
+      'A user organizing their own mail — New-InboxRule by the owner is always benign',
+      'Attacker-created concealment: the rule forwards finance-themed mail externally and moves it to a rarely-seen folder — created from a different ASN than the owner\'s, which is the BEC persistence pattern',
+      'A mail-client sync artifact — rules created by IMAP are never security-relevant',
+      'Nothing — inbox rules do not appear in the unified audit log',
+    ],
+    answer: 1,
+    explain: 'The BEC concealment triad: a forwarding rule matching payment keywords, an external recipient, and a "move to folder" that keeps replies out of the owner\'s sight — created from an ASN the owner has never used. New-InboxRule absolutely lands in the unified audit log (with the client and IP), and "owner-created" means session-created: whoever held the session made the rule, which is exactly what a stolen session looks like.',
+    caseFile: {
+      scenario: 'You are investigating a finance director\'s mailbox after a supplier reported a payment-diversion email.',
+      artifacts: [
+        {
+          label: 'M365 unified audit — mailbox events (synthetic)',
+          kind: 'm365',
+          content: [
+            '07:41:03Z  UserLoginFailed   IP: 203.0.113.66 (ASN: hosting, first ever seen)',
+            '07:41:58Z  MailboxLogin     IP: 203.0.113.66   client: POP3 (owner baseline: Browser/Exchange)',
+            '07:42:19Z  New-InboxRule    name: "."  (moves mail to "RSS Feeds" folder)',
+            '  conditions: sender-domain = corp.example AND subject contains "invoice|payment|wire"',
+            '  action: forwardTo supplier-update@external-mail.invalid (external domain, 6 days old)',
+            '07:42:19Z  SessionId: 93f2…c1  (same as the POP3 login)',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Tenant Compromise',
+    q: 'The Defender/Entra alerting below is silent while the audit log shows consent grants. What is the operational lesson?',
+    options: [
+      'Defender is broken — file a vendor ticket and wait',
+      'The grants are benign because no alerts fired',
+      'Detection coverage has a gap for third-party app consent: control-plane events record it, but no analytic rule watches multi-tenant unverified apps — the fix is a custom detection plus a consent-policy control, and the current grants need manual review',
+      'Consent grants are always safe when an admin performed them',
+    ],
+    answer: 2,
+    explain: 'The gap pattern: the EVIDENCE exists (audit records the grants, the first Graph calls) but no RULE converts it to an alert — silence from tooling is a statement about rules, not about activity. The response is three-layer: review the existing grants now (they are live access), add the analytic (consent for multi-tenant unverified apps), and add the control (admin-consent workflow so future grants require approval).',
+    caseFile: {
+      scenario: 'A purple-team review compares alert coverage against audit evidence for OAuth app activity.',
+      artifacts: [
+        {
+          label: 'Coverage review — consent activity vs alerts (synthetic)',
+          kind: 'other',
+          content: [
+            'audit log (90d): 27 consent grants total, 3 to multi-tenant unverified publishers',
+            '   - 2 of the 3: Graph mail reads observed within 10 minutes of grant',
+            'alerts generated by policy/rules: 0',
+            'tenant admin-consent workflow: disabled (any user can consent to scoped apps)',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Hybrid Attack Paths',
+    q: 'The on-prem evidence below follows a cloud-compromise alert. What does it establish?',
+    options: [
+      'Two unrelated incidents — on-prem and cloud evidence never join',
+      'Golden SAML staging: the token-signing certificate export plus sync-account interactive logon is the bridge attack path — the cloud session was minted from on-prem trust, so containment must roll the certificate, not just cloud sessions',
+      'Routine AD Connect maintenance — export and logon are part of the sync schedule',
+      'A password spray against on-prem AD, unrelated to certificates',
+    ],
+    answer: 1,
+    explain: 'Exporting the ADFS/Entra token-signing certificate plus an interactive logon by the sync account (which should never log on interactively) is the Golden SAML preparation chain: whoever holds the certificate mints assertions the cloud trusts, so password resets and session revocation in the cloud alone cannot evict them — the certificate roll IS the containment. The events are individually explainable; their conjunction inside one window is the finding.',
+    caseFile: {
+      scenario: 'A cloud-compromise alert triggers a look at the hybrid identity bridge on-premises.',
+      artifacts: [
+        {
+          label: 'On-prem events — ADFS + AD Connect servers (synthetic)',
+          kind: 'winevent',
+          content: [
+            '02:31:07Z  AD Connect server   event 4624 (interactive)  account: svc-aadsync',
+            '   logon type 10 (RemoteInteractive)   source: 10.44.12.7 (WS-0142)',
+            '02:33:52Z  ADFS server   event 411 (token signing cert)   note: cert PFX export via mimikatz-style tooling (EDR detection later, initial pass silent)',
+            '02:41:19Z  Entra ID   new federated session for 6 executive users   MFA: satisfied by provider',
           ].join('\n'),
         },
       ],
@@ -1450,6 +1762,149 @@ export const INV_DET: ExamQuestion[] = [
       ],
     },
   },
+  // ---- v72: five more detection cases (10 total, same as the tier gates) ----
+  {
+    topic: 'Investigation — Sigma Review',
+    q: 'The Sigma rule below is up for promotion from shadow to armed. The efficacy data accompanies it. What is the correct promotion decision?',
+    options: [
+      'Promote — any rule with 100% recall of the test set should arm',
+      'Promote — the FP rate is within the team average',
+      'Hold: one week of shadow at 6.4 FPs/day with zero true positives across a month is an unproven benefit carrying 200+ analyst-actions/month of cost — extend shadow or rewrite, promotion needs evidence of value, not absence of failure',
+      'Promote — shadow periods are bureaucratic and can be waived for high-severity rules',
+    ],
+    answer: 2,
+    explain: 'Promotion evidence runs in both directions: recall (does it fire on the technique?) and value (does anything it fires on matter?). Zero TPs in a month of shadow means the rule has never yet earned an alert — while its FPs cost real analyst time daily. The honest options are extending shadow (rarity hypothesis), rewriting the logic tighter, or retiring the candidate — arming it now converts an unproven hypothesis into a permanent queue cost.',
+    caseFile: {
+      scenario: 'Monthly promotion review for a candidate rule coming out of shadow.',
+      artifacts: [
+        {
+          label: 'Shadow-period efficacy report (synthetic)',
+          kind: 'other',
+          content: [
+            'rule: Proc-Spawn-Office-Macro   status: shadow 30 days',
+            'fires: 191 (all triaged)   true positives: 0   false positives: 191',
+            'top FP causes: finance macro workbooks (78%), marketing add-ins (22%)',
+            'atomic test set: 4/4 technique samples fire (recall 100%)',
+            'analyst cost at current rate: ~6.4 FPs/day ≈ 200 triage actions/month',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Coverage Gaps',
+    q: 'The coverage map below is presented at a detection-program review. What is the most important finding?',
+    options: [
+      'The program is healthy — 68% coverage beats the industry average',
+      'The 14 techniques have no telemetry at all, which is the urgent finding',
+      'The 23 techniques are the silent killer: "rule exists" for 23 techniques with zero real fires in 90 days means untested or dead coverage — the map proves existence, not function, and untested detection is indistinguishable from no detection until exercised',
+      'The finding is that adversaries use too many techniques',
+    ],
+    answer: 2,
+    explain: 'Coverage maps count three states: no rule, rule-exists, and rule-PROVEN (fired on a test or real event within its freshness window). The dangerous cell is the middle one — 23 "covered" techniques that have never fired anywhere in 90 days could be perfect silence or perfectly dead rules, and the map alone cannot tell. The program action is exercising them (purple drills, atomic tests), which converts existence into proof — while the 14 no-telemetry techniques are an honest, already-known gap with a data-requirement path.',
+    caseFile: {
+      scenario: 'A detection coverage review joins the ATT&CK map with 90 days of alert history.',
+      artifacts: [
+        {
+          label: 'Coverage vs activity matrix — excerpt (synthetic)',
+          kind: 'other',
+          content: [
+            'techniques with telemetry + rule: 41   fired ≥1× in 90d: 31',
+            'techniques with telemetry, rule exists, zero fires in 90d: 23',
+            'techniques with no telemetry at all: 14 (logging gap, data-requirement queue)',
+            'exercised by purple drill in last 6 months: 12 of the 41',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Tuning Decisions',
+    q: 'A tuning change is proposed for the rule below. Which option preserves recall?',
+    options: [
+      'Raise the threshold from 5 to 50 events — fewer alerts guaranteed',
+      'Disable the rule on the reporting servers — they are the noisiest',
+      'Constrain the logic to the anomalous shape (rare destination + first-seen parent process) instead of the raw event count — the count-based form fires on batch baselines, while the rarity join keeps every true-lateral shape at a fraction of the volume',
+      'Delete the rule — the tuning budget says one change per quarter',
+    ],
+    answer: 2,
+    explain: 'The tuning discipline: change WHAT the rule matches, not how much it fires. The count-based form (5+ events) trips on every scheduled batch; the rarity form (first-seen parent + rare destination) matches the same lateral-movement shape while excluding baseline batch behavior by construction — recall survives because the true-positive anatomy is unchanged, and the FP volume collapses because the benign anatomy no longer fits. Threshold-raising and host-exclusion both trade real recall for silence.',
+    caseFile: {
+      scenario: 'You own the tuning decision for a noisy but real lateral-movement detection.',
+      artifacts: [
+        {
+          label: 'Rule + 30-day fire analysis (synthetic)',
+          kind: 'rule',
+          content: [
+            'rule: LM-SMB-Exec-Burst   logic: 5+ SMB-exec events from one host in 10m',
+            'fires/30d: 412   true positives: 3 (all confirmed lateral movement)',
+            'FP anatomy: backup/reporting agents — 500–2,000 events/night, known hosts',
+            'TP anatomy: interactive host → first-seen target, 5–15 events, business-hours onset',
+            'proposed change (v3): first-seen pair + destination not in SMB-baseline set',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Rule Review',
+    q: 'The YARA rule below missed a sample it was written to catch. What is the root cause category?',
+    options: [
+      'YARA cannot match packed samples — the tool is the limit',
+      'Logic fragility: the rule anchors on exact byte strings that shift with build IDs and compile timestamps — the malware family persists while the matched constants do not, so the rule needs family-stable anchors (code patterns, config structure) with wildcarded volatile fields',
+      'The sample is a different malware family entirely',
+      'The rule file was too large for the scanner to load',
+    ],
+    answer: 1,
+    explain: 'The classic YARA failure: matching what changes (build strings, paths, timestamps) instead of what persists (code shapes, config layouts, decryption routines). The fix is family-stable anchoring — wildcard the volatile bytes, anchor on structure — and a regression corpus: every missed sample joins the test set so the next rule version must catch it. The tool handled the sample fine; the logic asked the wrong question of it.',
+    caseFile: {
+      scenario: 'A retrospective: a known-family sample slipped past its dedicated YARA rule.',
+      artifacts: [
+        {
+          label: 'Rule excerpt + missed sample strings (synthetic)',
+          kind: 'rule',
+          content: [
+            'rule Banker_Fam_v2 {',
+            '  strings:',
+            '    $a = "C:\\\\Builds\\\\banker\\\\release_20260411\\\\bot.dll" ascii',
+            '    $b = { 8B 45 ?? 50 E8 ?? ?? ?? ?? 83 C4 08 }',
+            '  condition: $a and $b',
+            '}',
+            'missed sample (family-confirmed by config layout):',
+            '  build string: "C:\\\\w\\\\b26\\\\r2\\\\core.dll" (different path, different date)',
+            '  code pattern $b: present (unchanged)',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Efficacy Testing',
+    q: 'A purple-team test plan proposes running the full technique catalog against production every Friday. What is the right adjustment?',
+    options: [
+      'Approve as-is — maximum testing frequency is always better',
+      'Reject entirely — production testing is never acceptable',
+      'Scope it: rotate technique subsets on a schedule, target the rules whose 90-day fire history is weakest (the untested middle of the coverage map), coordinate windows with the SOC, and pre-register expected detections so a silent rule is a finding, not a mystery',
+      'Run everything at once, but only during business hours for staff availability',
+    ],
+    answer: 2,
+    explain: 'Efficacy testing is a program, not an event: the highest-value targets are the unexercised rules (where silence might mean death), rotation keeps operational load bounded, SOC coordination prevents exercises from becoming incidents, and pre-registered expectations convert every run into coverage proof — a technique the SOC expected to alert on but did not is the exact finding the program exists to produce. Weekly-everything burns goodwill without prioritizing the gaps.',
+    caseFile: {
+      scenario: 'You are reviewing the purple-team testing plan for the detection program.',
+      artifacts: [
+        {
+          label: 'Proposed plan vs rule-fire history (synthetic)',
+          kind: 'other',
+          content: [
+            'proposal: full catalog (240 techniques) vs production, weekly, Fridays',
+            'rule fire history: 31 rules fired in 90d, 23 armed with zero fires, 14 techniques no telemetry',
+            'SOC coordination: none proposed   expected-detection registry: none proposed',
+            'prior exercises: one annual pen test (12 techniques exercised)',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
 ]
 
 // ---------------- Specialist · CTI-401 (5 cases) ----------------
@@ -1586,6 +2041,146 @@ export const INV_CTI: ExamQuestion[] = [
             'claim:   "new campaign targeting logistics in Europe", no hashes, no domains, no screenshots',
             'corroboration: none (0 other sources, 5 days since publication)',
             'SOC impact if true: moderate — logistics sector overlap exists',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  // ---- v72: five more CTI cases (10 total, same as the tier gates) ----
+  {
+    topic: 'Investigation — Intel Pivoting',
+    q: 'A phishing kit indicator set is released for a campaign. What is the correct pivot priority for detection value?',
+    options: [
+      'The sending IPs — block them all immediately',
+      'The kit\'s behavioral fingerprint (header order, URL structure, landing-page traits) — infrastructure rotates in hours while kit behavior persists across campaigns, so behavior-based pivots outlive every indicator block',
+      'The email subjects — add all 40 to the mail gateway blocklist',
+      'The attacker\'s name from the report — watch for it in future alerts',
+    ],
+    answer: 1,
+    explain: 'Indicator half-lives rank: sending IPs die fastest (bulletproof hosting rotates), subjects mutate per wave, and actor naming is attribution theater at the defensive layer — but the kit\'s construction habits (header order, URL grammar, page structure) repeat because they are the operator\'s code, not their infrastructure. The pivot that survives the week is the behavioral fingerprint, converted into detections rather than blocklist entries.',
+    caseFile: {
+      scenario: 'You are operationalizing a threat report on a phishing kit used against your sector.',
+      artifacts: [
+        {
+          label: 'Report indicator set (synthetic)',
+          kind: 'other',
+          content: [
+            'sending IPs: 14 (12 on bulletproof ASNs, median age 3 days)',
+            'subjects: 41 variants across two waves (wave 2 changed template)',
+            'kit traits: X-Mailer header order stable; URL pattern /auth/{token}/step2; landing uses 3-font fingerprint',
+            'prior campaigns with same kit family: 4 (all shared the URL pattern and font fingerprint)',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Campaign Analysis',
+    q: 'The clustering evidence below joins two incidents your team worked. What does the shared infrastructure pattern support?',
+    options: [
+      'Coincidence — registrars reuse nameservers, so the overlap is meaningless',
+      'One operator or shared toolkit: identical naming algorithm, same registrar window, same NS hosting pattern across both incidents — the campaigns cluster at the infrastructure layer even though the malware families differ',
+      'The same victim was targeted twice, so it is one incident',
+      'A false positive in passive DNS — the tool reported overlaps that do not exist',
+    ],
+    answer: 1,
+    explain: 'Clustering is disciplined pattern-matching: a DGA-style naming algorithm (same consonant-vowel skeleton, same length) plus same-window registrations on the same registrar with the same NS hosting is operator-or-toolkit-level identity — and differing malware families across the cluster is expected (affiliates rent the same access or infrastructure kit). The defensive value is predictive: the NEXT domains from the same algorithm become hunt queries rather than surprises.',
+    caseFile: {
+      scenario: 'You are deciding whether two separate incidents belong to one campaign.',
+      artifacts: [
+        {
+          label: 'Infrastructure comparison — incidents A and B (synthetic)',
+          kind: 'dns',
+          content: [
+            'incident A domains: xivaneq.com, boqutari.net, lusamedo.io (12–14 chars, cvcvcvc pattern)',
+            'incident B domains: fapirelu.com, sogaveta.net, runemida.io (same pattern)',
+            'registrar: all 6 registered at same registrar, 2026-11-02–2026-11-05, privacy proxy on',
+            'nameservers: ns1/ns2.dns-host-77.invalid for all 6',
+            'malware: incident A = loader family X; incident B = loader family Y (different families)',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Feed Grading',
+    q: 'A commercial feed trial is being evaluated. The metrics below are the trial results. What is the honest assessment?',
+    options: [
+      'Excellent — 45,000 indicators per day is high value',
+      'Excellent — 3% of indicators matched our telemetry, which proves relevance',
+      'Poor value: 1,354 matches over 90 days with 6 true positives is a 0.4% precision at 15 matches/day — the queue cost dwarfs the yield, and the 12-hour median age misses the freshness window where blocking helps',
+      'The trial was too short — extend it a year before judging',
+    ],
+    answer: 2,
+    explain: 'Feed value = precision × freshness × actionability: 6 true positives from 1,354 matches means 99.6% of the matching work was wasted, and a 12-hour median indicator age means even the true positives arrive after most sessions are done. The honest options are negotiate to a higher-tier feed tier, filter to their highest-confidence subsets, or drop the integration — volume-per-day is a marketing number, decision-changed-per-dollar is the only evaluation metric.',
+    caseFile: {
+      scenario: 'Ninety-day feed trial review for a commercial indicator feed.',
+      artifacts: [
+        {
+          label: 'Feed trial metrics (synthetic)',
+          kind: 'other',
+          content: [
+            'indicators delivered: 4.05M (~45k/day)',
+            'matches against estate telemetry: 1,354 (0.03% of delivered)',
+            'true positives after triage: 6 (precision of matches: 0.4%)',
+            'median indicator age at first sighting: 12 hours (median blocking useful window: <2 hours)',
+            'analyst hours consumed by feed-driven triage: ~40 hours',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Attribution Support',
+    q: 'An executive asks "who did it?" for the incident below. What is the defensible intelligence answer?',
+    options: [
+      'Name the APT from the closest vendor report — executives need a name to plan',
+      'Refuse to answer — attribution is impossible without government sources',
+      'State what the evidence supports at each layer: the TTPs cluster with a tracked actor group (moderate confidence), the infrastructure overlaps one prior campaign (low-to-moderate), naming a specific nation-state is not supported — and present what additional evidence would move each confidence level',
+      'Say "China" — most intrusions in the sector trace there',
+    ],
+    answer: 2,
+    explain: 'Attribution is a confidence ladder, not a name: TTP clustering, infrastructure overlap and tradecraft lineage each carry separate confidence, and the honest product states the levels plus what would move them (a sample, a second-campaign pivot, tooling provenance). Executives can act on "tracked group X, moderate confidence, here is the evidence quality" — a bare name borrowed from a vendor report is a decision risk dressed as an answer.',
+    caseFile: {
+      scenario: 'Post-incident briefing request for attribution judgment.',
+      artifacts: [
+        {
+          label: 'Evidence summary for attribution (synthetic)',
+          kind: 'other',
+          content: [
+            'TTPs: initial access via supplier VPN + custom loader → 87% overlap with tracked cluster T-412 (4 prior campaigns)',
+            'infrastructure: 2 of 7 C2 domains share NS with a T-412-adjacent campaign (1 prior sighting)',
+            'tooling: loader is novel (no public or tracked family match)',
+            'language artifacts: compile paths in UTC+3, no locale strings',
+            'vendor reporting: two vendors attribute similar TTPs to different named groups',
+          ].join('\n'),
+        },
+      ],
+    },
+  },
+  {
+    topic: 'Investigation — Operationalization',
+    q: 'A strategic intelligence product lands in the SOC queue. What is the correct routing and conversion?',
+    options: [
+      'File it for annual review — strategic products are not operational',
+      'Broadcast it to all analysts and let each decide',
+      'Extract the decision-relevant layer: which of our controls the named trends stress-test (hunt hypotheses for the TTPs we can witness, detection candidates for the behaviors with telemetry, a data-requirement entry for the rest) — routed to the teams that own each layer, with the strategic document itself filed as context',
+      'Convert every named TTP into a blocking rule immediately',
+    ],
+    answer: 2,
+    explain: 'Operationalization is translation by layer: a strategic product names trends; the SOC\'s job is to convert each trend into the artifacts its consumers can act on — hunt hypotheses where hunting can witness the behavior, detection candidates where telemetry supports a rule, data requirements where it does not yet — and file the source as context for the next requirement cycle. Blanket broadcast wastes it, blanket blocking misreads it, and filing it away proves the program produces paper instead of decisions.',
+    caseFile: {
+      scenario: 'A strategic assessment of AI-assisted intrusion trends arrives during quarterly planning.',
+      artifacts: [
+        {
+          label: 'Strategic product + estate context (synthetic)',
+          kind: 'other',
+          content: [
+            'product: "AI-assisted social engineering will dominate initial access within 18 months" (moderate confidence)',
+            'named TTPs: deepfake voice approval fraud; LLM-crafted lures; quishing (QR phishing)',
+            'estate context: voice-approval process for wire transfers exists (finance, 4 people)',
+            '              QR codes appear in 2 sanctioned workflows; mail gateway lacks QR detonation',
+            'current detections for the named TTPs: none',
           ].join('\n'),
         },
       ],

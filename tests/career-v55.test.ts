@@ -56,9 +56,9 @@ describe('v55: exam counts in copy match the real meta', () => {
     expect(coursesText).not.toContain('100 questions')
   })
 
-  test('specialist + wire exams are 45 questions', () => {
+  test('advanced certifications (NET/CLOUD/DET/CTI) are 110 questions', () => {
     for (const e of ACADEMY_EXAM_META.filter((x) => ['wire', 'cloud', 'det', 'cti'].includes(x.id))) {
-      expect(e.count).toBe(45)
+      expect(e.count).toBe(110)
     }
   })
 
@@ -66,8 +66,8 @@ describe('v55: exam counts in copy match the real meta', () => {
     for (const id of ['scholar-l1', 'scholar-l2', 'scholar-l3']) {
       expect(ACHIEVEMENTS.find((a) => a.id === id)?.desc).toContain('110 questions')
     }
-    expect(ACHIEVEMENTS.find((a) => a.id === 'scholar-wire')?.desc).toContain('45 questions')
-    expect(ACHIEVEMENTS.find((a) => a.id === 'scholar-wire')?.desc).not.toContain('40 questions')
+    expect(ACHIEVEMENTS.find((a) => a.id === 'scholar-net')?.desc).toContain('110 questions')
+    expect(ACHIEVEMENTS.find((a) => a.id === 'scholar-net')?.desc).not.toContain('45 questions')
   })
 })
 

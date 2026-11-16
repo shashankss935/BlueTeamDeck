@@ -151,6 +151,78 @@ export interface CorrelationEvidence {
   note: string
 }
 
+// ============================================================
+// v77 — corporate-context layer: the records a real analyst at a
+// real company pivots through alongside the security telemetry.
+// HR context, change tickets, asset inventory and prior activity
+// on the same entities. Built per template family so the records
+// AGREE or DISAGREE with the activity exactly the way company
+// records do in a live SOC — authorization evidence lives here.
+// ============================================================
+
+/** HR record for the involved user (or the asset's primary user). */
+export interface HrContext {
+  employee: string            // display name
+  title: string               // job title
+  department: string
+  manager: string
+  site: string                // 'HQ — Ashburn, US'
+  hireDate: string            // ISO date
+  /** travel / leave status RIGHT NOW — the classic authorization pivot */
+  status: 'active — on site' | 'active — remote' | 'active — approved travel' | 'active — PTO this week' | 'remote — other region'
+  /** HR flags an analyst may see (with SOC-manager/HR gate notes) */
+  flags: string[]             // e.g. 'notice period ends in 2 weeks (insider signal — route via SOC manager)'
+  /** What the HR record says about the observed geo/hours, or null */
+  travelNote?: string         // e.g. 'approved travel: Frankfurt DE, Mon–Thu this week'
+}
+
+/** One change/ticket record that may or may not cover this activity. */
+export interface ChangeRecord {
+  id: string                  // CHG-4021
+  title: string
+  window: string              // 'Mon 02:00–04:00 UTC (approved)'
+  requester: string
+  approver: string
+  /** does this ticket actually cover the alert's activity? */
+  covers: boolean
+  note: string                // what it covers / why it does not
+}
+
+/** CMDB-style asset inventory record. */
+export interface AssetContext {
+  name: string
+  role: string
+  criticality: 'Tier-0' | 'Tier-1' | 'Tier-2' | 'Tier-3'   // DC/Tier-0 → dev sandbox/Tier-3
+  businessOwner: string
+  itOwner: string
+  dataClassification: 'Public' | 'Internal' | 'Confidential' | 'Restricted (PII/PCI/PHI)'
+  environment: 'Production' | 'Staging' | 'Development'
+  exposure: string            // 'internet-facing (DMZ)' / 'internal only'
+  patchedWithin: string       // 'patch cycle: monthly, last 9 days ago'
+  notes: string[]
+}
+
+/** Prior SOC activity on the same entities — the "have we seen this before" pivot. */
+export interface PriorActivity {
+  when: string                // '3 weeks ago' / 'yesterday'
+  what: string
+  outcome: string             // 'closed benign (authorized pen test)' etc.
+  sameEntity: string          // which entity matched
+}
+
+/** The full corporate-context bundle attached to an alert's evidence. */
+export interface CorpContext {
+  hr: HrContext
+  /** open/closed change records touching the asset or user (may be empty) */
+  changes: ChangeRecord[]
+  asset: AssetContext
+  /** prior alerts/incidents sharing user/host/infra */
+  priors: PriorActivity[]
+  /** Department peers who plausibly generate the same activity — the
+   *  "is this normal for the team" comparison a real analyst makes. */
+  peerBaseline?: string       // e.g. '3 of 6 finance analysts run bulk exports at quarter close'
+}
+
 export interface TimelineEvent { ts: string; actor: string; event: string; details?: string }
 
 // v12 — typed investigation entity (Sentinel/Defender XDR style)
@@ -186,6 +258,9 @@ export interface AlertEvidence {
   file?: FileMeta
   cloud?: CloudMeta
   correlation?: CorrelationEvidence[]
+  /* v77 — the corporate records a real analyst pivots through:
+   * HR status, change tickets, asset inventory, prior activity. */
+  corp?: CorpContext
 }
 
 export interface EngineAlert {
@@ -246,6 +321,12 @@ export interface EngineAlert {
   burstId?: string
   /** base alert id when eventKind = 'duplicate' (near-duplicate refire) */
   duplicateOf?: string
+  /** v60.1 P1B: variant applied to the built alert (grading-side only —
+   *  stripped by toPublicAlert like templateKey; the UI never needs it) */
+  variantKey?: string
+  /** v60.1 P1B: variant tell marker — the defensible indicator (TP) or the
+   *  benign tell (FP) that the evidence must support; grading-side only */
+  variantTell?: string
 }
 
 export interface ChainContext {
@@ -285,10 +366,15 @@ let _rngSeeded = false
 export function setSeed(seed: number): void {
   _rngState = (seed >>> 0) || 1
   _rngSeeded = true
+  // v66: a new seed is a new run — the anti-repeat title bags hold strings
+  // interpolated under the PREVIOUS run's facts; serving them would break
+  // title/body agreement and replay determinism
+  resetTitleBags()
 }
 
 export function clearSeed(): void {
   _rngSeeded = false
+  resetTitleBags()
 }
 
 export function seedActive(): boolean {
@@ -361,6 +447,69 @@ export function pick<T>(arr: readonly T[]): T {
   return arr[rr(0, arr.length - 1)]
 }
 
+// ============================================================
+// v66 — ANTI-REPEAT SHUFFLE BAG (title variety).
+// The alert FACTS already vary per alert (counts, users, hosts, hashes),
+// but headlines were one hardcoded string per template, so the queue read
+// as the same alert firing forever ("Phishing email with macro attachment
+// delivered to users" x N). Titles now come from per-template POOLS drawn
+// through a shuffle bag: full-pool coverage before any reuse, and the
+// same phrasing can NEVER appear twice in a row — while every draw stays
+// on the session-seeded stream, so a replayed session replays the same
+// title sequence (v60 P1.10 determinism preserved: picks happen at
+// build/scheduling time in build order).
+// ============================================================
+const BAGS = new Map<string, number[]>()
+const BAG_LAST = new Map<string, number>()
+const BAG_POOL_LEN = new Map<string, number>()
+
+/** v66: reset the title bags (called by setSeed/clearSeed — new run). */
+export function resetTitleBags(): void {
+  BAGS.clear()
+  BAG_LAST.clear()
+  BAG_POOL_LEN.clear()
+}
+
+function reshuffle<T>(pool: readonly T[]): T[] {
+  const out = [...pool]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = rr(0, i)
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  return out
+}
+
+/** Draw the next entry for `key` from its pool. Pool size 1 returns the
+ *  entry unchanged. Deterministic under the seeded stream; consecutive
+ *  draws for the same key are always different ENTRIES.
+ *
+ *  v66b: the bag shuffles INDICES, not entries. Pool phrasings may embed the
+ *  CURRENT call's facts (recipient counts, geo) — a bag that stored strings
+ *  would replay whatever call refilled it, contradicting the fresh alert body
+ *  on later draws. An index resolves through the pool passed to THIS call, so
+ *  title/body agreement is structural; the anti-repeat and full-coverage
+ *  bag semantics are unchanged (index identity == entry identity while the
+ *  pool array is stable, which every call site guarantees). */
+export function pickBag<T>(key: string, pool: readonly T[]): T {
+  if (pool.length <= 1) return pool[0] as T
+  let bag = BAGS.get(key)
+  const poolChanged = bag !== undefined && BAG_POOL_LEN.get(key) !== pool.length
+  if (!bag || !bag.length || poolChanged) {
+    bag = reshuffle(pool.map((_, i) => i))
+    // reshuffle boundary: if the first card equals the last served one,
+    // swap it to the end so the anti-repeat guarantee holds across refills
+    const prev = BAG_LAST.get(key)
+    if (prev !== undefined && bag[0] === prev && bag.length > 1) {
+      ;[bag[0], bag[bag.length - 1]] = [bag[bag.length - 1]!, bag[0]!]
+    }
+    BAGS.set(key, bag)
+    BAG_POOL_LEN.set(key, pool.length)
+  }
+  const idx = bag.shift() as number
+  BAG_LAST.set(key, idx)
+  return pool[idx] as T
+}
+
 export function hex(len: number): string {
   let s = ''
   for (let i = 0; i < len; i++) s += '0123456789abcdef'[rr(0, 15)]
@@ -411,8 +560,15 @@ export function visibilityPolicy(difficulty: Difficulty | undefined | null): Vis
 }
 
 /** The alert as the browser may see it: everything EXCEPT the grading
- *  key and the difficulty-controlled material (removed by policy). */
-export type PublicAlert = Omit<EngineAlert, 'groundTruth' | 'levels' | 'templateKey'>
+ *  key and the difficulty-controlled material (removed by policy).
+ *  v73d: `levels` (L1/L2/L3 tier routing) rides the wire again — the
+ *  v58/v59 behavior. It is NOT grading material: the same level triple
+ *  is shared by many templates, noise templates map to L1/L2 too, and
+ *  it never answers "is this a true positive?". Alert Triage's L1/L2/L3
+ *  queues need it; hiding it (v60 P1.1) flattened every queue to all
+ *  levels. templateKey stays hidden (that one + the catalogue WOULD
+ *  fingerprint ground truth). */
+export type PublicAlert = Omit<EngineAlert, 'groundTruth' | 'templateKey'>
 
 /** Server-side grading record, keyed by alert id. Produced by the engine
  *  for every generated alert, stored by the platform at ingest, and read
@@ -430,13 +586,16 @@ export interface GradingRecord {
   /** session seed + this alert's ordinal in the run (replay handle) */
   seed: number
   ordinal: number
+  /** v60.1 P1B: the variant applied (variant system key), if any — the
+   *  blueprint derives from (templateKey, variantKey, seed, ordinal) */
+  variantKey?: string
 }
 
 /** Strip the always-hidden grading keys, then apply the visibility policy
  *  to the controlled material. Returns a NEW object; the input is untouched. */
 export function toPublicAlert(a: EngineAlert, policy?: VisibilityPolicy): PublicAlert {
   const p = policy ?? visibilityPolicy('training')
-  const { groundTruth: _g, levels: _l, templateKey: _t, ...rest } = a
+  const { groundTruth: _g, templateKey: _t, variantKey: _vk, variantTell: _vt, ...rest } = a
   // mutate through a record view: several EngineAlert fields are required,
   // so `delete` is not expressible on the PublicAlert type directly
   const out = rest as PublicAlert
@@ -477,6 +636,7 @@ export function toGradingRecord(
     chainId: a.chainId,
     seed: meta.seed,
     ordinal: meta.ordinal,
+    variantKey: a.variantKey,
   }
 }
 
@@ -557,7 +717,15 @@ export const INTEL_HITS: Record<string, IntelHit[]> = {
 }
 
 // ---------- alert id generator ----------
-let alertSeq = 0
+// v67 restart-collision fix: the sequence used to restart at 0 in every
+// process, so a same-day engine restart re-minted ids the platform had
+// already ingested — and the idempotent ingest then silently dropped the
+// NEW alerts as duplicates. A per-process random base spreads each boot
+// across the day's 4-digit sequence space; within one process uniqueness
+// is unchanged (the counter still strictly increases). Deliberately NOT
+// drawn from the seeded stream: ids must differ across replays of the
+// same session seed (that replay was exactly the collision case).
+let alertSeq = Math.floor(Math.random() * 10_000)
 export function makeAlertId(): string {
   alertSeq += 1
   const d = new Date()

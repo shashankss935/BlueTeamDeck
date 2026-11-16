@@ -121,17 +121,17 @@ vendor-B platform feed    breadth      PIR-1         PRUNED
                                          volume, 0 unique
                                          answers, 2 yrs)
 
-THE QUARTER\'S DECISIONS (the portfolio managed):
+THE QUARTER'S DECISIONS (the portfolio managed):
  1. vendor-B pruned: volume without contribution — the
     clearest pruning case in two years
  2. the own-telemetry source FORMALIZED: the retro-hunt
-    program\'s outputs now tagged with EEI fields, feeding
+    program's outputs now tagged with EEI fields, feeding
     PIR answers as first-class collection
  3. one new source added: a malware-config sharing
-    community (the l3-19 pipeline\'s peer exchange) —
-    added against PIR-1\'s EEI gaps, not vendor enthusiasm
+    community (the l3-19 pipeline's peer exchange) —
+    added against PIR-1's EEI gaps, not vendor enthusiasm
 
-THE LESSON (the plan\'s own header): collection is a
+THE LESSON (the plan's own header): collection is a
   portfolio with a budget of attention; volume spends it;
   answers earn it.`,
         fields: [
@@ -205,7 +205,7 @@ SCORING: H2 survives with zero inconsistencies; H1 has two;
   (would be HIGH with direct builder-market evidence of a
   second purchaser — the named gap).
 
-ESTIMATIVE STATEMENT (the product\'s sentence):
+ESTIMATIVE STATEMENT (the product's sentence):
 "We assess with moderate-high confidence that at least two
  operators use the ExampleLoader platform independently
  (two config namespaces on disjoint infrastructure, shared
@@ -353,7 +353,7 @@ WHAT FULL ATTRIBUTION WOULD REQUIRE (the cost side, for
   - likely external-partner engagement (months, cost,
     and STILL probabilistic at the end)
 
-THE PRECEDENT QUOTED (the program\'s own history): the
+THE PRECEDENT QUOTED (the program's own history): the
   only attribution this program ever completed — a 2023
   insider-sale case — required 4 evidence classes, 5
   months, and external partners. It changed exactly one
@@ -520,7 +520,7 @@ STEP 3 — THE PRODUCT UPDATE (what consumers see):
   forecast (confidence LOW, stated: dev versions are seen
   before deployment ~60% of the time in our records).
 
-THE WORKFLOW\'S POINT: three samples became clustering
+THE WORKFLOW'S POINT: three samples became clustering
   evidence, market intelligence and a detection heads-up
   overnight — because configs flow as STRUCTURE into the
   platform, not as prose into reports.`,
@@ -585,7 +585,7 @@ THE MODEL (what the tracking yields):
     shifts (GEN-3 landed 6 days before the OAuth-variant
     activity) — transitions as early-warning signals
 
-THE FORECAST (the product\'s forward-looking edge):
+THE FORECAST (the product's forward-looking edge):
   "Expect GEN-5 within 4-6 weeks, likely registrar-R3,
   naming pattern intact. Detection: pattern-watch (the
   registrar+proxy+naming compound) catches generation-5
@@ -719,7 +719,7 @@ THE LOOP (weekly, per policy):
     SaaS subdomains we use)
  3. HITS -> the pre-incident workflow
 
-THIS WEEK\'S HIT (the loop working):
+THIS WEEK'S HIT (the loop working):
   log batch contains corp.example credentials for 3 users
   (browser-saved passwords, cookies, and the SSO session
   artifacts)
@@ -727,7 +727,7 @@ THIS WEEK\'S HIT (the loop working):
 THE PRE-INCIDENT WORKFLOW (before any incident exists):
  1. identify the affected users from the log (they are
     victims of an info-stealer infection — somewhere,
-    possibly personal devices: the log\'s system metadata
+    possibly personal devices: the log's system metadata
     tells which)
  2. corporate-managed devices with stealer infections ->
     full endpoint case (the L1-22 stealer signature)
@@ -743,7 +743,7 @@ THE PRE-INCIDENT WORKFLOW (before any incident exists):
     domains present -> the sharing obligation fires,
     per cti-16 and the ISAC channel)
 
-THE LOOP\'S VALUE, MEASURED: this cycle caught 2
+THE LOOP'S VALUE, MEASURED: this cycle caught 2
   credential exposures BEFORE use (window: days-to-weeks
   between log listing and criminal use, per the market
   research) — the cheapest prevention the program runs.`,
@@ -823,7 +823,7 @@ THE ASSESSMENT SENTENCE (the layers, composed):
  doctrine analyses). Organizational attribution: not
  attempted (no decision requires it; cti-05 discipline)."
 
-THE SEPARATION TEST (the product\'s own audit line):
+THE SEPARATION TEST (the product's own audit line):
 a reader accepting ONLY layer 1 still holds a complete,
 defensible intelligence product; layer 2 adds
 interpretation, clearly priced as such.`,
@@ -895,7 +895,7 @@ COLLECTION EVENTS (each: source, time, method, capture):
 LEGAL BOUNDARY CHECK (per jurisdiction policy):
   all sources public-record services; no authentication
   circumvention; no ToS-violating scraping (the collection
-  plan\'s pre-cleared source list — checked BEFORE the op,
+  plan's pre-cleared source list — checked BEFORE the op,
   logged here for the record)
 
 OUTPUT: the GEN-4 expansion objects (2 new domains ->
@@ -948,11 +948,11 @@ OUTPUT: the GEN-4 expansion objects (2 new domains ->
  logistics firm, Region-X, $4k"
 
 THE LADDER (each rung before the claim ascends):
- RUNG 1 — provenance: the listing\'s channel, account age,
+ RUNG 1 — provenance: the listing's channel, account age,
    prior listing history (account: 14 months, 9 prior
    listings, 4 independently confirmed real) -> the SELLER
    has a reputation base: NOT fiction-class
- RUNG 2 — internal consistency: the listing\'s details
+ RUNG 2 — internal consistency: the listing's details
    (VPN vendor, region, org size) — internally consistent,
    no contradictions with public info about the implied
    sector
@@ -1038,7 +1038,7 @@ THE RECOMMENDATIONS (named actions, in the product):
 THE TRAIL (what the recommendations became):
  R1 → hunt H-2026-31 (scheduled, ran, 2 GEN-5 domains
    caught in their FIRST hours — the forecast paying off
-   exactly as modeled: cti-10\'s "scheduled, not hoped")
+   exactly as modeled: cti-10's "scheduled, not hoped")
  R2 → DET-131 (drafted from the worksheet; validated;
    caught the first OAuth-variant grant 11 days later)
  R3 → the posture review ran; backup immutability
@@ -1095,7 +1095,7 @@ THE VALUE RECORD (the loop, measured):
         label: 'The product line, one intelligence event rendered three ways', source: 'Product archive (synthetic training data)',
         kind: 'other',
         content: `EVENT: CL-118 GEN-5 confirmed + OAuth variant active
-(the operationalization trail\'s source) [SYNTHETIC DATA]
+(the operationalization trail's source) [SYNTHETIC DATA]
 
 PRODUCT 1 — FLASH (event-driven, SOC + engineering, 300 words):
  HEADLINE: finance-targeting campaign adds identity-
@@ -1110,12 +1110,12 @@ PRODUCT 1 — FLASH (event-driven, SOC + engineering, 300 words):
    the pattern guidance stands)
 
 PRODUCT 2 — WEEKLY BRIEF (all-SOC, 1 page):
- the flash\'s item, contextualized: campaign posture
+ the flash's item, contextualized: campaign posture
  (dossier link), what we did (the catches), what watch-
  items persist. Five minutes of reading, one action link.
 
 PRODUCT 3 — EXECUTIVE BRIEF (quarterly, 2 pages):
- the event as trend: "the estate\'s most active revenue-
+ the event as trend: "the estate's most active revenue-
    threat has shifted toward identity persistence — our
    detection investment tracked it (catches cited); the
    residual risk is personal-device exposure (the stealer-
@@ -1123,9 +1123,9 @@ PRODUCT 3 — EXECUTIVE BRIEF (quarterly, 2 pages):
  No indicators. No queries. The risk sentence a board
  can use, sourced from the trails.
 
-THE PRODUCT LINE\'S RULE: one event, three renderings,
+THE PRODUCT LINE'S RULE: one event, three renderings,
  zero translation loss — each carries the SAME assessment
- at its audience\'s altitude, and each names its own
+ at its audience's altitude, and each names its own
  shelf-life.`,
         fields: [
           { name: 'the flash structure', meaning: 'headline/changed/action/shelf-life: the 300-word format that actually gets read and acted on' },
@@ -1182,7 +1182,7 @@ YIELDS (the measured side, all trail-sourced):
     (the stealer loop, window-days measured); 1
     infrastructure generation caught in first hours
     (GEN-5, the forecast paying off)
- 4. decision influence: the executive brief\'s budget
+ 4. decision influence: the executive brief's budget
     option (personal-device coverage) was funded — the
     product-to-decision-to-action chain, complete and
     cited
@@ -1191,17 +1191,17 @@ SHARING RECIPROCITY (the ledger):
  received: 6 case correlations, 14 config extractions,
     3 victimology corroborations from the community
  contributed: 2 campaign clusters (full dossiers,
-    TLP:AMBER), 31 config extractions (the pipeline\'s
+    TLP:AMBER), 31 config extractions (the pipeline's
     surplus), 4 stealer-log partner notifications
-    (cti-12\'s obligation, discharged)
+    (cti-12's obligation, discharged)
  ratio: net contributor — the position that keeps the
     channel open in lean quarters
 
-THE METRICS LESSON (the report\'s closing paragraph):
+THE METRICS LESSON (the report's closing paragraph):
  the program costs [number] and returns [the four yield
- classes, each counted]. Next year\'s targets: PIR answer
+ classes, each counted]. Next year's targets: PIR answer
  rate 13/14, the Azure gap closed, operationalization
- yield +20%. The numbers are the program\'s defense and
+ yield +20%. The numbers are the program's defense and
  its improvement plan — which is what measurement is FOR.`,
         fields: [
           { name: 'the costs line', meaning: 'the honest denominator: FTE, platforms, access — value is a ratio, and ratios need both terms' },

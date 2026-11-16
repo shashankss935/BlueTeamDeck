@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getZai } from '@/lib/soc/zai'
 import { db } from '@/lib/db'
 import {
-  LEVEL_PERSONA, TRACK_PROBES, TRACK_META, bankStats, buildProcess, processLength, rubricScore,
+  LEVEL_PERSONA, TRACK_PROBES, TRACK_META, bankStats, buildProcess, mergeResumeQuestions, processLength, rubricScore,
   type BankQuestion, type BuiltProcess, type InterviewLevel, type ProcessRound, type RoundKind,
 } from '@/lib/soc/interview-bank'
 import { HANDS_ON_PROBES } from '@/lib/soc/interview-bank-hands-on'
+import {
+  extractResumeText, parseResume, resumeQuestions, resumeContextLine,
+  MAX_RESUME_CHARS, type ResumeProfile,
+} from '@/lib/soc/interview-resume'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -46,6 +50,8 @@ interface AnswerRecord {
   aiScored: boolean
   followUp?: { text: string; aiGenerated: boolean; answer?: string; score?: number }
   done: boolean
+  /** v67: transcript re-grades are capped at one per question (anti re-roll). */
+  regrades?: number
 }
 
 interface RoomSession {
@@ -57,6 +63,11 @@ interface RoomSession {
   answers: AnswerRecord[]
   followUpOpen: { questionId: string; text: string; aiGenerated: boolean } | null
   finished: boolean
+  /* v78 resume layer: the parsed profile (name/tools/claims) stays
+   * server-side; the client only sees a summary chip + which questions
+   * came from the resume. */
+  resume?: ResumeProfile
+  resumeLine?: string // one-line summary injected into AI grading prompts
 }
 
 const g = globalThis as unknown as { __socInterviewRooms?: Map<string, RoomSession> }
@@ -127,6 +138,19 @@ function sessionPayload(s: RoomSession) {
       role: persona.role,
       intro: persona.intro,
     },
+    // v78: public resume summary — names and counts only, never the raw
+    // resume text or the claims themselves (those are grading material).
+    resume: s.resume
+      ? {
+          name: s.resume.name || null,
+          title: s.resume.title || null,
+          years: s.resume.years || null,
+          tools: s.resume.tools.slice(0, 8),
+          certs: s.resume.certs.slice(0, 6),
+          skills: s.resume.skills.slice(0, 8),
+          resumeQuestionCount: s.process.questions.filter((q) => q.source === 'resume').length,
+        }
+      : null,
     rounds: s.process.rounds.map((r) => ({
       key: r.key,
       label: r.label,
@@ -175,13 +199,17 @@ interface PanelVerdict {
 /** ONE LLM call per answer: score + coaching + the interviewer's spoken
  *  acknowledgement (referencing what the candidate actually said) + the
  *  follow-up probe for imperfect answers. Falls back to null so the
- *  deterministic rubric + canned ack/probe keep the session alive offline. */
+ *  deterministic rubric + canned ack/probe keep the session alive offline.
+ *  v78: when the session carries a resume, the panelist has "read it" —
+ *  the resume summary is injected into the system prompt, and resume-
+ *  derived questions are tagged so the model knows it is probing the
+ *  candidate's OWN claims, not the bank. */
 async function aiPanelTurn(
   level: InterviewLevel,
   q: BankQuestion,
   kind: RoundKind,
   answer: string,
-  opts?: { followUp?: string },
+  opts?: { followUp?: string; resumeLine?: string },
 ): Promise<PanelVerdict | null> {
   if (AI_FORCED_OFF) return null
   try {
@@ -189,10 +217,18 @@ async function aiPanelTurn(
     const persona = LEVEL_PERSONA[level]
     const directive = kind === 'capstone' ? CAPSTONE_GRADE_DIRECTIVE : kind === 'hands-on' ? HANDS_ON_GRADE_DIRECTIVE : ''
     const secondTurn = opts?.followUp
+    const resumeCtx = opts?.resumeLine
+      ? `RESUME CONTEXT (you have read this candidate's resume before the interview): ${opts.resumeLine}
+`
+      : ''
+    const resumeTag = q.source === 'resume'
+      ? `This question is [FROM RESUME] — it quotes or references the candidate's own resume. Grade it like a panelist holding their resume: credibility, specificity and honesty about their actual role matter more than textbook completeness. Vague or inflated answers to their OWN claims must score low.
+`
+      : ''
     const system = `${persona.gradeStyle}
 ${SEMANTIC_GRADING_DIRECTIVE}
 ${directive}
-${secondTurn ? "This is the candidate's SECOND TURN — they answered a follow-up after an imperfect first answer. Judge whether the follow-up shows genuine depth or just recovery. " : ''}You are ${persona.name}, speaking OUT LOUD to the candidate in a voice interview. Respond with EXACTLY five lines and nothing else:
+${resumeCtx}${resumeTag}${secondTurn ? "This is the candidate's SECOND TURN — they answered a follow-up after an imperfect first answer. Judge whether the follow-up shows genuine depth or just recovery. " : ''}You are ${persona.name}, speaking OUT LOUD to the candidate in a voice interview. Respond with EXACTLY five lines and nothing else:
 SCORE: <integer 0-100>
 VERDICT: <one short sentence, interviewer voice, about their answer's substance>
 NOTE: <one sentence, the single most valuable coaching point>
@@ -238,9 +274,11 @@ ${secondTurn ? `Follow-up you asked: ${secondTurn}\nCandidate's follow-up answer
   }
 }
 
-/** Offline probe: pick from the track's canned probes deterministically
- *  (knowledge tracks first, then the hands-on tracks). */
+/** Offline probe: the question's own canned probe first (resume questions
+ *  ship one), then the track's canned probes deterministically (knowledge
+ *  tracks first, then the hands-on tracks). */
 function cannedProbe(level: InterviewLevel, q: BankQuestion): string {
+  if (q.probe) return q.probe
   const probes = TRACK_PROBES[level][q.track] ?? HANDS_ON_PROBES[level][q.track]
   if (probes?.length) return probes[q.id.length % probes.length]!
   return 'Interesting — now give me the concrete steps you would take, in order.'
@@ -329,12 +367,71 @@ export async function GET(req: NextRequest) {
 
 /* ---------------- POST: session lifecycle ---------------- */
 
+/** v78: the candidate's simulation record for the resume-vs-record
+ *  question — graded attempt count, average and weakest skill, the same
+ *  signals the legacy Grill used. Returns nulls when the record is thin
+ *  (the record question then simply does not generate). */
+async function simulationRecord(): Promise<{ attempts: number; avgPct: number; weakestSkill: string | null } | null> {
+  try {
+    const rows = await db.trainingAttempt.findMany({ orderBy: { completedAt: 'desc' }, take: 12 })
+    if (!rows.length) return null
+    let got = 0, max = 0
+    const skillAgg: Record<string, { got: number; max: number }> = {}
+    for (const r of rows) {
+      got += r.score
+      max += r.maxScore
+      try {
+        const ss = JSON.parse(r.skillScores) as Record<string, { got: number; max: number }>
+        for (const [k, v] of Object.entries(ss)) {
+          const a = (skillAgg[k] ??= { got: 0, max: 0 })
+          a.got += v.got; a.max += v.max
+        }
+      } catch { /* corrupt row */ }
+    }
+    const weakest = Object.entries(skillAgg)
+      .filter(([, v]) => v.max > 0)
+      .map(([k, v]) => ({ k, pct: v.got / v.max }))
+      .sort((a, b) => a.pct - b.pct)[0]
+    return {
+      attempts: rows.length,
+      avgPct: max ? Math.round((got / max) * 100) : 0,
+      weakestSkill: weakest?.k ?? null,
+    }
+  } catch {
+    return null
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as Record<string, unknown>
-    const type = body?.type
+    // v78: resume upload + session start both arrive as multipart when a
+    // file is attached, JSON otherwise. Parse once into one body; `type`
+    // stays a single source of truth for every branch below.
+    let body: Record<string, unknown> = {}
+    let resumeFile: { name: string; buf: Buffer } | null = null
+    if (req.method === 'POST' && (req.headers.get('content-type') ?? '').includes('multipart/form-data')) {
+      const form = await req.formData()
+      const t = form.get('type')
+      if (typeof t === 'string') body.type = t
+      const lvl = form.get('level')
+      if (typeof lvl === 'string') body.level = lvl
+      const len = form.get('length')
+      if (typeof len === 'string') body.length = len
+      const rt = form.get('resumeText')
+      if (typeof rt === 'string' && rt.trim()) body.resumeText = rt
+      const f = form.get('resume')
+      if (f && typeof f !== 'string') {
+        const buf = Buffer.from(await f.arrayBuffer())
+        if (buf.length > 0 && buf.length <= 4 * 1024 * 1024) {
+          resumeFile = { name: f.name || 'resume', buf }
+        }
+      }
+    } else {
+      body = (await req.json()) as Record<string, unknown>
+    }
     gcSessions()
     const map = rooms()
+    const type = body?.type
 
     if (type === 'start') {
       const level = body.level
@@ -343,7 +440,38 @@ export async function POST(req: NextRequest) {
       // Default = 'deep', the full process (4 screen · 3 cases · 2+2 capstone).
       const length = typeof body.length === 'string' ? body.length : 'deep'
       if (!isLevel(level)) return NextResponse.json({ ok: false, message: 'level must be L1, L2 or L3' }, { status: 400 })
-      const process = buildProcess(level, length, Math.random)
+
+      // v78: resume layer — extract text (file beats pasted text), parse the
+      // profile, generate resume questions, and MERGE them into the process.
+      // A resume is optional: no resume, no resume questions — the process
+      // runs exactly as before.
+      let resume: ResumeProfile | undefined
+      let resumeQs: BankQuestion[] = []
+      let resumeError: string | null = null
+      try {
+        let text = ''
+        if (resumeFile) {
+          text = await extractResumeText(resumeFile.name, resumeFile.buf)
+        } else if (typeof body.resumeText === 'string') {
+          text = body.resumeText
+        }
+        if (text && text.trim().length >= 40) {
+          if (text.length > MAX_RESUME_CHARS) text = text.slice(0, MAX_RESUME_CHARS)
+          resume = parseResume(text)
+          const record = await simulationRecord()
+          resumeQs = resumeQuestions(resume, level, Math.random, record ?? undefined)
+        } else if (resumeFile) {
+          resumeError = 'could not read any text from that file — try a PDF or paste the text'
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
+        resumeError = /DOCX/i.test(msg)
+          ? 'DOCX resumes are not supported — export as PDF or paste the text (.txt / .md)'
+          : 'resume could not be parsed — try a PDF or paste the text'
+      }
+
+      let process = buildProcess(level, length, Math.random)
+      if (resumeQs.length) process = mergeResumeQuestions(process, resumeQs)
       if (!process.questions.length) return NextResponse.json({ ok: false, message: 'bank empty for this level' }, { status: 500 })
       const session: RoomSession = {
         id: newId(),
@@ -354,13 +482,14 @@ export async function POST(req: NextRequest) {
         answers: [],
         followUpOpen: null,
         finished: false,
+        ...(resume ? { resume, resumeLine: resumeContextLine(resume) } : {}),
       }
       if (map.size >= SESSION_CAP) {
         const oldest = [...map.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0]!
         map.delete(oldest[0])
       }
       map.set(session.id, session)
-      return NextResponse.json({ ok: true, session: sessionPayload(session) })
+      return NextResponse.json({ ok: true, session: sessionPayload(session), ...(resumeError ? { warning: resumeError } : {}) })
     }
 
     const sessionId = typeof body.sessionId === 'string' ? body.sessionId : ''
@@ -385,6 +514,11 @@ export async function POST(req: NextRequest) {
         if (existing?.done && !regrade) {
           return NextResponse.json({ ok: false, message: 'Already answered — move on.' }, { status: 400 })
         }
+        // v67: ONE re-grade per question, not an unlimited re-roll oracle —
+        // resubmitting until the nondeterministic panel yields ≥85 gamed the score.
+        if (regrade && existing && (existing.regrades ?? 0) >= 1) {
+          return NextResponse.json({ ok: false, message: 'Re-grade already used for this question — the panel score stands.' }, { status: 400 })
+        }
         if (regrade && existing) {
           // a re-grade supersedes any pending follow-up on the old transcript
           if (session.followUpOpen?.questionId === questionId) session.followUpOpen = null
@@ -398,7 +532,8 @@ export async function POST(req: NextRequest) {
         let followUpAi = false
         // v40: ONE call returns the score, the coaching, the spoken ack that
         // references the candidate's answer, AND the follow-up probe
-        const verdict = await aiPanelTurn(session.level, q, kind, answer)
+        // v78: the panelist has read the resume when one is on file
+        const verdict = await aiPanelTurn(session.level, q, kind, answer, { resumeLine: session.resumeLine })
         if (verdict) {
           score = verdict.score
           feedback = verdict.feedback
@@ -426,6 +561,7 @@ export async function POST(req: NextRequest) {
           existing.aiScored = aiScored
           existing.done = !followUp
           existing.followUp = followUp ? { text: followUp, aiGenerated: followUpAi } : undefined
+          if (regrade) existing.regrades = (existing.regrades ?? 0) + 1
         } else {
           session.answers.push({
             questionId, answer, score, feedback, aiScored, done: !followUp,
@@ -466,7 +602,7 @@ export async function POST(req: NextRequest) {
       let secondScore = 0
       let secondFeedback = ''
       let aiScored = false
-      const verdict = await aiPanelTurn(session.level, q, kind, answer, { followUp: open.text })
+      const verdict = await aiPanelTurn(session.level, q, kind, answer, { followUp: open.text, resumeLine: session.resumeLine })
       if (verdict) {
         secondScore = verdict.score
         secondFeedback = verdict.feedback

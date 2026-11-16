@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Play, Square, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles,
+  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur } from './bits'
@@ -123,12 +123,18 @@ function CelebrationBanner({ eyebrow, title, sub, icon }: { eyebrow: string; tit
 export function SocApp() {
   const {
     ready, view, setView, init, refresh, progress, shift, engine,
-    act, setIntensity, alerts,
-  } = useSoc()
+    act, setIntensity, alerts, reconnectEngine } = useSoc()
 
   useEffect(() => {
     init()
   }, [init])
+
+  // v70: Investigations moved into Training Lab → Case Room. Old deep
+  // links (#/investigations) and stale store states bounce to Training
+  // Lab, which hosts the Case Room wing.
+  useEffect(() => {
+    if (view === 'investigations') setView('training')
+  }, [view, setView])
 
   // v33: hash deep-link routing — #/triage/alert/ALT-1024 & friends
   useDeepLinks()
@@ -137,6 +143,10 @@ export function SocApp() {
   useCursorFX()   // cursor spotlight + per-card glow (delegated, rAF-throttled)
   useRipple()     // click ripple on every .press / .ripple element
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // v83: the Detection Engine box folds away by default — its telemetry
+  // (generated/uptime/clients/mix + the Alert volume control) is ops-detail,
+  // not something you need staring at you all shift. One click unfolds it.
+  const [engineBoxOpen, setEngineBoxOpen] = useState(false)
   const [confettiFire, setConfettiFire] = useState<number | null>(null)
   const bootLine = useTypewriter('ESTABLISHING UPLINK TO DETECTION ENGINE', 24)
   const { isDark: themeDark, toggle: toggleTheme } = useThemeToggle()
@@ -228,15 +238,6 @@ export function SocApp() {
       run: () => setView(n.id),
     })),
     {
-      id: 'act-shift',
-      label: shift?.active ? 'End shift' : 'Start shift',
-      group: 'Actions',
-      keywords: 'shift start end clock on off begin finish',
-      icon: shift?.active ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />,
-      hint: 'engine',
-      run: () => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' }),
-    },
-    {
       id: 'act-tour',
       label: 'Restart the onboarding tour',
       group: 'Actions',
@@ -278,7 +279,8 @@ export function SocApp() {
       group: 'Actions',
       keywords: `intensity speed engine alert rate ${i.key}`,
       icon: <Zap className="h-4 w-4" />,
-      hint: engine.intensity === i.key ? 'current' : undefined,
+      // v69: highlight the tier actually driving generation
+      hint: (engine.effectiveTier?.key ?? engine.intensity) === i.key ? 'current' : undefined,
       run: () => setIntensity(i.key),
     })),
   ]
@@ -342,12 +344,24 @@ export function SocApp() {
         {/* Engine status — v21 CSS tooltip instead of the native one.
             v25: always names the ENGINE so the pill can't be misread as an
             alert/queue status (the bare "Offline" read like a case state). */}
-        <div className="tip hidden items-center gap-1.5 md:flex" data-tip={engine.connected ? 'Detection engine connected' : 'Detection engine offline — retrying'}>
+        {/* v65: honest tri-state (Live / Reconnecting / Offline) — the old
+            badge said "Engine Retrying" even when socket.io had given up.
+            Click forces a reconnect (fresh ticket + immediate attempt). */}
+        <button
+          type="button"
+          onClick={() => reconnectEngine()}
+          className="tip hidden items-center gap-1.5 md:flex"
+          data-tip={engine.connected
+            ? 'Detection engine connected'
+            : engine.everConnected
+              ? 'Connection dropped — reconnecting automatically. Click to retry now.'
+              : 'Engine not reachable. Start it with: npm run dev:all (or bun mini-services/soc-engine/index.ts). Click to retry now.'}
+        >
           {engine.connected ? <Wifi className="h-3.5 w-3.5 animate-pulse-soft text-emerald-400" /> : <WifiOff className="h-3.5 w-3.5 text-red-400" />}
           <span className={cn('text-[10px] font-semibold uppercase tracking-wider', engine.connected ? 'text-emerald-400' : 'text-red-400')}>
-            {engine.connected ? 'Engine Live' : 'Engine Retrying'}
+            {engine.connected ? 'Engine Live' : engine.everConnected ? 'Engine Reconnecting' : 'Engine Offline'}
           </span>
-        </div>
+        </button>
 
         {/* v32: engine intensity control moved out of the chrome — it is a
             simulation setting, not an operational control. It now lives in
@@ -392,16 +406,6 @@ export function SocApp() {
 
         <NotifBell />
         <ThemeToggle />
-
-        <Button
-          size="sm"
-          variant={shift?.active ? 'destructive' : 'default'}
-          className={cn('press h-7 gap-1.5 text-xs font-black', !shift?.active && 'bg-cyan-500 text-zinc-950 hover:bg-cyan-400')}
-          onClick={() => void act({ type: 'shift', action: shift?.active ? 'end' : 'start' })}
-        >
-          {shift?.active ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          {shift?.active ? 'END SHIFT' : 'START SHIFT'}
-        </Button>
 
         <Clock />
       </header>
@@ -463,34 +467,60 @@ export function SocApp() {
           ))}
 
           <div className="sticky bottom-0 mt-auto bg-sidebar/60 px-4 pb-2 pt-3 backdrop-blur-sm">
-            <div className="glass-inset rounded-lg border border-zinc-800/60 p-2.5 text-[10px] leading-relaxed text-zinc-500">
-              <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-zinc-600">Detection Engine</div>
-              <div>generated <span className="font-mono text-cyan-300/90">{engine.generated}</span> alerts</div>
-              <div>uptime <span className="font-mono text-cyan-300/90">{fmtDur(engine.uptimeSec)}</span></div>
-              <div>clients <span className="font-mono text-cyan-300/90">{engine.clients}</span></div>
-              {/* v59: what the queue is made of — the company-realistic mix
-                  (noise dominates; attacks hide inside; campaigns cluster) */}
-              {engine.mix && engine.mix.noise + engine.mix.attack + engine.mix.campaign > 0 ? (
-                <div className="mt-1" title="v59 queue model — noise/FP-benign singles vs attack singles vs campaign steps">
-                  queue mix{' '}
-                  <span className="font-mono text-zinc-400">
-                    {engine.mix.noise}N / {engine.mix.attack}A / {engine.mix.campaign}C
-                  </span>
-                </div>
-              ) : null}
-              {/* v32: simulation controller — alert-volume intensity lives
-                  here now, out of the operational chrome (⌘K also works) */}
-              {engine.intensities.length ? (
-                <div className="mt-2 border-t border-zinc-800/60 pt-2">
-                  <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-zinc-600">Alert volume</div>
-                  <Segmented
-                    options={engine.intensities}
-                    active={engine.intensity}
-                    onSelect={setIntensity}
-                  />
-                </div>
-              ) : null}
-            </div>
+            {/* v83: semi-hidden telemetry — the Detection Engine box folds to a
+                single quiet line by default. The summary still ticks live
+                (alerts · uptime) so you can tell the engine is breathing, and
+                the caret says "there's more in here". Click to unfold the
+                stats + Alert volume control; ⌘K can retune volume too. */}
+            <button
+              onClick={() => setEngineBoxOpen((v) => !v)}
+              aria-expanded={engineBoxOpen}
+              title={engineBoxOpen ? 'Hide engine telemetry' : 'Detection engine telemetry — generated alerts, uptime, clients, queue mix, alert volume'}
+              className="glass-inset flex w-full items-center gap-2 rounded-lg border border-zinc-800/60 px-2.5 py-1.5 text-left text-[10px] leading-relaxed text-zinc-500 transition-colors hover:border-zinc-700 hover:text-zinc-300"
+            >
+              <Activity className="h-3 w-3 shrink-0 text-zinc-600" aria-hidden />
+              <span className="font-mono text-[9px] uppercase tracking-wider text-zinc-600">Engine</span>
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-mono text-cyan-300/90">{engine.generated}</span> alerts · <span className="font-mono text-cyan-300/90">{fmtDur(engine.uptimeSec)}</span>
+                {engine.mix && engine.mix.noise + engine.mix.attack + engine.mix.campaign > 0 ? (
+                  <span className="text-zinc-600"> · {engine.mix.noise}N/{engine.mix.attack}A/{engine.mix.campaign}C</span>
+                ) : null}
+              </span>
+              <ChevronDown className={cn('h-3 w-3 shrink-0 text-zinc-600 transition-transform', engineBoxOpen && 'rotate-180')} aria-hidden />
+            </button>
+            {engineBoxOpen ? (
+              <div className="glass-inset mt-1 rounded-lg border border-zinc-800/60 p-2.5 text-[10px] leading-relaxed text-zinc-500">
+                <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-zinc-600">Detection Engine</div>
+                <div>generated <span className="font-mono text-cyan-300/90">{engine.generated}</span> alerts</div>
+                <div>uptime <span className="font-mono text-cyan-300/90">{fmtDur(engine.uptimeSec)}</span></div>
+                <div>clients <span className="font-mono text-cyan-300/90">{engine.clients}</span></div>
+                {/* v59: what the queue is made of — the company-realistic mix
+                    (noise dominates; attacks hide inside; campaigns cluster) */}
+                {engine.mix && engine.mix.noise + engine.mix.attack + engine.mix.campaign > 0 ? (
+                  <div className="mt-1" title="v59 queue model — noise/FP-benign singles vs attack singles vs campaign steps">
+                    queue mix{' '}
+                    <span className="font-mono text-zinc-400">
+                      {engine.mix.noise}N / {engine.mix.attack}A / {engine.mix.campaign}C
+                    </span>
+                  </div>
+                ) : null}
+                {/* v32: simulation controller — alert-volume intensity lives
+                    here now, out of the operational chrome (⌘K also works).
+                    v69: the pill tracks the tier ACTUALLY driving generation
+                    (effectiveTier — a session retune wins, admin global takes
+                    the wheel back), not the global baseline. */}
+                {engine.intensities.length ? (
+                  <div className="mt-2 border-t border-zinc-800/60 pt-2">
+                    <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-zinc-600">Alert volume</div>
+                    <Segmented
+                      options={engine.intensities}
+                      active={engine.effectiveTier?.key ?? engine.intensity}
+                      onSelect={setIntensity}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </aside>
 

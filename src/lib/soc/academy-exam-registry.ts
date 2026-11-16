@@ -52,6 +52,13 @@ export const DIFFICULTY_STYLES: Record<string, string> = {
   Hard: 'border-red-500/40 bg-red-500/10 text-red-300',
 }
 
-/** career-gate certifications vs specialist assessments, for the Exam Center groups */
-export const CAREER_EXAMS = EXAM_CATALOG.filter((e) => e.tier !== 'SPECIALIST')
-export const SPECIALIST_EXAMS = EXAM_CATALOG.filter((e) => e.tier === 'SPECIALIST')
+/**
+ * v71: all seven certifications are one equal program — the old
+ * "career gates vs specialist assessments" split is gone. The catalog
+ * is ordered by tier (L1 → L2 → L3), and every exam certifies its
+ * course the same way.
+ */
+export const TIER_ORDER: Record<string, number> = { L1: 0, L2: 1, L3: 2 }
+export const EXAMS_BY_TIER: AcademyExamMeta[] = [...EXAM_CATALOG].sort(
+  (a, b) => (TIER_ORDER[a.tier] ?? 9) - (TIER_ORDER[b.tier] ?? 9),
+)

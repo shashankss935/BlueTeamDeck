@@ -841,7 +841,7 @@ export const L3_LESSON_QUIZZES: QuizBankEntry[] = [
         hint: 'Credential dumping has ONE required behavior — which process memory does it need?',
       },
       {
-        q: 'A scheduled task runs a signed binary from C:\Windows\Temp hourly. What is the correct analytical move?',
+        q: 'A scheduled task runs a signed binary from C:\Windows\Temp hourly. What is the correct analytical move?',  
         options: [
           'Mark benign — the binary is signed',
           'Treat as a candidate: signed binaries run from user-writable/temp paths are a known abuse pattern (DLL sideloading, proxy execution) — adjudicate with baseline, hash reputation and the task creator',

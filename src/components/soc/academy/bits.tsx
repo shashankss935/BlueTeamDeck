@@ -24,10 +24,11 @@ export const REWIND_PASS = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)  // 4 of 
 
 // ---------- tier badge styles ----------
 export const TIER_STYLES: Record<string, string> = {
+  // v71: the SPECIALIST bucket is gone — every course sits on the L1/L2/L3
+  // ladder, so four chip styles cover all seven programs.
   L1: 'border-teal-500/40 bg-teal-500/10 text-teal-300',
   L2: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
   L3: 'border-red-500/40 bg-red-500/10 text-red-300',
-  SPECIALIST: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
 }
 
 // ---------- path accent styles ----------

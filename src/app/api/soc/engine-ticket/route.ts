@@ -4,7 +4,7 @@
 // the assumption is documented in the phase report).
 import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'crypto'
-import { issueEngineTicket, type EngineRole } from '@/lib/soc/shared/engine-ticket'
+import { issueEngineTicket, INSECURE_DEV_SECRET, type EngineRole } from '@/lib/soc/shared/engine-ticket'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +19,11 @@ function devSecret(): string {
   if (process.env.SOC_ENGINE_SECRET) return process.env.SOC_ENGINE_SECRET
   // insecure dev only — the engine accepts anonymous analysts in that mode
   console.warn('[api/soc/engine-ticket] SOC_ENGINE_SECRET is not set — issuing tickets under the insecure-dev fallback secret. Set SOC_ENGINE_SECRET (and drop SOC_ALLOW_INSECURE_DEV) for anything shared.')
-  return 'insecure-dev-secret'
+  // v67: shared constant (src/lib/soc/shared/engine-ticket.ts) — the engine
+  // verifies insecure-dev tickets against the SAME value; the literal used
+  // to live independently on both sides (the engine's side differed, which
+  // made every locally-issued ticket unverifiable).
+  return INSECURE_DEV_SECRET
 }
 
 export async function POST(req: NextRequest) {

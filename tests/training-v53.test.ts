@@ -69,20 +69,20 @@ describe('v53: career paths named by their course path', () => {
 /* ---------------- 2. The investigation part ---------------- */
 
 const EXPECTED_CASES: Record<string, number> = {
-  easy: 10, medium: 10, hard: 10, wire: 5, cloud: 5, det: 5, cti: 5,
+  easy: 10, medium: 10, hard: 10, wire: 10, cloud: 10, det: 10, cti: 10, // v72: one blueprint, 10 cases each
 }
 
 const CASE_KEY_SET = new Set(['scenario', 'artifacts'])
 const ARTIFACT_KEY_SET = new Set(['label', 'kind', 'content'])
 
 describe('v53: every certification exam has a hands-on investigation part', () => {
-  test('each exam carries its investigation cases (10 career gates, 5 specialists)', () => {
+  test('each exam carries its investigation cases (10 per exam, all seven equal)', () => {
     for (const exam of SOC_EXAMS) {
       const cases = exam.questions.filter((q) => q.caseFile)
       expect(cases.length).toBe(EXPECTED_CASES[exam.id])
     }
-    // totals moved 100→110 (career) and 40→45 (specialists): 3×110 + 4×45
-    expect(TOTAL_EXAM_QUESTIONS).toBe(330 + 180)
+    // v72: all seven exams on the 110-question blueprint: 7×110
+    expect(TOTAL_EXAM_QUESTIONS).toBe(7 * 110)
   })
 
   test('case files are complete: scenario + labeled synthetic evidence', () => {
@@ -151,12 +151,12 @@ describe('v53: exam API ships case files, still strips answers', () => {
     expect(shippedCases).toBe(10)
   })
 
-  test('GET ?id=wire — specialist ships its 5 wire cases stripped too', async () => {
+  test('GET ?id=wire — ships its 10 wire cases stripped too', async () => {
     const req = new NextRequest(`${EXAM_URL}?id=wire`) as NextRequest
     const res = await GET(req)
     const json = await res.json() as { questions: Array<{ caseFile?: unknown }>; total: number }
-    expect(json.total).toBe(45)
-    expect(json.questions.filter((q) => q.caseFile).length).toBe(5)
+    expect(json.total).toBe(110)
+    expect(json.questions.filter((q) => q.caseFile).length).toBe(10)
   })
 
   test('POST grading still works with the larger banks (unanswered graded wrong)', async () => {
@@ -197,7 +197,7 @@ describe('v53: exam meta matches banks; answer key stays balanced', () => {
       expect(passMark(exam!)).toBe(Math.ceil(meta.count * meta.passPct))
     }
     expect(ACADEMY_EXAM_META.find((m) => m.id === 'easy')?.count).toBe(110)
-    expect(ACADEMY_EXAM_META.find((m) => m.id === 'wire')?.count).toBe(45)
+    expect(ACADEMY_EXAM_META.find((m) => m.id === 'wire')?.count).toBe(110)
   })
 
   test('meta investigation topics mirror the banks exactly (both directions)', () => {

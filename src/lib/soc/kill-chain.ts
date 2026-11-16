@@ -36,6 +36,19 @@ export interface KillChainStageModel {
   response: string[]
   /** what this stage's evidence can and cannot establish */
   limitations: string[]
+  /** v85 worked example — one coherent attack thread, told phase by
+   *  phase (integration of the uploaded SOC course deck: each card
+   *  shows techniques + example + detection side by side, so the SAME
+   *  intrusion is visible from both sides at every stage). All entities
+   *  fictional teaching artifacts, consistent with CRIMSON TOLL. */
+  workedExample?: {
+    /** attacker techniques in this specific story */
+    techniques: string[]
+    /** what actually happened, phase by phase */
+    example: string[]
+    /** the defensive view of the same phase */
+    detectionNotes: string[]
+  }
 }
 
 export const KILL_CHAIN_STAGES: KillChainStageModel[] = [
@@ -80,6 +93,25 @@ export const KILL_CHAIN_STAGES: KillChainStageModel[] = [
       'Most reconnaissance happens OUTSIDE your telemetry (OSINT, passive DNS, breach dumps) — a quiet perimeter does not mean no reconnaissance happened',
       'A scan proves someone looked, not that an intrusion followed',
     ],
+    workedExample: {
+      techniques: [
+        'OSINT gathering on finance staff (LinkedIn, conference talks)',
+        'Job-posting analysis: "Microsoft 365 shop, heavy Excel use" in a controller job ad',
+        'Trial emails to discover the mail format (firstname.lastname@)',
+        'DNS enumeration of the victim domain',
+      ],
+      example: [
+        'The controller John Alvarez is identified as the target from public sources.',
+        'A controller job posting reveals the finance stack: Microsoft 365, Excel models, a bank-feed add-in.',
+        'Probe emails to made-up addresses bounce until j.alvarez@meridian-freight.example does not — the mail format is confirmed.',
+        'Conclusion drawn by the attacker: phishing + macro is the cheapest way in.',
+      ],
+      detectionNotes: [
+        'Mostly invisible — this phase happens where you have no logs.',
+        'Watch external attack-surface exposure (what the job ads and LinkedIn reveal) rather than hoping to see the recon itself.',
+        'Honeytokens (fake employee mailboxes) turn some of this OSINT into observable events.',
+      ],
+    },
   },
   {
     stage: 'Weaponization',
@@ -116,6 +148,25 @@ export const KILL_CHAIN_STAGES: KillChainStageModel[] = [
       'You cannot prove weaponization from victim-side logs alone; treat it as inferred unless you hold the sample',
       'File hashes alone never prove impact or full behavior — malware triage requires execution evidence',
     ],
+    workedExample: {
+      techniques: [
+        'Excel macro written as the initial trigger',
+        'PowerShell staged for fileless execution',
+        'Payload obfuscated and packed',
+        'AV evasion tested against common engines before release',
+      ],
+      example: [
+        'The attacker builds Q4_board_summary.xlsx — a real-looking finance file with a macro.',
+        'The macro downloads a PowerShell loader from the attacker VPS (198.51.100.77, the CRIMSON TOLL infrastructure).',
+        'The chain is designed: macro → PowerShell → in-memory implant, nothing written to disk.',
+        'The build is tested against consumer AV until it passes.',
+      ],
+      detectionNotes: [
+        'Invisible by design — this happens on attacker infrastructure.',
+        'If you later recover the sample, build artifacts (compile timestamps, PDB paths) attribute backward.',
+        'Threat-intel reports on the tooling may pre-warn your detections.',
+      ],
+    },
   },
   {
     stage: 'Delivery',
@@ -156,6 +207,23 @@ export const KILL_CHAIN_STAGES: KillChainStageModel[] = [
       'Gateway "blocked" status does not mean zero exposure — check for delayed or alternate deliveries',
       'URL rewriting breaks the direct link between the email and the fetch unless proxy logs are correlated',
     ],
+    workedExample: {
+      techniques: [
+        'Spear-phishing email with the weaponized attachment',
+        'Spoofed internal identity (apparent CEO sender) for authority',
+        'Urgency framing to push past skepticism',
+      ],
+      example: [
+        'The email lands: "Financial Report — Board Meeting" from a look-alike CEO address, TO the controller.',
+        'Human psychology is the exploited layer — urgency + authority beat the secure-email banner.',
+        'The attachment is Q4_board_summary.xlsx from the weaponization phase.',
+      ],
+      detectionNotes: [
+        'Mail-gateway detonation and attachment sandboxing catch the macro before delivery.',
+        'SPF/DKIM/DMARC alignment on the look-alike domain fails or partially aligns — a gateway signal.',
+        'Search-and-purge across ALL mailboxes defines the delivery scope; one recipient seen is never the whole list.',
+      ],
+    },
   },
   {
     stage: 'Exploitation',
@@ -196,6 +264,23 @@ export const KILL_CHAIN_STAGES: KillChainStageModel[] = [
       'A suspicious parent-child chain is an INDICATOR, not proof — validate the document and user context',
       'If command-line auditing is off, exploitation may be invisible except for later artifacts',
     ],
+    workedExample: {
+      techniques: [
+        'User execution: macro enabled by the controller',
+        'Office spawning PowerShell (LOLBIN chain)',
+        'In-memory execution — no file on disk',
+      ],
+      example: [
+        'j.alvarez opens the workbook and enables macros to see the numbers.',
+        'EXCEL.EXE spawns powershell.exe with an encoded command — the classic chain.',
+        'PowerShell downloads and runs the implant in memory: no new file ever touches disk.',
+      ],
+      detectionNotes: [
+        'EDR/Sysmon Event ID 1: Office → script-host parent-child is the highest-signal rule here.',
+        'PowerShell script-block logging (4104) shows the decoded command even when encoded.',
+        'Fileless execution is harder to catch — behavioral rules and script logging are the layer that sees it.',
+      ],
+    },
   },
   {
     stage: 'Installation',
@@ -236,6 +321,23 @@ export const KILL_CHAIN_STAGES: KillChainStageModel[] = [
       'Not every Windows log-clear (1102) or new service is malicious — maintenance does both; judge by context and corroboration',
       'Fileless or firmware-level persistence leaves minimal disk evidence',
     ],
+    workedExample: {
+      techniques: [
+        'Registry Run key for logon persistence',
+        'Scheduled task running every 5 minutes',
+        'Persistence that survives reboots and logouts',
+      ],
+      example: [
+        'The implant writes HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run "TollHelper" → the loader path.',
+        'A scheduled task re-runs the implant every 5 minutes — access outlives any cleanup short of reimaging.',
+        'The same VPS infrastructure (198.51.100.77) is reused for the retrieval URLs.',
+      ],
+      detectionNotes: [
+        'Sysmon 12/13 registry events on Run keys; Windows 4698 on scheduled-task creation.',
+        'Baseline diffing: NEW autoruns on a finance workstation with no change record are the tell.',
+        'Canary registry keys and startup-folder files alert on touch.',
+      ],
+    },
   },
   {
     stage: 'Command and Control',
@@ -276,6 +378,23 @@ export const KILL_CHAIN_STAGES: KillChainStageModel[] = [
       'Encrypted traffic hides content — you analyze metadata, timing, and endpoints, not payloads',
       'One blocked domain rarely stops the actor: expect fallback infrastructure and hunt for its pattern',
     ],
+    workedExample: {
+      techniques: [
+        'HTTPS beaconing to attacker infrastructure',
+        '60-second interval with jitter to mimic legitimate traffic',
+        'Domain chosen to look like a software update service',
+      ],
+      example: [
+        'The implant beacons to updates-cdn[.]example every 60s ±12s — low-volume, regular, unremarkable.',
+        'Each beacon sends system info and receives commands; it looks like just another update check on the proxy.',
+        'This is the SAME beaconing pattern the CRIMSON TOLL campaign evidence records — 1,900+ POSTs over 9 days.',
+      ],
+      detectionNotes: [
+        'Beaconing analytics on proxy/Zeek data: interval regularity is visible even through TLS.',
+        'Rare-destination scoring and newly-registered-domain alerts flag the C2 host.',
+        'EDR netconn shows WHICH process owns the connection — the persistent implant, not a browser.',
+      ],
+    },
   },
   {
     stage: 'Actions on Objectives',
@@ -315,6 +434,23 @@ export const KILL_CHAIN_STAGES: KillChainStageModel[] = [
       'Exfiltration is often invisible without egress telemetry — "no exfil seen" ≠ "no exfil happened"',
       'Encrypted or attacker-controlled channels can hide objectives until internal artifacts reveal them',
     ],
+    workedExample: {
+      techniques: [
+        'Credential harvesting with Mimikatz (in-memory, fileless)',
+        'Lateral movement toward the finance server',
+        'Data staged as an archive, then exfiltrated to attacker storage',
+      ],
+      example: [
+        'The implant dumps credentials from memory and finds a domain account with finance-server access.',
+        'Lateral movement reaches FRT-APP-02; freight-rate files are located and staged as freight-rates.7z.',
+        'The archive uploads to the attacker\'s storage — the mission completes. This is where the CRIMSON TOLL story was interrupted: the staging was captured, the egress was not.',
+      ],
+      detectionNotes: [
+        'DLP/data-volume analytics and egress alerting on multi-GB outbound transfers.',
+        'Honey documents and decoy shares trip when touched — even encrypted exfil must READ the data first.',
+        'Identity telemetry (4662 replication events, new admin group members) exposes the credential-harvest path.',
+      ],
+    },
   },
 ]
 

@@ -156,6 +156,10 @@ export interface DecisionFeedback {
   evidenceRefs: string[]       // concrete evidence references
   missed: string[]             // what a complete answer would have included
   skillNotes: Array<{ skill: SkillId; note: string }>
+  /** v76 — classify decisions graded with a confidence band: how the stated
+   *  confidence sat against the outcome (correct verdict + honest confidence
+   *  is the goal — not maximum confidence). */
+  calibrationNote?: string
 }
 
 export interface DecisionDTO {
@@ -170,14 +174,25 @@ export interface DecisionDTO {
   maxSelections?: number
   minLength?: number           // for written answers
   placeholder?: string
+  /** v76 — classify decisions may ask for a confidence band alongside the
+   *  verdict. The numbers are the band MIDPOINTS the UI renders (50–95);
+   *  grading converts a midpoint to a band via the same edges as the triage
+   *  queue. Absent on decisions where confidence adds nothing. */
+  confidenceScale?: number[]
   skills: SkillId[]
   points: number
   hints: string[]              // progressive hints (revealed one at a time server-side)
   hintsRevealed?: number
   answered?: boolean
+  /** v76 — answeredAt ISO stamp (set server-side on decide()) drives the
+   *  per-decision pace stats in the completion report. */
+  answeredAt?: string
   verdict?: 'correct' | 'partial' | 'incorrect'   // only set after grading
   earned?: number
   feedback?: DecisionFeedback  // only set after grading
+  /** v76 — calibration readout for classify decisions answered with a
+   *  confidence band: how the stated confidence compared to the outcome. */
+  calibration?: 'well-calibrated' | 'overconfident' | 'underconfident'
 }
 
 export interface DecisionDef extends DecisionDTO {
@@ -186,6 +201,9 @@ export interface DecisionDef extends DecisionDTO {
   grading?: 'exact' | 'set' | 'order' | 'text' | 'classify' | 'escalate'
   alertGroundTruth?: GroundTruth
   hintPenalty?: number
+  /** v76 — server-only: the last submitted answer (for calibration readout
+   *  aggregation in completeScenario). Never leaves the server. */
+  lastAnswer?: unknown
 }
 
 /* ---------------- scenario instance ---------------- */
@@ -238,6 +256,27 @@ export interface ScenarioReport {
    * technique the CURRENT IOA rule pack does not watch (the real gaps),
    * each with the covering rule name when one exists. */
   detectionGaps?: Array<{ title: string; mitreId: string; covered: boolean; ruleName?: string }>
+  /* v76 — judgment calibration summary: every classify decision answered
+   *  with a confidence band, with the over/under splits. Absent when the
+   *  script carried no confidence-graded classifications. */
+  calibration?: {
+    answered: number            // classify decisions answered with a band
+    correctVerdicts: number     // of those, verdicts that matched ground truth
+    meanConfidence: number | null
+    overconfident: number       // high confidence (≥75) + wrong or partial
+    underconfident: number      // low confidence (<75) + correct
+    wellCalibrated: number
+  }
+  /* v76 — decision pace: median seconds per answered decision + the written
+   *  report's share of the run. Fast-but-wrong is the anti-pattern the
+   *  report now names explicitly. */
+  pace?: {
+    medianSecPerDecision: number
+    totalSec: number
+    writtenMinLen: number       // the summary's minimum-length bar
+    slowestKind?: string        // the decision kind that took the longest
+    fastestWrong?: string       // the fastest incorrect decision kind, if any
+  }
 }
 
 export interface NextRecommendation {

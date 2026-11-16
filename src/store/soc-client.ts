@@ -31,6 +31,9 @@ export type SocView =
   | 'vulns' | 'playbooks' | 'terminal' | 'academy' | 'career' | 'training'
   | 'detections' | 'frameworks' | 'aar' | 'hunt' | 'mail'
   | 'coldcase' | 'interview'
+  // v70: 'investigations' was folded into Training Lab → Case Room.
+  // The type is kept so old deep links can be REDIRECTED, not rendered.
+  | 'investigations'
 
 /** One-shot cross-view seed: IOA Detections → Threat Hunt ("hunt what this rule can't fully cover"). */
 export interface HuntSeed { hypothesisId: string; fromRule: string }
@@ -41,14 +44,24 @@ export interface IntelSeed { value: string; from: string }
 
 interface EngineStatus {
   connected: boolean
+  /** v65: has EVER connected this page session — distinguishes
+   *  "engine not running / starting" from "connection dropped, reconnecting" */
+  everConnected: boolean
+  /** v65: the last connect_error reason (auth vs unreachable) */
+  lastError?: string
   intensity: string
   intensityLabel: string
+  /** v69: the tier actually driving generation (last tier write wins;
+   *  source = 'session' when a session retune owns the lane) */
+  effectiveTier?: { key: string; label: string; source: 'session' | 'global' }
   intensities: Array<{ key: string; label: string; desc: string }>
   generated: number
   /** v59: queue composition — noise vs attack singles vs campaign steps */
   mix?: { noise: number; attack: number; campaign: number }
   uptimeSec: number
   clients: number
+  /** v69: live engine sessions (tabs share one id — see getSessionId) */
+  sessions?: number
 }
 
 interface FullStateResponse {
@@ -131,6 +144,8 @@ interface SocState {
   metricsHistory: MetricSample[]
   logLines: LogLine[]
   engine: EngineStatus
+  /** v65: manual reconnect — fresh ticket + immediate connect attempt */
+  reconnectEngine: () => void
 
   notifs: NotifEntry[]
   notifUnread: number
@@ -158,6 +173,11 @@ const seenAlertIds = new Set<string>()
 // VM engine events (scan completions, verification verdicts, risk expiries)
 const seenVmEventIds = new Set<string>()
 let firstRefreshDone = false
+// v67 epoch guard: an act() bumps this BEFORE patching local state; a refresh()
+// that started before the bump must NOT apply its stale wholesale snapshot on
+// top of the action patch (it would visually revert the just-completed action
+// for up to one poll interval and let the user double-submit).
+let actionEpoch = 0
 
 function drainVmEvents(vm: VmWireState, pushNotif: (sev: 'ok' | 'info' | 'crit', title: string) => void): void {
   for (const ev of vm.events ?? []) {
@@ -180,11 +200,15 @@ let cachedTicket: string | null = null
 
 function getSessionId(): string {
   if (typeof window === 'undefined') return 'ssr'
+  // v69: localStorage (NOT sessionStorage) — every tab of the same browser
+  // shares ONE engine session. sessionStorage minted a fresh id per tab, so
+  // the user's 3 open tabs were "3 sessions" and the per-session tier
+  // (v60 solo rule) could never apply — the Alert Volume pills looked dead.
   const KEY = 'soc-session-id'
-  let sid = window.sessionStorage.getItem(KEY)
+  let sid = window.localStorage.getItem(KEY)
   if (!sid) {
     sid = (crypto.randomUUID?.() ?? `sess-${Math.random().toString(36).slice(2)}`)
-    window.sessionStorage.setItem(KEY, sid)
+    window.localStorage.setItem(KEY, sid)
   }
   return sid
 }
@@ -257,7 +281,12 @@ export const useSoc = create<SocState>((set, get) => ({
         return
       }
       const full = (await r.json()) as AlertView
-      if (!full?.evidence) return
+      if (!full?.evidence) {
+        // 200 without the evidence blob — allow retry on next open, otherwise
+        // the id stays marked fetched and the evidence tabs never load again
+        detailFetched.delete(id)
+        return
+      }
       // v23: upsert — deep links (hunt pivot, incident timeline, notifications)
       // can select an alert that is in the server pool but below the client's
       // wire-diet window. Merge into existing entries, ADD missing ones, so the
@@ -322,7 +351,7 @@ export const useSoc = create<SocState>((set, get) => ({
   engine: {
     // v58: placeholder matches the engine's new default tier (advance) so
     // the sidebar selector doesn't flash "Normal" before the first status
-    connected: false, intensity: 'advance', intensityLabel: 'Advance', intensities: [], generated: 0, uptimeSec: 0, clients: 0,
+    connected: false, everConnected: false, intensity: 'advance', intensityLabel: 'Advance', intensities: [], generated: 0, uptimeSec: 0, clients: 0,
   },
 
   notifs: [],
@@ -348,26 +377,92 @@ export const useSoc = create<SocState>((set, get) => ({
     // from the platform (analyst by default; admin/instructor need the env
     // token — see /api/soc/engine-ticket).
     const sessionId = getSessionId()
-    socket = io({
-      path: '/engine/',
-      transports: ['polling'],
-      forceNew: true,
-      reconnection: true,
-      reconnectionAttempts: 20,
-      reconnectionDelay: 1500,
-      timeout: 10000,
-      auth: (cb) => cb({ ticket: cachedTicket ?? get().engineTicket ?? undefined, sessionId }),
-    })
-    void refreshEngineTicket(sessionId, (t) => set({ engineTicket: t }))
 
-    socket.on('connect', () => {
-      set({ engine: { ...get().engine, connected: true } })
-      // pre-fetch the next ticket so a reconnect always has a fresh one
-      void refreshEngineTicket(sessionId, (t) => set({ engineTicket: t }))
-    })
-    socket.on('disconnect', () => set({ engine: { ...get().engine, connected: false } }))
+    // v65 ENGINE-RETRYING FIX — three defects fixed:
+    // (1) the first handshake used to race the async ticket fetch, so the
+    //     engine's auth gate rejected the very first connects;
+    // (2) reconnectionAttempts: 20 meant socket.io PERMANENTLY gave up
+    //     after ~45 s — the badge then read "Engine Retrying" forever
+    //     until a page reload;
+    // (3) nothing retried when the tab became visible again after the
+    //     laptop slept, or after the engine was started later.
+    // Now: the ticket is fetched BEFORE the socket is created (bounded
+    // wait — a dead ticket route must not block the feed), reconnection is
+    // INFINITE with a capped backoff, an `unauthorized` connect_error
+    // triggers a fresh ticket + immediate retry, and returning to the tab
+    // (or clicking the badge) forces a reconnect attempt right away.
+    const startSocket = () => {
+      socket = io({
+        path: '/engine/',
+        transports: ['polling'],
+        forceNew: true,
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 8000,
+        timeout: 10000,
+        auth: (cb) => cb({ ticket: cachedTicket ?? get().engineTicket ?? undefined, sessionId }),
+      })
 
-    socket.on('net:tick', (tick: NetTick) => {
+      socket.on('connect', () => {
+        set({ engine: { ...get().engine, connected: true, everConnected: true, lastError: undefined } })
+        // pre-fetch the next ticket so a reconnect always has a fresh one
+        void refreshEngineTicket(sessionId, (t) => set({ engineTicket: t }))
+      })
+      socket.on('disconnect', () => set({ engine: { ...get().engine, connected: false } }))
+      socket.on('connect_error', (err: Error) => {
+        const msg = String(err?.message ?? 'connect_error')
+        set({ engine: { ...get().engine, connected: false, lastError: msg } })
+        // the engine's auth gate rejected the handshake (expired/absent
+        // ticket): refresh it and retry immediately instead of waiting
+        // for the backoff cycle
+        if (msg.includes('unauthorized')) {
+          void refreshEngineTicket(sessionId, (t) => {
+            set({ engineTicket: t })
+            socket?.connect()
+          })
+        }
+      })
+      socket.on('alert:new', (alert: PublicAlert) => {
+        // prepend locally with platform defaults
+        const pa: AlertView = {
+          ...alert,
+          status: 'New',
+          triageNotes: [],
+          timeline: [{ at: alert.createdAt, by: 'system', text: `Alert created by ${alert.source} detection` }],
+          viewedTabs: [],
+          peerOpened: false,
+          checklistDone: [],
+          containment: [],
+        }
+        const existing = get().alerts.some((a) => a.id === pa.id)
+        if (!existing) {
+          set({ alerts: [pa, ...get().alerts] })
+          seenAlertIds.add(pa.id) // logged below — don't double-log on the next refresh
+          // zero-popup: every new alert is logged to the bell silently — no toast, ever
+          const sev: NotifSev =
+            pa.severity === 'Critical' ? 'crit'
+            : pa.severity === 'High' ? 'high'
+            : pa.severity === 'Medium' ? 'warn'
+            : 'info'
+          get().pushNotif(sev, `${pa.severity} · ${pa.type}`, pa.title)
+          // v33: opt-in audio page for new Critical alerts (zero-popup stays)
+          if (pa.severity === 'Critical') cueCriticalAlert()
+          scheduleDebouncedRefresh(refresh)
+        }
+      })
+
+      socket.on('engine:status', (st: Partial<EngineStatus>) => {
+        set({ engine: { ...get().engine, ...st } })
+      })
+
+      // v69: the engine's control-event rejections used to vanish — the
+      // sidebar selector silently did nothing on 'forbidden'. Surface them.
+      socket.on('engine:error', (e: { code?: string; message?: string }) => {
+        get().pushNotif('crit', `Engine: ${e?.code ?? 'error'}`, e?.message ?? 'rejected by the engine')
+      })
+
+      socket.on('net:tick', (tick: NetTick) => {
       const hist = [...get().netHistory, tick]
       if (hist.length > 90) hist.shift()
       set({ netHistory: hist })
@@ -382,39 +477,25 @@ export const useSoc = create<SocState>((set, get) => ({
     socket.on('log:backlog', (lines: LogLine[]) => {
       if (Array.isArray(lines) && lines.length) set({ logLines: lines.slice(-120) })
     })
+    }
 
-    socket.on('alert:new', (alert: PublicAlert) => {
-      // prepend locally with platform defaults
-      const pa: AlertView = {
-        ...alert,
-        status: 'New',
-        triageNotes: [],
-        timeline: [{ at: alert.createdAt, by: 'system', text: `Alert created by ${alert.source} detection` }],
-        viewedTabs: [],
-        peerOpened: false,
-        checklistDone: [],
-        containment: [],
-      }
-      const existing = get().alerts.some((a) => a.id === pa.id)
-      if (!existing) {
-        set({ alerts: [pa, ...get().alerts] })
-        seenAlertIds.add(pa.id) // logged below — don't double-log on the next refresh
-        // zero-popup: every new alert is logged to the bell silently — no toast, ever
-        const sev: NotifSev =
-          pa.severity === 'Critical' ? 'crit'
-          : pa.severity === 'High' ? 'high'
-          : pa.severity === 'Medium' ? 'warn'
-          : 'info'
-        get().pushNotif(sev, `${pa.severity} · ${pa.type}`, pa.title)
-        // v33: opt-in audio page for new Critical alerts (zero-popup stays)
-        if (pa.severity === 'Critical') cueCriticalAlert()
-        scheduleDebouncedRefresh(refresh)
-      }
-    })
+    // bounded ticket-first wait: 2.5 s max, then connect anyway (the
+    // unauthorized handler above repairs a missing ticket)
+    const ticketDeadline = Date.now() + 2500
+    const waitForTicketThenConnect = () => {
+      if (cachedTicket || get().engineTicket || Date.now() >= ticketDeadline) startSocket()
+      else setTimeout(waitForTicketThenConnect, 150)
+    }
+    void refreshEngineTicket(sessionId, (t) => set({ engineTicket: t }))
+    waitForTicketThenConnect()
 
-    socket.on('engine:status', (st: Partial<EngineStatus>) => {
-      set({ engine: { ...get().engine, ...st } })
-    })
+    // laptop woke / tab returned while disconnected: try now, not at the
+    // next backoff tick
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !get().engine.connected) get().reconnectEngine()
+      })
+    }
 
     void refresh()
     // Poll: every 3s until the first successful refresh (so a flaky/slow link
@@ -432,7 +513,17 @@ export const useSoc = create<SocState>((set, get) => ({
     }, 3000)
   },
 
+  reconnectEngine: () => {
+    const sessionId = getSessionId()
+    void refreshEngineTicket(sessionId, (t) => {
+      set({ engineTicket: t })
+      socket?.connect()
+    })
+    if (cachedTicket) socket?.connect()
+  },
+
   refresh: async () => {
+    const myEpoch = actionEpoch
     try {
       // hard 15s cap — a stalled tunnel must never block the boot forever
       const ctrl = new AbortController()
@@ -471,6 +562,10 @@ export const useSoc = create<SocState>((set, get) => ({
         const keep = prevAlerts.find((a) => a.id === openId)
         if (keep) merged = [keep, ...merged]
       }
+      // an action was applied while this snapshot was in flight — its patch is
+      // fresher than this response; skip the wholesale replace and let the next
+      // poll converge (applying would visually revert the just-completed action)
+      if (actionEpoch !== myEpoch) return
       set({
         ready: true,
         alerts: merged,
@@ -507,6 +602,9 @@ export const useSoc = create<SocState>((set, get) => ({
       if (res.progress) patch.progress = res.progress
       if (res.metrics) patch.metrics = res.metrics
       if (res.shift) patch.shift = res.shift
+      // invalidate any in-flight state snapshot taken BEFORE this action —
+      // applying it would clobber this patch (see actionEpoch on refresh)
+      actionEpoch += 1
       if (Object.keys(patch).length) set(patch)
 
       // zero-popup: action results are logged to the bell, never popped on screen
@@ -535,7 +633,10 @@ export const useSoc = create<SocState>((set, get) => ({
   },
 
   setIntensity: (key) => {
-    socket?.emit('intensity:set', key)
+    // v69 FIX: the bare-string form is the GLOBAL tier change (admin-only
+    // since v60 P1.2) — every analyst click was answered with 'forbidden'
+    // and silently dropped. Send the per-session form the engine allows.
+    socket?.emit('intensity:set', { key, sessionId: getSessionId() })
     get().pushNotif('info', `Engine intensity → ${key}`, 'Alert generation rate changes immediately.')
   },
 

@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
 import {
   LogsTab, TimelineTab, EmailTab, IdentityTab, EndpointTab, NetworkTab, CloudTab,
   IntelTab, MitreTab, EntitiesTab, HuntTab, AiAnalystTab, DetectionTab, Cell, EvidenceTabStrip,
+  CorpContextTab,
 } from '../triage-tabs'
 import { SeverityBadge } from '../bits'
 import type { PlatformAlert } from '@/lib/soc/store'
@@ -28,7 +29,7 @@ import { cn } from '@/lib/utils'
 import {
   GraduationCap, Lightbulb, CheckCircle2, XCircle, AlertTriangle, ChevronUp, ChevronDown,
   Send, Flag, ArrowLeft, Trophy, Target, BookMarked, Sparkles, TrendingUp,
-  BookOpen, Users, Crosshair, Lock, ShieldAlert,
+  BookOpen, Users, Crosshair, Lock, ShieldAlert, Gauge, Timer,
 } from 'lucide-react'
 
 /* ---------------- per-level tone + briefing ---------------- */
@@ -226,6 +227,10 @@ function DecisionInput({ d, onSubmit, busy }: { d: DecisionDTO; onSubmit: (answe
   const [multi, setMulti] = useState<string[]>([])
   const [order, setOrder] = useState<string[]>(d.options?.map((o) => o.id) ?? [])
   const [text, setText] = useState('')
+  // v76: calibrated classification — verdict + confidence band, submitted
+  // together once both are chosen.
+  const [verdict, setVerdict] = useState<string>('')
+  const [confidence, setConfidence] = useState<number | null>(null)
 
   const isMulti = d.kind === 'evidence-select' || d.kind === 'scope-select' || d.kind === 'containment-select'
     || d.kind === 'related-select' || d.kind === 'findings' || d.kind === 'rule-review' || d.kind === 'detection-gap'
@@ -236,19 +241,66 @@ function DecisionInput({ d, onSubmit, busy }: { d: DecisionDTO; onSubmit: (answe
       'False Positive': 'border-zinc-300/50 bg-zinc-500/10',
       'Benign True Positive': 'border-teal-400/60 bg-teal-500/10',
     }
+    const options: Array<{ id: string; label: string; detail?: string }> = d.options?.length
+      ? d.options.map((o) => ({ id: o.id, label: o.label, detail: o.detail }))
+      : [
+          { id: 'True Positive', label: 'True Positive — malicious activity' },
+          { id: 'False Positive', label: 'False Positive — detection logic is wrong' },
+          { id: 'Benign True Positive', label: 'Benign True Positive — real but authorized' },
+        ]
+    // v76 confidence-band path: pick the verdict, then state your confidence
+    // in it — graded for calibration (honesty beats bravado).
+    if (d.confidenceScale?.length) {
+      const bandLabel = (v: number) => v >= 90 ? 'certain — defensible to an auditor' : v >= 75 ? 'high — strong evidence behind it' : v >= 60 ? 'moderate — leaning, gaps remain' : 'low — genuinely unsure'
+      return (
+        <div className="space-y-2">
+          <div className="space-y-1.5">
+            {options.map((o) => (
+              <OptionCard key={o.id} label={o.label} detail={o.detail} selected={verdict === o.id} tone={tones[o.id]}
+                onClick={() => setVerdict(o.id)} disabled={busy} />
+            ))}
+          </div>
+          <div className="rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5">
+            <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+              {verdict ? 'Confidence in that call — graded for calibration: honesty beats bravado' : 'Confidence — pick a verdict first'}
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {d.confidenceScale.map((v) => (
+                <button
+                  key={v} disabled={!verdict || busy}
+                  onClick={() => setConfidence(v)}
+                  className={cn(
+                    'rounded-md border px-2.5 py-1 font-mono text-[10px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                    confidence === v ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-200' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600',
+                  )}
+                  title={`${v}% — ${bandLabel(v)}`}
+                >
+                  {v}%
+                </button>
+              ))}
+            </div>
+            {confidence != null ? (
+              <div className="mt-1.5 text-[10px] leading-snug text-zinc-500">
+                {confidence}% — {bandLabel(confidence)}. Confidence high on a wrong call costs points; honest hedging when the evidence is thin earns a little back.
+              </div>
+            ) : null}
+          </div>
+          <Button
+            size="sm" disabled={!verdict || confidence == null || busy}
+            onClick={() => onSubmit({ verdict, confidence })}
+            className="h-8 w-full bg-teal-600 text-xs font-bold text-white hover:bg-teal-500"
+          >
+            <Send className="mr-1 h-3 w-3" /> Submit disposition{verdict ? ` · ${verdict.split(' ')[0]} ${verdict.split(' ')[1] ?? ''}` : ''}{confidence != null ? ` · ${confidence}%` : ''}
+          </Button>
+        </div>
+      )
+    }
     return (
       <div className="space-y-1.5">
-        {d.options?.map((o) => (
+        {options.map((o) => (
           <OptionCard key={o.id} label={o.label} detail={o.detail} selected={single === o.id} tone={tones[o.id]}
             onClick={() => { setSingle(o.id); onSubmit(o.id) }} disabled={busy} />
         ))}
-        {!d.options ? (
-          <>
-            <OptionCard label="True Positive — malicious activity" selected={single === 'True Positive'} tone={tones['True Positive']} onClick={() => { setSingle('True Positive'); onSubmit('True Positive') }} disabled={busy} />
-            <OptionCard label="False Positive — detection logic is wrong" selected={single === 'False Positive'} tone={tones['False Positive']} onClick={() => { setSingle('False Positive'); onSubmit('False Positive') }} disabled={busy} />
-            <OptionCard label="Benign True Positive — real but authorized" selected={single === 'Benign True Positive'} tone={tones['Benign True Positive']} onClick={() => { setSingle('Benign True Positive'); onSubmit('Benign True Positive') }} disabled={busy} />
-          </>
-        ) : null}
       </div>
     )
   }
@@ -367,6 +419,18 @@ function FeedbackCard({ d }: { d: DecisionDTO }) {
           </ul>
         </div>
       ) : null}
+      {f.calibrationNote ? (
+        <div className={cn(
+          'mt-1.5 rounded border px-2 py-1.5 text-[10px] leading-snug',
+          f.calibrationNote.startsWith('Calibrated')
+            ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-200/90'
+            : f.calibrationNote.startsWith('Overconfident')
+              ? 'border-red-500/25 bg-red-500/5 text-red-200/90'
+              : 'border-yellow-500/25 bg-yellow-500/5 text-yellow-200/90',
+        )}>
+          <span className="font-bold uppercase tracking-wider">{f.calibrationNote.split(' — ')[0]}:</span> {f.calibrationNote.split(' — ').slice(1).join(' — ')}
+        </div>
+      ) : null}
       {f.skillNotes.length ? (
         <div className="mt-1.5 flex flex-wrap gap-x-3 text-[9px] text-zinc-600">
           {f.skillNotes.map((s, i) => <span key={i}><span className="font-semibold text-zinc-500">{skillName(s.skill)}:</span> {s.note}</span>)}
@@ -477,6 +541,70 @@ export function ReportCard({ report, onBack, onRetry, onOpenDetections, onFollow
           ) : null}
         </div>
       </div>
+
+      {/* v76: judgment calibration — how stated confidence sat against the
+          outcomes. The teachable moment: right + honest confidence is the
+          goal, not maximum confidence. */}
+      {report.calibration ? (
+        <div className={cn(
+          'rounded-lg border p-3',
+          report.calibration.overconfident > 0 ? 'border-red-500/25 bg-red-500/5'
+            : report.calibration.underconfident > 0 ? 'border-yellow-500/25 bg-yellow-500/5'
+            : 'border-emerald-500/25 bg-emerald-500/5',
+        )}>
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-zinc-200">
+            <Gauge className="h-3.5 w-3.5 text-cyan-300" /> Judgment calibration
+            <span className="ml-auto font-mono text-[10px] font-normal text-zinc-500">
+              {report.calibration.correctVerdicts}/{report.calibration.answered} correct · mean confidence {report.calibration.meanConfidence ?? '—'}%
+            </span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <div className="rounded border border-zinc-800 bg-zinc-900/60 p-2">
+              <div className="font-mono text-sm font-bold text-emerald-400">{report.calibration.wellCalibrated}</div>
+              <div className="text-[9px] uppercase tracking-wider text-zinc-500">well calibrated</div>
+              <div className="mt-0.5 text-[10px] leading-snug text-zinc-500">confidence matched the evidence</div>
+            </div>
+            <div className="rounded border border-zinc-800 bg-zinc-900/60 p-2">
+              <div className="font-mono text-sm font-bold text-red-400">{report.calibration.overconfident}</div>
+              <div className="text-[9px] uppercase tracking-wider text-zinc-500">overconfident</div>
+              <div className="mt-0.5 text-[10px] leading-snug text-zinc-500">≥75% on a wrong or partial call</div>
+            </div>
+            <div className="rounded border border-zinc-800 bg-zinc-900/60 p-2">
+              <div className="font-mono text-sm font-bold text-yellow-400">{report.calibration.underconfident}</div>
+              <div className="text-[9px] uppercase tracking-wider text-zinc-500">underconfident</div>
+              <div className="mt-0.5 text-[10px] leading-snug text-zinc-500">right call, hedged below 75%</div>
+            </div>
+          </div>
+          <p className="mt-2 text-[10px] leading-snug text-zinc-500">
+            {report.calibration.overconfident > 0
+              ? 'Confident-wrong calls are the expensive ones in a real SOC: they stop the investigation. Reserve ≥75% for evidence you have actually verified.'
+              : report.calibration.underconfident > 0
+                ? 'You are getting these right — trust verified evidence with the confidence it deserves. Chronic hedging buries real signal under "possible" language.'
+                : 'Your confidence tracks your evidence. That is exactly what escalation notes, handovers and court-ready reports need.'}
+          </p>
+        </div>
+      ) : null}
+
+      {/* v76: decision pace — speed vs accuracy, the trade the report names */}
+      {report.pace ? (
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-zinc-200">
+            <Timer className="h-3.5 w-3.5 text-cyan-300" /> Pace
+            <span className="ml-auto font-mono text-[10px] font-normal text-zinc-500">
+              ~{report.pace.medianSecPerDecision}s median per decision · {Math.round(report.pace.totalSec / 60)} min of work
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] leading-snug text-zinc-500">
+            {report.pace.slowestKind ? <span>longest deliberation: <span className="font-mono text-zinc-300">{report.pace.slowestKind}</span></span> : null}
+            {report.pace.writtenMinLen ? <span>written report bar: <span className="font-mono text-zinc-300">{report.pace.writtenMinLen}+ chars</span></span> : null}
+            {report.pace.fastestWrong ? (
+              <span className="text-red-300/80">fastest wrong call: <span className="font-mono">{report.pace.fastestWrong}</span> under 60s — read the evidence tabs before deciding, not after</span>
+            ) : (
+              <span className="text-emerald-300/80">no snap wrong calls — your mistakes, if any, were deliberate ones</span>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       {/* v48 R16: the detection-gap loop — the report NAMES what the current
           rule pack would miss, each with the covering rule card to open. */}
@@ -629,6 +757,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
   const alertTabs = useMemo(() => {
     if (!focus) return []
     const t: Array<{ id: string; label: string }> = [{ id: 'overview', label: 'Overview' }, { id: 'entities', label: 'Entities' }, { id: 'logs', label: 'Logs' }]
+    if (ev?.corp) t.push({ id: 'context', label: 'Context (HR/CMDB)' })
     if (ev?.email) t.push({ id: 'email', label: 'Email' })
     if (ev?.identity) t.push({ id: 'identity', label: 'Identity' })
     if (ev?.endpoint) t.push({ id: 'endpoint', label: 'Endpoint' })
@@ -661,7 +790,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
         <div className="min-w-0">
           <div className="truncate text-sm font-bold text-zinc-100">Training scenario · {instance.scenarioKey}</div>
           <div className="flex flex-wrap gap-1 text-[9px]">
-            {[sel.level, modeSpec(sel.mode).name, difficultySpec(sel.difficulty).name, lengthSpec(sel.length).name, `${sel.categories[0] ?? 'all categories'}`].map((c, i) => (
+            {[sel.level, modeSpec(sel.mode).name, difficultySpec(sel.difficulty).name, lengthSpec(sel.length).name, `${sel.categories?.[0] ?? 'all categories'}`].map((c, i) => (
               <span key={i} className={cn('rounded border px-1.5 py-0.5 font-mono', i === 0 ? LEVEL_TONE[sel.level].chip : 'border-zinc-800 bg-zinc-900 text-teal-300/80')}>{c}</span>
             ))}
           </div>
@@ -751,6 +880,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
                 {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} /></TabsContent> : null}
                 {ev?.network ? <TabsContent value="network"><NetworkTab e={ev.network} /></TabsContent> : null}
                 {ev?.cloud ? <TabsContent value="cloud"><CloudTab e={ev.cloud} /></TabsContent> : null}
+                {ev?.corp ? <TabsContent value="context"><CorpContextTab a={focus} level={sel.level} /></TabsContent> : null}
                 <TabsContent value="timeline"><TimelineTab a={focus} /></TabsContent>
                 <TabsContent value="intel"><IntelTab a={focus} /></TabsContent>
                 <TabsContent value="hunt"><HuntTab a={focus} /></TabsContent>

@@ -62,8 +62,8 @@ export interface CareerMetricBag {
   huntTp: number              // hunts closed as TRUE POSITIVE
   huntGap: number             // hunts closed as DETECTION GAP
   chainsSeen: number          // distinct campaign chains worked
-  ctiCert: number             // 0/1 CTI specialist exam passed
-  cloudCert: number           // 0/1 cloud specialist exam passed
+  ctiCert: number             // 0/1 CTI-401 certification passed
+  cloudCert: number           // 0/1 CLOUD-401 certification passed
   l2Ready: boolean
   l3Ready: boolean
 }
@@ -187,7 +187,7 @@ export const CAREER_TRACKS: CareerTrack[] = [
     leadsTo: ['soc-mgr'],
     trainWith: ['hunting', 'detection-eng'],
     reqs: [
-      { id: 'cti', label: 'CTI specialist exam', metric: 'ctiCert', target: 1, unit: 'pass', how: 'Academy Exam Center → CTI track exam (threat-intel cycle, diamond model, F3EAD).' },
+      { id: 'cti', label: 'CTI-401 certification', metric: 'ctiCert', target: 1, unit: 'pass', how: 'Academy Exam Center → CTI track exam (threat-intel cycle, diamond model, F3EAD).' },
       { id: 'lessons', label: 'Academy lessons', metric: 'lessons', target: 12, unit: 'lessons', how: 'The CTI curriculum module plus the detection courses that consume your intel.' },
       { id: 'hunts', label: 'Hunt reports filed', metric: 'huntsClosed', target: 1, unit: 'report', how: 'Intel-driven hypotheses in the Threat Hunt view are CTI fieldwork.' },
       { id: 'scen', label: 'Graded scenarios', metric: 'scenarios', target: 5, unit: 'runs', how: 'Breadth across categories — intel analysts must speak every telemetry dialect.' },
@@ -204,7 +204,7 @@ export const CAREER_TRACKS: CareerTrack[] = [
     leadsTo: ['soc-l2', 'detection-engineer'],
     trainWith: ['identity', 'siem'],
     reqs: [
-      { id: 'cloud', label: 'Cloud specialist exam', metric: 'cloudCert', target: 1, unit: 'pass', how: 'Academy Exam Center → Cloud Security exam (OAuth, CI keys, tenant admin scopes).' },
+      { id: 'cloud', label: 'CLOUD-401 certification', metric: 'cloudCert', target: 1, unit: 'pass', how: 'Academy Exam Center → Cloud Security exam (OAuth, CI keys, tenant admin scopes).' },
       { id: 'scen', label: 'Graded scenarios', metric: 'scenarios', target: 4, unit: 'runs', how: 'Select Cloud Security + Authentication Anomalies categories in the Training Lab.' },
       { id: 'triages', label: 'Alerts triaged', metric: 'triages', target: 20, unit: 'alerts', how: 'Cloud detections stream in the live queue — identity plane volume builds pattern recognition.' },
     ],
@@ -220,7 +220,7 @@ export const CAREER_TRACKS: CareerTrack[] = [
     leadsTo: [],
     trainWith: ['ir-path', 'advanced-ir'],
     reqs: [
-      { id: 'certs', label: 'Certifications earned', metric: 'certs', target: 3, unit: 'exams', how: 'SOC-101 + two specialist exams — a manager who cannot pass the floor exams cannot defend the budget.' },
+      { id: 'certs', label: 'Certifications earned', metric: 'certs', target: 3, unit: 'exams', how: 'SOC-101 + two advanced certifications — a manager who cannot pass the floor exams cannot defend the budget.' },
       { id: 'shifts', label: 'Shift simulations', metric: 'shifts', target: 3, unit: 'shifts', how: 'SOC Shift Simulation mode — queue prioritization is the job in miniature.' },
       { id: 'l3', label: 'L3 readiness', metric: 'l3Ready', target: 1, unit: 'check', how: 'Technical credibility: senior competency criteria green.' },
       { id: 'inc', label: 'Incidents closed', metric: 'incidentsClosed', target: 2, unit: 'incidents', how: 'You will be signing off on these decisions — make them first.' },
@@ -242,7 +242,7 @@ export const CAREER_TRACKS: CareerTrack[] = [
       { id: 'scen', label: 'Graded scenarios', metric: 'scenarios', target: 5, unit: 'runs', how: 'Vulnerability Exploitation + Reconnaissance categories in the Training Lab — exploit telemetry context.' },
       { id: 'acc', label: 'Classification accuracy', metric: 'accuracy', target: 70, unit: '%', how: 'Evidence-first triage is the same muscle VM risk scoring runs on.' },
       { id: 'lessons', label: 'Academy lessons', metric: 'lessons', target: 8, unit: 'lessons', how: 'SOC-201 CVSS/EPSS/KEV lessons plus the DET-401 telemetry foundations.' },
-      { id: 'certs', label: 'Certifications earned', metric: 'certs', target: 2, unit: 'exams', how: 'SOC-101 + one specialist exam — credibility with system owners.' },
+      { id: 'certs', label: 'Certifications earned', metric: 'certs', target: 2, unit: 'exams', how: 'SOC-101 + one advanced certification — credibility with system owners.' },
     ],
   },
   {
@@ -351,7 +351,7 @@ const COURSES: Record<string, CareerCourseRef[]> = {
     { ref: 'det401-m3', kind: 'module', label: 'DET-401 · YARA and Efficacy Testing', note: 'Test rules against benign lookalikes before they ship.' },
     { ref: 'det401-m4', kind: 'module', label: 'DET-401 · Tuning Discipline and Intel-Driven Content', note: 'Tune without losing coverage — the FP/TP tradeoff.' },
     { ref: 'soc301-m9', kind: 'module', label: 'SOC-301 · Detection Tuning and Coverage', note: 'ATT&CK coverage mapping for the honest matrix.' },
-    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Assessment', note: 'The specialist exam for this bench.' },
+    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Certification', note: 'The DET-401 certification for this bench.' },
     { ref: 'detection-eng', kind: 'lab', label: 'Lab · Detection Engineering Path', note: 'Rule review, lookalikes and threshold tuning drills.' },
   ],
   'dfir': [
@@ -367,21 +367,21 @@ const COURSES: Record<string, CareerCourseRef[]> = {
     { ref: 'cti401-m2', kind: 'module', label: 'CTI-401 · Actors, Attribution and Platforms', note: 'Actor tracking, diamond-model decomposition, attribution.' },
     { ref: 'cti401-m3', kind: 'module', label: 'CTI-401 · Operationalization and Products', note: 'Turn intelligence into detections and leadership briefs.' },
     { ref: 'soc201-m10', kind: 'module', label: 'SOC-201 · Analysis Frameworks: Diamond Model & Pyramid of Pain', note: 'The two frameworks every intel product speaks.' },
-    { ref: 'cti', kind: 'exam', label: 'CTI-401 · Cyber Threat Intelligence Assessment', note: 'The specialist exam for this track.' },
+    { ref: 'cti', kind: 'exam', label: 'CTI-401 · Cyber Threat Intelligence Certification', note: 'The certification exam for this track.' },
   ],
   'cloud-soc': [
     { ref: 'cloud401-m1', kind: 'module', label: 'CLOUD-401 · The Cloud SOC Model and Identity Evidence', note: 'Identity-plane telemetry — the new estate\'s ground truth.' },
     { ref: 'cloud401-m2', kind: 'module', label: 'CLOUD-401 · OAuth Abuse and Stolen Sessions', note: 'Consent phishing, token theft, impossible travel.' },
     { ref: 'cloud401-m3', kind: 'module', label: 'CLOUD-401 · M365 Forensics and AWS Control-Plane Intrusions', note: 'Cloud audit forensics on both major planes.' },
     { ref: 'cloud401-m4', kind: 'module', label: 'CLOUD-401 · Data Exposure and Hybrid Attack Paths', note: 'Buckets, hybrid joins and the paths between.' },
-    { ref: 'cloud', kind: 'exam', label: 'CLOUD-401 · Cloud & Identity Assessment', note: 'The specialist exam for this track.' },
+    { ref: 'cloud', kind: 'exam', label: 'CLOUD-401 · Cloud & Identity Certification', note: 'The certification exam for this track.' },
     { ref: 'identity', kind: 'lab', label: 'Lab · Identity Attacks Path', note: 'Identity-plane scenarios at cloud difficulty.' },
   ],
   'soc-mgr': [
     { ref: 'soc101-m1', kind: 'module', label: 'SOC-101 · Introduction to Security Operations', note: 'The workflows, shifts and metrics a manager owns.' },
     { ref: 'easy', kind: 'exam', label: 'SOC-101 · SOC Foundations Certification', note: 'Credibility gate — pass the floor exam first.' },
-    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Assessment', note: 'Specialist cert #1 — coverage is a manager metric.' },
-    { ref: 'cloud', kind: 'exam', label: 'CLOUD-401 · Cloud & Identity Assessment', note: 'Specialist cert #2 — the estate is moving.' },
+    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Certification', note: 'Advanced cert #1 — coverage is a manager metric.' },
+    { ref: 'cloud', kind: 'exam', label: 'CLOUD-401 · Cloud & Identity Certification', note: 'Advanced cert #2 — the estate is moving.' },
     { ref: 'ir-path', kind: 'lab', label: 'Lab · Incident Response Path', note: 'You will sign off on these decisions — make them first.' },
     { ref: 'advanced-ir', kind: 'lab', label: 'Lab · Advanced IR Path', note: 'Command-level exercises for after-action culture.' },
   ],
@@ -389,7 +389,7 @@ const COURSES: Record<string, CareerCourseRef[]> = {
     { ref: 'det401-m1', kind: 'module', label: 'DET-401 · Lifecycle and Telemetry Foundations', note: 'Where vulnerability and exploit telemetry comes from.' },
     { ref: 'soc201-m13', kind: 'module', label: 'SOC-201 · Attacker Tooling and Infrastructure', note: 'Exploit and tooling behavior — context for VPR-style scoring.' },
     { ref: 'easy', kind: 'exam', label: 'SOC-101 · SOC Foundations Certification', note: 'The credibility baseline the VM reqs ask for.' },
-    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Assessment', note: 'The specialist exam closest to the VM bench.' },
+    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Certification', note: 'The certification closest to the VM bench.' },
     { ref: 'siem', kind: 'lab', label: 'Lab · SIEM Query Craft Path', note: 'Query fluency over the scan and exploit data VM runs on.' },
   ],
   'malware-analyst': [
@@ -397,7 +397,7 @@ const COURSES: Record<string, CareerCourseRef[]> = {
     { ref: 'soc201-m3', kind: 'module', label: 'SOC-201 · Persistence and Suspicious Execution', note: 'The persistence mechanisms every sample hunt checks.' },
     { ref: 'soc201-m13', kind: 'module', label: 'SOC-201 · Attacker Tooling and Infrastructure', note: 'C2 and loader infrastructure — campaign clustering input.' },
     { ref: 'det401-m3', kind: 'module', label: 'DET-401 · YARA and Efficacy Testing', note: 'Turn sample behavior into tested signature logic.' },
-    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Assessment', note: 'The specialist exam for the signature bench.' },
+    { ref: 'det', kind: 'exam', label: 'DET-401 · Detection Engineering Certification', note: 'The certification for the signature bench.' },
     { ref: 'detection-eng', kind: 'lab', label: 'Lab · Detection Engineering Path', note: 'Signature-logic drills on real scenario behavior.' },
   ],
 }

@@ -920,3 +920,15 @@ html.dark body::before {
 .la-flow {
   animation: la-flow 1.1s linear infinite;
 }
+
+/* ============================================================
+   R19 CSS virtualization (shipped v84)
+   content-visibility:auto lets the browser skip layout + paint for
+   rows scrolled outside the queue's viewport; contain-intrinsic-size
+   reserves the row's box so the scrollbar stays honest. Zero JS —
+   no windowing state, no scroll listeners, selection/anchors intact.
+   ============================================================ */
+.cv-list > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px; /* measured queue row (py-2.5 + two-line body) */
+}

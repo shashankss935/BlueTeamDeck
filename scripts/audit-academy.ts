@@ -89,14 +89,14 @@ check(dupTitles.length === 0, `duplicate lesson titles: ${[...new Set(dupTitles)
 
 // --- Exams ---
 const exams = [
-  // v53: 100 knowledge + 10 investigation cases for the career gates, 40 + 5 for specialists
+  // v72: one blueprint for all seven certifications — 100 knowledge + 10 investigation cases
   { name: 'EASY', exam: EASY_EXAM, expect: 110, expectCases: 10 },
   { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 110, expectCases: 10 },
   { name: 'HARD', exam: HARD_EXAM, expect: 110, expectCases: 10 },
-  { name: 'WIRE', exam: WIRE_EXAM, expect: 45, expectCases: 5 },
-  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 45, expectCases: 5 },
-  { name: 'DET', exam: DET_EXAM, expect: 45, expectCases: 5 },
-  { name: 'CTI', exam: CTI_EXAM, expect: 45, expectCases: 5 },
+  { name: 'WIRE', exam: WIRE_EXAM, expect: 110, expectCases: 10 },
+  { name: 'CLOUD', exam: CLOUD_EXAM, expect: 110, expectCases: 10 },
+  { name: 'DET', exam: DET_EXAM, expect: 110, expectCases: 10 },
+  { name: 'CTI', exam: CTI_EXAM, expect: 110, expectCases: 10 },
 ]
 const allQTexts: string[] = []
 for (const e of exams) {
@@ -140,7 +140,8 @@ for (const e of exams) {
   check(meta?.passPct === e.exam.passPct, `${e.name}: meta passPct mismatch`)
 }
 const certifyingCodes = ACADEMY_EXAM_META.map((m) => m.certifies)
-for (const code of ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401']) {
+// v71: all seven courses are certified on equal footing
+for (const code of ['SOC-101', 'SOC-201', 'SOC-301', 'NET-401', 'CLOUD-401', 'DET-401', 'CTI-401']) {
   check(certifyingCodes.includes(code), `exam meta: no exam certifies ${code}`)
 }
 
@@ -204,7 +205,7 @@ for (const t of tracksForModules) {
   }
   check(!!extras.capstone && !!extras.capstone.title, `${t.name}: capstone missing`)
   if (t.code === 'NET-401') {
-    check(extras.capstone.examId === 'wire', `${t.name}: capstone must be the Wire Assessment (examId 'wire')`)
+    check(extras.capstone.examId === 'wire', `${t.name}: capstone must be the NET-401 certification exam (examId 'wire')`)
   } else {
     check(!!extras.capstone?.lab, `${t.name}: capstone lab missing`)
     const capstonePathId = `academy-lab:${t.code.toLowerCase().replace('-', '')}-capstone`

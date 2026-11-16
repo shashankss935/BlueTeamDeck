@@ -399,7 +399,7 @@ export function CareerView() {
         { ok: p.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
         { ok: p.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
         { ok: verifiedLessons.length >= 5, text: 'Completed Academy coursework (5+ verified lessons)' },
-        { ok: certsEarned >= 1, text: 'Earned a certification (career or specialist exam)' },
+        { ok: certsEarned >= 1, text: 'Earned a certification' },
         { ok: bag.huntsClosed >= 1, text: 'Filed a threat hunt report with a documented outcome' },
         { ok: p.achievements.length >= 3, text: 'Unlocked 3+ achievements' },
       ].map((c) => `  [${c.ok ? 'x' : ' '}] ${c.text}`),
@@ -879,7 +879,7 @@ export function CareerView() {
               ))}
             </div>
             <p className="mt-2 text-[10px] leading-relaxed text-zinc-600">
-              Exams are 40–110 questions each in the Academy Exam Center (specialist + career gates include hands-on investigation cases) — pass mark 70%. Certified exams stay on your record.
+              Exams are 110 questions each in the Academy Exam Center — every certification includes 10 hands-on investigation cases, pass mark 70%. Certified exams stay on your record.
             </p>
           </Panel>
         </div>
@@ -903,7 +903,7 @@ export function CareerView() {
             { ok: progress.incidentsClosed >= 1, text: 'Drove an incident through the full NIST lifecycle' },
             { ok: progress.playbooksUsed >= 1, text: 'Executed and amended operational playbooks' },
             { ok: verifiedLessons.length >= 5, text: 'Completed Academy coursework (5+ verified lessons)' },
-            { ok: EXAM_CATALOG.some((e) => isExamPassedById(e.id, (progress.quizScores ?? {})[examKeyById(e.id)])), text: 'Earned a certification (career or specialist exam)' },
+            { ok: EXAM_CATALOG.some((e) => isExamPassedById(e.id, (progress.quizScores ?? {})[examKeyById(e.id)])), text: 'Earned a certification' },
             { ok: bag.huntsClosed >= 1, text: 'Filed a threat hunt report with a documented outcome' },
             { ok: progress.achievements.length >= 3, text: 'Unlocked 3+ achievements' },
           ].map((c) => (

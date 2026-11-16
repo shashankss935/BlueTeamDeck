@@ -2733,7 +2733,7 @@ RESULTS (90 days post-retrofit):
   analyst survey: "closing to survive" response down to
     1 mention from 9
 
-THE ARCHITECTURE LESSON: the SOC\'s capacity was never
+THE ARCHITECTURE LESSON: the SOC's capacity was never
   alert volume — it was cognitive load per alert. The
   retrofit attacked load (grouping, context, honest
   severity), and capacity appeared.`,

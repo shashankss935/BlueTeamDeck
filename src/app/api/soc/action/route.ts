@@ -6,7 +6,7 @@ import {
   incidentStep, incidentLessons, incidentClose, incidentComment,
   playbookStepDone, playbookAddStep, playbookRemoveStep,
   vmAssign, vmSetStatus, vmNote, vmRiskAccept, vmFalsePositive, vmScanStart, vmScanCancel,
-  completeLesson, completeQuiz,
+  completeLesson,
   shiftAction, setGuidedMode, resetProgress,
   trackView, openPeerAlert, checkListItem, executeContainment,
   adjustSeverity, saveClosureSummary, createCampaignIncident, createManualIncident,
@@ -101,7 +101,10 @@ export async function POST(req: NextRequest) {
       case 'vm-scan-start': return ship(await vmScanStart(body.zone, body.scanType))
       case 'vm-scan-cancel': return ship(await vmScanCancel(body.scanId))
       case 'lesson-complete': return ship(await completeLesson(body.lessonId))
-      case 'quiz-complete': return ship(await completeQuiz(body.moduleId, body.score, body.total))
+      // v67: 'quiz-complete' REMOVED — it accepted a client-supplied score and
+      // paid XP on it (a perfect certification exam for free). Quizzes and
+      // exams are graded server-side by /api/soc/academy/quiz and
+      // /api/soc/academy/exam, which call the same completeQuiz internally.
       case 'shift': return ship(await shiftAction(body.action))
       case 'guided-mode': return ship(await setGuidedMode(body.enabled))
       case 'reset': return ship(await resetProgress())

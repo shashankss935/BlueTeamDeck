@@ -16,7 +16,9 @@ setTimeout(() => { console.log('PROBE-TIMEOUT'); done(1) }, mode === 'wait-chain
 
 socket.on('connect', () => {
   if (mode === 'set') {
-    socket.emit('intensity:set', process.argv[3] ?? 'calm')
+    // v69: per-session form — the bare-string global form needs an admin
+    // ticket since v60 P1.2 and would be rejected from this anonymous probe
+    socket.emit('intensity:set', { key: process.argv[3] ?? 'calm', sessionId: 'probe-intensity' })
     setTimeout(() => { console.log('SET-OK'); done(0) }, 800)
   } else if (mode === 'wait-chain') {
     // advance tier: chains are 42% of generated alerts, steps fire over

@@ -20,9 +20,9 @@ import type {
   SkillScore, TrainingSelection, LevelReadiness, ReadinessLine, AttemptSummary,
 } from './types'
 import { LEVELS, TRAINING_CATEGORIES, difficultySpec, skillName } from './types'
-import { compileScript, gradeDecision, toDecisionDTO, type CompiledSet } from './decisions'
+import { compileScript, gradeDecision, toDecisionDTO, calibrationOf, type CompiledSet } from './decisions'
 import { grantTrainingRewards, completeLab } from '@/lib/soc/store'
-import { dayNumberOf, recordTechnique } from '@/lib/soc/insights'
+import { dayNumberOf, recordTechnique, recordCalibration } from '@/lib/soc/insights'
 import { coverageForTechnique } from '@/lib/soc/ioa'
 
 /* ---------------- catalog ---------------- */
@@ -426,7 +426,15 @@ export function startScenario(sel: TrainingSelection): StartResult {
   return withSeed(sel.seed, () => startScenarioUnseeded(sel))
 }
 
-function startScenarioUnseeded(sel: TrainingSelection): StartResult {
+function startScenarioUnseeded(selRaw: TrainingSelection): StartResult {
+  // v77: contract hardening — clients may omit categories/skills (pinned
+  // starts, external API callers); normalize before anything reads them so
+  // neither the picker, the compiler nor the workspace header can crash.
+  const sel: TrainingSelection = {
+    ...selRaw,
+    categories: selRaw.categories ?? [],
+    skills: selRaw.skills ?? [],
+  }
   const { key, kind } = pickScenarioKey(sel)
   const chainDef = kind === 'chain' ? CHAINS.find((c) => c.key === key) : undefined
 
@@ -559,9 +567,14 @@ export function decide(decisionId: string, answer: unknown): { ok: boolean; mess
   const alertObj = (alert ? getAlertRaw(alert.alertId) : undefined) ?? undefined
   const result = gradeDecision(d, answer, alertObj)
   d.answered = true
+  d.answeredAt = new Date().toISOString()
+  d.lastAnswer = answer
   d.verdict = result.feedback.verdict
   d.earned = result.earned
   d.feedback = result.feedback
+  // v76: calibration readout for confidence-graded classify decisions
+  const cal = calibrationOf(d)
+  if (cal) d.calibration = cal
   return { ok: true, message: result.feedback.headline, decision: toDTO(d) }
 }
 
@@ -621,6 +634,47 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
 
   const { score, maxScore, skillScores } = scoreInstance(inst)
   const pct = maxScore ? Math.round((score / maxScore) * 100) : 0
+
+  // v76: judgment-calibration aggregate — every classify answered with a
+  // confidence band, split into overconfident / underconfident / calibrated.
+  const calDecisions = inst.decisions.filter((d) => d.kind === 'classify' && d.confidenceScale != null && d.answered)
+  const calibration = calDecisions.length ? (() => {
+    const confs = calDecisions
+      .map((d) => ((d.lastAnswer ?? {}) as { confidence?: number }).confidence)
+      .filter((c): c is number => typeof c === 'number')
+    return {
+      answered: calDecisions.length,
+      correctVerdicts: calDecisions.filter((d) => d.verdict === 'correct').length,
+      meanConfidence: confs.length ? Math.round(confs.reduce((a, b) => a + b, 0) / confs.length) : null,
+      overconfident: calDecisions.filter((d) => calibrationOf(d) === 'overconfident').length,
+      underconfident: calDecisions.filter((d) => calibrationOf(d) === 'underconfident').length,
+      wellCalibrated: calDecisions.filter((d) => calibrationOf(d) === 'well-calibrated').length,
+    }
+  })() : undefined
+
+  // v76: decision pace — median seconds per answered decision, the slowest
+  // kind, and the fastest-wrong anti-pattern (answered <60s AND incorrect).
+  const answeredAll = inst.decisions.filter((d) => d.answered && d.answeredAt)
+  const durations = answeredAll.map((d) => Math.max(1, (Date.parse(d.answeredAt!) - Date.parse(inst.startedAt)) / 1000))
+  const pace = answeredAll.length ? (() => {
+    const sorted = [...durations].sort((a, b) => a - b)
+    const median = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2
+    const kindDur = new Map<string, number>()
+    answeredAll.forEach((d, i) => kindDur.set(d.kind.replace(/-/g, ' '), Math.max(kindDur.get(d.kind.replace(/-/g, ' ')) ?? 0, durations[i])))
+    const slowest = [...kindDur.entries()].sort((a, b) => b[1] - a[1])[0]
+    const fastWrong = answeredAll
+      .map((d, i) => ({ kind: d.kind.replace(/-/g, ' '), sec: durations[i], bad: d.verdict === 'incorrect' }))
+      .filter((x) => x.bad && x.sec < 60)
+      .sort((a, b) => a.sec - b.sec)[0]
+    const summary = inst.decisions.find((d) => d.kind === 'summary')
+    return {
+      medianSecPerDecision: Math.round(median),
+      totalSec: Math.round(sorted[sorted.length - 1] ?? 0),
+      writtenMinLen: summary?.minLength ?? 0,
+      slowestKind: slowest?.[0],
+      fastestWrong: fastWrong?.kind,
+    }
+  })() : undefined
 
   // feedback aggregates
   const correctEvidence: string[] = []
@@ -686,6 +740,8 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
     strengths: strengths.slice(0, 4),
     nextUp: recs,
     detectionGaps,
+    calibration,
+    pace,
     // v25: tier-calibrated verdict lines — the bar rises with the tier, so an
     // 85% at L1 and an 85% at L3 no longer read as the same achievement.
     verdictLine: pct >= (inst.selection.level === 'L1' ? 85 : inst.selection.level === 'L2' ? 80 : 75)
@@ -758,6 +814,24 @@ export async function completeScenario(): Promise<{ ok: boolean; report?: Scenar
     const mitre = t?.gen().mitreId
     if (mitre) await recordTechnique(mitre)
   } catch { /* coverage logging is best-effort */ }
+
+  // v76 — calibration joins the live insight log: every confidence-graded
+  // classify feeds the same rolling window the triage queue uses, so Lab
+  // judgment and live-queue judgment land in one calibration report.
+  for (const d of calDecisions) {
+    const ans = (d.lastAnswer ?? {}) as { confidence?: number }
+    if (typeof ans.confidence !== 'number') continue
+    try {
+      const alert = d.alertId ? getAlertRaw(d.alertId) : undefined
+      void recordCalibration({
+        t: d.answeredAt ?? inst.completedAt ?? new Date().toISOString(),
+        category: alert?.category ?? 'Uncategorized',
+        technique: alert?.mitreId ?? 'unknown',
+        correct: d.verdict === 'correct',
+        confidence: Math.max(50, Math.min(100, Math.round(ans.confidence))),
+      })
+    } catch { /* best-effort */ }
+  }
 
   void achievements
   return { ok: true, report }

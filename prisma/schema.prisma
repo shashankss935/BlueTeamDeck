@@ -164,3 +164,144 @@ model TrainingAttempt {
   durationSec     Int      @default(0)
   completedAt     DateTime @default(now())
 }
+
+// ============================================================
+// v61 Phase 2 — Investigation Engine models
+// ============================================================
+
+// v61 — an investigation case opened on one or more alerts. The learner
+// works the case; grading data lives ONLY in ScenarioBlueprint (server
+// side) and ScoreRecord rows produced by graders, never the client.
+model Case {
+  id            String   @id @default(cuid())
+  scenarioKey   String   // blueprint scenario id (e.g. 'phish-to-c2')
+  blueprintId   String   // ScenarioBlueprint.id — immutable truth
+  analyst       String   @default("anonymous") // v60 P1.2 identity
+  tier          String   @default("L1")        // L1 | L2 | L3 working tier
+  status        String   @default("open")      // open | escalated | closed
+  openedAt      DateTime @default(now())
+  closedAt      DateTime?
+  verdict       String?  // final analyst verdict on disposition
+  verdictRationale String? // free text; graded against blueprint verdict
+  confidence    Int?     // 0-100 analyst confidence in the verdict
+  handoffs      Handoff[]
+  evidence      EvidenceItem[]
+  actions       ActionRecord[]
+  scores        ScoreRecord[]
+  report        CaseReport?
+}
+
+// v85 — the structured per-case investigation report (XLSX integration:
+// the Data Exfiltration Alert Investigation template shape — Alert Info →
+// Triage → Deep Dive → Containment & Closure). One per case, editable
+// while the case is open, frozen into the debrief at close. Auto-filled
+// sections are derived server-side at read time; only the analyst-input
+// deep-dive fields persist here.
+model CaseReport {
+  id          String   @id @default(cuid())
+  caseId      String   @unique
+  case        Case     @relation(fields: [caseId], references: [id])
+  // phase 3 — deep-dive investigation, the analyst-authored part
+  dataClassification String @default("") // sensitivity of involved data
+  behaviorAnalysis    String @default("") // UEBA: is this anomalous for the user?
+  destinationReputation String @default("") // known-bad / high-risk / unapproved?
+  logCorrelation      String @default("") // timeline built from other sources
+  endpointAnalysis    String @default("") // malware / staging / tools on the host
+  businessImpact      String @default("") // regulatory, reputational, operational
+  iocs                String @default("") // malicious artifacts found (free text)
+  // phase 4 — closure notes the analyst adds beyond recorded actions
+  finalNotes  String   @default("") // summary & recommendations
+  updatedAt   DateTime @updatedAt
+}
+
+// v61 — L1 → L2 → L3 handoff with the gate the receiving tier checks.
+model Handoff {
+  id        String   @id @default(cuid())
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id])
+  fromTier  String   // L1 | L2
+  toTier    String   // L2 | L3
+  ticket    String?  // L1→L2 gate: ticket reference
+  brief     String?  // L2 gate: investigation brief text
+  createdAt DateTime @default(now())
+  gateErrors String? // JSON string[] — validation issues found at creation
+}
+
+// v61 — collected evidence (query results the analyst chose to preserve).
+// Only collected items can be cited by escalations/verdicts.
+model EvidenceItem {
+  id          String   @id @default(cuid())
+  caseId      String
+  case        Case     @relation(fields: [caseId], references: [id])
+  label       String   // analyst label
+  source      String   // SimEvent source the query ran against
+  query       String   // the exact query text
+  eventIds    String   // JSON string[] — source SimEvent ids
+  collectedAt DateTime @default(now())
+  collectedBy String   // tier at collection time
+  integrityHash String // sha256 over event ids + payload (SIM integrity)
+  classification String @default("internal") // tlp-like marking
+  confidence  String   @default("medium") // analyst-stated confidence
+  custody     String   // JSON [{ at, by, action }] — custody log
+}
+
+// v61 — a response action the analyst took on the case (containment
+// proposals, executions). Phase 3 extends this with the lifecycle.
+model ActionRecord {
+  id         String   @id @default(cuid())
+  caseId     String
+  case       Case     @relation(fields: [caseId], references: [id])
+  kind       String   // e.g. isolate-host | block-ip | reset-account | acknowledge
+  target     String   // host/ip/account identifier acted on
+  status     String   @default("proposed") // proposed | authorized | executed-simulated | verified (Phase 3)
+  note       String?
+  createdAt  DateTime @default(now())
+}
+
+// v61 — grading output (server-side only). Never sent whole to a browser;
+// the case-result view projects the public summary.
+model ScoreRecord {
+  id        String   @id @default(cuid())
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id])
+  kind      String   // verdict | timeline | correlation | evidence-quality | confidence-calibration
+  earned    Int
+  max       Int
+  detail    String   // JSON grader payload (supported/unsupported links etc.)
+  createdAt DateTime @default(now())
+}
+
+// v61 — the immutable truth for a scenario: derived deterministically
+// from (scenarioKey, seed) by the shared pure library. Verdicts, event
+// graph, decoys, coverage map, expected findings. Grading data NEVER
+// leaves the server through public routes.
+model ScenarioBlueprint {
+  id          String   @id @default(cuid())
+  scenarioKey String
+  seed        Int
+  variantOf   String?  // template key + variant (v60.1) when derived
+  payload     String   // JSON: the full blueprint (verdict per alert, event
+                       // graph, 2-4 decoys, coverage map, expected findings)
+  createdAt   DateTime @default(now())
+
+  @@unique([scenarioKey, seed])
+}
+
+// v61 — the simulated event store: one row per telemetry event the
+// scenario's world produced. The investigation query layer reads THIS,
+// never the blueprint (which would leak answers).
+model SimEvent {
+  id        String   @id @default(cuid())
+  scenarioKey String
+  seed      Int
+  blueprintId String
+  ts        DateTime // event time (simulated clock)
+  source    String   // edr | proxy | iam | email | dns | ndr | siem | badge
+  host      String?
+  user      String?
+  ip        String?
+  fields    String   // JSON — source-specific payload
+  isDecoy   Boolean  @default(false) // blueprint decoy event (distractor)
+
+  @@index([scenarioKey, seed, source, ts])
+}

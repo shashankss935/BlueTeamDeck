@@ -42,7 +42,8 @@ const forbiddenHits = new Map<string, number>()
 // set, analyst-allowed) so 500 frames arrive in minutes instead of hours —
 // the allowlist is tier-independent, and engine:status reports the override.
 const STORM = process.env.V1_STORM === '1'
-const socket = io('http://127.0.0.1:3004', {
+const ENGINE_URL = process.env.V1_ENGINE_URL ?? 'http://127.0.0.1:3004'
+const socket = io(ENGINE_URL, {
   path: '/', transports: ['polling'], timeout: 8000,
   auth: { sessionId: 'v1-leak-probe' },
 })

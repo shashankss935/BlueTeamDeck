@@ -82,6 +82,16 @@ function artifactsFor(a: PlatformAlert): Artifact[] {
   if (a.enrichment.intelHits.length) out.push({ key: 'intel', label: `Threat-intel hits (${a.enrichment.intelHits.map((h) => h.source).join(', ')})`, detail: 'reputation context for the indicator', tab: 'Threat Intel' })
   if (ev?.mitre?.length) out.push({ key: 'mitre', label: `MITRE ATT&CK mapping (${a.mitreId})`, detail: `${a.mitreTactic} — technique context`, tab: 'MITRE' })
   if (ev?.events?.length) out.push({ key: 'events', label: 'Related OS/directory events', detail: `${ev.events.length} events (${ev.events.slice(0, 2).map((e) => e.name).join(', ')})`, tab: 'Logs' })
+  // v77 — corporate records are decisive evidence: a covering change ticket
+  // or an HR travel record settles authorization; prior activity on the same
+  // infra settles "returning actor". Graded evidence-select now includes them.
+  const corp = ev?.corp
+  if (corp) {
+    const covering = corp.changes.find((c) => c.covers)
+    if (covering) out.push({ key: 'change-ticket', label: `Change ticket ${covering.id} — covers this activity`, detail: `${covering.title} (${covering.window}) — authorization confirmed`, tab: 'Context (HR/CMDB)' })
+    if (corp.hr.travelNote) out.push({ key: 'hr-travel', label: `HR travel record — ${/NO approved travel/i.test(corp.hr.travelNote) ? 'no travel on file' : 'approved travel on file'}`, detail: 'the authorization pivot for foreign-geo sign-ins', tab: 'Context (HR/CMDB)' })
+    if (corp.priors.some((p) => /attacker infra|campaign family/i.test(p.sameEntity))) out.push({ key: 'prior-infra', label: 'Prior SOC activity on the same attacker infrastructure', detail: 'returning-actor context from the priors list', tab: 'Context (HR/CMDB)' })
+  }
   return out
 }
 
@@ -133,6 +143,21 @@ export function toDecisionDTO(d: DecisionDef): DecisionDTO {
   const { correct, grading, alertGroundTruth, hintPenalty, ...dto } = d as unknown as Record<string, unknown>
   void correct; void grading; void alertGroundTruth; void hintPenalty
   return JSON.parse(JSON.stringify(dto)) as DecisionDTO
+}
+
+/* ---- v76: calibration readout for a graded classify decision ----
+ * Mirrors the grader's bands: overconfident = ≥75% on a wrong/partial call,
+ * underconfident = <75% on a correct one, well-calibrated = the rest.
+ * Exported for the engine's report aggregation. */
+export function calibrationOf(d: DecisionDef): 'well-calibrated' | 'overconfident' | 'underconfident' | null {
+  if (d.kind !== 'classify' || d.confidenceScale == null || !d.answered) return null
+  const obj = (d.lastAnswer ?? {}) as { confidence?: number }
+  const conf = typeof obj.confidence === 'number' ? obj.confidence : null
+  if (conf == null) return null
+  const correct = d.verdict === 'correct'
+  if (!correct && conf >= 75) return 'overconfident'
+  if (correct && conf < 75) return 'underconfident'
+  return 'well-calibrated'
 }
 
 /** Trim a compiled script to the selection's decision cap WITHOUT dropping
@@ -200,12 +225,19 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
     return base
   }
 
-  const classifyDecision = (a: PlatformAlert, opts?: { points?: number; skills?: SkillId[]; promptPrefix?: string }): Omit<DecisionDef, 'step'> => {
+  const classifyDecision = (a: PlatformAlert, opts?: { points?: number; skills?: SkillId[]; promptPrefix?: string; withConfidence?: boolean }): Omit<DecisionDef, 'step'> => {
     const arts = artifactsFor(a)
+    // v76: calibrated classification — the verdict answer carries a confidence
+    // band (midpoints 50–95) graded for calibration alongside correctness.
+    // The script assembly decides per mode where it applies: shift queues keep
+    // queue items as fast single-clicks and ask for confidence on the primary
+    // only; guided/independent/ir/hunt/detection ask on the primary classify.
+    const withConf = opts?.withConfidence ?? false
     return {
       id: `${a.id}-classify`, kind: 'classify', alertId: a.id,
       prompt: `${opts?.promptPrefix ?? ''}You have examined the evidence for this alert. What is your disposition?`,
       context: 'True Positive = malicious activity. False Positive = the detection logic is wrong. Benign True Positive = real activity, but authorized.',
+      confidenceScale: withConf ? [50, 60, 70, 80, 90, 95] : undefined,
       skills: opts?.skills ?? (level === 'L1' ? ['classification', 'fp-analysis'] : ['classification']),
       points: opts?.points ?? T.classify,
       grading: 'classify',
@@ -223,7 +255,10 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
   const evidenceDecision = (a: PlatformAlert): Omit<DecisionDef, 'step'> => {
     const arts = artifactsFor(a)
     // decisive artifacts: hash/domain/intel/attack timeline + the category-specific ones
-    const decisive = arts.filter((x) => ['hash', 'domain', 'srcip', 'auth', 'procs', 'email', 'conns', 'dns', 'cloud', 'intel'].includes(x.key)).slice(0, 6)
+    // v77: corporate records (covering change ticket, HR travel record, prior
+    // attacker-infra activity) count as decisive — authorization evidence is
+    // what separates TP from BTP, and returning-actor priors settle intent.
+    const decisive = arts.filter((x) => ['hash', 'domain', 'srcip', 'auth', 'procs', 'email', 'conns', 'dns', 'cloud', 'intel', 'change-ticket', 'hr-travel', 'prior-infra'].includes(x.key)).slice(0, 6)
     const decoyCount = Math.max(1, Math.round(diff.decoyRate * 3))
     const decoys = Array.from({ length: decoyCount }, () => DECOY_EVIDENCE[rr(0, DECOY_EVIDENCE.length - 1)]).filter((v, i, arr) => arr.indexOf(v) === i).map((v) => opt(v))
     return {
@@ -688,7 +723,7 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
     push(relatedDecision(queueAlerts, chain.map((x) => x.id)))
     push(timelineDecision(primary))
     push(pivotDecision(primary, chain))
-    push(classifyDecision(primary, { promptPrefix: 'For the campaign as a whole: ' }))
+    push(classifyDecision(primary, { promptPrefix: 'For the campaign as a whole: ', withConfidence: true }))
     if (isChain) push(scopeDecision(chain, primary))
     push(containmentDecision(primary))
     push(escalateDecision(primary))
@@ -704,7 +739,7 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
     if ((level === 'L3' || len.extraDecisions > 0) && (primary.evidence?.attackTimeline?.length ?? 0) >= 2) push(findingsDecision(primary))
     push(queryDecision(primary, 1))
     push(pivotDecision(primary, chain))
-    push(classifyDecision(primary))
+    push(classifyDecision(primary, { withConfidence: true }))
     push(summaryDecision(primary, 'Hunt report: document the hypothesis, queries run, findings with evidence, and your conclusion.'))
     return trimToCap(out, cap + addOptional())
   }
@@ -715,7 +750,7 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
     push(ruleReviewDecision(primary))
     push(findingsDecision(primary))
     push(tuneDecision(primary))
-    push(classifyDecision(primary, { promptPrefix: 'After reviewing the rule against the evidence: ' }))
+    push(classifyDecision(primary, { promptPrefix: 'After reviewing the rule against the evidence: ', withConfidence: true }))
     push(summaryDecision(primary, 'Tuning report: document the rule, the benign lookalikes, the tuning you recommend and the coverage rationale.'))
     return trimToCap(out, cap + addOptional())
   }
@@ -727,13 +762,13 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
   //   L3  hunt & detection  hypothesis → query → findings → disposition → tuning → report
   if (level === 'L1') {
     if (mode === 'independent') {
-      push(classifyDecision(primary))
+      push(classifyDecision(primary, { withConfidence: true }))
       push(evidenceDecision(primary))
       push(containmentDecision(primary))
       push(summaryDecision(primary, 'Triage summary: document your evidence-based conclusion.'))
     } else {
       push(evidenceDecision(primary))
-      push(classifyDecision(primary))
+      push(classifyDecision(primary, { withConfidence: true }))
       push(containmentDecision(primary))
       push(escalateDecision(primary))
       push(summaryDecision(primary, 'Triage summary: document what happened, your verdict and the recommended action.'))
@@ -745,7 +780,7 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
     if (isChain) push(relatedDecision([primary, ...chain, ...alerts.noise], chain.map((x) => x.id)))
     if ((primary.evidence?.attackTimeline?.length ?? 0) >= 3) push(timelineDecision(primary))
     push(pivotDecision(primary, chain))
-    push(classifyDecision(primary))
+    push(classifyDecision(primary, { withConfidence: true }))
     push(isChain ? scopeDecision(chain, primary) : scopeDecision([primary], primary))
     push(containmentDecision(primary))
     if (mode === 'guided') push(escalateDecision(primary))
@@ -756,7 +791,7 @@ export function compileScript(set: CompiledSet): DecisionDef[] {
     if (mode === 'guided') push(hypothesisDecision(primary))
     push(queryDecision(primary, 0))
     push(findingsDecision(primary))
-    push(classifyDecision(primary))
+    push(classifyDecision(primary, { withConfidence: true }))
     push(tuneDecision(primary))
     if (mode === 'independent') push(queryDecision(primary, 1))
     push(summaryDecision(primary, 'Senior assessment: document the activity, your validated conclusion, detection implications and residual risk.'))
@@ -797,22 +832,49 @@ export function gradeDecision(d: DecisionDef, answer: unknown, alert: PlatformAl
   switch (d.grading) {
     case 'classify': {
       const gt = d.correct as GroundTruth
-      const sel = answer as GroundTruth
+      // v76: the answer is either the legacy bare verdict string or
+      // { verdict, confidence } when the decision carried a confidenceScale.
+      // Calibration grades the CONFIDENCE against the OUTCOME; it can adjust
+      // earned points by at most ±20% of max and never flips the verdict.
+      const obj = (typeof answer === 'object' && answer !== null ? answer : {}) as { verdict?: GroundTruth; confidence?: number }
+      const sel: GroundTruth = obj.verdict ?? (answer as GroundTruth)
+      const hasConf = d.confidenceScale != null && typeof obj.confidence === 'number'
+      const conf = hasConf ? Math.max(50, Math.min(100, Math.round(obj.confidence!))) : null
+
+      // ---- calibration readout (confidence vs outcome) ----
+      const calibrationNote = (correct: boolean): string | undefined => {
+        if (conf == null) return undefined
+        if (correct && conf >= 75) return `Calibrated — you were right and you knew it (${conf}%).`
+        if (correct && conf < 75) return `Underconfident — right answer, but you hedged at ${conf}%. Bank the evidence next time: say what you know.`
+        if (!correct && conf >= 75) return `Overconfident — ${conf}% certainty on a wrong call. High confidence belongs to verified evidence, not to a strong first impression.`
+        return `Right instinct to hedge (${conf}%) — but the verdict still needs the evidence work: wrong at any confidence is wrong.`
+      }
+      const calibrationDelta = (correct: boolean): number => {
+        if (conf == null) return 0
+        if (correct && conf < 75) return -0.1   // correct but hedged: small penalty
+        if (!correct && conf >= 75) return -0.2 // confident and wrong: the real lesson
+        if (correct && conf >= 95) return 0     // 95% + correct: fine — earned
+        return 0.05                              // hedged when unsure: honest uncertainty
+      }
+
       if (sel === gt) {
+        const ratio = Math.max(0, Math.min(1, 1 + calibrationDelta(true)))
         return {
-          earned: max, max, verdict: 'correct',
+          earned: Math.round(max * ratio), max, verdict: 'correct',
           feedback: {
             verdict: 'correct', headline: `Correct — ${gt}.`,
             explanation: alert?.why ?? 'Your evidence reading matches the ground truth.',
             evidenceRefs: ['Logs tab raw detection record', 'Entities: primary artifacts', alert?.evidence ? 'Timeline tab' : ''], missed: [],
             skillNotes: d.skills.map((s) => ({ skill: s, note: 'Solid disposition with the right reasoning.' })),
+            calibrationNote: calibrationNote(true),
           },
         }
       }
       const nonMalicious: GroundTruth[] = ['False Positive', 'Benign True Positive']
       const bothNon = nonMalicious.includes(sel) && nonMalicious.includes(gt)
       const bothReal = (sel === 'True Positive' && gt === 'Benign True Positive') || (sel === 'Benign True Positive' && gt === 'True Positive')
-      const ratio = bothNon ? 0.4 : bothReal ? 0.6 : 0
+      const baseRatio = bothNon ? 0.4 : bothReal ? 0.6 : 0
+      const ratio = Math.max(0, Math.min(1, baseRatio + (conf != null ? calibrationDelta(false) * 0.5 : 0)))
       const distinction = bothReal
         ? 'The detection FIRED CORRECTLY in both cases — the difference is authorization: real malicious activity (TP) vs real but authorized activity (BTP). Authorization evidence (change tickets, allowlists, schedules) is what separates them.'
         : bothNon
@@ -826,6 +888,7 @@ export function gradeDecision(d: DecisionDef, answer: unknown, alert: PlatformAl
           explanation: `${distinction} ${alert?.why ?? ''}`,
           evidenceRefs: ['Logs tab', 'Threat Intel tab', 'Timeline tab'], missed: [],
           skillNotes: [{ skill: 'classification', note: 'Sharpen the TP/FP/BTP distinctions — authorization evidence decides BTP.' }],
+          calibrationNote: calibrationNote(false),
         },
       }
     }

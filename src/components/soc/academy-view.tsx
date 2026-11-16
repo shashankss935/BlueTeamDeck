@@ -9,8 +9,8 @@
 //                       timeline, scroll-spy, reading progress,
 //                       server-graded checkpoints, module
 //                       rewinds, hands-on labs, capstones
-//   3. CERTIFICATION EXAMS — career gates + specialist
-//                       assessments, delivered and graded
+//   3. CERTIFICATION EXAMS — all seven certifications
+//                       on equal footing, delivered and graded
 //                       SERVER-SIDE: questions ship stripped
 //                       (no answer keys in the bundle),
 //                       explanations unlock only after submission
@@ -47,8 +47,8 @@ import {
 
 // Offline course book (generated from the same curriculum source by
 // scripts/export/generate_book.py — rerun that script after lesson edits).
-// One volume covering all seven Academy courses: the three career paths
-// (SOC-101 · SOC-201 · SOC-301) and the four specialist electives
+// One volume covering all seven Academy courses on equal footing: the three
+// tier courses (SOC-101 · SOC-201 · SOC-301) and the four advanced courses
 // (NET-401 · CLOUD-401 · DET-401 · CTI-401) — 152 lessons, one PDF.
 const COURSE_BOOK = {
   file: 'CyberRange-SOC-Academy-Complete-Coursework.pdf',

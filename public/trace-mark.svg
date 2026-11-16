@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+  <!-- TRACERION TraceMark favicon — telemetry T connecting three evidence nodes -->
+  <rect x="2" y="2" width="44" height="44" rx="10" fill="#101014" stroke="#26262e" stroke-width="1"/>
+  <path d="M12 17h4.6l2.7-3.2 2.7 3.2h4l2.7 3.2 2.7-3.2H36"
+        fill="none" stroke="#818cf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 17v17.5" fill="none" stroke="#818cf8" stroke-width="2.8" stroke-linecap="round"/>
+  <circle cx="12" cy="17" r="2.6" fill="#a78bfa"/>
+  <circle cx="36" cy="17" r="2.6" fill="#a78bfa"/>
+  <circle cx="24" cy="34.5" r="2.7" fill="#fbbf24"/>
+  <circle cx="24" cy="34.5" r="5.2" fill="none" stroke="#fbbf24" stroke-opacity="0.45" stroke-width="1.2"/>
+</svg>

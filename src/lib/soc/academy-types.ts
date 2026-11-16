@@ -3,7 +3,7 @@
 // Deep lesson tracks with structured pedagogy (objectives,
 // worked investigations, common mistakes, guided practice),
 // module-based learning paths, one certification exam per
-// career course + the NET-401 Wire Assessment.
+// career course + the advanced course certifications.
 // ============================================================
 
 /** One titled block inside a lesson. `md` is markdown-lite. */

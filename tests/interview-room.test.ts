@@ -885,13 +885,12 @@ describe('interview room API contract', () => {
     const keys = allKeys(r2)
     expect(keys.has('rubric')).toBeFalse()
 
-    // a strong regrade closes it cleanly again
+    // v67: re-grades are capped at ONE per question — a second regrade would
+    // be a re-roll oracle (resubmit until the nondeterministic panel yields ≥85)
     const r3 = (await (await POST(req('POST', '', { type: 'answer', sessionId: s.id, questionId: q1.id, answer: strong, regrade: true }))).json()) as {
-      ok: boolean; score: number; ack?: string; followUp?: { text: string }
+      ok: boolean; message?: string
     }
-    expect(r3.ok).toBe(true)
-    expect(r3.score).toBeGreaterThanOrEqual(85)
-    expect(r3.followUp).toBeUndefined()
-    expect(r3.ack).toBeTruthy()
+    expect(r3.ok).toBe(false)
+    expect(r3.message).toContain('Re-grade already used')
   })
 })

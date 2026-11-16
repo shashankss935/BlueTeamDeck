@@ -8,7 +8,8 @@
 // SOC-101  8 teaching modules + L1 Practical Capstone
 // SOC-201  10 teaching modules + L2 Investigation Capstone
 // SOC-301  9 teaching modules + L3 Hunting & Detection Capstone
-// NET-401  9 teaching modules + 40-question Wire Assessment
+// NET-401  9 teaching modules + NET-401 certification exam (the exam is the capstone)
+// CLOUD/DET/CTI-401  teaching modules + lab capstone + certification exam
 //
 // Each module closes with a hands-on lab that launches the
 // Training Lab with a preset selection (deterministic, honestly
@@ -489,8 +490,8 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
       },
     ],
     capstone: {
-      title: 'NET-401 Wire Assessment',
-      blurb: 'A 40-question assessment covering the actual curriculum: packet analysis, protocol behavior, DNS and C2 traffic, lateral movement, detection and visibility, and incident reconstruction. Score at least 70% to pass and earn the NET-401 Wire Assessment Certificate. Grading is enforced on the server — answers are never sent to the browser before you submit.',
+      title: 'NET-401 Network Security Certification',
+      blurb: 'The NET-401 final: 110 questions (100 knowledge + 10 wire-investigation cases) covering the actual curriculum — packet analysis, protocol behavior, DNS and C2 traffic, lateral movement, detection and visibility, and incident reconstruction. Score at least 70% to pass and earn the Network Security Monitoring Certificate. Grading is enforced on the server — answers are never sent to the browser before you submit.',
       examId: 'wire',
     },
   },
@@ -564,7 +565,7 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
     ],
     capstone: {
       title: 'CLOUD-401 Cloud Compromise Capstone',
-      blurb: 'A full cloud-incident exercise in the Training Lab: identity-plane compromise, control-plane persistence, data-plane impact and hybrid pivot — investigated end to end with the containment ordering the course taught. Capped by the 40-question Cloud & Identity assessment (70% to pass) for the Cloud and Identity Security Operations Certificate.',
+      blurb: 'A full cloud-incident exercise in the Training Lab: identity-plane compromise, control-plane persistence, data-plane impact and hybrid pivot — investigated end to end with the containment ordering the course taught. Capped by the 110-question CLOUD-401 certification exam (100 knowledge + 10 investigation cases, 70% to pass) for the Cloud and Identity Security Operations Certificate.',
       lab: lab('L3', 'ir', ['cloud', 'auth-anomalies', 'exfil'], 'advanced', 'full', 'academy-lab:cloud401-capstone'),
       examId: 'cloud',
     },
@@ -632,7 +633,7 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
     ],
     capstone: {
       title: 'DET-401 Detection Engineering Capstone',
-      blurb: 'A detection-engineering exercise in the Training Lab: take a noisy production rule family through the full discipline — spec, exclusions with tests, efficacy measurement and intel-driven extension. Capped by the 40-question Detection Engineering assessment (70% to pass) for the Detection Engineering Certificate.',
+      blurb: 'A detection-engineering exercise in the Training Lab: take a noisy production rule family through the full discipline — spec, exclusions with tests, efficacy measurement and intel-driven extension. Capped by the 110-question DET-401 certification exam (100 knowledge + 10 investigation cases, 70% to pass) for the Detection Engineering Certificate.',
       lab: lab('L3', 'detection', ['scripting', 'persistence', 'c2'], 'advanced', 'full', 'academy-lab:det401-capstone'),
       examId: 'det',
     },
@@ -700,7 +701,7 @@ export const ACADEMY_MODULES: Record<string, TrackExtras> = {
     ],
     capstone: {
       title: 'CTI-401 Intelligence Operations Capstone',
-      blurb: 'An intelligence-operations exercise in the Training Lab: convert a threat report into routed hypotheses, run the hunt, ship the detection and write the audience-fit products. Capped by the 40-question Cyber Threat Intelligence assessment (70% to pass) for the Cyber Threat Intelligence Analyst Certificate.',
+      blurb: 'An intelligence-operations exercise in the Training Lab: convert a threat report into routed hypotheses, run the hunt, ship the detection and write the audience-fit products. Capped by the 110-question CTI-401 certification exam (100 knowledge + 10 investigation cases, 70% to pass) for the Cyber Threat Intelligence Analyst Certificate.',
       lab: lab('L3', 'hunt', ['phishing', 'auth-anomalies', 'c2'], 'advanced', 'extended', 'academy-lab:cti401-capstone'),
       examId: 'cti',
     },

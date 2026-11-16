@@ -18,6 +18,16 @@ function sessions(): Map<string, InterviewSession> {
 const SESSION_TTL_MS = 45 * 60 * 1000
 const SESSION_CAP = 3
 
+/** v67: client-safe session projection. goodAnswer + rubric are the grading
+ *  basis — the interview route reveals them per-question AFTER that question
+ *  is answered (the POST feedback), never up-front in the session payload. */
+function publicSession(s: InterviewSession) {
+  return {
+    ...s,
+    questions: s.questions.map(({ goodAnswer: _g, rubric: _r, ...pub }) => pub),
+  }
+}
+
 function newId(): string {
   return `IV-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
 }
@@ -33,11 +43,11 @@ export async function GET(req: NextRequest) {
 
     if (wanted) {
       const s = map.get(wanted)
-      if (s) return NextResponse.json({ session: s })
+      if (s) return NextResponse.json({ session: publicSession(s) })
     } else if (map.size) {
       // most recent live session
       const live = [...map.values()].sort((a, b) => b.createdAt - a.createdAt)[0]!
-      return NextResponse.json({ session: live })
+      return NextResponse.json({ session: publicSession(live) })
     }
 
     const ctx = await interviewContext()
@@ -58,7 +68,7 @@ export async function GET(req: NextRequest) {
       map.delete(oldest[0])
     }
     map.set(session.id, session)
-    return NextResponse.json({ session })
+    return NextResponse.json({ session: publicSession(session) })
   } catch (e) {
     console.error('[api/soc/interview GET]', e)
     return NextResponse.json({ error: 'interview unavailable' }, { status: 500 })

@@ -1,7 +1,7 @@
 // ============================================================
 // CyberRange SOC — Certification exam program
 // One exam per career level: Easy (L1), Medium (L2), Hard (L3),
-// plus the NET-401 Wire Assessment and the three specialist
+// plus the four advanced certifications (NET/CLOUD/DET/CTI-401) — all
 // assessments (CLOUD-401, DET-401, CTI-401).
 // ============================================================
 import type { SocExam } from './academy-types'

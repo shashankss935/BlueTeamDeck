@@ -183,7 +183,7 @@ function parseTerm(tok: string): Term {
   const m = /^([a-zA-Z_]+)(!=|>=|<=|=|>|<)(.*)$/.exec(tok)
   if (m) {
     const fieldRaw = m[1].toLowerCase()
-    if (fieldRaw === 'index') return { op: '=', value: m[2], raw: tok } // special-cased in match
+    if (fieldRaw === 'index') return { op: '=', value: m[3], raw: tok } // special-cased in match
     if (FIELD_ALIASES[fieldRaw]) return { field: FIELD_ALIASES[fieldRaw], op: m[2] as Term['op'], value: m[3], raw: tok }
     // looks like field=value but the field is unknown — fail loudly (bounded,
     // teachable) instead of silently keyword-matching
@@ -204,11 +204,14 @@ function cmp(a: number, b: number, op: Term['op']): boolean {
 
 function matchTerm(r: QueryRow, logText: string, t: Term, indexSource?: string): boolean {
   if (t.raw.toLowerCase().startsWith('index=') || t.raw.toLowerCase().startsWith('index!=')) {
-    const want = t.raw.slice(6).toLowerCase()
+    // v67: slice AFTER the operator — `index!=edr` previously sliced `'=edr'`,
+    // matched no alias, and silently returned zero rows for every negation
+    const neg = t.raw.toLowerCase().startsWith('index!=')
+    const want = t.raw.slice(neg ? 7 : 6).toLowerCase()
     if (want === '*') return true
     const mapped = INDEX_ALIASES[want]
     if (!mapped) return false // unknown index matches nothing (documented)
-    return t.raw[5] === '!' ? r.source !== mapped : r.source === mapped
+    return neg ? r.source !== mapped : r.source === mapped
   }
   if (!t.field) {
     // keyword: scan machine-readable surfaces of the generated event

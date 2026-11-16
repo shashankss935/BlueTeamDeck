@@ -17,7 +17,7 @@ import { EXAM_CATALOG, examKeyById, isExamPassedById, passMarkById } from '@/lib
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import { PLAYBOOKS } from '@/lib/soc/playbooks'
 import { evaluateIoa, loadRuleConfigs } from '@/lib/soc/ioa'
-import { TerminalSquare, CircleDot, Download, Sparkles } from 'lucide-react'
+import { Terminal, TerminalSquare, CircleDot, Download, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { runSiemQuery, QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
 import { terminalTranscriptTxt, downloadText } from '@/lib/soc/report-export'
@@ -65,7 +65,7 @@ const HELP = `SOC query terminal v2 — available commands:
   net                         network top-talkers + anomaly status (sensor buffer)
   incidents                   list incidents with phase progress
   playbooks                   runbook library with live-queue match counts
-  shift                       shift status — "shift start" / "shift end" to toggle
+  shift                       shift window status (automatic — arms on work, banks after idle)
   export                      download the current alert queue as CSV
   stats                       queue + performance statistics
   geoip <ip>                  geolocate an IP (enrichment)
@@ -84,7 +84,7 @@ const HELP = `SOC query terminal v2 — available commands:
   level                       your analyst standing
   clear                       clear the screen
 
-Try:  intel 185.220.101.34  |  query index=* | stats count by severity  |  vulns --kev  |  net  |  shift start`
+Try:  intel 185.220.101.34  |  query index=* | stats count by severity  |  vulns --kev  |  net  |  shift`
 
 const QUERY_HELP = `query — bounded SPL-style pipeline over the generated alert events
 
@@ -372,22 +372,14 @@ export function TerminalView() {
         break
       }
 
-      // v14: shift control
+      // v14: shift status — v75: read-only. The window is automatic (arms on
+      // work, closes itself after idle); "shift start/end" just reports.
       case 'shift': {
-        const sub = rest.trim().toLowerCase()
-        if (sub === 'start' || sub === 'end') {
-          setBusy(true)
-          const res = await act({ type: 'shift', action: sub })
-          setBusy(false)
-          if (res?.ok) out(res.message, 'good')
-          else out(res?.message ?? 'Shift action failed.', 'err')
-        } else {
-          out(
-            shift?.active
-              ? `ON SHIFT since ${shift.startedAt ? new Date(shift.startedAt).toLocaleTimeString([], { hour12: false }) : '—'} · triaged ${shift.triageDuringShift} · correct ${shift.correctDuringShift}\n  use "shift end" to close the shift and log the handover.`
-              : 'Off shift. Use "shift start" to open the shift window from minute zero — or just triage: the window auto-arms on your first classification and counts toward handover metrics.'
-          )
-        }
+        out(
+          shift?.active
+            ? `shift window ACTIVE since ${shift.startedAt ? new Date(shift.startedAt).toLocaleTimeString([], { hour12: false }) : '—'} · triaged ${shift.triageDuringShift} · correct ${shift.correctDuringShift}\n  it closes itself after 15 idle minutes — no command needed.`
+            : 'No shift window open. It arms itself the moment you work (classify, escalate, run incidents) and banks after 15 idle minutes — fully automatic.'
+        )
         break
       }
 
@@ -473,7 +465,7 @@ export function TerminalView() {
         const matches = evaluateIoa(alerts, { configs: loadRuleConfigs() })
         if (!matches.length) {
           out('No behavioral detections in the current window.', 'sys')
-          out('IOA rules need sequences (fail-burst → login, lure → click). Try BUSY/STORM intensity or "shift start", then re-run.', 'sys')
+          out('IOA rules need sequences (fail-burst → login, lure → click). Try BUSY/STORM intensity, then re-run.', 'sys')
           break
         }
         const filter = rest.toLowerCase()
@@ -718,7 +710,7 @@ export function TerminalView() {
               }
             }}
             className="flex-1 bg-transparent font-mono text-xs text-[#E8F0F7] outline-none placeholder:text-[#66789E]"
-            placeholder='try: intel <ip> · vulns --kev · net · playbooks · shift start · export · Tab to complete'
+            placeholder='try: intel <ip> · vulns --kev · net · playbooks · shift · export · Tab to complete'
             spellCheck={false}
             autoComplete="off"
             aria-label="SIEM query input"

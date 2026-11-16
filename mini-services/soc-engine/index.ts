@@ -21,12 +21,16 @@ import {
   type AdversaryMemory,
 } from '../../src/lib/soc/shared/adversary-memory'
 import {
-  INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey,
+  recordInterruption, duePlans, consumePlan, planNote,
+  readExtension, writeExtension, type CampaignPlan,
+} from '../../src/lib/soc/shared/campaign-plan'
+import {
+  INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey, resolveLaneTier,
   advanceChainPick, ADVANCE_RETURN_CHANCE,
   decideNextAlert, pickNoiseTemplate, companyClock, resolveRhythm, withRhythm, REPEAT_EVERY_MS,
   type IntensitySpec, type BurstFamily,
 } from '../../src/lib/soc/shared/intensity'
-import { verifyEngineTicket, roleAtLeast, type EngineRole } from '../../src/lib/soc/shared/engine-ticket'
+import { verifyEngineTicket, roleAtLeast, INSECURE_DEV_SECRET, type EngineRole } from '../../src/lib/soc/shared/engine-ticket'
 import { IngestOutbox } from './outbox'
 
 const PORT = process.env.SOC_ENGINE_PORT ? Number(process.env.SOC_ENGINE_PORT) : 3004
@@ -74,6 +78,75 @@ const io = new Server(httpServer, {
   pingInterval: 25000,
 })
 
+// v63 core-subset (shipped v84): Prometheus-style /metrics endpoint —
+// the v63 expansion shipped structured JSON logging but no scrape
+// target. Emits the text exposition format from the SAME counters
+// statusPayload() serves, so a scrape can never disagree with the
+// sidebar telemetry. GET-only, no secrets, unauthenticated by design
+// (same posture as the socket endpoint on a private network; put the
+// port behind the proxy/firewall in shared deployments).
+//
+// Wiring note: socket.io with path:'/' attaches its own request
+// listener that answers EVERY url (a plain createServer callback never
+// runs — /metrics got "Transport unknown"). The fix: AFTER io attaches,
+// swap in a metrics-first listener that defers everything else to the
+// listeners socket.io installed. Socket handshake + polling stay intact.
+{
+  const stored = httpServer.listeners('request').slice()
+  httpServer.removeAllListeners('request')
+  httpServer.on('request', (req, res) => {
+    const url = (req.url ?? '').split('?')[0]
+    if (req.method === 'GET' && (url === '/metrics' || url === '/metrics/')) {
+      try {
+        const s = statusPayload()
+        const lines: string[] = [
+          '# HELP soc_engine_generated_total Alerts generated since boot.',
+          '# TYPE soc_engine_generated_total counter',
+          `soc_engine_generated_total ${s.generated}`,
+          '# HELP soc_engine_uptime_seconds Engine uptime in seconds.',
+          '# TYPE soc_engine_uptime_seconds gauge',
+          `soc_engine_uptime_seconds ${s.uptimeSec}`,
+          '# HELP soc_engine_clients_connected Socket clients currently connected.',
+          '# TYPE soc_engine_clients_connected gauge',
+          `soc_engine_clients_connected ${s.clients}`,
+          '# HELP soc_engine_sessions_active Distinct analyst sessions.',
+          '# TYPE soc_engine_sessions_active gauge',
+          `soc_engine_sessions_active ${s.sessions}`,
+          '# HELP soc_engine_alerts_by_lane Alerts generated per queue lane.',
+          '# TYPE soc_engine_alerts_by_lane counter',
+          ...Object.entries(s.queueMix).map(([lane, n]) => `soc_engine_alerts_by_lane{lane="${lane}"} ${n}`),
+          '# HELP soc_engine_alerts_by_severity Alerts generated per severity.',
+          '# TYPE soc_engine_alerts_by_severity counter',
+          ...Object.entries(s.severityCounts).map(([sev, n]) => `soc_engine_alerts_by_severity{severity="${sev}"} ${n}`),
+          '# HELP soc_engine_tier_fit Alerts suitable per analyst tier.',
+          '# TYPE soc_engine_tier_fit counter',
+          ...Object.entries(s.levelMix).map(([tier, n]) => `soc_engine_tier_fit{tier="${tier}"} ${n}`),
+          '# HELP soc_engine_intensity_tier Effective intensity tier (calm=0..storm=4).',
+          '# TYPE soc_engine_intensity_tier gauge',
+          `soc_engine_intensity_tier ${['calm', 'normal', 'busy', 'advance', 'storm'].indexOf(s.effectiveTier.key)}`,
+          '# HELP soc_engine_outbox_pending Durable ingest outbox records pending delivery.',
+          '# TYPE soc_engine_outbox_pending gauge',
+          `soc_engine_outbox_pending ${s.delivery.pending}`,
+          '# HELP soc_engine_outbox_dead Dead-lettered ingest records.',
+          '# TYPE soc_engine_outbox_dead gauge',
+          `soc_engine_outbox_dead ${s.delivery.deadLettered}`,
+          '# HELP soc_engine_outbox_delivered_total Ingest records delivered.',
+          '# TYPE soc_engine_outbox_delivered_total counter',
+          `soc_engine_outbox_delivered_total ${s.delivery.delivered}`,
+        ]
+        res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8', 'Cache-Control': 'no-store' })
+        res.end(lines.join('\n') + '\n')
+      } catch (err) {
+        console.error('[engine] /metrics error (suppressed):', err)
+        res.writeHead(500, { 'Content-Type': 'text/plain' })
+        res.end('# metrics render failed\n')
+      }
+      return
+    }
+    for (const l of stored) l.call(httpServer, req, res)
+  })
+}
+
 // ------------------------------------------------------------
 // v60 P1.2 — handshake gate: origin allowlist + role ticket.
 // Analysts are the default role (minimal identity, see report);
@@ -87,7 +160,13 @@ io.use((socket, next) => {
     return next(new Error(`origin not allowed: ${origin}`))
   }
   const auth = (socket.handshake.auth ?? {}) as { ticket?: string; token?: string; sessionId?: string }
-  const payload = verifyEngineTicket(auth.ticket ?? auth.token, ENGINE_SECRET ?? '')
+  // v67: insecure-dev tickets verify against the SAME fallback secret the
+  // platform's engine-ticket route signs with (INSECURE_DEV_SECRET in
+  // shared/engine-ticket.ts). The engine used to verify against '' here,
+  // so every platform-issued ticket failed verification locally and the
+  // role-gated control events (intensity, containment, force-return)
+  // silently degraded to anonymous analyst.
+  const payload = verifyEngineTicket(auth.ticket ?? auth.token, ENGINE_SECRET ?? (INSECURE_DEV ? INSECURE_DEV_SECRET : ''))
   if (payload) {
     socket.data.role = payload.role
     socket.data.sessionId = payload.sid ?? auth.sessionId
@@ -209,8 +288,10 @@ let memory: AdversaryMemory = emptyMemory()
 try {
   if (existsSync(MEMORY_FILE)) memory = JSON.parse(readFileSync(MEMORY_FILE, 'utf8')) as AdversaryMemory
 } catch { memory = emptyMemory() }
+// v64-D: the durable campaign plans ride in the SAME file (plans key)
+let plans: CampaignPlan[] = readExtension(memory as never).plans
 function saveMemory() {
-  try { writeFileSync(MEMORY_FILE, JSON.stringify(memory)) } catch { /* transient */ }
+  try { writeFileSync(MEMORY_FILE, JSON.stringify(writeExtension(memory, { plans }))) } catch { /* transient */ }
 }
 let forceReturnNext = false
 
@@ -338,6 +419,11 @@ function emitAlert(alert: EngineAlert, meta: EmitMeta) {
   const lane = meta.eventKind === 'attack-single' ? 'attackSingle' : meta.eventKind
   if (lane && lane in queueMix) queueMix[lane as keyof typeof queueMix] += 1
   severityCounts[alert.severity] = (severityCounts[alert.severity] ?? 0) + 1
+  // v73d: per-level counters (v58/v59 spirit — the tiered queue should be
+  // observable). Levels are the alert's L1/L2/L3 fit from level-fit.ts.
+  for (const lv of alert.levels ?? []) {
+    if (lv === 'L1' || lv === 'L2' || lv === 'L3') levelMix[lv] += 1
+  }
   io.emit('alert:new', publicAlert)
   void pushToPlatform(alert, grading)
 }
@@ -349,6 +435,9 @@ const mix = { noise: 0, attack: 0, campaign: 0 }
 // real queue shape. Legacy `mix` stays for older consumers.
 const queueMix = { noise: 0, attackSingle: 0, campaign: 0, burst: 0, duplicate: 0 }
 const severityCounts: Record<string, number> = { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0 }
+// v73d — L1/L2/L3 fit counters (an alert can fit several levels), mirrored
+// into engine:status so the tiered triage lanes stay observable.
+const levelMix = { L1: 0, L2: 0, L3: 0 }
 /** spacing state for the decision model — burst/campaign cooldowns */
 let lastCampaignAt = 0
 let lastBurstAt = 0
@@ -381,21 +470,126 @@ function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversar
   })
   saveMemory()
   let delay = 0
+  const stepTemplates: string[] = []
+  const stepDelays: number[] = []
   for (const step of chain.steps) {
     const stepDelay = step.delaySec[0] === 0 && delay === 0 ? 0 : rr(step.delaySec[0], step.delaySec[1]) * 1000
     delay += stepDelay
     const tmpl = ALERT_TEMPLATES.find((t) => t.key === step.template)
     if (!tmpl) continue
+    stepTemplates.push(step.template)
+    stepDelays.push(delay / 1000)
     // v60 P1.10 determinism: build at SCHEDULING time (draw order follows
     // the seed, not wall-clock timer interleaving — see startBurst note)
     const stepAlert = buildAlert(tmpl, ctx, chainId, label)
-    setTimeout(() => {
-      // guarded: a throwing template gen() must never kill the process —
-      // the live feed outlives any single bad alert
+    // v62 closed loop: keep the timer handle so a verified containment can
+    // CANCEL the pending step (isolate the host / block the C2 IP). Fired
+    // steps are history; pending steps are stoppable.
+    const handle = setTimeout(() => {
       try { emitAlert(stepAlert, { eventKind: 'campaign' }) }
       catch (err) { console.error('[engine] alert generation failed (suppressed):', err) }
+      finally { pendingSteps.delete(handle); pruneChainMeta(chainId) }
     }, delay)
+    pendingSteps.set(handle, { chainId, host: ctx.host, extIP: ctx.extIP, firesAt: Date.now() + delay, template: step.template, firesInSec: delay / 1000 })
   }
+  // v67 leak fix: only register meta for chains that actually scheduled
+  // steps — a fully-unschedulable chain would otherwise sit in
+  // activeChainMeta forever with nothing to prune it.
+  if (stepTemplates.length) activeChainMeta.set(chainId, { chainKey: chain.key, label, ctx: { extIP: ctx.extIP, intIP: ctx.intIP, host: ctx.host, user: ctx.user, domain: ctx.domain }, stepTemplates, stepDelays })
+}
+
+// v62 closed loop — pending campaign steps, stoppable by containment.
+const pendingSteps = new Map<ReturnType<typeof setTimeout>, { chainId: string; host: string; extIP: string; firesAt: number; template?: string; firesInSec?: number }>()
+// v64-D: chain registry for interruption records (chain meta by id)
+const activeChainMeta = new Map<string, { chainKey: string; label: string; ctx: { extIP: string; intIP: string; host: string; user: string; domain: string }; stepTemplates: string[]; stepDelays: number[] }>()
+// v67: resumed-chain bookkeeping — which durable plan a resumed chainId
+// came from (so an interruption before its first fire drops the
+// unconsumed source plan) and which campaign day the resumed run is on
+// (so a re-interruption keeps the furthest day, not day 1).
+const resumedPlans = new Map<string, { planId: string; day: number }>()
+
+/** v67 leak fix: activeChainMeta grew forever — completed chains were never
+ *  pruned. The meta is only needed while the chain has pending steps (or is
+ *  being recorded as interrupted); drop it once the last step fired or was
+ *  cancelled. */
+function pruneChainMeta(chainId: string): void {
+  for (const m of pendingSteps.values()) {
+    if (m.chainId === chainId) return
+  }
+  activeChainMeta.delete(chainId)
+}
+
+/** v64-D: an interrupted chain's unfired steps become a durable plan. */
+function recordCampaignInterruption(chainId: string, reason: string, cancelledSteps: number): void {
+  const meta = activeChainMeta.get(chainId)
+  if (!meta) return
+  // which templates are still pending for this chain (in fire order)?
+  const pending = [...pendingSteps.values()].filter((m) => m.chainId === chainId && m.template)
+  const steps = (pending.length ? pending : []).map((m) => ({ template: m.template!, delaySec: m.firesInSec ?? 0 }))
+  if (!steps.length) { pruneChainMeta(chainId); return }
+  const [reasonKind, containedBy] = reason.split(':') as ['containment', string | undefined]
+  plans = recordInterruption(plans, {
+    id: chainId, chainKey: meta.chainKey, label: meta.label, steps,
+    ctx: meta.ctx,
+    // v67 day-counter fix: a re-interruption of a resumed (DAY2+) campaign
+    // reset the plan's day back to 1, so the next resume replayed "day 2"
+    // forever. Carry the resumed day; recordInterruption keeps the max for
+    // a re-recorded id.
+    day: resumedPlans.get(chainId)?.day,
+    interrupted: { at: new Date().toISOString(), reason: reasonKind, containedBy, firedSteps: meta.stepTemplates.length - steps.length, cancelledSteps },
+  }, new Date())
+  // v67 deferred-consume fix: an interruption before this resumed chain's
+  // first step fired leaves the SOURCE plan unconsumed on disk — drop it,
+  // the record above is now the plan of record (or the campaign would
+  // resume twice from two plans).
+  const src = resumedPlans.get(chainId)
+  if (src) {
+    plans = plans.filter((p) => p.id !== src.planId)
+    resumedPlans.delete(chainId)
+  }
+  saveMemory()
+  pruneChainMeta(chainId)
+  console.log(`[engine] multi-day: ${steps.length} unfired step(s) of ${chainId} recorded as a durable campaign plan (day 2+ resume)`)
+}
+
+/** Instructor/admin applies a containment to the LIVE engine: verified
+ *  actions only (the platform emits this after its Phase-3 lifecycle
+ *  reached verified). Isolating the campaign host cancels its pending
+ *  steps; blocking the C2 IP cancels beacon steps — and 40% of the
+ *  time the adversary rolls fresh infrastructure and starts a new
+ *  chain, because that is what real actors do. */
+function applyContainment(kind: 'isolate-host' | 'block-ip', target: string): { cancelled: number; adversaryAdapted: boolean } {
+  let cancelled = 0
+  // v67 fix: capture the victims BEFORE deleting their pending steps. The
+  // loop below used to delete first, so the later victim lookup over an
+  // already-emptied pendingSteps never found the chain and
+  // recordCampaignInterruption silently never fired — a contained
+  // campaign left NO durable day-2 plan (campaign lost on restart).
+  const victims: Array<{ handle: ReturnType<typeof setTimeout>; meta: { chainId: string; host: string; extIP: string } }> = []
+  for (const [handle, meta] of [...pendingSteps]) {
+    const hit = kind === 'isolate-host' ? meta.host === target : meta.extIP === target
+    if (hit) victims.push({ handle, meta })
+  }
+  for (const v of victims) {
+    clearTimeout(v.handle)
+    pendingSteps.delete(v.handle)
+    cancelled++
+  }
+  let adversaryAdapted = false
+  if (cancelled > 0) {
+    // v64-D multi-day: the cancelled remainder becomes a DURABLE plan —
+    // the campaign resumes on a later day (next boot) on the same infra
+    const interruptedChainId = victims[victims.length - 1]!.meta.chainId
+    recordCampaignInterruption(interruptedChainId, `containment:${kind} ${target}`, cancelled)
+    adversaryAdapted = sessionRng.next() < 0.4
+    if (adversaryAdapted) {
+      console.log(`[engine] containment (${kind} ${target}) cancelled ${cancelled} steps — adversary adapting, rolling fresh infrastructure`)
+      startChain({ returning: undefined }) // fresh infra: the actor returns with a new chain
+    } else {
+      console.log(`[engine] containment (${kind} ${target}) cancelled ${cancelled} steps — chain suppressed`)
+    }
+  }
+  return { cancelled, adversaryAdapted }
 }
 
 /** v59 — burst family: an alert storm the way real queues produce them
@@ -522,6 +716,9 @@ function setIntensity(key: string): boolean {
   intensity = spec
   // v58: persist the choice — "advance from now" survives restarts
   try { writeFileSync(INTENSITY_FILE, JSON.stringify({ key: spec.key, at: new Date().toISOString() })) } catch { /* transient */ }
+  // v69: an admin global set is the latest write — the lane follows the
+  // global tier again (any session tiers stay stored but stop driving)
+  laneSessionId = null
   io.emit('engine:status', statusPayload())
   return true
 }
@@ -529,19 +726,29 @@ function setIntensity(key: string): boolean {
 // ------------------------------------------------------------
 // v60 P1.7 — per-session tier state. Tier selection becomes
 // per-session: an authenticated analyst may retune THEIR session.
-// When exactly one session is connected (the solo-training case)
-// its tier drives the single generation lane; with several sessions
-// the global tier applies and only admin may change it.
+// v69: the solo rule (sessions.size === 1) never fired in practice —
+// every browser tab minted its own sessionStorage id, so the user's
+// three open tabs meant "multiple sessions" and the stored tier
+// never drove the lane (the sidebar selector looked dead). Now the
+// LAST tier write owns the lane: a session retune makes that session
+// the driver, an admin global set takes the wheel back, and the
+// driver leaving reverts to global. Resolution is shared and
+// unit-tested (resolveLaneTier in shared/intensity.ts).
 // ------------------------------------------------------------
 interface SessionState { tier?: string; sockets: Set<string> }
 const sessions = new Map<string, SessionState>()
+/** v69: the session whose tier write last drove the lane (null = global) */
+let laneSessionId: string | null = null
+
+function sessionTierMap(): Record<string, string | undefined> {
+  const map: Record<string, string | undefined> = {}
+  for (const [sid, st] of sessions) if (st.tier) map[sid] = st.tier
+  return map
+}
 
 function effectiveIntensity(): IntensitySpec {
-  if (sessions.size === 1) {
-    const only = [...sessions.values()][0]
-    if (only?.tier && INTENSITIES[only.tier]) return INTENSITIES[only.tier]
-  }
-  return intensity
+  const lane = resolveLaneTier(intensity.key, laneSessionId, sessionTierMap())
+  return INTENSITIES[lane.key]
 }
 
 function setSessionTier(sessionId: string, key: string): boolean {
@@ -550,12 +757,17 @@ function setSessionTier(sessionId: string, key: string): boolean {
   const st = sessions.get(sessionId)
   if (!st) return false
   st.tier = spec.key
+  // v69: this session's write is the latest — it drives the lane
+  laneSessionId = sessionId
   io.emit('engine:status', statusPayload())
   return true
 }
 
 function statusPayload() {
   const active = effectiveIntensity()
+  // v69: the honest resolved lane (last tier write owns it) — the UI
+  // selector highlights effectiveTier, not the global baseline
+  const lane = resolveLaneTier(intensity.key, laneSessionId, sessionTierMap())
   return {
     intensity: intensity.key,
     intensityLabel: intensity.label,
@@ -565,9 +777,12 @@ function statusPayload() {
     mix: { ...mix },
     // v60 P1.8: the honest five-lane mix + severity distribution
     queueMix: { ...queueMix },
+    // v73d: L1/L2/L3 tier fit distribution (how many alerts suit each lane)
+    levelMix: { ...levelMix },
     severityCounts: { ...severityCounts },
-    // v60: the tier actually driving generation right now (session override or global)
-    effectiveTier: { key: active.key, label: active.label, source: sessions.size === 1 && sessions.values().next().value?.tier ? 'session' : 'global' },
+    // v60: the tier actually driving generation right now (v69: last
+    // tier write owns the lane — session or global)
+    effectiveTier: { key: lane.key, label: INTENSITIES[lane.key].label, source: lane.source },
     sessions: sessions.size,
     // v60 P1.6: durable delivery health (pending / dead-lettered / delivered)
     delivery: outbox.health(),
@@ -592,8 +807,10 @@ io.on('connection', (socket) => {
     sessions.set(sid, st)
   }
   console.log(`[engine] client connected (${socket.id}, role=${role}, session=${sid.slice(0, 8)}), total=${io.engine.clientsCount}`)
-  socket.emit('engine:status', statusPayload())
   socket.emit('log:backlog', logBuffer.slice(-40))
+  // v69: broadcast to everyone (includes this socket) so all sidebars
+  // stay honest when peers come and go
+  io.emit('engine:status', statusPayload())
   // v60 P1.2 — RBAC on control events, enforced here (the client never decides):
   //   global tier change      -> admin only (per-session retune = P1.7, analyst OK)
   //   adversary:force-return  -> instructor/admin AND the dev-tools flag
@@ -618,6 +835,24 @@ io.on('connection', (socket) => {
     else socket.emit('engine:error', { code: 'bad-request', message: `unknown tier "${key}"` })
   })
   socket.on('status:req', () => socket.emit('engine:status', statusPayload()))
+  // v62 closed loop: the platform emits containment:applied when its
+  // Phase-3 lifecycle reaches VERIFIED. Instructor/admin ticket required —
+  // an analyst must not be able to mute the engine's pending chain steps
+  // directly; they earn it through the platform's approval gates.
+  socket.on('containment:applied', (payload: { kind?: string; target?: string }) => {
+    const kind = payload?.kind
+    const target = payload?.target
+    if (kind !== 'isolate-host' && kind !== 'block-ip') {
+      socket.emit('engine:error', { code: 'bad-request', message: 'containment:applied needs { kind: isolate-host | block-ip, target }' })
+      return
+    }
+    if (!roleAtLeast(role, 'instructor')) {
+      socket.emit('engine:error', { code: 'forbidden', message: 'containment:applied requires an instructor/admin ticket (platform emits it after its verification gate)' })
+      return
+    }
+    const result = applyContainment(kind, target ?? '')
+    socket.emit('containment:result', result)
+  })
   // v52 dev/demo hook: force the next campaign to be a returning adversary
   socket.on('adversary:force-return', () => {
     if (!roleAtLeast(role, 'instructor') || process.env.SOC_ALLOW_DEV_TOOLS !== '1') {
@@ -634,6 +869,10 @@ io.on('connection', (socket) => {
       st.sockets.delete(socket.id)
       if (!st.sockets.size) sessions.delete(sid) // the session's tier dies with its last socket
     }
+    // v69: the driver leaving reverts the lane to the global tier — and
+    // every remaining client must hear about it (session counts too)
+    if (laneSessionId && !sessions.has(laneSessionId)) laneSessionId = null
+    io.emit('engine:status', statusPayload())
     console.log(`[engine] client left, total=${io.engine.clientsCount}`)
   })
 })
@@ -654,5 +893,50 @@ scheduleNextAlert()
 
 httpServer.listen(PORT, () => {
   console.log(`[engine] SOC detection engine listening on :${PORT}`)
+// v64-D: a restart mid-chain is ALSO an interruption — unfired steps
+// become durable plans so the campaign continues on a later day.
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => {
+    const byChain = new Map<string, number>()
+    for (const m of pendingSteps.values()) byChain.set(m.chainId, (byChain.get(m.chainId) ?? 0) + 1)
+    for (const [chainId, n] of byChain) recordCampaignInterruption(chainId, 'containment:engine-restart', n)
+    process.exit(0)
+  })
+}
+
+// v64-D MULTI-DAY: resume campaigns whose plans came due (>= 1 day since
+// interruption, not expired). Day 2+ stages the SAME infra with a day-scale
+// gap — the adversary comes back, and the analyst's link analysis connects
+// the days through the shared IP/domain.
+{
+  const due = duePlans(plans, new Date())
+  for (const plan of due) {
+    const ctx: ChainContext = {
+      extIP: plan.ctx.extIP, intIP: plan.ctx.intIP, host: plan.ctx.host,
+      user: plan.ctx.user, domain: plan.ctx.domain,
+      campaignNote: planNote(plan),
+    }
+    const chainId = `DAY${plan.day + 1}-${plan.id.replace(/^(CHAIN|RETURN|DAY\d+)-/, '')}`
+    const label = `${plan.label} — day ${plan.day + 1} (resumed campaign)`
+    console.log(`[engine] multi-day: resuming ${plan.id} as ${chainId} (${label}) — ${plan.steps.length} step(s)`)
+    let d = 0
+    for (const step of plan.steps) {
+      d = step.delaySec * 1000
+      const tmpl = ALERT_TEMPLATES.find((t) => t.key === step.template)
+      if (!tmpl) continue
+      const stepAlert = buildAlert(tmpl, ctx, chainId, label)
+      const handle = setTimeout(() => {
+        try { emitAlert(stepAlert, { eventKind: 'campaign' }) }
+        catch (err) { console.error('[engine] alert generation failed (suppressed):', err) }
+        finally { pendingSteps.delete(handle) }
+      }, d)
+      pendingSteps.set(handle, { chainId, host: ctx.host, extIP: ctx.extIP, firesAt: Date.now() + d, template: step.template, firesInSec: d / 1000 })
+    }
+    activeChainMeta.set(chainId, { chainKey: plan.chainKey, label, ctx: plan.ctx, stepTemplates: plan.steps.map((x) => x.template), stepDelays: plan.steps.map((x) => x.delaySec) })
+    plans = consumePlan(plans, plan.id)
+  }
+  if (due.length) saveMemory()
+}
+
   console.log(`[engine] intensity=${intensity.key} pushing alerts to ${NEXT_INGEST}`)
 })

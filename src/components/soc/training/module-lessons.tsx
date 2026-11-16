@@ -44,7 +44,7 @@ const GROUP_TONE: Record<string, string> = {
   Networking: 'border-amber-500/40 bg-amber-500/5 text-amber-300',
 }
 
-export function ModuleLessons({ onGoLab, attempts = 0 }: { onGoLab?: () => void; attempts?: number }) {
+export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: () => void; onGoCases?: () => void; attempts?: number }) {
   const setView = useSoc((s) => s.setView)
   const pushNotif = useSoc((s) => s.pushNotif)
 
@@ -417,7 +417,8 @@ export function ModuleLessons({ onGoLab, attempts = 0 }: { onGoLab?: () => void;
     { n: 2, title: 'Investigation method', sub: '7 steps + a guided case you decide', done: caseSolved, total: CASE_SIM.length, go: jumpMethod },
     { n: 3, title: 'The level ladder', sub: 'L1 guided → L2 real case → L3 own it', done: ladderStepsDone, total: ladderTotal, go: jumpLadder },
     { n: 4, title: 'Module deep-dives', sub: 'missions + knowledge checks', done: certifiedCount, total: MODULE_LESSONS.length, go: jumpModules },
-    { n: 5, title: 'Scenario Lab', sub: 'graded runs on live telemetry', done: attempts, total: null, go: () => onGoLab?.() },
+    { n: 5, title: 'Case Room', sub: 'solo checkride: query → evidence → verdict', done: 0, total: null, go: () => onGoCases?.() },
+    { n: 6, title: 'Scenario Lab', sub: 'graded runs on live telemetry', done: attempts, total: null, go: () => onGoLab?.() },
   ]
 
   // ---------------- module grid ----------------

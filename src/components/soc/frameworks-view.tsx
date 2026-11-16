@@ -15,7 +15,7 @@
 import { useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useSoc } from '@/store/soc-client'
-import { KILL_CHAIN_STAGES, CRIMSON_TOLL } from '@/lib/soc/kill-chain'
+import { KILL_CHAIN_STAGES } from '@/lib/soc/kill-chain'
 import {
   ATTACK_TACTICS, ATTACK_TECHNIQUES, ATTACK_META, KILL_CHAIN_BRIDGE, FRAMEWORK_COMPARE, TIER_USAGE,
   techniquesForTactic, type AttackTechnique,
@@ -36,24 +36,18 @@ import {
   TOOLKIT_SECTIONS,
 } from '@/lib/soc/frameworks-extra'
 import { metaForKey } from '@/lib/soc/shared/evidence'
+import { TollConsole, FrameworkDrill } from './framework-exercises'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type { FrameworkTutorData } from '@/lib/soc/ai-tasks'
 import { TRAINING_CATEGORIES, difficultySpec, lengthSpec, modeSpec } from '@/lib/soc/training/types'
 import { levelsForKey } from '@/lib/soc/shared/level-fit'
 import type { AnalystLevel, TrainingSelection } from '@/lib/soc/training/types'
 import {
-  Milestone, Network, Search, ChevronDown, Check, Target, Layers, Route, ShieldAlert,
+  Milestone, Network, Search, ChevronDown, Target, Layers, Route, ShieldAlert,
   Sparkles, BookOpen, Table2, Play, Diamond, Triangle, Wrench,
 } from 'lucide-react'
 
 /* ---------------- small building blocks ---------------- */
-
-const TAGS: Record<string, string> = {
-  supported: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-  suspected: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-  'not-observed': 'bg-zinc-500/15 text-zinc-300 border-zinc-500/40',
-  'not-applicable': 'bg-sky-500/15 text-sky-300 border-sky-500/40',
-}
 
 const TIER_TONE: Record<AnalystLevel, string> = {
   L1: 'text-teal-300 border-teal-500/40 bg-teal-500/5',
@@ -161,6 +155,25 @@ function KillChainTab() {
           <Block title="What this stage can and cannot establish" items={stage.limitations} tone="text-rose-400/90" />
         </div>
 
+        {/* v85 worked example — one intrusion told from both sides, phase by
+            phase (integration of the uploaded SOC course deck's phase cards:
+            techniques + example + detection on one card, so the attacker
+            story and the defender view stay side by side) */}
+        {stage.workedExample ? (
+          <div className="mt-3 rounded-md border border-teal-500/25 bg-teal-500/[0.04] p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Play className="h-3.5 w-3.5 text-teal-300" />
+              <span className="text-[10px] font-black uppercase tracking-wider text-teal-300">Worked example — the CRIMSON TOLL intrusion, phase {stage.n}</span>
+              <span className="ml-auto text-[9px] text-zinc-500">fictional teaching thread · one story across all 7 phases</span>
+            </div>
+            <div className="mt-2 grid gap-3 md:grid-cols-3">
+              <Block title="⚙ Techniques" items={stage.workedExample.techniques} tone="text-zinc-400" />
+              <Block title="🎯 What happened" items={stage.workedExample.example} tone="text-zinc-400" />
+              <Block title="🛡 Defender view" items={stage.workedExample.detectionNotes} tone="text-zinc-400" />
+            </div>
+          </div>
+        ) : null}
+
         {primaryTactic ? (
           <div className="mt-3 grid gap-1.5 sm:grid-cols-3">
             {(['L1', 'L2', 'L3'] as AnalystLevel[]).map((l) => (
@@ -175,84 +188,10 @@ function KillChainTab() {
         ) : null}
       </div>
 
-      {/* CRIMSON TOLL exercise */}
-      <TollExercise />
-    </div>
-  )
-}
-
-const TOLL_OPTIONS = ['supported', 'suspected', 'not-observed', 'not-applicable'] as const
-type TollStatus = (typeof TOLL_OPTIONS)[number]
-
-function TollExercise() {
-  const [answers, setAnswers] = useState<Partial<Record<TollStatus | string, TollStatus>>>({})
-  const answered = CRIMSON_TOLL.stages.filter((s) => answers[s.stage]).length
-  const score = CRIMSON_TOLL.stages.filter((s) => answers[s.stage] === s.status).length
-  const done = answered === CRIMSON_TOLL.stages.length
-
-  return (
-    <div className="rounded-lg border border-violet-500/25 bg-violet-500/5 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Milestone className="h-4 w-4 text-violet-300" />
-        <h3 className="text-sm font-black text-zinc-100">Classification exercise — campaign {CRIMSON_TOLL.name}</h3>
-        <Chip className="border-violet-500/40 bg-violet-500/10 text-violet-300">{CRIMSON_TOLL.victim}</Chip>
-        <span className="ml-auto font-mono text-[10px] text-zinc-500">{answered}/{CRIMSON_TOLL.stages.length} classified{done ? ` · ${score}/${CRIMSON_TOLL.stages.length} correct` : ''}</span>
-      </div>
-      <p className="mt-1.5 text-[11px] leading-snug text-zinc-400">{CRIMSON_TOLL.summary} For every stage pick the classification the EVIDENCE supports — the four states and their discipline:</p>
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        <Chip className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300">supported — telemetry proves it</Chip>
-        <Chip className="border-amber-500/40 bg-amber-500/10 text-amber-300">suspected — consistent but unproven</Chip>
-        <Chip className="border-zinc-500/40 bg-zinc-500/10 text-zinc-300">not observed — no evidence either way</Chip>
-        <Chip className="border-sky-500/40 bg-sky-500/10 text-sky-300">not applicable — the attack never used it</Chip>
-      </div>
-
-      <div className="mt-3 space-y-1.5">
-        {CRIMSON_TOLL.stages.map((s) => {
-          const given = answers[s.stage]
-          const revealed = Boolean(given)
-          const correct = given === s.status
-          return (
-            <div key={s.stage} className="rounded-md border border-zinc-800 bg-zinc-900/60 p-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[10px] font-black text-zinc-500">{s.stage}</span>
-                {revealed ? (
-                  <span className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold', TAGS[given as TollStatus])}>
-                    {correct ? <Check className="h-3 w-3" /> : null} you: {given}{correct ? ' ✓' : ''}
-                  </span>
-                ) : null}
-                {revealed && !correct ? <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold', TAGS[s.status])}>answer: {s.status}</span> : null}
-              </div>
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {TOLL_OPTIONS.map((o) => (
-                  <button key={o} disabled={revealed}
-                    onClick={() => setAnswers((cur) => ({ ...cur, [s.stage]: o }))}
-                    className={cn('press rounded border px-2 py-0.5 text-[9px] font-semibold capitalize transition-all',
-                      given === o ? TAGS[o] : 'border-zinc-800 bg-zinc-900/80 text-zinc-500 hover:text-zinc-200', revealed && 'opacity-50')}>
-                    {o.replace('-', ' ')}
-                  </button>
-                ))}
-              </div>
-              {revealed ? (
-                <div className="mt-1.5 space-y-1">
-                  <p className="text-[10px] leading-snug text-zinc-300"><span className="font-bold text-zinc-400">Why:</span> {s.rationale}</p>
-                  <ul className="space-y-0.5">
-                    {s.artifacts.map((a, i) => (
-                      <li key={i} className="flex gap-1.5 font-mono text-[9px] leading-snug text-zinc-500">
-                        <span className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-violet-400/70" aria-hidden />{a}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
-          )
-        })}
-      </div>
-      {done ? (
-        <p className="mt-2 text-[11px] leading-snug text-zinc-300">
-          <span className="font-bold text-cyan-300">{score}/{CRIMSON_TOLL.stages.length} correct.</span> The discipline matters more than the score: two stages here are NOT supported by telemetry — recon is only <em>suspected</em> (a breach-dump credential, never an observed harvest) and exfiltration is unproven (a staged archive, no egress captured). A timeline that cannot say what it lacks is a guess wearing a timeline.
-        </p>
-      ) : null}
+      {/* CRIMSON TOLL investigation console (v86: the classification
+          quiz grew up — evidence triage → four-state classification →
+          ATT&CK tagging → case verdicts, weighted scoring + debrief) */}
+      <TollConsole />
     </div>
   )
 }
@@ -434,6 +373,9 @@ function AttackTab() {
         )
       })}
       {!tacticsShown.length ? <p className="py-6 text-center text-xs text-zinc-500">No technique matches “{q}”.</p> : null}
+
+      {/* v86: from reading the catalog to naming behavior */}
+      <FrameworkDrill id="attack-map" />
     </div>
   )
 }
@@ -679,6 +621,9 @@ function DiamondTab() {
           <TierGrid lens={DIAMOND_TIER} />
         </div>
       </div>
+
+      {/* v86: file the features yourself */}
+      <FrameworkDrill id="diamond-vertex" accent="violet" />
     </div>
   )
 }
@@ -781,6 +726,9 @@ function PyramidTab() {
           <TierGrid lens={PYRAMID_TIER} />
         </div>
       </div>
+
+      {/* v86: rotation survival, judged */}
+      <FrameworkDrill id="pyramid-rotation" />
     </div>
   )
 }
@@ -806,6 +754,15 @@ function ToolkitCard({ id, name, origin, tag, why, open, onToggle }: {
 }
 
 function ToolkitDetail({ id, why }: { id: string; why: string }) {
+  // v86: every toolkit framework ends with its own field drill
+  // (undefined = this framework has no drill — diamonds/pyramid live
+  // in their own tabs, NIST-CSF/F3EAD/HMM are covered by neighbors)
+  const DRILL_FOR: Partial<Record<string, string>> = {
+    ukc: 'ukc-sequence', picerl: 'picerl-seq', cvss: 'cvss-priority', d3fend: 'd3fend-match',
+    peak: 'peak-hunt', 'intel-cycle': 'intel-cycle', tlp: 'tlp-handling', admiralty: 'admiralty-rate',
+    stride: 'stride-class',
+  }
+  const drillId = DRILL_FOR[id]
   return (
     <div className="space-y-2.5">
       <p className="text-[11px] leading-snug text-zinc-300"><span className="font-bold text-cyan-300">Why it matters:</span> {why}</p>
@@ -1051,6 +1008,7 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
           ))}
         </div>
       ) : null}
+      {drillId ? <FrameworkDrill id={drillId} accent="violet" /> : null}
     </div>
   )
 }
@@ -1092,11 +1050,11 @@ function ToolkitTab() {
 /* ---------------- root view ---------------- */
 
 const TABS = [
-  { id: 'chain', label: 'Cyber Kill Chain', icon: Milestone, blurb: 'The 7-stage attack progression model — behaviors, evidence, lookalikes, response — plus the CRIMSON TOLL classification exercise.' },
-  { id: 'attack', label: 'MITRE ATT&CK', icon: Network, blurb: 'The Enterprise tactics & techniques catalog, cross-linked to the alerts this platform generates — search it, then train any technique.' },
-  { id: 'diamond', label: 'Diamond Model', icon: Diamond, blurb: 'The four-vertex correlation model — adversaries, capabilities, infrastructure, victims — with the pivot questions that ARE the investigation method.' },
-  { id: 'pyramid', label: 'Pyramid of Pain', icon: Triangle, blurb: 'Six indicator classes ranked by the pain blocking them causes the adversary — the strategy layer for every IOC you will ever touch.' },
-  { id: 'toolkit', label: 'Analyst Toolkit', icon: Wrench, blurb: 'The rest of the canon: Unified Kill Chain, NIST CSF & IR lifecycle, PICERL, D3FEND, STRIDE, CVSS, intelligence cycle, F3EAD, TLP 2.0, Admiralty, PEAK and HMM.' },
+  { id: 'chain', label: 'Cyber Kill Chain', icon: Milestone, blurb: 'The 7-stage attack progression model — behaviors, evidence, lookalikes, response — plus the CRIMSON TOLL investigation console: triage 21 artifacts, classify, tag ATT&CK, file verdicts.' },
+  { id: 'attack', label: 'MITRE ATT&CK', icon: Network, blurb: 'The Enterprise tactics & techniques catalog, cross-linked to the alerts this platform generates — search it, train any technique, then prove it in the technique-naming drill.' },
+  { id: 'diamond', label: 'Diamond Model', icon: Diamond, blurb: 'The four-vertex correlation model — adversaries, capabilities, infrastructure, victims — with the pivot questions, and a drill where YOU file the features on the diamond.' },
+  { id: 'pyramid', label: 'Pyramid of Pain', icon: Triangle, blurb: 'Six indicator classes ranked by the pain blocking them causes the adversary — plus the rotation drill: which of your detections survive the adversary retooling tonight?' },
+  { id: 'toolkit', label: 'Analyst Toolkit', icon: Wrench, blurb: 'The rest of the canon — Unified Kill Chain, NIST CSF & IR, PICERL, D3FEND, STRIDE, CVSS, intel cycle, TLP, Admiralty, PEAK/HMM — each with its own field drill.' },
   { id: 'use', label: 'Compare & Use', icon: Table2, blurb: 'How the models relate, where each one is blind, and how L1/L2/L3 apply them on shift — from alert to framework-mapped report.' },
 ] as const
 

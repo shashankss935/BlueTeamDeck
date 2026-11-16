@@ -17,7 +17,7 @@ import { ACADEMY_TRACKS, TOTAL_LESSONS, trackByCode } from '@/lib/soc/academy-cu
 import { trackExtras } from '@/lib/soc/academy-modules'
 import { courseStatus } from '@/lib/soc/academy-progress'
 import {
-  EXAM_CATALOG, CAREER_EXAMS, SPECIALIST_EXAMS,
+  EXAM_CATALOG, EXAMS_BY_TIER,
   examKeyById, passMarkById, isExamPassedById, type ExamId, type AcademyExamMeta,
 } from '@/lib/soc/academy-exam-registry'
 import { CAREER_PATHS, type CareerPath, type PathStep } from '@/lib/soc/academy-paths'
@@ -31,7 +31,7 @@ import { Input } from '@/components/ui/input'
 import { pathStatus, PATH_ACCENTS, Ring, TIER_STYLES } from './bits'
 import {
   ArrowRight, Award, BookOpen, BookMarked, CheckCircle2, ChevronRight, Compass,
-  FileSignature, Flag, Layers, Map as MapIcon, Medal, Milestone, Route, Search,
+  FileSignature, Flag, Map as MapIcon, Medal, Milestone, Route, Search,
   Sparkles, Target, Trophy,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -369,7 +369,7 @@ export function CourseCard({ track, done, scores, onOpen }: {
         <Progress value={(lessonsDone / track.lessons.length) * 100} className="h-1.5 bg-zinc-800" />
         <div className="mt-1.5 flex flex-wrap justify-between gap-1 text-[9.5px] text-zinc-600">
           <span>checks {st.kcsPassed}/{track.lessons.length} · rewinds {st.rewindsPassed}/{modulesN}</span>
-          <span>{exam ? `certifies via ${exam.difficulty} exam` : 'specialist elective'}</span>
+          <span>{exam ? `certifies via the ${exam.name}` : 'final assessment pending'}</span>
         </div>
       </div>
 
@@ -409,9 +409,12 @@ function ExamCard({ exam, scores, readiness, onOpen }: {
     >
       <div className="flex items-start justify-between">
         <FileSignature className={cn('h-5 w-5', certified ? 'text-teal-400' : 'text-zinc-600 group-hover:text-amber-400')} />
-        <Badge variant="outline" className={cn('border text-[9px] uppercase', certified ? 'border-teal-500/40 bg-teal-500/10 text-teal-300' : 'border-zinc-700 bg-zinc-800/60 text-zinc-400')}>
-          {certified ? 'CERTIFIED' : exam.difficulty}
-        </Badge>
+        <div className="flex items-center gap-1.5">
+          <Badge variant="outline" className={cn('border text-[9px] uppercase', TIER_STYLES[exam.tier])}>{exam.tier}</Badge>
+          <Badge variant="outline" className={cn('border text-[9px] uppercase', certified ? 'border-teal-500/40 bg-teal-500/10 text-teal-300' : 'border-zinc-700 bg-zinc-800/60 text-zinc-400')}>
+            {certified ? 'CERTIFIED' : exam.difficulty}
+          </Badge>
+        </div>
       </div>
       <div className="mt-2 text-[14px] font-bold text-zinc-100 group-hover:text-cyan-200">{exam.name}</div>
       <p className="mt-1 line-clamp-3 flex-1 text-[11.5px] leading-relaxed text-zinc-500">{exam.blurb}</p>
@@ -477,27 +480,16 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
         )}
       </Panel>
 
-      {/* career certifications */}
+      {/* v71: all seven certifications on equal footing — one grid, ordered by
+          tier (L1 → L2 → L3). The old "career gates vs specialist assessments"
+          split is retired: every exam certifies its course the same way. */}
       <div>
         <h2 className="mb-2.5 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
-          <Trophy className="h-4 w-4 text-cyan-400" /> Career certifications
-          <span className="text-[10.5px] font-normal text-zinc-600">one gate per level — {CAREER_EXAMS[0]?.count ?? 110} questions each (knowledge + investigation cases), pass at 70%</span>
+          <Trophy className="h-4 w-4 text-cyan-400" /> Certification exams
+          <span className="text-[10.5px] font-normal text-zinc-600">all seven programs, one standard — server-graded, 70% to pass, hands-on investigation cases included</span>
         </h2>
         <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-          {CAREER_EXAMS.map((exam) => (
-            <ExamCard key={exam.id} exam={exam} scores={scores} readiness={readinessFor(exam.certifies)} onOpen={() => onOpenExam(exam.id)} />
-          ))}
-        </div>
-      </div>
-
-      {/* specialist assessments */}
-      <div>
-        <h2 className="mb-2.5 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
-          <Layers className="h-4 w-4 text-violet-300" /> Specialist assessments
-          <span className="text-[10.5px] font-normal text-zinc-600">40-question finals for the electives — same 70% bar, same server-side grading</span>
-        </h2>
-        <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-          {SPECIALIST_EXAMS.map((exam) => (
+          {EXAMS_BY_TIER.map((exam) => (
             <ExamCard key={exam.id} exam={exam} scores={scores} readiness={readinessFor(exam.certifies)} onOpen={() => onOpenExam(exam.id)} />
           ))}
         </div>

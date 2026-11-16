@@ -715,7 +715,7 @@ export function IncidentsView() {
           </div>
         </div>
         <div className="max-h-[calc(100vh-210px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-          {selected ? <IncidentDetail inc={selected} /> : (
+          {selected ? <IncidentDetail key={selected.id} inc={selected} /> : (
             <div className="space-y-3">
               <EmptyState title="Select an incident" />
               {/* v33: pool-wide link analysis — the room is useful even with
@@ -754,7 +754,7 @@ export function IncidentsView() {
           </TabsContent>
           <TabsContent value="detail" className="mt-2">
             <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-              {selected ? <IncidentDetail inc={selected} /> : <EmptyState title="Select an incident from the list" />}
+              {selected ? <IncidentDetail key={selected.id} inc={selected} /> : <EmptyState title="Select an incident from the list" />}
             </div>
           </TabsContent>
         </Tabs>

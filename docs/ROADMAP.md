@@ -375,3 +375,185 @@ The master prompt's verify-first checklist (V1–V9) was measured against the re
 - **Technical reference corrected (this phase):** §7.3 spacing rewritten around the MEASURED numbers (advance campaign 145 s mean / 118 s median, burst 200 s / 165 s — the previously quoted 87 s/111 s were naive reciprocals that ignore cooldown blocking; v59's blocked-roll burst fall-through also noted); §7.2 marked "optional since v60, off by default" with the `SOC_ACTIVITY_RHYTHM` opt-in; Figure 3 annotation fixed 0.32x → 0.42x (the raw trough curbed by bias 0.8); §6.2/§8.2 severity story reconciled (severe-bias history + measured v60 distribution Low 28 / Med 37 / High 27 / Crit 8) and the §8.2 table's campaign-pacing + tempo rows updated; cover summary/date updated to v60 (word-bbox verified: no overflow).
 
 **Verified at tag (revised phase):** `bun test` **521/521** (35 files, 18,429 expect calls) · lint 0 errors · `tsc --noEmit` clean · live probes all PASS: DETERMINISM 14/14 (same seed), VARIETY 11/11 (default boots differ), leak scan 196 frames / 0 forbidden keys (plus 60/60 storm-mode), RBAC probe, queue probe · outbox recovered 121 pending alerts after a killed boot · the flaky outbox idempotency test was root-caused (async snapshot hydration racing the test; `resetStoreForTests()`) and stays fixed · 6/6 consecutive runs stable at the pre-rework 502 baseline; the rework commits each ran the full suite green.
+
+## 30. v60.1 — Phase 1B "Variety and Real-World Content" (2026-11-13)
+
+Catalogue 98 → **251 templates** (noise 21 → **85**), chains 7 → **17**, burst families 5 → **11**, 45 variants over 15 families, **21 look-alike pairs** — all spec acceptance counts met or exceeded, enforced by two new CI gates (17 new tests, suite **546/546**).
+
+- **P1B.1 variant system (`11fed5a`):** `VariantSpec` (7 axes, per-variant groundTruth + tell), `applyVariant` applied in `buildAlert` via the seeded module rng; `variantKey`/`variantTell` grading-side only (stripped by `toPublicAlert`, carried in `GradingRecord`); frequency classes common/uncommon/rare scale sampling weight ×1/×0.5/×0.2.
+- **P1B.2 catalogue (`d1d256b` + `76e540f` + `5e600e2` + `ec4b6e8`):** four batches — Identity/Email (37), Endpoint/Network-Web (50), Cloud/Insider (38), Ransomware/Supply/Exposure/IoT (36). Full recipe per template; KEY_META via new `mergeKeyMeta()`; LEVEL_FIT entries for all 153. Ten new chains incl. vpn-ransomware, bec-aitm, kerberoast-domain; six new burst families. All external IPs from RFC 5737 pools, fictional domains, no real IOCs. Existing spec-listed types that already existed (password-spray, kerberoasting, impossible-travel, …) were kept and variantized rather than duplicated.
+- **P1B.3/1B.4 gates (`c71d655`):** `v601-catalogue-validator.test.ts` (13) builds every template AND every variant, checks MITRE/evidence/hunt/triage/ids/public-payload purity/count floors; `v601-variety-acceptance.test.ts` (4) samples 5,000 seeded singles per tier: coverage ≥80% of 251, ≤2% per template, ZERO repeats within K=15 — earned by upgrading both pickers to without-replacement among non-window candidates (pure + deterministic; soft 1/8 regime remains for saturated pools).
+- **Incident during the upgrade (honesty note):** an apostrophe-fixing regex pass corrupted batch 2 beyond repair (1,574 tsc errors); the file was rewritten under a strict no-apostrophes-in-single-quotes convention, which all later batches followed. Documented in TRAINING_ENGINE.md §16 so the next author does not repeat it.
+- **Sim bands re-based twice** for the growing catalogue (storm TP 48.6% → 43.1% at 181 templates; bands at 251 verified green) — the bands exist to catch silent *parameter* drift; deliberate catalogue growth re-bases them with a commit note.
+- **Docs:** `docs/TRAINING_ENGINE.md` Part II (§9–§17): catalogue tables, family inventory, variant system, the 21 look-alike pairs, frequency classes, anti-repeat behavior, authoring conventions, and the 20-template random spot-check sample (seed 60101).
+
+**Verified at tag `v60.1`:** `bun test` **546/546** (38 files, 35,796 expect calls) · tsc clean · lint 0 · 251/251 templates build through `buildAlert` with 0 duplicate keys and 0 dangling chain/burst references.
+
+## 31. v61 — Phase 2 "Investigation Engine" core (2026-11-13)
+
+Built as a MODULE inside the platform (`src/lib/soc/investigation/`), not a new service (`3a1cc6f`). **Full depth:** blueprint-from-seed (pure, deterministic from scenarioKey+seed; verdicts, event graph, decoys, coverage map, expected findings), SimEvent store + query layer (time/field/countBy/head, bounded ≤200, real empties vs not-configured errors), all 6 coverage states reported truthfully, evidence repository (collect-only, sha256 integrity + custody log), tier RBAC tool matrix, handoff gates (L1 ticket / L3 brief+evidence — validated, never auto-filled), correlation grading (supported/unsupported/contradicted), evidence-gated verdict grading (lucky guesses scored UNSUPPORTED 25/60; correct+evidence 60/60; confidence calibration), copilot 3-level hint ladder, 7 Prisma models, one API route (open/query/collect/action/handoff/verdict/result/coverage/hint/scenarios) with decoy flags and stage keys never projected to clients. **5 migrated scenarios** (phish→PS→C2, brute→success, impossible travel, VPN-geo FP, backup look-alike FP); legacy bundles remain fallback. 20 tests. **Core-subset (not yet):** case UI in the app (API-only), full SPL/KQL-like query syntax, per-learner seen-counts.
+
+## 32. v62 — Phase 3 "Advanced Training" core (2026-11-13)
+
+`src/lib/soc/investigation/advanced.ts` (`a5d4e84`). **Full depth:** containment lifecycle (Proposed→Authorized→Executed-sim→Verified, approver gates by asset class — DC/edge need L3), closed loop (isolate cancels pending chain steps; block-ip with 40% adversary infrastructure adaptation; ignored chains fire), tamper-evident hash-chained audit trail, scenario quality validator (causal consistency, timestamp sanity, cross-source agreement, defensible verdicts — all 5 scenarios pass), seed replay, 3 contradiction pairs, adaptive difficulty (±1 per 5 evidence-gated scores only, transparent, disabled in interview mode where hints are off), L3 detection lab (rules over labelled benign/malicious sets, hit counts, FP estimate, TP recall). 13 tests. **Core-subset (not yet):** engine↔platform containment socket wiring (the state machine is ready; the engine event not yet emitted), recovery/eradication validation telemetry, multi-day durable campaign state.
+
+## 33. v63 — Phase 4 "Expansion" core (2026-11-13)
+
+`src/lib/soc/investigation/expansion.ts` (`d1db029`). Realistic queue profile (tier overlay, noiseShare 0.78, no base-tier changes), refire grading (dedupe credited; XP once per cluster never per copy), CEF + NDJSON event export for a local OpenSearch/Elastic lab, YAML-subset/JSON scenario authoring with schema validation, structured JSON logging, instructor/observer/team-lead/team-member role permissions, Postgres migration path notes. 9 tests. **Core-subset (not yet):** OpenSearch container in compose, severity targets from live measured data, metrics endpoint.
+
+**v60.1 → v63 verified:** `bun test` **588/588** (41 files; 445 baseline → +143), tsc clean, lint 0 at every commit. Tags: `v60`, `v60.1`, `v61`, `v62`, `v63`.
+
+## 34. External-review remediation (2026-11-14) — v61.1/v60.1.1/v62.1/v63.1
+
+An external review of the v60.1–v63 delivery found the phase report overstated "all acceptance criteria met." Correct. Three commits close the findings:
+
+**Security (the real bugs):**
+- **Tier authority (`b3bc4e3`):** the working tier rode a client header (`x-soc-tier`) — any learner could claim L3. Now: tier is CASE STATE (`investigation/access.ts`); analysts open at L1 always; the header can only DOWNGRADE (forged L3 on an L1 case acts as L1 — tested across every privileged tool); advancement ONLY through the validated handoff gate; admin token is the documented instructional bypass. 9 tests.
+- **Replay guard:** `replay` is a closed-case debrief — open/escalated cases get 403 (admin bypass for review); the debrief strips decoy flags + stage keys.
+- **Detection lab:** verified caller-supplied labelled sets — no hidden malicious totals exist server-side to leak.
+- **Variant description leak (found during re-audit):** `applyVariant` appended `[variant: <technique>]` to the analyst-visible description — for FP variants that NAMED the benign cause. Removed; technique/tell are grading-side only; regression-tested across all 4 policies.
+- **AI context audit:** engine emits `toPublicAlert()` only; ai-assist/ai digests re-redact + allowlist; prompts carry hard no-verdict rules. No leak found — the variant description was the only one.
+
+**Spec gaps (corrected claims):**
+- **Variants (1B.4):** the review was right — 45 variants was 0.18/template vs the 3+/750+ bar. Now 978 combinations, 3.90/template avg (anchored families expanded by independent axes + inherit-truth base variants for every template); validator enforces ≥750/≥3. The inherit mechanism keeps FP templates FP (a Cold-Cases seal regression caught exactly that during the fix).
+- **Closed loop (Phase 3):** was test-only. Now LIVE in the engine — pending campaign steps are cancellable timers; `containment:applied` (instructor/admin) cancels matching steps; 40% adversary adaptation re-rolls infrastructure. 4 contract tests pin the wiring incl. rate agreement with the state machine.
+- **Session adversary memory (Phase 4):** added for the investigation workspace (LRU-12, memory-grounded notes, leak-safe by construction).
+- **Queue-mix band re-bases (evidence, not loosening):** measured at the SAME seed (20261113) across all four catalogue states — storm TP: 50.0% (98) → 46.6% (135) → 43.1% (181) → 41.6% (251); advance TP: 40.3% → 37.5% → 36.6% → 36.1%; noise share and camp/burst spacing effectively flat (109/142 min at both 181 and 251). The TP drift tracks the noise slice 21→85 exactly; cross-seed re-measures (111/222/333) reproduce within ±0.7pp. The bands were re-based to follow the catalogue, never to pass a failing build.
+
+**Batch-2 hand-review:** the regex corruption was never committed — the file's only commit (`76e540f`) is the clean rewrite (672 lines, 50 templates, working tree byte-identical).
+
+**Still open (unchanged, honestly):** case UI (API-only), SPL/KQL query syntax, recovery-validation telemetry, multi-day durable campaigns, OpenSearch compose profile, Postgres migration executed. **v61–v63 remain CORE, not done.**
+
+Suite **609/609** (46 files); tsc clean; lint 0 at every commit.
+
+## 35. Review round 2 remediation — v63.2 (2026-11-14)
+
+The second external review ("solid remediation, not merge-ready") listed 9 items. All 9 addressed on `review/v60-v63` (main moved back to `6e0558a`, the pre-work commit; 22 commits ahead):
+
+**1 — Verdict reveal is server-side and one-shot.** `verdictWritable()` gate: a closed/verdicted case returns **409** on re-submission and the stored verdict never changes (route-tested). The `result` projection withholds the recorded verdict and all scores until `status === 'closed'`. `classifyAlert` one-shot pinned (wrong first guess reveals its correction AT grading, never before; re-classify refused). Interview policy withholds guidance/response/linkage/verdict fields (tested). *Two real route bugs fixed en route:* the dispatcher masked every handler `{error,status}` as HTTP 200 (all 403/409/422 gates were invisible to clients), and an absent `x-soc-tier` header silently downgraded owners to L1 on their own escalated cases (now: absent = case tier; explicit header still downgrade-only).
+
+**2 — Production build + bundle grep + 500-frame live scan.** Clean `next build` green. Client bundle: **0 `groundTruth:"…"` literals** (the 2 `groundTruth` property-name hits are the post-classification Answer badge reading a server-provided field; 26 `templateKey` hits are property accesses, 0 literals; `variantTell`/`variantKey` 0). Live scan: 3 runs, **931 frames, 0 leaks** on training (controlled keys expected there); the full-500 run output is in the final report.
+
+**3 — Content-level leak test** (the class the field-name tests missed): `tests/v632-content-leak.test.ts`, 189k assertions — cross-variant technique narratives never appear in another variant's build; `[variant:` annotation never appears; FP tells are grounded in VISIBLE evidence (every tell token traces to a public surface, stemming + claim/negation aware). **It found 2 real leaks + 1 order bug:** (a) web-ssrf's base description narrated the metadata-creds story for ALL variants — a port-scan alert self-incriminated; base is now symptom-neutral, each variant patches its own story+evidence. (b) noise-vpn-reconnect-storm rendered the carrier-recovery rawLog for all 3 causes — gateway-restart/dhcp-renew tells named absent evidence; each cause now carries its own evidence patch. (c) **the variant combinator ran at b1-meta import time, BEFORE b2/b3/b4 registered their families — only 5/15 families were ever expanded** (the reported 978 was measured under a different order). Assembly now runs once in templates.ts: **1,428 variants, 5.69/template, 251/251 covered.**
+
+**4 — Case ownership.** Identity = **HMAC-SHA256 analyst token** (`SOC_ANALYST_SECRET`/`SOC_ENGINE_SECRET` keyed, issued by `open()`, bound to analyst+caseId; the browser holds it but cannot mint one for another learner's case). `authorizeCaseAction()` on every case-scoped action (query/result/coverage/hint/replay/collect/action/handoff/verdict/containment): another learner's validly-signed token or no token → **403** (tested on all 10 actions); owner proceeds; admin token is the documented review bypass.
+
+**5 — Live closed-loop probe** (`scripts/v632-closedloop-probe.ts`, real engine :3905, storm, seeded):
+```
+[probe] case escalated to L3 through the gates (ticket + brief + evidence)
+[probe] containment API -> HTTP 200  {"status":"verified","authorizedBy":"probe-analyst",...}
+[probe] engine   : {"forwarded":true,"cancelled":0,"adversaryAdapted":false}
+[probe] engine containment:result <- {"cancelled":3,"adversaryAdapted":false}
+[engine] containment (isolate-host fin-wks-04) cancelled 3 steps — chain suppressed
+[probe] CLOSED-LOOP PROBE: PASS
+```
+Platform half (route → lifecycle verified → forward → engine ack) and engine half (3 pending chain steps cancelled on the running chain host) both live. *Approval-gate bug fixed: tier EQUALITY rejected an L3 authorizing workstation (L2) containment — now hierarchical.*
+
+**6 — Units + Realistic profile.** The spacing table's label was wrong: the simulation clock was milliseconds, so ~109/~141 were **seconds** all along (storm: campaign 110.5s, burst 140.5s — matches v59 history; no drift). Realistic profile (noiseShare .78 overlay): **TP 24.0% calm → 19.6% storm**, noise share of singles ≈78% at every tier, campaigns/bursts scale with tempo; cross-seed ±0.5pp.
+
+**7 — Variant quality** (the padding suspicion was right for base variants): 15 anchored families × **3 distinct techniques each** (held). The 708 ctx- base variants were truth-only — now each carries a distinct entity context (fin-ws-14 / m.patel / eng-ws-22) AND detection source (SIEM/EDR/NDR): 708/708 + 675/675 grid expansions. *Regression the strengthening exposed and fixed: chain steps skip variant entity overrides (campaign continuity — one victim, one infra pair; the evidence-consistency test caught a mid-chain victim rename).* 5 random variants rendered as the analyst sees them: see the final report.
+
+**8 — Feature-to-test map (Phases 2–4):**
+| Feature | Tests |
+|---|---|
+| Blueprint-from-seed, world, coverage | v61-investigation (20) |
+| Tier RBAC / forged headers | v61-access (9) |
+| Case ownership + one-shot verdict | v632-ownership-verdict (9) |
+| Evidence collect + custody | v61-investigation |
+| Handoff gates L1→L2→L3 | v61-investigation + ownership tests |
+| Grading (verdict/link, evidence-gated) | v61-investigation |
+| Hint ladder | v61-investigation |
+| Containment lifecycle | v62-advanced (13) + hierarchical-approval (v63.2) |
+| Closed loop (state machine) | v62-advanced |
+| Closed loop (live engine) | v62-closedloop-engine (4) + live probe |
+| Audit trail (hash chain) | v62-advanced |
+| Scenario validator | v62-advanced + v632-feature-map (on all 5 shipped scenarios + teeth test) |
+| Replay (closed-case guard) | v61-access + ownership tests |
+| Contradiction pairs | v632-feature-map (real-template refs) |
+| Adaptive difficulty + interview | v62-advanced + v632-feature-map (integration) |
+| Detection lab | v62-advanced + v632-feature-map (contract: caller-supplied sets) |
+| Realistic profile / refire / export / authoring / roles | v63-expansion (9) |
+| Session adversary memory | v63-session-memory (3) |
+| Content-level leak invariants | v632-content-leak (2, 189k asserts) |
+| Library-only (no API route yet): lab, CEF/NDJSON export, scenario authoring, role checks, structured logging — unit-covered, honest gap. | |
+
+**9 — Branch.** `main` → `6e0558a` (pre-work). All work on `review/v60-v63` (22 commits, current HEAD `3eb0feb`). `git branch --show-current` → `review/v60-v63`.
+
+Suite **629/629** (49 files); tsc clean; lint 0 at every commit.
+
+## 36. v64 — the "complete upgrade" (2026-11-14)
+
+The reviewer's post-remediation list ("after this is clean: case UI, a small SPL/KQL subset, recovery validation and multi-day campaigns, OpenSearch and Postgres") — all five, on `review/v60-v63` (commits `c14418e`, `50336bd`, `11fc173`):
+
+**A — KQL/SPL query language over the case world** (`src/lib/soc/investigation/kql.ts`): the R9 terminal speaks SPL over ALERTS; this speaks the same family over CASE-WORLDS (SimEvents) — leading filters (`source=`, `host=`, `user=`, `ip=` + any event field), `| where`, `| stats count|dc [by] [as]`, `| sort [-]field`, `| head N`; quoted = exact, bare = substring. Bounds: 500 chars / 8 stages / 200 rows / 50 groups. **No-leak by construction**: `publicView` strips `__`-markers, so `__stage=`/`isDecoy=` match nothing (tested on all 5 scenarios); grading-field names are flagged by `kqlTouchesGradingField`. Route action `kql` (ownership-gated). 14 tests.
+
+**B — Investigations case UI** (`components/soc/investigations-view.tsx`, SocApp nav › Operations): scenario picker → case open (issues the v63.2 HMAC analyst token, localStorage per case) → KQL query bar with results/stats table → Collect evidence → handoff ladder (L1→L2 ticket; L2→L3 brief + citations; gate errors inline) → containment lifecycle panel (propose→authorize→execute→verify on a host from the results; engine forward result shown) → one-shot verdict picker → closed-case debrief with scores.
+
+**C — API routes for the library-only features** (Phase-4 map's honest gaps): `POST /api/soc/lab/run` (caller-supplied sets — the server contributes no hidden totals), `POST /api/soc/export` (CEF/NDJSON, closed-case + ownership), `POST /api/soc/scenario-authoring` (parse/validate by stage), `GET /api/soc/roles` (matrix + `?role=&can=` + visibility). 6 route tests.
+
+**D — Multi-day campaigns + recovery validation:**
+- Durable `CampaignPlan`s ride in `memory.json` (unfired steps + pinned infra + interruption record + day counter; bounded 6 plans, re-interruption replaces by id, 7-day TTL **anchored on the interruption** — the anchoring bug was caught by test). Containment AND SIGTERM/SIGINT record interruptions; boot resumes due plans (≥ 1-day boundary) as `DAY2-CHAIN-xxxx` on the SAME infra with a campaign-day note. **Live probe PASS** (contain → plan recorded → restart with backdated day gap → `DAY2-546D` resumed, plan consumed).
+- Recovery: per-asset-class checklists (DC strictest: replication + tier-0 rotation), `gradeRecovery` (evidence-cited checks earn credit; bare "ok/fine" and blanket closes don't), route action `recovery` (requires a verified containment, persists a `recovery` ScoreRecord). 8 tests.
+
+**E — OpenSearch + Postgres path:** `searchAlerts` adapter (`SOC_SEARCH_BACKEND=memory|opensearch`, multi_match DSL with public-field `_source` allowlist; unreachable cluster ⇒ memory fallback with `degraded:true` — the index accelerates, never blocks), `POST /api/soc/search`, profile-gated compose services (`--profile search` / `--profile postgres`; default stack unchanged; volumes merged cleanly after catching my own duplicate-`volumes:`-key bug), `.env.example` recipes, `postgresUrl`/`storageBackend` helpers. 9 tests.
+
+**Corrections en route:** the sandbox recycle left the repo on `main` with mode-bit noise and a stale Prisma client (recovered: prisma generate, branch restored); **9 committed `require()` lint errors from round 2 fixed** (the earlier "lint clean" claims had only read the summary line — eslint is now 0 errors / 0 warnings, verified on full output).
+
+**Gates:** suite **666/666** (49→53 files; +37 tests this phase), tsc clean, eslint 0/0, production build green, client-bundle `groundTruth:"…"` literals **0**.
+
+## 37. v69 — the Alert Volume selector fix (2026-11-14)
+
+**User bug report (screenshot):** the sidebar **Alert Volume** pills (CALM / NORMAL / BUSY / ADVANCE / STORM) do nothing when clicked. Root cause was **two stacked defects**, both reproduced live against the running engine before the fix:
+
+1. **The UI sent the wrong socket form.** The store's `setIntensity` emitted a bare-string `intensity:set` — which, since v60 P1.2 RBAC, is the **global** tier change (admin ticket required). Every analyst click was answered with `engine:error {code:'forbidden'}` and **silently dropped**: the client never subscribed to `engine:error`, so the selector just sat there.
+2. **Even the correct per-session form could not work.** The engine honored a session tier only when *exactly one* session was connected (the v60 solo rule) — but `getSessionId()` used `sessionStorage`, minting a **fresh session id per browser tab**. The user's three open tabs were "three sessions", so the tier was stored and never drove the single generation lane.
+
+**Fix (commits on `review/v60-v63`):**
+- **Shared pure resolver** `resolveLaneTier()` (`lib/soc/shared/intensity.ts`): the **last tier write owns the lane** — a session retune (analyst, own session) makes that session the driver; an admin global set takes the wheel back; the driver's last socket leaving reverts to global. Unknown ids/tiers/keys degrade to the resolved global tier, never throw.
+- **Engine** (`mini-services/soc-engine/index.ts`): `effectiveIntensity()`/`statusPayload()` now resolve through the shared helper; `laneSessionId` tracks the last writer; `engine:status` is broadcast on connect **and** disconnect so every sidebar's `sessions` count and `effectiveTier` stay honest; admin `setIntensity` resets the lane to global.
+- **Client** (`store/soc-client.ts`): `setIntensity` now emits the per-session form `{ key, sessionId }`; `getSessionId()` moved to **localStorage** so all tabs of a browser share ONE engine session; `engine:error` surfaces in the notification bell (a rejected control is never silent again); `EngineStatus` carries `effectiveTier` + `sessions`.
+- **UI**: the sidebar pills and ⌘K palette highlight the **effective** tier (`engine.effectiveTier.key`), and the Command Center header shows the effective label with a "(this session)" annotation when a session override drives the lane.
+- **Scripts**: `engine-intensity-probe.ts` `set` mode fixed to the per-session form (its bare-string form had been dead since v60 P1.2 too); new `scripts/verify-v69-lane.ts` live probe; `scripts/repro-intensity-bug.ts` documents the original failure.
+
+**Verification:**
+- `tests/v69-lane-tier.test.ts` — 8 tests pinning every branch of `resolveLaneTier` (global default, session wins with other sessions connected, last-writer-wins, driver-leaving reverts, unknown-tier/global-key degradation, whole-ladder coverage).
+- Gates: **tsc 0** · **suite 699/699 pass** (58 files) · production build green.
+- **Live probe `verify-v69-lane.ts`: PASS** — three analyst sessions connected (the broken scenario), session B's per-session set flipped `effectiveTier` to `{key:'calm', source:'session'}` with all three still connected, B's disconnect reverted the lane to global, and the old bare-string form from an analyst is still correctly `forbidden`.
+- **Browser click-through (headless, production build):** every pill CALM → NORMAL → BUSY → STORM → ADVANCE moves the active pill; engine status confirms each switch; two tabs share one `soc-session-id` (localStorage); dashboard header reads "engine intensity Advance(this session)"; **0 console errors / 0 page errors**.
+
+## 38. v69b — the sandbox-recycle boot fix (2026-11-15)
+
+**User bug report:** after the sandbox recycled, the site showed "Engine Retrying" and the Alert Volume pills were gone entirely.
+
+**Root cause (three stacked failures on the recycle path):** the zcode driver re-runs `.zscripts/dev.sh` on every sandbox recycle and first checks out `main`. The old dev.sh then:
+1. booted plain `next dev` **from main** — v60 code without the v61–v69 work (no Alert Triage redesign, no lane-tier fix);
+2. started the engine via the generic mini-services scan, which the engine's own **fail-closed token guard kills** (`REFUSING TO START: SOC_INGEST_TOKEN is not set`) — port 3004 dead, hence "Engine Retrying";
+3. with the engine dead, the pill list (which arrives in the engine's first `engine:status` frame) never rendered — hence no CALM/NORMAL/BUSY/ADVANCE/STORM.
+
+**Fix — `.zscripts/dev.sh` rewritten (v69b):**
+1. **checkout the feature branch first** (branch refs survive recycles; the driver only moves HEAD) — the stack always boots the review code, never stale main;
+2. **build-if-stale**: reuse the production bundle when fresh (`.next/.build-stamp`), rebuild only when sources are newer (~43 s) — recycle boots are 2 s when nothing changed;
+3. **start `scripts/start-with-engine.sh`** — the supervised engine (adopt-or-spawn, infinite restart, insecure-dev fallback) + the Next standalone server as one process tree, so "no engine" is structurally impossible;
+4. health-check **both** :3000 (web) and :3004 (engine socket endpoint) before declaring success;
+5. resolves the recurring `db/custom.db` UU conflict (`--ours` + `db:push` re-syncs the schema).
+
+The same dev.sh content is committed on **both** `review/v60-v63` and `main` (a surgical one-file infra commit — **no feature code lands on main**; main's src stays v60), because the driver checks out main *before* running dev.sh: whichever branch the reset lands on, the boot script must be the fixed one. An untracked backup lives at `.zscripts/dev.sh.v69b` (untracked files survive recycles) as the final safety net.
+
+**Verification:**
+- **Recycle simulation PASS**: from a bare `main` checkout with `.next/` wiped and no engine, running dev.sh → branch checked out → production build (43 s) → supervised stack up → web 200 + engine endpoint answering.
+- **Browser (production build):** badge reads **ENGINE LIVE**, all five pills render, every click CALM→NORMAL→BUSY→STORM→ADVANCE moves the active pill, 0 console errors, screenshot `download/alert-volume-fixed.png`.
+- Engine generating at the selected tempo (~3 s/alert at advance) — the tier change drives the real feed, not just the UI.
+
+## 39. v69c — the ingest-503 fix: why the tier chips showed an L2-heavy queue (2026-11-15)
+
+**User question:** "shouldn't L1 have more alerts?" — the chips read L1 6/6 · L2 97/97 · L3 103/0, an inverted pyramid.
+
+**Investigation (measured, not guessed):** a 150s socket tap of the live engine at advance tempo tallied fresh generation as **L1 74.5% / L2 21.3% / L3 4.3%** (noise+duplicate singles dominate) — the routing pyramid is correct in `tierForAlert` (chains/bursts/P1-criticals → L2, returning adversaries → L3, everything else → L1). But `/api/soc/state` served 100 alerts tallying L1 3 / L2 97, all missing `eventKind`, severity Critical 43 / High 45 / Low 0 — a **stale pre-v65 snapshot**, not the live stream.
+
+**Root cause:** `scripts/start-with-engine.sh` ran the engine under the supervisor, which exports `SOC_ALLOW_INSECURE_DEV=1` **only to the engine child** (`childEnv()`), while the web server (`npm run start:web`) inherited **neither** a token nor the flag. The ingest route's fail-closed guard (`ingest-auth.ts`) answered `503 ingest disabled` on every engine push. The browser still saw live socket alerts (that path needs no token), but the **server-side store** — what `/api/soc/state` serves, what the tier chips count, and what survives restarts — never grew. The engine's outbox accumulated 366 undelivered alerts (retrying with backoff), 1194 eventually dead-lettered from the broken window.
+
+**Fix (v69c):** `start-with-engine.sh` now generates a random `SOC_INGEST_TOKEN` + `SOC_ENGINE_SECRET` pair at boot when the operator set neither, exports both in the parent shell so **the supervisor AND the web server share them**, and fails loudly on a half-set pair (same both-or-neither contract as the supervisor guard). No insecure-dev flag anywhere in the default boot; the pair is fresh each boot and never written to disk. Operator-provided values still win.
+
+**Verification:** after restart the outbox drained 371 → 46 → ~0 pending (dead-lettered 503-era records stay dead — idempotent by design), `/api/soc/state` serves eventKind-bearing alerts tallying **L1 72 / L2 19 / L3 9** with severity Low 40 / Medium 25 / High 21 / Critical 14, and the live UI chips read **L1 73/73 · L2 21/21 · L3 101/7** — the real-SOC pyramid, L1-dominant. `bun test` 699/699, `tsc --noEmit` 0. Screenshot `download/tier-chips-fixed.png`.
+
+**Note on L3's chip:** by design it shows the whole open backlog as its "open" count (hunters work everything, ranked by hunt value); its "total" is the strictly-L3 count. With a live store both numbers are real — `101/7` means 101 open alerts in the backlog, 7 strictly hunt-class.

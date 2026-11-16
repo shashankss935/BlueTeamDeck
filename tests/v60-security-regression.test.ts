@@ -86,16 +86,18 @@ function simulate(spec: IntensitySpec, seed: number): SimStats {
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0)
 
 describe('v60 P1.10: the 100k-tick queue simulation stays inside its measured character', () => {
-  // bands around the MEASURED v60 numbers (this file's own simulation,
+  // bands around the MEASURED numbers (this file's own simulation,
   // seed 20261113, 100k ticks/tier — printed in the phase report).
   // Wide enough for rng noise, tight enough to catch an accidental
-  // parameter change.
+  // parameter change. Re-based in v60.1 for the grown catalogue
+  // (98 -> 181 templates: the noise additions lowered TP shares —
+  // storm TP 48.6% -> 43.1%; spacing unchanged).
   const EXPECT = {
-    calm:    { campGap: [440, 560], burstGap: [660, 840], noise: [0.66, 0.74], tp: [0.26, 0.35] },
-    normal:  { campGap: [205, 258], burstGap: [260, 330], noise: [0.60, 0.68], tp: [0.31, 0.39] },
-    busy:    { campGap: [113, 143], burstGap: [155, 195], noise: [0.52, 0.60], tp: [0.36, 0.44] },
-    advance: { campGap: [128, 162], burstGap: [177, 223], noise: [0.48, 0.56], tp: [0.36, 0.45] },
-    storm:   { campGap: [99, 126],  burstGap: [124, 157], noise: [0.36, 0.45], tp: [0.44, 0.53] },
+    calm:    { campGap: [440, 560], burstGap: [660, 840], noise: [0.66, 0.74], tp: [0.24, 0.33] },
+    normal:  { campGap: [205, 258], burstGap: [260, 330], noise: [0.60, 0.68], tp: [0.28, 0.37] },
+    busy:    { campGap: [113, 143], burstGap: [155, 195], noise: [0.52, 0.60], tp: [0.33, 0.42] },
+    advance: { campGap: [128, 162], burstGap: [177, 223], noise: [0.48, 0.56], tp: [0.32, 0.41] },
+    storm:   { campGap: [99, 126],  burstGap: [124, 157], noise: [0.36, 0.45], tp: [0.38, 0.48] },
   } as const
 
   for (const spec of Object.values(INTENSITIES)) {

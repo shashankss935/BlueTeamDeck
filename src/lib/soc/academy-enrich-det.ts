@@ -112,7 +112,7 @@ THE VERIFICATION COLUMN — the whole lesson:
  of real events. Findings from THIS verification:
  - the 312 hosts on config A have NO DNS telemetry: the
    tunneling detections silently miss them → migration
-   ticket + detection-scope annotation (the rule\'s
+   ticket + detection-scope annotation (the rule's
    coverage note now names its real population)
  - 4688-as-fallback lacks CommandLine: detections written
    for Sysmon-level detail silently degrade on 4688-only
@@ -120,7 +120,7 @@ THE VERIFICATION COLUMN — the whole lesson:
 
 THE DESIGN RULE: detections declare their data-source
 requirements; the matrix declares what satisfies them;
-the JOIN of the two is the rule\'s honest coverage. Rules
+the JOIN of the two is the rule's honest coverage. Rules
 ship with their population — "works where the data is",
 stated.`,
         fields: [
@@ -477,6 +477,7 @@ THE PIPELINE LESSON: every lifecycle state from det-01
     ],
     evidence: [
       {
+         
         label: 'The paired approach — signature and script for one threat', source: 'Detection repository (synthetic training data)',
         kind: 'rule',
         content: `THREAT: the campaign's DNS-tunneling fallback channel
@@ -528,6 +529,7 @@ THE PAIRING LOGIC (why both):
         proves: 'The paired network-detection approach with craft discipline and pipeline fixtures',
         doesNotProve: 'That signatures and scripts cover all tunneling — DoH moves DNS beyond both (the net-24 lesson\'s coverage boundary, restated per-layer)',
         correlateWith: ['the net-05 fixture corpus', 'Zeek notice policy', 'sensor capacity budgets (net-28)'],
+       
       },
     ],
     interview: [
@@ -566,7 +568,7 @@ INTENT: find entities whose behavior is rare WITHIN their
   comparison cohort (the anti-build-server pattern: rarity
   means "rare for entities like you")
 
-PARAMETERS (the concept\'s knobs, with defaults+why):
+PARAMETERS (the concept's knobs, with defaults+why):
   cohort key: the grouping that defines "like you"
     (asset role, user department) — the CMDB-quality
     dependency; garbage cohorts, garbage pattern
@@ -589,7 +591,7 @@ SENSITIVITY (what it does not see):
 IMPLEMENTATIONS: SPL/KQL/Sigma-correlation skeletons in
   the library (parameterized, fixture-tested)
 
-USES IN THE WILD (the card\'s examples): destination
+USES IN THE WILD (the card's examples): destination
   stacking (C2 channels), app-consent stacking (campaign
   spreads), scheduled-task-name stacking (persistence
   naming conventions)
@@ -735,7 +737,7 @@ OPTIMIZATION CASE (the lineage rule, done right):
     WITH ITS REASON, the equivalence test (fixtures:
     same alerts on the same 30d corpus)
 
-THE QUARTERLY TRADE (the ledger\'s use):
+THE QUARTERLY TRADE (the ledger's use):
   new capacity requested: the DNS-analytics family
     (+40 min/day projected) — approved against the 1.8h
     headroom, with the ledger attached to the decision.`,
@@ -876,7 +878,7 @@ LAYER 2 — ATOMIC TEST (monthly cadence):
   proven end-to-end)
 
 LAYER 3 — PURPLE VALIDATION (quarterly, in-scenario):
-  the engagement\'s S-step includes a slower variant
+  the engagement's S-step includes a slower variant
   (1 SPN per 20 min — sub-threshold BY DESIGN)
   observed: does NOT fire — the sensitivity floor is real,
   measured, and the hunt-analytics family (the l3-15
@@ -1023,7 +1025,7 @@ STEP 1 — TTP EXTRACTION (from the graded report, rubric 7/10):
 
 STEP 2 — AUTHORING (the buildable set):
   T-1 → the correlation rule (Sigma-authored, both
-    backends); fixtures from the report\'s evidence
+    backends); fixtures from the report's evidence
     screenshots (their log excerpts become our test data)
   T-2 → the AWS-only variant; platform annotation recorded
 
@@ -1099,7 +1101,7 @@ origin: hunt H-2026-14 (provenance)
 last validated: 2026-06-03 (three layers, det-06)
 related: campaign cluster C-118; the BEC playbook family
 
-THE SCHEMA\'S QUERY POWER (why this exists):
+THE SCHEMA'S QUERY POWER (why this exists):
   "all identity-persistence detections" → 7 rules, the
   coverage question answerable in one query
   "rules unvalidated > 90 days" → the expiry queue, one
@@ -1177,7 +1179,7 @@ THE GOVERNANCE ACTIONS (what the review decided):
   3. registry-vs-SIEM reconciliation: clean (the structural
      enforcement from det-04 held all quarter)
 
-THE QUARTER\'S HEADLINE: the estate grew 3.5%, validated
+THE QUARTER'S HEADLINE: the estate grew 3.5%, validated
   coverage held, and content TURNOVER is 7x last year —
   the library is alive: rules are born from hunts, earn
   their noise contracts, and die when the numbers say so.

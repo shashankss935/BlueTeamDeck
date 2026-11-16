@@ -105,3 +105,212 @@ Mode composition: base levels as §4; `shift` = prioritize + classify×queue + d
 ## 8. Replay & duplication safety
 
 New starts abandon the previous in-memory instance (single `globalThis.__socTraining`); completed attempts are append-only rows — replaying a scenario never mutates old attempts. Edge: calling `complete` twice on one instance inserts two rows (low impact; listed in ROADMAP).
+
+---
+
+# Part II — Alert Catalogue & Variety Reference (v60.1, Phase 1B)
+
+> Verified 2026-11-13 at git `c71d655`. Numbers are enforced by CI
+> (`tests/v601-catalogue-validator.test.ts`, `tests/v601-variety-acceptance.test.ts`).
+> Part I above documents the training/level system; this part documents the
+> generation catalogue after the v60.1 variety upgrade.
+
+## 9. Catalogue at a glance
+
+| Metric | v59 | v60.1 | Spec bar |
+| --- | --- | --- | --- |
+| Total templates | 98 | **251** | ≥ 250 |
+| Noise (FP + benign TP) | 21 | **85** | ≥ 85 |
+| Campaign chains | 7 | **17** | ≥ 15 |
+| Burst families | 5 | **11** | ≥ 9 |
+| Look-alike pairs | 0 | **21** | ≥ 20 |
+| Variant declarations | 0 | **45** (15 families × 3) | 3+ per variantized family |
+
+Files: the original catalogue lives in `src/lib/soc/shared/templates.ts`
+(untouched); the four v60.1 batches are `catalogue-v601-b1.ts` …
+`catalogue-v601-b4.ts` with metadata in the matching `-meta.ts` modules
+(KEY_META merge, variant registrations, look-alike pairs, frequency
+classes, and — batch 4 — the new chains and burst-family definitions).
+`templates.ts` imports each batch once: the catalogue stays single-sourced.
+
+## 10. Family inventory (153 new templates)
+
+**Identity & Access — 12 attack / 8 noise.** Attack: aitm-session-theft,
+asrep-roasting, golden-ticket (rare), dcsync (rare), pass-the-hash,
+pass-the-ticket, privgroup-change, svc-interactive-logon,
+dormant-account-return, mfa-new-device-after-risk, helpdesk-social-reset,
+mailbox-forward-rule. Noise: noise-exec-travel (calendar-matched),
+noise-reset-wave, noise-svc-lockout (stale credential),
+noise-admin-change-approved, noise-mfa-reenroll (phone upgrade),
+noise-bulk-onboarding, noise-sso-outage (retry storm),
+noise-shared-mailbox-rule (delegated).
+
+**Email & Social — 11 attack / 6 noise.** Attack: qr-phishing,
+html-smuggling, iso-lnk-loader, callback-phishing, bec-bank-detail,
+vendor-impersonation, teams-slack-phishing, calendar-invite-phish,
+phish-kit-mfa-bypass, exec-impersonation, malvertising-download. Noise:
+noise-newsletter-trackers, noise-phish-sim-click, noise-vendor-invoice-link,
+noise-dmarc-report, noise-esign-service, noise-shorturl-internal.
+
+**Endpoint — 17 attack / 10 noise.** Attack: edr-encoded-powershell,
+edr-rundll32-abuse, edr-mshta-exec, edr-certutil-download, edr-regsvr-proxy,
+edr-wmi-persistence, edr-runkey-persistence, edr-lsass-dump (rare),
+edr-dll-sideloading, edr-process-injection, edr-uac-bypass-fodhelper,
+edr-shadow-copy-delete (rare), edr-edr-tamper, edr-unsigned-driver (rare
+BYOVD), edr-office-script-child, edr-rmm-abuse, edr-infostealer. Noise:
+noise-rmm-admin-script, noise-build-lineage, noise-av-scan-spike,
+noise-backup-agent, noise-remote-support, noise-it-imaging,
+noise-vuln-scanner-agent, noise-build-server-scripts,
+noise-password-manager, noise-game-launcher.
+
+**Network & Web — 11 attack / 8 noise.** Attack: net-tor-egress,
+net-rdp-bruteforce, net-arp-spoof, net-exfil-uncommon-protocol,
+web-shell-upload (rare), web-cmd-injection, web-path-traversal, web-ssrf,
+net-edge-device-exploit (rare), net-login-portal-stuffing, net-data-staging.
+Noise: noise-cdn-healthcheck, noise-monitor-polling,
+noise-backup-replication, noise-software-updates, noise-vpn-reconnect-storm,
+noise-crawler-bot, noise-internal-loadtest, noise-dns-misconfig.
+
+**Cloud — 12 attack / 8 noise.** Attack: cloud-iam-privesc,
+cloud-root-access-key (rare), cloud-logging-disabled, cloud-crypto-mining,
+cloud-snapshot-shared (rare), cloud-sg-open-world,
+cloud-role-assumption-anomaly, cloud-cicd-secret-theft,
+cloud-mass-storage-download, cloud-k8s-pod-exec, cloud-container-escape
+(rare), cloud-secrets-mass-read (rare). Noise: noise-iac-deploy,
+noise-autoscaling, noise-scheduled-snapshot (org-internal),
+noise-dev-test-bucket, noise-sandbox-pentest, noise-cost-cleanup,
+noise-dr-test, noise-ci-service-role.
+
+**Data & Insider — 8 attack / 6 noise.** Attack: insider-resignation-download,
+insider-personal-cloud-upload, insider-email-personal, insider-db-dump-nodba,
+insider-print-anomaly, insider-hr-file-access, insider-share-deletion (rare
+sabotage), insider-public-paste. Noise: noise-finance-report-run,
+noise-legal-discovery, noise-offboarding-handover, noise-archive-job,
+noise-ds-dataset-pull, noise-cloud-migration.
+
+**Ransomware & Destructive — 6 attack / 4 noise.** Attack: rw-mass-rename,
+rw-backup-server-access, rw-hypervisor-encrypt (rare), rw-wiper (rare),
+rw-malicious-gpo (rare), rw-staging-exfil-pre-encrypt. Noise:
+noise-backup-rotation, noise-disk-encryption-rollout, noise-migration-rename,
+noise-archive-compress.
+
+**Supply Chain — 6 attack / 4 noise.** Attack: sc-malicious-package,
+sc-typosquat, sc-vendor-update-compromised (rare), sc-vendor-vpn-odd-hours,
+sc-oauth-scope-creep, sc-repo-secret-commit. Noise: noise-dep-update-bot,
+noise-vendor-maintenance-ticket, noise-saas-integration-approved,
+noise-package-mirror-sync.
+
+**Exposure & Hygiene — 3 attack / 3 noise.** Attack: ex-cve-exploit-attempt,
+ex-default-creds, ex-admin-panel-hit. Noise: noise-scanner-lab-host,
+noise-expired-cert, noise-unpatched-isolated.
+
+**IoT & Physical — 3 attack / 6 noise.** Attack: iot-beacon-unknown,
+iot-rogue-device (evil twin), iot-badge-mismatch. Noise:
+noise-printer-firmware-check, noise-smart-display-dns,
+noise-conference-room-update, noise-new-employee-first-day,
+noise-iot-dhcp-snooping, noise-mailbox-full-autoresponder.
+
+## 11. Variant system
+
+`src/lib/soc/shared/variants.ts` defines `VariantSpec` along seven axes:
+entity context, detection wording, presentation patch, cause/technique,
+subtlety (obvious/moderate/subtle — feeds the later difficulty dial),
+severity/confidence jitter, look-alike linkage. **Every variant declares
+its own groundTruth and a tell** — a defensible indicator for TP variants
+or the benign explanation for FP/benign ones. 45 variants across 15
+families (3 each): aitm-session-theft, privgroup-change, bec-bank-detail,
+noise-exec-travel, noise-sso-outage, edr-infostealer,
+net-login-portal-stuffing, noise-vpn-reconnect-storm, web-ssrf,
+cloud-crypto-mining, insider-personal-cloud-upload, cloud-snapshot-shared,
+rw-staging-exfil-pre-encrypt, sc-malicious-package, ex-cve-exploit-attempt.
+
+`buildAlert()` picks the variant through the seeded module rng (same seed
+replays the same variants); `variantKey`/`variantTell` are grading-side
+only — stripped by `toPublicAlert`, carried by `GradingRecord` for the
+Phase 2 blueprints.
+
+## 12. Look-alike pairs (21)
+
+Same surface, opposite verdict, separable only through evidence:
+(1) aitm vs exec-travel — new-country sign-in; (2) MFA-takeover vs phone
+upgrade; (3) group change vs approved ticket; (4) forwarding rule vs
+delegated assistant; (5) vendor fraud vs legitimate invoice portal;
+(6) phishing kit vs awareness simulation; (7) RMM abuse vs approved
+script; (8) infostealer vs password manager; (9) covert-channel exfil vs
+backup replication; (10) ransomware prep vs AV scan; (11) snapshot shared
+externally vs org-internal copy; (12) mass download vs migration;
+(13) departing-employee theft vs HR handover; (14) DB dump vs dataset
+pull; (15) mining fleet vs autoscaling; (16) backup-server recon vs
+retention rotation; (17) mass rename vs migration rename; (18) vendor
+odd-hours vs in-window maintenance; (19) OAuth scope creep vs approved
+SaaS grant; (20) IoT C2 vs printer check-in; (21) pre-encryption staging
+vs cloud migration. Registered via `registerLookAlike` in the batch meta
+modules; the validator asserts 20+ with opposite verdicts.
+
+## 13. Frequency classes
+
+common (weight as authored) / uncommon (×0.5) / rare (×0.2). Rare tier:
+golden-ticket, dcsync, edr-lsass-dump, edr-shadow-copy-delete,
+edr-unsigned-driver, web-shell-upload, net-edge-device-exploit,
+cloud-root-access-key, cloud-snapshot-shared, cloud-container-escape,
+cloud-secrets-mass-read, insider-share-deletion, rw-hypervisor-encrypt,
+rw-wiper, rw-malicious-gpo, sc-vendor-update-compromised —
+catastrophic-but-occasional.
+
+## 14. New chains (17 total) and burst families (11 total)
+
+New chains: vpn-ransomware (brute force → VPN-noise cover → backup recon →
+staging/exfil → lock), bec-aitm, supply-chain-cloud, edge-webshell-lateral,
+helpdesk-takeover, kerberoast-domain, cloud-key-mining, insider-wiper,
+stealer-rdp-lateral, qr-aitm-c2. New burst families: stuffing-wave,
+volumetric-ddos, vuln-scan-storm, reset-wave, phish-qr-wave,
+portal-brute-storm.
+
+## 15. Anti-repeat sampling (final behavior)
+
+`weightedTemplate(rng, recent)` / `pickNoiseTemplate(prefer, rng, recent)`
+draw **without replacement among non-window candidates** whenever any
+exist: no template repeats within the last K=15 singles (refires excluded
+by design). When the window saturates the pool (pool < window), the
+weighted draw resumes with window items down-weighted 1/8. CI: 5,000
+seeded singles per tier — ≥80% coverage, no template >2%, **zero** window
+repeats.
+
+## 16. Authoring conventions
+
+- Single-quoted strings in catalogue files contain **no apostrophes**;
+  template literals only for interpolation (an apostrophe pass corrupted
+  batch 2 mid-upgrade and forced a rewrite).
+- Every template needs the full recipe (5-tuple, MITRE, triage/why/actions,
+  enrichment) + `KEY_META` + `LEVEL_FIT` entries.
+- Analyst-visible text must not name the verdict or the words "ground
+  truth" (invariant test enforces).
+- MITRE tactics use project names ("Defense Impairment", not "Defense
+  Evasion") — the coverage-map test enforces the order.
+- External IPs from the RFC 5737 pools in `ids.ts`; fictional domains;
+  no real victim/company names or IOCs.
+
+## 17. Random sample of 20 new templates (human spot-check, seed 60101)
+
+| # | key | groundTruth | MITRE |
+| --- | --- | --- | --- |
+| 1 | edr-dll-sideloading | True Positive | T1574.002 DLL Side-Loading |
+| 2 | noise-unpatched-isolated | Benign True Positive | T1190 Exploit Public-Facing Application |
+| 3 | noise-new-employee-first-day | Benign True Positive | T1078 Valid Accounts |
+| 4 | noise-archive-job | Benign True Positive | T1560.001 Archive via Utility |
+| 5 | sc-repo-secret-commit | True Positive | T1552.001 Credentials In Files |
+| 6 | noise-backup-replication | Benign True Positive | T1048 Exfiltration Over Alternative Protocol |
+| 7 | edr-uac-bypass-fodhelper | True Positive | T1548.002 Bypass UAC |
+| 8 | calendar-invite-phish | True Positive | T1566.002 Spearphishing Link |
+| 9 | edr-edr-tamper | True Positive | T1562.001 Disable or Modify Tools |
+| 10 | noise-cloud-migration | Benign True Positive | T1567.002 Exfiltration to Cloud Storage |
+| 11 | golden-ticket | True Positive | T1558.001 Golden Ticket |
+| 12 | phish-kit-mfa-bypass | True Positive | T1557 Adversary-in-the-Middle |
+| 13 | insider-resignation-download | True Positive | T1560 Archive Collected Data |
+| 14 | rw-backup-server-access | True Positive | T1490 Inhibit System Recovery |
+| 15 | rw-hypervisor-encrypt | True Positive | T1486 Data Encrypted for Impact |
+| 16 | noise-iac-deploy | Benign True Positive | T1098 Account Manipulation |
+| 17 | rw-malicious-gpo | True Positive | T1484.001 Domain Policy Modification |
+| 18 | edr-regsvr-proxy | True Positive | T1218.010 Regsvr32 Proxy Execution |
+| 19 | edr-encoded-powershell | True Positive | T1059.001 PowerShell |
+| 20 | noise-password-manager | Benign True Positive | T1555.003 Credentials from Web Browsers |

@@ -11,7 +11,7 @@
 // Idempotency: the platform dedupes by alert id (store.ingestAlert),
 // so a retried POST can never create a duplicate alert.
 // ============================================================
-import { appendFileSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs'
+import { appendFileSync, writeFileSync, renameSync, readFileSync, existsSync, mkdirSync } from 'fs'
 import { dirname } from 'path'
 import type { EngineAlert, GradingRecord } from '../../src/lib/soc/shared/ids'
 
@@ -77,11 +77,29 @@ export class IngestOutbox {
   /** boot-time recovery: anything the previous process queued but did not
    *  deliver is still pending (the file IS the queue of record) */
   private recover() {
+    // v67 idempotent-recovery fix: a crash between persistDead() and the
+    // pending rewrite left the dead-lettered item STILL in pending.jsonl,
+    // so the next boot re-drove it (and it dead-lettered AGAIN — duplicate
+    // dead.jsonl entry, phantom delivery attempts). The dead file is now
+    // the mark: replay skips any alert id it already contains.
+    const deadIds = new Set<string>()
+    try {
+      if (existsSync(this.deadFile)) {
+        for (const line of readFileSync(this.deadFile, 'utf8').split('\n').filter(Boolean)) {
+          try { deadIds.add((JSON.parse(line) as OutboxItem).alertId) } catch { /* skip torn line */ }
+        }
+      }
+    } catch { /* unreadable dead file — replay everything pending */ }
+    this.deadLettered = deadIds.size // the counter restarts with the file, not at 0
     if (!existsSync(this.pendingFile)) return
     try {
       const lines = readFileSync(this.pendingFile, 'utf8').split('\n').filter(Boolean)
       for (const line of lines) {
-        try { this.pending.push(JSON.parse(line) as OutboxItem) } catch { /* skip torn line */ }
+        try {
+          const item = JSON.parse(line) as OutboxItem
+          if (deadIds.has(item.alertId)) continue // already dead-lettered — never re-driven
+          this.pending.push(item)
+        } catch { /* skip torn line */ }
       }
       if (this.pending.length) console.log(`[outbox] recovered ${this.pending.length} pending alert(s) from ${this.pendingFile}`)
     } catch (e) {
@@ -91,8 +109,15 @@ export class IngestOutbox {
   }
 
   private persistPending() {
-    try { writeFileSync(this.pendingFile, this.pending.map((i) => JSON.stringify(i)).join('\n') + (this.pending.length ? '\n' : '')) }
-    catch (e) { console.error('[outbox] pending persist failed:', e) }
+    // v67 atomic-rewrite fix: write a tmp file in the SAME directory then
+    // rename — rename is atomic within one filesystem, so a crash mid-write
+    // can never leave a torn/truncated pending.jsonl (the old in-place
+    // write could lose every queued alert at the wrong moment).
+    try {
+      const tmp = `${this.pendingFile}.tmp`
+      writeFileSync(tmp, this.pending.map((i) => JSON.stringify(i)).join('\n') + (this.pending.length ? '\n' : ''))
+      renameSync(tmp, this.pendingFile)
+    } catch (e) { console.error('[outbox] pending persist failed:', e) }
   }
 
   private persistDead(item: OutboxItem) {
@@ -111,8 +136,14 @@ export class IngestOutbox {
       nextAttemptAt: now,
       firstQueuedAt: now,
     })
-    // keep the file compact: rewrite (pending is small — delivery drains it)
-    this.persistPending()
+    // v67 O(n²)-under-outage fix: enqueue APPENDS one line instead of
+    // re-serializing the whole pending file per alert (during a platform
+    // outage every new alert rewrote every undelivered one). Safe: the
+    // flush pass still compacts the file from memory via the atomic
+    // rewrite, and recovery tolerates the mixed history because every
+    // line is a complete, self-contained item.
+    try { appendFileSync(this.pendingFile, JSON.stringify(this.pending[this.pending.length - 1]) + '\n') }
+    catch (e) { console.error('[outbox] pending persist failed:', e) }
   }
 
   start(): void {

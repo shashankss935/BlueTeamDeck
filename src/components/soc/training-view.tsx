@@ -1,11 +1,16 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — Training Lab (v16)
-// Two wings:
+// CyberRange SOC — Training Lab (v16 → v70)
+// Three wings — the full analyst pipeline lives here now:
 //   • Investigation School — teaches each of the 9 SOC modules:
 //     what it is for, how an investigation flows through it,
 //     vocabulary, hands-on live missions, knowledge check.
+//   • Case Room (v70) — the solo, graded investigation workspace:
+//     open a scenario case, query the world with KQL/SPL, collect
+//     evidence, climb the handoff ladder, run containment +
+//     recovery, file a one-shot verdict, read the debrief. The old
+//     standalone Investigations view moved in here.
 //   • Scenario Lab — choose level → mode → categories → difficulty
 //     → length → skills → path, then run the graded scenario
 //     workspace. Recommendations target the weakest skills;
@@ -18,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScenarioWorkspace } from './training/scenario-workspace'
 import { ModuleLessons } from './training/module-lessons'
+import { CaseRoom } from './case-room'
 import type {
   AnalystLevel, AttemptSummary, DecisionDTO, LearningMode, LevelReadiness,
   NextRecommendation, ScenarioInstance, ScenarioLength, SkillId, TrainingSelection,
@@ -33,6 +39,7 @@ import {
   KeyRound, LandPlot, Lock, Mail, MoveHorizontal, Network, Radio, Route, ShieldAlert,
   ShieldOff, AlarmClock, Siren, SlidersHorizontal, Sparkles, Terminal, UploadCloud,
   UserX, BookOpen, Play, History, Trophy, TrendingUp, Users, Flame, Search, Zap,
+  Briefcase as BriefcaseIcon,
 } from 'lucide-react'
 
 const ICONS: Record<string, typeof Mail> = {
@@ -82,7 +89,7 @@ export function TrainingView() {
   const [seedText, setSeedText] = useState('')
   const [libSearch, setLibSearch] = useState('')
   const [showLib, setShowLib] = useState(false)
-  const [tab, setTab] = useState<'school' | 'lab'>('school')
+  const [tab, setTab] = useState<'school' | 'cases' | 'lab'>('school')
 
   const loadAll = useCallback(async () => {
     setLoading(true)
@@ -170,7 +177,9 @@ export function TrainingView() {
           <p className="mt-0.5 text-xs text-zinc-400">
             {tab === 'school'
               ? 'One clear path: ① Day-0 basics → ② the investigation method → ③ the L1/L2/L3 ladder → ④ module deep-dives → ⑤ graded scenarios. The green card always shows your next move.'
-              : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
+              : tab === 'cases'
+                ? 'Case Room — the solo checkride: open a scenario case, query telemetry with KQL/SPL, collect citable evidence, climb the handoff ladder, run containment + recovery, file a one-shot verdict. Refresh-safe; the case is yours alone.'
+                : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
           </p>
         </div>
         <div className="flex gap-1 rounded-lg border border-zinc-800 bg-zinc-900/60 p-1">
@@ -179,6 +188,12 @@ export function TrainingView() {
             className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'school' ? 'bg-cyan-500 text-zinc-950 shadow-sm' : 'text-zinc-500 hover:text-zinc-200')}
           >
             <BookOpen className="h-3.5 w-3.5" /> Investigation School
+          </button>
+          <button
+            onClick={() => setTab('cases')}
+            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'cases' ? 'bg-cyan-500 text-zinc-950 shadow-sm' : 'text-zinc-500 hover:text-zinc-200')}
+          >
+            <BriefcaseIcon className="h-3.5 w-3.5" /> Case Room
           </button>
           <button
             onClick={() => setTab('lab')}
@@ -194,7 +209,10 @@ export function TrainingView() {
           key="school"
           attempts={history.length}
           onGoLab={() => { setTab('lab'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+          onGoCases={() => { setTab('cases'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
         />
+      ) : tab === 'cases' ? (
+        <CaseRoom key="cases" />
       ) : (
       <div key="lab" className="stagger-children space-y-4">
       <>
