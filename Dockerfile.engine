@@ -1,0 +1,32 @@
+# ============================================================
+# BlueTeamDeck SOC — detection engine image (Bun + socket.io, :3004)
+# Build from the repository root:
+#   docker build -f Dockerfile.engine -t blueteamdeck-engine .
+# Used by docker-compose.yml (v60 P1.9).
+#
+# Tiny on purpose: the engine imports the shared pure library from
+# src/lib/soc/shared/, so the image carries only the service + the
+# shared modules + its one dependency (socket.io).
+# ============================================================
+
+FROM oven/bun:1
+WORKDIR /app
+
+# service manifest + its single runtime dependency
+COPY mini-services/soc-engine/package.json mini-services/soc-engine/bun.lock ./mini-services/soc-engine/
+RUN cd mini-services/soc-engine && bun install --frozen-lockfile
+
+# shared pure library (single-sourced with the platform — never forked)
+COPY src/lib/soc/shared ./src/lib/soc/shared
+# the service itself
+COPY mini-services/soc-engine/index.ts mini-services/soc-engine/outbox.ts ./mini-services/soc-engine/
+
+# runtime state (intensity.json, memory.json, pending.jsonl, dead.jsonl)
+# lives in /app/data — mounted as a named volume so tier choice,
+# adversary memory and outbox delivery state survive rebuilds.
+RUN mkdir -p data
+VOLUME /app/data
+
+EXPOSE 3004
+WORKDIR /app/mini-services/soc-engine
+CMD ["bun", "run", "index.ts"]

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- BlueTeamDeck SOC — RangeMark v36 (Slate Axiom reticle) -->
+  <path d="M24 3.4 40.8 13.6v20.8L24 44.6 7.2 34.4V13.6L24 3.4Z" fill="#101014" stroke="#818CF8" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="24" cy="24" r="11" stroke="#818CF8" stroke-opacity="0.95" stroke-width="1.8"/>
+  <g stroke="#818CF8" stroke-width="2" stroke-linecap="round">
+    <path d="M24 10.5V16"/>
+    <path d="M24 32v5.5"/>
+    <path d="M10.5 24H16"/>
+    <path d="M32 24h5.5"/>
+  </g>
+  <circle cx="24" cy="24" r="5.1" stroke="#FBBF24" stroke-opacity="0.4" stroke-width="1"/>
+  <circle cx="24" cy="24" r="2.7" fill="#FBBF24"/>
+</svg>
