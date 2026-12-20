@@ -72,3 +72,22 @@ webhook slowdowns (25–40+ minute delivery lags observed on this
 project); if a push seems not to deploy, a fresh push (like this
 changelog commit) re-fires the chain and deploys the current main
 HEAD, which always carries the complete fix set.
+
+## Appendix — deployment chain re-check (2026-12-20 ~17:00 UTC)
+
+Observation: the GitHub→Vercel webhook stayed silent for ALL four
+v210 commits (27eb2f3 waited 75+ minutes with no build) — the
+earlier "lag" turned into a stall. The project was re-linked to
+shashankss935/BlueTeamDeck via the Vercel MCP connection
+(production branch re-confirmed: main), which fired a fresh build
+of main HEAD: preview dpl_EzamAWcpvBY13Tb85EwweCtdTpP3 (from
+bb413aaf) went READY in 3m20s — the full v210 pipeline (download →
+sha256 verify → merge → normalize → next build → postbuild) runs
+clean end to end on Vercel builders.
+
+This commit is the follow-up push that tests the webhook: if Vercel
+builds it, it lands as a production deployment (production branch:
+main) carrying the complete v210 fix set, and push-main →
+production auto-deploy is confirmed restored. Note: preview
+deployment URLs are gated by Vercel Deployment Protection (team
+members only); the production domain serves publicly.
