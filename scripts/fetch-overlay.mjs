@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ============================================================
-// fetch-overlay.mjs — bootstrap the full BlueTeamDeck v209 source
+// fetch-overlay.mjs — bootstrap the full BlueTeamDeck v211 source
 // tree on remote builders (Vercel) while GitHub `main` is still slim.
 //
 // Why: main carries only the build-critical text files (configs,
@@ -8,20 +8,21 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as 4 SHA-256-pinned parts on the project's public
-// transport site (btd-v209-part-00..03, concat -> verified tar).
+// transport site (btd-v211-part-00..03, concat -> verified tar).
 //
 // Behaviour:
 //   • NO-OP as soon as the tree is complete (src/app/layout.tsx
 //     exists) — self-disabling, so once the one-shot full-tree
-//     import runs (btd-import-v209.yml) and main is complete,
-//     this step never downloads anything again.
+//     import runs (btd-import-v211-workflow-source.yml) and main is
+//     complete, this step never downloads anything again.
 //   • no-clobber merge copy — files already on disk are NEVER
 //     overwritten: the repo checkout always wins over the payload.
 //   • v210 normalize layer (runs in BOTH modes): removes the payload's
 //     deprecated src/middleware.ts (repo's src/proxy.ts supersedes it —
 //     Next 16 renamed the middleware convention to proxy) and relabels
 //     the top serverless engine state to "Engine ON · Live" (exact
-//     substring swaps, idempotent).
+//     substring swaps, idempotent — no-ops on the already-normalized
+//     v211 payload).
 //   • 5 hard sha256 pins (4 parts + concatenated tar); hard failure
 //     with a clear message if the transport site is unreachable or
 //     a hash drifts (no silent fallback to a half-built app).
@@ -37,15 +38,15 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v209 payload coordinates — the transport site serves the payload
+// v211 payload coordinates — the transport site serves the payload
 // as 4 pinned parts. Overridable for testing via env.
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '49e997a3557ee0a0fdd32e2f73e1672faaa81cb17b4e5e4232ebe22d4d7c93c3'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '1b37e65f8b86b054f93728fbeb52dc9426d9d29cac8faea0a39cfca4a1e66412'
 const PARTS = [
-  ['btd-v209-part-00', '1769f2192b4a927691102d5b1ff1aa466f22d11369e8f8730a1e01a992763b2a'],
-  ['btd-v209-part-01', '4dc26f96a0cd175f44d755917cc2e13624dd2979c01a3b3491c5059e47caae51'],
-  ['btd-v209-part-02', '8bed5e288f63a7ab1beedd7c578835a939c348b33169d819204d3a890f4e0695'],
-  ['btd-v209-part-03', '9e9bbc84fe4f0d17fd54c90fc54e573def7fc9c45e29fff2e8bc4899f20fbbe4'],
+  ['btd-v211-part-00', 'c74838e42bea0fbc1bb7d765fe8ddf5456c30dcea4ec2ff9c581c817db714e6a'],
+  ['btd-v211-part-01', 'bff8318a13212d777cef8d8773644222b6e4651ca004f67fa18180d5f98e1a02'],
+  ['btd-v211-part-02', '03e05a86f2461604683db2eda0bcb6dbde9aec08903cc84b55fcf37dca788efd'],
+  ['btd-v211-part-03', 'fd0a9eb071686f9092d23fb3fc15f661787e00205782ad16dc527c9c60ce3eeb'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -54,10 +55,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v209 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v211 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v209-complete.tar.gz')
+const tgz = join(dir, 'btd-v211-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -69,8 +70,8 @@ for (const [name, sha] of PARTS) {
     const res = await fetch(url, { redirect: 'follow' })
     if (!res.ok) {
       console.error(`[fetch-overlay] FATAL: transport site answered HTTP ${res.status} for ${url}`)
-      console.error('[fetch-overlay] The v209 payload is the public source transport for slim-main builds;')
-      console.error('[fetch-overlay] check the transport site status or run the full-tree import (see btd-import-v209.yml).')
+      console.error('[fetch-overlay] The v211 payload is the public source transport for slim-main builds;')
+      console.error('[fetch-overlay] check the transport site status or run the full-tree import (see btd-import-v211-workflow-source.yml).')
       process.exit(1)
     }
     buf = Buffer.from(await res.arrayBuffer())
@@ -90,7 +91,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v209 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v211 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files
@@ -103,7 +104,7 @@ copied = copyTree(stage, REPO)
 console.log(`[fetch-overlay] merge-copy done: ${copied} file(s) added, repo files kept`)
 
 if (!existsSync(COMPLETE)) {
-  console.error('[fetch-overlay] FATAL: unpack did not produce src/app/layout.tsx — v209 payload is broken')
+  console.error('[fetch-overlay] FATAL: unpack did not produce src/app/layout.tsx — v211 payload is broken')
   process.exit(1)
 }
 console.log('[fetch-overlay] full source tree in place')
