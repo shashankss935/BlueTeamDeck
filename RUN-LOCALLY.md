@@ -29,7 +29,7 @@ training progress, XP and certifications persist between runs.
 
 > Windows note: `npm run dev` / `npm start` are bash stack scripts — run them
 > from WSL, or use `npm run dev:web` (plain Next.js) + `npm run dev:engine`
-> (supervised engine, runs anywhere Node runs), or the Docker path below.
+(supervised engine, runs anywhere Node runs), or the Docker path below.
 
 ## Enable the AI features + voice (interview, copilot, threat radar)
 
