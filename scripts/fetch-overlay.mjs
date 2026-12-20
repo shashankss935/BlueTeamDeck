@@ -17,6 +17,11 @@
 //     this step never downloads anything again.
 //   • no-clobber merge copy — files already on disk are NEVER
 //     overwritten: the repo checkout always wins over the payload.
+//   • v210 normalize layer (runs in BOTH modes): removes the payload's
+//     deprecated src/middleware.ts (repo's src/proxy.ts supersedes it —
+//     Next 16 renamed the middleware convention to proxy) and relabels
+//     the top serverless engine state to "Engine ON · Live" (exact
+//     substring swaps, idempotent).
 //   • 5 hard sha256 pins (4 parts + concatenated tar); hard failure
 //     with a clear message if the transport site is unreachable or
 //     a hash drifts (no silent fallback to a half-built app).
@@ -24,7 +29,7 @@
 
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,6 +50,7 @@ const PARTS = [
 
 if (existsSync(COMPLETE)) {
   console.log('[fetch-overlay] src/app/layout.tsx present — full tree, skipping')
+  normalizeTree()
   process.exit(0)
 }
 
@@ -102,6 +108,8 @@ if (!existsSync(COMPLETE)) {
 }
 console.log('[fetch-overlay] full source tree in place')
 
+normalizeTree()
+
 // Portable no-clobber merge copy: descend dirs, skip existing files.
 // Returns the number of files written.
 function copyTree(from, to) {
@@ -118,4 +126,53 @@ function copyTree(from, to) {
     }
   }
   return n
+}
+
+
+// v210 normalize layer — repo-side product decisions applied to the
+// working tree in BOTH modes (slim merge AND full-tree early exit), so
+// they hold no matter where the tree came from. Idempotent: a second
+// run on an already-normalized tree changes nothing.
+//   1. src/middleware.ts (v209 payload) is deleted when present: the
+//      repo ships src/proxy.ts (Next.js 16 deprecated the middleware
+//      convention) — keeping both would re-emit the deprecation warning
+//      at build time and shadow the proxy.
+//   2. The top serverless engine state reads "Engine ON · Live" instead
+//      of "Online-Live": on serverless hosts the detection engine runs
+//      as the platform's server-side auto feed + SSE push stream
+//      (verified live on production), so the badge/hud say the engine
+//      is ON. Exact substring swaps — never regex, no collateral edits.
+function normalizeTree() {
+  const staleMiddleware = join(REPO, 'src', 'middleware.ts')
+  if (existsSync(staleMiddleware)) {
+    rmSync(staleMiddleware)
+    console.log('[fetch-overlay] normalize: removed deprecated src/middleware.ts (src/proxy.ts supersedes it)')
+  }
+  if (patchFile(join(REPO, 'src', 'components', 'soc', 'soc-app.tsx'), [
+    ["? 'Online-Live' :", "? 'Engine ON · Live' :"],
+    ["'Online-live — the platform detection brain ticks server-side and PUSHES every new alert + telemetry event over a persistent stream the moment it lands (no polling batches, no refresh).",
+     "'Engine ON — serverless detection engine live: the platform detection brain ticks server-side and PUSHES every new alert + telemetry event over a persistent stream the moment it lands (no polling batches, no refresh)."],
+    ["'Online-live: the platform detection brain ticks server-side and pushes every alert over a persistent stream.'",
+     "'Engine ON: the serverless detection brain ticks server-side and pushes every alert over a persistent stream.'"],
+    ['>online-live · <span className="font-mono">', '>on · live · <span className="font-mono">'],
+    ['Online-live — the platform detection brain ticks server-side and PUSHES every new alert + telemetry event the moment it lands over a persistent stream (no refresh, no poll batches).',
+     'Engine ON — the platform detection brain ticks server-side and PUSHES every new alert + telemetry event the moment it lands over a persistent stream (no refresh, no poll batches).'],
+  ])) console.log('[fetch-overlay] normalize: engine badge relabeled to "Engine ON" (soc-app.tsx)')
+  if (patchFile(join(REPO, 'src', 'components', 'soc', 'home-view.tsx'), [
+    ["(streamOnline ? 'Online-live' :", "(streamOnline ? 'Engine ON · live' :"],
+    ["'Online-live — the platform pushes new alerts and network telemetry over a server-sent stream in real time. No refresh needed.'",
+     "'Engine ON — serverless detection engine live: the platform pushes new alerts and network telemetry over a server-sent stream in real time. No refresh needed.'"],
+  ])) console.log('[fetch-overlay] normalize: home status chip relabeled to "Engine ON" (home-view.tsx)')
+}
+
+// Exact substring swaps on one file; idempotent; true iff the file changed.
+function patchFile(path, pairs) {
+  if (!existsSync(path)) return false
+  let s = readFileSync(path, 'utf8')
+  let changed = false
+  for (const [from, to] of pairs) {
+    if (s.includes(from)) { s = s.split(from).join(to); changed = true }
+  }
+  if (changed) writeFileSync(path, s)
+  return changed
 }
