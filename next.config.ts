@@ -2,6 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // v211: pin the turbopack workspace root to the app directory. With
+  // both bun.lock and package-lock.json present turbopack walks up
+  // looking for a workspace parent — in the build sandbox that made
+  // .next/standalone nest under <parent>/<dirname>/ and broke the
+  // postbuild step; on any host it also emits the "two lockfiles"
+  // warning. cwd is the app root for `next build` everywhere.
+  turbopack: { root: process.cwd() },
   // TypeScript errors now FAIL the build (quality gate — was ignoreBuildErrors: true).
   // Keep `npx tsc --noEmit` clean before committing.
   reactStrictMode: false,
