@@ -106,7 +106,7 @@ model DailyRun {
   mode        String
   score       Int
   maxScore    Int
-  hintsUsed    Int
+  hintsUsed   Int
   durationSec Int
   completedAt DateTime @default(now())
 }
