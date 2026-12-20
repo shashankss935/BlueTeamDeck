@@ -1,0 +1,56 @@
+# .vercelignore — upload filter for `vercel deploy` CLI uploads.
+#
+# TWO deploy modes, two different rule sets:
+#
+# 1. REMOTE BUILD (`vercel deploy --prod`, no --prebuilt) — Vercel's builder
+#    runs `npm run build` = `next build && node scripts/postbuild-standalone.mjs`.
+#    `scripts/` was excluded for the 2026-12-14 --prebuilt tuning; that
+#    exclusion KILLS the remote build with ENOENT, so as of 2026-12-16
+#    scripts/ is REMOVED from the exclusion list below.
+#
+# 2. `vercel deploy --prebuilt` — the CLI resolves the function file maps
+#    from the PROJECT ROOT, and every rule here also filters those mapped
+#    files. NEVER add rules for files the build output depends on
+#    (.next, node_modules, prisma/, db/) — that breaks remote assembly with
+#    ENOENT (seen with `.env` on 2026-12-14). `.env` is excluded below for
+#    SOURCE uploads: it is a secret and must not ship, and the build
+#    survives without it via src/lib/db.ts's serverless fallback (copies
+#    the bundled db/custom.db seed to the OS temp dir and sets
+#    DATABASE_URL). If you ever return to --prebuilt and see ENOENT on
+#    `.env`, drop that rule first.
+#
+# `mini-services/` stays excluded: the only references in src/ are comments
+# and a UI string (checked 2026-12-16) — no build-time import — and the
+# engine process cannot run on serverless anyway.
+#
+# NEVER add: src, public, db, prisma, .next, node_modules.
+
+# VCS / caches / local state
+.git
+*.tsbuildinfo
+*.log
+.env
+.env.*
+data
+.zscripts
+.zcode-site
+.zcode-site.json
+
+# heavy local-only artifacts (not part of the app)
+download
+tool-results
+db-backups
+upload
+skills
+
+# dev docs & samples (not needed on the builder)
+tests
+docs
+examples
+
+# self-hosting files (docker/caddy — irrelevant on Vercel)
+Caddyfile
+Dockerfile.platform
+Dockerfile.engine
+docker-compose.yml
+RUN-LOCALLY.md
