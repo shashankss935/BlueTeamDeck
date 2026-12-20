@@ -86,6 +86,9 @@ jobs:
             cp "$f" "$GITHUB_WORKSPACE/$rel"
             echo "added $rel"
           done
+          # v210: the payload's src/middleware.ts is superseded by the
+          # repo's src/proxy.ts (Next 16 proxy convention) — never land it.
+          rm -f "$GITHUB_WORKSPACE/src/middleware.ts"
 
       - name: Commit and push
         run: |
