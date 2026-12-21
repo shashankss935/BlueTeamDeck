@@ -163,7 +163,7 @@ model InterviewRun {
   questionIds String   // JSON string[]
   answers     String   // JSON [{ questionId, answer, score, aiScored, followUp? }]
   avgScore    Int
-  voiceUsed    Boolean  @default(true) // voice I/O actually exercised
+  voiceUsed   Boolean  @default(true) // voice I/O actually exercised
   durationSec Int      @default(0)
   completedAt DateTime @default(now())
 }
@@ -340,7 +340,7 @@ model TutorSession {
   level       String?
   stepsDone   Int       @default(1)
   hintsUsed   Int       @default(0)
-  tier2Actions Int       @default(0)
+  tier2Actions Int      @default(0)
   turns       String    @default("[]")
   startedAt   DateTime  @default(now())
   closedAt    DateTime?
