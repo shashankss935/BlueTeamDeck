@@ -13,10 +13,9 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     // real violations (scripts/r17-lint-probe.mjs) and fixing them
     // (scripts/r17-fix-escapes.mjs): prefer-const, no-useless-escape,
     // and 13 zero-violation rules (no-debugger, no-empty, no-unreachable,
-    // no-fallthrough, no-redeclare, no-case-declarations,
-    // no-irregular-whitespace, no-mixed-spaces-and-tabs,
-    // ban-ts-comment, prefer-as-const, display-name, no-img-element,
-    // no-html-link-for-pages). The heavy style rules below stay OFF —
+    // no-fallthrough, no-case-declarations, no-irregular-whitespace,
+    // no-mixed-spaces-and-tabs, ban-ts-comment, prefer-as-const, display-name,
+    // no-img-element, no-html-link-for-pages). The heavy style rules below stay OFF —
     // each would demand hundreds of judgment-call edits (no-unused-vars
     // 272, no-non-null-assertion 155, no-console 56, no-explicit-any 19)
     // with real regression risk in a 200k-line codebase.
@@ -39,7 +38,7 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-undef": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "scripts/**", "download/**", "upload/**", "public/*.html", ".zcode-site/**", ".zscripts/**", "tool-results/**", "db-backups/**", ".merge-backup/**"]
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "scripts/**", "download/**", "upload/**", "public/*.html", ".zcode-site/**", ".zscripts/**", "tool-results/**", "db-backups/**", ".merge-backup/**", "prisma/generated/**"]
 }];
 
 export default eslintConfig;

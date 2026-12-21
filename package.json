@@ -16,13 +16,15 @@
     "lint": "eslint .",
     "e2e": "node scripts/e2e-smoke.mjs",
     "db:push": "prisma db push --accept-data-loss",
-    "db:generate": "prisma generate",
+    "db:generate": "prisma generate --schema prisma/schema.prisma && prisma generate --schema prisma/schema.sqlite.prisma",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
     "dev:engine": "node scripts/engine-supervisor.mjs",
     "dev:all": "bash scripts/dev-with-engine.sh",
     "dev:web": "next dev -p 3000",
-    "start:web": "node scripts/serve-standalone.mjs"
+    "start:web": "node scripts/serve-standalone.mjs",
+    "postinstall": "prisma generate --schema prisma/schema.prisma && prisma generate --schema prisma/schema.sqlite.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.1.1",
@@ -47,7 +49,7 @@
     "@radix-ui/react-select": "^2.2.5",
     "@radix-ui/react-separator": "^1.1.7",
     "@radix-ui/react-slider": "^1.3.5",
-    "@radix-ui/react-slot": "^1.2.3",
+    "@radix-ui/react-slot": "^2.1.3",
     "@radix-ui/react-switch": "^1.2.5",
     "@radix-ui/react-tabs": "^1.1.12",
     "@radix-ui/react-toast": "^1.2.14",
@@ -91,7 +93,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.1.1",
     "tailwindcss": "^4",
-    "tw-animate-css": "^1.3.5",
+    "tw-animate-css": "^3.3.5",
     "typescript": "^5"
   }
 }

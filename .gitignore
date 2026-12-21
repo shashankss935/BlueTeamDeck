@@ -1,4 +1,4 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# See https://help.github.com/articles/ignoring-files/ for more information on what to ignore.
 
 # dependencies
 node_modules
@@ -100,4 +100,6 @@ scripts/socdoc_cover.pdf
 *.bak
 *.bak-*
 *.pyc
---width
+
+# U1: generated prisma clients (sqlite mirror) — always generated at build, never committed
+prisma/generated/
