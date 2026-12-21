@@ -1,4 +1,4 @@
-import type { NextConfig } from "next";
+import { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -33,9 +33,16 @@ const nextConfig: NextConfig = {
   // "Unable to open the database file". Applies to any host that uses the
   // standalone/function output (Vercel was the original 2026-12-14 case);
   // plain self-hosted runs are unaffected.
+  //
+  // v211.2.1: the committed prisma/migrations ALSO ship in every /api/*
+  // bundle — src/lib/db-ensure.ts (the runtime schema guard) reads them
+  // at first DB call and provisions the production Postgres when the
+  // build-time `prisma migrate deploy` could not run (DATABASE_URL not
+  // reachable from the build environment, verified 2026-12-21: builds
+  // went READY with the step skipped and runtime died with P2021).
   outputFileTracingIncludes: {
-    "/api": ["./db/custom.db"],
-    "/api/**/*": ["./db/custom.db"],
+    "/api": ["./db/custom.db", "./prisma/migrations/**/*"],
+    "/api/**/*": ["./db/custom.db", "./prisma/migrations/**/*"],
   },
 };
 
