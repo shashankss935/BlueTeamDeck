@@ -3,6 +3,7 @@ import { PrismaClient as SqliteClient } from '../../prisma/generated/sqlite'
 import { copyFileSync, existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ensureSchema } from './db-ensure'
 
 // ────────────────────────────────────────────────────────────────
 // U1 (v211.2): dual-provider data layer.
@@ -81,14 +82,17 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PostgresClient | undefined
 }
 
-// The two generated clients share one model surface (the mirror schema
-// is pinned model-identical by tests/db-dual-provider-u1.test.ts), so the
-// sqlite instance is typed as the postgres client — callers keep the
-// exact same types they always had, and a drifting schema fails tests
-// long before it type-fails here.
-export const db: PostgresClient =
-  globalForPrisma.prisma ??
-  (kind === 'postgres'
+// ────────────────────────────────────────────────────────────────
+// v211.2.1 runtime schema guard: on production (postgres) the very
+// first model operation awaits ensureSchema(), which provisions any
+// committed migration the database is missing — see db-ensure.ts for
+// why the build-time migrate deploy alone was not enough. The guard
+// runs ONCE PER PROCESS (module init), never rejects, and resolves to
+// a no-op for sqlite (the seed is schema-complete by construction).
+// Raw queries are NOT intercepted — nothing in src/ uses them.
+// ────────────────────────────────────────────────────────────────
+const baseClient: PostgresClient =
+  kind === 'postgres'
     ? new PostgresClient({
       // v211: query logging is a dev affordance — in production it logged
       // EVERY query to stdout on every request (runtime-log noise + real
@@ -97,6 +101,31 @@ export const db: PostgresClient =
     })
     : (new SqliteClient({
       log: process.env.NODE_ENV === 'development' ? ['query'] : ['error'],
-    }) as unknown as PostgresClient))
+    }) as unknown as PostgresClient)
+
+const schemaReady: Promise<void> = kind === 'postgres' ? ensureSchema(baseClient) : Promise.resolve()
+
+// The extended client's model surface is type-identical for every
+// call site (db.<model>.<op>()); the extension only inserts the
+// once-per-process schema await in front of each operation.
+const guardedClient: PostgresClient = baseClient.$extends({
+  query: {
+    $allModels: {
+      async $allOperations({ query, args }) {
+        await schemaReady
+        return query(args)
+      },
+    },
+  },
+}) as unknown as PostgresClient
+
+// The two generated clients share one model surface (the mirror schema
+// is pinned model-identical by tests/db-dual-provider-u1.test.ts), so the
+// sqlite instance is typed as the postgres client — callers keep the
+// exact same types they always had, and a drifting schema fails tests
+// long before it type-fails here. One client per process, cached on
+// globalThis: a warm invocation reusing the client/connection beats
+// re-instantiating PrismaClient per module import per cold boot.
+export const db: PostgresClient = globalForPrisma.prisma ?? guardedClient
 
 globalForPrisma.prisma = db
