@@ -301,7 +301,7 @@ CREATE TABLE "TutorSession" (
     "tier2Actions" INTEGER NOT NULL DEFAULT 0,
     "turns" TEXT NOT NULL DEFAULT '[]',
     "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "closedAt" TEXT,
+    "closedAt" TIMESTAMP(3),
     "debriefJson" TEXT,
     "timeSpentSec" INTEGER,
 
