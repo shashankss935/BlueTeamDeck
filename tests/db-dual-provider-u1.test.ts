@@ -191,4 +191,14 @@ describe('U1 db-ensure: the runtime schema guard provisions unreachable-at-build
     const cfg = readFileSync(join(REPO, 'next.config.ts'), 'utf8')
     expect(cfg).toContain('"./prisma/migrations/**/*"')
   })
+  test('the advisory lock is cast to text (prisma raw deserializer rejects void columns)', () => {
+    const guardSrc = readFileSync(join(REPO, 'src/lib/db-ensure.ts'), 'utf8')
+    expect(guardSrc).toContain('pg_advisory_xact_lock(')
+    expect(guardSrc).toContain('::text AS lock')
+  })
+  test('postgres URLs gain a serverless connection_limit unless the operator pinned one', () => {
+    const dbSrc = readFileSync(join(REPO, 'src/lib/db.ts'), 'utf8')
+    expect(dbSrc).toContain('connection_limit=2')
+    expect(dbSrc).toContain("includes('connection_limit=")
+  })
 })

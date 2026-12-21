@@ -29,7 +29,7 @@ training progress, XP and certifications persist between runs.
 
 > Windows note: `npm run dev` / `npm start` are bash stack scripts — run them
 > from WSL, or use `npm run dev:web` (plain Next.js) + `npm run dev:engine`
-(supervised engine, runs anywhere Node runs), or the Docker path below.
+> (supervised engine, runs anywhere Node runs), or the Docker path below.
 
 ## Enable the AI features + voice (interview, copilot, threat radar)
 
@@ -185,8 +185,8 @@ realistic/interview — what the live feed reveals), `SOC_ACTIVITY_RHYTHM`
 (on = business-day tempo + night-automation noise; off by default — flat
 tempo, intervals as written), `SOC_SESSION_SEED` (fixed-seed replay),
 `SOC_PLATFORM_URL`, `SOC_ENGINE_PORT`, `SOC_ENGINE_STATE_DIR`,
-`SOC_ALLOWED_ORIGINS`, `SOC_ENGINE_BIND` (bind interface — `0.0.0.0` when
-the engine runs in its own container/box).
+`SOC_ALLOWED_ORIGINS`, `SOC_ENGINE_BIND` (bind interface — `0.0.0.0` when the
+engine runs in its own container/box).
 
 **Docker (new):** `docker compose up --build` runs both services with the same
 `.env`, SQLite in a named volume (`dbdata`), engine state in another
@@ -227,8 +227,8 @@ SOC_ENGINE_INTENSITY=busy bun run index.ts
 |---|---|
 | App entry | `src/app/page.tsx` |
 | SOC modules (UI) | `src/components/soc/` |
-| Curriculum data (35 lessons) | `src/lib/soc/academy-curriculum-l1/l2/l3.ts` |
-| Certification exams (3 × 100 Q) | `src/lib/soc/academy-exam-easy/medium/hard.ts` |
+| Curriculum data (175 lessons · 92 modules) | `src/lib/soc/academy-curriculum-*.ts` |
+| Certification exams (7 exams · 780 Q) | `src/lib/soc/academy-exam-{easy,medium,hard,wire,cloud,det,cti}.ts` |
 | Answer-key balancer | `src/lib/soc/exam-balance.ts` |
 | Alert catalogue & engine | `src/lib/soc/` + `src/lib/soc/shared/` |
 | API routes | `src/app/api/soc/` |
@@ -240,6 +240,6 @@ SOC_ENGINE_INTENSITY=busy bun run index.ts
 - `npx tsc --noEmit` (src/) — 0 type errors
 - Production build — passes
 - `npx tsx scripts/audit-academy.ts` — 2,059 data-integrity checks pass
-  (35 lessons, 3×100 questions, answer key ≤40% per letter, 74 glossary terms)
+  (175 lessons, 7 exams · 780 questions, answer key ≤40% per letter, 305 glossary terms)
 - E2E: full 100-question Easy exam driven in a real browser → 100/100, certified,
   persisted across reload
