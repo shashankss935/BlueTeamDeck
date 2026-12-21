@@ -335,7 +335,7 @@ model TutorSession {
   level       String?
   stepsDone   Int       @default(1)
   hintsUsed   Int       @default(0)
-  tier2Actions Int       @default(0)
+  tier2Actions Int      @default(0)
   turns       String    @default("[]")
   startedAt   DateTime  @default(now())
   closedAt    DateTime?
