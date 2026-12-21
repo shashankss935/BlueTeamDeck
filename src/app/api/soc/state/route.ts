@@ -1,0 +1,69 @@
+import { gzipSync } from 'node:zlib'
+import { NextResponse } from 'next/server'
+import { getFullState } from '@/lib/soc/store'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET() {
+  try {
+    // v206 route-order fix: TICK BEFORE SNAPSHOT. v204 snapped the
+    // store BEFORE the feed tick ran, so a cold isolate's very FIRST
+    // response shipped `alerts: []` — the backfill only became
+    // visible on the second poll (live burst test: 18/24 requests
+    // served an empty queue). Tick first and every request, cold or
+    // warm, ships the lived-in queue. The feed status rides the
+    // payload so the client can render the green "Live Feed" badge.
+    let feed: unknown
+    try {
+      const feedMod = await import('@/lib/soc/serverless-feed')
+      feedMod.maybeAutoFeedTick()
+      feed = feedMod.feedStatus()
+    } catch {
+      /* auto feed is best-effort */
+    }
+    // v205: network telemetry rides the same poll heartbeat. On engineless
+    // hosts the net/log socket events never exist, so Network Monitor's
+    // rings (netHistory / logLines) would stay empty forever. The net feed
+    // is a pure deterministic snapshot — no state to advance, every poll
+    // serves the freshest window. Null when disabled (engine path wins).
+    let netFeed: { netHistory: unknown[]; logLines: unknown[] } | null = null
+    try {
+      const netMod = await import('@/lib/soc/serverless-net-feed')
+      const snap = netMod.netFeedSnapshot()
+      if (snap) netFeed = { netHistory: snap.netHistory, logLines: snap.logLines }
+    } catch {
+      /* net feed is best-effort */
+    }
+    const state = await getFullState()
+    const payload = feed ? { ...state, feed } : { ...state }
+    const json = JSON.stringify(netFeed ? { ...payload, ...netFeed } : payload)
+    // v211.1 gzip fix: manual gzip broke every Vercel deployment — the
+    // platform proxy strips the manually-set Content-Encoding header but
+    // passes the gzipped body through untouched, so fetch() clients got
+    // gzip bytes as "application/json", r.json() threw, and the boot
+    // splash hung forever on "Connecting to the SOC platform…" while
+    // every other route worked. Gzip is now strictly OPT-IN via
+    // BTD_STATE_GZIP=1 for the one scenario it was built for (the dev /
+    // preview tunnel, where the dev server does not compress). Real
+    // hosts (Vercel, self-hosted proxies) compress responses themselves.
+    if (process.env.BTD_STATE_GZIP === '1') {
+      const body = gzipSync(json, { level: 6 })
+      return new Response(new Uint8Array(body), {
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Encoding': 'gzip',
+          'Cache-Control': 'no-store',
+        },
+      })
+    }
+    return new NextResponse(json, {
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+    })
+  } catch (e) {
+    console.error('[api/soc/state]', e)
+    return NextResponse.json({ error: 'state unavailable' }, { status: 500 })
+  }
+}
