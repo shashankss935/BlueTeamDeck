@@ -48,7 +48,7 @@ describe('v199 U8: the action route wires the gate before resetProgress', () => 
 
   test('the route imports the shared gate and checks it on reset', () => {
     expect(src).toContain("import { adminGateOk } from '@/lib/soc/admin-gate'")
-    expect(src).toContain("case 'reset':")
+    expect(src).toContain('case \'reset\':')
     expect(src).toContain('const gate = adminGateOk(req)')
     expect(src).toContain("'admin token required'")
     expect(src).toContain('status: 403')
