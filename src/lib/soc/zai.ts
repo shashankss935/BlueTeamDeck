@@ -9,7 +9,7 @@
 // and every ZAI.create() throws:
 //
 //   "Configuration file not found or invalid. Please create
-//    .z-ai-config in the project root (see .z-ai-config.example) with your `baseUrl` and `apiKey`, or set ZAI_API_KEY / ZAI_BASE_URL environment variables, then restart."
+//    .z-ai-config in your project, home directory, or /etc."
 //
 // …which surfaced as "World Watch failed", "AI copilot is
 // unavailable", and "voice off — read the subtitles" — three
