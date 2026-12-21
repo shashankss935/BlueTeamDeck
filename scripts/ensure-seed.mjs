@@ -2,27 +2,47 @@
 // ============================================================
 // ensure-seed.mjs — build-time bootstrap BEFORE `next build`:
 //
-//   1. `prisma generate` — ALWAYS. On a fresh remote builder the
-//      overlay delivers prisma/schema.prisma only AFTER npm install,
-//      so @prisma/client's own postinstall generate ran without a
-//      schema and silently skipped. Without this step the first
-//      `import { PrismaClient } from '@prisma/client'` fails the
-//      build. Idempotent and cheap when the client is current.
+//   1. `prisma generate` for BOTH schemas. On a fresh remote
+//      builder the overlay delivers the working tree only AFTER
+//      npm install, so @prisma/client's own postinstall generate
+//      ran without a schema and silently skipped. Without this
+//      step the first `import { PrismaClient } from '@prisma/client'`
+//      fails the build. Idempotent and cheap when the client is
+//      current.
 //
-//   2. make db/custom.db exist, because next.config.ts
+//      a. prisma/schema.prisma (PostgreSQL — production datasource)
+//         → @prisma/client (the postgres engine client)
+//      b. prisma/schema.sqlite.prisma (SQLite — dev/test mirror,
+//         pinned model-identical by tests/db-dual-provider-u1.test.ts)
+//         → prisma/generated/sqlite (used by src/lib/db.ts when
+//         DATABASE_URL is unset or a file: URL)
+//
+//   2. Production PostgreSQL: `prisma migrate deploy` applies the
+//      committed migrations under prisma/migrations to the
+//      DATABASE_URL Postgres. A failed deploy FAILS the build —
+//      broken persistence must never ship silently again (the
+//      v211.2 root-cause fix; before it, every academy write died
+//      at runtime).
+//
+//   3. Make db/custom.db exist, because next.config.ts
 //      outputFileTracingIncludes ships that file into every /api/*
 //      function bundle on serverless hosts (Vercel). The real seed
 //      (with the operator's training history) is a binary that never
 //      leaves the sandbox, so on a serverless builder we generate an
-//      EMPTY seed straight from the schema instead: `prisma db push`
-//      creates prisma/db/custom.db (DATABASE_URL is schema-relative),
-//      then we copy it to db/custom.db.
+//      EMPTY seed straight from the sqlite mirror schema instead:
+//      `prisma db push` creates prisma/db/custom.db, then we copy it
+//      to db/custom.db. This runs in EVERY environment (even
+//      PostgreSQL builds — the seed ships in the bundle for the
+//      fallback path and the child prisma db push is pinned to the
+//      sqlite schema with a file: URL override, so it never touches
+//      the production Postgres).
 //
 // Serverless data contract (matches DEPLOY.md): user progress is
-// temporary — every instance/recycle starts from the seed, and on
-// serverless the seed is empty by design. Fully usable either way.
+// temporary on the fallback path — every instance/recycle starts
+// from the seed. With a real DATABASE_URL (Postgres) progress
+// persists across restarts and instances.
 //
-// Locally (db/custom.db already present) step 2 is a no-op.
+// Locally (db/custom.db already present) step 3 is a no-op.
 // ============================================================
 
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
@@ -34,33 +54,74 @@ const REPO = fileURLToPath(new URL('..', import.meta.url))
 const SEED = join(REPO, 'db', 'custom.db')
 const SCHEMA_DB = join(REPO, 'prisma', 'db', 'custom.db')
 const SCHEMA = join(REPO, 'prisma', 'schema.prisma')
+const SCHEMA_SQLITE = join(REPO, 'prisma', 'schema.sqlite.prisma')
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx'
 
 if (!existsSync(SCHEMA)) {
   console.error('[ensure-seed] FATAL: prisma/schema.prisma not found')
   process.exit(1)
 }
+if (!existsSync(SCHEMA_SQLITE)) {
+  console.error('[ensure-seed] FATAL: prisma/schema.sqlite.prisma not found')
+  process.exit(1)
+}
 
-// 1. Generate the Prisma client (idempotent; skips fast when current).
-console.log('[ensure-seed] generating Prisma client from schema')
+// Which engine does the runtime DATABASE_URL select? (mirror of
+// src/lib/db.ts dbKindFor — keep both in sync.)
+function dbKindFor(url) {
+  if (!url) return 'sqlite'
+  if (url.startsWith('file:')) return 'sqlite'
+  if (/^postgres(ql)?:\/\//.test(url)) return 'postgres'
+  return null
+}
+
+const runtimeKind = dbKindFor(process.env.DATABASE_URL)
+if (runtimeKind === null) {
+  console.error(
+    `[ensure-seed] FATAL: unsupported DATABASE_URL protocol "${String(process.env.DATABASE_URL).split(':')[0]}:" — expected file: (SQLite) or postgres:// (production). Fix the env var by name (DATABASE_URL).`,
+  )
+  process.exit(1)
+}
+
+// 1a. Generate the PostgreSQL client (idempotent).
+console.log('[ensure-seed] generating Prisma client (PostgreSQL — prisma/schema.prisma)')
 execFileSync(npx, ['prisma', 'generate', '--schema', 'prisma/schema.prisma'], {
   cwd: REPO,
   stdio: 'inherit',
 })
 
-// 2. Empty seed for the serverless function bundles.
+// 1b. Generate the SQLite mirror client (idempotent).
+console.log('[ensure-seed] generating Prisma client (SQLite mirror — prisma/schema.sqlite.prisma → prisma/generated/sqlite)')
+execFileSync(npx, ['prisma', 'generate', '--schema', 'prisma/schema.sqlite.prisma'], {
+  cwd: REPO,
+  stdio: 'inherit',
+})
+
+// 2. Production PostgreSQL: apply committed migrations, LOUDLY.
+if (runtimeKind === 'postgres') {
+  console.log('[ensure-seed] DATABASE_URL is PostgreSQL — running prisma migrate deploy')
+  // No try/catch on purpose: a failed migration deploy must fail the
+  // build (the app would 500 on every persistence call otherwise).
+  execFileSync(npx, ['prisma', 'migrate', 'deploy', '--schema', 'prisma/schema.prisma'], {
+    cwd: REPO,
+    stdio: 'inherit',
+  })
+}
+
+// 3. Empty seed for the serverless function bundles (SQLite mirror).
 if (existsSync(SEED)) {
   // v209: schema-sync the EXISTING seed (non-fatal). Older seeds shipped
   // as few as 11 of the 21 Prisma tables — every investigation / learner
   // / tutor route then 500'd with "no such table" on serverless. `prisma
-  // db push` is a no-op when the seed already matches schema.prisma, and
-  // adds only the missing tables otherwise. DATABASE_URL is resolved
-  // relative to the schema file, so ../db lands on the root seed.
-  console.log('[ensure-seed] db/custom.db present — syncing seed schema (no-op when current)')
+  // db push` is a no-op when the seed already matches the mirror schema,
+  // and adds only the missing tables otherwise. DATABASE_URL is resolved
+  // relative to the schema file AND pinned to a file: URL override, so
+  // this can never reach the production Postgres.
+  console.log('[ensure-seed] db/custom.db present — syncing seed schema against the SQLITE mirror (no-op when current)')
   try {
     execFileSync(
       npx,
-      ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss', '--schema', 'prisma/schema.prisma'],
+      ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss', '--schema', 'prisma/schema.sqlite.prisma'],
       { cwd: REPO, stdio: 'inherit', env: { ...process.env, DATABASE_URL: 'file:../db/custom.db' } }
     )
   } catch (e) {
@@ -69,13 +130,13 @@ if (existsSync(SEED)) {
   process.exit(0)
 }
 
-console.log('[ensure-seed] db/custom.db missing — creating empty seed from prisma/schema.prisma')
+console.log('[ensure-seed] db/custom.db missing — creating empty seed from prisma/schema.sqlite.prisma')
 
 // DATABASE_URL is resolved relative to the schema file: this creates
 // prisma/db/custom.db with the full 21-table schema, zero rows.
 execFileSync(
   npx,
-  ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss', '--schema', 'prisma/schema.prisma'],
+  ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss', '--schema', 'prisma/schema.sqlite.prisma'],
   { cwd: REPO, stdio: 'inherit', env: { ...process.env, DATABASE_URL: 'file:./db/custom.db' } }
 )
 
