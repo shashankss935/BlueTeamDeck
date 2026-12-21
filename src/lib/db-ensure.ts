@@ -128,8 +128,12 @@ export async function ensureSchema(rawClient: unknown): Promise<void> {
   const client = rawClient as ClientLike
   try {
     await client.$transaction(async (tx) => {
-      // serialize concurrent provisioners; released automatically at commit
-      await tx.$queryRawUnsafe(`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_ID})`)
+      // serialize concurrent provisioners; released automatically at commit.
+      // NOTE the ::text cast — pg_advisory_xact_lock returns a VOID column and
+      // Prisma's raw-query deserializer rejects void (verified live in
+      // production 2026-12-21: "Failed to deserialize column of type 'void'"
+      // P2010); casting makes the single-cell result a normal text value.
+      await tx.$queryRawUnsafe(`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_ID})::text AS lock`)
       await tx.$executeRawUnsafe(MIGRATIONS_TABLE_DDL)
       for (const file of files) {
         const applied = (await tx.$queryRawUnsafe(
@@ -166,7 +170,7 @@ export async function ensureSchema(rawClient: unknown): Promise<void> {
             ' — schema is now provisioned for this database',
         )
       }
-    }, { timeout: 30_000, maxWait: 10_000 })
+    }, { timeout: 30_000, maxWait: 5_000 })
     console.log('[db-ensure] schema ready (postgres)')
   } catch (e) {
     // NEVER reject: the app must not brick on a guard failure. The next

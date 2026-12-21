@@ -78,6 +78,22 @@ if (!process.env.DATABASE_URL) {
 
 const kind = dbKindFor(process.env.DATABASE_URL)
 
+// ────────────────────────────────────────────────────────────────
+// v211.2.1 serverless connection cap: Prisma's default pool is
+// num_cpus*2+1 (~5 on a serverless instance) — a handful of
+// concurrent instances exhausted the Hobby-plan Postgres connection
+// limit in production (verified live 2026-12-21: P2037 "too many
+// connections for role prisma_migration" on /api/soc/state and
+// /api/soc/stream). connection_limit=2 per instance is Prisma's own
+// serverless guidance; an operator-pinned connection_limit= is never
+// overridden. The store's Promise.all hydration queues briefly on
+// the smaller pool (pool_timeout stays at the 10s default) — that is
+// the correct trade on a connection-capped plan.
+// ────────────────────────────────────────────────────────────────
+if (kind === 'postgres' && process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('connection_limit=')) {
+  process.env.DATABASE_URL += (process.env.DATABASE_URL.includes('?') ? '&' : '?') + 'connection_limit=2'
+}
+
 const globalForPrisma = globalThis as unknown as {
   prisma: PostgresClient | undefined
 }
