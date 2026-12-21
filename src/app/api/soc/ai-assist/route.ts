@@ -1,0 +1,205 @@
+import { NextResponse } from 'next/server'
+import { getZai } from '@/lib/soc/zai'
+import { chatModelBody } from '@/lib/soc/ai-model'
+import { getAlertById } from '@/lib/soc/store'
+// v211: the v153 offline-rules fallback for BOTH modes this route serves —
+// written + unit-tested, never connected (see ai-assist-fallback.ts).
+import { aiAssistFallback } from '@/lib/soc/ai-assist-fallback'
+// v211: cold-isolate parity — every other alert-detail route (alert/[id],
+// search, intel/lookup, mail) ticks the deterministic feed before reading
+// the pool; without it, a fresh isolate only knows the stale seed snapshot
+// and getAlertById misses every feed-generated id (the AI Analyst tab then
+// 500'd on the first ask after a cold start).
+import { maybeAutoFeedTick } from '@/lib/soc/serverless-feed'
+// v211.1: platform guard — per-IP throttle (20 asks/min: a human analyst
+// asking a question every 3 s is already aggressive) + a 256 KiB body cap
+// before any parsing. The 429 shape ({ok:false,error} + Retry-After) lands
+// in the existing client error path, which falls back to the offline
+// mentor — a rate-limited ask degrades gracefully instead of breaking.
+import { guard } from '@/lib/soc/request-guard'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+export async function POST(req: Request) {
+  const g = await guard(req, { route: 'ai-assist', limit: 20, windowMs: 60_000, maxBodyBytes: 262_144 })
+  if (!g.ok) return g.response!
+  // v211: parsed OUTSIDE the try so the offline fallback in the catch
+  // handler can reuse it (the guard already capped + parsed it).
+  const body = (g.body ?? {}) as {
+    alertId?: string
+    question?: string
+    level?: 'L1' | 'L2' | 'L3'
+    mode?: 'triage' | 'landscape'
+  }
+  try {
+
+    // ========================================================
+    // LANDSCAPE MODE — the internet-connected AI analyst.
+    // Answers threat-landscape questions ("what ransomware is
+    // hot this week?", "any new phishing kits?") after running
+    // a LIVE web search, so the answer reflects today's real
+    // threat activity with citations — not stale training data.
+    // ========================================================
+    if (body.mode === 'landscape') {
+      const question = (body.question ?? '').trim()
+      if (!question) return NextResponse.json({ error: 'question required' }, { status: 400 })
+
+      const zai = await getZai()
+      // two targeted searches: the question as asked + a SOC-lens variant
+      const searchPlan = [
+        { query: question.slice(0, 180), num: 6 },
+        { query: `${question.slice(0, 120)} latest this week SOC`, num: 5 },
+      ]
+      const settled = await Promise.allSettled(
+        searchPlan.map((s) => zai.functions.invoke('web_search', { ...s, recency_days: 21 })),
+      )
+      interface WebSrc { title: string; url: string; host: string; date: string; snippet: string }
+      const sources: WebSrc[] = []
+      const seen = new Set<string>()
+      for (const r of settled) {
+        if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue
+        for (const item of r.value as Array<{ url?: string; name?: string; snippet?: string; host_name?: string; date?: string }>) {
+          const url = item.url ?? ''
+          if (!url || seen.has(url)) continue
+          seen.add(url)
+          let host = item.host_name ?? ''
+          if (!host) { try { host = new URL(url).hostname.replace(/^www\./, '') } catch { host = 'web' } }
+          sources.push({
+            title: (item.name ?? '').slice(0, 200),
+            url,
+            host,
+            date: item.date ?? '',
+            snippet: (item.snippet ?? '').slice(0, 350),
+          })
+        }
+      }
+      const grounded = sources.length > 0
+      const digest = sources.slice(0, 10).map((s, i) =>
+        `[${i + 1}] ${s.title}${s.date ? ` (${s.date})` : ''} — ${s.host}\n    ${s.snippet}\n    ${s.url}`,
+      ).join('\n\n')
+
+      const system = `You are the AI Threat Radar analyst inside BlueTeamDeck SOC — a senior threat-intelligence analyst briefing a SOC trainee.
+${grounded ? `You ran a LIVE web search seconds ago and the real results are below. GROUND your answer in them: cite sources inline as [1], [2] (the numbered entries). If the results are thin for part of the question, say so honestly instead of guessing.` : `The live web search returned nothing this time — answer from your own knowledge but OPEN by saying the live check failed and the answer may not reflect the very latest activity.`}
+
+Rules:
+- Be concrete: name campaigns, CVE ids, threat actors and dates exactly as the sources spell them. NEVER invent a CVE id, actor name or statistic.
+- Structure: a 1-2 sentence direct answer first, then "What the sources say" (3-5 bullets), then "What this means for our SOC" (2-3 practical bullets — detections to tune, indicators to watch, patches to prioritize).
+- Use PLAIN TEXT with section titles followed by a colon, dash bullets, and blank lines between sections. No markdown symbols. Max ~300 words.`
+
+      const user = grounded
+        ? `Trainee question: ${question}\n\nLive search results (fetched just now):\n\n${digest}`
+        : `Trainee question: ${question}`
+
+      const completion = await zai.chat.completions.create({
+        ...chatModelBody(),
+        messages: [
+          { role: 'assistant', content: system },
+          { role: 'user', content: user },
+        ],
+        thinking: { type: 'disabled' },
+      })
+      const reply = completion.choices[0]?.message?.content
+      if (!reply) return NextResponse.json({ error: 'empty AI response' }, { status: 502 })
+      return NextResponse.json({
+        reply,
+        webGrounded: grounded,
+        sources: sources.slice(0, 8).map((s) => ({ title: s.title, url: s.url, host: s.host, date: s.date })),
+      })
+    }
+
+    // ========================================================
+    // TRIAGE MODE — alert-scoped mentor coaching (unchanged).
+    // Deliberately EXCLUDES the scoring verdict fields (groundTruth, why, actions)
+    // so the mentor teaches HOW to decide instead of spoiling the answer.
+    // ========================================================
+    if (!body.alertId) return NextResponse.json({ error: 'alertId required' }, { status: 400 })
+
+    // v211: derive the deterministic window first so this isolate can
+    // resolve feed-generated alert ids (same cold-boot pattern as the
+    // alert detail / search / intel routes).
+    maybeAutoFeedTick()
+
+    const a = await getAlertById(body.alertId)
+    if (!a) return NextResponse.json({ error: 'alert not found' }, { status: 404 })
+
+    const ev = a.evidence as Record<string, unknown> | undefined
+    const pick = <T,>(v: unknown, n: number): T[] => (Array.isArray(v) ? (v.slice(0, n) as T[]) : [])
+
+    const ctx = {
+      type: a.type,
+      source: a.source,
+      severity: a.severity,
+      title: a.title,
+      description: a.description,
+      category: a.category,
+      detectionRule: a.detectionRule,
+      srcIP: a.srcIP,
+      dstIP: a.dstIP,
+      protocol: a.protocol,
+      hostname: a.hostname,
+      username: a.username,
+      networkZone: a.networkZone,
+      assetRole: a.assetRole,
+      mitre: `${a.mitreId} ${a.mitreName} — ${a.mitreTactic}`,
+      rawLog: a.rawLog,
+      evidence: ev
+        ? {
+            logs: pick(ev.logs, 10),
+            events: pick(ev.events, 10),
+            attackTimeline: pick(ev.attackTimeline, 8),
+            mitre: pick(ev.mitre, 5),
+            correlation: pick(ev.correlation, 5),
+          }
+        : null,
+    }
+
+    const levelStyles: Record<string, string> = {
+      L1: 'The trainee is an L1 (Tier 1) analyst. EXPLAIN how to investigate: name the exact tabs and artifacts to open, teach the TP/FP/Benign-TP distinction with the authorization-evidence angle, and keep every explanation concrete and step-by-step.',
+      L2: 'The trainee is an L2 (Tier 2) incident investigator. HELP CONNECT evidence: push them to correlate across sources, rebuild the timeline, distinguish observed from inferred stages, and scope every affected entity. Less hand-holding, more questions that direct the next pivot.',
+      L3: 'The trainee is an L3 senior analyst / threat hunter. CHALLENGE assumptions: probe their hypothesis quality, critique detection logic and tuning options, surface blind spots and benign lookalikes, and hold them to senior reporting standards (assumptions, limitations, residual risk).',
+    }
+
+    const system = `You are the AI mentor inside BlueTeamDeck SOC, a security-operations-center training simulator. You are a senior SOC analyst (15 years experience, GCIH/GCFA) coaching a trainee who is triaging an alert.
+
+${levelStyles[body.level ?? 'L1'] ?? levelStyles.L1}
+
+Rules:
+- NEVER state the alert's final verdict (true/false positive) as a fact — that is the trainee's graded decision. Teach HOW to decide: what would confirm the suspicion, what would rule it out.
+- Be concise and practical. Structure the answer as: "What you are seeing" (2-3 sentences) / "Key questions" (2-4 bullets) / "Where to look" (2-4 bullets naming evidence tabs, log queries or hunt steps) / "If malicious — first moves" (2-3 bullets).
+- Use PLAIN TEXT with section titles followed by a colon, dash bullets, and blank lines between sections. No markdown symbols (no **, no #, no tables).
+- Reference MITRE ATT&CK tactics where relevant. Max ~220 words.
+- If the trainee asks a general security question, answer briefly and tie it back to the alert.`
+
+    const user = body.question?.trim()
+      ? `Alert context:\n${JSON.stringify(ctx)}\n\nTrainee question: ${body.question.trim()}`
+      : `Alert context:\n${JSON.stringify(ctx)}\n\nGive your triage coaching for this alert.`
+
+    const zai = await getZai()
+    const completion = await zai.chat.completions.create({
+      ...chatModelBody(),
+      messages: [
+        { role: 'assistant', content: system },
+        { role: 'user', content: user },
+      ],
+      thinking: { type: 'disabled' },
+    })
+
+    const reply = completion.choices[0]?.message?.content
+    if (!reply) return NextResponse.json({ error: 'empty AI response' }, { status: 502 })
+    return NextResponse.json({ reply })
+  } catch (e) {
+    console.error('[api/soc/ai-assist]', e)
+    // v211: graceful degradation. The alert AI Analyst tab (triage mode)
+    // and the Threat Radar analyst (landscape mode) were the only AI
+    // surfaces on the platform that hard-failed with a bare 500 on an
+    // AI-less host (ZAI_API_KEY unset — the deployed default). The
+    // verdict-safe deterministic mentor answers instead, honestly
+    // labelled as the offline rules.
+    try {
+      const fb = await aiAssistFallback(body)
+      if (fb) return NextResponse.json({ reply: fb.reply, fallback: true })
+    } catch { /* fall through to the honest 500 */ }
+    return NextResponse.json({ error: 'AI assistant unavailable' }, { status: 500 })
+  }
+}
