@@ -301,7 +301,7 @@ CREATE TABLE "TutorSession" (
     "tier2Actions" INTEGER NOT NULL DEFAULT 0,
     "turns" TEXT NOT NULL DEFAULT '[]',
     "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "closedAt" TIMESTAMP(3),
+    "closedAt" TEXT,
     "debriefJson" TEXT,
     "timeSpentSec" INTEGER,
 
@@ -361,3 +361,4 @@ ALTER TABLE "ActionRecord" ADD CONSTRAINT "ActionRecord_caseId_fkey" FOREIGN KEY
 
 -- AddForeignKey
 ALTER TABLE "ScoreRecord" ADD CONSTRAINT "ScoreRecord_caseId_fkey" FOREIGN KEY ("caseId") REFERENCES "Case"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
