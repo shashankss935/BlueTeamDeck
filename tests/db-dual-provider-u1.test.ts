@@ -24,7 +24,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { dbKindFor } from '../src/lib/db'
+import { migrationFiles, splitStatements, checksumOf, deterministicId } from '../src/lib/db-ensure'
 
 const REPO = join(import.meta.dir, '..')
 
@@ -144,5 +146,49 @@ describe('U1 db.ts: dual client import + single cache', () => {
   test('the fallback seed flow is intact (unset DATABASE_URL → bundled seed copy)', () => {
     expect(dbSrc).toContain("if (!process.env.DATABASE_URL)")
     expect(dbSrc).toContain("copyFileSync(seed, live)")
+  })
+})
+
+// ---------- 6. v211.2.1 runtime schema guard ----------
+describe('U1 db-ensure: the runtime schema guard provisions unreachable-at-build databases', () => {
+  test('migrationFiles() reads the committed baseline from prisma/migrations', () => {
+    const files = migrationFiles()
+    expect(files.length).toBeGreaterThanOrEqual(1)
+    expect(files[0]!.name).toBe('0_init')
+    expect(files[0]!.sql).toContain('CREATE TABLE "AnalystProfile"')
+  })
+  test('splitStatements() carves the baseline into single statements', () => {
+    const stmts = splitStatements(migrationFiles()[0]!.sql)
+    // 21 CREATE TABLE + 7 indexes + 5 FKs
+    expect(stmts.length).toBeGreaterThanOrEqual(30)
+    expect(stmts.every((s) => s.length > 0)).toBe(true)
+    expect(stmts.filter((s) => s.includes('CREATE TABLE')).length).toBeGreaterThanOrEqual(21)
+    // leading comments stay attached (postgres simple-query protocol)
+    expect(stmts[0]!.startsWith('--')).toBe(true)
+  })
+  test('checksumOf() is prisma-compatible sha256 hex of the file content', () => {
+    const sql = migrationFiles()[0]!.sql
+    expect(checksumOf(sql)).toBe(createHash('sha256').update(sql, 'utf8').digest('hex'))
+    expect(checksumOf(sql)).toMatch(/^[a-f0-9]{64}$/)
+  })
+  test('deterministicId() is uuid-shaped and stable (concurrent cold starts dedupe)', () => {
+    const a = deterministicId('0_init')
+    const b = deterministicId('0_init')
+    expect(a).toBe(b)
+    expect(a).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/)
+    expect(deterministicId('1_other')).not.toBe(a)
+  })
+  test('db.ts wires the guard: postgres awaits ensureSchema before the first model call', () => {
+    const dbSrc = readFileSync(join(REPO, 'src/lib/db.ts'), 'utf8')
+    expect(dbSrc).toContain("from './db-ensure'")
+    expect(dbSrc).toContain('ensureSchema(baseClient)')
+    expect(dbSrc).toContain('$allOperations')
+    expect(dbSrc).toContain('await schemaReady')
+    // sqlite stays guard-free (the seed is schema-complete)
+    expect(dbSrc).toContain(": Promise.resolve()")
+  })
+  test('next.config ships the migrations inside every /api bundle', () => {
+    const cfg = readFileSync(join(REPO, 'next.config.ts'), 'utf8')
+    expect(cfg).toContain('"./prisma/migrations/**/*"')
   })
 })
