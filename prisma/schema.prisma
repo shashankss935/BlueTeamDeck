@@ -1,9 +1,32 @@
+// ────────────────────────────────────────────────────────────────
+// U1 (v211.2): the PRODUCTION datasource is PostgreSQL.
+//
+// History: this schema shipped with provider = "sqlite" while the
+// production deployment had a postgres:// DATABASE_URL — every
+// Prisma call rejected the URL protocol and ALL persistence failed
+// silently (profile, lessons, exams, achievements, snapshots:
+// 400+ runtime errors per hour, verified in the Vercel runtime
+// error console on 2026-12-21). The provider is now the real one.
+//
+// Local dev and the test suite do NOT run Postgres: they keep the
+// bundled SQLite seed via the src/lib/db.ts fallback (file: URLs).
+// Because Prisma fixes the engine per generated client, that path
+// uses the mirror schema prisma/schema.sqlite.prisma (generated to
+// prisma/generated/sqlite). tests/db-dual-provider-u1.test.ts pins
+// the two schema files model-identical.
+//
+// Production schema changes: commit the SQL under prisma/migrations
+// (`prisma migrate diff` for the baseline; `prisma migrate dev`
+// afterwards) — scripts/ensure-seed.mjs runs `prisma migrate
+// deploy` during the production build, and a failed deploy FAILS
+// the build (loud, never silent).
+// ────────────────────────────────────────────────────────────────
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -140,7 +163,7 @@ model InterviewRun {
   questionIds String   // JSON string[]
   answers     String   // JSON [{ questionId, answer, score, aiScored, followUp? }]
   avgScore    Int
-  voiceUsed   Boolean  @default(true) // voice I/O actually exercised
+  voiceUsed    Boolean  @default(true) // voice I/O actually exercised
   durationSec Int      @default(0)
   completedAt DateTime @default(now())
 }
@@ -317,7 +340,7 @@ model TutorSession {
   level       String?
   stepsDone   Int       @default(1)
   hintsUsed   Int       @default(0)
-  tier2Actions Int      @default(0)
+  tier2Actions Int       @default(0)
   turns       String    @default("[]")
   startedAt   DateTime  @default(now())
   closedAt    DateTime?
