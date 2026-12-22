@@ -4,6 +4,7 @@ import { LESSON_KC_QUESTIONS, type QuizQuestionView, type QuizGradeResult } from
 import { kcqKey } from '@/lib/soc/academy-taskroom'
 import { completeQuiz, taskRoomProgress } from '@/lib/soc/store'
 import { userForRequest } from '@/lib/soc/auth'
+import { gateLesson } from '@/lib/soc/academy-prereq-gate'
 // v211.1: platform guard — per-IP throttle on both verbs (60/min: quiz
 // answering is quick-fire but human) + 64 KiB body cap on the POST.
 import { guard } from '@/lib/soc/request-guard'
@@ -68,6 +69,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, credited: false, result: { correct: false } })
   }
 
+  // v213 (G6): the module unlock chain is enforced server-side BEFORE any
+  // credit banks. Wrong answers stay free to submit (retryable) — only the
+  // EARNING path is gated.
+  const actor = await userForRequest(req)
+  const prereq = await gateLesson(lessonId, actor)
+  if (!prereq.ok) return NextResponse.json({ ok: false, locked: true, message: prereq.message }, { status: 403 })
+
   const result: QuizGradeResult = {
     correct: true,
     answerIndex: q.answer,
@@ -78,7 +86,6 @@ export async function POST(req: NextRequest) {
   // first correct credit pays XP once (completeQuiz keeps the best
   // score — a re-graded right answer on a retry pays nothing new)
   // v213 (MULTIUSER): credits bank to the signed-in learner's namespace.
-  const actor = await userForRequest(req)
   const r = await completeQuiz(kcqKey(lessonId, qIndex), 1, 1, KC_XP_PER_CORRECT, actor)
 
   // the room's questions ARE the lesson knowledge check: when the last

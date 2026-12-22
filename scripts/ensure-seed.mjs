@@ -24,18 +24,18 @@
 //      v211.2 root-cause fix; before it, every academy write died
 //      at runtime).
 //
-//   3. Make db/custom.db exist, because next.config.ts
-//      outputFileTracingIncludes ships that file into every /api/*
-//      function bundle on serverless hosts (Vercel). The real seed
-//      (with the operator's training history) is a binary that never
-//      leaves the sandbox, so on a serverless builder we generate an
-//      EMPTY seed straight from the sqlite mirror schema instead:
+//   3. Make db/custom.db exist for LOCAL + self-hosted runs (Vercel
+//      builds SKIP this step — v214 cold-start diet: the lambdas run
+//      Postgres, and Turbopack's whole-project output tracing pulled
+//      the seed into EVERY /api function bundle as dead weight; with
+//      no seed file on the builder the traced paths resolve to
+//      nothing). The real seed (with the operator's training history)
+//      is a binary that never leaves the sandbox, so a fresh clone
+//      gets an EMPTY seed straight from the sqlite mirror schema:
 //      `prisma db push` creates prisma/db/custom.db, then we copy it
-//      to db/custom.db. This runs in EVERY environment (even
-//      PostgreSQL builds — the seed ships in the bundle for the
-//      fallback path and the child prisma db push is pinned to the
+//      to db/custom.db. The child prisma db push is pinned to the
 //      sqlite schema with a file: URL override, so it never touches
-//      the production Postgres).
+//      the production Postgres.
 //
 // Serverless data contract (matches DEPLOY.md): user progress is
 // temporary on the fallback path — every instance/recycle starts
@@ -71,7 +71,7 @@ if (!existsSync(SCHEMA_SQLITE)) {
 function dbKindFor(url) {
   if (!url) return 'sqlite'
   if (url.startsWith('file:')) return 'sqlite'
-  if (/^postgres(ql)?:\/\//.test(url)) return 'postgres'
+  if (/^postgres(ql)?:\//.test(url)) return 'postgres'
   return null
 }
 
@@ -108,7 +108,19 @@ if (runtimeKind === 'postgres') {
   })
 }
 
-// 3. Empty seed for the serverless function bundles (SQLite mirror).
+// 3. Empty seed for local/self-hosted runs (SQLite mirror).
+// v214: Vercel builds SKIP the seed entirely. Production lambdas run
+// Postgres (DATABASE_URL set at runtime — the fallback copy flow never
+// runs there), and Turbopack's conservative whole-project output
+// tracing pulled the seed into EVERY /api bundle (measured 2026-12-22:
+// the 2.86 MB file rode every cold start, including the Training Lab
+// lambda the cold-start fix targets). With no seed on the builder the
+// traced db/custom.db + prisma/db/custom.db paths resolve to nothing.
+if (process.env.VERCEL === '1' || process.env.VERCEL_ENV) {
+  console.log('[ensure-seed] Vercel build - skipping the SQLite seed (Postgres runtime; the seed stays out of /api bundles)')
+  process.exit(0)
+}
+
 if (existsSync(SEED)) {
   // v209: schema-sync the EXISTING seed (non-fatal). Older seeds shipped
   // as few as 11 of the 21 Prisma tables — every investigation / learner

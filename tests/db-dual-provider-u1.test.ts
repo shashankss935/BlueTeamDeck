@@ -134,6 +134,19 @@ describe('U1 ensure-seed: build-time bootstrap does the four required steps', ()
     // and never the postgres schema against a file: URL
     expect(seedScript).not.toContain("'db', 'push', '--skip-generate', '--accept-data-loss', '--schema', 'prisma/schema.prisma'")
   })
+  test('v214: Vercel builds SKIP the seed entirely (it was dead weight traced into every /api lambda on Postgres)', () => {
+    // the skip must fire BEFORE the existsSync(SEED) sync branch and
+    // before the create-missing push, so no seed file ever exists on the
+    // Vercel builder (Turbopack's whole-project tracing then resolves the
+    // traced seed paths to nothing).
+    const skipIdx = seedScript.indexOf("process.env.VERCEL === '1' || process.env.VERCEL_ENV")
+    expect(skipIdx).toBeGreaterThan(0)
+    const syncIdx = seedScript.indexOf('if (existsSync(SEED))')
+    const createIdx = seedScript.indexOf('db/custom.db missing — creating empty seed')
+    expect(syncIdx).toBeGreaterThan(skipIdx)
+    expect(createIdx).toBeGreaterThan(skipIdx)
+    expect(seedScript).toContain('skipping the SQLite seed')
+  })
 })
 
 // ---------- 5. db.ts wiring ----------
@@ -146,7 +159,7 @@ describe('U1 db.ts: dual client import + single cache', () => {
   })
   test('the fallback seed flow is intact (unset DATABASE_URL → bundled seed copy)', () => {
     expect(dbSrc).toContain("if (!process.env.DATABASE_URL)")
-    expect(dbSrc).toContain("copyFileSync(seed, live)")
+    expect(dbSrc).toContain('copyFileSync(seed, live)')
   })
 })
 

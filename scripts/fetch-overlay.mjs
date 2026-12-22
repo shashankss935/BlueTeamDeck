@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // ============================================================
 // fetch-overlay.mjs — bootstrap the full BlueTeamDeck source
 // tree on remote builders (Vercel) while GitHub `main` is still slim.
@@ -7,7 +8,7 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as 4 SHA-256-pinned parts on the project's public
-// transport site (btd-v213-part-00..03, concat -> verified tar;
+// transport site (btd-v214-part-00..03, concat -> verified tar;
 // the previous generation stays on the site as a rollback).
 //
 // Behaviour:
@@ -38,23 +39,24 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v213 payload coordinates — the transport site serves the payload
+// v214 payload coordinates — the transport site serves the payload
 // as 4 pinned parts. Overridable for testing via env.
-// v213 carries the U-series wave (U1 Postgres persistence + runtime
-// schema guard, U2 per-attempt server seeding, U3 answer keys out of
-// the client bundle, U4 honest counts, U5 verified ATT&CK IDs) plus
-// the v213 wave: MULTIUSER learner accounts + per-user academy
-// isolation, and the PBQ-first certification exams (C1-C4 + A1:
-// 12-type performance engine, 7x12 PBQ banks, dual mode with the
-// two-fail 24h cooldown, 70%+PBQ-gate pass rule, 100-900 scaled
-// score).
+// v214 ships the G-series exam standards (G1 level-relative pass
+// marks, G2 distractor band, G3+C6 certificates + public /verify,
+// G4 weak-topic study plan, G5 glossary cross-links, G6 server-side
+// prerequisite gates + test-out) on top of v213's MULTIUSER +
+// PBQ-first exams, PLUS the Training Lab cold-start fix (v214):
+// object-only service contract, ping view, cached <100 KB catalogue
+// summary, client 30s timeout + auto-retry with honest errors, and
+// the seed DB out of the /api bundles (Vercel builds skip creating
+// it — scripts/ensure-seed.mjs).
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || 'bd6547e1f01ac8c2fdee15288c47679134b9074853c63125963edab8d80899ce'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || 'db8e463bb23b6d132721a5d0cc4dcc3ad479a5b5a6c679334e8be87ba7c58cfb'
 const PARTS = [
-  ['btd-v213-part-00', '29c94c114f23c3782855f22a3006df5f6677916c7f896133523c3c419aea9ae4'],
-  ['btd-v213-part-01', 'ada50f59627ac9862eec28adee9bc6d878f1d410cf6d52575fae16efc5578ce2'],
-  ['btd-v213-part-02', '808c0fcc7144d7d86186f98e252c7088954858038fa08d4753a20936d4d466a6'],
-  ['btd-v213-part-03', '063a84dc65b6a4e795474d0d4f9209b9c79a9fb5cad94f7a2dfbd45bcc4f1966'],
+  ['btd-v214-part-00', 'cb8980a6c865ea98f217a4142e8a4c407a00b2eb6d96489e7170e8f1ad99d969'],
+  ['btd-v214-part-01', 'a3b464a2bfa00621a93b9e8b30eb196562b4d3140e78fc67050817f352563f81'],
+  ['btd-v214-part-02', '96f5a9148f4119c5d4c7f57d00bf1e22a84e4cec1a7d7d48652b1355b8382916'],
+  ['btd-v214-part-03', 'd8ac3a662bd45dd089301b05730fc493eec4cd2d68542e6605499645256cdbc7'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -63,10 +65,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v213 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v214 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v213-complete.tar.gz')
+const tgz = join(dir, 'btd-v214-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -99,7 +101,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v213 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v214 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files
