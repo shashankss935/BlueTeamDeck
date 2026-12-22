@@ -163,14 +163,16 @@ import { buildAlert, ALERT_TEMPLATES } from '../src/lib/soc/shared/templates'
 describe('#11 Cold Cases', () => {
   const tpl = (key: string) => ALERT_TEMPLATES.find((t) => t.key === key)!
 
-  test('only unclassified TRUE POSITIVES with a templateKey are sealed', () => {
+  test('unclassified alerts with a templateKey are sealed — MIXED verdicts (v216 BATCH 4): TP, BTP and FP all seal', () => {
     const tp = { ...buildAlert(tpl('c2-beacon')), templateKey: 'c2-beacon' } as never as Record<string, unknown>
     const fp = { ...buildAlert(tpl('batch-logins')), templateKey: 'batch-logins' } as never as Record<string, unknown>
     const classified = { ...tp, classification: 'True Positive' }
     const keyless = { ...tp, templateKey: undefined }
     const out = sealCandidates([tp, fp, classified, keyless] as never)
-    expect(out.length).toBe(1)
+    // the drawer is mixed-verdict by design: both the TP and the FP seal
+    expect(out.length).toBe(2)
     expect((out[0] as unknown as Record<string, unknown>).templateKey).toBe('c2-beacon')
+    expect((out[1] as unknown as Record<string, unknown>).templateKey).toBe('batch-logins')
   })
 
   test('Critical outranks Medium at seal time; older first within a tier', () => {
