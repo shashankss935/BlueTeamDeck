@@ -84,7 +84,7 @@ model VulnAssignment {
   verifiedAt       DateTime?
   attempts         Int       @default(0)
   discoveredAt     DateTime?
-  updatedAt         DateTime  @updatedAt
+  updatedAt        DateTime  @updatedAt
 }
 
 // v2 vulnerability management — simulated zone / verification scan runs
