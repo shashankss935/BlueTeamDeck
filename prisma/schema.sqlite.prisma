@@ -1,4 +1,4 @@
-// ─────────────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────────
 // U1 (v211.2): the SQLITE mirror of prisma/schema.prisma.
 //
 // The production datasource is PostgreSQL (prisma/schema.prisma);
@@ -14,7 +14,7 @@
 // model-identical to prisma/schema.prisma — only the generator
 // output and the datasource provider differ. Edit BOTH files
 // together (or update the parity test deliberately).
-// ─────────────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────────
 generator client {
   provider = "prisma-client-js"
   output   = "./generated/sqlite"
@@ -362,7 +362,7 @@ model InvestigationSession {
   @@index([scenarioId])
 }
 
-// ─────────────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────────
 // v213 (MULTIUSER) — learner accounts + isolated academy data.
 //
 // PRODUCT_MODE=MULTIUSER: usernames + scrypt-hashed passwords +
@@ -370,7 +370,7 @@ model InvestigationSession {
 // exam attempts, certificates) is keyed by userId. Anonymous
 // visitors keep the shared singleton experience exactly as before.
 // tests/multiuser-isolation.test.ts pins the isolation.
-// ─────────────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────────
 
 /// a registered learner — the username is the identity (no email infra)
 model User {
