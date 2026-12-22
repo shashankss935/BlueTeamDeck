@@ -69,6 +69,20 @@ model PlaybookStep {
   amended     Boolean @default(false)
 }
 
+// BATCH 6 (v219) — authoring beyond add-step: fully custom runbooks.
+// Rows here are playbooks the analyst authored in the UI (title,
+// severity, appliesTo tags); their steps live in PlaybookStep with
+// playbookId = the custom id, so the amendment pipeline serves them.
+model CustomPlaybook {
+  id          String   @id
+  title       String
+  description String
+  icon        String   @default("workflow")
+  severity    String   @default("Medium")
+  appliesTo   String   @default("")
+  createdAt   DateTime @default(now())
+}
+
 // v2 vulnerability management — per-finding lifecycle state (assignment,
 // workflow status, activity log, risk acceptance, verification attempts)
 model VulnAssignment {
@@ -108,7 +122,7 @@ model ScanRun {
 // back exactly as the analyst left them.
 model ShiftSnapshot {
   id        String   @id @default("singleton")
-  data      String   // gzip + base64 of the serialized live state
+  data      String // gzip + base64 of the serialized live state
   alerts    Int      @default(0) // alert count in the snapshot (observability)
   updatedAt DateTime @updatedAt
 }
@@ -229,7 +243,7 @@ model CaseReport {
   businessImpact      String @default("") // regulatory, reputational, operational
   iocs                String @default("") // malicious artifacts found (free text)
   // phase 4 — closure notes the analyst adds beyond recorded actions
-  finalNotes  String   @default("") // summary & recommendations
+  finalNotes  String @default("") // summary & recommendations
   updatedAt   DateTime @updatedAt
 }
 
