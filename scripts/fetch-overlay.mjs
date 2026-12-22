@@ -8,7 +8,7 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as SHA-256-pinned parts on the project's public
-// transport site (btd-v215-part-00..04, concat -> verified tar;
+// transport site (btd-v216-part-00..04, concat -> verified tar;
 // the previous generation stays on the site as a rollback).
 //
 // Behaviour:
@@ -39,29 +39,28 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v215 payload coordinates — the transport site serves the payload
+// v216 payload coordinates — the transport site serves the payload
 // as 5 pinned parts. Overridable for testing via env.
-// v215 BATCH 1 ships the detection-engine flagship: A1 investigation
-// packets on every served alert, A2 the deterministic SeatRatioSampler
-// (L1 60/40, L2 50/50, L3 20/80, MIXED — tier bands L1/L2/L3_BASIC/
-// L3_DEEP with the hard 15-alert cooldown + seat-budgeted chains and
-// seat-filtered bursts), A3 six company estates + all_rotating with
-// estate-pooled entities + 0.4–2.5x weight profiles, A4 authentic
-// sources preserved + 4 new sensing surfaces (API Gateway, AI
-// Gateway, Core Banking, AppSec/RASP) + estate-aware product labels,
-// A5 66 new templates + 3 campaign chains, A6 spoiler/integrity
-// hardening (eventKind + corp covers boolean off the public wire,
-// placeholder sanitiser, the "COVERS THIS ACTIVITY" verdict chip
-// removed, SLA clocks start at view entry, new-shift queue action,
-// Sigma Console coverage moved server-side).
+// v216 BATCH 2 ships the Guide Mode foundation: the universal 8-stage
+// investigation loop (Intake → Baseline & business → Evidence pivots
+// → Enrichment → Scope → Verdict + confidence → Containment →
+// Closure) with four teaching modes — learn (free ladder, reveal on
+// demand), guided (priced ladder H1 −2/H2 −5/H3 −10, default), solo
+// (hint-free, mandatory for certs/panels), review (expert replay) —
+// the GuideScript client/server split (Socratic ladders authored at
+// family level, verdict-safe client half, server-only reveal half),
+// the /api/soc/guide endpoints (stage visits, hints, submit-check,
+// reveal-after-surrender), guide-aware classify with debrief storage
+// (calibration, learner-vs-expert path, missed evidence, traps), and
+// the Voice Mentor + 7-step coach unified onto the same loop.
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '434dbcdb61bd1c9937765d713f10d3d55ec9a3d37488888265f1eed74859e715'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '85957e4a94f0712239f27a9198aecf3a5f4ba1cb966e787d9a4cac5beadcd7f9'
 const PARTS = [
-  ['btd-v215-part-00', '4fa645481cbd94ce803d03089b785f8033794c6451836e3310f8a64a2cc85b9c'],
-  ['btd-v215-part-01', '2718bbd68d969080daa1d774fe760a13a80d5028b1f871c02d2531898d4cb398'],
-  ['btd-v215-part-02', 'e3fef58a8c0808640e1325e1ca0b09e925fa5b509d9bc9b546755eb04c5755c8'],
-  ['btd-v215-part-03', '5050884f38cc25fdd8d64d8f9fc31f76741e04674f4f2539862eb868cf0ea213'],
-  ['btd-v215-part-04', '241c10c3697e4dc06b1517ba010d80def33d5c33f5a9c34de770cc95f5f691a0'],
+  ['btd-v216-part-00', 'e8c29962a00899c73324fb56f842cee510bad87e7886e4e3df1ea88bde966e11'],
+  ['btd-v216-part-01', '7ab2b75164a2f530fb1651ed64da36825190853804c8d556ed8741f6aeaf88fe'],
+  ['btd-v216-part-02', '5aa19053635405af7c65ef77cf5fb262b2a02756f97b97f43149376ef4cd084c'],
+  ['btd-v216-part-03', '9096b7ecbe48017e4b49eaf4c2a0b9fc581381a3b25443db1282e86953561967'],
+  ['btd-v216-part-04', '06075e5546c17bd93d4ebf9b5fc79a471cd20c52054a65602c194b86d7e4f8be'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -70,10 +69,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v215 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v216 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v215-complete.tar.gz')
+const tgz = join(dir, 'btd-v216-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -106,7 +105,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v215 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v216 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files

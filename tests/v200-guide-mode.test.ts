@@ -81,7 +81,7 @@ describe('v200: the overlay renders ON and vanishes OFF', () => {
     expect(ov).toContain('cur.works')
     expect(ov).toContain('cur.mechanics')
     expect(ov).toContain('cur.steps')
-    expect(ov).toContain('Take me there')
+    expect(ov).toContain("Take me there")
     expect(ov).toContain("data-soc-guide=\"${anchor}\"")  // hmm — template literal source
   })
 
@@ -118,9 +118,12 @@ describe('v200: the shell mounts the teaching layer on every module', () => {
 describe('v200: Alert Triage teaches investigation properly (the named gap)', () => {
   const tri = read('src/components/soc/triage-view.tsx')
 
-  test('the 7-step Investigation Coach is mounted, gated on Guide mode', () => {
-    expect(tri).toContain("import { InvestigationCoach } from './investigation-coach'")
-    expect(tri).toContain('{guided ? <div className="mb-2"><InvestigationCoach /></div> : null}')
+  test('v215 B2: the guide loop (8-stage, 4-mode) is mounted in Triage', () => {
+    // the per-alert loop panel + the global mode switcher replace the
+    // v200 gated coach; the coach component stays as the checklist skin
+    expect(tri).toContain("import { GuideLoopPanel, GuideModeSwitcher } from './guide-loop'")
+    expect(tri).toContain('<GuideModeSwitcher />')
+    expect(tri).toContain('<GuideLoopPanel alert={a} />')
   })
 
   test('the coach itself teaches where/why/normal-vs-suspicious with spotlight jumps', () => {
