@@ -81,7 +81,7 @@ describe('v200: the overlay renders ON and vanishes OFF', () => {
     expect(ov).toContain('cur.works')
     expect(ov).toContain('cur.mechanics')
     expect(ov).toContain('cur.steps')
-    expect(ov).toContain("Take me there")
+    expect(ov).toContain('Take me there')
     expect(ov).toContain("data-soc-guide=\"${anchor}\"")  // hmm — template literal source
   })
 
