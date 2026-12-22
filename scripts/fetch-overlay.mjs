@@ -7,8 +7,8 @@
 // deploy scripts, prisma schema, src/lib/db.ts) because the bulk of
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
-// The bulk travels as 4 SHA-256-pinned parts on the project's public
-// transport site (btd-v214-part-00..03, concat -> verified tar;
+// The bulk travels as SHA-256-pinned parts on the project's public
+// transport site (btd-v215-part-00..04, concat -> verified tar;
 // the previous generation stays on the site as a rollback).
 //
 // Behaviour:
@@ -24,7 +24,7 @@
 //     the top serverless engine state to "Engine ON · Live" (exact
 //     substring swaps, idempotent — no-ops on the already-normalized
 //     payload).
-//   • 5 hard sha256 pins (4 parts + concatenated tar); hard failure
+//   • 6 hard sha256 pins (5 parts + concatenated tar); hard failure
 //     with a clear message if the transport site is unreachable or
 //     a hash drifts (no silent fallback to a half-built app).
 // ============================================================
@@ -39,24 +39,29 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v214 payload coordinates — the transport site serves the payload
-// as 4 pinned parts. Overridable for testing via env.
-// v214 ships the G-series exam standards (G1 level-relative pass
-// marks, G2 distractor band, G3+C6 certificates + public /verify,
-// G4 weak-topic study plan, G5 glossary cross-links, G6 server-side
-// prerequisite gates + test-out) on top of v213's MULTIUSER +
-// PBQ-first exams, PLUS the Training Lab cold-start fix (v214):
-// object-only service contract, ping view, cached <100 KB catalogue
-// summary, client 30s timeout + auto-retry with honest errors, and
-// the seed DB out of the /api bundles (Vercel builds skip creating
-// it — scripts/ensure-seed.mjs).
+// v215 payload coordinates — the transport site serves the payload
+// as 5 pinned parts. Overridable for testing via env.
+// v215 BATCH 1 ships the detection-engine flagship: A1 investigation
+// packets on every served alert, A2 the deterministic SeatRatioSampler
+// (L1 60/40, L2 50/50, L3 20/80, MIXED — tier bands L1/L2/L3_BASIC/
+// L3_DEEP with the hard 15-alert cooldown + seat-budgeted chains and
+// seat-filtered bursts), A3 six company estates + all_rotating with
+// estate-pooled entities + 0.4–2.5x weight profiles, A4 authentic
+// sources preserved + 4 new sensing surfaces (API Gateway, AI
+// Gateway, Core Banking, AppSec/RASP) + estate-aware product labels,
+// A5 66 new templates + 3 campaign chains, A6 spoiler/integrity
+// hardening (eventKind + corp covers boolean off the public wire,
+// placeholder sanitiser, the "COVERS THIS ACTIVITY" verdict chip
+// removed, SLA clocks start at view entry, new-shift queue action,
+// Sigma Console coverage moved server-side).
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || 'db8e463bb23b6d132721a5d0cc4dcc3ad479a5b5a6c679334e8be87ba7c58cfb'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '434dbcdb61bd1c9937765d713f10d3d55ec9a3d37488888265f1eed74859e715'
 const PARTS = [
-  ['btd-v214-part-00', 'cb8980a6c865ea98f217a4142e8a4c407a00b2eb6d96489e7170e8f1ad99d969'],
-  ['btd-v214-part-01', 'a3b464a2bfa00621a93b9e8b30eb196562b4d3140e78fc67050817f352563f81'],
-  ['btd-v214-part-02', '96f5a9148f4119c5d4c7f57d00bf1e22a84e4cec1a7d7d48652b1355b8382916'],
-  ['btd-v214-part-03', 'd8ac3a662bd45dd089301b05730fc493eec4cd2d68542e6605499645256cdbc7'],
+  ['btd-v215-part-00', '4fa645481cbd94ce803d03089b785f8033794c6451836e3310f8a64a2cc85b9c'],
+  ['btd-v215-part-01', '2718bbd68d969080daa1d774fe760a13a80d5028b1f871c02d2531898d4cb398'],
+  ['btd-v215-part-02', 'e3fef58a8c0808640e1325e1ca0b09e925fa5b509d9bc9b546755eb04c5755c8'],
+  ['btd-v215-part-03', '5050884f38cc25fdd8d64d8f9fc31f76741e04674f4f2539862eb868cf0ea213'],
+  ['btd-v215-part-04', '241c10c3697e4dc06b1517ba010d80def33d5c33f5a9c34de770cc95f5f691a0'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -65,10 +70,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v214 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v215 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v214-complete.tar.gz')
+const tgz = join(dir, 'btd-v215-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -101,7 +106,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v214 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v215 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files

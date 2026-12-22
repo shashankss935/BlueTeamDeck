@@ -8,6 +8,18 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
   try {
+    // v215 (A2/A3): the seat + estate lane rides every stateless request as
+    // explicit params (rule 8 — cold starts never reset a shift). Last
+    // write wins server-side; the response carries the ACTIVE lane so the
+    // UI reflects truth, and the feed re-derives on a lane change.
+    try {
+      const feedMod = await import('@/lib/soc/serverless-feed')
+      const url = req.nextUrl
+      feedMod.setFeedLane(
+        url.searchParams.get('seat') ?? req.headers.get('x-btd-seat'),
+        url.searchParams.get('estate') ?? req.headers.get('x-btd-estate'),
+      )
+    } catch { /* lane pinning is best-effort */ }
     // v206 route-order fix: TICK BEFORE SNAPSHOT. v204 snapped the
     // store BEFORE the feed tick ran, so a cold isolate's very FIRST
     // response shipped `alerts: []` — the backfill only became
