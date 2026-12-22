@@ -8,7 +8,7 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as SHA-256-pinned parts on the project's public
-// transport site (btd-v217-part-00..04, concat -> verified tar;
+// transport site (btd-v218-part-00..04, concat -> verified tar;
 // the previous generation stays on the site as a rollback).
 //
 // Behaviour:
@@ -39,29 +39,26 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v217 payload coordinates — the transport site serves the payload
+// v218 payload coordinates — the transport site serves the payload
 // as 5 pinned parts. Overridable for testing via env.
-// v217 BATCH 3 ships the Home + Command Center batch: floorCounts — the
-// ONE shared source of truth for the open/critical/high counts Home,
-// Command Center and the server metrics all display (test-pinned
-// agreement); the Home "Do now" panel — a single ranked next-action
-// hierarchy (critical queue → SLA risk → incidents → orientation →
-// daily → calibration; honest quiet-floor answer; capped at three;
-// a failed daily probe never fabricates a recommendation); the Daily
-// Challenge start repair — a failed POST surfaces its real cause in
-// the notification bell (the same pattern as the v215 practice-start
-// fix, stable-selector subscribed); and the Command Center board-
-// reading guide — mode-aware (solo hides it), teaching the KPI row /
-// SLA watchlist / severity-source read order and the
-// SLA ≠ severity ≠ verdict distinction, seat/estate context included.
+// v218 BATCH 4 ships the Incidents + Cold Cases + Link Analysis batch:
+// a demonstrable floor — ONE fully-worked incident seeds the module
+// (complete NIST lifecycle, closed, Review-able); a MIXED-VERDICT cold
+// drawer seeded with six cases (2 TP / 2 BTP / 2 FP — presence never
+// implies a verdict); sealing rules accept any ground truth; the DTO
+// carries verdict-free seat/estate lane chips; the positional
+// incidents[0] selection bug is dead (creation returns incidentId,
+// the view selects BY ID); and the link workbench grammar — every
+// entity type distinct by shape + colour + label (glyph tables the
+// legend renders from), plus the evidence-vs-coincidence pivoting rule.
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '3f78de14ed149b9b4420ef60f4afc335be3fc72574bebef94a4ee780429a80e8'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || 'e4ba2c0bc3676054a120c382fd58430ac1363cc47be3aa01aaf4df216e1afc85'
 const PARTS = [
-  ['btd-v217-part-00', 'd862c9918921bcb1c6106b2c952ecebe19a74bd231fbc5816513b42145fadfdc'],
-  ['btd-v217-part-01', '86bf08ebc493496bf3acaf43f4fcdb00fbbc1e5d2c266a20be963b2a21a55bec'],
-  ['btd-v217-part-02', '7983a989d04334dc78778279f9ac1bfa484b9375c7607e5df0195c94837fa66b'],
-  ['btd-v217-part-03', '61524ebeb01c420f6427b2d65d7dec3058e5ed2b983ebbf9c21bfac35dfc9ec4'],
-  ['btd-v217-part-04', '88421381c8d7d34ddbed5bc86764f1406d069610e9a4b170fd9ec47700a67ecd'],
+  ['btd-v218-part-00', '937715ad98975af45f25aec23127168221f8093cf20cdda5739f938eee0adde3'],
+  ['btd-v218-part-01', '49d7b291272269240d8e6ccc9d8f24f1d9c3634e6eade51fb5cc721585075aeb'],
+  ['btd-v218-part-02', 'bf2f53a8be650bb2263a7e08cf00e48c6099be09c41e4e53d287ab076c025cf9'],
+  ['btd-v218-part-03', 'dcdad8fa20e1c76186eed83bc7deb0de5a4e260925d3c295137de46c93f649e9'],
+  ['btd-v218-part-04', 'fd8b90c4e7270e8c21e751322d5031c14a7dc99ace8a7aa64b34df78d6079040'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -70,10 +67,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v217 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v218 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v217-complete.tar.gz')
+const tgz = join(dir, 'btd-v218-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -106,7 +103,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v217 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v218 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files
