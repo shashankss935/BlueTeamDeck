@@ -3,6 +3,7 @@ import { lessonQuiz, KC_XP_PER_CORRECT } from '@/lib/soc/academy-quiz-bank'
 import { LESSON_KC_QUESTIONS, type QuizQuestionView, type QuizGradeResult } from '@/lib/soc/academy-quiz-types'
 import { kcqKey } from '@/lib/soc/academy-taskroom'
 import { completeQuiz, taskRoomProgress } from '@/lib/soc/store'
+import { userForRequest } from '@/lib/soc/auth'
 // v211.1: platform guard — per-IP throttle on both verbs (60/min: quiz
 // answering is quick-fire but human) + 64 KiB body cap on the POST.
 import { guard } from '@/lib/soc/request-guard'
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
     options: q.options,
     ...(q.hint ? { hint: q.hint } : {}),
   }))
-  const { credited, kcScore } = await taskRoomProgress(lessonId)
+  const { credited, kcScore } = await taskRoomProgress(lessonId, await userForRequest(req))
   return NextResponse.json({ ok: true, lesson: lessonId, questions, credited, kcScore })
 }
 
@@ -76,17 +77,19 @@ export async function POST(req: NextRequest) {
 
   // first correct credit pays XP once (completeQuiz keeps the best
   // score — a re-graded right answer on a retry pays nothing new)
-  const r = await completeQuiz(kcqKey(lessonId, qIndex), 1, 1, KC_XP_PER_CORRECT)
+  // v213 (MULTIUSER): credits bank to the signed-in learner's namespace.
+  const actor = await userForRequest(req)
+  const r = await completeQuiz(kcqKey(lessonId, qIndex), 1, 1, KC_XP_PER_CORRECT, actor)
 
   // the room's questions ARE the lesson knowledge check: when the last
   // one is credited, bank the classic `lesson:<id>` score at full marks
   // so completeLesson()'s existing gate (≥ pass mark) opens with nothing
   // re-authored. XP for the checkpoint itself stays with the per-question
   // credits (xpPerCorrect 0 here — no double payment).
-  const { credited } = await taskRoomProgress(lessonId)
+  const { credited } = await taskRoomProgress(lessonId, actor)
   let banked = false
   if (credited.every(Boolean)) {
-    const res = await completeQuiz(`lesson:${lessonId}`, LESSON_KC_QUESTIONS, LESSON_KC_QUESTIONS, 0)
+    const res = await completeQuiz(`lesson:${lessonId}`, LESSON_KC_QUESTIONS, LESSON_KC_QUESTIONS, 0, actor)
     banked = res.ok
   }
   return NextResponse.json({

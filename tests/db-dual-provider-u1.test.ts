@@ -88,24 +88,25 @@ describe('U1 schema parity: the sqlite mirror never drifts from the postgres sch
 // ---------- 3. committed baseline migration ----------
 describe('U1 baseline migration provisions production Postgres', () => {
   const lock = readFileSync(join(REPO, 'prisma/migrations/migration_lock.toml'), 'utf8')
-  const sql = readFileSync(join(REPO, 'prisma/migrations/0_init/migration.sql'), 'utf8')
+  const allSql = migrationFiles().map((f) => f.sql).join('\n')
   const schema = readFileSync(join(REPO, 'prisma/schema.prisma'), 'utf8')
 
   test('migration lock targets postgresql', () => {
     expect(/provider\s*=\s*"postgresql"/.test(lock)).toBe(true)
   })
-  test('every schema model has its CREATE TABLE in the baseline SQL', () => {
+  test('every schema model has its CREATE TABLE in the committed migrations', () => {
     const models = [...schema.matchAll(/^model\s+(\w+)\s*\{/gm)].map((m) => m[1])
     expect(models.length).toBeGreaterThanOrEqual(21)
     for (const name of models) {
-      // CREATE TABLE "AnalystProfile" (quoting varies by casing rules)
+      // v213: models may span several committed migrations (0_init +
+      // 1_multiuser_identity) — the runtime guard applies them all in order
       const re = new RegExp(`CREATE TABLE "${name}"`, 'i')
-      expect(re.test(sql)).toBe(true)
+      expect(re.test(allSql)).toBe(true)
     }
   })
   test('baseline SQL is not an empty stub', () => {
-    expect(sql.length).toBeGreaterThan(5000)
-    expect((sql.match(/CREATE TABLE/g) ?? []).length).toBeGreaterThanOrEqual(21)
+    expect(allSql.length).toBeGreaterThan(5000)
+    expect((allSql.match(/CREATE TABLE/g) ?? []).length).toBeGreaterThanOrEqual(21)
   })
 })
 

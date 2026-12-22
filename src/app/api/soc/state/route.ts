@@ -1,10 +1,12 @@
 import { gzipSync } from 'node:zlib'
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { getFullState } from '@/lib/soc/store'
+import { userForRequest } from '@/lib/soc/auth'
+import { academySliceOf } from '@/lib/soc/academy-user'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     // v206 route-order fix: TICK BEFORE SNAPSHOT. v204 snapped the
     // store BEFORE the feed tick ran, so a cold isolate's very FIRST
@@ -35,6 +37,21 @@ export async function GET() {
       /* net feed is best-effort */
     }
     const state = await getFullState()
+    // v213 (MULTIUSER): a signed-in learner's ACADEMY fields (XP, lessons,
+    // quiz/exam scores, achievements) swap to their own namespace. The
+    // workspace counters (triage stats, streak, shift, guided mode) stay
+    // from the shared simulation floor — one live SOC, private academies.
+    const actor = await userForRequest(req)
+    if (actor) {
+      const slice = await academySliceOf(actor)
+      state.progress = {
+        ...state.progress,
+        xp: slice.xp,
+        lessonsDone: slice.lessonsDone,
+        quizScores: slice.quizScores,
+        achievements: slice.achievements,
+      }
+    }
     const payload = feed ? { ...state, feed } : { ...state }
     const json = JSON.stringify(netFeed ? { ...payload, ...netFeed } : payload)
     // v211.1 gzip fix: manual gzip broke every Vercel deployment — the
