@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // ============================================================
 // fetch-overlay.mjs — bootstrap the full BlueTeamDeck source
 // tree on remote builders (Vercel) while GitHub `main` is still slim.
@@ -8,7 +7,7 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as 4 SHA-256-pinned parts on the project's public
-// transport site (btd-v212-part-00..03, concat -> verified tar;
+// transport site (btd-v213-part-00..03, concat -> verified tar;
 // the previous generation stays on the site as a rollback).
 //
 // Behaviour:
@@ -39,19 +38,23 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v212 payload coordinates — the transport site serves the payload
+// v213 payload coordinates — the transport site serves the payload
 // as 4 pinned parts. Overridable for testing via env.
-// v212 carries the SOC Academy U-series wave (U1 Postgres provider
-// migration + hardening, U2 per-attempt server seeding, U3 answer
-// keys out of the client bundle, U4 honest counts, U5 verified
-// ATT&CK IDs) on top of the v211 tree.
+// v213 carries the U-series wave (U1 Postgres persistence + runtime
+// schema guard, U2 per-attempt server seeding, U3 answer keys out of
+// the client bundle, U4 honest counts, U5 verified ATT&CK IDs) plus
+// the v213 wave: MULTIUSER learner accounts + per-user academy
+// isolation, and the PBQ-first certification exams (C1-C4 + A1:
+// 12-type performance engine, 7x12 PBQ banks, dual mode with the
+// two-fail 24h cooldown, 70%+PBQ-gate pass rule, 100-900 scaled
+// score).
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || 'b4c3c19b1645ac0002743bae4a9f01f786b07466b7752df8f0b16d3ce98849ff'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || 'bd6547e1f01ac8c2fdee15288c47679134b9074853c63125963edab8d80899ce'
 const PARTS = [
-  ['btd-v212-part-00', 'e6f93aca1067c2de1708264d93a0593e61a058b7e7ef738cb6179f6054d8dd4e'],
-  ['btd-v212-part-01', 'ac454141c8b1f87b29f2c8995db9827680383f921b6f310a985d7eb2960fb0a2'],
-  ['btd-v212-part-02', '60c37f8de31e8ca7b108c8b922325485f030a9008ee2c563d0fedc04fc2972cc'],
-  ['btd-v212-part-03', 'e7847d1ae6c36906cce0af362292e46ca88450e40edb2cd3ce0957b39b1cb04d'],
+  ['btd-v213-part-00', '29c94c114f23c3782855f22a3006df5f6677916c7f896133523c3c419aea9ae4'],
+  ['btd-v213-part-01', 'ada50f59627ac9862eec28adee9bc6d878f1d410cf6d52575fae16efc5578ce2'],
+  ['btd-v213-part-02', '808c0fcc7144d7d86186f98e252c7088954858038fa08d4753a20936d4d466a6'],
+  ['btd-v213-part-03', '063a84dc65b6a4e795474d0d4f9209b9c79a9fb5cad94f7a2dfbd45bcc4f1966'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -60,10 +63,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v212 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v213 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v212-complete.tar.gz')
+const tgz = join(dir, 'btd-v213-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -96,7 +99,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v212 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v213 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files
