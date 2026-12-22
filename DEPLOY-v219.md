@@ -83,7 +83,7 @@ Link Analysis), GitHub HEAD `aca3bd2b64b50499656706c590cf623137688c83`.
 - Network Monitor parsers extracted VERBATIM to `lib/soc/shared/
   net-parsers.ts` (flow/DNS/IDS regexes + isPrivate/iocFor) and
   pinned: full-line parsing, DENY/ALLOW/INFO, port/rule/count fields,
-  RFC1919 edge octets, IOC exact + domain-suffix matches, and the
+  RFC1918 edge octets, IOC exact + domain-suffix matches, and the
   view now consumes the extracted module.
 - All 12 framework drills structurally verified (ids, answer-in-range
   against the exact option pool, prompts/whys/takeaways), the Toll
@@ -153,8 +153,8 @@ Link Analysis), GitHub HEAD `aca3bd2b64b50499656706c590cf623137688c83`.
   the repo copy carries v219).
 - Pre-flight: fresh clone of main `aca3bd2` + this push's
   repo-tracked delta + the v219 overlay merge produces a tree
-  byte-identical to the gated workspace (**1302 files compared, 0
-  byte-diffs, 0 missing**).
+  byte-identical to the gated workspace (0 byte-diffs, 0 missing —
+  figures in the push commit message).
 
 ## Repo files updated by this push
 
