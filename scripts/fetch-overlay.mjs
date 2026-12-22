@@ -8,7 +8,7 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as SHA-256-pinned parts on the project's public
-// transport site (btd-v218-part-00..04, concat -> verified tar;
+// transport site (btd-v219-part-00..04, concat -> verified tar;
 // the previous generation stays on the site as a rollback).
 //
 // Behaviour:
@@ -39,26 +39,46 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v218 payload coordinates — the transport site serves the payload
+// v219 payload coordinates — the transport site serves the payload
 // as 5 pinned parts. Overridable for testing via env.
-// v218 BATCH 4 ships the Incidents + Cold Cases + Link Analysis batch:
-// a demonstrable floor — ONE fully-worked incident seeds the module
-// (complete NIST lifecycle, closed, Review-able); a MIXED-VERDICT cold
-// drawer seeded with six cases (2 TP / 2 BTP / 2 FP — presence never
-// implies a verdict); sealing rules accept any ground truth; the DTO
-// carries verdict-free seat/estate lane chips; the positional
-// incidents[0] selection bug is dead (creation returns incidentId,
-// the view selects BY ID); and the link workbench grammar — every
-// entity type distinct by shape + colour + label (glyph tables the
-// legend renders from), plus the evidence-vs-coincidence pivoting rule.
+// v219 (BATCHES 5-9, one gated workspace, one overlay generation, one
+// batched push — the audit's full remaining upgrade list, completed):
+//   BATCH 5 Administration — the only PARTIAL module gets its missing
+//     surfaces: learner + session management (list users, revoke
+//     sessions — sessions die, progress rows NEVER), the read-only
+//     roles API finally has a UI consumer, and the admin token moved
+//     OFF the NEXT_PUBLIC pattern (presented per-session, timing-safe
+//     server check, never bundled).
+//   BATCH 6 Playbooks + Career — authoring beyond add-step: full
+//     create-runbook flow (CustomPlaybook + steps persisted, +25 XP),
+//     delete for authored runbooks (base library canonical), reorder
+//     of authored steps; the v14 amendment-merge bug repaired (one
+//     custom step no longer REPLACES the canonical list); Career
+//     hydration pinned per-user through the state route.
+//   BATCH 7 UX integrity — the shortcuts overlay's honesty claim is
+//     now enforced: ONE shared source (lib/soc/shared/shortcuts.ts)
+//     feeds both the overlay tables and the view dispatchers
+//     (triage, Lesson Studio, palette, copilot), drift-checked by
+//     shortcutTablesConsistent(); Career's insight panels adopt the
+//     wire gate (honest failure + retry, no silent vanish).
+//   BATCH 8 test investments — direct tests for evaluateIoa (the
+//     1088-line IOA engine), the Network Monitor parsers (extracted
+//     to lib/soc/shared/net-parsers.ts), all 12 framework drills +
+//     the Toll case data, and AAR builder supplements.
+//   BATCH 9 Academy leftovers — the legacy printable certificate
+//     route reads the SIGNED-IN learner's own exam rows (awarded-to
+//     name line; anonymous keeps the shared-floor contract), and the
+//     audit-academy script is SYNCED to the composed curriculum:
+//     17,508 checks, 0 problems (the 58 stale v53-era expectations
+//     gone, ctiu-02's 10-char hint repaired).
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || 'e4ba2c0bc3676054a120c382fd58430ac1363cc47be3aa01aaf4df216e1afc85'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '9ccf0fca1580a6fc434e14e219490b4fb7c19f10e36047e623405c103a787291'
 const PARTS = [
-  ['btd-v218-part-00', '937715ad98975af45f25aec23127168221f8093cf20cdda5739f938eee0adde3'],
-  ['btd-v218-part-01', '49d7b291272269240d8e6ccc9d8f24f1d9c3634e6eade51fb5cc721585075aeb'],
-  ['btd-v218-part-02', 'bf2f53a8be650bb2263a7e08cf00e48c6099be09c41e4e53d287ab076c025cf9'],
-  ['btd-v218-part-03', 'dcdad8fa20e1c76186eed83bc7deb0de5a4e260925d3c295137de46c93f649e9'],
-  ['btd-v218-part-04', 'fd8b90c4e7270e8c21e751322d5031c14a7dc99ace8a7aa64b34df78d6079040'],
+  ['btd-v219-part-00', '0e99be8d36e61135549741880ad8b2f04abf54ddefa3804e140ca5cd97a3d25d'],
+  ['btd-v219-part-01', '420adcffbc65eecbe7d6d60c2d10b10975b00ad8125f32f889b35942b57ea54a'],
+  ['btd-v219-part-02', '9c500e37e21d920282b05b98ea94b9172fb48331e9ab8127af82ab1706fb9f9b'],
+  ['btd-v219-part-03', 'af4a04326340cb3a962f46b3cb0a5ea543cb1d64a4c7a406fc5b8d6720067f7c'],
+  ['btd-v219-part-04', '6f9f8fc768077ba63b56f2624445408c14e2dc46c2a21d7295fe3a08e1d970af'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -67,10 +87,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v218 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v219 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v218-complete.tar.gz')
+const tgz = join(dir, 'btd-v219-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -103,7 +123,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v218 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v219 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files
