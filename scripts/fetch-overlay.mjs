@@ -8,7 +8,7 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as SHA-256-pinned parts on the project's public
-// transport site (btd-v216-part-00..04, concat -> verified tar;
+// transport site (btd-v217-part-00..04, concat -> verified tar;
 // the previous generation stays on the site as a rollback).
 //
 // Behaviour:
@@ -39,28 +39,29 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v216 payload coordinates — the transport site serves the payload
+// v217 payload coordinates — the transport site serves the payload
 // as 5 pinned parts. Overridable for testing via env.
-// v216 BATCH 2 ships the Guide Mode foundation: the universal 8-stage
-// investigation loop (Intake → Baseline & business → Evidence pivots
-// → Enrichment → Scope → Verdict + confidence → Containment →
-// Closure) with four teaching modes — learn (free ladder, reveal on
-// demand), guided (priced ladder H1 −2/H2 −5/H3 −10, default), solo
-// (hint-free, mandatory for certs/panels), review (expert replay) —
-// the GuideScript client/server split (Socratic ladders authored at
-// family level, verdict-safe client half, server-only reveal half),
-// the /api/soc/guide endpoints (stage visits, hints, submit-check,
-// reveal-after-surrender), guide-aware classify with debrief storage
-// (calibration, learner-vs-expert path, missed evidence, traps), and
-// the Voice Mentor + 7-step coach unified onto the same loop.
+// v217 BATCH 3 ships the Home + Command Center batch: floorCounts — the
+// ONE shared source of truth for the open/critical/high counts Home,
+// Command Center and the server metrics all display (test-pinned
+// agreement); the Home "Do now" panel — a single ranked next-action
+// hierarchy (critical queue → SLA risk → incidents → orientation →
+// daily → calibration; honest quiet-floor answer; capped at three;
+// a failed daily probe never fabricates a recommendation); the Daily
+// Challenge start repair — a failed POST surfaces its real cause in
+// the notification bell (the same pattern as the v215 practice-start
+// fix, stable-selector subscribed); and the Command Center board-
+// reading guide — mode-aware (solo hides it), teaching the KPI row /
+// SLA watchlist / severity-source read order and the
+// SLA ≠ severity ≠ verdict distinction, seat/estate context included.
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '85957e4a94f0712239f27a9198aecf3a5f4ba1cb966e787d9a4cac5beadcd7f9'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '3f78de14ed149b9b4420ef60f4afc335be3fc72574bebef94a4ee780429a80e8'
 const PARTS = [
-  ['btd-v216-part-00', 'e8c29962a00899c73324fb56f842cee510bad87e7886e4e3df1ea88bde966e11'],
-  ['btd-v216-part-01', '7ab2b75164a2f530fb1651ed64da36825190853804c8d556ed8741f6aeaf88fe'],
-  ['btd-v216-part-02', '5aa19053635405af7c65ef77cf5fb262b2a02756f97b97f43149376ef4cd084c'],
-  ['btd-v216-part-03', '9096b7ecbe48017e4b49eaf4c2a0b9fc581381a3b25443db1282e86953561967'],
-  ['btd-v216-part-04', '06075e5546c17bd93d4ebf9b5fc79a471cd20c52054a65602c194b86d7e4f8be'],
+  ['btd-v217-part-00', 'd862c9918921bcb1c6106b2c952ecebe19a74bd231fbc5816513b42145fadfdc'],
+  ['btd-v217-part-01', '86bf08ebc493496bf3acaf43f4fcdb00fbbc1e5d2c266a20be963b2a21a55bec'],
+  ['btd-v217-part-02', '7983a989d04334dc78778279f9ac1bfa484b9375c7607e5df0195c94837fa66b'],
+  ['btd-v217-part-03', '61524ebeb01c420f6427b2d65d7dec3058e5ed2b983ebbf9c21bfac35dfc9ec4'],
+  ['btd-v217-part-04', '88421381c8d7d34ddbed5bc86764f1406d069610e9a4b170fd9ec47700a67ecd'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -69,10 +70,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v216 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v217 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v216-complete.tar.gz')
+const tgz = join(dir, 'btd-v217-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -105,7 +106,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v216 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v217 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files
