@@ -13,7 +13,7 @@ export const CLOUD_ENRICH: TrackEnrichment = {
 
   'cloud-01': {
     intro: 'Cloud investigation starts with the shared-responsibility model operationalized: which plane holds the evidence for your question (identity, control, data), and what the provider\'s responsibility means you will never see. This lesson grounds the mental model every subsequent lesson assumes.',
-    prereqs: ['l2-08'],
+    prereqs: ['m0-05', 'l2-08'],
     baseline: [
       { context: 'Plane naming per case', normal: 'Every case question assigned to its plane before querying: who (identity), what changed (control), what was touched (data)', suspicious: 'Pcap-style expectations on SaaS; endpoint-agent assumptions on managed services; control-plane questions asked of data-plane logs', note: 'The plane decides the log: sign-in vs audit vs data-access — naming it is the first act of every cloud case' },
       { context: 'Retention and export posture', normal: 'Audit logs exported to storage you control on day one; retention windows known per source', suspicious: 'Investigations bounded by provider default retention discovered mid-case; data-plane events never enabled where they matter', note: 'The L2-08 rule as first lesson: peacetime coverage decisions are wartime evidence' },

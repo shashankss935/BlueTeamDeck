@@ -29,7 +29,7 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # The feature branch that carries the review work (v61+). Update this
 # line when the branch merges or is renamed — it is the single knob.
-FEATURE_BRANCH="review/v60-v63"
+FEATURE_BRANCH="main"
 
 log_step_start() {
 	local step_name="$1"

@@ -213,7 +213,7 @@ export interface PainLevel {
 export const PYRAMID_LEVELS: PainLevel[] = [
   {
     n: 1, label: 'Hash values', pain: 'Trivial',
-    tone: 'bg-zinc-700/60 hover:bg-zinc-700',
+    tone: 'bg-sd-line-soft/60 hover:bg-sd-line-soft',
     what: 'MD5/SHA-1/SHA-256 of a specific malicious file — exact byte-for-byte identity.',
     adversaryCost: 'Trivial to beat: recompile, repack, flip one byte, and the hash is different. Public builders do it for free.',
     defenderValue: 'Perfect for THIS file: instant, exact, zero false positives. Great for containment of a known sample and for fleet-wide "did anything else run this".',
@@ -222,7 +222,7 @@ export const PYRAMID_LEVELS: PainLevel[] = [
   },
   {
     n: 2, label: 'IP addresses', pain: 'Easy',
-    tone: 'bg-sky-800/60 hover:bg-sky-800',
+    tone: 'bg-sd-cobalt-ink/60 hover:bg-sd-cobalt-ink',
     what: 'The network address an implant connects to — C2 servers, staging hosts, proxy exits.',
     adversaryCost: 'Easy to beat: cheap VPS, fast-flux, residential proxies, CDN fronting — rotation costs cents and minutes.',
     defenderValue: 'Blocking buys quiet time if the endpoint is dedicated; but you will burn legitimate shared infrastructure and hear about it from the business.',
@@ -231,7 +231,7 @@ export const PYRAMID_LEVELS: PainLevel[] = [
   },
   {
     n: 3, label: 'Domain names', pain: 'Simple',
-    tone: 'bg-cyan-700/60 hover:bg-cyan-700',
+    tone: 'bg-sd-cobalt-btn-deep/60 hover:bg-sd-cobalt-btn-deep',
     what: 'DNS names — slightly harder than IPs because a domain binds infrastructure AND is what malware resolves through your resolvers.',
     adversaryCost: 'Simple to beat: new domain registration or DGA, but registration leaves WHOIS/payment traces and takes setup time.',
     defenderValue: 'Blocking at the resolver protects everyone without per-host work. Domain intel (age, reputation, NXDomain storms) catches DGAs before connection.',
@@ -240,7 +240,7 @@ export const PYRAMID_LEVELS: PainLevel[] = [
   },
   {
     n: 4, label: 'Network & host artifacts', pain: 'Annoying',
-    tone: 'bg-teal-600/60 hover:bg-teal-600',
+    tone: 'bg-sd-mint-btn/60 hover:bg-sd-mint-btn',
     what: 'The observable traces the capability leaves WHILE working: URI paths, User-Agent strings, C2 protocol quirks, mutex names, registry key combos, dropped-file names, JA3/JARM fingerprints.',
     adversaryCost: 'Annoying to fix: the malware author must actually change the tool\'s behavior, re-test, and re-deploy — real engineering time.',
     defenderValue: 'High: artifacts survive infrastructure rotation. A User-Agent + URI pattern catches the family across every C2 IP it will ever use.',
@@ -249,7 +249,7 @@ export const PYRAMID_LEVELS: PainLevel[] = [
   },
   {
     n: 5, label: 'Tools', pain: 'Challenging',
-    tone: 'bg-emerald-600/60 hover:bg-emerald-600',
+    tone: 'bg-sd-mint/60 hover:bg-sd-mint',
     what: 'The software the adversary BUILDS with or uses: the malware family, the loader framework, CrackMapExec, custom exfil scripts.',
     adversaryCost: 'Challenging: detecting the tool (not its output) forces the actor to switch toolchains, rewrite, lose their operation\'s muscle memory.',
     defenderValue: 'Very high: tool-level detections (behavior of the tool, not one sample) outlast campaigns. Writing them needs real reverse engineering or mature hunting.',
@@ -258,7 +258,7 @@ export const PYRAMID_LEVELS: PainLevel[] = [
   },
   {
     n: 6, label: 'TTPs', pain: 'Tough',
-    tone: 'bg-violet-600/60 hover:bg-violet-600',
+    tone: 'bg-sd-cobalt-btn-deep/60 hover:bg-sd-cobalt-btn-deep',
     what: 'Tactics, Techniques & Procedures — HOW the adversary operates end to end: their entry preference, their lateral discipline, their dwell patience, their exfil habits. What ATT&CK names.',
     adversaryCost: 'Tough (the top): changing TTPs means changing the organization\'s playbook — skills, tradecraft, tooling, everything. Some actors physically cannot.',
     defenderValue: 'Highest: TTP detections (behavior chains, technique coverage) catch the actor no matter which malware, hashes, domains or tools they rotate through.',
@@ -645,11 +645,11 @@ export const TLP_META = {
 }
 
 export const TLP_MARKINGS: Array<{ id: string; label: string; share: string; tone: string; use: string }> = [
-  { id: 'red', label: 'TLP:RED', share: 'For your eyes only — named recipients, no wider sharing.', tone: 'bg-rose-600/70', use: 'Active sensitive details: unpatched vulnerability specifics, ongoing law-enforcement matters, personal data.' },
-  { id: 'amber-strict', label: 'TLP:AMBER+STRICT', share: 'Within your organization ONLY — no sharing with members, partners or customers.', tone: 'bg-amber-500/70', use: 'When disclosure beyond the receiving organization would create risk (default AMBER allows partner sharing; STRICT does not).' },
-  { id: 'amber', label: 'TLP:AMBER', share: 'Within your organization AND its clients/partners on a need-to-know basis.', tone: 'bg-amber-600/70', use: 'Default for most incident coordination: details your partners need to protect themselves.' },
-  { id: 'green', label: 'TLP:GREEN', share: 'Community-wide: members of your sector/ISAC/community may see it.', tone: 'bg-emerald-600/70', use: 'Useful-but-not-public indicators and context worth community circulation.' },
-  { id: 'clear', label: 'TLP:CLEAR', share: 'Unlimited — may be shared publicly (no marking required).', tone: 'bg-sky-500/70', use: 'General guidance, awareness material, anything already public. (TLP:WHITE in the old 1.0 scheme.)' },
+  { id: 'red', label: 'TLP:RED', share: 'For your eyes only — named recipients, no wider sharing.', tone: 'bg-sd-sevcrit-btn/70', use: 'Active sensitive details: unpatched vulnerability specifics, ongoing law-enforcement matters, personal data.' },
+  { id: 'amber-strict', label: 'TLP:AMBER+STRICT', share: 'Within your organization ONLY — no sharing with members, partners or customers.', tone: 'bg-sd-sevhigh-btn/70', use: 'When disclosure beyond the receiving organization would create risk (default AMBER allows partner sharing; STRICT does not).' },
+  { id: 'amber', label: 'TLP:AMBER', share: 'Within your organization AND its clients/partners on a need-to-know basis.', tone: 'bg-sd-sevhigh-btn/70', use: 'Default for most incident coordination: details your partners need to protect themselves.' },
+  { id: 'green', label: 'TLP:GREEN', share: 'Community-wide: members of your sector/ISAC/community may see it.', tone: 'bg-sd-mint/70', use: 'Useful-but-not-public indicators and context worth community circulation.' },
+  { id: 'clear', label: 'TLP:CLEAR', share: 'Unlimited — may be shared publicly (no marking required).', tone: 'bg-sd-cobalt-deep/70', use: 'General guidance, awareness material, anything already public. (TLP:WHITE in the old 1.0 scheme.)' },
 ]
 
 export const TLP_RULES: string[] = [
@@ -720,11 +720,11 @@ export const CVSS_META = {
 }
 
 export const CVSS_BANDS: Array<{ label: string; range: string; tone: string }> = [
-  { label: 'None', range: '0.0', tone: 'text-zinc-400' },
-  { label: 'Low', range: '0.1 – 3.9', tone: 'text-sky-300' },
-  { label: 'Medium', range: '4.0 – 6.9', tone: 'text-amber-300' },
-  { label: 'High', range: '7.0 – 8.9', tone: 'text-orange-300' },
-  { label: 'Critical', range: '9.0 – 10.0', tone: 'text-rose-300' },
+  { label: 'None', range: '0.0', tone: 'text-sd-sec' },
+  { label: 'Low', range: '0.1 – 3.9', tone: 'text-sd-cobalt-fixed-text' },
+  { label: 'Medium', range: '4.0 – 6.9', tone: 'text-sd-sevhigh' },
+  { label: 'High', range: '7.0 – 8.9', tone: 'text-sd-orange-ink' },
+  { label: 'Critical', range: '9.0 – 10.0', tone: 'text-sd-sevcrit-soft' },
 ]
 
 export const CVSS_NOTES: string[] = [

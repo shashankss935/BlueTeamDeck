@@ -21,6 +21,11 @@ export async function POST(req: NextRequest) {
 
     // the in-process fallback source: the CURRENT public alert projection
     // (same shape the state route ships — grading keys never present here)
+    // v209: cold isolates have an empty pool until the feed ticks — derive
+    // the window first so search actually sees the live queue.
+    try {
+      ;(await import('@/lib/soc/serverless-feed')).maybeAutoFeedTick()
+    } catch { /* best-effort */ }
     const { getFullState } = await import('@/lib/soc/store')
     const state = await getFullState()
     const alerts: SearchHit[] = (state.alerts as unknown as Array<Record<string, unknown>>).map((a) => ({

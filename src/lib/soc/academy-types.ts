@@ -125,6 +125,10 @@ export interface TrackLesson {
   /** kill-chain stages this lesson gives evidence for (cross-course campaign) */
   killChain?: KillChainStage[]
 
+  /** v93: vocabulary metadata for the inline glossary (attached by
+   *  attachLessonGlossary from LESSON_GLOSSARY — see academy-glossary-terms) */
+  glossaryTerms?: GlossaryTermMeta[]
+
   // ---- Academy 5.0 enrichment (applied via academy-enrich.ts) ----
   /** why this lesson exists: the on-shift problem it solves (2–4 sentences) */
   intro?: string
@@ -194,6 +198,19 @@ export interface GlossaryTerm {
   def: string
   cat: GlossaryCat
   related?: string[]
+}
+
+/** v93/v96: the three Academy learning levels (presentation state only —
+ *  the lesson content is identical; the level changes what renders). */
+export type LearningLevel = 'beginner' | 'mid' | 'high'
+
+/** v93: per-lesson vocabulary metadata for the inline glossary layer —
+ *  `shortDefinition` is the popover text, `prerequisiteLessonId` deep-links
+ *  the term back to the lesson that teaches it. */
+export interface GlossaryTermMeta {
+  term: string
+  shortDefinition: string
+  prerequisiteLessonId?: string
 }
 
 /** One synthetic evidence artifact inside an exam investigation case (v53). */

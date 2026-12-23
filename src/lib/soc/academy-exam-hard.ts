@@ -10,6 +10,7 @@
 import type { ExamQuestion, SocExam } from './academy-types'
 import { balanceExam } from './exam-balance'
 import { INV_HARD } from './academy-exam-investigations'
+import { INV_HARD_PLUS } from './academy-exam-investigations-v156'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- threat hunting (12) ----
@@ -141,7 +142,7 @@ const HARD_EXAM_RAW: SocExam = {
   blurb: 'The specialist tier, in two parts: 100 knowledge questions across threat hunting methodology, disk and memory forensics, advanced malware analysis, APT campaign tracking, detection engineering as code, purple-team validation, major incident command, behavioral analytics, insider threat, and SOC architecture & automation — plus 10 hands-on investigation cases (detection reviews, hunt telemetry, query debugging) testing senior judgment. Passing this certifies L3-readiness.',
   passPct: 0.7,
   xpPerCorrect: 8,
-  questions: [...QUESTIONS, ...INV_HARD], // v53: + 10 L3 investigation cases
+  questions: [...QUESTIONS, ...INV_HARD, ...INV_HARD_PLUS], // v53: 10 L3 cases + v156: 5 more (115-question L3 paper)
 }
 
 // Deterministically spread the answer key across A/B/C/D (stable across reloads).

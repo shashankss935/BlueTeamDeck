@@ -129,20 +129,25 @@ export class IngestOutbox {
    *  the live feed (file append + memory push) */
   enqueue(alert: EngineAlert, grading: GradingRecord): void {
     const now = this.opts.now()
-    this.pending.push({
+    // v200 single-serialization: the item is stringified ONCE — the append
+    // below and the delivery POST both reuse the same line, so a 10KB alert
+    // during a burst storm serializes 2N times, not 3N (file + memory +
+    // every future flush pass).
+    const item: OutboxItem = {
       alertId: alert.id,
       body: { alert, grading },
       attempts: 0,
       nextAttemptAt: now,
       firstQueuedAt: now,
-    })
+    }
+    this.pending.push(item)
     // v67 O(n²)-under-outage fix: enqueue APPENDS one line instead of
     // re-serializing the whole pending file per alert (during a platform
     // outage every new alert rewrote every undelivered one). Safe: the
     // flush pass still compacts the file from memory via the atomic
     // rewrite, and recovery tolerates the mixed history because every
     // line is a complete, self-contained item.
-    try { appendFileSync(this.pendingFile, JSON.stringify(this.pending[this.pending.length - 1]) + '\n') }
+    try { appendFileSync(this.pendingFile, JSON.stringify(item) + '\n') }
     catch (e) { console.error('[outbox] pending persist failed:', e) }
   }
 
@@ -157,14 +162,23 @@ export class IngestOutbox {
   }
 
   /** one delivery pass: sends every item whose backoff expired. An item is
-   *  removed on 2xx, retried on failure, dead-lettered after maxAttempts. */
+   *  removed on 2xx, retried on failure, dead-lettered after maxAttempts.
+   *  v200 bounded pass + one-shot removal: the due slice is capped so a
+   *  huge backlog after a platform restart cannot pin the event loop in a
+   *  single flush (the next interval tick drains the rest), and delivered
+   *  ids are gathered once + spliced in one pass instead of a filter()
+   *  rebuild per delivery (O(pending) per item under outage, O(n) per
+   *  flush now). */
   async flush(): Promise<void> {
     if (this.flushing) return
     this.flushing = true
     try {
       const now = this.opts.now()
       const due = this.pending.filter((i) => i.nextAttemptAt <= now)
-      for (const item of due) {
+      const cap = 50 // v200: per-pass ceiling — bounded latency per tick
+      const batch = due.length > cap ? due.slice(0, cap) : due
+      const deliveredIds: string[] = []
+      for (const item of batch) {
         try {
           const res = await this.opts.fetchImpl(this.opts.url, {
             method: 'POST',
@@ -172,11 +186,13 @@ export class IngestOutbox {
               'content-type': 'application/json',
               ...(this.opts.token ? { 'x-soc-ingest-token': this.opts.token } : {}),
             },
+            // v200: reuse the enqueue-time serialization — the body bytes
+            // are identical; serializing again per attempt was pure waste.
             body: JSON.stringify(item.body),
             signal: AbortSignal.timeout(4000),
           } as RequestInit)
           if (res.ok) {
-            this.pending = this.pending.filter((i) => i.alertId !== item.alertId)
+            deliveredIds.push(item.alertId)
             this.delivered += 1
             this.lastSuccessAt = new Date(this.opts.now()).toISOString()
           } else {
@@ -185,6 +201,10 @@ export class IngestOutbox {
         } catch (err) {
           this.fail(item, err instanceof Error ? err.message : String(err))
         }
+      }
+      if (deliveredIds.length) {
+        const done = new Set(deliveredIds)
+        this.pending = this.pending.filter((i) => !done.has(i.alertId))
       }
       if (due.length) this.persistPending()
     } finally {
@@ -198,7 +218,8 @@ export class IngestOutbox {
     this.lastErrorAt = new Date(this.opts.now()).toISOString()
     this.lastError = error
     if (item.attempts >= this.opts.maxAttempts) {
-      this.pending = this.pending.filter((i) => i.alertId !== item.alertId)
+      const dead = new Set([item.alertId])
+      this.pending = this.pending.filter((i) => !dead.has(i.alertId))
       this.deadLettered += 1
       this.persistDead(item)
       console.error(`[outbox] DEAD-LETTER ${item.alertId} after ${item.attempts} attempts: ${error}`)

@@ -6,14 +6,20 @@
 // admin token is accepted but grants nothing extra here.
 import { NextRequest, NextResponse } from 'next/server'
 import { runLabRule } from '@/lib/soc/investigation/advanced'
+// v211.1: platform guard — per-IP throttle (20 runs/min) + 512 KiB body cap:
+// caller-supplied benign/malicious event sets are capped at MAX_ROWS and
+// small per-row fields, so 512 KiB is already generous abuse headroom.
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
 const MAX_ROWS = 500
 
 export async function POST(req: NextRequest) {
+  const gate = await guard(req, { route: 'lab-run', limit: 20, windowMs: 60_000, maxBodyBytes: 524_288 })
+  if (!gate.ok) return gate.response!
   try {
-    const body = (await req.json().catch(() => ({}))) as {
+    const body = (gate.body ?? {}) as {
       rule?: { id?: string; when?: { field?: string; equals?: string; contains?: string } }
       benign?: Array<Record<string, string>>
       malicious?: Array<Record<string, string>>

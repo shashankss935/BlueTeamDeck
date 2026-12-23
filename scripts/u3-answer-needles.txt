@@ -1,0 +1,1046 @@
+# U3 answer-key bundle-scan needles — DO NOT hand-edit (regenerate:
+# bun /home/z/my-project/scripts/gen-u3-needles.ts)
+# One distinctive 60-char slice of every answer-key explanation:
+# upgrade-lesson KC banks + module assessments + guided-walk checks
+# + the 7 exam banks (780 questions) that leaked via cert-drills.
+# Needles that verbatim-duplicate client-visible LESSON CONTENT are
+# filtered out (not leaks — see the generator header).
+Quishing works by embedding the destination as a rendered im
+QR scans open on the personal camera, so the credential page
+ATT&CK v19 (April 28, 2026) added the AI social-engineering 
+The only control that survives voice cloning is out-of-band 
+Grammar-policing is dead — fluency is evidence in neither di
+This is MITRE T1550.004, Web Session Cookie: the stealer cop
+The stolen cookie keeps authenticating until it is revoked —
+This is ClickFix: the user executes the payload themselves, 
+The reported 48-72 hour window runs from theft to intrusion,
+The session token answers "is this person already authentica
+Replay never presents a fresh challenge — session-cookie aut
+That is the Storm-2372 pattern exactly: the code typed into 
+Revocation before reset is the order that matters: tokens su
+The April 2026 follow-up documents dynamic code generation d
+The token is the authority, so scope is everything it touche
+The variant fork is evidentiary: mailbox-assisted fraud show
+Deepfake calls are joined with guest accounts, consumer mail
+The recall window is hours: finance and the bank move at con
+Arup fell to a video call with a deepfaked CFO and fake coll
+Proven and unknown are separated, evidence backs every claim
+T1550.004 means a replayed web session cookie survives a pas
+Cookie replay never fails, so absence of authentication fail
+The acquisition behavior — cookie-store file access and brow
+The Lumma case is the template: seizure in May, developer ba
+The clock converts exposure monitoring from curiosity into a
+v18 moved detection content into Detection Strategies and An
+v18's grain is the analytic: DET0509 with AN1402-AN1404 impl
+The strategy page marks cookie paths and token-reuse windows
+DET0080's value is the multi-signal pattern — request, then 
+The lesson's plan is a scoped sprint: threat-cited strategie
+HTTP/3 rides UDP/443 and w3techs measured it on 40.8 percent
+Zeek's quic.log exposes server_name — the SNI from the Clien
+QUIC connections migrate: a session can survive NAT rebindin
+The Initial packets carry the TLS ClientHello in the clear —
+The lesson's audit: sensor analyzer versions (quic.log needs
+The exfil rides sanctioned TLS — Salesloft Drift OAuth abuse
+DoT's dedicated port 853 makes it visible and blockable with
+The Bot API is legitimate; the workstation's relationship to
+Fronting points the SNI at a major provider while the provid
+Living off the cloud means the sanctioned channel carries th
+In device-code phishing nothing is relayed or spoofed: the a
+ErrorCode 50199 bursts correlate with the April 6, 2026 camp
+The Authentication Broker shift Microsoft documented with St
+T1528.004 does not exist — device-code phishing is captured 
+April 2026 reporting documents dynamic code generation and p
+UNC6395 abused stolen Drift OAuth tokens — the legitimate th
+The second stage happened outside Salesforce: the actors hun
+IC3 states plainly that changing a password does not revoke 
+Agents act at machine speed through the consent machinery, s
+The shape is SOQL-shaped bulk reads from an integration iden
+v18 replaced technique-page Detections with Detection Strate
+v18 re-keyed coverage to Data Components v2.0 with named log
+Mutable Elements expose exactly where a published analytics 
+Data Sources are deprecated and log sources now hang off dat
+Adaptation beats both extremes: the published strategy contr
+The QR rides as an attachment or embedded graphic, so URL in
+The redirector inspects the incoming device and serves the M
+The earliest reliably observable stage for most estates is t
+MDDR 2025 reported AI-driven phishing roughly three times as
+The phone is a designed blind spot. Name it on the map, file
+Remediation data has unusually good provenance, but the dist
+Trend Micro's Lumma follow-up (Selectel pivot, Cloudflare re
+Check Point's Q2 2025 data shows the affiliate as the durabl
+Seizure facts (domains, panels, dates, agencies) are reporta
+The documented resurgence moved hosting (Selectel), delivery
+GTIG observed AI as an accelerator of existing workflows — w
+The documented contamination — LLM-built personas at IO scal
+Machine summaries launder confidence — the model's prose is 
+Machine-generated infrastructure has the shortest IOC half-l
+Every documented failure mode reduces to generated text maki
+The verified technique pages are T1566.004 for voice phishin
+Attackers register their own lookalike domains and configure
+The call is the payload: no hash, no URL, no attachment — th
+Lumma returned within weeks — hosting moved off Cloudflare t
+The Monday paste was delivery-stage evidence; the Wednesday 
+Authentication method classifies the identity case — session
+The kit converted stolen Authentication Broker tokens into a
+Money actions run at confirmation, in parallel with preserva
+The verified mapping: T1621 MFA Request Generation, T1550.00
+Microsoft names the Conditional Access device-code block and
+The supply chain runs: commodity infostealer acquires creden
+The theft (AN1402-AN1404) and the use (AN1406) are different
+T1550.004 replay survives a password change, so session and 
+Analytic-grain scoring exposes duplicate-variant coverage: t
+The resurgence demonstrated exactly what rotates and what ho
+40.8 percent is mainline traffic. Zeek added a native quic.l
+QUIC must announce itself: the Initial's ClientHello exposes
+Threat Horizons H1 2026: 45 percent of intrusions exfiltrate
+The Telegram Bot API is legitimate; the workstation's relati
+Both lessons end in the same grammar: rank src-dst pairs by 
+Microsoft's mitigation pair after Storm-2372 is revokeSignIn
+MDDR 2026 reports password attacks down 26% and the AiTM/tok
+UNC6395 used stolen Drift OAuth tokens — legitimate integrat
+Device-code phishing maps to T1566.002 Spearphishing Link; T
+The FBI IC3 advisory (September 1, 2026) makes the order exp
+v18 replaced technique detections with Detection Strategies 
+They are the analytics' tuning surface — like the script-blo
+Image-embedded codes leave the message body URL-free — the s
+The replay is the chain's MFA bypass and the earliest reliab
+Both lessons converge on the same posture: adopt the publish
+Displaced means capability and demand persisted while the su
+Seizure facts — domains, servers, panels, warrants, funds (L
+Law-enforcement remediation data has unusually good provenan
+The documented picture is productivity multiplication — tran
+v18 replaced technique-page detections with Detection Strate
+The claim first: title, severity and type say what fired and
+A DMARC fail breaks the alignment chain between the visible 
+The classic shape is document software (a word processor, a 
+One source flagging is a lead, not a verdict: corroborate. S
+One address across MANY ports is a scan. Beaconing is the ot
+Zero results is a FINDING — the thing you searched for did n
+Process execution lives on the ENDPOINT: EDR, Sysmon and the
+Bound the gap: say what the missing log would have shown and
+KEV beats raw score: the medium bug is being exploited TODAY
+An IOC is a fingerprint — a known-bad address, hash or domai
+Evidence before containment: volatile things — memory, conne
+Shared attacker-controlled infrastructure plus time compress
+A SOC exists to shrink the gap between compromise and detect
+MTTD is the average time an attacker operates before the org
+L1 is the first human eyes on every alert: classify (TP/FP/b
+L1 answers "is this worth attention?"; L2 answers "what actu
+L3 is specialization: hunters, DFIR specialists, and detecti
+A SIEM is a log collector at scale plus a search/correlation
+Dwell time is undetected attacker activity time — the number
+Handovers transfer incident state and context so the next sh
+MSSPs run SOC services for many customers; many analysts sta
+The first law of monitoring: you cannot detect what you cann
+RFC 1918 private space is 10/8, 172.16/12 and 192.168/16. 8.
+22 = SSH, the remote-admin protocol that brute-force attacks
+SMB over 445 is used for file shares, remote admin and (when
+3389 is RDP. Internet-exposed RDP is a top compromise vector
+Connection setup: client SYN, server SYN-ACK, client ACK. Ma
+UDP is fire-and-forget — used by DNS, DHCP, NTP and VoIP. Th
+Loopback traffic never touches the network. This is a classi
+DNS resolves names to IPs. Abused for exfiltration via high-
+DHCP hands out addresses dynamically — which is why investig
+NAT hides many hosts behind one public IP. Always request pr
+SNI (Server Name Indication) leaks the hostname during TLS s
+The /12 covers 172.16.0.0 – 172.31.255.255. Only 172.20.5.5 
+SYNs without completion are the signature of scanning or SYN
+Machine-timed, regular callbacks to fresh infrastructure is 
+Blocking DNS breaks the internet, so attackers encode data i
+4624 = successful logon, 4625 = failed logon, 4688 = process
+4688 is the process-creation event — the backbone of executi
+Malware installs itself as a service to survive reboots. A 7
+Applications rarely clear audit logs; intruders do. Treat 11
+Type 2 is interactive, Type 3 is network (SMB/WMI lateral mo
+Type 10 = RemoteInteractive = RDP. Type 7 is unlock, Type 8 
+Office applications (winword, excel) have no business spawni
+Run/RunOnce keys are the most checked persistence spots: mal
+auth.log (or /var/log/secure on RHEL-family) is where brute-
+An added authorized key = walk-in access forever. It is back
+Miners and implants are famous for cron resurrection. Find t
+World-writable temp directories are where staged payloads la
+The tree view exposes impossible relationships, like a web-s
+lsof/ss map connections to owning processes — the endpoint p
+Attackers set the immutable bit to protect implants. Check w
+Every query language implements the same pipeline: narrow, c
+Time is the primary index. "Last 90 days" vs "10:00–11:00 to
+The raw event is ground truth; extracted fields can lie when
+Logs arrive in UTC, screens show local time. An explicit tim
+First verify the host actually ships that log type. "No tele
+Normalization gives you one query vocabulary across all sour
+Dashboards automate recurring questions; investigations need
+Rules are automated questions. Knowing what a rule is *tryin
+Pipeline latency means "no results in the last 5 minutes" is
+They are formats pipelines parse: the classic syslog string,
+First know what the rule is trying to catch, then enrich the
+Severity is how bad if true; priority is severity × asset va
+BTP: it really happened (not an FP) but is expected/authoriz
+FP reason codes are the feedback loop for detection engineer
+Half of misclassifications come from reacting to alert title
+The package lets the receiving tier continue with zero re-wo
+Every closure is a decision record. Undocumented closures ma
+Honest uncertainty with evidence is respected; empty reassur
+Escalate per the escalation policy. Early-with-context alway
+Active threats on critical assets outrank volume. Triage exi
+Phishing (links, attachments, BEC) remains the #1 way attack
+Spraying defeats lockout policies by never tripping per-acco
+Brute force hammers one account. Spraying is the quiet inver
+Stolen session cookies let attackers log in WITHOUT password
+Exfil-then-encrypt means backups alone no longer save you — 
+HTTP/S blends with the busiest legitimate channel. Timing re
+External scans are internet weather. Internal scanning means
+Attacks come in chains; catching one link obligates a quick 
+No malware, no links — nothing for gateways to flag. Defense
+Droppers are small first stages whose only job is delivering
+SPF = sender IP vs the domain's authorized-sender list. A fa
+DKIM signs messages so tampering breaks the signature. SPF+D
+DMARC = alignment (From: domain matches authenticated domain
+Authentication-Results shows your gateway's SPF/DKIM/DMARC v
+Anyone can set From: to anything. Trust the envelope (Return
+Reply-To hijack routes the victim's answer to the fraudster 
+The password exists specifically to defeat automated scannin
+Only the original message preserves headers, true sender and
+It is a loop: each incident's lessons feed preparation. Know
+L1 is the detection surface: validating alerts, scoping, and
+Containment stops the bleeding (isolation, account disable, 
+Contain first, capture volatile evidence, then eradicate. Th
+The exit question: "if the attacker still had their stolen k
+Systems rejoin production under heightened detection; the in
+Blame kills honesty; honesty is the raw material of improvem
+Preparation is everything done before the incident: playbook
+VT results are votes, not truth. Fresh samples score low unt
+Fresh registration is one of the strongest cheap signals in 
+Hosting-ASN + fresh domain is classic malware infrastructure
+urlscan.io renders and screenshots remotely, showing redirec
+Internal context frequently resolves alerts in seconds — and
+Detonation happens in isolated VMs or commercial sandboxes. 
+Feeds disagree and age. Source + time + verdict makes your e
+Prior incidents, past alerts and environment baselines answe
+ATT&CK catalogs adversary behavior (tactics = why, technique
+Tactic = what they are trying to achieve; technique = how th
+IOCs are tactical observables. They decay (attackers rotate 
+Hashes/IPs/domains are cheap for attackers to change. Blocki
+Behavior outlives brands: "T1059.001 PowerShell execution, S
+Walking the tactics converts "I don't know what else to chec
+The header block shows spf=fail for a sending IP unauthorize
+A password-protected archive whose password is supplied in t
+412 failures for ONE account from one external IP in 9 minut
+Logon Type 3 = network logon: someone presented the credenti
+Word documents never need to spawn interpreters; when they d
+Two independent red flags: the binary path (C:\Users\alice\A
+Beaconing is a timing pattern, not a volume pattern: machine
+Encoding data into subdomain labels (base32/base16 blobs lik
+The scanner really did write and execute that payload file —
+A complete escalation package lets the receiving tier contin
+Sysmon 1 is the process-creation event — command line, paren
+Joining process creation to network connections by GUID is t
+LSASS access by unexpected processes (esp. grantedAccess 0x1
+Certutil is a certificate tool with a documented download sw
+Office app spawning a shell that spawns encoded PowerShell i
+EID 8 = remote thread creation (injection), EID 25 = tamperi
+Saving SAM/SYSTEM hives exports NTLM hashes — the standard o
+Filter+consumer subscriptions live in the WMI repository: no
+They document which binaries executed (and when — AmCache), 
+Kerberoasting requests service tickets (RC4 = crackable NTLM
+User-writable paths for service binaries violate every basel
+Whatever was planted on patient zero gets hunted by techniqu
+Service accounts making interactive-protocol outbound connec
+Access logs show the attacker's HTTP conversation with their
+History truncation is itself evidence of intent. Preserve vo
+Legit timers execute from system paths (/usr/lib/systemd). /
+The full sweep: cron, systemd (system + user), shell profile
+Memory → network/process state → disk. Linux process state a
+`journalctl -u <unit> --since` reconstructs service-level ti
+Stolen Safari/Chrome cookies bypass password AND MFA — the m
+Logs are opinions of sensors; pcaps are the wire truth. Requ
+SYN without ACK = half-open attempts: the scan/flood signatu
+Following a stream reconstructs the complete request/respons
+JA3 hashes the ClientHello fields. Python-requests, curl and
+Humans are bursty (high CV); machines are metronomic (low CV
+Zeek turns pcap problems into query problems: joins, stacks 
+Files carved from network streams (with hashes!) let you hun
+Data is encoded in the subdomain labels — length and entropy
+The SNI looks benign to appliances; the true destination rid
+Low-and-slow egress under alert thresholds — detected by cum
+QUIC moves HTTP to UDP — blind spots for TCP-only appliances
+One signal is suggestive; independent corroborators make a f
+Execution technique plus the download = two techniques. Map 
+T1021.x is the remote-services family: .001 RDP, .002 SMB/Wi
+T1053 covers scheduled jobs (the Windows sub-technique is sc
+Coverage mapping turns "do we detect things?" into a specifi
+Techniques are broad; detections match procedures. The mappi
+Since ATT&CK v19 (April 2026) log clearing belongs to Defens
+T1558.003 is the Kerberoasting sub-technique — request servi
+Stealth = how they hide in plain sight (masquerading, obfusc
+Use IDs + plain names together: precise for professionals, r
+Collection is the pre-exfiltration rehearsal: find the stagi
+Every exercised-but-missed technique becomes owned work: det
+A mapping without an evidence reference is an opinion. IDs o
+Strategic informs leadership, operational informs detection/
+The Pyramid of Pain: hashes/IPs are hours of attacker effort
+Retirement schedules matter as much as additions — a firehos
+Check age, re-validate with multiple sources, and review hit
+Attribution chains are inferences. Your response rides on be
+STIX structures indicators/campaigns; TAXII moves them betwe
+Internal incidents produce the highest-fidelity, most releva
+Intelligence exists to alter decisions. A feed that never ch
+Intelligence-to-hunt: actor TTPs become queries. "Do we watc
+Single-source, day-old, uncorroborated = low confidence. Mul
+Triage answers the operational questions — full reverse engi
+The hash is one stage of one build. The dropper source, the 
+No disk artifacts = nothing for file scanners. Memory forens
+Boring detonation is one data point. Evasion-aware malware i
+Implants create named mutexes for single-instance control — 
+Family identification guides the response play: what to rese
+Containment beats forensics when encryption is actively spre
+Pre-encryption exfil means breach notification analysis: clo
+Packing defeats naive string/signature analysis. Let it self
+Config + protocol extraction is a takedown kit: network sign
+Request-able service tickets + weak service passwords = offl
+KRBTGT forges TGTs = total domain control. Recovery requires
+DCSync pulls every hash from a DC — replication traffic that
+Stolen hashes authenticate directly. Password resets do not 
+The eviction order: revoke tokens/sessions FIRST, then reset
+Cookie-session auth from new geo = stolen session. The origi
+Number matching and phishing-resistant factors (FIDO2/passke
+The proxy relays the real login and captures the resulting t
+Consent phishing abuses trust: the app needs no exploit. Aud
+Privileged + new-country + hosting-ASN + new-device is the t
+The owned identity's activity log IS the impact inventory. A
+RC4 (0x17) service ticket requests are the classic tell — es
+Cloud telemetry is the control plane: CloudTrail/Azure Activ
+Blinding the audit trail is preparation for something. Treat
+Cloud attacks are identity abuse: keys in GitHub, tokens fro
+New identities/keys/policies on quiet accounts = hands stayi
+Deactivation denies access while keeping forensic state; del
+Wildcard principal = public. Scanner bots find exposed bucke
+OAuth apps with Mail.Read/Files.Read.All are the modern back
+The billing alarm is often the first detector. Cost anomaly 
+Policy-vs-activity comparison is the cloud investigation met
+Provider: the cloud. Customer: in the cloud — IAM, config, d
+KEV = actively exploited now (fact). EPSS = probability of e
+Exploitation-in-the-wild + exposure beats theoretical severi
+EPSS ranks by real-world exploit likelihood — the better que
+Exposure × asset criticality × exploitability = working prio
+Patching evicts the vulnerability; only investigation evicts
+Zero-day playbook: know your exposure in hours, mitigate at 
+A vulnerability you cannot detect being exploited is a leap 
+Credentialed scans see the real installed-software truth; un
+Isolation stops spread while RAM and disk survive. Power-off
+Bound exceptions exist (fully-quarantined commodity browser 
+If yes — persistence, credentials, or entry vector remains. 
+Services returning is the start of recovery; the incident cl
+Sourced, confidence-marked, timezone-explicit entries — gaps
+Cadence beats completeness; silence breeds rumor; everything
+The chain is textbook remote-service lateral movement: admin
+Machine-speed sequential logons (three hosts in 40 s) are au
+Kerberoasting asks for service tickets (4769) for as many cr
+Event 4662 with AccessMask 0x1130 / DS-Replication-Get-Chang
+Registering the same implant through Run key + scheduled tas
+Detection ratios on fresh samples are near-meaningless: engi
+Patient zero is where the chain STARTS with evidence, not wh
+Zero results has at least four causes: host idle, telemetry 
+Ransomware staging (shadow-copy deletion, log clearing, arch
+AiTM phish harvests the session cookie, not the password: th
+Two independent persistence mechanisms are visible: a schtas
+A first-fact timeline entry needs corroboration and causal p
+The signature is a single source requesting RC4 (0x17) TGS f
+The pivot is credential theft, not vulnerability exploitatio
+Network isolation is the evidence-preserving kill switch for
+The loop: hypothesis → query over telemetry → investigate → 
+All three are wins. A hunt that ends with "nothing found, no
+The direction is actor→question→data. "This actor uses X — d
+Maturity is about data fluency and feedback automation, not 
+Knowing which questions your logs cannot answer is itself a 
+"Anything weird" is not a hypothesis — it is unbounded searc
+The hunt IS the artifact: it feeds the detection backlog, te
+A hunt that never ends teaches nothing. Constrain scope, for
+Your incidents and exercises describe attacks that already f
+Knowing why hits were benign is institutional knowledge; it 
+Post-incident recurrence hunting keys on the intrusion's spe
+Anomaly-first inverts the loop: find the outlier, then hypot
+Evidence evaporates top-down. A power-off "to preserve" the 
+A mismatch invalidates the image's integrity claim. Without 
+Gaps in custody are attacked in court. The log is tedious, c
+VAD anomalies (RWX + unmapped + code-like content) are the c
+Scanning for EPROCESS objects directly reveals processes unl
+Forgers edit the SI timestamps; the $FILE_NAME record and jo
+SRUM is the OS's own metering: which app moved how many byte
+Tools like Plaso merge disk, registry, log and browser artif
+Both are court-accepted; E01 bundles verification metadata. 
+Carving walks raw bytes for signatures — the counter to dele
+Anti-forensics is a confession written by the attacker's too
+Dedicated tools capture RAM atomically with documented footp
+Packing compresses/encrypts payloads and hides APIs. Let it 
+The malware is its own unpacker. Dynamic unpacking converts 
+Config + protocol extraction is a takedown kit. Full disasse
+YARA is how malware analysis becomes reusable: the rule is t
+Fake services make implants "phone home" loudly: you observe
+No imported names = nothing static to key on. Countered by r
+Double extortion converts an outage into a regulatory/legal 
+Analysis that ends in a PDF feeds no one. The delivery vehic
+The config is the operator's control panel: extract it and y
+The result runs under a legitimate signed process — counters
+APTs optimize for access longevity: slow, quiet, tailored — 
+Confidence accumulates through multiple independent overlaps
+Infrastructure rotates in days. It tells you who they were l
+Living-off-the-land is why mature APT hunting is rarity+cont
+Minute-beacons are for commodity; APT implants tick slowly, 
+Trust is the exploit. Detection requires behavior baselining
+Knowing what they DO with access (stealthy collection vs det
+Dwell-time benchmarks turn "we bought a tool" into "we detec
+It targets trust in destinations rather than senders: supply
+A detection is a claim ("this pattern means X"); the enginee
+Write once, compile anywhere. Sigma + converters + git = por
+Same discipline as software: every incident's missed detecti
+Scope-first tuning removes noise without weakening true cove
+Permanent global suppressions become blind spots that outliv
+Coverage matrices must model data-source reality: technique 
+Latency converts detections into archaeology. Purple-team ex
+Validate after every pipeline change. Detections die silentl
+Precision + analyst disposition feedback (reason codes) + co
+Weak signals correlate: individually noisy indicators become
+Coverage investment is a portfolio decision: what attacks us
+Detection histories are institutional memory: why a rule die
+Red measures stealth; purple measures detection. The feedbac
+Emulation = operationalizing an actor. Without pre-registere
+"Should have fired" arguments after the fact are unfalsifiab
+Partials mean the data already arrives; only the analytics a
+Findings that are not re-tested are theater with screenshots
+Emulation must be more certain than the attacker, never more
+Overfit detections pass the atomic test and miss the actor. 
+Scheduled daily rules have day-level latency floors for intr
+The IC runs the response, not does it. Investigation, contai
+The scribe is a dedicated role, not a side duty — the timeli
+Prefer reversible fast decisions; gate the irreversible ones
+Time + options + owner + rationale per decision. It also bec
+Cadence kills the rumor economy. Vacuums get filled by rumor
+Too early causes re-opening; too late burns the team. De-esc
+Notification obligations run on legal clocks that start at d
+It conserves the scarcest resource: responder attention. Sta
+Phase-awareness tells you whether you need more scoping, con
+Rare is not malicious — but rare plus a security-relevant ve
+The bottom of the stack is the candidate list: unusual paren
+Stability makes novelty meaningful. First logon-from-country
+The IF is the craft: seasonality (month-end batches) and bim
+Humans are bursty; callbacks are timers. Low CV + corroborat
+UEBA's core idea: each identity/host is its own control grou
+"Many queries" misses slow-drip; "10× this host's own median
+The two-hit pattern is precisely where commodity noise dies 
+Alert fatigue from predictable cycles is self-inflicted. Com
+Negligence causes the most incidents; malice causes the most
+Narrow documented scope, legal approval, chain of custody. F
+Employees take files in their final weeks: staging archives,
+Device insertion + bulk sensitive reads = the physical-chann
+The last-working-day window concentrates both exfil and dest
+git push to a personal remote is normal-looking tooling with
+Investigation and disposition are separate. The analyst docu
+Content is encrypted; metadata is not. Volume+destination-cl
+Storage economics are the data platform's gravity: every log
+Bank trust with high-volume zero-risk automation, then gradu
+Enrichment returns analyst hours immediately and builds the 
+A source whose parse rate collapses disappears from every ru
+DevOps for detections: tests, releases, uptime. The SOC beco
+Better detection without drowning analysts. If a metric cann
+The map must match the terrain: source-to-detection dependen
+CI proves the rule matches data; production proves the data 
+Tuning is engineering, not suppression: a scoped exclusion (
+Safe exclusions are narrow (specific publisher + context), v
+Detection-as-code reviews exist precisely because YAML valid
+Field modifiers change matching semantics: startswith compar
+Hunts are only executable when the telemetry to test the hyp
+The interval statistics ARE the evidence: human and CDN traf
+stats count by src_ip ranks NOISE, not beacons: the busiest 
+Aggregation discards detail: count() by UserId answers "how 
+Coverage math is simple: a technique with neither a detectio
+Efficacy is proven by executing the real behavior and observ
+A hunt finding is a hypothesis with evidence, not a verdict:
+Tuning starts with attribution of the population, not with t
+Zero rows on known-present data indicts the plumbing, not th
+Gap priority is a two-axis call, not a severity lookup: thre
+The review discipline is: test events that SHOULD match must
+Encapsulation is a division of labor: each layer only reads 
+A SPAN sees only what crosses the monitored ports; same-VLAN
+A MAC pins activity to a network interface on a segment — ge
+Legitimate mapping changes follow DHCP lease events, not bro
+A firewall ALLOW proves the 5-tuple was permitted, nothing m
+The /12 covers exactly 172.16.0.0 through 172.31.255.255; a 
+Every host behind the egress shares 198.51.100.7, so the add
+DHCP recycles addresses: the IP that is WS-0142 this week wa
+"Internal" is not a policy boundary. Cross-subnet traffic ro
+Your own high-availability pair rotates the shared egress ad
+QUIC carries HTTP/3 over UDP, and treating every UDP/443 ses
+Each relay prepends its Received header, so reading top-down
+TLS protects content, not the handshake: SNI leaks the hostn
+SPF evaluates the envelope domain, but the visible From is a
+VPN pools recycle addresses exactly like DHCP: a pool IP is 
+Kerberos is precise and timestamped: the client first obtain
+Filter first, read second: Conversations ranks who moved the
+Capture filters (BPF: tcp port 443) select what is recorded 
+Without session keys the payload stays ciphertext — expected
+The gap between connection starts and completions is the fin
+High volume, high-entropy labels and a ~96% NXDOMAIN rate in
+Tunneling conviction is conjunctive: long, high-entropy, nev
+DoH hides resolution inside ordinary-looking HTTPS to allowe
+Blocking the A record while the domain also publishes AAAA i
+CoV (std/mean ≈ 15/60) below 0.3 is the machine-scheduled ba
+Beacons live between session starts: connect, exchange a few
+Exfiltration announces itself in shape: few large sessions, 
+One port swept across many hosts is spread behavior: it defi
+Normal SMB is client-to-fileserver; the tell is the pair — w
+When DNS fails — or is spoofed into failing — Windows falls 
+The signature is one principal requesting many distinct serv
+Tunnel detection is personality, not port notoriety: SSH adm
+Network evidence trades richness against retention: flow ans
+Per-application encrypted tunnels are the entire point of ZT
+In a correctly segmented estate, legitimate workloads do not
+Cloud telemetry is opt-in per subnet (and per capture mode),
+Happy Eyeballs and OS preference order make v6 the first try
+Removing one family does not remove the other: clients that 
+A single v6 host can present thousands of addresses inside o
+ND/NS replaces ARP in IPv6 and inherits its trust model: on-
+IPv6 ships enabled on every modern OS, so it runs wherever n
+The warning users accept at the portal is byte-for-byte the 
+SAE kills the offline dictionary attack that WPA2-PSK captur
+Association patterns carry physics: buildings minutes apart 
+Karma harvests clients that trust by name: they probe, the e
+The trade is real in both directions: full tunnel drags stre
+Active validation is two-sided: prove the fire (crafted tech
+A control validated on one path is validated on one path: ca
+Injected spoofed traffic is real packets on real wire: witho
+The core gap is existence-versus-empirical proof: rules desc
+Match strength is distinctiveness-per-byte: a 4-byte binary 
+Every inspected byte and every regex costs sensor cycles acr
+Detection content is a product, and these fields are its lab
+The technique is real and the benign twin is identified — th
+threshold with by_src governs alert emission: the first aler
+JA3 hashed ClientHello fields into an MD5 (collision risk, u
+Each element has a benign explanation in isolation — vendors
+TLS 1.3 moved certificates inside encryption and tightened t
+The beacon signature is strong, but blocking mid-reconstruct
+The bypass is structural, not cryptographic: QUIC is UDP-bas
+Forcing TCP downgrade trades user-facing breakage for tempor
+TCP identity is the 5-tuple; QUIC identity is the connection
+The QUIC-era answer is the same discipline as TLS: hunt the 
+The queue is ranked by base rates: an internet-facing web al
+A normal asset needs weeks of baseline before its first anom
+The two forms solve different problems: a field of cheap dec
+Direction is the story: an outbound use of a planted secret 
+The discriminator is the shape of time: scheduled callbacks 
+The stack is a pipeline, not a menu: Zeek converts wire to s
+"Sensor healthy" means the sensor is up and ingesting — not 
+Alert quality is a maintained asset, not an appliance settin
+The question is breadth over time, which is flow's exact des
+The security cost of flatness is blast radius: a flat VLAN m
+NAC moves the on-prem perimeter to the port: without valid 8
+Zero trust removes the implied verdict of location (inside =
+An undocumented any-any is an architecture lie: every segmen
+The proxy is a telescope point: after it, all sessions look 
+Absence of evidence must survive a coverage check before it 
+East-west pod traffic rides the container network (overlay o
+Exfiltration over the S3 endpoint never touches the classic 
+The on-prem DMZ tap is one wire with one sensor; the cloud r
+DNS abuse thrives on unobserved resolution: the moment every
+Rebinding is a TTL-expiry trick: the first answer points at 
+A sinkhole's investigative value is its log: source IP + que
+An evil twin is an RF-layer event: the wireless infrastructu
+The classic false impossible-travel: gateway architecture. M
+The bridge is a network-access-control failure: 802.1X exist
+Validation wants the detection's BOUNDARY (fires at 40 chara
+Recall is half the evidence: a rule that fires on every atta
+The open/pro split is real coverage economics: the open feed
+The miss was process-made: a rule disabled for performance i
+CT logs are a public ledger of certificate issuance: they ca
+Fingerprints name the client library, not the intent: a fami
+The classic asymmetry: north-south crosses a few chokepoints
+Encrypted-traffic analytics is metadata analytics: the hands
+Isolation speed is an architecture property: identity/tag-aw
+The join key is timestamp-plus-skew: every witness clock dri
+The four verdicts keep a reconstruction honest: Supported (e
+Staging and exfiltration are different stages with different
+Five numbers per destination — first-seen, session count, in
+Four facts compound: interval regularity (60s ± 5s — machine
+The fingerprint of DNS tunneling: unique, long, high-entropy
+Admin-share writes (ADMIN$/IPC$) followed by remote service 
+TLS client hello fields (cipher order, extensions, ALPN) for
+SYN-only connections to thousands of distinct ports with alm
+Each witness reports its own layer: the firewall verdict (AL
+The honest read requires the alternates to fit: quiet-then-r
+The signature is the SHAPE of requests: many distinct SPNs, 
+Flow logs are opt-in per subnet and per format: a silent sub
+Two stages, two witnesses: the archive write proves collecti
+SaaS leaves you your data, your identities and your configur
+Control-plane audit logs record API calls that create or cha
+A phished session or leaked secret grants API access identic
+Non-interactive sign-ins use cached and refresh tokens silen
+Provider defaults are short and outside your control. Export
+Three planes: identity says who, control plane says what the
+Spray is many usernames × few passwords × one source. Count 
+MFA denials in a burst following valid-password sign-ins are
+53003 means a CA control blocked the attempt. Check which co
+MFA success proves a factor passed, not who holds it. Enroll
+Tokens are the attacker's live asset — revoke first or every
+The spray shape only appears when failures are grouped by so
+The six fields: source, device, credential path, timing, pos
+The consent flow grants long-lived delegated access without 
+App-only Directory scopes act tenant-wide as the app itself.
+Branding is attacker-decorated; the object id and verified p
+Revoking consent stops future grants; tokens in the attacker
+New secrets on trusted registrations survive password resets
+The device-code flow mints the token wherever the code was e
+Session continuity analytics read ASN/geo/client discontinui
+Fatigue exploits reflexive approval. Number matching forces 
+MailItemsAccessed records message access by any protocol wit
+Hidden-folder + MarkAsRead rules on finance/security keyword
+UAL ClientIP can show the provider's datacenter IP. Session 
+Correct quoting from the real identity means the mailbox was
+The revoke-first ordering from session compromise carries in
+Recovery runs parallel to containment: the transfer recall v
+Inbox rules, forwarding, delegates/permissions, and identity
+The session name is the attribution anchor — which is why ro
+Minting credentials for identities other than the caller — o
+Management events cover the control plane by default; S3 obj
+Findings are packaging; the API sequence is the evidence. Fi
+Trail tampering is short, stable and always page-worthy — an
+Instance credentials should originate from EC2 ranges. Usage
+Exposure is a condition; exfiltration is an event proved by 
+Enumerate-then-fetch completeness, datacenter source, non-br
+The telemetry gap: data events attribute principals but excl
+Whoever controls the bridge controls identity in both worlds
+Forged assertions carry valid signatures and attacker-chosen
+The forgery never touched a credential. Trust revocation — c
+CA policy strength is the AND of its conditions minus its ex
+CA verdicts are per-sign-in evaluations of ALL applied polic
+Standing privileges are the blast-radius problem; PIM conver
+Report-only evaluates the policy and logs the would-be verdi
+Cloud estates drift because state lives in multiple hands: a
+XDR's core value is entity correlation: three weak signals t
+Device inventory is the first question for any alert from an
+Same-entity, close-in-time is a strong correlation HINT, not
+Suppressions are negative detections — content that decides 
+Session revocation kills sessions; password reset kills the 
+privileged: true removes the container boundary for the kern
+The default SA is the identity of last resort: legitimate wo
+"Read-only" means no writes, not no value: pod specs reveal 
+Tags are mutable pointers; digests are the content truth. A 
+Egress control is destination control: "any destination on 4
+The pipeline is a trust concentrator: it is granted write ac
+A leaked secret is compromised the moment it renders: public
+A lockfile's entire job is immutability: if versions drift w
+The attack lives in resolution order: if your internal "util
+This is the maintainer-handover social-engineering pattern (
+A signature answers ONE question: does this artifact match w
+Spread is the metric that makes secret hygiene a program rat
+Rotation cadence is a damage bound: the value of rotation is
+Match the containment to the stolen artifact: a session hold
+Every long-lived key is a standing question ("who uses this?
+Device-code flow inverts the phishing geometry: the attacker
+The token hierarchy is the attack surface: short-lived acces
+AiTM works because the proxy relays a VALID authentication (
+Every OAuth-abuse incident has two clocks: stop the current 
+The new class is aggregation: the connector holds one creden
+Prompt injection makes read data into executable instruction
+App inventories decay into two piles: a defensible core (kno
+Scope-to-function proportionality is the whole game in conse
+Traditional supply-chain security assumes artifacts: builds,
+Automation is auditable by definition: its actions should mi
+RBAC inheritance flows downward: a role at the management gr
+Deployment records are an audit surface operators forget: pa
+elevateAccess is the tenant's master switch: one control-pla
+Anomalous-behavior findings are baseline-delta signals: the 
+Data events are per-resource opt-in (bucket, function, table
+KMS policy is data access: an external allow in the key poli
+Two grants multiply: public invocability (anyone can run it)
+The chain is simple and devastating: SSRF → curl the link-lo
+The security truth of outages: chaos is the attacker's cover
+Egress is one number with two audiences: finance sees cost, 
+Break-glass accounts are the deliberate trade of availabilit
+Compensating controls are real but conditional: the SG answe
+The forensic rule: your coverage statement is per-source, pe
+The two-question split: WAS it exposed (state, trivially yes
+Immutability is the integrity control for the compromise sce
+Volume itself is the diagnosis: 12,000 matches on one patter
+"Worked for years" is the signature of unmanaged trust: cros
+Error codes are states in a conversation: 50158-family error
+Legacy protocols are the MFA blind spot: IMAP/POP/SMTP-AUTH 
+MailItemsAccessed is the BEC witness: bind events record whi
+Consent phishing defeats URL-checking training by design: ev
+PTA agents sit in the trust path between the cloud and your 
+There is no single escape-proof control — the discipline is 
+Automated disruption compresses containment from minutes to 
+Instance-profile credentials are role-assumed STS keys deliv
+The killer detail is not geography — it is "MFA satisfied by
+Legacy authentication predates modern MFA flows: POP/IMAP/SM
+Any ONE detail can be explainable; the pattern is not. Tor e
+The rule combination is the BEC signature: auto-delete/move-
+Application-permission OAuth grants are persistence-grade ac
+Error 5567 (invalid grant due to token anomaly) appearing on
+The control-plane sequence (UpdateAssumeRolePolicy + CreateA
+The BEC concealment triad: a forwarding rule matching paymen
+The gap pattern: the EVIDENCE exists (audit records the gran
+Exporting the ADFS/Entra token-signing certificate plus an i
+The lifecycle enforces the product view: spec, review record
+The FP set is the understanding test: if you cannot name the
+The worked case's static rule showed 40 fires/day in staging
+Retirement is first-class — a rule kept alive at zero precis
+Rule-count is vanity; the real outputs are coverage gained p
+Each lifecycle stage has an artifact: spec, rule, review not
+Level-1 sources lack the enrichment the logic needs — silenc
+Zone two needs authoring only — no procurement, no platform 
+Skew corrupts sequence correlation; dropped events break thr
+"Sysmon 1+3 with command line and hash, 180-day retention, ~
+Dropped events and dead agents masquerade as detection failu
+No DNS logs means no DNS-tunneling detection — ever, until t
+The UUID is the registry's join key across renames, tuning a
+Modifier semantics matter: contains is substring. endswith p
+Behavior = trigger + context. Or models technique alternativ
+Sigma has no memory. Thresholds and baselines belong to the 
+Field renames, case-sensitivity and category mappings live i
+If the negative cases are not written, the rule is not done.
+Base64 content shifts by offset; the modifier tests the cand
+Console management makes every rule a snowflake: no history,
+Negative events are the promised exclusions as executable te
+Canaries are pipeline health checks: a rule that must fire a
+Rollback is a version-control operation. The bad change beco
+The console edit that skips review will happen; drift detect
+Strings die on the first recompile; structure identifies the
+Performance is correctness at deployment scale: cheap gate f
+Sample testing proves the rule fires on the family; the corp
+Retrohunt answers "where has this family been" — the pre-inc
+Broadening trades precision for a vendor label. Split keeps 
+Test events validate logic; atomic validation proves the pip
+The drill tests the system: 40s arrival, one-window detectio
+Registry claims are paper; drills validate. The gap between 
+Canary files, decoy credentials and honeytokens sit on behav
+No → tuning gap. Yes, documented → authorized activity (excl
+Narrow by benign shape, never by family. The worked case's b
+"This rule costs 6 analyst-hours/week for a threat-model tec
+The worked case added the actual intrusion's artifacts to th
+Extract behaviors, not indicators: "office parent → script h
+The coverage map answers feasibility in seconds. Telemetry-i
+The best intel rules age one direction: from "Actor X, tool 
+Threshold rules encode assumptions, and undocumented thresho
+Portability lives at the schema layer: CIM (Splunk), ECS (El
+Operator choice is recall-plus-cost engineering: has is toke
+Query-time joins scale with the data scanned every execution
+The console is where rules go to be forgotten: edits bypass 
+ETW is plumbing, not coverage: the questions that matter are
+Behavior lives in relationships: parent-child (1↔1), process
+eBPF changes the safety and agility economics of kernel inst
+The coverage map's core honesty: rules that cannot evaluate 
+Correlation precision is identity precision: name-level join
+The schema tax is real: mapping eats pipeline capacity, mis-
+Type drift is the classic normalization bug: it does not cra
+Canonical form is part of the schema contract or it is a per
+The compounding is the argument: N sources × M techniques = 
+Detection content pays rent in compute: 8% of search capacit
+Search cost is dominated by how much raw data survives the e
+Summarization is a query-shape decision made ahead of the qu
+Schedule encodes the latency budget: ransomware-spread detec
+Rarity is a baseline-relative signal, which is both its powe
+Raw burst thresholds trip on the estate's own automation: ev
+Stacking is triage by aggregation: instead of alerting on ev
+Ratios are size-invariant signals: raw counts encode entity 
+Never-fired is ambiguous: it splits into never-triggered (th
+The registry is an evidence system: an auditor (or an incide
+Mergers are coverage discontinuities: the acquired estate ru
+Ownership is the lifecycle's enforcement mechanism: a rule w
+The registry-vs-deployment relationship mirrors code-vs-prod
+Behavior-driven strategy means the map is navigated by relat
+Tags are contracts: the coverage map computes "technique X i
+The library compounds only if it is navigable: consistent na
+Rule level is signal strength, not incident severity: the sa
+Quishing is a visibility-boundary abuse: the payload (URL) h
+The lost signals were content-quality signals, and their dea
+Deepfake voice is a process-trust attack: it defeats "I reco
+The reliable LLM roles are the deterministic-adjacent ones: 
+Every AND is a dependency: 12 strings means 12 ways a builde
+Pipeline cost-tiering: scanning every file on every endpoint
+The lesson is layer-matching: the strings exist only in a la
+Sigma is the lingua franca of detection logic: the rule capt
+Sigma's portability promise depends on the mapping layer: fi
+Sigma's field-modifier syntax (endswith, contains, re) plus 
+Not-filter is Sigma encoding the exclusion discipline: the b
+Conversion rate is a precision-adjacent diagnostic, not a sc
+A miss is a hypothesis test result, not a grade: the finding
+Atomic = unit tests for rules; scenario = integration tests 
+Averages are marketing; tails are risk: the p95 detection la
+Deployment is the first mile of a three-mile chain: sensor p
+Logging levels are portfolio decisions: the verbose layer ha
+The same staging discipline as application code: rules have 
+Drift decomposes into cause classes with opposite responses:
+The detection lifecycle's zone-one honesty: telemetry-blocke
+Detection latency budgets are per-technique: a 30-minute lag
+Status is the pipeline's promotion flag: it encodes how much
+The direction of the mapping is the honesty mechanism: alert
+The claim quietly reduces coverage to rule-count; the realit
+Exclusion granularity is blast radius: host-level exclusion 
+Canaries are passive full-chain tests: the decoy's existence
+The half-life asymmetry drives intake priority: behaviors ar
+First-seen is baseline-relative like all rarity patterns: it
+Effort metrics (rules authored, alerts raised, ingest volume
+Field-name drift between rule and backend mapping is the cla
+The `all` modifier changes the value list from OR (any) to A
+Filters are live logic, not comments: `filter exclude` remov
+Content-based wildcards on attacker-controllable strings are
+Detection-as-code exists so every blind spot is a reviewable
+Promotion evidence runs in both directions: recall (does it 
+Coverage maps count three states: no rule, rule-exists, and 
+The tuning discipline: change WHAT the rule matches, not how
+The classic YARA failure: matching what changes (build strin
+Efficacy testing is a program, not an event: the highest-val
+Information + analysis + decision-utility. The test: which d
+Strong PIRs name adversary behavior, target surface and the 
+Feedback closes the loop and is the stage failing programs s
+Three levels, three consumers: strategic (CISO/board), opera
+The collector's fallacy: dashboards nobody opens, reports on
+Collections audited against PIRs: two kept, one duplicate cu
+Your incidents, telemetry, honeypots. The productizing move:
+Measured, not felt: sample-audited precision, update behavio
+Decay by type: IPs days, domains weeks, URLs days, hashes mu
+The highest-value query in intelligence: your own data answe
+Three independent sources on the same entity raises confiden
+The scorecard verdict: fails precision and readability. Twen
+The hand-off honesty: analysts who "finish" become bottlenec
+The analyst's default is supporting the story formed in ten 
+Two scales, both declared. The review test: a colleague can 
+Mirror-imaging assumes the adversary shares your logic. The 
+The assessment that cannot name its falsifiers is a story. W
+Disconfirmation first: kit-wide commodity usage discriminate
+APT-numbers, bears/kittens, silver/temp/star families. Your 
+Observable, observable, inferred. Promoting tooling overlap 
+The worked case re-tagged two Sigma rules and a hunt hypothe
+Behavior is hardest to fake convincingly; infrastructure is 
+The shared-malware trap: 30% code overlap via a public leak 
+The SOC runs on behavior. Identity earns its cost in escalat
+The graph answers relationship questions — intrusion-set use
+TAXII moves STIX punctually; a punctual collection of garbag
+TLP is chosen at creation and enforced by the platform — the
+The danger list: CDN/shared-hosting IPs, sinkholes, legit-ma
+Never auto-block: watchlist → risk review → block with rollb
+The TaHiTI-style discipline: behavior-phrased question, quer
+Routing is explicit and recorded: hunting what should be a r
+The routing reason was recorded: infrastructure IOCs from a 
+Outcomes, not activity. The vanity metrics are deliberately 
+The hunt methodology's third outcome: documented confidence 
+Three products, three consumers: tactical bulletin (SOC floo
+Executives and analysts share skim-reading behavior: judgmen
+A flash is a product, not a mood — same BLUF/judgments/watch
+TLP chosen at creation per product: operational AMBER, brief
+Measure use, not opens. The 4%-open-rate lesson generalized:
+The quarterly product review asks: who reads it, what did th
+Public names are marketing surface; the cluster (the tracked
+Sector and vintage are demographics; defense is built from b
+Tooling is a weak prior because the underground rents and re
+Actor files decay because actors change: 14 months is enough
+The cluster/attribution split is an epistemics guardrail: cl
+Domain and mutex are per-campaign artifacts; the config's st
+Stealer markets are involuntary disclosure: the logs list ex
+Infrastructure TTPs are behavioral fingerprints of the OPERA
+Trusted-service fronting weaponizes allow-listing: the impla
+The RaaS split makes single-actor tracking structurally wron
+Persona work lives or dies on separation: the moment persona
+The passive/interactive line is a risk cliff: passive readin
+Claim verification is the analytic hygiene that separates in
+Even defensive purposes carry handling obligations: leaked d
+Confidence language (low/moderate/high in the ICD-203 tradit
+Cyber operations are instruments of policy: the visible worl
+The two populations need different playbooks: the hacktivist
+BEC is process engineering from the attacker side: the payme
+Access markets industrialized the front door: what used to b
+Deepfake economics favor the attacker: detection quality (hu
+STIX 2.x defines WHAT a threat object is (indicator with pat
+Sharing communities die on vocabulary drift: organization A'
+The aggregator's flat list loses the sentences: an indicator
+Every indicator carries a decay clock: infrastructure rotate
+The cycle's order is requirements FIRST for a reason: collec
+The reconciliation is structural: standing production (slow,
+The analytic product is the judgment: information says "thes
+Operationalization is the PIR-to-telemetry translation: the 
+Output metrics optimize for output: a team measured on indic
+Intel-driven content inherits the intel's shelf life: the ru
+Disruption changes the threat's shape, not its existence: se
+Sinkhole telemetry is the rare gift: the adversary's own cal
+The reliable division: mechanizable cognition (extraction, c
+Deepfake-awareness is threat-model work: the analyst tracks 
+External sources are shared with everyone (including the adv
+Feed evaluation is precision-and-freshness-per-dollar: the d
+ACH is bias engineering: the human default is confirm-and-st
+F3EAD's differentiator is the operational feedback segment: 
+Trust in attribution is evidence-chain trust, and yours is b
+Attribution is a costed analytic product with one buyer ques
+Provenance-preserving representation is the entire value of 
+Age is a likelihood-ratio, not a verdict: P(new | malicious)
+Volatility discipline first: leak-site posts are evidence wi
+TLP is a sharing-contract grammar: RED = recipient only; AMB
+The ISAC's product is trust logistics: organizations in the 
+Forecast judgments are decision inputs only when their epist
+Active-threat product design is load-bearing: the reader is 
+Unanswered PIRs are symptoms, and the diagnosis differs by c
+The access market publishes the adversary's procurement beha
+Claims are observable operational behavior: who claims, when
+The price of free sources is paid in analyst-hours: unvetted
+The RFI is a mini-PIR with a deadline: the incident's evicti
+"Likely" alone is uncalibrated: the reader cannot weigh it (
+Names are handles; envelopes are the trackable object: "phis
+Infrastructure is perishable; procurement is behavioral: the
+First-class relationships are what make threat data a knowle
+The three-section design IS the compromise: each audience re
+The bridge from knowledge to defense is the assignment: ever
+The implant outlives its infrastructure: seized C2 silences 
+Stealer-log supply tracks harvesting activity: more logs for
+The pyramid of pain orders pivots by attacker cost: hashes a
+STIX objects are valuable because of their relationships: `i
+Feed disagreement is normal — feeds differ in collection, ti
+Intelligence products distinguish what evidence shows from w
+Admiralty-style grading exists exactly for this: a single, u
+Indicator half-lives rank: sending IPs die fastest (bulletpr
+Clustering is disciplined pattern-matching: a DGA-style nami
+Feed value = precision × freshness × actionability: 6 true p
+Attribution is a confidence ladder, not a name: TTP clusteri
+Operationalization is translation by layer: a strategic prod
+r2":{"cls":"tp","escalate":true},"r3":{"cls":"fp","escalate"
+AL-1001 is benign-true (documented travel + 2FA passed — ver
+","s2","s3","s4","s5","s6"]}
+The L1 method: read → enrich → inspect → classify → act with
+.example"],"sending_ip":["198.51.100.23"],"link_domain":["ve
+Reply-To goes to gmail-collect.example (attacker collection)
+["none"],"dmarc":["fail"],"mismatch":["northwind-payroll.exa
+SPF fail, DKIM none, DMARC fail — the sender IP is not autho
+1":"a","r2":"a","r3":"a"}}
+Successful sign-ins: result == "success" (or Windows event 4
+00"],"dst_ip":["10.20.8.15"],"dst_port":["3389"],"service":[
+203.0.113.200 is scanning the internal host 10.20.8.15 on po
+1","e2","e3","e4","e5"]}
+The chain reads: lure lands → credentials harvested → attack
+2":{"sev":"medium","act":"monitor"},"c3":{"sev":"low","act":
+C-01 confirmed ransom = critical, escalate. C-04 exploitable
+tions":["A1","A2","A4","A6"]}}
+Right-sized containment: reset credentials + revoke sessions
+ng":["w1","w4"]}
+W1 and W4 match: ≥3 failures AND a success in the same 10-mi
+"a","s2":"a","s3":"a","s4":"a"}}
+Banners break display-name spoofing, fresh look-alike domain
+":[["03:14","3:14","0314"]],"where":[["fin-leg-01","finleg01
+A complete escalation names the account (svc_backup), the ev
+"cls":"tp","escalate":true},"r3":{"cls":"fp","escalate":fals
+F-1 (psexec lateral movement) and F-2 (public-folder persist
+L2 works the case: confirm the handoff, find the entry point
+\\users\\public\\svc_public\\onesync.exe"],"sha256":["9f2a7c
+The "OneDriveSync" Run key points to a public-folder binary 
+","python-requests","requests"],"device":["no","unregistered
+IP 185.199.108.153 on hosting infrastructure, a python-reque
+"a","r2":"a","r3":"a","r4":"a"}}
+Filter to svc_backup on fin-leg-01, match the psexec command
+-04"],"dst":["203.0.113.90"],"port":["443"],"interval":["60"
+10.20.4.20 (APP-SRV-04) beacons 203.0.113.90:443 every 60 se
+","t2","t3","t4","t5","t6"]}
+Compromise → lateral movement → persistence → C2 → detection
+":{"sev":"critical","act":"escalate"},"i3":{"sev":"medium","
+I-1 and I-2 are critical + escalate (active compromise with 
+tions":["A1","A2","A3","A6"]}}
+Disable the account + isolate (not wipe — forensics needs me
+ng":["e1","e3"]}
+E1 and E3 match every clause. E2 is a benign admin path; E4 
+Risk-based re-auth kills replayed sessions; legacy auth bypa
+ key","runkey","registry"],["task","scheduled"]],"egress":[[
+Entry: brute-force success on svc_backup. Scope: FIN-LEG-01 
+"cls":"fp","escalate":true},"r3":{"cls":"fp","escalate":true
+A: exclude the signed agent path (fp noise). B: tune for egr
+Hunt = hypothesis → data scope → query → validation → docume
+b2d1-e0f7a8c9d011"],"technique":["t1547.001","t1547","t1547.
+Rule id 4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011, ATT&CK T1547.0
+take over"],"evidence":["rule"],"asn":["hosting","cloud host
+Auth all passed because the mail came FROM the real mailbox:
+A beacon has MANY lookups (n ≥ 20) with LOW jitter (< 2) — m
+0mib","~200","200 mib"],"domain":["cdn-node456.info"],"suspi
+UDP/443 = QUIC, 100 MiB per flow × 2 to a 4-day-old "CDN" wi
+Detection engineering incident chronology: rule ships narrow
+b2":{"sev":"critical","act":"escalate"},"b3":{"sev":"low","a
+B-1 and B-2 are critical + escalate (a proven bypass and an 
+anges":["C1","C2","C4","C5"]}}
+The hotfix ships the two event sources closing the bypass, t
+g":["t1","t2","t3"]}
+v2 covers schtasks + PowerShell + WMI task creation (T-1, T-
+The bypass matrix maps 1:1 to sources: scheduled-task events
+[["4688"],["single","one source","only"]],"impact":[["dwell"
+The AAR names the dark paths (PowerShell + WMI task creation
+{"cls":"fp","escalate":false},"r3":{"cls":"fp","escalate":fa
+N-1 is DNS tunneling/C2 (tp, escalate — exfil channel). N-4 
+Wire method: anchor conversation → pivot endpoints → extract
+],"c2_port":["8443"],"sni":["cmd-srv456.info"],"interval":["
+C2 = 198.51.100.77:8443 with SNI cmd-srv456.info (self-signe
+ua":["msie 6.0","ie 6.0","msie","internet explorer 6"],"cont
+POST /gate.php with a 2001-era IE6 user agent and octet-stre
+Internal 10.20.x sources, >500 MB, >5 minutes sustained, to 
+"dst_v6":["2001:db8:dead:beef::77"],"dst_port":["443"],"flag
+2001:db8:10:20::31 → 2001:db8:dead:beef::77:443 — the destin
+Research → exploit delivery → C2 beacon → channel adaptation
+2":{"sev":"critical","act":"escalate"},"w3":{"sev":"low","ac
+W-1 critical (live control channel). W-2 critical (confirmed
+ions":["A1","A2","A3","A5","A6"]}}
+Sinkhole + block the known C2, isolate the VLAN with mirror 
+ng":["f1","f5"]}
+F-1 (9/40s) and F-5 (7/50s) match: external source, port 22,
+IPv6 allow-listing closes the side channel; resolver pinning
+62","beacon"]],"volume":[["1 gb","1gb","2x500","500 mb","gig
+Vector: exploit POST to the web server. Channel: 62s beacon 
+"cls":"benign","escalate":false},"r3":{"cls":"tp","escalate"
+C-1 is MFA-fatigue-driven account takeover (tp, escalate — t
+Cloud-first order: kill the live session BEFORE the inventor
+lect.mailtools456.info","mailtools456.info"],"granting_user"
+"DocuSignReview" by an unverified publisher, 3 days old, col
+d_suffix":["c4d5","4d5"],"rule_effect":["hide","mark","delet
+The actor used the consent-granted app over EWS to send the 
+ResultType 0 = success; include both known hosting IPs; MFA 
+"assumed-role/deployrole","deploy"],"source_ip":["203.0.113.
+CreateAccessKey for backup-ops, executed by the assumed Depl
+AiTM harvest → token replay sign-in → MFA-fatigue approval u
+":{"sev":"critical","act":"escalate"},"k3":{"sev":"medium","
+K-1 critical (revoke immediately — it is the live exfil chan
+ions":["A1","A2","A3","A4","A6"]}}
+Kill sessions, revoke the grant, clean rules + mail, reset c
+g":["s1","s4","s5"]}
+S-1 (hosting + unregistered), S-4 (risk ≥ medium), S-5 (host
+Verified-publisher consent + admin workflow stops consent ph
+mail.readwrite","readwrite"]],"exfil":[["wire","240","fraud"
+Entry: AiTM session theft + MFA fatigue. Persistence: the OA
+"cls":"fp","escalate":false},"r3":{"cls":"benign","escalate"
+BL-1 and BL-4 ship this sprint (uncovered + proven). BL-3 is
+Author-with-tests → CI lint → backtest → peer review → shado
+ded command"],"match_key":["contains"],"filter_name":["filte
+Title "Suspicious PowerShell Encoded Command", the CommandLi
+],"gap_field":["encryption type","encryption-type","encrypti
+T1558.003 is only PARTIALLY covered: the 4769 encryption-typ
+Exclude the named updater, require an encoded-blob-length fl
+00","~100","106","100x"],"rule_b_edge":["indexed","index"],"
+B is ~100× cheaper (3ms vs 320ms per event), 1.2% vs 18% lic
+Promotion → flood → analyst burn → tuning → validated shadow
+"rv2":{"sev":"high","act":"escalate"},"rv3":{"sev":"medium",
+RV-1 critical + escalate (attackers read the same tooling do
+anges":["C1","C2","C3","C4"]}}
+Bypass fix + FP tuning + the CI tests proving both + catalog
+g":["t1","t3","t5"]}
+T-1, T-3, T-5 alert: long encoded blobs from untrusted origi
+Shadow-before-enforce, owned-or-no-merge, mandatory ATT&CK m
+,"logic"]],"fix":[["exclusion"],["length","floor"],["trusted
+Symptom: 4,000 alerts/day burying real work. Root: keyword-o
+cls":"fp","escalate":false},"r3":{"cls":"benign","escalate":
+FD-1 enters ops (validated, sector-relevant, timely). FD-3 i
+F3EAD: Find (PIRs) → Finish (collection plan) → Exploit → An
+tex":["{4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011}","4f5b2a10-9c3
+Campaign silent-trident-26, primary C2 cdn-metrics456.info, 
+"link_type":["technical"],"coverage":["2"],"red_flag":["serv
+Moderate confidence (their own words — respect it), the link
+30-day window (campaign-relevant but bounded), join IOC → eg
+"64512","as64512"],"registrar":["cheapreg-456","cheapreg456"
+Both domains share 198.51.100.77 on AS64512 (bulletproof hos
+Infrastructure first (prep), then delivery, then execution, 
+2":{"sev":"high","act":"escalate"},"q3":{"sev":"low","act":"
+Q-1 high + escalate (a real decision with a deadline — the P
+Pivot, coverage-map the TTPs, check exposure factors, write 
+g":["f1","f2","f4"]}
+Indicators carry machine-consumable PATTERNS: domain, hash, 
+Expiring IOC blocks prevent stale-infrastructure collateral 
+]],"ourstate":[["one host","1 host","one asset","host touche
+An honest exec brief: actor described by evidence-linked clu

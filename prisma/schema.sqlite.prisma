@@ -1,0 +1,450 @@
+// ────────────────────────────────────────────────────────────────
+// U1 (v211.2): the SQLITE mirror of prisma/schema.prisma.
+//
+// The production datasource is PostgreSQL (prisma/schema.prisma);
+// local dev and the test suite run on the bundled SQLite seed via
+// the DATABASE_URL fallback in src/lib/db.ts (file: URLs). Prisma
+// fixes the engine at generate time, so the sqlite mirror needs its
+// own generated client:
+//
+//   prisma generate --schema prisma/schema.sqlite.prisma
+//     → prisma/generated/sqlite (gitignored, generated at build)
+//
+// tests/db-dual-provider-u1.test.ts asserts this file stays
+// model-identical to prisma/schema.prisma — only the generator
+// output and the datasource provider differ. Edit BOTH files
+// together (or update the parity test deliberately).
+// ────────────────────────────────────────────────────────────────
+generator client {
+  provider = "prisma-client-js"
+  output   = "./generated/sqlite"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Singleton analyst career profile (persists across shifts)
+model AnalystProfile {
+  id             String   @id @default("singleton")
+  xp             Int      @default(0)
+  totalTriages   Int      @default(0)
+  correctTriages Int      @default(0)
+  escalations    Int      @default(0)
+  incidentsClosed Int     @default(0)
+  playbooksUsed  Int      @default(0)
+  shiftCount     Int      @default(0)
+  guidedMode     Boolean  @default(true)
+  // v26 — the analyst's chosen goal role (Career view "Set as my goal"),
+  // persisted so the roadmap and next-action engine stay anchored across reloads
+  targetTrack    String?
+  // v30 — personal ATT&CK coverage: JSON { [mitreId]: count }, one count per
+  // classified alert / completed scenario carrying that technique
+  techniqueLog   String?
+  // v30 — calibration training log: JSON CalibrationEntry[] (capped in code)
+  calibrationLog String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Achievement {
+  id         String   @id
+  unlockedAt DateTime @default(now())
+}
+
+model LessonProgress {
+  id          String   @id
+  completedAt DateTime @default(now())
+  quizScore   Int?
+}
+
+// Amended / custom playbook steps ("create and amend playbooks")
+model PlaybookStep {
+  id          String  @id
+  playbookId  String
+  order       Int
+  title       String
+  description String
+  amended     Boolean @default(false)
+}
+
+// BATCH 6 (v219) — authoring beyond add-step: fully custom runbooks.
+// Rows here are playbooks the analyst authored in the UI (title,
+// severity, appliesTo tags); their steps live in PlaybookStep with
+// playbookId = the custom id, so the amendment pipeline serves them.
+model CustomPlaybook {
+  id          String   @id
+  title       String
+  description String
+  icon        String   @default("workflow")
+  severity    String   @default("Medium")
+  appliesTo   String   @default("")
+  createdAt   DateTime @default(now())
+}
+
+// v2 vulnerability management — per-finding lifecycle state (assignment,
+// workflow status, activity log, risk acceptance, verification attempts)
+model VulnAssignment {
+  id               String    @id
+  assignedTo       String
+  status           String    @default("Assigned")
+  note             String?
+  activity         String?   // JSON VmActivity[]
+  riskBy           String?
+  riskJustification String?
+  riskExpiresAt    DateTime?
+  fpJustification  String?
+  verifiedAt       DateTime?
+  attempts         Int       @default(0)
+  discoveredAt     DateTime?
+  updatedAt        DateTime  @updatedAt
+}
+
+// v2 vulnerability management — simulated zone / verification scan runs
+model ScanRun {
+  id              String    @id
+  zone            String
+  type            String    // discovery | credentialed | verification
+  status          String    // running | completed | cancelled
+  targetAssets    String    @default("[]") // JSON string[]
+  targetFindingId String?
+  startedAt       DateTime
+  durationMs      Int       @default(20000)
+  completedAt     DateTime?
+  newFindings     String    @default("[]")  // JSON finding ids
+  newResolved     String    @default("[]")  // JSON finding ids
+}
+
+// v17 — live SOC state snapshot (alerts, incidents, shift, playbook runs).
+// One row, gzipped JSON. Lets an in-progress shift survive server restarts
+// and dev reloads — the queue, notes, classifications and incidents come
+// back exactly as the analyst left them.
+model ShiftSnapshot {
+  id        String   @id @default("singleton")
+  data      String   // gzip + base64 of the serialized live state
+  alerts    Int      @default(0) // alert count in the snapshot (observability)
+  updatedAt DateTime @updatedAt
+}
+
+// v30 — Daily Challenge: one curated scenario per calendar day, everyone who
+// runs it gets the same scenario; streak = consecutive completed days.
+model DailyRun {
+  id          String   @id @default(cuid())
+  date        String   @unique // YYYY-MM-DD (analyst-local date)
+  dayNumber   Int
+  scenarioKey String
+  level       String
+  mode        String
+  score       Int
+  maxScore    Int
+  hintsUsed   Int
+  durationSec Int
+  completedAt DateTime @default(now())
+}
+
+// v30 — Cold Case archive: unclassified TRUE-POSITIVE alerts that aged out of
+// the live pool. The full alert snapshot stays server-side (it contains
+// grading truth); only safe display fields ever cross the API.
+model ColdCase {
+  id               String    @id @default(cuid())
+  templateKey      String
+  title            String
+  severity         String
+  category         String
+  reason           String
+  snapshot         String // JSON EngineAlert (server-only, never shipped)
+  sealedAt         DateTime  @default(now())
+  status           String    @default("cold") // cold | reopened | resolved
+  reopenedAlertId  String?
+  reopenedAt       DateTime?
+  resolvedAt       DateTime?
+}
+
+// v31 — Interview Room: completed L1/L2/L3 voice-panel interviews.
+// The question bank and grading rubrics live server-side only; this row
+// stores the sanitized outcome (ids, transcripts, scores) for history.
+model InterviewRun {
+  id          String   @id @default(cuid())
+  level       String   // L1 | L2 | L3
+  band        String   @default("") // v124: experience band at run time ('' = legacy rows)
+  mode        String   @default("knowledge") // v32: knowledge | hands-on
+  questionIds String   // JSON string[]
+  answers     String   // JSON [{ questionId, answer, score, aiScored, followUp? }]
+  avgScore    Int
+  voiceUsed   Boolean  @default(true) // voice I/O actually exercised
+  durationSec Int      @default(0)
+  completedAt DateTime @default(now())
+}
+
+// v13 — completed training-lab scenario attempts (skill-based assessment)
+model TrainingAttempt {
+  id              String   @id
+  scenarioKey     String
+  templateVersion String?  // v48 R7: TEMPLATE_VERSION at generation time (null on pre-v48 rows)
+  level           String   // L1 | L2 | L3
+  mode            String   // guided | independent | shift | ir | hunt | detection
+  difficulty      String   // standard | intermediate | advanced | expert
+  length          String   // quick | standard | full | extended
+  categories      String   // JSON string[]
+  skills          String   // JSON SkillId[]
+  pathId          String?  // training path context when launched from a path (real path progress)
+  score           Int      // earned points
+  maxScore        Int      // max possible points
+  skillScores     String   // JSON { [skillId]: { got, max } }
+  decisions       String   // JSON [{ id, kind, verdict, earned, max, skills, hintsUsed }]
+  hintsUsed       Int      @default(0)
+  durationSec     Int      @default(0)
+  completedAt     DateTime @default(now())
+}
+
+// ============================================================
+// v61 Phase 2 — Investigation Engine models
+// ============================================================
+
+// v61 — an investigation case opened on one or more alerts. The learner
+// works the case; grading data lives ONLY in ScenarioBlueprint (server
+// side) and ScoreRecord rows produced by graders, never the client.
+model Case {
+  id            String   @id @default(cuid())
+  scenarioKey   String   // blueprint scenario id (e.g. 'phish-to-c2')
+  blueprintId   String   // ScenarioBlueprint.id — immutable truth
+  analyst       String   @default("anonymous") // v60 P1.2 identity
+  tier          String   @default("L1")        // L1 | L2 | L3 working tier
+  status        String   @default("open")      // open | escalated | closed
+  openedAt      DateTime @default(now())
+  closedAt      DateTime?
+  verdict       String?  // final analyst verdict on disposition
+  verdictRationale String? // free text; graded against blueprint verdict
+  confidence    Int?     // 0-100 analyst confidence in the verdict
+  handoffs      Handoff[]
+  evidence      EvidenceItem[]
+  actions       ActionRecord[]
+  scores        ScoreRecord[]
+  report        CaseReport?
+}
+
+// v85 — the structured per-case investigation report (XLSX integration:
+// the Data Exfiltration Alert Investigation template shape — Alert Info →
+// Triage → Deep Dive → Containment & Closure). One per case, editable
+// while the case is open, frozen into the debrief at close. Auto-filled
+// sections are derived server-side at read time; only the analyst-input
+// deep-dive fields persist here.
+model CaseReport {
+  id          String   @id @default(cuid())
+  caseId      String   @unique
+  case        Case     @relation(fields: [caseId], references: [id])
+  // phase 3 — deep-dive investigation, the analyst-authored part
+  dataClassification String @default("") // sensitivity of involved data
+  behaviorAnalysis    String @default("") // UEBA: is this anomalous for the user?
+  destinationReputation String @default("") // known-bad / high-risk / unapproved?
+  logCorrelation      String @default("") // timeline built from other sources
+  endpointAnalysis    String @default("") // malware / staging / tools on the host
+  businessImpact      String @default("") // regulatory, reputational, operational
+  iocs                String @default("") // malicious artifacts found (free text)
+  // phase 4 — closure notes the analyst adds beyond recorded actions
+  finalNotes  String   @default("") // summary & recommendations
+  updatedAt   DateTime @updatedAt
+}
+
+// v61 — L1 → L2 → L3 handoff with the gate the receiving tier checks.
+model Handoff {
+  id        String   @id @default(cuid())
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id])
+  fromTier  String   // L1 | L2
+  toTier    String   // L2 | L3
+  ticket    String?  // L1→L2 gate: ticket reference
+  brief     String?  // L2 gate: investigation brief text
+  createdAt DateTime @default(now())
+  gateErrors String? // JSON string[] — validation issues found at creation
+}
+
+// v61 — collected evidence (query results the analyst chose to preserve).
+// Only collected items can be cited by escalations/verdicts.
+model EvidenceItem {
+  id          String   @id @default(cuid())
+  caseId      String
+  case        Case     @relation(fields: [caseId], references: [id])
+  label       String   // analyst label
+  source      String   // SimEvent source the query ran against
+  query       String   // the exact query text
+  eventIds    String   // JSON string[] — source SimEvent ids
+  collectedAt DateTime @default(now())
+  collectedBy String   // tier at collection time
+  integrityHash String // sha256 over event ids + payload (SIM integrity)
+  classification String @default("internal") // tlp-like marking
+  confidence  String   @default("medium") // analyst-stated confidence
+  custody     String   // JSON [{ at, by, action }] — custody log
+}
+
+// v61 — a response action the analyst took on the case (containment
+// proposals, executions). Phase 3 extends this with the lifecycle.
+model ActionRecord {
+  id         String   @id @default(cuid())
+  caseId     String
+  case       Case     @relation(fields: [caseId], references: [id])
+  kind       String   // e.g. isolate-host | block-ip | reset-account | acknowledge
+  target     String   // host/ip/account identifier acted on
+  status     String   @default("proposed") // proposed | authorized | executed-simulated | verified (Phase 3)
+  note       String?
+  createdAt  DateTime @default(now())
+}
+
+// v61 — grading output (server-side only). Never sent whole to a browser;
+// the case-result view projects the public summary.
+model ScoreRecord {
+  id        String   @id @default(cuid())
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id])
+  kind      String   // verdict | timeline | correlation | evidence-quality | confidence-calibration
+  earned    Int
+  max       Int
+  detail    String   // JSON grader payload (supported/unsupported links etc.)
+  createdAt DateTime @default(now())
+}
+
+// v61 — the immutable truth for a scenario: derived deterministically
+// from (scenarioKey, seed) by the shared pure library. Verdicts, event
+// graph, decoys, coverage map, expected findings. Grading data NEVER
+// leaves the server through public routes.
+model ScenarioBlueprint {
+  id          String   @id @default(cuid())
+  scenarioKey String
+  seed        Int
+  variantOf   String?  // template key + variant (v60.1) when derived
+  payload     String   // JSON: the full blueprint (verdict per alert, event
+                       // graph, 2-4 decoys, coverage map, expected findings)
+  createdAt   DateTime @default(now())
+
+  @@unique([scenarioKey, seed])
+}
+
+// v61 — the simulated event store: one row per telemetry event the
+// scenario's world produced. The investigation query layer reads THIS,
+// never the blueprint (which would leak answers).
+model SimEvent {
+  id        String   @id @default(cuid())
+  scenarioKey String
+  seed      Int
+  blueprintId String
+  ts        DateTime // event time (simulated clock)
+  source    String   // edr | proxy | iam | email | dns | ndr | siem | badge
+  host      String?
+  user      String?
+  ip        String?
+  fields    String   // JSON — source-specific payload
+  isDecoy   Boolean  @default(false) // blueprint decoy event (distractor)
+
+  @@index([scenarioKey, seed, source, ts])
+}
+
+/// v197: persisted voice-tutor conversation sessions (mentor memory)
+model TutorSession {
+  id          String    @id @default(cuid())
+  sessionId   String
+  view        String?
+  selectionId String?
+  mode        String?
+  level       String?
+  stepsDone   Int       @default(1)
+  hintsUsed   Int       @default(0)
+  tier2Actions Int      @default(0)
+  turns       String    @default("[]")
+  startedAt   DateTime  @default(now())
+  closedAt    DateTime?
+  debriefJson String?
+  timeSpentSec Int?
+  @@index([sessionId])
+}
+
+/// v166/v167: investigation case room sessions (solo checkride state)
+model InvestigationSession {
+  id           String   @id @default(cuid())
+  sessionId    String
+  scenarioId   String
+  attemptId    String
+  mode         String   @default("guided")
+  pins         String   @default("[]")
+  ticket       String   @default("[]")
+  actions      String   @default("[]")
+  chat         String   @default("[]")
+  grade        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  @@unique([sessionId, scenarioId, attemptId])
+  @@index([scenarioId])
+}
+
+// ────────────────────────────────────────────────────────────────
+// v213 (MULTIUSER) — learner accounts + isolated academy data.
+//
+// PRODUCT_MODE=MULTIUSER: usernames + scrypt-hashed passwords +
+// httpOnly session cookies; every academy artifact (progress rows,
+// exam attempts, certificates) is keyed by userId. Anonymous
+// visitors keep the shared singleton experience exactly as before.
+// tests/multiuser-isolation.test.ts pins the isolation.
+// ────────────────────────────────────────────────────────────────
+
+/// a registered learner — the username is the identity (no email infra)
+model User {
+  id           String    @id
+  username     String    @unique
+  passwordHash String
+  displayName  String?
+  createdAt    DateTime  @default(now())
+  lastLoginAt  DateTime?
+}
+
+/// an httpOnly session cookie row (id = the cookie token)
+model AuthSession {
+  id         String   @id
+  userId     String
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  @@index([userId])
+}
+
+/// one server-side exam attempt per (user, paper, attempt) — the
+/// autosave draft (answers/flags/elapsed) and the graded result both
+/// live here; cooldowns and attempt history derive from these rows.
+model ExamAttempt {
+  id             String    @id
+  userId         String
+  examId         String
+  mode           String    @default("cert") // practice | cert
+  seed           String
+  served         String    @default("[]")  // JSON served ids in attempt order
+  answers        String?   // JSON autosaved draft answers
+  flags          String?   // JSON autosaved flag state
+  elapsedSec     Int       @default(0)
+  status         String    @default("open") // open | submitted
+  score          Int?
+  total          Int?
+  pbqScore       Int?
+  pbqTotal       Int?
+  passed         Boolean?
+  scaledScore    Int?
+  sections       String?   // JSON section breakdown
+  topicBreakdown String?   // JSON topic breakdown
+  startedAt      DateTime  @default(now())
+  submittedAt    DateTime?
+  durationSec    Int?
+  @@index([userId, examId])
+}
+
+/// an issued certificate — id is the public credential id
+/// (verification page: /verify/<credentialId>, Phase C)
+model Certificate {
+  id          String   @id
+  userId      String
+  examId      String
+  name        String
+  courseCode  String
+  attemptId   String?
+  score       Int
+  scaledScore Int?
+  issuedAt    DateTime @default(now())
+  @@unique([userId, examId])
+}

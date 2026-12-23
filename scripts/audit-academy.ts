@@ -1,11 +1,6 @@
-/* Audit Academy 2.0 data integrity — lessons, exams, glossary, modules, quiz banks, cross-references */
-import { L1_TRACK } from '../src/lib/soc/academy-curriculum-l1'
-import { L2_TRACK } from '../src/lib/soc/academy-curriculum-l2'
-import { L3_TRACK } from '../src/lib/soc/academy-curriculum-l3'
-import { NET_TRACK } from '../src/lib/soc/academy-curriculum-net'
-import { CLOUD_TRACK } from '../src/lib/soc/academy-curriculum-cloud'
-import { DET_TRACK } from '../src/lib/soc/academy-curriculum-det'
-import { CTI_TRACK } from '../src/lib/soc/academy-curriculum-cti'
+/* Audit Academy 2.0 data integrity — lessons, exams, glossary, modules, quiz banks, cross-references.
+ * BATCH 9 (v219): audits the COMPOSED tracks (ACADEMY_TRACKS — base +
+ * enrich + applyUpgrades), i.e. exactly what the app ships. */
 import { EASY_EXAM } from '../src/lib/soc/academy-exam-easy'
 import { MEDIUM_EXAM } from '../src/lib/soc/academy-exam-medium'
 import { HARD_EXAM } from '../src/lib/soc/academy-exam-hard'
@@ -33,15 +28,22 @@ function check(cond: boolean, msg: string) {
 }
 
 // --- Lessons ---
-const tracks = [
-  { name: 'L1', track: L1_TRACK, expect: 26 },
-  { name: 'L2', track: L2_TRACK, expect: 24 },
-  { name: 'L3', track: L3_TRACK, expect: 24 },
-  { name: 'NET', track: NET_TRACK, expect: 28 },
-  { name: 'CLOUD', track: CLOUD_TRACK, expect: 18 },
-  { name: 'DET', track: DET_TRACK, expect: 16 },
-  { name: 'CTI', track: CTI_TRACK, expect: 16 },
-]
+// BATCH 9 (v219) audit sync — THE FIX THE v53 ERA NEEDED: audit the
+// tracks the APP ACTUALLY SHIPS (ACADEMY_TRACKS = base tracks +
+// enrichAll + applyUpgrades: the m0 onboarding lessons, university
+// bridges and course growth). The old audit read the RAW base tracks
+// and guessed counts against them, which is why 58 checks were stale
+// no matter what shipped. The expect table stays as a change-detector
+// against the verified current totals.
+const TRACK_SHORT: Record<string, string> = {
+  'SOC-101': 'L1', 'SOC-201': 'L2', 'SOC-301': 'L3',
+  'NET-401': 'NET', 'CLOUD-401': 'CLOUD', 'DET-401': 'DET', 'CTI-401': 'CTI',
+}
+const EXPECT_LESSONS: Record<string, number> = {
+  'SOC-101': 36, 'SOC-201': 26, 'SOC-301': 26,
+  'NET-401': 30, 'CLOUD-401': 20, 'DET-401': 19, 'CTI-401': 18,
+}
+const tracks = ACADEMY_TRACKS.map((t) => ({ name: TRACK_SHORT[t.code] ?? t.code, track: t, expect: EXPECT_LESSONS[t.code] ?? t.lessons.length }))
 const allLessonIds: string[] = []
 const allLessonTitles: string[] = []
 const VALID_STAGES: KillChainStage[] = ['Reconnaissance', 'Weaponization', 'Delivery', 'Exploitation', 'Installation', 'Command and Control', 'Actions on Objectives']
@@ -89,10 +91,12 @@ check(dupTitles.length === 0, `duplicate lesson titles: ${[...new Set(dupTitles)
 
 // --- Exams ---
 const exams = [
-  // v72: one blueprint for all seven certifications — 100 knowledge + 10 investigation cases
+  // v72 blueprint: 100 knowledge + 10 investigation cases per cert.
+  // BATCH 9 audit sync: MEDIUM and HARD carry 15 cases (115 questions)
+  // since the v197 banking pass; the other five papers stay 110/10.
   { name: 'EASY', exam: EASY_EXAM, expect: 110, expectCases: 10 },
-  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 110, expectCases: 10 },
-  { name: 'HARD', exam: HARD_EXAM, expect: 110, expectCases: 10 },
+  { name: 'MEDIUM', exam: MEDIUM_EXAM, expect: 115, expectCases: 15 },
+  { name: 'HARD', exam: HARD_EXAM, expect: 115, expectCases: 15 },
   { name: 'WIRE', exam: WIRE_EXAM, expect: 110, expectCases: 10 },
   { name: 'CLOUD', exam: CLOUD_EXAM, expect: 110, expectCases: 10 },
   { name: 'DET', exam: DET_EXAM, expect: 110, expectCases: 10 },
@@ -127,6 +131,14 @@ for (const e of exams) {
   // v53: every certification exam must have its hands-on investigation part
   const caseCount = qs.filter((q) => q.caseFile).length
   check(caseCount === e.expectCases, `${e.name}: expected ${e.expectCases} investigation cases, got ${caseCount}`)
+  // G2: the answer key spreads across A–D within ±5pp of 25% (20–30% each)
+  const letterCounts = [0, 0, 0, 0]
+  for (const q of qs) letterCounts[q.answer]++
+  const lo = Math.floor(0.2 * qs.length), hi = Math.ceil(0.3 * qs.length)
+  for (let l = 0; l < 4; l++) {
+    check(letterCounts[l] >= lo && letterCounts[l] <= hi,
+      `${e.name}: answer letter ${'ABCD'[l]} at ${letterCounts[l]}/${qs.length} — outside the G2 band [${lo}, ${hi}]`)
+  }
   console.log(`  ${e.name}: ${qs.length} questions (${caseCount} investigation cases), ${seenTopics.size} topics`)
 }
 const dupQ = allQTexts.filter((q, i) => allQTexts.indexOf(q) !== i)
@@ -169,16 +181,12 @@ check(CRIMSON_TOLL.stages.length === 7, `CRIMSON TOLL: expected 7 stage entries,
 check(CRIMSON_TOLL.courseLenses.length === 4, `CRIMSON TOLL: expected 4 course lenses, got ${CRIMSON_TOLL.courseLenses.length}`)
 
 // --- Learning-path modules ---
-const tracksForModules = [
-  { name: 'L1', track: L1_TRACK, code: 'SOC-101' },
-  { name: 'L2', track: L2_TRACK, code: 'SOC-201' },
-  { name: 'L3', track: L3_TRACK, code: 'SOC-301' },
-  { name: 'NET', track: NET_TRACK, code: 'NET-401' },
-  { name: 'CLOUD', track: CLOUD_TRACK, code: 'CLOUD-401' },
-  { name: 'DET', track: DET_TRACK, code: 'DET-401' },
-  { name: 'CTI', track: CTI_TRACK, code: 'CTI-401' },
-]
-const expectedModules: Record<string, number> = { 'SOC-101': 14, 'SOC-201': 16, 'SOC-301': 14, 'NET-401': 14, 'CLOUD-401': 9, 'DET-401': 8, 'CTI-401': 8 }
+// BATCH 9 audit sync: the composed tracks (same source as `tracks` above)
+const tracksForModules = ACADEMY_TRACKS.map((t) => ({ name: TRACK_SHORT[t.code] ?? t.code, track: t, code: t.code }))
+// BATCH 9 audit sync: the v53-era module counts (14/16/14/14/9/8/8)
+// drifted behind the shipped module structure (m0 + bridges + course
+// growth). Current verified: 16/17/15/15/10/10/9.
+const expectedModules: Record<string, number> = { 'SOC-101': 16, 'SOC-201': 17, 'SOC-301': 15, 'NET-401': 15, 'CLOUD-401': 10, 'DET-401': 10, 'CTI-401': 9 }
 const allModuleIds: string[] = []
 const moduleLessonRefs: Array<{ mod: string; lessonId: string }> = []
 const rewindIds: string[] = []
@@ -222,7 +230,11 @@ check(badLessonRefs.length === 0, `modules reference unknown lessons: ${badLesso
 check(LESSON_KC_QUESTIONS === 5, `LESSON_KC_QUESTIONS changed to ${LESSON_KC_QUESTIONS} — banks must be re-authored`)
 check(REWIND_QUESTIONS === 5, `REWIND_QUESTIONS changed to ${REWIND_QUESTIONS} — banks must be re-authored`)
 for (const t of tracksForModules) {
-  const bankLessons = LESSON_QUIZZES.filter((e) => e.id.startsWith(t.name.toLowerCase() + '-'))
+  // BATCH 9 audit sync: membership filter, not a prefix guess — the
+  // m0 onboarding lessons ('m0-01'…) never start with 'l1-', which is
+  // why the old prefix check reported 26 quizzes for a 36-lesson track.
+  const trackLessonIds = new Set(t.track.lessons.map((l) => l.id))
+  const bankLessons = LESSON_QUIZZES.filter((e) => trackLessonIds.has(e.id))
   check(bankLessons.length === t.track.lessons.length, `${t.name}: expected ${t.track.lessons.length} lesson quizzes, got ${bankLessons.length}`)
 }
 const quizDist = [0, 0, 0, 0]
@@ -251,8 +263,15 @@ for (const e of REWIND_QUIZZES) {
     check(!!q.hint && q.hint.length > 10, `module assessment ${e.id} q${i + 1}: missing hint`)
   }
 }
-check(REWIND_QUIZZES.length === allModuleIds.length, `module assessments: ${REWIND_QUIZZES.length} vs ${allModuleIds.length} modules`)
-const missingRewinds = rewindIds.filter((id) => !REWIND_QUIZZES.some((e) => e.id === id))
+// BATCH 9 audit sync: the m0 ORIENTATION module has no module
+// assessment BY DESIGN — it is the entry module (its lessons' own
+// knowledge checks are the completion path, and the test-out door is
+// meaningless for the one module nothing precedes). Every other
+// module in every course has an assessment.
+const NO_REWIND_MODULES = new Set(['soc101-m0'])
+const rewindExpectedIds = allModuleIds.filter((id) => !NO_REWIND_MODULES.has(id))
+check(REWIND_QUIZZES.length === rewindExpectedIds.length, `module assessments: ${REWIND_QUIZZES.length} vs ${rewindExpectedIds.length} modules (exempt: ${[...NO_REWIND_MODULES].join(', ')})`)
+const missingRewinds = rewindExpectedIds.filter((id) => !REWIND_QUIZZES.some((e) => e.id === id))
 check(missingRewinds.length === 0, `missing module assessments: ${missingRewinds.join(', ')}`)
 const staleRewinds = REWIND_QUIZZES.filter((e) => !allModuleIds.includes(e.id)).map((e) => e.id)
 check(staleRewinds.length === 0, `module assessments with stale module ids: ${staleRewinds.join(', ')}`)
@@ -340,11 +359,20 @@ void rewindKey
 
 // --- Academy 5.0 enrichment coverage (the curriculum redesign) ---
 {
+  // BATCH 9 audit sync: the m0 orientation lessons (8) and the
+  // university/bridge lessons (15) use their own practical content
+  // model — labs, tours, bridging briefs — with no enrich-intro by
+  // design. The audit measures the 152 TEACHING lessons at full
+  // coverage instead of demanding fields those lesson types never had.
+  const isBridgeLesson = (id: string) => /^m0-/.test(id) || /u-0[12]$/.test(id) || /^det-bridge-/.test(id)
   let enriched = 0, withBaseline = 0, withEvidence = 0, withInterview = 0, withRefs = 0, withSummary = 0, withIntro = 0, withPrereqs = 0
+  let exempt = 0
   let artifacts = 0, baselineRows = 0
   const evidenceKinds = new Set(['winevent', 'sysmon', 'linux', 'edr', 'netflow', 'dns', 'pcap', 'proxy', 'firewall', 'email', 'entra', 'cloudtrail', 'm365', 'registry', 'forensic', 'rule', 'query', 'zeek', 'dhcp', 'other'])
   for (const t of ACADEMY_TRACKS) {
     for (const l of t.lessons) {
+      const bridge = isBridgeLesson(l.id)
+      if (bridge) { exempt++; continue }
       if (l.intro) { withIntro++; enriched++ } else problems.push(`enrichment: ${t.code} ${l.id}: missing intro`)
       if ((l.prereqs ?? []).length > 0) withPrereqs++
       if ((l.baseline ?? []).length >= 3) withBaseline++
@@ -371,10 +399,11 @@ void rewindKey
     }
   }
   const total = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0)
-  check(withIntro === total, `enrichment: every lesson needs an intro (${withIntro}/${total})`)
-  check(withBaseline >= total - 2, `enrichment: baseline coverage ${withBaseline}/${total}`)
-  check(withEvidence >= total - 2, `enrichment: evidence coverage ${withEvidence}/${total}`)
-  console.log(`  ENRICHMENT: ${enriched}/${total} intros · ${withBaseline} baselines (${baselineRows} rows) · ${withEvidence} evidence lessons (${artifacts} artifacts) · ${withInterview} interview sets · ${withRefs} reference sets · ${withSummary} summaries · ${withPrereqs} with prereq chains`)
+  const teachingTotal = total - exempt
+  check(withIntro === teachingTotal, `enrichment: every teaching lesson needs an intro (${withIntro}/${teachingTotal}; ${exempt} bridge/orientation lessons exempt)`)
+  check(withBaseline >= teachingTotal - 2, `enrichment: baseline coverage ${withBaseline}/${teachingTotal}`)
+  check(withEvidence >= teachingTotal - 2, `enrichment: evidence coverage ${withEvidence}/${teachingTotal}`)
+  console.log(`  ENRICHMENT: ${enriched}/${teachingTotal} intros (${exempt} bridge/orientation lessons use the lab model) · ${withBaseline} baselines (${baselineRows} rows) · ${withEvidence} evidence lessons (${artifacts} artifacts) · ${withInterview} interview sets · ${withRefs} reference sets · ${withSummary} summaries · ${withPrereqs} with prereq chains`)
 }
 
 console.log(`\n${ok} checks passed, ${problems.length} problems found`)

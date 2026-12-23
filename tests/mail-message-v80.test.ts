@@ -85,7 +85,10 @@ describe('v80: the raw source is a real RFC 5322 + MIME message', () => {
       if (e.replyTo) expect(m.rawSource.includes(`Reply-To: ${e.replyTo}`)).toBe(true)
       for (const at of e.attachments) expect(m.rawSource.includes(`filename="${at.name}"`)).toBe(true)
       // authentication tokens reflect the evidence auth outcome
-      const spfTok = `spf=${/^pass/i.test(e.spf.trim()) ? 'pass' : /^softfail/i.test(e.spf.trim()) ? 'softfail' : 'fail'}`
+      // (v72: 'none' is a real outcome for unsigned mail — the tiered
+      // corpus ships stories with no SPF record at all)
+      const spfRaw = e.spf.trim()
+      const spfTok = `spf=${/^pass/i.test(spfRaw) ? 'pass' : /^softfail/i.test(spfRaw) ? 'softfail' : /^none/i.test(spfRaw) ? 'none' : 'fail'}`
       expect(m.rawSource.includes(spfTok)).toBe(true)
     }
   })

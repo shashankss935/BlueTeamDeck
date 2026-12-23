@@ -4,6 +4,7 @@
 // beyond the public scenario list.
 import { NextRequest, NextResponse } from 'next/server'
 import { parseScenarioDoc, validateScenarioDoc } from '@/lib/soc/investigation/expansion'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,8 +12,17 @@ const MAX_DOC = 20_000
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json().catch(() => ({}))) as { doc?: string }
-    const doc = typeof body.doc === 'string' ? body.doc : ''
+    // v199 U2: platform-wide guard — per-IP throttle + body cap; the
+    // doc-length and parse validation below stays as the domain checks.
+    const g = await guard(req, {
+      route: 'scenario-authoring',
+      limit: 10,
+      windowMs: 60_000,
+      maxBodyBytes: 32_769,
+      fields: { doc: { kind: 'string', max: 20_000 } },
+    })
+    if (!g.ok) return NextResponse.json(await g.response!.json(), { status: g.response!.status })
+    const doc = ((g.body as { doc?: string } | null)?.doc) ?? ''
     if (!doc.trim()) return NextResponse.json({ error: 'doc required (YAML or JSON text)' }, { status: 400 })
     if (doc.length > MAX_DOC) return NextResponse.json({ error: `doc too long (>${MAX_DOC} chars)` }, { status: 400 })
     const parsed = parseScenarioDoc(doc)

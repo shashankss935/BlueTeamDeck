@@ -50,8 +50,10 @@ describe('v55: career track curriculum integrity', () => {
 
 describe('v55: exam counts in copy match the real meta', () => {
   test('career-gate exams are 110 questions (stale "100" copy is gone)', () => {
+    // v156: the L2/L3 gates carry 15 cases → 115 questions; the L1 gate keeps 110
     const careerCounts = ACADEMY_EXAM_META.filter((e) => ['easy', 'medium', 'hard'].includes(e.id)).map((e) => e.count)
-    for (const c of careerCounts) expect(c).toBe(110)
+    for (const c of careerCounts) expect([110, 115]).toContain(c)
+    expect(careerCounts[0]).toBe(110) // easy (L1)
     const coursesText = JSON.stringify(CAREER_TRACKS.flatMap((t) => trackCourses(t.id)))
     expect(coursesText).not.toContain('100 questions')
   })

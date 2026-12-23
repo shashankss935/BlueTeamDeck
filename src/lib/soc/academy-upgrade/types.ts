@@ -13,13 +13,14 @@
 //   • `currency` must cover EVERY existing lesson id of the
 //     track — a missing or unknown id throws loudly.
 //   • `newLessons` ids must be globally unique (`<prefix>u-NN`).
-//   • every new lesson needs 5 KC questions (`newQuiz`) and the
-//     new module needs its module-assessment quiz (`newRewind`).
+//   • every new lesson needs 5 KC questions and the new module
+//     needs its module-assessment quiz — authored in ./quizzes/
+//     (server-only since U3; never inside this client-reachable
+//     payload type).
 //   • `sources` are REAL urls the author actually opened —
 //     fabricated references are worse than none.
 // ============================================================
 import type { TrackLesson } from '../academy-types'
-import type { QuizBankEntry } from '../academy-quiz-types'
 import type { TrainingSelection } from '../training/types'
 
 /** One researched currency block appended to an existing lesson's sections. */
@@ -38,6 +39,8 @@ export interface UpgradeModule {
   /** hands-on lab preset — launches the Training Lab with this selection */
   lab: TrainingSelection
   labTitle: string
+  /** v93: skill milestone label (derived at merge when absent) */
+  milestone?: string
 }
 
 /** The per-track upgrade payload authored by the research agents. */
@@ -48,10 +51,9 @@ export interface TrackUpgrade {
   currency: Record<string, UpgradeCurrencyBlock>
   /** 2 new full lessons (core fields; enrichment is not required) */
   newLessons: TrackLesson[]
-  /** 5-question KC bank per new lesson (server-side only) */
-  newQuiz: QuizBankEntry[]
-  /** the new module's module-assessment (rewind) quiz, keyed by newModule.id */
-  newRewind: QuizBankEntry
+  // U3 (v211.2): newQuiz/newRewind moved OUT of the client-reachable
+  // payload into ./quizzes/<track>.ts (server-only). Keeping answer
+  // data here shipped every answer key in the client JS bundle.
   /** the closing module that slots the new lessons into the navigator */
   newModule: UpgradeModule
   /** real sources opened during research — https urls */

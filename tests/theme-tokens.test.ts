@@ -1,0 +1,101 @@
+// v105 theme-token guard — closes the "two theming systems" drift class.
+//
+// The semantic token block in src/app/globals.css (:root/.dark: --bg-*,
+// --sev-*, --chart-*, --text-*, --accent-*) is the ONE source for every
+// surface that re-themes with the app. This test scans all SOC components
+// for hardcoded hex colors and enforces an exact, per-file allowlist of the
+// deliberate fixed-identity exceptions:
+//
+//   aar-view             102 — the AAR is a fixed-light PAPER DOCUMENT
+//                              (printable, both themes) — its palette is the
+//                              document's own, like the exported reports;
+//                              v112 MDR debrief builder reuses the same
+//                              print palette, hence the higher cap
+//   terminal-view         31 — CRT terminal identity (the ir-shell console:
+//                              bg-black/40 monitor + per-command ink set)
+//   link-analysis/*       41 — graph data palette (entity-type colors) +
+//                              fixed-dark canvas ink
+//   network-view          17 — SVG gradient stops (beam/flow glows) — data-
+//                              driven fills on the fixed-dark canvas
+//   intel-view             2 — console raw-intel blob + cobalt ramp comments
+//   hunt-view             10 — exported report HTML (document.write, no app CSS)
+//   triage-view            2 — v186 SPL/KQL .crt monitor frame inks
+//   scenario-workspace     3 — console-dark rawLog blocks
+//   interaction.tsx        5 — canvas confetti (canvas 2D can't resolve var())
+//   inspector/entity-rail   2 — palette-driven accents (data, not theme)
+//   dashboard-view        36 — sev ramp constants + spark stroke inks (data)
+//   vulns-view            10 — sev ramp constants + CVSS gradient stops
+//   detections-view        6 — band SVG gradient stops (fixed identity)
+//   career-view            2 — radar print palette (exported document)
+//   bits.tsx               1 — ACCENT_INK spark default (data ink)
+//   link-analysis/index    3 — strength dot ink (graph data palette)
+//
+// EVERY OTHER soc component + ui/chart must contain ZERO hex colors.
+// Lowering a count is fine (delete the entry); exceeding one means someone
+// hardcoded a color — route it through globals.css tokens instead, or
+// consciously extend the allowlist with a justification comment.
+import { describe, test, expect } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+const ROOT = join(import.meta.dir, '..', 'src', 'components')
+
+const ALLOWED: Record<string, number> = {
+  'soc/aar-view.tsx': 102, // fixed-light paper document (see header)
+  'soc/terminal-view.tsx': 31, // CRT console identity: monitor frame + per-command inks
+  'soc/link-analysis/palette.tsx': 24,
+  'soc/link-analysis/graph-canvas.tsx': 12,
+  'soc/network-view.tsx': 17, // SVG gradient stops on the fixed-dark canvas
+  'soc/intel-view.tsx': 2,
+  'soc/hunt-view.tsx': 10, // exported report HTML (document.write, no app CSS)
+  'soc/triage-view.tsx': 2, // v186 SPL/KQL .crt monitor frame inks
+  // v108: the rawLog console pre moved into siem-alert-record (token-based
+  // console-dark/zinc classes) — the remaining hexes are the v200 rawLog crt inks
+  'soc/training/scenario-workspace.tsx': 3,
+  'soc/link-analysis/inspector.tsx': 1,
+  'soc/link-analysis/entity-rail.tsx': 1,
+  'soc/interaction.tsx': 5, // canvas confetti (canvas 2D can't resolve var())
+  'soc/dashboard-view.tsx': 36, // sev ramp constants + spark data inks
+  'soc/vulns-view.tsx': 10, // sev/CVSS data ramp + gradient stops
+  'soc/detections-view.tsx': 6, // band SVG gradient stops
+  'soc/career-view.tsx': 2, // radar print palette (document identity)
+  'soc/link-analysis/index.tsx': 3, // strength dot ink (graph data palette)
+  'soc/bits.tsx': 1, // ACCENT_INK spark default (data ink, feeds Spark SVG)
+}
+
+const HEX = /#[0-9a-fA-F]{6}\b/g
+
+function walk(dir: string): string[] {
+  const out: string[] = []
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e)
+    if (statSync(p).isDirectory()) out.push(...walk(p))
+    else if (/\.tsx?$/.test(e)) out.push(p)
+  }
+  return out
+}
+
+describe('v105 theme tokens — no hardcoded hex outside the allowlist', () => {
+  const files = [...walk(join(ROOT, 'soc')), join(ROOT, 'ui', 'chart.tsx')]
+
+  test('scan found the expected file set (sanity)', () => {
+    expect(files.length).toBeGreaterThan(60)
+  })
+
+  for (const f of files) {
+    const rel = f.slice(f.indexOf('components/') + 'components/'.length)
+    const allowed = ALLOWED[rel] ?? 0
+    test(`${rel} ≤ ${allowed} hex literals`, () => {
+      const src = readFileSync(f, 'utf8')
+      const n = (src.match(HEX) ?? []).length
+      expect(n).toBeLessThanOrEqual(allowed)
+      if (allowed > 0 && n < allowed) {
+        // a fixed-identity surface shrank — good; the allowlist entry should
+        // be updated. Fail to force the conscious edit (comment says why).
+        throw new Error(
+          `${rel}: ${n}/${allowed} hex literals — lower the ALLOWED entry in tests/theme-tokens.test.ts`,
+        )
+      }
+    })
+  }
+})

@@ -4,20 +4,25 @@ import type { VmScanType, VmStatus } from '@/lib/soc/vuln-mgmt'
 import {
   classifyAlert, escalateAlert, resolveAlert, startInvestigation, addNote, deleteAlert,
   incidentStep, incidentLessons, incidentClose, incidentComment,
-  playbookStepDone, playbookAddStep, playbookRemoveStep,
+  playbookStepDone, playbookAddStep, playbookRemoveStep, playbookCreate, playbookDeleteCustom, playbookMoveStep,
   vmAssign, vmSetStatus, vmNote, vmRiskAccept, vmFalsePositive, vmScanStart, vmScanCancel,
   completeLesson,
   shiftAction, setGuidedMode, resetProgress,
   trackView, openPeerAlert, checkListItem, executeContainment,
   adjustSeverity, saveClosureSummary, createCampaignIncident, createManualIncident,
   redactAlert, reportPhishAlert, mailGatewayAction, setTargetTrack,
+  newShiftQueue,
 } from '@/lib/soc/store'
+import { adminGateOk } from '@/lib/soc/admin-gate'
+import { guard } from '@/lib/soc/request-guard'
+import { userForRequest } from '@/lib/soc/auth'
+import { gateLesson } from '@/lib/soc/academy-prereq-gate'
 import type { ActionOutcome } from '@/lib/soc/store'
 
 export const dynamic = 'force-dynamic'
 
 type Action =
-  | { type: 'classify'; alertId: string; classification: GroundTruth; confidence?: number }
+  | { type: 'classify'; alertId: string; classification: GroundTruth; confidence?: number; guideMode?: string; discriminatingEvidence?: string }
   | { type: 'investigate'; alertId: string }
   | { type: 'note'; alertId: string; text: string }
   | { type: 'alert-delete'; alertId: string }
@@ -41,6 +46,9 @@ type Action =
   | { type: 'playbook-step'; playbookId: string; stepId: string }
   | { type: 'playbook-add-step'; playbookId: string; title: string; description: string }
   | { type: 'playbook-remove-step'; stepId: string }
+  | { type: 'playbook-create'; title: string; description: string; severity: string; appliesTo: string[]; steps: Array<{ title: string; description: string }> }
+  | { type: 'playbook-delete'; playbookId: string }
+  | { type: 'playbook-move-step'; stepId: string; dir: 'up' | 'down' }
   | { type: 'vm-assign'; findingId: string; team: string }
   | { type: 'vm-status'; findingId: string; status: VmStatus }
   | { type: 'vm-note'; findingId: string; text: string }
@@ -51,16 +59,21 @@ type Action =
   | { type: 'lesson-complete'; lessonId: string }
   | { type: 'quiz-complete'; moduleId: string; score: number; total: number }
   | { type: 'shift'; action: 'start' | 'end' }
+  | { type: 'new-shift-queue' }
   | { type: 'guided-mode'; enabled: boolean }
   | { type: 'reset' }
 
 export async function POST(req: NextRequest) {
-  let body: Action
-  try {
-    body = (await req.json()) as Action
-  } catch {
-    return NextResponse.json({ ok: false, message: 'invalid JSON' }, { status: 400 })
-  }
+  // v199 U2: platform-wide guard — per-IP throttle (120/min covers the
+  // busiest legit shift: multi-classify runs ~40 actions in a burst)
+  // + 64 KiB body cap. Field-level truth stays in the switch below.
+  const g = await guard(req, { route: 'action', limit: 120, windowMs: 60_000 })
+  if (!g.ok) return NextResponse.json(await g.response!.json(), { status: g.response!.status })
+  const body = (g.body ?? {}) as Action
+  // v213 (MULTIUSER): academy writes (lesson-complete) bank to the
+  // signed-in learner's namespace; everything else is the shared
+  // simulation floor either way.
+  const actor = await userForRequest(req)
   try {
     // v13: every action result that carries an alert goes through redactAlert —
     // hidden grading truth never leaves the server pre-classification.
@@ -69,7 +82,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(r)
     }
     switch (body.type) {
-      case 'classify': return ship(await classifyAlert(body.alertId, body.classification, body.confidence))
+      case 'classify': return ship(await classifyAlert(body.alertId, body.classification, body.confidence, { mode: body.guideMode, discriminatingEvidence: body.discriminatingEvidence }))
       case 'investigate': return ship(await startInvestigation(body.alertId))
       case 'note': return ship(await addNote(body.alertId, body.text))
       case 'alert-delete': return ship(deleteAlert(body.alertId))
@@ -93,6 +106,9 @@ export async function POST(req: NextRequest) {
       case 'playbook-step': return ship(await playbookStepDone(body.playbookId, body.stepId))
       case 'playbook-add-step': return ship(await playbookAddStep(body.playbookId, body.title, body.description))
       case 'playbook-remove-step': return ship(await playbookRemoveStep(body.stepId))
+      case 'playbook-create': return ship(await playbookCreate({ title: body.title, description: body.description, severity: body.severity, appliesTo: body.appliesTo, steps: body.steps }))
+      case 'playbook-delete': return ship(await playbookDeleteCustom(body.playbookId))
+      case 'playbook-move-step': return ship(await playbookMoveStep(body.stepId, body.dir))
       case 'vm-assign': return ship(await vmAssign(body.findingId, body.team))
       case 'vm-status': return ship(await vmSetStatus(body.findingId, body.status))
       case 'vm-note': return ship(await vmNote(body.findingId, body.text))
@@ -100,14 +116,30 @@ export async function POST(req: NextRequest) {
       case 'vm-fp': return ship(await vmFalsePositive(body.findingId, body.justification))
       case 'vm-scan-start': return ship(await vmScanStart(body.zone, body.scanType))
       case 'vm-scan-cancel': return ship(await vmScanCancel(body.scanId))
-      case 'lesson-complete': return ship(await completeLesson(body.lessonId))
+      case 'lesson-complete': {
+        // v213 (G6): the module unlock chain gates lesson completion too
+        const g = await gateLesson(String(body.lessonId ?? ''), actor)
+        if (!g.ok) return NextResponse.json({ ok: false, locked: true, message: g.message }, { status: 403 })
+        return ship(await completeLesson(body.lessonId, actor))
+      }
       // v67: 'quiz-complete' REMOVED — it accepted a client-supplied score and
       // paid XP on it (a perfect certification exam for free). Quizzes and
       // exams are graded server-side by /api/soc/academy/quiz and
       // /api/soc/academy/exam, which call the same completeQuiz internally.
       case 'shift': return ship(await shiftAction(body.action))
+      // v215 (A6): the Triage control bar's fresh-queue button
+      case 'new-shift-queue': return ship(newShiftQueue())
       case 'guided-mode': return ship(await setGuidedMode(body.enabled))
-      case 'reset': return ship(await resetProgress())
+      // v199: reset wipes the whole learner profile — the one truly
+      // destructive debug action. When SOC_ADMIN_TOKEN is configured it
+      // now requires x-soc-admin-token (same gate as /intel/keys and the
+      // investigation routes); without a configured token the single-user
+      // training default stays open, as documented.
+      case 'reset': {
+        const gate = adminGateOk(req)
+        if (!gate.ok) return NextResponse.json({ ok: false, message: 'admin token required' }, { status: 403 })
+        return ship(await resetProgress())
+      }
       default: return NextResponse.json({ ok: false, message: 'unknown action' }, { status: 400 })
     }
   } catch (e) {

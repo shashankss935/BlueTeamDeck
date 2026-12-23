@@ -33,13 +33,17 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
   mk('aitm-session-theft', 'Session Theft', 'IAM', 'Critical', 6, (ctx) => {
     const extIp = extPick(ctx)
     const victimUser = intUser(ctx)
+    // v67(b): the gap is drawn ONCE in [3,12] and shared by prose and log —
+    // prose and rawLog can never disagree (the pre-merge fix over the zip's
+    // fixed 600s log gap vs random prose gap).
+    const gapMin = rr(3, 12)
     return {
     type: 'Session Theft', source: 'IAM', severity: 'Critical',
     title: 'Adversary-in-the-middle phishing stole a session token',
-    description: `Identity provider flagged a sign-in from ${extIp} using a VALID session token issued only ${rr(3, 12)} minutes earlier from a different country and ASN. The token was replayed through an AiTM proxy — the user never entered credentials on the attacker page; the whole authenticated session was lifted.`,
+    description: `Identity provider flagged a sign-in from ${extIp} using a VALID session token issued only ${gapMin} minutes earlier from a different country and ASN. The token was replayed through an AiTM proxy — the user never entered credentials on the attacker page; the whole authenticated session was lifted.`,
     srcIP: extIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'sso-gateway', username: victimUser,
-    rawLog: `{"ts":"${logTs(6)}","event":"session_token_replay","upn":"${victimUser}@corp.example","token_issued_at":"${logTs(600)}","issued_country":"DE","replay_country":"${pick(['SG', 'NL', 'US'])}","asn_diff":true,"mfa_satisfied":"yes (token inherits)","user_agent":"Mozilla/5.0 (Windows NT 10.0)","proxy_chain":"residential"}`,
+    rawLog: `{"ts":"${logTs(6)}","event":"session_token_replay","upn":"${victimUser}@corp.example","token_issued_at":"${logTs(6 + gapMin * 60)}","issued_country":"DE","replay_country":"${pick(['SG', 'NL', 'US'])}","asn_diff":true,"mfa_satisfied":"yes (token inherits)","user_agent":"Mozilla/5.0 (Windows NT 10.0)","proxy_chain":"residential"}`,
     mitreId: 'T1557', mitreName: 'Adversary-in-the-Middle', mitreTactic: 'Credential Access',
     groundTruth: 'True Positive',
     triageGuide: 'Token replay means MFA was already satisfied — do not trust "MFA passed". Revoke ALL refresh tokens and session cookies for the account, then hunt for mailbox rules and OAuth grants created after the replay instant.',
@@ -194,11 +198,15 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
   mk('mfa-new-device-after-risk', 'Account Takeover', 'IAM', 'Critical', 6, (ctx) => {
     const extIp = extPick(ctx)
     const victimUser = intUser(ctx)
-    const smallCount = rr(3,11)
+    // v67(b): the stated minutes == the log gap. The risky sign-in sits
+    // smallCount MINUTES before the MFA-change event stamp, and the prose
+    // quotes that same number, so both surfaces agree by construction.
+    const smallCount = rr(3, 11)
+    const riskyOffset = 20 + smallCount * 60
     return {
     type: 'Account Takeover', source: 'IAM', severity: 'Critical',
     title: 'New MFA method registered minutes after a risky sign-in',
-    description: `${victimUser} had a "risky sign-in" (unfamiliar IP, password spray residue) at ${logTs(28)}; ${smallCount} minutes later a NEW MFA authenticator was registered from a different IP and all other methods were REMOVED. The account lock is being changed from the inside.`,
+    description: `${victimUser} had a "risky sign-in" (unfamiliar IP, password spray residue) at ${logTs(riskyOffset)}; ${smallCount} minutes later a NEW MFA authenticator was registered from a different IP and all other methods were REMOVED. The account lock is being changed from the inside.`,
     srcIP: extIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'sso-gateway', username: victimUser,
     rawLog: `{"ts":"${logTs(20)}","event":"mfa_method_added","upn":"${victimUser}@corp.example","method":"authenticator_app","device":"Android; unknown model","ip":"${extIp}","risk_events":["atypical travel","password spray residue"],"minutes_after_risky_signin":${smallCount},"other_methods_removed":["phone_sms","backup_codes"]}`,
@@ -210,7 +218,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     enrichment: enrichmentFor('phishing'),
     }
   }),
-  mk('helpdesk-social-reset', 'Social Engineering', 'IAM', 'High', 5, (ctx) => {
+  mk('helpdesk-social-reset', 'Social Engineering', 'IAM', 'High', 9, (ctx) => {
     const extIp = extPick(ctx)
     const victimUser = intUser(ctx)
     return {
@@ -229,7 +237,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     enrichment: enrichmentFor('phishing'),
     }
   }),
-  mk('mailbox-forward-rule', 'Persistence', 'Email Gateway', 'High', 6, (ctx) => {
+  mk('mailbox-forward-rule', 'Persistence', 'Email Gateway', 'High', 9, (ctx) => {
     const extIp = extPick(ctx)
     const victimUser = intUser(ctx)
     const attackerDomain = domPick(ctx)
@@ -342,7 +350,7 @@ export const BATCH1_TEMPLATES: AlertTemplate[] = [
     enrichment: enrichmentFor('clean'),
     }
   }),
-  mk('noise-bulk-onboarding', 'Identity Operations', 'IAM', 'Info' as never, 6, (ctx) => {
+  mk('noise-bulk-onboarding', 'Identity Operations', 'IAM', 'Low', 6, (ctx) => {
     const count = rr(25,80)
     return {
     type: 'Identity Operations', source: 'IAM', severity: 'Low',

@@ -133,6 +133,37 @@ function profileKeyOf(inp: {
   if (has('renewal') || has('license') || has('subscription')) return 'vendor-impersonation'
   if (has('out of office') || has('town-hall') || has('town hall') || att('calendar.ics')) return 'mail-autoresponder-links'
   if (has('tracking') || has('shipment') || has('dhl')) return 'html-smuggling'
+  // ---------- v72 merge: the v104 tiered-corpus stories ----------
+  // order still matters; these are checked after the classics so the
+  // original fingerprints keep priority for their own stories.
+  if (att('mfa-reset.png') || (has('mfa') && /scan|qr|re-enroll/.test(subj))) return 'p1-phish-qr-code'
+  if (has('voicemail')) return 'p1-phish-voicemail'
+  if (has('shared a document') || /d0cusign/.test(from)) return 'p1-phish-shared-doc-lure'
+  if (has('secure message') || has('action required')) return 'p1-phish-o365-lookalike'
+  if (has('enrollment') || has('benefits survey') || has('open enrollment')) return /gift/.test(subj) ? 'p1-phish-survey-giftcard' : 'p1-phish-report-hr-benefits'
+  if (has('direct-deposit') || has('direct deposit')) return 'p1-phish-hr-payroll'
+  if (has('are you at your desk')) return 'p1-bec-ceo-fraud'
+  if (has('signing package') || has('project falcon')) return 'p1-phish-exec-whaling'
+  if (has('account was accessed') || has('webcam') || has('change your password now')) return 'p1-extortion-scam-email'
+  if (has('invoice #')) return 'p1-phish-invoice-scam'
+  if (has('reschedule delivery') || has('we missed you')) return 'p1-phish-postal'
+  if (has('bonus review') || (has('invitation') && /location|bonus|review/.test(subj + ' ' + inp.deliveryStatus))) return 'p1-phish-calendar-invite'
+  if (has('support session') || /helpdesk|it support|it helpdesk/.test(from)) return 'p1-phish-ita-lookalike'
+  if (has('partner bulletin')) return 'p1-dmarc-fail-vendor'
+  if (has('verification code')) return 'p1-phish-sms-registry'
+  if (has('fax')) return 'p1-phish-legacy-fax'
+  if (has('season') || has('greetings')) return 'p1-holiday-card-vendor'
+  if (has('reply-all') || has('townhall') || has('town hall')) return 'p1-mailflood-reply-all'
+  if (has('undelivered mail') || has('returned to sender')) return 'p1-bounce-backscatter'
+  if (has('open-relay') || has('relay probe')) return 'p1-smtp-open-relay-test'
+  if (has('relay volume') || has('internal relay')) return 'p1-mail-relay-internal-open'
+  if (has('quota warning') || has('monitoring digest')) return 'p1-newsletter-rss-overquota'
+  if (has('backlog') || has('deferred')) return 'p1-mail-delayed-backlog'
+  if (has('forwarding discovered') || has('personal-mail')) return 'p1-gmail-staff-personal'
+  if (has('gift card') && !has('survey')) return 'p2-bec-tenant-email-spoof'
+  if (has('bank change') || has('vendor-14')) return 'p2-bec-vendor-bank-change'
+  if (has('callback verification') || has('approved by phone')) return 'p2-bec-deepfake-call'
+  if (has('clickchain') || has('c2') || /correlated/.test(inp.deliveryStatus)) return 'p2-mail-endpoint-clickchain'
   return 'generic'
 }
 
@@ -281,6 +312,196 @@ function profileFor(key: string, d: string, first: string, rand: () => number, c
         P('Rule details:\n  name: OneDrive Sync\n  condition: all incoming messages\n  action: forward to an external address (see mailbox settings)'),
         NOTE('If you did not create this rule, contact IT Security immediately and do not use the mailbox for sensitive correspondence.'),
         S('Mail System — automated notification'),
+      ] }
+    // ---------- v72 merge: the v104 tiered-corpus stories ----------
+    // Bodies are the LURE the recipient read — urgency, pretext, CTA —
+    // never the analyst verdict language from the alert description.
+    case 'p1-phish-o365-lookalike':
+      return { blocks: [
+        P(`Microsoft 365 protected your account — we detected a sign-in attempt from an unrecognized device. To keep your secure message pending in the queue, confirm your identity.`),
+        L('Review secure message', `https://${d}/login`),
+        NOTE('Messages pending verification are deleted after 24 hours.'),
+        S('Microsoft 365 — Security Team (do not reply)'),
+      ] }
+    case 'p1-phish-invoice-scam':
+      return { blocks: [
+        P(`Our records show invoice #13 remains unpaid past the agreed terms. The accounting copy is attached (the archive is password-protected per our security policy; the password follows in a separate message).`),
+        NOTE('Remittance must reach our account before month-end close. Late settlement may suspend the supply arrangement.'),
+        S('Billing Department — accounts receivable'),
+      ] }
+    case 'p1-phish-report-hr-benefits':
+      return { blocks: [
+        P('Open enrollment for the 2027 plan year closes TONIGHT at midnight. Any staff member who does not confirm elections will be rolled over to the default plan — this may change your premiums and dependent coverage.'),
+        L('Confirm your elections now', `https://${d}/enroll`),
+        NOTE('This is the final reminder. Elections cannot be changed after the window closes.'),
+        S('HR Benefits Team'),
+      ] }
+    case 'p1-bec-ceo-fraud':
+      return { blocks: [
+        P('Are you at your desk? I need something handled quietly before the board call.'),
+        P('Keep your phone on you — I\'ll follow up with the details shortly. Do not loop anyone else in yet.'),
+        S('Sent from my iPhone'),
+      ] }
+    case 'p1-extortion-scam-email':
+      return { blocks: [
+        P(`I have access to your account and I have been watching you. I know one of your passwords: it appears at the bottom of this message — change your password NOW if you want me to lose access.`),
+        P('Send the equivalent of $1,200 in Bitcoin to the wallet address in the subject line within 48 hours, or everything I recorded gets sent to your contacts.'),
+        NOTE(`Your old password: •••• (shown in full in the original message)`),
+        S('(no signature — anonymous sender)'),
+      ] }
+    case 'p1-phish-qr-code':
+      return { blocks: [
+        P('Your multi-factor authentication enrollment expires today. Scan the QR code in the attachment with your phone camera to re-enroll and avoid being locked out of all corporate services.'),
+        NOTE('Do not forward this message — the enrollment code is bound to your account.'),
+        S('IT Support — Identity Team'),
+      ] }
+    case 'p1-phish-shared-doc-lure':
+      return { blocks: [
+        P('mike.o shared a document with you: "Q4_Board_Pack_v3 (FINAL).pdf".'),
+        L('REVIEW DOCUMENT', `https://${d}/review`),
+        NOTE('Documents not opened within 14 days are returned to the sender.'),
+        S('D0cUSign — document notification service'),
+      ] }
+    case 'p1-phish-voicemail':
+      return { blocks: [
+        P('You have 1 new voicemail message (0:42) from an external caller.'),
+        P('Open the attached Voicemail.html file in your browser to play the message. If the player does not load, use the alternate playback link.'),
+        S('Corporate Voicemail — automated notification'),
+      ] }
+    case 'p1-phish-postal':
+      return { blocks: [
+        P('We attempted delivery of your parcel today but no one was available to sign. The package is held at the local depot and will be returned to the sender after 3 business days.'),
+        L('Reschedule delivery or arrange redelivery', `https://${d}/track`),
+        NOTE('Tracking reference and driver instructions are included in the reschedule portal.'),
+        S('Delivery Notifications — do not reply'),
+      ] }
+    case 'p1-phish-hr-payroll':
+      return { blocks: [
+        P('Before Friday\'s payroll run, all staff must confirm their direct-deposit details in the payroll portal. Unconfirmed accounts will be paid by paper check and may miss the run.'),
+        L('Confirm direct-deposit details', `https://${d}/payroll`),
+        NOTE('Bank detail changes submitted after Thursday 5 PM take effect the FOLLOWING pay period.'),
+        S('Payroll Services'),
+      ] }
+    case 'p1-phish-survey-giftcard':
+      return { blocks: [
+        P('Complete the 5-minute benefits survey and receive a $50 gift card. The survey closes Friday and cards are limited to the first 500 responses.'),
+        L('Start the survey', `https://${d}/survey`),
+        NOTE('Your corporate sign-in is required so the gift card can be issued to you.'),
+        S('People Team — Employee Experience'),
+      ] }
+    case 'p1-phish-exec-whaling':
+      return { blocks: [
+        P('The signing package for Project Falcon is ready. Legal has cleared the final redline; review and countersign today so we stay ahead of the announcement window.'),
+        L('Open the signing package', `https://${d}/sign`),
+        P('This message is confidential and intended for the named recipient only — do not forward inside or outside the firm.'),
+        S('Legal — Deal Team'),
+      ] }
+    case 'p1-phish-calendar-invite':
+      return { blocks: [
+        P('The People Team invited you to: "Q3 bonus review".'),
+        NOTE('When: Thursday 3:00 PM – 3:30 PM · Where: https://' + d + '/review (join link in the LOCATION field)'),
+        P('Accept the invite so the review can be prepared on time. Attendance is recorded.'),
+        S('People Team — via calendar'),
+      ] }
+    case 'p1-phish-ita-lookalike':
+      return { blocks: [
+        P('A critical security update is pending on your workstation. Our remote support session is required to apply it — the patch cannot be delivered automatically.'),
+        L('Download the support agent to start the session', `https://${d}/support/agent_setup.exe`),
+        NOTE('Sessions not completed within 24 hours will result in the device being quarantined from the network.'),
+        S('IT Helpdesk — Endpoint Operations'),
+      ] }
+    case 'p1-phish-legacy-fax':
+      return { blocks: [
+        P('FAX received from an external party — 4 pages, transmitted to the branch relay this morning.'),
+        NOTE('The TIFF attachment is the scanned original. Retransmission requests: reply with "RESEND" in the subject.'),
+        S('Branch fax gateway — legacy relay (automated)'),
+      ] }
+    case 'p1-phish-sms-registry':
+      return { blocks: [
+        P('Your verification code is 448172. It expires in 10 minutes.'),
+        NOTE('Delivery via email-to-SMS relay. Do not reply to this message — codes are generated automatically.'),
+        S('Corporate SMS Gateway'),
+      ] }
+    case 'p1-dmarc-fail-vendor':
+      return { blocks: [
+        P('Your monthly partner bulletin is ready: platform updates, co-marketing credits, and the Q1 campaign calendar.'),
+        L('Read the bulletin in the partner portal', `https://${d}/bulletin/2027-01`),
+        NOTE('You are receiving this because your account is an active partner. Manage preferences in the portal.'),
+        S('Partner Web — Monthly Bulletin'),
+      ] }
+    case 'p1-holiday-card-vendor':
+      return { blocks: [
+        P('Season\'s greetings from all of us at Meridian! Thank you for another year of partnership.'),
+        L('Open your card', `https://${d}/card`),
+        P('We look forward to working with you in the new year. — The Meridian team'),
+        S('Meridian — partner relations'),
+      ] }
+    case 'p1-mailflood-reply-all':
+      return { blocks: [
+        P('RE: All-staff town hall — logistics'),
+        Q('What time is the town hall? Will it be recorded?'),
+        P('Please stop replying to all — check the calendar invite. (sent to everyone, again)'),
+        S('various — 49 senders, 216 replies in 15 minutes'),
+      ] }
+    case 'p1-bounce-backscatter':
+      return { blocks: [
+        NOTE('Undelivered Mail Returned to Sender\n\nThis message was created automatically by mail delivery software.\n\nA message that you sent could not be delivered to one or more of its recipients. The following address(es) failed:\n\n  <' + first + '@corp.example>\n    host said: 550 unknown user (70 of 70 similar notices this 30 min)'),
+        S('MAILER-DAEMON — mail system automated response'),
+      ] }
+    case 'p1-smtp-open-relay-test':
+      return { blocks: [
+        NOTE('Gateway probe log — 160 relay attempts rejected from 203.0.113.88'),
+        P('RCPT TO attempts for external domains (gmail.com, yahoo.com, outlook.com …) were all rejected: relay access denied. The gateway is NOT an open relay. Source address added to the blocklist.'),
+        S('postmaster — gateway probe log (automated)'),
+      ] }
+    case 'p1-newsletter-rss-overquota':
+      return { blocks: [
+        NOTE('Monitoring digest #36 this hour — mailbox quota at 97%'),
+        P('The ops-shared monitoring bridge delivered 36 digest messages in the last hour. The mailbox-quota alarm on the same inbox generates an additional alert per digest (alert → mail → alert loop).'),
+        S('Monitoring bridge — automated'),
+      ] }
+    case 'p1-mail-delayed-backlog':
+      return { blocks: [
+        NOTE('Queue notice — deferred backlog flushing'),
+        P('An upstream outage (44 minutes) deferred 222 messages. The queue is now flushing; messages arrive in a burst but their original timestamps predate the flush. No action is required from recipients.'),
+        S('postmaster — mail queue (automated)'),
+      ] }
+    case 'p1-gmail-staff-personal':
+      return { blocks: [
+        NOTE('Policy finding — personal-mail forwarding discovered (22 mailboxes)'),
+        P('22 staff accounts forward inbound mail to personal addresses (gmail.com / hotmail.com). Sampled messages carry no sensitive labels; pattern is consistent with self-file-transfer and job search.'),
+        S('mail-policy — gateway policy engine (automated)'),
+      ] }
+    case 'p1-mail-relay-internal-open':
+      return { blocks: [
+        NOTE('Internal relay volume alert — build-fleet-11 (service credential)'),
+        P('The build service sent 190 messages this hour with marketing-shaped content (product newsletters, campaign drafts). The credential is valid and mail authenticates correctly — the sending SCOPE is wrong for a build server.'),
+        S('mail-policy — relay scope monitor (automated)'),
+      ] }
+    case 'p2-bec-tenant-email-spoof':
+      return { blocks: [
+        P('I\'m in a day of back-to-back meetings. I need you to pick up Apple gift cards for the client thank-you packets — 10 cards at $200 each.'),
+        P('Buy them from any store and send me the codes scratched off; expenses will be covered. Keep this between us for now — the client list is not final.'),
+        S('Sent from my mobile — apologies for brevity'),
+      ] }
+    case 'p2-bec-vendor-bank-change':
+      return { blocks: [
+        P('As discussed on our call, we have moved our banking to a new institution. Please update your records so future remittances go to the new account:'),
+        NOTE('Account name: Meridian Professional Services\nIBAN: •••• •••• •••• 4471 (full details in the attachment)\nEffective: this month\'s statement'),
+        P('Please confirm once the change is applied so we can reconcile.'),
+        S('Accounts Receivable — Meridian (from the 7-month payment thread)'),
+      ] }
+    case 'p2-bec-deepfake-call':
+      return { blocks: [
+        NOTE('Payment workflow record — wire #15 approval'),
+        P('Approval was taken by phone. The caller presented as the CFO and authorized the wire verbally; the mandatory callback verification FAILED (known number not in service / number mismatch). Payment is HELD pending out-of-band verification.'),
+        S('finance-approvals — payment workflow (automated record)'),
+      ] }
+    case 'p2-mail-endpoint-clickchain':
+      return { blocks: [
+        NOTE('Correlated incident — phish → click → payload → callback (blocked at stage 3)'),
+        P('The original phish was delivered 31 minutes before the click. The user clicked the link from fin-ws-14; the EDR behavior-blocked the payload execution and the firewall dropped the follow-up callback. Credential reset and host persistence sweep are pending.'),
+        S('soc — mail+EDR correlation (automated)'),
       ] }
     default:
       // unknown template: a generic but neutral message — subject + a line

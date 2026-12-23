@@ -1,7 +1,7 @@
 # ============================================================
-# CyberRange SOC — platform image (Next.js standalone, :3000)
+# BlueTeamDeck SOC — platform image (Next.js standalone, :3000)
 # Build from the repository root:
-#   docker build -f Dockerfile.platform -t cyberrange-platform .
+#   docker build -f Dockerfile.platform -t blueteamdeck-platform .
 # Used by docker-compose.yml (v60 P1.9).
 # ============================================================
 
@@ -28,5 +28,9 @@ COPY --from=build /app/prisma ./prisma
 # fresh sqlite volume mount point (named volume keeps data across rebuilds)
 RUN mkdir -p db
 EXPOSE 3000
-# ensure the sqlite file exists in the mounted volume, then serve
-CMD ["sh", "-c", "test -f db/custom.db || bunx prisma db push --accept-data-loss; exec bun server.js"]
+# v214: on first boot the named volume mounts EMPTY over /app/db, so the
+# standalone-bundled seed is hidden — the old bare `bunx prisma db push`
+# broke in v211 (schema.prisma became the postgres one and silently failed
+# against a file: URL). Provision a schema-complete db/custom.db from the
+# SQLITE mirror schema instead.
+CMD ["sh", "-c", "test -f db/custom.db || DATABASE_URL=file:./db/custom.db bunx prisma db push --accept-data-loss --schema prisma/schema.sqlite.prisma; exec bun server.js"]

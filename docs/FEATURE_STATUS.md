@@ -64,6 +64,6 @@
 | VM scan restart-recovery | `store.ts:1229-1240` | verification scans re-queued after restart |
 | Debug "reset" action | `store.ts` via `/api/soc/action {type:'reset'}` | wipes profile state — unauthenticated (risk) |
 | Career report export (.txt) | `career-view.tsx exportReport` | client-side |
-| Vuln CSV export | `/api/soc/vuln/export` | filename typo "cybersrange-soc-findings.csv" |
+| Vuln CSV export | `/api/soc/vuln/export` | filename typo "blueteamdeck-findings.csv" |
 | Exam balancing (seeded shuffle) | `exam-balance.ts` | deterministic per exam+day |
 | Confetti/XP juice/rank-up celebration | `soc-app.tsx`, `interaction.tsx` | v21 |

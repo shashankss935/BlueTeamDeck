@@ -43,7 +43,12 @@ import { Button } from '@/components/ui/button'
 import { Panel, EmptyState } from './bits'
 import { cn } from '@/lib/utils'
 import { downloadText } from '@/lib/soc/report-export'
-import { DEEP_DIVE_FIELDS, type CaseReportData, type ReportAnalystInput } from '@/lib/soc/investigation-report'
+// v211 PERF: import from the client-safe shard. This used to import from
+// '@/lib/soc/investigation-report', whose top-level `import { ALERT_TEMPLATES }
+// from './shared/templates'` dragged the whole server-side alert-generation
+// bank (~1.1 MB: patterns-l1a…l3b + catalogue-v601-b1…b4) into the Training
+// Lab chunk — for ONE constant + two types.
+import { DEEP_DIVE_FIELDS, type CaseReportData, type ReportAnalystInput } from '@/lib/soc/investigation-report-fields'
 import {
   Briefcase, Play, Search, Database, FileCheck2, ArrowUpCircle, ShieldCheck,
   Gavel, ChevronRight, Loader2, RotateCcw, Lock, Trophy, Lightbulb, Radio,
@@ -88,18 +93,18 @@ type ReportSaveResponse = { ok?: boolean; error?: string }
 
 const TOKEN_KEY = (caseId: string) => `soc-inv-${caseId}`
 const DIFF_TONE: Record<string, string> = {
-  Training: 'border-teal-500/40 text-teal-300',
-  Standard: 'border-cyan-500/40 text-cyan-300',
-  Realistic: 'border-amber-500/40 text-amber-300',
-  Interview: 'border-fuchsia-500/40 text-fuchsia-300',
+  Training: 'border-sd-mint/40 text-sd-mint-text',
+  Standard: 'border-sd-cobalt/40 text-sd-cobalt-text',
+  Realistic: 'border-sd-sevhigh-btn/40 text-sd-sevhigh',
+  Interview: 'border-sd-cobalt/40 text-sd-cobalt-fixed-text',
 }
 const COVERAGE_TONE: Record<string, string> = {
-  available: 'text-emerald-300',
-  partial: 'text-amber-300',
-  delayed: 'text-amber-300',
-  'retention-expired': 'text-orange-300',
-  'not-configured': 'text-zinc-500',
-  'source-down': 'text-red-300',
+  available: 'text-sd-mint-text',
+  partial: 'text-sd-sevhigh',
+  delayed: 'text-sd-sevhigh',
+  'retention-expired': 'text-sd-orange-ink',
+  'not-configured': 'text-sd-sec-mid',
+  'source-down': 'text-sd-sevcrit',
 }
 
 async function api<T>(action: string, body: Record<string, unknown>, token?: string | null): Promise<{ status: number; data: T }> {
@@ -409,10 +414,10 @@ export function CaseRoom() {
   if (!caseId) {
     return (
       <div className="mx-auto max-w-4xl space-y-4">
-        <Panel title="Open an investigation case" right={<Briefcase className="h-4 w-4 text-cyan-300" />}>
-          <p className="px-4 pb-2 pt-1 text-xs leading-relaxed text-zinc-400">
+        <Panel title="Open an investigation case" right={<Briefcase className="h-4 w-4 text-sd-cobalt-text" />}>
+          <p className="px-4 pb-2 pt-1 text-xs leading-relaxed text-sd-sec">
             Pick a scenario, open a case at L1, and work it the way a real analyst does: query telemetry with KQL/SPL
-            (<code className="text-cyan-300">source=edr host=ws-1 | stats count by user</code>), collect evidence, climb the
+            (<code className="text-sd-cobalt-text">source=edr host=ws-1 | stats count by user</code>), collect evidence, climb the
             handoff ladder with gates, run the containment lifecycle, verify recovery, and file a one-shot verdict.
             The case is yours alone — the token issued at open is bound to you. Refresh-safe: evidence and tier are
             server state and survive a reload.
@@ -424,22 +429,22 @@ export function CaseRoom() {
                   onClick={() => setPicked(s.key)}
                   className={cn(
                     'rounded-lg border p-3 text-left transition-colors',
-                    picked === s.key ? 'border-cyan-400/60 bg-cyan-400/10' : 'border-zinc-800 hover:border-zinc-600',
+                    picked === s.key ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/10' : 'border-sd-line hover:border-sd-sec-dim',
                   )}
                 >
-                  <div className="text-sm font-medium text-zinc-100">{s.label}</div>
+                  <div className="text-sm font-medium text-sd-ink">{s.label}</div>
                   <div className="mt-1 flex items-center gap-1.5">
-                    <div className={cn('inline-block rounded border px-1.5 text-[10px]', DIFF_TONE[s.difficulty] ?? 'border-zinc-700 text-zinc-400')}>
+                    <div className={cn('inline-block rounded border px-1.5 text-[10px]', DIFF_TONE[s.difficulty] ?? 'border-sd-line-soft text-sd-sec')}>
                       {s.difficulty}
                     </div>
                     {/* v84: honest seen-count — fresh scenarios carry no badge */}
                     {s.seenCount ? (
-                      <span className="inline-block rounded border border-zinc-700 px-1.5 text-[10px] text-zinc-500" title={`You have opened ${s.seenCount} case${s.seenCount === 1 ? '' : 's'} on this scenario — fresh scenarios are listed first`}>
+                      <span className="inline-block rounded border border-sd-line-soft px-1.5 text-[10px] text-sd-sec-mid" title={`You have opened ${s.seenCount} case${s.seenCount === 1 ? '' : 's'} on this scenario — fresh scenarios are listed first`}>
                         seen ×{s.seenCount}
                       </span>
                     ) : null}
                   </div>
-                  <div className="mt-1 text-[11px] text-zinc-500">{s.stages} stages</div>
+                  <div className="mt-1 text-[11px] text-sd-sec-mid">{s.stages} stages</div>
                 </button>
               ))}
             </div>
@@ -447,17 +452,17 @@ export function CaseRoom() {
               <input
                 value={analyst} onChange={(e) => setAnalyst(e.target.value)}
                 placeholder="analyst id (defaults to a random handle)"
-                className="w-64 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600"
+                className="w-64 rounded-md border border-sd-line bg-sd-base px-3 py-1.5 text-xs text-sd-ink-2 placeholder:text-sd-sec-dim"
               />
               <Button onClick={() => void openCase()} disabled={!picked || busy} size="sm">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
                 Open case
               </Button>
             </div>
-            <p className="text-[10px] leading-relaxed text-zinc-500">
-              <span className="text-teal-300">Training</span> — guided, hints on · <span className="text-cyan-300">Standard</span> —
-              full workflow · <span className="text-amber-300">Realistic</span> — degraded coverage, benign twins among attack
-              stages · <span className="text-fuchsia-300">Interview</span> — no hints, calibration graded, one shot.
+            <p className="text-[10px] leading-relaxed text-sd-sec-mid">
+              <span className="text-sd-mint-text">Training</span> — guided, hints on · <span className="text-sd-cobalt-text">Standard</span> —
+              full workflow · <span className="text-sd-sevhigh">Realistic</span> — degraded coverage, benign twins among attack
+              stages · <span className="text-sd-cobalt-fixed-text">Interview</span> — no hints, calibration graded, one shot.
             </p>
           </div>
         </Panel>
@@ -472,15 +477,15 @@ export function CaseRoom() {
       {/* ---- left: query + coverage + containment + recovery ---- */}
       <div className="space-y-4">
         <Panel
-          title={<span className="flex items-center gap-2"><Database className="h-4 w-4 text-cyan-300" /> Case query (KQL/SPL subset)</span>}
-          right={<span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-cyan-300">{closed ? 'closed' : caseTier}</span>}
+          title={<span className="flex items-center gap-2"><Database className="h-4 w-4 text-sd-cobalt-text" /> Case query (KQL/SPL subset)</span>}
+          right={<span className="rounded bg-sd-line px-2 py-0.5 font-mono text-[11px] text-sd-cobalt-text">{closed ? 'closed' : caseTier}</span>}
         >
           <div className="flex items-center gap-2 px-4 py-3">
             <input
               value={q} onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') void runQuery() }}
               spellCheck={false}
-              className="flex-1 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-200 placeholder:text-zinc-600"
+              className="flex-1 rounded-md border border-sd-line bg-sd-base px-3 py-1.5 font-mono text-xs text-sd-ink-2 placeholder:text-sd-sec-dim"
               placeholder="source=edr | stats count by user"
             />
             <Button onClick={() => void runQuery()} disabled={busy} size="sm">
@@ -490,23 +495,23 @@ export function CaseRoom() {
               <FileCheck2 className="h-4 w-4" /> Collect
             </Button>
           </div>
-          {kqlError ? <div className="border-t border-zinc-800 bg-red-950/40 px-4 py-2 font-mono text-[11px] text-red-300">{kqlError}</div> : null}
+          {kqlError ? <div className="border-t border-sd-line bg-sd-sevcrit-ink/40 px-4 py-2 font-mono text-[11px] text-sd-sevcrit">{kqlError}</div> : null}
           {kqlResult ? (
-            <div className="border-t border-zinc-800">
-              <div className="flex items-center justify-between px-4 py-1.5 text-[11px] text-zinc-500">
+            <div className="border-t border-sd-line">
+              <div className="flex items-center justify-between px-4 py-1.5 text-[11px] text-sd-sec-mid">
                 <span>{kqlResult.total} match{kqlResult.total === 1 ? '' : 'es'}{kqlResult.truncated ? ' (truncated)' : ''}</span>
                 <span className="font-mono">{kqlResult.columns.join(', ')}</span>
               </div>
               <div className="max-h-[300px] overflow-auto">
                 <table className="w-full text-left font-mono text-[11px]">
-                  <thead className="sticky top-0 bg-zinc-900/95 text-zinc-400">
+                  <thead className="sticky top-0 bg-sd-surface/95 text-sd-sec">
                     <tr>{kqlResult.columns.map((c) => <th key={c} className="px-3 py-1.5 font-medium">{c}</th>)}</tr>
                   </thead>
                   <tbody>
                     {(kqlResult.statsGroups ?? kqlResult.rows).slice(0, 50).map((r, i) => (
-                      <tr key={i} className="border-t border-zinc-900 hover:bg-zinc-900/50">
+                      <tr key={i} className="border-t border-sd-surface hover:bg-sd-surface/50">
                         {kqlResult.columns.map((c) => (
-                          <td key={c} className="max-w-[220px] truncate px-3 py-1 text-zinc-300">{String(r[c] ?? '')}</td>
+                          <td key={c} className="max-w-[220px] truncate px-3 py-1 text-sd-sec-strong">{String(r[c] ?? '')}</td>
                         ))}
                       </tr>
                     ))}
@@ -515,60 +520,60 @@ export function CaseRoom() {
               </div>
             </div>
           ) : (
-            <div className="border-t border-zinc-800 px-4 py-3 text-[11px] text-zinc-500">
-              Try: <code className="text-cyan-300">| stats count by source</code> · <code className="text-cyan-300">source=proxy | sort -ts | head 10</code> · <code className="text-cyan-300">host="dc-1"</code> (quoted = exact)
+            <div className="border-t border-sd-line px-4 py-3 text-[11px] text-sd-sec-mid">
+              Try: <code className="text-sd-cobalt-text">| stats count by source</code> · <code className="text-sd-cobalt-text">source=proxy | sort -ts | head 10</code> · <code className="text-sd-cobalt-text">host="dc-1"</code> (quoted = exact)
             </div>
           )}
         </Panel>
 
         {/* coverage map — v70 */}
-        <Panel title={<span className="flex items-center gap-2"><Radio className="h-4 w-4 text-cyan-300" /> Telemetry coverage</span>}>
+        <Panel title={<span className="flex items-center gap-2"><Radio className="h-4 w-4 text-sd-cobalt-text" /> Telemetry coverage</span>}>
           {coverage ? (
             <div className="grid grid-cols-2 gap-1.5 px-4 py-3 sm:grid-cols-3">
               {Object.entries(coverage).map(([src, state]) => (
-                <div key={src} className="flex items-center justify-between rounded-md border border-zinc-800 px-2 py-1">
-                  <span className="font-mono text-[11px] text-zinc-300">{src}</span>
-                  <span className={cn('text-[10px]', COVERAGE_TONE[state] ?? 'text-zinc-400')}>{state}</span>
+                <div key={src} className="flex items-center justify-between rounded-md border border-sd-line px-2 py-1">
+                  <span className="font-mono text-[11px] text-sd-sec-strong">{src}</span>
+                  <span className={cn('text-[10px]', COVERAGE_TONE[state] ?? 'text-sd-sec')}>{state}</span>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="px-4 py-3 text-[11px] text-zinc-500">Loading coverage map…</div>
+            <div className="px-4 py-3 text-[11px] text-sd-sec-mid">Loading coverage map…</div>
           )}
-          <div className="border-t border-zinc-800 px-4 py-2 text-[10px] text-zinc-500">
+          <div className="border-t border-sd-line px-4 py-2 text-[10px] text-sd-sec-mid">
             An empty result never explains itself — check whether the source is partial, delayed, expired or not configured before trusting a blank.
           </div>
         </Panel>
 
         {/* hint ladder — v70 (hidden in Interview mode) */}
         {!interviewMode && stageList.length > 0 ? (
-          <Panel title={<span className="flex items-center gap-2"><Lightbulb className="h-4 w-4 text-amber-300" /> Copilot hint ladder</span>}>
+          <Panel title={<span className="flex items-center gap-2"><Lightbulb className="h-4 w-4 text-sd-sevhigh" /> Copilot hint ladder</span>}>
             <div className="space-y-3 px-4 py-3">
               {stageList.map((st, i) => (
-                <div key={st} className="rounded-md border border-zinc-800 p-2">
+                <div key={st} className="rounded-md border border-sd-line p-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-zinc-300">stage {i + 1} — {st}</span>
+                    <span className="text-[11px] font-medium text-sd-sec-strong">stage {i + 1} — {st}</span>
                     <div className="flex gap-1">
                       {([1, 2, 3] as const).map((lv) => (
                         <button key={lv} onClick={() => void askHint(st, lv)}
-                          className={cn('rounded border px-1.5 py-0.5 text-[10px]', hints[`${st}:${lv}`] ? 'border-amber-400/50 bg-amber-400/10 text-amber-200' : 'border-zinc-700 text-zinc-400 hover:border-zinc-500')}>
+                          className={cn('rounded border px-1.5 py-0.5 text-[10px]', hints[`${st}:${lv}`] ? 'border-sd-sevhigh/50 bg-sd-sevhigh/10 text-sd-sevhigh-text' : 'border-sd-line-soft text-sd-sec hover:border-sd-sec-mid')}>
                           L{lv}
                         </button>
                       ))}
                     </div>
                   </div>
-                  {hints[`${st}:1`] ? <div className="mt-1.5 text-[10px] leading-relaxed text-zinc-400"><span className="text-teal-300">what to ask:</span> {hints[`${st}:1`]}</div> : null}
-                  {hints[`${st}:2`] ? <div className="mt-1 text-[10px] leading-relaxed text-zinc-400"><span className="text-cyan-300">which source:</span> {hints[`${st}:2`]}</div> : null}
-                  {hints[`${st}:3`] ? <div className="mt-1 text-[10px] leading-relaxed text-zinc-400"><span className="text-amber-300">method:</span> {hints[`${st}:3`]}</div> : null}
+                  {hints[`${st}:1`] ? <div className="mt-1.5 text-[10px] leading-relaxed text-sd-sec"><span className="text-sd-mint-text">what to ask:</span> {hints[`${st}:1`]}</div> : null}
+                  {hints[`${st}:2`] ? <div className="mt-1 text-[10px] leading-relaxed text-sd-sec"><span className="text-sd-cobalt-text">which source:</span> {hints[`${st}:2`]}</div> : null}
+                  {hints[`${st}:3`] ? <div className="mt-1 text-[10px] leading-relaxed text-sd-sec"><span className="text-sd-sevhigh">method:</span> {hints[`${st}:3`]}</div> : null}
                 </div>
               ))}
-              <div className="text-[10px] text-zinc-500">Exercise only — the ladder points at questions and sources, never the answer.</div>
+              <div className="text-[10px] text-sd-sec-mid">Exercise only — the ladder points at questions and sources, never the answer.</div>
             </div>
           </Panel>
         ) : null}
         {interviewMode ? (
-          <Panel title={<span className="flex items-center gap-2"><Lock className="h-4 w-4 text-fuchsia-300" /> Interview mode</span>}>
-            <div className="px-4 py-3 text-[11px] leading-relaxed text-zinc-400">
+          <Panel title={<span className="flex items-center gap-2"><Lock className="h-4 w-4 text-sd-cobalt-fixed-text" /> Interview mode</span>}>
+            <div className="px-4 py-3 text-[11px] leading-relaxed text-sd-sec">
               Hints are disabled and no scaffolding is shown — this is the assessment tier. Your verdict confidence is graded for
               calibration: a wrong call made with high confidence costs more than the same call made with doubt.
             </div>
@@ -576,20 +581,20 @@ export function CaseRoom() {
         ) : null}
 
         {/* containment lifecycle — v70: real kind/target/asset-class control */}
-        <Panel title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-cyan-300" /> Containment lifecycle</span>}>
+        <Panel title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-sd-cobalt-text" /> Containment lifecycle</span>}>
           <div className="space-y-2 px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
               <select value={cKind} onChange={(e) => setCKind(e.target.value as typeof cKind)}
-                className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-200">
+                className="rounded-md border border-sd-line bg-sd-base px-2 py-1 font-mono text-[11px] text-sd-ink-2">
                 <option value="isolate-host">isolate-host</option>
                 <option value="block-ip">block-ip</option>
                 <option value="reset-account">reset-account</option>
               </select>
               <input value={cTarget} onChange={(e) => setCTarget(e.target.value)} spellCheck={false}
                 placeholder="target (host / ip / account from your results)"
-                className="min-w-[220px] flex-1 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-600" />
+                className="min-w-[220px] flex-1 rounded-md border border-sd-line bg-sd-base px-3 py-1.5 font-mono text-[11px] text-sd-ink-2 placeholder:text-sd-sec-dim" />
               <select value={cClass} onChange={(e) => setCClass(e.target.value)}
-                className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-200">
+                className="rounded-md border border-sd-line bg-sd-base px-2 py-1 font-mono text-[11px] text-sd-ink-2">
                 <option value="workstation">workstation (L2 approves)</option>
                 <option value="server">server (L2 approves)</option>
                 <option value="domain-controller">domain-controller (L3 approves)</option>
@@ -599,48 +604,48 @@ export function CaseRoom() {
                 <ShieldCheck className="h-4 w-4" /> propose → authorize → execute → verify
               </Button>
             </div>
-            <div className="text-[10px] leading-relaxed text-zinc-500">
+            <div className="text-[10px] leading-relaxed text-sd-sec-mid">
               One call walks the full lifecycle with the approver gates: DC/edge containment requires L3 authorization,
               verification requires L2+. The target must exist in this case&apos;s world. At L1 you may propose block-ip only —
               climb the ladder for isolate/reset authority.
             </div>
             {containment ? (
-              <div className="rounded-md border border-zinc-800 bg-zinc-950/60 p-2 font-mono text-[11px] leading-relaxed text-zinc-300">
-                <div>status : <span className="text-cyan-300">{containment.action?.status ?? containment.error}</span></div>
+              <div className="rounded-md border border-sd-line bg-sd-base/60 p-2 font-mono text-[11px] leading-relaxed text-sd-sec-strong">
+                <div>status : <span className="text-sd-cobalt-text">{containment.action?.status ?? containment.error}</span></div>
                 {containment.action ? <div>target : {containment.action.target} · class: {containment.action.assetClass}</div> : null}
                 {containment.action?.authorizedBy ? <div>authorizedBy: {containment.action.authorizedBy}</div> : null}
                 {containment.action?.verifiedBy ? <div>verifiedBy: {containment.action.verifiedBy}</div> : null}
                 {containment.engineResult ? (
-                  <div className="mt-1 text-zinc-400">
+                  <div className="mt-1 text-sd-sec">
                     engine: forwarded={String(containment.engineResult.forwarded)} cancelled={containment.engineResult.cancelled ?? 0}
                     {containment.engineResult.adversaryAdapted ? ' · adversary adapted (re-rolled infrastructure)' : ''}
                     {containment.engineResult.error ? ` (${containment.engineResult.error})` : ''}
                   </div>
                 ) : null}
-                {containment.errors?.length ? <div className="mt-1 text-red-300">{containment.errors.join('; ')}</div> : null}
+                {containment.errors?.length ? <div className="mt-1 text-sd-sevcrit">{containment.errors.join('; ')}</div> : null}
               </div>
             ) : null}
           </div>
         </Panel>
 
         {/* recovery — v70 */}
-        <Panel title={<span className="flex items-center gap-2"><HeartPulse className="h-4 w-4 text-emerald-300" /> Recovery</span>}>
+        <Panel title={<span className="flex items-center gap-2"><HeartPulse className="h-4 w-4 text-sd-mint-text" /> Recovery</span>}>
           <div className="space-y-2 px-4 py-3">
             <div className="flex items-center gap-2">
               <Button onClick={() => void runRecovery()} disabled={busy} size="sm" variant="outline">
                 <ClipboardCheck className="h-4 w-4" /> Grade restoration checks
               </Button>
-              <span className="text-[10px] text-zinc-500">active after a VERIFIED containment — per-asset-class checklist, evidence-cited checks earn credit</span>
+              <span className="text-[10px] text-sd-sec-mid">active after a VERIFIED containment — per-asset-class checklist, evidence-cited checks earn credit</span>
             </div>
             {recovery ? (
               <div className="space-y-2">
-                <div className="text-[11px] text-zinc-300">Recovery score: <span className="font-mono text-emerald-300">{recovery.earned}/{recovery.max}</span></div>
+                <div className="text-[11px] text-sd-sec-strong">Recovery score: <span className="font-mono text-sd-mint-text">{recovery.earned}/{recovery.max}</span></div>
                 {recovery.perAction.map((a) => (
-                  <div key={a.actionId} className="rounded-md border border-zinc-800 p-2">
-                    <div className="font-mono text-[10px] text-zinc-400">{a.kind} · {a.target} · {a.assetClass} — {a.earned}/{a.max}</div>
+                  <div key={a.actionId} className="rounded-md border border-sd-line p-2">
+                    <div className="font-mono text-[10px] text-sd-sec">{a.kind} · {a.target} · {a.assetClass} — {a.earned}/{a.max}</div>
                     <div className="mt-1 space-y-0.5">
                       {a.checklist.map((c) => (
-                        <div key={c.key} className="text-[10px] text-zinc-500">• {c.label} <span className="text-zinc-600">({c.expects})</span></div>
+                        <div key={c.key} className="text-[10px] text-sd-sec-mid">• {c.label} <span className="text-sd-sec-dim">({c.expects})</span></div>
                       ))}
                     </div>
                   </div>
@@ -653,43 +658,43 @@ export function CaseRoom() {
 
       {/* ---- right: the case ladder ---- */}
       <div className="space-y-4">
-        <Panel title="Case" right={<button onClick={closeCase} className="text-[11px] text-zinc-500 hover:text-zinc-300"><RotateCcw className="inline h-3 w-3" /> new case</button>}>
-          <div className="space-y-1 px-4 py-3 font-mono text-[11px] text-zinc-400">
-            <div>case : <span className="text-zinc-200">{caseId.slice(0, 14)}…</span></div>
+        <Panel title="Case" right={<button onClick={closeCase} className="text-[11px] text-sd-sec-mid hover:text-sd-sec-strong"><RotateCcw className="inline h-3 w-3" /> new case</button>}>
+          <div className="space-y-1 px-4 py-3 font-mono text-[11px] text-sd-sec">
+            <div>case : <span className="text-sd-ink-2">{caseId.slice(0, 14)}…</span></div>
             <div>scenario : {caseMeta?.label ?? result?.case.scenarioKey}</div>
             <div className="flex items-center gap-2">tier :
               <span className={cn('rounded border px-1.5',
-                caseTier === 'L1' ? 'border-teal-500/40 text-teal-300' : caseTier === 'L2' ? 'border-amber-500/40 text-amber-300' : 'border-fuchsia-500/40 text-fuchsia-300')}>
+                caseTier === 'L1' ? 'border-sd-mint/40 text-sd-mint-text' : caseTier === 'L2' ? 'border-sd-sevhigh-btn/40 text-sd-sevhigh' : 'border-sd-cobalt/40 text-sd-cobalt-fixed-text')}>
                 {caseTier}
               </span>
-              <span className="text-zinc-600">({caseMeta?.difficulty ?? '—'})</span>
+              <span className="text-sd-sec-dim">({caseMeta?.difficulty ?? '—'})</span>
             </div>
-            <div>status : <span className={closed ? 'text-emerald-300' : 'text-amber-300'}>{result?.case.status ?? 'open'}</span></div>
+            <div>status : <span className={closed ? 'text-sd-mint-text' : 'text-sd-sevhigh'}>{result?.case.status ?? 'open'}</span></div>
             <div>evidence : {evidence.length || result?.evidenceCount || 0} · handoffs : {result?.handoffCount ?? 0}</div>
           </div>
         </Panel>
 
         {/* evidence repository — v70: the citation source of truth */}
-        <Panel title={<span className="flex items-center gap-2"><FileCheck2 className="h-4 w-4 text-cyan-300" /> Evidence ({evidence.length})</span>}>
+        <Panel title={<span className="flex items-center gap-2"><FileCheck2 className="h-4 w-4 text-sd-cobalt-text" /> Evidence ({evidence.length})</span>}>
           {evidence.length ? (
             <div className="space-y-1.5 px-4 py-3">
               {evidence.map((e) => (
-                <label key={e.evidenceId} className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-zinc-800 px-2 py-1.5 hover:border-zinc-600">
+                <label key={e.evidenceId} className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-sd-line px-2 py-1.5 hover:border-sd-sec-dim">
                   <span className="flex min-w-0 items-center gap-2">
                     <input type="checkbox"
                       checked={cited.includes(e.evidenceId)}
                       onChange={(ev) => setCited((cs) => ev.target.checked ? [...cs, e.evidenceId] : cs.filter((x) => x !== e.evidenceId))}
-                      className="h-3 w-3 accent-cyan-400" />
-                    <span className="truncate font-mono text-[11px] text-zinc-200">{e.label}</span>
+                      className="h-3 w-3 accent-sd-cobalt-deep" />
+                    <span className="truncate font-mono text-[11px] text-sd-ink-2">{e.label}</span>
                   </span>
-                  <span className="shrink-0 text-[10px] text-zinc-500">{e.source} · {e.events} ev</span>
+                  <span className="shrink-0 text-[10px] text-sd-sec-mid">{e.source} · {e.events} ev</span>
                 </label>
               ))}
-              <div className="text-[10px] text-zinc-500">{cited.length} cited — citations gate the L3 handoff and verdict credit.</div>
+              <div className="text-[10px] text-sd-sec-mid">{cited.length} cited — citations gate the L3 handoff and verdict credit.</div>
             </div>
           ) : (
-            <div className="px-4 py-3 text-[11px] text-zinc-500">
-              No evidence yet. Run a query, then <span className="text-cyan-300">Collect</span> — verdict credit requires evidence that grounds it.
+            <div className="px-4 py-3 text-[11px] text-sd-sec-mid">
+              No evidence yet. Run a query, then <span className="text-sd-cobalt-text">Collect</span> — verdict credit requires evidence that grounds it.
             </div>
           )}
         </Panel>
@@ -700,122 +705,122 @@ export function CaseRoom() {
             frozen report in the debrief below. */}
         {!closed ? (
           <Panel
-            title={<span className="flex items-center gap-2"><FileText className="h-4 w-4 text-teal-300" /> Investigation report — deep dive</span>}
-            right={<span className="rounded border border-zinc-700 px-1.5 font-mono text-[10px] text-zinc-400">{reportFilled}/{DEEP_DIVE_FIELDS.length + 1} filled</span>}
+            title={<span className="flex items-center gap-2"><FileText className="h-4 w-4 text-sd-mint-text" /> Investigation report — deep dive</span>}
+            right={<span className="rounded border border-sd-line-soft px-1.5 font-mono text-[10px] text-sd-sec">{reportFilled}/{DEEP_DIVE_FIELDS.length + 1} filled</span>}
           >
             <div className="space-y-2.5 px-4 py-3">
-              <p className="text-[10px] leading-relaxed text-zinc-500">
-                The structured report real analysts file: <span className="text-zinc-300">Alert Information</span> and{' '}
-                <span className="text-zinc-300">Triage</span> auto-fill from your case state;{' '}
-                <span className="text-zinc-300">Containment &amp; Closure</span> fills from your recorded actions. This panel is
+              <p className="text-[10px] leading-relaxed text-sd-sec-mid">
+                The structured report real analysts file: <span className="text-sd-sec-strong">Alert Information</span> and{' '}
+                <span className="text-sd-sec-strong">Triage</span> auto-fill from your case state;{' '}
+                <span className="text-sd-sec-strong">Containment &amp; Closure</span> fills from your recorded actions. This panel is
                 yours — the deep-dive sections that turn telemetry into an assessment. It saves with the case and freezes at close.
               </p>
               {DEEP_DIVE_FIELDS.map((f) => (
                 <div key={f.key}>
-                  <label className="mb-0.5 block text-[10px] font-medium text-zinc-300" title={f.hint}>{f.label}</label>
+                  <label className="mb-0.5 block text-[10px] font-medium text-sd-sec-strong" title={f.hint}>{f.label}</label>
                   <textarea
                     value={reportDraft[f.key]}
                     onChange={(e) => setReportDraft((d) => ({ ...d, [f.key]: e.target.value }))}
                     rows={2}
                     placeholder={f.hint}
-                    className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-600"
+                    className="w-full rounded-md border border-sd-line bg-sd-base px-2 py-1 text-[11px] text-sd-ink-2 placeholder:text-sd-sec-dim"
                   />
                 </div>
               ))}
               <div>
-                <label className="mb-0.5 block text-[10px] font-medium text-zinc-300">Summary &amp; Recommendations (phase 4)</label>
+                <label className="mb-0.5 block text-[10px] font-medium text-sd-sec-strong">Summary &amp; Recommendations (phase 4)</label>
                 <textarea
                   value={reportDraft.finalNotes}
                   onChange={(e) => setReportDraft((d) => ({ ...d, finalNotes: e.target.value }))}
                   rows={3}
                   placeholder="A brief summary of the incident and recommendations for future prevention."
-                  className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-600"
+                  className="w-full rounded-md border border-sd-line bg-sd-base px-2 py-1 text-[11px] text-sd-ink-2 placeholder:text-sd-sec-dim"
                 />
               </div>
               <div className="flex items-center gap-2">
                 <Button onClick={() => void saveReport()} disabled={busy} size="sm" variant="outline">
                   <Save className="h-4 w-4" /> Save report
                 </Button>
-                <span className="text-[10px] text-zinc-500">server-side draft — survives refresh, freezes at close</span>
+                <span className="text-[10px] text-sd-sec-mid">server-side draft — survives refresh, freezes at close</span>
               </div>
             </div>
           </Panel>
         ) : null}
 
         {/* handoff ladder */}
-        <Panel title={<span className="flex items-center gap-2"><ArrowUpCircle className="h-4 w-4 text-cyan-300" /> Handoff ladder</span>}>
+        <Panel title={<span className="flex items-center gap-2"><ArrowUpCircle className="h-4 w-4 text-sd-cobalt-text" /> Handoff ladder</span>}>
           <div className="space-y-3 px-4 py-3">
             <div>
-              <div className="mb-1 text-[11px] font-medium text-zinc-400">L1 → L2 (ticket)</div>
+              <div className="mb-1 text-[11px] font-medium text-sd-sec">L1 → L2 (ticket)</div>
               <div className="flex gap-2">
                 <input value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="ticket ref (≥3 chars)"
-                  className="w-36 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200 placeholder:text-zinc-600" />
+                  className="w-36 rounded-md border border-sd-line bg-sd-base px-2 py-1 text-xs text-sd-ink-2 placeholder:text-sd-sec-dim" />
                 <Button size="sm" variant="outline" disabled={busy || caseTier !== 'L1'} onClick={() => void climbHandoff('L2')}>
                   <ChevronRight className="h-4 w-4" /> Escalate to L2
                 </Button>
               </div>
             </div>
             <div>
-              <div className="mb-1 text-[11px] font-medium text-zinc-400">L2 → L3 (brief + evidence citations)</div>
+              <div className="mb-1 text-[11px] font-medium text-sd-sec">L2 → L3 (brief + evidence citations)</div>
               <textarea value={brief} onChange={(e) => setBrief(e.target.value)} rows={2}
                 placeholder="investigation brief (≥30 chars) — what the evidence shows and why L3 authority is needed"
-                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200 placeholder:text-zinc-600" />
+                className="w-full rounded-md border border-sd-line bg-sd-base px-2 py-1 text-xs text-sd-ink-2 placeholder:text-sd-sec-dim" />
               <Button size="sm" variant="outline" disabled={busy || caseTier !== 'L2' || cited.length === 0} onClick={() => void climbHandoff('L3')}>
                 <ChevronRight className="h-4 w-4" /> Escalate to L3
               </Button>
-              {caseTier === 'L2' && cited.length === 0 ? <div className="mt-1 text-[10px] text-amber-400/80">cite evidence in the Evidence panel first — the L3 gate requires citations</div> : null}
+              {caseTier === 'L2' && cited.length === 0 ? <div className="mt-1 text-[10px] text-sd-sevhigh/80">cite evidence in the Evidence panel first — the L3 gate requires citations</div> : null}
             </div>
-            <div className="text-[10px] text-zinc-500">Tier is case state: the header can only downgrade it, and only a validated handoff advances it.</div>
+            <div className="text-[10px] text-sd-sec-mid">Tier is case state: the header can only downgrade it, and only a validated handoff advances it.</div>
           </div>
         </Panel>
 
         {/* verdict / debrief */}
         {!closed ? (
-          <Panel title={<span className="flex items-center gap-2"><Gavel className="h-4 w-4 text-cyan-300" /> Final verdict (one-shot)</span>}>
+          <Panel title={<span className="flex items-center gap-2"><Gavel className="h-4 w-4 text-sd-cobalt-text" /> Final verdict (one-shot)</span>}>
             <div className="space-y-2 px-4 py-3">
               <div className="flex flex-wrap gap-1">
                 {['escalate-incident', 'close-benign', 'close-false-positive'].map((v) => (
                   <button key={v} onClick={() => setVerdict(v)}
-                    className={cn('rounded-full border px-2.5 py-0.5 text-[11px]', verdict === v ? 'border-cyan-400/60 bg-cyan-400/10 text-cyan-200' : 'border-zinc-800 text-zinc-400 hover:border-zinc-600')}>
+                    className={cn('rounded-full border px-2.5 py-0.5 text-[11px]', verdict === v ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/10 text-sd-cobalt-pale' : 'border-sd-line text-sd-sec hover:border-sd-sec-dim')}>
                     {v}
                   </button>
                 ))}
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-20 shrink-0 text-[10px] text-zinc-500">confidence</span>
+                <span className="w-20 shrink-0 text-[10px] text-sd-sec-mid">confidence</span>
                 <input type="range" min={0} max={100} step={5} value={confidence}
                   onChange={(e) => setConfidence(Number(e.target.value))}
-                  className="h-1 flex-1 accent-cyan-400" />
-                <span className="w-8 shrink-0 font-mono text-[11px] text-zinc-300">{confidence}%</span>
+                  className="h-1 flex-1 accent-sd-cobalt-deep" />
+                <span className="w-8 shrink-0 font-mono text-[11px] text-sd-sec-strong">{confidence}%</span>
               </div>
-              <div className="text-[10px] text-zinc-500">Calibration is graded: right &amp; sure wins, wrong &amp; sure loses the most.</div>
+              <div className="text-[10px] text-sd-sec-mid">Calibration is graded: right &amp; sure wins, wrong &amp; sure loses the most.</div>
               <textarea value={rationale} onChange={(e) => setRationale(e.target.value)} rows={2}
                 placeholder="closure rationale — cite the evidence"
-                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200 placeholder:text-zinc-600" />
+                className="w-full rounded-md border border-sd-line bg-sd-base px-2 py-1 text-xs text-sd-ink-2 placeholder:text-sd-sec-dim" />
               <Button size="sm" disabled={busy} onClick={() => void submitVerdict()}>
                 <Gavel className="h-4 w-4" /> Submit verdict
               </Button>
-              <div className="flex items-center gap-1.5 text-[10px] text-amber-400/80"><AlertTriangle className="h-3 w-3" /> Once submitted the case closes and the answer is revealed — no second attempt.</div>
+              <div className="flex items-center gap-1.5 text-[10px] text-sd-sevhigh/80"><AlertTriangle className="h-3 w-3" /> Once submitted the case closes and the answer is revealed — no second attempt.</div>
             </div>
           </Panel>
         ) : (
-          <Panel title={<span className="flex items-center gap-2"><Trophy className="h-4 w-4 text-amber-300" /> Debrief</span>}>
+          <Panel title={<span className="flex items-center gap-2"><Trophy className="h-4 w-4 text-sd-sevhigh" /> Debrief</span>}>
             <div className="space-y-2 px-4 py-3">
-              <div className="text-[11px] text-zinc-400">Verdict on record: <span className="text-zinc-200">{result?.case.verdict}</span></div>
+              <div className="text-[11px] text-sd-sec">Verdict on record: <span className="text-sd-ink-2">{result?.case.verdict}</span></div>
               {scoreBar ? (
-                <div className="flex items-center justify-between rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1.5">
-                  <span className="text-[11px] text-zinc-300">total</span>
-                  <span className="font-mono text-xs text-amber-200">{scoreBar.earned}/{scoreBar.max} · {scoreBar.pct}%</span>
+                <div className="flex items-center justify-between rounded-md border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/5 px-2 py-1.5">
+                  <span className="text-[11px] text-sd-sec-strong">total</span>
+                  <span className="font-mono text-xs text-sd-sevhigh-text">{scoreBar.earned}/{scoreBar.max} · {scoreBar.pct}%</span>
                 </div>
               ) : null}
               {result?.scores.map((s) => (
-                <div key={s.kind} className="flex items-center justify-between rounded-md border border-zinc-800 px-2 py-1">
-                  <span className="text-[11px] text-zinc-400">{s.kind}</span>
-                  <span className="font-mono text-xs text-zinc-200">{s.earned}/{s.max}</span>
+                <div key={s.kind} className="flex items-center justify-between rounded-md border border-sd-line px-2 py-1">
+                  <span className="text-[11px] text-sd-sec">{s.kind}</span>
+                  <span className="font-mono text-xs text-sd-ink-2">{s.earned}/{s.max}</span>
                 </div>
               ))}
-              {result && result.scores.length === 0 ? <div className="text-[11px] text-zinc-500">No scores recorded.</div> : null}
-              <div className="flex items-center gap-1.5 text-[10px] text-zinc-500"><Lock className="h-3 w-3" /> one-shot reveal — the verdict cannot be re-submitted</div>
+              {result && result.scores.length === 0 ? <div className="text-[11px] text-sd-sec-mid">No scores recorded.</div> : null}
+              <div className="flex items-center gap-1.5 text-[10px] text-sd-sec-mid"><Lock className="h-3 w-3" /> one-shot reveal — the verdict cannot be re-submitted</div>
             </div>
           </Panel>
         )}
@@ -823,18 +828,18 @@ export function CaseRoom() {
         {/* v85 filed investigation report — frozen at close (debrief) */}
         {closed && reportView?.report ? (
           <Panel
-            title={<span className="flex items-center gap-2"><FileText className="h-4 w-4 text-teal-300" /> Filed investigation report</span>}
+            title={<span className="flex items-center gap-2"><FileText className="h-4 w-4 text-sd-mint-text" /> Filed investigation report</span>}
             right={
               <button
                 onClick={() => reportView.markdown && downloadText(`investigation-report-${caseId.slice(0, 8)}.md`, reportView.markdown, 'text/markdown;charset=utf-8')}
-                className="text-[11px] text-cyan-300 hover:text-cyan-200" title="Download the report as Markdown"
+                className="text-[11px] text-sd-cobalt-text hover:text-sd-cobalt-pale" title="Download the report as Markdown"
               >
                 <Save className="inline h-3 w-3" /> .md
               </button>
             }
           >
             <div className="space-y-3 px-4 py-3">
-              <div className="flex items-center justify-between text-[10px] text-zinc-500">
+              <div className="flex items-center justify-between text-[10px] text-sd-sec-mid">
                 <span>4-phase report — the professional template shape</span>
                 <span className="font-mono">deep dive {reportView.report.completeness.filled}/{reportView.report.completeness.total} filled</span>
               </div>
@@ -847,21 +852,21 @@ export function CaseRoom() {
                 ]],
                 ['4. Containment & Closure', reportView.report.closure],
               ] as Array<[string, Array<{ label: string; value: string; hint?: string }>]>).map(([title, rows]) => (
-                <div key={title} className="rounded-md border border-zinc-800">
-                  <div className="border-b border-zinc-800 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-teal-300">{title}</div>
-                  <div className="divide-y divide-zinc-900">
+                <div key={title} className="rounded-md border border-sd-line">
+                  <div className="border-b border-sd-line px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-sd-mint-text">{title}</div>
+                  <div className="divide-y divide-sd-surface">
                     {rows.map((r) => (
                       <div key={r.label} className="flex gap-2 px-2 py-1">
-                        <span className="w-44 shrink-0 text-[10px] text-zinc-500" title={r.hint}>{r.label}</span>
-                        <span className="min-w-0 break-words font-mono text-[10px] text-zinc-200">{r.value}</span>
+                        <span className="w-44 shrink-0 text-[10px] text-sd-sec-mid" title={r.hint}>{r.label}</span>
+                        <span className="min-w-0 break-words font-mono text-[10px] text-sd-ink-2">{r.value}</span>
                       </div>
                     ))}
                   </div>
                 </div>
               ))}
-              <div className="rounded-md border border-zinc-800 bg-zinc-950/60 p-2">
-                <div className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-300">Summary &amp; Recommendations</div>
-                <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-zinc-300">{reportView.report.analyst.finalNotes.trim() || 'No summary recorded.'}</p>
+              <div className="rounded-md border border-sd-line bg-sd-base/60 p-2">
+                <div className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-sd-mint-text">Summary &amp; Recommendations</div>
+                <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-sd-sec-strong">{reportView.report.analyst.finalNotes.trim() || 'No summary recorded.'}</p>
               </div>
             </div>
           </Panel>
@@ -869,17 +874,17 @@ export function CaseRoom() {
 
         {/* replay timeline — v70 debrief (closed cases only, server-enforced) */}
         {closed && replay ? (
-          <Panel title={<span className="flex items-center gap-2"><Eye className="h-4 w-4 text-cyan-300" /> World replay (debrief)</span>}>
+          <Panel title={<span className="flex items-center gap-2"><Eye className="h-4 w-4 text-sd-cobalt-text" /> World replay (debrief)</span>}>
             <div className="max-h-[340px] space-y-1 overflow-auto px-4 py-3">
               {replay.events.map((e) => (
-                <div key={e.id} className="rounded-md border border-zinc-800 px-2 py-1 font-mono text-[10px] text-zinc-400">
-                  <span className="text-cyan-300">t{e.ts >= 0 ? '+' : ''}{e.ts}s</span> · {e.source}
+                <div key={e.id} className="rounded-md border border-sd-line px-2 py-1 font-mono text-[10px] text-sd-sec">
+                  <span className="text-sd-cobalt-text">t{e.ts >= 0 ? '+' : ''}{e.ts}s</span> · {e.source}
                   {Object.entries(e.fields).slice(0, 3).map(([k, v]) => (
-                    <span key={k} className="text-zinc-500"> · {k}={String(v).slice(0, 40)}</span>
+                    <span key={k} className="text-sd-sec-mid"> · {k}={String(v).slice(0, 40)}</span>
                   ))}
                 </div>
               ))}
-              <div className="pt-1 text-[10px] text-zinc-500">The full world as it actually was — ground truth and decoys, readable only after the case is closed.</div>
+              <div className="pt-1 text-[10px] text-sd-sec-mid">The full world as it actually was — ground truth and decoys, readable only after the case is closed.</div>
             </div>
           </Panel>
         ) : null}

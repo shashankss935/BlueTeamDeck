@@ -62,7 +62,15 @@ export function replayAllowed(caseStatus: string): boolean {
 
 /** Issue the ownership token for a case. Server-side only. */
 export function issueAnalystToken(analyst: string, caseId: string): string {
-  const secret = process.env.SOC_ANALYST_SECRET || process.env.SOC_ENGINE_SECRET || 'dev-insecure-analyst-secret'
+  // v67 fail-closed: an ingest token means production posture — minting
+  // with the insecure dev fallback would hand out forgeable tokens.
+  const secret = process.env.SOC_ANALYST_SECRET || process.env.SOC_ENGINE_SECRET
+  if (!secret) {
+    if (process.env.SOC_INGEST_TOKEN) {
+      throw new Error('SOC_INGEST_TOKEN set but no signing secret (SOC_ANALYST_SECRET / SOC_ENGINE_SECRET) — analyst-token minting FAILS CLOSED')
+    }
+    return `${analyst}.${createHmac('sha256', 'dev-insecure-analyst-secret').update(`${analyst}:${caseId}`).digest('hex').slice(0, 32)}`
+  }
   const mac = createHmac('sha256', secret).update(`${analyst}:${caseId}`).digest('hex').slice(0, 32)
   return `${analyst}.${mac}`
 }

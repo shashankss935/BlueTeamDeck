@@ -41,33 +41,33 @@ const SEV_COLORS: Record<string, string> = {
 
 function sevClass(s: string): string {
   switch (s) {
-    case 'Critical': return 'bg-red-500/15 text-red-400 border-red-500/30'
-    case 'High': return 'bg-orange-500/15 text-orange-400 border-orange-500/30'
-    case 'Medium': return 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30'
-    case 'Low': return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-    default: return 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30'
+    case 'Critical': return 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit border-sd-sevcrit-btn-soft/30'
+    case 'High': return 'bg-sd-orange-btn/15 text-sd-orange-btn border-sd-orange-btn/30'
+    case 'Medium': return 'bg-sd-sevhigh-btn-yellow/15 text-sd-sevhigh border-sd-sevhigh-btn-yellow/30'
+    case 'Low': return 'bg-sd-mint/15 text-sd-mint border-sd-mint/30'
+    default: return 'bg-sd-sec-mid/15 text-sd-sec border-sd-sec-mid/30'
   }
 }
 
 function statusClass(s: string): string {
   switch (s) {
-    case 'Open': return 'bg-red-500/15 text-red-400'
-    case 'Assigned': return 'bg-teal-500/15 text-teal-400'
-    case 'Remediating': return 'bg-yellow-500/15 text-yellow-400'
-    case 'Fix-Pending-Verification': return 'bg-fuchsia-500/15 text-fuchsia-400'
-    case 'Fixed': return 'bg-emerald-500/15 text-emerald-400'
-    case 'Risk-Accepted': return 'bg-zinc-500/15 text-zinc-400'
-    case 'Reopened': return 'bg-rose-500/15 text-rose-400'
-    case 'False-Positive': return 'bg-zinc-500/15 text-zinc-500'
-    default: return 'bg-zinc-500/15 text-zinc-400'
+    case 'Open': return 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit'
+    case 'Assigned': return 'bg-sd-mint/15 text-sd-mint'
+    case 'Remediating': return 'bg-sd-sevhigh-btn-yellow/15 text-sd-sevhigh'
+    case 'Fix-Pending-Verification': return 'bg-sd-cobalt/15 text-sd-cobalt-mid'
+    case 'Fixed': return 'bg-sd-mint/15 text-sd-mint'
+    case 'Risk-Accepted': return 'bg-sd-sec-mid/15 text-sd-sec'
+    case 'Reopened': return 'bg-sd-sevcrit-btn/15 text-sd-sevcrit'
+    case 'False-Positive': return 'bg-sd-sec-mid/15 text-sd-sec-mid'
+    default: return 'bg-sd-sec-mid/15 text-sd-sec'
   }
 }
 
 function vprTone(v: number): string {
-  if (v >= 700) return 'text-red-400'
-  if (v >= 450) return 'text-orange-400'
-  if (v >= 250) return 'text-yellow-400'
-  return 'text-zinc-400'
+  if (v >= 700) return 'text-sd-sevcrit'
+  if (v >= 450) return 'text-sd-orange-btn'
+  if (v >= 250) return 'text-sd-sevhigh'
+  return 'text-sd-sec'
 }
 
 function isTerminal(s: VmStatus): boolean {
@@ -136,51 +136,51 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
   return (
     <Sheet open={!!finding} onOpenChange={(o) => { if (!o) onClose() }}>
-      <SheetContent side="right" className="w-full overflow-y-auto border-zinc-800 bg-zinc-950 p-0 sm:max-w-2xl">
-        <SheetHeader className="border-b border-zinc-800 px-4 py-3">
+      <SheetContent side="right" className="w-full overflow-y-auto border-sd-line bg-sd-base p-0 sm:max-w-2xl">
+        <SheetHeader className="border-b border-sd-line px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[11px] font-bold text-zinc-400">{f.cve ?? f.checkId}</span>
-            <span className="rounded bg-zinc-800 px-1.5 py-px font-mono text-[9px] text-zinc-500">{f.id}</span>
+            <span className="font-mono text-[11px] font-bold text-sd-sec">{f.cve ?? f.checkId}</span>
+            <span className="rounded bg-sd-line px-1.5 py-px font-mono text-[9px] text-sd-sec-mid">{f.id}</span>
             <Badge variant="outline" className={cn('border text-[9px] font-bold uppercase', sevClass(f.severity))}>
               {f.isPolicy ? 'Policy' : `CVSS ${f.cvss.toFixed(1)}`}
             </Badge>
             {f.epss != null ? (
-              <span title="Exploit Prediction Scoring System — probability of exploitation in the next 30 days" className="rounded bg-zinc-800 px-1.5 py-px font-mono text-[9px] font-bold text-fuchsia-300">
+              <span title="Exploit Prediction Scoring System — probability of exploitation in the next 30 days" className="rounded bg-sd-line px-1.5 py-px font-mono text-[9px] font-bold text-sd-cobalt-fixed-text">
                 EPSS {f.epss}%{f.epssTrend === 'rising' ? ' ↑' : f.epssTrend === 'falling' ? ' ↓' : ''}
               </span>
             ) : null}
             {f.kev ? (
-              <span title="CISA Known Exploited Vulnerability — actively exploited in the wild" className="rounded bg-red-500/20 px-1.5 py-px text-[9px] font-bold text-red-300">KEV · exploited in the wild</span>
+              <span data-soc-guide="vulns.kev" title="CISA Known Exploited Vulnerability — actively exploited in the wild" className="rounded bg-sd-sevcrit-btn-soft/20 px-1.5 py-px text-[9px] font-bold text-sd-sevcrit">KEV · exploited in the wild</span>
             ) : null}
             {f.exploitMaturity ? (
-              <span className={cn('rounded px-1.5 py-px text-[9px] font-bold', f.exploitMaturity === 'Weaponized' ? 'bg-red-500/15 text-red-300' : 'bg-zinc-800 text-zinc-400')}>
+              <span className={cn('rounded px-1.5 py-px text-[9px] font-bold', f.exploitMaturity === 'Weaponized' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit' : 'bg-sd-line text-sd-sec')}>
                 {f.exploitMaturity === 'Weaponized' ? '⚡ Weaponized' : f.exploitMaturity === 'POC' ? 'POC public' : 'no exploit'}
               </span>
             ) : null}
             <span className={cn('ml-auto rounded px-1.5 py-px text-[10px] font-bold', statusClass(f.status))}>{f.status}</span>
           </div>
-          <SheetTitle className="text-left text-sm font-semibold leading-snug text-zinc-100">{f.title}</SheetTitle>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-zinc-500">
-            <span className="font-mono text-zinc-400">{f.hostname}</span>
+          <SheetTitle className="text-left text-sm font-semibold leading-snug text-sd-ink">{f.title}</SheetTitle>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-sd-sec-mid">
+            <span className="font-mono text-sd-sec">{f.hostname}</span>
             <span className="font-mono">{f.ip}</span>
             <span className="font-mono">{f.port}/{f.proto}</span>
             <span>{f.os}</span>
-            <span className="rounded bg-zinc-800 px-1.5 py-px font-bold text-zinc-400">{f.tier}</span>
-            {f.internetFacing ? <span className="rounded bg-orange-500/15 px-1.5 py-px font-bold text-orange-300">internet-facing</span> : <span className="text-zinc-600">internal</span>}
-            <span className="flex items-center gap-1 font-mono font-bold text-amber-300"><Gauge className="h-3 w-3" /> VPR {f.vpr}</span>
+            <span className="rounded bg-sd-line px-1.5 py-px font-bold text-sd-sec">{f.tier}</span>
+            {f.internetFacing ? <span className="rounded bg-sd-orange-btn/15 px-1.5 py-px font-bold text-sd-orange-ink">internet-facing</span> : <span className="text-sd-sec-dim">internal</span>}
+            <span className="flex items-center gap-1 font-mono font-bold text-sd-sevhigh"><Gauge className="h-3 w-3" /> VPR {f.vpr}</span>
           </div>
         </SheetHeader>
 
         <div className="space-y-4 p-4">
           {/* description */}
-          <p className="text-xs leading-relaxed text-zinc-400">{d?.description ?? 'Loading finding detail…'}</p>
+          <p className="text-xs leading-relaxed text-sd-sec">{d?.description ?? 'Loading finding detail…'}</p>
 
           {/* threat context */}
           {f.campaign ? (
-            <div className="rounded-lg border border-red-500/25 bg-red-500/5 p-3 text-[11px] leading-relaxed text-zinc-300">
-              <div className="mb-0.5 flex items-center gap-1.5 font-semibold text-red-300"><Flame className="h-3.5 w-3.5" /> Active campaign linkage</div>
+            <div className="rounded-lg border border-sd-sevcrit-btn-soft/25 bg-sd-sevcrit-btn-soft/5 p-3 text-[11px] leading-relaxed text-sd-sec-strong">
+              <div className="mb-0.5 flex items-center gap-1.5 font-semibold text-sd-sevcrit"><Flame className="h-3.5 w-3.5" /> Active campaign linkage</div>
               Abused by <span className="font-semibold">{f.campaign}</span> — correlated indicators and TTPs live in Threat Intel.
-              <Button size="sm" variant="link" className="ml-1 h-auto p-0 text-[11px] text-amber-300" onClick={() => { onClose(); setView('intel') }}>
+              <Button size="sm" variant="link" className="ml-1 h-auto p-0 text-[11px] text-sd-sevhigh" onClick={() => { onClose(); setView('intel') }}>
                 Open Threat Intel <ExternalLink className="ml-1 h-3 w-3" />
               </Button>
             </div>
@@ -188,61 +188,61 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
           {/* CVSS vector breakdown */}
           {f.vector ? (
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+            <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">CVSS 3.1 vector</span>
-                <span className="font-mono text-[10px] text-zinc-500">{f.cvss.toFixed(1)} · {f.severity}</span>
+                <span data-soc-guide="vulns.cvss" className="text-[11px] font-semibold uppercase tracking-wider text-sd-sec">CVSS 3.1 vector</span>
+                <span className="font-mono text-[10px] text-sd-sec-mid">{f.cvss.toFixed(1)} · {f.severity}</span>
               </div>
-              <div className="mb-2 font-mono text-[10px] text-amber-300/90">{f.vector}</div>
+              <div className="mb-2 font-mono text-[10px] text-sd-sevhigh/90">{f.vector}</div>
               <div className="flex flex-wrap gap-1">
                 {(d?.vectorChips ?? []).map((chip) => (
-                  <span key={chip.code} title={chip.label} className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-px font-mono text-[9px] text-zinc-400 hover:border-amber-500/40 hover:text-amber-300">
+                  <span key={chip.code} title={chip.label} className="rounded border border-sd-line-soft bg-sd-surface px-1.5 py-px font-mono text-[9px] text-sd-sec hover:border-sd-sevhigh-btn/40 hover:text-sd-sevhigh">
                     {chip.code}
                   </span>
                 ))}
               </div>
-              <p className="mt-1.5 text-[9px] text-zinc-600">Hover a metric for what it means. Score computed by the platform&apos;s CVSS 3.1 engine (impact × exploitability).</p>
+              <p className="mt-1.5 text-[9px] text-sd-sec-dim">Hover a metric for what it means. Score computed by the platform&apos;s CVSS 3.1 engine (impact × exploitability).</p>
             </div>
           ) : (
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 text-[10px] text-zinc-500">
-              <span className="font-semibold text-zinc-400">Configuration / policy plugin</span> — scanner-assigned severity {f.severity} ({f.cvss.toFixed(1)}), no CVE. Hardening baseline finding.
+            <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3 text-[10px] text-sd-sec-mid">
+              <span className="font-semibold text-sd-sec">Configuration / policy plugin</span> — scanner-assigned severity {f.severity} ({f.cvss.toFixed(1)}), no CVE. Hardening baseline finding.
             </div>
           )}
 
           {/* SLA */}
-          <div className={cn('rounded-lg border p-3', overdue ? 'border-red-500/30 bg-red-500/5' : 'border-zinc-800 bg-zinc-900/40')}>
+          <div className={cn('rounded-lg border p-3', overdue ? 'border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/5' : 'border-sd-line bg-sd-surface/40')}>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold uppercase tracking-wider text-zinc-400">Remediation SLA · {f.severity} = {f.slaDays}d</span>
-              <span className={cn('font-mono font-bold', overdue ? 'text-red-400' : 'text-zinc-300')}>
+              <span className="font-semibold uppercase tracking-wider text-sd-sec">Remediation SLA · {f.severity} = {f.slaDays}d</span>
+              <span className={cn('font-mono font-bold', overdue ? 'text-sd-sevcrit' : 'text-sd-sec-strong')}>
                 {isTerminal(f.status) ? 'closed' : f.status === 'Risk-Accepted' ? 'parked (risk accepted)' : fmtDaysLeft(f.dueInDays)}
               </span>
             </div>
-            <Progress className="mt-2 h-1.5 bg-zinc-800" value={f.status === 'Risk-Accepted' ? 100 : slaPct} />
-            <div className="mt-1 flex justify-between font-mono text-[9px] text-zinc-600">
+            <Progress className="mt-2 h-1.5 bg-sd-line" value={f.status === 'Risk-Accepted' ? 100 : slaPct} />
+            <div className="mt-1 flex justify-between font-mono text-[9px] text-sd-sec-dim">
               <span>first seen {fmtDay(f.firstSeen)} ({f.ageDays.toFixed(0)}d ago)</span>
               {f.resolvedAt ? <span>resolved {fmtDay(f.resolvedAt)}</span> : <span>last seen {fmtDay(f.lastSeen)}</span>}
             </div>
           </div>
 
           {/* plugin output */}
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/60">
-            <div className="border-b border-zinc-800 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Scanner plugin output</div>
-            <pre className="overflow-x-auto p-3 font-mono text-[10px] leading-relaxed text-zinc-300">
+          <div className="rounded-lg border border-sd-line bg-sd-base/60">
+            <div className="border-b border-sd-line px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Scanner plugin output</div>
+            <pre className="overflow-x-auto p-3 font-mono text-[10px] leading-relaxed text-sd-sec-strong">
 {d ? d.pluginOutput.join('\n') : 'fetching…'}
             </pre>
           </div>
 
           {/* remediation guidance */}
           {d ? (
-            <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
-              <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
+            <div className="rounded-lg border border-sd-mint/20 bg-sd-mint/5 p-3">
+              <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-sd-mint-text">
                 <Wrench className="h-3.5 w-3.5" /> Remediation ({d.solutionType})
               </div>
-              <p className="text-[11px] leading-relaxed text-zinc-300">{d.solution}</p>
+              <p className="text-[11px] leading-relaxed text-sd-sec-strong">{d.solution}</p>
               {d.references.length ? (
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                   {d.references.map((r) => (
-                    <a key={r} href={r} target="_blank" rel="noreferrer" className="font-mono text-[9px] text-amber-300/80 hover:text-amber-300">{r.replace(/^https?:\/\//, '').slice(0, 48)} ↗</a>
+                    <a key={r} href={r} target="_blank" rel="noreferrer" className="font-mono text-[9px] text-sd-sevhigh/80 hover:text-sd-sevhigh">{r.replace(/^https?:\/\//, '').slice(0, 48)} ↗</a>
                   ))}
                 </div>
               ) : null}
@@ -251,91 +251,91 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
           {/* lifecycle state banners */}
           {f.status === 'Fixed' ? (
-            <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] text-emerald-800 dark:text-emerald-200">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <div className="flex items-start gap-2 rounded-lg border border-sd-mint/30 bg-sd-mint/10 p-3 text-[11px] text-sd-mint-deep dark:text-sd-mint-wash">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sd-mint" />
               <span><span className="font-semibold">Closed as Fixed — verified by re-scan{f.verifiedAt ? ` on ${fmtDay(f.verifiedAt)}` : ''}.</span> The plugin no longer detects the vulnerable version. This is the only path to &quot;Fixed&quot;.</span>
             </div>
           ) : null}
           {f.status === 'Fix-Pending-Verification' ? (
-            <div className="flex items-start gap-2 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 p-3 text-[11px] text-fuchsia-200">
-              <ScanLine className="mt-0.5 h-4 w-4 shrink-0 animate-pulse text-fuchsia-400" />
+            <div className="flex items-start gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/10 p-3 text-[11px] text-sd-cobalt-fixed">
+              <ScanLine className="mt-0.5 h-4 w-4 shrink-0 animate-pulse text-sd-cobalt-mid" />
               <span><span className="font-semibold">Verification scan in flight.</span> The fix is claimed but unproven — the scanner decides whether this closes as Fixed or reopens.</span>
             </div>
           ) : null}
           {f.status === 'Risk-Accepted' && d?.risk ? (
-            <div className="rounded-lg border border-zinc-700 bg-zinc-900/60 p-3 text-[11px] leading-relaxed text-zinc-300">
-              <div className="mb-1 font-semibold text-zinc-200"><Lock className="mr-1 inline h-3.5 w-3.5" />Risk accepted by {d.risk.by}</div>
-              <p className="text-zinc-400">&ldquo;{d.risk.justification}&rdquo;</p>
-              <div className="mt-1 font-mono text-[10px] text-zinc-500">expires {fmtDay(d.risk.expiresAt)} — auto-reopens after that</div>
+            <div className="rounded-lg border border-sd-line-soft bg-sd-surface/60 p-3 text-[11px] leading-relaxed text-sd-sec-strong">
+              <div className="mb-1 font-semibold text-sd-ink-2"><Lock className="mr-1 inline h-3.5 w-3.5" />Risk accepted by {d.risk.by}</div>
+              <p className="text-sd-sec">&ldquo;{d.risk.justification}&rdquo;</p>
+              <div className="mt-1 font-mono text-[10px] text-sd-sec-mid">expires {fmtDay(d.risk.expiresAt)} — auto-reopens after that</div>
             </div>
           ) : null}
           {f.status === 'False-Positive' && d?.fp ? (
-            <div className="rounded-lg border border-zinc-700 bg-zinc-900/60 p-3 text-[11px] leading-relaxed text-zinc-300">
-              <div className="mb-1 font-semibold text-zinc-200"><FileQuestion className="mr-1 inline h-3.5 w-3.5" />False positive — evidence recorded</div>
-              <p className="text-zinc-400">&ldquo;{d.fp}&rdquo;</p>
+            <div className="rounded-lg border border-sd-line-soft bg-sd-surface/60 p-3 text-[11px] leading-relaxed text-sd-sec-strong">
+              <div className="mb-1 font-semibold text-sd-ink-2"><FileQuestion className="mr-1 inline h-3.5 w-3.5" />False positive — evidence recorded</div>
+              <p className="text-sd-sec">&ldquo;{d.fp}&rdquo;</p>
             </div>
           ) : null}
           {f.attempts > 0 && f.status !== 'Fixed' ? (
-            <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 text-[11px] text-rose-700 dark:text-rose-200">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <div className="flex items-start gap-2 rounded-lg border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/5 p-3 text-[11px] text-sd-sevcrit-btn dark:text-sd-sevcrit-soft">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-sd-sevcrit" />
               <span>{f.attempts} prior verification attempt{f.attempts === 1 ? '' : 's'} failed — the &quot;fix&quot; did not take effect. Check whether the right component was patched and the service restarted.</span>
             </div>
           ) : null}
 
           {/* workflow actions */}
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
-            <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Lifecycle workflow</div>
+          <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3">
+            <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Lifecycle workflow</div>
             <div className="flex flex-wrap items-center gap-2">
               {canAssign ? (
                 <>
                   <Select value={team || recommended} onValueChange={setTeam} disabled={busy}>
-                    <SelectTrigger className="h-8 w-[190px] border-zinc-700 bg-zinc-900 text-[11px]">
+                    <SelectTrigger className="h-8 w-[190px] border-sd-line-soft bg-sd-surface text-[11px]">
                       <SelectValue placeholder="Assign to…" />
                     </SelectTrigger>
-                    <SelectContent className="border-zinc-700 bg-zinc-900">
+                    <SelectContent className="border-sd-line-soft bg-sd-surface">
                       {teamOptions.map((t) => (
                         <SelectItem key={t} value={t} className="text-[11px]">{t}{t === recommended ? ' ✓' : ''}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => void run({ type: 'vm-assign', findingId: f.id, team: team || recommended })}
-                    className="h-8 border-zinc-700 bg-zinc-900 text-[11px] hover:border-teal-500/50 hover:text-teal-300">
+                    className="h-8 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-mint/50 hover:text-sd-mint-text">
                     Assign {f.assignedTo ? '(reassign)' : ''}
                   </Button>
                 </>
               ) : null}
               {canRemediate ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void run({ type: 'vm-status', findingId: f.id, status: 'Remediating' })}
-                  className="h-8 border-zinc-700 bg-zinc-900 text-[11px] hover:border-yellow-500/50 hover:text-yellow-300">
+                  className="h-8 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-sevhigh-btn-yellow/50 hover:text-sd-sevhigh">
                   <Wrench className="mr-1 h-3 w-3" /> Start remediation
                 </Button>
               ) : null}
               {canVerify ? (
                 <Button size="sm" disabled={busy} onClick={() => void run({ type: 'vm-status', findingId: f.id, status: 'Fix-Pending-Verification' })}
-                  className="h-8 bg-cyan-500 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400">
+                  className="h-8 bg-sd-cobalt text-[11px] font-bold text-sd-base hover:bg-sd-cobalt-deep">
                   <ScanLine className="mr-1 h-3 w-3" /> Submit fix for verification
                 </Button>
               ) : null}
               {canRisk ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => { setRiskJust(''); setRiskOpen(true) }}
-                  className="h-8 border-zinc-700 bg-zinc-900 text-[11px] hover:border-zinc-400 hover:text-zinc-200">
+                  className="h-8 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-sec hover:text-sd-ink-2">
                   <Lock className="mr-1 h-3 w-3" /> Risk-accept…
                 </Button>
               ) : null}
               {canFp ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => { setFpJust(''); setFpOpen(true) }}
-                  className="h-8 border-zinc-700 bg-zinc-900 text-[11px] hover:border-zinc-400 hover:text-zinc-200">
+                  className="h-8 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-sec hover:text-sd-ink-2">
                   <FileQuestion className="mr-1 h-3 w-3" /> False positive…
                 </Button>
               ) : null}
               {f.status === 'Assigned' || f.status === 'Reopened' ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void run({ type: 'vm-status', findingId: f.id, status: 'Open' })}
-                  className="h-8 border-zinc-700 bg-zinc-900 text-[11px] text-zinc-500 hover:text-zinc-300">
+                  className="h-8 border-sd-line-soft bg-sd-surface text-[11px] text-sd-sec-mid hover:text-sd-sec-strong">
                   Unassign
                 </Button>
               ) : null}
             </div>
-            <p className="mt-2 text-[9px] leading-relaxed text-zinc-600">
+            <p className="mt-2 text-[9px] leading-relaxed text-sd-sec-dim">
               Fixed can only be reached through a verification re-scan — the scanner decides, not the checkbox. Risk acceptances need a justification and expire automatically.
             </p>
           </div>
@@ -344,25 +344,25 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
           {!isTerminal(f.status) ? (
             <div className="flex gap-2">
               <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add an investigation note to the activity log…"
-                className="h-8 border-zinc-700 bg-zinc-900 text-[11px]" onKeyDown={(e) => { if (e.key === 'Enter' && note.trim()) { void run({ type: 'vm-note', findingId: f.id, text: note }); setNote('') } }} />
+                className="h-8 border-sd-line-soft bg-sd-surface text-[11px]" onKeyDown={(e) => { if (e.key === 'Enter' && note.trim()) { void run({ type: 'vm-note', findingId: f.id, text: note }); setNote('') } }} />
               <Button size="sm" variant="outline" disabled={busy || !note.trim()} onClick={() => { void run({ type: 'vm-note', findingId: f.id, text: note }); setNote('') }}
-                className="h-8 border-zinc-700 bg-zinc-900 text-[11px]">Add</Button>
+                className="h-8 border-sd-line-soft bg-sd-surface text-[11px]">Add</Button>
             </div>
           ) : null}
 
           {/* activity log */}
-          <div className="rounded-lg border border-zinc-800 bg-zinc-900/40">
-            <div className="flex items-center gap-1.5 border-b border-zinc-800 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+          <div className="rounded-lg border border-sd-line bg-sd-surface/40">
+            <div className="flex items-center gap-1.5 border-b border-sd-line px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
               <History className="h-3 w-3" /> Activity log
             </div>
             <div className="max-h-56 space-y-2 overflow-y-auto p-3">
               {d ? [...d.activity].reverse().map((a, i) => (
                 <div key={i} className="flex gap-2 text-[11px]">
-                  <span className="mt-0.5 shrink-0 font-mono text-[9px] text-zinc-600">{fmtDay(a.at)}</span>
-                  <span className={cn('shrink-0 font-semibold', a.by === 'you' ? 'text-amber-300' : a.by === 'automation' ? 'text-teal-300' : 'text-zinc-400')}>{a.by}</span>
-                  <span className="leading-relaxed text-zinc-400">{a.text}</span>
+                  <span className="mt-0.5 shrink-0 font-mono text-[9px] text-sd-sec-dim">{fmtDay(a.at)}</span>
+                  <span className={cn('shrink-0 font-semibold', a.by === 'you' ? 'text-sd-sevhigh' : a.by === 'automation' ? 'text-sd-mint-text' : 'text-sd-sec')}>{a.by}</span>
+                  <span className="leading-relaxed text-sd-sec">{a.text}</span>
                 </div>
-              )) : <div className="text-[11px] text-zinc-600">loading…</div>}
+              )) : <div className="text-[11px] text-sd-sec-dim">loading…</div>}
             </div>
           </div>
         </div>
@@ -370,56 +370,56 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
       {/* risk-accept dialog */}
       <Dialog open={riskOpen} onOpenChange={setRiskOpen}>
-        <DialogContent className="border-zinc-800 bg-zinc-950">
+        <DialogContent className="border-sd-line bg-sd-base">
           <DialogHeader>
-            <DialogTitle className="text-sm text-zinc-100">Accept risk — {f.cve ?? f.checkId} on {f.hostname}</DialogTitle>
+            <DialogTitle className="text-sm text-sd-ink">Accept risk — {f.cve ?? f.checkId} on {f.hostname}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <p className="text-[11px] leading-relaxed text-zinc-500">
+            <p className="text-[11px] leading-relaxed text-sd-sec-mid">
               Risk acceptance is a decision with a paper trail: what compensates for the exposure, who signs it, and when it expires. It reopens automatically — the debt stays visible.
             </p>
             <Textarea value={riskJust} onChange={(e) => setRiskJust(e.target.value)} rows={3}
               placeholder="Justification — what compensating controls make this acceptable? (25+ chars)"
-              className="border-zinc-700 bg-zinc-900 text-[11px]" />
+              className="border-sd-line-soft bg-sd-surface text-[11px]" />
             <div className="flex gap-2">
               <Select value={riskDays} onValueChange={setRiskDays}>
-                <SelectTrigger className="h-8 w-[150px] border-zinc-700 bg-zinc-900 text-[11px]"><SelectValue /></SelectTrigger>
-                <SelectContent className="border-zinc-700 bg-zinc-900">
+                <SelectTrigger className="h-8 w-[150px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
+                <SelectContent className="border-sd-line-soft bg-sd-surface">
                   {['30', '60', '90', '180'].map((v) => <SelectItem key={v} value={v} className="text-[11px]">{v}-day window</SelectItem>)}
                 </SelectContent>
               </Select>
               <Input value={riskBy} onChange={(e) => setRiskBy(e.target.value)} placeholder="Approver (who signs)"
-                className="h-8 flex-1 border-zinc-700 bg-zinc-900 text-[11px]" />
+                className="h-8 flex-1 border-sd-line-soft bg-sd-surface text-[11px]" />
             </div>
           </div>
           <DialogFooter>
-            <Button size="sm" variant="outline" onClick={() => setRiskOpen(false)} className="h-8 border-zinc-700 bg-zinc-900 text-[11px]">Cancel</Button>
+            <Button size="sm" variant="outline" onClick={() => setRiskOpen(false)} className="h-8 border-sd-line-soft bg-sd-surface text-[11px]">Cancel</Button>
             <Button size="sm" disabled={busy || riskJust.trim().length < 25}
               onClick={() => { setRiskOpen(false); void run({ type: 'vm-risk-accept', findingId: f.id, justification: riskJust, days: parseInt(riskDays, 10), approver: riskBy }) }}
-              className="h-8 bg-cyan-500 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400">Accept risk</Button>
+              className="h-8 bg-sd-cobalt text-[11px] font-bold text-sd-base hover:bg-sd-cobalt-deep">Accept risk</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* false-positive dialog */}
       <Dialog open={fpOpen} onOpenChange={setFpOpen}>
-        <DialogContent className="border-zinc-800 bg-zinc-950">
+        <DialogContent className="border-sd-line bg-sd-base">
           <DialogHeader>
-            <DialogTitle className="text-sm text-zinc-100">Mark false positive — {f.cve ?? f.checkId} on {f.hostname}</DialogTitle>
+            <DialogTitle className="text-sm text-sd-ink">Mark false positive — {f.cve ?? f.checkId} on {f.hostname}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <p className="text-[11px] leading-relaxed text-zinc-500">
+            <p className="text-[11px] leading-relaxed text-sd-sec-mid">
               What did you verify — the package version, not the banner? A compensating control? Evidence goes on the record; the plugin owner should hear about systematic FPs.
             </p>
             <Textarea value={fpJust} onChange={(e) => setFpJust(e.target.value)} rows={3}
               placeholder="Evidence this is a false positive… (25+ chars)"
-              className="border-zinc-700 bg-zinc-900 text-[11px]" />
+              className="border-sd-line-soft bg-sd-surface text-[11px]" />
           </div>
           <DialogFooter>
-            <Button size="sm" variant="outline" onClick={() => setFpOpen(false)} className="h-8 border-zinc-700 bg-zinc-900 text-[11px]">Cancel</Button>
+            <Button size="sm" variant="outline" onClick={() => setFpOpen(false)} className="h-8 border-sd-line-soft bg-sd-surface text-[11px]">Cancel</Button>
             <Button size="sm" disabled={busy || fpJust.trim().length < 25}
               onClick={() => { setFpOpen(false); void run({ type: 'vm-fp', findingId: f.id, justification: fpJust }) }}
-              className="h-8 bg-cyan-500 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400">Mark false positive</Button>
+              className="h-8 bg-sd-cobalt text-[11px] font-bold text-sd-base hover:bg-sd-cobalt-deep">Mark false positive</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -451,17 +451,17 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard label="Open findings" value={m.openCount} sub={`${m.total} discovered total`} icon={<Bug className="h-4 w-4" />} />
-        <KpiCard label="Critical + High" value={m.bySeverity.Critical + m.bySeverity.High} sub="severity queue" tone="text-orange-400" icon={<AlertTriangle className="h-4 w-4" />} />
-        <KpiCard label="KEV exploited" value={m.kevOpen} sub="patch today — attackers are already using these" tone="text-red-400" icon={<Flame className="h-4 w-4" />} />
-        <KpiCard label="SLA breached" value={m.slaBreached} sub="need escalation, not silence" tone="text-orange-400" icon={<Timer className="h-4 w-4" />} />
-        <KpiCard label="MTTR (verified fixes)" value={m.mttrDays != null ? `${m.mttrDays}d` : '—'} sub={`${m.fixedVerified} fixes proven by re-scan`} tone="text-emerald-400" icon={<Clock className="h-4 w-4" />} />
-        <KpiCard label="Scan coverage 7d" value={`${m.coveragePct}%`} sub={`${vm.assets.length} assets in scope`} tone={m.coveragePct >= 80 ? 'text-emerald-400' : 'text-yellow-400'} icon={<Radar className="h-4 w-4" />} />
+        <KpiCard label="Critical + High" value={m.bySeverity.Critical + m.bySeverity.High} sub="severity queue" tone="text-sd-orange-btn" icon={<AlertTriangle className="h-4 w-4" />} />
+        <KpiCard label="KEV exploited" value={m.kevOpen} sub="patch today — attackers are already using these" tone="text-sd-sevcrit" icon={<Flame className="h-4 w-4" />} />
+        <KpiCard label="SLA breached" value={m.slaBreached} sub="need escalation, not silence" tone="text-sd-orange-btn" icon={<Timer className="h-4 w-4" />} />
+        <KpiCard label="MTTR (verified fixes)" value={m.mttrDays != null ? `${m.mttrDays}d` : '—'} sub={`${m.fixedVerified} fixes proven by re-scan`} tone="text-sd-mint" icon={<Clock className="h-4 w-4" />} />
+        <KpiCard label="Scan coverage 7d" value={`${m.coveragePct}%`} sub={`${vm.assets.length} assets in scope`} tone={m.coveragePct >= 80 ? 'text-sd-mint' : 'text-sd-sevhigh'} icon={<Radar className="h-4 w-4" />} />
       </div>
 
       {/* v41: AI executive brief — what to patch first and why, board-ready */}
       {(!ai.data && !ai.busy && !ai.error) ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3.5 py-2.5">
-          <span className="text-[11.5px] text-zinc-400"><span className="font-semibold text-zinc-200">Need the one-brief version?</span> The AI risk lead orders the patch queue and writes the board note from the live findings.</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sd-line bg-sd-surface/40 px-3.5 py-2.5">
+          <span className="text-[11.5px] text-sd-sec"><span className="font-semibold text-sd-ink-2">Need the one-brief version?</span> The AI risk lead orders the patch queue and writes the board note from the live findings.</span>
           <AiButton busy={ai.busy} label="AI executive brief" onClick={() => void ai.run()} />
         </div>
       ) : (
@@ -475,43 +475,43 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
         >
           {ai.data ? (
             <div className="space-y-2.5">
-              <p className="text-[13px] font-semibold leading-snug text-zinc-100">{ai.data.headline}</p>
+              <p className="text-[13px] font-semibold leading-snug text-sd-ink">{ai.data.headline}</p>
               {ai.data.topRisks.length ? (
                 <div className="space-y-1.5">
                   {ai.data.topRisks.map((r, i) => (
                     <div key={i} className="flex items-start gap-2">
-                      <span className="mt-px font-mono text-[10px] font-bold text-red-400">{i + 1}.</span>
-                      <p className="text-[12px] leading-snug"><span className="font-mono font-semibold text-zinc-100">{r.name}</span> <span className="text-zinc-500">— {r.why}</span></p>
+                      <span className="mt-px font-mono text-[10px] font-bold text-sd-sevcrit">{i + 1}.</span>
+                      <p className="text-[12px] leading-snug"><span className="font-mono font-semibold text-sd-ink">{r.name}</span> <span className="text-sd-sec-mid">— {r.why}</span></p>
                     </div>
                   ))}
                 </div>
               ) : null}
               {ai.data.patchOrder.length ? (
-                <div className="rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-3 py-2">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Patch order</div>
+                <div className="rounded-lg border border-sd-line/70 bg-sd-base/50 px-3 py-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Patch order</div>
                   <ul className="mt-1 space-y-0.5">
-                    {ai.data.patchOrder.map((p, i) => <li key={i} className="font-mono text-[11px] text-cyan-200/85">{i + 1}. {p}</li>)}
+                    {ai.data.patchOrder.map((p, i) => <li key={i} className="font-mono text-[11px] text-sd-cobalt-pale/85">{i + 1}. {p}</li>)}
                   </ul>
                 </div>
               ) : null}
-              <p className="text-[11.5px] italic text-zinc-500">Board note: {ai.data.boardNote}</p>
+              <p className="text-[11.5px] italic text-sd-sec-mid">Board note: {ai.data.boardNote}</p>
             </div>
           ) : null}
         </AiPanel>
       )}
 
       {/* teach banner */}
-      <div className="flex items-start gap-2 rounded-lg border border-teal-500/20 bg-teal-500/5 p-3 text-[11px] leading-relaxed text-zinc-400">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
+      <div className="flex items-start gap-2 rounded-lg border border-sd-mint/20 bg-sd-mint/5 p-3 text-[11px] leading-relaxed text-sd-sec">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-sd-mint" />
         <div>
-          <span className="font-semibold text-teal-300">How to read this board:</span>{' '}
-          <span className="text-red-300">CVSS</span> measures the flaw&apos;s worst-case severity · <span className="text-fuchsia-300">EPSS</span> predicts the probability of exploitation · <span className="text-red-300">KEV</span> confirms it is already exploited · <span className="text-amber-300">VPR</span> folds all three together with asset criticality, exposure and SLA pressure. Work the queue by VPR, prove every fix with a verification re-scan, and put risk acceptances on a clock — that is the whole discipline.
+          <span className="font-semibold text-sd-mint-text">How to read this board:</span>{' '}
+          <span className="text-sd-sevcrit">CVSS</span> measures the flaw&apos;s worst-case severity · <span className="text-sd-cobalt-fixed-text">EPSS</span> predicts the probability of exploitation · <span className="text-sd-sevcrit">KEV</span> confirms it is already exploited · <span className="text-sd-sevhigh">VPR</span> folds all three together with asset criticality, exposure and SLA pressure. Work the queue by VPR, prove every fix with a verification re-scan, and put risk acceptances on a clock — that is the whole discipline.
         </div>
       </div>
 
       {/* charts */}
       <div className="grid gap-3 lg:grid-cols-3">
-        <Panel title="Open findings by severity">
+        <Panel title={<span data-soc-guide="vulns.critical">Open findings by severity</span>}>
           <div className="flex h-44 items-center">
             <ResponsiveContainer width="55%" height="100%">
               <PieChart>
@@ -525,11 +525,11 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
               {donut.map((e) => (
                 <div key={e.name} className="flex items-center gap-2 text-[11px]">
                   <span className="h-2 w-2 rounded-sm" style={{ background: SEV_COLORS[e.name] }} />
-                  <span className="text-zinc-400">{e.name}</span>
-                  <span className="ml-auto font-mono font-bold text-zinc-200">{e.value}</span>
+                  <span className="text-sd-sec">{e.name}</span>
+                  <span className="ml-auto font-mono font-bold text-sd-ink-2">{e.value}</span>
                 </div>
               ))}
-              <div className="mt-2 border-t border-zinc-800 pt-1.5 text-[10px] text-zinc-500">
+              <div className="mt-2 border-t border-sd-line pt-1.5 text-[10px] text-sd-sec-mid">
                 <div className="flex justify-between"><span>risk-accepted (parked)</span><span className="font-mono">{m.riskAcceptedActive}</span></div>
                 <div className="flex justify-between"><span>false positives (evidence)</span><span className="font-mono">{m.falsePositive}</span></div>
                 <div className="flex justify-between"><span>reopened (debt returned)</span><span className="font-mono">{m.riskAcceptedExpired}</span></div>
@@ -581,11 +581,11 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           <div className="space-y-1.5">
             {kevOpenFindings.length ? kevOpenFindings.map((f) => (
               <button key={f.id} onClick={() => onOpenFinding(f.id)}
-                className="flex w-full items-center gap-2 rounded-md border border-red-500/20 bg-red-500/5 px-2 py-1.5 text-left transition-colors hover:border-red-500/40">
-                <Flame className="h-3.5 w-3.5 shrink-0 text-red-400" />
+                className="flex w-full items-center gap-2 rounded-md border border-sd-sevcrit-btn-soft/20 bg-sd-sevcrit-btn-soft/5 px-2 py-1.5 text-left transition-colors hover:border-sd-sevcrit-btn-soft/40">
+                <Flame className="h-3.5 w-3.5 shrink-0 text-sd-sevcrit" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11px] font-semibold text-zinc-200">{f.cve} · {f.hostname}</div>
-                  <div className="truncate text-[9px] text-zinc-500">{f.title}</div>
+                  <div className="truncate text-[11px] font-semibold text-sd-ink-2">{f.cve} · {f.hostname}</div>
+                  <div className="truncate text-[9px] text-sd-sec-mid">{f.title}</div>
                 </div>
                 <span className={cn('font-mono text-[11px] font-bold', vprTone(f.vpr))}>{f.vpr}</span>
               </button>
@@ -593,26 +593,26 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           </div>
         </Panel>
 
-        <Panel title="Zone coverage" right={<span className="text-[10px] text-zinc-600">last completed zone scan</span>}>
+        <Panel title="Zone coverage" right={<span className="text-[10px] text-sd-sec-dim">last completed zone scan</span>}>
           <div className="space-y-2">
             {vm.zones.map((z) => {
               const last = zoneScan(z.id)
               const assetCount = vm.assets.filter((a) => a.zone === z.id).length
               const stale = !last.at || Date.now() - new Date(last.at).getTime() > 7 * 86400000
               return (
-                <div key={z.id} className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/40 px-2.5 py-1.5">
+                <div key={z.id} className="flex items-center gap-2 rounded-md border border-sd-line bg-sd-surface/40 px-2.5 py-1.5">
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 text-[11px] font-semibold text-zinc-200">
+                    <div className="flex items-center gap-2 text-[11px] font-semibold text-sd-ink-2">
                       {z.name}
-                      <span className="rounded bg-zinc-800 px-1 font-mono text-[9px] font-normal text-zinc-500">{assetCount} assets</span>
+                      <span className="rounded bg-sd-line px-1 font-mono text-[9px] font-normal text-sd-sec-mid">{assetCount} assets</span>
                     </div>
-                    <div className="truncate text-[9px] text-zinc-600">{z.desc}</div>
+                    <div className="truncate text-[9px] text-sd-sec-dim">{z.desc}</div>
                   </div>
-                  <span className={cn('rounded px-1.5 py-px font-mono text-[9px] font-bold', stale ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300')}>
+                  <span className={cn('rounded px-1.5 py-px font-mono text-[9px] font-bold', stale ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit' : 'bg-sd-mint/15 text-sd-mint-text')}>
                     {last.at ? fmtDay(last.at) : 'never scanned'}
                   </span>
                   <Button size="sm" variant="outline" onClick={() => void act({ type: 'vm-scan-start', zone: z.id, scanType: 'discovery' })}
-                    className="h-6 border-zinc-700 bg-zinc-900 px-2 text-[10px] hover:border-amber-500/50 hover:text-amber-300">
+                    className="h-6 border-sd-line-soft bg-sd-surface px-2 text-[10px] hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh">
                     <Radar className="mr-1 h-3 w-3" /> Scan
                   </Button>
                 </div>
@@ -624,25 +624,25 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
         <Panel title="Scanner fleet">
           <div className="space-y-2">
             {vm.scanners.map((sc) => (
-              <div key={sc.id} className="rounded-md border border-zinc-800 bg-zinc-900/40 px-2.5 py-2">
+              <div key={sc.id} className="rounded-md border border-sd-line bg-sd-surface/40 px-2.5 py-2">
                 <div className="flex items-center gap-2">
-                  <Server className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                  <span className="text-[11px] font-semibold text-zinc-200">{sc.name}</span>
-                  <span className={cn('ml-auto rounded px-1.5 py-px text-[9px] font-bold', sc.status === 'healthy' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-orange-500/15 text-orange-300')}>
+                  <Server className="h-3.5 w-3.5 shrink-0 text-sd-sec-mid" />
+                  <span className="text-[11px] font-semibold text-sd-ink-2">{sc.name}</span>
+                  <span className={cn('ml-auto rounded px-1.5 py-px text-[9px] font-bold', sc.status === 'healthy' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-orange-btn/15 text-sd-orange-ink')}>
                     {sc.status === 'healthy' ? 'healthy' : 'degraded'}
                   </span>
                 </div>
-                <div className="mt-1 flex items-center gap-2 text-[9px] text-zinc-500">
+                <div className="mt-1 flex items-center gap-2 text-[9px] text-sd-sec-mid">
                   <span className="font-mono">{sc.version}</span>
                   <span>·</span>
                   <span>load {sc.load}%</span>
                 </div>
-                <Progress className="mt-1 h-1 bg-zinc-800" value={sc.load} />
-                <div className="mt-1 text-[9px] leading-relaxed text-zinc-600">{sc.note}</div>
+                <Progress className="mt-1 h-1 bg-sd-line" value={sc.load} />
+                <div className="mt-1 text-[9px] leading-relaxed text-sd-sec-dim">{sc.note}</div>
               </div>
             ))}
-            <div className="rounded-md border border-amber-500/20 bg-amber-500/5 p-2 text-[10px] leading-relaxed text-zinc-400">
-              <span className="font-semibold text-amber-300">Scan truth #1:</span> uncredentialed scans only see what the network shows. Local flaws (kernel, glibc, sudo) need credentialed scans — that is why scanner-03&apos;s blind spot matters.
+            <div className="rounded-md border border-sd-sevhigh-btn/20 bg-sd-sevhigh-btn/5 p-2 text-[10px] leading-relaxed text-sd-sec">
+              <span className="font-semibold text-sd-sevhigh">Scan truth #1:</span> uncredentialed scans only see what the network shows. Local flaws (kernel, glibc, sudo) need credentialed scans — that is why scanner-03&apos;s blind spot matters.
             </div>
           </div>
         </Panel>
@@ -697,17 +697,17 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
       {/* filter bar */}
       <div className="flex flex-wrap items-center gap-2">
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search CVE, title, asset, family…"
-          className="h-8 w-full border-zinc-700 bg-zinc-900 text-[11px] sm:w-56" />
+          className="h-8 w-full border-sd-line-soft bg-sd-surface text-[11px] sm:w-56" />
         <Select value={sev} onValueChange={setSev}>
-          <SelectTrigger className="h-8 w-[120px] border-zinc-700 bg-zinc-900 text-[11px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-8 w-[120px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             <SelectItem value="all" className="text-[11px]">All severities</SelectItem>
             {['Critical', 'High', 'Medium', 'Low', 'Info'].map((s) => <SelectItem key={s} value={s} className="text-[11px]">{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="h-8 w-[160px] border-zinc-700 bg-zinc-900 text-[11px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-8 w-[160px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             <SelectItem value="active" className="text-[11px]">Active (not closed)</SelectItem>
             <SelectItem value="all" className="text-[11px]">All statuses</SelectItem>
             {['Open', 'Assigned', 'Remediating', 'Fix-Pending-Verification', 'Fixed', 'Risk-Accepted', 'Reopened', 'False-Positive'].map((s) => (
@@ -716,24 +716,24 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           </SelectContent>
         </Select>
         <Select value={exposure} onValueChange={setExposure}>
-          <SelectTrigger className="h-8 w-[130px] border-zinc-700 bg-zinc-900 text-[11px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-8 w-[130px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             <SelectItem value="all" className="text-[11px]">Any exposure</SelectItem>
             <SelectItem value="internet" className="text-[11px]">Internet-facing</SelectItem>
             <SelectItem value="internal" className="text-[11px]">Internal only</SelectItem>
           </SelectContent>
         </Select>
         <Select value={team} onValueChange={setTeam}>
-          <SelectTrigger className="h-8 w-[150px] border-zinc-700 bg-zinc-900 text-[11px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-8 w-[150px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             <SelectItem value="all" className="text-[11px]">Any owner</SelectItem>
             <SelectItem value="Unassigned" className="text-[11px]">Unassigned</SelectItem>
             {vm.teams.map((t) => <SelectItem key={t} value={t} className="text-[11px]">{t}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={sort} onValueChange={setSort}>
-          <SelectTrigger className="h-8 w-[150px] border-zinc-700 bg-zinc-900 text-[11px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-8 w-[150px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             <SelectItem value="vpr" className="text-[11px]">Sort: VPR risk</SelectItem>
             <SelectItem value="cvss" className="text-[11px]">Sort: CVSS</SelectItem>
             <SelectItem value="epss" className="text-[11px]">Sort: EPSS</SelectItem>
@@ -742,22 +742,22 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           </SelectContent>
         </Select>
         <Button size="sm" variant={kevOnly ? 'default' : 'outline'} onClick={() => setKevOnly(!kevOnly)}
-          className={cn('h-8 text-[11px]', kevOnly ? 'bg-red-500 text-white hover:bg-red-400' : 'border-zinc-700 bg-zinc-900 hover:border-red-500/50 hover:text-red-300')}>
+          className={cn('h-8 text-[11px]', kevOnly ? 'bg-sd-sevcrit-btn-soft text-white hover:bg-sd-sevcrit' : 'border-sd-line-soft bg-sd-surface hover:border-sd-sevcrit-btn-soft/50 hover:text-sd-sevcrit')}>
           <Flame className="mr-1 h-3 w-3" /> KEV only
         </Button>
         <a href="/api/soc/vuln/export" download className="ml-auto">
-          <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-[11px] hover:border-emerald-500/50 hover:text-emerald-300">
+          <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-mint/50 hover:text-sd-mint-text">
             <Download className="mr-1 h-3 w-3" /> Export CSV
           </Button>
         </a>
       </div>
 
       {/* table */}
-      <div className="overflow-hidden rounded-lg border border-zinc-800">
+      <div className="overflow-hidden rounded-lg border border-sd-line">
         <div className="max-h-[64vh] overflow-y-auto">
           <table className="w-full min-w-[900px] border-collapse text-left">
-            <thead className="sticky top-0 z-10 bg-zinc-950 text-[10px] uppercase tracking-wider text-zinc-500">
-              <tr className="border-b border-zinc-800">
+            <thead className="sticky top-0 z-10 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
+              <tr className="border-b border-sd-line">
                 <th className="px-3 py-2 font-semibold">Finding</th>
                 <th className="px-2 py-2 font-semibold">Asset</th>
                 <th className="px-2 py-2 font-semibold">Sev</th>
@@ -774,41 +774,41 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
                 const overdue = f.dueInDays < 0 && !isTerminal(f.status) && f.status !== 'Risk-Accepted'
                 return (
                   <tr key={f.id} onClick={() => onOpenFinding(f.id)}
-                    className={cn('cursor-pointer border-b border-zinc-800/60 transition-colors hover:bg-zinc-800/40', overdue && 'bg-red-500/5')}>
+                    className={cn('cursor-pointer border-b border-sd-line/60 transition-colors hover:bg-sd-line/40', overdue && 'bg-sd-sevcrit-btn-soft/5')}>
                     <td className="max-w-[320px] px-3 py-1.5">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] font-bold text-zinc-300">{f.cve ?? f.checkId}</span>
-                        {f.credentialedOnly ? <span title="Local / credentialed check — invisible to uncredentialed scans" className="rounded bg-teal-500/15 px-1 text-[8px] font-bold text-teal-300">local</span> : null}
+                        <span className="font-mono text-[10px] font-bold text-sd-sec-strong">{f.cve ?? f.checkId}</span>
+                        {f.credentialedOnly ? <span title="Local / credentialed check — invisible to uncredentialed scans" className="rounded bg-sd-mint/15 px-1 text-[8px] font-bold text-sd-mint-text">local</span> : null}
                       </div>
-                      <div className="truncate text-[10px] text-zinc-500">{f.title}</div>
+                      <div className="truncate text-[10px] text-sd-sec-mid">{f.title}</div>
                     </td>
                     <td className="px-2 py-1.5">
-                      <div className="text-[10px] font-medium text-zinc-300">{f.hostname}</div>
-                      <div className="font-mono text-[9px] text-zinc-600">{f.port}/{f.proto}{f.internetFacing ? ' · ext' : ''}</div>
+                      <div className="text-[10px] font-medium text-sd-sec-strong">{f.hostname}</div>
+                      <div className="font-mono text-[9px] text-sd-sec-dim">{f.port}/{f.proto}{f.internetFacing ? ' · ext' : ''}</div>
                     </td>
                     <td className="px-2 py-1.5">
                       <Badge variant="outline" className={cn('border px-1.5 text-[9px] font-bold uppercase', sevClass(f.severity))}>{f.severity}</Badge>
                     </td>
-                    <td className="px-2 py-1.5 text-right font-mono text-[11px] font-bold text-zinc-200">{f.cvss.toFixed(1)}</td>
-                    <td className="px-2 py-1.5 text-right font-mono text-[11px] text-fuchsia-300">{f.epss != null ? `${f.epss}%` : '—'}</td>
+                    <td className="px-2 py-1.5 text-right font-mono text-[11px] font-bold text-sd-ink-2">{f.cvss.toFixed(1)}</td>
+                    <td className="px-2 py-1.5 text-right font-mono text-[11px] text-sd-cobalt-fixed-text">{f.epss != null ? `${f.epss}%` : '—'}</td>
                     <td className="px-2 py-1.5 text-center">
                       <div className="flex items-center justify-center gap-1">
-                        {f.kev ? <span title="CISA KEV — exploited in the wild"><Flame className="h-3.5 w-3.5 text-red-400" /></span> : null}
-                        {f.campaign ? <span title={`Abused by ${f.campaign} — see Threat Intel`}><Zap className="h-3.5 w-3.5 text-amber-400" /></span> : null}
-                        {!f.kev && !f.campaign ? <span className="text-[9px] text-zinc-600">—</span> : null}
+                        {f.kev ? <span title="CISA KEV — exploited in the wild"><Flame className="h-3.5 w-3.5 text-sd-sevcrit" /></span> : null}
+                        {f.campaign ? <span title={`Abused by ${f.campaign} — see Threat Intel`}><Zap className="h-3.5 w-3.5 text-sd-sevhigh" /></span> : null}
+                        {!f.kev && !f.campaign ? <span className="text-[9px] text-sd-sec-dim">—</span> : null}
                       </div>
                     </td>
                     <td className="px-2 py-1.5">
                       <span className={cn('rounded px-1.5 py-px text-[9px] font-bold', statusClass(f.status))}>{f.status}</span>
-                      {f.assignedTo ? <div className="mt-0.5 truncate text-[9px] text-zinc-500">{f.assignedTo}</div> : null}
+                      {f.assignedTo ? <div className="mt-0.5 truncate text-[9px] text-sd-sec-mid">{f.assignedTo}</div> : null}
                     </td>
                     <td className="px-2 py-1.5">
                       {isTerminal(f.status) ? (
-                        <span className="text-[9px] text-zinc-600">closed</span>
+                        <span className="text-[9px] text-sd-sec-dim">closed</span>
                       ) : f.status === 'Risk-Accepted' ? (
-                        <span className="text-[9px] text-zinc-500">parked</span>
+                        <span className="text-[9px] text-sd-sec-mid">parked</span>
                       ) : (
-                        <span className={cn('font-mono text-[10px]', overdue ? 'font-bold text-red-400' : f.dueInDays < f.slaDays * 0.2 ? 'text-orange-300' : 'text-zinc-500')}>
+                        <span className={cn('font-mono text-[10px]', overdue ? 'font-bold text-sd-sevcrit' : f.dueInDays < f.slaDays * 0.2 ? 'text-sd-orange-ink' : 'text-sd-sec-mid')}>
                           {f.ageDays.toFixed(0)}/{f.slaDays}d{overdue ? ` · ${Math.abs(Math.round(f.dueInDays))}d over` : ''}
                         </span>
                       )}
@@ -824,7 +824,7 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           ) : null}
         </div>
       </div>
-      <div className="text-[10px] text-zinc-600">
+      <div className="text-[10px] text-sd-sec-dim">
         {rows.length} of {vm.findings.length} findings · SLA policy: Critical 7d · High 30d · Medium 90d · Low 180d · Info 365d · click a row for evidence and workflow
       </div>
     </div>
@@ -847,11 +847,11 @@ function AssetsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
   })
 
   return (
-    <div className="overflow-hidden rounded-lg border border-zinc-800">
+    <div className="overflow-hidden rounded-lg border border-sd-line">
       <div className="max-h-[70vh] overflow-y-auto">
         <table className="w-full min-w-[900px] border-collapse text-left">
-          <thead className="sticky top-0 z-10 bg-zinc-950 text-[10px] uppercase tracking-wider text-zinc-500">
-            <tr className="border-b border-zinc-800">
+          <thead className="sticky top-0 z-10 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
+            <tr className="border-b border-sd-line">
               <th className="w-6 px-2 py-2" />
               <th className="px-3 py-2 font-semibold">Asset</th>
               <th className="px-2 py-2 font-semibold">OS / role</th>
@@ -873,30 +873,30 @@ function AssetsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
               const isOpen = expanded === a.id
               return (
                 <Fragment key={a.id}>
-                  <tr className={cn('border-b border-zinc-800/60 transition-colors hover:bg-zinc-800/40', isOpen && 'bg-zinc-800/30')}>
+                  <tr className={cn('border-b border-sd-line/60 transition-colors hover:bg-sd-line/40', isOpen && 'bg-sd-line/30')}>
                     <td className="px-2 py-1.5">
-                      <button onClick={() => setExpanded(isOpen ? null : a.id)} className="text-zinc-500 hover:text-amber-300" aria-label={isOpen ? 'collapse' : 'expand'}>
+                      <button onClick={() => setExpanded(isOpen ? null : a.id)} className="text-sd-sec-mid hover:text-sd-sevhigh" aria-label={isOpen ? 'collapse' : 'expand'}>
                         {isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                       </button>
                     </td>
                     <td className="px-3 py-1.5">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-200">
-                        {a.osFamily === 'windows' ? <Monitor className="h-3 w-3 text-zinc-500" /> : a.osFamily === 'appliance' ? <ShieldCheck className="h-3 w-3 text-zinc-500" /> : <Server className="h-3 w-3 text-zinc-500" />}
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-ink-2">
+                        {a.osFamily === 'windows' ? <Monitor className="h-3 w-3 text-sd-sec-mid" /> : a.osFamily === 'appliance' ? <ShieldCheck className="h-3 w-3 text-sd-sec-mid" /> : <Server className="h-3 w-3 text-sd-sec-mid" />}
                         {a.hostname}
                       </div>
-                      <div className="font-mono text-[9px] text-zinc-600">{a.ip} · {a.internetFacing ? 'external' : 'internal'}</div>
+                      <div className="font-mono text-[9px] text-sd-sec-dim">{a.ip} · {a.internetFacing ? 'external' : 'internal'}</div>
                     </td>
                     <td className="px-2 py-1.5">
-                      <div className="text-[10px] text-zinc-300">{a.kind}</div>
-                      <div className="text-[9px] text-zinc-600">{a.os}</div>
+                      <div className="text-[10px] text-sd-sec-strong">{a.kind}</div>
+                      <div className="text-[9px] text-sd-sec-dim">{a.os}</div>
                     </td>
                     <td className="px-2 py-1.5">
                       <span className={cn('rounded px-1.5 py-px text-[9px] font-bold',
-                        a.tier === 'Tier-0' ? 'bg-red-500/15 text-red-300' : a.tier === 'Tier-1' ? 'bg-orange-500/15 text-orange-300' : 'bg-zinc-800 text-zinc-400')}>
+                        a.tier === 'Tier-0' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit' : a.tier === 'Tier-1' ? 'bg-sd-orange-btn/15 text-sd-orange-ink' : 'bg-sd-line text-sd-sec')}>
                         {a.tier}
                       </span>
                     </td>
-                    <td className="px-2 py-1.5 text-[10px] text-zinc-400">{a.ownerTeam}</td>
+                    <td className="px-2 py-1.5 text-[10px] text-sd-sec">{a.ownerTeam}</td>
                     <td className="px-2 py-1.5">
                       <div className="flex gap-1">
                         {(['Critical', 'High', 'Medium', 'Low'] as const).map((s) => bySev[s] ? (
@@ -904,44 +904,44 @@ function AssetsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
                             {bySev[s]} {s[0]}
                           </span>
                         ) : null)}
-                        {!openF.length ? <span className="text-[10px] text-emerald-400/70">clean</span> : null}
+                        {!openF.length ? <span className="text-[10px] text-sd-mint/70">clean</span> : null}
                       </div>
                     </td>
                     <td className={cn('px-2 py-1.5 text-right font-mono text-[12px] font-bold', vprTone(risk))}>{risk}</td>
                     <td className="px-2 py-1.5">
                       <span className={cn('rounded px-1.5 py-px text-[9px] font-bold',
-                        a.credential === 'credentialed' || a.credential === 'agent' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-orange-500/15 text-orange-300')}>
+                        a.credential === 'credentialed' || a.credential === 'agent' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-orange-btn/15 text-sd-orange-ink')}>
                         {a.credential}
                       </span>
                     </td>
-                    <td className="px-2 py-1.5 font-mono text-[9px] text-zinc-500">
+                    <td className="px-2 py-1.5 font-mono text-[9px] text-sd-sec-mid">
                       {a.lastScanDaysAgo != null ? `${a.lastScanDaysAgo}d ago` : 'never'}
                     </td>
                     <td className="px-2 py-1.5 text-right">
                       <Button size="sm" variant="outline" onClick={() => void act({ type: 'vm-scan-start', zone: a.zone, scanType: 'credentialed' })}
-                        className="h-6 border-zinc-700 bg-zinc-900 px-2 text-[10px] hover:border-amber-500/50 hover:text-amber-300">
+                        className="h-6 border-sd-line-soft bg-sd-surface px-2 text-[10px] hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh">
                         <Radar className="mr-1 h-3 w-3" /> Scan zone
                       </Button>
                     </td>
                   </tr>
                   {isOpen ? (
-                    <tr className="border-b border-zinc-800/60 bg-zinc-950/40">
+                    <tr className="border-b border-sd-line/60 bg-sd-base/40">
                       <td colSpan={10} className="px-4 py-2">
                         <div className="space-y-1">
-                          <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                          <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">
                             {openF.length} open finding{openF.length === 1 ? '' : 's'} on {a.hostname} · zone {vm.zones.find((z) => z.id === a.zone)?.name}
                           </div>
                           {openF.sort((x, y) => y.vpr - x.vpr).map((f) => (
                             <button key={f.id} onClick={() => onOpenFinding(f.id)}
-                              className="flex w-full items-center gap-2 rounded border border-zinc-800 bg-zinc-900/50 px-2 py-1 text-left hover:border-amber-500/40">
-                              <span className="w-16 shrink-0 font-mono text-[9px] font-bold text-zinc-400">{f.cve ?? f.checkId}</span>
-                              <span className="min-w-0 flex-1 truncate text-[10px] text-zinc-300">{f.title}</span>
+                              className="flex w-full items-center gap-2 rounded border border-sd-line bg-sd-surface/50 px-2 py-1 text-left hover:border-sd-sevhigh-btn/40">
+                              <span className="w-16 shrink-0 font-mono text-[9px] font-bold text-sd-sec">{f.cve ?? f.checkId}</span>
+                              <span className="min-w-0 flex-1 truncate text-[10px] text-sd-sec-strong">{f.title}</span>
                               <Badge variant="outline" className={cn('border px-1 text-[8px] font-bold uppercase', sevClass(f.severity))}>{f.severity}</Badge>
                               <span className={cn('rounded px-1.5 py-px text-[9px] font-bold', statusClass(f.status))}>{f.status}</span>
                               <span className={cn('w-10 shrink-0 text-right font-mono text-[10px] font-bold', vprTone(f.vpr))}>{f.vpr}</span>
                             </button>
                           ))}
-                          {!openF.length ? <div className="text-[10px] text-zinc-600">No open findings — but verify with a scan: dormant and credentialed-only checks may be invisible.</div> : null}
+                          {!openF.length ? <div className="text-[10px] text-sd-sec-dim">No open findings — but verify with a scan: dormant and credentialed-only checks may be invisible.</div> : null}
                         </div>
                       </td>
                     </tr>
@@ -986,42 +986,42 @@ function ScansTab({ nowMs }: { nowMs: number }) {
         <Panel title="Launch a scan" className="lg:col-span-1">
           <div className="space-y-3">
             <div>
-              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Target zone</div>
+              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Target zone</div>
               <Select value={zone} onValueChange={setZone}>
-                <SelectTrigger className="h-8 border-zinc-700 bg-zinc-900 text-[11px]"><SelectValue /></SelectTrigger>
-                <SelectContent className="border-zinc-700 bg-zinc-900">
+                <SelectTrigger className="h-8 border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
+                <SelectContent className="border-sd-line-soft bg-sd-surface">
                   {vm.zones.map((z) => <SelectItem key={z.id} value={z.id} className="text-[11px]">{z.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <div className="mt-1 text-[9px] text-zinc-600">{targetCount} assets · {vm.zones.find((z) => z.id === zone)?.desc}</div>
+              <div className="mt-1 text-[9px] text-sd-sec-dim">{targetCount} assets · {vm.zones.find((z) => z.id === zone)?.desc}</div>
             </div>
             <div>
-              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Scan type</div>
-              <div className="flex gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5" role="group" aria-label="Scan type">
+              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Scan type</div>
+              <div className="flex gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5" role="group" aria-label="Scan type">
                 <button onClick={() => setScanType('discovery')}
-                  className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'discovery' ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-500 hover:text-zinc-200')}>
+                  className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'discovery' ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
                   Discovery
                 </button>
                 <button onClick={() => setScanType('credentialed')}
-                  className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'credentialed' ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-500 hover:text-zinc-200')}>
+                  className={cn('flex-1 rounded px-2 py-1.5 text-[10px] font-bold uppercase transition-colors', scanType === 'credentialed' ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
                   Credentialed
                 </button>
               </div>
-              <div className="mt-1 text-[9px] leading-relaxed text-zinc-600">
+              <div className="mt-1 text-[9px] leading-relaxed text-sd-sec-dim">
                 {scanType === 'credentialed'
                   ? 'Authenticated local checks — sees kernel/glibc/sudo flaws, slower per asset.'
                   : 'Uncredentialed network checks — faster, but blind to local-only vulnerabilities.'}
               </div>
             </div>
-            <div className="flex items-center justify-between rounded-md border border-zinc-800 bg-zinc-900/50 px-2.5 py-1.5 text-[10px]">
-              <span className="text-zinc-500">estimated duration</span>
-              <span className="font-mono font-bold text-zinc-200">~{estSec}s</span>
+            <div className="flex items-center justify-between rounded-md border border-sd-line bg-sd-surface/50 px-2.5 py-1.5 text-[10px]">
+              <span className="text-sd-sec-mid">estimated duration</span>
+              <span className="font-mono font-bold text-sd-ink-2">~{estSec}s</span>
             </div>
             <Button disabled={busy || running.length >= 2} onClick={() => void start()}
-              className="w-full bg-cyan-500 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400">
+              className="w-full bg-sd-cobalt text-[11px] font-bold text-sd-base hover:bg-sd-cobalt-deep">
               <ScanLine className="mr-1.5 h-3.5 w-3.5" /> Start {scanType} scan
             </Button>
-            <div className="text-[9px] leading-relaxed text-zinc-600">
+            <div className="text-[9px] leading-relaxed text-sd-sec-dim">
               Two concurrent scan slots (scanner-01, scanner-02). scanner-03 is degraded and out of rotation — endpoint coverage suffers until it is upgraded.
             </div>
           </div>
@@ -1035,19 +1035,19 @@ function ScansTab({ nowMs }: { nowMs: number }) {
                 const pct = Math.max(0, Math.min(100, Math.round(((nowMs - new Date(r.startedAt).getTime()) / r.durationMs) * 100)))
                 const zoneName = vm.zones.find((z) => z.id === r.zone)?.name ?? r.zone
                 return (
-                  <div key={r.id} className="rounded-lg border border-fuchsia-500/25 bg-fuchsia-500/5 p-3">
+                  <div key={r.id} className="rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/5 p-3">
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="font-mono font-bold text-fuchsia-300">{r.id}</span>
-                      <span className="font-semibold text-zinc-200">{zoneName}</span>
-                      <span className="rounded bg-zinc-800 px-1.5 py-px text-[9px] font-bold uppercase text-zinc-400">{r.type}</span>
-                      <span className="text-zinc-500">{r.targetAssets.length} assets</span>
-                      <span className="ml-auto flex items-center gap-1 font-mono text-[10px] text-zinc-400"><Activity className="h-3 w-3 animate-pulse text-fuchsia-400" /> {pct}%</span>
+                      <span className="font-mono font-bold text-sd-cobalt-fixed-text">{r.id}</span>
+                      <span className="font-semibold text-sd-ink-2">{zoneName}</span>
+                      <span className="rounded bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">{r.type}</span>
+                      <span className="text-sd-sec-mid">{r.targetAssets.length} assets</span>
+                      <span className="ml-auto flex items-center gap-1 font-mono text-[10px] text-sd-sec"><Activity className="h-3 w-3 animate-pulse text-sd-cobalt-mid" /> {pct}%</span>
                       {r.type !== 'verification' ? (
                         <Button size="sm" variant="outline" onClick={() => void act({ type: 'vm-scan-cancel', scanId: r.id })}
-                          className="h-6 border-zinc-700 bg-zinc-900 px-2 text-[10px] text-zinc-500 hover:text-zinc-300">Cancel</Button>
+                          className="h-6 border-sd-line-soft bg-sd-surface px-2 text-[10px] text-sd-sec-mid hover:text-sd-sec-strong">Cancel</Button>
                       ) : null}
                     </div>
-                    <Progress className="mt-2 h-1.5 bg-zinc-800" value={pct} />
+                    <Progress className="mt-2 h-1.5 bg-sd-line" value={pct} />
                   </div>
                 )
               })}
@@ -1059,11 +1059,11 @@ function ScansTab({ nowMs }: { nowMs: number }) {
       </div>
 
       {/* history */}
-      <Panel title="Scan history" right={<span className="text-[10px] text-zinc-600">{history.length} runs</span>}>
+      <Panel title="Scan history" right={<span className="text-[10px] text-sd-sec-dim">{history.length} runs</span>}>
         <div className="max-h-[40vh] overflow-y-auto">
           <table className="w-full min-w-[720px] border-collapse text-left">
-            <thead className="sticky top-0 bg-zinc-950 text-[10px] uppercase tracking-wider text-zinc-500">
-              <tr className="border-b border-zinc-800">
+            <thead className="sticky top-0 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
+              <tr className="border-b border-sd-line">
                 <th className="px-3 py-2 font-semibold">Scan</th>
                 <th className="px-2 py-2 font-semibold">Zone</th>
                 <th className="px-2 py-2 font-semibold">Type</th>
@@ -1076,17 +1076,17 @@ function ScansTab({ nowMs }: { nowMs: number }) {
             </thead>
             <tbody>
               {history.map((r) => (
-                <tr key={r.id} className="border-b border-zinc-800/60 hover:bg-zinc-800/40">
-                  <td className="px-3 py-1.5 font-mono text-[10px] font-bold text-zinc-300">{r.id}</td>
-                  <td className="px-2 py-1.5 text-[10px] text-zinc-300">{vm.zones.find((z) => z.id === r.zone)?.name ?? r.zone}</td>
-                  <td className="px-2 py-1.5"><span className="rounded bg-zinc-800 px-1.5 py-px text-[9px] font-bold uppercase text-zinc-400">{r.type}</span></td>
-                  <td className="px-2 py-1.5 font-mono text-[10px] text-zinc-500">{fmtDay(r.startedAt)} {new Date(r.startedAt).toISOString().slice(11, 16)}</td>
-                  <td className="px-2 py-1.5 text-right font-mono text-[10px] text-zinc-400">{(r.durationMs / 1000).toFixed(0)}s</td>
-                  <td className="px-2 py-1.5 text-right font-mono text-[10px] text-zinc-400">{r.targetAssets.length}</td>
-                  <td className="px-2 py-1.5 text-right font-mono text-[10px] font-bold text-amber-300">{r.type === 'verification' ? (r.resolvedFindingIds.length ? 'fix verified' : 'fix rejected') : r.newFindingIds.length}</td>
+                <tr key={r.id} className="border-b border-sd-line/60 hover:bg-sd-line/40">
+                  <td className="px-3 py-1.5 font-mono text-[10px] font-bold text-sd-sec-strong">{r.id}</td>
+                  <td className="px-2 py-1.5 text-[10px] text-sd-sec-strong">{vm.zones.find((z) => z.id === r.zone)?.name ?? r.zone}</td>
+                  <td className="px-2 py-1.5"><span className="rounded bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">{r.type}</span></td>
+                  <td className="px-2 py-1.5 font-mono text-[10px] text-sd-sec-mid">{fmtDay(r.startedAt)} {new Date(r.startedAt).toISOString().slice(11, 16)}</td>
+                  <td className="px-2 py-1.5 text-right font-mono text-[10px] text-sd-sec">{(r.durationMs / 1000).toFixed(0)}s</td>
+                  <td className="px-2 py-1.5 text-right font-mono text-[10px] text-sd-sec">{r.targetAssets.length}</td>
+                  <td className="px-2 py-1.5 text-right font-mono text-[10px] font-bold text-sd-sevhigh">{r.type === 'verification' ? (r.resolvedFindingIds.length ? 'fix verified' : 'fix rejected') : r.newFindingIds.length}</td>
                   <td className="px-2 py-1.5">
                     <span className={cn('rounded px-1.5 py-px text-[9px] font-bold',
-                      r.status === 'completed' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-500')}>
+                      r.status === 'completed' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-line text-sd-sec-mid')}>
                       {r.status}
                     </span>
                   </td>
@@ -1143,8 +1143,8 @@ export function VulnsView() {
 
   if (!vm) {
     return (
-      <div className="flex h-64 items-center justify-center text-sm text-zinc-500">
-        <Radar className="mr-2 h-4 w-4 animate-pulse text-amber-400" /> Loading vulnerability management…
+      <div className="flex h-64 items-center justify-center text-sm text-sd-sec-mid">
+        <Radar className="mr-2 h-4 w-4 animate-pulse text-sd-sevhigh" /> Loading vulnerability management…
       </div>
     )
   }
@@ -1153,17 +1153,17 @@ export function VulnsView() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold text-zinc-100">Vulnerability Management</h1>
-          <p className="text-xs text-zinc-500">
+          <h1 className="text-xl font-bold text-sd-ink">Vulnerability Management</h1>
+          <p className="text-xs text-sd-sec-mid">
             Asset-based scanning · CVSS 3.1 + EPSS + KEV prioritization · SLA-driven remediation lifecycle with verification re-scans
           </p>
         </div>
-        <div className="flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5" role="group" aria-label="VM sections">
+        <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5" role="group" aria-label="VM sections">
           {tabs.map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)}
               className={cn(
                 'flex min-h-[34px] items-center gap-1.5 rounded px-2.5 text-[11px] font-bold uppercase tracking-wide transition-colors',
-                tab === t.id ? 'bg-cyan-500 text-zinc-950' : 'text-zinc-500 hover:text-zinc-200',
+                tab === t.id ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2',
               )}>
               <t.icon className="h-3.5 w-3.5" aria-hidden />
               <span className="hidden sm:inline">{t.label}</span>
@@ -1173,7 +1173,7 @@ export function VulnsView() {
       </div>
 
       {running ? (
-        <div className="flex items-center gap-2 rounded-lg border border-fuchsia-500/25 bg-fuchsia-500/5 px-3 py-1.5 text-[11px] text-fuchsia-200">
+        <div className="flex items-center gap-2 rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/5 px-3 py-1.5 text-[11px] text-sd-cobalt-fixed">
           <ScanLine className="h-3.5 w-3.5 animate-pulse" />
           Scan in progress — live results land in the queue when the scan completes. Watch the Scans tab.
         </div>

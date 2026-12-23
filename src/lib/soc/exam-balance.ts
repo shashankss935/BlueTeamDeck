@@ -57,7 +57,65 @@ export function balanceQuestion(q: ExamQuestion): ExamQuestion {
 
 /** Apply to a whole exam. Idempotent per question text. */
 export function balanceExam(exam: SocExam): SocExam {
-  return { ...exam, questions: exam.questions.map(balanceQuestion) }
+  return { ...exam, questions: enforceAnswerBand(exam.questions.map(balanceQuestion)) }
+}
+
+// ============================================================
+// G2 — the ±5pp answer band. Security+/CySA+-style exam keys
+// spread the correct answer across A–D within 20–30% each; the
+// per-question text-seeded shuffle alone can drift a letter out
+// of band (verified live: cloud B 18.2%/D 30.9%, det B 18.2%).
+// This deterministic fix-up moves single answers from the most
+// over-represented letter to the most under-represented one by
+// SWAPPING the correct option with the option at the target index
+// (content-preserving: the option set never changes, only order).
+// Idempotent: a bank already in band is returned untouched.
+// ============================================================
+
+/** G2 band edges: each answer letter holds 20–30% of the questions. */
+export function answerBandOk(counts: ArrayLike<number>, total: number): boolean {
+  const lo = Math.floor(0.2 * total)
+  const hi = Math.ceil(0.3 * total)
+  for (let i = 0; i < 4; i++) if (counts[i] < lo || counts[i] > hi) return false
+  return true
+}
+
+/** Deterministically pull a bank into the G2 band. Pure; order-stable. */
+export function enforceAnswerBand(questions: ExamQuestion[]): ExamQuestion[] {
+  const qs = questions.map((q) => ({ ...q, options: [...q.options] }))
+  const counts = () => {
+    const c = [0, 0, 0, 0]
+    for (const q of qs) c[q.answer]++
+    return c
+  }
+  let guard = 0
+  while (!answerBandOk(counts(), qs.length) && guard++ < 4 * qs.length) {
+    const c = counts()
+    const total = qs.length
+    const lo = Math.floor(0.2 * total)
+    const hi = Math.ceil(0.3 * total)
+    // the letter to take FROM: the most over-represented
+    let from = -1
+    for (let i = 0; i < 4; i++) if (from < 0 || c[i] > c[from]) from = i
+    if (c[from] <= hi) {
+      // nothing over — then the band break is an under-letter: pull into it
+      // from the max letter anyway (the max letter can afford it)
+    }
+    // the letter to land ON: the most under-represented
+    let to = -1
+    for (let i = 0; i < 4; i++) if (to < 0 || c[i] < c[to]) to = i
+    if (from === to || c[to] >= hi) break // no legal move left
+    // move the FIRST (deterministic) question whose answer sits on `from`
+    const idx = qs.findIndex((q) => q.answer === from)
+    if (idx < 0) break
+    const q = qs[idx]!
+    const opts = [...q.options]
+    const tmp = opts[to]!
+    opts[to] = opts[from]!
+    opts[from] = tmp
+    qs[idx] = { ...q, options: opts, answer: to }
+  }
+  return qs
 }
 
 /**

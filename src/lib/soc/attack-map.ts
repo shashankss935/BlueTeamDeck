@@ -31,8 +31,10 @@ export interface AttackMap {
 
 interface TemplateMitre { key: string; mitreId: string; mitreName: string; mitreTactic: string }
 
-/** Static extraction: every template's technique, keyed by mitreId. */
-function catalogTechniques(): Map<string, TemplateMitre[]> {
+/** Static extraction: every template's technique, keyed by mitreId.
+ *  v202: exported — the Sigma Console's coverage panel reuses the same
+ *  catalog (technique → pool templates) for its retro-match report. */
+export function catalogTechniques(): Map<string, TemplateMitre[]> {
   const byId = new Map<string, TemplateMitre[]>()
   for (const t of ALERT_TEMPLATES) {
     const g = t.gen()
@@ -44,8 +46,9 @@ function catalogTechniques(): Map<string, TemplateMitre[]> {
   return byId
 }
 
-/** Tactic display order — the kill-chain order the templates actually use. */
-const TACTIC_ORDER = [
+/** Tactic display order — the kill-chain order the templates actually use.
+ *  v202: exported alongside catalogTechniques for the Sigma coverage panel. */
+export const TACTIC_ORDER = [
   'Reconnaissance', 'Resource Development', 'Initial Access', 'Execution',
   'Persistence', 'Privilege Escalation', 'Stealth', 'Defense Impairment', 'Credential Access',
   'Discovery', 'Lateral Movement', 'Collection', 'Command and Control',

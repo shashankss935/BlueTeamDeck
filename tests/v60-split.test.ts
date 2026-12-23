@@ -173,8 +173,18 @@ describe('v60 P1.1: the catalogue cannot leak into client bundles again', () => 
         // any non-type import of the catalogue module is a bundle leak
         const m = src.match(/^import\s+\{[^}]*\}\s+from\s+'@\/lib\/soc\/shared\/templates'/m)
         if (m) offenders.push(f.replace(process.cwd() + '/', ''))
-        // and no client surface may reference the catalogue identifiers
-        if (/ALERT_TEMPLATES|CHAINS\b|weightedTemplate|buildAlert\b/.test(src) && f.includes('components')) {
+        // and no client surface may reference the catalogue identifiers.
+        // Comment-only lines are stripped first: a comment cannot compile
+        // into a bundle (v211 false positive — case-room.tsx documents
+        // the v211 PERF split in prose and named the identifier it removed).
+        const code = src
+          .split('\n')
+          .filter((l) => {
+            const t = l.trim()
+            return t !== '' && !t.startsWith('//') && !t.startsWith('/*') && !t.startsWith('*')
+          })
+          .join('\n')
+        if (/ALERT_TEMPLATES|CHAINS\b|weightedTemplate|buildAlert\b/.test(code) && f.includes('components')) {
           offenders.push(f.replace(process.cwd() + '/', '') + ' (identifier)')
         }
       }

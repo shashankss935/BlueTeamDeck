@@ -32,11 +32,13 @@ import { coverageForTechnique } from '@/lib/soc/ioa'
 import { LEVEL_FIT as LEVEL_FIT_MAP, levelsForKey } from '@/lib/soc/shared/level-fit'
 const LEVEL_FIT = LEVEL_FIT_MAP as Record<string, AnalystLevel[]>
 
-export const CHAIN_FIT: Record<string, AnalystLevel[]> = {
-  'recon-to-breach': ['L2', 'L3'], 'phish-to-c2': ['L1', 'L2'], 'ransomware-kill-chain': ['L2', 'L3'],
-  'insider-departure': ['L1', 'L2'], 'cloud-key-chain': ['L2', 'L3'],
-  'identity-abuse': ['L2', 'L3'], 'cloud-takeover': ['L2', 'L3'],
-}
+// v214: the chain tier map + template→category mapping moved to the
+// DB-FREE catalog-summary module (the training route serves the cached
+// catalogue summary without importing this engine — cold-start diet);
+// re-exported here so existing consumers (daily.ts, engine internals)
+// keep their import surface.
+import { CHAIN_FIT, categoriesForTemplate } from './catalog-summary'
+export { CHAIN_FIT }
 
 /* ---------------- synthetic correlation peers (v15) ----------------
  * The tier complaint this fixes: practicing an ISOLATED alert at L2/L3
@@ -175,12 +177,6 @@ function synthesizePeers(primary: PlatformAlert, level: 'L2' | 'L3', tplKey: str
     if (bk) benignDecoy = ingestAlert(buildAlert(templateByKey(bk)!, ctx)).alert as PlatformAlert
   }
   return { chain, benignDecoy }
-}
-
-function categoriesForTemplate(key: string): string[] {
-  const meta = metaForKey(key)
-  if (!meta) return ['dns-network']
-  return TRAINING_CATEGORIES.filter((c) => c.systemCategories.includes(meta.category) || c.templateKeys.includes(key)).map((c) => c.id)
 }
 
 function objectivesFor(key: string, level: AnalystLevel): string[] {

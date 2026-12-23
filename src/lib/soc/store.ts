@@ -7,19 +7,32 @@
 import { db } from '@/lib/db'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import type { EngineAlert, GroundTruth, GradingRecord, Severity, AlertStatus } from '@/lib/soc/shared/ids'
+import { workedIncidentSeed, WORKED_INCIDENT_ID } from '@/lib/soc/shared/case-seeds'
 import type { AlertScenario } from '@/lib/soc/shared/scenario-questions'
 import { scenarioFor } from '@/lib/soc/shared/scenario-questions'
+// v215 BATCH 2: the guide-mode contract (B2/B3/B5)
+import {
+  GUIDE_MODE_SPECS, HINT_PRICE, resolveGuideMode, type GuideDebrief, type GuideUsage,
+} from '@/lib/soc/shared/guide-modes'
+import { buildGuideServer, buildGuideClient } from '@/lib/soc/shared/guide-script'
 import { catalogueSummary, type CatalogueSummary } from '@/lib/soc/catalogue'
 import {
   VM_ASSETS, VM_ZONES, VM_SCANNERS, VM_TEAMS, buildFindings, computeVmMetrics,
-  isResolved, scanDurationMs, scanProgress, verificationOutcome, vprScore, cvssVectorChips,
+  isResolved, scanDurationMs, scanProgress, slaBreachDue, verificationOutcome, vprScore, cvssVectorChips,
   VM_TRANSITIONS,
   type VmActivity, type VmAsset, type VmCatalog, type VmMetrics, type VmSeverity,
   type VmScanRun, type VmScanType, type VmScanner, type VmStatus, type VmTier, type VmZone,
 } from '@/lib/soc/vuln-mgmt'
-import { PLAYBOOKS, playbookStepsFor, type PlaybookStep } from '@/lib/soc/playbooks'
+import { PLAYBOOKS, playbookStepsFor, type PlaybookStep, type PlaybookSlice, type CustomPlaybookMeta } from '@/lib/soc/playbooks'
 import { ACHIEVEMENTS, levelFor } from '@/lib/soc/academy'
+// v213 (MULTIUSER): signed-in learners get per-user academy persistence —
+// recordQuizFor / completeLessonFor mirror the singleton write path against
+// userId-scoped rows (see src/lib/soc/academy-user.ts). Anonymous requests
+// keep the singleton store behavior untouched.
+import { recordQuizFor as recordQuizForUser, completeLessonFor as completeLessonForUser, academySliceOf } from '@/lib/soc/academy-user'
+import type { Actor } from '@/lib/soc/auth'
 import { startHunt as startHuntSession, type HuntFinding, type HuntOutcome, type HuntSession, type HuntStoreSection, type HuntCall } from '@/lib/soc/hunt'
+import { recordPickup, recordResolve, normalizeShiftConfig, summarize, type TimedShiftState } from '@/lib/soc/timed-shift'
 import type { WorldWatchFinding, WorldWatchReport } from '@/lib/soc/world-watch'
 import { SOC_EXAMS, examById, examKey, isExamPassed } from '@/lib/soc/academy-exams'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
@@ -28,6 +41,7 @@ import { lessonKcKey, rewindKey, LESSON_KC_QUESTIONS, REWIND_QUESTIONS, QUIZ_PAS
 import { capstoneKey } from '@/lib/soc/academy-progress'
 import { recordCalibration, recordTechnique } from '@/lib/soc/insights'
 import { sealColdCases } from '@/lib/soc/coldcase'
+import type { PlatformMetricsData } from '@/lib/soc/platform-metrics'
 
 export interface TriageNote { at: string; by: string; text: string }
 export interface TimelineEntry { at: string; by: string; text: string }
@@ -55,9 +69,21 @@ export interface PlatformAlert extends EngineAlert {
   closureSummary?: string
   investigationScore?: ScoreBreakdown
   classificationCorrect?: boolean  // v13: server-judged — replaces client-side `classification === groundTruth`
+  /* v215 BATCH 2 (B5): the guide-mode contract on the alert — hint
+   * usage, stage tracking, submit-gate answers and the post-verdict
+   * debrief (rides the snapshot persistence like every other field).
+   * Usage is PUBLIC (the learner's own record); the debrief is built
+   * server-side at classify time from the GuideScript server half. */
+  guide?: import('@/lib/soc/shared/guide-modes').GuideUsage
+  guideDebrief?: import('@/lib/soc/shared/guide-modes').GuideDebrief
   /* v60 P1.1: playbook scenario content, resolved SERVER-side from the
    * alert's template key (which itself never reaches the browser) */
   scenario?: AlertScenario
+  /* v203: repeat-cluster count — how many alerts with the SAME detection
+   * fingerprint (template + primary entity) this pool already holds, this
+   * one included. Purely triage metadata for the queue's noise chip; the
+   * fingerprint itself is computed server-side and never ships. */
+  repeatCount?: number
 }
 
 /** What the browser may hold for any alert: the full shape MINUS the fields
@@ -83,10 +109,32 @@ export type AlertView = Omit<PlatformAlert, 'groundTruth' | 'levels' | 'template
 // triple alone cannot fingerprint a template. This makes Alert Triage's
 // L1/L2/L3 queues real again — since v60 P1.1 stripped it, every alert fell
 // back to ['L1','L2','L3'] and all three queues were identical.
+// v202: exported — sigma-pool's newest-first window (redacted upstream of
+// the Sigma run so a why-trace can never leak grading truth).
+export function listAlertsNewestFirst(cap: number): PlatformAlert[] {
+  const s = store()
+  return s.alertOrder
+    .slice(0, Math.max(0, cap))
+    .map((id) => s.alerts.get(id))
+    .filter(Boolean) as PlatformAlert[]
+}
+
 export function redactAlert<T extends PlatformAlert>(a: T): T {
   const base = {
     ...a,
     templateKey: undefined as unknown as T['templateKey'],
+    // v120 leak fix: variant material embeds the hidden templateKey
+    // (variantKey = '<key>#<axis>') — both fields never reach the client,
+    // classified or not.
+    variantKey: undefined as unknown as T['variantKey'],
+    variantTell: undefined as unknown as T['variantTell'],
+    // v215 (A6): eventKind names the queue lane ('noise' answers
+    // "this is an FP") — it stays server-side until classification.
+    eventKind: undefined as unknown as T['eventKind'],
+    // v215 (A6): the corp change-ticket COVERS boolean is near-verdict
+    // truth (the analyst must read the ticket text and decide); the
+    // ticket itself ships, the boolean never does.
+    evidence: a.evidence ? { ...a.evidence, corp: a.evidence.corp ? stripCorpCovers(a.evidence.corp) : undefined } : a.evidence,
     scenario: a.templateKey ? scenarioFor(a.templateKey) : undefined,
   }
   if (a.classification) return base as T
@@ -95,6 +143,12 @@ export function redactAlert<T extends PlatformAlert>(a: T): T {
     groundTruth: undefined as unknown as T['groundTruth'],
     why: undefined as unknown as T['why'],
   }
+}
+
+/** v215 (A6): drop the ChangeRecord.covers boolean (text stays). */
+function stripCorpCovers(corp: NonNullable<PlatformAlert['evidence']>['corp']): NonNullable<PlatformAlert['evidence']>['corp'] {
+  if (!corp?.changes?.length) return corp
+  return { ...corp, changes: corp.changes.map((ch) => ({ ...ch, covers: undefined as unknown as boolean })) }
 }
 
 export interface IncidentStep { id: string; title: string; description: string; done: boolean }
@@ -113,6 +167,16 @@ export interface Incident {
   closedAt?: string
   timeline: TimelineEntry[]
   lessons: string
+  /** v168 (P4): evidence pinned at manual case-open — relevance-graded
+   *  (core/supporting/noise), capped at 20, carried from L1 triage. */
+  carriedEvidence?: Array<{ kind: string; label: string; detail: string; relevance: 'core' | 'supporting' | 'noise' }>
+  /** v168 (P4): the L1→L2 handoff note recorded at open. */
+  handoffNote?: string
+  /** v216 BATCH 4: the seat lane the case belongs to (from the linked
+   *  alerts' tier bands; the worked exemplar seeds its own). */
+  tierBand?: 'L1' | 'L2' | 'L3_BASIC' | 'L3_DEEP'
+  /** v216 BATCH 4: the company estate the case plays on. */
+  estate?: string
 }
 
 export interface Progress {
@@ -155,6 +219,8 @@ export interface Metrics {
   bySeverity: Record<string, number>
   byStatus: Record<string, number>
   bySource: Record<string, number>
+  /** total alerts in the server pool (queue-depth proxy) */
+  pool: number
 }
 
 // v17 — time-series sample for the metrics-over-time dashboard
@@ -189,6 +255,10 @@ export interface ActionOutcome {
   matches?: import('@/lib/soc/hunt').HuntCandidate[]
   pivotKey?: string
   pivotValue?: string
+  /** v216 BATCH 4: the id of a freshly-created incident — the client
+   *  selects BY ID (the positional incidents[0] assumption died with
+   *  this field; list order is not a selection contract). */
+  incidentId?: string
 }
 
 // ---------------- incident phase templates ----------------
@@ -237,7 +307,7 @@ export interface VmFindingOverride {
   verifiedAt?: string
 }
 
-function freshPhases(): IncidentPhase[] {
+export function freshPhases(): IncidentPhase[] {
   return PHASE_DEFS.map((p) => ({
     name: p.name,
     steps: p.steps.map(([title, description], i) => ({ id: `s-${p.name.slice(0, 4).replace(/[^A-Za-z]/g, '')}-${i}`, title, description, done: false })),
@@ -265,6 +335,10 @@ interface SocStore {
   }
   selectedAlertFallback?: string | null
   worldWatch: WorldWatchReport[]          // AI Threat Radar scan history (newest first)
+  /** v63: the bounded timed-shift training window (see timed-shift.ts).
+   *  null = no shift running. Server-side clock; picked up by
+   *  startInvestigation and classified resolutions. */
+  timedShift: TimedShiftState | null
   /** v60 P1.1: grading records keyed by alert id — server-side ONLY.
    *  Written by the authenticated ingest path, read by grading routes. */
   grading: Map<string, GradingRecord>
@@ -280,18 +354,29 @@ const g = globalThis as unknown as { __socStore?: SocStore }
  *  on a dev machine that is 250 live alerts). Tests call this to get a
  *  pristine, already-"loaded" store: hydration is marked done so nothing
  *  async ever mutates the store mid-test. Test-only by contract. */
-export function resetStoreForTests(): void {
+export function resetStoreForTests(): SocStore {
   const s = store()
   s.alerts.clear()
   s.alertOrder = []
   s.grading.clear()
   s.incidents = []
+  s.timedShift = null
   s.loaded = true            // block loadPersisted() from hydrating mid-test
   s.loadingPromise = Promise.resolve()
+  return s                   // v171: callers bind the pristine store directly
 }
 
 function freshVmState() {
   return { findingState: {}, scans: [], scanSeq: 41, scansSeeded: false, events: [] as Array<{ id: string; kind: 'ok' | 'info' | 'crit'; text: string }> }
+}
+
+/** v213 (G6): read-only progress snapshot for server-side prerequisite
+ *  gating of anonymous requests — the same shape the pure evaluators
+ *  take (lessonsDone + quizScores). Hydrates first. */
+export async function progressSnapshot(): Promise<{ lessonsDone: string[]; quizScores: Record<string, number> }> {
+  await loadPersisted()
+  const s = store()
+  return { lessonsDone: s.progress.lessonsDone, quizScores: s.progress.quizScores }
 }
 
 function store(): SocStore {
@@ -306,6 +391,7 @@ function store(): SocStore {
         achievements: [], lessonsDone: [], quizScores: {},
       },
       shift: { active: false, triageDuringShift: 0, correctDuringShift: 0 },
+      timedShift: null,
       playbookStepState: {},
       playbookRuns: {},
       hunt: { sessions: [], seq: 0 },
@@ -510,6 +596,29 @@ let snapshotWriting = false
  *      the cycle runs entirely in the background, hands-off. */
 export const SHIFT_IDLE_CLOSE_MS = 15 * 60 * 1000
 
+/** v155 P2-9 — the 12-hour shift length cap. A window older than this is
+ *  stale (analyst left it open, machine slept) and closes itself so the
+ *  handover/AAR can bank it and a fresh window can re-arm. */
+export const SHIFT_MAX_DURATION_MS = 12 * 60 * 60 * 1000
+
+/** v155 P2-9 — pure length-cap close. Closes the window (banks the
+ *  shiftCount + achievement counters via the hook) if the shift is active
+ *  AND the window is older than the cap. Returns true when a close
+ *  happened. Mirrors autoCloseShiftIfIdle's contract. */
+export function autoCloseShiftIfOverdue(
+  s: ShiftState,
+  nowMs: number,
+  opts?: { maxMs?: number; onShiftClosed?: (closed: ShiftState) => void },
+): boolean {
+  if (!s.active) return false
+  const maxMs = opts?.maxMs ?? SHIFT_MAX_DURATION_MS
+  if ((s.startedAt ? new Date(s.startedAt).getTime() : 0) + maxMs > nowMs) return false
+  s.active = false
+  s.endedAt = new Date(nowMs).toISOString()
+  opts?.onShiftClosed?.(s)
+  return true
+}
+
 /** v75 — pure idle-close logic. Closes the window (banks shiftCount +
  *  achievement counters) if the shift is active AND the last activity is
  *  older than the idle threshold. Returns true when a close happened. */
@@ -521,7 +630,7 @@ export function autoCloseShiftIfIdle(
 ): boolean {
   if (!s.active) return false
   const idleMs = opts?.idleMs ?? SHIFT_IDLE_CLOSE_MS
-  if (lastActivityMs == null || nowMs - lastActivityMs < idleMs) return false
+  if (lastActivityMs == null || nowMs - (lastActivityMs as number) < idleMs) return false
   s.active = false
   s.endedAt = new Date(nowMs).toISOString()
   opts?.onShiftClosed?.(s)
@@ -600,7 +709,8 @@ function touchLiveState(): void {
   }, 2500)
 }
 
-async function loadPersisted(): Promise<void> {
+// v202: exported — sigma-pool awaits hydration before slicing its window.
+export async function loadPersisted(): Promise<void> {
   const s = store()
   if (s.loaded || s.loadingPromise) return s.loadingPromise
   s.loadingPromise = (async () => {
@@ -636,7 +746,10 @@ async function loadPersisted(): Promise<void> {
         if (profile.targetTrack) s.progress.targetTrack = profile.targetTrack
       }
       s.progress.achievements = achievements.map((a) => ({ id: a.id, unlockedAt: a.unlockedAt.toISOString() }))
-      s.progress.lessonsDone = lessons.map((l) => l.id)
+      // v181: hydration keeps lessonsDone clean — quiz-score rows
+      // (kcq:<lesson>:<n> / lesson:<id> / exam rows) are quizScores, never
+      // completed-lesson ids; filter any colon-keyed rows that leak in.
+      s.progress.lessonsDone = lessons.map((l) => l.id).filter((id) => !id.includes(':'))
       for (const l of lessons) if (l.quizScore != null) s.progress.quizScores[l.id.replace(/:quiz$/, '')] = l.quizScore
       // Academy 2.0 module restructure: carry pre-restructure module-assessment
       // scores onto the new module ids (best-effort — only unambiguous maps).
@@ -677,6 +790,14 @@ async function loadPersisted(): Promise<void> {
       }, 41)
       s.vm.scanSeq = Math.max(s.vm.scanSeq, maxSeq)
       s.vm.scansSeeded = scanRuns.length > 0
+      // v216 BATCH 4: the demonstrable floor — ONE fully-worked incident
+      // (every phase done, timeline authored, closed) so the NIST
+      // lifecycle is visible in Review from the first session on.
+      // Idempotent by fixed id; merge-safe (hydrate keeps one copy).
+      if (!s.incidents.some((i) => i.id === WORKED_INCIDENT_ID)) {
+        s.incidents.push(workedIncidentSeed(freshPhases()))
+        s.incidents.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      }
       // playbook amendments are read on demand in getPlaybooks()
     } catch (e) {
       console.error('[soc-store] persistence load failed', e)
@@ -722,12 +843,32 @@ async function unlock(achievementId: string): Promise<string | null> {
 }
 
 // ---------------- ingest ----------------
+
+/** v203: the detection fingerprint behind the queue's repeat chip —
+ *  same template fired on the same primary entity (host/user/src).
+ *  Pure + server-side; the key itself never ships to the browser
+ *  (templateKey is grading-adjacent and stays hidden — only the
+ *  derived repeatCount crosses the API). */
+export function alertClusterKey(
+  a: Pick<EngineAlert, 'templateKey' | 'type' | 'hostname' | 'username' | 'srcIP'>,
+): string {
+  return `${a.templateKey ?? a.type}|${a.hostname || '-'}|${a.username || '-'}|${a.srcIP || '-'}`
+}
+
 export function ingestAlert(a: EngineAlert, grading?: GradingRecord): { stored: boolean; alert: PlatformAlert } {
   const s = store()
   // v60 P1.1: the grading record is stored server-side keyed by alert id.
   // Idempotent: an outbox retry re-posts the same alert id and lands here.
   if (grading && grading.alertId === a.id) s.grading.set(a.id, grading)
   if (s.alerts.has(a.id)) return { stored: false, alert: s.alerts.get(a.id)! }
+  // v203: repeat-cluster size — same detection on the same entity is the
+  // SOC's classic noise signature ("the same alert, again"). Computed
+  // BEFORE the insert so the count includes this alert.
+  const clusterKey = alertClusterKey(a)
+  let repeatCount = 1
+  for (const x of s.alerts.values()) {
+    if (alertClusterKey(x) === clusterKey) repeatCount += 1
+  }
   // v12 migration: when the upgraded engine delivers its first product-realistic
   // alert (risk score + entities + hunt queries), sweep legacy alerts generated by
   // previous engine builds — they would render with empty product/risk metadata.
@@ -756,6 +897,7 @@ export function ingestAlert(a: EngineAlert, grading?: GradingRecord): { stored: 
     peerOpened: false,
     checklistDone: [],
     containment: [],
+    repeatCount,
   }
   s.alerts.set(a.id, pa)
   s.alertOrder.unshift(a.id)
@@ -804,6 +946,7 @@ export function computeMetrics(): Metrics {
     openAlerts,
     activeIncidents: s.incidents.filter((i) => i.status !== 'Closed').length,
     bySeverity, byStatus, bySource,
+    pool: s.alerts.size,
   }
 }
 
@@ -834,7 +977,155 @@ const XP_BY_SEV: Record<Severity, number> = { Critical: 25, High: 15, Medium: 10
 // ---------------- actions ----------------
 type ActionResult = ActionOutcome
 
-export async function classifyAlert(alertId: string, classification: GroundTruth, confidence?: number): Promise<ActionResult> {
+// ---------------- v215 BATCH 2: guide-mode events (B4/B5) ----------------
+// Hints, reveals, stage tracking and the submit gate all flow through
+// the server: the GuideScript server half never reaches the browser
+// except through reveal (Learn surrender / post-verdict debrief), and
+// the XP pricing is applied where the XP lives.
+
+function ensureGuide(a: PlatformAlert): GuideUsage {
+  if (!a.guide) {
+    a.guide = {
+      mode: 'guided', stagesVisited: [], stagesSkipped: [],
+      hints: [], surrendered: false, discriminatingEvidence: '', confidence: null,
+    }
+  }
+  return a.guide
+}
+
+/** Track a loop-stage visit (the loop bar / tab-focus events). */
+export function guideStageVisited(alertId: string, stage: number, mode?: string): ActionResult {
+  const s = store()
+  const a = s.alerts.get(alertId)
+  if (!a) return { ok: false, message: 'Alert not found' }
+  const g = ensureGuide(a)
+  g.mode = resolveGuideMode(mode, g.mode)
+  if (!g.stagesVisited.includes(stage)) g.stagesVisited.push(stage)
+  g.stagesSkipped = [1, 2, 3, 4, 5, 6, 7, 8].filter((n) => !g.stagesVisited.includes(n))
+  touchLiveState()
+  return { ok: true, alert: a, message: `Stage ${stage} visited — the loop tracks which stages your verdict rode on.` }
+}
+
+/** Request a hint rung. XP-priced in guided mode (H1 -2 / H2 -5 / H3 -10),
+ *  free in learn, refused in solo/review. The hint TEXT is the client-safe
+ *  half — the server returns it, the browser never held the script. */
+export function guideHint(alertId: string, stage: number, rung: 1 | 2 | 3, mode?: string): ActionResult & { hint?: string } {
+  const s = store()
+  const a = s.alerts.get(alertId)
+  if (!a) return { ok: false, message: 'Alert not found' }
+  const g = ensureGuide(a)
+  const m = resolveGuideMode(mode, g.mode)
+  g.mode = m
+  const spec = GUIDE_MODE_SPECS[m]
+  if (!spec.hints) {
+    return { ok: false, kind: 'bad', alert: a, message: m === 'solo' ? 'Solo mode: no hints — the debrief lands after you submit.' : 'Review mode replays a completed attempt; hints are not part of it.' }
+  }
+  let price = 0
+  if (spec.pricedLadder) {
+    price = HINT_PRICE[rung]
+    s.progress.xp = Math.max(0, s.progress.xp - price)
+  }
+  g.hints.push({ stage, rung, at: new Date().toISOString() })
+  touchLiveState()
+  return {
+    ok: true, kind: price ? 'bad' : 'info', xpDelta: price ? -price : 0, alert: a,
+    hint: buildGuideClient(a as never, m).hints[rung],
+    message: price ? `Hint H${rung} — ${price} XP. The cost is visible on purpose: buy the next rung only when the current one stops teaching.` : `Hint H${rung} (free in Learn mode).`,
+  }
+}
+
+/** The submit gate (stage 6): the discriminating-evidence answer. In
+ *  learn/guided the verdict needs it; in solo it is accepted but not
+ *  required (debrief still uses it when present). */
+export function guideSubmitCheck(alertId: string, discriminatingEvidence: string, confidence: number | null, mode?: string): ActionResult & { accepted?: boolean } {
+  const s = store()
+  const a = s.alerts.get(alertId)
+  if (!a) return { ok: false, message: 'Alert not found' }
+  const g = ensureGuide(a)
+  const m = resolveGuideMode(mode, g.mode)
+  g.mode = m
+  g.confidence = confidence
+  const answer = (discriminatingEvidence ?? '').trim()
+  const gated = m === 'learn' || m === 'guided'
+  if (gated && answer.length < 12) {
+    return { ok: false, kind: 'bad', alert: a, accepted: false, message: 'Name the record that decides this for you — one specific line (a ticket window, a pivot log, a baseline volume). Vague answers do not gate a verdict.' }
+  }
+  g.discriminatingEvidence = answer
+  if (!g.stagesVisited.includes(6)) g.stagesVisited.push(6)
+  g.stagesSkipped = [1, 2, 3, 4, 5, 6, 7, 8].filter((n) => !g.stagesVisited.includes(n))
+  touchLiveState()
+  return { ok: true, kind: 'good', alert: a, accepted: true, message: 'Submit gate passed — verdict controls unlocked.' }
+}
+
+/** The Learn-mode surrender reveal (B3: Reveal on demand). Marks the
+ *  alert surrendered (0 verdict XP at classify) and returns the SERVER
+ *  half — the only pre-verdict path to it. */
+export function guideReveal(alertId: string, mode?: string): ActionResult & { reveal?: { revealReasoning: string; expertPath: Array<{ stage: number; note: string }>; commonMistakes: string[]; discriminator: string } } {
+  const s = store()
+  const a = s.alerts.get(alertId)
+  if (!a) return { ok: false, message: 'Alert not found' }
+  const g = ensureGuide(a)
+  const m = resolveGuideMode(mode, g.mode)
+  if (!GUIDE_MODE_SPECS[m].revealAllowed) {
+    return { ok: false, kind: 'bad', alert: a, message: m === 'solo' ? 'Solo mode: the reveal is part of the debrief, after submission.' : 'Review replays completed attempts — the reveal is already in the debrief.' }
+  }
+  g.surrendered = true
+  g.mode = m
+  touchLiveState()
+  const server = buildGuideServer(a as never)
+  return {
+    ok: true, kind: 'info', alert: a,
+    reveal: {
+      revealReasoning: server.revealReasoning,
+      expertPath: server.expertPath,
+      commonMistakes: server.commonMistakes,
+      discriminator: server.discriminator,
+    },
+    message: 'Revealed (surrender) — 0 verdict XP on this alert; the debrief still pays for what you learned.',
+  }
+}
+
+/** Build the post-verdict debrief (B1.6/B1.7) from the usage record +
+ *  the GuideScript server half. Server-only: reads groundTruth. */
+export function buildDebriefFor(a: PlatformAlert, ctx: { correct: boolean; confidence: number | null; mode: string; discriminatingEvidence: string }): GuideDebrief {
+  const g = a.guide ?? ensureGuide(a)
+  const server = buildGuideServer(a as never)
+  const visited = g.stagesVisited.slice()
+  const learnerPath = visited.filter((n) => n >= 1 && n <= 8)
+  const missedStages = [1, 2, 3, 4, 5, 7, 8].filter((n) => !visited.includes(n))
+  const missedEvidence = missedStages.map((n) => {
+    const st = [ 'Intake (Case File)', 'Baseline & change ticket', 'Adjacent-sensor pivots', 'Enrichment lines', 'Scope: entity peers', '', 'Tier-proportionate action', 'Closure note quality' ][n - 1]
+    return st || `Stage ${n}`
+  })
+  const conf = ctx.confidence
+  let calibration: GuideDebrief['calibration'] = 'calibrated'
+  if (conf != null) {
+    if (!ctx.correct && conf >= 85) calibration = 'over'
+    else if (ctx.correct && conf < 60) calibration = 'under'
+    else if (!ctx.correct && conf < 60) calibration = 'calibrated'
+  }
+  const hintsUsed = g.hints.length
+  const takeaway = `${a.type} alerts turn on ${server.discriminator} — ${ctx.correct ? 'you named it' : 'this is the record that decided it'}.`
+  const estate = a.companyEstate ?? 'rotating'
+  const nextRep = hintsUsed >= 2 || !ctx.correct
+    ? `Run the same pattern again — switch the estate (${estate === 'rotating' ? 'pin bfsi or mnc' : 'rotate to another estate'}) or the seat, and reach H3 with one fewer hint.`
+    : `Same pattern, different estate or seat: try it in ${estate === 'rotating' ? 'a pinned estate' : 'the rotating lane'} with zero hints.`
+  return {
+    usage: g,
+    correct: ctx.correct,
+    calibration,
+    learnerPath,
+    expertPath: server.expertPath,
+    missedEvidence,
+    discriminator: server.discriminator,
+    commonMistakes: server.commonMistakes,
+    takeaway,
+    nextRep,
+    durationMs: null,
+  }
+}
+
+export async function classifyAlert(alertId: string, classification: GroundTruth, confidence?: number, guide?: { mode?: string; discriminatingEvidence?: string }): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
   const a = s.alerts.get(alertId)
@@ -852,6 +1143,9 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
   a.classifiedAt = now
   a.status = 'Classified'
   a.timeline.push({ at: now, by: 'you', text: `Classified as ${classification}${confidence ? ` (${confidence}% confidence)` : ''}` })
+  // v63 timed shift: the classification is the resolution — lands within /
+  // past the severity's resolution SLA when the window is running.
+  if (s.timedShift) recordResolve(s.timedShift, alertId, a.severity, Date.now())
   s.progress.totalTriages += 1
   if (s.shift.active) s.shift.triageDuringShift += 1
   touchLiveState()
@@ -878,17 +1172,50 @@ export async function classifyAlert(alertId: string, classification: GroundTruth
     s.progress.bestStreak = Math.max(s.progress.bestStreak, s.progress.streak)
     let xp = XP_BY_SEV[a.severity]
     if (s.progress.streak >= 3) xp += 5
+    // v215 BATCH 2 (B3): the guide-mode XP contract. Learn pays 60%;
+    // a Learn/Guided SURRENDER (pre-submit reveal) pays 0 verdict XP and
+    // a 1-XP debrief credit instead. Solo/Guided full price. The pricing
+    // is applied AFTER the streak bonus so the contract reads on the
+    // final number the learner sees.
+    const gMode = resolveGuideMode(guide?.mode)
+    const spec = GUIDE_MODE_SPECS[gMode]
+    let debriefOnly = false
+    if (a.guide?.surrendered && (gMode === 'learn' || gMode === 'guided')) {
+      debriefOnly = true
+    }
+    if (debriefOnly) {
+      xp = 1
+    } else {
+      xp = Math.max(1, Math.round(xp * spec.xpMultiplier))
+    }
     s.progress.xp += xp
+    // v215 (B5): the post-verdict debrief is built server-side from the
+    // usage record + the GuideScript server half — it rides the alert.
+    a.guideDebrief = buildDebriefFor(a, {
+      correct, confidence: confidence ?? null, mode: gMode,
+      discriminatingEvidence: guide?.discriminatingEvidence ?? a.guide?.discriminatingEvidence ?? '',
+    })
     const out: ActionResult = {
       ok: true, kind: 'good', xpDelta: xp, alert: a,
-      message: `Correct — ${classification}. +${xp} XP${s.progress.streak >= 3 ? ` (streak x${s.progress.streak})` : ''}${autoArmed ? ' · shift window armed — triage logs to handover' : ''}`,
+      message: `Correct — ${classification}. +${xp} XP${s.progress.streak >= 3 && !debriefOnly ? ` (streak x${s.progress.streak})` : ''}${debriefOnly ? ' · surrendered verdict: 0 verdict XP, +1 debrief credit' : gMode === 'learn' ? ' · Learn mode pricing' : ''}${autoArmed ? ' · shift window armed — triage logs to handover' : ''}`,
     }
     await checkTriageAchievements(out)
     return out
   }
   s.progress.streak = 0
-  const penalty = a.severity === 'Critical' ? -15 : a.severity === 'High' ? -10 : a.severity === 'Medium' ? -5 : -3
+  let penalty = a.severity === 'Critical' ? -15 : a.severity === 'High' ? -10 : a.severity === 'Medium' ? -5 : -3
+  // v215: learn-mode pricing softens penalties the same way it softens wins
+  const gMode = resolveGuideMode(guide?.mode)
+  penalty = Math.min(0, Math.round(penalty * GUIDE_MODE_SPECS[gMode].xpMultiplier))
   s.progress.xp = Math.max(0, s.progress.xp + penalty)
+  a.guideDebrief = buildDebriefFor(a, {
+    correct, confidence: confidence ?? null, mode: gMode,
+    discriminatingEvidence: guide?.discriminatingEvidence ?? a.guide?.discriminatingEvidence ?? '',
+  })
+  // v147a P0-1: wrong triages persist too — the DB profile row must carry
+  // the incremented totals and the penalty BEFORE the response returns,
+  // or a reload mid-shift resurrects the pre-penalty numbers (48-vs-40).
+  await persistProfile()
   return {
     ok: true, kind: 'bad', xpDelta: penalty, alert: a,
     message: `Incorrect — this was a ${a.groundTruth}, not ${classification}. ${a.why}${autoArmed ? ' · shift window armed — triage logs to handover' : ''}`,
@@ -1318,7 +1645,7 @@ export async function createCampaignIncident(chainId: string): Promise<ActionRes
   s.incidents.unshift(inc)
   s.progress.xp += 10
   touchLiveState()
-  const out: ActionResult = { ok: true, kind: 'good', xpDelta: 10, incidents: s.incidents, message: `Incident ${inc.id} created from ${related.length} correlated alerts (+10 XP). Manage it in the Incidents module.` }
+  const out: ActionResult = { ok: true, kind: 'good', xpDelta: 10, incidents: s.incidents, incidentId: inc.id, message: `Incident ${inc.id} created from ${related.length} correlated alerts (+10 XP). Manage it in the Incidents module.` }
   const t = await unlock('first-escalation'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
   await persistProfile()
   return out
@@ -1331,10 +1658,16 @@ export async function createCampaignIncident(chainId: string): Promise<ActionRes
  * Mirrors createCampaignIncident: same NIST phases, same timeline shape,
  * links only alerts that still exist in the live pool.
  */
-export async function createManualIncident(title: string, severity: Severity, alertIds: string[]): Promise<ActionResult> {
+/** v168 (P4): manual case open with optional pinned evidence + handoff note
+ *  carried from L1 triage into the L2 case room. */
+export async function createManualIncident(
+  title: string,
+  severity: Severity,
+  alertIds: string[],
+  opts?: { carriedEvidence?: Array<{ kind?: unknown; label?: unknown; detail?: unknown; relevance?: unknown }>; handoffNote?: string },
+): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
-  // v75: background shift window — any work action arms it
   armShiftOnWork(s)
   const cleanTitle = (title ?? '').trim()
   if (cleanTitle.length < 5) return { ok: false, message: 'Give the incident a descriptive title (at least 5 characters)' }
@@ -1342,6 +1675,18 @@ export async function createManualIncident(title: string, severity: Severity, al
   if (!validSev.includes(severity)) return { ok: false, message: 'Invalid severity' }
   const related = (alertIds ?? []).filter((id) => s.alerts.has(id))
   const now = new Date().toISOString()
+  const carriedSource: unknown[] = Array.isArray(opts?.carriedEvidence) ? (opts?.carriedEvidence as unknown[]) : []
+  const carried: NonNullable<Incident['carriedEvidence']> = carriedSource.slice(0, 20).map((raw) => {
+    const e = raw as Record<string, unknown>
+    const relevance: 'core' | 'supporting' | 'noise' = e.relevance === 'core' ? 'core' : e.relevance === 'supporting' ? 'supporting' : 'noise'
+    return {
+      kind: String(e.kind).slice(0, 24),
+      label: String(e.label).slice(0, 120),
+      detail: String(e.detail).slice(0, 400),
+      relevance,
+    }
+  })
+  const handoff = (opts?.handoffNote ?? '').trim().slice(0, 600) || undefined
   const inc: Incident = {
     id: nextIncidentId(),
     title: cleanTitle,
@@ -1357,15 +1702,132 @@ export async function createManualIncident(title: string, severity: Severity, al
       ...(related.length
         ? [{ at: now, by: 'system' as const, text: `Linked alerts: ${related.join(', ')}` }]
         : [{ at: now, by: 'system' as const, text: 'No alerts linked yet — link members from the triage queue or the entity graph' }]),
+      ...(carried.length
+        ? [{ at: now, by: 'system' as const, text: `Carried evidence from L1: ${carried.map((e) => `${e.label} (${e.relevance})`).join('; ')}` }]
+        : []),
+      ...(handoff ? [{ at: now, by: 'you' as const, text: `Handoff note: ${handoff}` }] : []),
     ],
     lessons: '',
+    carriedEvidence: carried.length ? carried : undefined,
+    handoffNote: handoff,
   }
   s.incidents.unshift(inc)
   s.progress.xp += 5
   touchLiveState()
-  const out: ActionResult = { ok: true, kind: 'good', xpDelta: 5, incidents: s.incidents, message: `Incident ${inc.id} opened${related.length ? ` with ${related.length} linked alert${related.length === 1 ? '' : 's'}` : ''} (+5 XP). Run the NIST response phases in the Incidents module.` }
+  const out: ActionResult = { ok: true, kind: 'good', xpDelta: 5, incidents: s.incidents, incidentId: inc.id, message: `Incident ${inc.id} opened${related.length ? ` with ${related.length} linked alert${related.length === 1 ? '' : 's'}` : ''} (+5 XP). Run the NIST response phases in the Incidents module.` }
   await persistProfile()
   return out
+}
+
+// ------------------------------------------------------------
+// v171 (P5): the TIMED TRAINING SHIFT — store actions. The pure
+// state machine lives in lib/soc/timed-shift.ts (presets, SLA
+// ladder, summarize); these are the two verbs the route/UI call.
+// ------------------------------------------------------------
+export async function timedShiftStart(input: { minutes?: unknown; poolFocus?: unknown; slaEnabled?: unknown }): Promise<ActionResult & { summary?: import('@/lib/soc/timed-shift').ShiftSummary }> {
+  await loadPersisted()
+  const s = store()
+  if (s.timedShift) return { ok: false, message: 'A timed shift is already running — end it before starting another.' }
+  const norm = normalizeShiftConfig(input)
+  if (!norm.ok) return { ok: false, message: norm.error }
+  const config = { ...norm.config, startedAt: new Date().toISOString() }
+  s.timedShift = { config, startedAt: config.startedAt!, pickups: {}, resolved: {} }
+  touchLiveState()
+  const focus = config.poolFocus.includes('all') ? 'the live queue' : config.poolFocus.join(', ')
+  return {
+    ok: true, kind: 'good',
+    message: `Timed shift started — ${config.minutes} minutes, ${focus}${config.slaEnabled ? '. SLA clock ON: pick-up and resolution windows follow the severity ladder.' : ' (SLA clock off).'}`,
+  }
+}
+
+export async function timedShiftEnd(): Promise<ActionResult & { summary?: import('@/lib/soc/timed-shift').ShiftSummary }> {
+  await loadPersisted()
+  const s = store()
+  if (!s.timedShift) return { ok: false, message: 'No timed shift is running.' }
+  const summary = summarize(s.timedShift)
+  s.timedShift = null
+  s.progress.xp += 10
+  touchLiveState()
+  const out: ActionResult & { summary?: import('@/lib/soc/timed-shift').ShiftSummary } = {
+    ok: true, kind: 'good', xpDelta: 10, summary,
+    message: `Timed shift closed — ${summary.pickups} pick-up${summary.pickups === 1 ? '' : 's'}, ${summary.resolved} resolved${summary.slaCompliancePct != null ? `, ${summary.slaCompliancePct}% within SLA` : ''} (+10 XP). Read the debrief and run another with a tighter focus.`,
+  }
+  await persistProfile()
+  return out
+}
+
+// ------------------------------------------------------------
+// v170: ESCALATE A CLOSED HUNT into an incident — the findings'
+// journal becomes the case's carried evidence: suspicious = core,
+// uncertain = supporting, benign dropped (the hunt already cleared
+// those). Escalating twice is legal (a second incident from the
+// same hunt); an OPEN hunt refuses.
+// ------------------------------------------------------------
+export async function escalateHunt(huntId: string): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const sess = s.hunt.sessions.find((h) => h.id === huntId)
+  if (!sess) return { ok: false, message: 'Hunt not found' }
+  if (sess.status !== 'closed') return { ok: false, message: 'Close the hunt before escalating it — an open hunt has no conclusion to hand off.' }
+
+  const sev: Severity = sess.outcome === 'gap' ? 'Medium' : 'High'
+  const byCall = (call: string) => sess.findings.filter((f) => f.call === call)
+  const core = byCall('suspicious')
+  const supporting = byCall('uncertain')
+  const carried = [...core, ...supporting].map((f) => ({
+    kind: 'hunt-finding',
+    label: f.title,
+    detail: f.note,
+    relevance: (f.call === 'suspicious' ? 'core' : 'supporting') as 'core' | 'supporting',
+  }))
+  const related = [...new Set([...core, ...supporting].map((f) => f.alertId))]
+  const now = new Date().toISOString()
+  const handoff = `Hunt ${sess.id} escalated — ${sess.conclusion ?? 'no conclusion recorded'}`
+  const inc: Incident = {
+    id: nextIncidentId(),
+    title: `Escalated from hunt: ${sess.title}`,
+    severity: sev,
+    status: 'Open',
+    phaseIdx: 0,
+    phases: freshPhases(),
+    relatedAlerts: related,
+    createdBy: 'you',
+    createdAt: now,
+    timeline: [
+      { at: now, by: 'you', text: 'Incident escalated from a closed threat hunt' },
+      { at: now, by: 'system', text: `Carried evidence from L1: ${carried.length} hunt finding${carried.length === 1 ? '' : 's'} (${core.length} core, ${supporting.length} supporting)` },
+      { at: now, by: 'you', text: `Handoff note: ${handoff}` },
+    ],
+    lessons: '',
+    carriedEvidence: carried.length ? carried : undefined,
+    handoffNote: handoff,
+  }
+  s.incidents.unshift(inc)
+  s.progress.xp += 15
+  touchLiveState()
+  return { ok: true, kind: 'good', xpDelta: 15, incidents: s.incidents, message: `Hunt ${sess.id} escalated into incident ${inc.id} — ${carried.length} finding${carried.length === 1 ? '' : 's'} carried into the case room (+15 XP).` }
+}
+
+// ------------------------------------------------------------
+// v183: hydrate the live state from a (possibly malformed) client
+// snapshot. The browser posts its alert list back on load; a bad
+// row must be DROPPED, never crash the boot — the exact fixture
+// that once poisoned production.
+// ------------------------------------------------------------
+export function hydrateAlertsFromSnapshot(rows: unknown): void {
+  const s = store()
+  if (!Array.isArray(rows)) return
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object') continue
+    const e = raw as Record<string, unknown>
+    if (typeof e.id !== 'string' || !e.id) continue
+    if (typeof e.title !== 'string' || typeof e.source !== 'string' || typeof e.rawLog !== 'string') continue
+    if (typeof e.createdAt !== 'string' || !e.createdAt) continue
+    if (s.alerts.has(e.id)) continue
+    const a = e as unknown as PlatformAlert
+    if (!s.alertOrder.includes(a.id)) s.alertOrder.push(a.id)
+    s.alerts.set(a.id, a)
+  }
 }
 
 export async function startInvestigation(alertId: string): Promise<ActionResult> {
@@ -1378,6 +1840,9 @@ export async function startInvestigation(alertId: string): Promise<ActionResult>
   a.status = 'Investigating'
   a.investigationStartedAt = now
   a.timeline.push({ at: now, by: 'you', text: 'Investigation started' })
+  // v63 timed shift: a pick-up starts the severity-based SLA timer when
+  // the window is running (out-of-pool alerts still record the pickup).
+  if (s.timedShift) recordPickup(s.timedShift, alertId, a.severity, Date.now(), a.category)
   touchLiveState()
   return { ok: true, kind: 'info', alert: a, message: 'Investigation started — remember: verify before you classify.' }
 }
@@ -1490,13 +1955,32 @@ export async function incidentClose(incidentId: string): Promise<ActionResult> {
 }
 
 // ---------------- playbooks ----------------
-export async function getPlaybooks(): Promise<Array<{ id: string; steps: PlaybookStep[] }>> {
+export async function getPlaybooks(): Promise<PlaybookSlice[]> {
   await loadPersisted()
   const amendments = await db.playbookStep.findMany().catch(() => [])
-  return PLAYBOOKS.map((pb) => ({
+  const base = PLAYBOOKS.map((pb) => ({
     id: pb.id,
     steps: playbookStepsFor(pb, amendments.filter((a) => a.playbookId === pb.id)),
   }))
+  // BATCH 6: authored runbooks ride the same slice — full metadata, steps
+  // from the same PlaybookStep table, most recent first.
+  const customs = await db.customPlaybook.findMany({ orderBy: { createdAt: 'desc' } }).catch(() => [])
+  const custom: PlaybookSlice[] = customs.map((c) => ({
+    id: c.id,
+    steps: amendments
+      .filter((a) => a.playbookId === c.id)
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map((a) => ({ id: a.id, title: a.title, description: a.description, amended: true })),
+    custom: {
+      title: c.title,
+      description: c.description,
+      icon: c.icon,
+      severity: (['Critical', 'High', 'Medium'].includes(c.severity) ? c.severity : 'Medium') as CustomPlaybookMeta['severity'],
+      appliesTo: c.appliesTo.split(',').map((t) => t.trim()).filter(Boolean),
+    },
+  }))
+  return [...base, ...custom]
 }
 
 export async function playbookStepDone(playbookId: string, stepId: string): Promise<ActionResult> {
@@ -1542,6 +2026,82 @@ export async function playbookRemoveStep(stepId: string): Promise<ActionResult> 
   await loadPersisted()
   try { await db.playbookStep.delete({ where: { id: stepId } }) } catch { return { ok: false, message: 'Step not found' } }
   return { ok: true, kind: 'info', message: 'Custom step removed.' }
+}
+
+// ---------------- BATCH 6: authoring beyond add-step ----------------
+// create → delete runbook → reorder steps. Custom runbooks live in
+// CustomPlaybook (metadata) + PlaybookStep (steps, playbookId = custom
+// id), so the SAME amendment pipeline serves them; base runbooks stay
+// canonical (delete/reorder only touch authored rows, never PLAYBOOKS).
+
+const CUSTOM_PB_PREFIX = 'pb-custom-'
+
+export async function playbookCreate(input: {
+  title: string
+  description: string
+  severity: string
+  appliesTo: string[]
+  steps: Array<{ title: string; description: string }>
+}): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  const title = input.title.trim()
+  const description = input.description.trim()
+  const severity = ['Critical', 'High', 'Medium'].includes(input.severity) ? input.severity : 'Medium'
+  const appliesTo = input.appliesTo.map((t) => t.trim()).filter(Boolean).slice(0, 4)
+  const steps = input.steps.map((st) => ({ title: st.title.trim(), description: st.description.trim() })).filter((st) => st.title)
+  if (title.length < 3) return { ok: false, message: 'Runbook title needs at least 3 characters.' }
+  if (!steps.length) return { ok: false, message: 'A runbook needs at least one step with a title.' }
+  if (steps.length > 20) return { ok: false, message: 'Cap is 20 steps per runbook.' }
+  const id = `${CUSTOM_PB_PREFIX}${Date.now().toString(36)}${Math.floor(Math.random() * 1e3).toString(36)}`
+  await db.customPlaybook.create({
+    data: { id, title, description: description || 'Authored runbook.', icon: 'workflow', severity, appliesTo: appliesTo.join(',') },
+  })
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i]!
+    await db.playbookStep.create({
+      data: { id: `${id}-s${i + 1}`, playbookId: id, order: i + 1, title: st.title, description: st.description || '—', amended: true },
+    })
+  }
+  s.progress.xp += 25
+  const out: ActionResult = { ok: true, kind: 'good', xpDelta: 25, message: `Runbook "${title}" created with ${steps.length} step${steps.length === 1 ? '' : 's'}. +25 XP — authored process is process you own.` }
+  const t = await unlock('playbook-author'); if (t) { out.newAchievements = [t]; out.kind = 'achievement' }
+  await persistProfile()
+  return out
+}
+
+export async function playbookDeleteCustom(playbookId: string): Promise<ActionResult> {
+  await loadPersisted()
+  if (!playbookId.startsWith(CUSTOM_PB_PREFIX)) {
+    return { ok: false, message: 'Only runbooks you authored here can be deleted — the base library is canonical.' }
+  }
+  const existing = await db.customPlaybook.findUnique({ where: { id: playbookId } }).catch(() => null)
+  if (!existing) return { ok: false, message: 'Runbook not found.' }
+  await db.playbookStep.deleteMany({ where: { playbookId } }).catch(() => {})
+  await db.customPlaybook.delete({ where: { id: playbookId } }).catch(() => {})
+  return { ok: true, kind: 'info', message: `Runbook "${existing.title}" deleted.` }
+}
+
+export async function playbookMoveStep(stepId: string, dir: 'up' | 'down'): Promise<ActionResult> {
+  await loadPersisted()
+  const row = await db.playbookStep.findUnique({ where: { id: stepId } }).catch(() => null)
+  if (!row) return { ok: false, message: 'Step not found.' }
+  const siblings = (await db.playbookStep.findMany({ where: { playbookId: row.playbookId } }).catch(() => []))
+    .slice()
+    .sort((a, b) => a.order - b.order)
+  const idx = siblings.findIndex((r) => r.id === stepId)
+  if (idx === -1) return { ok: false, message: 'Step not found in its runbook.' }
+  // Canonical steps of BASE runbooks are not rows — movement happens
+  // within the authored rows only (amendments after the canonical
+  // block, custom runbooks fully reorderable).
+  const target = dir === 'up' ? siblings[idx - 1] : siblings[idx + 1]
+  if (!target) {
+    return { ok: false, kind: 'info', message: dir === 'up' ? 'Already the first authored step.' : 'Already the last authored step.' }
+  }
+  const a = row.order, b = target.order
+  await db.playbookStep.update({ where: { id: row.id }, data: { order: b } }).catch(() => {})
+  await db.playbookStep.update({ where: { id: target.id }, data: { order: a } }).catch(() => {})
+  return { ok: true, kind: 'info', message: `Moved "${row.title}" ${dir === 'up' ? 'up' : 'down'}.` }
 }
 
 // ---------------- vulnerability management (v2) ----------------
@@ -1852,6 +2412,28 @@ export function vmTick(): void {
         vmEvent('crit', `Risk acceptance expired — ${cat.check.cve ?? cat.check.title} on ${cat.asset.hostname} reopened`)
       }
     }
+    // 2b) v203 — remediation-SLA breach automation (Tenable/Qualys parity):
+    // an OPEN finding that outlived its severity window is escalated on the
+    // record — an 'automation' activity entry + an owning-team page — instead
+    // of silently growing a red number on the dashboard. The pure scan in
+    // vuln-mgmt.ts is idempotent (the activity text is the marker), so this
+    // holds across restarts. Toasts fire only for FRESH crossings, capped
+    // at 3 per tick so a boot-time batch of ancient findings stays quiet.
+    {
+      const cats = buildFindings(now)
+      const catById = new Map(cats.map((c) => [c.finding.id, c]))
+      let breachToasts = 0
+      for (const b of slaBreachDue(cats, s.vm.findingState, now)) {
+        const cat = catById.get(b.findingId)!
+        const o = s.vm.findingState[b.findingId] ?? vmOverrideFor(cat)
+        o.activity = [...(o.activity ?? cat.finding.initial.activity), { at: now.toISOString(), by: 'automation', text: b.activityText }]
+        persistFinding(b.findingId, o)
+        if (b.fresh && breachToasts < 3) {
+          breachToasts += 1
+          vmEvent('crit', `SLA breach: ${b.label} on ${b.hostname} is ${b.ageDaysRounded}d old (target ${b.slaDays}d) — escalated to the remediation board`)
+        }
+      }
+    }
     // 3) recovery — a finding awaiting verification whose scan vanished (server
     // restart mid-scan) gets its verification re-queued automatically
     const liveVerify = new Set(
@@ -2133,7 +2715,9 @@ export async function vmExportCsv(): Promise<string> {
 }
 
 // ---------------- academy ----------------
-export async function completeLesson(lessonId: string): Promise<ActionResult> {
+export async function completeLesson(lessonId: string, actor?: Actor | null): Promise<ActionResult> {
+  // v213 (MULTIUSER): signed-in learners complete lessons in their own namespace.
+  if (actor) return completeLessonForUser(actor, lessonId)
   await loadPersisted()
   const s = store()
   if (s.progress.lessonsDone.includes(lessonId)) return { ok: true, kind: 'info', message: 'Lesson already completed.' }
@@ -2153,7 +2737,14 @@ export async function completeLesson(lessonId: string): Promise<ActionResult> {
   return { ok: true, kind: 'good', message: 'Lesson verified — checkpoint passed.' }
 }
 
-export async function completeQuiz(moduleId: string, score: number, total: number, xpPerCorrect = 6): Promise<ActionResult> {
+export async function completeQuiz(moduleId: string, score: number, total: number, xpPerCorrect = 6, actor?: Actor | null): Promise<ActionResult> {
+  // v213 (MULTIUSER): a signed-in learner's quiz/exam score banks to THEIR
+  // namespace — best-score + improvement-only XP + achievement checks all
+  // read the user's own rows. The shared singleton store is not touched.
+  if (actor) {
+    const r = await recordQuizForUser(actor, moduleId, score, total, xpPerCorrect)
+    return { ok: r.ok, kind: r.kind, message: r.message, xpDelta: r.xpDelta }
+  }
   await loadPersisted()
   const s = store()
   // v75: background shift window — training work arms it too
@@ -2200,6 +2791,59 @@ const LEGACY_MODULE_MAP: Record<string, string> = {
 export async function completeLab(moduleId: string, pct: number): Promise<ActionResult> {
   const key = `lab:${moduleId}`
   return completeQuiz(key, pct, 100, 0.2)
+}
+
+/** v180: task-room progress — which inline knowledge-check questions are
+ *  credited for a lesson (from the persisted per-question scores) plus the
+ *  classic lesson-KC best score. Read-only; the task-room POST route pays
+ *  the credits through completeQuiz itself. */
+export async function taskRoomProgress(lessonId: string, actor?: Actor | null): Promise<{ credited: boolean[]; kcScore: number }> {
+  const { creditedQuestions } = await import('./academy-taskroom')
+  // v213 (MULTIUSER): signed-in learners read their OWN credit state.
+  if (actor) {
+    const slice = await academySliceOf(actor)
+    const credited = creditedQuestions(slice.quizScores, lessonId)
+    const kcScore = slice.quizScores[`lesson:${lessonId}`] ?? 0
+    return { credited, kcScore }
+  }
+  await loadPersisted()
+  const scores = store().progress.quizScores
+  const credited = creditedQuestions(scores, lessonId)
+  const kcScore = scores[`lesson:${lessonId}`] ?? 0
+  return { credited, kcScore }
+}
+
+/** v122: platform metrics snapshot (GET /api/soc/metrics) — a read-only
+ *  scrape of the FULL server store (not the 100-alert wire diet): queue
+ *  composition by status/severity/tier/difficulty, active chains, open
+ *  incidents. Counts only — no secrets, no grading material. */
+export async function storeMetrics(): Promise<PlatformMetricsData['store']> {
+  await loadPersisted()
+  const s = store()
+  const alerts = Array.from(s.alerts.values())
+  const byStatus: Record<string, number> = {}
+  const bySeverity: Record<string, number> = {}
+  const byTier: Record<string, number> = {}
+  const byDifficulty: Record<string, number> = {}
+  const chains = new Set<string>()
+  let incidentsOpen = 0
+  for (const a of alerts) {
+    byStatus[a.status ?? 'New'] = (byStatus[a.status ?? 'New'] ?? 0) + 1
+    bySeverity[a.severity] = (bySeverity[a.severity] ?? 0) + 1
+    if (a.chainId) chains.add(a.chainId)
+    for (const lvl of a.levels ?? []) byTier[lvl] = (byTier[lvl] ?? 0) + 1
+    if (a.difficulty) byDifficulty[a.difficulty] = (byDifficulty[a.difficulty] ?? 0) + 1
+  }
+  for (const inc of s.incidents ?? []) if (inc.status !== 'Closed') incidentsOpen += 1
+  return {
+    alertsTotal: alerts.length,
+    byStatus,
+    bySeverity,
+    byTier,
+    byDifficulty,
+    chainsActive: chains.size,
+    incidentsOpen,
+  }
 }
 
 /** Academy 2.0 course completion: every module (lessons + KCs + assessment +
@@ -2319,7 +2963,11 @@ export async function setGuidedMode(enabled: boolean): Promise<ActionResult> {
   const s = store()
   s.progress.guidedMode = enabled
   await persistProfile()
-  return { ok: true, kind: 'info', message: enabled ? 'Guided mode ON — hints and why-explanations shown.' : 'Guided mode OFF — exam conditions. Trust your methodology.' }
+  // v200: ship the updated progress in the action outcome so the client's
+  // act() patches guidedMode IMMEDIATELY — before this, the switch only
+  // took effect on the next /state poll (up to 10s of "OFF still teaching"
+  // lag on every module).
+  return { ok: true, kind: 'info', progress: s.progress, message: enabled ? 'Guided mode ON — every module teaches: how it works + how to investigate.' : 'Guided mode OFF — exam conditions. Trust your methodology.' }
 }
 
 /** v26 — set / clear the analyst's goal role (Career roadmaps). The choice is
@@ -2531,6 +3179,17 @@ export async function huntAction(body:
   if (body.outcome === 'bp' && susp > 0) return { ok: false, kind: 'bad', message: `Cannot close as BENIGN PROVEN with ${susp} suspicious finding(s) — re-triage them as benign with a note, or close as TP/gap.` }
   if (body.outcome === 'gap' && (susp > 0 || unc === 0)) return { ok: false, kind: 'bad', message: 'A detection gap needs at least one UNCERTAIN lead and no confirmed suspicious findings — uncertainty you cannot rule out IS the gap.' }
   if (body.conclusion.trim().length < 30) return { ok: false, kind: 'bad', message: 'A hunt report needs a 30+ char conclusion — state what the hunt found, what it ruled out and any detection gap.' }
+  // v170: EXECUTION BINDING — a TRUE POSITIVE close is only credible when
+  // the planned query work was actually run. Unexecuted plan + TP verdict
+  // = a conclusion with no investigation behind it.
+  {
+    const hyp = HUNT_HYPOTHESES.find((h) => h.id === hunt.hypothesisId)
+    const planned = hyp?.queryPlan.length ?? 0
+    const run = hunt.queriesRun.length
+    if (body.outcome === 'tp' && planned > 0 && run < planned) {
+      return { ok: false, kind: 'bad', message: `Execution binding: you closed TRUE POSITIVE with ${run}/${planned} planned queries run. Run the query plan (or write custom queries) before concluding — a TP verdict needs the work behind it.` }
+    }
+  }
   hunt.status = 'closed'
   hunt.closedAt = new Date().toISOString()
   hunt.conclusion = body.conclusion.trim()
@@ -2543,7 +3202,7 @@ export async function huntAction(body:
   touchLiveState()
   await persistProfile()
   const outcomeLine = body.outcome === 'tp'
-    ? 'TRUE POSITIVE hunt — escalate the suspicious findings to a case and hand the IOCs to detection engineering.'
+    ? 'TRUE POSITIVE hunt — escalate the suspicious findings to a case (hunt-escalate) and hand the IOCs to detection engineering.'
     : body.outcome === 'gap'
       ? 'Detection gap documented — write the candidate rule from this hunt in the detection-engineering backlog.'
       : 'Benign proven — the hypothesis is answered for now; archive the baseline you validated.'
@@ -2658,8 +3317,11 @@ export async function getFullState(): Promise<FullState> {
     .slice(0, 100)
     .map((id) => {
       const a = s.alerts.get(id)
-      // v13: strip the evidence blob (wire diet) AND the hidden grading truth
-      return a ? redactAlert({ ...a, evidence: undefined }) : null
+      // v13: strip the evidence blob (wire diet) AND the hidden grading truth.
+      // v215: the A1 investigation packet rides the DETAIL fetch only
+      // (openAlert → /api/soc/alert/[id]) — the queue list stays lean
+      // (100 rows × ~1.5 KB of packet prose would double the poll payload).
+      return a ? redactAlert({ ...a, evidence: undefined, packet: undefined }) : null
     })
     .filter(Boolean) as PlatformAlert[]
   sampleMetrics() // v17: 60s-throttled estate sample — the client polls state, so this is our metrics clock
@@ -2675,6 +3337,34 @@ export async function getFullState(): Promise<FullState> {
     playbooks: await getPlaybooks(),
     levels: LEVELS,
     catalogue: catalogueSummary(),
+  }
+}
+
+/**
+ * v215 BATCH 1 (A6) — the Triage control bar's "New Shift Queue" button.
+ * A shift change = a fresh queue: every UNCLASSIFIED alert leaves the
+ * visible queue (classified history, incidents, XP and grading records
+ * all stay — they are the learner's record, not the queue's), the SLA
+ * clocks restart with the new queue (the client clock floor rides the
+ * session), and the shift counters advance so AAR reads the new window.
+ */
+export function newShiftQueue(): ActionResult {
+  const s = store()
+  const dropped: string[] = []
+  for (const id of s.alertOrder) {
+    const a = s.alerts.get(id)
+    if (a && !a.classification && !a.chainId) {
+      s.alerts.delete(id)
+      dropped.push(id)
+    }
+  }
+  s.alertOrder = s.alertOrder.filter((id) => s.alerts.has(id))
+  touchLiveState()
+  return {
+    ok: true,
+    message: `New shift queue — ${dropped.length} unclassified alert${dropped.length === 1 ? '' : 's'} cleared. Classified history, incidents and XP are kept; fresh alerts land with the next feed tick.`,
+    kind: 'info',
+    metrics: computeMetrics(),
   }
 }
 

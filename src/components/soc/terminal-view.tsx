@@ -43,7 +43,7 @@ function loadSession(): { lines: Line[]; history: string[] } {
   } catch {
     return {
       lines: [
-        { kind: 'sys', text: 'CyberRange SOC — query console v2.0' },
+        { kind: 'sys', text: 'BlueTeamDeck SOC — query console v2.0' },
         { kind: 'sys', text: 'Live alert store + VM findings + internet intel. Type "help" for the command surface.' },
       ],
       history: [],
@@ -583,20 +583,20 @@ export function TerminalView() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
-            <TerminalSquare className="h-5 w-5 text-amber-400" /> SIEM Terminal
+          <h1 className="flex items-center gap-2 text-xl font-bold text-sd-ink">
+            <TerminalSquare className="h-5 w-5 text-sd-sevhigh" /> SIEM Terminal
           </h1>
-          <p className="text-xs text-zinc-500">Query the live store the way you would query Splunk (SPL) or Sentinel (KQL) — filter, pivot, enrich, export. Tab completes commands.</p>
+          <p className="text-xs text-sd-sec-mid">Query the live store the way you would query Splunk (SPL) or Sentinel (KQL) — filter, pivot, enrich, export. Tab completes commands.</p>
         </div>
-        <div className="flex items-center gap-3 text-[10px] text-zinc-600">
-          <span className="flex items-center gap-1"><CircleDot className="h-3 w-3 text-emerald-400" /> {sysLines} lines</span>
-          {busy ? <span className="text-amber-300">● working…</span> : null}
+        <div className="flex items-center gap-3 text-[10px] text-sd-sec-dim">
+          <span className="flex items-center gap-1"><CircleDot className="h-3 w-3 text-sd-mint" /> {sysLines} lines</span>
+          {busy ? <span className="text-sd-sevhigh">● working…</span> : null}
           {/* v33: take the session with you */}
           <button
             onClick={() => downloadText('siem-terminal-transcript.txt', terminalTranscriptTxt(
               lines.map((l) => ({ at: Date.now(), cmd: l.kind === 'in' ? l.text : undefined, out: l.text })),
             ))}
-            className="flex items-center gap-1 rounded border border-zinc-800 px-1.5 py-0.5 font-semibold uppercase tracking-wide text-zinc-500 transition-colors hover:border-cyan-500/40 hover:text-cyan-300"
+            className="flex items-center gap-1 rounded border border-sd-line px-1.5 py-0.5 font-semibold uppercase tracking-wide text-sd-sec-mid transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
             title="Download the full session transcript (.txt) — survives `clear`"
           >
             <Download className="h-3 w-3" /> transcript
@@ -610,7 +610,7 @@ export function TerminalView() {
           <button
             key={c}
             onClick={() => { setInput(''); void exec(c) }}
-            className="rounded border border-zinc-800 bg-zinc-900/60 px-2 py-1 font-mono text-[10px] text-zinc-400 transition-colors hover:border-amber-500/50 hover:text-amber-300"
+            className="rounded border border-sd-line bg-sd-surface/60 px-2 py-1 font-mono text-[10px] text-sd-sec transition-colors hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
           >
             {c}
           </button>
@@ -622,16 +622,16 @@ export function TerminalView() {
         onClick={() => inputRef.current?.focus()}
       >
         <div className="flex items-center gap-2 border-b border-[#20304E] bg-[#0A1120]/80 px-3 py-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-red-500/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-yellow-500/70" />
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/70" />
+          <span className="h-2.5 w-2.5 rounded-full bg-sd-sevcrit-btn-soft/70" />
+          <span className="h-2.5 w-2.5 rounded-full bg-sd-sevhigh-btn-yellow/70" />
+          <span className="h-2.5 w-2.5 rounded-full bg-sd-mint/70" />
           <span className="ml-2 font-mono text-[10px] text-[#66789E]">soc-query — session live · v2</span>
         </div>
-        <div className="flex-1 overflow-y-auto p-3 font-mono text-[12px] leading-relaxed">
+        <div data-soc-guide="siem.results" className="flex-1 overflow-y-auto p-3 font-mono text-[12px] leading-relaxed">
           {lines.map((l, i) => (
             <div key={i} className={cn(
               'whitespace-pre-wrap break-all',
-              l.kind === 'in' ? 'text-[#fcd34d]' : l.kind === 'err' ? 'text-red-400' : l.kind === 'sys' ? 'text-[#66789E]' : l.kind === 'good' ? 'text-[#6ee7b7]' : 'text-[#9DAAC6]',
+              l.kind === 'in' ? 'text-[#fcd34d]' : l.kind === 'err' ? 'text-sd-sevcrit' : l.kind === 'sys' ? 'text-[#66789E]' : l.kind === 'good' ? 'text-[#6ee7b7]' : 'text-[#9DAAC6]',
             )}>
               {l.kind === 'in' ? '➜ ' : ''}{l.text}
             </div>
@@ -642,7 +642,7 @@ export function TerminalView() {
         {aiOpen ? (
           <div className="border-t border-[#20304E] bg-[#0A1120]/80 px-3 py-2">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" />
               <input
                 value={aiInput}
                 onChange={(e) => setAiInput(e.target.value)}
@@ -656,7 +656,7 @@ export function TerminalView() {
               <button
                 onClick={() => void askAi()}
                 disabled={nlq.busy || !aiInput.trim()}
-                className="press rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 font-mono text-[10px] font-bold text-cyan-300 transition-opacity hover:bg-cyan-500/20 disabled:opacity-40"
+                className="press rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-1 font-mono text-[10px] font-bold text-sd-cobalt-text transition-opacity hover:bg-sd-cobalt/20 disabled:opacity-40"
               >
                 {nlq.busy ? 'writing…' : 'build query'}
               </button>
@@ -665,15 +665,15 @@ export function TerminalView() {
             {nlq.busy ? (
               <p className="mt-2 text-[10.5px] text-[#66789E]">translating your ask into the bounded query grammar…</p>
             ) : null}
-            {nlq.error ? <p className="mt-2 text-[10.5px] text-red-400">{nlq.error}</p> : null}
+            {nlq.error ? <p className="mt-2 text-[10.5px] text-sd-sevcrit">{nlq.error}</p> : null}
             {aiResult && !nlq.busy ? (
               aiResult.query ? (
-                <div className="mt-2 rounded border border-cyan-500/30 bg-cyan-500/5 p-2">
-                  <div className="font-mono text-[11px] leading-relaxed text-cyan-200">{aiResult.query}</div>
+                <div className="mt-2 rounded border border-sd-cobalt/30 bg-sd-cobalt/5 p-2">
+                  <div className="font-mono text-[11px] leading-relaxed text-sd-cobalt-pale">{aiResult.query}</div>
                   <div className="mt-1 text-[10px] text-[#9DAAC6]">{aiResult.explain}</div>
                   <div className="mt-1.5 flex gap-2">
-                    <button onClick={() => insertQuery(false)} className="press rounded border border-[#20304E] px-2 py-0.5 font-mono text-[10px] text-[#9DAAC6] hover:border-cyan-500/40 hover:text-cyan-200">insert</button>
-                    <button onClick={() => insertQuery(true)} className="press rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-300 hover:bg-cyan-500/20">insert &amp; run</button>
+                    <button onClick={() => insertQuery(false)} className="press rounded border border-[#20304E] px-2 py-0.5 font-mono text-[10px] text-[#9DAAC6] hover:border-sd-cobalt/40 hover:text-sd-cobalt-pale">insert</button>
+                    <button onClick={() => insertQuery(true)} className="press rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-0.5 font-mono text-[10px] font-bold text-sd-cobalt-text hover:bg-sd-cobalt/20">insert &amp; run</button>
                   </div>
                 </div>
               ) : (
@@ -681,7 +681,7 @@ export function TerminalView() {
                   <p className="text-[10.5px] leading-relaxed text-[#fcd34d]">{aiResult.explain}</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {(aiResult.examples ?? []).map((ex) => (
-                      <button key={ex} onClick={() => { setInput(ex); inputRef.current?.focus() }} className="rounded border border-[#20304E] px-1.5 py-0.5 font-mono text-[9.5px] text-[#9DAAC6] hover:border-cyan-500/40 hover:text-cyan-200">{ex}</button>
+                      <button key={ex} onClick={() => { setInput(ex); inputRef.current?.focus() }} className="rounded border border-[#20304E] px-1.5 py-0.5 font-mono text-[9.5px] text-[#9DAAC6] hover:border-sd-cobalt/40 hover:text-sd-cobalt-pale">{ex}</button>
                     ))}
                   </div>
                 </div>
@@ -689,7 +689,7 @@ export function TerminalView() {
             ) : null}
           </div>
         ) : null}
-        <div className="flex items-center gap-2 border-t border-[#20304E] bg-[#0A1120]/60 px-3 py-2">
+        <div data-soc-guide="siem.query-editor" className="flex items-center gap-2 border-t border-[#20304E] bg-[#0A1120]/60 px-3 py-2">
           <span className="font-mono text-xs text-[#4D9FFF]">soc➜</span>
           <input
             ref={inputRef}
@@ -715,12 +715,17 @@ export function TerminalView() {
             autoComplete="off"
             aria-label="SIEM query input"
           />
+          {/* v198: the registered guide targets for the schema hint (the
+              placeholder's verb list) and command history (ArrowUp recall) —
+              the input strip owns both, so the spotlight lands here. */}
+          <span data-soc-guide="siem.schema-hint" className="hidden" aria-hidden="true" />
+          <span data-soc-guide="siem.history" className="hidden" aria-hidden="true" />
           <button
             onClick={() => setAiOpen((v) => !v)}
             title="AI query builder — describe what you want in plain language"
             className={cn(
               'press flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors',
-              aiOpen ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300' : 'border-[#20304E] text-[#66789E] hover:border-cyan-500/40 hover:text-cyan-300',
+              aiOpen ? 'border-sd-cobalt/50 bg-sd-cobalt/15 text-sd-cobalt-text' : 'border-[#20304E] text-[#66789E] hover:border-sd-cobalt/40 hover:text-sd-cobalt-text',
             )}
             aria-label="Toggle AI query builder"
           >

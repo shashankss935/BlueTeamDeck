@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getZai, ZaiNotConfiguredError } from '@/lib/soc/zai'
 import { splitWavForAsr, wavDurationSec } from '@/lib/soc/interview-wav'
 import { asrQuotaAcquire, asrQuotaReportOk, asrQuotaReportRateLimited } from '@/lib/soc/asr-quota'
+// v211.1: platform guard — per-IP throttle (10 uploads/min: ONE request
+// per ANSWER is the v40 contract; 10/min already tolerates a candidate
+// re-answering quickly) + a 17 MiB body cap matching the route's own
+// MAX_BASE64_CHARS ceiling. The client treats any non-2xx as a failed
+// transcription and offers typed answers — graceful degradation kept.
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 300
+export const maxDuration = 60
 
 // ============================================================
 // v40 Interview Room — candidate speech (ASR), quota-paced.
@@ -83,8 +89,10 @@ async function transcribeSegment(wav: Buffer, index: number, total: number): Pro
 }
 
 export async function POST(req: NextRequest) {
+  const gate = await guard(req, { route: 'interview-transcribe', limit: 10, windowMs: 60_000, maxBodyBytes: 17 * 1024 * 1024 })
+  if (!gate.ok) return gate.response!
   try {
-    const body = (await req.json()) as { audio_base64?: unknown }
+    const body = (gate.body ?? {}) as { audio_base64?: unknown }
     const audio = typeof body.audio_base64 === 'string' ? body.audio_base64 : ''
     if (!audio || audio.length < 512) {
       return NextResponse.json({ ok: false, code: 'bad-request', message: 'audio_base64 is required' }, { status: 400 })
@@ -127,7 +135,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, text, parts: { total, done, failed }, segments: total, durationSec })
   } catch (e) {
     if (e instanceof ZaiNotConfiguredError) {
-      console.error('[api/soc/interview/transcribe POST] AI not configured')
+      // v204: expected/handled condition → warn, not error (Vercel error-group noise)
+      console.warn('[api/soc/interview/transcribe POST] AI not configured')
       return NextResponse.json({ ok: false, code: 'not-configured', message: e.message }, { status: 503 })
     }
     console.error('[api/soc/interview/transcribe POST]', e)

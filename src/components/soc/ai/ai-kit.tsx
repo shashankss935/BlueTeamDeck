@@ -108,25 +108,25 @@ export function AiPanel({
   note?: string
 }) {
   return (
-    <div className={cn('rounded-xl border border-cyan-500/25 bg-cyan-500/[0.03] p-4', className)} data-ai-panel>
+    <div className={cn('rounded-xl border border-sd-cobalt/25 bg-sd-cobalt/[0.03] p-4', className)} data-ai-panel>
       <div className="mb-2.5 flex items-center gap-2">
-        <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
-        <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">{title}</span>
+        <Sparkles className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" />
+        <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-sd-cobalt-text">{title}</span>
         {source ? (
           <span className={cn('rounded px-1.5 py-px font-mono text-[9px] uppercase',
-            source === 'ai' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-zinc-700/50 text-zinc-400')}>
+            source === 'ai' ? 'bg-sd-cobalt/15 text-sd-cobalt-text' : 'bg-sd-line-soft/50 text-sd-sec')}>
             {source === 'ai' ? 'ai' : 'offline rules'}
           </span>
         ) : null}
-        {note ? <span className="hidden text-[10px] text-zinc-500 sm:inline">{note}</span> : null}
+        {note ? <span className="hidden text-[10px] text-sd-sec-mid sm:inline">{note}</span> : null}
         <span className="flex-1" />
         {onRetry && !busy ? (
-          <button onClick={onRetry} className="press rounded p-1 text-zinc-500 transition-colors hover:text-cyan-300" aria-label="Retry AI request">
+          <button onClick={onRetry} className="press rounded p-1 text-sd-sec-mid transition-colors hover:text-sd-cobalt-text" aria-label="Retry AI request">
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
         ) : null}
         {onClose ? (
-          <button onClick={onClose} className="press rounded p-1 text-zinc-500 transition-colors hover:text-zinc-200" aria-label="Dismiss AI panel">
+          <button onClick={onClose} className="press rounded p-1 text-sd-sec-mid transition-colors hover:text-sd-ink-2" aria-label="Dismiss AI panel">
             <X className="h-3.5 w-3.5" />
           </button>
         ) : null}
@@ -134,18 +134,18 @@ export function AiPanel({
 
       {busy ? (
         <div className="space-y-2">
-          <div className="h-3.5 w-3/4 animate-pulse rounded bg-zinc-800/70" />
-          <div className="h-3.5 w-1/2 animate-pulse rounded bg-zinc-800/70" />
-          <div className="flex items-center gap-1.5 pt-1 text-[11px] text-zinc-500">
-            <Loader2 className="h-3 w-3 animate-spin text-cyan-300" />
+          <div className="h-3.5 w-3/4 animate-pulse rounded bg-sd-line/70" />
+          <div className="h-3.5 w-1/2 animate-pulse rounded bg-sd-line/70" />
+          <div className="flex items-center gap-1.5 pt-1 text-[11px] text-sd-sec-mid">
+            <Loader2 className="h-3 w-3 animate-spin text-sd-cobalt-text" />
             thinking — grounded in live simulation data…
           </div>
         </div>
       ) : error ? (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-[12px] text-red-400">{error}</p>
+          <p className="text-[12px] text-sd-sevcrit">{error}</p>
           {onRetry ? (
-            <Button size="sm" variant="outline" className="press h-7 border-zinc-700 bg-zinc-900 text-[11px] hover:border-cyan-400/50 hover:text-cyan-300" onClick={onRetry}>
+            <Button size="sm" variant="outline" className="press h-7 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={onRetry}>
               <RotateCcw className="mr-1 h-3 w-3" /> Retry
             </Button>
           ) : null}
@@ -173,7 +173,7 @@ export function AiButton({
       disabled={busy}
       onClick={onClick}
       className={cn(
-        'press h-8 gap-1.5 border-cyan-500/40 bg-zinc-900 text-xs font-semibold text-cyan-300 transition-colors hover:border-cyan-400/70 hover:text-cyan-200',
+        'press h-8 gap-1.5 border-sd-cobalt/40 bg-sd-surface text-xs font-semibold text-sd-cobalt-text transition-colors hover:border-sd-cobalt-deep/70 hover:text-sd-cobalt-pale',
         className,
       )}
     >

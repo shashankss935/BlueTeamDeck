@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — RangeMark logo (v36, Slate Axiom reticle)
+// BlueTeamDeck SOC — RangeMark logo (v36, Slate Axiom reticle)
 // A hexagon perimeter (the monitored estate) holding a TARGETING
 // RETICLE: a range ring, four crosshair ticks and a gold contact
 // dot at center. "Range" reads as a scope on a training range —
@@ -24,7 +24,7 @@ export function RangeMark({ className }: {
       viewBox="0 0 48 48"
       className={cn('shrink-0', className)}
       role="img"
-      aria-label="CyberRange SOC"
+      aria-label="BlueTeamDeck SOC"
       fill="none"
     >
       {/* hexagon perimeter — the monitored estate */}

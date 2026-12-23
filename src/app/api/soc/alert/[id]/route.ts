@@ -8,6 +8,14 @@ export const dynamic = 'force-dynamic'
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   try {
+    // v209: derive the deterministic alert window FIRST — on a cold
+    // isolate the store is empty until the feed ticks, and the id being
+    // opened was probably minted by a different (now-recycled) instance.
+    // A warm tick is a memoized no-op on the 30 s grid, so hot paths
+    // pay nothing for this.
+    try {
+      ;(await import('@/lib/soc/serverless-feed')).maybeAutoFeedTick()
+    } catch { /* best-effort: feed may be disabled on this host */ }
     const alert = await getAlertById(id)
     if (!alert) return NextResponse.json({ error: 'alert not found' }, { status: 404 })
     return NextResponse.json(alert)

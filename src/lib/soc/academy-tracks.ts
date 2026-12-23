@@ -1,7 +1,13 @@
 // ============================================================
-// CyberRange SOC — Professional Academy tracks
-// Merged from the CyberShield v3.6 curriculum:
-//   5 tier tracks (SOC-100 -> SOC-501), 22 lessons, 66 lesson-quiz questions, 30 exam questions, 28 glossary terms.
+// CyberRange SOC — LEGACY track metadata (superseded, U4 v211.2 note).
+// Historical origin record: this file was merged from the CyberShield
+// v3.6 curriculum (5 tier tracks SOC-100→SOC-501, 22 lessons, 66
+// lesson-quiz questions, 30 exam questions, 28 glossary terms). Those
+// counts describe THAT legacy import — NOT the current Academy, which
+// ships 7 career paths · 175 lessons in 92 modules · 7 exams (780
+// questions) · a 305-term glossary (see academy-curriculum.ts and
+// academy-exam-meta.ts). Nothing imports this file; it stays for
+// provenance.
 // ============================================================
 
 export interface TrackQuiz { q: string; options: string[]; answer: number; explain: string }
@@ -384,7 +390,7 @@ export const ACADEMY_TRACKS: AcademyTrack[] = [
         id: "501.4", title: "Real-world incident response: war rooms, clocks and lawyers", mins: 7,
         sections: [
           { h: "The war room", md: "A major incident runs on a **command structure**: an incident commander (owns decisions and comms, ideally NOT hands-on-keyboard), technical leads per workstream (identity, endpoint, network, legal liaison), a scribe (timeline is evidence and insurance artifact), and a decision log (who decided what, when, why). Analysts investigate; the IC orchestrates. Skipping the IC role to \"save people\" guarantees duplicated containment actions and missed stakeholders." },
-          { h: "Regulatory clocks and who is notified when", md: "Breaches trigger legal machinery: **GDPR** — supervisory authority within **72 hours** of awareness (Article 33), affected individuals when high risk; **NIS2** (EU, 2024) — **24-hour early warning**, 72-hour incident notification; US state breach laws (typically \"without unreasonable delay\"); sector rules (HIPAA, PCI DSS, DORA for EU finance, 2025). The SOC’s duty: **accurate timestamps and facts** — legal determines who is notified. Never speculate in writing about attribution or scope during an open incident." },
+          { h: "Regulatory clocks and who is notified when", md: "Breaches trigger legal machinery: **GDPR** — the processor notifies its controller without undue delay; the controller notifies the supervisory authority within **72 hours** of awareness (Article 33, unless the breach is unlikely to result in a risk to individuals), and affected individuals when the breach is likely to result in a high risk (the Article 34 threshold — high risk, not merely any risk; the processor notifies its controller without undue delay); **NIS2** (EU, 2024) — **24-hour early warning**, 72-hour incident notification; US state breach laws (typically \"without unreasonable delay\"); sector rules (HIPAA, PCI DSS, DORA for EU finance, 2025). The SOC’s duty: **accurate timestamps and facts** — legal determines who is notified. Never speculate in writing about attribution or scope during an open incident." },
           { h: "Ransomware and the hard decisions", md: "Decision framework: isolate (preserve survivor infrastructure), identify the strain (no wrong decryptors), find patient zero, assess exfiltration (double/triple extortion means encryption is only half the harm), engage IR retainer + insurer + counsel EARLY, never trust attacker-supplied decryptors blindly (corrupt, and \"deletion\" promises are unverifiable). Backups decide everything: offline/immutable backups turn a catastrophe into a bad weekend. Tabletop this yearly with executives — the first time executives read a ransom note should not be during the real one." },
           { h: "Post-incident: blameless and useful", md: "The review asks three questions: what happened (timeline), why did it happen (root cause — usually process, not a person), what changes (detections, playbooks, architecture, training — with owners and dates). **Blameless** means: the analyst who clicked is not the story; the phishing filter bypass and MFA gap are. Blame creates silence; silence creates repeat incidents. A post-incident review without assigned, dated actions is a memoir, not a review." },
         ],

@@ -175,7 +175,7 @@ export const HUNT_HYPOTHESES: HuntHypothesis[] = [
   },
   {
     id: 'intel-callbacks',
-    kind: 'intel', entry: 'Threat-intel driven',
+    kind: 'intel', entry: 'Threat-intel driven', attackId: 'T1071',
     title: 'Callbacks to threat-intel-listed infrastructure',
     statement: 'Any host is communicating with destinations currently listed by our TI feeds (OTX / AbuseIPDB / ET-open) — the platform tags intel hits on live detections; hunting finds the ones NO detection fired on.',
     dataSources: ['TI feed matches', 'NDR', 'DNS', 'Proxy'],
@@ -188,7 +188,7 @@ export const HUNT_HYPOTHESES: HuntHypothesis[] = [
   },
   {
     id: 'anom-offhours',
-    kind: 'anomaly', entry: 'Anomaly driven',
+    kind: 'anomaly', entry: 'Anomaly driven', attackId: 'T1078',
     title: 'Off-hours administrative and remote-access activity',
     statement: 'Privileged sessions, RDP and remote-service installs between 22:00–05:00 that have no ticket — hands-on-keyboard intrusions keep office hours of their own.',
     dataSources: ['VPN', 'RDP 4624 type 10', 'EDR service installs', 'Change tickets'],
@@ -201,7 +201,7 @@ export const HUNT_HYPOTHESES: HuntHypothesis[] = [
   },
   {
     id: 'ds-dns',
-    kind: 'data-source', entry: 'Data-source driven',
+    kind: 'data-source', entry: 'Data-source driven', attackId: 'T1071.004',
     title: 'DNS dataset sweep: tunneling and DGA patterns',
     statement: 'High-entropy subdomains, oversized TXT answers, or algorithmic qname bursts in resolver logs — hunting the DNS dataset directly, not waiting on an EDR proxy alert.',
     dataSources: ['DNS resolver', 'Passive DNS', 'Proxy'],
@@ -227,7 +227,7 @@ export const HUNT_HYPOTHESES: HuntHypothesis[] = [
   },
   {
     id: 'anom-lateral',
-    kind: 'anomaly', entry: 'Anomaly driven',
+    kind: 'anomaly', entry: 'Anomaly driven', attackId: 'T1021',
     title: 'Admin-plane hops that deviate from the peer group',
     statement: 'Workstations reaching other workstations over SMB/RDP, or a user touching servers outside their peer-group baseline — lateral movement before any alert threshold trips.',
     dataSources: ['NDR', 'Windows 4624/4648', 'EDR network graph'],

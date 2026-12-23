@@ -9,13 +9,13 @@
 // the browser print dialog — zero heavy dependencies.
 // ============================================================
 
-import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { FileText, Printer, RefreshCw, ShieldCheck, Wrench, Quote, Loader2, Download, Braces } from 'lucide-react'
 import type { AfterActionReport } from '@/lib/soc/after-action'
 import { aarReportMd, downloadText } from '@/lib/soc/report-export'
 import { AiButton, useAiTask } from './ai/ai-kit'
 import type { IncidentNarrativeData } from '@/lib/soc/ai-tasks'
+import { useWire, wireFailed, WireError } from './wire-gate' // v211: honest error/retry contract
 
 const fmtClock = (iso: string | undefined) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : '—')
 const fmtDay = (iso: string | undefined) => (iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '—')
@@ -48,27 +48,31 @@ const VERDICT_STYLE: Record<string, string> = {
 }
 
 export function AarView() {
-  const [report, setReport] = useState<AfterActionReport | null>(null)
-  const [loading, setLoading] = useState(true)
+  // v211: the AAR wire moves to the shared useWire gate — the old loader
+  // had `finally` but NO catch, so a failed /api/soc/aar (cold serverless
+  // start, 500) threw an unhandled rejection and the view spun forever.
+  const aarWire = useWire<AfterActionReport>('/api/soc/aar', { timeoutMs: 12_000 })
+  const report = aarWire.data
+  const load = aarWire.retry
+  const loading = aarWire.loading
   // v41: AI analyst narrative — the manager-voiced story of the shift, printed with the report
   const ai = useAiTask<IncidentNarrativeData>('incident-narrative')
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await fetch('/api/soc/aar', { cache: 'no-store' })
-      if (res.ok) setReport(await res.json())
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { void load() }, [load])
+  if (wireFailed(aarWire)) {
+    return (
+      <WireError
+        label="After-Action Report"
+        error={aarWire.error ?? 'report service unreachable'}
+        onRetry={aarWire.retry}
+        note="The report service did not answer — usually a cold serverless start. Auto-retries are already running."
+      />
+    )
+  }
 
   if (loading && !report) {
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-zinc-500">
-        <Loader2 className="h-7 w-7 animate-spin text-violet-400" />
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sd-sec-mid">
+        <Loader2 className="h-7 w-7 animate-spin text-sd-cobalt-mid" />
         <p className="text-sm">Assembling the after-action review from the shift record…</p>
       </div>
     )
@@ -76,9 +80,9 @@ export function AarView() {
 
   if (!report) {
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-zinc-500">
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sd-sec-mid">
         <FileText className="h-8 w-8" />
-        <p className="text-sm">Report unavailable — is the engine running?</p>
+        <p className="text-sm">No shift record yet — run a shift first, then the review assembles itself here.</p>
         <Button variant="outline" size="sm" onClick={() => void load()}><RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Retry</Button>
       </div>
     )
@@ -92,8 +96,8 @@ export function AarView() {
       {/* toolbar — screen only */}
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100"><FileText className="h-5 w-5 text-violet-400" /> After-Action Report</h1>
-          <p className="text-xs text-zinc-500">Post-shift review in the NIST SP 800-61 lessons-learned structure — export it as PDF for the record.</p>
+          <h1 className="flex items-center gap-2 text-xl font-bold text-sd-ink"><FileText className="h-5 w-5 text-sd-cobalt-mid" /> After-Action Report</h1>
+          <p className="text-xs text-sd-sec-mid">Post-shift review in the NIST SP 800-61 lessons-learned structure — export it as PDF for the record.</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
@@ -111,7 +115,7 @@ export function AarView() {
           <Button variant="outline" size="sm" onClick={() => downloadText(`after-action-report.json`, JSON.stringify(report, null, 2), 'application/json')} title="Download the raw report data as JSON">
             <Braces className="mr-1.5 h-3.5 w-3.5" /> .json
           </Button>
-          <Button size="sm" className="bg-violet-600 text-white hover:bg-violet-500" onClick={() => window.print()}>
+          <Button size="sm" className="bg-sd-cobalt-btn-deep text-white hover:bg-sd-cobalt" onClick={() => window.print()}>
             <Printer className="mr-1.5 h-3.5 w-3.5" /> Export PDF
           </Button>
         </div>
@@ -121,7 +125,7 @@ export function AarView() {
       <article className="aar-print rounded-xl border border-[#D7E1EA] bg-[#F4F7FA] p-7 text-[#172536] shadow-sm print:rounded-none print:border-0 print:shadow-none sm:p-9">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#253447] pb-4">
           <div>
-            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#1F6FEB]">CyberRange SOC — shift debrief</div>
+            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#1F6FEB]">BlueTeamDeck SOC — shift debrief</div>
             <h1 className="mt-1 text-2xl font-black tracking-tight">After-Action Report</h1>
             <p className="mt-1 text-xs text-[#526579]">
               Generated {new Date(report.generatedAt).toLocaleString()} · Analyst rank: <strong>{report.analystRank}</strong>
@@ -330,7 +334,7 @@ export function AarView() {
 
         <footer className="mt-7 border-t border-[#D7E1EA] pt-3 text-[10px] leading-relaxed text-[#526579]">
           Structured per the NIST SP 800-61r2 lessons-learned phase: what happened, what was done, how it went, what improves.
-          Accuracy counts decided alerts only. “Undecided” alerts remain in the queue for the next shift. Simulation record — CyberRange SOC Analyst Training Platform.
+          Accuracy counts decided alerts only. “Undecided” alerts remain in the queue for the next shift. Simulation record — BlueTeamDeck SOC Analyst Training Platform.
         </footer>
       </article>
     </div>

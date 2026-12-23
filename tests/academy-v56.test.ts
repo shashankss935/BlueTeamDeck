@@ -2,7 +2,7 @@
 // v56 — Academy 2026 currency upgrade regression tests.
 // Pins the invariants of the upgrade layer (academy-upgrade/):
 //   1. every pre-existing lesson carries the researched
-//      '2026 reality check' currency section (152 blocks)
+//      '2026 reality check' currency section (161 blocks)
 //   2. 14 new gap lessons exist, fully structured
 //   3. every new lesson has a 5-question server-side KC bank
 //      and the new module has a 5-question rewind assessment
@@ -18,10 +18,10 @@ import { lessonQuiz, rewindQuiz } from '../src/lib/soc/academy-quiz-bank'
 import { UPGRADES } from '../src/lib/soc/academy-upgrade'
 
 const newIds = UPGRADES.flatMap((u) => u.newLessons.map((l) => l.id))
-const baseCount = 152 // the v55 lesson inventory
+const baseCount = 161 // the v55 lesson inventory + the v134 DET bridge
 
 describe('v56: academy currency upgrade — coverage', () => {
-  test('TOTAL_LESSONS is 166 (152 base + 14 upgrade lessons)', () => {
+  test('TOTAL_LESSONS is 175 (161 base incl. M0 on-ramp + the DET bridge + 14 upgrade lessons)', () => {
     expect(TOTAL_LESSONS).toBe(baseCount + 14)
   })
 
@@ -35,7 +35,7 @@ describe('v56: academy currency upgrade — coverage', () => {
     }
   })
 
-  test('currency payload covers exactly 152 lessons', () => {
+  test('currency payload covers exactly 161 lessons', () => {
     const total = UPGRADES.reduce((n, u) => n + Object.keys(u.currency).length, 0)
     expect(total).toBe(baseCount)
   })

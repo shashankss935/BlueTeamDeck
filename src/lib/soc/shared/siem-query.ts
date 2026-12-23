@@ -426,3 +426,124 @@ export function runSiemQuery(alerts: QueryableAlert[], rawQuery: string): QueryR
     meta: { scanned, matched, returned: outRows.length, truncated, stages, elapsedMs: Date.now() - t0 },
   }
 }
+
+// ============================================================
+// v105 — exportQuerySyntax: translate one SOC IR-Shell query into
+// the three dialects a real analyst pastes into their own tools.
+// Splunk SPL is the platform's native tongue (identity); Sentinel
+// KQL and Elastic ES|QL are honest translations — where a stage
+// has no direct equivalent, the marker stays VISIBLE instead of
+// being silently dropped.
+// ============================================================
+export interface QueryDialectVariant {
+  engine: string
+  code: string
+  note?: string
+}
+
+export function exportQuerySyntax(raw: string): { ok: true; variants: QueryDialectVariant[] } | { ok: false; error: string } {
+  const q = (raw ?? '').trim()
+  if (!q) return { ok: false, error: 'empty query — nothing to export' }
+
+  // ---- split base search + pipeline stages ----
+  const pipeIdx = q.indexOf('|')
+  const base = (pipeIdx === -1 ? q : q.slice(0, pipeIdx)).trim()
+  const stageSrc = pipeIdx === -1 ? '' : q.slice(pipeIdx)
+  const stages = stageSrc.split('|').map((s) => s.trim()).filter(Boolean)
+
+  // ---- base terms: index=, key=value, key>=value, "free text" ----
+  const terms: Array<{ k: string; op: string; v: string } | { phrase: string }> = []
+  let index = '*'
+  const baseRe = /(index=\S+)|([A-Za-z_][\w.-]*\s*(?:>=|<=|!=|=|>|<)\s*"[^"]*"|[A-Za-z_][\w.-]*\s*(?:>=|<=|!=|=|>|<)\s*[^\s]+)|("[^"]*")/g
+  for (const m of base.matchAll(baseRe)) {
+    if (m[1]) index = m[1].slice('index='.length)
+    else if (m[2]) {
+      const kv = m[2].match(/^([A-Za-z_][\w.-]*)\s*(>=|<=|!=|=|>|<)\s*"?([^"]*)"?\s*$/)
+      if (kv) terms.push({ k: kv[1]!, op: kv[2]!, v: kv[3]! })
+    } else if (m[3]) terms.push({ phrase: m[3]!.slice(1, -1) })
+  }
+
+  // ---- table name per dialect ----
+  const table = index === '*' ? 'soc-*' : `${index}_CL`
+
+  // ---- KQL where-chain from the base terms ----
+  const whereParts: string[] = []
+  const phrases: string[] = []
+  for (const t of terms) {
+    if ('phrase' in t) { phrases.push(t.phrase); continue }
+    const opMap: Record<string, string> = { '=': '==', '!=': '!=', '>=': '>=', '<=': '<=', '>': '>', '<': '<' }
+    const ko = opMap[t.op] ?? '=='
+    const quoted = t.op === '=' || t.op === '!=' || t.op === '>=' || t.op === '<=' ? `"${t.v}"` : t.v
+    whereParts.push(`${t.k} ${ko} ${quoted}`)
+  }
+
+  // ---- translate pipeline stages ----
+  const kqlLines: string[] = []
+  const esLines: string[] = []
+  let unknownStage = false
+  let dedupNote = false
+  for (const st of stages) {
+    const name = st.split(/\s+/)[0]!.toLowerCase()
+    const rest = st.slice(name.length).trim()
+    if (name === 'stats') {
+      const by = /by\s+(.+)$/.exec(rest)?.[1]?.trim() ?? ''
+      const agg = rest.replace(/\s*by\s+.+$/, '').trim() || 'count()'
+      kqlLines.push(`| summarize ${agg.includes('count') ? 'count()' : agg} by ${by}`)
+      esLines.push(`| STATS count() BY ${by}`)
+    } else if (name === 'sort') {
+      const desc = rest.startsWith('-')
+      const field = rest.replace(/^-/, '').trim()
+      kqlLines.push(`| order by ${field} ${desc ? 'desc' : 'asc'}`)
+      esLines.push(`| SORT ${field} ${desc ? 'DESC' : 'ASC'}`)
+    } else if (name === 'head' || name === 'top') {
+      kqlLines.push(`| limit ${rest || '10'}`)
+      esLines.push(`| LIMIT ${rest || '10'}`)
+    } else if (name === 'tail') {
+      kqlLines.push(`| tail ${rest || '10'} (no direct KQL equivalent — sort desc + limit instead)`)
+      esLines.push(`| (no direct ES|QL equivalent — SORT DESC + LIMIT instead)`)
+    } else if (name === 'dedup') {
+      dedupNote = true
+      const field = rest || 'host'
+      kqlLines.push(`| summarize arg_max(TimeGenerated, *) by ${field}  // distinct ${field}: dedup keeps the newest row, summarize arg_max keeps every column of it`)
+      esLines.push(`| STATS ... BY ${field}  // dedup keeps the newest row — ES|QL needs LIMIT BY + SORT`)
+    } else if (name === 'table' || name === 'fields') {
+      kqlLines.push(`| project ${rest.replace(/\s+/g, ', ')}`)
+      esLines.push(`| KEEP ${rest.toUpperCase().replace(/\s+/g, ', ')}`)
+    } else if (name === 'where') {
+      kqlLines.push(`| where ${rest}`)
+      esLines.push(`| WHERE ${rest}`)
+    } else {
+      unknownStage = true
+      kqlLines.push(`| ${st}   // no direct KQL equivalent`)
+      esLines.push(`| ${st}   // no direct ES|QL equivalent`)
+    }
+  }
+
+  // ---- assemble the three variants ----
+  const spl = q
+  let kql: string
+  if (phrases.length && !whereParts.length) {
+    kql = [`${table}`, ...phrases.map((p) => `| search "${p}"`), ...kqlLines].join('\n')
+  } else {
+    kql = [`${table}`, ...(whereParts.length ? [`| where ${whereParts.join(' and ')}`] : []), ...kqlLines].join('\n')
+  }
+  let esql = [
+    `FROM ${table}`,
+    ...(whereParts.length
+      ? [`| WHERE ${whereParts.map((w) => w.replace(/ == /g, ' == ')).join(' AND ')}`]
+      : []),
+    ...esLines,
+  ].join('\n')
+  if (phrases.length && !whereParts.length) {
+    esql += `\n  // free-text terms: run from the KQL search bar or MATCH() — ES|QL has no bare-phrase WHERE`
+  }
+
+  return {
+    ok: true,
+    variants: [
+      { engine: 'Splunk SPL', code: spl, note: 'native — runs as-is' },
+      { engine: 'Microsoft Sentinel KQL', code: kql },
+      { engine: 'Elastic ES|QL', code: esql },
+    ],
+  }
+}

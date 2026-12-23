@@ -41,7 +41,7 @@ export interface ModeSpec {
 
 /* ---------------- difficulty & length ---------------- */
 
-export type Difficulty = 'standard' | 'intermediate' | 'advanced' | 'expert'
+export type Difficulty = 'foundation' | 'standard' | 'intermediate' | 'advanced' | 'expert'
 
 export interface DifficultySpec {
   id: Difficulty
@@ -402,7 +402,7 @@ export const MODES: ModeSpec[] = [
   {
     id: 'shift', name: 'SOC Shift Simulation',
     blurb: 'A live queue of competing alerts — true positives, false positives and noise. Prioritize, triage, escalate, debrief.',
-    levels: ['L1', 'L2'], recommended: 'L1', icon: 'shift',
+    levels: ['L1', 'L2', 'L3'], recommended: 'L1', icon: 'shift',
   },
   {
     id: 'ir', name: 'Incident Response Exercise',
@@ -422,6 +422,8 @@ export const MODES: ModeSpec[] = [
 ]
 
 export const DIFFICULTIES: DifficultySpec[] = [
+  // v134: foundation — the first, guided entry (Academy bridge labs)
+  { id: 'foundation', name: 'Foundation', blurb: 'Guided first contact: the bridge lessons and their labs walk every step.', noiseAlerts: [0, 0], hintPenalty: 0, decoyRate: 0, summaryMinLen: 60 },
   { id: 'standard', name: 'Standard', blurb: 'Clear evidence, manageable volume. Learn the method.', noiseAlerts: [0, 1], hintPenalty: 0, decoyRate: 0.15, summaryMinLen: 80 },
   { id: 'intermediate', name: 'Intermediate', blurb: 'Multiple related events, limited ambiguity.', noiseAlerts: [1, 2], hintPenalty: 0.05, decoyRate: 0.35, summaryMinLen: 120 },
   { id: 'advanced', name: 'Advanced', blurb: 'Incomplete evidence, competing hypotheses, cross-source correlation.', noiseAlerts: [2, 3], hintPenalty: 0.1, decoyRate: 0.55, summaryMinLen: 160 },
@@ -578,6 +580,21 @@ export const TRAINING_CATEGORIES: Array<{
     systemCategories: ['Network Security', 'Endpoint Security', 'Email Security'],
     templateKeys: ['phishing-url-click', 'malware-dropper', 'c2-beacon'],
     chainKeys: ['recon-to-breach', 'phish-to-c2', 'ransomware-kill-chain', 'cloud-takeover', 'identity-abuse', 'cloud-key-chain', 'insider-departure'],
+  },
+  {
+    // v120: the taxonomy grew to 23 — detection engineering and hunt
+    // findings got their own investigation types so tiered-pattern keys
+    // like the hunt-unicorn compound resolve instead of falling back.
+    id: 'detection-engineering', name: 'Detection Engineering', icon: 'radar',
+    blurb: 'Rule tuning, telemetry gaps, coverage and false-positive reduction.',
+    systemCategories: ['Vulnerability'],
+    templateKeys: [],
+  },
+  {
+    id: 'hunt-finding', name: 'Hunt Findings', icon: 'search-code',
+    blurb: 'Proactive threat-hunt discoveries: compounds, artifacts and anomalies.',
+    systemCategories: ['Vulnerability'],
+    templateKeys: ['p3-hunt-unicorn-compound', 'p3-apt-timezone-artifact'],
   },
 ]
 

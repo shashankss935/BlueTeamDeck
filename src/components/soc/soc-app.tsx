@@ -1,50 +1,105 @@
 'use client'
 
 // ============================================================
-// SOC Simulator — application shell
-// v35 (Slate Axiom): standard modern SaaS chrome — rounded-pill
-// navigation, quiet graphite frame, indigo interaction ink.
+// BlueTeamDeck — application shell · SIGNAL DESK v6.2 (BATCH 13)
+//
+// Redesigned from upload/BlueTeamDeck-signal-desk-v6-1-design-preview.html:
+//   • Numbered rail 01–21 with mono group labels, the cobalt
+//     two-digit number, and the orange active marker.
+//   • shellhead: topbar (brand · search · engine pill · controls)
+//     + contextbar (crumb · seat/estate lane · route chip) —
+//     the desk's address bar, from the REAL store state.
+//   • sidefoot: seat + estate + streak, engine box (intensity).
+//   • Dark is the default identity; light/dark toggle kept.
+// Every functional contract (views, lazy loading, deep links,
+// palette, copilot, voice, tour, konami, XP juice) is preserved.
+//
+// v221 LIVE-OPS LAYER (UI-only):
+//   • SignalHeadsUp — capped live-alert cards, bottom-right
+//     (Settings toggle, focus mode hides, bell stays the log).
+//   • SlaGauge — the worst-open-alert SLA arc in the rail.
+//   • Rail live hints — hover swaps the module icon for the
+//     module's real numbers (queue/incidents/streak).
+//   • Ambient desk layer — drifting glows + grid + engine scanline
+//     + critical-edge pulse (CSS, data-motion gated).
+//   • Two-key goto (g + letter) with the GOTO_KEYS shared map.
+//   • Desk sound cues: rank-up fanfare (cueRankUp) on rank-ups.
 // ============================================================
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc, type SocView } from '@/store/soc-client'
-import { Button } from '@/components/ui/button'
 import { levelFor } from '@/lib/soc/academy'
+import { GLOBAL_KEYBINDS, GOTO_KEYS } from '@/lib/soc/shared/shortcuts'
+import { cueRankUp } from '@/lib/soc/audio-cue'
+import { SEATS } from '@/lib/soc/shared/seats'
+import { ESTATES, type EstateMode } from '@/lib/soc/shared/estates'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown,
+  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { fmtDur } from './bits'
+import { fmtDur, Spark } from './bits'
 import { RangeMark } from './logo'
 import { BootSplash } from './boot-splash'
 import { OnboardingTour, startOnboardingTour, TOUR_DONE_KEY } from './onboarding-tour'
-import { useCursorFX, useRipple, CommandPalette, type PaletteItem, LiveTicker, Confetti, Segmented, useTypewriter } from './interaction'
+import { useCursorFX, useRipple, CommandPalette, type PaletteItem, Confetti, Segmented } from './interaction'
 import { useLabXp } from './use-lab-xp'
 import { NotifBell } from './notif-bell'
 import { ThemeToggle, useThemeToggle } from './theme-toggle'
 import { useDeepLinks } from './use-deeplinks'
 import { ShortcutsOverlay } from './shortcuts-overlay'
 import { CopilotDrawer, toggleCopilot } from './ai/copilot'
-import { DashboardView } from './dashboard-view'
-import { HomeView } from './home-view'
-import { TriageView } from './triage-view'
-import { IncidentsView } from './incidents-view'
-import { NetworkView } from './network-view'
-import { IntelView } from './intel-view'
-import { VulnsView } from './vulns-view'
-import { PlaybooksView } from './playbooks-view'
-import { TerminalView } from './terminal-view'
-import { AcademyView } from './academy-view'
-import { CareerView } from './career-view'
-import { TrainingView } from './training-view'
-import { DetectionsView } from './detections-view'
-import { FrameworksView } from './frameworks-view'
-import { AarView } from './aar-view'
-import { HuntView } from './hunt-view'
-import { MailView } from './mail-view'
-import { ColdcaseView } from './coldcase-view'
-import { InterviewView } from './interview-view'
+import { prefetchTrainingLab } from './training/prefetch'
+
+/* ---- BATCH 12 · desk-level controls (persisted locally) ----
+   Keys + readStored live in shell-prefs.ts (shared with the
+   Settings drawer). */
+import { FOCUS_KEY, DENSITY_KEY, readStored, type ShellDensity } from './shell-prefs'
+import { SettingsDrawer, useShellPrefsSync } from './settings-drawer'
+import { SignalHeadsUp } from './signal-headsup'
+import { SlaGauge } from './sla-gauge'
+import { CountUp } from './learn-motion'
+
+// ============================================================
+// v211 PERF — lazy module loading (unchanged contract).
+// ============================================================
+const ViewLoading = () => (
+  <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sd-sec-mid">
+    <Loader2 className="h-6 w-6 animate-spin text-sd-cobalt-deep" />
+    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-sd-sec-mid">loading module…</p>
+  </div>
+)
+const dynView = <T, K extends keyof T>(load: () => Promise<T>, key: K) =>
+  dynamic(() => load().then((m) => ({ default: m[key] as React.ComponentType })), { ssr: false, loading: ViewLoading })
+
+const VoiceHub = dynamic(() => import('./ai/voice-hub').then((m) => ({ default: m.VoiceHub })), { ssr: false })
+const GuidePin = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuidePin })), { ssr: false })
+const GuideOverlay = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuideOverlay })), { ssr: false })
+const GuideHint = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuideHint })), { ssr: false })
+
+const DashboardView = dynView(() => import('./dashboard-view'), 'DashboardView')
+const HomeView = dynView(() => import('./home-view'), 'HomeView')
+const TriageView = dynView(() => import('./triage-view'), 'TriageView')
+const IncidentsView = dynView(() => import('./incidents-view'), 'IncidentsView')
+const NetworkView = dynView(() => import('./network-view'), 'NetworkView')
+const IntelView = dynView(() => import('./intel-view'), 'IntelView')
+const VulnsView = dynView(() => import('./vulns-view'), 'VulnsView')
+const PlaybooksView = dynView(() => import('./playbooks-view'), 'PlaybooksView')
+const TerminalView = dynView(() => import('./terminal-view'), 'TerminalView')
+const AcademyView = dynView(() => import('./academy-view'), 'AcademyView')
+const CareerView = dynView(() => import('./career-view'), 'CareerView')
+const TrainingView = dynView(() => import('./training-view'), 'TrainingView')
+const DetectionsView = dynView(() => import('./detections-view'), 'DetectionsView')
+const SigmaConsole = dynView(() => import('./sigma-console'), 'SigmaConsole')
+const FrameworksView = dynView(() => import('./frameworks-view'), 'FrameworksView')
+const AarView = dynView(() => import('./aar-view'), 'AarView')
+const HuntView = dynView(() => import('./hunt-view'), 'HuntView')
+const MailView = dynView(() => import('./mail-view'), 'MailView')
+const ColdcaseView = dynView(() => import('./coldcase-view'), 'ColdcaseView')
+const InterviewView = dynView(() => import('./interview-view'), 'InterviewView')
+const AdminView = dynView(() => import('./admin-view'), 'AdminView')
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
   { id: 'home', label: 'Home', icon: Home, group: 'Overview' },
@@ -57,16 +112,28 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
   { id: 'hunt', label: 'Threat Hunt', icon: Target, group: 'Intelligence' },
   { id: 'mail', label: 'Mail & Malware', icon: BookOpen, group: 'Intelligence' },
   { id: 'detections', label: 'IOA Detections', icon: ScanSearch, group: 'Intelligence' },
+  { id: 'sigma', label: 'Sigma Console', icon: Zap, group: 'Intelligence' },
   { id: 'vulns', label: 'Vulnerabilities', icon: Bug, group: 'Intelligence' },
   { id: 'playbooks', label: 'Playbooks', icon: BookOpen, group: 'Process' },
   { id: 'terminal', label: 'SIEM Terminal', icon: Terminal, group: 'Process' },
   { id: 'aar', label: 'After-Action Report', icon: FileText, group: 'Process' },
+  { id: 'admin', label: 'Administration', icon: Shield, group: 'Process' },
   { id: 'frameworks', label: 'Frameworks', icon: Target, group: 'Learn' },
   { id: 'training', label: 'Training Lab', icon: Dumbbell, group: 'Learn' },
   { id: 'academy', label: 'Academy', icon: GraduationCap, group: 'Learn' },
   { id: 'interview', label: 'Interview Room', icon: Mic, group: 'Learn' },
   { id: 'career', label: 'Career Progress', icon: TrendingUp, group: 'Learn' },
 ]
+
+/** hash route per view — the contextbar route chip + deep links */
+const ROUTES: Record<SocView, string> = {
+  home: '#/home', dashboard: '#/command', triage: '#/triage', incidents: '#/incidents',
+  coldcase: '#/cold-cases', network: '#/network', intel: '#/intel', hunt: '#/hunt',
+  mail: '#/mail', detections: '#/ioa', sigma: '#/sigma', vulns: '#/vuln',
+  playbooks: '#/playbooks', terminal: '#/terminal', aar: '#/aar', admin: '#/admin',
+  frameworks: '#/frameworks', training: '#/training', academy: '#/academy',
+  interview: '#/interview', career: '#/career', investigations: '#/training',
+}
 
 function Clock() {
   const [now, setNow] = useState<string>('')
@@ -76,16 +143,10 @@ function Clock() {
     const t = setInterval(f, 1000)
     return () => clearInterval(t)
   }, [])
-  return <span className="hidden font-mono text-xs tabular-nums text-zinc-400 sm:inline">{now}</span>
+  return <span className="hidden font-mono text-xs tabular-nums text-sd-sec-mid sm:inline">{now}</span>
 }
 
-/* v32: raw NEW/OPEN/INC/MTTD/ACC counters removed from the chrome —
-   they duplicated the Command Center KPI row (which now carries
-   sparklines and movement pills) and crowded the top bar. */
-
 // v20: floating "+N XP" toast — reward juice every time XP moves.
-// `active` gates tracking until real data (engine + lab) has loaded,
-// so page-load transitions never fire fake gains.
 function useXpJuice(xp: number | null | undefined, active: boolean) {
   const [gain, setGain] = useState<{ id: number; amount: number } | null>(null)
   const prevXp = useRef<number | null>(null)
@@ -109,61 +170,234 @@ function useXpJuice(xp: number | null | undefined, active: boolean) {
 function CelebrationBanner({ eyebrow, title, sub, icon }: { eyebrow: string; title: string; sub: string; icon?: React.ReactNode }) {
   return (
     <div className="animate-scale-in pointer-events-none fixed left-1/2 top-16 z-50" role="status">
-      <div className="edge-gradient rounded-xl px-7 py-3.5 text-center">
-        <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.3em] text-cyan-300">
+      <div className="edge-gradient rounded-md px-7 py-3.5 text-center">
+        <div className="eyebrow flex items-center justify-center gap-2 !text-[10px] !tracking-[0.3em] text-sd-orange-btn">
           {icon ?? <TrendingUp className="h-3 w-3" />} {eyebrow}
         </div>
         <div className="text-neon-gradient mt-0.5 text-xl font-black tracking-wide">{title}</div>
-        <div className="text-[10px] font-medium text-zinc-500">{sub}</div>
+        <div className="text-[10px] font-medium text-sd-sec-mid">{sub}</div>
       </div>
+    </div>
+  )
+}
+
+/** The Signal Desk engine pill — 6 honest states (v203.3/v204/v206). */
+function EnginePill({ connected, unavailable, everConnected, autoFeed, streamOnline, onClick }: {
+  connected: boolean
+  unavailable: boolean | undefined
+  everConnected: boolean | undefined
+  autoFeed: { active: boolean } | null
+  streamOnline: boolean
+  onClick: () => void
+}) {
+  const state =
+    connected ? 'Engine Live'
+    : unavailable
+      ? streamOnline && autoFeed?.active ? 'Engine ON · Live'
+      : autoFeed?.active ? 'Auto Feed · Live' : 'HTTP Feed'
+    : everConnected ? 'Engine Reconnecting' : 'Engine Offline'
+  const live = connected || (unavailable && autoFeed?.active)
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Engine status — click to reconnect engine + stream"
+      className="press inline-flex min-h-[36px] items-center gap-2 rounded-full border px-3 text-[11px] font-bold tracking-wide transition-colors"
+      style={{ borderColor: live ? 'var(--mint)' : unavailable ? 'var(--sev-high)' : 'var(--sev-critical)', color: live ? 'var(--mint)' : unavailable ? 'var(--sev-high)' : 'var(--sev-critical)' }}
+    >
+      <span
+        className={cn('h-2 w-2 rounded-full', live ? 'pill-live-dot' : '')}
+        style={{ background: live ? 'var(--mint)' : unavailable ? 'var(--sev-high)' : 'var(--sev-critical)' }}
+        aria-hidden
+      />
+      ● {state}
+    </button>
+  )
+}
+
+/* ---- BATCH 12 · XpRing — the analyst's rank progress, animated ---- */
+function XpRing({ xp, level, gain }: { xp: number; level: ReturnType<typeof levelFor>; gain: { id: number; amount: number } | null }) {
+  const R = 15
+  const C = 2 * Math.PI * R
+  const frac = level.next ? Math.min(1, Math.max(0, (xp - level.min) / (level.next.min - level.min))) : 1
+  return (
+    <div
+      className="tip relative hidden shrink-0 sm:block"
+      data-tip={level.next ? `${level.name} — ${level.next.min - xp} XP to ${level.next.name}` : `${level.name} — top rank reached`}
+    >
+      <svg viewBox="0 0 40 40" width="40" height="40" className="-rotate-90" aria-hidden>
+        <circle cx="20" cy="20" r={R} fill="none" stroke="var(--soft)" strokeWidth="3" />
+        <circle
+          cx="20" cy="20" r={R} fill="none"
+          stroke={gain ? 'var(--orange)' : 'var(--cobalt)'}
+          strokeWidth="3" strokeLinecap="round"
+          className="xp-ring"
+          strokeDasharray={C}
+          strokeDashoffset={C * (1 - frac)}
+        />
+      </svg>
+      <span className="absolute inset-0 grid place-items-center font-mono text-[9px] font-bold tabular-nums text-sd-sec-strong">
+        {Math.round(frac * 100)}%
+      </span>
+      {gain ? (
+        <span key={gain.id} className="xp-float pointer-events-none absolute -top-2 right-0 font-mono text-[11px] font-black text-sd-orange-btn">+{gain.amount} XP</span>
+      ) : null}
+    </div>
+  )
+}
+
+/* ---- BATCH 12 · RateSpark — live alert-rate sparkline in the rail.
+ * Real data: the age distribution of the current queue, resampled
+ * to per-minute counts over the last hour. Redraws (draw-once)
+ * whenever the queue changes. No fabricated numbers. ---- */
+function RateSpark({ alerts }: { alerts: Array<{ createdAt: string }> }) {
+  const points = useMemo(() => {
+    const now = Date.now()
+    const buckets = new Array<number>(30).fill(0)
+    for (const a of alerts) {
+      const ageMin = (now - new Date(a.createdAt).getTime()) / 60000
+      if (ageMin < 0 || ageMin >= 30) continue
+      buckets[29 - Math.floor(ageMin)] += 1
+    }
+    const max = Math.max(1, ...buckets)
+    return buckets.map((v, i) => ({ x: 2 + (i * 96) / 29, y: 30 - (v / max) * 24 - 3 }))
+  }, [alerts])
+  const d = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+  const latest = useMemo(() => {
+    const now = Date.now()
+    return alerts.filter((a) => now - new Date(a.createdAt).getTime() < 60000).length
+  }, [alerts])
+  return (
+    <div className="mx-3 mb-2 mt-1 rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
+      <div className="mb-1 flex items-baseline justify-between">
+        <span className="eyebrow !text-[9px]">Alert rate · 30m</span>
+        <span className="font-mono text-[10px] font-bold tabular-nums text-sd-cobalt-deep">{latest}/min</span>
+      </div>
+      <svg viewBox="0 0 100 32" className="h-8 w-full" role="img" aria-label={`Alert rate last 30 minutes, currently ${latest} per minute`}>
+        <polyline points={d} fill="none" stroke="var(--cobalt)" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" className="spark-draw" />
+        <line x1="0" y1="30" x2="100" y2="30" stroke="var(--soft)" strokeWidth="1" />
+      </svg>
     </div>
   )
 }
 
 export function SocApp() {
   const {
-    ready, view, setView, init, refresh, progress, shift, engine,
-    act, setIntensity, alerts, reconnectEngine } = useSoc()
+    ready, view, setView, init, refresh, progress, shift, engine, autoFeed,
+    act, setIntensity, alerts, reconnectEngine, reconnectStream, streamOnline,
+    seatMode, setSeatMode, estateMode, setEstateMode, guideMode, setGuideMode,
+    metrics, incidents } = useSoc(
+    useShallow((s) => ({
+      ready: s.ready, view: s.view, setView: s.setView, init: s.init, refresh: s.refresh,
+      progress: s.progress, shift: s.shift, engine: s.engine, autoFeed: s.autoFeed,
+      act: s.act, setIntensity: s.setIntensity, alerts: s.alerts,
+      reconnectEngine: s.reconnectEngine, reconnectStream: s.reconnectStream,
+      streamOnline: s.streamOnline,
+      seatMode: s.seatMode, setSeatMode: s.setSeatMode,
+      estateMode: s.estateMode, setEstateMode: s.setEstateMode,
+      guideMode: s.guideMode, setGuideMode: s.setGuideMode,
+      metrics: s.metrics, incidents: s.incidents,
+    })),
+  )
+
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
 
   useEffect(() => {
     init()
   }, [init])
 
-  // v70: Investigations moved into Training Lab → Case Room. Old deep
-  // links (#/investigations) and stale store states bounce to Training
-  // Lab, which hosts the Case Room wing.
   useEffect(() => {
     if (view === 'investigations') setView('training')
   }, [view, setView])
 
-  // v33: hash deep-link routing — #/triage/alert/ALT-1024 & friends
+  // ---- BATCH 12 desk-level controls: focus mode + shell density ----
+  const [focusMode, setFocusMode] = useState(false)
+  const [shellDensity, setShellDensity] = useState<ShellDensity>('comfort')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  // apply persisted motion/text-size prefs to <html> (settings drawer keys)
+  useShellPrefsSync()
+  useEffect(() => {
+    setFocusMode(readStored(FOCUS_KEY, 'off') === 'on')
+    setShellDensity(readStored(DENSITY_KEY, 'comfort') === 'compact' ? 'compact' : 'comfort')
+  }, [])
+  const toggleFocus = useCallback((next?: boolean) => {
+    setFocusMode((cur) => {
+      const v = next ?? !cur
+      if (typeof localStorage !== 'undefined') localStorage.setItem(FOCUS_KEY, v ? 'on' : 'off')
+      return v
+    })
+  }, [])
+  const toggleDensity = useCallback(() => {
+    setShellDensity((cur) => {
+      const v: ShellDensity = cur === 'comfort' ? 'compact' : 'comfort'
+      if (typeof localStorage !== 'undefined') localStorage.setItem(DENSITY_KEY, v)
+      return v
+    })
+  }, [])
+  const setDensity = useCallback((d: ShellDensity) => {
+    setShellDensity(d)
+    if (typeof localStorage !== 'undefined') localStorage.setItem(DENSITY_KEY, d)
+  }, [])
+
+  // v33: hash deep-link routing
   useDeepLinks()
 
-  // ---- v21 advanced interaction kit ----
-  useCursorFX()   // cursor spotlight + per-card glow (delegated, rAF-throttled)
-  useRipple()     // click ripple on every .press / .ripple element
+  useCursorFX()
+  useRipple()
   const [paletteOpen, setPaletteOpen] = useState(false)
-  // v83: the Detection Engine box folds away by default — its telemetry
-  // (generated/uptime/clients/mix + the Alert volume control) is ops-detail,
-  // not something you need staring at you all shift. One click unfolds it.
   const [engineBoxOpen, setEngineBoxOpen] = useState(false)
   const [confettiFire, setConfettiFire] = useState<number | null>(null)
-  const bootLine = useTypewriter('ESTABLISHING UPLINK TO DETECTION ENGINE', 24)
+  // ---- v221 Live-Ops: goto-arm state (g pressed, waiting for the letter) ----
+  const [gotoArmed, setGotoArmed] = useState(false)
+  const gotoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const armGoto = useCallback(() => {
+    setGotoArmed(true)
+    if (gotoTimer.current) clearTimeout(gotoTimer.current)
+    gotoTimer.current = setTimeout(() => setGotoArmed(false), 1600)
+  }, [])
+  useEffect(() => () => { if (gotoTimer.current) clearTimeout(gotoTimer.current) }, [])
+  // BATCH 12 deviation fix: no typewriter boot line — the connect state
+  // renders its static label immediately (no artificial boot delay).
+  const bootLine = 'ESTABLISHING UPLINK TO DETECTION ENGINE'
   const { isDark: themeDark, toggle: toggleTheme } = useThemeToggle()
 
-  // ⌘K / Ctrl+K toggles the command palette
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === GLOBAL_KEYBINDS.palette) {
         e.preventDefault()
         setPaletteOpen((v) => !v)
       }
+      // BATCH 12: Escape leaves focus mode (the one-key exit)
+      if (e.key === 'Escape' && focusMode) {
+        const tag = (e.target as HTMLElement | null)?.tagName
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') toggleFocus(false)
+      }
+      // ---- v221 Live-Ops: two-key goto (g then a module letter) ----
+      // The GOTO_KEYS map is the shared source of truth (shortcuts.ts)
+      // — the '?' sheet advertises the same table.
+      const tgt = (e.target as HTMLElement | null)
+      const tag = tgt?.tagName
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tgt?.isContentEditable === true
+      if (e.metaKey || e.ctrlKey || e.altKey || typing) return
+      const k = e.key.toLowerCase()
+      if (gotoArmed) {
+        setGotoArmed(false)
+        if (gotoTimer.current) { clearTimeout(gotoTimer.current); gotoTimer.current = null }
+        const dest = GOTO_KEYS[k as keyof typeof GOTO_KEYS]
+        if (dest) {
+          e.preventDefault()
+          setView(dest)
+        }
+        return // the armed state is consumed by exactly one key — mapped or not
+      }
+      if (k === 'g') armGoto()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [focusMode, toggleFocus, gotoArmed, armGoto, setView])
 
-  // v26: Konami easter egg (↑↑↓↓←→←→BA) — overdrive celebration
+  // v26: Konami easter egg
   const [overdrive, setOverdrive] = useState(false)
   useEffect(() => {
     const SEQ = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
@@ -186,15 +420,41 @@ export function SocApp() {
     return () => clearTimeout(t)
   }, [overdrive])
 
-  const newCount = alerts.filter((a) => a.status === 'New').length
+  const newCount = useMemo(() => alerts.filter((a) => a.status === 'New').length, [alerts])
 
-  // v20: Investigation School XP counts toward the visible rank
+  // ---- v221 Live-Ops: honest shell-state derivatives ----
+  // crit-edge: at least one UNSEEN Critical in the queue → the desk's
+  // top edge carries the SOC-wall pulse (CSS owns the motion).
+  const critEdge = useMemo(
+    () => alerts.some((a) => a.status === 'New' && a.severity === 'Critical'),
+    [alerts],
+  )
+  // engine-live: the same honesty rule the EnginePill uses
+  const engineLive = engine.connected || (engine.unavailable && autoFeed?.active)
+
   const labXp = useLabXp()
   const totalXp = (progress?.xp ?? 0) + labXp
   const totalLevel = levelFor(totalXp)
   const rankName = totalLevel?.name ?? null
 
-  // v20 reward juice: watch XP + rank transitions (only once data is real)
+  // rail live hints — REAL per-module numbers, swapped in on hover
+  // (lives after totalXp by necessity — the hint strings read it)
+  const railHints = useMemo(() => {
+    const h: Partial<Record<SocView, string>> = {}
+    if (ready) {
+      if (progress) h.home = `streak ${progress.streak ?? 0} · ${totalXp} xp`
+      if (metrics) h.dashboard = `${metrics.openAlerts} open · ${metrics.activeIncidents} active`
+      const openNew = alerts.filter((a) => a.status === 'New')
+      const oldestSec = openNew.length
+        ? Math.max(0, Math.round((Date.now() - Math.min(...openNew.map((a) => new Date(a.createdAt).getTime()))) / 1000))
+        : 0
+      h.triage = openNew.length ? `${newCount} new · oldest ${fmtDur(oldestSec)}` : 'queue clear'
+      const openInc = incidents.filter((i) => i.status !== 'Closed').length
+      h.incidents = openInc ? `${openInc} open` : 'no open incidents'
+    }
+    return h
+  }, [ready, progress, metrics, alerts, newCount, incidents, totalXp])
+
   const juiceActive = ready && !!progress
   const xpGain = useXpJuice(totalXp, juiceActive)
   const [rankUp, setRankUp] = useState<string | null>(null)
@@ -204,29 +464,40 @@ export function SocApp() {
     const prev = prevRank.current
     prevRank.current = rankName
     if (prev && prev !== rankName) {
-      // schedule outside the effect body (async setState — lint-clean)
       const raf = requestAnimationFrame(() => {
         setRankUp(rankName)
         setConfettiFire(Date.now())
       })
       return () => cancelAnimationFrame(raf)
     }
-    // v56.2: depend on the rank NAME (primitive) — levelFor() returns a fresh
-    // object per render, so depending on the object re-ran this effect on
-    // every engine tick and its cleanup kept killing the dismiss timer
   }, [juiceActive, rankName, setRankUp, setConfettiFire])
 
-  // v56.2: dismissal keyed on the banner itself (same pattern as the overdrive
-  // banner) — the 5s timer survives re-renders and always fires exactly once
   useEffect(() => {
     if (!rankUp) return
     const t = setTimeout(() => setRankUp(null), 5000)
     return () => clearTimeout(t)
   }, [rankUp])
 
-  const groups = Array.from(new Set(NAV.map((n) => n.group)))
+  // v221 Live-Ops: the rank-up fanfare rides the same celebration
+  // (opt-in via the Settings > Sound cues row — off by default)
+  useEffect(() => {
+    if (rankUp) cueRankUp()
+  }, [rankUp])
 
-  // v21: command palette entries — every view + engine actions
+  const [bootSlow, setBootSlow] = useState(false)
+  useEffect(() => {
+    if (ready) { setBootSlow(false); return }
+    const t = setTimeout(() => setBootSlow(true), 20000)
+    return () => clearTimeout(t)
+  }, [ready])
+
+  const groups = Array.from(new Set(NAV.map((n) => n.group)))
+  const currentNav = NAV.find((n) => n.id === view)
+
+  // Signal Desk: seat/estate chips for the contextbar (real store values)
+  const seatSpec = SEATS[(seatMode as keyof typeof SEATS) in SEATS ? (seatMode as keyof typeof SEATS) : 'MIXED']
+  const estateSpec = estateMode !== 'all_rotating' ? ESTATES[estateMode as keyof typeof ESTATES] : null
+
   const paletteItems: PaletteItem[] = [
     ...NAV.map((n) => ({
       id: `view-${n.id}`,
@@ -245,6 +516,28 @@ export function SocApp() {
       icon: <Compass className="h-4 w-4" />,
       hint: 'help',
       run: () => startOnboardingTour(),
+    },
+    {
+      id: 'act-guide-toggle',
+      label: progress?.guidedMode ? 'Guide mode: turn OFF (exam conditions)' : 'Guide mode: turn ON (teaching)',
+      group: 'Actions',
+      keywords: 'guide mode teaching hints coach learn exam conditions how it works investigate',
+      icon: <BookOpen className="h-4 w-4" />,
+      hint: progress?.guidedMode ? 'ON' : 'OFF',
+      run: () => {
+        const next = !(progress?.guidedMode ?? true)
+        if (next) void import('./guide-overlay').then((m) => m.reopenGuide(view))
+        void act({ type: 'guided-mode', enabled: next })
+      },
+    },
+    {
+      id: 'act-guide-reopen',
+      label: 'Re-open this module\'s guide',
+      group: 'Actions',
+      keywords: 'guide overlay teaching card reopen dismiss how it works investigate',
+      icon: <BookOpen className="h-4 w-4" />,
+      hint: 'guide',
+      run: () => { void import('./guide-overlay').then((m) => m.reopenGuide(view)) },
     },
     {
       id: 'act-shortcuts',
@@ -279,37 +572,53 @@ export function SocApp() {
       group: 'Actions',
       keywords: `intensity speed engine alert rate ${i.key}`,
       icon: <Zap className="h-4 w-4" />,
-      // v69: highlight the tier actually driving generation
       hint: (engine.effectiveTier?.key ?? engine.intensity) === i.key ? 'current' : undefined,
       run: () => setIntensity(i.key),
     })),
   ]
 
-  // v21: ops-floor ticker — latest alerts, newest first
-  // v32: each entry now carries its detection time — the strip reads as an
-  // operational feed with mono timestamps instead of a news marquee
-  const tickerItems = useMemo(() => alerts.slice(0, 10).map((a) => ({
-    key: a.id,
-    text: `${a.severity.toUpperCase()} · ${a.title} — ${a.hostname}`,
-    time: new Date(a.createdAt).toLocaleTimeString([], { hour12: false }),
-    color:
-      a.severity === 'Critical' ? 'bg-red-400'
-      : a.severity === 'High' ? 'bg-orange-400'
-      : a.severity === 'Medium' ? 'bg-yellow-400'
-      : a.severity === 'Low' ? 'bg-blue-400'
-      : 'bg-zinc-400',
-  })), [alerts])
+  // BATCH 12 deviation fix: the live ticker marquee is retired — the
+  // latest-10 alerts live in the notifications bell and Command Center,
+  // and the Critical pill in the context bar links into Triage.
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-transparent font-sans text-zinc-100">
+    <>
+      {/* skip-to-content — one keystroke past the shell (Section 4) */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-md focus:border focus:border-sd-orange-btn focus:bg-sd-surface focus:px-3 focus:py-2 focus:text-[12px] focus:font-bold focus:text-sd-ink"
+      >
+        Skip to content
+      </a>
+    <div
+      data-shell={focusMode ? 'focus' : 'desk'}
+      data-density={shellDensity}
+      data-critedge={critEdge ? '1' : undefined}
+      data-engine-live={engineLive ? '1' : undefined}
+      className="relative flex h-screen flex-col overflow-hidden bg-transparent font-sans text-sd-ink"
+    >
+      {/* v221 Live-Ops: the ambient desk layer — drifting glows + faint
+          grid + engine scanline + critical-edge pulse. CSS-owned motion,
+          aria-hidden, gone under data-motion=off and reduced-motion. */}
+      <div aria-hidden className="desk-ambient" />
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} items={paletteItems} />
       <ShortcutsOverlay />
-      {/* v41: the global AI Copilot — one drawer on every view (⌘J / orb) */}
       {ready ? <CopilotDrawer /> : null}
+      {mounted ? <VoiceHub /> : null}
       <Confetti fire={confettiFire} />
-      {/* v25: first-visit onboarding tour (restartable from the ⌘K palette) */}
       {ready ? <OnboardingTour /> : null}
-      {/* Zero-popup build: no Toaster, no modals on load — the bell above is the only event outlet */}
+      {focusMode ? (
+        <div className="animate-fade-up pointer-events-none fixed left-1/2 top-3 z-50 -translate-x-1/2">
+          <span className="kbd-sd font-mono text-[10px] text-sd-sec">FOCUS MODE · Esc to exit</span>
+        </div>
+      ) : null}
+      {gotoArmed ? (
+        <div className="animate-fade-up pointer-events-none fixed bottom-4 left-1/2 z-50 -translate-x-1/2">
+          <span className="kbd-sd font-mono text-[10px] text-sd-cobalt-text" data-testid="goto-armed">
+            GOTO · h c t i n l v p s a r
+          </span>
+        </div>
+      ) : null}
       {rankUp ? (
         <CelebrationBanner eyebrow="Rank up" title={rankUp} sub="new clearance unlocked — keep the streak alive" />
       ) : null}
@@ -322,196 +631,258 @@ export function SocApp() {
         />
       ) : null}
 
-      {/* ---------- Top bar ---------- */}
-      {/* z-30: chrome dropdowns (notification center) must float above the
-          main content — glass cards create stacking contexts via backdrop-filter */}
-      <header className="glass z-30 flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
-        <div className="flex items-center gap-2.5">
-          {/* v36: RangeMark — hexagon range + targeting reticle */}
-          <div className="ring-conic rounded-xl">
-            <div className="glass-inset flex h-9 w-9 items-center justify-center rounded-xl">
-              <RangeMark className="h-7 w-7" />
-            </div>
-          </div>
-          <div className="leading-tight">
-            <div className="text-[15px] font-black tracking-wide text-zinc-100">CyberRange <span className="text-neon-gradient">SOC</span></div>
-            <div className="hidden text-[9px] font-semibold uppercase tracking-[0.2em] text-zinc-500 sm:block">Analyst Training Platform</div>
-          </div>
-        </div>
-
-        <div className="mx-1 hidden h-6 w-px bg-zinc-800 md:block" />
-
-        {/* Engine status — v21 CSS tooltip instead of the native one.
-            v25: always names the ENGINE so the pill can't be misread as an
-            alert/queue status (the bare "Offline" read like a case state). */}
-        {/* v65: honest tri-state (Live / Reconnecting / Offline) — the old
-            badge said "Engine Retrying" even when socket.io had given up.
-            Click forces a reconnect (fresh ticket + immediate attempt). */}
-        <button
-          type="button"
-          onClick={() => reconnectEngine()}
-          className="tip hidden items-center gap-1.5 md:flex"
-          data-tip={engine.connected
-            ? 'Detection engine connected'
-            : engine.everConnected
-              ? 'Connection dropped — reconnecting automatically. Click to retry now.'
-              : 'Engine not reachable. Start it with: npm run dev:all (or bun mini-services/soc-engine/index.ts). Click to retry now.'}
-        >
-          {engine.connected ? <Wifi className="h-3.5 w-3.5 animate-pulse-soft text-emerald-400" /> : <WifiOff className="h-3.5 w-3.5 text-red-400" />}
-          <span className={cn('text-[10px] font-semibold uppercase tracking-wider', engine.connected ? 'text-emerald-400' : 'text-red-400')}>
-            {engine.connected ? 'Engine Live' : engine.everConnected ? 'Engine Reconnecting' : 'Engine Offline'}
-          </span>
-        </button>
-
-        {/* v32: engine intensity control moved out of the chrome — it is a
-            simulation setting, not an operational control. It now lives in
-            the sidebar “Detection Engine” box (and the ⌘K palette). */}
-        <div className="flex-1" />
-
-        {/* v21: command-palette trigger (⌘K) */}
-        <button
-          onClick={() => setPaletteOpen(true)}
-          aria-label="Open command palette"
-          className="press glass-inset flex items-center gap-2 rounded-md border border-zinc-800/60 px-2 py-1.5 text-[11px] font-medium text-zinc-500 transition-colors hover:border-cyan-400/40 hover:text-zinc-200 md:px-2.5"
-        >
-          <Search className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Search</span>
-          <kbd className="hidden rounded border border-zinc-700 bg-zinc-800/70 px-1 py-px font-mono text-[9px] md:inline">⌘K</kbd>
-        </button>
-
-        {/* v32: analyst identity chip — quiet, operational. Rank + XP stay
-            accessible (tooltip + Career Progress) but no longer read as a
-            game score bolted onto the console chrome. */}
-        {totalLevel ? (
-          <div
-            className={cn(
-              'tip relative hidden items-center gap-2 rounded-md border border-zinc-800/60 px-2.5 py-1 sm:flex',
-              xpGain && 'animate-glow-breathe',
-            )}
-            data-tip={totalLevel.next ? `${totalLevel.name} — ${totalLevel.next.min - totalXp} XP to ${totalLevel.next.name}` : `${totalLevel.name} — top rank reached`}
-          >
-            <Shield className={cn('h-3.5 w-3.5', xpGain ? 'text-cyan-300' : 'text-zinc-500')} />
+      {/* ---------- shellhead: topbar + contextbar (Signal Desk) ---------- */}
+      <div className="glass z-30 shrink-0 border-b">
+        <header className="flex h-[52px] items-center gap-3 px-3 sm:px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-2 border-sd-line bg-sd-cobalt font-mono text-[13px] font-extrabold text-white">BT</span>
             <div className="leading-tight">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-300">{totalLevel.name}</div>
-              <div className="font-mono text-[9px] tabular-nums text-zinc-500">{totalXp} XP</div>
+              <div className="whitespace-nowrap text-[15px] font-extrabold tracking-tight text-sd-ink">BlueTeam<span className="text-sd-orange-btn">Deck</span></div>
+              <div className="hidden font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-mid sm:block">Signal Desk v6</div>
             </div>
-            {/* v20: "+N XP" floats up from the identity chip on gains */}
-            {xpGain ? (
-              <span key={xpGain.id} className="xp-float pointer-events-none absolute -top-2 right-2 font-mono text-[11px] font-black text-cyan-300">
-                +{xpGain.amount} XP
-              </span>
-            ) : null}
           </div>
-        ) : null}
 
-        <NotifBell />
-        <ThemeToggle />
+          <div className="mx-1 hidden h-6 w-px bg-sd-line md:block" />
 
-        <Clock />
-      </header>
+          {/* global search trigger → the palette */}
+          <button
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Search modules, alerts, lessons… (Ctrl K)"
+            className="press glass-btn flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border px-3 text-left text-[12px] text-sd-sec-mid hover:text-sd-sec-strong md:max-w-[420px]"
+          >
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Search modules, alerts, lessons…</span>
+            <kbd className="kbd-sd ml-auto hidden shrink-0 md:inline">Ctrl K</kbd>
+          </button>
 
-      {/* v21: ops-floor live ticker — marquee of the latest alerts, pauses on hover */}
-      {ready ? <LiveTicker items={tickerItems} /> : null}
+          <div className="flex-1" />
+
+          {/* Engine pill — 6 honest states, click reconnects */}
+          <div className="hidden md:block">
+            <EnginePill
+              connected={engine.connected}
+              unavailable={engine.unavailable}
+              everConnected={engine.everConnected}
+              autoFeed={autoFeed}
+              streamOnline={streamOnline}
+              onClick={() => { reconnectEngine(); reconnectStream() }}
+            />
+          </div>
+
+          {/* analyst identity — animated rank ring (Signal Desk) */}
+          {totalLevel ? <XpRing xp={totalXp} level={totalLevel} gain={xpGain} /> : null}
+
+          {/* BATCH 12 desk controls: density + focus mode */}
+          <button
+            onClick={toggleDensity}
+            aria-pressed={shellDensity === 'compact'}
+            title={shellDensity === 'compact' ? 'Compact density — tighter rows everywhere. Click for comfortable.' : 'Comfortable density — click for compact rows'}
+            className="press glass-btn hidden h-9 w-9 place-items-center rounded-md border text-sd-sec-mid hover:text-sd-sec-strong sm:grid"
+          >
+            {shellDensity === 'compact' ? <Rows4 className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            onClick={() => toggleFocus()}
+            aria-pressed={focusMode}
+            title={focusMode ? 'Focus mode ON — one signal, no chrome (Esc to exit)' : 'Focus mode — fold away rail, context bar and mobile strip for single-signal work'}
+            className={cn(
+              'press glass-btn hidden h-9 w-9 place-items-center rounded-md border sm:grid',
+              focusMode ? 'border-sd-orange-btn/60 text-sd-orange-btn' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong',
+            )}
+          >
+            {focusMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          </button>
+
+          <NotifBell />
+          <GuidePin />
+          <ThemeToggle />
+          {/* Settings — the Section 4 settings surface (drawer) */}
+          <button
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open desk settings"
+            aria-haspopup="dialog"
+            aria-expanded={settingsOpen}
+            data-tip="Settings"
+            className="press tip glass-inset flex h-7 w-7 items-center justify-center rounded-md border border-sd-line/60 text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2"
+          >
+            <Settings2 className="h-3.5 w-3.5" aria-hidden />
+          </button>
+          <Clock />
+        </header>
+
+        <SettingsDrawer
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          density={shellDensity}
+          onDensityChange={setDensity}
+        />
+
+        {/* contextbar — the desk's address bar: crumb · seat/estate · route */}
+        <div className="sd-focus-hide flex flex-wrap items-center gap-2 border-t border-sd-line/70 bg-sd-surface/50 px-3 py-1.5 text-[11.5px] sm:px-4" aria-label="Case context bar">
+          <span className="font-extrabold tracking-tight text-sd-ink-2">{currentNav ? `${String(NAV.indexOf(currentNav) + 1).padStart(2, '0')} ${currentNav.label}` : 'Home'}</span>
+          {/* seat lane — real store value, rides every state request */}
+          <label className="flex items-center gap-1.5 text-sd-sec-mid">
+            Seat
+            <select
+              aria-label="Seat mode"
+              value={seatMode}
+              onChange={(e) => setSeatMode(e.target.value)}
+              className="h-8 cursor-pointer rounded border border-sd-line bg-sd-surface px-1.5 text-[11px] font-semibold text-sd-ink-2"
+            >
+              {Object.values(SEATS).map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </select>
+          </label>
+          {/* estate lane — real store value */}
+          <label className="flex items-center gap-1.5 text-sd-sec-mid">
+            Estate
+            <select
+              aria-label="Company estate"
+              value={estateMode}
+              onChange={(e) => setEstateMode(e.target.value as EstateMode)}
+              className="h-8 max-w-[180px] cursor-pointer rounded border border-sd-line bg-sd-surface px-1.5 text-[11px] font-semibold text-sd-ink-2"
+            >
+              <option value="all_rotating">all_rotating</option>
+              {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key}>{es.key}</option>)}
+            </select>
+          </label>
+          <span className="sev-chip wash hidden font-mono md:inline-flex">{ROUTES[view]}</span>
+          {/* engine-generated count + estate context (honest, live) */}
+          {autoFeed?.active ? (
+            <span className="sev-chip ok hidden lg:inline-flex">✓ {autoFeed.generated} generated</span>
+          ) : null}
+          {/* shift window + estate context (honest, live) */}
+          {shift?.active ? (
+            <span className="sev-chip high hidden lg:inline-flex">◆ shift window open</span>
+          ) : null}
+          <span className="ml-auto hidden items-center gap-2 text-sd-sec-mid md:flex">
+            {estateSpec ? <span className="font-mono text-[10.5px]">{estateSpec.domain}</span> : null}
+            {seatSpec ? <span className="font-mono text-[10.5px]">{seatSpec.label}</span> : null}
+          </span>
+        </div>
+      </div>
+
 
       {/* ---------- Mobile nav strip ---------- */}
-      <nav className="glass z-10 flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1.5 lg:hidden" aria-label="Sections">
-        {NAV.map((n) => (
+      <nav className="sd-focus-hide glass z-10 flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1.5 lg:hidden" aria-label="Sections">
+        {NAV.map((n, i) => (
           <button
             key={n.id}
             onClick={() => setView(n.id)}
+            onMouseEnter={() => { if (n.id === 'training') prefetchTrainingLab() }}
+            onFocus={() => { if (n.id === 'training') prefetchTrainingLab() }}
             data-view={n.id}
             aria-current={view === n.id ? 'page' : undefined}
             className={cn(
-              'press flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors',
+              'press flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors',
               view === n.id
-                ? 'bg-cyan-500/12 text-cyan-200 ring-1 ring-inset ring-cyan-400/30'
-                : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',
+                ? 'border-sd-cobalt-btn bg-sd-surface text-sd-cobalt-text'
+                : 'border-transparent text-sd-sec hover:bg-sd-line/60 hover:text-sd-ink-2',
             )}
           >
-            <n.icon className="h-3.5 w-3.5" aria-hidden />
+            <span className="font-mono text-[10px] font-bold text-sd-cobalt">{String(i + 1).padStart(2, '0')}</span>
             {n.label}
             {n.id === 'triage' && newCount > 0 ? (
-              <span className="rounded-full bg-rose-500 px-1.5 text-[9px] font-bold text-white">{newCount}</span>
+              <span className="rounded-full bg-sd-sevcrit-btn px-1.5 text-[9px] font-bold text-white">{newCount}</span>
             ) : null}
           </button>
         ))}
       </nav>
 
       <div className="z-10 flex min-h-0 flex-1">
-        {/* ---------- Desktop sidebar ---------- */}
-        <aside className="glass hidden w-52 shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation">
+        {/* ---------- Desktop rail — numbered 01–21 (Signal Desk) ---------- */}
+        <aside className="sd-focus-hide glass rail-wrap hidden w-60 shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation 01 to 21">
+          {ready ? <RateSpark alerts={alerts} /> : null}
+          {ready ? <SlaGauge /> : null}
           {groups.map((grp) => (
-            <div key={grp} className="mb-1">
-              <div className="px-5 pb-1 pt-2.5 text-[10px] font-bold uppercase tracking-[0.15em] text-zinc-600">{grp}</div>
-              {NAV.filter((n) => n.group === grp).map((n) => (
+            <div key={grp} className="mb-0.5">
+              <div className="navgroup">{grp}</div>
+              {NAV.map((n, i) => ({ ...n, n0: i })).filter((n) => n.group === grp).map((n) => (
                 <button
                   key={n.id}
                   onClick={() => setView(n.id)}
+                  onMouseEnter={() => { if (n.id === 'training') prefetchTrainingLab() }}
+                  onFocus={() => { if (n.id === 'training') prefetchTrainingLab() }}
                   data-view={n.id}
                   aria-current={view === n.id ? 'page' : undefined}
-                  className={cn(
-                    'mx-2 flex w-[calc(100%-16px)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors',
-                    view === n.id
-                      ? 'bg-cyan-500/12 text-zinc-100 ring-1 ring-inset ring-cyan-400/25'
-                      : 'text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200',
-                  )}
+                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-16px)]"
                 >
-                  <n.icon className={cn('h-4 w-4 shrink-0 transition-colors', view === n.id ? 'text-cyan-300' : 'text-zinc-500 hover:text-zinc-300')} aria-hidden />
-                  <span className="flex-1">{n.label}</span>
+                  <span className="rn">{String(n.n0 + 1).padStart(2, '0')}</span>
+                  <span className="min-w-0 truncate">{n.label}</span>
+                  {/* v221 Live-Ops: hover swaps icon (or new-count badge)
+                      for the module's REAL live numbers — the rail becomes
+                      a live ops board, not just navigation */}
                   {n.id === 'triage' && newCount > 0 ? (
-                    <span className="rounded-full bg-rose-500 px-1.5 py-px text-[9px] font-bold leading-tight text-white">{newCount}</span>
-                  ) : null}
+                    <span className="rm rm-badge !text-[10px] font-bold text-sd-sevcrit">{newCount} new</span>
+                  ) : (
+                    <n.icon className="rm rm-ico h-3.5 w-3.5 shrink-0 text-sd-sec-mid" aria-hidden />
+                  )}
+                  {railHints[n.id] ? <span className="rm rm-hint">{railHints[n.id]}</span> : null}
                 </button>
               ))}
             </div>
           ))}
 
-          <div className="sticky bottom-0 mt-auto bg-sidebar/60 px-4 pb-2 pt-3 backdrop-blur-sm">
-            {/* v83: semi-hidden telemetry — the Detection Engine box folds to a
-                single quiet line by default. The summary still ticks live
-                (alerts · uptime) so you can tell the engine is breathing, and
-                the caret says "there's more in here". Click to unfold the
-                stats + Alert volume control; ⌘K can retune volume too. */}
+          {/* sidefoot — seat · estate · streak + the engine box */}
+          <div className="mt-auto px-3 pb-2 pt-3">
+            <div className="mb-2 border-t border-sd-line/70 pt-2 text-[11px] text-sd-sec-mid">
+              <p className="flex items-center gap-1.5 font-mono">
+                <Flame
+                  className={cn('h-3 w-3 shrink-0', (progress?.streak ?? 0) >= 3 ? 'flame-flicker text-sd-orange-btn' : 'text-sd-sec-dim')}
+                  aria-hidden
+                />
+                Seat <strong className="text-sd-sec-strong">{seatSpec?.label ?? 'Mixed'}</strong> · Estate <strong className="text-sd-sec-strong">{estateSpec ? estateSpec.key : 'all_rotating'}</strong>
+              </p>
+              <p>Streak <strong className="text-sd-sec-strong">{progress?.streak ?? 0}</strong> · XP <strong className="font-mono tabular-nums text-sd-sec-strong"><CountUp to={totalXp} /></strong></p>
+            </div>
             <button
               onClick={() => setEngineBoxOpen((v) => !v)}
               aria-expanded={engineBoxOpen}
               title={engineBoxOpen ? 'Hide engine telemetry' : 'Detection engine telemetry — generated alerts, uptime, clients, queue mix, alert volume'}
-              className="glass-inset flex w-full items-center gap-2 rounded-lg border border-zinc-800/60 px-2.5 py-1.5 text-left text-[10px] leading-relaxed text-zinc-500 transition-colors hover:border-zinc-700 hover:text-zinc-300"
+              className="glass-inset flex w-full items-center gap-2 rounded-md border border-sd-line px-2.5 py-1.5 text-left text-[10px] leading-relaxed text-sd-sec-mid transition-colors hover:border-sd-sec-dim hover:text-sd-sec-strong"
             >
-              <Activity className="h-3 w-3 shrink-0 text-zinc-600" aria-hidden />
-              <span className="font-mono text-[9px] uppercase tracking-wider text-zinc-600">Engine</span>
+              <Activity className="h-3 w-3 shrink-0 text-sd-sec-mid" aria-hidden />
+              <span className="font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">Engine</span>
               <span className="min-w-0 flex-1 truncate">
-                <span className="font-mono text-cyan-300/90">{engine.generated}</span> alerts · <span className="font-mono text-cyan-300/90">{fmtDur(engine.uptimeSec)}</span>
+                {engine.unavailable ? (
+                  streamOnline && autoFeed?.active ? (
+                    <span className="text-sd-mint/90">on · live · <span className="font-mono">{autoFeed.generated}</span> alerts</span>
+                  ) : autoFeed?.active ? (
+                    <span className="text-sd-mint/90">auto feed · <span className="font-mono">{autoFeed.generated}</span> alerts</span>
+                  ) : (
+                    <span className="text-sd-sevhigh/90">no companion engine · HTTP feed</span>
+                  )
+                ) : (
+                  <>
+                    <span className="font-mono text-sd-cobalt">{engine.generated}</span> alerts · <span className="font-mono text-sd-cobalt">{fmtDur(engine.uptimeSec)}</span>
+                  </>
+                )}
                 {engine.mix && engine.mix.noise + engine.mix.attack + engine.mix.campaign > 0 ? (
-                  <span className="text-zinc-600"> · {engine.mix.noise}N/{engine.mix.attack}A/{engine.mix.campaign}C</span>
+                  <span className="text-sd-sec-dim"> · {engine.mix.noise}N/{engine.mix.attack}A/{engine.mix.campaign}C</span>
                 ) : null}
               </span>
-              <ChevronDown className={cn('h-3 w-3 shrink-0 text-zinc-600 transition-transform', engineBoxOpen && 'rotate-180')} aria-hidden />
+              <ChevronDown className={cn('h-3 w-3 shrink-0 text-sd-sec-mid transition-transform', engineBoxOpen && 'rotate-180')} aria-hidden />
             </button>
             {engineBoxOpen ? (
-              <div className="glass-inset mt-1 rounded-lg border border-zinc-800/60 p-2.5 text-[10px] leading-relaxed text-zinc-500">
-                <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-zinc-600">Detection Engine</div>
-                <div>generated <span className="font-mono text-cyan-300/90">{engine.generated}</span> alerts</div>
-                <div>uptime <span className="font-mono text-cyan-300/90">{fmtDur(engine.uptimeSec)}</span></div>
-                <div>clients <span className="font-mono text-cyan-300/90">{engine.clients}</span></div>
-                {/* v59: what the queue is made of — the company-realistic mix
-                    (noise dominates; attacks hide inside; campaigns cluster) */}
-                {engine.mix && engine.mix.noise + engine.mix.attack + engine.mix.campaign > 0 ? (
-                  <div className="mt-1" title="v59 queue model — noise/FP-benign singles vs attack singles vs campaign steps">
-                    queue mix{' '}
-                    <span className="font-mono text-zinc-400">
-                      {engine.mix.noise}N / {engine.mix.attack}A / {engine.mix.campaign}C
-                    </span>
-                  </div>
+              <div className="glass-inset mt-1 rounded-md border border-sd-line p-2.5 text-[10px] leading-relaxed text-sd-sec-mid">
+                <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">Detection Engine</div>
+                {engine.unavailable ? (
+                  streamOnline && autoFeed?.active ? (
+                    <div className="mb-1.5 rounded border border-sd-mint-deep bg-sd-mint-wash/30 px-1.5 py-1 leading-snug text-sd-mint-text">Engine ON — the platform detection brain ticks server-side and PUSHES every new alert + telemetry event the moment it lands over a persistent stream (no refresh, no poll batches).</div>
+                  ) : autoFeed?.active ? (
+                    <div className="mb-1.5 rounded border border-sd-mint-deep bg-sd-mint-wash/30 px-1.5 py-1 leading-snug text-sd-mint-text">Built-in auto feed is live — the platform generates this queue itself over HTTP polling (no companion engine process needed). The live push stream is connecting…</div>
+                  ) : (
+                    <div className="mb-1.5 rounded border border-sd-sevhigh-text bg-sd-sevhigh-ink/30 px-1.5 py-1 leading-snug text-sd-sevhigh">No companion engine on this host (serverless) — the platform streams live state over HTTP. Attach a remote engine via SOC_ENGINE_URL for the realtime feed.</div>
+                  )
                 ) : null}
-                {/* v32: simulation controller — alert-volume intensity lives
-                    here now, out of the operational chrome (⌘K also works).
-                    v69: the pill tracks the tier ACTUALLY driving generation
-                    (effectiveTier — a session retune wins, admin global takes
-                    the wheel back), not the global baseline. */}
+                <div>generated <span className="font-mono text-sd-cobalt">{engine.generated}</span> alerts</div>
+                <div>uptime <span className="font-mono text-sd-cobalt">{fmtDur(engine.uptimeSec)}</span></div>
+                <div>clients <span className="font-mono text-sd-cobalt">{engine.clients}</span></div>
+                {engine.mix && engine.mix.noise + engine.mix.attack + engine.mix.campaign > 0 ? (
+                  <div className="mt-1">queue mix <span className="font-mono text-sd-sec">{engine.mix.noise}N / {engine.mix.attack}A / {engine.mix.campaign}C</span></div>
+                ) : null}
                 {engine.intensities.length ? (
-                  <div className="mt-2 border-t border-zinc-800/60 pt-2">
-                    <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-zinc-600">Alert volume</div>
+                  <div className="mt-2 border-t border-sd-line pt-2">
+                    <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">Alert volume</div>
                     <Segmented
                       options={engine.intensities}
                       active={engine.effectiveTier?.key ?? engine.intensity}
@@ -525,38 +896,59 @@ export function SocApp() {
         </aside>
 
         {/* ---------- Main content ---------- */}
-        <main className="min-w-0 flex-1 overflow-y-auto" role="main">
+        <main id="main-content" className="min-w-0 flex-1 overflow-y-auto" role="main">
           {!ready ? (
-            <div className="flex h-full items-center justify-center">
-              {/* v26: branded power-on sequence — radar logo + staged boot log */}
+            <div className="flex h-full flex-col items-center justify-center gap-4">
               <BootSplash headline={bootLine} />
+              {bootSlow ? (
+                <div className="glass-inset flex max-w-md flex-col items-center gap-2 rounded-md border border-sd-line px-5 py-4 text-center">
+                  <p className="text-xs leading-relaxed text-sd-sec">
+                    Still connecting — the serverless platform is waking a fresh instance. This can take a few seconds after a new deployment or a quiet period.
+                  </p>
+                  <button
+                    onClick={() => void refresh()}
+                    className="press rounded-md border border-sd-orange-btn/60 bg-sd-orange-btn/10 px-3 py-1.5 text-xs font-bold text-sd-orange-ink hover:bg-sd-orange-btn/20"
+                  >
+                    Retry connection
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : (
-            // key={view}: every section switch plays the entrance animation
-            <div key={view} className="animate-fade-up mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
-              {view === 'home' ? <HomeView /> : null}
-              {view === 'dashboard' ? <DashboardView /> : null}
-              {view === 'triage' ? <TriageView /> : null}
-              {view === 'incidents' ? <IncidentsView /> : null}
-              {view === 'network' ? <NetworkView /> : null}
-              {view === 'intel' ? <IntelView /> : null}
-              {view === 'detections' ? <DetectionsView /> : null}
-              {view === 'vulns' ? <VulnsView /> : null}
-              {view === 'playbooks' ? <PlaybooksView /> : null}
-              {view === 'terminal' ? <TerminalView /> : null}
-              {view === 'academy' ? <AcademyView /> : null}
-              {view === 'frameworks' ? <FrameworksView /> : null}
-              {view === 'career' ? <CareerView /> : null}
-              {view === 'training' ? <TrainingView /> : null}
-              {view === 'aar' ? <AarView /> : null}
-              {view === 'hunt' ? <HuntView /> : null}
-              {view === 'mail' ? <MailView /> : null}
-              {view === 'coldcase' ? <ColdcaseView /> : null}
-              {view === 'interview' ? <InterviewView /> : null}
+            <div key={view} className="view-sweep mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
+              {view !== 'investigations' ? <GuideOverlay view={view} /> : null}
+              <div className="mt-3 space-y-3">
+                {view !== 'investigations' && view !== 'home' ? <GuideHint view={view} /> : null}
+                {view === 'home' ? <HomeView /> : null}
+                {view === 'dashboard' ? <DashboardView /> : null}
+                {view === 'triage' ? <TriageView /> : null}
+                {view === 'incidents' ? <IncidentsView /> : null}
+                {view === 'network' ? <NetworkView /> : null}
+                {view === 'intel' ? <IntelView /> : null}
+                {view === 'detections' ? <DetectionsView /> : null}
+                {view === 'sigma' ? <SigmaConsole /> : null}
+                {view === 'vulns' ? <VulnsView /> : null}
+                {view === 'playbooks' ? <PlaybooksView /> : null}
+                {view === 'terminal' ? <TerminalView /> : null}
+                {view === 'academy' ? <AcademyView /> : null}
+                {view === 'frameworks' ? <FrameworksView /> : null}
+                {view === 'career' ? <CareerView /> : null}
+                {view === 'training' ? <TrainingView /> : null}
+                {view === 'aar' ? <AarView /> : null}
+                {view === 'hunt' ? <HuntView /> : null}
+                {view === 'mail' ? <MailView /> : null}
+                {view === 'coldcase' ? <ColdcaseView /> : null}
+                {view === 'interview' ? <InterviewView /> : null}
+                {view === 'admin' ? <AdminView /> : null}
+              </div>
             </div>
           )}
         </main>
       </div>
+
+      {/* v221 Live-Ops: the heads-up signal rail (bottom-right) */}
+      <SignalHeadsUp focusMode={focusMode} />
     </div>
+    </>
   )
 }

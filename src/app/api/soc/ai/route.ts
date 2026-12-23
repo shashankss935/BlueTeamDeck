@@ -11,17 +11,18 @@
 
 import { NextResponse } from 'next/server'
 import { runAiTask, AI_TASKS, type AiTask } from '@/lib/soc/ai-tasks'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120
+export const maxDuration = 60
 
 export async function POST(req: Request) {
-  let body: { task?: unknown; payload?: unknown }
-  try {
-    body = (await req.json()) as { task?: unknown; payload?: unknown }
-  } catch {
-    return NextResponse.json({ ok: false, error: 'invalid JSON body' }, { status: 400 })
-  }
+  // v199 U2: platform-wide guard — per-IP throttle (generous: every AI
+  // surface is user-triggered, so 30/min shapes abuse without tripping a
+  // learner) + 64 KiB body cap before the JSON parse.
+  const g = await guard(req, { route: 'ai', limit: 30, windowMs: 60_000 })
+  if (!g.ok) return NextResponse.json(await g.response!.json(), { status: g.response!.status })
+  const body = (g.body ?? {}) as { task?: unknown; payload?: unknown }
   const task = body.task
   if (typeof task !== 'string' || !AI_TASKS.includes(task as AiTask)) {
     return NextResponse.json({ ok: false, error: `unknown task — expected one of: ${AI_TASKS.join(', ')}` }, { status: 400 })

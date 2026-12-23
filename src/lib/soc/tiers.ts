@@ -175,8 +175,8 @@ export function tierStats<T extends Parameters<typeof tierForAlert>[0] & { statu
 /** Tier badge tone (tailwind classes) for the alerts display. */
 export function tierBadgeClass(tier: SocTier): string {
   switch (tier) {
-    case 'L1': return 'border-sky-500/40 bg-sky-500/10 text-sky-300'
-    case 'L2': return 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-    case 'L3': return 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300'
+    case 'L1': return 'border-sd-cobalt-deep/40 bg-sd-cobalt-deep/10 text-sd-cobalt-fixed-text'
+    case 'L2': return 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh'
+    case 'L3': return 'border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text'
   }
 }

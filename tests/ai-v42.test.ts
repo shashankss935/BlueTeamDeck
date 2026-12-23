@@ -64,7 +64,7 @@ function mailAlertFixture(): PlatformAlert {
 describe('v42 task registry', () => {
   test('all 8 new surfaces are registered (21 total after v45 graph-correlator + v47 audit)', () => {
     for (const t of NEW_TASKS) expect(AI_TASKS).toContain(t)
-    expect(AI_TASKS.length).toBe(21)
+    expect(AI_TASKS.length).toBe(25) // Dec-12: registry grew to 25 after v128/v129/v131 additions
   })
 })
 

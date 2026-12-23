@@ -18,7 +18,7 @@
 | `/api/soc/academy/quiz` | GET/POST | Lesson/rewind/exam quizzes, **server-graded** | `LessonProgress` | GET strips answers; POST `{kind,id,answers[]}` → score + per-question results (canonical answers **only after** submission) (`academy/quiz/route.ts:14-18,44-55`) |
 | `/api/soc/vm/tick` | GET | VM world clock (polled ~2.5s during scans) | writes scan/finding completion | gzipped `VmWireState` (`vm/tick/route.ts:9-24`) |
 | `/api/soc/vuln/[id]` | GET | Finding detail (plugin output, refs, activity) | reads | 404 if unknown |
-| `/api/soc/vuln/export` | GET | CSV of findings | reads | attachment name typo: `cybersrange-soc-findings.csv` |
+| `/api/soc/vuln/export` | GET | CSV of findings | reads | attachment name typo: `blueteamdeck-findings.csv` |
 | `/engine/[[...path]]` | GET/POST/OPTIONS | Streaming proxy → `http://127.0.0.1:3004` | no | strips hop-by-hop headers, forwards body with `duplex:'half'`, copies back only `content-type/cache-control/etag`; 502 `"engine proxy error"` on failure |
 
 Action types accepted by `/api/soc/action` (31, from `store.ts` `act()`): `classify, investigate, note, delete, escalate, resolve, track-view, open-peer, check-item, contain, adjust-severity, closure-summary, campaign-incident, incident-*, playbook-*, vm-*, lesson-complete, quiz-complete, shift, guided-mode, reset`.

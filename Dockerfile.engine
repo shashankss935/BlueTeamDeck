@@ -1,7 +1,7 @@
 # ============================================================
-# CyberRange SOC — detection engine image (Bun + socket.io, :3004)
+# BlueTeamDeck SOC — detection engine image (Bun + socket.io, :3004)
 # Build from the repository root:
-#   docker build -f Dockerfile.engine -t cyberrange-engine .
+#   docker build -f Dockerfile.engine -t blueteamdeck-engine .
 # Used by docker-compose.yml (v60 P1.9).
 #
 # Tiny on purpose: the engine imports the shared pure library from

@@ -9,6 +9,7 @@
 import type { ExamQuestion, SocExam } from './academy-types'
 import { balanceExam } from './exam-balance'
 import { INV_MEDIUM } from './academy-exam-investigations'
+import { INV_MEDIUM_PLUS } from './academy-exam-investigations-v156'
 
 const QUESTIONS: ExamQuestion[] = [
   // ---- Windows deep-dive & Sysmon (12) ----
@@ -135,12 +136,12 @@ const QUESTIONS: ExamQuestion[] = [
 const MEDIUM_EXAM_RAW: SocExam = {
   id: 'medium',
   name: 'SOC Investigator Certification',
-  difficulty: 'Medium',
+  difficulty: 'Hard',
   tier: 'L2',
   blurb: 'The investigation bench, in two parts: 100 knowledge questions across Windows/Sysmon deep-dive, network traffic analysis, ATT&CK fluency, threat intel operations, malware triage, identity attacks, cloud monitoring, vulnerability management, containment and IR documentation — plus 10 hands-on investigation cases (process trees, auth timelines, sandbox verdicts) testing how an L2 scopes and works a case. Passing this certifies L2-readiness.',
   passPct: 0.7,
   xpPerCorrect: 5,
-  questions: [...QUESTIONS, ...INV_MEDIUM], // v53: + 10 L2 investigation cases
+  questions: [...QUESTIONS, ...INV_MEDIUM, ...INV_MEDIUM_PLUS], // v53: 10 L2 cases + v156: 5 more (115-question L2 paper)
 }
 
 // Deterministically spread the answer key across A/B/C/D (stable across reloads).

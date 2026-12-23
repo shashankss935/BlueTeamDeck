@@ -336,6 +336,84 @@ function responseFor(cat: AlertCategory, a: AlertContentLite): ResponsePlan {
       escalate: `Escalate to IR immediately if the creator is an external/unknown principal, or the artifact is on a server/DC.`,
       closure: `Closure requires: artifact details, creator attribution, estate-wide hunt result, removal proof and detection gap note.`,
     },
+    'AI Security': {
+      investigate: [
+        `Pull the full OTel GenAI span timeline for the session — model, tools called, token volumes`,
+        `Recover the injected/poisoned content verbatim (ticket text, PR, MCP result, prompt)`,
+        `Enumerate every tool call after the ingest point and mark which ones the user authored`,
+        `Check egress: proxy + gateway bytes out for the session window`,
+        `Review guard decisions (blocked vs engaged) and any bypass variants`,
+      ],
+      contain: [
+        `Suspend the agent/session and revoke its tool credentials (email, web fetch, file access)`,
+        `Quarantine the poisoned source (ticket/PR/registry entry) and block submitter accounts`,
+        `Block external hosts the agent contacted pending review`,
+      ],
+      eradicate: [
+        `Roll back poisoned registry/PR content and require two-person review on tool changes`,
+        `Add instruction-shaped content scanning before agent context assembly`,
+        `Rotate any credentials the agent could read (assume read = taken)`,
+      ],
+      recover: [
+        `Re-enable the agent with hardened tool allowlists + output inspection`,
+        `Replay the session to enumerate every action the injected text caused`,
+        `Add the injection fingerprint to the guard rules and detection suite`,
+      ],
+      escalate: `Escalate to platform/security-engineering immediately if the agent performed data reads or egress, or if the poisoned source touched a production pipeline.`,
+      closure: `Closure requires: span timeline, verbatim injected content, acted-on action list, revoked-credential list and the guard-rule change reference.`,
+    },
+    'Application & API Security': {
+      investigate: [
+        `Pull the gateway access log for the endpoint: source, rate, status codes, error ratios`,
+        `Reconstruct the request pattern (enumeration? batching? signature anomalies?) across a longer window`,
+        `Check the authorization decision path: which layer validated what (signature, audience, object ownership)`,
+        `Quantify data served: records, data classes (PII/PAN), distinct tenants`,
+        `Look for follow-on activity with the same token/session (persistence of access)`,
+      ],
+      contain: [
+        `Revoke the token/session family and enforce the missing check (audience/ownership/idempotency) at the gateway`,
+        `Rate-limit or temporarily disable the abused route`,
+        `Block the source range pending case closure`,
+      ],
+      eradicate: [
+        `Fix the root authorization bug in code review — not at one call site, at the layer`,
+        `Rotate signing secrets if forgery/replay was possible`,
+        `Purge cached leaky responses (CDN edge keys)`,
+      ],
+      recover: [
+        `Verify the fix with a negative test per bypass class`,
+        `Add gateway detection rules for the abuse pattern (alias counts, iss/tenant mismatch, replay windows)`,
+        `Re-run the exposure assessment after the fix lands`,
+      ],
+      escalate: `Escalate immediately (breach clock) if cross-tenant data or PII/PAN was served, or if the abused path is payment-related.`,
+      closure: `Closure requires: request-pattern evidence, served-data quantification, fix reference, negative-test proof and the detection-rule addition.`,
+    },
+    'Detection & Hunting': {
+      investigate: [
+        `Reproduce the detection-engineering question: which rule, which telemetry source, what expectation`,
+        `Pull rule health: matches, unique entities, FP-rate estimate, last-modified author`,
+        `Diff the rule against its repository version (drift breaks attribution)`,
+        `Check coverage joins: which assets report for the technique, which do not and why`,
+        `Correlate with hunt findings and incident history for the same technique`,
+      ],
+      contain: [
+        `If a rule is broken: disable with a documented replacement path rather than leaving a noisy rule live`,
+        `If telemetry is missing: pin the source owner and the expected feed contract`,
+        `Freeze the affected detection logic from parallel edits during analysis`,
+      ],
+      eradicate: [
+        `Ship the rule fix/tuning through review with test events (true + benign lookalike)`,
+        `Restore the telemetry source or formally document the permanent gap`,
+        `Retire dead rules — a catalogue of dead rules hides real gaps`,
+      ],
+      recover: [
+        `Verify the rule fires on the true-positive corpus and stays quiet on the lookalike corpus`,
+        `Update the coverage matrix so the gap is visibly closed`,
+        `Record the tuning decision + rationale in the rule repository`,
+      ],
+      escalate: `Escalate to detection engineering leadership when a coverage gap matches an active threat-actor technique or an in-scope compliance requirement.`,
+      closure: `Closure requires: rule-identity evidence, before/after match + FP stats, coverage-matrix delta and the repository merge reference.`,
+    },
   }
   return base[cat]
 }
@@ -413,6 +491,27 @@ function checklistFor(cat: AlertCategory): string[] {
       'Attribute the creator (deploy job vs attacker)',
       'Estate-wide retro-hunt for artifact',
       'Check for sibling persistence',
+    ],
+    'AI Security': [
+      'Pull the full span timeline for the session',
+      'Recover the injected content verbatim',
+      'Enumerate tool calls after the ingest point',
+      'Check egress volume for the session window',
+      'Review guard decisions and bypass variants',
+    ],
+    'Application & API Security': [
+      'Pull the gateway access log pattern',
+      'Reconstruct the request shape across time',
+      'Verify which authorization layer checked what',
+      'Quantify served records and data classes',
+      'Look for follow-on use of the same token',
+    ],
+    'Detection & Hunting': [
+      'Reproduce the rule question and expectation',
+      'Pull rule health and authorship',
+      'Diff the rule against its repository version',
+      'Check asset coverage for the technique',
+      'Correlate with hunt findings and incidents',
     ],
   }
   return map[cat]
@@ -572,14 +671,17 @@ function chainCorrelation(a: AlertContentLite, ctx: ChainContext | undefined, ch
  * recipients=, to=); the profile fills the rest. */
 interface EmailV79Profile {
   from: string
+  /** RFC 9989: seeded RFC5321.MailFrom (envelope) identity for relay stories */
+  envelopeFrom?: string
   replyTo?: string
   subject: string
   delivery: string
   /** auth outcome when the raw log carries no spf/dkim/dmarc= fields —
    *  each story KNOWS its own authentication intent (internal aligned
    *  noise vs spoofed attacks); defaulting everything to fail made
-   *  benign mail read as hostile in the mailbox. */
-  auth?: { spf?: 'pass' | 'fail'; dkim?: 'pass' | 'fail' | 'none'; dmarc?: 'pass' | 'fail' }
+   *  benign mail read as hostile in the mailbox. 'none' = no SPF record /
+   *  unsigned (the tiered corpus ships legitimately unsigned mail). */
+  auth?: { spf?: 'pass' | 'fail' | 'none'; dkim?: 'pass' | 'fail' | 'none'; dmarc?: 'pass' | 'fail' | 'none' }
   attach?: Array<{ name: string; type: string; size: string; verdict: string }>
   urls?: Array<{ url: string; verdict: string }>
   mitre?: MitreEntry
@@ -594,9 +696,35 @@ export const EMAIL_V79_KEYS = new Set([
   // post-delivery mailbox RULE detections — the mailbox is where the rule
   // lives, so these belong in the queue too (rule-change records)
   'coll-mailbox-rule', 'mailbox-forward-rule', 'noise-shared-mailbox-rule',
+  // v164/RFC 9989: the seeded third-party relay story
+  'p1-dmarc-fail-vendor',
+  // v72 merge fix: the v104 tiered corpus email stories — without these
+  // the Mail & Malware queue starved for the whole p1/p2 mail tier
+  'p1-phish-o365-lookalike', 'p1-phish-invoice-scam', 'p1-spam-burst-newsletter',
+  'p1-phish-report-hr-benefits', 'p1-bec-ceo-fraud', 'p1-extortion-scam-email',
+  'p1-phish-qr-code', 'p1-phish-shared-doc-lure', 'p1-phish-voicemail',
+  'p1-phish-postal', 'p1-mailflood-reply-all', 'p1-bounce-backscatter',
+  'p1-phish-ita-lookalike', 'p1-gmail-staff-personal', 'p1-phish-hr-payroll',
+  'p1-newsletter-rss-overquota', 'p1-phish-exec-whaling', 'p1-phish-sms-registry',
+  'p1-phish-calendar-invite', 'p1-phish-legacy-fax', 'p1-phish-survey-giftcard',
+  'p1-mail-delayed-backlog', 'p1-holiday-card-vendor', 'p1-smtp-open-relay-test',
+  'p1-mail-relay-internal-open', 'p2-bec-deepfake-call', 'p2-bec-vendor-bank-change',
+  'p2-bec-tenant-email-spoof', 'p2-mail-endpoint-clickchain',
 ])
 
 const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
+  // v164/RFC 9989: the long-standing vendor whose marketing platform relays
+  // mail from a subdomain the corporate DMARC record never authorized —
+  // SPF passes for the ENVELOPE domain but alignment fails, DMARC fails,
+  // mail quarantined. The envelope identity travels for the evaluator.
+  'p1-dmarc-fail-vendor': {
+    from: 'updates@partner-web.example',
+    envelopeFrom: 'updates@mx.vendor-mail.example',
+    subject: 'Your monthly partner bulletin',
+    delivery: 'quarantined by gateway — legitimate sender misconfiguration, prior weekly pattern',
+    auth: { spf: 'pass', dkim: 'fail', dmarc: 'fail' },
+    note: 'Envelope sender (Return-Path) is mx.vendor-mail.example while the visible From is partner-web.example — SPF passes for the relay domain but neither identifier aligns with the From org domain, so DMARC fails. The vendor\'s marketing platform signs with an unauthorized subdomain: configuration debt, not spoofing.',
+  },
   'qr-phishing': {
     from: 'IT-Security <no-reply@{d}>',
     subject: 'Scan to re-verify your MFA',
@@ -632,6 +760,17 @@ const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     urls: [{ url: 'hxxps://{d}/bank-update', verdict: 'fake bank-detail form — domain differs from real vendor by one character' }],
     mitre: { id: 'T1534', name: 'Internal Spearphishing', tactic: 'Lateral Movement', explanation: 'Replayed genuine thread from a compromised partner mailbox — trust is the attack.' },
     note: 'Domain is days old and differs from the REAL vendor domain by one character — compare sender against the ERP vendor master before any payment action.',
+  },
+  // v215 (A5): the BFSI vendor bank-detail BEC twin
+  'bec-vendor-bank-detail': {
+    from: '"AP Support (Vend0r Services)" <ap.support@{d}>',
+    replyTo: 'payments.updated@{d}',
+    subject: 'RE: Q3 invoice — bank update',
+    delivery: 'delivered — thread replies in a genuine vendor thread but from a domain two characters off',
+    attach: [{ name: 'Bank_Details_Update.pdf', type: 'PDF (bank letter)', size: '88.4 KB', verdict: 'clean file — the fraud is the bank-detail change, not the file' }],
+    urls: [],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Reply-chain BEC against the finance lane — the vendor master change IS the payload.' },
+    note: 'Domain age 6 days vs a 4-year vendor relationship; the vendor master change request cites THIS email — verify by callback to the registered number before any payment.',
   },
   'vendor-impersonation': {
     from: 'MDM Licensing <renewals@{d}>',
@@ -744,6 +883,270 @@ const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },  // delegated corporate action
     urls: [],
     note: 'Creator holds explicit delegation; destination is the assistant corporate WORK mailbox from the corporate network — the benign fingerprint.',
+  },
+
+  // ============================================================
+  // v104 tiered corpus — p1/p2 email-channel stories (v72 merge fix).
+  // The tiered templates arrived without v79 evidence profiles, so the
+  // Mail & Malware queue was empty for the whole p1/p2 mail tier.
+  // Profiles stay faithful to each rawLog: the from/subject/recipients/
+  // auth fields mirror what the gateway actually recorded.
+  // ============================================================
+  'p1-phish-o365-lookalike': {
+    from: 'Microsoft 365 <security@{d}>',
+    subject: 'Action required: secure message',
+    delivery: 'quarantined by gateway — look-alike domain, SPF fail',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [{ url: 'hxxps://{d}/login', verdict: 'look-alike O365 credential page — domain differs from the real tenant by one character' }],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Credential harvest under Microsoft branding; the domain age (days) is the tell.' },
+    note: 'Domain registered ~30 days before the wave — compare against the corporate tenant\'s genuine login host before release.',
+  },
+  'p1-phish-invoice-scam': {
+    from: 'billing@{d}',
+    subject: 'Unpaid invoice #13 — overdue',
+    delivery: 'delivered — password-protected archive bypassed static extraction',
+    auth: { spf: 'none', dkim: 'none', dmarc: 'fail' },
+    attach: [{ name: 'Invoice_13.zip', type: 'ZIP (password-protected)', size: '512.3 KB', verdict: 'archive locked — sandbox could not extract; heuristic delivery, payload unverified' }],
+    urls: [],
+    mitre: { id: 'T1566.001', name: 'Phishing: Spearphishing Attachment', tactic: 'Initial Access', explanation: 'Password-protected archives defeat gateway AV unpacking; the password arrives in the body or a second mail.' },
+    note: 'Finance-distribution targeting plus a locked archive is the classic AP-lure pattern — confirm against the ERP vendor master, never open with the supplied password.',
+  },
+  'p1-spam-burst-newsletter': {
+    from: 'updates@{d}',
+    subject: 'SharePoint-DocSync weekly digest',
+    delivery: 'delivered — bulk sender, authenticated, list-unsubscribe present (false positive on burst heuristics)',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [{ url: 'https://{d}/unsubscribe', verdict: 'legitimate unsubscribe endpoint (List-Unsubscribe header verified)' }],
+    note: 'Genuine bulk mail caught by the burst-volume rule: 14 copies in 10 minutes tripped a spam heuristic meant for snowshoe campaigns. Auth triad passes and precedence is bulk — release and tune the rule threshold.',
+  },
+  'p1-phish-report-hr-benefits': {
+    from: 'HR Benefits <hr@{d}>',
+    subject: 'Open enrollment closes TONIGHT — act now',
+    delivery: 'purge-pending — reported by 11 recipients, cloned from the real benefits portal',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [{ url: 'hxxps://{d}/enroll', verdict: 'cloned benefits-portal login — credential harvester' }],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Seasonal HR pretext with deadline pressure; the enrollment window is the lure.' },
+    note: 'Eleven user reports inside an hour — users recognized the domain. Purge remaining copies from mailboxes before the deadline spike drives more clicks.',
+  },
+  'p1-bec-ceo-fraud': {
+    from: 'CEO <ceo.name@{d}>',
+    replyTo: 'vendor-tcs-3@freemail.example',
+    subject: 'Are you at your desk?',
+    delivery: 'quarantined — display-name abuse, freemail reply-to mismatch',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [],
+    mitre: { id: 'T1534', name: 'Internal Spearphishing', tactic: 'Lateral Movement', explanation: 'Display-name spoofing of the CEO with an external reply-to — the reply chain is the attack surface.' },
+    note: 'The visible name is the CEO; the reply-to is a freemail drop box. No thread history exists — verify any payment request out-of-band before replying.',
+  },
+  'p1-extortion-scam-email': {
+    from: 'm.patel@{d}',
+    subject: 'Your account was accessed — change your password now',
+    delivery: 'delivered, then reported — mass extortion wave citing a 2017 breach password',
+    auth: { spf: 'none', dkim: 'none', dmarc: 'fail' },
+    urls: [],
+    note: 'Sextortion boilerplate citing a real breached password from an old third-party dump — the password is from 2017 breach data, not corporate compromise. No webcam access exists; the wallet address is the only IOC worth blocklisting. Mass-mail to 150 staff.',
+  },
+  'p1-phish-qr-code': {
+    from: 'IT Support <helpdesk@{d}>',
+    subject: 'MFA re-enrollment required — scan to continue',
+    delivery: 'quarantined — QR image carried no extractable link for URL rewriting',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    attach: [{ name: 'mfa-reset.png', type: 'QR code image (PNG)', size: '18.9 KB', verdict: 'QR decodes to hxxps://{d}/mfa — fake MFA reset portal harvesting tokens' }],
+    urls: [{ url: 'hxxps://{d}/mfa', verdict: 'decoded from QR — credential + MFA-token capture (phones bypass the corp proxy)' }],
+    mitre: { id: 'T1598.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Quishing: the lure lives inside an image, invisible to link scanners.' },
+    note: 'The body contains no clickable link at all — the QR is the only path. IT-branding pretext plus bypass-by-image is the pattern.',
+  },
+  'p1-phish-shared-doc-lure': {
+    from: 'D0cUSign <notify@{d}>',
+    subject: 'mike.o shared a document with you',
+    delivery: 'quarantined — look-alike document-signing domain (zero substituting o)',
+    auth: { spf: 'none', dkim: 'none', dmarc: 'fail' },
+    urls: [{ url: 'hxxps://{d}/review', verdict: 'REVIEW DOCUMENT button resolves here — cloned document-review portal' }],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Document-sharing pretext with a typosquatted enterprise SaaS domain.' },
+    note: 'The from-name uses a zero where the real service uses "o". Real sharing notifications link to the corporate tenant, not a fresh domain.',
+  },
+  'p1-phish-voicemail': {
+    from: 'Voicemail <vm@{d}>',
+    subject: 'You have 1 new voicemail',
+    delivery: 'quarantined — voicemail HTML attachment resolved to a credential page',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    attach: [{ name: 'Voicemail.html', type: 'HTML attachment', size: '44.2 KB', verdict: 'opens a local form POSTing credentials to {d}/login' }],
+    urls: [{ url: 'hxxps://{d}/login', verdict: 'credential capture endpoint — voicemail playback is the pretext' }],
+    mitre: { id: 'T1566.001', name: 'Phishing: Spearphishing Attachment', tactic: 'Initial Access', explanation: 'HTML attachment phish under a voicemail pretext.' },
+    note: 'No audio ever plays — the attachment is a pure credential form. Real voicemail notifications link to the UC platform, not an HTML file.',
+  },
+  'p1-phish-postal': {
+    from: 'Delivery <no-reply@{d}>',
+    subject: 'We missed you — reschedule delivery',
+    delivery: 'quarantined — postal lure resolving to an infostealer dropper',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    attach: [{ name: 'tracking_setup.msix', type: 'MSIX package', size: '2.1 MB', verdict: 'infostealer family — signed-but-malicious package installer' }],
+    urls: [{ url: 'hxxps://{d}/track', verdict: 'reschedule link — serves the malicious package' }],
+    mitre: { id: 'T1204.002', name: 'User Execution: Malicious File', tactic: 'Execution', explanation: 'Package installer abuse — MSIX sideloading evades naive extension filters.' },
+    note: 'The carrier brand is copied; the "tracking number" links to the drop. Domain is shared with the HR phish wave — one actor, two pretexts.',
+  },
+  'p1-mailflood-reply-all': {
+    from: 'townhall-planning@corp.example (thread storm)',
+    subject: 'RE: All-staff town hall — logistics',
+    delivery: 'delivered — 216 replies in 15 minutes across 49 senders (benign storm)',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [],
+    note: 'Classic reply-all cascade: an all-staff thread, one "reply-all" answer, 49 participants piling on. Two unsubscribe replies confirm nobody is malicious. Benign — close as noise; consider a transport rule capping all-staff reply-all.',
+  },
+  'p1-bounce-backscatter': {
+    from: 'MAILER-DAEMON@corp.example (backscatter wave)',
+    subject: 'Undelivered Mail Returned to Sender',
+    delivery: 'dropped at gateway — NDR flood from a spoofing run using our domain',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [],
+    note: '70 NDRs in 30 minutes: an external spammer forged corp.example envelopes against a legacy external MX that rejects post-DATA instead of at the envelope stage, so the bounces come "from us". Our SPF fails for their IP — correctly. Backscatter, not compromise: no outbound mail queue growth on our side.',
+  },
+  'p1-phish-ita-lookalike': {
+    from: 'IT Helpdesk <support@{d}>',
+    subject: 'Critical update — support session required',
+    delivery: 'quarantined — MSP look-alike pushing a remote-access installer',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    attach: [{ name: 'agent_setup.exe', type: 'PE installer', size: '8.4 MB', verdict: 'remote-access-family client — grants the operator interactive control' }],
+    urls: [{ url: 'hxxps://{d}/support/agent_setup.exe', verdict: 'direct installer download under an IT-support pretext' }],
+    mitre: { id: 'T1219', name: 'Remote Access Software', tactic: 'Command and Control', explanation: 'Socially engineered remote-tool install — the "support session" is attacker control.' },
+    note: 'Remote-access-family tool delivered as a "support agent" — treat any unsolicited remote-session request as hostile until verified with the real MSP.',
+  },
+  'p1-gmail-staff-personal': {
+    from: 'mail-policy@corp.example (gateway policy engine)',
+    subject: 'Policy alert: personal-mail forwarding discovered',
+    delivery: 'notify — 22 forwarders found sending to gmail.com/hotmail.com',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [],
+    note: 'Not a phish — a DLP/policy finding: 22 staff forwarding mail to personal accounts, pattern consistent with self-file-transfer and job search (no sensitive labels in the sample). Route to HR/policy review, not IR. Benign-cause: career-transition convenience.',
+  },
+  'p1-phish-hr-payroll': {
+    from: 'Payroll <payroll@{d}>',
+    subject: 'Confirm your direct-deposit details before Friday',
+    delivery: 'quarantined — payroll pretext on a 16-day-old domain',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [{ url: 'hxxps://{d}/payroll', verdict: 'direct-deposit change form — bank-detail capture' }],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Payroll-diversion lure: capture bank details, then divert a salary payment.' },
+    note: 'Direct-deposit "confirmation" is the payroll-diversion endgame — real payroll changes happen in the HR portal after SSO, never via emailed form.',
+  },
+  'p1-newsletter-rss-overquota': {
+    from: 'ops-shared@corp.example (monitoring bridge)',
+    subject: 'Monitoring digest — quota warning (36th message this hour)',
+    delivery: 'throttled — automation loop: alert → mail → alert',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [],
+    note: 'Benign automation loop: a monitoring RSS bridge mails the shared ops inbox, the mailbox-quota alarm on that same inbox generates another alert, which is itself mailed — 36 messages/hour. Fix is in the bridge config (dedupe + rate-limit), not in security response.',
+  },
+  'p1-phish-exec-whaling': {
+    from: 'Legal <deals@{d}>',
+    subject: 'Re: Project Falcon — signing package',
+    delivery: 'quarantined — whaling attempt referencing an unannounced deal',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [{ url: 'hxxps://{d}/sign', verdict: 'fake document-signing page targeting the CFO' }],
+    mitre: { id: 'T1566.003', name: 'Phishing: Spearphinking via Service', tactic: 'Initial Access', explanation: 'Whaling: deal-specific pretext aimed at an executive with signing authority.' },
+    note: 'The subject references an unannounced M&A codename — either an insider leak or a guess. Escalate regardless of click outcome; the CFO is the target and the deal name is the credential.',
+  },
+  'p1-phish-sms-registry': {
+    from: 'sms-gateway@corp.example (email-to-SMS relay)',
+    subject: 'Your verification code: 448172',
+    delivery: 'dropped duplicates — 57 code messages in 20 minutes (relay retry bug)',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [],
+    note: 'A 2FA code resend loop: the email-to-SMS relay retried each code 11 times. Nobody is attacking — but 57 code mails in inboxes is itself a risk (codes visible to anyone with mailbox access). Fix the relay retry; purge the codes.',
+  },
+  'p1-phish-calendar-invite': {
+    from: 'People Team <hr@{d}>',
+    subject: 'Invitation: Q3 bonus review @ 3 PM',
+    delivery: 'recall pending — calendar invite with the lure in the LOCATION field',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [{ url: 'hxxps://{d}/review', verdict: 'location-field link — body scanner saw nothing, link lives in the invite metadata' }],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Calendar phish: the LOCATION field carries the URL, evading body scanning.' },
+    note: 'Nine auto-accepts before recall — the invite landed on calendars with a link the body scanner never saw. Purge the event org-side; the lure is in the metadata.',
+  },
+  'p1-phish-legacy-fax': {
+    from: 'fax-gw-branch@corp.example (legacy relay)',
+    subject: 'FAX received from external party — 212 flagged items this month',
+    delivery: 'released — legacy fax relay, years of identical history',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    attach: [{ name: 'fax_0044.tiff', type: 'TIFF image', size: '1.2 MB', verdict: 'clean image — the "encoded payload" flag is the fax encoder\'s high-entropy header, not malware' }],
+    urls: [],
+    note: 'The branch fax relay has produced this exact traffic for years; the entropy flag fires on TIFF headers. Benign — add the relay to the heuristic allowlist and retire the rule for this sender.',
+  },
+  'p1-phish-survey-giftcard': {
+    from: 'People Team <hr@{d}>',
+    subject: 'Complete your benefits survey — $50 gift card',
+    delivery: 'quarantined — gift-card lure with a credential form',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [{ url: 'hxxps://{d}/survey', verdict: 'survey page with embedded credential form — harvests SSO logins for a promised gift card' }],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Incentive lure — a gift-card reward for "completing" a form that captures credentials.' },
+    note: 'Same infrastructure as the payroll phish (cdn-metrics-js.top). The gift card is the pretext, the credential form is the payload.',
+  },
+  'p1-mail-delayed-backlog': {
+    from: 'postmaster@corp.example (gateway queue)',
+    subject: 'Delayed mail backlog flushing — 222 deferred messages',
+    delivery: 'delivered in burst — upstream outage recovery, timestamps predate the flush',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [],
+    note: 'A 44-minute upstream outage deferred 222 messages; the queue flushed as a burst when service returned. Original timestamps predate the flush — the burst shape is the outage, not a campaign. Benign; verify queue drains to zero.',
+  },
+  'p1-holiday-card-vendor': {
+    from: 'cards@{d} (real partner domain)',
+    subject: 'Season\'s greetings from the Meridian team',
+    delivery: 'released — recurring seasonal wave from verified partners',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [{ url: 'https://{d}/card', verdict: 'card-service redirect — marketing tracker, not malicious' }],
+    note: '46 e-cards from genuine partner domains, recurring each season. Links route through a card-service with tracking pixels — a marketing pattern, not a lure. Benign with tracking caveats.',
+  },
+  'p1-smtp-open-relay-test': {
+    from: 'postmaster@corp.example (gateway probe log)',
+    subject: 'Open-relay probe rejected — 160 attempts from 203.0.113.88',
+    delivery: 'rejected at gateway — relay enumeration, source blacklisted',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [],
+    note: 'A spammer probed for open-relay: 160 RCPT TO attempts for external domains, all denied. The gateway is NOT an open relay — this is the proof. Source blacklisted; watch for follow-on from adjacent IPs.',
+  },
+  'p1-mail-relay-internal-open': {
+    from: 'build-fleet-11@corp.example (internal relay abuse)',
+    subject: 'Internal relay volume: 190 msgs/hour of marketing-shaped content',
+    delivery: 'restricted + host scanning — service credential used to relay marketing',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [],
+    note: 'A build server holds a VALID service credential but relays marketing-shaped mail at 190/hour — either a misconfigured pipeline mailing on every build, or a compromised service account. Credential is valid (auth passes), the SCOPE is wrong. Restrict the relay scope and scan the host.',
+  },
+  'p2-bec-deepfake-call': {
+    from: 'finance-approvals@corp.example (payment workflow record)',
+    subject: 'Wire #15 approved by phone — callback verification FAILED',
+    delivery: 'held — synthetic-voice indicators on the approval call',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [],
+    mitre: { id: 'T1534', name: 'Internal Spearphishing', tactic: 'Lateral Movement', explanation: 'Audio deepfake of the CFO authorizing a high-value wire — the phone channel is the attack.' },
+    note: 'The "CFO" called to approve wire #15; voice analysis shows synthetic indicators and the mandated callback verification FAILED (number mismatch). Payment held. This is vishing + voice cloning — the email is only the workflow record. Verify out-of-band via a known number.',
+  },
+  'p2-bec-vendor-bank-change': {
+    from: 'accounts-payable@corp.example (AP workflow record)',
+    subject: 'Vendor-14 bank change request — caught at callback',
+    delivery: 'held — payment stopped before disbursement',
+    auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
+    urls: [],
+    mitre: { id: 'T1534', name: 'Internal Spearphishing', tactic: 'Lateral Movement', explanation: 'Supplier thread hijack: a 7-month authentic thread carries a new bank-detail request.' },
+    note: 'The reply chain is authentic — the vendor mailbox is COMPROMISED. The bank-change reply slid into a real 7-month thread; only the callback verification caught it (new account matches a mule network). Vendor-side incident: notify via phone, not the compromised thread.',
+  },
+  'p2-bec-tenant-email-spoof': {
+    from: 'CEO <ceo@{d}> (display-name spoof)',
+    subject: 'Quick favor — gift card purchases',
+    delivery: 'quarantined + sender blocked — look-alike tenant domain',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [],
+    mitre: { id: 'T1534', name: 'Internal Spearphishing', tactic: 'Lateral Movement', explanation: 'Tenant look-alike: the display name reads internal, the envelope domain is attacker-controlled.' },
+    note: 'The signature is a cloned corporate template and the display name is the CEO — but the envelope domain is a look-alike tenant (teamviewer-support.info) with zero alignment. Classic gift-card BEC. Block the domain; the ask is the tell.',
+  },
+  'p2-mail-endpoint-clickchain': {
+    from: 'soc@corp.example (mail+EDR correlation)',
+    subject: 'Phish → click → payload → C2: chain complete, blocked at stage 3',
+    delivery: 'correlated alert — phish delivered, EDR blocked payload, firewall blocked C2',
+    auth: { spf: 'fail', dkim: 'none', dmarc: 'fail' },
+    urls: [{ url: 'hxxps://{d}/login', verdict: 'original phish link (stage 1) — delivered 31 minutes before the click' }],
+    mitre: { id: 'T1566.002', name: 'Phishing: Spearphishing Link', tactic: 'Initial Access', explanation: 'Full chain: phish → user click → payload execution → C2 callback — blocked at stages 3-4.' },
+    note: 'The mail gateway missed it, the user clicked from fin-ws-14, the EDR behavior-blocked the payload, and the firewall killed the C2 callback. Defensive layers held — but the USER CLICKED: reset the credential, hunt the host for persistence anyway, and train/report the click.',
   },
 }
 
@@ -959,6 +1362,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
         deliveryStatus: profile.delivery,
         attachments: profile.attach?.map((at) => ({ name: at.name, type: at.type, size: at.size, sha256: h64 ?? sha(), sandboxVerdict: at.verdict })) ?? [],
         urls: profile.urls?.map((uu) => ({ url: fill(uu.url), verdict: uu.verdict })) ?? [],
+        envelopeFrom: profile.envelopeFrom,
       }
       email = built
       logs.push(log('Email Gateway', 2, createdAt, `${isoMinus(createdAt, 2)} SEG delivery: mailfrom=<${built.from}> rcpt_count=${built.recipients.length} auth_results="spf=${authLine.spf} dkim=${authLine.dkim} dmarc=${authLine.dmarc}" queue_id="${hex(10).toUpperCase()}"`))
@@ -1294,10 +1698,21 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
   // ============ DATA / DLP / INSIDER ============
   if (key === 'data-exfil' || key === 'insider-usb' || key === 'mass-download' || key === 'insider-privilege' || key === 'backup-exfil-lookalike') {
     const isInsider = key === 'insider-usb' || key === 'insider-privilege'
+    // v67(c): DLP volumes are PARSED from the alert's own rawLog, never
+    // re-drawn — evidence must agree with the log the analyst reads.
+    const rawBytes = Number(/"bytes":(\d+)/.exec(a.rawLog)?.[1] ?? 0)
+    const rawGb = Number(/"bytes":"(\d+)GB"/.exec(a.rawLog)?.[1] ?? 0)
+    const rawJob = /"job":"BACKUP-(\d+)"/.exec(a.rawLog)?.[1]
+    // USB copy volume renders in GB (the DLP-USB log's bytes are GB-scale);
+    // the cloud-exfil volume renders in MB.
+    const volMb = rawBytes > 0 ? Math.round(rawBytes / 1_000_000) : rr(200, 900)
+    const volGbTxt = rawBytes > 0 ? (Math.round(rawBytes / 1_000_000) / 1000).toFixed(1) : `${rr(1, 12)}.${rr(0, 9)}`
+    const volGb = rawGb > 0 ? rawGb : (100 + rr(0, 899))
+    const jobId = rawJob ?? String(rr(100, 999))
     network = {
       connections: key === 'backup-exfil-lookalike'
-        ? [{ ts: isoMinus(createdAt, 7200), proto: 'TCP', src: h, dst: '10.0.9.20', dstPort: 10000, info: '128 GB to internal backup vault — job BACKUP-' + rr(100, 999) + ' OK', verdict: 'benign — sanctioned vault' }]
-        : [{ ts: isoMinus(createdAt, 600), proto: 'HTTPS', src: h, dst: s, dstPort: 443, info: `${rr(200, 900)} MB ${isInsider ? 'to personal cloud drive' : 'outbound — no business justification on file'}`, verdict: 'suspected exfil channel' }],
+        ? [{ ts: isoMinus(createdAt, 7200), proto: 'TCP', src: h, dst: '10.0.9.20', dstPort: 10000, info: `${volGb} GB to internal backup vault — job BACKUP-${jobId} OK`, verdict: 'benign — sanctioned vault' }]
+        : [{ ts: isoMinus(createdAt, 600), proto: 'HTTPS', src: h, dst: s, dstPort: 443, info: `${volMb} MB ${isInsider ? 'to personal cloud drive' : 'outbound — no business justification on file'}`, verdict: 'suspected exfil channel' }],
       dns: [{ ts: isoMinus(createdAt, 660), query: isInsider ? 'sync.personal-drive.example' : d, qtype: 'A', answer: s, verdict: isInsider ? 'unsanctioned SaaS' : 'uncategorized' }],
       userAgent: isInsider ? 'Mozilla/5.0 personal-drive-sync/3.2' : 'curl/8.4',
     }
@@ -1310,9 +1725,9 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
         ]
         : [
           { pid: '4402', name: 'explorer.exe', cmd: 'explorer.exe', user: u },
-          { pid: '4510', name: 'robocopy.exe', cmd: 'robocopy \\\\file-server-01\\Finance E:\\PersonalBackup /E /Z', parent: 'explorer.exe (4402)', user: u, note: '12.4 GB copied to USB volume — DLP flagged' },
+          { pid: '4510', name: 'robocopy.exe', cmd: 'robocopy \\\\file-server-01\\Finance E:\\PersonalBackup /E /Z', parent: 'explorer.exe (4402)', user: u, note: `${volGbTxt} GB copied to USB volume — DLP flagged` },
         ],
-      files: [{ path: 'E:\\PersonalBackup\\Finance\\', sha256: '—', verdict: 'sensitive: payroll, M&A drafts (classification: CONFIDENTIAL)', action: 'DLP blocked further copies; 12.4 GB already moved' }],
+      files: [{ path: 'E:\\PersonalBackup\\Finance\\', sha256: '—', verdict: `sensitive: ${(/dlp_classifiers":\["([^"]+)"/.exec(a.rawLog)?.[1] ?? 'payroll, M&A drafts')} (classification: CONFIDENTIAL)`, action: `DLP blocked further copies; ${volGbTxt} GB already moved` }],
       registry: undefined,
       persistence: undefined,
     }
@@ -1323,7 +1738,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
     )
     attackTimeline.push(
       tl(86400 * 7, createdAt, 'insider', 'Behavior drift begins', isInsider ? 'Late-night logins, access outside role (30-day UEBA window)' : 'Reconnaissance of file shares'),
-      tl(900, createdAt, 'insider', 'Bulk data staged', isInsider ? '12.4 GB to USB' : 'Archive created on disk'),
+      tl(900, createdAt, 'insider', 'Bulk data staged', isInsider ? `${volGbTxt} GB to USB` : 'Archive created on disk'),
       tl(600, createdAt, 'insider', 'Transfer initiated', isInsider ? 'USB copy' : 'Upload to external destination'),
       tl(0, createdAt, 'system', 'Detection fired', meta?.rule ?? 'DLP rule'),
     )

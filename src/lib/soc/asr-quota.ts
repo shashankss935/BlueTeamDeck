@@ -97,6 +97,35 @@ export function asrQuotaWaitMs(clock: QuotaClock = DEFAULT_CLOCK): number {
   return state.lastRefill + ASR_QUOTA.refillMs - now
 }
 
+/** v203: one-shot health readout for the voice-check route — the same
+ * numbers the bucket uses, no acquisition. Pure + injectable clock. */
+export interface AsrQuotaSnapshot {
+  /** tokens available right now (0..capacity) */
+  tokens: number
+  /** ms until the next call can go (0 = ready) */
+  waitMs: number
+  /** true while a 429 cool-down is running */
+  cooling: boolean
+  /** consecutive 429 strikes currently counted */
+  strikes: number
+  capacity: number
+  refillMs: number
+}
+
+export function asrQuotaSnapshot(clock: QuotaClock = DEFAULT_CLOCK): AsrQuotaSnapshot {
+  const { state } = bucket()
+  const now = clock.now()
+  refill(state, now)
+  return {
+    tokens: state.tokens,
+    waitMs: asrQuotaWaitMs(clock),
+    cooling: state.cooldownUntil > now,
+    strikes: state.strikes,
+    capacity: ASR_QUOTA.capacity,
+    refillMs: ASR_QUOTA.refillMs,
+  }
+}
+
 /** Report a success — clears the 429 strike counter. */
 export function asrQuotaReportOk(clock: QuotaClock = DEFAULT_CLOCK): void {
   const { state } = bucket()

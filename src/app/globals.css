@@ -44,93 +44,108 @@
 }
 
 /* ============================================================
-   SLATE AXIOM (v35 — Graphite × Indigo)
-   Full identity replacement for Deep Sentinel / Midnight Navy
-   × Cobalt (v34) and Graphite & Electric Cyan (v27–33).
-   The console moves to a NEUTRAL ground — the blue cast is
-   gone — and reads as a standard, modern SaaS product:
-   • GRAPHITE canvas — true-neutral surfaces (#0b0b0e ground,
-     #141418 cards) with crisp hairline borders. Depth comes
-     from the surface ladder, never from color.
-   • INDIGO accent — the single interaction ink (active nav,
-     focus, primary action, live data), paired with violet as
-     gradient partner only. Calm, professional, enterprise.
-   • Softer geometry — 10px base radius, quieter shadows.
-   Severity semantics (red/orange/amber/blue), L1/L2/L3 level
-   inks (teal/amber/fuchsia) and Inter + JetBrains Mono are
-   untouched.
+   SIGNAL DESK v6.1 (BATCH 12) — full-project UI redesign.
+   Source of truth: upload/BlueTeamDeck-signal-desk-v6-1-design-preview.html
+   (read in full; every value below transcribes it).
+
+   The editorial desk identity:
+   • LIGHT = warm paper — #F6F1E7 canvas, #FBF7EE cards, hairline
+     #C4B797 rules, ink #16130E. Depth = surface ladder + borders,
+     never color cast. 1px borders, no glow.
+   • DARK (default) = stepped ink — #12110F ground, #1B1815 cards,
+     #24201B raised, #2D2821 top, ink #F5EFE3. Zero shadows.
+   • COBALT #0047AB / #9DB8FF — evidence, identity, links, charts.
+   • SIGNAL ORANGE #B93A08 / #FF8A3D — the ONE action that matters,
+     focus rings, current-step highlights, primary buttons.
+   • MINT #065F46 / #5ED6A5 — verified-only (green when checked,
+     success, streaks). Never decorative.
+   • Severity inks: ▲ #BE123C/#F43F5E critical, ◆ #92400E/#F59E0B
+     high, ● #0047AB/#9DB8FF medium, ■ #475569/#A8B3C2 low.
+   • Geometry: 4px radius, hairline borders, 2px structural rules.
+   • Type: Inter + JetBrains Mono; mono eyebrows (.14em tracking,
+     uppercase); tabular numerals everywhere numbers live.
+   • Motion: one .28s cubic-bezier(.22,.9,.28,1) curve; view
+     entrance, queue stagger, draw-once charts; full reduced-motion
+     respect both via data attr and media query.
+
+   Architecture (BATCH 12 fix): semantic :root/.dark vars for
+   shadcn/ui, sd-* role tokens (@theme inline + :root/.dark pairs)
+   for every surface that re-themes with the app — the palette-remap
+   hack is deleted and every legacy utility class was migrated to
+   sd-* by codemod (value-preserving) — plus hand-rolled component
+   classes for the shell/primitives.
    ============================================================ */
 
-/* ---- semantic surface tokens ---------------------------------- */
+/* ---- semantic tokens (shadcn/ui contract) -------------------- */
 :root {
-  --radius: 0.625rem;
-  /* light — neutral paper workspace */
-  --background: #f5f6f8;
-  --foreground: #18181b;
-  --card: #ffffff;
-  --card-foreground: #18181b;
-  --popover: #ffffff;
-  --popover-foreground: #18181b;
-  --primary: #4f46e5;
-  --primary-foreground: #ffffff;
-  --secondary: #f1f2f4;
-  --secondary-foreground: #18181b;
-  --muted: #f1f2f4;
-  --muted-foreground: #5c6070;
-  --accent: #eceef2;
-  --accent-foreground: #18181b;
-  --destructive: #dc2626;
-  --border: #e3e5ea;
-  --input: #e3e5ea;
-  --ring: #4f46e5;
-  --chart-1: #4f46e5;
-  --chart-2: #7c3aed;
-  --chart-3: #059669;
-  --chart-4: #d97706;
-  --chart-5: #dc2626;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #18181b;
-  --sidebar-primary: #4f46e5;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eceef2;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e3e5ea;
-  --sidebar-ring: #4f46e5;
+  /* light — the warm paper desk */
+  --radius: 0.25rem; /* 4px — Signal Desk geometry */
+  --background: #F6F1E7;
+  --foreground: #16130E;
+  --card: #FBF7EE;
+  --card-foreground: #16130E;
+  --popover: #FFFDF7;
+  --popover-foreground: #16130E;
+  --primary: #0047AB;         /* cobalt — evidence/identity ink */
+  --primary-foreground: #FFFFFF;
+  --secondary: #F1E9D8;
+  --secondary-foreground: #16130E;
+  --muted: #F1E9D8;
+  --muted-foreground: #4A4438;
+  --accent: #F4EDDC;
+  --accent-foreground: #16130E;
+  --destructive: #9F1239;
+  --border: #C4B797;
+  --input: #C4B797;
+  --ring: #B93A08;           /* signal orange focus */
+  --chart-1: #0047AB;        /* cobalt */
+  --chart-2: #B93A08;        /* signal orange */
+  --chart-3: #065F46;        /* mint */
+  --chart-4: #92400E;        /* sev-high ink */
+  --chart-5: #9F1239;        /* sev-critical ink */
+  --sidebar: #F1E9D8;
+  --sidebar-foreground: #16130E;
+  --sidebar-primary: #0047AB;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F4EDDC;
+  --sidebar-accent-foreground: #16130E;
+  --sidebar-border: #C4B797;
+  --sidebar-ring: #B93A08;
 }
 
 .dark {
-  /* dark — graphite ops canvas: neutrality is the identity */
-  --background: #0b0b0e;
-  --foreground: #f2f2f5;
-  --card: #141418;
-  --card-foreground: #f2f2f5;
-  --popover: #1a1a20;
-  --popover-foreground: #f2f2f5;
-  --primary: #6366f1;
-  --primary-foreground: #ffffff;
-  --secondary: #1c1c22;
-  --secondary-foreground: #f2f2f5;
-  --muted: #17171c;
-  --muted-foreground: #8f8f9c;
-  --accent: #1e1e26;
-  --accent-foreground: #f2f2f5;
-  --destructive: #f87171;
-  --border: #26262e;
-  --input: #26262e;
-  --ring: #818cf8;
-  --chart-1: #818cf8;
-  --chart-2: #a78bfa;
-  --chart-3: #34d399;
-  --chart-4: #fbbf24;
-  --chart-5: #f87171;
-  --sidebar: #101014;
-  --sidebar-foreground: #f2f2f5;
-  --sidebar-primary: #6366f1;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1e1e26;
-  --sidebar-accent-foreground: #f2f2f5;
-  --sidebar-border: #26262e;
-  --sidebar-ring: #818cf8;
+  /* dark — stepped ink (the default identity) */
+  --background: #12110F;
+  --foreground: #F5EFE3;
+  --card: #1B1815;
+  --card-foreground: #F5EFE3;
+  --popover: #2D2821;
+  --popover-foreground: #F5EFE3;
+  --primary: #9DB8FF;
+  --primary-foreground: #16130E;
+  --secondary: #24201B;
+  --secondary-foreground: #F5EFE3;
+  --muted: #24201B;
+  --muted-foreground: #C9C0AE;
+  --accent: #24201B;
+  --accent-foreground: #F5EFE3;
+  --destructive: #FDA4AF;
+  --border: #383229;
+  --input: #383229;
+  --ring: #FF8A3D;
+  --chart-1: #9DB8FF;
+  --chart-2: #FF8A3D;
+  --chart-3: #5ED6A5;
+  --chart-4: #F59E0B;
+  --chart-5: #F43F5E;
+  --sidebar: #1B1815;
+  --sidebar-foreground: #F5EFE3;
+  --sidebar-primary: #2F5BFF;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #24201B;
+  --sidebar-accent-foreground: #F5EFE3;
+  --sidebar-border: #383229;
+  --sidebar-ring: #FF8A3D;
 }
 
 @layer base {
@@ -140,302 +155,234 @@
   body {
     @apply bg-background text-foreground;
   }
-  /* visible keyboard focus everywhere (WCAG) */
+  /* Signal Desk focus: 2px orange + soft ring, every theme */
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 40%, transparent);
     border-radius: 2px;
   }
 }
 
-/*
-  Palette remap — one @theme block so every legacy utility class
-  (bg-zinc-900/60, text-cyan-300, border-zinc-800, …) renders the
-  Slate Axiom identity with zero component churn.
-  LIGHT values are the default; the dark twins live in html.dark.
-
-  zinc   → graphite neutrals (950 canvas … 100 primary text)
-  cyan   → indigo (primary interaction accent)
-  violet → violet (secondary accent, gradient partner)
-  sky    → azure info sibling (AI analyst, KQL, beginner tips)
-  teal   → emerald (success / benign / L1)
-  yellow → amber (Medium severity / L2)
-  blue   → Low severity
-  red / orange / amber / rose → Critical / High / warning semantics
-*/
-@theme {
-  /* graphite neutrals — light (neutral cool-gray ramp) */
-  --color-zinc-950: #f5f6f8;
-  --color-zinc-900: #ffffff;
-  --color-zinc-800: #e3e5ea;
-  --color-zinc-700: #c9ccd6;
-  --color-zinc-600: #6b7180;
-  --color-zinc-500: #5c6070;
-  --color-zinc-400: #454a59;
-  --color-zinc-300: #33373f;
-  --color-zinc-200: #24262c;
-  --color-zinc-100: #18181b;
-
-  /* indigo accent — light twins darkened for AA on white */
-  --color-cyan-100: #312e81;
-  --color-cyan-200: #3730a3;
-  --color-cyan-300: #4338ca;
-  --color-cyan-400: #4f46e5;
-  --color-cyan-500: #4f46e5;
-  --color-cyan-600: #4338ca;
-  --color-cyan-700: #3730a3;
-
-  /* violet (secondary accent, gradient partner) */
-  --color-violet-200: #4c1d95;
-  --color-violet-300: #5b21b6;
-  --color-violet-400: #6d28d9;
-  --color-violet-500: #7c3aed;
-  --color-violet-600: #6d28d9;
-  --color-violet-700: #5b21b6;
-
-  /* hunt / TaHiTI accent — refined fuchsia, readable on white */
-  --color-fuchsia-200: #86198f;
-  --color-fuchsia-300: #a21caf;
-  --color-fuchsia-400: #c026d3;
-  --color-fuchsia-500: #c026d3;
-  --color-fuchsia-600: #a21caf;
-  --color-fuchsia-700: #86198f;
-  --color-fuchsia-800: #6b21a8;
-
-  /* emerald success (legacy teal classes) */
-  --color-teal-200: #047857;
-  --color-teal-300: #047857;
-  --color-teal-400: #047857;
-  --color-teal-500: #047857;
-  --color-teal-600: #065f46;
-
-  /* emerald success — light twins darkened for AA text on white */
-  --color-emerald-300: #047857;
-  --color-emerald-400: #047857;
-
-  /* Medium severity reads amber (legacy yellow classes) */
-  --color-yellow-300: #b45309;
-  --color-yellow-400: #b45309;
-  --color-yellow-500: #d97706;
-
-  /* semantic severity + status hues — readable dark twins */
-  --color-amber-100: #78350f;
-  --color-amber-200: #b45309;
-  --color-amber-300: #d97706;
-  --color-amber-400: #d97706;
-  --color-red-300: #b91c1c;
-  --color-red-400: #dc2626;
-  --color-red-500: #dc2626;
-  --color-orange-200: #ea580c;
-  --color-orange-300: #c2410c;
-  --color-orange-400: #ea580c;
-  --color-orange-500: #ea580c;
-  --color-rose-300: #be123c;
-  --color-rose-400: #be123c;
-  --color-rose-500: #e11d48;
-  --color-lime-300: #4d7c0d;
-
-  /* azure info sibling (AI analyst, KQL, beginner tips) */
-  --color-sky-200: #0b4fb0;
-  --color-sky-300: #0c5bc8;
-  --color-sky-400: #0c5bc8;
-  --color-sky-500: #2563eb;
-  --color-sky-600: #1d4ed8;
-
-  /* Low severity = blue */
-  --color-blue-300: #1d4ed8;
-  --color-blue-400: #2563eb;
-  --color-blue-500: #2563eb;
-
-  /* named identity tokens (legacy names, new inks) */
-  --color-neon-lime: #4f46e5;
-  --color-neon-mint: #6d28d9;
-  --color-neon-gold: #b45309;
-}
-
-/* DARK — the graphite identity, scoped under html.dark */
-html.dark {
-  --color-zinc-950: #0b0b0e;
-  --color-zinc-900: #141418;
-  --color-zinc-800: #26262e;
-  --color-zinc-700: #33333c;
-  --color-zinc-600: #7a7a86;
-  --color-zinc-500: #8f8f9c;
-  --color-zinc-400: #a6a6b3;
-  --color-zinc-300: #bcbcc7;
-  --color-zinc-200: #d4d4db;
-  --color-zinc-100: #f2f2f5;
-
-  /* indigo accent — dark twins */
-  --color-cyan-100: #e0e7ff;
-  --color-cyan-200: #c7d2fe;
-  --color-cyan-300: #a5b4fc;
-  --color-cyan-400: #818cf8;
-  --color-cyan-500: #6366f1;
-  --color-cyan-600: #4f46e5;
-  --color-cyan-700: #4338ca;
-
-  --color-violet-200: #ddd6fe;
-  --color-violet-300: #c4b5fd;
-  --color-violet-400: #a78bfa;
-  --color-violet-500: #8b5cf6;
-  --color-violet-600: #7c3aed;
-  --color-violet-700: #8b5cf6;
-
-  --color-fuchsia-200: #e9d5ff;
-  --color-fuchsia-300: #d8b4fe;
-  --color-fuchsia-400: #c084fc;
-  --color-fuchsia-500: #a855f7;
-  --color-fuchsia-600: #9333ea;
-  --color-fuchsia-700: #7e22ce;
-  --color-fuchsia-800: #6b21a8;
-
-  --color-teal-200: #a7f3d0;
-  --color-teal-300: #6ee7b7;
-  --color-teal-400: #34d399;
-  --color-teal-500: #10b981;
-  --color-teal-600: #059669;
-
-  --color-emerald-300: #6ee7b7;
-  --color-emerald-400: #34d399;
-
-  --color-yellow-300: #fcd34d;
-  --color-yellow-400: #fbbf24;
-  --color-yellow-500: #f59e0b;
-
-  --color-amber-100: #fef3c7;
-  --color-amber-200: #fde68a;
-  --color-amber-300: #fcd34d;
-  --color-amber-400: #fbbf24;
-  --color-red-300: #fca5a5;
-  --color-red-400: #f87171;
-  --color-red-500: #ef4444;
-  --color-orange-200: #fdba74;
-  --color-orange-300: #fdba74;
-  --color-orange-400: #fb923c;
-  --color-orange-500: #f97316;
-  --color-rose-300: #fda4af;
-  --color-rose-400: #fb7185;
-  --color-rose-500: #f43f5e;
-  --color-lime-300: #bef264;
-
-  --color-sky-200: #bae0ff;
-  --color-sky-300: #8cc6ff;
-  --color-sky-400: #66b2ff;
-  --color-sky-500: #3d8bff;
-  --color-sky-600: #2f6fe0;
-
-  --color-blue-300: #93c5fd;
-  --color-blue-400: #60a5fa;
-  --color-blue-500: #3b82f6;
-
-  --color-neon-lime: #818cf8;
-  --color-neon-mint: #a78bfa;
-  --color-neon-gold: #fbbf24;
-}
-
-/* chart structural colors — consumed by recharts props via var() */
-:root {
-  --chart-grid: #e6e8ec;
-  --chart-tick: #5c6070;
-  --chart-tick-strong: #33373f;
-  --chart-tip-bg: rgba(255, 255, 255, 0.9);
-  --chart-tip-border: rgba(228, 230, 236, 0.8);
-  --chart-tip-text: #33373f;
-  --chart-cursor: rgba(79, 70, 229, 0.05);
-}
-html.dark {
-  --chart-grid: #232329;
-  --chart-tick: #8f8f9c;
-  --chart-tick-strong: #bcbcc7;
-  --chart-tip-bg: rgba(20, 20, 26, 0.92);
-  --chart-tip-border: rgba(51, 51, 60, 0.7);
-  --chart-tip-text: #d4d4db;
-  --chart-cursor: rgba(129, 140, 248, 0.05);
-}
-/* recharts tooltips become glass: the translucent --chart-tip-bg
-   above needs a backdrop blur to read as frosted, not muddy */
-.recharts-default-tooltip {
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
-  backdrop-filter: blur(12px) saturate(160%);
-}
-
-/* RangeMark logo ink — one var pair so the same SVG flips with the theme */
-:root {
-  --mark-line: #4f46e5;
-  --mark-line2: #7c3aed;
-  --mark-fill: #ffffff;
-  --mark-gold: #d97706;
-}
-html.dark {
-  --mark-line: #818cf8;
-  --mark-line2: #a78bfa;
-  --mark-fill: #101014;
-  --mark-gold: #fbbf24;
-}
-
 /* ============================================================
-   AXIOM MATERIAL (v35) — graphite surfaces, indigo edges.
-   Content surfaces are SOLID graphite steps with crisp 1px
-   borders and a whisper of shadow. Frosted glass survives only
-   on floating chrome: command palette (.glass-pop), dialogs
-   (.glass-modal), native-style tooltips. Inputs and segmented
-   controls sit in quiet recessed wells.
-   Materials: .glass (top bar / sidebar chrome) · .glass-card
-   (panels — solid) · .glass-pop (menus/palette — glass) ·
-   .glass-modal (dialogs — glass) · .glass-inset (wells) ·
-   .glass-field (inputs) · .glass-btn (secondary actions)
-   Severity inks, focus rings and text contrast are untouched.
+   SIGNAL DESK SEMANTIC TOKENS (BATCH 12 fix) — the palette-remap
+   @theme hack is retired. Every legacy utility class was migrated
+   to sd-* utilities; these are the EXACT value-pairs the remap
+   held, so rendering is byte-identical (pair-proofed). Names are
+   roles: ink/sec/line/surface/base (neutrals), cobalt* (evidence),
+   mint* (verified), sevhigh/sevcrit/sevlow (severity), orange*
+   (the one action). Long-tail shades the old remap never covered
+   (raw Tailwind leaks) were mapped to the nearest role — 126 fixes,
+   listed in the v220 report.
    ============================================================ */
-
-/* ---- material tokens ------------------------------------------ */
+@theme inline {
+  --color-sd-base: var(--color-sd-base);
+  --color-sd-cobalt: var(--color-sd-cobalt);
+  --color-sd-cobalt-btn: var(--color-sd-cobalt-btn);
+  --color-sd-cobalt-btn-deep: var(--color-sd-cobalt-btn-deep);
+  --color-sd-cobalt-deep: var(--color-sd-cobalt-deep);
+  --color-sd-cobalt-dim: var(--color-sd-cobalt-dim);
+  --color-sd-cobalt-dim-2: var(--color-sd-cobalt-dim-2);
+  --color-sd-cobalt-dim-3: var(--color-sd-cobalt-dim-3);
+  --color-sd-cobalt-fixed: var(--color-sd-cobalt-fixed);
+  --color-sd-cobalt-fixed-text: var(--color-sd-cobalt-fixed-text);
+  --color-sd-cobalt-ink: var(--color-sd-cobalt-ink);
+  --color-sd-cobalt-mid: var(--color-sd-cobalt-mid);
+  --color-sd-cobalt-pale: var(--color-sd-cobalt-pale);
+  --color-sd-cobalt-text: var(--color-sd-cobalt-text);
+  --color-sd-cobalt-wash: var(--color-sd-cobalt-wash);
+  --color-sd-cobalt-wash-2: var(--color-sd-cobalt-wash-2);
+  --color-sd-ink: var(--color-sd-ink);
+  --color-sd-ink-2: var(--color-sd-ink-2);
+  --color-sd-line: var(--color-sd-line);
+  --color-sd-line-soft: var(--color-sd-line-soft);
+  --color-sd-mint: var(--color-sd-mint);
+  --color-sd-mint-btn: var(--color-sd-mint-btn);
+  --color-sd-mint-deep: var(--color-sd-mint-deep);
+  --color-sd-mint-text: var(--color-sd-mint-text);
+  --color-sd-mint-wash: var(--color-sd-mint-wash);
+  --color-sd-orange-btn: var(--color-sd-orange-btn);
+  --color-sd-orange-ink: var(--color-sd-orange-ink);
+  --color-sd-orange-text: var(--color-sd-orange-text);
+  --color-sd-sec: var(--color-sd-sec);
+  --color-sd-sec-dim: var(--color-sd-sec-dim);
+  --color-sd-sec-mid: var(--color-sd-sec-mid);
+  --color-sd-sec-strong: var(--color-sd-sec-strong);
+  --color-sd-sevcrit: var(--color-sd-sevcrit);
+  --color-sd-sevcrit-btn: var(--color-sd-sevcrit-btn);
+  --color-sd-sevcrit-btn-soft: var(--color-sd-sevcrit-btn-soft);
+  --color-sd-sevcrit-soft: var(--color-sd-sevcrit-soft);
+  --color-sd-sevhigh: var(--color-sd-sevhigh);
+  --color-sd-sevhigh-btn: var(--color-sd-sevhigh-btn);
+  --color-sd-sevhigh-btn-yellow: var(--color-sd-sevhigh-btn-yellow);
+  --color-sd-sevhigh-ink: var(--color-sd-sevhigh-ink);
+  --color-sd-sevhigh-text: var(--color-sd-sevhigh-text);
+  --color-sd-sevlow: var(--color-sd-sevlow);
+  --color-sd-sevlow-deep: var(--color-sd-sevlow-deep);
+  --color-sd-surface: var(--color-sd-surface);
+}
 :root {
-  --glass-blur: 16px;
-  --glass-sat: 160%;
-  --glass-chrome: #ffffff;
-  --glass-card: #ffffff;
-  --glass-pop: rgba(255, 255, 255, 0.92);
-  --glass-modal: rgba(255, 255, 255, 0.94);
-  --glass-inset: #f1f2f5;
-  --glass-field: #f4f5f7;
-  --glass-btn: #f7f8fa;
-  --glass-border: #e3e5ea;
-  --glass-edge-hi: rgba(255, 255, 255, 0.95);
-  --glass-edge-lo: rgba(255, 255, 255, 0.5);
-  --glass-sheen: rgba(255, 255, 255, 0.42);
-  --glass-shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 2px 8px -2px rgba(24, 24, 27, 0.06);
-  --glass-shadow-pop: 0 4px 12px -6px rgba(24, 24, 27, 0.12), 0 24px 56px -16px rgba(24, 24, 27, 0.25);
-  --glass-well: inset 0 1px 2px rgba(24, 24, 27, 0.05), inset 0 0 0 1px rgba(24, 24, 27, 0.03);
-  --glass-well-top: rgba(24, 24, 27, 0.03);
+  --color-sd-base: #F6F1E7;
+  --color-sd-cobalt: #0047AB;
+  --color-sd-cobalt-btn: #0047AB;
+  --color-sd-cobalt-btn-deep: #003A8C;
+  --color-sd-cobalt-deep: #0A55C8;
+  --color-sd-cobalt-dim: #002E70;
+  --color-sd-cobalt-dim-2: #003A8C;
+  --color-sd-cobalt-dim-3: #002E70;
+  --color-sd-cobalt-fixed: #DCE8FF;
+  --color-sd-cobalt-fixed-text: #9DB8FF;
+  --color-sd-cobalt-ink: #00245C;
+  --color-sd-cobalt-mid: #3D6BD8;
+  --color-sd-cobalt-pale: #9DB8FF;
+  --color-sd-cobalt-text: #3D6BD8;
+  --color-sd-cobalt-wash: #DCE8FF;
+  --color-sd-cobalt-wash-2: #DCE8FF;
+  --color-sd-ink: #16130E;
+  --color-sd-ink-2: #1D1A14;
+  --color-sd-line: #C4B797;
+  --color-sd-line-soft: #DCD2BA;
+  --color-sd-mint: #065F46;
+  --color-sd-mint-btn: #054D3A;
+  --color-sd-mint-deep: #043F30;
+  --color-sd-mint-text: #0A7D5A;
+  --color-sd-mint-wash: #D9F2E3;
+  --color-sd-orange-btn: #C2410C;
+  --color-sd-orange-ink: #B93A08;
+  --color-sd-orange-text: #C2410C;
+  --color-sd-sec: #38322A;
+  --color-sd-sec-dim: #6E6656;
+  --color-sd-sec-mid: #4A4438;
+  --color-sd-sec-strong: #2A251E;
+  --color-sd-sevcrit: #BE123C;
+  --color-sd-sevcrit-btn: #9F1239;
+  --color-sd-sevcrit-btn-soft: #9F1239;
+  --color-sd-sevcrit-soft: #BE123C;
+  --color-sd-sevhigh: #92400E;
+  --color-sd-sevhigh-btn: #B45309;
+  --color-sd-sevhigh-btn-yellow: #B45309;
+  --color-sd-sevhigh-ink: #78350F;
+  --color-sd-sevhigh-text: #B45309;
+  --color-sd-sevlow: #475569;
+  --color-sd-sevlow-deep: #3E4A5C;
+  --color-sd-surface: #FBF7EE;
 }
 html.dark {
-  --glass-chrome: #101014;
-  --glass-card: #141418;
-  --glass-pop: rgba(20, 20, 26, 0.92);
-  --glass-modal: rgba(16, 16, 20, 0.94);
-  --glass-inset: #17171c;
-  --glass-field: #17171c;
-  --glass-btn: #1e1e24;
-  --glass-border: #26262e;
-  --glass-edge-hi: rgba(255, 255, 255, 0.08);
-  --glass-edge-lo: rgba(255, 255, 255, 0.03);
-  --glass-sheen: rgba(255, 255, 255, 0.02);
-  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
-  --glass-shadow-pop: 0 4px 12px -6px rgba(0, 0, 0, 0.42), 0 28px 64px -16px rgba(0, 0, 0, 0.62);
-  --glass-well: inset 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.02);
-  --glass-well-top: rgba(0, 0, 0, 0.2);
+  --color-sd-base: #12110F;
+  --color-sd-cobalt: #9DB8FF;
+  --color-sd-cobalt-btn: #2F5BFF;
+  --color-sd-cobalt-btn-deep: #2F5BFF;
+  --color-sd-cobalt-deep: #9DB8FF;
+  --color-sd-cobalt-dim: #6E93D6;
+  --color-sd-cobalt-dim-2: #46619C;
+  --color-sd-cobalt-dim-3: #2B3B5E;
+  --color-sd-cobalt-fixed: #DCE8FF;
+  --color-sd-cobalt-fixed-text: #9DB8FF;
+  --color-sd-cobalt-ink: #22304D;
+  --color-sd-cobalt-mid: #8CA8F2;
+  --color-sd-cobalt-pale: #DCE8FF;
+  --color-sd-cobalt-text: #9DB8FF;
+  --color-sd-cobalt-wash: #2B3B5E;
+  --color-sd-cobalt-wash-2: #33415E;
+  --color-sd-ink: #F5EFE3;
+  --color-sd-ink-2: #EDE6D6;
+  --color-sd-line: #383229;
+  --color-sd-line-soft: #453E33;
+  --color-sd-mint: #5ED6A5;
+  --color-sd-mint-btn: #3BBE8B;
+  --color-sd-mint-deep: #2A9A70;
+  --color-sd-mint-text: #5ED6A5;
+  --color-sd-mint-wash: #123528;
+  --color-sd-orange-btn: #FF7A29;
+  --color-sd-orange-ink: #FF8A3D;
+  --color-sd-orange-text: #FF8A3D;
+  --color-sd-sec: #D6CEBE;
+  --color-sd-sec-dim: #8A8171;
+  --color-sd-sec-mid: #C9C0AE;
+  --color-sd-sec-strong: #E3DCCB;
+  --color-sd-sevcrit: #F43F5E;
+  --color-sd-sevcrit-btn: #F43F5E;
+  --color-sd-sevcrit-btn-soft: #FDA4AF;
+  --color-sd-sevcrit-soft: #FDA4AF;
+  --color-sd-sevhigh: #F59E0B;
+  --color-sd-sevhigh-btn: #FF8A3D;
+  --color-sd-sevhigh-btn-yellow: #F59E0B;
+  --color-sd-sevhigh-ink: #3B2A10;
+  --color-sd-sevhigh-text: #6E4A12;
+  --color-sd-sevlow: #A8B3C2;
+  --color-sd-sevlow-deep: #A8B3C2;
+  --color-sd-surface: #1B1815;
 }
 
-/* ---- ambient canvas — the graphite ground ----------------
-   Dark is a neutral graphite sheet with one breath of indigo
-   at the very top of the viewport (ambience at ≤5% alpha,
-   never a glow band). Light keeps a whisper of lift so white
-   panels read as elevated above the paper ground. */
-body {
-  background: #f5f6f8;
+/* ---- raw ink variables (hand-written component classes below) -- */
+:root {
+  --ink: #16130E;
+  --sec: #4A4438;
+  --cobalt: #0047AB;
+  --cobalt-btn: #0047AB;
+  --on-cobalt: #FFFFFF;
+  --orange: #B93A08;
+  --orange-btn: #C2410C;
+  --on-orange: #FFFFFF;
+  --mint: #065F46;
+  --mint-bg: #D9F2E3;
+  --danger: #9F1239;
+  --danger-bg: #FBE3E8;
+  --sev-critical: #BE123C;
+  --sev-high: #92400E;
+  --sev-medium: #0047AB;
+  --sev-low: #475569;
+  --sev-verified: #065F46;
+  --line: #C4B797;
+  --soft: #DCD2BA;
+  --surface: #FBF7EE;
+  --surface2: #F1E9D8;
+  --surface3: #E9DFC9;
+  --hover: #F4EDDC;
+  --elevated: #FFFDF7;
+  --paper: #F3EAD8;
+  --bg: #F6F1E7;
+  --ease: cubic-bezier(.22, .9, .28, 1);
+  --dur: 0.28s;
+  --grain: radial-gradient(rgba(22, 19, 14, 0.055) 1px, transparent 1.4px),
+    radial-gradient(rgba(22, 19, 14, 0.035) 1px, transparent 1.4px);
 }
-html.dark body {
-  background: #0b0b0e;
+html.dark {
+  --ink: #F5EFE3;
+  --sec: #C9C0AE;
+  --cobalt: #9DB8FF;
+  --cobalt-btn: #2F5BFF;
+  --on-cobalt: #FFFFFF;
+  --orange: #FF8A3D;
+  --orange-btn: #FF7A29;
+  --on-orange: #16130E;
+  --mint: #5ED6A5;
+  --mint-bg: #123528;
+  --danger: #FDA4AF;
+  --danger-bg: #3B1220;
+  --sev-critical: #F43F5E;
+  --sev-high: #F59E0B;
+  --sev-medium: #9DB8FF;
+  --sev-low: #A8B3C2;
+  --sev-verified: #5ED6A5;
+  --line: #383229;
+  --soft: #383229;
+  --surface: #1B1815;
+  --surface2: #24201B;
+  --surface3: #2D2821;
+  --hover: #24201B;
+  --elevated: #2D2821;
+  --paper: #221E18;
+  --bg: #12110F;
+  --grain: radial-gradient(rgba(245, 239, 227, 0.045) 1px, transparent 1.4px),
+    radial-gradient(rgba(245, 239, 227, 0.03) 1px, transparent 1.4px);
+}
+
+/* ---- ambient canvas: the editorial ground ----------------
+   Light: warm paper with a faint top lift. Dark: flat ink.
+   No radial color blooms — Signal Desk depth is borders. */
+body {
+  background: var(--bg);
 }
 body::before {
   content: '';
@@ -444,276 +391,249 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(1500px 950px at 50% 30%, rgba(255, 255, 255, 0.5), transparent 70%),
-    #f5f6f8;
+    radial-gradient(1500px 900px at 50% 20%, rgba(255, 253, 247, 0.55), transparent 70%),
+    var(--bg);
 }
 html.dark body::before {
-  background:
-    radial-gradient(1700px 760px at 50% -12%, rgba(99, 102, 241, 0.05), transparent 62%),
-    radial-gradient(1200px 900px at 50% 115%, rgba(0, 0, 0, 0.42), transparent 70%),
-    #0b0b0e;
+  background: var(--bg);
 }
 
-/* brand accent — indigo → violet, quiet two-ink gradient for short labels */
+/* chart structural tokens — consumed by recharts via var() */
+:root {
+  --chart-grid: #DCD2BA;
+  --chart-tick: #4A4438;
+  --chart-tick-strong: #16130E;
+  --chart-tip-bg: rgba(255, 253, 247, 0.95);
+  --chart-tip-border: rgba(196, 183, 151, 0.9);
+  --chart-tip-text: #16130E;
+  --chart-cursor: rgba(0, 71, 171, 0.06);
+}
+html.dark {
+  --chart-grid: #383229;
+  --chart-tick: #C9C0AE;
+  --chart-tick-strong: #F5EFE3;
+  --chart-tip-bg: rgba(45, 40, 33, 0.95);
+  --chart-tip-border: rgba(56, 50, 41, 0.9);
+  --chart-tip-text: #F5EFE3;
+  --chart-cursor: rgba(157, 184, 255, 0.07);
+}
+.recharts-default-tooltip {
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+}
+
+/* RangeMark logo ink — cobalt + orange reticle on the desk surface */
+:root {
+  --mark-line: #0047AB;
+  --mark-line2: #B93A08;
+  --mark-fill: #FBF7EE;
+  --mark-gold: #B93A08;
+}
+html.dark {
+  --mark-line: #9DB8FF;
+  --mark-line2: #FF8A3D;
+  --mark-fill: #1B1815;
+  --mark-gold: #FF8A3D;
+}
+
+/* brand gradient — cobalt → signal orange, the desk's two inks */
 .text-neon-gradient {
-  background-image: linear-gradient(100deg, #4f46e5 0%, #7c3aed 100%);
+  background-image: linear-gradient(100deg, var(--cobalt) 0%, var(--orange) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
-.dark .text-neon-gradient {
-  background-image: linear-gradient(100deg, #818cf8 0%, #a78bfa 100%);
+
+/* ============================================================
+   MATERIAL — Signal Desk surfaces. 1px hairlines on cards, zero
+   shadows in dark, one soft lift on light hover. The legacy glass-*
+   names survive (dozens of call sites) with new material meaning:
+   .glass        chrome (top bar / rail) — surface + hairline
+   .glass-card   content panels — surface + 1px line
+   .glass-pop    floating chrome (menus, palette) — elevated ink
+   .glass-modal  dialogs — elevated ink
+   .glass-inset  wells — surface2
+   .glass-field  inputs — surface + hairline
+   .glass-btn    secondary buttons — surface + hairline
+   ============================================================ */
+:root {
+  --glass-chrome: #FBF7EE;
+  --glass-card: #FBF7EE;
+  --glass-pop: rgba(255, 253, 247, 0.97);
+  --glass-modal: rgba(255, 253, 247, 0.98);
+  --glass-inset: #F1E9D8;
+  --glass-field: #FBF7EE;
+  --glass-btn: #FBF7EE;
+  --glass-border: #C4B797;
+  --glass-edge-hi: rgba(255, 255, 255, 0.7);
+  --glass-edge-lo: rgba(255, 255, 255, 0.3);
+  --glass-sheen: rgba(255, 255, 255, 0.35);
+  --glass-shadow: 0 1px 2px rgba(22, 19, 14, 0.08);
+  --glass-shadow-pop: 0 4px 12px -6px rgba(22, 19, 14, 0.12), 0 24px 56px -16px rgba(22, 19, 14, 0.25);
+  --glass-well: inset 0 1px 2px rgba(22, 19, 14, 0.05);
+  --glass-well-top: rgba(22, 19, 14, 0.03);
+}
+html.dark {
+  --glass-chrome: #1B1815;
+  --glass-card: #1B1815;
+  --glass-pop: rgba(45, 40, 33, 0.97);
+  --glass-modal: rgba(45, 40, 33, 0.98);
+  --glass-inset: #24201B;
+  --glass-field: #1B1815;
+  --glass-btn: #24201B;
+  --glass-border: #383229;
+  --glass-edge-hi: rgba(245, 239, 227, 0.07);
+  --glass-edge-lo: rgba(245, 239, 227, 0.02);
+  --glass-sheen: rgba(245, 239, 227, 0.02);
+  --glass-shadow: none;
+  --glass-shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.38);
+  --glass-well: none;
+  --glass-well-top: rgba(0, 0, 0, 0.15);
 }
 
-/* ---- chrome material: top bar, sidebar, ticker, mobile nav ----
-   solid, quiet chrome — the console frame, not a pane of glass */
 .glass {
   background-color: var(--glass-chrome);
   border-color: var(--glass-border);
 }
-
-/* ---- card material: content panels, KPI tiles — solid ---- */
 .glass-card {
   position: relative;
   background-color: var(--glass-card);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
 }
-
-/* ---- pop material: menus, command palette, notification panel ----
-   the ONLY true glass — floating chrome over the graphite canvas */
 .glass-pop {
   position: relative;
   background-color: var(--glass-pop);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
   border-color: var(--glass-border);
   box-shadow: var(--glass-shadow-pop);
 }
-
-/* ---- modal material: dialogs, sheets — glass like pops ---- */
+/* v91c keep: no `position` on .glass-modal — unlayered CSS would beat
+   Tailwind's layered .fixed utility and demote Radix dialogs to
+   in-flow elements (the "blank screen" drawer bug). */
 .glass-modal {
-  position: relative;
   background-color: var(--glass-modal);
-  -webkit-backdrop-filter: blur(26px) saturate(170%);
-  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
   border-color: var(--glass-border);
   box-shadow: var(--glass-shadow-pop);
 }
-
-/* signature specular rim — floating glass only (pops, modals).
-   Brighter top-left / bottom-right, dimmer on the sides: reads as
-   a lit glass edge, not a glow. Needs no element restructure. */
+/* Signal Desk: floating chrome keeps ONE quiet hairline rim — no
+   specular gradient ring (the v6 polish reads flat + bordered). */
 .glass-pop::after,
 .glass-modal::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    165deg,
-    var(--glass-edge-hi) 0%,
-    var(--glass-edge-lo) 16%,
-    transparent 38%,
-    transparent 62%,
-    var(--glass-edge-lo) 84%,
-    var(--glass-edge-hi) 100%
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
+  content: none;
 }
-
-/* ---- well material: segmented controls, chips, info boxes ----
-   (background + shadow only — borders keep whatever utilities the
-   host already carries, so hover:border-* classes stay effective) */
 .glass-inset {
   background: var(--glass-inset);
-  box-shadow: var(--glass-well);
+  box-shadow: none;
+  border-color: var(--glass-border);
 }
-
-/* ---- field material: inputs, textareas, select triggers ----
-   (no box-shadow — focus rings must win; the top-of-well shading
-   is faked with a background gradient so it can never collide) */
 .glass-field {
   background-color: var(--glass-field);
-  background-image: linear-gradient(180deg, var(--glass-well-top), transparent 9px);
+  background-image: none;
 }
-
-/* ---- button material: secondary / outline actions ---- */
 .glass-btn {
   background: var(--glass-btn);
   border-color: var(--glass-border);
-  transition: filter 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 .glass-btn:not(:focus-visible) {
-  box-shadow: inset 0 1px 0 var(--glass-edge-hi), 0 1px 2px rgba(9, 9, 11, 0.08);
+  box-shadow: none;
 }
 .glass-btn:hover {
-  background: color-mix(in srgb, var(--glass-btn) 70%, var(--primary) 6%);
-  /* token-driven hover rim (replaces per-view hover:border-cyan-* utilities
-      that this unlayered class would otherwise override) */
-  border-color: color-mix(in srgb, var(--ring) 32%, var(--glass-border));
-  filter: brightness(1.05);
+  background: var(--hover);
+  border-color: var(--sec);
+  filter: none;
 }
 .dark .glass-btn:hover {
-  filter: brightness(1.14);
+  filter: none;
 }
 .glass-btn:active {
-  filter: brightness(0.98);
+  filter: brightness(0.97);
 }
 .glass-btn:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 45%, transparent), inset 0 1px 0 var(--glass-edge-hi);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 40%, transparent);
 }
 
-/* ---- the glass unifier — RETIRED (v33) ------------------------
-   Hand-rolled translucent panels (bg-zinc-900/40…70) no longer
-   get frosted: the canvas is a solid sheet, so those fills read
-   as solid tinted surfaces — exactly the intent.
-   The .glass-pop/.glass-modal materials carry the only glass. */
-
-/* ---- graceful degradation ---------------------------------- */
-/* browsers without backdrop-filter: solid, fully legible surfaces */
-@supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
-  :root {
-    --glass-pop: #ffffff;
-    --glass-modal: #ffffff;
-  }
-  html.dark {
-    --glass-pop: #1a1a20;
-    --glass-modal: #141418;
-  }
-  .glass-pop::after,
-  .glass-modal::after {
-    content: none;
-  }
-}
-
-/* a11y: honor the reduced-transparency preference — solid surfaces */
-@media (prefers-reduced-transparency: reduce) {
-  :root {
-    --glass-pop: #ffffff;
-    --glass-modal: #ffffff;
-  }
-  html.dark {
-    --glass-pop: #1a1a20;
-    --glass-modal: #141418;
-  }
-  .glass-pop,
-  .glass-modal {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-  .glass-pop::after,
-  .glass-modal::after {
-    content: none;
-  }
-}
-
-/* soft elevation (replaces the old colored glow rings) */
-.glow-cyan { box-shadow: 0 1px 2px rgba(9, 9, 11, 0.06), 0 4px 16px -8px rgba(79, 70, 229, 0.2); }
-.glow-violet { box-shadow: 0 1px 2px rgba(9, 9, 11, 0.06), 0 4px 16px -8px rgba(124, 58, 237, 0.2); }
-.dark .glow-cyan { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(129, 140, 248, 0.14); }
-.dark .glow-violet { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px -8px rgba(167, 139, 250, 0.14); }
+/* legacy glow helpers → flat Signal Desk accents */
+.glow-cyan { box-shadow: 0 1px 2px rgba(22, 19, 14, 0.08); }
+.glow-violet { box-shadow: 0 1px 2px rgba(22, 19, 14, 0.08); }
+.dark .glow-cyan, .dark .glow-violet { box-shadow: none; }
 
 /* scrollbar + selection in theme */
-::selection { background: rgba(129, 140, 248, 0.26); }
+::selection { background: color-mix(in srgb, var(--orange) 30%, transparent); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #c9ccd6;
-  border: 2px solid #f5f6f8;
-  border-radius: 8px;
+  background: var(--soft);
+  border: 2px solid var(--bg);
+  border-radius: 6px;
 }
-::-webkit-scrollbar-thumb:hover { background: #b4b8c2; }
-.dark ::-webkit-scrollbar-thumb {
-  background: #2e2e36;
-  border-color: #0b0b0e;
-}
-.dark ::-webkit-scrollbar-thumb:hover { background: #3a3a44; }
+::-webkit-scrollbar-thumb:hover { background: var(--sec); }
 
 /* ============================================================
-   MOTION & INTERACTION LAYER — restrained by design.
-   Entrance fades, small hover shifts, focus and reward feedback.
-   Pure CSS — no JS libraries, no payload growth.
+   MOTION — one curve (.22,.9,.28,1), draw-once, honest reduced-
+   motion (both data-motion attr and the media query).
    ============================================================ */
-
-/* --- entrance: fade-up (views, cards, panels) --- */
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-.animate-fade-up { animation: fade-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-fade-up { animation: fade-up 0.34s var(--ease) both; }
 
-/* stagger direct children of a grid/stack on mount */
-.stagger-children > * { animation: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stagger-children > * { animation: fade-up 0.3s var(--ease) both; }
 .stagger-children > *:nth-child(1)  { animation-delay: 0.02s; }
-.stagger-children > *:nth-child(2)  { animation-delay: 0.06s; }
-.stagger-children > *:nth-child(3)  { animation-delay: 0.1s; }
-.stagger-children > *:nth-child(4)  { animation-delay: 0.14s; }
-.stagger-children > *:nth-child(5)  { animation-delay: 0.18s; }
-.stagger-children > *:nth-child(6)  { animation-delay: 0.22s; }
-.stagger-children > *:nth-child(7)  { animation-delay: 0.26s; }
-.stagger-children > *:nth-child(8)  { animation-delay: 0.3s; }
-.stagger-children > *:nth-child(9)  { animation-delay: 0.34s; }
-.stagger-children > *:nth-child(10) { animation-delay: 0.38s; }
-.stagger-children > *:nth-child(11) { animation-delay: 0.42s; }
-.stagger-children > *:nth-child(12) { animation-delay: 0.46s; }
+.stagger-children > *:nth-child(2)  { animation-delay: 0.07s; }
+.stagger-children > *:nth-child(3)  { animation-delay: 0.12s; }
+.stagger-children > *:nth-child(4)  { animation-delay: 0.17s; }
+.stagger-children > *:nth-child(5)  { animation-delay: 0.22s; }
+.stagger-children > *:nth-child(6)  { animation-delay: 0.27s; }
+.stagger-children > *:nth-child(7)  { animation-delay: 0.32s; }
+.stagger-children > *:nth-child(8)  { animation-delay: 0.37s; }
+.stagger-children > *:nth-child(9)  { animation-delay: 0.42s; }
+.stagger-children > *:nth-child(10) { animation-delay: 0.47s; }
+.stagger-children > *:nth-child(11) { animation-delay: 0.52s; }
+.stagger-children > *:nth-child(12) { animation-delay: 0.57s; }
 
-/* --- entrance: scale-in (banners, popovers) --- */
 @keyframes scale-in {
   from { opacity: 0; transform: translate(-50%, -8px) scale(0.96); }
   to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
-.animate-scale-in { animation: scale-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-scale-in { animation: scale-in 0.28s var(--ease) both; }
 
-/* --- entrance: command palette (drops from top center) --- */
 @keyframes palette-in {
   from { opacity: 0; transform: translateY(-8px) scale(0.98); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
-.animate-palette-in { animation: palette-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-palette-in { animation: palette-in 0.22s var(--ease) both; }
 
-/* --- micro-interaction: card hover = border brighten + soft lift --- */
+/* card hover: border brighten; light keeps a whisper of lift */
 .card-hover {
-  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease, filter 0.2s ease;
+  transition: border-color var(--dur) var(--ease), background-color 0.45s ease, box-shadow var(--dur) var(--ease);
 }
 .card-hover:hover {
-  transform: translateY(-1px);
-  border-color: rgba(79, 70, 229, 0.4);
-  box-shadow: 0 6px 18px -10px rgba(24, 24, 27, 0.22), 0 1px 2px rgba(24, 24, 27, 0.05);
-  filter: brightness(1.02);
+  border-color: var(--sec);
 }
-.dark .card-hover:hover {
-  border-color: rgba(129, 140, 248, 0.32);
-  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.3);
+html:not(.dark) .card-hover:hover {
+  box-shadow: 0 6px 18px rgba(22, 19, 14, 0.10);
 }
 
-/* quieter variant for large panels: border brighten only */
-.panel-hover { transition: border-color 0.2s ease, box-shadow 0.2s ease; }
-.panel-hover:hover {
-  border-color: rgba(79, 70, 229, 0.38);
-}
-.dark .panel-hover:hover {
-  border-color: rgba(129, 140, 248, 0.28);
-}
+.panel-hover { transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.panel-hover:hover { border-color: var(--sec); }
 
-/* button / row press feedback */
 .press { transition: transform 0.1s ease; }
-.press:active { transform: scale(0.98); }
+.press:active { transform: scale(0.985); }
 
-/* --- reward feedback (gamification stays, visuals calmed) --- */
-/* shimmering sweep across progress bars */
+/* reward juice — retained, re-inked */
 .xp-shimmer { position: relative; overflow: hidden; }
 .xp-shimmer::after {
   content: '';
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
   animation: xp-sweep 2.4s ease-in-out infinite;
 }
 @keyframes xp-sweep {
@@ -721,67 +641,48 @@ html.dark body::before {
   55%  { transform: translateX(100%); }
   100% { transform: translateX(100%); }
 }
-
-/* floating "+N XP" that rises and dissolves */
 @keyframes xp-float {
   0%   { opacity: 0; transform: translateY(6px) scale(0.8); }
   18%  { opacity: 1; transform: translateY(0) scale(1); }
   70%  { opacity: 1; transform: translateY(-14px); }
   100% { opacity: 0; transform: translateY(-24px); }
 }
-.xp-float { animation: xp-float 2.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.xp-float { animation: xp-float 2.2s var(--ease) both; }
 
-/* hero chrome (rank-up banner, featured bars) — glass panel */
+/* hero chrome — flat bordered panel */
 .edge-gradient {
-  border: 1px solid var(--glass-border);
-  background: var(--glass-pop);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
-  box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
+  border: 1px solid var(--line);
+  background: var(--elevated);
+  box-shadow: var(--glass-shadow-pop);
 }
 
-/* subtle breathing tint for "live" badges (no strobing) */
 @keyframes glow-breathe {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(129, 140, 248, 0); }
-  50%      { box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.15); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--orange) 0%, transparent); }
+  50%      { box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 22%, transparent); }
 }
 .animate-glow-breathe { animation: glow-breathe 2.8s ease-in-out infinite; }
-:root .animate-glow-breathe {
-  animation-name: glow-breathe-light;
-}
-@keyframes glow-breathe-light {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0); }
-  50%      { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
-}
 
 /* ============================================================
-   INTERACTION KIT — cursor FX hooks remain wired in JS but the
-   decorative layers are retired: the spotlight and per-card
-   glare are neutralized (enterprise look), the ripple is a
-   quiet indigo wash, the logo ring is a static accent.
+   INTERACTION KIT — cursor FX stay wired in JS but decorative
+   layers stay retired; ripple becomes a quiet orange wash.
    ============================================================ */
-
-/* retired: cursor-following spotlight (kept as a no-op for the JSX hook) */
 .spotlight-layer { display: none; }
-
-/* retired: per-card cursor glare (kept as a no-op class) */
 .card-spotlight { position: relative; }
 .card-spotlight::before { content: none; }
 
-/* click ripple — soft indigo wash (span injected by the delegated listener) */
 .ripple-span {
   position: absolute;
   border-radius: 9999px;
   pointer-events: none;
   transform: translate(-50%, -50%) scale(0);
-  background: radial-gradient(circle, rgba(129, 140, 248, 0.16), rgba(129, 140, 248, 0.07) 55%, transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--orange) 18%, transparent), transparent 70%);
   animation: ripple-go 0.5s ease-out forwards;
 }
 @keyframes ripple-go {
   to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
 }
 
-/* logo chip ring — static indigo→violet accent (no rotation) */
+/* logo chip ring — flat cobalt hairline (no conic spin) */
 .ring-conic { position: relative; }
 .ring-conic::before {
   content: '';
@@ -789,31 +690,86 @@ html.dark body::before {
   inset: -1px;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.55), rgba(124, 58, 237, 0.35));
+  background: var(--cobalt);
+  opacity: 0.5;
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
 }
-.dark .ring-conic::before {
-  background: linear-gradient(135deg, rgba(129, 140, 248, 0.5), rgba(167, 139, 250, 0.35));
-}
 
-/* 3D tilt retired — cards stay flat and steady */
 .tilt { transform: none !important; transition: none; }
 
-/* --- live ticker marquee --- */
-.ticker { overflow: hidden; }
-.ticker-track {
-  display: flex;
-  align-items: center;
-  width: max-content;
-  animation: ticker-slide 46s linear infinite;
-}
-.ticker:hover .ticker-track { animation-play-state: paused; }
-@keyframes ticker-slide { to { transform: translateX(-50%); } }
+/* ============================================================
+   BATCH 12 · ADVANCED DYNAMICS LAYER — the Signal Desk, alive.
+   Animated XP ring, live alert-rate sparkline
+   draw, focus-mode shell, staged view sweep. All honors the
+   reduced-motion contract at the bottom of this file.
+   ============================================================ */
 
-/* --- confetti burst (rank-up celebration) --- */
+/* XP progress ring — the stroke animates toward the next rank */
+.xp-ring {
+  transition: stroke-dashoffset 0.9s var(--ease), stroke 0.3s ease;
+}
+
+/* live sparkline — the polyline draws on mount and on data change */
+.spark-draw {
+  stroke-dasharray: 300;
+  animation: spark-draw 1.1s var(--ease) both;
+}
+@keyframes spark-draw {
+  from { stroke-dashoffset: 300; }
+  to   { stroke-dashoffset: 0; }
+}
+
+/* focus mode — one signal, no chrome: the rail, context bar
+   and mobile strip fold away until Escape. */
+[data-shell='focus'] .sd-focus-hide {
+  display: none !important;
+}
+[data-shell='focus'] main {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+/* view entrance — the staged sweep every route change plays */
+@keyframes view-sweep {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.view-sweep {
+  animation: view-sweep 0.34s var(--ease) both;
+}
+
+/* engine pill dot breathe when live */
+@keyframes pill-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mint) 45%, transparent); }
+  55%      { box-shadow: 0 0 0 5px color-mix(in srgb, var(--mint) 0%, transparent); }
+}
+.pill-live-dot {
+  animation: pill-breathe 1.9s ease-in-out infinite;
+}
+
+/* shell-wide compact density — BATCH 12 global toggle: tighter
+   rows and paddings across the desk (rail, cards, queue rhythm) */
+[data-density='compact'] {
+  --pad: 12px;
+  --gap: 10px;
+  --fs: 14px;
+}
+[data-density='compact'] .rail-btn { min-height: 36px; font-size: 12.5px; }
+[data-density='compact'] .qitem-sd { padding: 8px 10px; }
+[data-density='compact'] .evidence { padding: 10px; font-size: 12px; }
+[data-density='compact'] .ws-head-sd { padding: 12px 14px; }
+[data-density='compact'] .loop-sd button,
+[data-density='compact'] .loop-sd .loop-step { min-height: 36px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spark-draw, .pill-live-dot, .view-sweep { animation: none !important; }
+}
+
+
+/* confetti burst (rank-up) — retained */
 .confetti-layer {
   position: fixed;
   left: 50%;
@@ -835,24 +791,22 @@ html.dark body::before {
   100% { transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scaleY(0.6); opacity: 0; }
 }
 
-/* soft pulse for "live" indicators — gentle opacity, never a flash */
 @keyframes pulse-soft {
   0%, 100% { opacity: 1; }
   50%      { opacity: 0.6; }
 }
 .animate-pulse-soft { animation: pulse-soft 2.8s ease-in-out infinite; }
 
-/* --- typewriter caret for boot text --- */
+/* typewriter caret — cobalt */
 .type-caret::after {
   content: '▊';
   margin-left: 3px;
-  color: #4f46e5;
+  color: var(--cobalt);
   animation: caret-blink 1s steps(1) infinite;
 }
-.dark .type-caret::after { color: #818cf8; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 
-/* --- CSS-only tooltip — glass pill --- */
+/* CSS-only tooltip — ink chip (surface elevated, hairline) */
 .tip { position: relative; }
 .tip::after {
   content: attr(data-tip);
@@ -861,26 +815,309 @@ html.dark body::before {
   left: 50%;
   transform: translateX(-50%) scale(0.94);
   white-space: nowrap;
+  max-width: min(420px, 84vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  padding: 4px 8px;
-  border-radius: 7px;
-  background: var(--glass-pop);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  backdrop-filter: blur(14px) saturate(150%);
-  border: 1px solid var(--glass-border);
-  color: #33373f;
-  box-shadow: var(--glass-shadow-pop), inset 0 1px 0 var(--glass-edge-hi);
+  padding: 5px 9px;
+  border-radius: 4px;
+  background: var(--elevated);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  box-shadow: var(--glass-shadow-pop);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease, transform 0.15s ease;
   z-index: 70;
 }
-.dark .tip::after {
-  color: #d4d4db;
-}
 .tip:hover::after { opacity: 1; transform: translateX(-50%) scale(1); }
+
+/* ============================================================
+   SIGNAL DESK COMPONENT CLASSES — shared primitives (BATCH 12).
+   New classes the shell + views consume; every one transcribed
+   from the design preview.
+   ============================================================ */
+
+/* mono eyebrow — the kicker label that opens every section */
+.eyebrow {
+  font-family: var(--font-jetbrains), ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sec);
+  font-weight: 600;
+}
+
+/* evidence panel — mono, hairline, surface2, preserved words */
+.evidence {
+  border: 1px solid var(--line);
+  background: var(--surface2);
+  padding: 14px;
+  border-radius: var(--radius);
+  font-family: var(--font-jetbrains), ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.7;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--ink);
+}
+.evidence .hl { background: var(--orange-btn); color: var(--on-orange); padding: 0 4px; font-weight: 700; border-radius: 2px; }
+.evidence .ok { color: var(--mint); font-weight: 700; }
+.evidence .bad { color: var(--danger); font-weight: 700; }
+
+/* terminal — always-dark CRT monitor, both themes */
+.terminal-sd {
+  background: #16130E;
+  color: #F5EFE3;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  font-family: var(--font-jetbrains), ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.75;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.terminal-sd .prompt { color: #FF7A29; font-weight: 700; }
+.terminal-sd .out { color: #C9C0AE; }
+
+/* paper — theme-independent printable sheet (AAR, certificates) */
+.paper-sd {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 22px;
+}
+.paper-sd p { color: var(--sec); }
+.paper-sd .eyebrow { color: var(--sec); }
+
+/* hint strip — cobalt left rule */
+.hint-sd {
+  border-left: 3px solid var(--cobalt);
+  border-top: 1px solid var(--soft);
+  border-right: 1px solid var(--soft);
+  border-bottom: 1px solid var(--soft);
+  padding: 10px 14px;
+  margin: 10px 0;
+  background: var(--surface);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: 13px;
+}
+
+/* debrief — mint verdict panel (bad twin flips to danger) */
+.debrief-sd {
+  border: 1px solid var(--mint);
+  background: var(--mint-bg);
+  padding: 16px;
+  border-radius: var(--radius);
+  margin-top: 14px;
+}
+.debrief-sd.bad { border-color: var(--danger); background: var(--danger-bg); }
+.debrief-sd p { color: inherit; }
+
+/* the 8-stage loop bar — Intake → Closure */
+.loop-sd {
+  display: flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin: 12px 0;
+}
+.loop-sd button, .loop-sd .loop-step {
+  flex: 1 1 80px;
+  min-height: 44px;
+  padding: 8px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  border-right: 1px solid var(--soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink);
+  background: transparent;
+  transition: background-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+.loop-sd button:last-child, .loop-sd .loop-step:last-child { border-right: 0; }
+.loop-sd .ln { font-family: var(--font-jetbrains), monospace; font-size: 10.5px; color: var(--sec); }
+.loop-sd .done { background: var(--mint-bg); color: var(--mint); }
+.loop-sd .done .ln { color: var(--mint); }
+.loop-sd .current { background: var(--cobalt-btn); color: #fff; }
+.loop-sd .current .ln { color: #DCE8FF; }
+
+/* numbered rail button — the 01–21 sidebar idiom */
+.rail-btn {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  position: relative;
+  background: transparent;
+  transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+.rail-btn:hover { border-color: var(--line); background: var(--surface); }
+.rail-btn::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 18%;
+  height: 64%;
+  width: 5px;
+  background: var(--orange-btn);
+  transform: scaleY(0);
+  transition: transform 0.3s var(--ease);
+}
+.rail-btn[aria-current='page']::before { transform: scaleY(1); }
+.rail-btn[aria-current='page'] {
+  background: var(--surface2);
+  color: var(--ink);
+  border-color: var(--cobalt);
+}
+.rail-btn .rn {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 12px;
+  color: var(--cobalt);
+  font-weight: 700;
+}
+.rail-btn .rm {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 11px;
+  color: var(--sec);
+}
+.rail-btn[aria-current='page'] .rn { color: inherit; }
+
+/* nav group label — mono eyebrow above each rail group */
+.navgroup {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sec);
+  margin: 14px 6px 5px;
+}
+
+/* workspace head — the ws-head pattern every module opens with */
+.ws-head-sd {
+  padding: 18px 20px;
+  border-bottom: 2px solid var(--line);
+  background: var(--surface2);
+}
+
+/* queue item — the alert/queue row idiom */
+.qitem-sd {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  text-align: left;
+  width: 100%;
+  transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+  color: var(--ink);
+}
+.qitem-sd:hover { background: var(--hover); border-color: var(--sec); }
+.qitem-sd[aria-current='true'] { background: var(--surface2); border-color: var(--sec); }
+
+/* severity chip — the ▲◆●■ glyph chips (design tokens) */
+.sev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sev-chip.crit { color: var(--sev-critical); border-color: var(--sev-critical); background: transparent; }
+.sev-chip.high { color: var(--sev-high); border-color: var(--sev-high); background: transparent; }
+.sev-chip.med  { color: var(--sev-medium); }
+.sev-chip.low  { color: var(--sev-low); }
+.sev-chip.ok   { color: var(--sev-verified); border-color: var(--sev-verified); }
+.sev-chip.wash { background: var(--surface2); }
+
+/* kbd chip */
+.kbd-sd {
+  font-family: var(--font-jetbrains), monospace;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  padding: 1px 6px;
+  background: var(--surface);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--ink);
+}
+
+/* lede — the editorial intro paragraph under section titles */
+.lede {
+  font-size: 16px;
+  line-height: 1.6;
+  max-width: 62ch;
+  color: var(--sec);
+}
+
+/* display numerals — the big/mid stat numbers (KPI hero figures) */
+.big {
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.mid {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* ============================================================
+   REDUCED MOTION — the design preview's contract: motion off /
+   reduced (data attr) AND prefers-reduced-motion both collapse
+   ALL animation + transitions to effectively none.
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+html[data-motion='off'] *, html[data-motion='reduced'] * {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* ---- BATCH 12 settings: desk text size (S / M / L) ------------
+   One multiplier on the root — every rem/relative size scales;
+   px-locked data glyphs (charts, kbd) keep their geometry. */
+html[data-textsize='sm'] { font-size: 14px; }
+html[data-textsize='md'] { font-size: 16px; }
+html[data-textsize='lg'] { font-size: 17.5px; }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse-soft { animation: none; }
@@ -888,16 +1125,13 @@ html.dark body::before {
   .stagger-children > * { animation: none; }
   .xp-shimmer::after { animation: none; opacity: 0; }
   .card-hover:hover, .press:active { transform: none; }
-  .ticker-track { animation: none; }
   .confetti-bit { animation: none; opacity: 0; }
   .type-caret::after { animation: none; }
 }
 
 /* ============================================================
-   v17 — After-Action Report printing
-   The AAR document is styled as fixed light "paper" so it prints
-   identically from either theme. Everything outside .aar-print is
-   hidden; page breaks avoid splitting cards/rows mid-block.
+   AAR printing — paper document, unchanged contract (v17): the
+   AAR prints theme-independent from either theme.
    ============================================================ */
 @media print {
   body { background: #ffffff !important; }
@@ -911,24 +1145,259 @@ html.dark body::before {
 }
 
 /* ============================================================
-   v45 link-analysis workbench
+   link-analysis workbench (v45) — edge flow retained
    ============================================================ */
-/* find-path edges "flow" — the classic directed-chain affordance */
 @keyframes la-flow {
   to { stroke-dashoffset: -24; }
 }
-.la-flow {
-  animation: la-flow 1.1s linear infinite;
-}
+.la-flow { animation: la-flow 1.1s linear infinite; }
 
 /* ============================================================
-   R19 CSS virtualization (shipped v84)
-   content-visibility:auto lets the browser skip layout + paint for
-   rows scrolled outside the queue's viewport; contain-intrinsic-size
-   reserves the row's box so the scrollbar stays honest. Zero JS —
-   no windowing state, no scroll listeners, selection/anchors intact.
+   R19 CSS virtualization (v84) — unchanged
    ============================================================ */
 .cv-list > * {
   content-visibility: auto;
-  contain-intrinsic-size: auto 64px; /* measured queue row (py-2.5 + two-line body) */
+  contain-intrinsic-size: auto 64px;
 }
+
+/* ============================================================
+   MODULE HEADER FRAME — v190 SENTINEL classes (mod-head,
+   frame-rule, icon-chip, statcell, pane, g-card) redefined in
+   the Signal Desk idiom. These were referenced from
+   module-header.tsx since v190 but had lost their definitions
+   in a later sweep; Batch 12 restores them as real style.
+   ============================================================ */
+.mod-head { margin-bottom: 16px; padding-left: 12px; }
+
+/* frame-rule: hairline closing rule + signal-orange tick */
+.frame-rule { position: relative; }
+.frame-rule::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 0;
+  bottom: -10px;
+  height: 1px;
+  background: var(--line);
+}
+/* the tick is rendered by the component's own span — the amber
+   utility it carries now maps to the sev-high sd token. */
+
+/* icon-chip: the 8×8 header glyph well */
+.icon-chip {
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--cobalt);
+}
+
+/* bevel: quiet 1px pressed edge (Signal Desk: hairline, no gloss) */
+.bevel {
+  border: 1px solid var(--line);
+  box-shadow: none;
+  background: var(--surface);
+}
+.bevel-sm { border-width: 1px; }
+
+/* plate: the kicker's small caps plate */
+.plate {
+  font-family: var(--font-jetbrains), ui-monospace, Menlo, monospace;
+  letter-spacing: 0.14em;
+}
+.reader-kicker {
+  font-size: 10px;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+/* statcell: ModuleStats grid cell — hairline-divided stat block */
+.statcell {
+  border-right: 1px solid var(--soft);
+  border-bottom: 1px solid var(--soft);
+  padding: 10px 12px 8px;
+  min-height: 0;
+}
+
+/* pane / g-card: legacy panel names → Signal Desk surfaces */
+.pane {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.g-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* ============================================================
+   coach-spotlight (v200) — re-inked to signal orange
+   ============================================================ */
+.coach-spotlight {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--orange) 14%, transparent);
+  border-radius: 6px;
+  transition: outline-color 0.4s ease, box-shadow 0.4s ease;
+}
+
+/* ============================================================
+   v221 LIVE-OPS LAYER — Signal Desk v6.2 (BATCH 13)
+   The desk's ambient + reactive surfaces. Everything here is
+   motion-gated twice (data-motion attr + prefers-reduced-motion
+   via the universal blocks above) and theme-token driven (the
+   theme-tokens guard applies: no component hex, only vars).
+   ============================================================ */
+
+/* ---- ambient desk layer (aria-hidden, behind everything) ----
+   Two very low-alpha radial glows (cobalt evidence + orange
+   action) drifting over a faint 44px ops grid. */
+.desk-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.desk-ambient::before {
+  content: '';
+  position: absolute;
+  inset: -42%;
+  background:
+    radial-gradient(36% 32% at 22% 12%, var(--cobalt) 0%, transparent 100%),
+    radial-gradient(30% 28% at 84% 88%, var(--orange) 0%, transparent 100%),
+    repeating-linear-gradient(0deg, var(--line) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 44px);
+  opacity: 0.05;
+  animation: ambient-drift 90s linear infinite;
+}
+@keyframes ambient-drift {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(1.6%, -1.2%, 0) scale(1.04); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+/* focus mode keeps the desk still — one signal, no shimmer */
+[data-shell='focus'] .desk-ambient::before { animation: none; opacity: 0.03; }
+
+/* ---- engine scanline — honest: only while the engine is live ----
+   A 2px cobalt beam crossing the top edge every 13s. */
+.desk-ambient::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cobalt), transparent);
+  opacity: 0;
+}
+[data-engine-live='1'] .desk-ambient::after {
+  opacity: 0.5;
+  animation: desk-scan 13s linear infinite;
+}
+@keyframes desk-scan {
+  0%   { transform: translateX(-110%); }
+  100% { transform: translateX(370%); }
+}
+
+/* ---- critical edge — the SOC-wall pulse while an unseen
+   Critical waits in the queue (data-critedge on the shell root) */
+[data-shell][data-critedge='1']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 60;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--sev-critical), var(--orange), var(--sev-critical), transparent);
+  animation: crit-edge-pulse 1.7s ease-in-out infinite;
+}
+@keyframes crit-edge-pulse {
+  0%, 100% { opacity: 0.35; }
+  50%      { opacity: 1; }
+}
+
+/* ---- heads-up signal cards (signal-headsup.tsx) ---- */
+.hs-card {
+  transform-origin: bottom right;
+  animation: hs-in 0.32s var(--ease) both;
+}
+.hs-card[data-sev='Critical'] { border-left: 3px solid var(--sev-critical); }
+.hs-card[data-sev='High']     { border-left: 3px solid var(--orange); }
+@keyframes hs-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+/* the running countdown edge — pauses while the card is hovered */
+.hs-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cobalt), var(--orange));
+  transform-origin: left;
+  animation: hs-countdown linear forwards;
+}
+@keyframes hs-countdown {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
+}
+.hs-card:hover .hs-timer { animation-play-state: paused; }
+.hs-go { opacity: 0; transition: opacity 0.15s var(--ease); }
+.hs-card:hover .hs-go { opacity: 1; }
+
+/* ---- SLA gauge (sla-gauge.tsx) ---- */
+.gauge-arc { transition: stroke-dashoffset 0.6s var(--ease), stroke 0.4s var(--ease); }
+.gauge-breach-pulse { animation: gauge-breach 1.2s ease-in-out infinite; }
+@keyframes gauge-breach {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+
+/* ---- rail live hints (v221): hover swaps the icon/badge for the
+   module's REAL numbers (signal-headsup's rail counterpart) ---- */
+.rm-hint { display: none; }
+.rail-btn:hover .rm-ico, .rail-btn:focus-visible .rm-ico,
+.rail-btn:hover .rm-badge, .rail-btn:focus-visible .rm-badge { display: none; }
+.rail-btn:hover .rm-hint, .rail-btn:focus-visible .rm-hint { display: inline; }
+
+/* ---- streak flame (sidefoot) ---- */
+.flame-flicker { animation: flame-flicker 1.8s ease-in-out infinite; }
+@keyframes flame-flicker {
+  0%, 100% { transform: rotate(-8deg) scale(1); opacity: 1; }
+  30%      { transform: rotate(6deg) scale(1.12); opacity: 0.85; }
+  60%      { transform: rotate(-4deg) scale(1.04); opacity: 1; }
+}
+
+/* ---- notification bell ding (data-ding set by notif-bell.tsx) ---- */
+[data-ding] { animation: bell-ding 0.55s var(--ease); }
+@keyframes bell-ding {
+  0%, 100% { transform: rotate(0); }
+  20%      { transform: rotate(-16deg); }
+  40%      { transform: rotate(13deg); }
+  60%      { transform: rotate(-9deg); }
+  80%      { transform: rotate(6deg); }
+}
+
+/* ---- reduced-motion: the decorative v221 layers collapse to
+   honest static states (in addition to the universal gates) ---- */
+@media (prefers-reduced-motion: reduce) {
+  .desk-ambient::before,
+  [data-engine-live='1'] .desk-ambient::after,
+  .gauge-breach-pulse,
+  .flame-flicker,
+  [data-ding] { animation: none !important; }
+  [data-engine-live='1'] .desk-ambient::after { opacity: 0.18; }
+  [data-shell][data-critedge='1']::before { animation: none !important; opacity: 0.6; }
+  .hs-card { animation: none !important; opacity: 1; }
+  .hs-timer { animation: none !important; transform: scaleX(0.35); }
+}
+html[data-motion='off'] .desk-ambient::before,
+html[data-motion='reduced'] .desk-ambient::before { animation: none !important; }
+html[data-motion='off'] [data-engine-live='1'] .desk-ambient::after,
+html[data-motion='reduced'] [data-engine-live='1'] .desk-ambient::after { animation: none !important; opacity: 0.18; }
+html[data-motion='off'] [data-shell][data-critedge='1']::before,
+html[data-motion='reduced'] [data-shell][data-critedge='1']::before { animation: none !important; opacity: 0.6; }

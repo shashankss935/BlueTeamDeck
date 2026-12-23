@@ -46,6 +46,10 @@ function sharesRun(source: string, target: string, words = 4): boolean {
  *  their anchor, which this test checks per-declaration anyway). */
 describe('v63.2 ITEM 3: content-level leak scan (tell/technique/benign-cause)', () => {
   test('NO variant tell, technique, or benign-cause text in any public field, any policy', () => {
+    // v72 merge: the 609-template catalogue (v104 tiered corpus merged in)
+    // roughly doubled this sweep's work; 120 seeds × every family × every
+    // policy now takes ~7s on this box — raise the timeout, the invariant
+    // being checked did not change.
     let anchoredChecked = 0
     let builtVariants = 0
     for (const [templateKey, variants] of Object.entries(VARIANTS)) {
@@ -100,7 +104,7 @@ describe('v63.2 ITEM 3: content-level leak scan (tell/technique/benign-cause)', 
     }
     expect(anchoredChecked).toBeGreaterThanOrEqual(15)
     expect(builtVariants).toBeGreaterThan(300)
-  })
+  }, 30000)
 
   test('FP tells are grounded in VISIBLE evidence, never hidden facts (and the technique never appears)', () => {
     // the sharpest version of the original leak: for FP-ground-truth

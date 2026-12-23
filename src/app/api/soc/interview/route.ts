@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getZai } from '@/lib/soc/zai'
+import { chatModelBody } from '@/lib/soc/ai-model'
 import {
   buildQuestions, fallbackScore, interviewContext, interviewVerdict,
   type InterviewSession,
 } from '@/lib/soc/interview'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120
+export const maxDuration = 60
 
 // In-memory session store (same pattern as the training instance store).
 const g = globalThis as unknown as { __socInterview?: Map<string, InterviewSession> }
@@ -103,6 +104,7 @@ VERDICT: <one short sentence, hiring-manager voice>
 NOTE: <one sentence of the single most valuable coaching point>`
       const user = `Interview question (${q.kind}):\n${q.prompt}\n\nWhat a strong answer contains:\n${q.goodAnswer}\n\nCandidate answer:\n${body.answer.slice(0, 4000)}`
       const completion = await zai.chat.completions.create({
+        ...chatModelBody(),
         messages: [
           { role: 'assistant', content: system },
           { role: 'user', content: user },

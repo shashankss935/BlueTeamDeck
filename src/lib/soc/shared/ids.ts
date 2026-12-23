@@ -20,17 +20,40 @@ export type AlertCategory =
   | 'Insider Threat'
   | 'Vulnerability'
   | 'Persistence'
+  // v215 (A6): the catalogue's AI/agentic, app/API and detection-
+  // engineering stories get real homes instead of squatting in
+  // Vulnerability / Web Security.
+  | 'AI Security'
+  | 'Application & API Security'
+  | 'Detection & Hunting'
 
 export const ALERT_CATEGORIES: AlertCategory[] = [
   'Email Security', 'Identity Security', 'Endpoint Security', 'Network Security',
   'Web Security', 'Cloud Security', 'Data Security', 'Insider Threat',
   'Vulnerability', 'Persistence',
+  'AI Security', 'Application & API Security', 'Detection & Hunting',
 ]
 
 export interface IntelHit {
   source: string
   verdict: string
   confidence: string
+  /** v109: STIX observable type of the hit (url / ip-addr / domain-name …) */
+  type?: string
+  /** v109: numeric feed confidence 0–100 (0 = no statement, e.g. clean feeds) */
+  feedConfidence?: number
+  /** v109: sighting window in ISO dates — undefined on clean "no hits" rows */
+  firstSeen?: string
+  lastSeen?: string
+  /** v109: STIX 2.1 type when the feed publishes one (null = not stated) */
+  stixType?: string | null
+}
+
+export interface PassiveDnsHit {
+  domain: string
+  firstSeen: string
+  lastSeen: string
+  verdict: 'related staging' | 'unrelated' | 'parked'
 }
 
 export interface Enrichment {
@@ -45,6 +68,14 @@ export interface Enrichment {
   domainReputation?: string    // verdict for the primary domain (if any)
   fileHashReputation?: string  // verdict for the primary file hash (if any)
   intelProvider?: string       // primary TI provider consulted
+  /** v109: the indicator this enrichment is ABOUT (an IP or domain drawn
+   *  deterministically per story kind) + its STIX observable type. */
+  indicator?: string
+  indicatorType?: 'ipv4-addr' | 'domain-name' | 'url'
+  /** v109: WHOIS registrar of the indicator's registrable domain. */
+  registrar?: string
+  /** v109: passive-DNS neighbors seen on the same IP / resolving the domain. */
+  passiveDns?: PassiveDnsHit[]
 }
 
 export interface LogEntry { source: string; ts: string; text: string; level?: string }
@@ -72,6 +103,10 @@ export interface EmailMeta {
   deliveryStatus: string
   attachments: Array<{ name: string; type: string; size: string; sha256: string; sandboxVerdict: string }>
   urls: Array<{ url: string; verdict: string }>
+  /** v164/RFC 9989: the RFC5321.MailFrom envelope identity (Return-Path)
+   *  when a story seeds a third-party relay — undefined otherwise (the
+   *  evaluator then defaults the envelope to the visible From identity). */
+  envelopeFrom?: string
 }
 
 export interface IdentityMeta {
@@ -263,7 +298,54 @@ export interface AlertEvidence {
   corp?: CorpContext
 }
 
+// ---------- v215 BATCH 1: the investigation packet (A1) ----------
+// Verdict-safe by construction: built server-side from the alert's
+// own entities + estate profile; the discriminating QUESTION ships,
+// the answer never does (grading stays in the GradingRecord).
+export interface PacketIntake {
+  rule: string                 // detection rule name/ID
+  source: string               // authentic source label
+  product: string               // product label (estate-aware)
+  eventTime: string            // when the event fired (ISO)
+  estate: string               // company estate label
+  assetRole: string            // CMDB role
+  criticality: string           // Tier-0/1/2/3 (asset + user + app)
+  zone: string                 // network zone
+}
+
+export interface PacketBaseline {
+  role: string                  // who/what the actor is
+  normal30d: string             // the estate's 30-day-normal line
+  changeCheck: string          // CR ticket + window + approver, OR the explicit "No matching change ticket / maintenance window found"
+  changeTicket?: string         // CR id when one exists (the ticket's WINDOW/HOST text is what the analyst verifies — never a covers boolean)
+}
+
+export interface PacketPivot {
+  sensor: string               // adjacent sensor that produced the log
+  summary: string              // what the correlated record shows
+  log: string                  // raw-ish log line (mono rendering)
+}
+
+export interface PacketTierActions {
+  L1: string[]
+  L2: string[]
+  L3: string[]
+}
+
+export interface InvestigationPacket {
+  intake: PacketIntake
+  baseline: PacketBaseline
+  pivots: PacketPivot[]         // 2–3 correlated adjacent-sensor records
+  enrichment: string[]         // human-readable enrichment lines
+  tension: string              // the evidence-vs-severity framing question
+  tierActions: PacketTierActions
+  falsification: string         // what would DISPROVE the obvious read
+}
+
 export interface EngineAlert {
+  /** v120: the resolver's investigation-type union hit (non-grading,
+   *  public) — rides the alert so triage lanes can badge it. */
+  investigationType?: string
   id: string
   type: string
   source: string
@@ -310,6 +392,16 @@ export interface EngineAlert {
   /* v13 training additions */
   templateKey?: string          // source template key — drives level suitability
   levels?: string[]             // analyst levels this alert is suitable for (L1/L2/L3)
+  /* v215 BATCH 1 additions — public, non-grading */
+  /** company estate this alert was generated against (A3) */
+  companyEstate?: string
+  /** tier band used for seat sampling (A2) — difficulty, never verdict */
+  tierBand?: 'L1' | 'L2' | 'L3_BASIC' | 'L3_DEEP'
+  /** the A1 investigation packet — verdict-safe, rides the public wire */
+  packet?: InvestigationPacket
+  /* v121: public difficulty stamp (template-difficulty ladder) — read by the
+   *  Triage queue's Easy/Medium/Hard selector; non-grading, ships in the wire diet. */
+  difficulty?: 'easy' | 'medium' | 'hard'
   /* ---- v60 P1.1 — public/grading split ---- */
   /** analyst-visible returning-adversary note. NO LONGER concatenated into
    *  description by buildAlert: the public split needs to be able to withhold
@@ -335,6 +427,10 @@ export interface ChainContext {
   host: string
   user: string
   domain: string
+  /* v215 BATCH 1: the estate this alert's story lives in. The feed
+   * pins it per slot (all_rotating rotates); buildAlert copies it to
+   * the alert and the packet/product layers read it. */
+  estate?: string
   /* ---- gold-standard campaign threading (optional) ----
    * The training engine sets these when it builds a multi-stage chain so that
    * EVERY stage's evidence describes the SAME underlying story: one victim
@@ -379,6 +475,19 @@ export function clearSeed(): void {
 
 export function seedActive(): boolean {
   return _rngSeeded
+}
+
+/** v215: splitmix32-style finalizer shared by the seat sampler and the
+ * serverless feed's slot derivation — cheap, avalanche-good, seed-
+ * friendly. Pure: identical inputs → identical hash on every isolate. */
+export function hash32(seed: number, x: number): number {
+  let h = (seed ^ Math.imul(x, 0x9E3779B1)) >>> 0
+  h ^= h >>> 16
+  h = Math.imul(h, 0x85EBCA6B) >>> 0
+  h ^= h >>> 13
+  h = Math.imul(h, 0xC2B2AE35) >>> 0
+  h ^= h >>> 16
+  return h >>> 0
 }
 
 function nextRand(): number {
@@ -595,7 +704,19 @@ export interface GradingRecord {
  *  to the controlled material. Returns a NEW object; the input is untouched. */
 export function toPublicAlert(a: EngineAlert, policy?: VisibilityPolicy): PublicAlert {
   const p = policy ?? visibilityPolicy('training')
-  const { groundTruth: _g, templateKey: _t, variantKey: _vk, variantTell: _vt, ...rest } = a
+  const { groundTruth: _g, templateKey: _t, variantKey: _vk, variantTell: _vt, eventKind: _ek, ...rest } = a
+  // v215 (A6): eventKind names the queue lane ('noise' answers "this is
+  // an FP") — never rides the socket push. The corp change-ticket covers
+  // boolean is near-verdict truth — strip it, the ticket text ships.
+  if (rest.evidence?.corp?.changes?.length) {
+    rest.evidence = {
+      ...rest.evidence,
+      corp: {
+        ...rest.evidence.corp,
+        changes: rest.evidence.corp.changes.map((ch) => ({ ...ch, covers: undefined as unknown as boolean })),
+      },
+    }
+  }
   // mutate through a record view: several EngineAlert fields are required,
   // so `delete` is not expressible on the PublicAlert type directly
   const out = rest as PublicAlert
@@ -690,29 +811,37 @@ export const ASNS = [
 ] as const
 
 // ---------- threat-intel verdict pool (mirrors platform IOC table) ----------
+// v109: ISO date helper — N days ago as YYYY-MM-DD (sighting windows).
+export function isoDaysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+}
+// v109: standard TI shape — every hit carries its STIX observable type, a
+// numeric feed confidence and (for real sightings) a first/last-seen window
+// in ISO dates. Clean "no hits" rows carry NO window and confidence 0 —
+// that's what "clean" means: nothing ever sighted, nothing to state.
 export const INTEL_HITS: Record<string, IntelHit[]> = {
   malicious: [
-    { source: 'AlienVault OTX', verdict: 'malicious', confidence: 'High' },
-    { source: 'AbuseIPDB', verdict: 'abuse reported (score 92/100)', confidence: 'High' },
+    { source: 'AlienVault OTX', verdict: 'malicious', confidence: 'High', type: 'ip-addr', feedConfidence: 92, firstSeen: isoDaysAgo(41), lastSeen: isoDaysAgo(1), stixType: 'indicator' },
+    { source: 'AbuseIPDB', verdict: 'abuse reported (score 92/100)', confidence: 'High', type: 'ip-addr', feedConfidence: 92, firstSeen: isoDaysAgo(38), lastSeen: isoDaysAgo(2), stixType: 'indicator' },
   ],
   c2: [
-    { source: 'EmergingThreats', verdict: 'known C2 infrastructure', confidence: 'High' },
-    { source: 'AlienVault OTX', verdict: 'Cobalt Strike team-server', confidence: 'High' },
+    { source: 'EmergingThreats', verdict: 'known C2 infrastructure', confidence: 'High', type: 'ip-addr', feedConfidence: 95, firstSeen: isoDaysAgo(60), lastSeen: isoDaysAgo(1), stixType: 'indicator' },
+    { source: 'AlienVault OTX', verdict: 'Cobalt Strike team-server', confidence: 'High', type: 'ip-addr', feedConfidence: 90, firstSeen: isoDaysAgo(55), lastSeen: isoDaysAgo(3), stixType: 'indicator' },
   ],
   phishing: [
-    { source: 'PhishTank', verdict: 'active phishing campaign', confidence: 'High' },
-    { source: 'OpenPhish', verdict: 'credential harvesting page', confidence: 'High' },
+    { source: 'PhishTank', verdict: 'active phishing campaign', confidence: 'High', type: 'url', feedConfidence: 96, firstSeen: isoDaysAgo(12), lastSeen: isoDaysAgo(1), stixType: 'indicator' },
+    { source: 'OpenPhish', verdict: 'credential harvesting page', confidence: 'High', type: 'url', feedConfidence: 94, firstSeen: isoDaysAgo(10), lastSeen: isoDaysAgo(2), stixType: 'indicator' },
   ],
   scanner: [
-    { source: 'CINS Army', verdict: 'mass scanner', confidence: 'Medium' },
-    { source: 'GreyNoise', verdict: 'benign scanner, mass-scale', confidence: 'Medium' },
+    { source: 'CINS Army', verdict: 'mass scanner', confidence: 'Medium', type: 'ip-addr', feedConfidence: 70, firstSeen: isoDaysAgo(90), lastSeen: isoDaysAgo(5), stixType: 'indicator' },
+    { source: 'GreyNoise', verdict: 'benign scanner, mass-scale', confidence: 'Medium', type: 'ip-addr', feedConfidence: 65, firstSeen: isoDaysAgo(85), lastSeen: isoDaysAgo(7), stixType: 'indicator' },
   ],
   tor: [
-    { source: 'Dan.me.uk Tor list', verdict: 'Tor exit node', confidence: 'High' },
+    { source: 'Dan.me.uk Tor list', verdict: 'Tor exit node', confidence: 'High', type: 'ip-addr', feedConfidence: 88, firstSeen: isoDaysAgo(120), lastSeen: isoDaysAgo(1), stixType: 'indicator' },
   ],
   clean: [
-    { source: 'AlienVault OTX', verdict: 'no hits', confidence: 'N/A' },
-    { source: 'AbuseIPDB', verdict: 'clean (score 0/100)', confidence: 'N/A' },
+    { source: 'AlienVault OTX', verdict: 'no hits', confidence: 'N/A', type: 'ip-addr', feedConfidence: 0, stixType: null },
+    { source: 'AbuseIPDB', verdict: 'clean (score 0/100)', confidence: 'N/A', type: 'ip-addr', feedConfidence: 0, stixType: null },
   ],
 }
 
@@ -735,15 +864,154 @@ export function makeAlertId(): string {
 
 // overrides let templates keep the event-provided geo consistent with enrichment
 // (data-quality rule: never contradict the raw log's own GeoIP field)
+// v109: the enrichment now carries the INDICATOR itself (IP for network
+// kinds, a malicious domain for phishing), its registrar, and passive-DNS
+// neighbors — the standard TI panel fields. Overrides can pin all three.
 export function enrichmentFor(
   kind: keyof typeof INTEL_HITS,
-  overrides?: { srcGeo?: string; srcASN?: string; whoisAge?: string },
+  overrides?: { srcGeo?: string; srcASN?: string; whoisAge?: string; indicator?: string; indicatorType?: Enrichment['indicatorType'] },
 ): Enrichment {
+  const isPhish = kind === 'phishing'
+  const indicator = overrides?.indicator ?? (isPhish ? pick(MALICIOUS_DOMAINS) : pick(EXTERNAL_IPS))
+  const indicatorType = overrides?.indicatorType ?? (isPhish ? 'domain-name' : 'ipv4-addr')
+  const registrar = pick(['NameCheap Inc.', 'GoDaddy LLC', 'Porkbun LLC', 'Gandi SAS', 'Alibaba Cloud'])
+  // passive DNS: the staging domain resolved most recently; unrelated parked
+  // domains are older (the sighting windows tell the story)
+  const staging = { domain: indicator, firstSeen: isoDaysAgo(isPhish ? 10 : 20), lastSeen: isoDaysAgo(1), verdict: 'related staging' as const }
+  const parked = (n: number): PassiveDnsHit[] => Array.from({ length: n }, () => ({
+    domain: `parked-${hex(6)}.example`, firstSeen: isoDaysAgo(rr(200, 400)), lastSeen: isoDaysAgo(rr(100, 190)), verdict: 'parked' as const,
+  }))
+  const unrelated = (n: number): PassiveDnsHit[] => Array.from({ length: n }, () => ({
+    domain: `unrelated-${hex(6)}.net`, firstSeen: isoDaysAgo(rr(150, 300)), lastSeen: isoDaysAgo(rr(90, 140)), verdict: 'unrelated' as const,
+  }))
+  const passiveDns: PassiveDnsHit[] = kind === 'clean' ? [] : [staging, ...unrelated(1), ...parked(2)]
   return {
     srcGeo: overrides?.srcGeo ?? pick(GEO_LOCATIONS),
     srcASN: overrides?.srcASN ?? pick(ASNS),
     intelHits: INTEL_HITS[kind],
     whoisAge: overrides?.whoisAge ?? `${rr(2, 90)} days`,
+    indicator,
+    indicatorType,
+    registrar,
+    passiveDns,
+  }
+}
+
+// ============================================================
+// v111 — the TI benchmark layer: aggregate risk score, verdict-
+// mapped response playbook, and IoC handoff (copy text + export).
+// ============================================================
+
+export interface TiRiskResult {
+  score: number         // 0–100
+  band: 'clean' | 'suspicious' | 'malicious'
+  driver: string        // which feed drove the score (or 'no feed hits')
+}
+
+/** Aggregate TI risk: the WORST feed drives, corroboration (a second
+ *  agreeing feed within 5 points) adds +5, clean stays 0. Legacy hits
+ *  without numeric confidence fall back to their label (High=85,
+ *  Medium=60, Low=35). Benign scanner verdicts cap at 'suspicious'. */
+export function tiRiskScore(en: Pick<Enrichment, 'intelHits' | 'ipReputation' | 'domainReputation'>): TiRiskResult {
+  const labelNum = (c: string) => /high/i.test(c) ? 85 : /medium/i.test(c) ? 60 : /low/i.test(c) ? 35 : 0
+  const hits = en.intelHits.filter((h) => h.verdict !== 'no hits' && !/clean/i.test(h.verdict))
+  if (!hits.length) return { score: 0, band: 'clean', driver: 'no feed hits' }
+  const scored = hits.map((h) => ({ h, n: h.feedConfidence ?? labelNum(h.confidence) }))
+  scored.sort((a, b) => b.n - a.n)
+  const top = scored[0]!
+  let score = top.n
+  const agreeing = scored.slice(1).filter((x) => top.n - x.n <= 5)
+  if (agreeing.length) score = Math.min(100, score + 5)
+  const benignOnly = hits.every((h) => /benign|scanner|mass-scale/i.test(h.verdict))
+  const band: TiRiskResult['band'] = benignOnly || score < 70 ? (score >= 40 ? 'suspicious' : 'clean') : 'malicious'
+  if (benignOnly) score = Math.min(score, 65)
+  return { score, band, driver: top.h.source }
+}
+
+export interface ResponsePlaybook {
+  title: string
+  steps: string[]
+  handoff: string
+}
+
+/** Verdict-mapped response playbook — every FLAGGED kind maps to one;
+ *  clean indicators map to null (no response theater). */
+export function responsePlaybook(en: Enrichment): ResponsePlaybook | null {
+  const risk = tiRiskScore(en)
+  if (risk.band === 'clean') return null
+  const ind = en.indicator ?? 'the indicator'
+  const byVerdict = (re: RegExp) => en.intelHits.some((h) => re.test(h.verdict))
+  let title: string
+  let steps: string[]
+  if (byVerdict(/phishing|credential harvesting/i)) {
+    title = 'Phishing infrastructure response'
+    steps = [
+      `Block the domain ${ind} at the DNS/filter layer and purge matching mail`,
+      'Hunt mail logs for recipients of the lure and reset any credentials entered',
+      'Add the URL pattern to the web-filter blocklist and monitor for variants',
+    ]
+  } else if (byVerdict(/C2|team-server/i)) {
+    title = 'C2 infrastructure response'
+    steps = [
+      `Block ${ind} at the egress firewall and sinkhole the domain where possible`,
+      'Hunt endpoint telemetry for beacons to this indicator (regular-interval flows)',
+      'Isolate any host with confirmed callbacks; collect volatile memory before rebuild',
+    ]
+  } else if (byVerdict(/Tor/i)) {
+    title = 'Tor exit node exposure response'
+    steps = [
+      `Identify internal hosts talking to ${ind} (the Tor exit) and check business justification`,
+      'If unjustified, review the client software and block Tor protocol at the proxy',
+      'Watch for follow-on exfil channels — Tor use is often the delivery, not the goal',
+    ]
+  } else if (byVerdict(/scanner|mass-scale/i)) {
+    title = 'Exposure reduction (internet-facing scanning)'
+    steps = [
+      `Rate-limit or block ${ind} at the edge — the scan itself is usually benign reconnaissance`,
+      'Confirm the scanned services are patched and intentionally exposed',
+      'Log the source in the watchlist; escalate only on successful auth events',
+    ]
+  } else {
+    title = 'Malicious indicator response'
+    steps = [
+      `Block ${ind} at every control point that can enforce (firewall, proxy, EDR)`,
+      'Hunt retroactively for the indicator across the retention window',
+      'Preserve the sighting context and feed the indicator to the detection backlog',
+    ]
+  }
+  return { title, steps, handoff: `Indicator ${ind} — TI risk ${risk.score}/100 (${risk.band}), driven by ${risk.driver}. Hand to detection engineering with the sighting windows; block first, tune after.` }
+}
+
+/** IoC handoff — plain-text copy block (analyst clipboard). */
+export function buildIocCopyText(en: Enrichment): string {
+  const risk = tiRiskScore(en)
+  const lines: string[] = [
+    `IoC: ${en.indicator ?? 'unknown'}`,
+    `Type: ${en.indicatorType ?? '—'} · Registrar: ${en.registrar ?? '—'} (whois age ${en.whoisAge})`,
+    `TI risk: ${risk.score}/100 (${risk.band}) — ${risk.driver}`,
+    'Feeds:',
+    ...en.intelHits.map((h) => `  · ${h.source}: ${h.verdict}${h.lastSeen ? ` (last seen ${h.lastSeen})` : ''}`),
+  ]
+  if (en.passiveDns?.length) {
+    lines.push('Passive DNS (same IP):')
+    for (const p of en.passiveDns) lines.push(`  · ${p.domain} [${p.verdict}] first ${p.firstSeen} · last ${p.lastSeen}`)
+  }
+  return lines.join('\n')
+}
+
+/** IoC handoff — serializable export payload (JSON, versioned). */
+export function buildIocExport(en: Enrichment): Record<string, unknown> {
+  const risk = tiRiskScore(en)
+  return {
+    exportedAt: new Date().toISOString(),
+    indicator: en.indicator,
+    indicatorType: en.indicatorType,
+    registrar: en.registrar ?? null,
+    whoisAge: en.whoisAge,
+    risk,
+    feeds: en.intelHits.map((h) => ({ source: h.source, verdict: h.verdict, confidence: h.confidence, stixType: h.stixType ?? null })),
+    whois: { registrar: en.registrar ?? null, ageDays: en.whoisAge },
+    passiveDns: en.passiveDns ?? [],
   }
 }
 

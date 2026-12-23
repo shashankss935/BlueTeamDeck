@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getZai } from '@/lib/soc/zai'
+import { withModel } from '@/lib/soc/ai-model'
 import { db } from '@/lib/db'
 import {
   LEVEL_PERSONA, TRACK_PROBES, TRACK_META, bankStats, buildProcess, mergeResumeQuestions, processLength, rubricScore,
+  BAND_META, BANDS_BY_LEVEL, bandFor, buildBandProcess, rubricScoreBand, type ExperienceBand,
   type BankQuestion, type BuiltProcess, type InterviewLevel, type ProcessRound, type RoundKind,
 } from '@/lib/soc/interview-bank'
 import { HANDS_ON_PROBES } from '@/lib/soc/interview-bank-hands-on'
@@ -10,9 +12,20 @@ import {
   extractResumeText, parseResume, resumeQuestions, resumeContextLine,
   MAX_RESUME_CHARS, type ResumeProfile,
 } from '@/lib/soc/interview-resume'
+// v127: the AI re-read path — deterministic parse first, one AI call fills
+// the dictionary gaps; readMode travels on the session so the payload can
+// tell the client which reader produced the profile.
+import { readResume } from '@/lib/soc/interview-resume-ai'
+// v211.1: platform guard (throttle + size-cap only) — this route accepts
+// BOTH multipart resume uploads and JSON, so the shared request-guard's
+// JSON-body parsing cannot front it. The rate-limit core is used directly
+// instead (same sliding-window bucket every guarded route shares): 40
+// actions/min per IP (start/answer/next at human pace) and an 8 MiB
+// content-length ceiling that comfortably covers the 4 MiB resume cap.
+import { throttleOk, tooMany, clientIp } from '@/lib/soc/shared/rate-limit'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120
+export const maxDuration = 60
 
 // ============================================================
 // v40 Interview Room — the MERGED 3-round interview process.
@@ -68,6 +81,11 @@ interface RoomSession {
    * came from the resume. */
   resume?: ResumeProfile
   resumeLine?: string // one-line summary injected into AI grading prompts
+  /** v127: which reader produced the profile — 'ai' when the ZAI re-read
+   *  merged, 'deterministic' when the dictionary parse stands alone. */
+  resumeReadMode?: 'ai' | 'deterministic'
+  /** v124: the session's experience band (interview difficulty mix + rubric calibration) */
+  band: ExperienceBand
 }
 
 const g = globalThis as unknown as { __socInterviewRooms?: Map<string, RoomSession> }
@@ -138,10 +156,19 @@ function sessionPayload(s: RoomSession) {
       role: persona.role,
       intro: persona.intro,
     },
+    // v124: client-safe band DTO — no grading material (mix/rubric stay server-side)
+    band: {
+      key: s.band,
+      label: BAND_META[s.band].label,
+      years: BAND_META[s.band].years,
+      blurb: BAND_META[s.band].blurb,
+    },
     // v78: public resume summary — names and counts only, never the raw
     // resume text or the claims themselves (those are grading material).
+    // v127: readMode tells the client which reader produced the profile.
     resume: s.resume
       ? {
+          readMode: s.resumeReadMode ?? 'deterministic',
           name: s.resume.name || null,
           title: s.resume.title || null,
           years: s.resume.years || null,
@@ -245,13 +272,15 @@ Key concepts (match them semantically, any phrasing counts):
 ${concepts}
 
 ${secondTurn ? `Follow-up you asked: ${secondTurn}\nCandidate's follow-up answer:\n${answer.slice(0, 3000)}\n\n(Their first answer scored low; judge the recovery.)` : `Candidate answer (spoken, ASR-transcribed — read for meaning, ignore transcript artifacts):\n${answer.slice(0, 4000)}`}`
-    const completion = await zai.chat.completions.create({
+    const completion = await zai.chat.completions.create(withModel({
       messages: [
         { role: 'assistant', content: system },
         { role: 'user', content: user },
       ],
       thinking: { type: 'disabled' },
-    })
+      // v203: grading is a TEACH-tier call — the flagship model serves it
+      // (glm-5.3, probe-verified 2026-12-18; auto-degrades via the ladder)
+    }, 'teach') as never)
     const reply = completion.choices[0]?.message?.content ?? ''
     const m = /SCORE:\s*(\d{1,3})/i.exec(reply)
     const v = /VERDICT:\s*(.+)/i.exec(reply)
@@ -332,7 +361,7 @@ function buildReport(s: RoomSession, durationSec: number) {
   const best = [...scoredRounds].sort((a, b) => b.avg - a.avg)[0]
   const worst = [...scoredRounds].sort((a, b) => a.avg - b.avg)[0]
   const shareText =
-    `🎤 CyberRange Interview — ${s.level} ${label} process: ${avg}% · ` +
+    `🎤 BlueTeamDeck Interview — ${s.level} ${label} process: ${avg}% · ` +
     (verdict.tone === 'good' ? 'strong hire signal' : verdict.tone === 'ok' ? 'solid, gaps identified' : verdict.tone === 'warn' ? 'developing' : 'needs more drilling') +
     (best && worst && best !== worst ? ` · best round: ${best.label.toLowerCase()} ${best.avg}% · weakest: ${worst.label.toLowerCase()} ${worst.avg}%` : '') +
     (perTrack[0] ? ` · strongest track: ${perTrack[0].label.toLowerCase()}` : '')
@@ -345,14 +374,23 @@ export async function GET(req: NextRequest) {
   try {
     const view = req.nextUrl.searchParams.get('view')
     if (view === 'stats') {
-      return NextResponse.json({ ok: true, stats: bankStats() })
+      return NextResponse.json({
+        ok: true,
+        stats: bankStats(),
+        // v124: client-safe band catalogue per level (key+label only)
+        bandsByLevel: Object.fromEntries(
+          Object.entries(BANDS_BY_LEVEL).map(([lvl, bands]) => [
+            lvl, bands.map((b) => ({ key: b, label: BAND_META[b].label })),
+          ]),
+        ),
+      })
     }
     if (view === 'history') {
       const rows = await db.interviewRun.findMany({ orderBy: { completedAt: 'desc' }, take: 12 }).catch(() => [])
       return NextResponse.json({
         ok: true,
         runs: rows.map((r) => ({
-          id: r.id, level: r.level, mode: r.mode, avgScore: r.avgScore, durationSec: r.durationSec,
+          id: r.id, level: r.level, mode: r.mode, band: r.band ?? null, avgScore: r.avgScore, durationSec: r.durationSec,
           voiceUsed: r.voiceUsed, completedAt: r.completedAt,
           questionCount: (() => { try { return (JSON.parse(r.questionIds) as string[]).length } catch { return 0 } })(),
         })),
@@ -403,6 +441,12 @@ async function simulationRecord(): Promise<{ attempts: number; avgPct: number; w
 }
 
 export async function POST(req: NextRequest) {
+  // v211.1: throttle + size cap BEFORE any multipart/JSON parsing.
+  if (!throttleOk('interview-room', clientIp(req), 40, 60_000)) return tooMany('interview-room', 40, 60)
+  const declared = Number(req.headers.get('content-length') ?? '0')
+  if (Number.isFinite(declared) && declared > 8 * 1024 * 1024) {
+    return NextResponse.json({ ok: false, message: 'upload too large' }, { status: 413 })
+  }
   try {
     // v78: resume upload + session start both arrive as multipart when a
     // file is attached, JSON otherwise. Parse once into one body; `type`
@@ -448,6 +492,7 @@ export async function POST(req: NextRequest) {
       let resume: ResumeProfile | undefined
       let resumeQs: BankQuestion[] = []
       let resumeError: string | null = null
+      let resumeReadMode: 'ai' | 'deterministic' | undefined
       try {
         let text = ''
         if (resumeFile) {
@@ -457,7 +502,11 @@ export async function POST(req: NextRequest) {
         }
         if (text && text.trim().length >= 40) {
           if (text.length > MAX_RESUME_CHARS) text = text.slice(0, MAX_RESUME_CHARS)
-          resume = parseResume(text)
+          // v127: readResume — deterministic parse + one AI re-read; the
+          // mode travels on the session and the payload.
+          const read = await readResume(text)
+          resume = read.profile
+          resumeReadMode = read.mode
           const record = await simulationRecord()
           resumeQs = resumeQuestions(resume, level, Math.random, record ?? undefined)
         } else if (resumeFile) {
@@ -470,7 +519,12 @@ export async function POST(req: NextRequest) {
           : 'resume could not be parsed — try a PDF or paste the text'
       }
 
-      let process = buildProcess(level, length, Math.random)
+      // v124: resolve the requested band against the level's band list —
+      // unknown/cross-level values fall back to the level default.
+      const band = bandFor(level, (body as { band?: unknown }).band)
+      let process = body && typeof (body as { band?: unknown }).band === 'string'
+        ? buildBandProcess(level, length, band, Math.random)
+        : buildProcess(level, length, Math.random)
       if (resumeQs.length) process = mergeResumeQuestions(process, resumeQs)
       if (!process.questions.length) return NextResponse.json({ ok: false, message: 'bank empty for this level' }, { status: 500 })
       const session: RoomSession = {
@@ -482,7 +536,8 @@ export async function POST(req: NextRequest) {
         answers: [],
         followUpOpen: null,
         finished: false,
-        ...(resume ? { resume, resumeLine: resumeContextLine(resume) } : {}),
+        band,
+        ...(resume ? { resume, resumeLine: resumeContextLine(resume), resumeReadMode: resumeReadMode ?? 'deterministic' } : {}),
       }
       if (map.size >= SESSION_CAP) {
         const oldest = [...map.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0]!
@@ -661,6 +716,7 @@ export async function POST(req: NextRequest) {
           data: {
             level: session.level,
             mode: 'process', // v38: the merged 3-round interview process
+            band: session.band, // v124: the experience band persisted with the run
             questionIds: JSON.stringify(session.process.questions.map((q) => q.id)),
             answers: JSON.stringify(session.answers.map((a) => ({
               questionId: a.questionId, answer: a.answer, score: a.score, aiScored: a.aiScored,
@@ -682,6 +738,7 @@ export async function POST(req: NextRequest) {
         run: {
           id: runId,
           level: session.level,
+          band: { key: session.band, label: BAND_META[session.band].label },
           length: session.length,
           ...report,
           durationSec,

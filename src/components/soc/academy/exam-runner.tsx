@@ -1,556 +1,742 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — Academy 6.0 · certification exam runner
-// Paginated, timed, server-graded. The behavioral contract is
-// EXACTLY the Academy 2.0 one:
-//   • GET /api/soc/academy/exam returns questions STRIPPED of
-//     answer/explain — the browser never holds an answer key
-//   • POST /api/soc/academy/exam grades server-side and returns
-//     score, per-question explanations, topic breakdown, XP
-//   • best score is kept; only improvement pays XP
-// Restyled for Academy 6.0: question cards with letter keys, a
-// cleaner palette + topic breakdown, and a results hero.
+// CyberRange SOC — Academy 6.1 · certification exam runner
+// (v213: the C1–C4 + A1 learner contract)
+//
+//   • DUAL MODE (C2): practice (open, untimed, banks your best)
+//     vs certification (signed-in, 90-minute countdown, official
+//     attempt with the two-fail 24h cooldown).
+//   • PBQ FIRST (C1): performance questions open the paper —
+//     L1 serves 4, L2 five, L3 six — then 60 scenario MCQs.
+//   • AUTOSAVE (C1): signed-in attempts persist answers/flags/
+//     elapsed to their server row every 15s and on changes.
+//   • FLAG + REVIEW (C1): any item can be flagged; the review
+//     screen lists unanswered + flagged before submit.
+//   • HONEST GRADING (A1/C3): server-side, partial credit on the
+//     PBQ rubrics; pass = the level's overall line (G1: L1 70/L2 60/L3 50%)
+//     AND ≥60% of PBQ points.
+//     Scaled 100–900, 750 = pass (G4).
+//   • Answer keys NEVER ship: the GET payload is stripped of
+//     answers/explanations/rubrics; everything unlocks at grading.
 // ============================================================
-
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
-import { DIFFICULTY_STYLES, isExamPassedById, examKeyById, type ExamId } from '@/lib/soc/academy-exam-registry'
+import { DIFFICULTY_STYLES, examKeyV2ById, type ExamId } from '@/lib/soc/academy-exam-registry'
 import type { QuizGradeResult } from '@/lib/soc/academy-quiz-types'
 import type { ExamCaseFile } from '@/lib/soc/academy-types'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Panel } from '../bits'
 import { AiButton, AiPanel, useAiTask } from '../ai/ai-kit'
 import type { QuizCoachData } from '@/lib/soc/ai-tasks'
+import { PbqCard, PBQ_TYPE_META, type PbqAnswers } from './pbq-renderers'
+import { studyPlanFor } from '@/lib/soc/academy-exam-remediation'
 import {
-  AlertTriangle, Award, CheckCircle2, ChevronLeft, FileSignature, FolderOpen, ListChecks,
-  RefreshCw, RotateCcw, Target, Timer,
+  AlertTriangle, Award, CheckCircle2, ChevronLeft, ClipboardCheck, Clock, FileSearch,
+  Flag, FolderOpen, ListChecks, Lock, RefreshCw, RotateCcw, ShieldCheck, Target, Timer,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 10
 
-/** v53 — the case file an investigation question is answered from: scenario + synthetic evidence artifacts. */
+/** v53 — the case file an investigation question is answered from. */
 function CaseFileBlock({ caseFile }: { caseFile: ExamCaseFile }) {
   return (
-    <div className="mt-2.5 rounded-xl border border-violet-500/25 bg-violet-500/[0.04] p-3">
-      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-violet-300">
+    <div className="mt-2.5 rounded-xl border border-sd-cobalt/25 bg-sd-cobalt/[0.04] p-3">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-sd-cobalt-fixed-text">
         <FolderOpen className="h-3.5 w-3.5" /> Case file — investigation
       </div>
-      <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-300">{caseFile.scenario}</p>
+      <p className="mt-1.5 text-[12px] leading-relaxed text-sd-sec-strong">{caseFile.scenario}</p>
       <div className="mt-2.5 space-y-2">
         {caseFile.artifacts.map((a, ai) => (
-          <div key={ai} className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/80">
-            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-2.5 py-1.5">
-              <span className="text-[10.5px] font-semibold leading-snug text-zinc-300">{a.label}</span>
-              <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-px font-mono text-[9px] uppercase text-zinc-500">{a.kind}</span>
+          <div key={ai} className="overflow-hidden rounded-lg border border-sd-line bg-sd-base/80">
+            <div className="flex items-center justify-between gap-2 border-b border-sd-line px-2.5 py-1.5">
+              <span className="text-[10.5px] font-semibold leading-snug text-sd-sec-strong">{a.label}</span>
+              <span className="shrink-0 rounded bg-sd-line px-1.5 py-px font-mono text-[9px] uppercase text-sd-sec-mid">{a.kind}</span>
             </div>
-            <pre className="overflow-x-auto px-2.5 py-2 font-mono text-[10.5px] leading-relaxed text-zinc-400">{a.content}</pre>
+            <pre className="overflow-x-auto px-2.5 py-2 font-mono text-[10.5px] leading-relaxed text-sd-sec">{a.content}</pre>
           </div>
         ))}
       </div>
-      <p className="mt-2 text-[10.5px] italic text-zinc-600">All evidence above is synthetic training data authored for this exam.</p>
+      <p className="mt-2 text-[10.5px] italic text-sd-sec-dim">All evidence above is synthetic training data authored for this exam.</p>
     </div>
   )
 }
 
-/** Wire shape of GET /api/soc/academy/exam — questions with answers/explanations stripped. */
+// ---------------- wire shapes ----------------
+interface McqView { q: string; options: string[]; topic: string; caseFile?: ExamCaseFile }
+interface PbqWire { id: string; type: string; topic: string; points: number; stem: string }
+
 interface ExamWire {
+  ok: boolean
   id: string
+  level: string | null
   name: string
   difficulty: 'Easy' | 'Medium' | 'Hard'
   tier: string
+  mode: 'practice' | 'cert'
+  attemptId: string | null
+  timeLimitSec: number | null
   blurb: string
   passPct: number
   passMark: number
+  pbqPassMark: number
   xpPerCorrect: number
   total: number
+  mcqCount: number
+  pbqPoints: number
+  pbq: Array<{ id: string; type: string; topic: string; points: number; stem: string; exhibit?: ExamCaseFile } & Record<string, unknown>>
   topics: string[]
-  questions: Array<{ q: string; options: string[]; topic: string; caseFile?: ExamCaseFile }>
+  seed: string
+  questions: McqView[]
 }
 
-/** Wire shape of POST /api/soc/academy/exam — the server's authoritative grading result. */
+interface PbqGradeWire { id: string; type: string; earned: number; possible: number; explain: string }
 interface ExamPostResponse {
   ok: boolean
+  mode: string
   score: number
   total: number
+  scaledScore: number
+  passPct?: number
   passMark: number
   passed: boolean
+  credential?: { id: string; issuedAt: string; isNew: boolean } | null
+  certificatePending?: { reason: 'signin' | 'course'; coursePct?: number } | null
+  sections: { mcq: { got: number; total: number }; pbq: { got: number; total: number; passPct: number } }
   results: QuizGradeResult[]
+  pbqGrades: PbqGradeWire[]
   topics: Array<{ topic: string; got: number; total: number }>
   xpDelta: number
   message: string
 }
 
+type Phase = 'start' | 'running' | 'review' | 'result'
+
 export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => void }) {
-  const { progress, refresh } = useSoc()
+  const { progress, user, authReady, refresh, setAcademySeed } = useSoc()
+  const [phase, setPhase] = useState<Phase>('start')
+  const [mode, setMode] = useState<'practice' | 'cert'>('practice')
   const [exam, setExam] = useState<ExamWire | null>(null)
-  const [loadError, setLoadError] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [cooldownUntil, setCooldownUntil] = useState<number | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [started, setStarted] = useState(false)
-  const [answers, setAnswers] = useState<Record<number, number>>({})
+  const [mcqAnswers, setMcqAnswers] = useState<Record<number, number>>({})
+  const [pbqAnswers, setPbqAnswers] = useState<PbqAnswers>({})
+  const [flags, setFlags] = useState<Record<string, boolean>>({})
   const [page, setPage] = useState(0)
+  const [section, setSection] = useState<'pbq' | 'mcq'>('pbq')
   const [result, setResult] = useState<ExamPostResponse | null>(null)
   const [busy, setBusy] = useState(false)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [showAllReview, setShowAllReview] = useState(false)
   const [elapsed, setElapsed] = useState(0)
-  // v47: AI exam debrief — quiz-coach reused on the graded result (the guard
-  // caps items at 12; larger miss counts coach the first 12 honestly)
+  const [savedAt, setSavedAt] = useState<number | null>(null)
+  const [history, setHistory] = useState<Array<{ id: string; mode: string; status: string; score: number | null; total: number | null; passed: boolean | null; scaledScore: number | null; startedAt: string; durationSec: number | null }> | null>(null)
+  const savedRef = useRef<string>('')
+  // v47: AI exam debrief on the graded result
   const coach = useAiTask<QuizCoachData>('quiz-coach')
 
-  const key = examKeyById(examId)
-  const best = progress?.quizScores?.[key]
-  const passedBefore = isExamPassedById(examId, best)
+  const bestKey = examKeyV2ById(examId)
+  const best = progress?.quizScores?.[bestKey]
 
-  // server-authoritative delivery: fetch the STRIPPED question set
+  // ---------------- fetch the paper ----------------
+  const startExam = useCallback((chosen: 'practice' | 'cert') => {
+    setBusy(true); setLoadError(null); setCooldownUntil(null)
+    fetch(`/api/soc/academy/exam?id=${encodeURIComponent(examId)}&mode=${chosen}`, { cache: 'no-store' })
+      .then(async (r) => {
+        if (r.status === 429) {
+          const d = (await r.json()) as { cooldownUntil?: number | null }
+          setCooldownUntil(d.cooldownUntil ?? Date.now() + 24 * 3600_000)
+          throw new Error('cooldown')
+        }
+        if (r.status === 401) throw new Error('sign-in required for certification attempts')
+        if (!r.ok) throw new Error('exam fetch failed')
+        return r.json()
+      })
+      .then((d: ExamWire) => {
+        if (!d?.questions?.length || !d.ok) throw new Error('exam fetch failed')
+        setExam(d); setMode(chosen)
+        setMcqAnswers({}); setPbqAnswers({}); setFlags({}); setPage(0); setSection('pbq')
+        setResult(null); setElapsed(0); setSavedAt(null); savedRef.current = ''
+        setPhase('running')
+        document.querySelector('main[role="main"]')?.scrollTo({ top: 0, behavior: 'smooth' })
+      })
+      .catch((e: Error) => { if (e.message !== 'cooldown') setLoadError(e.message) })
+      .finally(() => setBusy(false))
+  }, [examId])
+
+  // G4: the signed-in learner's attempt history for this exam (the start
+  // screen shows the recent runs + the cooldown context)
   useEffect(() => {
+    if (!user) { setHistory(null); return }
     let alive = true
-    setExam(null); setLoadError(false); setStarted(false)
-    setAnswers({}); setPage(0); setResult(null); setConfirmOpen(false); setShowAllReview(false); setElapsed(0)
-    fetch(`/api/soc/academy/exam?id=${encodeURIComponent(examId)}`, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('exam fetch failed'))))
-      .then((d: ExamWire) => { if (alive && d?.questions?.length) setExam(d); else if (alive) setLoadError(true) })
-      .catch(() => { if (alive) setLoadError(true) })
+    fetch(`/api/soc/academy/exam-attempt?exam=${encodeURIComponent(examId)}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('history failed'))))
+      .then((d: { attempts?: typeof history }) => { if (alive) setHistory(d.attempts ?? null) })
+      .catch(() => { if (alive) setHistory(null) })
     return () => { alive = false }
-  }, [examId, attempt])
+  }, [user, examId, attempt, phase])
 
+  // ---------------- timers ----------------
   useEffect(() => {
-    if (!started || result) return
+    if (phase !== 'running' && phase !== 'review') return
     const t = setInterval(() => setElapsed((s) => s + 1), 1000)
     return () => clearInterval(t)
-  }, [started, result])
+  }, [phase])
 
-  const total = exam?.questions.length ?? 0
-  // v53: the investigation part — questions that carry a case file
-  const invCount = exam?.questions.filter((q) => q.caseFile).length ?? 0
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const answered = Object.keys(answers).length
-  const need = exam?.passMark ?? 0
-  const unanswered = total - answered
+  const timeLeft = exam?.timeLimitSec ? Math.max(0, exam.timeLimitSec - elapsed) : null
+  // auto-submit when the certification clock runs out (honest: the server
+  // keeps the attempt, we submit whatever is answered)
+  useEffect(() => {
+    if (phase === 'running' && timeLeft === 0 && exam?.mode === 'cert') void submit()
+  }, [timeLeft])
 
-  // server-side grading — the POST returns the score, per-question
-  // explanations and the topic breakdown; persistence + XP live server-side
-  const submit = async () => {
-    if (!exam) return
+  // ---------------- autosave (signed-in attempts) ----------------
+  const persistDraft = useCallback(() => {
+    if (!exam?.attemptId || exam.mode !== 'cert') return
+    const answers = exam.questions.map((_, i) => mcqAnswers[i] ?? -1)
+    fetch('/api/soc/academy/exam-attempt', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'save', attemptId: exam.attemptId, answers, flags, elapsedSec: elapsed }),
+    }).then((r) => { if (r.ok) setSavedAt(Date.now()) }).catch(() => {})
+  }, [exam, mcqAnswers, flags, elapsed])
+
+  useEffect(() => {
+    if (phase !== 'running' || !exam?.attemptId) return
+    const t = setInterval(persistDraft, 15_000)
+    return () => clearInterval(t)
+  }, [phase, exam?.attemptId, persistDraft])
+
+  // ---------------- grading ----------------
+  const submit = useCallback(async () => {
+    if (!exam || busy) return
     setBusy(true)
     try {
-      const ordered = exam.questions.map((_, i) => answers[i] ?? -1) // -1 = unanswered (graded wrong)
+      const answers = exam.questions.map((_, i) => mcqAnswers[i] ?? -1)
       const r = await fetch('/api/soc/academy/exam', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: examId, answers: ordered }),
+        body: JSON.stringify({
+          id: exam.id, mode: exam.mode, seed: exam.seed,
+          ...(exam.attemptId ? { attemptId: exam.attemptId } : {}),
+          answers, pbq: pbqAnswers,
+        }),
       })
       const d = (await r.json()) as ExamPostResponse
       if (d?.ok) {
         setResult(d)
-        coach.clear() // v47: a new attempt gets a fresh debrief
+        setPhase('result')
+        coach.clear()
         void refresh()
         document.querySelector('main[role="main"]')?.scrollTo({ top: 0, behavior: 'smooth' })
+      } else {
+        setLoadError(d.message || 'grading failed')
       }
-    } finally { setBusy(false) }
-  }
+    } finally {
+      setBusy(false)
+    }
+  }, [exam, mcqAnswers, pbqAnswers, busy, refresh, coach])
 
-  const retake = () => {
-    setAnswers({}); setPage(0); setResult(null); setConfirmOpen(false); setShowAllReview(false); setElapsed(0); setStarted(false)
-    coach.clear() // v47: stale debrief must not survive into the retake
-  }
+  const retake = () => { setPhase('start'); setExam(null); setAttempt((a) => a + 1) }
 
-  const mmss = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`
+  const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+  const mmssLong = (s: number) => `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 
-  // ---------- loading / error ----------
-  if (!exam) {
+  const answeredCount = Object.keys(mcqAnswers).length
+  const pbqAnswered = Object.keys(pbqAnswers).length
+  const flaggedCount = Object.values(flags).filter(Boolean).length
+
+  // ================= START SCREEN =================
+  if (phase === 'start' || !exam) {
     return (
       <div className="space-y-3">
-        <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={onBack}>
+        <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink" onClick={onBack}>
           <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Exam Center
         </Button>
         <Panel>
-          {loadError ? (
-            <div className="flex flex-col items-start gap-2.5 p-2">
-              <p className="flex items-center gap-2 text-[12.5px] text-red-400"><AlertTriangle className="h-4 w-4" /> Could not load this exam from the server.</p>
-              <p className="text-[11.5px] text-zinc-600">Check your connection and retry — exam questions are served stripped of answers, so they come from the API every time.</p>
-              <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 px-2.5 text-[11px] hover:text-zinc-100" onClick={() => setAttempt((a) => a + 1)}>
-                <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Retry
-              </Button>
-            </div>
-          ) : (
-            <p className="flex items-center gap-2 p-2 text-[11.5px] text-zinc-500">
-              <Timer className="h-3.5 w-3.5 animate-pulse text-cyan-400" /> Loading exam from the server — answer keys never ship to the browser.
-            </p>
-          )}
-        </Panel>
-      </div>
-    )
-  }
-
-  // ---------- intro ----------
-  if (!started && !result) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-4">
-        <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={onBack}>
-          <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Exam Center
-        </Button>
-        <Panel>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2.5 text-lg font-bold text-zinc-100">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10">
-                <FileSignature className="h-5 w-5 text-cyan-300" />
-              </span>
-              {exam.name}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-sd-ink">
+              <Target className="h-4 w-4 text-sd-cobalt-text" /> {examId.toUpperCase()} — choose your run
             </h2>
-            <Badge variant="outline" className={cn('border text-[10px] uppercase', DIFFICULTY_STYLES[exam.difficulty])}>{exam.difficulty} · {exam.tier}</Badge>
+            {best != null ? <Badge className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">best {best}%</Badge> : null}
           </div>
-          <p className="mt-2.5 text-[12.5px] leading-relaxed text-zinc-500">{exam.blurb}</p>
+          <p className="mt-2 max-w-3xl text-[12px] leading-relaxed text-sd-sec-mid">
+            Both modes serve the same paper: a performance section first ({examId === 'easy' ? 'four' : 'five–six'} hands-on tasks from a 12-question pool),
+            then 60 scenario MCQs drawn from the full bank. Question order, option order and the served set change every attempt.
+            Pass = the paper-level line (L1 70% · L2 60% · L3 50%) AND ≥60% of the performance points. Scaled score 100–900, pass line 750.
+          </p>
 
-          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {[
-              { l: 'Questions', v: String(total) },
-              { l: 'Pass mark', v: `${need}/${total} (${Math.round(exam.passPct * 100)}%)` },
-              { l: 'XP per correct', v: `+${exam.xpPerCorrect}` },
-              { l: 'Your best', v: best != null ? `${best}/${total}` : '—' },
-            ].map((s) => (
-              <div key={s.l} className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5 text-center">
-                <div className="text-xl font-bold tabular-nums text-zinc-100">{s.v}</div>
-                <div className="mt-0.5 text-[10px] uppercase tracking-wider text-zinc-600">{s.l}</div>
+          {cooldownUntil ? (
+            <div className="mt-3 rounded-xl border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 p-3">
+              <p className="flex items-center gap-2 text-[12px] font-semibold text-sd-sevhigh">
+                <Lock className="h-4 w-4" /> Certification on cooldown until {new Date(cooldownUntil).toLocaleString()}
+              </p>
+              <p className="mt-1 text-[11px] text-sd-sec-mid">Two failed attempts in a row lock the official paper for 24 hours — practice runs stay open.</p>
+            </div>
+          ) : null}
+
+          {loadError ? (
+            <p className="mt-3 flex items-center gap-2 text-[12px] text-sd-sevcrit"><AlertTriangle className="h-4 w-4" /> {loadError}</p>
+          ) : null}
+
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <button onClick={() => startExam('practice')} disabled={busy}
+              className="group rounded-2xl border border-sd-line-soft bg-sd-surface/60 p-4 text-left transition-colors hover:border-sd-cobalt/50">
+              <div className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
+                <RefreshCw className="h-4 w-4 text-sd-cobalt-text" /> Practice run
+                <span className="rounded-md bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">open to everyone</span>
               </div>
-            ))}
+              <ul className="mt-2 space-y-1 text-[11.5px] leading-relaxed text-sd-sec-mid">
+                <li>· untimed — take it at your own pace</li>
+                <li>· unlimited attempts, no cooldown</li>
+                <li>· full answer review + explanations at the end</li>
+                <li>· banks your best score and XP{user ? ' to your account' : ' (sign in to keep it private)'}</li>
+              </ul>
+            </button>
+            <button onClick={() => startExam('cert')} disabled={busy || !user}
+              className={cn('group rounded-2xl border p-4 text-left transition-colors',
+                !user ? 'border-sd-line bg-sd-surface/30 opacity-60' : 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/[0.06] hover:border-sd-sevhigh')}>
+              <div className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
+                <ShieldCheck className="h-4 w-4 text-sd-sevhigh" /> Certification attempt
+                {!user ? <span className="rounded-md bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">sign in required</span> : null}
+              </div>
+              <ul className="mt-2 space-y-1 text-[11.5px] leading-relaxed text-sd-sec-mid">
+                <li>· 90-minute countdown — autosaves and survives a refresh</li>
+                <li>· two failed attempts in a row → 24-hour cooldown</li>
+                <li>· attempt history + scaled score recorded to your account</li>
+                <li>· the official record your certificate draws from</li>
+              </ul>
+            </button>
           </div>
 
-          {passedBefore ? (
-            <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-teal-500/30 bg-teal-500/5 p-3.5 text-[12px] text-teal-300">
-              <Award className="h-4 w-4 shrink-0" /> You already passed this certification (best {best}/{total}). Retake to improve — only improvement earns XP.
+          {/* G4 — attempt history (signed-in learners; the rows are per-user) */}
+          {user && history?.length ? (
+            <div className="mt-4 rounded-xl border border-sd-line bg-sd-base/40 p-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-sd-sec-mid">Your attempts on this exam</div>
+              <div className="mt-2 space-y-1.5">
+                {history.slice(0, 3).map((h) => (
+                  <div key={h.id} className="flex flex-wrap items-center gap-2.5 text-[11.5px]">
+                    <span className={cn('rounded px-1.5 py-px text-[9px] font-bold uppercase',
+                      h.mode === 'cert' ? 'bg-sd-sevhigh-btn/15 text-sd-sevhigh' : 'bg-sd-line-soft/60 text-sd-sec')}>
+                      {h.mode === 'cert' ? 'official' : 'practice'}
+                    </span>
+                    <span className="font-mono text-sd-sec">{h.startedAt.slice(0, 16).replace('T', ' ')}</span>
+                    {h.status === 'submitted' ? (
+                      <>
+                        <span className={cn('font-mono font-bold', h.passed ? 'text-sd-mint-text' : 'text-sd-sevcrit')}>
+                          {h.scaledScore != null ? `${h.scaledScore}/900` : `${h.score}/${h.total}`}
+                        </span>
+                        <span className={cn('text-[10.5px] font-bold uppercase', h.passed ? 'text-sd-mint' : 'text-sd-sevcrit')}>
+                          {h.passed ? 'passed' : 'not passed'}
+                        </span>
+                        {h.durationSec != null ? <span className="text-[10.5px] text-sd-sec-dim">{Math.round(h.durationSec / 60)} min</span> : null}
+                      </>
+                    ) : (
+                      <span className="text-[10.5px] italic text-sd-sec-dim">in progress — autosaved</span>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           ) : null}
-
-          {/* knowledge areas */}
-          <div className="mt-4 flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Knowledge areas:</span>
-            {exam.topics.map((t) => (
-              <span key={t} className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[10.5px] text-zinc-400">{t}</span>
-            ))}
-          </div>
-
-          {/* v53: the investigation part */}
-          {invCount > 0 ? (
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5 text-[12px] leading-relaxed text-violet-200">
-              <FolderOpen className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" />
-              <span>
-                <span className="font-bold text-violet-300">Part B — investigation ({invCount} case-file question{invCount > 1 ? 's' : ''}):</span> these hand you the
-                artifacts a real analyst works from — logs, email headers, event timelines, sandbox reports — and ask for the call you would make on shift.
-                Same server-side grading, same pass mark; the case files are marked violet in the question palette.
-              </span>
-            </div>
-          ) : null}
-
-          <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5 text-[11.5px] leading-relaxed text-zinc-500">
-            <span className="font-bold text-zinc-300">How it works:</span> {total} questions served {PAGE_SIZE} per page ({invCount > 0 ? `${total - invCount} knowledge + ${invCount} investigation` : 'all knowledge'}),
-            delivered and graded on the server — the correct answers never exist in your browser until you submit. Unanswered questions count as wrong. After submitting you get a full
-            answer review with explanations and a per-topic score breakdown. Your best score is kept; only the improvement pays XP.
-          </div>
-
-          <Button size="sm" className="mt-5 h-11 w-full bg-cyan-500 text-sm font-bold text-zinc-950 hover:bg-cyan-400" onClick={() => setStarted(true)}>
-            <Timer className="mr-2 h-4 w-4" /> Start the exam
-          </Button>
         </Panel>
       </div>
     )
   }
 
-  // ---------- results (server truth) ----------
-  if (result) {
-    const wrong = result.total - result.score
-    const reviewList = exam.questions
-      .map((q, i) => ({ q, i, res: result.results[i] }))
-      .filter(({ res }) => showAllReview || !res.correct)
-    // v47: debrief payload — only MISSED questions, answer text from the graded
-    // result (public post-grading), capped to the quiz-coach guard's 12 items
-    const missedList = exam.questions
-      .map((q, i) => ({ q, i, res: result.results[i] }))
-      .filter(({ res }) => !res.correct)
-    const wrongItems = missedList
-    const coachItems = missedList.slice(0, 12).map(({ q, i, res }) => ({
-      i,
-      q: q.q,
-      options: q.options,
-      picked: answers[i] !== undefined && q.options[answers[i]] ? q.options[answers[i]]! : '(left unanswered)',
-      correct: q.options[res.answerIndex] ?? '(n/a)',
-      explain: res.explain,
-    }))
+  // ================= RESULT SCREEN =================
+  if (phase === 'result' && result) {
+    // G4: weakest-first topics → the modules that teach them
+    const studyPlan = studyPlanFor(examId, result.topics)
+    const pbqPct = result.sections.pbq.total > 0 ? result.sections.pbq.got / result.sections.pbq.total : 0
+    const pbqGateOk = pbqPct >= result.sections.pbq.passPct
+    const overallPct = result.score / result.total
+    const failedGateOnly = !result.passed && overallPct >= 0.7
+    const missed = result.results.map((r, i) => ({ r, i })).filter(({ r }) => !r.correct)
+    const reviewList = missed.length ? missed : []
     return (
-      <div className="mx-auto max-w-3xl space-y-4">
-        <Button size="sm" variant="outline" className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={onBack}>
+      <div className="space-y-4">
+        <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink" onClick={onBack}>
           <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Exam Center
         </Button>
 
+        {/* hero */}
         <Panel>
-          <div className={cn('rounded-2xl border p-6 text-center',
-            result.passed ? 'border-teal-500/30 bg-teal-500/5' : 'border-red-500/30 bg-red-500/5')}>
-            {result.passed ? <Award className="mx-auto h-10 w-10 text-teal-400" /> : <Target className="mx-auto h-10 w-10 text-red-400" />}
-            <div className="mt-2 text-3xl font-bold tabular-nums text-zinc-100">{result.score}/{result.total}</div>
-            <div className={cn('mt-1 text-sm font-bold uppercase tracking-[0.14em]', result.passed ? 'text-teal-300' : 'text-red-300')}>
-              {result.passed ? 'Certified' : 'Not passed'}
+          <div className={cn('rounded-2xl border p-5', result.passed ? 'border-sd-mint/40 bg-sd-mint/[0.06]' : 'border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/[0.05]')}>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  {result.passed
+                    ? <Award className="h-8 w-8 text-sd-mint-text" />
+                    : <AlertTriangle className="h-8 w-8 text-sd-sevcrit" />}
+                  <div>
+                    <div className="text-lg font-bold tracking-tight text-sd-ink">
+                      {result.passed ? 'Certification passed' : 'Not passed'}
+                      <span className={cn('ml-2.5 rounded-md border px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-[0.12em]',
+                        exam.mode === 'cert' ? 'border-sd-sevhigh-btn/50 bg-sd-sevhigh-btn/10 text-sd-sevhigh' : 'border-sd-sec-dim bg-sd-line text-sd-sec')}>
+                        {exam.mode === 'cert' ? 'official attempt' : 'practice'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11.5px] text-sd-sec-mid">
+                      Scaled score {result.scaledScore}/900 · pass line 750 · {Math.round(overallPct * 100)}% overall
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-end gap-1.5">
+                <span className={cn('font-mono text-4xl font-bold', result.scaledScore >= 750 ? 'text-sd-mint-text' : 'text-sd-sec')}>{result.scaledScore}</span>
+                <span className="pb-1.5 text-[12px] font-bold text-sd-sec-dim">/ 900</span>
+              </div>
             </div>
-            <div className="mx-auto mt-2 max-w-md text-[12px] leading-relaxed text-zinc-500">
-              {result.passed
-                ? `You passed the ${exam.name} (needed ${result.passMark}/${result.total}).${result.xpDelta > 0 ? ` +${result.xpDelta} XP earned for this attempt` : ' · best score already banked'} · time ${mmss}`
-                : `You needed ${result.passMark}/${result.total} to pass. Review the missed areas below and retake when ready.`}
-            </div>
-          </div>
 
-          {/* topic breakdown — computed server-side */}
-          <div className="mt-5">
-            <div className="mb-2.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-              <ListChecks className="h-3.5 w-3.5 text-cyan-400" /> Score by knowledge area — weakest first
+            {/* sections */}
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              <div className="rounded-xl border border-sd-line bg-sd-base/60 p-3">
+                <div className="flex items-center justify-between text-[11px] font-bold text-sd-sec">
+                  <span className="flex items-center gap-1.5"><ListChecks className="h-3.5 w-3.5 text-sd-cobalt-text" /> Scenario MCQs</span>
+                  <span>{result.sections.mcq.got}/{result.sections.mcq.total}</span>
+                </div>
+                <Progress className="mt-2 h-1.5" value={(result.sections.mcq.got / Math.max(1, result.sections.mcq.total)) * 100} />
+              </div>
+              <div className="rounded-xl border border-sd-line bg-sd-base/60 p-3">
+                <div className="flex items-center justify-between text-[11px] font-bold text-sd-sec">
+                  <span className="flex items-center gap-1.5"><ClipboardCheck className="h-3.5 w-3.5 text-sd-cobalt-fixed-text" /> Performance tasks</span>
+                  <span className={pbqGateOk ? 'text-sd-mint-text' : 'text-sd-sevcrit'}>{result.sections.pbq.got}/{result.sections.pbq.total} · gate {Math.round(result.sections.pbq.passPct * 100)}%</span>
+                </div>
+                <Progress className="mt-2 h-1.5" value={pbqPct * 100} />
+                {!pbqGateOk ? (
+                  <p className="mt-1.5 text-[10.5px] text-sd-sevcrit">The performance gate failed this attempt — ≥60% of the hands-on points is required to pass.</p>
+                ) : null}
+              </div>
             </div>
-            <div className="space-y-2">
-              {result.topics.map((t) => {
-                const pct = Math.round((t.got / t.total) * 100)
+            {failedGateOnly && pbqGateOk ? (
+              <p className="mt-3 text-[11.5px] text-sd-sec">Overall {Math.round(overallPct * 100)}% — the pass line is 70%.</p>
+            ) : null}
+            <p className="mt-3 text-[11px] text-sd-sec-dim">{result.message}</p>
+          </div>
+        </Panel>
+
+        {/* G3/C6 — the certificate outcome of this attempt */}
+        {result.passed ? (
+          result.credential ? (
+            <Panel>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/[0.06] p-4">
+                <div className="flex items-center gap-3">
+                  <Award className="h-7 w-7 text-sd-sevhigh" />
+                  <div>
+                    <div className="text-[13px] font-bold text-sd-sevhigh-ink">{result.credential.isNew ? 'Certificate issued — course, capstone and exam all complete' : 'Certificate already on your record'}</div>
+                    <div className="mt-0.5 font-mono text-[12px] font-bold tracking-wider text-sd-cobalt-pale">{result.credential.id}</div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <a href={`/verify/${result.credential.id}`} target="_blank" rel="noreferrer"
+                    className="rounded-lg border border-sd-cobalt/40 bg-sd-cobalt/10 px-3 py-1.5 text-[11.5px] font-bold text-sd-cobalt-text hover:border-sd-cobalt-deep">Verify page →</a>
+                </div>
+              </div>
+            </Panel>
+          ) : result.certificatePending?.reason === 'signin' ? (
+            <Panel>
+              <p className="flex items-center gap-2 text-[12.5px] text-sd-sec">
+                <Award className="h-4 w-4 text-sd-sevhigh/70" /> Exam passed — <b className="text-sd-ink-2">sign in</b> to claim the certificate on a passing course record (sign in from the Academy header, then re-run this exam in certification mode).
+              </p>
+            </Panel>
+          ) : result.certificatePending ? (
+            <Panel>
+              <p className="flex items-center gap-2 text-[12.5px] text-sd-sec">
+                <Award className="h-4 w-4 text-sd-sevhigh/70" /> Exam passed. The {examId.toUpperCase()} certificate unlocks when the certifying course is complete — currently <b className="text-sd-ink-2">{result.certificatePending.coursePct ?? 0}%</b> (every module + the capstone at ≥70%).
+              </p>
+            </Panel>
+          ) : null
+        ) : null}
+
+        {/* PBQ debrief */}
+        {result.pbqGrades.length ? (
+          <Panel>
+            <h3 className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
+              <ClipboardCheck className="h-4 w-4 text-sd-cobalt-fixed-text" /> Performance debrief — {result.pbqGrades.length} tasks, server-graded with partial credit
+            </h3>
+            <div className="mt-3 space-y-2.5">
+              {result.pbqGrades.map((g, gi) => {
+                const meta = PBQ_TYPE_META[g.type]
+                const pct = g.possible > 0 ? g.earned / g.possible : 0
                 return (
-                  <div key={t.topic} className="flex items-center gap-2.5">
-                    <span className="w-40 shrink-0 truncate text-[11px] text-zinc-400" title={t.topic}>{t.topic}</span>
-                    <Progress value={pct} className={cn('h-1.5 flex-1 bg-zinc-800', pct >= 70 ? '[&>div]:bg-teal-500' : pct >= 50 ? '[&>div]:bg-amber-500' : '[&>div]:bg-red-500')} />
-                    <span className="w-12 shrink-0 text-right font-mono text-[11px] tabular-nums text-zinc-500">{t.got}/{t.total}</span>
+                  <div key={g.id} className="rounded-xl border border-sd-line bg-sd-base/50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-[12px] font-semibold text-sd-ink-2">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-sd-cobalt/15 font-mono text-[10.5px] font-bold text-sd-cobalt-fixed-text">P{gi + 1}</span>
+                        {meta?.label ?? g.type}
+                      </span>
+                      <span className={cn('font-mono text-[12px] font-bold', pct >= 0.6 ? 'text-sd-mint-text' : 'text-sd-sevcrit')}>{g.earned}/{g.possible} pts</span>
+                    </div>
+                    <p className="mt-1.5 text-[11.5px] leading-relaxed text-sd-sec">{g.explain}</p>
                   </div>
                 )
               })}
             </div>
-          </div>
+          </Panel>
+        ) : null}
 
-          {/* review controls */}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-4">
-            <div className="flex items-center gap-2 text-[11.5px] text-zinc-500">
-              <span className={cn('rounded-md px-2 py-0.5 font-bold', wrong ? 'bg-red-500/15 text-red-400' : 'bg-teal-500/15 text-teal-400')}>
-                {wrong === 0 ? 'Perfect run — all correct' : `${wrong} wrong`}
-              </span>
-              <span className="text-zinc-600">every answer explained below</span>
+        {/* topic breakdown */}
+        {result.topics.length ? (
+          <Panel>
+            <h3 className="text-[13px] font-bold text-sd-ink">Knowledge areas — weakest first</h3>
+            <div className="mt-3 space-y-2">
+              {result.topics.slice(0, 8).map((t) => (
+                <div key={t.topic} className="flex items-center gap-3">
+                  <span className="w-64 shrink-0 truncate text-[11.5px] text-sd-sec">{t.topic}</span>
+                  <Progress className="h-1.5 flex-1" value={(t.got / Math.max(1, t.total)) * 100} />
+                  <span className="w-12 shrink-0 text-right font-mono text-[11px] text-sd-sec-mid">{t.got}/{t.total}</span>
+                </div>
+              ))}
             </div>
-            <div className="flex items-center gap-1.5">
-              {/* v47: AI exam debrief — the tutor reads the graded result and coaches
-                  the misconception behind the misses (post-grading: answers are public) */}
-              {wrongItems.length ? (
-                <AiButton
-                  className="h-8"
-                  busy={coach.busy}
-                  label={coach.data ? 'Hide debrief' : 'AI debrief'}
-                  onClick={() => void (coach.data ? coach.clear() : coach.run({ items: coachItems }))}
-                />
-              ) : null}
-              <Button size="sm" variant="outline" className={cn('h-8 border-zinc-700 bg-zinc-900 px-2.5 text-[11px]', !showAllReview && 'border-cyan-500/50 text-cyan-300')} onClick={() => setShowAllReview(false)}>
-                Wrong only
-              </Button>
-              <Button size="sm" variant="outline" className={cn('h-8 border-zinc-700 bg-zinc-900 px-2.5 text-[11px]', showAllReview && 'border-cyan-500/50 text-cyan-300')} onClick={() => setShowAllReview(true)}>
-                All {result.total}
-              </Button>
-            </div>
-          </div>
+          </Panel>
+        ) : null}
 
-          {/* v47: the AI debrief panel — summary + per-miss coaching */}
-          {(coach.data || coach.busy || coach.error) ? (
-            <AiPanel
-              title="AI exam debrief"
-              className="mt-4"
-              busy={coach.busy}
-              error={coach.error}
-              onRetry={() => void coach.run({ items: coachItems })}
-              onClose={() => coach.clear()}
-              source={coach.source}
-              note={wrong > coachItems.length ? `coaching the first ${coachItems.length} misses` : undefined}
-            >
+        {/* G4 — retake advice: weakest topics → the modules that teach them */}
+        {studyPlan.length ? (
+          <Panel>
+            <h3 className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
+              <Target className="h-4 w-4 text-sd-cobalt-text" /> Study plan — review these before the next attempt
+            </h3>
+            <div className="mt-3 space-y-2">
+              {studyPlan.slice(0, 5).map((s) => (
+                <div key={s.topic} className="flex flex-wrap items-center gap-2.5 rounded-lg border border-sd-line bg-sd-base/50 px-3 py-2.5">
+                  <span className="w-56 shrink-0 truncate text-[12px] font-semibold text-sd-ink-2">{s.topic}</span>
+                  <span className={cn('w-12 shrink-0 font-mono text-[12px] font-bold', s.pct >= 60 ? 'text-sd-mint-text' : 'text-sd-sevcrit')}>{s.pct}%</span>
+                  <div className="flex flex-1 flex-wrap gap-1.5">
+                    {s.refs.map((ref) => (
+                      <button key={ref.moduleId} type="button"
+                        onClick={() => { setAcademySeed({ trackCode: ref.trackCode }); onBack() }}
+                        className="rounded-md border border-sd-cobalt/30 bg-sd-cobalt/[0.08] px-2 py-1 text-[11px] font-semibold text-sd-cobalt-text transition-colors hover:border-sd-cobalt-deep/60">
+                        {ref.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        ) : null}
+
+        {/* missed MCQ review */}
+        {reviewList.length ? (
+          <Panel>
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
+                <FileSearch className="h-4 w-4 text-sd-cobalt-text" /> Missed questions — {reviewList.length}
+              </h3>
+              <AiButton
+                label="Coach me"
+                busy={coach.busy}
+                onClick={() => coach.run({
+                  scope: `${examId} exam debrief`,
+                  items: reviewList.slice(0, 12).map(({ r, i }) => ({
+                    i,
+                    q: exam.questions[i]?.q ?? '',
+                    picked: exam.questions[i]?.options[mcqAnswers[i] ?? 0] ?? '(unanswered)',
+                    correct: exam.questions[i]?.options[0] ?? '',
+                    explain: r.explain,
+                  })),
+                })}
+              />
+            </div>
+            <div className="mt-3 space-y-2.5">
+              {reviewList.slice(0, 12).map(({ r, i }) => (
+                <div key={i} className="rounded-xl border border-sd-line bg-sd-base/50 p-3">
+                  <p className="text-[12px] leading-relaxed text-sd-sec-strong">{exam.questions[i]?.q ?? 'question'}</p>
+                  {exam.questions[i]?.caseFile ? <CaseFileBlock caseFile={exam.questions[i]!.caseFile!} /> : null}
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-sd-mint-text/90">{r.explain}</p>
+                </div>
+              ))}
+            </div>
+            <AiPanel title="AI coach — your debrief" busy={coach.busy} error={coach.error} onRetry={undefined} onClose={() => coach.clear()} source={coach.source}>
               {coach.data ? (
-                <div className="space-y-2.5">
-                  <p className="text-[12.5px] font-semibold leading-snug text-zinc-100">{coach.data.summary}</p>
-                  {coach.data.coaching.length ? (
-                    <div className="space-y-1.5">
-                      {coach.data.coaching.map((c) => (
-                        <div key={c.i} className="flex items-start gap-2">
-                          <span className="mt-px font-mono text-[10px] font-bold text-cyan-400">Q{c.i + 1}</span>
-                          <p className="text-[12px] leading-snug text-zinc-300">
-                            {c.diagnosis}{c.remember ? <span className="block text-[11px] text-zinc-500">Remember: {c.remember}</span> : null}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
+                <div className="space-y-2">
+                  <p className="text-[11.5px] leading-relaxed text-sd-sec-strong">{coach.data.summary}</p>
+                  {coach.data.coaching.map((c, i) => (
+                    <p key={i} className="text-[11.5px] leading-relaxed text-sd-sec"><CheckCircle2 className="mr-1.5 inline h-3.5 w-3.5 text-sd-cobalt-deep" />{c.diagnosis} — <span className="text-sd-sec-mid">{c.remember}</span></p>
+                  ))}
                 </div>
               ) : null}
             </AiPanel>
-          ) : null}
+          </Panel>
+        ) : (
+          <Panel><p className="py-4 text-center text-[13px] text-sd-mint">Every MCQ correct — perfect knowledge run.</p></Panel>
+        )}
 
-          {/* R19 (shipped v84): the review list mounts up to 110 question
-              cards (all-questions mode) — cv-list skips layout/paint for
-              cards scrolled outside the ScrollArea viewport */}
-          <ScrollArea className="mt-4 max-h-[calc(100vh-560px)] pr-2">
-            <div className="cv-list space-y-3">
-              {reviewList.map(({ q, i, res }) => {
-                const chosen = answers[i]
-                return (
-                  <div key={i} className={cn('rounded-xl border bg-zinc-900/40 p-4', q.caseFile ? 'border-violet-500/30' : 'border-zinc-800')}>
-                    <div className="text-[13px] font-semibold leading-snug text-zinc-200">
-                      <span className="mr-2 font-mono text-[10px] text-zinc-500">Q{i + 1}</span>
-                      <span className={cn('mr-2 rounded px-1.5 py-px text-[9px] uppercase tracking-wide',
-                        q.caseFile ? 'bg-violet-500/15 text-violet-300' : 'bg-zinc-800 text-zinc-500')}>{q.topic}</span>
-                      {q.q}
-                    </div>
-                    {q.caseFile ? <CaseFileBlock caseFile={q.caseFile} /> : null}
-                    <div className="mt-2.5 space-y-1.5">
-                      {q.options.map((o, oi) => {
-                        const isAnswer = res.answerIndex === oi
-                        const isChosen = chosen === oi
-                        return (
-                          <div key={oi} className={cn(
-                            'flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left text-[12px] leading-snug',
-                            isAnswer ? 'border-teal-500/40 bg-teal-500/10 text-teal-300'
-                              : isChosen ? 'border-red-500/40 bg-red-500/10 text-red-300' : 'border-zinc-800 text-zinc-500',
-                          )}>
-                            <span className="font-mono text-[10px] font-bold opacity-70">{String.fromCharCode(65 + oi)}</span>
-                            <span className="flex-1">{o}</span>
-                            {isAnswer ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : null}
-                          </div>
-                        )
-                      })}
-                    </div>
-                    <p className="mt-2.5 rounded-lg border border-zinc-800/70 bg-zinc-900/50 p-2.5 text-[12px] leading-relaxed text-zinc-500">
-                      <span className="font-semibold text-zinc-300">Why:</span> {res.explain}
-                    </p>
-                  </div>
-                )
-              })}
-              {!reviewList.length ? <p className="py-8 text-center text-[13px] text-teal-400">Nothing to review — every question correct.</p> : null}
-            </div>
-          </ScrollArea>
-
-          <Button size="sm" variant="outline" className="mt-4 h-10 w-full border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={retake}>
-            <RotateCcw className="mr-2 h-3.5 w-3.5" /> Retake exam (best score is kept)
+        <div className="flex flex-wrap gap-2.5">
+          <Button onClick={retake} className="h-9 bg-sd-cobalt px-4 text-[12.5px] font-bold text-sd-base hover:bg-sd-cobalt-deep">
+            <RotateCcw className="mr-1.5 h-4 w-4" /> {exam.mode === 'cert' ? 'New attempt' : 'Practice again'}
           </Button>
+          <Button onClick={onBack} variant="outline" className="h-9 border-sd-line-soft bg-sd-surface px-4 text-[12.5px] hover:text-sd-ink">Back to the Exam Center</Button>
+        </div>
+      </div>
+    )
+  }
+
+  // ================= REVIEW SCREEN (pre-submit) =================
+  if (phase === 'review') {
+    const mcqUnanswered = exam.questions.length - answeredCount
+    return (
+      <div className="space-y-3">
+        <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink" onClick={() => setPhase('running')}>
+          <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Back to the paper
+        </Button>
+        <Panel>
+          <h2 className="flex items-center gap-2 text-sm font-bold text-sd-ink"><ListChecks className="h-4 w-4 text-sd-cobalt-text" /> Review before submitting</h2>
+          <p className="mt-1.5 text-[11.5px] text-sd-sec-mid">
+            {mcqUnanswered > 0 ? <><b className="text-sd-sevhigh">{mcqUnanswered} unanswered MCQs</b> — unanswered items grade as wrong. </> : 'All MCQs answered. '}
+            {flaggedCount > 0 ? <>{flaggedCount} flagged for a second look.</> : null}
+          </p>
+          <div className="mt-4 grid grid-cols-10 gap-1.5 sm:grid-cols-15">
+            {exam.questions.map((_, i) => (
+              <button key={i} onClick={() => { setPage(Math.floor(i / PAGE_SIZE)); setSection('mcq'); setPhase('running') }}
+                className={cn('flex h-8 items-center justify-center rounded-md border font-mono text-[10.5px] font-bold',
+                  flags[`m${i}`] ? 'border-sd-sevhigh-btn/60 bg-sd-sevhigh-btn/15 text-sd-sevhigh'
+                    : mcqAnswers[i] != null ? 'border-sd-cobalt/50 bg-sd-cobalt/10 text-sd-cobalt-text'
+                      : 'border-sd-line-soft bg-sd-surface text-sd-sec-mid')}>
+                {i + 1}
+              </button>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <Button onClick={() => void submit()} disabled={busy} className="h-9 bg-sd-cobalt px-4 text-[12.5px] font-bold text-sd-base hover:bg-sd-cobalt-deep">
+              <CheckCircle2 className="mr-1.5 h-4 w-4" /> Submit for grading
+            </Button>
+          </div>
         </Panel>
       </div>
     )
   }
 
-  // ---------- active exam ----------
-  const pageQs = exam.questions.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
+  // ================= RUNNING PAPER =================
+  const pages = Math.max(1, Math.ceil(exam.questions.length / PAGE_SIZE))
+  const pageQs = exam.questions.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
-      {/* exam header */}
-      <Panel>
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Button size="sm" variant="outline" className="h-8 shrink-0 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={onBack}>
-              <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Exit
-            </Button>
-            <h2 className="truncate text-sm font-bold text-zinc-100">{exam.name}</h2>
-            <Badge variant="outline" className={cn('shrink-0 border text-[9px] uppercase', DIFFICULTY_STYLES[exam.difficulty])}>{exam.difficulty}</Badge>
-          </div>
-          <div className="flex items-center gap-3 text-[11.5px] text-zinc-500">
-            <span className="flex items-center gap-1.5"><Timer className="h-3.5 w-3.5 text-cyan-400" /> {mmss}</span>
-            <span className={cn('font-mono tabular-nums', answered === total ? 'text-teal-400' : 'text-zinc-400')}>{answered}/{total} answered</span>
-          </div>
+    <div className="space-y-4">
+      {/* header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink"
+          onClick={() => { if (exam.attemptId) persistDraft(); onBack() }}>
+          <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Leave
+        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {exam.mode === 'cert' && exam.attemptId ? (
+            <Badge className="border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text">
+              <ShieldCheck className="mr-1 h-3 w-3" /> autosave {savedAt ? `· ${mmssLong(Math.max(0, Math.floor((Date.now() - savedAt) / 1000)))} ago` : 'armed'}
+            </Badge>
+          ) : null}
+          <Badge className={cn(DIFFICULTY_STYLES[exam.difficulty], 'gap-1')}>
+            {exam.mode === 'cert' ? 'Official' : 'Practice'} · {exam.name}
+          </Badge>
+          <span className={cn('flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[12.5px] font-bold',
+            timeLeft != null && timeLeft < 300 ? 'border-sd-sevcrit-btn-soft/50 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit' : 'border-sd-line-soft bg-sd-surface text-sd-cobalt-text')}>
+            <Timer className="h-3.5 w-3.5" />
+            {timeLeft != null ? mmss(timeLeft) : mmss(elapsed)}
+          </span>
         </div>
-        <Progress value={(answered / total) * 100} className="mt-2.5 h-1 bg-zinc-800" />
-
-        {/* question palette — investigation items marked violet */}
-        <div className="mt-3 grid grid-cols-10 gap-1 sm:grid-cols-[repeat(20,minmax(0,1fr))]">
-          {exam.questions.map((q, i) => {
-            const onPage = i >= page * PAGE_SIZE && i < (page + 1) * PAGE_SIZE
-            const isInv = q.caseFile != null
-            return (
-              <button
-                key={i}
-                onClick={() => setPage(Math.floor(i / PAGE_SIZE))}
-                className={cn(
-                  'h-6 rounded-md text-[9.5px] font-mono font-bold transition-colors',
-                  answers[i] != null
-                    ? isInv ? 'bg-violet-500/25 text-violet-300 hover:bg-violet-500/40' : 'bg-teal-500/20 text-teal-300 hover:bg-teal-500/30'
-                    : onPage ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800 text-zinc-500 hover:bg-zinc-700 hover:text-zinc-300',
-                )}
-              >
-                {i + 1}
-              </button>
-            )
-          })}
-        </div>
-      </Panel>
-
-      {/* questions on current page */}
-      <div className="space-y-3">
-        {pageQs.map((q) => {
-          const qi = page * PAGE_SIZE + pageQs.indexOf(q)
-          const chosen = answers[qi]
-          return (
-            <Panel key={qi} className={cn(q.caseFile && 'border-violet-500/30')}>
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="text-[13px] font-semibold leading-snug text-zinc-200">
-                  <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-md border border-zinc-700 bg-zinc-900 font-mono text-[10px] font-bold text-cyan-300">{qi + 1}</span>
-                  {q.q}
-                </div>
-                <span className={cn('shrink-0 rounded-md px-1.5 py-px text-[9px] uppercase tracking-wide',
-                  q.caseFile ? 'bg-violet-500/15 text-violet-300' : 'bg-zinc-800 text-zinc-500')}>{q.topic}</span>
-              </div>
-              {q.caseFile ? <CaseFileBlock caseFile={q.caseFile} /> : null}
-              <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
-                {q.options.map((o, oi) => {
-                  const isChosen = chosen === oi
-                  return (
-                    <button
-                      key={oi}
-                      onClick={() => setAnswers((a) => ({ ...a, [qi]: oi }))}
-                      className={cn(
-                        'flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left text-[12px] leading-snug transition-all',
-                        isChosen ? 'border-cyan-500/60 bg-cyan-500/10 text-cyan-100' : 'border-zinc-800 text-zinc-400 hover:border-zinc-600 hover:bg-zinc-900/60 hover:text-zinc-200',
-                      )}
-                    >
-                      <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-md border font-mono text-[10px] font-bold',
-                        isChosen ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-300' : 'border-zinc-700 text-zinc-500')}>
-                        {String.fromCharCode(65 + oi)}
-                      </span>
-                      <span className="flex-1">{o}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </Panel>
-          )
-        })}
       </div>
 
-      {/* page nav + submit */}
-      <Panel>
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex gap-1.5">
-            <Button size="sm" variant="outline" disabled={page === 0} className="h-8 border-zinc-700 bg-zinc-900 text-xs" onClick={() => { setPage((p) => Math.max(0, p - 1)); document.querySelector('main[role="main"]')?.scrollTo({ top: 0 }) }}>
-              <ChevronLeft className="mr-1 h-3.5 w-3.5" /> Prev
-            </Button>
-            <span className="self-center px-1.5 text-[11px] text-zinc-500">page {page + 1}/{pages}</span>
-            <Button size="sm" variant="outline" disabled={page === pages - 1} className="h-8 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100" onClick={() => { setPage((p) => Math.min(pages - 1, p + 1)); document.querySelector('main[role="main"]')?.scrollTo({ top: 0 }) }}>
-              Next <ChevronLeft className="ml-1 h-3.5 w-3.5 rotate-180" />
+      {/* progress strip */}
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sd-line bg-sd-surface/40 px-3.5 py-2.5">
+        <span className={cn('flex items-center gap-1.5 text-[11px] font-bold', section === 'pbq' ? 'text-sd-cobalt-fixed-text' : 'text-sd-sec-mid')}>
+          <ClipboardCheck className="h-3.5 w-3.5" /> Performance {pbqAnswered}/{exam.pbq.length}
+        </span>
+        <span className={cn('flex items-center gap-1.5 text-[11px] font-bold', section === 'mcq' ? 'text-sd-cobalt-text' : 'text-sd-sec-mid')}>
+          <ListChecks className="h-3.5 w-3.5" /> Scenario MCQs {answeredCount}/{exam.questions.length}
+        </span>
+        <span className="flex items-center gap-1.5 text-[11px] font-bold text-sd-sevhigh/90"><Flag className="h-3.5 w-3.5" /> {flaggedCount}</span>
+        <div className="ml-auto flex gap-1.5">
+          <button onClick={() => setSection('pbq')}
+            className={cn('rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors',
+              section === 'pbq' ? 'border-sd-cobalt/50 bg-sd-cobalt/15 text-sd-cobalt-fixed' : 'border-sd-line-soft bg-sd-surface text-sd-sec hover:text-sd-ink-2')}>
+            Tasks
+          </button>
+          <button onClick={() => setSection('mcq')}
+            className={cn('rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors',
+              section === 'mcq' ? 'border-sd-cobalt/50 bg-sd-cobalt/15 text-sd-cobalt-pale' : 'border-sd-line-soft bg-sd-surface text-sd-sec hover:text-sd-ink-2')}>
+            MCQs
+          </button>
+          <button onClick={() => { persistDraft(); setPhase('review') }}
+            className="rounded-lg border border-sd-cobalt/50 bg-sd-cobalt/15 px-2.5 py-1 text-[11px] font-bold text-sd-cobalt-pale hover:bg-sd-cobalt/25">
+            Review
+          </button>
+        </div>
+      </div>
+
+      {/* PBQ section */}
+      {section === 'pbq' ? (
+        <div className="space-y-4">
+          <p className="text-[11px] text-sd-sec-mid">The performance section counts {exam.pbqPoints} of {exam.total} points. Pass = {Math.round(exam.passPct * 100)}% overall at this paper level AND ≥60% of these {exam.pbqPoints} points — the tasks carry real weight.</p>
+          {exam.pbq.map((p, i) => (
+            <PbqCard key={p.id} index={i} view={p as never}
+              answer={pbqAnswers[p.id]}
+              onAnswer={(next) => setPbqAnswers((prev) => ({ ...prev, [p.id]: next }))}
+              flagged={!!flags[`p${p.id}`]}
+              onFlag={() => setFlags((f) => ({ ...f, [`p${p.id}`]: !f[`p${p.id}`] }))}
+            />
+          ))}
+          <div className="flex justify-end">
+            <Button onClick={() => setSection('mcq')} className="h-9 bg-sd-cobalt px-4 text-[12.5px] font-bold text-sd-base hover:bg-sd-cobalt-deep">
+              Continue to the MCQ section <ChevronLeft className="ml-1.5 h-4 w-4 rotate-180" />
             </Button>
           </div>
-
-          {confirmOpen && unanswered > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/5 p-2.5 text-[11.5px] text-red-300">
-              <span>{unanswered} unanswered — they will count as wrong.</span>
-              <Button size="sm" variant="outline" className="h-7 border-zinc-600 bg-zinc-900 px-2.5 text-[11px] hover:text-zinc-100" onClick={() => setConfirmOpen(false)}>
-                Keep working
-              </Button>
-              <Button size="sm" disabled={busy} className="h-7 bg-red-500 px-2.5 text-[11px] font-bold text-zinc-950 hover:bg-red-400" onClick={() => void submit()}>
-                Submit anyway
-              </Button>
-            </div>
-          ) : (
-            <Button
-              size="sm" disabled={busy}
-              className="h-9 bg-cyan-500 px-4 text-xs font-bold text-zinc-950 hover:bg-cyan-400"
-              onClick={() => (unanswered > 0 ? setConfirmOpen(true) : void submit())}
-            >
-              <FileSignature className="mr-1.5 h-3.5 w-3.5" /> Submit exam ({answered}/{total})
-            </Button>
-          )}
         </div>
-        <p className="mt-2.5 text-[10.5px] text-zinc-600">Graded on the server — your browser never holds an answer key at any point during the exam.</p>
-      </Panel>
+      ) : null}
+
+      {/* MCQ section */}
+      {section === 'mcq' ? (
+        <div className="space-y-4">
+          {pageQs.map((q, qi) => {
+            const i = page * PAGE_SIZE + qi
+            return (
+              <div key={i} className="rounded-2xl border border-sd-line bg-sd-surface/40 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt/15 font-mono text-[12px] font-bold text-sd-cobalt-text">{i + 1}</span>
+                  <button type="button" onClick={() => setFlags((f) => ({ ...f, [`m${i}`]: !f[`m${i}`] }))}
+                    className={cn('flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10.5px] font-semibold transition-colors',
+                      flags[`m${i}`] ? 'border-sd-sevhigh-btn/60 bg-sd-sevhigh-btn/15 text-sd-sevhigh' : 'border-sd-line-soft bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong')}>
+                    <Flag className="h-3.5 w-3.5" /> {flags[`m${i}`] ? 'Flagged' : 'Flag'}
+                  </button>
+                </div>
+                <p className="mt-2.5 text-[13.5px] font-semibold leading-relaxed text-sd-ink">{q.q}</p>
+                {q.caseFile ? <CaseFileBlock caseFile={q.caseFile} /> : null}
+                <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+                  {q.options.map((opt, oi) => (
+                    <button key={oi} type="button" onClick={() => setMcqAnswers((prev) => ({ ...prev, [i]: oi }))}
+                      className={cn('flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[12.5px] leading-snug transition-colors',
+                        mcqAnswers[i] === oi ? 'border-sd-cobalt/60 bg-sd-cobalt/[0.12] text-sd-cobalt-wash' : 'border-sd-line bg-sd-base/50 text-sd-sec-strong hover:border-sd-line-soft hover:text-sd-ink')}>
+                      <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold',
+                        mcqAnswers[i] === oi ? 'border-sd-cobalt-deep bg-sd-cobalt/20 text-sd-cobalt-pale' : 'border-sd-line-soft text-sd-sec-mid')}>
+                        {'ABCD'[oi] ?? String(oi + 1)}
+                      </span>
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}
+              className="h-8 border-sd-line-soft bg-sd-surface px-3 text-xs hover:text-sd-ink">
+              <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Previous
+            </Button>
+            <span className="font-mono text-[11px] text-sd-sec-mid">page {page + 1}/{pages}</span>
+            {page < pages - 1 ? (
+              <Button variant="outline" onClick={() => setPage((p) => p + 1)}
+                className="h-8 border-sd-line-soft bg-sd-surface px-3 text-xs hover:text-sd-ink">
+                Next <ChevronLeft className="ml-1.5 h-3.5 w-3.5 rotate-180" />
+              </Button>
+            ) : (
+              <Button onClick={() => { persistDraft(); setPhase('review') }} className="h-8 bg-sd-cobalt px-3.5 text-xs font-bold text-sd-base hover:bg-sd-cobalt-deep">
+                <Clock className="mr-1.5 h-3.5 w-3.5" /> Review + submit
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

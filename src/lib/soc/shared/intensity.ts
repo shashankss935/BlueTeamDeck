@@ -235,6 +235,12 @@ export const NOISE_USER_KEYS = new Set([
   'crm-quarter-export', 'mail-autoresponder-links', 'vpn-mfa-flaky', 'pentest',
 ])
 
+/** v215: the full noise/FP/benign pool, exported for the seat sampler
+ *  (which needs the array, not a pick). Same filter as noisePool(). */
+export function allNoiseTemplates(): AlertTemplate[] {
+  return noisePool()
+}
+
 /** noise/FP/benign pool — templates are static, so the ground-truth filter
  *  runs once and is cached (v60: was 98 gen() calls per pick). */
 let _noisePool: AlertTemplate[] | null = null

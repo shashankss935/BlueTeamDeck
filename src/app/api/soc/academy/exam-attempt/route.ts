@@ -1,0 +1,68 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { guard } from '@/lib/soc/request-guard'
+import { userForRequest } from '@/lib/soc/auth'
+import { saveExamDraft, examAttemptsFor, openExamAttemptFor } from '@/lib/soc/academy-user'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * v213 (C1 autosave + C2/G4 history) — the per-user exam attempt
+ * lifecycle surface. Every action is ownership-checked (the
+ * attempt row must belong to the requesting learner).
+ *
+ * POST { action: 'save', attemptId, answers, flags, elapsedSec }
+ *      → autosave the in-flight draft (answers/flags/elapsed),
+ *        throttled to 12/min (the client saves every ~15s and on
+ *        answer changes — human-pace writes only).
+ * GET  ?exam=<id>   → the learner's attempt history for this exam
+ *                    (mode, startedAt, submittedAt, score/passed,
+ *                    scaledScore, duration — G4 attempt history),
+ *                    newest first. `?exam=all` lists every exam.
+ * GET  ?open=<attemptId> → the draft of an in-flight attempt (a
+ *      refresh resumes exactly where the learner left: answers,
+ *      flags, elapsed seconds).
+ */
+export async function GET(req: NextRequest) {
+  const actor = await userForRequest(req)
+  if (!actor) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
+  const p = new URL(req.url).searchParams
+  const openId = p.get('open')
+  if (openId) {
+    const row = await openExamAttemptFor(actor, openId)
+    if (!row) return NextResponse.json({ ok: false, message: 'no open attempt' }, { status: 404 })
+    return NextResponse.json({
+      ok: true,
+      attempt: {
+        id: row.id, examId: row.examId, mode: row.mode, seed: row.seed, elapsedSec: row.elapsedSec,
+        answers: row.answers ? JSON.parse(row.answers) : null,
+        flags: row.flags ? JSON.parse(row.flags) : null,
+      },
+    })
+  }
+  const examId = p.get('exam')
+  const rows = await examAttemptsFor(actor, examId && examId !== 'all' ? examId : undefined)
+  return NextResponse.json({
+    ok: true,
+    attempts: rows.map((r) => ({
+      id: r.id, examId: r.examId, mode: r.mode, status: r.status,
+      startedAt: r.startedAt.toISOString(), submittedAt: r.submittedAt?.toISOString() ?? null,
+      score: r.score, total: r.total, passed: r.passed, scaledScore: r.scaledScore,
+      pbqScore: r.pbqScore, pbqTotal: r.pbqTotal, durationSec: r.durationSec,
+    })),
+  })
+}
+
+export async function POST(req: NextRequest) {
+  const gate = await guard(req, { route: 'exam-attempt', limit: 12, windowMs: 60_000, maxBodyBytes: 131_072 })
+  if (!gate.ok) return gate.response!
+  const actor = await userForRequest(req)
+  if (!actor) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
+  const b = (gate.body ?? {}) as Record<string, unknown>
+  if (b.action !== 'save' || typeof b.attemptId !== 'string') {
+    return NextResponse.json({ ok: false, message: 'invalid save request' }, { status: 400 })
+  }
+  const ok = await saveExamDraft(actor, b.attemptId, b.answers ?? null, b.flags ?? null,
+    Number.isInteger(b.elapsedSec) ? (b.elapsedSec as number) : 0)
+  if (!ok) return NextResponse.json({ ok: false, message: 'attempt not found, closed or not yours' }, { status: 404 })
+  return NextResponse.json({ ok: true })
+}

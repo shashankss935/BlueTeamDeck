@@ -71,7 +71,7 @@ export function toCef(e: ExportEvent): string {
   if (e.user) ext.push(`duser=${e.user}`)
   for (const [k, v] of Object.entries(e.fields ?? {})) ext.push(`cs1Label=${k} cs1=${v}`)
   const sev = e.severity === 'Critical' ? 10 : e.severity === 'High' ? 8 : e.severity === 'Medium' ? 5 : 3
-  return `CEF:0|CyberRange|SOC-Sim|63|${e.name}|${e.name}|${sev}|${ext.join(' ')}`
+  return `CEF:0|BlueTeamDeck|SOC-Sim|63|${e.name}|${e.name}|${sev}|${ext.join(' ')}`
 }
 
 export function toNdjson(events: ExportEvent[]): string {
@@ -93,7 +93,10 @@ export interface AuthoringValidation {
 }
 
 /** minimal YAML subset parser: key: value lines, nested 2-space maps and
- *  `- ` list items — enough for scenario authoring; JSON also accepted. */
+ *  `- ` list items — enough for scenario authoring; JSON also accepted.
+ *  v199 fix: flow-style `sources: [edr, siem]` must become a real array
+ *  (it used to stay the raw string and the validator crashed on .some());
+ *  a scalar `sources: edr` stays a string so validation flags it. */
 export function parseScenarioDoc(text: string): { scenario?: AuthoredScenario; error?: string } {
   const trimmed = text.trim()
   if (trimmed.startsWith('{')) {
@@ -102,7 +105,18 @@ export function parseScenarioDoc(text: string): { scenario?: AuthoredScenario; e
   // naive YAML: only the authored-subset shape
   try {
     const obj: Record<string, unknown> = {}
-    let currentStage: Record<string, string> | null = null
+    let currentStage: Record<string, string | string[]> | null = null
+    // flow-style scalar value: `[a, b]` → ['a','b'] (quoted or bare);
+    // anything else stays the trimmed string
+    const parseVal = (v: string): string | string[] => {
+      const t = v.trim()
+      if (t.startsWith('[') && t.endsWith(']')) {
+        const inner = t.slice(1, -1).trim()
+        if (!inner) return []
+        return inner.split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean)
+      }
+      return t.replace(/^['"]|['"]$/g, '')
+    }
     for (const raw of trimmed.split('\n')) {
       const line = raw.replace(/\t/g, '  ')
       if (!line.trim() || line.trim().startsWith('#')) continue
@@ -116,8 +130,8 @@ export function parseScenarioDoc(text: string): { scenario?: AuthoredScenario; e
       const m = line.match(/^(\s*)([A-Za-z_]+):\s*(.*)$/)
       if (!m) continue
       const [, indent, k, v] = m
-      if (indent === '' && k !== 'stages') obj[k] = v
-      else if (currentStage && k !== 'key') currentStage[k] = v
+      if (indent === '' && k !== 'stages') obj[k] = parseVal(v)
+      else if (currentStage && k !== 'key') (currentStage as Record<string, string | string[]>)[k] = parseVal(v)
     }
     return { scenario: obj as unknown as AuthoredScenario }
   } catch (e) {
@@ -139,7 +153,10 @@ export function validateScenarioDoc(sc: AuthoredScenario): AuthoringValidation {
     if (seen.has(st.key)) errors.push(`stages: duplicate key ${st.key}`)
     seen.add(st.key)
     if (!VALID_VERDICTS.has(st.verdict)) errors.push(`stage ${st.key}: verdict must be attack|benign|false-positive`)
-    if (!st.sources?.length || st.sources.some((s) => !KNOWN_SOURCES.has(s))) errors.push(`stage ${st.key}: unknown source`)
+    // v199: type check FIRST — a scalar `sources: edr` or empty `[]` is a
+    // validation error, never a crash on .some()
+    if (!Array.isArray(st.sources) || !st.sources.length) errors.push(`stage ${st.key}: sources must be a non-empty list`)
+    else if (st.sources.some((s) => !KNOWN_SOURCES.has(s))) errors.push(`stage ${st.key}: unknown source`)
     if (!st.expectedFinding || st.expectedFinding.length < 10) errors.push(`stage ${st.key}: expectedFinding too short (must be defensible)`)
     if (!st.templateKey) errors.push(`stage ${st.key}: templateKey required`)
   }

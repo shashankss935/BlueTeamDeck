@@ -13,6 +13,7 @@ export const DEEPLINK_VIEWS = [
   'home', 'dashboard', 'triage', 'incidents', 'network', 'intel',
   'vulns', 'playbooks', 'terminal', 'academy', 'career', 'training',
   'detections', 'frameworks', 'aar', 'hunt', 'mail', 'coldcase', 'interview',
+  'sigma',  // v202: Sigma Console
 ] as const
 
 export type DeepView = (typeof DEEPLINK_VIEWS)[number]

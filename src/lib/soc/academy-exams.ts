@@ -43,7 +43,7 @@ export function examXpDelta(exam: SocExam, score: number, priorBest: number | nu
 }
 
 export const DIFFICULTY_STYLES: Record<string, string> = {
-  Easy: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
-  Medium: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-  Hard: 'border-red-500/40 bg-red-500/10 text-red-300',
+  Easy: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text',
+  Medium: 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh',
+  Hard: 'border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit',
 }

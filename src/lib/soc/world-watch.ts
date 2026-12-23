@@ -12,6 +12,7 @@
 // ============================================================
 
 import { getZai, ZaiNotConfiguredError } from '@/lib/soc/zai'
+import { chatModelBody } from '@/lib/soc/ai-model'
 import { ALERT_TEMPLATES, buildAlert } from '@/lib/soc/shared/templates'
 import type { EngineAlert, Severity } from '@/lib/soc/shared/ids'
 import { ingestAlert, pushWorldWatchReport, applyWorldWatchToIncidents } from './store'
@@ -329,6 +330,7 @@ Rules:
     let findingsRaw: unknown[] | null = null
     try {
       const completion = await zai.chat.completions.create({
+        ...chatModelBody(),
         messages: [
           { role: 'assistant', content: system },
           { role: 'user', content: `Live search digest (collected ${startedAt.toISOString()}):\n\n${digest}\n\nIdentify the top fresh threats. Return ONLY the JSON array.` },

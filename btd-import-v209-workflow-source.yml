@@ -1,0 +1,124 @@
+name: BlueTeamDeck v209 full import
+
+# Lands the complete SHA-256-verified v209 payload (1176 files, hosted on
+# the transport site) into main as ONE normal commit:
+#   - 5 pinned SHA-256 hashes (4 parts + full tar), hard-fail on mismatch;
+#   - no-clobber merge copy: files already on main always WIN;
+#   - guarded one-shot: skips itself once src/app/layout.tsx exists.
+# v209 = the audited v208 tree + the verified 50-file fix set: full
+# BlueTeamDeck rebrand, deterministic cross-instance alert feed,
+# EROFS-safe IOC key store, 60 s maxDuration caps, seed schema sync.
+# Round-trip verified before hosting: 1176/1176 files byte-identical,
+# db/custom.db carries all 21 Prisma tables.
+# After this commit main is complete, scripts/fetch-overlay.mjs
+# self-disables, and builds are GitHub-only forever (the Dec-19
+# overlay-sha-drift build failure class is eliminated).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: btd-import-v209
+  cancel-in-progress: true
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Skip if main is already complete
+        run: |
+          set -euo pipefail
+          if [ -f src/app/layout.tsx ]; then
+            echo "src/app/layout.tsx present — full tree already on main, nothing to import."
+            exit 0
+          fi
+
+      - name: Download and verify payload parts
+        env:
+          B: https://btd-src-overlay-poth.zai-ai.site
+          TAR_SHA256: 49e997a3557ee0a0fdd32e2f73e1672faaa81cb17b4e5e4232ebe22d4d7c93c3
+        run: |
+          set -euo pipefail
+          sha() { echo "$2  $1" | sha256sum -c -; }
+          dl() {  # dl <name> <sha256>
+            curl -fSL --retry 5 --retry-delay 10 -o "$1" "$B/$1"
+            sha "$1" "$2"
+          }
+          dl btd-v209-part-00 1769f2192b4a927691102d5b1ff1aa466f22d11369e8f8730a1e01a992763b2a
+          dl btd-v209-part-01 4dc26f96a0cd175f44d755917cc2e13624dd2979c01a3b3491c5059e47caae51
+          dl btd-v209-part-02 8bed5e288f63a7ab1beedd7c578835a939c348b33169d819204d3a890f4e0695
+          dl btd-v209-part-03 9e9bbc84fe4f0d17fd54c90fc54e573def7fc9c45e29fff2e8bc4899f20fbbe4
+          cat btd-v209-part-00 btd-v209-part-01 btd-v209-part-02 btd-v209-part-03 > btd-v209-complete.tar.gz
+          sha btd-v209-complete.tar.gz "$TAR_SHA256"
+
+      - name: Unpack payload
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/stage && tar -xzf btd-v209-complete.tar.gz -C /tmp/stage
+          N=$(find /tmp/stage -type f | wc -l)
+          echo "payload unpacked: $N files"
+          [ "$N" -ge 1176 ] || { echo "UNPACK COUNT TOO LOW ($N < 1176)"; exit 1; }
+          test -f /tmp/stage/package.json || { echo "package.json missing at payload root"; exit 1; }
+          test -f /tmp/stage/src/app/layout.tsx || { echo "MARKER src/app/layout.tsx missing"; exit 1; }
+
+      - name: Merge-copy into checkout (repo files win)
+        run: |
+          set -euo pipefail
+          cd /tmp/stage
+          find . -type f | while read -r f; do
+            rel="${f#./}"
+            if [ -e "$GITHUB_WORKSPACE/$rel" ]; then
+              continue
+            fi
+            mkdir -p "$GITHUB_WORKSPACE/$(dirname "$rel")"
+            cp "$f" "$GITHUB_WORKSPACE/$rel"
+            echo "added $rel"
+          done
+          # v210: the payload's src/middleware.ts is superseded by the
+          # repo's src/proxy.ts (Next 16 proxy convention) — never land it.
+          rm -f "$GITHUB_WORKSPACE/src/middleware.ts"
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "BlueTeamDeck Import"
+          git config user.email "import@blueteamdeck.local"
+          git add -A -f
+          if git diff --cached --quiet; then
+            echo "nothing to import — tree already complete"
+            exit 0
+          fi
+          N=$(git diff --cached --name-only | wc -l)
+          echo "importing $N files"
+          git commit -q -m "BlueTeamDeck v209: complete project import (1176 files)
+
+          Lands the SHA-256-verified v209 payload (transport-site hosted)
+          into git on main: src (466), scripts (497), tests (157), public
+          (13), docs (8), mini-services/soc-engine (8), prisma (schema +
+          seeded db), db/custom.db, examples (2), 2 .github workflows and
+          20 root configs.
+
+          Excluded by design: .env (secrets), node_modules, download/,
+          upload/, db-backups/, .merge-backup/, tool-results/, .zscripts/,
+          *.bak, *.pyc, stray --width, all >100 MB blobs.
+
+          Repo files were never overwritten (no-clobber merge, repo wins)."
+          for i in 1 2 3 4 5; do
+            if git pull --rebase origin main; then break; fi
+            sleep 5
+          done
+          git push origin main
+          echo IMPORT-PUSH-DONE

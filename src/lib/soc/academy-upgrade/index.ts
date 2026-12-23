@@ -7,9 +7,15 @@
 //   • quizzes feed the server-side banks; modules feed the navigator
 // This file must NOT import the curriculum barrel or academy-modules
 // (they import FROM here — importing back would be a cycle).
+//
+// U3 (v211.2): this barrel is CLIENT-REACHABLE (academy-curriculum
+// imports applyUpgrades from here), so it must stay ANSWER-FREE —
+// the upgrade quizzes (answer indices + explanations) live in
+// ./quizzes (server-only, imported exclusively by academy-quiz-bank).
+// tests/upgrade-quiz-bundle-leak-u3.test.ts scans the client bundle
+// for those strings and fails the suite if they ever come back.
 // ============================================================
 import type { AcademyTrack } from '../academy-types'
-import type { QuizBankEntry } from '../academy-quiz-types'
 import { SOC101_UPGRADE } from './soc-101'
 import { SOC201_UPGRADE } from './soc-201'
 import { SOC301_UPGRADE } from './soc-301'
@@ -55,12 +61,6 @@ export function applyUpgrades(tracks: AcademyTrack[]): AcademyTrack[] {
     return { ...t, lessons: [...lessons, ...up.newLessons] }
   })
 }
-
-/** Server-side lesson knowledge checks for the new lessons — merged ahead of the core banks. */
-export const UPGRADE_QUIZZES: QuizBankEntry[] = UPGRADES.flatMap((u) => u.newQuiz)
-
-/** Module assessments for the new modules — merged ahead of the core banks. */
-export const UPGRADE_REWINDS: QuizBankEntry[] = UPGRADES.map((u) => u.newRewind)
 
 /** The new navigator modules, keyed by track code — consumed by academy-modules. */
 export const UPGRADE_MODULES: Record<string, UpgradeModule> = Object.fromEntries(

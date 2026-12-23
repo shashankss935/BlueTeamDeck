@@ -170,12 +170,12 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     enrichment: enrichmentFor('malicious'),
     }
   }),
-  mk('edr-dll-sideloading', 'Defense Evasion', 'EDR', 'High', 5, (ctx) => {
+  mk('edr-dll-sideloading', 'Stealth', 'EDR', 'High', 5, (ctx) => {
     const extIp = extPick(ctx)
     const victimHost = wsHost(ctx)
     const smallCount = rr(2,9)
     return {
-    type: 'Defense Evasion', source: 'EDR', severity: 'High',
+    type: 'Stealth', source: 'EDR', severity: 'High',
     title: 'Signed application loaded a side-loaded DLL',
     description: `A signed application on ${victimHost} loaded version.dll from its own directory — but the DLL is unsigned, ${smallCount} hours old, and the application usually loads it from System32. Classic side-loading: trusted EXE plus planted DLL.`,
     srcIP: intIp(ctx), dstIP: extIp, srcPort: eport(), dstPort: 443, protocol: 'TCP',
@@ -189,11 +189,11 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     enrichment: enrichmentFor('malicious'),
     }
   }),
-  mk('edr-process-injection', 'Defense Evasion', 'EDR', 'Critical', 5, (ctx) => {
+  mk('edr-process-injection', 'Stealth', 'EDR', 'Critical', 5, (ctx) => {
     const extIp = extPick(ctx)
     const victimHost = wsHost(ctx)
     return {
-    type: 'Defense Evasion', source: 'EDR', severity: 'Critical',
+    type: 'Stealth', source: 'EDR', severity: 'Critical',
     title: 'Process injection into a trusted Windows process',
     description: `On ${victimHost}, an unsigned process used NtMapViewOfSection to inject into ${pick(['explorer.exe', 'svchost.exe', 'lsass.exe'])}. The target process then beaconed to ${extIp}. Injection hides malicious execution inside a clean binary.`,
     srcIP: intIp(ctx), dstIP: extIp, srcPort: eport(), dstPort: 443, protocol: 'TCP',
@@ -248,19 +248,19 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     enrichment: enrichmentFor('malicious'),
     }
   }),
-  mk('edr-edr-tamper', 'Defense Evasion', 'SIEM', 'Critical', 5, (ctx) => {
+  mk('edr-edr-tamper', 'Defense Impairment', 'SIEM', 'Critical', 5, (ctx) => {
     const srcIntIp = intIp(ctx)
     const dstIntIp = intIp(ctx)
     const victimHost = wsHost(ctx)
     const smallCount = rr(5,30)
     return {
-    type: 'Defense Evasion', source: 'SIEM', severity: 'Critical',
+    type: 'Defense Impairment', source: 'SIEM', severity: 'Critical',
     title: 'Endpoint agent tampered with (config unload attempted)',
     description: `On ${victimHost}, reg.exe restored the EDR service registry to a driver-disabling configuration and the agent heartbeat stopped ${smallCount} seconds later. The tamper chain came from an elevated cmd.exe spawned by the same unsigned binary seen in the injection alert lineage.`,
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: eport(), dstPort: 445, protocol: 'SMB',
     hostname: victimHost, username: intUser(ctx),
     rawLog: `{"ts":"${logTs(2)}","host":"${victimHost}","event":"edr_tamper","action":"service config restore (driver start=disabled)","tool":"reg.exe","elevated":true,"agent_heartbeat":"lost +${smallCount}s","tamper_protection":"blocked process kill, config change succeeded","forensic_buffer":"last 120s uploaded"}`,
-    mitreId: 'T1562.001', mitreName: 'Impair Defenses: Disable or Modify Tools', mitreTactic: 'Defense Impairment',
+    mitreId: 'T1685', mitreName: 'Disable or Modify Tools', mitreTactic: 'Defense Impairment',
     groundTruth: 'True Positive',
     triageGuide: 'EDR tampering means the attacker had admin and knew the agent stack. The uploaded forensic buffer (pre-blackout) is your evidence — work from it and the SIEM side. Reimage this host; do not trust remote remediation on it.',
     why: 'Going after the agent is a declaration of capability: administration-level access plus platform knowledge. The blackout window is the intrusion window — everything after the heartbeat loss is invisible from the endpoint.',
@@ -268,12 +268,12 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     enrichment: enrichmentFor('malicious'),
     }
   }),
-  mk('edr-unsigned-driver', 'Defense Evasion', 'EDR', 'High', 4, (ctx) => {
+  mk('edr-unsigned-driver', 'Stealth', 'EDR', 'High', 4, (ctx) => {
     const srcIntIp = intIp(ctx)
     const dstIntIp = intIp(ctx)
     const victimHost = wsHost(ctx)
     return {
-    type: 'Defense Evasion', source: 'EDR', severity: 'High',
+    type: 'Stealth', source: 'EDR', severity: 'High',
     title: 'Vulnerable signed driver loaded (BYOVD pattern)',
     description: `A known-vulnerable signed driver loaded into the kernel on ${victimHost} and issued physical-memory read/write. Bring-your-own-vulnerable-driver: kernel access without a kernel exploit.`,
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: 0, dstPort: 0, protocol: 'Local',
@@ -452,7 +452,7 @@ export const BATCH2_TEMPLATES: AlertTemplate[] = [
     srcIP: srcIntIp, dstIP: intIp(ctx), srcPort: 0, dstPort: 0, protocol: 'Local',
     hostname: victimHost, username: 'svc-imaging',
     rawLog: `{"ts":"${logTs(70)}","host":"${victimHost}","ou":"Staging","process":"SCCM Task Sequence","writes":"${rr(20000, 90000)} files + ${rr(200, 600)} services","driver_install":"standard image","operator":"svc-imaging","task_sequence":"Standard-Laptop","recurrence":"every staged device"}`,
-    mitreId: 'T1562.001', mitreName: 'Impair Defenses: Disable or Modify Tools', mitreTactic: 'Defense Impairment',
+    mitreId: 'T1685', mitreName: 'Disable or Modify Tools', mitreTactic: 'Defense Impairment',
     groundTruth: 'Benign True Positive',
     triageGuide: 'Staging OU plus imaging service account plus standard task sequence equals deployment. The same write pattern on a production user workstation would be critical — check the OU before closing.',
     why: 'Imaging legitimately performs what looks like mass compromise (writes, service installs, tool reconfig). The staging OU and the task-sequence lineage are the only benign anchors.',

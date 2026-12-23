@@ -9,7 +9,11 @@
 // ============================================================
 
 import { useEffect, useState } from 'react'
-import { loadLabProgress } from '@/lib/soc/training/module-lessons'
+// v211 PERF: import from the client-safe shard — this used to come from
+// module-lessons.ts, whose module top IS the 121 KB lesson bank; the
+// shell mounts this hook on every view, so the bank shipped in the
+// initial bundle for one localStorage reader.
+import { loadLabProgress } from '@/lib/soc/training/lab-progress'
 
 export function useLabXp(): number {
   const [xp, setXp] = useState(0)

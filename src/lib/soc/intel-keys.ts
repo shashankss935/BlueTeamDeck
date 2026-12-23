@@ -59,23 +59,64 @@ export const INTEL_KEY_DEFS: IntelKeyDef[] = [
 
 const FILE = path.join(process.cwd(), 'data', 'intel-keys.json')
 
-function readStore(): Record<string, string> {
+// v199 U7: the runtime store also carries a rotation ledger — every
+// replaced key is kept (masked tail + timestamp, never the raw value) so
+// "which key was live when that lookup ran" stays answerable after a
+// rotation, and lookups can surface "key rotated after N uses" hints.
+interface RotationEntry {
+  rotatedAt: string
+  hint: string // masked tail of the REPLACED key
+}
+const storeShape = { keys: {} as Record<string, string>, rotated: {} as Record<string, RotationEntry[]> }
+type KeyStore = typeof storeShape
+
+/** v209: in-instance memory copy. Serverless hosts have a read-only FS —
+ *  without this, POST/PUT from the IOC "API keys" panel threw EROFS and
+ *  500'd. The memory copy always wins within an isolate; the file remains
+ *  the durable store wherever the FS is writable (local engine hosts). */
+let memStore: KeyStore | null = null
+
+function readStore(): KeyStore {
+  if (memStore) return memStore
   try {
-    return JSON.parse(fs.readFileSync(FILE, 'utf8')) as Record<string, string>
+    const raw = JSON.parse(fs.readFileSync(FILE, 'utf8')) as unknown
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const obj = raw as Record<string, unknown>
+      // legacy shape (flat Record<string,string>) migrates transparently
+      if (typeof obj.keys !== 'object' || obj.keys === null) {
+        const flat: Record<string, string> = {}
+        for (const [k, v] of Object.entries(obj)) if (typeof v === 'string') flat[k] = v
+        return (memStore = { keys: flat, rotated: {} })
+      }
+      return (memStore = {
+        keys: (obj.keys as Record<string, string>) ?? {},
+        rotated: (obj.rotated as Record<string, RotationEntry[]>) ?? {},
+      })
+    }
+    return (memStore = { keys: {}, rotated: {} })
   } catch {
-    return {}
+    // no file / unreadable (fresh serverless boot) → in-instance store
+    return (memStore = { keys: {}, rotated: {} })
   }
 }
 
-function writeStore(store: Record<string, string>) {
-  fs.mkdirSync(path.dirname(FILE), { recursive: true })
-  fs.writeFileSync(FILE, JSON.stringify(store, null, 2), { mode: 0o600 })
+function writeStore(store: KeyStore) {
+  // v209: the memory copy always updates first — a read-only serverless
+  // FS (EROFS on Vercel) must never take the route down with it.
+  memStore = store
+  try {
+    fs.mkdirSync(path.dirname(FILE), { recursive: true })
+    fs.writeFileSync(FILE, JSON.stringify({ keys: store.keys, rotated: store.rotated }, null, 2), { mode: 0o600 })
+  } catch {
+    // serverless host: file persistence unavailable — instance memory +
+    // env-var fallbacks keep the feature alive for this isolate
+  }
 }
 
 export function getIntelKey(id: string): string | undefined {
   const def = INTEL_KEY_DEFS.find((d) => d.id === id)
   if (!def) return undefined
-  const fromFile = readStore()[id]
+  const fromFile = readStore().keys[id]
   if (fromFile) return fromFile
   return process.env[def.env] || undefined
 }
@@ -85,10 +126,43 @@ export function setIntelKey(id: string, value: string): boolean {
   if (!INTEL_KEY_DEFS.some((d) => d.id === id)) return false
   const store = readStore()
   const v = value.trim()
-  if (v) store[id] = v
-  else delete store[id]
+  if (v) store.keys[id] = v
+  else delete store.keys[id]
   writeStore(store)
   return true
+}
+
+/** v199 U7: rotate — set a new value while KEEPING the replaced key's
+ *  masked tail + timestamp in the rotation ledger (so post-rotation
+ *  debugging knows which key was live before the swap). Returns false
+ *  for unknown ids or an empty new value (use setIntelKey to clear). */
+export function rotateIntelKey(id: string, value: string): boolean {
+  if (!INTEL_KEY_DEFS.some((d) => d.id === id)) return false
+  const v = value.trim()
+  if (!v) return false
+  const store = readStore()
+  const old = store.keys[id]
+  if (old) {
+    store.rotated[id] ??= []
+    store.rotated[id].unshift({ rotatedAt: new Date().toISOString(), hint: `••••${old.slice(-4)}` })
+    store.rotated[id] = store.rotated[id].slice(0, 5) // keep the last 5
+  }
+  store.keys[id] = v
+  writeStore(store)
+  return true
+}
+
+/** v199 U7: rotation history (masked) for the status surface. */
+export function rotationHistory(id: string): RotationEntry[] {
+  return readStore().rotated[id] ?? []
+}
+
+/** Tests: wipe the in-instance memory copy so the next read re-reads
+ *  the FILE from cold — the v209 EROFS memStore caches the first load for
+ *  the isolate's lifetime, so file-shape migration tests (legacy flat
+ *  store) must reset first (same pattern as resetZaiForTest). */
+export function resetIntelStoreForTest(): void {
+  memStore = null
 }
 
 export interface IntelKeyStatus {
@@ -106,7 +180,7 @@ export interface IntelKeyStatus {
 export function listIntelKeyStatus(): IntelKeyStatus[] {
   const store = readStore()
   return INTEL_KEY_DEFS.map((d) => {
-    const inFile = store[d.id]
+    const inFile = store.keys[d.id]
     const inEnv = process.env[d.env]
     const val = inFile ?? (inEnv || undefined)
     return {

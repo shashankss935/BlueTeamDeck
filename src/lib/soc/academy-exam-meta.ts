@@ -16,12 +16,20 @@ export interface AcademyExamMeta {
   id: 'easy' | 'medium' | 'hard' | 'wire' | 'cloud' | 'det' | 'cti'
   name: string
   difficulty: 'Easy' | 'Medium' | 'Hard'
+  /** v156: the level papers this exam offers — a gate lists its own tier,
+   *  a specialist lists its span (wire: L1–L3; cloud/det/cti: L2–L3).
+   *  Difficulty is tier-RELATIVE ("hard for its level"); the tier badge
+   *  carries the absolute level. */
+  levels?: Array<'L1' | 'L2' | 'L3'>
   tier: string
   blurb: string
   passPct: number
   xpPerCorrect: number
   /** number of questions in the server-side bank */
   count: number
+  /** v156: hands-on investigation cases inside the paper (10 for L1-heavy
+   *  gates, 15 for the L2/L3 papers) — powers the Exam Center cards. */
+  caseCount: number
   /** the course this exam certifies, e.g. 'SOC-101' */
   certifies: string
   /** exact certificate name awarded on course completion */
@@ -33,10 +41,12 @@ export interface AcademyExamMeta {
 export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
   {
     id: 'easy',
+    levels: ['L1'],
+    caseCount: 10,
     name: 'SOC Foundations Certification',
     difficulty: 'Easy',
     tier: 'L1',
-    blurb: 'The L1 gate, in two parts: 100 knowledge questions across SOC operations, networking and OS fundamentals, logs and telemetry, the triage workflow, phishing and common attacks, incident response basics and the Cyber Kill Chain — plus 10 hands-on investigation cases (real-looking logs, email headers and alert timelines) that test what an L1 actually does on shift. 70% overall to pass.',
+    blurb: 'The L1 gate, in two parts: 100 knowledge questions across SOC operations, networking and OS fundamentals, logs and telemetry, the triage workflow, phishing and common attacks, incident response basics and the Cyber Kill Chain — plus 10 hands-on investigation cases (real-looking logs, email headers and alert timelines) that test what an L1 actually does on shift. Pass line: 70% overall (L1 paper) plus 60% of the performance tasks.',
     passPct: 0.7,
     xpPerCorrect: 3,
     count: 110,
@@ -59,13 +69,15 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
   },
   {
     id: 'medium',
+    levels: ['L2'],
+    caseCount: 15,
     name: 'SOC Investigator Certification',
-    difficulty: 'Medium',
+    difficulty: 'Hard',
     tier: 'L2',
-    blurb: 'The L2 gate, in two parts: 100 knowledge questions across investigation methodology, advanced Windows/Linux analysis, persistence, identity attacks, endpoint-network correlation, malware triage, cloud investigations and incident response at scope — plus 10 hands-on investigation cases (process trees, auth event timelines, sandbox verdicts) that test how an L2 actually scopes and works a case. 70% overall to pass.',
+    blurb: 'The L2 gate, in two parts: 100 knowledge questions across investigation methodology, advanced Windows/Linux analysis, persistence, identity attacks, endpoint-network correlation, malware triage, cloud investigations and incident response at scope — plus 15 hands-on investigation cases (process trees, auth event timelines, sandbox verdicts) that test how an L2 actually scopes and works a case. Pass line: 60% overall (L2 paper) plus 60% of the performance tasks.',
     passPct: 0.7,
     xpPerCorrect: 5,
-    count: 110,
+    count: 115,
     certifies: 'SOC-201',
     certificate: 'SOC Investigation Certificate',
     topics: [
@@ -84,13 +96,15 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
   },
   {
     id: 'hard',
+    levels: ['L3'],
+    caseCount: 15,
     name: 'SOC Specialist Certification',
     difficulty: 'Hard',
     tier: 'L3',
-    blurb: 'The L3 gate, in two parts: 100 knowledge questions across advanced incident analysis, threat intelligence and hypotheses, hunting methodology, endpoint/identity/network hunting, SPL and KQL, detection engineering, tuning and coverage — plus 10 hands-on investigation cases (detection reviews, hunt telemetry, query debugging) that test senior-level judgment. 70% overall to pass.',
+    blurb: 'The L3 gate, in two parts: 100 knowledge questions across advanced incident analysis, threat intelligence and hypotheses, hunting methodology, endpoint/identity/network hunting, SPL and KQL, detection engineering, tuning and coverage — plus 15 hands-on investigation cases (detection reviews, hunt telemetry, query debugging) that test senior-level judgment. Pass line: 50% overall (L3 paper) plus 60% of the performance tasks.',
     passPct: 0.7,
     xpPerCorrect: 8,
-    count: 110,
+    count: 115,
     certifies: 'SOC-301',
     certificate: 'Threat Hunting and Detection Engineering Certificate',
     topics: [
@@ -109,10 +123,12 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
   },
   {
     id: 'wire',
+    levels: ['L1', 'L2', 'L3'],
+    caseCount: 10,
     name: 'NET-401 Network Security Certification',
-    difficulty: 'Medium',
+    difficulty: 'Hard',
     tier: 'L2',
-    blurb: 'The NET-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — packets and layers, addressing and routing, protocol analysis, Wireshark craft, IPv6 and dual-stack, wireless and VPN, DNS, C2 and beaconing, IDS/IPS rule craft, encrypted-traffic analysis, QUIC, deception, flow analytics, architecture and cloud networking — plus 10 hands-on wire-investigation cases (packet and flow evidence, beacon and incident reconstruction). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
+    blurb: 'The NET-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — packets and layers, addressing and routing, protocol analysis, Wireshark craft, IPv6 and dual-stack, wireless and VPN, DNS, C2 and beaconing, IDS/IPS rule craft, encrypted-traffic analysis, QUIC, deception, flow analytics, architecture and cloud networking — plus 10 hands-on wire-investigation cases (packet and flow evidence, beacon and incident reconstruction). Pass line by paper level: 70% at L1, 60% at L2, 50% at L3 — plus 60% of the performance tasks. Grading is server-side; answers are never sent to the browser before you submit.',
     passPct: 0.7,
     xpPerCorrect: 5,
     count: 110,
@@ -134,10 +150,12 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
   },
   {
     id: 'cloud',
+    levels: ['L2', 'L3'],
+    caseCount: 10,
     name: 'CLOUD-401 Cloud & Identity Certification',
-    difficulty: 'Medium',
+    difficulty: 'Hard',
     tier: 'L3',
-    blurb: 'The CLOUD-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — the cloud SOC model, Entra ID sign-in evidence, Conditional Access and PIM, Defender XDR, OAuth and consent abuse, AiTM and stolen sessions, M365 audit and BEC, AWS CloudTrail and GuardDuty, Azure control plane, Kubernetes and containers, CI/CD supply chain, secrets, device-code and token attacks, AI agents and SaaS supply chain, storage exposure and hybrid attack paths — plus 10 hands-on tenant-investigation cases (sign-in logs, audit trails, consent grants). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
+    blurb: 'The CLOUD-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — the cloud SOC model, Entra ID sign-in evidence, Conditional Access and PIM, Defender XDR, OAuth and consent abuse, AiTM and stolen sessions, M365 audit and BEC, AWS CloudTrail and GuardDuty, Azure control plane, Kubernetes and containers, CI/CD supply chain, secrets, device-code and token attacks, AI agents and SaaS supply chain, storage exposure and hybrid attack paths — plus 10 hands-on tenant-investigation cases (sign-in logs, audit trails, consent grants). Pass line by paper level: 70% at L1, 60% at L2, 50% at L3 — plus 60% of the performance tasks. Grading is server-side; answers are never sent to the browser before you submit.',
     passPct: 0.7,
     xpPerCorrect: 8,
     count: 110,
@@ -158,10 +176,12 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
   },
   {
     id: 'det',
+    levels: ['L2', 'L3'],
+    caseCount: 10,
     name: 'DET-401 Detection Engineering Certification',
     difficulty: 'Hard',
     tier: 'L3',
-    blurb: 'The DET-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — the detection lifecycle, telemetry and coverage, SPL/KQL authoring, ETW and eBPF internals, Sigma, detection-as-code, design patterns, normalization, performance and cost, YARA, purple-team efficacy testing, tuning and exclusions, intel-driven content, ATT&CK v18, lifecycle governance and AI-era detections — plus 10 hands-on detection-review cases (rule logic, FP tuning calls, efficacy results). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
+    blurb: 'The DET-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — the detection lifecycle, telemetry and coverage, SPL/KQL authoring, ETW and eBPF internals, Sigma, detection-as-code, design patterns, normalization, performance and cost, YARA, purple-team efficacy testing, tuning and exclusions, intel-driven content, ATT&CK v18, lifecycle governance and AI-era detections — plus 10 hands-on detection-review cases (rule logic, FP tuning calls, efficacy results). Pass line by paper level: 70% at L1, 60% at L2, 50% at L3 — plus 60% of the performance tasks. Grading is server-side; answers are never sent to the browser before you submit.',
     passPct: 0.7,
     xpPerCorrect: 8,
     count: 110,
@@ -184,10 +204,12 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
   },
   {
     id: 'cti',
+    levels: ['L2', 'L3'],
+    caseCount: 10,
     name: 'CTI-401 Cyber Threat Intelligence Certification',
-    difficulty: 'Medium',
+    difficulty: 'Hard',
     tier: 'L3',
-    blurb: 'The CTI-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — PIRs and the intelligence lifecycle, collection and source evaluation, F3EAD and structured analytic techniques, actor profiling and clusters, attribution, malware and infrastructure intelligence, ransomware ecosystems and the fraud economy, statecraft, OSINT and dark-web tradecraft, STIX/TAXII/MISP/OpenCTI, operationalization, products and stakeholders, sharing, disruption and takedowns, and AI in the cycle — plus 10 hands-on intel-investigation cases (IOC pivoting, campaign clustering, feed grading). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
+    blurb: 'The CTI-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — PIRs and the intelligence lifecycle, collection and source evaluation, F3EAD and structured analytic techniques, actor profiling and clusters, attribution, malware and infrastructure intelligence, ransomware ecosystems and the fraud economy, statecraft, OSINT and dark-web tradecraft, STIX/TAXII/MISP/OpenCTI, operationalization, products and stakeholders, sharing, disruption and takedowns, and AI in the cycle — plus 10 hands-on intel-investigation cases (IOC pivoting, campaign clustering, feed grading). Pass line by paper level: 70% at L1, 60% at L2, 50% at L3 — plus 60% of the performance tasks. Grading is server-side; answers are never sent to the browser before you submit.',
     passPct: 0.7,
     xpPerCorrect: 8,
     count: 110,

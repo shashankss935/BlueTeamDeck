@@ -1,0 +1,71 @@
+// ============================================================
+// v104 TIERED PATTERN CATALOGUE — index + registration
+//
+//   358 real-world alert patterns across the three analyst
+//   tiers, modeled on what companies actually receive — from
+//   25-person startups to FAANG-scale webs, global MNCs and
+//   tier-1 banks (core banking, SWIFT, ATM fleets, trade
+//   surveillance):
+//
+//   • L1 — 153 patterns: what a tier-1 analyst works daily.
+//     Mail perimeter noise, AV catches, scanner background,
+//     policy blocks, banking branch/ATM lanes. ~46% FP/benign
+//     (real queues are majority noise), ~54% TP.
+//   • L2 — 103 patterns: the CORRELATION tier. Identity
+//     chains (AiTM, OAuth abuse, golden/silver tickets),
+//     lateral movement, cloud IAM backdoors, BEC escalation,
+//     insider workflows, UEBA joins, banking L2 (SWIFT,
+//     trade surveillance, core-banking integrity).
+//   • L3 — 102 patterns: the HUNT tier. Malleable C2 and
+//     evasion-grade tradecraft, AD dominance (DCSync, ADCS,
+//     RBCD, shadow credentials), cloud-native/K8s escapes,
+//     supply-chain poisoning, deception-grid trips, OT/SIS
+//     safety-scope cases, banking forensics (sanctions
+//     evasion, reconciliation tampering), detection
+//     engineering findings and the hunt program's own
+//     findings.
+//
+//   Every pattern compiles through ONE shared template system
+//   (compilePattern) — the "same alert system across L1/L2/L3"
+//   requirement — with per-draw title/description variation,
+//   company-archetype flavoring (startup → FAANG → MNC → bank)
+//   and automatic LEVEL_FIT + KEY_META + frequency
+//   registration. The engine's existing weightedTemplate /
+//   pickNoiseTemplate / buildAlert pipeline consumes them
+//   unchanged.
+// ============================================================
+import { compilePatterns, type PatternSpec } from './patterns'
+import { L1_PATTERNS } from './patterns-l1'
+import { L1_ENDPOINT_PATTERNS } from './patterns-l1-endpoint'
+import { L1_IDENTITY_PATTERNS } from './patterns-l1-identity'
+import { L1_WEB_CLOUD_PATTERNS } from './patterns-l1-web-cloud'
+import { L1_FINAL_PATTERNS } from './patterns-l1-final'
+import { L2_PATTERNS_A } from './patterns-l2a'
+import { L2_PATTERNS_B } from './patterns-l2b'
+import { L3_PATTERNS_A } from './patterns-l3a'
+import { L3_PATTERNS_B } from './patterns-l3b'
+
+/** the complete v104 tiered pattern catalogue, in tier order */
+export const TIERED_PATTERN_SPECS: PatternSpec[] = [
+  ...L1_PATTERNS,
+  ...L1_ENDPOINT_PATTERNS,
+  ...L1_IDENTITY_PATTERNS,
+  ...L1_WEB_CLOUD_PATTERNS,
+  ...L1_FINAL_PATTERNS,
+  ...L2_PATTERNS_A,
+  ...L2_PATTERNS_B,
+  ...L3_PATTERNS_A,
+  ...L3_PATTERNS_B,
+]
+
+/** compiled AlertTemplates for the whole catalogue (registers
+ *  LEVEL_FIT + KEY_META + frequency as a side effect) */
+export const TIERED_PATTERN_TEMPLATES = compilePatterns(TIERED_PATTERN_SPECS)
+
+/** tier counts for telemetry + assertions (import-time check) */
+export const TIERED_PATTERN_COUNTS = {
+  total: TIERED_PATTERN_SPECS.length,
+  L1: TIERED_PATTERN_SPECS.filter((p) => p.levels.includes('L1')).length,
+  L2: TIERED_PATTERN_SPECS.filter((p) => p.levels.includes('L2')).length,
+  L3: TIERED_PATTERN_SPECS.filter((p) => p.levels.includes('L3')).length,
+}

@@ -105,7 +105,7 @@ export interface LookupResult extends Omit<EnrichResult, 'providers' | 'geo'> {
 
 // ---------- generic helpers ----------
 
-const UA = 'CyberRange-SOC-Academy/1.0 (SOC analyst training platform)'
+const UA = 'BlueTeamDeck-Academy/1.0 (SOC analyst training platform)'
 
 async function xfetch(url: string, init: RequestInit = {}, timeoutMs = 5500): Promise<Response> {
   const ctl = new AbortController()

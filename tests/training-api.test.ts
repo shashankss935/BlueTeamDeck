@@ -10,6 +10,8 @@
 import { describe, expect, test } from 'bun:test'
 import { NextRequest } from 'next/server'
 import { GET, POST } from '../src/app/api/soc/training/route'
+import { scenarioCatalogSummaryWire } from '../src/lib/soc/training/catalog-summary'
+import type { ScenarioSummaryWireRow } from '../src/lib/soc/training/catalog-summary'
 
 const BASE = 'http://localhost:3000/api/soc/training'
 
@@ -83,8 +85,8 @@ describe('training API contract: POST /api/soc/training', () => {
   test('hint reveals progressively without leaking the answer', async () => {
     await POST(req('POST', '', { type: 'start', selection: SEL }))
     // pick an unanswered decision
-    const state = await (await GET(req('GET', '?view=state'))).json() as { instance: { decisions: Array<{ id: string; answered?: boolean; hints: string[] }> } }
-    const d = state.instance.decisions.find((x) => !x.answered)!
+    const state = await (await GET(req('GET', '?view=state'))).json() as { active: { decisions: Array<{ id: string; answered?: boolean; hints: string[] }> } | null }
+    const d = state.active!.decisions.find((x) => !x.answered)!
     const res = await POST(req('POST', '', { type: 'hint', decisionId: d.id }))
     const json = await res.json() as { ok: boolean; hint?: string; used?: number }
     expect(json.ok).toBe(true)
@@ -112,15 +114,76 @@ describe('training API contract: GET /api/soc/training', () => {
   test('state view is DTO-projected (no grading keys)', async () => {
     await POST(req('POST', '', { type: 'start', selection: SEL }))
     const json = await (await GET(req('GET', '?view=state'))).json() as Record<string, unknown>
-    expect(json.instance).toBeTruthy()
+    expect(json.active).toBeTruthy()
     for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
   })
 
-  test('catalog view carries specs, never grading material', async () => {
-    const json = await (await GET(req('GET', '?view=catalog'))).json() as { catalog: Array<{ key: string; levels: string[]; modes: string[] }> }
+  test('v214 contract: bare state is an OBJECT, never bare null — healthy + empty reads { active: null }', async () => {
+    // abandon any scenario the earlier tests may have left running so this
+    // observes the EMPTY state
+    await POST(req('POST', '', { type: 'abandon' }))
+    const res = await GET(req('GET', '')) // bare GET defaults to the state view
+    expect(res.status).toBe(200)
+    const json = await res.json() as unknown
+    expect(json).not.toBeNull() // the old wire shape — bare null — read as "dead service" on the client
+    expect(typeof json).toBe('object')
+    expect((json as { active: unknown }).active).toBeNull()
+    expect((json as { report: unknown }).report).toBeNull()
+    const stateRes = await GET(req('GET', '?view=state'))
+    const stateJson = await stateRes.json() as { active: unknown; report: unknown }
+    expect(stateJson.active).toBeNull()
+    expect(stateJson.report).toBeNull()
+  })
+
+  test('v214 ping view: ok + ts, and nothing else — the light probe payload', async () => {
+    const res = await GET(req('GET', '?view=ping'))
+    expect(res.status).toBe(200)
+    const json = await res.json() as Record<string, unknown>
+    expect(json.ok).toBe(true)
+    expect(typeof json.ts).toBe('number')
+    expect(Object.keys(json).length).toBe(2)
+    // the probe payload carries no scenario material at all
+    for (const banned of GRADING_KEYS) expect(json[banned]).toBeUndefined()
+  })
+
+  test('catalog view carries the summary wire rows, never grading material', async () => {
+    const res = await GET(req('GET', '?view=catalog'))
+    expect(res.status).toBe(200)
+    const json = await res.json() as { catalog: ScenarioSummaryWireRow[] }
     expect(json.catalog.length).toBeGreaterThan(40) // singles + chains
-    expect(json.catalog.some((c) => c.key === 'phish-to-c2')).toBe(true)
+    expect(json.catalog.some((c) => c[0] === 'phish-to-c2')).toBe(true)
+    // positional rows: exactly 6 columns, levels bitmask in 1..7, cats ≤ 3
+    for (const c of json.catalog) {
+      expect(c.length).toBe(6)
+      expect(['s', 'c']).toContain(c[1])
+      expect(c[2]).toBeTruthy()
+      expect(c[3]).toBeGreaterThanOrEqual(1)
+      expect(c[3]).toBeLessThanOrEqual(7)
+      expect(c[5].split('|').length).toBeLessThanOrEqual(3)
+    }
+    // chain rows exist and are marked
+    expect(json.catalog.some((c) => c[1] === 'c')).toBe(true)
     for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
+  })
+
+  test('v214 catalog budget: the summary wire body ships under 100 KB (was ~600 KB)', async () => {
+    const res = await GET(req('GET', '?view=catalog'))
+    const text = await res.text()
+    expect(text.length).toBeLessThan(100 * 1024)
+    // and the CDN caching contract is on the wire
+    expect(res.headers.get('cache-control')).toContain('s-maxage=3600')
+    expect(res.headers.get('cache-control')).toContain('stale-while-revalidate')
+  })
+
+  test('the DB-free summary module agrees with the wire (same source of truth)', async () => {
+    const wire = scenarioCatalogSummaryWire()
+    expect(wire.length).toBeGreaterThan(40)
+    expect(wire.some((c) => c[0] === 'phish-to-c2')).toBe(true)
+    const total = JSON.stringify({ catalog: wire }).length
+    expect(total).toBeLessThan(100 * 1024)
+    // gzip evidence for the report (not a gate — just printed context)
+    const zlib = await import('node:zlib')
+    console.log(`[catalog-bytes] raw=${total} gzipped=${zlib.gzipSync(JSON.stringify({ catalog: wire })).length}`)
   })
 
   test('unknown view → 400', async () => {

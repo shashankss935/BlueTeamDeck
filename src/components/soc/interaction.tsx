@@ -3,7 +3,7 @@
 // ============================================================
 // SOC Simulator — v21 advanced interaction kit
 // Cursor spotlight, per-card glow, ripples, command palette,
-// live ticker, confetti, 3D tilt, typewriter, segmented control.
+// confetti, 3D tilt, text reveal, segmented control (ticker retired).
 // Pure client JS — zero dependencies, tiny payload.
 // ============================================================
 
@@ -157,24 +157,24 @@ export function CommandPalette({ open, setOpen, items }: {
         className="absolute inset-0 cursor-default bg-black/45 backdrop-blur-md"
         onClick={() => setOpen(false)}
       />
-      <div className="glass-pop animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-zinc-700/70">
+      <div className="glass-pop animate-palette-in relative mx-auto mt-[14vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-sd-line-soft/70">
         {/* top hairline */}
-        <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent" />
-        <div className="flex items-center gap-2.5 border-b border-zinc-800/80 px-4">
-          <span className="font-mono text-[11px] font-bold text-cyan-300/80">▸</span>
+        <span aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sd-cobalt-deep/50 to-transparent" />
+        <div className="flex items-center gap-2.5 border-b border-sd-line/80 px-4">
+          <span className="font-mono text-[11px] font-bold text-sd-cobalt-text/80">▸</span>
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to a view or run an action…"
-            className="h-12 w-full bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-500"
+            className="h-12 w-full bg-transparent text-sm text-sd-ink outline-none placeholder:text-sd-sec-mid"
           />
-          <kbd className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">esc</kbd>
+          <kbd className="rounded border border-sd-line-soft bg-sd-line/70 px-1.5 py-0.5 font-mono text-[10px] text-sd-sec">esc</kbd>
         </div>
 
         <div ref={listRef} className="max-h-[46vh] overflow-y-auto p-1.5">
           {results.length === 0 ? (
-            <div className="px-3 py-8 text-center text-xs text-zinc-500">nothing matches “{query}”</div>
+            <div className="px-3 py-8 text-center text-xs text-sd-sec-mid">nothing matches “{query}”</div>
           ) : (
             results.map((it, idx) => {
               const header = it.group !== lastGroup ? it.group : null
@@ -182,7 +182,7 @@ export function CommandPalette({ open, setOpen, items }: {
               return (
                 <div key={it.id}>
                   {header ? (
-                    <div className="px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">{header}</div>
+                    <div className="px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.18em] text-sd-sec-mid">{header}</div>
                   ) : null}
                   <button
                     data-idx={idx}
@@ -191,14 +191,14 @@ export function CommandPalette({ open, setOpen, items }: {
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors',
                       idx === active
-                        ? 'bg-cyan-400/10 text-zinc-100 shadow-[inset_0_0_0_1px_rgba(129,140,248,0.3)]'
-                        : 'text-zinc-400',
+                        ? 'bg-sd-cobalt-deep/10 text-sd-ink shadow-[inset_0_0_0_1px_rgba(129,140,248,0.3)]'
+                        : 'text-sd-sec',
                     )}
                   >
-                    {it.icon ? <span className="shrink-0 text-cyan-300">{it.icon}</span> : null}
+                    {it.icon ? <span className="shrink-0 text-sd-cobalt-text">{it.icon}</span> : null}
                     <span className="flex-1 truncate">{it.label}</span>
-                    {it.hint ? <span className="font-mono text-[10px] text-zinc-500">{it.hint}</span> : null}
-                    {idx === active ? <kbd className="rounded border border-zinc-700 bg-zinc-800/70 px-1 font-mono text-[9px] text-zinc-400">↵</kbd> : null}
+                    {it.hint ? <span className="font-mono text-[10px] text-sd-sec-mid">{it.hint}</span> : null}
+                    {idx === active ? <kbd className="rounded border border-sd-line-soft bg-sd-line/70 px-1 font-mono text-[9px] text-sd-sec">↵</kbd> : null}
                   </button>
                 </div>
               )
@@ -206,46 +206,16 @@ export function CommandPalette({ open, setOpen, items }: {
           )}
         </div>
 
-        <div className="flex items-center gap-4 border-t border-zinc-800/80 px-4 py-2 text-[10px] text-zinc-500">
-          <span><kbd className="font-mono text-zinc-400">↑↓</kbd> navigate</span>
-          <span><kbd className="font-mono text-zinc-400">↵</kbd> run</span>
-          <span className="ml-auto font-mono text-zinc-600">CYBERRANGE SOC</span>
+        <div className="flex items-center gap-4 border-t border-sd-line/80 px-4 py-2 text-[10px] text-sd-sec-mid">
+          <span><kbd className="font-mono text-sd-sec">↑↓</kbd> navigate</span>
+          <span><kbd className="font-mono text-sd-sec">↵</kbd> run</span>
+          <span className="ml-auto font-mono text-sd-sec-dim">BLUETEAMDECK SOC</span>
         </div>
       </div>
     </div>
   )
 }
 
-// ------------------------------------------------------------
-// LiveTicker — ops-floor marquee of the latest alerts.
-// Content is duplicated; the track slides -50% and loops.
-// ------------------------------------------------------------
-export function LiveTicker({ items }: { items: Array<{ key: string; text: string; color: string; time?: string }> }) {
-  if (items.length === 0) return null
-  const row = (dup: boolean) => (
-    <div className="flex shrink-0 items-center" aria-hidden={dup || undefined}>
-      {items.map((it) => (
-        <span key={`${dup ? 'd' : ''}${it.key}`} className="mr-8 flex items-center gap-1.5 whitespace-nowrap text-[10px] font-medium tracking-wide text-zinc-400">
-          <span className={cn('h-1.5 w-1.5 rounded-full', it.color)} />
-          {it.time ? <span className="font-mono text-zinc-600 tabular-nums">{it.time}</span> : null}
-          {it.text}
-        </span>
-      ))}
-    </div>
-  )
-  return (
-    <div className="ticker glass z-10 flex h-7 shrink-0 items-center border-b" aria-label="Live alert ticker">
-      <span className="z-10 flex h-full shrink-0 items-center gap-1.5 border-r border-zinc-800/80 bg-zinc-900/80 px-3 text-[9px] font-black uppercase tracking-[0.2em] text-cyan-300">
-        <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-cyan-400" />
-        Live
-      </span>
-      <div className="ticker-track py-1">
-        {row(false)}
-        {row(true)}
-      </div>
-    </div>
-  )
-}
 
 // ------------------------------------------------------------
 // Confetti — fires a lime/mint/gold burst under the header
@@ -325,13 +295,15 @@ export function Tilt({ children, className, max = 5 }: {
   )
 }
 
+
 // ------------------------------------------------------------
-// useTypewriter — types `text` once on mount (boot flavor).
+// useRevealText — progressive text reveal (interview subtitle).
+// NOT boot flavor: a question-delivery interaction, never a gate.
 // ------------------------------------------------------------
-export function useTypewriter(text: string, speed = 26) {
+export function useRevealText(text: string, speed = 26) {
   const [n, setN] = useState(0)
   useEffect(() => {
-    // types once on mount from the initial 0 — no sync setState in the body
+    // reveals once on mount from the initial 0 — no sync setState in the body
     const t = setInterval(() => {
       setN((cur) => {
         if (cur >= text.length) { clearInterval(t); return cur }
@@ -371,11 +343,11 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
   }, [active, options.length])
 
   return (
-    <div ref={wrapRef} className={cn('glass-inset relative flex flex-wrap items-center gap-0.5 rounded-lg border border-zinc-800/60 p-0.5', className)} role="group">
+    <div ref={wrapRef} className={cn('glass-inset relative flex flex-wrap items-center gap-0.5 rounded-lg border border-sd-line/60 p-0.5', className)} role="group">
       {pill ? (
         <span
           aria-hidden
-          className="absolute rounded-[6px] bg-cyan-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_1px_3px_rgba(11,17,24,0.3)] transition-all duration-300 ease-out"
+          className="absolute rounded-[6px] bg-sd-cobalt shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_1px_3px_rgba(11,17,24,0.3)] transition-all duration-300 ease-out"
           style={{ left: pill.left, top: pill.top, width: pill.width, height: pill.height }}
         />
       ) : null}
@@ -387,7 +359,7 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
           onClick={() => onSelect(o.key)}
           className={cn(
             'press relative z-10 rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors duration-200',
-            active === o.key ? 'text-zinc-950' : 'text-zinc-500 hover:text-zinc-200',
+            active === o.key ? 'text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2',
           )}
         >
           {o.label}

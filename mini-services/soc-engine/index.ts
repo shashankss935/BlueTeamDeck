@@ -14,7 +14,7 @@ import {
   toPublicAlert, toGradingRecord, visibilityPolicy,
 } from '../../src/lib/soc/shared/ids'
 import {
-  ALERT_TEMPLATES, CHAINS, weightedTemplate, buildAlert,
+  ALERT_TEMPLATES, CHAINS, weightedTemplate, buildAlert, templateByKey, TEMPLATE_BY_KEY,
 } from '../../src/lib/soc/shared/templates'
 import {
   emptyMemory, rememberEncounter, pickReturningAdversary, memoryNote,
@@ -30,6 +30,13 @@ import {
   decideNextAlert, pickNoiseTemplate, companyClock, resolveRhythm, withRhythm, REPEAT_EVERY_MS,
   type IntensitySpec, type BurstFamily,
 } from '../../src/lib/soc/shared/intensity'
+// v215 BATCH 1 (A2/A3): the SAME shared sampler/estate modules as the
+// serverless feed — engine parity for seat-based queues.
+import {
+  drawSeatTemplate, freshSamplerState, chainEligibleForSeat, seatFilterBurstKeys, resolveSeatMode,
+} from '../../src/lib/soc/shared/seats'
+import { chainBandOf } from '../../src/lib/soc/shared/templates'
+import { ESTATES } from '../../src/lib/soc/shared/estates'
 import { verifyEngineTicket, roleAtLeast, INSECURE_DEV_SECRET, type EngineRole } from '../../src/lib/soc/shared/engine-ticket'
 import { IngestOutbox } from './outbox'
 
@@ -221,6 +228,37 @@ function loadIntensity(): IntensitySpec {
   return INTENSITIES[DEFAULT_INTENSITY]
 }
 
+// ------------------------------------------------------------
+// v200 — boot-time self-check. A bad build or a drifted templates
+// module would otherwise surface hours later as an engine that
+// generates nothing (or generates garbage). One pass at startup:
+// the template index is total over the catalogue, every CHAINS step
+// template resolves, and every intensity tier exists. Degrade loudly
+// with a full list — never a runtime crash (the guarded emitters skip
+// unresolvable steps either way).
+// ------------------------------------------------------------
+function bootSelfCheck(): void {
+  const problems: string[] = []
+  const catalogueSize = ALERT_TEMPLATES.length
+  if (TEMPLATE_BY_KEY.size !== catalogueSize) {
+    problems.push(`template index incomplete: ${TEMPLATE_BY_KEY.size}/${catalogueSize} keys`)
+  }
+  for (const chain of CHAINS) {
+    for (const step of chain.steps) {
+      if (!TEMPLATE_BY_KEY.has(step.template)) problems.push(`chain "${chain.key}" step template "${step.template}" missing from the catalogue`)
+    }
+  }
+  for (const key of Object.keys(INTENSITIES)) {
+    if (!INTENSITIES[key as keyof typeof INTENSITIES]) problems.push(`intensity tier "${key}" resolves to nothing`)
+  }
+  if (problems.length) {
+    console.error(`[engine] BOOT SELF-CHECK FAILED (${problems.length}):\n  - ${problems.join('\n  - ')}\n[engine] continuing — guarded emitters will skip unresolvable steps, but fix the source.`)
+  } else {
+    console.log(`[engine] boot self-check ok: ${catalogueSize} templates, ${CHAINS.length} chains, ${Object.keys(INTENSITIES).length} tiers`)
+  }
+}
+
+bootSelfCheck()
 let intensity: IntensitySpec = loadIntensity()
 let generated = 0
 const startedAt = Date.now()
@@ -238,6 +276,24 @@ const SESSION_SEED = process.env.SOC_SESSION_SEED
   : new Uint32Array(crypto.getRandomValues(new Uint32Array(1)))[0] || 1
 setSeed(SESSION_SEED)
 const sessionRng = mulberry32(SESSION_SEED)
+
+// v215: seat + estate lane (env-configured; the engine is a local component)
+const SEAT_LANE = resolveSeatMode(process.env.SOC_SEAT)
+const ESTATE_LANE_RAW = (process.env.SOC_ESTATE ?? 'all_rotating').trim().toLowerCase()
+const ESTATE_LANE = ['bfsi', 'bigtech', 'startup', 'scaleup', 'mnc', 'legacy_ot', 'all_rotating'].includes(ESTATE_LANE_RAW)
+  ? (ESTATE_LANE_RAW as 'bfsi' | 'bigtech' | 'startup' | 'scaleup' | 'mnc' | 'legacy_ot' | 'all_rotating')
+  : 'all_rotating'
+let seatSampler = freshSamplerState()
+// estate-pooled ctx helper (mirrors the feed's ctxFor)
+function estateCtx(): ChainContext | undefined {
+  if (ESTATE_LANE === 'all_rotating') return undefined
+  const p = ESTATES[ESTATE_LANE]
+  return {
+    extIP: pick(EXTERNAL_IPS), intIP: pick(INTERNAL_IPS),
+    host: pick(p.hosts as unknown as string[]), user: Math.random() < 0.2 ? pick(p.serviceAccounts) : pick(p.users),
+    domain: pick(MALICIOUS_DOMAINS), estate: ESTATE_LANE,
+  }
+}
 
 // v60 P1.3 (revised): anti-repeat window — the last K single-alert template
 // keys. Passed into weightedTemplate()/pickNoiseTemplate() so recent picks
@@ -445,7 +501,11 @@ let lastBurstAt = 0
 function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversary> }) {
   // v58 advance: campaigns prefer the longest, most multi-step chains —
   // an advanced adversary runs the full kill chain (rng injected, v60 P1.3)
-  const chain = effectiveIntensity().key === 'advance' ? advanceChainPick(CHAINS, sessionRng) : pick(CHAINS)
+  // v215 (A2): seat-budgeted chains — an L1 seat never draws L3-only chains
+  const eligibleChains = CHAINS.filter((c) => chainEligibleForSeat(chainBandOf(c), SEAT_LANE))
+  const chain = effectiveIntensity().key === 'advance'
+    ? advanceChainPick(eligibleChains.length ? eligibleChains : CHAINS, sessionRng)
+    : pick(eligibleChains.length ? eligibleChains : CHAINS)
   const ret = opts?.returning
   const ctx: ChainContext = {
     // v52: a returning adversary REUSES its recorded infrastructure — every
@@ -456,6 +516,8 @@ function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversar
     user: pick(USERNAMES),
     domain: ret ? ret.adversary.domain : pick(MALICIOUS_DOMAINS),
     ...(ret ? { campaignNote: memoryNote(ret) } : {}),
+    // v215 (A3): estate-pooled entities when a concrete estate is pinned
+    ...(ESTATE_LANE !== 'all_rotating' && !ret ? (estateCtx() as Partial<ChainContext>) : {}),
   }
   const chainId = ret ? `RETURN-${hex(4).toUpperCase()}` : `CHAIN-${hex(4).toUpperCase()}`
   const label = ret
@@ -466,7 +528,7 @@ function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversar
   // v52: remember the encounter BEFORE the alerts land — memory spans restarts
   rememberEncounter(memory, {
     extIP: ctx.extIP, domain: ctx.domain,
-    chainId, label, mitreIds: chain.steps.map((s) => ALERT_TEMPLATES.find((t) => t.key === s.template)?.gen().mitreId ?? '').filter(Boolean),
+    chainId, label, mitreIds: chain.steps.map((s) => templateByKey(s.template)?.gen().mitreId ?? '').filter(Boolean),
   })
   saveMemory()
   let delay = 0
@@ -475,7 +537,7 @@ function startChain(opts?: { returning?: ReturnType<typeof pickReturningAdversar
   for (const step of chain.steps) {
     const stepDelay = step.delaySec[0] === 0 && delay === 0 ? 0 : rr(step.delaySec[0], step.delaySec[1]) * 1000
     delay += stepDelay
-    const tmpl = ALERT_TEMPLATES.find((t) => t.key === step.template)
+    const tmpl = templateByKey(step.template)
     if (!tmpl) continue
     stepTemplates.push(step.template)
     stepDelays.push(delay / 1000)
@@ -606,8 +668,9 @@ function startBurst(family: BurstFamily) {
     : null
   console.log(`[engine] burst ${family.key} (${family.label}) — ${count} alerts over ${(windowMs / 1000).toFixed(0)}s`)
   for (let i = 0; i < count; i++) {
-    const tmplKey = family.templateKeys[Math.floor(sessionRng.next() * family.templateKeys.length)]
-    const tmpl = ALERT_TEMPLATES.find((t) => t.key === tmplKey)
+    const seatKeys = seatFilterBurstKeys(family.templateKeys, SEAT_LANE)
+    const tmplKey = (seatKeys.length ? seatKeys : family.templateKeys)[Math.floor(sessionRng.next() * (seatKeys.length ? seatKeys.length : family.templateKeys.length))]
+    const tmpl = templateByKey(tmplKey)
     if (!tmpl) continue
     const at = sessionRng.next() * windowMs
     // v60 P1.10 determinism: draw ALL seeded randomness at SCHEDULING time.
@@ -689,9 +752,20 @@ function scheduleNextAlert() {
         emitAlert(a, { eventKind: 'noise' })
         if (decision.repeats) scheduleRefires(a, decision.repeats)
       } else {
-        const t = weightedTemplate(sessionRng, recentKeys)
+        // v215 (A2): the seat lane draws through the shared sampler
+        let t = weightedTemplate(sessionRng, recentKeys)
+        let a = buildAlert(t)
+        if (SEAT_LANE !== 'MIXED') {
+          const draw = drawSeatTemplate({
+            seat: SEAT_LANE, estateMode: ESTATE_LANE, seed: SESSION_SEED,
+            slotIndex: Date.now(), noiseShare: 0.52, noiseTemplates: [],
+            state: seatSampler, rng: sessionRng,
+          })
+          seatSampler = draw.template.key === t.key ? seatSampler : seatSampler
+          t = draw.template
+          a = buildAlert(t, estateCtx())
+        }
         rememberKey(t.key)
-        const a = buildAlert(t)
         emitAlert(a, { eventKind: 'attack-single' })
         if (decision.repeats) scheduleRefires(a, decision.repeats)
       }
@@ -891,8 +965,14 @@ setInterval(guarded(logTick), 1100)
 outbox.start() // v60 P1.6: durable delivery loop
 scheduleNextAlert()
 
-httpServer.listen(PORT, () => {
-  console.log(`[engine] SOC detection engine listening on :${PORT}`)
+// v202 security: bind the loopback ONLY. The engine used to bind all
+// interfaces (default host) — in the cloud stage that would expose the
+// socket + /metrics on the container's external address. The web app is
+// its only legitimate client, via the same-origin /engine/ proxy.
+// SOC_ENGINE_BIND can override (a multi-box dev topology), default 127.0.0.1.
+const BIND_HOST = process.env.SOC_ENGINE_BIND ?? '127.0.0.1'
+httpServer.listen(PORT, BIND_HOST, () => {
+  console.log(`[engine] SOC detection engine listening on ${BIND_HOST}:${PORT}`)
 // v64-D: a restart mid-chain is ALSO an interruption — unfired steps
 // become durable plans so the campaign continues on a later day.
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
@@ -922,7 +1002,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     let d = 0
     for (const step of plan.steps) {
       d = step.delaySec * 1000
-      const tmpl = ALERT_TEMPLATES.find((t) => t.key === step.template)
+      const tmpl = templateByKey(step.template)
       if (!tmpl) continue
       const stepAlert = buildAlert(tmpl, ctx, chainId, label)
       const handle = setTimeout(() => {

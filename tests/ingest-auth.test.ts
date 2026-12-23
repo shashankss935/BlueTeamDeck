@@ -86,4 +86,22 @@ describe('R3: ingest token gate', () => {
     expect(res.status).toBe(401)
     delete process.env.SOC_ALLOW_INSECURE_DEV
   })
+
+  test('v211.1: SOC_ALLOW_INSECURE_DEV=1 does NOT open ingest when NODE_ENV=production', async () => {
+    // the documented contract: the escape hatch is LOCAL DEV ONLY —
+    // a stray flag on the public deployment must never re-open ingest
+    delete process.env.SOC_INGEST_TOKEN
+    process.env.SOC_ALLOW_INSECURE_DEV = '1'
+    const prev = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      const res = await POST(post(makeAlert()))
+      expect(res.status).toBe(503)
+      const json = await res.json() as { error?: string }
+      expect(json.error).toContain('SOC_INGEST_TOKEN')
+    } finally {
+      process.env.NODE_ENV = prev
+      delete process.env.SOC_ALLOW_INSECURE_DEV
+    }
+  })
 })

@@ -38,10 +38,10 @@ import {
 
 const GROUPS = ['Operations', 'Intelligence', 'Process', 'Networking'] as const
 const GROUP_TONE: Record<string, string> = {
-  Operations: 'border-cyan-500/40 bg-cyan-500/5 text-cyan-300',
-  Intelligence: 'border-violet-500/40 bg-violet-500/5 text-violet-300',
-  Process: 'border-fuchsia-500/40 bg-fuchsia-500/5 text-fuchsia-300',
-  Networking: 'border-amber-500/40 bg-amber-500/5 text-amber-300',
+  Operations: 'border-sd-cobalt/40 bg-sd-cobalt/5 text-sd-cobalt-text',
+  Intelligence: 'border-sd-cobalt/40 bg-sd-cobalt/5 text-sd-cobalt-fixed-text',
+  Process: 'border-sd-cobalt/40 bg-sd-cobalt/5 text-sd-cobalt-fixed-text',
+  Networking: 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/5 text-sd-sevhigh',
 }
 
 export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: () => void; onGoCases?: () => void; attempts?: number }) {
@@ -135,65 +135,65 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
     const Icon = lesson.icon
     return (
       <div className="space-y-4">
-        <button onClick={() => setOpenLesson(null)} className="flex items-center gap-1 text-[11px] font-semibold text-zinc-500 transition-colors hover:text-teal-300">
+        <button onClick={() => setOpenLesson(null)} className="flex items-center gap-1 text-[11px] font-semibold text-sd-sec-mid transition-colors hover:text-sd-mint-text">
           <ChevronRight className="h-3.5 w-3.5 rotate-180" /> All modules
         </button>
 
         {/* lesson header */}
-        <div className={cn('rounded-lg border p-4', isCert ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800 bg-zinc-900/40')}>
+        <div className={cn('rounded-lg border p-4', isCert ? 'border-sd-mint/40 bg-sd-mint/5' : 'border-sd-line bg-sd-surface/40')}>
           <div className="flex flex-wrap items-center gap-2">
-            <Icon className="h-5 w-5 text-teal-400" />
-            <h2 className="text-lg font-bold text-zinc-100">{lesson.name}</h2>
+            <Icon className="h-5 w-5 text-sd-mint" />
+            <h2 className="text-lg font-bold text-sd-ink">{lesson.name}</h2>
             <span className={cn('rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider', GROUP_TONE[lesson.group])}>{lesson.group}</span>
             {isCert ? (
-              <span className="ml-auto flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+              <span className="ml-auto flex items-center gap-1 rounded bg-sd-mint/15 px-2 py-0.5 text-[10px] font-bold text-sd-mint">
                 <CheckCircle2 className="h-3.5 w-3.5" /> CERTIFIED
               </span>
             ) : (
-              <span className="ml-auto font-mono text-[10px] text-zinc-500">{done}/{lesson.missions.length} missions · {lesson.quiz.filter((_, i) => progress.quiz[`${lesson.id}:${i}`]).length}/{lesson.quiz.length} quiz</span>
+              <span className="ml-auto font-mono text-[10px] text-sd-sec-mid">{done}/{lesson.missions.length} missions · {lesson.quiz.filter((_, i) => progress.quiz[`${lesson.id}:${i}`]).length}/{lesson.quiz.length} quiz</span>
             )}
           </div>
-          <p className="mt-1 text-xs text-zinc-400">{lesson.tagline}</p>
-          <div className="mt-3 flex items-start gap-2 rounded-md border border-teal-500/20 bg-teal-500/5 p-2.5">
-            <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-400" />
-            <p className="text-[11px] leading-relaxed text-zinc-300">{lesson.mission}</p>
+          <p className="mt-1 text-xs text-sd-sec">{lesson.tagline}</p>
+          <div className="mt-3 flex items-start gap-2 rounded-md border border-sd-mint/20 bg-sd-mint/5 p-2.5">
+            <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-mint" />
+            <p className="text-[11px] leading-relaxed text-sd-sec-strong">{lesson.mission}</p>
           </div>
         </div>
 
         {/* fresher-first box — assume zero knowledge */}
-        <div className="rounded-lg border border-sky-500/30 bg-sky-500/[0.05] p-4">
-          <h3 className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-300"><Sparkles className="h-3 w-3" /> Brand new to security? Read this first</h3>
+        <div className="rounded-lg border border-sd-cobalt-deep/30 bg-sd-cobalt-deep/[0.05] p-4">
+          <h3 className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text"><Sparkles className="h-3 w-3" /> Brand new to security? Read this first</h3>
           <div className="mt-2 space-y-2.5">
             <div className="flex gap-2.5">
-              <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
-              <p className="text-[11px] leading-relaxed text-zinc-300"><span className="font-semibold text-sky-300">In plain words: </span>{lesson.beginner.story}</p>
+              <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-sd-cobalt-text" />
+              <p className="text-[11px] leading-relaxed text-sd-sec-strong"><span className="font-semibold text-sd-cobalt-fixed-text">In plain words: </span>{lesson.beginner.story}</p>
             </div>
             <div className="flex gap-2.5">
-              <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              <p className="text-[11px] leading-relaxed text-zinc-400"><span className="font-semibold text-amber-300">Think of it like: </span>{lesson.beginner.analogy}</p>
+              <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-sd-sevhigh" />
+              <p className="text-[11px] leading-relaxed text-sd-sec"><span className="font-semibold text-sd-sevhigh">Think of it like: </span>{lesson.beginner.analogy}</p>
             </div>
-            <div className="flex gap-2.5 rounded-md border border-sky-500/20 bg-sky-500/[0.06] p-2.5">
-              <MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
-              <p className="text-[11px] leading-relaxed text-zinc-300"><span className="font-semibold text-sky-300">Your safe first look (cannot break anything): </span>{lesson.beginner.firstLook}</p>
+            <div className="flex gap-2.5 rounded-md border border-sd-cobalt-deep/20 bg-sd-cobalt-deep/[0.06] p-2.5">
+              <MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-sd-cobalt-text" />
+              <p className="text-[11px] leading-relaxed text-sd-sec-strong"><span className="font-semibold text-sd-cobalt-fixed-text">Your safe first look (cannot break anything): </span>{lesson.beginner.firstLook}</p>
             </div>
           </div>
         </div>
 
         {/* workflow */}
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-          <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400"><MapPin className="h-3 w-3 text-teal-400" /> How an investigation flows through {lesson.name}</h3>
+        <section className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+          <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec"><MapPin className="h-3 w-3 text-sd-mint" /> How an investigation flows through {lesson.name}</h3>
           <ol className="space-y-2">
             {lesson.steps.map((s, i) => (
-              <li key={i} className="flex gap-2.5 rounded-md border border-zinc-800/70 bg-zinc-900/60 p-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-500/15 font-mono text-[10px] font-bold text-teal-300">{i + 1}</span>
+              <li key={i} className="flex gap-2.5 rounded-md border border-sd-line/70 bg-sd-surface/60 p-2.5">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sd-mint/15 font-mono text-[10px] font-bold text-sd-mint-text">{i + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-semibold text-zinc-200">{s.title}</div>
-                  <p className="mt-0.5 text-[10px] leading-relaxed text-zinc-400">{s.action}</p>
-                  <p className="mt-1 text-[10px] leading-relaxed text-zinc-600"><span className="font-semibold text-zinc-500">Why it matters:</span> {s.detail}</p>
+                  <div className="text-[11px] font-semibold text-sd-ink-2">{s.title}</div>
+                  <p className="mt-0.5 text-[10px] leading-relaxed text-sd-sec">{s.action}</p>
+                  <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-dim"><span className="font-semibold text-sd-sec-mid">Why it matters:</span> {s.detail}</p>
                   {s.linkTo ? (
                     <Button
                       size="sm" variant="outline"
-                      className="mt-1.5 h-6 gap-1 border-teal-500/40 px-2 text-[10px] font-semibold text-teal-300 hover:bg-teal-500/10 hover:text-teal-200"
+                      className="mt-1.5 h-6 gap-1 border-sd-mint/40 px-2 text-[10px] font-semibold text-sd-mint-text hover:bg-sd-mint/10 hover:text-sd-mint-wash"
                       onClick={() => setView(s.linkTo!)}
                     >
                       <ExternalLink className="h-3 w-3" /> Open {MODULE_LESSONS.find((m) => m.viewId === s.linkTo)?.name ?? s.linkTo} →
@@ -207,38 +207,38 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
 
         <div className="grid gap-4 lg:grid-cols-2">
           {/* concepts */}
-          <section className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-            <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400"><BookOpen className="h-3 w-3 text-amber-400" /> Vocabulary you need</h3>
+          <section className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+            <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec"><BookOpen className="h-3 w-3 text-sd-sevhigh" /> Vocabulary you need</h3>
             <div className="space-y-1.5">
               {lesson.concepts.map((c) => (
-                <details key={c.term} className="group rounded-md border border-zinc-800/70 bg-zinc-900/60 p-2.5">
-                  <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[11px] font-semibold text-zinc-200">
-                    <ChevronDown className="h-3 w-3 shrink-0 text-zinc-600 transition-transform group-open:rotate-180" />
+                <details key={c.term} className="group rounded-md border border-sd-line/70 bg-sd-surface/60 p-2.5">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[11px] font-semibold text-sd-ink-2">
+                    <ChevronDown className="h-3 w-3 shrink-0 text-sd-sec-dim transition-transform group-open:rotate-180" />
                     {c.term}
                   </summary>
-                  <p className="mt-1.5 pl-4.5 text-[10px] leading-relaxed text-zinc-400">{c.plain}</p>
-                  <p className="mt-1 pl-4.5 text-[10px] leading-relaxed text-teal-400/80"><span className="font-semibold">Why you care:</span> {c.why}</p>
+                  <p className="mt-1.5 pl-4.5 text-[10px] leading-relaxed text-sd-sec">{c.plain}</p>
+                  <p className="mt-1 pl-4.5 text-[10px] leading-relaxed text-sd-mint/80"><span className="font-semibold">Why you care:</span> {c.why}</p>
                 </details>
               ))}
             </div>
           </section>
 
           {/* missions */}
-          <section className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-            <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400"><Zap className="h-3 w-3 text-amber-400" /> Hands-on missions — on the live telemetry</h3>
+          <section className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+            <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec"><Zap className="h-3 w-3 text-sd-sevhigh" /> Hands-on missions — on the live telemetry</h3>
             <div className="space-y-1.5">
               {lesson.missions.map((m) => {
                 const key = `${lesson.id}:${m.id}`
                 const checked = progress.missions[key] ?? false
                 return (
-                  <label key={m.id} className={cn('flex cursor-pointer gap-2.5 rounded-md border p-2.5 transition-colors', checked ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-zinc-800/70 bg-zinc-900/60 hover:border-zinc-600')}>
+                  <label key={m.id} className={cn('flex cursor-pointer gap-2.5 rounded-md border p-2.5 transition-colors', checked ? 'border-sd-mint/40 bg-sd-mint/5' : 'border-sd-line/70 bg-sd-surface/60 hover:border-sd-sec-dim')}>
                     <input type="checkbox" className="sr-only" checked={checked} onChange={() => toggleMission(lesson, m.id, m.xp)} readOnly={!loaded} />
-                    {checked ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-zinc-600" />}
+                    {checked ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sd-mint" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-sd-sec-dim" />}
                     <span className="min-w-0 flex-1">
-                      <span className={cn('block text-[11px] font-semibold', checked ? 'text-emerald-300' : 'text-zinc-200')}>{m.title}</span>
-                      <span className="mt-0.5 block text-[10px] leading-relaxed text-zinc-500">{m.howto}</span>
+                      <span className={cn('block text-[11px] font-semibold', checked ? 'text-sd-mint-text' : 'text-sd-ink-2')}>{m.title}</span>
+                      <span className="mt-0.5 block text-[10px] leading-relaxed text-sd-sec-mid">{m.howto}</span>
                     </span>
-                    <span className={cn('h-fit shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold', checked ? 'bg-emerald-500/15 text-emerald-400' : 'bg-zinc-800 text-zinc-400')}>+{m.xp}</span>
+                    <span className={cn('h-fit shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold', checked ? 'bg-sd-mint/15 text-sd-mint' : 'bg-sd-line text-sd-sec')}>+{m.xp}</span>
                   </label>
                 )
               })}
@@ -247,15 +247,15 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
         </div>
 
         {/* knowledge check */}
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-          <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400"><GraduationCap className="h-3 w-3 text-fuchsia-400" /> Knowledge check — lock in each answer (+15 XP)</h3>
+        <section className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+          <h3 className="mb-2.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec"><GraduationCap className="h-3 w-3 text-sd-cobalt-mid" /> Knowledge check — lock in each answer (+15 XP)</h3>
           <div className="space-y-3">
             {lesson.quiz.map((q, qi) => {
               const solved = progress.quiz[`${lesson.id}:${qi}`] ?? false
               return (
-                <div key={qi} className="rounded-md border border-zinc-800/70 bg-zinc-900/60 p-3">
-                  <div className="flex items-start gap-2 text-[11px] font-semibold text-zinc-200">
-                    <span className="font-mono text-zinc-600">Q{qi + 1}.</span> {q.q}
+                <div key={qi} className="rounded-md border border-sd-line/70 bg-sd-surface/60 p-3">
+                  <div className="flex items-start gap-2 text-[11px] font-semibold text-sd-ink-2">
+                    <span className="font-mono text-sd-sec-dim">Q{qi + 1}.</span> {q.q}
                   </div>
                   <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
                     {q.options.map((opt, oi) => {
@@ -267,7 +267,7 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
                           onClick={() => answerQuiz(lesson, qi, oi)}
                           className={cn(
                             'rounded-md border px-2.5 py-1.5 text-left text-[10px] leading-snug transition-colors',
-                            chosen && isAnswer ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200',
+                            chosen && isAnswer ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-line bg-sd-surface text-sd-sec hover:border-sd-sec-dim hover:text-sd-ink-2',
                             solved && !isAnswer && 'opacity-50',
                           )}
                         >
@@ -278,9 +278,9 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
                     })}
                   </div>
                   {solved ? (
-                    <p className="mt-2 rounded bg-emerald-500/5 p-2 text-[10px] leading-relaxed text-emerald-300/90">{q.explain}</p>
+                    <p className="mt-2 rounded bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-mint-text/90">{q.explain}</p>
                   ) : (
-                    <p className="mt-2 text-[9px] text-zinc-600">Pick an answer — wrong picks can be retried, correct ones lock in with the explanation.</p>
+                    <p className="mt-2 text-[9px] text-sd-sec-dim">Pick an answer — wrong picks can be retried, correct ones lock in with the explanation.</p>
                   )}
                 </div>
               )
@@ -290,23 +290,23 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
 
         {/* pitfalls + pro tips */}
         <div className="grid gap-4 lg:grid-cols-2">
-          <section className="rounded-lg border border-red-500/25 bg-red-500/[0.04] p-4">
-            <h3 className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-red-400"><TriangleAlert className="h-3 w-3" /> Pitfalls that burn new analysts</h3>
+          <section className="rounded-lg border border-sd-sevcrit-btn-soft/25 bg-sd-sevcrit-btn-soft/[0.04] p-4">
+            <h3 className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sevcrit"><TriangleAlert className="h-3 w-3" /> Pitfalls that burn new analysts</h3>
             <ul className="space-y-1.5">
-              {lesson.pitfalls.map((p, i) => <li key={i} className="flex gap-1.5 text-[10px] leading-relaxed text-zinc-400"><span className="text-red-400">✗</span> {p}</li>)}
+              {lesson.pitfalls.map((p, i) => <li key={i} className="flex gap-1.5 text-[10px] leading-relaxed text-sd-sec"><span className="text-sd-sevcrit">✗</span> {p}</li>)}
             </ul>
           </section>
-          <section className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.04] p-4">
-            <h3 className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400"><Lightbulb className="h-3 w-3" /> Pro tips</h3>
+          <section className="rounded-lg border border-sd-mint/25 bg-sd-mint/[0.04] p-4">
+            <h3 className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-mint"><Lightbulb className="h-3 w-3" /> Pro tips</h3>
             <ul className="space-y-1.5">
-              {lesson.proTips.map((p, i) => <li key={i} className="flex gap-1.5 text-[10px] leading-relaxed text-zinc-400"><span className="text-emerald-400">✓</span> {p}</li>)}
+              {lesson.proTips.map((p, i) => <li key={i} className="flex gap-1.5 text-[10px] leading-relaxed text-sd-sec"><span className="text-sd-mint">✓</span> {p}</li>)}
             </ul>
           </section>
         </div>
 
         {/* related */}
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-          <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-zinc-400">Where to go next in the school</h3>
+        <section className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+          <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-sd-sec">Where to go next in the school</h3>
           <div className="flex flex-wrap gap-1.5">
             {lesson.related.map((rid) => {
               const rel = MODULE_LESSONS.find((l) => l.id === rid)
@@ -314,7 +314,7 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
               const relCert = lessonCertified(progress, rel)
               return (
                 <button key={rid} onClick={() => setOpenLesson(rel.id)}
-                  className={cn('flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors', relCert ? 'border-emerald-500/40 text-emerald-300' : 'border-zinc-700 text-zinc-400 hover:border-teal-500/50 hover:text-teal-300')}>
+                  className={cn('flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors', relCert ? 'border-sd-mint/40 text-sd-mint-text' : 'border-sd-line-soft text-sd-sec hover:border-sd-mint/50 hover:text-sd-mint-text')}>
                   <rel.icon className="h-3 w-3" /> {rel.name}
                   {relCert ? <CheckCircle2 className="h-3 w-3" /> : null}
                 </button>
@@ -428,26 +428,26 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
   return (
     <div className="space-y-4">
       {/* ============ YOUR TRAINING PATH — the syllabus ============ */}
-      <div className="rounded-lg border border-cyan-500/25 bg-gradient-to-br from-cyan-500/[0.06] via-transparent to-violet-500/[0.06] p-4">
+      <div className="rounded-lg border border-sd-cobalt/25 bg-gradient-to-br from-sd-cobalt/[0.06] via-transparent to-sd-cobalt/[0.06] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Compass className="h-4 w-4 text-cyan-300" />
-          <h2 className="text-sm font-black tracking-tight text-zinc-100">Your training path</h2>
-          <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-cyan-300">start here</span>
-          <span className="ml-auto text-[10px] text-zinc-500">five stations, in order — jump anywhere, the green card always knows your next move</span>
+          <Compass className="h-4 w-4 text-sd-cobalt-text" />
+          <h2 className="text-sm font-black tracking-tight text-sd-ink">Your training path</h2>
+          <span className="rounded-full border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text">start here</span>
+          <span className="ml-auto text-[10px] text-sd-sec-mid">five stations, in order — jump anywhere, the green card always knows your next move</span>
         </div>
 
         {/* DO THIS NEXT — the single recommended action */}
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/[0.07] p-3 shadow-sm">
-          <span className="flex items-center gap-1.5 rounded bg-emerald-500/15 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-emerald-300">
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-sd-mint/40 bg-sd-mint/[0.07] p-3 shadow-sm">
+          <span className="flex items-center gap-1.5 rounded bg-sd-mint/15 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-sd-mint-text">
             <Play className="h-3 w-3" /> Do this next
           </span>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] font-bold text-zinc-100" title={nextTitle}>{nextTitle}</div>
-            <div className="mt-0.5 line-clamp-1 text-[10px] text-zinc-500" title={nextWhy}>{nextWhy}</div>
+            <div className="truncate text-[12px] font-bold text-sd-ink" title={nextTitle}>{nextTitle}</div>
+            <div className="mt-0.5 line-clamp-1 text-[10px] text-sd-sec-mid" title={nextWhy}>{nextWhy}</div>
           </div>
           <Button
             size="sm"
-            className="press h-8 shrink-0 bg-cyan-500 px-4 text-[11px] font-bold text-zinc-950 hover:bg-cyan-400"
+            className="press h-8 shrink-0 bg-sd-cobalt px-4 text-[11px] font-bold text-sd-base hover:bg-sd-cobalt-deep"
             onClick={() => nextGo()}
           >
             {nextCta} <ChevronRight className="ml-1 h-3.5 w-3.5" />
@@ -462,35 +462,35 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
             return (
               <button key={st.n} onClick={st.go}
                 className={cn('press rounded-lg border p-2.5 text-left transition-all',
-                  st.n === nextStation ? 'border-emerald-500/50 bg-emerald-500/[0.06] shadow-sm'
-                    : finished ? 'border-emerald-500/25 bg-emerald-500/[0.03] hover:border-emerald-400/60'
-                    : 'border-zinc-800 bg-zinc-900/50 hover:border-cyan-500/50')}>
+                  st.n === nextStation ? 'border-sd-mint/50 bg-sd-mint/[0.06] shadow-sm'
+                    : finished ? 'border-sd-mint/25 bg-sd-mint/[0.03] hover:border-sd-mint/60'
+                    : 'border-sd-line bg-sd-surface/50 hover:border-sd-cobalt/50')}>
                 <div className="flex items-center gap-1.5">
-                  <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-black', finished || st.n === nextStation ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400')}>
+                  <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-black', finished || st.n === nextStation ? 'bg-sd-mint/20 text-sd-mint-text' : 'bg-sd-line text-sd-sec')}>
                     {finished ? <Check className="h-3 w-3" /> : st.n}
                   </span>
-                  <span className="truncate text-[10.5px] font-bold text-zinc-200">{st.title}</span>
+                  <span className="truncate text-[10.5px] font-bold text-sd-ink-2">{st.title}</span>
                 </div>
                 {st.n === nextStation ? (
-                  <div className="mt-1 flex items-center gap-1 text-[8px] font-black uppercase tracking-wider text-emerald-300">
+                  <div className="mt-1 flex items-center gap-1 text-[8px] font-black uppercase tracking-wider text-sd-mint-text">
                     <span className="relative flex h-1.5 w-1.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sd-mint opacity-60" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-sd-mint" />
                     </span>
                     you are here
                   </div>
                 ) : (
-                  <div className="mt-1 line-clamp-1 text-[9px] text-zinc-500" title={st.sub}>{st.sub}</div>
+                  <div className="mt-1 line-clamp-1 text-[9px] text-sd-sec-mid" title={st.sub}>{st.sub}</div>
                 )}
                 {pct != null ? (
                   <div className="mt-1.5 flex items-center gap-1.5">
-                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
-                      <div className={cn('h-full rounded-full transition-all', finished ? 'bg-emerald-400' : 'bg-gradient-to-r from-cyan-400 to-violet-500')} style={{ width: `${pct}%` }} />
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-sd-line">
+                      <div className={cn('h-full rounded-full transition-all', finished ? 'bg-sd-mint' : 'bg-gradient-to-r from-sd-cobalt-deep to-sd-cobalt')} style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="font-mono text-[8px] text-zinc-600">{finished ? 'done' : `${st.done}/${st.total}`}</span>
+                    <span className="font-mono text-[8px] text-sd-sec-dim">{finished ? 'done' : `${st.done}/${st.total}`}</span>
                   </div>
                 ) : (
-                  <div className="mt-1.5 font-mono text-[8px] text-zinc-600">{attempts ? `${attempts} graded run${attempts === 1 ? '' : 's'}` : 'no runs yet'}</div>
+                  <div className="mt-1.5 font-mono text-[8px] text-sd-sec-dim">{attempts ? `${attempts} graded run${attempts === 1 ? '' : 's'}` : 'no runs yet'}</div>
                 )}
               </button>
             )
@@ -499,17 +499,17 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
       </div>
 
       {/* ① Day-0 primer — zero-knowledge orientation */}
-      <div id="lab-sec-primer" className={cn('scroll-mt-3 rounded-lg border p-4', primerDone ? 'border-emerald-500/30 bg-emerald-500/[0.04]' : 'border-sky-500/30 bg-sky-500/[0.04]')}>
+      <div id="lab-sec-primer" className={cn('scroll-mt-3 rounded-lg border p-4', primerDone ? 'border-sd-mint/30 bg-sd-mint/[0.04]' : 'border-sd-cobalt-deep/30 bg-sd-cobalt-deep/[0.04]')}>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider', primerDone ? 'bg-emerald-500/15 text-emerald-300' : 'bg-sky-500/15 text-sky-300')}>
-            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-sky-400/20 font-mono text-[9px] font-black text-sky-200">1</span>
+          <span className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider', primerDone ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-cobalt-deep/15 text-sd-cobalt-fixed-text')}>
+            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-sd-cobalt-text/20 font-mono text-[9px] font-black text-sd-cobalt-wash-2">1</span>
             <Compass className="h-3.5 w-3.5" /> Day 0 · Start here
           </span>
-          <span className="text-[10px] text-zinc-500">never touched security? this track assumes zero knowledge</span>
+          <span className="text-[10px] text-sd-sec-mid">never touched security? this track assumes zero knowledge</span>
           {primerDone ? (
-            <span className="ml-auto flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> DAY 0 COMPLETE</span>
+            <span className="ml-auto flex items-center gap-1 rounded bg-sd-mint/15 px-2 py-0.5 text-[10px] font-bold text-sd-mint"><CheckCircle2 className="h-3.5 w-3.5" /> DAY 0 COMPLETE</span>
           ) : (
-            <span className="ml-auto font-mono text-[10px] text-zinc-500">{primerPassed}/{START_HERE.length} checks passed</span>
+            <span className="ml-auto font-mono text-[10px] text-sd-sec-mid">{primerPassed}/{START_HERE.length} checks passed</span>
           )}
         </div>
 
@@ -517,21 +517,21 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
         <div className="mt-3 flex items-center gap-1.5">
           {START_HERE.map((c, i) => (
             <button key={c.id} onClick={() => { setPrimerIdx(i); setPrimerWrong(false) }} title={c.title}
-              className={cn('h-1.5 rounded-full transition-all', i === primerIdx ? 'w-8 bg-sky-400' : progress.primerQuiz[c.id] ? 'w-3 bg-emerald-400/70' : 'w-3 bg-zinc-700 hover:bg-zinc-600')} />
+              className={cn('h-1.5 rounded-full transition-all', i === primerIdx ? 'w-8 bg-sd-cobalt-text' : progress.primerQuiz[c.id] ? 'w-3 bg-sd-mint/70' : 'w-3 bg-sd-line-soft hover:bg-sd-sec-dim')} />
           ))}
-          <span className="ml-2 font-mono text-[9px] text-zinc-600">step {primerIdx + 1} of {START_HERE.length}</span>
+          <span className="ml-2 font-mono text-[9px] text-sd-sec-dim">step {primerIdx + 1} of {START_HERE.length}</span>
         </div>
 
-        <h4 className="mt-2.5 text-sm font-bold text-zinc-100">{primer.title}</h4>
-        <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-300">{primer.plain}</p>
-        <div className="mt-2.5 flex gap-2.5 rounded-md border border-amber-500/20 bg-amber-500/[0.05] p-2.5">
-          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-          <p className="text-[11px] leading-relaxed text-zinc-400"><span className="font-semibold text-amber-300">Everyday analogy: </span>{primer.analogy}</p>
+        <h4 className="mt-2.5 text-sm font-bold text-sd-ink">{primer.title}</h4>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-sd-sec-strong">{primer.plain}</p>
+        <div className="mt-2.5 flex gap-2.5 rounded-md border border-sd-sevhigh-btn/20 bg-sd-sevhigh-btn/[0.05] p-2.5">
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-sd-sevhigh" />
+          <p className="text-[11px] leading-relaxed text-sd-sec"><span className="font-semibold text-sd-sevhigh">Everyday analogy: </span>{primer.analogy}</p>
         </div>
 
         {/* check */}
-        <div className="mt-3 rounded-md border border-zinc-800 bg-zinc-900/70 p-3">
-          <div className="text-[11px] font-semibold text-zinc-200">Quick check · {primer.check.q}</div>
+        <div className="mt-3 rounded-md border border-sd-line bg-sd-surface/70 p-3">
+          <div className="text-[11px] font-semibold text-sd-ink-2">Quick check · {primer.check.q}</div>
           <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
             {primer.check.options.map((opt, oi) => {
               const isAnswer = oi === primer.check.answer
@@ -539,7 +539,7 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
                 <button key={oi} disabled={primerSolved} onClick={() => answerPrimer(primer, oi)}
                   className={cn(
                     'rounded-md border px-2.5 py-1.5 text-left text-[10px] leading-snug transition-colors',
-                    primerSolved && isAnswer ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200',
+                    primerSolved && isAnswer ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-line bg-sd-surface text-sd-sec hover:border-sd-sec-dim hover:text-sd-ink-2',
                     primerSolved && !isAnswer && 'opacity-50',
                   )}>
                   {String.fromCharCode(65 + oi)}. {opt}
@@ -549,26 +549,26 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
             })}
           </div>
           {primerSolved ? (
-            <p className="mt-2 text-[10px] leading-relaxed text-emerald-300/90">{primer.check.explain}</p>
+            <p className="mt-2 text-[10px] leading-relaxed text-sd-mint-text/90">{primer.check.explain}</p>
           ) : primerWrong ? (
-            <p className="mt-2 text-[10px] leading-relaxed text-yellow-400/90">Not quite — re-read the card above and try again. Wrong picks cost nothing here.</p>
+            <p className="mt-2 text-[10px] leading-relaxed text-sd-sevhigh/90">Not quite — re-read the card above and try again. Wrong picks cost nothing here.</p>
           ) : (
-            <p className="mt-2 text-[9px] text-zinc-600">+{PRIMER_XP} XP for a correct answer. Wrong answers cost nothing — just try again.</p>
+            <p className="mt-2 text-[9px] text-sd-sec-dim">+{PRIMER_XP} XP for a correct answer. Wrong answers cost nothing — just try again.</p>
           )}
         </div>
 
         <div className="mt-2.5 flex items-center justify-between">
-          <Button size="sm" variant="outline" className="h-7 gap-1 border-zinc-700 px-2.5 text-[10px] text-zinc-400" disabled={primerIdx === 0}
+          <Button size="sm" variant="outline" className="h-7 gap-1 border-sd-line-soft px-2.5 text-[10px] text-sd-sec" disabled={primerIdx === 0}
             onClick={() => { setPrimerIdx((i) => Math.max(0, i - 1)); setPrimerWrong(false) }}>
             <ChevronLeft className="h-3 w-3" /> Previous
           </Button>
           {primerIdx < START_HERE.length - 1 ? (
-            <Button size="sm" variant="outline" className="h-7 gap-1 border-sky-500/40 px-2.5 text-[10px] font-semibold text-sky-300 hover:bg-sky-500/10"
+            <Button size="sm" variant="outline" className="h-7 gap-1 border-sd-cobalt-deep/40 px-2.5 text-[10px] font-semibold text-sd-cobalt-fixed-text hover:bg-sd-cobalt-deep/10"
               onClick={() => { setPrimerIdx((i) => Math.min(START_HERE.length - 1, i + 1)); setPrimerWrong(false) }}>
               Next step <ChevronRight className="h-3 w-3" />
             </Button>
           ) : (
-            <Button size="sm" className="h-7 gap-1 bg-teal-600 px-2.5 text-[10px] font-bold text-white hover:bg-teal-500"
+            <Button size="sm" className="h-7 gap-1 bg-sd-mint-btn px-2.5 text-[10px] font-bold text-white hover:bg-sd-mint"
               onClick={() => setOpenLesson('command-center')}>
               <Compass className="h-3 w-3" /> Day 0 done — open Command Center lesson
             </Button>
@@ -592,38 +592,38 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
 
       {/* overall mastery */}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glow-cyan rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-3">
-          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-cyan-300"><Award className="h-3 w-3" /> Modules certified</div>
-          <div className="mt-1 text-2xl font-black text-zinc-100">{certifiedCount}<span className="text-sm font-bold text-zinc-600">/{MODULE_LESSONS.length}</span></div>
-          <div className="mt-1 h-1 overflow-hidden rounded-full bg-zinc-800">
-            <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all" style={{ width: `${(certifiedCount / MODULE_LESSONS.length) * 100}%` }} />
+        <div className="glow-cyan rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/5 p-3">
+          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text"><Award className="h-3 w-3" /> Modules certified</div>
+          <div className="mt-1 text-2xl font-black text-sd-ink">{certifiedCount}<span className="text-sm font-bold text-sd-sec-dim">/{MODULE_LESSONS.length}</span></div>
+          <div className="mt-1 h-1 overflow-hidden rounded-full bg-sd-line">
+            <div className="h-full rounded-full bg-gradient-to-r from-sd-cobalt-deep to-sd-cobalt transition-all" style={{ width: `${(certifiedCount / MODULE_LESSONS.length) * 100}%` }} />
           </div>
         </div>
-        <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
-          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-teal-300"><Footprints className="h-3 w-3" /> Ladder steps done</div>
-          <div className="mt-1 text-2xl font-black text-zinc-100">{ladderStepsDone}<span className="text-sm font-bold text-zinc-600">/{totalTrackStepCount()}</span></div>
-          <div className="mt-1 text-[9px] text-zinc-600">across the L1 / L2 / L3 tracks above</div>
+        <div className="rounded-lg border border-sd-mint/25 bg-sd-mint/5 p-3">
+          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-sd-mint-text"><Footprints className="h-3 w-3" /> Ladder steps done</div>
+          <div className="mt-1 text-2xl font-black text-sd-ink">{ladderStepsDone}<span className="text-sm font-bold text-sd-sec-dim">/{totalTrackStepCount()}</span></div>
+          <div className="mt-1 text-[9px] text-sd-sec-dim">across the L1 / L2 / L3 tracks above</div>
         </div>
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
-          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-500"><CheckCircle2 className="h-3 w-3" /> Missions completed</div>
-          <div className="mt-1 text-2xl font-black text-zinc-100">{missionsDone}<span className="text-sm font-bold text-zinc-600">/{totalMissionCount()}</span></div>
-          <div className="mt-1 text-[9px] text-zinc-600">hands-on tasks on the live platform telemetry</div>
+        <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3">
+          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid"><CheckCircle2 className="h-3 w-3" /> Missions completed</div>
+          <div className="mt-1 text-2xl font-black text-sd-ink">{missionsDone}<span className="text-sm font-bold text-sd-sec-dim">/{totalMissionCount()}</span></div>
+          <div className="mt-1 text-[9px] text-sd-sec-dim">hands-on tasks on the live platform telemetry</div>
         </div>
-        <div className="glow-violet rounded-lg border border-violet-500/25 bg-violet-500/5 p-3">
-          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-violet-300"><Zap className="h-3 w-3" /> Lab XP</div>
+        <div className="glow-violet rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/5 p-3">
+          <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text"><Zap className="h-3 w-3" /> Lab XP</div>
           <div className="text-neon-gradient mt-1 text-2xl font-black">{progress.xp}</div>
-          <div className="mt-1 text-[9px] text-zinc-600">{totalQuizCount()} knowledge-check questions across the school</div>
+          <div className="mt-1 text-[9px] text-sd-sec-dim">{totalQuizCount()} knowledge-check questions across the school</div>
         </div>
       </div>
 
       {/* ④ module deep-dives — the lesson library */}
-      <div id="lab-sec-modules" className="scroll-mt-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+      <div id="lab-sec-modules" className="scroll-mt-3 rounded-lg border border-sd-line bg-sd-surface/40 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/15 font-mono text-[10px] font-black text-cyan-300" title="Station 4 of your training path">4</span>
-          <h3 className="text-[11px] font-bold text-zinc-100">Module deep-dives — pick any module for the full lesson</h3>
-          <span className="ml-auto font-mono text-[10px] text-zinc-500">{certifiedCount}/{MODULE_LESSONS.length} certified</span>
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sd-cobalt-deep/15 font-mono text-[10px] font-black text-sd-cobalt-text" title="Station 4 of your training path">4</span>
+          <h3 className="text-[11px] font-bold text-sd-ink">Module deep-dives — pick any module for the full lesson</h3>
+          <span className="ml-auto font-mono text-[10px] text-sd-sec-mid">{certifiedCount}/{MODULE_LESSONS.length} certified</span>
         </div>
-        <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
+        <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-mid">
           Every lesson opens with a beginner box, walks the module workflow, then hands you missions on the live telemetry and a knowledge check. The Networking School takes you from zero networking to wire-level attack hunting.
         </p>
       </div>
@@ -631,9 +631,9 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
       {/* groups */}
       {GROUPS.map((g) => (
         <section key={g}>
-          <h3 className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+          <h3 className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec">
             <span className={cn('rounded-full border px-2 py-0.5 text-[9px]', GROUP_TONE[g])}>{g}</span>
-            <span className="text-zinc-600">{MODULE_LESSONS.filter((l) => l.group === g).length} modules</span>
+            <span className="text-sd-sec-dim">{MODULE_LESSONS.filter((l) => l.group === g).length} modules</span>
           </h3>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {MODULE_LESSONS.filter((l) => l.group === g).map((l) => {
@@ -641,18 +641,18 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
               const cert = lessonCertified(progress, l)
               return (
                 <button key={l.id} onClick={() => setOpenLesson(l.id)}
-                  className={cn('rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5', cert ? 'border-emerald-500/40 bg-emerald-500/5 shadow-sm hover:border-emerald-400' : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-sm')}>
+                  className={cn('rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5', cert ? 'border-sd-mint/40 bg-sd-mint/5 shadow-sm hover:border-sd-mint' : 'border-sd-line bg-sd-surface/40 hover:border-sd-cobalt/50 hover:shadow-sm')}>
                   <div className="flex items-center gap-2">
-                    <l.icon className={cn('h-4 w-4', cert ? 'text-emerald-400' : 'text-cyan-400')} />
-                    <span className="text-[11px] font-bold text-zinc-100">{l.name}</span>
-                    {cert ? <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-emerald-400" /> : null}
+                    <l.icon className={cn('h-4 w-4', cert ? 'text-sd-mint' : 'text-sd-cobalt-deep')} />
+                    <span className="text-[11px] font-bold text-sd-ink">{l.name}</span>
+                    {cert ? <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-sd-mint" /> : null}
                   </div>
-                  <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-zinc-500">{l.tagline}</p>
+                  <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-sd-sec-mid">{l.tagline}</p>
                   <div className="mt-2 flex items-center gap-2">
-                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
-                      <div className={cn('h-full rounded-full transition-all', cert ? 'bg-emerald-400' : 'bg-teal-500/70')} style={{ width: `${(done / l.missions.length) * 100}%` }} />
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-sd-line">
+                      <div className={cn('h-full rounded-full transition-all', cert ? 'bg-sd-mint' : 'bg-sd-mint/70')} style={{ width: `${(done / l.missions.length) * 100}%` }} />
                     </div>
-                    <span className="font-mono text-[9px] text-zinc-600">{done}/{l.missions.length}</span>
+                    <span className="font-mono text-[9px] text-sd-sec-dim">{done}/{l.missions.length}</span>
                   </div>
                 </button>
               )

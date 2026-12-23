@@ -1,103 +1,373 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { SOC_EXAMS, passMark } from '@/lib/soc/academy-exams'
+import { resolveExam } from '@/lib/soc/academy-exam-variants'
+import { parseExamRef, isExamLevel } from '@/lib/soc/academy-exam-level'
+import { passMarkAt } from '@/lib/soc/academy-exam-registry'
 import type { QuizGradeResult } from '@/lib/soc/academy-quiz-types'
 import { completeQuiz } from '@/lib/soc/store'
+import { newAttemptSeed, parseAttemptSeed, attemptQuestionOrder, attemptOptionOrder, canonicalizeAttemptAnswers } from '@/lib/soc/attempt-order'
+// v213 (MULTIUSER + C1–C4): the actor + the per-user attempt lifecycle
+import { userForRequest } from '@/lib/soc/auth'
+import { createExamAttempt, finishExamAttempt, examAttemptsFor, academySliceOf, issueCertificateFor } from '@/lib/soc/academy-user'
+// v213 (A1): the PBQ engine + the exam shape
+import { pbqBankFor } from '@/lib/soc/pbq'
+import { pbqToView, gradePbq } from '@/lib/soc/pbq/engine'
+import { buildServedPaper, mcqWire, mcqCanonical, type ServedPaper } from '@/lib/soc/pbq/serve'
+import { passedExam, scaledScoreOf, cooldownState, CERT_TIME_LIMIT_SEC, PBQ_SECTION_PASS_PCT, passPctForLevel, paperLevel } from '@/lib/soc/pbq/exam-shape'
+import type { PbqGrade } from '@/lib/soc/pbq/types'
+// v213 (G3 + C6): certificate issuance — course complete + capstone + exam pass
+import { examMetaById } from '@/lib/soc/academy-exam-registry'
+import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
+import { courseStatus } from '@/lib/soc/academy-progress'
 
 export const dynamic = 'force-dynamic'
 
 /**
  * Certification-exam delivery + grading (SERVER-SIDE ONLY).
  *
- * GET  ?id=easy|medium|hard|wire → exam metadata + questions with
- *      `answer` and `explain` stripped. Correct answers never
- *      leave the server before submission.
- * POST { id, answers }           → server-side grading. Per-question
- *      results (correct / answerIndex / explain) are returned only
- *      AFTER submission; the score is persisted server-side and
- *      only the improvement over the best pays XP.
+ * ── v213 learner contract (mode=practice|cert) ────────────────────
+ * GET  ?id=easy|medium|hard|wire|cloud|det|cti[&level=L1..L3][&mode=practice|cert]
+ *      → the C1 paper: a PBQ section FIRST (L1→4 / L2→5 / L3→6
+ *      items from the exam's ≥12 PBQ pool), then 60 scenario MCQs
+ *      sampled from the full bank with C4 no-replacement against
+ *      the learner's previous attempt — everything U2-seeded
+ *      (question order + options permute per attempt).
+ *      mode=cert requires a signed-in learner (per-user attempts,
+ *      cooldowns, certificates); it mints an ExamAttempt row the
+ *      client autosaves drafts against and enforces the C2
+ *      cooldown (2 consecutive failed cert attempts → 24h lockout,
+ *      HTTP 429 + until-timestamp).
+ *      mode=practice works anonymously (stateless, seed-deterministic).
+ *
+ * POST { id, mode, seed, attemptId?, answers, pbq }
+ *      → MCQ graded per U2 (server-authoritative un-permutation) +
+ *      PBQ graded per rubric with PARTIAL CREDIT (A1). The C3 pass
+ *      rule applies: ≥70% overall AND ≥60% of the PBQ points.
+ *      G4 scaled score: 100–900 with 750 = the 70% line. Best
+ *      score banks under exam:<id>:v2 as a percentage (and
+ *      per-user for signed-in learners — MULTIUSER).
+ *
+ * ── legacy contract (NO mode — programmatic surface) ─────────────
+ * GET  without mode → the full bank, answers stripped (tests, the
+ *      voice tutor, e2e smoke). POST {id, answers, seed} grades the
+ *      full canonical bank and banks the raw count under exam:<id>.
+ *      Unchanged from v211.2.
  */
-function findExam(id: string) {
-  return SOC_EXAMS.find((e) => e.id === id)
+function resolveGet(id: string, level: string | null) {
+  // combined ref form (?id=wire@L1) — an @ref is all-or-nothing: an
+  // unknown exam or an invalid suffix 404s right here.
+  const parsedRef = parseExamRef(id)
+  if (parsedRef.level) return resolveExam(id)
+  // explicit ?level= param: ignored for tier gates, honored for
+  // specialists — but a NONSENSE level string (L9) is treated as "no
+  // level" (the base paper), never a different paper than the id asked
+  if (level && parsedRef.examId) {
+    const isSpecialist = ['wire', 'cloud', 'det', 'cti'].includes(parsedRef.examId)
+    if (isSpecialist && isExamLevel(level)) return resolveExam(`${parsedRef.examId}@${level}`)
+  }
+  return resolveExam(id)
 }
 
+// ---------------- the v213 paper (GET) ----------------
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const id = searchParams.get('id') ?? ''
-  const exam = findExam(id)
-  if (!exam) return NextResponse.json({ ok: false, message: 'exam not found' }, { status: 404 })
-  // v53: investigation case files ship WITH the question — they contain
-  // only the scenario + synthetic evidence artifacts, never answer data.
-  // `answer` and `explain` remain server-only until POST grading.
-  const questions = exam.questions.map((q) => ({
-    q: q.q,
-    options: q.options,
-    topic: q.topic,
-    ...(q.caseFile ? { caseFile: q.caseFile } : {}),
-  }))
+  const level = searchParams.get('level')
+  const mode = searchParams.get('mode')
+  const resolved = resolveGet(id, level)
+  if (!resolved) return NextResponse.json({ ok: false, message: 'exam not found' }, { status: 404 })
+  const { exam, level: lvl } = resolved
+
+  // ---- legacy contract: the full bank, stripped (unchanged) ----
+  if (mode !== 'practice' && mode !== 'cert') {
+    const seed = newAttemptSeed()
+    const order = attemptQuestionOrder(exam.questions.length, seed)
+    const questions = order.map((qi) => {
+      const q = exam.questions[qi]
+      const opts = attemptOptionOrder(q.options.length, seed, qi)
+      return {
+        q: q.q,
+        options: opts.map((oi) => q.options[oi]),
+        topic: q.topic,
+        ...(q.caseFile ? { caseFile: q.caseFile } : {}),
+      }
+    })
+    return NextResponse.json({
+      ok: true, id: exam.id, level: lvl ?? null, name: exam.name, difficulty: exam.difficulty,
+      tier: exam.tier, blurb: exam.blurb, passPct: exam.passPct, passMark: passMark(exam),
+      xpPerCorrect: exam.xpPerCorrect, total: exam.questions.length,
+      topics: Array.from(new Set(exam.questions.map((q) => q.topic))), seed, questions,
+    })
+  }
+
+  // ---- v213 paper: C4 sampling + C2 mode gates ----
+  const actor = await userForRequest(req)
+  if (mode === 'cert' && !actor) {
+    return NextResponse.json({ ok: false, message: 'Sign in to take a certification attempt — practice mode is open to everyone.', needAuth: true }, { status: 401 })
+  }
+  const pbqPool = pbqBankFor(parseExamRef(exam.id).examId) ?? []
+  if (!pbqPool.length) {
+    return NextResponse.json({ ok: false, message: 'this exam has no performance section yet' }, { status: 404 })
+  }
+
+  let previous: ServedPaper | null = null
+  let cooldown: { blocked: boolean; untilMs: number | null } = { blocked: false, untilMs: null }
+  if (actor) {
+    const past = await examAttemptsFor(actor, exam.id)
+    // C2 cooldown reads SUBMITTED cert attempts only — an in-flight draft
+    // never counts as a fail (practice never locks you out either)
+    const certFacts = past
+      .filter((a) => a.mode === 'cert' && a.status === 'submitted')
+      .map((a) => ({ passed: !!a.passed, startedAtMs: a.startedAt.getTime() }))
+    cooldown = cooldownState(certFacts)
+    if (mode === 'cert' && cooldown.blocked) {
+      return NextResponse.json({
+        ok: false,
+        message: 'Certification cooldown active — two failed attempts in a row lock the paper for 24 hours. Practice mode stays open.',
+        cooldownUntil: cooldown.untilMs,
+      }, { status: 429 })
+    }
+    // C4: the newest attempt's served set is what the NEXT attempt avoids
+    const newest = past[0]
+    if (newest?.served) {
+      try { previous = JSON.parse(newest.served) as ServedPaper } catch { previous = null }
+    }
+  }
+
+  const seed = newAttemptSeed()
+  const served = buildServedPaper(exam.questions, pbqPool, exam.tier, lvl, seed, previous)
+  const questions = mcqWire(exam.questions, served, seed)
+  const servedPbqs = served.pbq.map((pid) => pbqPool.find((p) => p.id === pid)!).filter(Boolean)
+  const pbqPoints = servedPbqs.reduce((s, p) => s + p.points, 0)
+  // G1: the level-relative pass mark — L1 70% / L2 60% / L3 50%, with the
+  // PBQ gate (≥60% of the performance points) at every level
+  const paperLvl = paperLevel(exam.tier, lvl)
+  const passPctLvl = passPctForLevel(paperLvl)
+
+  let attemptId: string | null = null
+  if (actor) {
+    // the attempt row is the autosave target + the history entry (G4);
+    // it pins the served set so POST grades EXACTLY what was served
+    attemptId = await createExamAttempt(actor, exam.id, mode, seed, served).catch(() => null)
+  }
   return NextResponse.json({
     ok: true,
     id: exam.id,
+    level: lvl ?? null,
     name: exam.name,
     difficulty: exam.difficulty,
     tier: exam.tier,
+    mode,
+    paperLevel: paperLvl,
+    attemptId,
+    timeLimitSec: mode === 'cert' ? CERT_TIME_LIMIT_SEC : null,
     blurb: exam.blurb,
-    passPct: exam.passPct,
-    passMark: passMark(exam),
+    passPct: passPctLvl,
+    passMark: Math.ceil((served.mcq.length + pbqPoints) * passPctLvl),
+    pbqPassMark: Math.ceil(pbqPoints * PBQ_SECTION_PASS_PCT),
     xpPerCorrect: exam.xpPerCorrect,
-    total: exam.questions.length,
+    total: served.mcq.length + pbqPoints,
+    mcqCount: served.mcq.length,
+    pbqPoints,
+    pbq: servedPbqs.map(pbqToView),
     topics: Array.from(new Set(exam.questions.map((q) => q.topic))),
-    questions,
+    seed,
+    questions: questions.map(({ view }) => view),
   })
 }
 
+// ---------------- grading (POST) ----------------
 export async function POST(req: NextRequest) {
-  let body: { id?: string; answers?: unknown }
+  let body: { id?: string; mode?: unknown; answers?: unknown; seed?: unknown; pbq?: unknown; attemptId?: unknown }
   try {
     body = await req.json()
   } catch {
     return NextResponse.json({ ok: false, message: 'invalid JSON' }, { status: 400 })
   }
-  const exam = findExam(body.id ?? '')
-  if (!exam) return NextResponse.json({ ok: false, message: 'exam not found' }, { status: 404 })
-  const total = exam.questions.length
-  const optionCount = exam.questions[0]?.options.length ?? 0
-  // -1 = unanswered (counts as wrong); valid picks are 0..optionCount-1
-  if (!Array.isArray(body.answers) || body.answers.length !== total
-    || body.answers.some((a) => !Number.isInteger(a) || (a as number) < -1 || (a as number) >= optionCount)) {
-    return NextResponse.json({ ok: false, message: 'invalid answers array' }, { status: 400 })
+  const resolved = resolveExam(body.id ?? '')
+  if (!resolved) return NextResponse.json({ ok: false, message: 'exam not found' }, { status: 404 })
+  const { exam, level } = resolved
+  const mode = body.mode === 'cert' ? 'cert' : body.mode === 'practice' ? 'practice' : null
+
+  // ---- legacy grading: full bank, canonical layout (unchanged) ----
+  if (!mode) {
+    const total = exam.questions.length
+    const optionCount = exam.questions[0]?.options.length ?? 0
+    // -1 = unanswered (counts as wrong); valid picks are 0..optionCount-1
+    if (!Array.isArray(body.answers) || body.answers.length !== total
+      || body.answers.some((a) => !Number.isInteger(a) || (a as number) < -1 || (a as number) >= optionCount)) {
+      return NextResponse.json({ ok: false, message: 'invalid answers array' }, { status: 400 })
+    }
+    const answers = body.answers as number[]
+    const seed = parseAttemptSeed(body.seed)
+    const canonical = seed
+      ? canonicalizeAttemptAnswers(answers, total, exam.questions.map((q) => q.options.length), seed)
+      : answers
+    const results: QuizGradeResult[] = seed
+      ? attemptQuestionOrder(total, seed).map((qi) => {
+          const q = exam.questions[qi]
+          const optOrder = attemptOptionOrder(q.options.length, seed, qi)
+          return { correct: canonical[qi] === q.answer, answerIndex: optOrder.indexOf(q.answer), explain: q.explain }
+        })
+      : exam.questions.map((q, i) => ({ correct: canonical[i] === q.answer, answerIndex: q.answer, explain: q.explain }))
+    const score = results.filter((r) => r.correct).length
+    const need = level ? passMarkAt(parseExamRef(exam.id).examId as never, level) : passMark(exam)
+    const storageKey = `exam:${exam.id}`
+    const actor = await userForRequest(req)
+    const r = await completeQuiz(storageKey, score, total, exam.xpPerCorrect, actor)
+    const topics = new Map<string, { got: number; total: number }>()
+    exam.questions.forEach((q, i) => {
+      const t = topics.get(q.topic) ?? { got: 0, total: 0 }
+      t.total++
+      if (results[i].correct) t.got++
+      topics.set(q.topic, t)
+    })
+    return NextResponse.json({
+      ok: true, id: storageKey.replace(/^exam:/, ''), score, total, passMark: need, passed: score >= need,
+      results, topics: [...topics.entries()].map(([topic, v]) => ({ topic, ...v })).sort((a, b) => a.got / a.total - b.got / b.total),
+      xpDelta: r.xpDelta ?? 0, message: r.message,
+    })
   }
 
-  const answers = body.answers as number[]
-  const results: QuizGradeResult[] = exam.questions.map((q, i) => ({
-    correct: answers[i] === q.answer,
-    answerIndex: q.answer,
-    explain: q.explain,
-  }))
-  const score = results.filter((r) => r.correct).length
-  const need = passMark(exam)
+  // ---- v213 grading: PBQ (partial credit) + 60 MCQ, C3 pass, G4 scaled ----
+  const actor = await userForRequest(req)
+  if (mode === 'cert' && !actor) {
+    return NextResponse.json({ ok: false, message: 'certification attempts require a signed-in learner', needAuth: true }, { status: 401 })
+  }
+  const seed = parseAttemptSeed(body.seed)
+  if (!seed) return NextResponse.json({ ok: false, message: 'a v213 attempt must submit its seed' }, { status: 400 })
 
-  // server-authoritative scoring + persistence (best score kept,
-  // only the improvement over the previous best pays XP)
-  const r = await completeQuiz(`exam:${exam.id}`, score, total, exam.xpPerCorrect)
+  // rebuild the served paper exactly as GET did. Signed-in attempts pin
+  // the served set in their row (sampling used the learner's previous
+  // attempt — a seed-only rebuild could pick a DIFFERENT 60).
+  let served: ServedPaper | null = null
+  let attemptRow: Awaited<ReturnType<typeof examAttemptsFor>>[number] | null = null
+  if (actor) {
+    if (typeof body.attemptId !== 'string') {
+      return NextResponse.json({ ok: false, message: 'signed-in attempts must submit against their attempt id' }, { status: 400 })
+    }
+    const rows = await examAttemptsFor(actor, exam.id)
+    attemptRow = rows.find((r) => r.id === body.attemptId && r.status === 'open') ?? null
+    if (!attemptRow) return NextResponse.json({ ok: false, message: 'attempt not found or already submitted' }, { status: 404 })
+    try { served = JSON.parse(attemptRow.served) as ServedPaper } catch { served = null }
+  }
+  const pbqPool = pbqBankFor(parseExamRef(exam.id).examId) ?? []
+  if (!served) {
+    // anonymous practice (stateless): the previous set is null and the
+    // seed alone rebuilds the paper
+    served = buildServedPaper(exam.questions, pbqPool, exam.tier, level, seed, null)
+  }
+  const servedPbqs = served.pbq.map((pid) => pbqPool.find((p) => p.id === pid)!).filter(Boolean)
+  const pbqPoints = servedPbqs.reduce((s, p) => s + p.points, 0)
 
-  // per-topic breakdown for the result screen
+  // MCQ: submitted in attempt order (displayed options) → bank canonical
+  if (!Array.isArray(body.answers) || body.answers.length !== served.mcq.length
+    || body.answers.some((a) => !Number.isInteger(a) || (a as number) < -1 || (a as number) >= 4)) {
+    return NextResponse.json({ ok: false, message: 'invalid answers array' }, { status: 400 })
+  }
+  const canonical = mcqCanonical(exam.questions, served, seed, body.answers as number[])
+  const wire = mcqWire(exam.questions, served, seed)
+  const mcqResults: QuizGradeResult[] = wire.map(({ bankIdx }) => {
+    const q = exam.questions[bankIdx]!
+    return {
+      correct: canonical.get(bankIdx) === q.answer,
+      answerIndex: q.answer,
+      explain: q.explain,
+    }
+  })
+  const mcqGot = mcqResults.filter((r) => r.correct).length
+
+  // PBQ: per-rubric partial credit (A1)
+  const pbqAnswers = (body.pbq ?? {}) as Record<string, unknown>
+  const pbqGrades: PbqGrade[] = servedPbqs.map((p) => gradePbq(p, (pbqAnswers[p.id] ?? null) as never))
+  const pbqEarned = pbqGrades.reduce((s, g) => s + g.earned, 0)
+
+  const total = served.mcq.length + pbqPoints
+  const earned = mcqGot + pbqEarned
+  // G1: the pass line is level-relative (L1 70% / L2 60% / L3 50%); the
+  // scaled map shifts with it so 750 always = pass
+  const paperLvl = paperLevel(exam.tier, level)
+  const passPctLvl = passPctForLevel(paperLvl)
+  const passed = passedExam({ earned: mcqGot, possible: served.mcq.length }, { earned: pbqEarned, possible: pbqPoints }, passPctLvl)
+  const scaled = scaledScoreOf(earned, total, passPctLvl)
+
+  // bank the best score as a percentage under the v2 key
+  const pct = Math.round((earned / total) * 100)
+  const storageKey = `exam:${exam.id}:v2`
+  const r = await completeQuiz(storageKey, pct, 100, exam.xpPerCorrect, actor)
+
+  // G4: the domain distribution (topic breakdown) for the result screen +
+  // the persisted attempt — computed BEFORE the attempt closes so the row
+  // carries the same distribution the learner sees
   const topics = new Map<string, { got: number; total: number }>()
-  exam.questions.forEach((q, i) => {
+  wire.forEach(({ bankIdx }, i) => {
+    const q = exam.questions[bankIdx]!
     const t = topics.get(q.topic) ?? { got: 0, total: 0 }
     t.total++
-    if (results[i].correct) t.got++
+    if (mcqResults[i].correct) t.got++
     topics.set(q.topic, t)
   })
 
+  // C6 + G3: a PASSED attempt completes the certificate when the certifying
+  // COURSE is complete — courseStatus grades modules (lessons + KC +
+  // assessment + lab) AND the capstone (≥70) AND this exam as one program.
+  // Per-user by design: a certificate needs a holder. Anonymous passes are
+  // honestly reported as pending sign-in.
+  const baseExamId = parseExamRef(exam.id).examId
+  let credential: { id: string; issuedAt: string; isNew: boolean } | null = null
+  let certificatePending: { reason: 'signin' | 'course'; coursePct?: number } | null = null
+  if (passed) {
+    const meta = examMetaById(baseExamId as never)
+    const track = meta ? ACADEMY_TRACKS.find((t) => t.code === meta.certifies) : undefined
+    if (!actor) {
+      certificatePending = { reason: 'signin' }
+    } else if (meta && track) {
+      const slice = await academySliceOf(actor)
+      const status = courseStatus(track, slice)
+      if (status.complete) {
+        const issued = await issueCertificateFor(actor, baseExamId, meta.certificate, meta.certifies, pct, scaled, attemptRow?.id)
+        credential = { id: issued.id, issuedAt: issued.issuedAt.toISOString(), isNew: issued.isNew }
+      } else {
+        certificatePending = { reason: 'course', coursePct: status.pct }
+      }
+    }
+  }
+
+  // close the per-user attempt (autosave target + history + cooldown input)
+  if (actor && attemptRow) {
+    const durationSec = Math.max(0, Math.round((Date.now() - attemptRow.startedAt.getTime()) / 1000))
+    await finishExamAttempt(actor, attemptRow.id, {
+      score: Math.round(earned * 100) / 100, total, pbqScore: pbqEarned, pbqTotal: pbqPoints,
+      passed, scaledScore: scaled,
+      sections: { mcq: { got: mcqGot, total: served.mcq.length }, pbq: { got: pbqEarned, total: pbqPoints } },
+      topicBreakdown: [...topics.entries()].map(([topic, v]) => ({ topic, ...v })),
+      durationSec,
+    }).catch(() => {})
+  }
+
   return NextResponse.json({
     ok: true,
-    id: exam.id,
-    score,
+    id: parseExamRef(exam.id).examId,
+    mode,
+    level: level ?? null,
+    paperLevel: paperLvl,
+    score: Math.round(earned * 100) / 100,
     total,
-    passMark: need,
-    passed: score >= need,
-    results,
-    topics: [...topics.entries()].map(([topic, v]) => ({ topic, ...v })).sort((a, b) => a.got / a.total - b.got / b.total),
+    scaledScore: scaled,
+    passPct: passPctLvl,
+    passMark: Math.ceil(total * passPctLvl),
+    passed,
+    // G3/C6: the certificate outcome of this attempt
+    credential,
+    certificatePending,
+    // C3 visibility: which section failed if any
+    sections: {
+      mcq: { got: mcqGot, total: served.mcq.length },
+      pbq: { got: Math.round(pbqEarned * 100) / 100, total: pbqPoints, passPct: PBQ_SECTION_PASS_PCT },
+    },
+    results: mcqResults,
+    pbqGrades,
+    topics: [...topics.entries()].map(([topic, v]) => ({ topic, ...v })).sort((a, b) => a.got / b.total - b.got / b.total),
     xpDelta: r.xpDelta ?? 0,
     message: r.message,
   })

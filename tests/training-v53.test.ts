@@ -69,7 +69,9 @@ describe('v53: career paths named by their course path', () => {
 /* ---------------- 2. The investigation part ---------------- */
 
 const EXPECTED_CASES: Record<string, number> = {
-  easy: 10, medium: 10, hard: 10, wire: 10, cloud: 10, det: 10, cti: 10, // v72: one blueprint, 10 cases each
+  // v156: the L2/L3 gate papers carry 15 hands-on cases (115 questions);
+  // the L1-heavy papers keep 10 on the 110-question blueprint.
+  easy: 10, medium: 15, hard: 15, wire: 10, cloud: 10, det: 10, cti: 10,
 }
 
 const CASE_KEY_SET = new Set(['scenario', 'artifacts'])
@@ -81,8 +83,8 @@ describe('v53: every certification exam has a hands-on investigation part', () =
       const cases = exam.questions.filter((q) => q.caseFile)
       expect(cases.length).toBe(EXPECTED_CASES[exam.id])
     }
-    // v72: all seven exams on the 110-question blueprint: 7×110
-    expect(TOTAL_EXAM_QUESTIONS).toBe(7 * 110)
+    // v72 blueprint (5×110) + v156 (medium/hard grew to 115): 770 + 10 = 780
+    expect(TOTAL_EXAM_QUESTIONS).toBe(5 * 110 + 2 * 115)
   })
 
   test('case files are complete: scenario + labeled synthetic evidence', () => {

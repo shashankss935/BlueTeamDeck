@@ -33,8 +33,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Panel, EmptyState } from '../bits'
-import { Confetti, useTypewriter } from '../interaction'
+import { Confetti, useRevealText } from '../interaction'
 import { useInterviewVoice, useVoiceRecorder } from './voice'
+import { useLocalAsr } from './local-asr'
 import { AiButton, AiPanel, useAiTask } from '../ai/ai-kit'
 import type { InterviewCoachData } from '@/lib/soc/ai-tasks'
 import { cn } from '@/lib/utils'
@@ -69,9 +70,9 @@ const LEVEL_CARDS: Array<{
     jobLine: 'Hiring titles: SOC Analyst L1 · Security Analyst · Cyber Defense (Entry)',
     desc: 'The complete entry-level interview: technical screen on fundamentals, the hands-on triage lab with live alerts, then the judgment & escalation panel.',
     focus: ['Fundamentals', 'Alert triage', 'Hands-on lab', 'Escalation', 'Judgment'],
-    ring: 'border-teal-500/40',
-    text: 'text-teal-300',
-    chipBg: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
+    ring: 'border-sd-mint/40',
+    text: 'text-sd-mint-text',
+    chipBg: 'bg-sd-mint/15 text-sd-mint-text border-sd-mint/30',
   },
   {
     level: 'L2',
@@ -80,9 +81,9 @@ const LEVEL_CARDS: Array<{
     jobLine: 'Hiring titles: Incident Responder · SOC Analyst L2 · Threat Investigator',
     desc: 'The complete mid-level interview: investigation screen, the hands-on case lab (scope → pivots → containment), then the senior judgment panel.',
     focus: ['Investigations', 'Lateral movement', 'Hands-on cases', 'Forensics', 'Judgment'],
-    ring: 'border-amber-500/40',
-    text: 'text-amber-300',
-    chipBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    ring: 'border-sd-sevhigh-btn/40',
+    text: 'text-sd-sevhigh',
+    chipBg: 'bg-sd-sevhigh-btn/15 text-sd-sevhigh border-sd-sevhigh-btn/30',
   },
   {
     level: 'L3',
@@ -91,18 +92,18 @@ const LEVEL_CARDS: Array<{
     jobLine: 'Hiring titles: Senior SOC Analyst · Threat Hunter · Detection Engineer',
     desc: 'The complete senior interview: methodology screen, the hunt & detection lab built live, then the principal deep-dive that decides the hire.',
     focus: ['Hunt design', 'Detection engineering', 'Hands-on lab', 'C2 tradecraft', 'Program'],
-    ring: 'border-fuchsia-500/40',
-    text: 'text-fuchsia-300',
-    chipBg: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30',
+    ring: 'border-sd-cobalt/40',
+    text: 'text-sd-cobalt-fixed-text',
+    chipBg: 'bg-sd-cobalt/15 text-sd-cobalt-fixed-text border-sd-cobalt/30',
   },
 ]
 
 /** Round-kind presentation (color chip + icon). The round NAMES and briefs
  *  come from ROUND_SPECS — the same source the server assembles panels from. */
 const KIND_META: Record<RoundKind, { chip: string; icon: typeof Mic; label: string }> = {
-  knowledge: { chip: 'bg-cyan-400/15 text-cyan-300 border-cyan-400/30', icon: MessagesSquare, label: 'knowledge' },
-  'hands-on': { chip: 'bg-amber-400/15 text-amber-300 border-amber-400/30', icon: SearchCheck, label: 'hands-on' },
-  capstone: { chip: 'bg-fuchsia-400/15 text-fuchsia-300 border-fuchsia-400/30', icon: Award, label: 'capstone' },
+  knowledge: { chip: 'bg-sd-cobalt-deep/15 text-sd-cobalt-text border-sd-cobalt-deep/30', icon: MessagesSquare, label: 'knowledge' },
+  'hands-on': { chip: 'bg-sd-sevhigh/15 text-sd-sevhigh border-sd-sevhigh/30', icon: SearchCheck, label: 'hands-on' },
+  capstone: { chip: 'bg-sd-cobalt-mid/15 text-sd-cobalt-fixed-text border-sd-cobalt-mid/30', icon: Award, label: 'capstone' },
 }
 
 /** Spoken round-closing lines, by level and round key (safe copy). */
@@ -280,7 +281,7 @@ type Phase =
 
 /** Re-typing subtitle line (remounts per text via key). */
 function Typed({ text }: { text: string }) {
-  const t = useTypewriter(text, 12)
+  const t = useRevealText(text, 12)
   return <>{t}</>
 }
 
@@ -345,11 +346,33 @@ export function InterviewRoom() {
 
   const voice = useInterviewVoice()
   const rec = useVoiceRecorder()
+  // v203: the local streaming engine runs ALONGSIDE the WAV recorder —
+  // live captions while speaking + a zero-quota transcript fallback
+  const localAsr = useLocalAsr()
+  const [voiceCheck, setVoiceCheck] = useState<{ aiConfigured: boolean; model: string; asrState: string } | null>(null)
+  /** v203: latest local-transcript text, mirrored into a ref so the
+   *  quota-rescue paths inside transcribeTake read fresh text without
+   *  re-creating the callback on every caption. */
+  const localFinalRef = useRef('')
+  useEffect(() => { localFinalRef.current = localAsr.snapshot.final }, [localAsr.snapshot.final])
 
   /** late-bound so runGrading can chain into listening regardless of order */
   const beginListeningRef = useRef<() => void>(() => {})
 
   useEffect(() => { autoListenRef.current = autoListen }, [autoListen])
+
+  // v203: one free read-only call on mount — the Open Skydive-style
+  // voice connection test (config + chat model + ASR bucket health)
+  useEffect(() => {
+    let alive = true
+    fetch('/api/soc/interview/voice-check', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        if (alive && j?.ok) setVoiceCheck({ aiConfigured: !!j.aiConfigured, model: j.chat?.model ?? 'sdk-default', asrState: j.asr?.state ?? 'unknown' })
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
 
   const q = session?.questions[qIndex] ?? null
 
@@ -572,6 +595,20 @@ export function InterviewRoom() {
           return
         }
         if (j && j.ok === false && j.code === 'quota') {
+          // v203 rescue: the local streaming engine captured a transcript
+          // while the candidate spoke — the cloud bucket cooling down no
+          // longer costs the take. Kept for review, not auto-submitted:
+          // local fidelity is good but the cloud remains authoritative.
+          const lt = localFinalRef.current.trim()
+          if (lt.length >= 3) {
+            setError('cloud transcription is cooling down — your live local captions were kept; edit if needed, then submit')
+            pendingAudioRef.current = null
+            setRetryInSec(null)
+            setTranscript(lt)
+            setTypedMode(false)
+            setPhase('review')
+            return
+          }
           // rate-limited upstream — the audio is KEPT; retry in a minute
           // or type. Never lose a candidate's spoken answer to a quota.
           setError(j.message ?? 'the transcription service needs a moment — try again shortly')
@@ -591,6 +628,18 @@ export function InterviewRoom() {
         // v57: when the server says AI is not configured, show its setup
         // guidance — the #1 downloaded-copy failure, fixable in one minute.
         if (j?.code === 'not-configured' && j.message) {
+          const lt = localFinalRef.current.trim()
+          if (lt.length >= 3) {
+            // v203: even with the cloud unconfigured, a local engine keeps
+            // the voice interview alive — the transcript lands for review
+            setError('cloud AI is not configured — your live local captions were kept; edit if needed, then submit')
+            pendingAudioRef.current = null
+            setRetryInSec(null)
+            setTranscript(lt)
+            setTypedMode(false)
+            setPhase('review')
+            return
+          }
           setError(j.message)
           pendingAudioRef.current = wavBase64
           setRetryInSec(null)
@@ -600,6 +649,17 @@ export function InterviewRoom() {
           return
         }
         if (!j || j.ok === false) {
+          const lt = localFinalRef.current.trim()
+          if (lt.length >= 3) {
+            // v203: the service never answered but the local captions did
+            setError('transcription service did not answer — your live local captions were kept; edit if needed, then submit')
+            pendingAudioRef.current = null
+            setRetryInSec(null)
+            setTranscript(lt)
+            setTypedMode(false)
+            setPhase('review')
+            return
+          }
           setError('transcription unavailable — type your answer instead')
           pendingAudioRef.current = wavBase64
           setRetryInSec(null)
@@ -617,7 +677,20 @@ export function InterviewRoom() {
         }
         // empty result — the service heard nothing usable. The audio is
         // kept for a retry, typed input opens, and re-recording is one
-        // tap away — the candidate is never stuck.
+        // tap away — the candidate is never stuck. v203: local captions,
+        // if any, rescue the take first.
+        {
+          const lt = localFinalRef.current.trim()
+          if (lt.length >= 3) {
+            setError('cloud transcription came back empty — your live local captions were kept; edit if needed, then submit')
+            pendingAudioRef.current = null
+            setRetryInSec(null)
+            setTranscript(lt)
+            setTypedMode(false)
+            setPhase('review')
+            return
+          }
+        }
         setError('transcription came back empty — type or re-record your answer')
         pendingAudioRef.current = wavBase64
         setRetryInSec(60)
@@ -637,10 +710,17 @@ export function InterviewRoom() {
     setTypedMode(false)
     resetTake()
     setPhase('listening')
+    // v203: stream local captions for the whole take (live "you said" +
+    // zero-quota fallback). The engine no-ops cleanly where unsupported.
+    localAsr.reset()
+    localAsr.start()
     const myTake = takeIdRef.current
     rec.start({
       autoStop: true,
       onFinish: (info, reason) => {
+        // close the local stream FIRST so its final caption lands before
+        // any rescue path reads it
+        localAsr.stop()
         if (takeIdRef.current !== myTake) return
         if (reason === 'fail') {
           // mic denied/absent — drop straight into typed input, never hang
@@ -666,7 +746,7 @@ export function InterviewRoom() {
         transcribeTake(info.take.wavBase64, myTake)
       },
     })
-  }, [rec, resetTake, transcribeTake])
+  }, [rec, resetTake, transcribeTake, localAsr.reset, localAsr.start, localAsr.stop])
 
   useEffect(() => { beginListeningRef.current = beginListening }, [beginListening])
 
@@ -993,27 +1073,27 @@ export function InterviewRoom() {
         <Confetti fire={confetti} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
-              <Mic className="h-5 w-5 text-cyan-300" /> Interview Room — the 3-round process
+            <h1 className="flex items-center gap-2 text-xl font-bold text-sd-ink">
+              <Mic className="h-5 w-5 text-sd-cobalt-text" /> Interview Room — the 3-round process
             </h1>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-sd-sec-mid">
               Pick the job level you are preparing for. Each level runs its own complete interview — and the questions ramp like a real company interview: Round 1 opens with the basics of EVERY topic area, the hands-on lab climbs from warm-up cases to hard ones, and the capstone is the advanced hiring round. No random topic shuffling — one difficulty band at a time, in interview order. The AI interviewer talks, you answer out loud.
             </p>
           </div>
         </div>
 
         {error ? (
-          <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs text-red-300">
+          <div className="flex items-center gap-2 rounded-lg border border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/5 px-3 py-2 text-xs text-sd-sevcrit">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {error}
           </div>
         ) : null}
 
         {/* level cards — each level is its own multi-round interview */}
         <div className="flex items-center gap-2 px-1">
-          <Briefcase className="h-3.5 w-3.5 text-cyan-300" />
-          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">Which job are you preparing for?</span>
-          <span className="h-px flex-1 bg-zinc-800" />
-          <span className="text-[10px] text-zinc-600">each level is a separate 3-round interview</span>
+          <Briefcase className="h-3.5 w-3.5 text-sd-cobalt-text" />
+          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-sd-sec-mid">Which job are you preparing for?</span>
+          <span className="h-px flex-1 bg-sd-line" />
+          <span className="text-[10px] text-sd-sec-dim">each level is a separate 3-round interview</span>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {LEVEL_CARDS.map((c) => (
@@ -1022,20 +1102,20 @@ export function InterviewRoom() {
               onClick={() => setLevel(c.level)}
               className={cn(
                 'glass-card card-hover rounded-xl border p-4 text-left transition-all',
-                level === c.level ? cn(c.ring, 'ring-1 ring-cyan-400/30') : 'border-zinc-800/60 hover:border-zinc-700',
+                level === c.level ? cn(c.ring, 'ring-1 ring-sd-cobalt-deep/30') : 'border-sd-line/60 hover:border-sd-line-soft',
               )}
             >
               <div className="flex items-center justify-between">
                 <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider', c.chipBg)}>{c.title}</span>
-                {stats ? <span className="font-mono text-[10px] text-zinc-500">{(stats.byLevel[c.level] ?? 0) + (stats.handsOn?.byLevel[c.level] ?? 0)} Qs</span> : null}
+                {stats ? <span className="font-mono text-[10px] text-sd-sec-mid">{(stats.byLevel[c.level] ?? 0) + (stats.handsOn?.byLevel[c.level] ?? 0)} Qs</span> : null}
               </div>
-              <div className="mt-2 text-sm font-semibold text-zinc-100">{c.role}</div>
-              <div className="mt-0.5 text-[10px] font-medium leading-snug text-zinc-400">{c.jobLine}</div>
+              <div className="mt-2 text-sm font-semibold text-sd-ink">{c.role}</div>
+              <div className="mt-0.5 text-[10px] font-medium leading-snug text-sd-sec">{c.jobLine}</div>
               <div className={cn('mt-0.5 text-[10px] font-medium', c.text)}>{PERSONA_COPY[c.level].name} · 3 rounds</div>
-              <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">{c.desc}</p>
+              <p className="mt-1.5 text-[11px] leading-snug text-sd-sec-mid">{c.desc}</p>
               <div className="mt-2 flex flex-wrap gap-1">
                 {c.focus.map((f) => (
-                  <span key={f} className="rounded bg-zinc-800/70 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400">{f}</span>
+                  <span key={f} className="rounded bg-sd-line/70 px-1.5 py-0.5 text-[9px] font-medium text-sd-sec">{f}</span>
                 ))}
               </div>
             </button>
@@ -1044,12 +1124,12 @@ export function InterviewRoom() {
 
         {/* the selected level's round plan — knowledge + hands-on, merged */}
         <div className="flex items-center gap-2 px-1">
-          <Award className="h-3.5 w-3.5 text-fuchsia-300" />
-          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+          <Award className="h-3.5 w-3.5 text-sd-cobalt-fixed-text" />
+          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-sd-sec-mid">
             The {level} interview process — 3 separate rounds
           </span>
-          <span className="h-px flex-1 bg-zinc-800" />
-          <span className="text-[10px] text-zinc-600">knowledge and hands-on merged into one flow · scorecard between rounds</span>
+          <span className="h-px flex-1 bg-sd-line" />
+          <span className="text-[10px] text-sd-sec-dim">knowledge and hands-on merged into one flow · scorecard between rounds</span>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {ROUND_SPECS[level].map((r, i) => {
@@ -1075,20 +1155,20 @@ export function InterviewRoom() {
                     ? `the hiring round — ${bands.advanced} advanced ${level} questions × ${hoBands.advanced} advanced cases, interleaved`
                     : 'the hiring round — advanced questions interleaved with advanced cases'
             return (
-              <div key={r.key} className={cn('glass-card relative rounded-xl border p-4', i === 0 ? 'border-zinc-800/60' : 'border-zinc-800/60')}>
+              <div key={r.key} className={cn('glass-card relative rounded-xl border p-4', i === 0 ? 'border-sd-line/60' : 'border-sd-line/60')}>
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2">
                     <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg border', km.chip)}>
                       <km.icon className="h-3.5 w-3.5" />
                     </span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Round {i + 1}</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec">Round {i + 1}</span>
                   </span>
                   <span className={cn('rounded border px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider', km.chip)}>{km.label}</span>
                 </div>
-                <div className="mt-2 text-sm font-semibold text-zinc-100">{r.label}</div>
-                <p className="mt-1 text-[11px] leading-snug text-zinc-500">{r.brief}</p>
-                <div className="mt-2 font-mono text-[11px] font-bold text-zinc-300">{countLine}</div>
-                <div className="mt-0.5 text-[10px] leading-snug text-zinc-600">{poolLine}</div>
+                <div className="mt-2 text-sm font-semibold text-sd-ink">{r.label}</div>
+                <p className="mt-1 text-[11px] leading-snug text-sd-sec-mid">{r.brief}</p>
+                <div className="mt-2 font-mono text-[11px] font-bold text-sd-sec-strong">{countLine}</div>
+                <div className="mt-0.5 text-[10px] leading-snug text-sd-sec-dim">{poolLine}</div>
               </div>
             )
           })}
@@ -1099,30 +1179,30 @@ export function InterviewRoom() {
             tool question in the lab, record reconciliation in the capstone) */}
         <div className="glass-card rounded-xl p-4">
           <div className="flex flex-wrap items-center gap-2">
-            <FileText className="h-4 w-4 text-amber-300" />
-            <span className="text-xs font-semibold text-zinc-200">Resume desk</span>
-            <span className="rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-300">optional</span>
-            <span className="text-[11px] text-zinc-500">real panels read your resume before you walk in — upload it and the interviewer will quote it back at you</span>
+            <FileText className="h-4 w-4 text-sd-sevhigh" />
+            <span className="text-xs font-semibold text-sd-ink-2">Resume desk</span>
+            <span className="rounded border border-sd-sevhigh/30 bg-sd-sevhigh/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sevhigh">optional</span>
+            <span className="text-[11px] text-sd-sec-mid">real panels read your resume before you walk in — upload it and the interviewer will quote it back at you</span>
             <button
               onClick={() => setResumeOpen((v) => !v)}
-              className="ml-auto rounded-lg border border-zinc-800/60 px-2.5 py-1 text-[11px] font-semibold text-zinc-400 hover:text-zinc-200"
+              className="ml-auto rounded-lg border border-sd-line/60 px-2.5 py-1 text-[11px] font-semibold text-sd-sec hover:text-sd-ink-2"
             >
               {resumeOpen ? 'Hide' : resumeFile || resumePasted.trim().length >= 40 ? 'Edit resume' : 'Add resume'}
             </button>
           </div>
 
           {(resumeFile || resumePasted.trim().length >= 40) && !resumeOpen ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2">
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="text-[11px] text-emerald-200/90">
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-sd-mint/25 bg-sd-mint/5 px-3 py-2">
+              <Check className="h-3.5 w-3.5 text-sd-mint" />
+              <span className="text-[11px] text-sd-mint-wash/90">
                 {resumeFile
                   ? `${resumeFile.name} (${Math.max(1, Math.round(resumeFile.size / 1024))} KB) on the desk`
                   : 'pasted resume on the desk'}
               </span>
-              <span className="text-[10px] text-zinc-500">— the panel will ask about your claims, your tools and, at L2/L3, how the resume squares with your simulation record</span>
+              <span className="text-[10px] text-sd-sec-mid">— the panel will ask about your claims, your tools and, at L2/L3, how the resume squares with your simulation record</span>
               <button
                 onClick={() => { setResumeFile(null); setResumePasted('') }}
-                className="ml-auto rounded border border-zinc-700 px-2 py-0.5 text-[10px] font-semibold text-zinc-400 hover:text-red-300"
+                className="ml-auto rounded border border-sd-line-soft px-2 py-0.5 text-[10px] font-semibold text-sd-sec hover:text-sd-sevcrit"
               >
                 Remove
               </button>
@@ -1132,10 +1212,10 @@ export function InterviewRoom() {
           {resumeOpen ? (
             <div className="mt-3 space-y-2.5">
               <div className="grid gap-2 sm:grid-cols-2">
-                <label className="group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/40 px-4 py-5 text-center transition-colors hover:border-cyan-400/50">
-                  <FileText className="h-5 w-5 text-zinc-500 group-hover:text-cyan-300" />
-                  <span className="text-[11px] font-semibold text-zinc-300">Upload resume file</span>
-                  <span className="text-[10px] text-zinc-600">PDF or .txt / .md · max 4 MB · parsed server-side, never stored</span>
+                <label className="group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-sd-line-soft bg-sd-surface/40 px-4 py-5 text-center transition-colors hover:border-sd-cobalt-deep/50">
+                  <FileText className="h-5 w-5 text-sd-sec-mid group-hover:text-sd-cobalt-text" />
+                  <span className="text-[11px] font-semibold text-sd-sec-strong">Upload resume file</span>
+                  <span className="text-[10px] text-sd-sec-dim">PDF or .txt / .md · max 4 MB · parsed server-side, never stored</span>
                   <input
                     type="file"
                     accept=".pdf,.txt,.md,text/plain,application/pdf"
@@ -1147,26 +1227,26 @@ export function InterviewRoom() {
                   />
                 </label>
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-[11px] font-semibold text-zinc-300">…or paste the text</span>
+                  <span className="text-[11px] font-semibold text-sd-sec-strong">…or paste the text</span>
                   <Textarea
                     value={resumePasted}
                     onChange={(e) => setResumePasted(e.target.value)}
                     placeholder={'Jordan Reyes\nSOC Analyst — 5+ years\nBuilt Splunk detections · Led phishing IR · CISSP, Security+…'}
-                    className="min-h-[88px] flex-1 rounded-xl border border-zinc-800 bg-zinc-900/60 text-[11px] leading-relaxed text-zinc-300"
+                    className="min-h-[88px] flex-1 rounded-xl border border-sd-line bg-sd-surface/60 text-[11px] leading-relaxed text-sd-sec-strong"
                   />
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setResumeOpen(false)}
                       disabled={resumePasted.trim().length < 40}
-                      className="rounded-lg bg-cyan-400 px-3 py-1.5 text-[11px] font-bold text-zinc-950 disabled:opacity-40"
+                      className="rounded-lg bg-sd-cobalt-deep px-3 py-1.5 text-[11px] font-bold text-sd-base disabled:opacity-40"
                     >
                       Put it on the desk
                     </button>
-                    <span className="font-mono text-[9px] text-zinc-600">{resumePasted.trim().length} chars</span>
+                    <span className="font-mono text-[9px] text-sd-sec-dim">{resumePasted.trim().length} chars</span>
                   </div>
                 </div>
               </div>
-              <p className="text-[10px] leading-relaxed text-zinc-600">
+              <p className="text-[10px] leading-relaxed text-sd-sec-dim">
                 The parser reads your name, title, years, tools, certifications and claim lines (bullets like “built X”, “led Y”). Nothing is saved — the resume lives only in this interview session. DOCX is not parsed: export as PDF or paste the text.
               </p>
             </div>
@@ -1176,8 +1256,8 @@ export function InterviewRoom() {
         {/* length + begin */}
         <div className="glass-card flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
           <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-cyan-300" />
-            <span className="text-xs font-semibold text-zinc-300">Process length</span>
+            <Clock className="h-4 w-4 text-sd-cobalt-text" />
+            <span className="text-xs font-semibold text-sd-sec-strong">Process length</span>
           </div>
           <div className="flex gap-1">
             {PROCESS_LENGTHS.map((o) => {
@@ -1189,7 +1269,7 @@ export function InterviewRoom() {
                   title={`${om.r1} screen · ${om.r2} lab cases · ${om.r3k}+${om.r3h} capstone · ${o.minutes}`}
                   className={cn(
                     'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
-                    lengthKey === o.key ? 'bg-cyan-400 text-zinc-950' : 'glass-inset border border-zinc-800/60 text-zinc-400 hover:text-zinc-200',
+                    lengthKey === o.key ? 'bg-sd-cobalt-deep text-sd-base' : 'glass-inset border border-sd-line/60 text-sd-sec hover:text-sd-ink-2',
                   )}
                 >
                   {o.label}
@@ -1202,37 +1282,37 @@ export function InterviewRoom() {
               )
             })}
           </div>
-          <span className="font-mono text-[10px] text-zinc-500">
+          <span className="font-mono text-[10px] text-sd-sec-mid">
             {processTotal(selMix)} items · {selLen.minutes} · ramp: basic → advanced, never shuffled · scorecard between rounds
           </span>
           <div className="ml-auto flex items-center gap-3">
             {stats ? (
-              <span className="hidden font-mono text-[10px] text-zinc-500 sm:block">
+              <span className="hidden font-mono text-[10px] text-sd-sec-mid sm:block">
                 bank: {stats.total} knowledge + {stats.handsOn?.total ?? 0} hands-on Qs · L1 {(stats.byLevel.L1 ?? 0) + (stats.handsOn?.byLevel.L1 ?? 0)} / L2 {(stats.byLevel.L2 ?? 0) + (stats.handsOn?.byLevel.L2 ?? 0)} / L3 {(stats.byLevel.L3 ?? 0) + (stats.handsOn?.byLevel.L3 ?? 0)}
               </span>
             ) : null}
-            <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={() => void startPanel()} disabled={phase === 'starting'}>
+            <Button size="sm" className="press h-9 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" onClick={() => void startPanel()} disabled={phase === 'starting'}>
               {phase === 'starting' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Mic className="mr-1.5 h-4 w-4" />}
               {phase === 'starting' ? 'Seating the panel…' : 'Begin interview'}
             </Button>
           </div>
         </div>
 
-        <p className="text-center text-[11px] text-zinc-600">
+        <p className="text-center text-[11px] text-sd-sec-dim">
           <Volume2 className="mr-1 inline h-3.5 w-3.5" /> The interviewer speaks — answer with your microphone. Your answer sends itself when you stop speaking.
           <Keyboard className="mx-1 inline h-3.5 w-3.5" /> No mic? Typed input is one click away.
         </p>
 
         {/* history */}
         {history.length ? (
-          <Panel title={<span className="flex items-center gap-2"><History className="h-4 w-4 text-cyan-400" /> Previous interviews</span>}>
+          <Panel title={<span className="flex items-center gap-2"><History className="h-4 w-4 text-sd-cobalt-deep" /> Previous interviews</span>}>
             <div className="space-y-1.5">
               {history.map((h) => (
-                <div key={h.id} className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2">
+                <div key={h.id} className="flex items-center gap-3 rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2">
                   <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold', LEVEL_CARDS.find((c) => c.level === h.level)?.chipBg)}>{h.level}</span>
-                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-zinc-400">{MODE_HISTORY_LABEL[h.mode] ?? h.mode}</span>
-                  <span className="font-mono text-[10px] text-zinc-500">{h.avgScore}%</span>
-                  <span className="ml-auto font-mono text-[9px] text-zinc-600">{h.questionCount} Qs · {fmtElapsed(h.durationSec)} · {h.voiceUsed ? 'voice' : 'typed'}</span>
+                  <span className="rounded bg-sd-line px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-sd-sec">{MODE_HISTORY_LABEL[h.mode] ?? h.mode}</span>
+                  <span className="font-mono text-[10px] text-sd-sec-mid">{h.avgScore}%</span>
+                  <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{h.questionCount} Qs · {fmtElapsed(h.durationSec)} · {h.voiceUsed ? 'voice' : 'typed'}</span>
                 </div>
               ))}
             </div>
@@ -1244,43 +1324,43 @@ export function InterviewRoom() {
 
   if (phase === 'report' && report) {
     const tone = report.verdict.tone
-    const vIcon = tone === 'good' ? <ShieldCheck className="h-4 w-4 text-emerald-400" />
-      : tone === 'ok' ? <Sparkles className="h-4 w-4 text-cyan-300" />
-        : tone === 'warn' ? <AlertTriangle className="h-4 w-4 text-amber-400" />
-          : <XCircle className="h-4 w-4 text-red-400" />
+    const vIcon = tone === 'good' ? <ShieldCheck className="h-4 w-4 text-sd-mint" />
+      : tone === 'ok' ? <Sparkles className="h-4 w-4 text-sd-cobalt-text" />
+        : tone === 'warn' ? <AlertTriangle className="h-4 w-4 text-sd-sevhigh" />
+          : <XCircle className="h-4 w-4 text-sd-sevcrit" />
     return (
       <div className="space-y-4">
         <Confetti fire={confetti} />
         <div className="glass-card rounded-xl p-6 text-center">
-          <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-300">
+          <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-sd-cobalt-text">
             {vIcon} Hiring verdict — {report.level} interview · {report.count} items across 3 rounds
           </div>
-          <div className={cn('mt-1 font-mono text-5xl font-black', report.avg >= 85 ? 'text-emerald-400' : report.avg >= 70 ? 'text-cyan-300' : report.avg >= 50 ? 'text-amber-400' : 'text-red-400')}>
+          <div className={cn('mt-1 font-mono text-5xl font-black', report.avg >= 85 ? 'text-sd-mint' : report.avg >= 70 ? 'text-sd-cobalt-text' : report.avg >= 50 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>
             {report.avg}%
           </div>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-zinc-400">{report.verdict.line}</p>
-          <p className="mt-1 font-mono text-[10px] text-zinc-600">
+          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-sd-sec">{report.verdict.line}</p>
+          <p className="mt-1 font-mono text-[10px] text-sd-sec-dim">
             {report.answered}/{report.count} answered · {fmtElapsed(report.durationSec)} · {report.voiceUsed ? 'voice answers' : 'typed answers'}
           </p>
         </div>
 
         {/* per-round breakdown — the 3-round process report */}
         {report.perRound.length ? (
-          <Panel title={<span className="flex items-center gap-2"><Award className="h-4 w-4 text-fuchsia-400" /> Score by round</span>}>
+          <Panel title={<span className="flex items-center gap-2"><Award className="h-4 w-4 text-sd-cobalt-mid" /> Score by round</span>}>
             <div className="space-y-2">
               {report.perRound.map((r) => {
                 const km = KIND_META[r.kind]
                 return (
                   <div key={r.round} className="flex items-center gap-3">
                     <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold', km.chip)}>R{r.round}</span>
-                    <span className="w-44 shrink-0 truncate text-[11px] font-medium text-zinc-300">{r.label}</span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                    <span className="w-44 shrink-0 truncate text-[11px] font-medium text-sd-sec-strong">{r.label}</span>
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-sd-line">
                       <div
-                        className={cn('h-full rounded-full transition-all duration-700', r.avg >= 80 ? 'bg-emerald-400' : r.avg >= 55 ? 'bg-cyan-400' : r.avg >= 40 ? 'bg-amber-400' : 'bg-red-400')}
+                        className={cn('h-full rounded-full transition-all duration-700', r.avg >= 80 ? 'bg-sd-mint' : r.avg >= 55 ? 'bg-sd-cobalt-deep' : r.avg >= 40 ? 'bg-sd-sevhigh' : 'bg-sd-sevcrit')}
                         style={{ width: `${r.n ? r.avg : 0}%` }}
                       />
                     </div>
-                    <span className="w-16 text-right font-mono text-xs font-bold text-zinc-400">{r.n ? `${r.avg}%` : '—'}</span>
+                    <span className="w-16 text-right font-mono text-xs font-bold text-sd-sec">{r.n ? `${r.avg}%` : '—'}</span>
                   </div>
                 )
               })}
@@ -1289,23 +1369,23 @@ export function InterviewRoom() {
         ) : null}
 
         {report.perTrack.length ? (
-          <Panel title={<span className="flex items-center gap-2"><User className="h-4 w-4 text-cyan-400" /> Performance by track</span>}>
+          <Panel title={<span className="flex items-center gap-2"><User className="h-4 w-4 text-sd-cobalt-deep" /> Performance by track</span>}>
             <div className="space-y-2">
               {report.perTrack.map((t) => (
                 <div key={t.track} className="flex items-center gap-3">
-                  <span className="w-36 shrink-0 truncate text-[11px] font-medium text-zinc-300">{t.label}</span>
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                  <span className="w-36 shrink-0 truncate text-[11px] font-medium text-sd-sec-strong">{t.label}</span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-sd-line">
                     <div
-                      className={cn('h-full rounded-full transition-all duration-700', t.avg >= 80 ? 'bg-emerald-400' : t.avg >= 55 ? 'bg-cyan-400' : t.avg >= 40 ? 'bg-amber-400' : 'bg-red-400')}
+                      className={cn('h-full rounded-full transition-all duration-700', t.avg >= 80 ? 'bg-sd-mint' : t.avg >= 55 ? 'bg-sd-cobalt-deep' : t.avg >= 40 ? 'bg-sd-sevhigh' : 'bg-sd-sevcrit')}
                       style={{ width: `${t.avg}%` }}
                     />
                   </div>
-                  <span className="w-10 text-right font-mono text-xs font-bold text-zinc-400">{t.avg}%</span>
+                  <span className="w-10 text-right font-mono text-xs font-bold text-sd-sec">{t.avg}%</span>
                 </div>
               ))}
             </div>
             {/* v47: the coach reads the score shape and drills the weakest track */}
-            <div className="mt-4 border-t border-zinc-800 pt-3">
+            <div className="mt-4 border-t border-sd-line pt-3">
               <AiButton
                 busy={coach.busy}
                 label={coach.data ? 'Hide coach' : 'AI coach — drill plan'}
@@ -1340,18 +1420,18 @@ export function InterviewRoom() {
               >
                 {coach.data ? (
                   <div className="space-y-2.5">
-                    <p className="text-[12.5px] font-semibold leading-snug text-zinc-100">{coach.data.read}</p>
+                    <p className="text-[12.5px] font-semibold leading-snug text-sd-ink">{coach.data.read}</p>
                     {coach.data.drills.length ? (
                       <div className="space-y-1.5">
                         {coach.data.drills.map((d, i) => (
                           <div key={i} className="flex items-start gap-2">
-                            <span className="mt-px font-mono text-[10px] font-bold text-cyan-400">{i + 1}.</span>
-                            <p className="text-[12px] leading-snug"><span className="font-semibold text-zinc-100">{d.title}</span> <span className="text-zinc-500">— {d.detail}</span></p>
+                            <span className="mt-px font-mono text-[10px] font-bold text-sd-cobalt-deep">{i + 1}.</span>
+                            <p className="text-[12px] leading-snug"><span className="font-semibold text-sd-ink">{d.title}</span> <span className="text-sd-sec-mid">— {d.detail}</span></p>
                           </div>
                         ))}
                       </div>
                     ) : null}
-                    {coach.data.focus ? <p className="text-[11px] italic text-cyan-300/80">Focus: {coach.data.focus}</p> : null}
+                    {coach.data.focus ? <p className="text-[11px] italic text-sd-cobalt-text/80">Focus: {coach.data.focus}</p> : null}
                   </div>
                 ) : null}
               </AiPanel>
@@ -1359,7 +1439,7 @@ export function InterviewRoom() {
           </Panel>
         ) : null}
 
-        <Panel title={<span className="flex items-center gap-2"><Mic className="h-4 w-4 text-cyan-400" /> Transcript</span>}>
+        <Panel title={<span className="flex items-center gap-2"><Mic className="h-4 w-4 text-sd-cobalt-deep" /> Transcript</span>}>
           <div className="space-y-2.5">
             {graded.map((g, i) => {
               const gq = session?.questions.find((qq) => qq.id === g.questionId)
@@ -1370,24 +1450,24 @@ export function InterviewRoom() {
                 <div key={g.questionId}>
                   {showRoundHeader && gRound ? (
                     <div className="mb-1.5 mt-2 flex items-center gap-2 first:mt-0">
-                      <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">Round {gRound} · {session?.rounds[gRound - 1]?.label}</span>
-                      <span className="h-px flex-1 bg-zinc-800" />
+                      <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-sd-sec-mid">Round {gRound} · {session?.rounds[gRound - 1]?.label}</span>
+                      <span className="h-px flex-1 bg-sd-line" />
                     </div>
                   ) : null}
-                  <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+                  <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3">
                     <div className="flex items-start gap-2">
-                      <span className="mt-0.5 font-mono text-[9px] font-bold text-cyan-400">Q{i + 1}</span>
+                      <span className="mt-0.5 font-mono text-[9px] font-bold text-sd-cobalt-deep">Q{i + 1}</span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[11px] leading-snug text-zinc-400">{g.prompt}</p>
-                        <p className="mt-1.5 border-l-2 border-zinc-700 pl-2 text-[11px] leading-relaxed text-zinc-300">{g.answer}</p>
+                        <p className="text-[11px] leading-snug text-sd-sec">{g.prompt}</p>
+                        <p className="mt-1.5 border-l-2 border-sd-line-soft pl-2 text-[11px] leading-relaxed text-sd-sec-strong">{g.answer}</p>
                         {g.followUp ? (
                           <div className="mt-1.5">
-                            <p className="text-[10px] italic leading-snug text-amber-300/80">↳ {g.followUp.text}</p>
-                            {g.followUp.answer ? <p className="mt-1 border-l-2 border-amber-500/30 pl-2 text-[11px] leading-relaxed text-zinc-300">{g.followUp.answer}</p> : null}
+                            <p className="text-[10px] italic leading-snug text-sd-sevhigh/80">↳ {g.followUp.text}</p>
+                            {g.followUp.answer ? <p className="mt-1 border-l-2 border-sd-sevhigh-btn/30 pl-2 text-[11px] leading-relaxed text-sd-sec-strong">{g.followUp.answer}</p> : null}
                           </div>
                         ) : null}
                       </div>
-                      <span className={cn('shrink-0 font-mono text-sm font-bold', g.score >= 80 ? 'text-emerald-400' : g.score >= 55 ? 'text-yellow-400' : 'text-red-400')}>{g.score}</span>
+                      <span className={cn('shrink-0 font-mono text-sm font-bold', g.score >= 80 ? 'text-sd-mint' : g.score >= 55 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>{g.score}</span>
                     </div>
                     {gKind ? <div className="mt-1.5"><span className={cn('rounded border px-1 py-0.5 text-[8px] font-bold uppercase tracking-wider', KIND_META[gKind].chip)}>{gKind}</span></div> : null}
                   </div>
@@ -1398,14 +1478,14 @@ export function InterviewRoom() {
         </Panel>
 
         <div className="flex flex-wrap justify-center gap-2">
-          <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={() => { setPhase('idle'); setReport(null); setSession(null); coach.clear() }}>
+          <Button size="sm" className="press h-9 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" onClick={() => { setPhase('idle'); setReport(null); setSession(null); coach.clear() }}>
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Run another interview
           </Button>
-          <Button size="sm" variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={copyShare}>
-            {copied ? <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-400" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />} {copied ? 'Copied' : 'Copy result card'}
+          <Button size="sm" variant="outline" className="press h-9 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={copyShare}>
+            {copied ? <Check className="mr-1.5 h-3.5 w-3.5 text-sd-mint" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />} {copied ? 'Copied' : 'Copy result card'}
           </Button>
           {/* v38: full transcript + scores as a Markdown report */}
-          <Button size="sm" variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300"
+          <Button size="sm" variant="outline" className="press h-9 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text"
             onClick={() => downloadText(
               `interview-${report.level}-${new Date().toISOString().slice(0, 10)}.md`,
               interviewReportMd(
@@ -1446,18 +1526,18 @@ export function InterviewRoom() {
           </span>
         ) : null}
         <div className="min-w-0">
-          <div className="truncate text-xs font-semibold text-zinc-200">{session?.persona.name}</div>
-          <div className="truncate text-[9px] text-zinc-500">{session?.persona.role}</div>
+          <div className="truncate text-xs font-semibold text-sd-ink-2">{session?.persona.name}</div>
+          <div className="truncate text-[9px] text-sd-sec-mid">{session?.persona.role}</div>
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <span className="font-mono text-[10px] text-zinc-500">
+          <span className="font-mono text-[10px] text-sd-sec-mid">
             Q{Math.min(qIndex + 1, session?.count ?? 1)}/{session?.count} · {fmtElapsed(elapsed)}
           </span>
-          <label className="flex cursor-pointer items-center gap-1.5 text-[10px] text-zinc-500" title="Automatically start listening when the interviewer finishes speaking">
-            <input type="checkbox" checked={autoListen} onChange={(e) => setAutoListen(e.target.checked)} className="h-3 w-3 accent-cyan-400" />
+          <label className="flex cursor-pointer items-center gap-1.5 text-[10px] text-sd-sec-mid" title="Automatically start listening when the interviewer finishes speaking">
+            <input type="checkbox" checked={autoListen} onChange={(e) => setAutoListen(e.target.checked)} className="h-3 w-3 accent-sd-cobalt-deep" />
             auto-listen
           </label>
-          <Button size="sm" variant="outline" className="press h-7 border-zinc-700 bg-zinc-900 text-[10px] hover:border-red-400/50 hover:text-red-300" onClick={exitPanel}>
+          <Button size="sm" variant="outline" className="press h-7 border-sd-line-soft bg-sd-surface text-[10px] hover:border-sd-sevcrit/50 hover:text-sd-sevcrit" onClick={exitPanel}>
             <PhoneOff className="mr-1 h-3 w-3" /> Leave
           </Button>
         </div>
@@ -1476,7 +1556,7 @@ export function InterviewRoom() {
                   key={r.key}
                   className={cn(
                     'rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
-                    active ? KIND_META[r.kind].chip : 'border-zinc-800 text-zinc-600',
+                    active ? KIND_META[r.kind].chip : 'border-sd-line text-sd-sec-dim',
                   )}
                 >
                   R{i + 1} · {r.label} · {doneCount}/{qs.length}
@@ -1484,10 +1564,10 @@ export function InterviewRoom() {
               )
             })}
             {session.resume && session.resume.resumeQuestionCount > 0 ? (
-              <span className="flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-300">
+              <span className="flex items-center gap-1 rounded-full border border-sd-sevhigh/30 bg-sd-sevhigh/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-sevhigh">
                 <FileText className="h-2.5 w-2.5" />
                 {session.resume.resumeQuestionCount} question{session.resume.resumeQuestionCount === 1 ? '' : 's'} from your resume
-                {session.resume.name ? <span className="font-medium normal-case tracking-normal text-amber-200/70">· {session.resume.name}</span> : null}
+                {session.resume.name ? <span className="font-medium normal-case tracking-normal text-sd-sevhigh-text/70">· {session.resume.name}</span> : null}
               </span>
             ) : null}
           </div>
@@ -1502,7 +1582,7 @@ export function InterviewRoom() {
                   className={cn(
                     'h-1.5 flex-1 rounded-full transition-colors',
                     i > 0 && gapBefore ? 'ml-2' : '',
-                    g ? (g.score >= 80 ? 'bg-emerald-400' : g.score >= 55 ? 'bg-yellow-400' : 'bg-red-400') : i === qIndex ? 'bg-cyan-400/60' : 'bg-zinc-800',
+                    g ? (g.score >= 80 ? 'bg-sd-mint' : g.score >= 55 ? 'bg-sd-sevhigh' : 'bg-sd-sevcrit') : i === qIndex ? 'bg-sd-cobalt-deep/60' : 'bg-sd-line',
                   )}
                 />
               )
@@ -1512,7 +1592,7 @@ export function InterviewRoom() {
       ) : null}
 
       {error ? (
-        <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs text-red-300">
+        <div className="flex items-center gap-2 rounded-lg border border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/5 px-3 py-2 text-xs text-sd-sevcrit">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {error}
         </div>
       ) : null}
@@ -1521,38 +1601,38 @@ export function InterviewRoom() {
       <div className="glass-card overflow-hidden rounded-xl">
         <div className="grid gap-0 md:grid-cols-[1fr_auto]">
           {/* interviewer side */}
-          <div className="border-b border-zinc-800/60 p-5 md:border-b-0 md:border-r">
+          <div className="border-b border-sd-line/60 p-5 md:border-b-0 md:border-r">
             <div className="flex items-start gap-4">
               <div className={cn('glass-inset relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border', card.ring, voice.speaking && 'animate-pulse')}>
                 <span className={cn('font-mono text-lg font-black', card.text)}>{(session?.persona.name ?? 'P').split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
                 {voice.speaking ? (
                   <span className="absolute -bottom-1 left-1/2 flex -translate-x-1/2 items-end gap-0.5">
                     {[0, 1, 2, 3].map((i) => (
-                      <span key={i} className="w-0.5 rounded-full bg-cyan-400" style={{ height: `${4 + (i % 2) * 4}px`, animation: `pulse 0.9s ${i * 0.15}s ease-in-out infinite` }} />
+                      <span key={i} className="w-0.5 rounded-full bg-sd-cobalt-deep" style={{ height: `${4 + (i % 2) * 4}px`, animation: `pulse 0.9s ${i * 0.15}s ease-in-out infinite` }} />
                     ))}
                   </span>
                 ) : null}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Interviewer</span>
-                  {voice.speaking ? <Volume2 className="h-3 w-3 text-cyan-300" /> : null}
-                  {voice.unavailable ? <span className="rounded bg-amber-500/10 px-1 text-[9px] font-semibold text-amber-300">voice off — read the subtitles</span> : null}
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Interviewer</span>
+                  {voice.speaking ? <Volume2 className="h-3 w-3 text-sd-cobalt-text" /> : null}
+                  {voice.unavailable ? <span className="rounded bg-sd-sevhigh-btn/10 px-1 text-[9px] font-semibold text-sd-sevhigh">{typeof window !== 'undefined' && 'speechSynthesis' in window ? 'voice: browser fallback' : 'voice off — read the subtitles'}</span> : null}
                 </div>
-                <p className="mt-1 min-h-[4.5rem] text-sm font-medium leading-relaxed text-zinc-100">
-                  {subtitle ? <Typed key={subtitle} text={subtitle} /> : <span className="text-zinc-600">…</span>}
+                <p className="mt-1 min-h-[4.5rem] text-sm font-medium leading-relaxed text-sd-ink">
+                  {subtitle ? <Typed key={subtitle} text={subtitle} /> : <span className="text-sd-sec-dim">…</span>}
                 </p>
                 {q && phase !== 'intro' ? (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {q.source === 'resume' ? (
-                      <span className="flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                      <span className="flex items-center gap-1 rounded bg-sd-sevhigh/15 px-1.5 py-0.5 text-[9px] font-bold text-sd-sevhigh">
                         <FileText className="h-2.5 w-2.5" /> FROM YOUR RESUME
                       </span>
                     ) : null}
-                    <span className="rounded bg-zinc-800/80 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-400">{q.trackLabel}</span>
-                    <span className="rounded bg-cyan-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-300">{DIFF_LABEL[q.kind][q.difficulty] ?? q.difficulty}</span>
-                    <span className="text-[9px] text-zinc-600">{SRC_LABEL[q.source] ?? q.source}</span>
-                    {followUp ? <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">follow-up</span> : null}
+                    <span className="rounded bg-sd-line/80 px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec">{q.trackLabel}</span>
+                    <span className="rounded bg-sd-cobalt-deep/10 px-1.5 py-0.5 text-[9px] font-semibold text-sd-cobalt-text">{DIFF_LABEL[q.kind][q.difficulty] ?? q.difficulty}</span>
+                    <span className="text-[9px] text-sd-sec-dim">{SRC_LABEL[q.source] ?? q.source}</span>
+                    {followUp ? <span className="rounded bg-sd-sevhigh-btn/15 px-1.5 py-0.5 text-[9px] font-bold text-sd-sevhigh">follow-up</span> : null}
                   </div>
                 ) : null}
               </div>
@@ -1565,18 +1645,18 @@ export function InterviewRoom() {
               className={cn(
                 'relative flex h-20 w-20 items-center justify-center rounded-full border transition-all duration-100',
                 phase === 'listening'
-                  ? 'border-cyan-400/50 bg-cyan-400/10'
+                  ? 'border-sd-cobalt-deep/50 bg-sd-cobalt-deep/10'
                   : phase === 'transcribing'
-                    ? 'border-zinc-600 bg-zinc-800/50'
-                    : 'border-zinc-800 bg-zinc-900/60',
+                    ? 'border-sd-sec-dim bg-sd-line/50'
+                    : 'border-sd-line bg-sd-surface/60',
               )}
               style={phase === 'listening' ? { transform: `scale(${1 + rec.level * 0.14})` } : undefined}
             >
-              <Mic className={cn('h-8 w-8 transition-colors', phase === 'listening' ? 'text-cyan-300' : 'text-zinc-600')} />
-              {phase === 'listening' ? <span className="absolute inset-0 animate-ping rounded-full border border-cyan-400/20" aria-hidden /> : null}
+              <Mic className={cn('h-8 w-8 transition-colors', phase === 'listening' ? 'text-sd-cobalt-text' : 'text-sd-sec-dim')} />
+              {phase === 'listening' ? <span className="absolute inset-0 animate-ping rounded-full border border-sd-cobalt-deep/20" aria-hidden /> : null}
             </div>
             <div className="text-center">
-              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-sd-sec">
                 {phase === 'intro' || phase === 'question' ? 'your turn is coming'
                   : phase === 'listening' ? (rec.speechStarted ? 'listening… speak your answer' : 'listening… start speaking')
                     : phase === 'transcribing' ? 'catching your words…'
@@ -1587,48 +1667,58 @@ export function InterviewRoom() {
                               : 'you'}
               </div>
               {phase === 'listening' ? (
-                <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
+                <div className="mt-0.5 font-mono text-[10px] text-sd-sec-mid">
                   {fmtElapsed(rec.elapsedSec)} · {rec.speechStarted ? 'sends itself after a pause' : 'silence is fine'}
                 </div>
               ) : null}
               {phase === 'transcribing' || phase === 'grading' ? (
-                <div className="mt-0.5 font-mono text-[10px] text-zinc-500">no typing needed</div>
+                <div className="mt-0.5 font-mono text-[10px] text-sd-sec-mid">no typing needed</div>
               ) : null}
             </div>
+            {/* v203: LOCAL STREAMING CAPTIONS — the panel "hears" you while
+                you speak (Open Skydive-style live partials), not only after */}
+            {phase === 'listening' && localAsr.snapshot.interim.trim() ? (
+              <div className="w-full rounded-lg border border-sd-cobalt/20 bg-sd-cobalt/5 px-2.5 py-2 text-left">
+                <div className="text-[8px] font-bold uppercase tracking-[0.2em] text-sd-cobalt-deep/80">You said — live</div>
+                <p className="mt-0.5 line-clamp-3 text-[10px] leading-snug text-sd-sec-strong">
+                  {localAsr.snapshot.final ? `${localAsr.snapshot.final} ` : ''}{localAsr.snapshot.interim}
+                </p>
+              </div>
+            ) : null}
             {/* the panel "hears" you — live caption of the spoken answer */}
             {(phase === 'transcribing' || phase === 'grading' || phase === 'graded') && transcript.trim() ? (
-              <div className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-2 text-left">
-                <div className="text-[8px] font-bold uppercase tracking-[0.2em] text-cyan-400/80">You said</div>
-                <p className="mt-0.5 line-clamp-3 text-[10px] leading-snug text-zinc-300">{transcript}</p>
+              <div className="w-full rounded-lg border border-sd-line bg-sd-surface/70 px-2.5 py-2 text-left">
+                <div className="text-[8px] font-bold uppercase tracking-[0.2em] text-sd-cobalt-deep/80">You said</div>
+                <p className="mt-0.5 line-clamp-3 text-[10px] leading-snug text-sd-sec-strong">{transcript}</p>
               </div>
             ) : null}
           </div>
         </div>
 
         {/* control deck */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800/60 bg-zinc-950/30 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-sd-line/60 bg-sd-base/30 px-4 py-3">
           {phase === 'question' || phase === 'intro' ? (
             <>
               {phase === 'intro' ? (
-                <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={() => voice.stop()} disabled={voice.loading}>
+                <Button size="sm" className="press h-9 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" onClick={() => voice.stop()} disabled={voice.loading}>
                   <ChevronRight className="mr-1.5 h-3.5 w-3.5" /> Skip intro
                 </Button>
               ) : (
-                <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={answerNow} disabled={voice.loading}>
+                <Button size="sm" className="press h-9 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" onClick={answerNow} disabled={voice.loading}>
                   <Mic className="mr-1.5 h-3.5 w-3.5" /> {voice.speaking ? 'Interrupt & answer' : 'Answer now'}
                 </Button>
               )}
               {phase === 'question' && q ? (
-                <Button size="sm" variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => speakQuestion(qIndex, followUp != null)} disabled={voice.loading}>
+                <Button size="sm" variant="outline" className="press h-9 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => speakQuestion(qIndex, followUp != null)} disabled={voice.loading}>
                   <Volume2 className="mr-1.5 h-3.5 w-3.5" /> Repeat
                 </Button>
               ) : null}
               {phase === 'question' && followUp ? (
-                <Button size="sm" variant="outline" className="press h-9 border-amber-500/40 bg-zinc-900 text-xs text-amber-300 hover:border-amber-400/60" onClick={() => void skipFollowUp()}>
+                <Button size="sm" variant="outline" className="press h-9 border-sd-sevhigh-btn/40 bg-sd-surface text-xs text-sd-sevhigh hover:border-sd-sevhigh/60" onClick={() => void skipFollowUp()}>
                   <SkipForward className="mr-1.5 h-3.5 w-3.5" /> Skip follow-up
                 </Button>
               ) : null}
-              <Button size="sm" variant="ghost" className="h-9 text-xs text-zinc-500 hover:text-zinc-300" onClick={typeInstead}>
+              <Button size="sm" variant="ghost" className="h-9 text-xs text-sd-sec-mid hover:text-sd-sec-strong" onClick={typeInstead}>
                 <Keyboard className="mr-1.5 h-3.5 w-3.5" /> Type instead
               </Button>
             </>
@@ -1636,27 +1726,56 @@ export function InterviewRoom() {
 
           {phase === 'listening' ? (
             <>
-              <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={() => void rec.stop()}>
+              <Button size="sm" className="press h-9 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" onClick={() => void rec.stop()}>
                 <Send className="mr-1.5 h-3.5 w-3.5" /> Done speaking
               </Button>
-              <Button size="sm" variant="outline" className="press h-9 border-zinc-700 bg-zinc-900 text-xs hover:border-red-400/50 hover:text-red-300" onClick={() => { rec.cancel(); resetTake(); setPhase('question') }}>
+              <Button size="sm" variant="outline" className="press h-9 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-sevcrit/50 hover:text-sd-sevcrit" onClick={() => { rec.cancel(); resetTake(); setPhase('question') }}>
                 <MicOff className="mr-1.5 h-3.5 w-3.5" /> Discard
               </Button>
             </>
           ) : null}
           {phase === 'round-break' ? (
-            <Button size="sm" className="press h-9 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={continueToNextRound} disabled={voice.loading}>
+            <Button size="sm" className="press h-9 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" onClick={continueToNextRound} disabled={voice.loading}>
               <ChevronRight className="mr-1.5 h-3.5 w-3.5" /> Continue to {session?.rounds[breakRound + 1] ? `Round ${breakRound + 2} — ${session.rounds[breakRound + 1]!.label}` : 'the next round'}
             </Button>
           ) : null}
 
           {phase === 'review' ? (
-            <span className="font-mono text-[10px] text-zinc-500">
+            <span className="font-mono text-[10px] text-sd-sec-mid">
               {typedMode ? 'typed answer' : 'voice transcript — edit any misheard words, then submit'}
             </span>
           ) : null}
 
-          <span className="ml-auto font-mono text-[9px] text-zinc-600">
+          {/* v203: local-captions toggle — 'auto' streams live captions in any
+              browser with a recognizer; 'none' turns them off entirely */}
+          {localAsr.supported && phase !== 'report' ? (
+            <button
+              onClick={() => localAsr.setPref(localAsr.pref === 'none' ? 'auto' : 'none')}
+              title={localAsr.pref === 'none' ? 'Local live captions are OFF — click to enable streaming captions while you speak' : `Local live captions ${localAsr.snapshot.engine === 'none' ? '(auto)' : `(${localAsr.snapshot.engine})`} — click to turn off`}
+              className={cn(
+                'rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold transition-colors',
+                localAsr.pref === 'none'
+                  ? 'border-sd-line-soft bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong'
+                  : 'border-sd-cobalt/30 bg-sd-cobalt/10 text-sd-cobalt-text',
+              )}
+            >
+              captions {localAsr.pref === 'none' ? 'off' : localAsr.snapshot.engine === 'sherpa-local' ? 'local·offline' : 'on'}
+            </button>
+          ) : null}
+
+          {/* v203: the voice connection test (Open Skydive v0.4.0 parity) —
+              one free read on mount: AI config, chat model, ASR bucket */}
+          {voiceCheck ? (
+            <span
+              title={`Voice check — AI ${voiceCheck.aiConfigured ? 'configured' : 'NOT configured'} · chat model ${voiceCheck.model} · cloud ASR ${voiceCheck.asrState}`}
+              className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 font-mono text-[9px] text-sd-sec-mid"
+            >
+              <span className={cn('h-1.5 w-1.5 rounded-full', voiceCheck.aiConfigured ? 'bg-sd-mint' : 'bg-sd-sevcrit')} aria-hidden />
+              voice check · {voiceCheck.model}
+            </span>
+          ) : null}
+
+          <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">
             {voice.error ? 'voice unavailable' : 'mic + speakers required for the full experience'}
           </span>
         </div>
@@ -1664,16 +1783,16 @@ export function InterviewRoom() {
 
       {/* round-break scorecard — the round just closed */}
       {phase === 'round-break' && session ? (
-        <div className="rounded-xl border border-cyan-400/30 bg-cyan-400/5 p-4">
+        <div className="rounded-xl border border-sd-cobalt-deep/30 bg-sd-cobalt-deep/5 p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-300">
+            <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-sd-cobalt-text">
               <Award className="h-4 w-4" /> Round {breakRound + 1} complete — {session.rounds[breakRound]?.label}
             </span>
             <div className="ml-auto flex items-center gap-2">
-              <span className={cn('font-mono text-2xl font-black', roundScores(breakRound).avg >= 80 ? 'text-emerald-400' : roundScores(breakRound).avg >= 55 ? 'text-cyan-300' : 'text-amber-400')}>
+              <span className={cn('font-mono text-2xl font-black', roundScores(breakRound).avg >= 80 ? 'text-sd-mint' : roundScores(breakRound).avg >= 55 ? 'text-sd-cobalt-text' : 'text-sd-sevhigh')}>
                 {roundScores(breakRound).avg}%
               </span>
-              <span className="font-mono text-[9px] text-zinc-500">{roundScores(breakRound).n}/{roundScores(breakRound).total} answered</span>
+              <span className="font-mono text-[9px] text-sd-sec-mid">{roundScores(breakRound).n}/{roundScores(breakRound).total} answered</span>
             </div>
           </div>
           {/* per-question chips for the closed round */}
@@ -1686,7 +1805,7 @@ export function InterviewRoom() {
                   title={`${qq.trackLabel} — ${g?.feedback ?? 'not answered'}`}
                   className={cn(
                     'rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold',
-                    g ? (g.score >= 80 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : g.score >= 55 ? 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300' : 'border-red-500/30 bg-red-500/10 text-red-300') : 'border-zinc-800 bg-zinc-900 text-zinc-600',
+                    g ? (g.score >= 80 ? 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint-text' : g.score >= 55 ? 'border-sd-sevhigh-btn-yellow/30 bg-sd-sevhigh-btn-yellow/10 text-sd-sevhigh' : 'border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit') : 'border-sd-line bg-sd-surface text-sd-sec-dim',
                   )}
                 >
                   Q{i + 1}{g ? ` · ${g.score}` : ''}
@@ -1695,8 +1814,8 @@ export function InterviewRoom() {
             })}
           </div>
           {breakRound < session.rounds.length - 1 ? (
-            <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-400">
-              Up next: <span className="font-semibold text-zinc-200">Round {breakRound + 2} — {session.rounds[breakRound + 1]?.label}</span>{' '}
+            <p className="mt-2.5 text-[11px] leading-relaxed text-sd-sec">
+              Up next: <span className="font-semibold text-sd-ink-2">Round {breakRound + 2} — {session.rounds[breakRound + 1]?.label}</span>{' '}
               ({session.rounds[breakRound + 1]?.kind === 'hands-on'
                 ? `${session.rounds[breakRound + 1]?.count} live case${session.rounds[breakRound + 1]?.count === 1 ? '' : 's'}`
                 : `${session.rounds[breakRound + 1]?.count} question${session.rounds[breakRound + 1]?.count === 1 ? '' : 's'}`}).
@@ -1705,7 +1824,7 @@ export function InterviewRoom() {
           ) : null}
           <div className="mt-3 flex flex-wrap gap-2">
             {breakRound < session.rounds.length - 1 ? (
-              <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-red-400/50 hover:text-red-300" onClick={() => void finishPanel()}>
+              <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-sevcrit/50 hover:text-sd-sevcrit" onClick={() => void finishPanel()}>
                 <PhoneOff className="mr-1.5 h-3 w-3" /> End interview here
               </Button>
             ) : null}
@@ -1715,7 +1834,7 @@ export function InterviewRoom() {
 
       {/* recorder error */}
       {rec.error ? (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-300">
+        <div className="flex items-center gap-2 rounded-lg border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/5 px-3 py-2 text-xs text-sd-sevhigh">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {rec.error}
         </div>
       ) : null}
@@ -1725,46 +1844,46 @@ export function InterviewRoom() {
         <Panel
           title={
             <span className="flex items-center gap-2">
-              <span className={cn('rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider', followUp ? 'bg-amber-500/15 text-amber-300' : 'bg-cyan-400/10 text-cyan-300')}>
+              <span className={cn('rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider', followUp ? 'bg-sd-sevhigh-btn/15 text-sd-sevhigh' : 'bg-sd-cobalt-deep/10 text-sd-cobalt-text')}>
                 {followUp ? 'your follow-up answer' : 'your answer'}
               </span>
-              {!typedMode ? <span className="text-[9px] text-zinc-600">from your voice</span> : null}
-              {regradeRef.current ? <span className="rounded bg-amber-500/10 px-1.5 text-[9px] font-semibold text-amber-300">re-grade</span> : null}
+              {!typedMode ? <span className="text-[9px] text-sd-sec-dim">from your voice</span> : null}
+              {regradeRef.current ? <span className="rounded bg-sd-sevhigh-btn/10 px-1.5 text-[9px] font-semibold text-sd-sevhigh">re-grade</span> : null}
             </span>
           }
         >
           <div className="space-y-3">
-            {followUp ? <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5 text-xs italic leading-relaxed text-amber-200/90">{followUp}</p> : null}
+            {followUp ? <p className="rounded-lg border border-sd-sevhigh-btn/20 bg-sd-sevhigh-btn/5 p-2.5 text-xs italic leading-relaxed text-sd-sevhigh-text/90">{followUp}</p> : null}
             <Textarea
               value={transcript}
               onChange={(e) => setTranscript(e.target.value)}
               rows={5}
               autoFocus
               placeholder="Your spoken answer appears here — fix any misheard words, or type your answer…"
-              className="border-zinc-700 bg-zinc-900/70 text-sm leading-relaxed placeholder:text-zinc-600 focus-visible:ring-cyan-400/40"
+              className="border-sd-line-soft bg-sd-surface/70 text-sm leading-relaxed placeholder:text-sd-sec-dim focus-visible:ring-sd-cobalt-deep/40"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[9px] text-zinc-600">
+              <span className="font-mono text-[9px] text-sd-sec-dim">
                 {regradeRef.current ? 'corrected transcript — the panel re-grades this answer' : `${transcript.trim().split(/\s+/).filter(Boolean).length} words · graded on evidence, structure and honesty`}
               </span>
               <div className="flex flex-wrap gap-2">
                 {pendingAudioRef.current ? (
-                  <Button size="sm" variant="outline" className="press h-8 border-cyan-500/40 bg-zinc-900 text-xs text-cyan-300 hover:border-cyan-400/60" onClick={retryTranscription} disabled={asrBusy}>
+                  <Button size="sm" variant="outline" className="press h-8 border-sd-cobalt/40 bg-sd-surface text-xs text-sd-cobalt-text hover:border-sd-cobalt-deep/60" onClick={retryTranscription} disabled={asrBusy}>
                     {asrBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-1.5 h-3.5 w-3.5" />}
                     {asrBusy ? 'Transcribing…' : 'Try transcription again'}
                     {retryInSec && !asrBusy ? <span className="ml-1.5 font-mono text-[9px] opacity-70">~{retryInSec}s</span> : null}
                   </Button>
                 ) : null}
                 {!typedMode ? (
-                  <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={beginListening}>
+                  <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={beginListening}>
                     <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Redo
                   </Button>
                 ) : (
-                  <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => { setTypedMode(false); setPhase('question') }}>
+                  <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => { setTypedMode(false); setPhase('question') }}>
                     <Mic className="mr-1.5 h-3.5 w-3.5" /> Use mic instead
                   </Button>
                 )}
-                <Button size="sm" className="press h-8 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" disabled={transcript.trim().length < 3} onClick={submitAnswer}>
+                <Button size="sm" className="press h-8 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" disabled={transcript.trim().length < 3} onClick={submitAnswer}>
                   <Send className="mr-1.5 h-3.5 w-3.5" /> {regradeRef.current ? 'Re-grade this answer' : 'Submit to the panel'}
                 </Button>
               </div>
@@ -1775,22 +1894,22 @@ export function InterviewRoom() {
 
       {/* graded card */}
       {phase === 'graded' && lastResp ? (
-        <div className={cn('rounded-xl border p-4', lastResp.score >= 80 ? 'border-emerald-500/30 bg-emerald-500/5' : lastResp.score >= 55 ? 'border-yellow-500/30 bg-yellow-500/5' : 'border-red-500/30 bg-red-500/5')}>
+        <div className={cn('rounded-xl border p-4', lastResp.score >= 80 ? 'border-sd-mint/30 bg-sd-mint/5' : lastResp.score >= 55 ? 'border-sd-sevhigh-btn-yellow/30 bg-sd-sevhigh-btn-yellow/5' : 'border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/5')}>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
-              <span className={cn('font-mono text-3xl font-black leading-none', lastResp.score >= 80 ? 'text-emerald-400' : lastResp.score >= 55 ? 'text-yellow-400' : 'text-red-400')}>{lastResp.score}</span>
-              <span className="text-[10px] uppercase tracking-wider text-zinc-500">/ 100 · {lastResp.aiScored ? 'AI panel' : 'rubric'}</span>
+              <span className={cn('font-mono text-3xl font-black leading-none', lastResp.score >= 80 ? 'text-sd-mint' : lastResp.score >= 55 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>{lastResp.score}</span>
+              <span className="text-[10px] uppercase tracking-wider text-sd-sec-mid">/ 100 · {lastResp.aiScored ? 'AI panel' : 'rubric'}</span>
             </div>
             <div className="ml-auto flex gap-2">
-              <Button size="sm" className="press h-8 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={nextQuestion}>
+              <Button size="sm" className="press h-8 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" onClick={nextQuestion}>
                 {isLast ? 'See the verdict' : session && q && qIndex + 1 < session.questions.length && session.questions[qIndex + 1]!.round > q.round ? 'Close the round' : 'Next question'} <ChevronRight className="ml-0.5 h-3 w-3" />
               </Button>
             </div>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-300">{lastResp.feedback}</p>
+          <p className="mt-2 text-xs leading-relaxed text-sd-sec-strong">{lastResp.feedback}</p>
           <details className="group mt-2">
-            <summary className="cursor-pointer text-[10px] font-semibold text-cyan-300/80 hover:text-cyan-300">What a strong answer contains</summary>
-            <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{lastResp.goodAnswer}</p>
+            <summary className="cursor-pointer text-[10px] font-semibold text-sd-cobalt-text/80 hover:text-sd-cobalt-text">What a strong answer contains</summary>
+            <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{lastResp.goodAnswer}</p>
           </details>
           {(() => {
             const item = graded.find((g) => g.questionId === q?.id)
@@ -1801,7 +1920,7 @@ export function InterviewRoom() {
             return (
               <button
                 onClick={fixTranscript}
-                className="mt-2.5 flex items-center gap-1.5 text-[10px] font-semibold text-zinc-500 transition-colors hover:text-cyan-300"
+                className="mt-2.5 flex items-center gap-1.5 text-[10px] font-semibold text-sd-sec-mid transition-colors hover:text-sd-cobalt-text"
               >
                 <Keyboard className="h-3 w-3" /> Misheard a word? Fix the transcript — the panel re-grades it.
               </button>
@@ -1812,26 +1931,26 @@ export function InterviewRoom() {
 
       {/* follow-up pending card (first score while the probe is open) */}
       {phase === 'question' && followUp && lastResp ? (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-          <div className="flex items-center gap-2 text-[10px] font-semibold text-amber-300">
+        <div className="rounded-xl border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/5 p-3">
+          <div className="flex items-center gap-2 text-[10px] font-semibold text-sd-sevhigh">
             <AlertTriangle className="h-3.5 w-3.5" /> First answer scored {lastResp.score} — the panel digs in
           </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{lastResp.feedback}</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{lastResp.feedback}</p>
         </div>
       ) : null}
 
       {/* live transcript of earlier answers */}
       {graded.length && phase !== 'graded' && phase !== 'round-break' ? (
-        <Panel title={<span className="flex items-center gap-2"><User className="h-4 w-4 text-cyan-400" /> Transcript so far</span>}>
+        <Panel title={<span className="flex items-center gap-2"><User className="h-4 w-4 text-sd-cobalt-deep" /> Transcript so far</span>}>
           <div className="space-y-2">
             {graded.map((g, i) => (
-              <div key={g.questionId} className="flex items-start gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 p-2.5">
-                <span className="mt-0.5 font-mono text-[9px] font-bold text-cyan-400">Q{i + 1}</span>
-                <p className="min-w-0 flex-1 text-[10px] leading-relaxed text-zinc-500">
-                  <span className="text-zinc-600">{g.prompt.slice(0, 110)}{g.prompt.length > 110 ? '…' : ''} </span>
-                  <span className="text-zinc-300">— “{g.answer.slice(0, 160)}{g.answer.length > 160 ? '…' : ''}”</span>
+              <div key={g.questionId} className="flex items-start gap-2 rounded-lg border border-sd-line bg-sd-surface/40 p-2.5">
+                <span className="mt-0.5 font-mono text-[9px] font-bold text-sd-cobalt-deep">Q{i + 1}</span>
+                <p className="min-w-0 flex-1 text-[10px] leading-relaxed text-sd-sec-mid">
+                  <span className="text-sd-sec-dim">{g.prompt.slice(0, 110)}{g.prompt.length > 110 ? '…' : ''} </span>
+                  <span className="text-sd-sec-strong">— “{g.answer.slice(0, 160)}{g.answer.length > 160 ? '…' : ''}”</span>
                 </p>
-                <span className={cn('shrink-0 font-mono text-xs font-bold', g.score >= 80 ? 'text-emerald-400' : g.score >= 55 ? 'text-yellow-400' : 'text-red-400')}>{g.score}</span>
+                <span className={cn('shrink-0 font-mono text-xs font-bold', g.score >= 80 ? 'text-sd-mint' : g.score >= 55 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>{g.score}</span>
               </div>
             ))}
           </div>

@@ -5,6 +5,7 @@
 import type { AcademyTrack } from './academy-types'
 import { insertLessons } from './academy-lesson-insert'
 import { L1X_EXPANSION } from './academy-lessons-l1x'
+import { M0_LESSONS } from './academy-m0'
 
 export const L1_TRACK: AcademyTrack = {
   code: 'SOC-101',
@@ -252,17 +253,18 @@ export const L1_TRACK: AcademyTrack = {
 | 7045 | New service installed (persistence!) |
 | 4672 | Special privileges assigned at logon |
 | 1102 | **Audit log cleared** — classic attacker move |` },
-        { h: 'Logon types decode the story', md: `Inside event 4624, the **Logon Type** field tells you *how* someone logged on: **Type 2** interactive (keyboard), **Type 3** network (SVC/share access — the lateral movement type), **Type 4** batch (scheduled task), **Type 5** service, **Type 7 unlock**, **Type 10 RemoteInteractive (RDP)**, **Type 8 NetworkCleartext**. A Type 3 logon to a server from a workstation at 02:00 with no ticket in the change window is exactly the "why?" you get paid to ask.` },
+        { h: 'Logon types decode the story', md: `Inside event 4624, the **Logon Type** field tells you *how* someone logged on: **Type 2** interactive (keyboard), **Type 3** network (SVC/share access — the lateral movement type), **Type 4** batch (scheduled task), **Type 5** service, **Type 7 unlock**, **Type 9 NewCredentials** (credentials carried by \`runas /netonly\` and scheduled jobs — who used whose name), **Type 10 RemoteInteractive (RDP)**, **Type 8 NetworkCleartext**. A Type 3 logon to a server from a workstation at 02:00 with no ticket in the change window is exactly the "why?" you get paid to ask.` },
         { h: 'Active Directory in five minutes', md: `**AD** is the directory every Windows shop authenticates against. Objects: users, computers, groups, all in a hierarchy of **OUs**. Authentication is **Kerberos** (tickets from a KDC — the DC), and authorization flows through **group membership**. From a SOC view: Domain Admins accounts are the crown jewels; the **KRBTGT** account is the golden-ticket forging key; service accounts with weak passwords are the soft underbelly; and delegation/ACL misconfigurations are how attackers hop from a helpdesk account to domain dominance (BloodHound maps these paths).` },
         { h: 'Where malware lives on Windows', md: `Common persistence and drop locations: \`%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\` (startup folder), **Run/RunOnce registry keys** (\`HKCU\\...\\Run\`), scheduled tasks, services (event 7045), WMI subscriptions, and DLL search-order hijacking next to legit apps. Droppers land in \`%TEMP%\`, \`%APPDATA%\`, \`C:\\Users\\Public\`, or \`C:\\ProgramData\`. A hash hit in \`%TEMP%\` plus a Run key pointing at it is a complete infection story you can write up in three lines.` },
         { h: 'Handy triage commands', md: `\`\`\`
 tasklist /v                          # processes with user context
-wmic process get name,parentprocessid,commandline
+Get-CimInstance Win32_Process | Select Name,ProcessId,CommandLine   # primary (wmic is deprecated legacy tooling)
+wmic process get name,parentprocessid,commandline                   # legacy — reads still work, writes removed
 Get-WinEvent -LogName Security -MaxEvents 50
 Get-ScheduledTask | ? State -ne Disabled
 reg query HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run
 \`\`\`
-These are read-only and safe on any endpoint you have access to.` },
+These are read-only and safe on any endpoint you have access to. Prefer Get-CimInstance Win32_Process over wmic — wmic is deprecated legacy tooling and newer Windows builds remove it outright.` },
       ],
       tips: [
         'Event 1102 (audit log cleared) on a workstation deserves an escalation-worthy look 100% of the time — apps rarely clear logs; attackers do.',
@@ -423,11 +425,12 @@ index=os_linux "Failed password"
 | stats count by src_ip, user
 | where count > 10
 
-# Microsoft Sentinel KQL — same hunt
-SyslogEvent
-| where EventMessage contains "Failed password"
-| summarize Count=count() by SourceIP, User
+# Microsoft Sentinel KQL — same hunt (real Syslog table schema)
+Syslog
+| where SyslogMessage contains "Failed password"
+| summarize Count=count() by SourceIP, SyslogMessage
 | where Count > 10
+| parse SyslogMessage with "Failed password for " User " from " SourceIP
 \`\`\`
 Notice they are the same query wearing different syntax. Free-tier Sentinel (Azure) plus a home lab is the cheapest way to get fluent.` },
         { h: 'Dashboards vs investigations', md: `Dashboards answer known questions on a schedule (queue health, top talkers, MTTD trends). Investigations ask ad-hoc questions ("has this hash appeared anywhere else?"). L1 lives mostly in the alert view and basic pivots; but the analyst who can drop to raw search when the alert card is thin becomes the L1 that L2 trusts. Keep a personal cheat-sheet of your five most-used pivots: by host, by user, by hash, by IP, by process.` },
@@ -851,5 +854,5 @@ Two rules keep the labels honest. First, **the label names its evidence**: "Susp
       killChain: ['Reconnaissance', 'Weaponization', 'Delivery', 'Exploitation', 'Installation', 'Command and Control', 'Actions on Objectives'],
     },
     // ----------------------------------------------------------
-  ], L1X_EXPANSION),
+  ], [...L1X_EXPANSION, { after: '__head__', lessons: M0_LESSONS }]),
 }

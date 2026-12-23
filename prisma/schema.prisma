@@ -1,9 +1,32 @@
+// ────────────────────────────────────────────────────────────────
+// U1 (v211.2): the PRODUCTION datasource is PostgreSQL.
+//
+// History: this schema shipped with provider = "sqlite" while the
+// production deployment had a postgres:// DATABASE_URL — every
+// Prisma call rejected the URL protocol and ALL persistence failed
+// silently (profile, lessons, exams, achievements, snapshots:
+// 400+ runtime errors per hour, verified in the Vercel runtime
+// error console on 2026-12-21). The provider is now the real one.
+//
+// Local dev and the test suite do NOT run Postgres: they keep the
+// bundled SQLite seed via the src/lib/db.ts fallback (file: URLs).
+// Because Prisma fixes the engine per generated client, that path
+// uses the mirror schema prisma/schema.sqlite.prisma (generated to
+// prisma/generated/sqlite). tests/db-dual-provider-u1.test.ts pins
+// the two schema files model-identical.
+//
+// Production schema changes: commit the SQL under prisma/migrations
+// (`prisma migrate diff` for the baseline; `prisma migrate dev`
+// afterwards) — scripts/ensure-seed.mjs runs `prisma migrate
+// deploy` during the production build, and a failed deploy FAILS
+// the build (loud, never silent).
+// ────────────────────────────────────────────────────────────────
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -49,6 +72,20 @@ model PlaybookStep {
   title       String
   description String
   amended     Boolean @default(false)
+}
+
+// BATCH 6 (v219) — authoring beyond add-step: fully custom runbooks.
+// Rows here are playbooks the analyst authored in the UI (title,
+// severity, appliesTo tags); their steps live in PlaybookStep with
+// playbookId = the custom id, so the amendment pipeline serves them.
+model CustomPlaybook {
+  id          String   @id
+  title       String
+  description String
+  icon        String   @default("workflow")
+  severity    String   @default("Medium")
+  appliesTo   String   @default("")
+  createdAt   DateTime @default(now())
 }
 
 // v2 vulnerability management — per-finding lifecycle state (assignment,
@@ -135,6 +172,7 @@ model ColdCase {
 model InterviewRun {
   id          String   @id @default(cuid())
   level       String   // L1 | L2 | L3
+  band        String   @default("") // v124: experience band at run time ('' = legacy rows)
   mode        String   @default("knowledge") // v32: knowledge | hands-on
   questionIds String   // JSON string[]
   answers     String   // JSON [{ questionId, answer, score, aiScored, followUp? }]
@@ -304,4 +342,114 @@ model SimEvent {
   isDecoy   Boolean  @default(false) // blueprint decoy event (distractor)
 
   @@index([scenarioKey, seed, source, ts])
+}
+
+/// v197: persisted voice-tutor conversation sessions (mentor memory)
+model TutorSession {
+  id          String    @id @default(cuid())
+  sessionId   String
+  view        String?
+  selectionId String?
+  mode        String?
+  level       String?
+  stepsDone   Int       @default(1)
+  hintsUsed   Int       @default(0)
+  tier2Actions Int      @default(0)
+  turns       String    @default("[]")
+  startedAt   DateTime  @default(now())
+  closedAt    DateTime?
+  debriefJson String?
+  timeSpentSec Int?
+  @@index([sessionId])
+}
+
+/// v166/v167: investigation case room sessions (solo checkride state)
+model InvestigationSession {
+  id           String   @id @default(cuid())
+  sessionId    String
+  scenarioId   String
+  attemptId    String
+  mode         String   @default("guided")
+  pins         String   @default("[]")
+  ticket       String   @default("[]")
+  actions      String   @default("[]")
+  chat         String   @default("[]")
+  grade        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  @@unique([sessionId, scenarioId, attemptId])
+  @@index([scenarioId])
+}
+
+// ────────────────────────────────────────────────────────────────
+// v213 (MULTIUSER) — learner accounts + isolated academy data.
+//
+// PRODUCT_MODE=MULTIUSER: usernames + scrypt-hashed passwords +
+// httpOnly session cookies; every academy artifact (progress rows,
+// exam attempts, certificates) is keyed by userId. Anonymous
+// visitors keep the shared singleton experience exactly as before.
+// tests/multiuser-isolation.test.ts pins the isolation.
+// ────────────────────────────────────────────────────────────────
+
+/// a registered learner — the username is the identity (no email infra)
+model User {
+  id           String    @id
+  username     String    @unique
+  passwordHash String
+  displayName  String?
+  createdAt    DateTime  @default(now())
+  lastLoginAt  DateTime?
+}
+
+/// an httpOnly session cookie row (id = the cookie token)
+model AuthSession {
+  id         String   @id
+  userId     String
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  @@index([userId])
+}
+
+/// one server-side exam attempt per (user, paper, attempt) — the
+/// autosave draft (answers/flags/elapsed) and the graded result both
+/// live here; cooldowns and attempt history derive from these rows.
+model ExamAttempt {
+  id             String    @id
+  userId         String
+  examId         String
+  mode           String    @default("cert") // practice | cert
+  seed           String
+  served         String    @default("[]")  // JSON served ids in attempt order
+  answers        String?   // JSON autosaved draft answers
+  flags          String?   // JSON autosaved flag state
+  elapsedSec     Int       @default(0)
+  status         String    @default("open") // open | submitted
+  score          Int?
+  total          Int?
+  pbqScore       Int?
+  pbqTotal       Int?
+  passed         Boolean?
+  scaledScore    Int?
+  sections       String?   // JSON section breakdown
+  topicBreakdown String?   // JSON topic breakdown
+  startedAt      DateTime  @default(now())
+  submittedAt    DateTime?
+  durationSec    Int?
+  @@index([userId, examId])
+}
+
+/// an issued certificate — id is the public credential id
+/// (verification page: /verify/<credentialId>, Phase C)
+model Certificate {
+  id          String   @id
+  userId      String
+  examId      String
+  name        String
+  courseCode  String
+  attemptId   String?
+  score       Int
+  scaledScore Int?
+  issuedAt    DateTime @default(now())
+  @@unique([userId, examId])
 }

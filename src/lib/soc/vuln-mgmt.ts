@@ -156,6 +156,17 @@ export const VM_ASSETS: VmAsset[] = [
   { id: 'k8s-node-02', hostname: 'k8s-node-02', ip: '10.40.1.12', os: 'Ubuntu 22.04 / kernel 5.15 + containerd', osFamily: 'linux', kind: 'Kubernetes node', zone: 'infra', tier: 'Tier-1', ownerTeam: 'Cloud Platform', internetFacing: false, credential: 'credentialed', tags: ['k8s'], lastScanDaysAgo: 33 },
   { id: 'wks-fleet-01', hostname: 'wks-fleet-01 (2 400 endpoints)', ip: '10.50.0.0/16', os: 'Windows 10 22H2', osFamily: 'windows', kind: 'Workstation fleet', zone: 'endpoints', tier: 'Tier-3', ownerTeam: 'Endpoint Engineering', internetFacing: false, credential: 'agent', tags: ['fleet'] },
   { id: 'legacy-app-05', hostname: 'legacy-app-05', ip: '10.50.7.5', os: 'Ubuntu 16.04 (EOL)', osFamily: 'linux', kind: 'Legacy application host', zone: 'endpoints', tier: 'Tier-3', ownerTeam: 'AppSec Engineering', internetFacing: false, credential: 'uncredentialed', tags: ['eol'] },
+  // ---- v91: external-perimeter additions ----
+  {
+    id: 'branch-fw-02', hostname: 'branch-fw-02', ip: '198.51.100.62', os: 'FortiOS 7.2.4', osFamily: 'appliance',
+    kind: 'Branch firewall', zone: 'external', tier: 'Tier-1', ownerTeam: 'Infra & Network',
+    internetFacing: true, credential: 'uncredentialed', tags: ['firewall', 'branch', 'perimeter'], lastScanDaysAgo: 2,
+  },
+  {
+    id: 'proxy-01', hostname: 'proxy-01', ip: '198.51.100.77', os: 'SquidOS 5.7', osFamily: 'linux',
+    kind: 'Forward proxy', zone: 'external', tier: 'Tier-1', ownerTeam: 'Infra & Network',
+    internetFacing: true, credential: 'agent', tags: ['proxy', 'perimeter', 'egress'], lastScanDaysAgo: 1,
+  },
 ]
 
 export const VM_SCANNERS: VmScanner[] = [
@@ -477,6 +488,63 @@ export const VM_CHECKS: VmCheck[] = [
     references: ['https://owasp.org/www-project-web-security-testing-guide/'],
     pluginOutput: ['Plugin 110385 (family: Web Servers)', 'Detected on : {host} ({ip}:{port})', 'Evidence    : GET /uploads/ returned HTML index with 14 entries (staging/, backup.sql.bak)'],
   },
+  // ---- v91 catalog refresh: 6 new 2024-25 checks (findings FND-0036..0042) ----
+  {
+    id: 'slaughter-fixadmin', family: 'Malware Persistence', cve: 'CVE-2025-3248',
+    title: 'Slaughter infostealer creates hidden admin user (FIXADMIN)',
+    description: 'Slaughter infostealer (2025 wave) escalates to local admin and creates the hidden FIXADMIN account for persistence — the marker that survives reimaging if the account is cloned into a domain.',
+    solution: 'Kill the FIXADMIN account, rotate every credential the host held, hunt the exfil path, and re-image — persistence this deep cannot be surgically removed.', solutionType: 'mitigate',
+    vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H', epss: 90, epssTrend: 'rising', kev: true, kevSince: '2025-06-02', exploitMaturity: 'Weaponized', cwe: 'CWE-787', publishedDaysAgo: 60,
+    references: ['https://www.cisa.gov/known-exploited-vulnerabilities'],
+    pluginOutput: ['Plugin 198741 (family: Misc.)', 'Detected on : {host} ({ip})', 'Evidence    : local_users.csv row FIXADMIN created 2026-11-14T02:31Z', 'Risk        : weaponized infostealer persistence'],
+  },
+  {
+    id: 'panos-authbypass-2025', family: 'VPN & Firewall', cve: 'CVE-2025-0108',
+    title: 'PAN-OS GlobalProtect auth bypass (2025)',
+    description: 'The GlobalProtect gateway exposes an unauthenticated management path — pre-auth access to the firewall OS itself. The 2025 follow-on to the 2024 exploitation wave.',
+    solution: 'Patch PAN-OS, restrict management-plane access to the jump hosts, and rotate every admin credential the appliance held.', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N', epss: 82, epssTrend: 'rising', kev: true, kevSince: '2025-02-18', exploitMaturity: 'Weaponized', cwe: 'CWE-787', publishedDaysAgo: 90,
+    references: ['https://security.paloaltonetworks.com/CVE-2025-0108'],
+    pluginOutput: ['Plugin 198532 (family: Firewall)', 'Detected on : {host} ({ip})', 'Evidence    : GET /global-protect/portal returned 200 without session', 'Risk        : pre-auth firewall takeover path'],
+  },
+  {
+    id: 'arctic-lan-authbypass', family: 'Endpoint LPE', cve: 'CVE-2025-3711',
+    title: 'Arctic Wolf agent local auth bypass',
+    description: 'The endpoint agent trusts a local named-pipe handshake — any local user can command it. Local attack vector, invisible to network discovery scans: only credentialed scans see it.',
+    solution: 'Upgrade the agent to the fixed build and audit its command history for abuse.', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H', epss: 44, epssTrend: 'stable', exploitMaturity: 'POC', cwe: 'CWE-787', publishedDaysAgo: 140,
+    credentialedOnly: true,
+    references: ['https://arcticwolf.com/resources/advisories'],
+    pluginOutput: ['Plugin 197120 (family: Endpoint)', 'Detected on : {host} ({ip})', 'Evidence    : agent build 3.2.1, named-pipe ACL allows Users', 'Risk        : local privilege escalation'],
+  },
+  {
+    id: 'glibc-qualys-failopen', family: 'OS Libraries', cve: 'CVE-2025-0399',
+    title: 'glibc fail-open when parsing malformed PAC',
+    description: 'glibc resolver fails OPEN on malformed PAC files — a poisoned response can redirect every host using it. Local + high complexity chain, credentialed-scan-only visibility.',
+    solution: 'Patch glibc across the estate; until then block unsanctioned PAC distribution at the proxy.', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H', epss: 38, epssTrend: 'stable', exploitMaturity: 'POC', cwe: 'CWE-787', publishedDaysAgo: 120,
+    credentialedOnly: true,
+    references: ['https://sourceware.org/security.html'],
+    pluginOutput: ['Plugin 196944 (family: Libraries)', 'Detected on : {host} ({ip})', 'Evidence    : glibc 2.39, resolver fail-open on truncated PAC', 'Risk        : chained LPE via resolver'],
+  },
+  {
+    id: 'squid-cache-overflow', family: 'Proxy', cve: 'CVE-2025-2615',
+    title: 'Squid cache digest buffer overflow',
+    description: 'Squid proxy cache-digest handling overflows a fixed stack buffer — pre-auth RCE on a perimeter proxy that every browsing session touches.',
+    solution: 'Patch Squid; restart the service (long-lived caches hold the corrupted state).', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H', epss: 71, epssTrend: 'rising', kev: false, exploitMaturity: 'Weaponized', cwe: 'CWE-787', publishedDaysAgo: 75,
+    references: ['https://github.com/squid-cache/squid/security/advisories'],
+    pluginOutput: ['Plugin 198012 (family: Proxy)', 'Detected on : {host} ({ip})', 'Evidence    : Squid 5.7 build, cache-digest enabled', 'Risk        : pre-auth buffer overflow'],
+  },
+  {
+    id: 'httpd-rewrite-overflow', family: 'Web Server', cve: 'CVE-2025-1160',
+    title: 'Apache httpd mod_rewrite buffer underflow',
+    description: 'A crafted rewrite pattern underflows a mod_rewrite buffer — RCE on internet-facing web servers that expose rewrite rules in vhost config.',
+    solution: 'Patch httpd; audit which vhosts expose attacker-controlled rewrite input.', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H', epss: 55, epssTrend: 'stable', exploitMaturity: 'POC', cwe: 'CWE-787', publishedDaysAgo: 100,
+    references: ['https://httpd.apache.org/security/vulnerabilities.html'],
+    pluginOutput: ['Plugin 197652 (family: Web Server)', 'Detected on : {host} ({ip})', 'Evidence    : httpd 2.4.62, mod_rewrite loaded', 'Risk        : RCE via crafted rewrite patterns'],
+  },
 ]
 
 // ---------------- finding matrix ----------------
@@ -491,6 +559,8 @@ interface MatrixEntry {
   status?: VmStatus
   assignedTo?: string
   fixedDaysAgo?: number
+  /** v91: only local/credentialed scans can see this finding */
+  credentialedOnly?: boolean
   risk?: { by: string; justification: string; expiresDays: number }
   fp?: string
   attempts?: number
@@ -574,6 +644,23 @@ const MATRIX: MatrixEntry[] = [
     activity: [[4, 'system', 'Discovered by legacy-scanner-03 fleet policy probe']] },
   { asset: 'legacy-app-05', check: 'unsupported-os', port: 'n/a', proto: '—', ageDays: 200, status: 'Open',
     activity: [[200, 'system', 'Discovered by legacy-scanner-03 — host is unpatchable by definition; migrate or isolate']] },
+  // ---- v91: new checks on the new perimeter assets ----
+  { asset: 'branch-fw-02', check: 'slaughter-fixadmin', port: '443', proto: 'tcp', ageDays: 6, status: 'Open',
+    activity: [[6, 'system', 'Discovered by perimeter-scanner-01 (SCN-2026-0044, uncredentialed)']] },
+  { asset: 'branch-fw-02', check: 'panos-authbypass-2025', port: '443', proto: 'tcp', ageDays: 9, status: 'Remediating',
+    activity: [[9, 'system', 'Discovered by perimeter-scanner-01'], [7, 'automation', 'Assigned to Infra & Network (asset owner)'], [2, 'system', 'Patch window scheduled']] },
+  { asset: 'branch-fw-02', check: 'arctic-lan-authbypass', port: 'n/a', proto: '—', ageDays: 0, status: 'Open', dormant: true,
+    credentialedOnly: true },
+  { asset: 'proxy-01', check: 'squid-cache-overflow', port: '3128', proto: 'tcp', ageDays: 4, status: 'Open',
+    activity: [[4, 'system', 'Discovered by perimeter-scanner-01 (SCN-2026-0045)']] },
+  { asset: 'proxy-01', check: 'glibc-qualys-failopen', port: 'n/a', proto: '—', ageDays: 0, status: 'Open', dormant: true,
+    credentialedOnly: true },
+  { asset: 'web-lb-01', check: 'httpd-rewrite-overflow', port: '443', proto: 'tcp', ageDays: 11, status: 'Open',
+    activity: [[11, 'system', 'Discovered by perimeter-scanner-01']] },
+  { asset: 'db-core-01', check: 'glibc-qualys-failopen', port: 'n/a', proto: '—', ageDays: 0, status: 'Open', dormant: true,
+    credentialedOnly: true },
+  { asset: 'k8s-node-01', check: 'arctic-lan-authbypass', port: 'n/a', proto: '—', ageDays: 0, status: 'Open', dormant: true,
+    credentialedOnly: true },
 ]
 
 // ---------------- generated finding model ----------------
@@ -722,6 +809,73 @@ function djb2(str: string): number {
 export function verificationOutcome(findingId: string, checkId: string, attempt: number, check?: VmCheck): 'verified' | 'regressed' {
   if (check?.forcedVerify === 'regress-first') return attempt === 0 ? 'regressed' : 'verified'
   return djb2(`${checkId}:${findingId}:${attempt}`) % 100 < 78 ? 'verified' : 'regressed'
+}
+
+// ---------------- v203: remediation-SLA breach automation ----------------
+
+/** Lifecycle state the breach scan needs per finding (the store's override
+ *  shape — kept structural so vuln-mgmt stays import-safe anywhere). */
+export interface VmBreachStateView {
+  status?: VmStatus
+  discoveredAt?: string
+  activity?: VmActivity[]
+}
+
+/** One overdue finding that has not been breach-marked yet. */
+export interface SlaBreachAction {
+  findingId: string
+  /** CVE id or check title — what the toast and activity name */
+  label: string
+  hostname: string
+  tier: VmTier
+  severity: VmSeverity
+  slaDays: number
+  ageDaysRounded: number
+  overdueDays: number
+  /** crossed within the last day — worth paging out loud, not just logging */
+  fresh: boolean
+  /** the automation activity entry text (also the idempotency marker) */
+  activityText: string
+}
+
+/**
+ * Which OPEN, non-dormant findings have outlived their remediation SLA
+ * window and carry no breach marker yet — Tenable/Qualys-style breach
+ * escalation, as a PURE list the store's tick applies. Idempotent by
+ * construction: the emitted activityText is the "already escalated"
+ * marker, so the same finding never appears twice across ticks.
+ */
+export function slaBreachDue(
+  catalogs: VmCatalog[],
+  stateById: Record<string, VmBreachStateView | undefined>,
+  now: Date = new Date(),
+): SlaBreachAction[] {
+  const out: SlaBreachAction[] = []
+  for (const cat of catalogs) {
+    if (cat.finding.dormant) continue
+    const st = stateById[cat.finding.id]
+    const status = st?.status ?? cat.finding.initial.status
+    if (isResolved(status)) continue
+    const firstSeenAt = st?.discoveredAt ?? cat.finding.firstSeen
+    const ageDays = (now.getTime() - new Date(firstSeenAt).getTime()) / 86400000
+    if (ageDays <= cat.slaDays) continue
+    const activity = st?.activity ?? cat.finding.initial.activity
+    if (activity.some((x) => x.text.startsWith('SLA window breached'))) continue
+    const overdueDays = Math.max(1, Math.floor(ageDays - cat.slaDays))
+    out.push({
+      findingId: cat.finding.id,
+      label: cat.check.cve ?? cat.check.title,
+      hostname: cat.asset.hostname,
+      tier: cat.asset.tier,
+      severity: cat.severity,
+      slaDays: cat.slaDays,
+      ageDaysRounded: Math.floor(ageDays),
+      overdueDays,
+      fresh: overdueDays <= 1,
+      activityText: `SLA window breached — ${Math.floor(ageDays)} days old against a ${cat.slaDays}-day target (${cat.severity}). Escalated to the remediation board${cat.asset.tier === 'Tier-0' || cat.asset.tier === 'Tier-1' ? ' and the owning team was paged' : ''}; the finding is ${overdueDays} day${overdueDays === 1 ? '' : 's'} past its window.`,
+    })
+  }
+  return out
 }
 
 // ---------------- metrics ----------------

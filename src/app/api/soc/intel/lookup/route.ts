@@ -16,6 +16,11 @@ export async function GET(req: Request) {
   if (q.length > 200) return NextResponse.json({ error: 'query too long' }, { status: 400 })
 
   try {
+    // v209: cold isolates have an empty alert pool until the feed ticks —
+    // derive the window first so the "also seen in your queue" pivot works.
+    try {
+      ;(await import('@/lib/soc/serverless-feed')).maybeAutoFeedTick()
+    } catch { /* best-effort */ }
     // light server-side pivot into the live alert pool (never getFullState)
     const matches = await findIntelMatches(q).catch(() => [])
     const result = await lookupIntel(q, matches)

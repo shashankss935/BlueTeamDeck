@@ -35,10 +35,94 @@ export const SOURCE_PRODUCT: Record<string, SourceProduct> = {
   'UEBA': { vendor: 'Microsoft', product: 'Microsoft Sentinel UEBA', short: 'UEBA', siem: 'sentinel' },
   'Firewall': { vendor: 'Palo Alto', product: 'Palo Alto NGFW (traffic logs)', short: 'NGFW', siem: 'splunk' },
   'VPN Gateway': { vendor: 'Palo Alto', product: 'GlobalProtect VPN gateway (auth logs)', short: 'VPN GW', siem: 'splunk' },
+  // ---- v215 BATCH 1 (A4): the platform's own sensing surfaces ----
+  'API Gateway': { vendor: 'Kong', product: 'Kong API Gateway (access + authz logs)', short: 'API GW', siem: 'splunk' },
+  'AI Gateway': { vendor: 'OTel GenAI', product: 'AI Gateway — LLM telemetry + guard', short: 'AI GW', siem: 'vendor' },
+  'Core Banking': { vendor: 'Payment Switch', product: 'Core banking / payment engine (fraud monitor)', short: 'Core Bank', siem: 'vendor' },
+  'AppSec/RASP': { vendor: 'Signal Sciences', product: 'AppSec / RASP (in-line app sensor)', short: 'RASP', siem: 'splunk' },
+  'SaaS': { vendor: 'SaaS audit', product: 'SaaS platform audit log', short: 'SaaS', siem: 'sentinel' },
+  'SaaS Security': { vendor: 'SSPM', product: 'SaaS security posture (SSPM)', short: 'SSPM', siem: 'vendor' },
+  'Collaboration': { vendor: 'Microsoft', product: 'M365 / Teams audit', short: 'Collab', siem: 'sentinel' },
+  'Cloud Security': { vendor: 'AWS', product: 'AWS security services', short: 'Cloud Sec', siem: 'sentinel' },
+  'Data Security': { vendor: 'Microsoft', product: 'Purview Data Map', short: 'Data Map', siem: 'sentinel' },
+  'Threat Intel': { vendor: 'MISP', product: 'Threat-intel platform matches', short: 'TI', siem: 'vendor' },
+  'VPN': { vendor: 'Palo Alto', product: 'GlobalProtect VPN', short: 'VPN', siem: 'splunk' },
 }
 
 export function productFor(source: string): SourceProduct {
   return SOURCE_PRODUCT[source] ?? { vendor: 'Internal', product: source, short: source, siem: 'vendor' }
+}
+
+/* ---------------- v215 (A4): estate-aware product labels ----------------
+ * The SAME sensor class runs different products at different
+ * companies. The resolver keeps the authentic SOURCE intact and
+ * only retunes the product label the analyst sees, so the estate
+ * story stays coherent (a BFSI bank does not run Zscaler on the
+ * payment zone, an MNC's mail stack is Proofpoint/EOP, a startup
+ * lives on Kong + LiteLLM…). Falls back to the base mapping. */
+
+const ESTATE_PRODUCT: Record<string, Partial<Record<string, [string, string]>>> = {
+  bfsi: {
+    'Email Gateway': ['Proofpoint', 'Proofpoint Email Security Gateway (SEG)'],
+    'API Gateway': ['Apigee', 'Apigee Edge — payout/loan API gateway'],
+    'AI Gateway': ['LiteLLM Guard', 'LiteLLM Guard — LLM telemetry + prompt guard'],
+    'DLP': ['Purview', 'Microsoft Purview DLP (PAN/PII policies)'],
+    'SIEM': ['Qradar', 'IBM QRadar — banking SIEM'],
+    'WAF': ['Imperva', 'Imperva WAF (payment DMZ)'],
+  },
+  bigtech: {
+    'API Gateway': ['AWS APIGW', 'Amazon API Gateway + WAFv2'],
+    'AI Gateway': ['OTel GenAI', 'OTel GenAI semantic-convention spans + in-house guard'],
+    'CloudTrail': ['AWS', 'AWS CloudTrail (org trail)'],
+    'K8s Audit': ['EKS', 'Amazon EKS audit log'],
+    'DLP': ['Nightfall', 'Nightfall DLP (AI-aware)'],
+    'EDR': ['CrowdStrike', 'CrowdStrike Falcon (EDR)'],
+  },
+  startup: {
+    'Email Gateway': ['Google', 'Google Workspace: Gmail security'],
+    'API Gateway': ['AWS APIGW', 'Amazon API Gateway (HTTP API)'],
+    'AI Gateway': ['Helicone', 'Helicone LLM gateway logs'],
+    'CloudTrail': ['GCP Audit', 'GCP Cloud Audit Logs'],
+    'K8s Audit': ['GKE', 'Google Kubernetes Engine audit'],
+    'WAF': ['Cloudflare', 'Cloudflare WAF (zone-level)'],
+  },
+  scaleup: {
+    'API Gateway': ['Kong', 'Kong Gateway (multi-tenant)'],
+    'AI Gateway': ['LiteLLM Guard', 'LiteLLM Guard — LLM telemetry + quotas'],
+    'CloudTrail': ['AWS', 'AWS CloudTrail (control plane)'],
+    'K8s Audit': ['EKS', 'Amazon EKS audit log'],
+    'Email Gateway': ['Proofpoint', 'Proofpoint Email Security Gateway'],
+  },
+  mnc: {
+    'Email Gateway': ['Microsoft', 'Defender for Office 365 (EOP + Safe Links)'],
+    'EDR': ['CrowdStrike', 'CrowdStrike Falcon (EDR)'],
+    'DLP': ['Purview', 'Microsoft Purview DLP + endpoint DLP'],
+    'VPN Gateway': ['Palo Alto', 'GlobalProtect VPN gateway (regional clusters)'],
+    'SIEM': ['Sentinel', 'Microsoft Sentinel (SOC)'],
+  },
+  legacy_ot: {
+    'Email Gateway': ['EOP', 'Exchange Online Protection (basic)'],
+    'EDR': ['Defender', 'Defender for Endpoint (legacy agents where supported)'],
+    'SIEM': ['Splunk', 'Splunk Enterprise (OT collector)'],
+    'WAF': ['F5', 'F5 BIG-IP ASM (legacy edge)'],
+    'IDS/IPS': ['Snort', 'Snort IDS (SPAN from plant switches)'],
+  },
+}
+
+/** Estate-aware product label. Authentic source always preserved. */
+export function productLabelForEstate(source: string, estate: string | null | undefined): SourceProduct {
+  const base = productFor(source)
+  if (!estate) return base
+  const override = ESTATE_PRODUCT[estate]?.[source]
+  if (!override) return base
+  return { ...base, vendor: override[0], product: override[1] }
+}
+
+/** sourceGroup: compact chip label for charts (authentic source is
+ * the primary; the group only compactifies legends). */
+export function sourceGroupFor(source: string): string {
+  const p = productFor(source)
+  return p.siem === 'sentinel' ? 'Microsoft' : p.siem === 'splunk' ? 'Splunk ecosystem' : p.vendor
 }
 
 /* ---------------- Splunk-style risk-based alerting score ---------------- */
@@ -65,10 +149,10 @@ export function riskScoreFor({ severity, confidence, intelVerdict, chain, assetR
 }
 
 export function riskTone(score: number): string {
-  if (score >= 80) return 'border-red-500/40 bg-red-500/10 text-red-300'
-  if (score >= 60) return 'border-orange-500/40 bg-orange-500/10 text-orange-300'
-  if (score >= 35) return 'border-yellow-500/40 bg-yellow-500/10 text-yellow-300'
-  return 'border-zinc-600/40 bg-zinc-800 text-zinc-400'
+  if (score >= 80) return 'border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit'
+  if (score >= 60) return 'border-sd-orange-btn/40 bg-sd-orange-btn/10 text-sd-orange-ink'
+  if (score >= 35) return 'border-sd-sevhigh-btn-yellow/40 bg-sd-sevhigh-btn-yellow/10 text-sd-sevhigh'
+  return 'border-sd-sec-dim/40 bg-sd-line text-sd-sec'
 }
 
 /* ---------------- Sentinel-style entity extraction ---------------- */

@@ -1,21 +1,30 @@
 {
-  "name": "nextjs_tailwind_shadcn_ts",
-  "version": "0.2.1",
+  "name": "blueteamdeck",
+  "version": "0.4.0",
   "private": true,
+  "allowScripts": {
+    "@prisma/client": true,
+    "@prisma/engines": true,
+    "prisma": true,
+    "sharp": true,
+    "unrs-resolver": true
+  },
   "scripts": {
     "dev": "bash scripts/dev-with-engine.sh",
-    "build": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
+    "build": "node scripts/fetch-overlay.mjs && node scripts/ensure-seed.mjs && next build && node scripts/postbuild-standalone.mjs",
     "start": "bash scripts/start-with-engine.sh",
     "lint": "eslint .",
     "e2e": "node scripts/e2e-smoke.mjs",
     "db:push": "prisma db push --accept-data-loss",
-    "db:generate": "prisma generate",
+    "db:generate": "prisma generate --schema prisma/schema.prisma && prisma generate --schema prisma/schema.sqlite.prisma",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
-    "dev:engine": "bun mini-services/soc-engine/index.ts",
+    "dev:engine": "node scripts/engine-supervisor.mjs",
     "dev:all": "bash scripts/dev-with-engine.sh",
-    "dev:web": "next dev -p 3000 2>&1 | tee dev.log",
-    "start:web": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log"
+    "dev:web": "next dev -p 3000",
+    "start:web": "node scripts/serve-standalone.mjs",
+    "postinstall": "prisma generate --schema prisma/schema.prisma && prisma generate --schema prisma/schema.sqlite.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.1.1",
@@ -51,6 +60,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "docx": "^9.19.0",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.525.0",

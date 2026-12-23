@@ -90,13 +90,13 @@ export function InvestigationMethod() {
   return (
     <div className="space-y-4">
       {/* ============ the 7-step method — v21 3D tilt hero ============ */}
-      <Tilt className="glow-cyan rounded-lg border border-cyan-500/25 bg-cyan-500/[0.03] p-4">
+      <Tilt className="glow-cyan rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/[0.03] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/15 font-mono text-[10px] font-black text-cyan-300" title="Station 2 of your training path">2</span>
-          <span className="flex items-center gap-1.5 rounded-full bg-cyan-400/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-200 shadow-[inset_0_0_0_1px_rgba(129,140,248,0.25)]">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sd-cobalt-deep/15 font-mono text-[10px] font-black text-sd-cobalt-text" title="Station 2 of your training path">2</span>
+          <span className="flex items-center gap-1.5 rounded-full bg-sd-cobalt-deep/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-pale shadow-[inset_0_0_0_1px_rgba(129,140,248,0.25)]">
             <Route className="h-3.5 w-3.5" /> The investigation method
           </span>
-          <span className="text-[10px] text-zinc-500">how a real case works, start to finish — modeled on the industry 7-step workflow + SANS PICERL</span>
+          <span className="text-[10px] text-sd-sec-mid">how a real case works, start to finish — modeled on the industry 7-step workflow + SANS PICERL</span>
         </div>
 
         {/* step chips */}
@@ -107,9 +107,9 @@ export function InvestigationMethod() {
               <button key={s.id} onClick={() => setOpenStep(open ? null : s.id)}
                 className={cn(
                   'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold transition-colors',
-                  open ? 'border-teal-400/60 bg-teal-500/15 text-teal-200' : 'border-zinc-700 bg-zinc-900/60 text-zinc-400 hover:border-teal-500/40 hover:text-teal-300',
+                  open ? 'border-sd-mint/60 bg-sd-mint/15 text-sd-mint-wash' : 'border-sd-line-soft bg-sd-surface/60 text-sd-sec hover:border-sd-mint/40 hover:text-sd-mint-text',
                 )}>
-                <span className={cn('flex h-4 w-4 items-center justify-center rounded-full font-mono text-[9px]', open ? 'bg-teal-400 text-zinc-950' : 'bg-zinc-800 text-zinc-500')}>{i + 1}</span>
+                <span className={cn('flex h-4 w-4 items-center justify-center rounded-full font-mono text-[9px]', open ? 'bg-sd-mint text-sd-base' : 'bg-sd-line text-sd-sec-mid')}>{i + 1}</span>
                 {s.name}
               </button>
             )
@@ -121,34 +121,34 @@ export function InvestigationMethod() {
           const step = METHOD_STEPS.find((s) => s.id === openStep)!
           const idx = METHOD_STEPS.findIndex((s) => s.id === openStep)
           return (
-            <div className="mt-2.5 rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
+            <div className="mt-2.5 rounded-md border border-sd-line bg-sd-surface/60 p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-500/15 font-mono text-[10px] font-bold text-teal-300">{idx + 1}</span>
-                <span className="text-[12px] font-bold text-zinc-100">{step.name}</span>
-                <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-teal-300">answers: {step.question}</span>
-                <span className="ml-auto font-mono text-[9px] text-zinc-600">step {idx + 1} / {METHOD_STEPS.length}</span>
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sd-mint/15 font-mono text-[10px] font-bold text-sd-mint-text">{idx + 1}</span>
+                <span className="text-[12px] font-bold text-sd-ink">{step.name}</span>
+                <span className="rounded bg-sd-line px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-mint-text">answers: {step.question}</span>
+                <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">step {idx + 1} / {METHOD_STEPS.length}</span>
               </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-zinc-300">{step.plain}</p>
-              <div className="mt-2 flex gap-2.5 rounded-md border border-amber-500/20 bg-amber-500/[0.05] p-2.5">
-                <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <p className="text-[10px] leading-relaxed text-zinc-400"><span className="font-semibold text-amber-300">Think of it like: </span>{step.analogy}</p>
+              <p className="mt-2 text-[11px] leading-relaxed text-sd-sec-strong">{step.plain}</p>
+              <div className="mt-2 flex gap-2.5 rounded-md border border-sd-sevhigh-btn/20 bg-sd-sevhigh-btn/[0.05] p-2.5">
+                <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-sevhigh" />
+                <p className="text-[10px] leading-relaxed text-sd-sec"><span className="font-semibold text-sd-sevhigh">Think of it like: </span>{step.analogy}</p>
               </div>
               <div className="mt-2.5 grid gap-3 lg:grid-cols-[1fr_auto]">
                 <div>
-                  <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">What you actually do</div>
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">What you actually do</div>
                   <ul className="mt-1 space-y-1">
                     {step.actions.map((a, i) => (
-                      <li key={i} className="flex gap-1.5 text-[10px] leading-relaxed text-zinc-400">
-                        <span className="font-mono text-teal-500/70">{i + 1}.</span> {a}
+                      <li key={i} className="flex gap-1.5 text-[10px] leading-relaxed text-sd-sec">
+                        <span className="font-mono text-sd-mint/70">{i + 1}.</span> {a}
                       </li>
                     ))}
                   </ul>
                 </div>
                 <div className="lg:w-56">
-                  <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Pro technique</div>
-                  <p className="mt-1 rounded-md border border-teal-500/20 bg-teal-500/5 p-2 text-[10px] leading-relaxed text-teal-200/90">{step.technique}</p>
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Pro technique</div>
+                  <p className="mt-1 rounded-md border border-sd-mint/20 bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-mint-wash/90">{step.technique}</p>
                   <Button size="sm" variant="outline"
-                    className="mt-2 h-6 w-full gap-1 border-teal-500/40 px-2 text-[10px] font-semibold text-teal-300 hover:bg-teal-500/10 hover:text-teal-200"
+                    className="mt-2 h-6 w-full gap-1 border-sd-mint/40 px-2 text-[10px] font-semibold text-sd-mint-text hover:bg-sd-mint/10 hover:text-sd-mint-wash"
                     onClick={() => setView(step.practice.viewId)}>
                     <ExternalLink className="h-3 w-3" /> Practice in {step.practice.label} →
                   </Button>
@@ -160,17 +160,17 @@ export function InvestigationMethod() {
       </Tilt>
 
       {/* ============ guided practice case ============ */}
-      <section className="glow-violet rounded-lg border border-violet-500/25 bg-violet-500/[0.03] p-4">
+      <section className="glow-violet rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/[0.03] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-violet-300 shadow-[inset_0_0_0_1px_rgba(59, 130, 246,0.25)]">
+          <span className="flex items-center gap-1.5 rounded-full bg-sd-cobalt/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text shadow-[inset_0_0_0_1px_rgba(59, 130, 246,0.25)]">
             <FlaskConical className="h-3.5 w-3.5" /> Guided practice case
           </span>
-          <span className="font-mono text-[10px] text-zinc-400">{CASE_ID.toUpperCase()} · {CASE_TITLE}</span>
-          <span className="text-[10px] text-zinc-500">you are the on-call analyst — every call is yours, wrong picks cost nothing</span>
+          <span className="font-mono text-[10px] text-sd-sec">{CASE_ID.toUpperCase()} · {CASE_TITLE}</span>
+          <span className="text-[10px] text-sd-sec-mid">you are the on-call analyst — every call is yours, wrong picks cost nothing</span>
           {closed ? (
-            <span className="ml-auto flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> CASE CLOSED</span>
+            <span className="ml-auto flex items-center gap-1 rounded bg-sd-mint/15 px-2 py-0.5 text-[10px] font-bold text-sd-mint"><CheckCircle2 className="h-3.5 w-3.5" /> CASE CLOSED</span>
           ) : (
-            <span className="ml-auto font-mono text-[10px] text-zinc-500">{solved}/{CASE_SIM.length} calls made · +{CASE_STAGE_XP} XP each</span>
+            <span className="ml-auto font-mono text-[10px] text-sd-sec-mid">{solved}/{CASE_SIM.length} calls made · +{CASE_STAGE_XP} XP each</span>
           )}
         </div>
 
@@ -178,46 +178,46 @@ export function InvestigationMethod() {
         <div className="mt-3 flex items-center gap-1.5">
           {CASE_SIM.map((s, i) => (
             <button key={s.id} onClick={() => { setStageIdx(i); setWrongPick(null) }} title={s.title}
-              className={cn('h-1.5 rounded-full transition-all', i === curIdx ? 'w-8 bg-violet-400' : progress.methodStages[s.id] ? 'w-3 bg-emerald-400/70' : 'w-3 bg-zinc-700 hover:bg-zinc-600')} />
+              className={cn('h-1.5 rounded-full transition-all', i === curIdx ? 'w-8 bg-sd-cobalt-mid' : progress.methodStages[s.id] ? 'w-3 bg-sd-mint/70' : 'w-3 bg-sd-line-soft hover:bg-sd-sec-dim')} />
           ))}
-          <span className="ml-2 font-mono text-[9px] text-zinc-600">stage {curIdx + 1} of {CASE_SIM.length}</span>
+          <span className="ml-2 font-mono text-[9px] text-sd-sec-dim">stage {curIdx + 1} of {CASE_SIM.length}</span>
         </div>
 
         {closed && stageIdx === null ? (
-          <div className="mt-3 rounded-md border border-emerald-500/30 bg-emerald-500/[0.06] p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300"><CheckCircle2 className="h-4 w-4" /> Case closed — you ran the full method end-to-end</div>
-            <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">
+          <div className="mt-3 rounded-md border border-sd-mint/30 bg-sd-mint/[0.06] p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-sd-mint-text"><CheckCircle2 className="h-4 w-4" /> Case closed — you ran the full method end-to-end</div>
+            <p className="mt-1 text-[10px] leading-relaxed text-sd-sec">
               You validated the alert, pivoted the scope, preserved volatile evidence first, rebuilt the attack chain, mapped it, documented it defensibly and made the response call. That is the same shape as every real investigation — now run it again on the live platform alerts, and drill the habits below.
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <Button size="sm" variant="outline" className="h-6 gap-1 border-zinc-700 px-2 text-[10px] text-zinc-400 hover:text-zinc-200"
+              <Button size="sm" variant="outline" className="h-6 gap-1 border-sd-line-soft px-2 text-[10px] text-sd-sec hover:text-sd-ink-2"
                 onClick={() => { setStageIdx(0); setWrongPick(null) }}>
                 <RefreshCw className="h-3 w-3" /> Review from stage 1
               </Button>
-              <Button size="sm" variant="outline" className="h-6 gap-1 border-violet-500/40 px-2 text-[10px] font-semibold text-violet-300 hover:bg-violet-500/10"
+              <Button size="sm" variant="outline" className="h-6 gap-1 border-sd-cobalt/40 px-2 text-[10px] font-semibold text-sd-cobalt-fixed-text hover:bg-sd-cobalt/10"
                 onClick={() => setView('triage')}>
                 <ExternalLink className="h-3 w-3" /> Run it live in Alert Triage →
               </Button>
             </div>
           </div>
         ) : stage ? (
-          <div className="mt-3 rounded-md border border-zinc-800 bg-zinc-900/60 p-3">
+          <div className="mt-3 rounded-md border border-sd-line bg-sd-surface/60 p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-violet-300">{stage.badge}</span>
-              <span className="text-[11px] font-bold text-zinc-100">{stage.title}</span>
-              {stageSolved ? <span className="ml-auto flex items-center gap-1 text-[9px] font-bold text-emerald-400"><CheckCircle2 className="h-3 w-3" /> SOLVED</span> : null}
+              <span className="rounded bg-sd-cobalt/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-cobalt-fixed-text">{stage.badge}</span>
+              <span className="text-[11px] font-bold text-sd-ink">{stage.title}</span>
+              {stageSolved ? <span className="ml-auto flex items-center gap-1 text-[9px] font-bold text-sd-mint"><CheckCircle2 className="h-3 w-3" /> SOLVED</span> : null}
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-300">{stage.story}</p>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-sd-sec-strong">{stage.story}</p>
 
             {/* the screen you see */}
-            <div className="mt-2 rounded-md border border-zinc-800 bg-zinc-950/80 p-2.5 font-mono text-[10px] leading-relaxed text-zinc-400">
+            <div className="mt-2 rounded-md border border-sd-line bg-sd-base/80 p-2.5 font-mono text-[10px] leading-relaxed text-sd-sec">
               {stage.evidence.map((line, i) => (
-                <div key={i} className={cn('whitespace-pre-wrap', line.startsWith('—') ? 'text-zinc-600' : line.startsWith('ALERT') || line.startsWith('ENRICH') || line.startsWith('LIVE') || line.startsWith('CASE') || line.startsWith('MITRE') ? 'text-amber-300/90' : '')}>{line}</div>
+                <div key={i} className={cn('whitespace-pre-wrap', line.startsWith('—') ? 'text-sd-sec-dim' : line.startsWith('ALERT') || line.startsWith('ENRICH') || line.startsWith('LIVE') || line.startsWith('CASE') || line.startsWith('MITRE') ? 'text-sd-sevhigh/90' : '')}>{line}</div>
               ))}
             </div>
 
-            <div className="mt-2.5 flex items-start gap-1.5 text-[11px] font-semibold text-zinc-200">
-              <ShieldQuestion className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-400" /> {stage.prompt}
+            <div className="mt-2.5 flex items-start gap-1.5 text-[11px] font-semibold text-sd-ink-2">
+              <ShieldQuestion className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-cobalt-mid" /> {stage.prompt}
             </div>
             <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
               {stage.choices.map((c, ci) => {
@@ -227,9 +227,9 @@ export function InvestigationMethod() {
                     onClick={() => answerStage(stage, ci)}
                     className={cn(
                       'rounded-md border px-2.5 py-1.5 text-left text-[10px] leading-snug transition-colors',
-                      stageSolved && c.ok ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-violet-500/50 hover:text-zinc-200',
+                      stageSolved && c.ok ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-line bg-sd-surface text-sd-sec hover:border-sd-cobalt/50 hover:text-sd-ink-2',
                       stageSolved && !c.ok && 'opacity-40',
-                      showWrong && 'border-red-500/50 bg-red-500/10 text-red-300',
+                      showWrong && 'border-sd-sevcrit-btn-soft/50 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit',
                     )}>
                     {c.text}
                     {stageSolved && c.ok ? <Check className="ml-1.5 inline h-3 w-3" /> : null}
@@ -239,58 +239,58 @@ export function InvestigationMethod() {
             </div>
 
             {wrongPick !== null ? (
-              <p className="mt-2 rounded border border-red-500/25 bg-red-500/[0.06] p-2 text-[10px] leading-relaxed text-red-300/90">
+              <p className="mt-2 rounded border border-sd-sevcrit-btn-soft/25 bg-sd-sevcrit-btn-soft/[0.06] p-2 text-[10px] leading-relaxed text-sd-sevcrit/90">
                 Not that one — {stage.choices[wrongPick].feedback} Try again: wrong picks cost nothing.
               </p>
             ) : null}
 
             {stageSolved ? (
               <div className="mt-2.5 space-y-2">
-                <p className="rounded border border-emerald-500/25 bg-emerald-500/[0.06] p-2 text-[10px] leading-relaxed text-emerald-300/90">
+                <p className="rounded border border-sd-mint/25 bg-sd-mint/[0.06] p-2 text-[10px] leading-relaxed text-sd-mint-text/90">
                   {stage.choices.find((c) => c.ok)?.feedback}
                 </p>
-                <p className="rounded border border-teal-500/20 bg-teal-500/5 p-2 text-[10px] leading-relaxed text-teal-200/90">
+                <p className="rounded border border-sd-mint/20 bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-mint-wash/90">
                   <span className="font-semibold">What a real analyst adds: </span>{stage.teach}
                 </p>
                 {curIdx < CASE_SIM.length - 1 ? (
-                  <Button size="sm" className="h-7 gap-1 bg-cyan-500 px-3 text-[10px] font-bold text-zinc-950 hover:bg-cyan-400 shadow-sm"
+                  <Button size="sm" className="h-7 gap-1 bg-sd-cobalt px-3 text-[10px] font-bold text-sd-base hover:bg-sd-cobalt-deep shadow-sm"
                     onClick={() => { setStageIdx(curIdx + 1); setWrongPick(null) }}>
                     Next stage: {CASE_SIM[curIdx + 1].badge.toLowerCase()} <ChevronDown className="h-3 w-3 rotate-[-90deg]" />
                   </Button>
                 ) : (
-                  <Button size="sm" className="h-7 gap-1 bg-emerald-600 px-3 text-[10px] font-bold text-white hover:bg-emerald-500"
+                  <Button size="sm" className="h-7 gap-1 bg-sd-mint px-3 text-[10px] font-bold text-white hover:bg-sd-mint"
                     onClick={() => setStageIdx(null)}>
                     <CheckCircle2 className="h-3 w-3" /> Close the case
                   </Button>
                 )}
               </div>
             ) : (
-              <p className="mt-2 text-[9px] text-zinc-600">Make the call — wrong picks get an explanation and a retry, correct ones lock in with +{CASE_STAGE_XP} XP.</p>
+              <p className="mt-2 text-[9px] text-sd-sec-dim">Make the call — wrong picks get an explanation and a retry, correct ones lock in with +{CASE_STAGE_XP} XP.</p>
             )}
           </div>
         ) : null}
       </section>
 
       {/* ============ how to learn investigation properly ============ */}
-      <section className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+      <section className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-zinc-800 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-zinc-300">
+          <span className="flex items-center gap-1.5 rounded-full bg-sd-line px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-strong">
             <Dumbbell className="h-3.5 w-3.5" /> How to learn investigation properly
           </span>
-          <span className="text-[10px] text-zinc-500">the practice system — same habits guided platforms and real SOC leads drill into juniors</span>
+          <span className="text-[10px] text-sd-sec-mid">the practice system — same habits guided platforms and real SOC leads drill into juniors</span>
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {STUDY_CARDS.map((c, i) => (
-            <div key={c.id} className="rounded-md border border-zinc-800/70 bg-zinc-900/60 p-3">
+            <div key={c.id} className="rounded-md border border-sd-line/70 bg-sd-surface/60 p-3">
               <div className="flex items-center gap-1.5">
-                <ListChecks className="h-3.5 w-3.5 shrink-0 text-teal-400" />
-                <span className="text-[11px] font-bold text-zinc-100">{c.title}</span>
+                <ListChecks className="h-3.5 w-3.5 shrink-0 text-sd-mint" />
+                <span className="text-[11px] font-bold text-sd-ink">{c.title}</span>
               </div>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-400">{c.plain}</p>
-              <p className="mt-2 rounded border border-amber-500/20 bg-amber-500/[0.05] p-2 text-[10px] leading-relaxed text-amber-200/90">
+              <p className="mt-1.5 text-[10px] leading-relaxed text-sd-sec">{c.plain}</p>
+              <p className="mt-2 rounded border border-sd-sevhigh-btn/20 bg-sd-sevhigh-btn/[0.05] p-2 text-[10px] leading-relaxed text-sd-sevhigh-text/90">
                 <Microscope className="mr-1 inline h-3 w-3" /><span className="font-semibold">Drill: </span>{c.drill}
               </p>
-              <span className="mt-1.5 block font-mono text-[9px] text-zinc-600">habit {i + 1} / {STUDY_CARDS.length}</span>
+              <span className="mt-1.5 block font-mono text-[9px] text-sd-sec-dim">habit {i + 1} / {STUDY_CARDS.length}</span>
             </div>
           ))}
         </div>

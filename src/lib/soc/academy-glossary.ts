@@ -1,6 +1,6 @@
 // ============================================================
 // CyberRange SOC — Field Glossary (Academy 3.0)
-// The vocabulary of the SOC floor, L1 → L3: 250+ terms across
+// The vocabulary of the SOC floor, L1 → L3: 305 terms across
 // eight categories, cross-linked via `related`. Every term is
 // real vocabulary used on real shifts — no filler.
 // Integrity is enforced by scripts/audit-academy.ts and
@@ -332,6 +332,6 @@ export const FIELD_GLOSSARY: GlossaryTerm[] = [
   { term: 'ISO/IEC 27001', def: 'The international ISMS standard — an auditable certificate that a security management program exists and operates. The cert auditors care about; the SOC feeds its controls.', cat: 'Core Concepts', related: ['GRC', 'SOC 2'] },
   { term: 'SOC 2', def: 'Attestation report on service-organization controls (security, availability, confidentiality...). Type I = point in time; Type II = over a period — customers ask for Type II.', cat: 'Core Concepts', related: ['ISO/IEC 27001'] },
   { term: 'PCI DSS', def: 'Payment card industry standard for handling cardholder data — network segmentation, logging, monitoring duties land directly on the SOC (and "we don\'t store PANs" must be proven).', cat: 'Core Concepts', related: ['GRC'] },
-  { term: 'GDPR 72-hour rule', def: 'Personal-data breaches must be notified to the regulator within 72 hours of awareness. The clock starts at awareness — which is why severity criteria name a privacy trigger.', cat: 'Core Concepts', related: ['Severity vs Priority'] },
+  { term: 'GDPR 72-hour rule', def: 'Personal-data breaches must be notified to the regulator within 72 hours of awareness (Article 33, unless the breach is unlikely to result in a risk), and to affected individuals when the breach presents a high risk (Article 34 threshold). A processor notifies its controller without undue delay; the controller carries the regulatory clock. The clock starts at awareness — which is why severity criteria name a privacy trigger.', cat: 'Core Concepts', related: ['Severity vs Priority'] },
   { term: 'NIS2', def: 'EU directive raising cybersecurity obligations for essential/important entities — risk management, incident reporting (24h early warning, 72h notification) and management accountability.', cat: 'Core Concepts', related: ['GDPR 72-hour rule', 'GRC'] },
 ]

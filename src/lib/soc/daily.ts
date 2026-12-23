@@ -1,5 +1,5 @@
 // ============================================================
-// CyberRange SOC — v30 #5: Daily Challenge
+// BlueTeamDeck SOC — v30 #5: Daily Challenge
 // One curated scenario per calendar day. The pick is seeded
 // from the date string, so everyone who opens the site on the
 // same day gets the SAME scenario (same template, same tier,
@@ -184,7 +184,7 @@ function medalOf(pct: number): string {
 export function shareText(spec: DailySpec, run: DailyRunLite, streak: number): string {
   const modeLabel = spec.mode === 'ir' ? 'Incident Response' : spec.mode === 'hunt' ? 'Threat Hunt' : spec.mode === 'shift' ? 'Shift Triage' : spec.mode === 'independent' ? 'Independent' : 'Guided'
   return [
-    `${medalOf(run.pct)} CyberRange Daily #${spec.dayNumber}`,
+    `${medalOf(run.pct)} BlueTeamDeck Daily #${spec.dayNumber}`,
     `${spec.title} · ${spec.level} ${modeLabel}`,
     `${run.pct}% · ${run.hintsUsed} hint${run.hintsUsed === 1 ? '' : 's'} · ${fmtClock(run.durationSec)}`,
     streak > 1 ? `🔥 ${streak}-day streak` : 'Day 1 — streak started',

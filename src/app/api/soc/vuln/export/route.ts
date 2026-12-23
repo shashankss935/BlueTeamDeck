@@ -10,7 +10,7 @@ export async function GET() {
     return new Response(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="cyberrange-soc-findings.csv"',
+        'Content-Disposition': 'attachment; filename="blueteamdeck-findings.csv"',
         'Cache-Control': 'no-store',
       },
     })

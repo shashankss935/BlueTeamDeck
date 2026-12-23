@@ -145,7 +145,7 @@ const QUESTIONS: ExamQuestion[] = [
 export const CTI_EXAM: SocExam = balanceExam({
   id: 'cti',
   name: 'CTI-401 Cyber Threat Intelligence Certification',
-  difficulty: 'Medium',
+  difficulty: 'Hard',
   tier: 'L3',
   blurb: 'The CTI-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — PIRs and the intelligence lifecycle, collection and source evaluation, F3EAD and structured analytic techniques, actor profiling and clusters, attribution costs, malware and infrastructure intelligence, ransomware ecosystems and the fraud economy, statecraft and geopolitics, OSINT and dark-web tradecraft, STIX/TAXII/MISP/OpenCTI, operationalization and stakeholder products, sharing communities, disruption operations and post-takedown ecosystems, and AI in the intelligence cycle — plus 10 hands-on intel-investigation cases (IOC pivoting, campaign clustering, feed grading, attribution support, operationalization). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
   passPct: 0.7,

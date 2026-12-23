@@ -16,8 +16,10 @@ import {
   USERNAMES, MALICIOUS_DOMAINS, enrichmentFor, makeAlertId,
 } from './ids'
 import { buildEvidence, metaForKey } from './evidence'
+import { typeIdFor } from '../training/type-map'
 import { applyVariant, pickVariant, frequencyOf, frequencyMultiplier } from './variants'
 import { BATCH1_TEMPLATES } from './catalogue-v601-b1'
+import { TIERED_PATTERN_TEMPLATES } from './patterns-index'
 import './catalogue-v601-b1-meta' // registers KEY_META merge, variants, look-alikes, frequencies
 import { registerBaseVariantsForAll, registerExpandedVariants } from './catalogue-v601-b1-meta'
 import { BATCH2_TEMPLATES } from './catalogue-v601-b2'
@@ -25,10 +27,20 @@ import './catalogue-v601-b2-meta'
 import { BATCH3_TEMPLATES } from './catalogue-v601-b3'
 import './catalogue-v601-b3-meta'
 import { BATCH4_TEMPLATES } from './catalogue-v601-b4'
-import './catalogue-v601-b4-meta' // also registers NEW_CHAINS + NEW_BURST_FAMILIES
+// v215 BATCH 1 (A5): the finance/AppSec+AI/endpoint banks — 66 new
+// templates with authored tierBand + estates.
+import { BATCH215_FINANCE_TEMPLATES } from './catalogue-v215-finance'
+import { BATCH215_APPSEC_TEMPLATES } from './catalogue-v215-appsec-ai'
+import { BATCH215_ENDPOINT_TEMPLATES } from './catalogue-v215-endpoint'
+// v215: KEY_META + level-fit + email registry for the 66 new templates.
+import './catalogue-v215-meta'
+import './catalogue-v601-b4-meta' // also registers NEW_CHAINS + NEW_BURST_FAMILIES + b4 KEY_META
 import { NEW_CHAINS } from './catalogue-v601-b4-meta'
-import { productFor, riskScoreFor, entitiesForAlert, huntQueriesFor } from './siem'
+import { productFor, productLabelForEstate, riskScoreFor, entitiesForAlert, huntQueriesFor } from './siem'
 import { levelsForKey } from './level-fit'
+import { tierBandForKey } from './tier-band'
+import { buildPacket } from './packet'
+import type { EstateKey } from './estates'
 
 /** v48 R7: version stamp for the template library. Bumped by hand whenever a
  *  template's content changes (payload, evidence, ground truth); attempts and
@@ -39,12 +51,22 @@ export const TEMPLATE_VERSION = '2026-11-14.2'
 export type AlertContent = Omit<EngineAlert, 'id' | 'createdAt'>
 
 export interface AlertTemplate {
+  /** v121: public difficulty stamp — the p1/p2/p3 tier ladder;
+   *  resolved through difficultyFor at compile time. */
+  difficulty?: 'easy' | 'medium' | 'hard'
   key: string
   type: string
   source: string
   severity: Severity
   weight: number
   gen: (ctx?: ChainContext) => AlertContent
+  /* v215 BATCH 1 (A2): authored tier-band override. Absent → derived
+   * from the level-fit table (L1/L2) or the curated L3_BASIC list. */
+  tierBand?: 'L1' | 'L2' | 'L3_BASIC' | 'L3_DEEP'
+  /* v215 BATCH 1 (A3): estates this template's story belongs to.
+   * Absent → available in every estate (the default for the 609
+   * existing templates). Estate-specific stories list their homes. */
+  estates?: string[]
 }
 
 const ext = (ctx?: ChainContext) => ctx?.extIP ?? pick(EXTERNAL_IPS)
@@ -1359,20 +1381,26 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
   // ---- v13 benign-lookalike expansion (FP / BTP practice set) ----
   {
     key: 'software-update-powershell', type: 'Script Blocked', source: 'EDR', severity: 'Medium', weight: 5,
-    gen: () => ({
+    gen: () => {
+      // v67(a): one host + one patch-day drawn ONCE and shared across
+      // prose, hostname and rawLog — no independent re-picks per field.
+      const host = pick(WORKSTATIONS)
+      const day = pick(['Tuesday', 'Wednesday', 'Thursday'])
+      return {
       type: 'Script Blocked', source: 'EDR', severity: 'Medium',
       title: 'Encoded PowerShell execution from management agent',
-      description: `EDR flagged an encoded PowerShell command on ${pick(WORKSTATIONS)} launched by the RMM management service. The script decodes to a software-update installation routine and the activity falls inside the ${pick(['Tuesday', 'Wednesday', 'Thursday'])} patch window; publisher is the internal software-distribution service account.`,
+      description: `EDR flagged an encoded PowerShell command on ${host} launched by the RMM management service. The script decodes to a software-update installation routine and the activity falls inside the ${day} patch window; publisher is the internal software-distribution service account.`,
       srcIP: pick(INTERNAL_IPS), dstIP: pick(INTERNAL_IPS), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
-      hostname: pick(WORKSTATIONS), username: 'svc_rmm',
-      rawLog: `{"ts":"${logTs(5)}","event":"4688","host":"${pick(WORKSTATIONS)}","parent":"rmm-agent.exe","proc":"powershell.exe","cmd":"-enc ${hex(48)}","decoded":"Install-SoftwareUpdate -Package '2026-${rr(1, 12)}-cumulative' -Source 'dist.corp.example'","publisher":"svc_rmm","change_window":"patch-tuesday","signature":"dist.corp.example verified"}`,
+      hostname: host, username: 'svc_rmm',
+      rawLog: `{"ts":"${logTs(5)}","event":"4688","host":"${host}","parent":"rmm-agent.exe","proc":"powershell.exe","cmd":"-enc ${hex(48)}","decoded":"Install-SoftwareUpdate -Package '2026-${rr(1, 12)}-cumulative' -Source 'dist.corp.example'","publisher":"svc_rmm","change_window":"patch-${day.toLowerCase()}","signature":"dist.corp.example verified"}`,
       mitreId: 'T1059.001', mitreName: 'Command & Scripting Interpreter: PowerShell', mitreTactic: 'Execution',
       groundTruth: 'Benign True Positive',
       triageGuide: 'Encoded PowerShell always deserves scrutiny — now identify the ACTOR behind it. Which parent process launched it, what does the decoded payload do, who signed the package, and does the timing match an approved change window?',
       why: 'The behavior pattern (encoded PowerShell from a user-writable context) is exactly what malware abuses — but here the parent is the RMM agent, the decoded payload is a signed update routine, and the timing matches the approved patch window. Authorized administration: benign true positive.',
       actions: ['Verify the parent process is the RMM agent', 'Decode the command and match it to the change record', 'Confirm the package signature and distribution source', 'Add the RMM script pattern to the EDR allowlist to stop repeat alerts'],
       enrichment: enrichmentFor('clean'),
-    }),
+      }
+    },
   },
   {
     key: 'new-hire-anomaly', type: 'UEBA Anomaly', source: 'UEBA', severity: 'Medium', weight: 4,
@@ -1399,13 +1427,18 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
     key: 'vpn-geo-change', type: 'Impossible Travel', source: 'IAM', severity: 'High', weight: 4,
     gen: () => {
       const count = rr(9,40)
+      // v67(a): one user + one geo pair drawn ONCE, shared across prose,
+      // username and rawLog — the corroboration facts must agree.
+      const user = pick(USERNAMES)
+      const prev = pick(['Frankfurt, DE', 'Amsterdam, NL', 'Dublin, IE'])
+      const curr = pick(['Chicago, US', 'Austin, US', 'Toronto, CA'])
       return {
       type: 'Impossible Travel', source: 'IAM', severity: 'High',
       title: 'Sign-in from new country for remote-work user',
-      description: `Impossible-travel detection fired for ${pick(USERNAMES)}: previous sign-in ${pick(['Frankfurt, DE', 'Amsterdam, NL', 'Dublin, IE'])}, current sign-in ${pick(['Chicago, US', 'Austin, US', 'Toronto, CA'])}, gap ${count} hours. MFA was satisfied each time and the new geo matches an active travel request.`,
+      description: `Impossible-travel detection fired for ${user}: previous sign-in ${prev}, current sign-in ${curr}, gap ${count} hours. MFA was satisfied each time and the new geo matches an active travel request.`,
       srcIP: ext(), dstIP: int(), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
-      hostname: 'vpn-gateway', username: pick(USERNAMES),
-      rawLog: `{"ts":"${logTs(15)}","event":"signin","user":"${pick(USERNAMES)}","prev_geo":"${pick(['Frankfurt, DE', 'Amsterdam, NL'])}","curr_geo":"${pick(['Chicago, US', 'Austin, US'])}","delta_h":${count},"mfa":"push approved","device":"known device hash","travel_request":"TRV-${rr(1000, 9999)} active","risk_engine":"impossible_travel"}`,
+      hostname: 'vpn-gateway', username: user,
+      rawLog: `{"ts":"${logTs(15)}","event":"signin","user":"${user}","prev_geo":"${prev}","curr_geo":"${curr}","delta_h":${count},"mfa":"push approved","device":"known device hash","travel_request":"TRV-${rr(1000, 9999)} active","risk_engine":"impossible_travel"}`,
       mitreId: 'T1078', mitreName: 'Valid Accounts', mitreTactic: 'Stealth',
       groundTruth: 'False Positive',
       triageGuide: 'Impossible travel is a high-value signal — but geography can be legitimate. Corroborate: MFA result, device familiarity, and whether an approved travel request covers the location change. A real takeover usually shows DENIED MFA or unknown devices.',
@@ -1705,7 +1738,7 @@ const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
     },
   },
   {
-    key: 'file-download-execute', type: 'Malware', source: 'EDR', severity: 'High', weight: 5,
+    key: 'file-download-execute', type: 'Malware', source: 'EDR', severity: 'High', weight: 9,
     gen: (ctx) => {
       const sha = hex(64)
       const fname = 'flash_player_update.exe'
@@ -1872,7 +1905,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
     },
   },
   {
-    key: 'rd-loader-tooling', type: 'Tooling', source: 'Threat Intel', severity: 'Low', weight: 3,
+    key: 'rd-loader-tooling', type: 'Tooling', source: 'Threat Intel', severity: 'Low', weight: 9,
     gen: (ctx) => {
       const attackerDomain = dom(ctx)
       const smallCount = rr(2,9)
@@ -2080,7 +2113,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
   },
   // ---- Collection (was: 2) ----
   {
-    key: 'coll-mailbox-rule', type: 'Collection', source: 'Email Gateway', severity: 'High', weight: 5,
+    key: 'coll-mailbox-rule', type: 'Collection', source: 'Email Gateway', severity: 'High', weight: 9,
     gen: (ctx) => {
       const extIp = ext(ctx)
       const victimUser = user(ctx)
@@ -2265,7 +2298,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
     },
   },
   {
-    key: 'impact-security-tools-killed', type: 'Impact', source: 'EDR', severity: 'High', weight: 5,
+    key: 'impact-security-tools-killed', type: 'Impact', source: 'EDR', severity: 'High', weight: 9,
     gen: (ctx) => {
       const srcIntIp = int(ctx)
       const dstIntIp = int(ctx)
@@ -2288,7 +2321,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
     },
   },
   {
-    key: 'impact-mass-encryption', type: 'Ransomware', source: 'EDR', severity: 'Critical', weight: 4,
+    key: 'impact-mass-encryption', type: 'Ransomware', source: 'EDR', severity: 'Critical', weight: 9,
     gen: (ctx) => {
       const srcIntIp = int(ctx)
       const dstIntIp = int(ctx)
@@ -2363,7 +2396,51 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
   },
 ]
 
-export const ALERT_TEMPLATES: AlertTemplate[] = [...ATTACK_TEMPLATES, ...CATALOGUE_TEMPLATES, ...NOISE_TEMPLATES, ...PLAYBOOK_V16_TEMPLATES, ...GAPFILL_V24_TEMPLATES, ...BATCH1_TEMPLATES, ...BATCH2_TEMPLATES, ...BATCH3_TEMPLATES, ...BATCH4_TEMPLATES]
+// v121/v123: every template carries its public difficulty stamp — the
+// Triage queue's Easy/Medium/Hard ladder. difficultyFor() resolves by
+// program category → p1-/p2-/p3- tier prefix → type rules → group base.
+// Stamped here (assembly time) so buildAlert copies it onto every alert.
+import { difficultyFor, type TemplateGroup } from './template-difficulty'
+
+const TEMPLATE_GROUPS: Array<[AlertTemplate[], TemplateGroup]> = [
+  [ATTACK_TEMPLATES, 'attack'], [CATALOGUE_TEMPLATES, 'catalogue'], [NOISE_TEMPLATES, 'noise'],
+  [PLAYBOOK_V16_TEMPLATES, 'playbook'], [GAPFILL_V24_TEMPLATES, 'gapfill'],
+  [BATCH1_TEMPLATES, 'batch1'], [BATCH2_TEMPLATES, 'batch2'], [BATCH3_TEMPLATES, 'batch3'], [BATCH4_TEMPLATES, 'batch4'],
+  // v104 tiered patterns (p1/p2/p3-): the seeded relay stories and tier
+  // variants are catalogue citizens — buildAlert and the v79 email
+  // registry see them like any batch template.
+  [TIERED_PATTERN_TEMPLATES, 'catalogue'],
+  // v215 BATCH 1 (A5): finance/AppSec+AI/endpoint banks.
+  [BATCH215_FINANCE_TEMPLATES, 'catalogue'],
+  [BATCH215_APPSEC_TEMPLATES, 'catalogue'],
+  [BATCH215_ENDPOINT_TEMPLATES, 'catalogue'],
+]
+
+export const ALERT_TEMPLATES: AlertTemplate[] = (() => {
+  // v104: the tiered pattern corpus joins the catalogue — first listing
+  // wins so no key appears twice (the tiered specs re-list some batch
+  // template keys by design; their compiled form carries the tier data).
+  const out: AlertTemplate[] = []
+  const seen = new Set<string>()
+  for (const [group, groupTag] of TEMPLATE_GROUPS) {
+    for (const t of group) {
+      if (seen.has(t.key)) continue
+      seen.add(t.key)
+      out.push({ ...t, difficulty: difficultyFor(t.key, groupTag, { category: metaForKey(t.key)?.category }) })
+    }
+  }
+  return out
+})()
+
+// v72 ENG FIX: key index + lookup used by the detection engine's boot-time
+// self-check (mini-services/soc-engine) and the training engine. Map lookup
+// replaces the O(n) find-per-chain-step the pre-merge engine ran.
+export const TEMPLATE_BY_KEY: ReadonlyMap<string, AlertTemplate> = new Map(
+  ALERT_TEMPLATES.map((t) => [t.key, t]),
+)
+export function templateByKey(key: string): AlertTemplate | undefined {
+  return TEMPLATE_BY_KEY.get(key)
+}
 
 // v63.2 ORDER FIX: variant assembly runs ONCE here, after every batch meta
 // module has registered its anchored families — (1) expand each anchored
@@ -2380,12 +2457,17 @@ registerBaseVariantsForAll(ALERT_TEMPLATES)
 export interface ChainDef {
   key: string
   label: string
+  /** v215 BATCH 1 (A2): seat eligibility band — an L1 seat NEVER
+   *  draws L3-only chains. 'L1' = L1-eligible family (the classic
+   *  phish→click→malware→C2, insider USB→cloud); 'L3' = deep/stealth
+   *  chains (inside the L3 80% campaign budget). Default 'L3'. */
+  band?: 'L1' | 'L2' | 'L3'
   steps: Array<{ template: string; delaySec: [number, number] }>
 }
 
 export const CHAINS: ChainDef[] = [ /* v60.1: core chains; NEW_CHAINS (b4) appended below */
   {
-    key: 'recon-to-breach', label: 'Recon → Brute Force → Compromise → C2',
+    key: 'recon-to-breach', label: 'Recon → Brute Force → Compromise → C2', band: 'L2',
     steps: [
       { template: 'port-scan', delaySec: [0, 0] },
       { template: 'ssh-bruteforce', delaySec: [3, 7] },
@@ -2394,7 +2476,7 @@ export const CHAINS: ChainDef[] = [ /* v60.1: core chains; NEW_CHAINS (b4) appen
     ],
   },
   {
-    key: 'phish-to-c2', label: 'Phishing → Click → Malware → C2',
+    key: 'phish-to-c2', label: 'Phishing → Click → Malware → C2', band: 'L1',
     steps: [
       { template: 'phishing-attachment', delaySec: [0, 0] },
       { template: 'phishing-url-click', delaySec: [3, 6] },
@@ -2403,7 +2485,7 @@ export const CHAINS: ChainDef[] = [ /* v60.1: core chains; NEW_CHAINS (b4) appen
     ],
   },
   {
-    key: 'ransomware-kill-chain', label: 'Phishing → Malware → Lateral → Ransomware',
+    key: 'ransomware-kill-chain', label: 'Phishing → Malware → Lateral → Ransomware', band: 'L3',
     steps: [
       { template: 'phishing-url-click', delaySec: [0, 0] },
       { template: 'malware-dropper', delaySec: [3, 6] },
@@ -2412,21 +2494,21 @@ export const CHAINS: ChainDef[] = [ /* v60.1: core chains; NEW_CHAINS (b4) appen
     ],
   },
   {
-    key: 'insider-departure', label: 'Insider: USB copy → Cloud upload',
+    key: 'insider-departure', label: 'Insider: USB copy → Cloud upload', band: 'L1',
     steps: [
       { template: 'insider-usb', delaySec: [0, 0] },
       { template: 'data-exfil', delaySec: [4, 8] },
     ],
   },
   {
-    key: 'cloud-key-chain', label: 'Leaked CI key → Discovery → Exfil attempt',
+    key: 'cloud-key-chain', label: 'Leaked CI key → Discovery → Exfil attempt', band: 'L2',
     steps: [
       { template: 'cloud-key', delaySec: [0, 0] },
       { template: 'data-exfil', delaySec: [4, 8] },
     ],
   },
   {
-    key: 'identity-abuse', label: 'Phish → OAuth abuse → Mail exfil',
+    key: 'identity-abuse', label: 'Phish → OAuth abuse → Mail exfil', band: 'L2',
     steps: [
       { template: 'phishing-url-click', delaySec: [0, 0] },
       { template: 'oauth-abuse', delaySec: [3, 6] },
@@ -2434,7 +2516,7 @@ export const CHAINS: ChainDef[] = [ /* v60.1: core chains; NEW_CHAINS (b4) appen
     ],
   },
   {
-    key: 'cloud-takeover', label: 'MFA fatigue → Cloud console → Public bucket',
+    key: 'cloud-takeover', label: 'MFA fatigue → Cloud console → Public bucket', band: 'L3',
     steps: [
       { template: 'mfa-fatigue', delaySec: [0, 0] },
       { template: 'cloud-suspicious-login', delaySec: [3, 6] },
@@ -2450,6 +2532,55 @@ export const CHAINS: ChainDef[] = [ /* v60.1: core chains; NEW_CHAINS (b4) appen
 // startChain picks them up; definitions live in the b4 meta module
 // (single-sourced, imported once).
 CHAINS.push(...(NEW_CHAINS as unknown as ChainDef[]))
+
+// v215 BATCH 1 (A5): three new campaign chains, seat-budgeted.
+//  (a) exposed API → stolen partner token → whitelisted-server payout
+//      fraud (L2, bfsi — the finance flagship chain);
+//  (b) poisoned PR/ticket → T1698 indirect injection → T1700 agentic
+//      exfil (L3, AI);
+//  (c) ClickFix → dropper → C2 (L2 — the endpoint lure chain).
+CHAINS.push(
+  {
+    key: 'exposed-api-payout-fraud', label: 'Exposed API → Stolen Partner Token → Whitelisted Payout Fraud', band: 'L2',
+    steps: [
+      { template: 'swagger-admin-exposed', delaySec: [0, 0] },
+      { template: 'partner-bank-token-leak', delaySec: [4, 8] },
+      { template: 'whitelisted-payout-fraud', delaySec: [4, 7] },
+    ],
+  },
+  {
+    key: 'poisoned-pr-ai-exfil', label: 'Poisoned PR/Ticket → Indirect Prompt Injection → AI Exfiltration', band: 'L3',
+    steps: [
+      { template: 'p3-supply-action-poison', delaySec: [0, 0] },
+      { template: 'indirect-injection-ticket', delaySec: [4, 8] },
+      { template: 'ai-exfil-coding-agent', delaySec: [4, 7] },
+    ],
+  },
+  {
+    key: 'clickfix-stealer-c2', label: 'ClickFix → Malware dropper → C2 beacon', band: 'L2',
+    steps: [
+      { template: 'clickfix-powershell', delaySec: [0, 0] },
+      { template: 'malware-dropper', delaySec: [3, 6] },
+      { template: 'c2-beacon', delaySec: [4, 8] },
+    ],
+  },
+)
+
+/** v215 BATCH 1 (A2): the chain's seat-eligibility band (authored band
+ *  wins; fallback = the deepest step tierBand — an L3_DEEP step makes a
+ *  chain L3, an L2 step makes it L2). */
+export function chainBandOf(chain: ChainDef): 'L1' | 'L2' | 'L3' {
+  if (chain.band) return chain.band
+  let sawL2 = false
+  for (const step of chain.steps) {
+    const t = templateByKey(step.template)
+    if (!t) continue
+    const band = tierBandForKey(t.key, t.tierBand)
+    if (band === 'L3_DEEP') return 'L3'
+    if (band === 'L2' || band === 'L3_BASIC') sawL2 = true
+  }
+  return sawL2 ? 'L2' : 'L1'
+}
 
 /** v60 P1.3 (revised): weighted catalogue pick with anti-repeat
  *  sampling. `recent` is the caller's recent-history window (last K
@@ -2483,6 +2614,25 @@ export function weightedTemplate(rng?: Rng | (() => number), recent?: readonly s
   return ALERT_TEMPLATES[0]
 }
 
+// v215 BATCH 1 (A6): placeholder sanitiser — after generation, no
+// bare {word} braces may survive in the served strings (an authored
+// slip would otherwise leak the template skeleton into a live
+// alert). Known placeholder names get replaced by the alert's REAL
+// entities; unknown single-word braces collapse to an honest dash.
+// JSON objects in raw logs never match: their braces always contain
+// quotes or colons, which the token pattern forbids.
+const PLACEHOLDER_RE = /\{([a-zA-Z0-9_]{1,20})\}/g
+function scrubPlaceholders(s: string, fill: Record<string, string>): string {
+  return s.replace(PLACEHOLDER_RE, (m, name: string) => {
+    const known = name.toLowerCase()
+    for (const [k, v] of Object.entries(fill)) {
+      if (known.includes(k) && v) return v
+    }
+    if (/^(n\d+|count|num|amount|total)$/.test(known)) return '12'
+    return '—'
+  })
+}
+
 export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: string, chainLabel?: string): EngineAlert {
   // v60.1 P1B: variant application — the pick uses the MODULE rand stream
   // (pinned by setSeed), so same seed replays the same variants. A template
@@ -2503,7 +2653,14 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
   const createdAt = new Date().toISOString()
   const meta = metaForKey(t.key)
   const evidence = buildEvidence({ key: t.key, a: content, ctx, chainId, chainLabel, createdAt })
-  const prod = productFor(content.source)
+  // v120: the server stamps the investigation type + level suitability in
+  // buildAlert — every alert carries them, matching the resolver exactly
+  // (typeIdFor over templateKey → type label → category).
+  const investigationType = typeIdFor(t.key, t.type, meta?.category ?? content.category)
+  // v215 (A3): estate-aware product label — the authentic SOURCE is
+  // preserved; only the product/vendor line retunes to the estate.
+  const estate = (ctx?.estate ?? undefined) as EstateKey | undefined
+  const prod = estate ? productLabelForEstate(content.source, estate) : productFor(content.source)
   const riskScore = riskScoreFor({
     severity: content.severity,
     confidence: meta?.confidence,
@@ -2513,8 +2670,55 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
   })
   const entities = entitiesForAlert({ ...content, endpoint: evidence.endpoint, file: evidence.file, email: evidence.email, cloud: evidence.cloud })
   const huntQueries = huntQueriesFor({ ...content, category: meta?.category, detectionRule: meta?.rule, entities })
+  // v215 (A6): the sanitiser pass — catches authored placeholder slips
+  // (the spec's exact set: {host} {user} {domain} {ip} {n1} …). Runs over
+  // title/description/rawLog/triageGuide/why/actions BEFORE the packet
+  // reads actions[0], so no skeleton leaks into the tier ladder either.
+  const fill: Record<string, string> = {
+    host: content.hostname, user: content.username, username: content.username,
+    domain: content.hostname, ip: content.srcIP, srcip: content.srcIP,
+  }
+  content.title = scrubPlaceholders(content.title, fill)
+  content.description = scrubPlaceholders(content.description, fill)
+  content.rawLog = scrubPlaceholders(content.rawLog, fill)
+  content.triageGuide = scrubPlaceholders(content.triageGuide, fill)
+  if (content.why) content.why = scrubPlaceholders(content.why, fill)
+  if (content.actions?.length) content.actions = content.actions.map((x) => scrubPlaceholders(x, fill))
+
+  // v215 (A1): the investigation packet — verdict-safe, built from the
+  // alert's own entities + estate profile. Rides the public wire.
+  const eventTimeIso = ctx?.stageEventTs ?? isoMinus(createdAt, rr(20, 90))
+  const packet = buildPacket({
+    key: t.key,
+    type: content.type,
+    source: content.source,
+    product: prod.product,
+    eventTime: eventTimeIso,
+    detectionRule: meta?.rule,
+    assetRole: meta?.role,
+    zone: meta?.zone,
+    category: meta?.category ?? content.category,
+    username: content.username,
+    hostname: content.hostname,
+    srcIP: content.srcIP,
+    dstIP: content.dstIP,
+    chainLabel,
+    levels: levelsForKey(t.key),
+    actions: content.actions,
+    corp: evidence.corp,
+    estate,
+    enrichment: content.enrichment,
+  })
   return {
     ...content,
+    investigationType,
+    // v215 BATCH 1: estate + tierBand + packet ride every built alert
+    companyEstate: estate as string | undefined,
+    tierBand: tierBandForKey(t.key, t.tierBand),
+    packet,
+    // v121: the public difficulty stamp rides every built alert (copied
+    // from the template; survives both redaction paths — non-grading).
+    difficulty: t.difficulty,
     id: `${makeAlertId()}-${hex(3)}`,
     chainId,
     chainLabel,
@@ -2527,7 +2731,7 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
     // original event time: the campaign's canonical stage time for chain
     // alerts (gold-standard clock), else shortly before detection (data
     // quality rule — never after the detection instant)
-    eventTime: ctx?.stageEventTs ?? isoMinus(createdAt, rr(20, 90)),
+    eventTime: eventTimeIso,
     lastUpdated: createdAt,
     assetRole: meta?.role,
     networkZone: meta?.zone,

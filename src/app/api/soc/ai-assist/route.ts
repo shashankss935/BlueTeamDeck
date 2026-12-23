@@ -1,18 +1,38 @@
 import { NextResponse } from 'next/server'
 import { getZai } from '@/lib/soc/zai'
+import { chatModelBody } from '@/lib/soc/ai-model'
 import { getAlertById } from '@/lib/soc/store'
+// v211: the v153 offline-rules fallback for BOTH modes this route serves —
+// written + unit-tested, never connected (see ai-assist-fallback.ts).
+import { aiAssistFallback } from '@/lib/soc/ai-assist-fallback'
+// v211: cold-isolate parity — every other alert-detail route (alert/[id],
+// search, intel/lookup, mail) ticks the deterministic feed before reading
+// the pool; without it, a fresh isolate only knows the stale seed snapshot
+// and getAlertById misses every feed-generated id (the AI Analyst tab then
+// 500'd on the first ask after a cold start).
+import { maybeAutoFeedTick } from '@/lib/soc/serverless-feed'
+// v211.1: platform guard — per-IP throttle (20 asks/min: a human analyst
+// asking a question every 3 s is already aggressive) + a 256 KiB body cap
+// before any parsing. The 429 shape ({ok:false,error} + Retry-After) lands
+// in the existing client error path, which falls back to the offline
+// mentor — a rate-limited ask degrades gracefully instead of breaking.
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120
+export const maxDuration = 60
 
 export async function POST(req: Request) {
+  const g = await guard(req, { route: 'ai-assist', limit: 20, windowMs: 60_000, maxBodyBytes: 262_144 })
+  if (!g.ok) return g.response!
+  // v211: parsed OUTSIDE the try so the offline fallback in the catch
+  // handler can reuse it (the guard already capped + parsed it).
+  const body = (g.body ?? {}) as {
+    alertId?: string
+    question?: string
+    level?: 'L1' | 'L2' | 'L3'
+    mode?: 'triage' | 'landscape'
+  }
   try {
-    const body = (await req.json()) as {
-      alertId?: string
-      question?: string
-      level?: 'L1' | 'L2' | 'L3'
-      mode?: 'triage' | 'landscape'
-    }
 
     // ========================================================
     // LANDSCAPE MODE — the internet-connected AI analyst.
@@ -59,7 +79,7 @@ export async function POST(req: Request) {
         `[${i + 1}] ${s.title}${s.date ? ` (${s.date})` : ''} — ${s.host}\n    ${s.snippet}\n    ${s.url}`,
       ).join('\n\n')
 
-      const system = `You are the AI Threat Radar analyst inside CyberRange SOC — a senior threat-intelligence analyst briefing a SOC trainee.
+      const system = `You are the AI Threat Radar analyst inside BlueTeamDeck SOC — a senior threat-intelligence analyst briefing a SOC trainee.
 ${grounded ? `You ran a LIVE web search seconds ago and the real results are below. GROUND your answer in them: cite sources inline as [1], [2] (the numbered entries). If the results are thin for part of the question, say so honestly instead of guessing.` : `The live web search returned nothing this time — answer from your own knowledge but OPEN by saying the live check failed and the answer may not reflect the very latest activity.`}
 
 Rules:
@@ -72,6 +92,7 @@ Rules:
         : `Trainee question: ${question}`
 
       const completion = await zai.chat.completions.create({
+        ...chatModelBody(),
         messages: [
           { role: 'assistant', content: system },
           { role: 'user', content: user },
@@ -93,6 +114,11 @@ Rules:
     // so the mentor teaches HOW to decide instead of spoiling the answer.
     // ========================================================
     if (!body.alertId) return NextResponse.json({ error: 'alertId required' }, { status: 400 })
+
+    // v211: derive the deterministic window first so this isolate can
+    // resolve feed-generated alert ids (same cold-boot pattern as the
+    // alert detail / search / intel routes).
+    maybeAutoFeedTick()
 
     const a = await getAlertById(body.alertId)
     if (!a) return NextResponse.json({ error: 'alert not found' }, { status: 404 })
@@ -134,7 +160,7 @@ Rules:
       L3: 'The trainee is an L3 senior analyst / threat hunter. CHALLENGE assumptions: probe their hypothesis quality, critique detection logic and tuning options, surface blind spots and benign lookalikes, and hold them to senior reporting standards (assumptions, limitations, residual risk).',
     }
 
-    const system = `You are the AI mentor inside CyberRange SOC, a security-operations-center training simulator. You are a senior SOC analyst (15 years experience, GCIH/GCFA) coaching a trainee who is triaging an alert.
+    const system = `You are the AI mentor inside BlueTeamDeck SOC, a security-operations-center training simulator. You are a senior SOC analyst (15 years experience, GCIH/GCFA) coaching a trainee who is triaging an alert.
 
 ${levelStyles[body.level ?? 'L1'] ?? levelStyles.L1}
 
@@ -151,6 +177,7 @@ Rules:
 
     const zai = await getZai()
     const completion = await zai.chat.completions.create({
+      ...chatModelBody(),
       messages: [
         { role: 'assistant', content: system },
         { role: 'user', content: user },
@@ -163,6 +190,16 @@ Rules:
     return NextResponse.json({ reply })
   } catch (e) {
     console.error('[api/soc/ai-assist]', e)
+    // v211: graceful degradation. The alert AI Analyst tab (triage mode)
+    // and the Threat Radar analyst (landscape mode) were the only AI
+    // surfaces on the platform that hard-failed with a bare 500 on an
+    // AI-less host (ZAI_API_KEY unset — the deployed default). The
+    // verdict-safe deterministic mentor answers instead, honestly
+    // labelled as the offline rules.
+    try {
+      const fb = await aiAssistFallback(body)
+      if (fb) return NextResponse.json({ reply: fb.reply, fallback: true })
+    } catch { /* fall through to the honest 500 */ }
     return NextResponse.json({ error: 'AI assistant unavailable' }, { status: 500 })
   }
 }

@@ -151,8 +151,55 @@ export async function getZai(): Promise<ZaiInstance> {
   // constructor is typed private — hence the ctor cast)
   const Ctor = ZAI as unknown as new (cfg: ZaiConfig) => ZaiInstance
   const zai: ZaiInstance = new Ctor(cfg)
-  g.__socZaiInstance = zai
-  return zai
+  // v211.1: PER-CALL TIMEOUT. The SDK methods carry no AbortSignal and a
+  // hung upstream call used to pin the serverless function until the
+  // platform maxDuration kill (60 s) — the route could never reach its own
+  // graceful-degradation path (offline mentors, browser-TTS fallback).
+  // Every method call now races a timeout (default 45 s, a comfortable
+  // margin under the 60 s platform cap; tune via ZAI_CALL_TIMEOUT_MS).
+  // On timeout the promise REJECTS — the existing catch handlers in every
+  // route fall back exactly like a failed call. The abandoned request dies
+  // with the isolate.
+  g.__socZaiInstance = withCallTimeout(zai) as ZaiInstance
+  return g.__socZaiInstance
+}
+
+/** Race one SDK call against the timeout budget. */
+function raceTimeout<T>(p: Promise<T>): Promise<T> {
+  const ms = zaiCallTimeoutMs()
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`z-ai call timed out after ${Math.round(ms / 1000)}s`)), ms)
+    p.then(
+      (v) => { clearTimeout(t); resolve(v) },
+      (e) => { clearTimeout(t); reject(e) },
+    )
+  })
+}
+
+function zaiCallTimeoutMs(): number {
+  const raw = Number(process.env.ZAI_CALL_TIMEOUT_MS ?? 45_000)
+  return Number.isFinite(raw) && raw >= 1_000 ? raw : 45_000
+}
+
+/** Deep-wrap every method of the SDK instance so each call is raced
+ *  against the timeout. Property reads pass through untouched. */
+function withCallTimeout(obj: unknown): unknown {
+  return new Proxy(obj as object, {
+    get(target, prop, receiver) {
+      const v = Reflect.get(target, prop, receiver)
+      if (typeof v === 'function') {
+        // preserve the SDK's own `this` binding, race the returned promise
+        const fn = v as (...args: unknown[]) => unknown
+        return (...args: unknown[]) => {
+          const out = fn.apply(target, args)
+          // async methods return promises; the (unlikely) sync ones pass through
+          return out && typeof (out as Promise<unknown>).then === 'function' ? raceTimeout(out as Promise<unknown>) : out
+        }
+      }
+      if (v && typeof v === 'object') return withCallTimeout(v)
+      return v
+    },
+  })
 }
 
 /** Non-throwing probe — lets routes answer "not configured"

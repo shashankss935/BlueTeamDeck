@@ -14,7 +14,7 @@ export const DET_ENRICH: TrackEnrichment = {
 
   'det-01': {
     intro: 'Detection engineering is a lifecycle discipline, not rule-writing: hypothesis → authoring → testing → deployment → monitoring → tuning/deprecation, with every transition owned and evidenced. This lesson establishes the lifecycle as the frame every subsequent skill plugs into — the difference between content that compounds and content that decays.',
-    prereqs: ['l3-06'],
+    prereqs: ['m0-06', 'l3-06'],
     baseline: [
       { context: 'Lifecycle state tracking', normal: 'Every rule carries its state, owner, validation date and next review; transitions are logged events', suspicious: 'Rules without states (everything implicitly "production" forever); ownership lost at author-departure; validations that predate major telemetry changes', note: 'The state IS the governance: a rule whose state nobody knows is a rule nobody owns' },
       { context: 'Hypothesis provenance', normal: 'Every rule cites its origin: a case, a hunt, intel, a purple finding — the "why does this exist" trail', suspicious: 'Rules that exist because "we found it in a blog once"; content whose original rationale is folklore', note: 'Provenance drives evolution: when the originating case-class disappears, the rule\'s next review knows to ask whether it should too' },

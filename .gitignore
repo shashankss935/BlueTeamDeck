@@ -42,7 +42,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+# local-* means scratch files named local-*, NOT the v203 interview hook
 local-*
+!src/components/soc/interview/local-asr.ts
 .claude
 .z-ai-config
 *.log
@@ -83,3 +85,41 @@ scripts/docpdf/
 scripts/report-assets/
 scripts/socdoc_body.pdf
 scripts/socdoc_cover.pdf
+
+# v201: regenerable cloud stage (scripts/build-cloud-stage.sh) — contains
+# Windows-illegal filenames from the Next bundler (e.g. "[externals]_node:module_*.js"
+# — a colon is illegal on NTFS, it broke zip extraction on Windows 0x80070057)
+.zcode-site/
+
+# v208-clean-push: exclude regenerable archives, uploads, backups, sandbox artifacts
+/download/
+/upload/
+/db-backups/
+/.merge-backup/
+/.zscripts/
+*.bak
+*.bak-*
+*.pyc
+
+# U1: generated prisma clients (sqlite mirror) — always generated at build, never committed
+prisma/generated/
+
+# v221 payload hygiene: the overlay transport payloads (parts + tars +
+# transport stages) are regenerable build outputs — they must NEVER ride
+# the source payload (the post-ship index pollution that re-added
+# overlay-parts/, overlay-v209/ and overlay-v220/ shipped ~180 MB of
+# binary dead weight into the packaging index and nearly repeated the
+# v220 deploy failure class).
+/overlay-parts/
+/overlay-v209/
+/overlay-v220/
+/overlay-v221/
+# v221: workspace artifacts that never belong in a clone (local-only:
+# dev seed, uploads, deliverables, tool scratch, the tar artifact)
+/db/
+/prisma/db/
+/tool-results/
+/backups/
+/--width
+scripts/**/body*.pdf
+scripts/**/cover.pdf

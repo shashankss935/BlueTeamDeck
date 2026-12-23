@@ -15,16 +15,18 @@ import { cn } from '@/lib/utils'
 
 export const TOUR_DONE_KEY = 'soc-tour-done'
 
-interface TourStep {
+export interface TourStep {
   title: string
   text: string
   /** CSS selector of the element to spotlight; omit for a centered welcome/close */
   target?: string
 }
 
-const STEPS: TourStep[] = [
+// v185: exported — the exam-choice test pins the tour's target contract
+// (only shell nav buttons; nothing inside the Academy exam runner).
+export const STEPS: TourStep[] = [
   {
-    title: 'Welcome to CyberRange SOC',
+    title: 'Welcome to BlueTeamDeck SOC',
     text: 'This is a live training SOC: a detection engine streams alerts continuously, and every view you see works on that live estate. Take the 60-second tour — you can restart it anytime from the ⌘K palette.',
   },
   {
@@ -118,31 +120,31 @@ export function OnboardingTour() {
       {spotRect ? (
         <span
           aria-hidden
-          className="pointer-events-none fixed z-[95] rounded-lg ring-2 ring-cyan-400/90 shadow-[0_0_0_4px_rgba(129,140,248,0.15)] transition-all duration-300"
+          className="pointer-events-none fixed z-[95] rounded-lg ring-2 ring-sd-cobalt-deep/90 shadow-[0_0_0_4px_rgba(129,140,248,0.15)] transition-all duration-300"
           style={{ top: spotRect.top - 4, left: spotRect.left - 4, width: spotRect.width + 8, height: spotRect.height + 8 }}
         />
       ) : null}
       {/* card */}
-      <div role="dialog" aria-label="Onboarding tour" className="fixed z-[96] w-[360px] max-w-[calc(100vw-24px)] rounded-xl border border-violet-500/40 bg-zinc-900/95 p-4 shadow-[0_8px_40px_rgba(0,0,0,0.5)] backdrop-blur" style={cardStyle}>
+      <div role="dialog" aria-label="Onboarding tour" className="fixed z-[96] w-[360px] max-w-[calc(100vw-24px)] rounded-xl border border-sd-cobalt/40 bg-sd-surface/95 p-4 shadow-[0_8px_40px_rgba(0,0,0,0.5)] backdrop-blur" style={cardStyle}>
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-violet-400">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-sd-cobalt-mid">
             <Compass className="h-3 w-3" /> tour · {step + 1}/{STEPS.length}
           </div>
-          <button aria-label="Skip tour" onClick={finish} className="text-zinc-500 transition-colors hover:text-zinc-300"><X className="h-3.5 w-3.5" /></button>
+          <button aria-label="Skip tour" onClick={finish} className="text-sd-sec-mid transition-colors hover:text-sd-sec-strong"><X className="h-3.5 w-3.5" /></button>
         </div>
-        <h3 className="mt-1.5 text-sm font-bold text-zinc-100">{s.title}</h3>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-zinc-400">{s.text}</p>
+        <h3 className="mt-1.5 text-sm font-bold text-sd-ink">{s.title}</h3>
+        <p className="mt-1 text-[11.5px] leading-relaxed text-sd-sec">{s.text}</p>
         <div className="mt-3 flex items-center justify-between">
           <div className="flex gap-1">
             {STEPS.map((_, i) => (
-              <span key={i} className={cn('h-1.5 w-1.5 rounded-full transition-colors', i === step ? 'bg-violet-400' : i < step ? 'bg-violet-400/50' : 'bg-zinc-700')} />
+              <span key={i} className={cn('h-1.5 w-1.5 rounded-full transition-colors', i === step ? 'bg-sd-cobalt-mid' : i < step ? 'bg-sd-cobalt-mid/50' : 'bg-sd-line-soft')} />
             ))}
           </div>
           <div className="flex gap-1.5">
             {step > 0 ? (
               <Button size="sm" variant="outline" className="h-7 px-2.5 text-[10px]" onClick={() => setStep(step - 1)}>Back</Button>
             ) : null}
-            <Button size="sm" className="h-7 bg-violet-600 px-3 text-[10px] font-bold text-white hover:bg-violet-500" onClick={() => (last ? finish() : setStep(step + 1))}>
+            <Button size="sm" className="h-7 bg-sd-cobalt-btn-deep px-3 text-[10px] font-bold text-white hover:bg-sd-cobalt" onClick={() => (last ? finish() : setStep(step + 1))}>
               {last ? 'Start working' : 'Next'}
             </Button>
           </div>

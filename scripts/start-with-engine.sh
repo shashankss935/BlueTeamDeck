@@ -35,7 +35,14 @@ fi
 # passes ~50MB (the supervisor log is append-only and grows forever).
 [ -f engine.log ] && [ "$(stat -c%s engine.log 2>/dev/null || echo 0)" -gt 52428800 ] && : > engine.log
 
-bun scripts/engine-supervisor.mjs >> engine.log 2>&1 &
+# v71 any-environment: the supervisor itself is plain ESM — run it with
+# Bun when available, otherwise plain Node. (The ENGINE runtime inside
+# the supervisor is detected separately; see engine-supervisor.mjs.)
+if command -v bun >/dev/null 2>&1; then
+  bun scripts/engine-supervisor.mjs >> engine.log 2>&1 &
+else
+  node scripts/engine-supervisor.mjs >> engine.log 2>&1 &
+fi
 SUP_PID=$!
 # v67: preserve $? — a hard `exit 0` in the EXIT trap used to swallow an
 # exit 1 from the script body (nobody was told the stack failed to boot).
@@ -70,15 +77,22 @@ web_server_loop() {
   # orphaned server from a previous stack) — the loop would otherwise
   # burn its 5 attempts racing the orphan and report a false "crash loop".
   if curl -s -o /dev/null --connect-timeout 1 "http://127.0.0.1:3000/" 2>/dev/null; then
-    echo "[stack] FATAL: port 3000 already answers — an old web server is still alive. Kill it (pkill -f 'bun --smol') and restart the stack." >&2
+    echo "[stack] FATAL: port 3000 already answers — an old web server is still alive. Kill it (pkill -f 'standalone/server.js'; pkill -f 'bun --smol') and restart the stack." >&2
     exit 1
   fi
+  # v71 any-environment: prefer `bun --smol` (more frequent GC — keeps
+  # the standalone server's heap far from small-memory OOM ceilings),
+  # fall back to plain `node` when Bun is not installed. The standalone
+  # server.js is pure CommonJS output — Node runs it identically.
+  if command -v bun >/dev/null 2>&1; then
+    web_cmd=(bun --smol .next/standalone/server.js)
+  else
+    web_cmd=(node .next/standalone/server.js)
+  fi
   while true; do
-    echo "[stack] starting web server (attempt $((attempts + 1)))"
+    echo "[stack] starting web server (attempt $((attempts + 1)), runtime: ${web_cmd[0]})"
     started_at=$(date +%s)
-    # --smol: more frequent GC — keeps the standalone server's heap far
-    # from the sandbox OOM ceiling under sustained load.
-    NODE_ENV=production bun --smol .next/standalone/server.js >> server.log 2>&1 &
+    NODE_ENV=production "${web_cmd[@]}" >> server.log 2>&1 &
     WEB_PID=$!
     wait "$WEB_PID"
     local rc=$?

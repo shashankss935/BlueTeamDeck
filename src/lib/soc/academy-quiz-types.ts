@@ -14,6 +14,9 @@ export interface QuizQuestion {
   answer: number
   explain: string
   hint?: string
+  /** v152: per-option explanations — surfaced on a correct attempt's
+   *  graded result (never in the stripped GET delivery). */
+  optionNotes?: Array<string | undefined>
 }
 
 /** One quiz entry in the server-side bank: per lesson or per module rewind. */
@@ -34,6 +37,8 @@ export interface QuizGradeResult {
   correct: boolean
   answerIndex: number
   explain: string
+  /** v152: per-option explanations (correct attempts only). */
+  optionNotes?: Array<string | undefined>
 }
 
 /** Questions per lesson knowledge check — enforced by scripts/audit-academy.ts.

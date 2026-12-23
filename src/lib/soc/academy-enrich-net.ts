@@ -14,7 +14,7 @@ export const NET_ENRICH: TrackEnrichment = {
 
   'net-01': {
     intro: 'Every network investigation bottoms out in the same question: what actually crossed the wire? This lesson builds the layered mental model — frames, packets, segments, application data — that lets you read any capture or flow record and know which layer produced which field, and therefore what each log source can and cannot tell you.',
-    prereqs: ['l1-03'],
+    prereqs: ['m0-04', 'l1-03'],
     baseline: [
       { context: 'Layer attribution of evidence', normal: 'Analysts name the layer a field belongs to (MAC = L2, IP = L3, ports = L4, URI = L7) before interpreting it', suspicious: 'Layer confusion: expecting MAC addresses across routers, judging "ports" in a firewall log as application truth', note: 'The layer model is an evidence model: each telemetry source sees one or two layers, and its claims stop there' },
       { context: 'Encapsulation intuition', normal: 'Reading a capture, analysts can say what headers wrap the payload at each hop and what changed en route', suspicious: 'Surprise that the same conversation shows different source addresses at different capture points', note: 'NAT and tunneling rewrite headers; the payload survives — the fact that powers both attack hiding and forensics' },

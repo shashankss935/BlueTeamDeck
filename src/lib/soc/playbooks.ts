@@ -129,10 +129,37 @@ export const PLAYBOOKS: Playbook[] = [
   },
 ]
 
+// BATCH 6 (v219) — merge semantics REPAIRED: canonical steps stay,
+// amendments append by order. The v14 contract silently REPLACED the
+// whole step list with the amendment rows the moment ONE custom step
+// existed (playbookStepsFor returned the amended array alone), so
+// adding step 1 to a 6-step runbook made the UI show 1 step. Pinned
+// by tests/batch6-playbooks-career.test.ts.
 export function playbookStepsFor(pb: Playbook, amended: Array<{ id: string; order: number; title: string; description: string; amended: boolean }>): PlaybookStep[] {
   if (!amended.length) return pb.steps
-  return amended
+  const custom = amended
     .slice()
     .sort((a, b) => a.order - b.order)
-    .map((a) => ({ id: a.id, title: a.title, description: a.description, amended: a.amended }))
+    .map((a) => ({ id: a.id, title: a.title, description: a.description, amended: true }))
+  return [...pb.steps, ...custom]
+}
+
+/** BATCH 6 — metadata for a runbook the analyst authored in the UI.
+ * Base runbooks resolve their metadata from PLAYBOOKS; only custom
+ * ones carry this slice. `custom: true` marks an authored runbook
+ * (deletable, fully reorderable). */
+export interface CustomPlaybookMeta {
+  title: string
+  description: string
+  icon: string
+  severity: 'Critical' | 'High' | 'Medium'
+  appliesTo: string[]
+}
+
+/** The runbook slice the state wire ships (additive: `custom` only
+ * exists on authored runbooks). */
+export interface PlaybookSlice {
+  id: string
+  steps: PlaybookStep[]
+  custom?: CustomPlaybookMeta
 }

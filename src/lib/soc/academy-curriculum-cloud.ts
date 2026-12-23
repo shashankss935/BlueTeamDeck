@@ -18,7 +18,7 @@ export const CLOUD_TRACK: AcademyTrack = {
   meta: {
     audience: 'L2 analysts and SOC teams moving into cloud-centric estates — Microsoft 365, Entra ID and AWS.',
     difficulty: 'Advanced — cloud & identity operations',
-    prerequisites: 'SOC-201 (Investigation & Response) or equivalent L2 experience — identity attacks, log analysis and incident scoping are assumed.',
+    prerequisites: 'SOC-201 (Investigation & Response) or equivalent L2 experience — identity attacks, log analysis and incident scoping are assumed. Absolute beginners: the Module 0 on-ramp (m0-05 users and permissions) is the revision path.',
     outcomes: [
       'Read Entra ID sign-in and M365 unified audit logs as forensic evidence, including error-code triage',
       'Investigate OAuth consent abuse, app registrations and token theft as identity incidents',

@@ -34,24 +34,24 @@ import {
 
 const LEVEL_TONE: Record<TrackLevel, { chip: string; bar: string; text: string; ring: string; glow: string }> = {
   L1: {
-    chip: 'border-teal-500/40 bg-teal-500/10 text-teal-300',
-    bar: 'from-teal-400 to-emerald-400',
-    text: 'text-teal-300',
-    ring: 'border-teal-500/50',
+    chip: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text',
+    bar: 'from-sd-mint to-sd-mint',
+    text: 'text-sd-mint-text',
+    ring: 'border-sd-mint/50',
     glow: 'shadow-sm',
   },
   L2: {
-    chip: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-    bar: 'from-amber-400 to-orange-400',
-    text: 'text-amber-300',
-    ring: 'border-amber-500/50',
+    chip: 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh',
+    bar: 'from-sd-sevhigh to-sd-orange-btn',
+    text: 'text-sd-sevhigh',
+    ring: 'border-sd-sevhigh-btn/50',
     glow: 'shadow-sm',
   },
   L3: {
-    chip: 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300',
-    bar: 'from-fuchsia-400 to-violet-400',
-    text: 'text-fuchsia-300',
-    ring: 'border-fuchsia-500/50',
+    chip: 'border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text',
+    bar: 'from-sd-cobalt-mid to-sd-cobalt-mid',
+    text: 'text-sd-cobalt-fixed-text',
+    ring: 'border-sd-cobalt/50',
     glow: 'shadow-sm',
   },
 }
@@ -163,34 +163,34 @@ export function LevelTracks({
 
     return (
       <div className="space-y-4">
-        <button onClick={() => setOpenTrack(null)} className="flex items-center gap-1 text-[11px] font-semibold text-zinc-500 transition-colors hover:text-teal-300">
+        <button onClick={() => setOpenTrack(null)} className="flex items-center gap-1 text-[11px] font-semibold text-sd-sec-mid transition-colors hover:text-sd-mint-text">
           <ChevronLeft className="h-3.5 w-3.5" /> Level ladder
         </button>
 
         {/* track header */}
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+        <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
           <div className="flex flex-wrap items-center gap-2">
             {lesson ? <lesson.icon className={cn('h-5 w-5', tone.text)} /> : null}
-            <h2 className="text-lg font-bold text-zinc-100">{track.name}</h2>
+            <h2 className="text-lg font-bold text-sd-ink">{track.name}</h2>
             <span className={cn('rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold', tone.chip)}>{track.level} · {spec.tier}</span>
             {progress.trackDone[track.id] ? (
-              <span className="ml-auto flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> TRACK COMPLETE</span>
+              <span className="ml-auto flex items-center gap-1 rounded bg-sd-mint/15 px-2 py-0.5 text-[10px] font-bold text-sd-mint"><CheckCircle2 className="h-3.5 w-3.5" /> TRACK COMPLETE</span>
             ) : (
-              <span className="ml-auto font-mono text-[10px] text-zinc-500">{done}/{track.steps.length} steps · +{spec.stepXp} XP each</span>
+              <span className="ml-auto font-mono text-[10px] text-sd-sec-mid">{done}/{track.steps.length} steps · +{spec.stepXp} XP each</span>
             )}
           </div>
-          <h3 className="mt-1 text-sm font-bold text-zinc-200">{track.title}</h3>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{track.shift}</p>
-          <div className="mt-3 flex items-start gap-2 rounded-md border border-violet-500/20 bg-violet-500/5 p-2.5">
-            <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-400" />
-            <p className="text-[11px] leading-relaxed text-zinc-300"><span className="font-semibold text-violet-300">Goal: </span>{track.goal}</p>
+          <h3 className="mt-1 text-sm font-bold text-sd-ink-2">{track.title}</h3>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-sd-sec">{track.shift}</p>
+          <div className="mt-3 flex items-start gap-2 rounded-md border border-sd-cobalt/20 bg-sd-cobalt/5 p-2.5">
+            <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-cobalt-mid" />
+            <p className="text-[11px] leading-relaxed text-sd-sec-strong"><span className="font-semibold text-sd-cobalt-fixed-text">Goal: </span>{track.goal}</p>
           </div>
           {/* progress */}
           <div className="mt-3 flex items-center gap-2">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
-              <div className={cn('h-full rounded-full bg-gradient-to-r transition-all', complete ? 'bg-emerald-400' : tone.bar)} style={{ width: `${(done / track.steps.length) * 100}%` }} />
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sd-line">
+              <div className={cn('h-full rounded-full bg-gradient-to-r transition-all', complete ? 'bg-sd-mint' : tone.bar)} style={{ width: `${(done / track.steps.length) * 100}%` }} />
             </div>
-            <span className="font-mono text-[9px] text-zinc-500">{Math.round((done / track.steps.length) * 100)}%</span>
+            <span className="font-mono text-[9px] text-sd-sec-mid">{Math.round((done / track.steps.length) * 100)}%</span>
           </div>
         </div>
 
@@ -203,9 +203,9 @@ export function LevelTracks({
                 key={i} onClick={() => setCursor(i)} title={`${i + 1}. ${s.title}`}
                 className={cn(
                   'flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[9px] font-bold transition-all',
-                  isDone ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400'
-                    : i === cursor ? cn(LEVEL_TONE[track.level].ring, 'bg-zinc-900 text-zinc-100')
-                    : 'border-zinc-800 bg-zinc-900/60 text-zinc-600 hover:border-zinc-600',
+                  isDone ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint'
+                    : i === cursor ? cn(LEVEL_TONE[track.level].ring, 'bg-sd-surface text-sd-ink')
+                    : 'border-sd-line bg-sd-surface/60 text-sd-sec-dim hover:border-sd-sec-dim',
                 )}
               >
                 {isDone ? <Check className="h-3 w-3" /> : <span>{i + 1}</span>}
@@ -215,35 +215,35 @@ export function LevelTracks({
         </div>
 
         {/* the current step */}
-        <div className={cn('rounded-lg border p-4', stepDone ? 'border-emerald-500/30 bg-emerald-500/[0.04]' : cn(tone.ring, 'bg-zinc-900/50'))}>
+        <div className={cn('rounded-lg border p-4', stepDone ? 'border-sd-mint/30 bg-sd-mint/[0.04]' : cn(tone.ring, 'bg-sd-surface/50'))}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={cn('flex h-7 w-7 items-center justify-center rounded-full border font-mono text-xs font-black', stepDone ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300' : cn(tone.chip))}>
+            <span className={cn('flex h-7 w-7 items-center justify-center rounded-full border font-mono text-xs font-black', stepDone ? 'border-sd-mint/50 bg-sd-mint/15 text-sd-mint-text' : cn(tone.chip))}>
               {stepDone ? <Check className="h-4 w-4" /> : cursor + 1}
             </span>
-            <h4 className="text-sm font-bold text-zinc-100">{step.title}</h4>
-            <span className="ml-auto font-mono text-[9px] text-zinc-600">step {cursor + 1} of {track.steps.length}</span>
+            <h4 className="text-sm font-bold text-sd-ink">{step.title}</h4>
+            <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">step {cursor + 1} of {track.steps.length}</span>
           </div>
 
             <div className="mt-3 space-y-2.5">
-              <div className="flex gap-2.5 rounded-md border border-zinc-800/70 bg-zinc-900/70 p-2.5">
-                <MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
+              <div className="flex gap-2.5 rounded-md border border-sd-line/70 bg-sd-surface/70 p-2.5">
+                <MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-sd-cobalt-deep" />
                 <div>
-                  <div className="text-[9px] font-bold uppercase tracking-wider text-cyan-400">Do this</div>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-200">{step.action}</p>
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-deep">Do this</div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-sd-ink-2">{step.action}</p>
                 </div>
               </div>
-              <div className="flex gap-2.5 rounded-md border border-zinc-800/70 bg-zinc-900/70 p-2.5">
-                <Eye className="mt-0.5 h-4 w-4 shrink-0 text-violet-400" />
+              <div className="flex gap-2.5 rounded-md border border-sd-line/70 bg-sd-surface/70 p-2.5">
+                <Eye className="mt-0.5 h-4 w-4 shrink-0 text-sd-cobalt-mid" />
                 <div>
-                  <div className="text-[9px] font-bold uppercase tracking-wider text-violet-400">What you should see</div>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-300">{step.observe}</p>
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-mid">What you should see</div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-sd-sec-strong">{step.observe}</p>
                 </div>
               </div>
-              <div className="flex gap-2.5 rounded-md border border-zinc-800/70 bg-zinc-900/70 p-2.5">
-                <Target className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+              <div className="flex gap-2.5 rounded-md border border-sd-line/70 bg-sd-surface/70 p-2.5">
+                <Target className="mt-0.5 h-4 w-4 shrink-0 text-sd-mint" />
                 <div>
-                  <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-400">Done when</div>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-300">{step.pass}</p>
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-sd-mint">Done when</div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-sd-sec-strong">{step.pass}</p>
                 </div>
               </div>
             </div>
@@ -252,24 +252,24 @@ export function LevelTracks({
               {step.linkTo ? (
                 <Button
                   size="sm" variant="outline"
-                  className="h-7 gap-1 border-cyan-500/40 px-2.5 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/10 hover:text-cyan-200"
+                  className="h-7 gap-1 border-sd-cobalt/40 px-2.5 text-[10px] font-semibold text-sd-cobalt-text hover:bg-sd-cobalt/10 hover:text-sd-cobalt-pale"
                   onClick={() => setView(step.linkTo!)}
                 >
                   Open {viewLabel(step.linkTo!)} in the live tool <ArrowRight className="h-3 w-3" />
                 </Button>
               ) : null}
               <div className="ml-auto flex items-center gap-1.5">
-                <Button size="sm" variant="outline" disabled={cursor === 0} className="h-7 gap-1 border-zinc-700 px-2.5 text-[10px] text-zinc-400"
+                <Button size="sm" variant="outline" disabled={cursor === 0} className="h-7 gap-1 border-sd-line-soft px-2.5 text-[10px] text-sd-sec"
                   onClick={() => setCursor((c) => Math.max(0, c - 1))}>
                   <ChevronLeft className="h-3 w-3" /> Prev
                 </Button>
                 {stepDone ? (
-                  <Button size="sm" variant="outline" disabled={cursor >= track.steps.length - 1} className="h-7 gap-1 border-emerald-500/40 px-3 text-[10px] font-semibold text-emerald-300"
+                  <Button size="sm" variant="outline" disabled={cursor >= track.steps.length - 1} className="h-7 gap-1 border-sd-mint/40 px-3 text-[10px] font-semibold text-sd-mint-text"
                     onClick={() => setCursor((c) => Math.min(track.steps.length - 1, c + 1))}>
                     Next step <ChevronRight className="h-3 w-3" />
                   </Button>
                 ) : (
-                  <Button size="sm" className={cn('h-7 gap-1.5 px-3 text-[10px] font-bold text-white', track.level === 'L1' ? 'bg-teal-600 hover:bg-teal-500' : track.level === 'L2' ? 'bg-amber-600 hover:bg-amber-500' : 'bg-fuchsia-600 hover:bg-fuchsia-500')}
+                  <Button size="sm" className={cn('h-7 gap-1.5 px-3 text-[10px] font-bold text-white', track.level === 'L1' ? 'bg-sd-mint-btn hover:bg-sd-mint' : track.level === 'L2' ? 'bg-sd-sevhigh-btn hover:bg-sd-sevhigh-btn' : 'bg-sd-cobalt-dim-2 hover:bg-sd-cobalt')}
                     onClick={() => completeStep(track, cursor)}>
                     <CheckCircle2 className="h-3.5 w-3.5" /> Done — +{spec.stepXp} XP
                   </Button>
@@ -280,33 +280,33 @@ export function LevelTracks({
 
         {/* completion */}
         {complete ? (
-          <div className="glow-violet rounded-lg border border-violet-500/30 bg-violet-500/[0.05] p-4">
+          <div className="glow-violet rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/[0.05] p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <Award className="h-5 w-5 text-violet-300" />
-              <h4 className="text-sm font-bold text-zinc-100">{track.name} · {track.level} track complete</h4>
-              <span className="rounded bg-violet-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-violet-300">+{spec.bonusXp} XP bonus</span>
+              <Award className="h-5 w-5 text-sd-cobalt-fixed-text" />
+              <h4 className="text-sm font-bold text-sd-ink">{track.name} · {track.level} track complete</h4>
+              <span className="rounded bg-sd-cobalt/15 px-2 py-0.5 font-mono text-[10px] font-bold text-sd-cobalt-fixed-text">+{spec.bonusXp} XP bonus</span>
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+            <p className="mt-1.5 text-[11px] leading-relaxed text-sd-sec">
               You just demonstrated: {track.goal}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {next ? (
-                <Button size="sm" className={cn('h-7 gap-1.5 px-3 text-[10px] font-bold text-white', next.level === 'L2' ? 'bg-amber-600 hover:bg-amber-500' : 'bg-fuchsia-600 hover:bg-fuchsia-500')}
+                <Button size="sm" className={cn('h-7 gap-1.5 px-3 text-[10px] font-bold text-white', next.level === 'L2' ? 'bg-sd-sevhigh-btn hover:bg-sd-sevhigh-btn' : 'bg-sd-cobalt-dim-2 hover:bg-sd-cobalt')}
                   onClick={() => open(next.id)}>
                   <ArrowRight className="h-3.5 w-3.5" /> Level up: {next.name} {next.level} — {next.title}
                 </Button>
               ) : (
-                <span className="flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                <span className="flex items-center gap-1.5 rounded-md border border-sd-mint/40 bg-sd-mint/10 px-2.5 py-1 text-[10px] font-bold text-sd-mint-text">
                   <Sparkles className="h-3.5 w-3.5" /> Full ladder climbed for this module — all three levels.
                 </span>
               )}
               {onOpenLesson ? (
-                <Button size="sm" variant="outline" className="h-7 gap-1 border-zinc-700 px-2.5 text-[10px] text-zinc-300 hover:border-cyan-500/50 hover:text-cyan-300"
+                <Button size="sm" variant="outline" className="h-7 gap-1 border-sd-line-soft px-2.5 text-[10px] text-sd-sec-strong hover:border-sd-cobalt/50 hover:text-sd-cobalt-text"
                   onClick={() => onOpenLesson(track.lessonId)}>
                   <GraduationCap className="h-3.5 w-3.5" /> Deepen it: the {lessonName(track.lessonId)} module lesson
                 </Button>
               ) : null}
-              <Button size="sm" variant="outline" className="h-7 gap-1 border-zinc-700 px-2.5 text-[10px] text-zinc-400"
+              <Button size="sm" variant="outline" className="h-7 gap-1 border-sd-line-soft px-2.5 text-[10px] text-sd-sec"
                 onClick={() => setOpenTrack(null)}>
                 <Layers className="h-3.5 w-3.5" /> Back to the ladder
               </Button>
@@ -325,16 +325,16 @@ export function LevelTracks({
   return (
     <div className="space-y-4">
       {/* ladder header */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-400/15 font-mono text-[10px] font-black text-cyan-300" title="Station 3 of your training path">3</span>
-          <Footprints className="h-4 w-4 text-cyan-400" />
-          <h3 className="text-sm font-black tracking-tight text-zinc-100">The Level Ladder</h3>
-          <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-cyan-300">new</span>
-          <span className="ml-auto font-mono text-[10px] text-zinc-500">{stepsDone}/{totalSteps} ladder steps · {Object.values(progress.trackDone).filter(Boolean).length}/{MODULE_TRACKS.length} tracks</span>
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sd-cobalt-deep/15 font-mono text-[10px] font-black text-sd-cobalt-text" title="Station 3 of your training path">3</span>
+          <Footprints className="h-4 w-4 text-sd-cobalt-deep" />
+          <h3 className="text-sm font-black tracking-tight text-sd-ink">The Level Ladder</h3>
+          <span className="rounded-full border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text">new</span>
+          <span className="ml-auto font-mono text-[10px] text-sd-sec-mid">{stepsDone}/{totalSteps} ladder steps · {Object.values(progress.trackDone).filter(Boolean).length}/{MODULE_TRACKS.length} tracks</span>
         </div>
-        <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
-          Every module, three levels: <span className="font-semibold text-teal-300">L1 walks you through it one step at a time</span>, <span className="font-semibold text-amber-300">L2 hands you a real case and your judgment</span>, <span className="font-semibold text-fuchsia-300">L3 makes you run the module like the tier that owns it</span>. Finish a track to unlock the next level&rsquo;s.
+        <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">
+          Every module, three levels: <span className="font-semibold text-sd-mint-text">L1 walks you through it one step at a time</span>, <span className="font-semibold text-sd-sevhigh">L2 hands you a real case and your judgment</span>, <span className="font-semibold text-sd-cobalt-fixed-text">L3 makes you run the module like the tier that owns it</span>. Finish a track to unlock the next level&rsquo;s.
         </p>
 
         {/* level selector */}
@@ -349,26 +349,26 @@ export function LevelTracks({
                 onClick={() => setLevel(lv.id)}
                 className={cn(
                   'rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5',
-                  active ? cn(LEVEL_TONE[lv.id].ring, 'bg-zinc-900/70', LEVEL_TONE[lv.id].glow) : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-600',
+                  active ? cn(LEVEL_TONE[lv.id].ring, 'bg-sd-surface/70', LEVEL_TONE[lv.id].glow) : 'border-sd-line bg-sd-surface/40 hover:border-sd-sec-dim',
                 )}
               >
                 <div className="flex items-center gap-2">
                   <span className={cn('rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-black', LEVEL_TONE[lv.id].chip)}>{lv.id}</span>
-                  <span className="text-[11px] font-bold text-zinc-100">{lv.tier.replace('Tier 1 · ', '').replace('Tier 2 · ', '').replace('Tier 3 · ', '')}</span>
-                  {lv.id !== 'L1' ? <Lock className="ml-auto h-3 w-3 text-zinc-600" /> : <Play className="ml-auto h-3 w-3 text-zinc-600" />}
+                  <span className="text-[11px] font-bold text-sd-ink">{lv.tier.replace('Tier 1 · ', '').replace('Tier 2 · ', '').replace('Tier 3 · ', '')}</span>
+                  {lv.id !== 'L1' ? <Lock className="ml-auto h-3 w-3 text-sd-sec-dim" /> : <Play className="ml-auto h-3 w-3 text-sd-sec-dim" />}
                 </div>
-                <p className="mt-1 text-[10px] leading-snug text-zinc-500">{lv.tagline}</p>
+                <p className="mt-1 text-[10px] leading-snug text-sd-sec-mid">{lv.tagline}</p>
                 <div className="mt-2 flex items-center gap-2">
-                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-sd-line">
                     <div className={cn('h-full rounded-full bg-gradient-to-r', LEVEL_TONE[lv.id].bar)} style={{ width: `${(lvDone / lvTracks.length) * 100}%` }} />
                   </div>
-                  <span className="font-mono text-[9px] text-zinc-500">{lvDone}/{lvTracks.length}</span>
+                  <span className="font-mono text-[9px] text-sd-sec-mid">{lvDone}/{lvTracks.length}</span>
                 </div>
               </button>
             )
           })}
         </div>
-        <p className="mt-2 text-[10px] leading-relaxed text-zinc-600">{trackLevelSpec(level).desc}</p>
+        <p className="mt-2 text-[10px] leading-relaxed text-sd-sec-dim">{trackLevelSpec(level).desc}</p>
       </div>
 
       {/* tracks of the selected level */}
@@ -384,25 +384,25 @@ export function LevelTracks({
               key={t.id} onClick={() => open(t.id)}
               className={cn(
                 'rounded-lg border p-3 text-left transition-all hover:-translate-y-0.5',
-                complete ? 'border-emerald-500/40 bg-emerald-500/5 shadow-sm hover:border-emerald-400'
-                  : started ? cn(tone.ring, 'bg-zinc-900/60 hover:border-cyan-500/50')
-                  : 'border-zinc-800 bg-zinc-900/40 hover:border-cyan-500/50 hover:shadow-sm',
+                complete ? 'border-sd-mint/40 bg-sd-mint/5 shadow-sm hover:border-sd-mint'
+                  : started ? cn(tone.ring, 'bg-sd-surface/60 hover:border-sd-cobalt/50')
+                  : 'border-sd-line bg-sd-surface/40 hover:border-sd-cobalt/50 hover:shadow-sm',
               )}
             >
               <div className="flex items-center gap-2">
-                {l ? <l.icon className={cn('h-4 w-4', complete ? 'text-emerald-400' : tone.text)} /> : null}
-                <span className="text-[11px] font-bold text-zinc-100">{t.name}</span>
+                {l ? <l.icon className={cn('h-4 w-4', complete ? 'text-sd-mint' : tone.text)} /> : null}
+                <span className="text-[11px] font-bold text-sd-ink">{t.name}</span>
                 <span className={cn('rounded border px-1 py-px font-mono text-[8px] font-black', tone.chip)}>{t.level}</span>
-                {complete ? <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-emerald-400" /> : started ? <span className="ml-auto font-mono text-[9px] text-amber-400">IN PROGRESS</span> : <Circle className="ml-auto h-3.5 w-3.5 text-zinc-600" />}
+                {complete ? <CheckCircle2 className="ml-auto h-3.5 w-3.5 text-sd-mint" /> : started ? <span className="ml-auto font-mono text-[9px] text-sd-sevhigh">IN PROGRESS</span> : <Circle className="ml-auto h-3.5 w-3.5 text-sd-sec-dim" />}
               </div>
-              <div className="mt-1 text-[11px] font-semibold text-zinc-300">{t.title}</div>
-              <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-zinc-500">{t.shift}</p>
+              <div className="mt-1 text-[11px] font-semibold text-sd-sec-strong">{t.title}</div>
+              <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-sd-sec-mid">{t.shift}</p>
               <div className="mt-2 flex items-center gap-2">
-                <div className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-800">
-                  <div className={cn('h-full rounded-full bg-gradient-to-r transition-all', complete ? 'bg-emerald-400' : tone.bar)} style={{ width: `${(done / t.steps.length) * 100}%` }} />
+                <div className="h-1 flex-1 overflow-hidden rounded-full bg-sd-line">
+                  <div className={cn('h-full rounded-full bg-gradient-to-r transition-all', complete ? 'bg-sd-mint' : tone.bar)} style={{ width: `${(done / t.steps.length) * 100}%` }} />
                 </div>
-                <span className="flex items-center gap-1 font-mono text-[9px] text-zinc-600"><ListChecks className="h-3 w-3" /> {done}/{t.steps.length}</span>
-                <span className="flex items-center gap-1 font-mono text-[9px] text-zinc-600"><Zap className="h-3 w-3" /> {trackLevelSpec(t.level).stepXp * t.steps.length + trackLevelSpec(t.level).bonusXp}</span>
+                <span className="flex items-center gap-1 font-mono text-[9px] text-sd-sec-dim"><ListChecks className="h-3 w-3" /> {done}/{t.steps.length}</span>
+                <span className="flex items-center gap-1 font-mono text-[9px] text-sd-sec-dim"><Zap className="h-3 w-3" /> {trackLevelSpec(t.level).stepXp * t.steps.length + trackLevelSpec(t.level).bonusXp}</span>
               </div>
             </button>
           )

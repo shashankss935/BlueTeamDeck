@@ -1,11 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { TrainingSelection, AnalystLevel, LearningMode, ScenarioLength } from '@/lib/soc/training/types'
-import {
-  startScenario, startFromAlert, getScenarioState, decide, requestHint,
-  completeScenario, abandonScenario, scenarioCatalog, history, readiness, recommendNext, skillProfile,
-} from '@/lib/soc/training/engine'
+import { scenarioCatalogSummaryWire } from '@/lib/soc/training/catalog-summary'
 
 export const dynamic = 'force-dynamic'
+
+// ============================================================
+// v214 — Training Lab cold-start diet + honest service contract.
+//
+// What changed and why (owner symptom: "The training service did not
+// answer… retry fails identically", mobile, 2026-12-22):
+//
+//   1. PROBE — the old ?view=state answered bare `null` when no
+//      scenario was active; the client treated that 200-null as a
+//      dead service and showed the "cold start" warning forever.
+//      Contract now: every 200 is an OBJECT — { active: null,
+//      report: null } means "healthy, nothing running".
+//   2. PING — ?view=ping answers { ok, ts } and imports NOTHING
+//      heavy (no engine, no Prisma, no db-ensure, no catalogue);
+//      cold or warm it is milliseconds. The Lab probe uses it.
+//   3. CATALOG — the 0.61 MB full-spec bank is gone from the wire:
+//      ?view=catalog now serves the DB-free summary row
+//      (key/kind/title/levels/severity/categories) from a module
+//      whose import chain is prisma-free, with CDN + browser
+//      caching (deploy-immutable). Scenario detail still ships on
+//      `start`, which returns the instance + decision DTOs.
+//   4. DIET — the engine (Prisma → db-ensure) loads ONLY for the
+//      views/actions that need it, so a cold ping/catalog/state
+//      probe pays neither the seed DB nor the schema guard until a
+//      real action runs. next.config.ts no longer traces the 2.86 MB
+//      SQLite seed into /api bundles at all (Postgres production
+//      never uses it).
+//   5. INSTRUMENTATION — every request logs view/action, status,
+//      duration, payload bytes and a cold/warm flag, so a slow hit
+//      is diagnosable from the runtime log instead of guessed at.
+// ============================================================
 
 type Body =
   | { type: 'start'; selection: TrainingSelection }
@@ -15,42 +43,121 @@ type Body =
   | { type: 'complete' }
   | { type: 'abandon' }
 
-// GET ?view=state|catalog|history|readiness|recommend
+/** first request this lambda instance ever served → cold=true in the log */
+let coldInstance = true
+
+function logHit(kind: string, status: number, t0: number, bytes?: number) {
+  const cold = coldInstance
+  coldInstance = false
+  const ms = Date.now() - t0
+  console.log(`[training] ${kind} status=${status} ms=${ms}${bytes != null ? ` bytes=${bytes}` : ''} cold=${cold}`)
+}
+
+/** the engine is heavy (Prisma + store + db-ensure on init) — load it
+ *  only inside the views/actions that actually need it */
+async function engine() {
+  return await import('@/lib/soc/training/engine')
+}
+
+// GET ?view=ping|state|catalog|history|profile|readiness|recommend
 export async function GET(req: NextRequest) {
+  const t0 = Date.now()
   const view = req.nextUrl.searchParams.get('view') ?? 'state'
   try {
     switch (view) {
-      case 'state': return NextResponse.json(getScenarioState())
-      case 'catalog': return NextResponse.json({ catalog: scenarioCatalog() })
-      case 'history': return NextResponse.json({ history: await history() })
-      case 'profile': return NextResponse.json(await skillProfile())
-      case 'readiness': return NextResponse.json({ readiness: await readiness() })
-      case 'recommend': return NextResponse.json({ recommendations: await recommendNext() })
-      default: return NextResponse.json({ error: 'unknown view' }, { status: 400 })
+      case 'ping': {
+        // the liveness probe: nothing but the clock
+        const res = NextResponse.json({ ok: true, ts: Date.now() })
+        logHit('GET ping', 200, t0)
+        return res
+      }
+      case 'catalog': {
+        // deploy-immutable summary — CDN + browser cache repeat loads.
+        // Positional wire rows keep the 626-entry bank at ~73 KB raw
+        // (~20 KB gzipped) — schema pinned in catalog-summary.ts + tests.
+        const catalog = scenarioCatalogSummaryWire()
+        const body = JSON.stringify({ catalog })
+        const res = new NextResponse(body, {
+          status: 200,
+          headers: {
+            'content-type': 'application/json',
+            'cache-control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+          },
+        })
+        logHit('GET catalog', 200, t0, body.length)
+        return res
+      }
+      case 'state': {
+        const { getScenarioState } = await engine()
+        const st = getScenarioState()
+        // OBJECT contract: healthy + nothing running is { active: null,
+        // report: null } — never bare null (the old shape read as
+        // "service dead" on the client)
+        const res = NextResponse.json({ active: st?.instance ?? null, report: st?.report ?? null })
+        logHit('GET state', 200, t0)
+        return res
+      }
+      case 'history': {
+        const { history } = await engine()
+        const res = NextResponse.json({ history: await history() })
+        logHit('GET history', 200, t0)
+        return res
+      }
+      case 'profile': {
+        const { skillProfile } = await engine()
+        const res = NextResponse.json(await skillProfile())
+        logHit('GET profile', 200, t0)
+        return res
+      }
+      case 'readiness': {
+        const { readiness } = await engine()
+        const res = NextResponse.json({ readiness: await readiness() })
+        logHit('GET readiness', 200, t0)
+        return res
+      }
+      case 'recommend': {
+        const { recommendNext } = await engine()
+        const res = NextResponse.json({ recommendations: await recommendNext() })
+        logHit('GET recommend', 200, t0)
+        return res
+      }
+      default: {
+        const res = NextResponse.json({ error: 'unknown view' }, { status: 400 })
+        logHit(`GET ${view}`, 400, t0)
+        return res
+      }
     }
   } catch (e) {
     console.error('[api/soc/training GET]', e)
+    logHit(`GET ${view}`, 500, t0)
     return NextResponse.json({ error: 'training data unavailable' }, { status: 500 })
   }
 }
 
 export async function POST(req: NextRequest) {
+  const t0 = Date.now()
   let body: Body
   try {
     body = (await req.json()) as Body
   } catch {
+    logHit('POST invalid-json', 400, t0)
     return NextResponse.json({ ok: false, message: 'invalid JSON' }, { status: 400 })
   }
   try {
     switch (body.type) {
       case 'start': {
         if (!body.selection?.level || !body.selection?.mode) {
+          logHit('POST start', 400, t0)
           return NextResponse.json({ ok: false, message: 'level and mode are required' }, { status: 400 })
         }
+        const { startScenario } = await engine()
         const r = startScenario(body.selection)
-        return NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
+        const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
+        logHit('POST start', 200, t0)
+        return res
       }
       case 'start-alert': {
+        const { startFromAlert } = await engine()
         const r = startFromAlert(
           body.alertId,
           body.level ?? 'L1',
@@ -58,22 +165,47 @@ export async function POST(req: NextRequest) {
           body.difficulty, // undefined → per-tier default (L1 standard / L2 intermediate / L3 advanced)
           body.length ?? 'standard',
         )
-        return NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
+        const res = NextResponse.json({ ok: true, instance: r.instance, decisions: r.decisions })
+        logHit('POST start-alert', 200, t0)
+        return res
       }
       case 'decide': {
+        const { decide, getScenarioState } = await engine()
         const r = decide(body.decisionId, body.answer)
         const state = getScenarioState()
         const allAnswered = state?.instance.decisions.every((d) => d.answered) ?? false
-        return NextResponse.json({ ...r, allAnswered })
+        const res = NextResponse.json({ ...r, allAnswered })
+        logHit('POST decide', 200, t0)
+        return res
       }
-      case 'hint': return NextResponse.json(requestHint(body.decisionId))
-      case 'complete': return NextResponse.json(await completeScenario())
-      case 'abandon': return NextResponse.json(abandonScenario())
-      default: return NextResponse.json({ ok: false, message: 'unknown action' }, { status: 400 })
+      case 'hint': {
+        const { requestHint } = await engine()
+        const res = NextResponse.json(requestHint(body.decisionId))
+        logHit('POST hint', 200, t0)
+        return res
+      }
+      case 'complete': {
+        const { completeScenario } = await engine()
+        const res = NextResponse.json(await completeScenario())
+        logHit('POST complete', 200, t0)
+        return res
+      }
+      case 'abandon': {
+        const { abandonScenario } = await engine()
+        const res = NextResponse.json(abandonScenario())
+        logHit('POST abandon', 200, t0)
+        return res
+      }
+      default: {
+        const res = NextResponse.json({ ok: false, message: 'unknown action' }, { status: 400 })
+        logHit(`POST ${String((body as { type?: unknown }).type)}`, 400, t0)
+        return res
+      }
     }
   } catch (e) {
     console.error('[api/soc/training POST]', e)
     const msg = e instanceof Error ? e.message : 'action failed'
+    logHit(`POST ${String((body as { type?: unknown }).type)}`, 500, t0)
     return NextResponse.json({ ok: false, message: msg }, { status: 500 })
   }
 }

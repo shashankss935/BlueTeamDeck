@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — SOC ACADEMY (6.0 · Lesson Studio)
+// BlueTeamDeck SOC — SOC ACADEMY (6.0 · Lesson Studio)
 // The Academy shell: one learning hub, four pillars —
 //   1. CAREER PATHS   — role-first study plans chaining the real
 //                       courses, drills and certification exams
@@ -38,6 +38,7 @@ import { Segmented } from './interaction'
 import { LessonStudio } from './academy/lesson-studio'
 import { ExamRunner } from './academy/exam-runner'
 import { CourseCard, ExamCenter, Glossary, PathConsole, PathsTab } from './academy/catalog'
+import { AcademyAccountBar } from './academy/account-bar'
 import { KC_PASS, REWIND_PASS, pathStatus, moduleOfLesson, type PathStatus } from './academy/bits'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type { StudyPlanData } from '@/lib/soc/ai-tasks'
@@ -49,7 +50,7 @@ import {
 // scripts/export/generate_book.py — rerun that script after lesson edits).
 // One volume covering all seven Academy courses on equal footing: the three
 // tier courses (SOC-101 · SOC-201 · SOC-301) and the four advanced courses
-// (NET-401 · CLOUD-401 · DET-401 · CTI-401) — 152 lessons, one PDF.
+// (NET-401 · CLOUD-401 · DET-401 · CTI-401) — 175 lessons, one PDF.
 const COURSE_BOOK = {
   file: 'CyberRange-SOC-Academy-Complete-Coursework.pdf',
 }
@@ -180,14 +181,14 @@ export function AcademyView() {
       {/* header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-zinc-100">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10">
-              <GraduationCap className="h-5 w-5 text-cyan-300" />
+          <h1 className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-sd-ink">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-sd-cobalt/30 bg-sd-cobalt/10">
+              <GraduationCap className="h-5 w-5 text-sd-cobalt-text" />
             </span>
             SOC Academy
-            <span className="rounded-md border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.14em] text-cyan-300">6.0</span>
+            <span className="rounded-md border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.14em] text-sd-cobalt-text">6.0</span>
           </h1>
-          <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-zinc-500">
+          <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-sd-sec-mid">
             {CAREER_PATHS.length} career paths · {ACADEMY_TRACKS.length} courses — {TOTAL_LESSONS} lessons in {totalModules} modules (~{TOTAL_MINUTES} min) with worked
             investigations, guided practice, server-graded checkpoints and hands-on SOC labs · {EXAM_CATALOG.length} certification assessments · {FIELD_GLOSSARY.length}-term field glossary.
           </p>
@@ -195,12 +196,16 @@ export function AcademyView() {
         <a
           href={`/courses/${COURSE_BOOK.file}`}
           download={COURSE_BOOK.file}
-          className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-[11.5px] font-bold text-cyan-300 transition-colors hover:border-cyan-500/40 hover:text-cyan-200"
+          className="flex items-center gap-2 rounded-xl border border-sd-line bg-sd-surface px-3.5 py-2.5 text-[11.5px] font-bold text-sd-cobalt-text transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-pale"
         >
           <Download className="h-3.5 w-3.5" /> Offline course book
-          <span className="font-normal text-zinc-600">· all seven courses, one PDF</span>
+          <span className="font-normal text-sd-sec-dim">· all seven courses, one PDF</span>
         </a>
       </div>
+
+      {/* v213 (MULTIUSER): learner account bar — private Academy progress
+          for signed-in learners; the shared singleton experience otherwise */}
+      <AcademyAccountBar />
 
       {/* tabs — segmented control (shared with the ops chrome) */}
       <Segmented options={TABS} active={tab} onSelect={(k) => setTab(k as AcademyTab)} className="w-fit" />
@@ -215,42 +220,42 @@ export function AcademyView() {
           {continueStep ? (
             <button
               onClick={() => { setTrackCode(continueStep.track.code); setStartLessonId(continueStep.lessonId); document.querySelector('main[role="main"]')?.scrollTo({ top: 0 }) }}
-              className="group relative flex w-full flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-cyan-500/40 bg-gradient-to-r from-cyan-500/15 via-cyan-500/5 to-transparent p-5 text-left transition-colors hover:border-cyan-400"
+              className="group relative flex w-full flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-sd-cobalt/40 bg-gradient-to-r from-sd-cobalt/15 via-sd-cobalt/5 to-transparent p-5 text-left transition-colors hover:border-sd-cobalt-deep"
             >
-              <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-cyan-400/80" />
+              <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-sd-cobalt-deep/80" />
               <div className="flex items-center gap-4 pl-1.5">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-500 text-zinc-950">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sd-cobalt text-sd-base">
                   <Play className="h-5 w-5 fill-current" />
                 </span>
                 <div>
-                  <div className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-cyan-400/90">Continue where you left off</div>
-                  <div className="mt-0.5 text-[14px] font-bold text-cyan-100">{continueStep.track.code} — {continueStep.track.name}</div>
-                  <div className="text-[11px] text-zinc-400">up next: {continueStep.label}</div>
+                  <div className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-sd-cobalt-deep/90">Continue where you left off</div>
+                  <div className="mt-0.5 text-[14px] font-bold text-sd-cobalt-wash">{continueStep.track.code} — {continueStep.track.name}</div>
+                  <div className="text-[11px] text-sd-sec">up next: {continueStep.label}</div>
                 </div>
               </div>
-              <span className="mr-1.5 flex items-center gap-1.5 text-[12px] font-bold text-cyan-300 group-hover:text-cyan-200">
+              <span className="mr-1.5 flex items-center gap-1.5 text-[12px] font-bold text-sd-cobalt-text group-hover:text-sd-cobalt-pale">
                 Resume <Route className="h-4 w-4" />
               </span>
             </button>
           ) : (
-            <div className="flex items-center gap-2.5 rounded-2xl border border-teal-500/30 bg-teal-500/5 p-4 text-[12.5px] text-teal-300">
+            <div className="flex items-center gap-2.5 rounded-2xl border border-sd-mint/30 bg-sd-mint/5 p-4 text-[12.5px] text-sd-mint-text">
               <Award className="h-4 w-4 shrink-0" /> Every course is complete — keep certifying in the Exam Center or run the capstones again.
             </div>
           )}
 
           {/* KPI strip */}
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <KpiCard label="Lessons read" value={lessonsRead} sub={`of ${TOTAL_LESSONS} across the curriculum`} icon={<BookOpen className="h-4 w-4 text-cyan-400" />} />
-            <KpiCard label="Checkpoints passed" value={kcsPassed} sub={`of ${TOTAL_LESSONS} — graded on the server`} icon={<ListChecks className="h-4 w-4 text-teal-300" />} />
-            <KpiCard label="Module rewinds passed" value={rewindsPassed} sub={`of ${totalModules} module assessments`} icon={<Route className="h-4 w-4 text-violet-300" />} />
-            <KpiCard label="Certifications earned" value={examsPassed} sub={`of ${EXAM_CATALOG.length} in the exam program`} icon={<Award className="h-4 w-4 text-teal-400" />} />
+            <KpiCard label="Lessons read" value={lessonsRead} sub={`of ${TOTAL_LESSONS} across the curriculum`} icon={<BookOpen className="h-4 w-4 text-sd-cobalt-deep" />} />
+            <KpiCard label="Checkpoints passed" value={kcsPassed} sub={`of ${TOTAL_LESSONS} — graded on the server`} icon={<ListChecks className="h-4 w-4 text-sd-mint-text" />} />
+            <KpiCard label="Module rewinds passed" value={rewindsPassed} sub={`of ${totalModules} module assessments`} icon={<Route className="h-4 w-4 text-sd-cobalt-fixed-text" />} />
+            <KpiCard label="Certifications earned" value={examsPassed} sub={`of ${EXAM_CATALOG.length} in the exam program`} icon={<Award className="h-4 w-4 text-sd-mint" />} />
           </div>
 
           {/* v41: AI study plan — what to study next and why, from real scores */}
           {(!plan.data && !plan.busy && !plan.error) ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3">
-              <div className="text-[12px] text-zinc-400">
-                <span className="font-semibold text-zinc-200">Not sure what to study next?</span> The AI coach builds a plan from your checkpoint scores, rewind results and unfinished lessons.
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sd-line bg-sd-surface/40 px-4 py-3">
+              <div className="text-[12px] text-sd-sec">
+                <span className="font-semibold text-sd-ink-2">Not sure what to study next?</span> The AI coach builds a plan from your checkpoint scores, rewind results and unfinished lessons.
               </div>
               <AiButton busy={plan.busy} label="Build my AI study plan" onClick={() => void plan.run()} />
             </div>
@@ -265,19 +270,19 @@ export function AcademyView() {
             >
               {plan.data ? (
                 <div className="space-y-2.5">
-                  <p className="text-[13px] font-semibold leading-snug text-zinc-100">{plan.data.focus}</p>
+                  <p className="text-[13px] font-semibold leading-snug text-sd-ink">{plan.data.focus}</p>
                   <div className="space-y-1.5">
                     {plan.data.steps.map((s, i) => (
-                      <div key={i} className="flex items-start gap-2 rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-3 py-2">
-                        <span className="mt-px font-mono text-[10px] font-bold text-cyan-400">{i + 1}.</span>
+                      <div key={i} className="flex items-start gap-2 rounded-lg border border-sd-line/70 bg-sd-base/50 px-3 py-2">
+                        <span className="mt-px font-mono text-[10px] font-bold text-sd-cobalt-deep">{i + 1}.</span>
                         <div>
-                          <div className="text-[12.5px] font-semibold text-zinc-100">{s.title}</div>
-                          <div className="text-[11.5px] leading-snug text-zinc-500">{s.detail}{s.track ? <span className="ml-1.5 rounded bg-zinc-800/80 px-1.5 py-px font-mono text-[9px] uppercase text-zinc-400">{s.track}</span> : null}</div>
+                          <div className="text-[12.5px] font-semibold text-sd-ink">{s.title}</div>
+                          <div className="text-[11.5px] leading-snug text-sd-sec-mid">{s.detail}{s.track ? <span className="ml-1.5 rounded bg-sd-line/80 px-1.5 py-px font-mono text-[9px] uppercase text-sd-sec">{s.track}</span> : null}</div>
                         </div>
                       </div>
                     ))}
                   </div>
-                  <p className="text-[11px] italic text-zinc-500">Milestone: {plan.data.milestone}</p>
+                  <p className="text-[11px] italic text-sd-sec-mid">Milestone: {plan.data.milestone}</p>
                 </div>
               ) : null}
             </AiPanel>
@@ -285,9 +290,9 @@ export function AcademyView() {
 
           {/* courses */}
           <div>
-            <h2 className="mb-3 flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-100">
-              <Route className="h-4 w-4 text-cyan-400" /> Course catalog
-              <span className="hidden text-[10.5px] font-normal text-zinc-600 sm:inline">lesson → checkpoint → rewind quiz → hands-on lab → capstone → certification</span>
+            <h2 className="mb-3 flex flex-wrap items-center gap-2 text-sm font-bold text-sd-ink">
+              <Route className="h-4 w-4 text-sd-cobalt-deep" /> Course catalog
+              <span className="hidden text-[10.5px] font-normal text-sd-sec-dim sm:inline">lesson → checkpoint → rewind quiz → hands-on lab → capstone → certification</span>
             </h2>
             <div className="grid gap-4 xl:grid-cols-2">
               {ACADEMY_TRACKS.map((t) => (
@@ -308,7 +313,7 @@ export function AcademyView() {
       {tab === 'glossary' ? <Glossary /> : null}
 
       {ACADEMY_TRACKS.length === 0 ? (
-        <Panel><p className="p-4 text-center text-sm text-zinc-500">No tracks configured.</p></Panel>
+        <Panel><p className="p-4 text-center text-sm text-sd-sec-mid">No tracks configured.</p></Panel>
       ) : null}
     </div>
   )

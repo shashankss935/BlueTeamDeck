@@ -14,9 +14,10 @@ import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState, timeAgo, fmtC
 import {
   LogsTab, TimelineTab, EmailTab, IdentityTab, EndpointTab, NetworkTab, CloudTab,
   IntelTab, MitreTab, RelatedTab, ScoreCard, ChecklistPanel, Cell, AiAnalystTab,
-  EntitiesTab, HuntTab, EvidenceTabStrip, CorpContextTab,
+  EntitiesTab, HuntTab, EvidenceTabStrip, CorpContextTab, InvestigationPacketTab,
 } from './triage-tabs'
 import { riskTone, productFor } from '@/lib/soc/shared/siem'
+import { triageActionFor } from '@/lib/soc/shared/shortcuts'
 import type { AlertEntity } from '@/lib/soc/shared/ids'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,10 +29,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Radar, FileSearch, ArrowUpRight, CheckCircle2, StickyNote, Lightbulb, Crosshair,
   Link2, SearchCheck, BookOpen, Search, ChevronLeft, ChevronDown, ChevronUp, ShieldCheck, SlidersHorizontal,
-  Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame,
+  Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame, Building2, RotateCcw,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AlertView } from '@/lib/soc/store'
+import { InvestigationCoach } from './investigation-coach'
+import { GuideLoopPanel, GuideModeSwitcher } from './guide-loop'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
 import type { AnalystLevel } from '@/lib/soc/training/types'
 import { tierBadgeClass, tierForAlert, tierQueue } from '@/lib/soc/tiers'
@@ -80,7 +83,7 @@ function SlaChip({ a }: { a: AlertView }) {
       title={`Response-time target ${fmtSlaMin(s.slaMin)} — ${s.breached ? `breached ${fmtSlaMin(s.ageMin - s.slaMin)} ago` : `${fmtSlaMin(s.slaMin - s.ageMin)} left`}`}
       className={cn(
         'rounded px-1 font-mono text-[9px] font-bold tabular-nums',
-        tone === 'breached' ? 'bg-red-500/15 text-red-400' : tone === 'warn' ? 'bg-orange-500/10 text-orange-300' : 'bg-emerald-500/10 text-emerald-400',
+        tone === 'breached' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit' : tone === 'warn' ? 'bg-sd-orange-btn/10 text-sd-orange-ink' : 'bg-sd-mint/10 text-sd-mint',
       )}
     >
       {s.breached ? `SLA+${fmtSlaMin(s.ageMin - s.slaMin)}` : `⏱${fmtSlaMin(s.slaMin - s.ageMin)}`}
@@ -98,8 +101,8 @@ function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a:
       // v48 R18: keyboard focus must be visible on queue rows (Tab cycles
       // the queue; Enter/Space opens the alert in the workspace)
       className={cn(
-        'w-full border-b border-zinc-800/70 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400/70',
-        selected ? 'border-l-2 border-l-amber-400 bg-zinc-800/60' : 'border-l-2 border-l-transparent hover:bg-zinc-800/30',
+        'w-full border-b border-sd-line/70 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sd-cobalt-deep/70',
+        selected ? 'border-l-2 border-l-sd-sevhigh bg-sd-line/60' : 'border-l-2 border-l-transparent hover:bg-sd-line/30',
       )}
     >
       <div className="flex items-center gap-2">
@@ -113,20 +116,31 @@ function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a:
           onClick={(e) => { e.stopPropagation(); onToggleCheck() }}
           onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onToggleCheck() } }}
           className={cn(
-            'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70',
-            checked ? 'border-cyan-400 bg-cyan-400/90 text-zinc-950' : 'border-zinc-600 bg-zinc-900 text-transparent hover:border-cyan-400/60',
+            'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+            checked ? 'border-sd-cobalt-deep bg-sd-cobalt-deep/90 text-sd-base' : 'border-sd-sec-dim bg-sd-surface text-transparent hover:border-sd-cobalt-deep/60',
           )}
         >
           <CheckCircle2 className="h-2.5 w-2.5" aria-hidden />
         </span>
-        <span className="font-mono text-[9px] text-zinc-600">{a.id}</span>
+        <span className="font-mono text-[9px] text-sd-sec-dim">{a.id}</span>
         {a.chainId ? (
-          <span className="inline-flex items-center gap-0.5 rounded border border-fuchsia-500/30 bg-fuchsia-500/10 px-1 text-[9px] font-semibold text-fuchsia-300" title={`Correlated campaign: ${a.chainLabel}`}>
+          <span className="inline-flex items-center gap-0.5 rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1 text-[9px] font-semibold text-sd-cobalt-fixed-text" title={`Correlated campaign: ${a.chainLabel}`}>
             <Link2 className="h-2.5 w-2.5" /> campaign
           </span>
         ) : null}
+        {/* v203: repeat-cluster chip — the same detection on the same entity
+            fired again (SOC noise signature: triage once, then consider a
+            suppression note instead of re-working the same alert) */}
+        {(a.repeatCount ?? 1) > 1 ? (
+          <span
+            className="rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/10 px-1 font-mono text-[9px] font-bold text-sd-sevhigh"
+            title={`Repeat alert: the same detection on the same entity fired ${a.repeatCount} times this shift. Triage it once, then consider a suppression note.`}
+          >
+            ×{a.repeatCount}
+          </span>
+        ) : null}
         {level !== 'all' && fits.includes(level) ? (
-          <span className="inline-flex items-center gap-0.5 rounded border border-teal-500/30 bg-teal-500/10 px-1 text-[9px] font-bold text-teal-300" title={`Recommended for ${level} training`}>
+          <span className="inline-flex items-center gap-0.5 rounded border border-sd-mint/30 bg-sd-mint/10 px-1 text-[9px] font-bold text-sd-mint-text" title={`Recommended for ${level} training`}>
             <GraduationCap className="h-2.5 w-2.5" /> {level} fit
           </span>
         ) : null}
@@ -140,17 +154,17 @@ function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a:
             </span>
           )
         })()}
-        <span className="ml-auto font-mono text-[9px] text-zinc-600">{timeAgo(a.createdAt)}</span>
+        <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{timeAgo(a.createdAt)}</span>
       </div>
-      <div className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-zinc-200">{a.title}</div>
+      <div className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-sd-ink-2">{a.title}</div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         <SeverityBadge s={a.severity} />
         <StatusBadge s={a.status} />
         <span className={cn('rounded border px-1 font-mono text-[9px] font-bold', riskTone(risk))} title="Risk score (Splunk RBA-style: severity + intel + asset criticality + confidence)">R:{risk}</span>
         <SlaChip a={a} />
         <span className={cn('font-mono text-[9px]', sourceColor(a.source))} title={`${a.productVendor ?? ''} — ${a.productName ?? a.source}`}>{a.productVendor ? `${a.productVendor} · ${a.source}` : a.source}</span>
-        <span className="font-mono text-[9px] text-zinc-600" title="MITRE ATT&CK technique">{a.mitreId}</span>
-        <span className="ml-auto font-mono text-[9px] text-zinc-600" title="Suitable analyst levels">{fits.join('/')}</span>
+        <span className="font-mono text-[9px] text-sd-sec-dim" title="MITRE ATT&CK technique">{a.mitreId}</span>
+        <span className="ml-auto font-mono text-[9px] text-sd-sec-dim" title="Suitable analyst levels">{fits.join('/')}</span>
       </div>
     </button>
   )
@@ -164,31 +178,31 @@ function ScenarioCard({ a }: { a: AlertView }) {
   const [open, setOpen] = useState(false)
   if (!sc) return null
   return (
-    <div className="rounded-lg border border-violet-500/30 bg-violet-500/[0.04] p-3">
+    <div className="rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/[0.04] p-3">
       <div className="flex flex-wrap items-center gap-1.5">
-        <Crosshair className="h-3.5 w-3.5 text-violet-300" />
-        <span className="text-[11px] font-bold text-violet-300">Scenario challenge</span>
-        <span className="rounded bg-violet-500/15 px-1.5 py-px font-mono text-[9px] font-bold text-violet-300" title="MITRE ATT&CK technique from the playbook scenario">{sc.mitre}</span>
-        <span className="ml-auto text-[9px] text-zinc-600">SOC Analyst Playbook · scenario {sc.n}</span>
+        <Crosshair className="h-3.5 w-3.5 text-sd-cobalt-fixed-text" />
+        <span className="text-[11px] font-bold text-sd-cobalt-fixed-text">Scenario challenge</span>
+        <span className="rounded bg-sd-cobalt/15 px-1.5 py-px font-mono text-[9px] font-bold text-sd-cobalt-fixed-text" title="MITRE ATT&CK technique from the playbook scenario">{sc.mitre}</span>
+        <span className="ml-auto text-[9px] text-sd-sec-dim">SOC Analyst Playbook · scenario {sc.n}</span>
       </div>
-      <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">{sc.question}</p>
-      <p className="mt-1 text-[10px] text-zinc-600">Work the evidence tabs and form your own answer — then compare it with the model response.</p>
+      <p className="mt-1.5 text-xs leading-relaxed text-sd-ink-2">{sc.question}</p>
+      <p className="mt-1 text-[10px] text-sd-sec-dim">Work the evidence tabs and form your own answer — then compare it with the model response.</p>
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="mt-2 inline-flex items-center gap-1 rounded border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-[10px] font-bold text-violet-300 transition-colors hover:bg-violet-500/20"
+        className="mt-2 inline-flex items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-1 text-[10px] font-bold text-sd-cobalt-fixed-text transition-colors hover:bg-sd-cobalt/20"
       >
         {open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
         {open ? 'Hide model response' : 'Reveal model response'}
       </button>
       {open ? (
-        <div className="mt-2.5 space-y-2.5 border-t border-violet-500/20 pt-2.5">
+        <div className="mt-2.5 space-y-2.5 border-t border-sd-cobalt/20 pt-2.5">
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-violet-300/80">How a strong analyst works it</div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text/80">How a strong analyst works it</div>
             <ol className="mt-1 space-y-1">
               {sc.investigation.map((step, i) => (
-                <li key={i} className="flex gap-1.5 text-[11px] leading-snug text-zinc-300">
-                  <span className="mt-px shrink-0 font-mono text-[9px] font-bold text-violet-400/80">{i + 1}.</span>
+                <li key={i} className="flex gap-1.5 text-[11px] leading-snug text-sd-sec-strong">
+                  <span className="mt-px shrink-0 font-mono text-[9px] font-bold text-sd-cobalt-mid/80">{i + 1}.</span>
                   <span>{step}</span>
                 </li>
               ))}
@@ -196,14 +210,14 @@ function ScenarioCard({ a }: { a: AlertView }) {
           </div>
           <div className="space-y-1.5">
             <div>
-              <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">Splunk SPL</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-amber-300/90">{sc.spl}</pre>
+              <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Splunk SPL</div>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sd-sevhigh/90">{sc.spl}</pre>
             </div>
             <div>
-              <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">Microsoft Sentinel KQL</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sky-200/90">{sc.kql}</pre>
+              <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Microsoft Sentinel KQL</div>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sd-cobalt-wash-2/90">{sc.kql}</pre>
             </div>
-            <p className="text-[10px] leading-relaxed text-zinc-500"><span className="font-semibold text-zinc-400">What it reveals:</span> {sc.explains}</p>
+            <p className="text-[10px] leading-relaxed text-sd-sec-mid"><span className="font-semibold text-sd-sec">What it reveals:</span> {sc.explains}</p>
           </div>
         </div>
       ) : null}
@@ -219,31 +233,31 @@ function OverviewTab({ alert: a, guided }: { alert: AlertView; guided: boolean }
     <div className="space-y-4">
       {/* identification */}
       <div>
-        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Alert identification</div>
+        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Alert identification</div>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          <Cell k="Alert ID" v={a.id} tone="text-amber-300" />
+          <Cell k="Alert ID" v={a.id} tone="text-sd-sevhigh" />
           <Cell k="Detection product" v={a.productName ?? `${prod.vendor} — ${a.source}`} mono={false} />
           <Cell k="Detection rule" v={a.detectionRule ?? '—'} />
-          <Cell k="Risk score (RBA)" v={`${riskOf(a)} / 100`} tone="text-amber-300" />
+          <Cell k="Risk score (RBA)" v={`${riskOf(a)} / 100`} tone="text-sd-sevhigh" />
           <Cell k="Category" v={a.category ?? '—'} mono={false} />
           <Cell k="Created (UTC)" v={a.createdAt.replace('T', ' ').substring(0, 19) + 'Z'} />
           <Cell k="Original event (UTC)" v={a.eventTime ? a.eventTime.replace('T', ' ').substring(0, 19) + 'Z' : '—'} />
-          <Cell k="Detection confidence" v={a.detectionConfidence ?? '—'} tone="text-amber-300" />
+          <Cell k="Detection confidence" v={a.detectionConfidence ?? '—'} tone="text-sd-sevhigh" />
         </div>
-        <p className="mt-1 text-[10px] text-zinc-600">Risk score is Splunk risk-based-alerting style: severity + threat-intel verdict + asset criticality + detection confidence. Original event time precedes detection latency.</p>
+        <p className="mt-1 text-[10px] text-sd-sec-dim">Risk score is Splunk risk-based-alerting style: severity + threat-intel verdict + asset criticality + detection confidence. Original event time precedes detection latency.</p>
       </div>
 
       {/* description */}
       <div>
-        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">What happened</div>
-        <p className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">{a.description}</p>
+        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">What happened</div>
+        <p className="rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2.5 text-xs leading-relaxed text-sd-sec-strong">{a.description}</p>
       </div>
 
       {/* connection & asset context */}
       <div>
-        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Connection & asset context</div>
+        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Connection & asset context</div>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          <Cell k="Source IP" v={a.srcIP} tone="text-orange-300" />
+          <Cell k="Source IP" v={a.srcIP} tone="text-sd-orange-ink" />
           <Cell k="Dest IP" v={a.dstIP} />
           <Cell k="Src Port" v={a.srcPort ?? '—'} />
           <Cell k="Dst Port" v={a.dstPort ?? '—'} />
@@ -257,10 +271,10 @@ function OverviewTab({ alert: a, guided }: { alert: AlertView; guided: boolean }
         {(a.relatedUsers?.length || a.relatedAssets?.length) ? (
           <div className="mt-1.5 flex flex-wrap gap-1">
             {a.relatedUsers?.map((u) => (
-              <span key={u} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">user: {u}</span>
+              <span key={u} className="rounded border border-sd-line bg-sd-surface/70 px-1.5 py-0.5 font-mono text-[10px] text-sd-sec-strong">user: {u}</span>
             ))}
             {a.relatedAssets?.map((x) => (
-              <span key={x} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">asset: {x}</span>
+              <span key={x} className="rounded border border-sd-line bg-sd-surface/70 px-1.5 py-0.5 font-mono text-[10px] text-sd-sec-strong">asset: {x}</span>
             ))}
           </div>
         ) : null}
@@ -271,11 +285,11 @@ function OverviewTab({ alert: a, guided }: { alert: AlertView; guided: boolean }
 
       {/* guided hint */}
       {guided && !a.classification ? (
-        <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-300">
+        <div className="rounded-lg border border-sd-mint/25 bg-sd-mint/5 p-3">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-mint-text">
             <Lightbulb className="h-3.5 w-3.5" /> Triage guide (Guided mode)
           </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{a.triageGuide}</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-sd-sec">{a.triageGuide}</p>
         </div>
       ) : null}
 
@@ -283,27 +297,27 @@ function OverviewTab({ alert: a, guided }: { alert: AlertView; guided: boolean }
       {a.classification ? (
         <div className={cn(
           'rounded-lg border p-3',
-          a.classificationCorrect ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-red-500/30 bg-red-500/5',
+          a.classificationCorrect ? 'border-sd-mint/30 bg-sd-mint/5' : 'border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/5',
         )}>
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-            <SearchCheck className="h-3.5 w-3.5 text-zinc-400" />
-            <span className="text-zinc-400">Your call:</span>
+            <SearchCheck className="h-3.5 w-3.5 text-sd-sec" />
+            <span className="text-sd-sec">Your call:</span>
             <GroundTruthBadge g={a.classification} />
-            <span className="text-zinc-500">·</span>
-            <span className="text-zinc-400">Answer:</span>
+            <span className="text-sd-sec-mid">·</span>
+            <span className="text-sd-sec">Answer:</span>
             {a.groundTruth ? <GroundTruthBadge g={a.groundTruth} /> : null}
-            <span className={cn('ml-auto font-mono text-[10px]', a.classificationCorrect ? 'text-emerald-400' : 'text-red-400')}>
+            <span className={cn('ml-auto font-mono text-[10px]', a.classificationCorrect ? 'text-sd-mint' : 'text-sd-sevcrit')}>
               {a.classificationCorrect ? 'CORRECT' : 'REVIEW'}
             </span>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-400"><span className="font-semibold text-zinc-300">Why:</span> {a.why ?? 'revealed at debrief'}</p>
+          <p className="mt-2 text-xs leading-relaxed text-sd-sec"><span className="font-semibold text-sd-sec-strong">Why:</span> {a.why ?? 'revealed at debrief'}</p>
         </div>
       ) : null}
 
       {/* response plan reference (guided) */}
       {guided && a.evidence ? (
         <div>
-          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Response plan (NIST-aligned reference)</div>
+          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Response plan (NIST-aligned reference)</div>
           <div className="grid gap-1.5 sm:grid-cols-2">
             {([
               ['Investigate', a.evidence.response.investigate],
@@ -311,18 +325,18 @@ function OverviewTab({ alert: a, guided }: { alert: AlertView; guided: boolean }
               ['Eradicate', a.evidence.response.eradicate],
               ['Recover', a.evidence.response.recover],
             ] as const).map(([phase, items]) => (
-              <div key={phase} className="rounded-md border border-zinc-800 bg-zinc-900/50 px-2.5 py-2">
-                <div className="text-[9px] font-bold uppercase tracking-wider text-amber-400/80">{phase}</div>
+              <div key={phase} className="rounded-md border border-sd-line bg-sd-surface/50 px-2.5 py-2">
+                <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sevhigh/80">{phase}</div>
                 <ul className="mt-1 space-y-0.5">
                   {items.slice(0, 3).map((x, i) => (
-                    <li key={i} className="text-[11px] leading-snug text-zinc-400">• {x}</li>
+                    <li key={i} className="text-[11px] leading-snug text-sd-sec">• {x}</li>
                   ))}
                 </ul>
               </div>
             ))}
           </div>
-          <p className="mt-1 text-[10px] leading-relaxed text-zinc-600"><span className="font-semibold text-zinc-500">Escalation:</span> {a.evidence.response.escalate}</p>
-          <p className="mt-0.5 text-[10px] leading-relaxed text-zinc-600"><span className="font-semibold text-zinc-500">Closure requires:</span> {a.evidence.response.closure.replace(/^Closure requires:\s*/i, '')}</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-dim"><span className="font-semibold text-sd-sec-mid">Escalation:</span> {a.evidence.response.escalate}</p>
+          <p className="mt-0.5 text-[10px] leading-relaxed text-sd-sec-dim"><span className="font-semibold text-sd-sec-mid">Closure requires:</span> {a.evidence.response.closure.replace(/^Closure requires:\s*/i, '')}</p>
         </div>
       ) : null}
     </div>
@@ -334,12 +348,12 @@ function OverviewTab({ alert: a, guided }: { alert: AlertView; guided: boolean }
 function NotesTab({ a }: { a: AlertView }) {
   return (
     <div className="space-y-3">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-600">Investigation notes ({a.triageNotes.length})</div>
+      <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Investigation notes ({a.triageNotes.length})</div>
       {a.triageNotes.length ? (
         <div className="space-y-1.5">
           {a.triageNotes.map((n, i) => (
-            <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px] text-zinc-300">
-              <span className="font-mono text-[9px] text-zinc-600">{fmtClock(n.at)} · {n.by}</span>
+            <div key={i} className="rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px] text-sd-sec-strong">
+              <span className="font-mono text-[9px] text-sd-sec-dim">{fmtClock(n.at)} · {n.by}</span>
               <div>{n.text}</div>
             </div>
           ))}
@@ -348,9 +362,9 @@ function NotesTab({ a }: { a: AlertView }) {
         <EmptyState title="No notes yet" hint="Document what you checked and what you concluded — use the Add note box in the Actions pane." />
       )}
       {a.closureSummary ? (
-        <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Closure summary</div>
-          <p className="mt-1 text-[11px] leading-relaxed text-zinc-300">{a.closureSummary}</p>
+        <div className="rounded-md border border-sd-mint/30 bg-sd-mint/5 px-3 py-2">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-sd-mint">Closure summary</div>
+          <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong">{a.closureSummary}</p>
         </div>
       ) : null}
     </div>
@@ -368,13 +382,17 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   onCreateIncident: () => void
   onPivot: (value: string) => void
 }) {
-  const { act } = useSoc()
+  const { act, guideMode, pushNotif } = useSoc()
   const ev = a.evidence
   const hasPeers = !!a.chainId && all.some((x) => x.chainId === a.chainId)
 
   // context-sensitive tab list — never render empty/irrelevant tabs
   const tabs = useMemo(() => {
     const t: Array<{ id: string; label: string }> = [{ id: 'overview', label: 'Overview' }]
+    // v215 (A1): the investigation packet rides first-class — the intake →
+    // baseline → change-ticket → pivots → enrichment → tier-actions flow
+    // a real analyst walks, every served alert carries it.
+    if (a.packet) t.push({ id: 'packet', label: 'Case File' })
     t.push({ id: 'entities', label: 'Entities' })
     t.push({ id: 'logs', label: 'Logs' })
     if (ev?.corp) t.push({ id: 'context', label: 'Context (HR/CMDB)' })
@@ -391,7 +409,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
     if (hasPeers) t.push({ id: 'related', label: `Campaign (${all.filter((x) => x.chainId === a.chainId).length})` })
     t.push({ id: 'notes', label: `Notes (${a.triageNotes.length})` })
     return t
-  }, [ev, hasPeers, all, a.chainId, a.triageNotes.length])
+  }, [ev, hasPeers, all, a.chainId, a.triageNotes.length, a.packet])
 
   // track evidence viewing server-side (drives investigation scoring)
   const tracked = useRef<Set<string>>(new Set())
@@ -408,6 +426,9 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
 
   return (
     <Tabs key={a.id} defaultValue={level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : 'overview'} onValueChange={handleTabChange}>
+      {/* v215 BATCH 2 (B5): the per-alert guide loop — 8-stage bar, hint
+          ladder with XP pricing, submit gate, debrief, escalation builder */}
+      <div className="mb-2"><GuideLoopPanel alert={a} /></div>
       {level !== 'all' ? <div className="mb-2"><LevelCoach level={level} guided={guided} a={a} all={all} onOpenPeer={onOpenPeer} /></div> : null}
       <EvidenceTabStrip>
         {tabs.map((t) => (
@@ -417,6 +438,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
 
       <div className="mt-3">
         <TabsContent value="overview"><OverviewTab alert={a} guided={guided} /></TabsContent>
+        {a.packet ? <TabsContent value="packet"><InvestigationPacketTab p={a.packet} alert={a} /></TabsContent> : null}
         <TabsContent value="entities"><EntitiesTab a={a} all={all} onPivot={onPivot} /></TabsContent>
         <TabsContent value="logs"><LogsTab a={a} /></TabsContent>
         {ev?.email ? <TabsContent value="email"><EmailTab e={ev.email} /></TabsContent> : null}
@@ -454,9 +476,9 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
 type StepState = 'done' | 'active' | 'available'
 
 const STEP_TONE: Record<StepState, { ring: string; dot: string; label: string }> = {
-  done: { ring: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300', dot: 'bg-emerald-400', label: 'text-emerald-300' },
-  active: { ring: 'border-cyan-500/50 bg-cyan-500/10 text-cyan-300', dot: 'bg-cyan-400', label: 'text-cyan-200' },
-  available: { ring: 'border-zinc-700 bg-zinc-900/60 text-zinc-500', dot: 'bg-zinc-600', label: 'text-zinc-400' },
+  done: { ring: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text', dot: 'bg-sd-mint', label: 'text-sd-mint-text' },
+  active: { ring: 'border-sd-cobalt/50 bg-sd-cobalt/10 text-sd-cobalt-text', dot: 'bg-sd-cobalt-deep', label: 'text-sd-cobalt-pale' },
+  available: { ring: 'border-sd-line-soft bg-sd-surface/60 text-sd-sec-mid', dot: 'bg-sd-sec-dim', label: 'text-sd-sec' },
 }
 
 // v67: the live confidence-slider value per alert, so the keyboard (1/2/3)
@@ -467,7 +489,7 @@ const confByAlert = new Map<string, number>()
 const BULK_CONFIDENCE = 75
 
 function ActionsPane({ alert: a }: { alert: AlertView }) {
-  const { act } = useSoc()
+  const { act, guideMode } = useSoc()
   const [tier, setTier] = useState('1')
   const [note, setNote] = useState('')
   const [newSev, setNewSev] = useState<string>('unchanged')
@@ -533,28 +555,28 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
     const open = expanded === id
     const Icon = icon
     return (
-      <div className={cn('overflow-hidden rounded-lg border transition-colors', open ? 'border-zinc-700 bg-zinc-900/60' : 'border-zinc-800 bg-zinc-900/30')}>
+      <div className={cn('overflow-hidden rounded-lg border transition-colors', open ? 'border-sd-line-soft bg-sd-surface/60' : 'border-sd-line bg-sd-surface/30')}>
         <button
           onClick={() => setPinned(pinned === id ? null : id)}
           aria-expanded={open}
-          className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition-colors hover:bg-zinc-800/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
+          className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition-colors hover:bg-sd-line/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
         >
           <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-[10px] font-bold', tone.ring)}>
             {state === 'done' ? <CheckCircle2 className="h-3 w-3" /> : id}
           </span>
           <Icon className={cn('h-3.5 w-3.5 shrink-0', tone.label)} />
-          <span className={cn('text-xs font-semibold', open ? 'text-zinc-100' : 'text-zinc-400')}>{title}</span>
+          <span className={cn('text-xs font-semibold', open ? 'text-sd-ink' : 'text-sd-sec')}>{title}</span>
           {chip ? (
-            <span className="rounded border border-zinc-700 bg-zinc-950/60 px-1.5 py-0.5 font-mono text-[9px] text-zinc-300">{chip}</span>
+            <span className="rounded border border-sd-line-soft bg-sd-base/60 px-1.5 py-0.5 font-mono text-[9px] text-sd-sec-strong">{chip}</span>
           ) : null}
           <span className="ml-auto flex items-center gap-1.5">
             {state === 'active' && !open ? <span className={cn('h-1.5 w-1.5 rounded-full', tone.dot)} /> : null}
-            {open ? <ChevronUp className="h-3 w-3 text-zinc-600" /> : <ChevronDown className="h-3 w-3 text-zinc-600" />}
+            {open ? <ChevronUp className="h-3 w-3 text-sd-sec-dim" /> : <ChevronDown className="h-3 w-3 text-sd-sec-dim" />}
           </span>
         </button>
         {open ? (
-          <div className="border-t border-zinc-800 px-3 py-2.5">
-            {hint ? <p className="mb-2 text-[10px] leading-relaxed text-zinc-600">{hint}</p> : null}
+          <div className="border-t border-sd-line px-3 py-2.5">
+            {hint ? <p className="mb-2 text-[10px] leading-relaxed text-sd-sec-dim">{hint}</p> : null}
             {children}
           </div>
         ) : null}
@@ -565,19 +587,19 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
   return (
     <div className="space-y-3">
       {/* workflow header: practice entry + live position in the 4-phase run */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2.5">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2.5">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Response workflow</div>
-            <div className="text-xs font-semibold text-zinc-200">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Response workflow</div>
+            <div className="text-xs font-semibold text-sd-ink-2">
               {done ? 'Workflow complete — review the scorecard below' : `Step ${stepId} of 4 · ${steps[stepId - 1]!.title}`}
             </div>
           </div>
-          <span className="font-mono text-[10px] text-zinc-500">{finished}/4 done</span>
+          <span className="font-mono text-[10px] text-sd-sec-mid">{finished}/4 done</span>
         </div>
         <div className="mt-2 flex gap-1" aria-hidden>
           {steps.map((x) => (
-            <div key={x.id} className={cn('h-1 flex-1 rounded-full', x.state === 'done' ? 'bg-emerald-500/70' : x.id === stepId ? 'bg-cyan-500/80' : 'bg-zinc-800')} />
+            <div key={x.id} className={cn('h-1 flex-1 rounded-full', x.state === 'done' ? 'bg-sd-mint/70' : x.id === stepId ? 'bg-sd-cobalt/80' : 'bg-sd-line')} />
           ))}
         </div>
         <div className="mt-2"><PracticeButton alertId={a.id} /></div>
@@ -589,7 +611,7 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
         <>
           <Button
             variant="outline" size="sm" disabled={busy || done || a.status !== 'New'}
-            className="h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-yellow-500/50 hover:text-yellow-300"
+            className="h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-sevhigh-btn-yellow/50 hover:text-sd-sevhigh"
             onClick={() => void run({ type: 'investigate', alertId: a.id })}
           >
             <FileSearch className="h-3.5 w-3.5" /> {a.status === 'New' ? 'Begin investigation' : 'Investigation started'}
@@ -607,57 +629,59 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
         'Your disposition + stated confidence feed the calibration report (Career view).',
         <>
           {!a.classification ? (
-            <div className="mb-2 rounded-md border border-zinc-800 bg-zinc-900/50 px-2.5 py-2">
+            <div className="mb-2 rounded-md border border-sd-line bg-sd-surface/50 px-2.5 py-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-zinc-400">Your confidence</span>
-                <span className={cn('font-mono text-[11px] font-bold tabular-nums', conf >= 90 ? 'text-amber-300' : 'text-cyan-300')}>{conf}%</span>
+                <span className="text-[10px] font-semibold text-sd-sec">Your confidence</span>
+                <span className={cn('font-mono text-[11px] font-bold tabular-nums', conf >= 90 ? 'text-sd-sevhigh' : 'text-sd-cobalt-text')}>{conf}%</span>
               </div>
               <input
                 type="range" min={50} max={100} step={5} value={conf}
                 aria-label="Confidence in your disposition"
                 onChange={(e) => { const v = Number(e.target.value); setConf(v); confByAlert.set(a.id, v) }}
-                className="mt-1 h-1 w-full cursor-pointer appearance-none rounded-full bg-zinc-700 accent-cyan-400"
+                className="mt-1 h-1 w-full cursor-pointer appearance-none rounded-full bg-sd-line-soft accent-sd-cobalt-deep"
               />
-              <p className="mt-1 text-[9px] leading-snug text-zinc-600">Stated before you see the verdict — accuracy vs confidence is your calibration report (Career view).</p>
+              <p className="mt-1 text-[9px] leading-snug text-sd-sec-dim">Stated before you see the verdict — accuracy vs confidence is your calibration report (Career view).</p>
             </div>
           ) : null}
           <div className="space-y-1.5">
             {(['True Positive', 'False Positive', 'Benign True Positive'] as GroundTruth[]).map((g) => (
               <Button
-                key={g} variant="outline" size="sm" disabled={busy || done || !!a.classification}
+                key={g} variant="outline" size="sm"
+                disabled={busy || done || !!a.classification || ((guideMode === 'learn' || guideMode === 'guided') && !a.guide?.discriminatingEvidence)}
+                title={((guideMode === 'learn' || guideMode === 'guided') && !a.guide?.discriminatingEvidence) ? 'Learn/Guided: pass the stage-6 submit gate in the guide panel first' : undefined}
                 className={cn(
-                  'h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs',
-                  g === 'True Positive' && 'hover:border-red-500/60 hover:text-red-300',
-                  g === 'False Positive' && 'hover:border-zinc-400/60 hover:text-zinc-200',
-                  g === 'Benign True Positive' && 'hover:border-teal-500/60 hover:text-teal-300',
+                  'h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs',
+                  g === 'True Positive' && 'hover:border-sd-sevcrit-btn-soft/60 hover:text-sd-sevcrit',
+                  g === 'False Positive' && 'hover:border-sd-sec/60 hover:text-sd-ink-2',
+                  g === 'Benign True Positive' && 'hover:border-sd-mint/60 hover:text-sd-mint-text',
                 )}
                 onClick={() => void run({ type: 'classify', alertId: a.id, classification: g, confidence: conf })}
               >
-                {g === 'True Positive' ? <Radar className="h-3.5 w-3.5 text-red-400" /> : g === 'False Positive' ? <CheckCircle2 className="h-3.5 w-3.5 text-zinc-400" /> : <BookOpen className="h-3.5 w-3.5 text-teal-400" />}
+                {g === 'True Positive' ? <Radar className="h-3.5 w-3.5 text-sd-sevcrit" /> : g === 'False Positive' ? <CheckCircle2 className="h-3.5 w-3.5 text-sd-sec" /> : <BookOpen className="h-3.5 w-3.5 text-sd-mint" />}
                 {g}
               </Button>
             ))}
           </div>
           {a.classification ? (
-            <div className="mt-1.5 rounded border border-zinc-800 bg-zinc-900/50 px-2 py-1.5 text-[10px] text-zinc-500">
-              Classified: <span className="font-semibold text-zinc-300">{a.classification}</span>
+            <div className="mt-1.5 rounded border border-sd-line bg-sd-surface/50 px-2 py-1.5 text-[10px] text-sd-sec-mid">
+              Classified: <span className="font-semibold text-sd-sec-strong">{a.classification}</span>
             </div>
           ) : null}
 
           {/* severity adjustment — part of the disposition, not a loose box */}
-          <div className="mt-3 border-t border-zinc-800 pt-2">
-            <div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-600">
+          <div className="mt-3 border-t border-sd-line pt-2">
+            <div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">
               <SlidersHorizontal className="h-3 w-3" /> Severity adjustment
             </div>
             {a.severityAdjust ? (
-              <div className="rounded border border-zinc-800 bg-zinc-900/50 px-2 py-1.5 text-[10px] text-zinc-400">
-                {a.severityAdjust.from} → <span className="font-semibold text-zinc-200">{a.severityAdjust.to}</span> — {a.severityAdjust.justification}
+              <div className="rounded border border-sd-line bg-sd-surface/50 px-2 py-1.5 text-[10px] text-sd-sec">
+                {a.severityAdjust.from} → <span className="font-semibold text-sd-ink-2">{a.severityAdjust.to}</span> — {a.severityAdjust.justification}
               </div>
             ) : (
               <>
                 <Select value={newSev} onValueChange={setNewSev} disabled={busy || done}>
-                  <SelectTrigger className="h-8 w-full border-zinc-700 bg-zinc-900 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent className="border-zinc-700 bg-zinc-900">
+                  <SelectTrigger className="h-8 w-full border-sd-line-soft bg-sd-surface text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent className="border-sd-line-soft bg-sd-surface">
                     <SelectItem value="unchanged" className="text-xs">Keep {a.severity}</SelectItem>
                     {SEV_ORDER.filter((s) => s !== a.severity).map((s) => (
                       <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>
@@ -667,12 +691,12 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
                 <Textarea
                   value={sevJust} onChange={(e) => setSevJust(e.target.value)} rows={2}
                   placeholder="Justification (required) — e.g. 'asset is a lab VM, no prod data'"
-                  className="mt-1.5 border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600"
+                  className="mt-1.5 border-sd-line-soft bg-sd-surface text-xs placeholder:text-sd-sec-dim"
                 />
                 <Button
                   variant="outline" size="sm" disabled={busy || done || newSev === 'unchanged' || sevJust.trim().length < 10}
                   onClick={() => void runSeverity()}
-                  className="mt-1.5 h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-500/60 hover:text-amber-300"
+                  className="mt-1.5 h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-sevhigh-btn/60 hover:text-sd-sevhigh"
                 >
                   <ArrowLeftRight className="h-3.5 w-3.5" /> Apply severity change
                 </Button>
@@ -688,7 +712,7 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
         <>
           {a.evidence && !done ? (
             <div className="mb-3">
-              <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Containment (simulated)</div>
+              <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Containment (simulated)</div>
               <div className="space-y-1">
                 {a.evidence.response.contain.map((c, i) => {
                   const executed = a.containment.includes(c)
@@ -698,11 +722,11 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
                       disabled={busy || done || executed}
                       onClick={() => void run({ type: 'contain', alertId: a.id, action: c })}
                       className={cn(
-                        'flex w-full items-start gap-2 rounded border px-2.5 py-1.5 text-left text-[11px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70',
-                        executed ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-300' : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:border-orange-500/50 hover:text-orange-200',
+                        'flex w-full items-start gap-2 rounded border px-2.5 py-1.5 text-left text-[11px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+                        executed ? 'border-sd-mint/30 bg-sd-mint/5 text-sd-mint-text' : 'border-sd-line bg-sd-surface/50 text-sd-sec hover:border-sd-orange-btn/50 hover:text-sd-orange-text',
                       )}
                     >
-                      {executed ? <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-emerald-400" /> : <Crosshair className="mt-0.5 h-3 w-3 shrink-0 text-zinc-600" />}
+                      {executed ? <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint" /> : <Crosshair className="mt-0.5 h-3 w-3 shrink-0 text-sd-sec-dim" />}
                       <span>{c}</span>
                       {executed ? <span className="ml-auto shrink-0 font-mono text-[9px] uppercase">done</span> : null}
                     </button>
@@ -712,8 +736,8 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
             </div>
           ) : null}
           <Select value={tier} onValueChange={setTier} disabled={busy || done}>
-            <SelectTrigger className="h-8 w-full border-zinc-700 bg-zinc-900 text-xs"><SelectValue /></SelectTrigger>
-            <SelectContent className="border-zinc-700 bg-zinc-900">
+            <SelectTrigger className="h-8 w-full border-sd-line-soft bg-sd-surface text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent className="border-sd-line-soft bg-sd-surface">
               <SelectItem value="1" className="text-xs">Tier 2 — Senior Analyst</SelectItem>
               <SelectItem value="2" className="text-xs">Tier 3 — IR Team (opens incident)</SelectItem>
               <SelectItem value="3" className="text-xs">CSIRT — Emergency (opens incident)</SelectItem>
@@ -721,7 +745,7 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
           </Select>
           <Button
             variant="outline" size="sm" disabled={busy || done} onClick={() => void run({ type: 'escalate', alertId: a.id, tier: parseInt(tier) })}
-            className="mt-1.5 h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-orange-500/60 hover:text-orange-300"
+            className="mt-1.5 h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-orange-btn/60 hover:text-sd-orange-ink"
           >
             <ArrowUpRight className="h-3.5 w-3.5" /> {escalated ? 'Escalated' : 'Escalate'}
           </Button>
@@ -737,12 +761,12 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
               <Textarea
                 value={summary} onChange={(e) => setSummary(e.target.value)} rows={3}
                 placeholder="Closure summary (30+ chars): what happened, what you did, outcome."
-                className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600"
+                className="border-sd-line-soft bg-sd-surface text-xs placeholder:text-sd-sec-dim"
               />
               <Button
                 variant="outline" size="sm" disabled={busy || !a.classification || summary.trim().length < 30}
                 onClick={() => void run({ type: 'closure-summary', alertId: a.id, summary })}
-                className="mt-1.5 h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs hover:border-zinc-400 hover:text-zinc-100"
+                className="mt-1.5 h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-sec hover:text-sd-ink"
               >
                 <StickyNote className="h-3.5 w-3.5" /> Save closure summary
               </Button>
@@ -750,32 +774,32 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
           ) : null}
           <Button
             variant="outline" size="sm" disabled={busy || done || !a.classification} onClick={() => void run({ type: 'resolve', alertId: a.id })}
-            className={cn('h-8 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-xs', !done && 'hover:border-emerald-500/60 hover:text-emerald-300')}
+            className={cn('h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs', !done && 'hover:border-sd-mint/60 hover:text-sd-mint-text')}
           >
             <CheckCircle2 className="h-3.5 w-3.5" /> {done ? 'Resolved' : 'Mark resolved'}
           </Button>
           {!a.classification && !done ? (
-            <p className="mt-1 text-[10px] leading-relaxed text-zinc-600">Requires classification first.</p>
+            <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-dim">Requires classification first.</p>
           ) : null}
           {done ? <div className="mt-2"><ScoreCard a={a} /></div> : null}
         </>,
       )}
 
       {/* analyst notes — always available, not part of the phase flow */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 px-3 py-2.5">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/30 px-3 py-2.5">
         <div className="mb-1.5 flex items-center gap-1.5">
-          <StickyNote className="h-3 w-3 text-zinc-500" />
-          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-600">Analyst notes</span>
-          <span className="ml-auto font-mono text-[9px] text-zinc-600">{a.triageNotes.length} logged</span>
+          <StickyNote className="h-3 w-3 text-sd-sec-mid" />
+          <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Analyst notes</span>
+          <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{a.triageNotes.length} logged</span>
         </div>
         <Textarea
           id="triage-note-input"
           value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="What did you check? (e.g. '0 successful logins from src, IP on AbuseIPDB')"
-          className="border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600"
+          className="border-sd-line-soft bg-sd-surface text-xs placeholder:text-sd-sec-dim"
         />
         <Button
           variant="outline" size="sm" disabled={busy || !note.trim()} onClick={() => { void run({ type: 'note', alertId: a.id, text: note.trim() }); setNote('') }}
-          className="mt-1.5 h-7 w-full justify-start gap-2 border-zinc-700 bg-zinc-900 text-[11px] hover:border-zinc-400 hover:text-zinc-100"
+          className="mt-1.5 h-7 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-sec hover:text-sd-ink"
         >
           <StickyNote className="h-3 w-3" /> Save note (+1 XP)
         </Button>
@@ -833,45 +857,45 @@ function LevelCoach({ level, guided, a, all, onOpenPeer }: { level: LevelFocus; 
       : `Hunt tab ships ${a.huntQueries?.length ?? 0} real SPL/KQL queries for ${a.mitreId} — run the pivot, then write your own variant.`
   const peers = a.chainId ? all.filter((x) => x.chainId === a.chainId && x.id !== a.id) : []
   return (
-    <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-300">
+    <div className="rounded-lg border border-sd-mint/25 bg-sd-mint/5 p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-mint-text">
         <Icon className="h-3.5 w-3.5" /> {m.title}
       </div>
       <ol className="mt-1.5 space-y-0.5">
         {m.steps.map((s, i) => (
-          <li key={i} className="text-[11px] leading-snug text-zinc-400"><span className="mr-1 font-mono text-teal-500/70">{i + 1}.</span>{s}</li>
+          <li key={i} className="text-[11px] leading-snug text-sd-sec"><span className="mr-1 font-mono text-sd-mint/70">{i + 1}.</span>{s}</li>
         ))}
       </ol>
-      <p className="mt-1.5 border-t border-teal-500/15 pt-1.5 text-[10px] leading-relaxed text-zinc-500">
-        <span className="font-semibold text-teal-400/80">This alert:</span> {pointer}
+      <p className="mt-1.5 border-t border-sd-mint/15 pt-1.5 text-[10px] leading-relaxed text-sd-sec-mid">
+        <span className="font-semibold text-sd-mint/80">This alert:</span> {pointer}
       </p>
       {level === 'L1' && guided && a.triageGuide ? (
-        <p className="mt-1 text-[10px] leading-relaxed text-zinc-400"><span className="font-semibold text-teal-400/80">Triage guide:</span> {a.triageGuide}</p>
+        <p className="mt-1 text-[10px] leading-relaxed text-sd-sec"><span className="font-semibold text-sd-mint/80">Triage guide:</span> {a.triageGuide}</p>
       ) : null}
       {level === 'L2' ? (
         peers.length ? (
-          <div className="mt-1.5 border-t border-teal-500/15 pt-1.5">
-            <div className="text-[9px] font-bold uppercase tracking-wider text-amber-500/80">Correlation board — {peers.length} campaign alert{peers.length === 1 ? '' : 's'} share infrastructure with this one</div>
+          <div className="mt-1.5 border-t border-sd-mint/15 pt-1.5">
+            <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sevhigh-btn/80">Correlation board — {peers.length} campaign alert{peers.length === 1 ? '' : 's'} share infrastructure with this one</div>
             <div className="mt-1 flex flex-wrap gap-1">
               {peers.slice(0, 4).map((p) => (
                 <button key={p.id} onClick={() => onOpenPeer(p.id)} title={p.title}
-                  className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-200 transition-colors hover:border-amber-400/60 hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70">
+                  className="rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/10 px-1.5 py-0.5 font-mono text-[9px] text-sd-sevhigh-text transition-colors hover:border-sd-sevhigh/60 hover:bg-sd-sevhigh-btn/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70">
                   {p.severity} · {p.type}
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          <p className="mt-1 text-[10px] leading-relaxed text-zinc-500"><span className="font-semibold text-amber-400/80">Correlation:</span> no campaign peers in the queue yet — pivot on the entities above before concluding this is isolated.</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-mid"><span className="font-semibold text-sd-sevhigh/80">Correlation:</span> no campaign peers in the queue yet — pivot on the entities above before concluding this is isolated.</p>
         )
       ) : null}
       {level === 'L3' ? (
-        <div className="mt-1.5 border-t border-teal-500/15 pt-1.5">
-          <div className="text-[9px] font-bold uppercase tracking-wider text-fuchsia-500/80">Hunter bench</div>
+        <div className="mt-1.5 border-t border-sd-mint/15 pt-1.5">
+          <div className="text-[9px] font-bold uppercase tracking-wider text-sd-cobalt/80">Hunter bench</div>
           <div className="mt-1 flex flex-wrap gap-1">
-            <span className="rounded border border-fuchsia-500/25 bg-fuchsia-500/5 px-1.5 py-0.5 font-mono text-[9px] text-fuchsia-200/90">technique {a.mitreId} · {a.mitreTactic}</span>
-            <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">{a.huntQueries?.length ?? 0} staged queries</span>
-            {a.detectionRule ? <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">validate: {a.detectionRule}</span> : null}
+            <span className="rounded border border-sd-cobalt/25 bg-sd-cobalt/5 px-1.5 py-0.5 font-mono text-[9px] text-sd-cobalt-fixed/90">technique {a.mitreId} · {a.mitreTactic}</span>
+            <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[9px] text-sd-sec">{a.huntQueries?.length ?? 0} staged queries</span>
+            {a.detectionRule ? <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[9px] text-sd-sec">validate: {a.detectionRule}</span> : null}
           </div>
         </div>
       ) : null}
@@ -880,7 +904,7 @@ function LevelCoach({ level, guided, a, all, onOpenPeer }: { level: LevelFocus; 
 }
 
 function PracticeButton({ alertId }: { alertId: string }) {
-  const { setView } = useSoc()
+  const { setView, pushNotif } = useSoc()
   const [busy, setBusy] = useState<AnalystLevel | null>(null)
   async function start(level: AnalystLevel) {
     setBusy(level)
@@ -889,18 +913,32 @@ function PracticeButton({ alertId }: { alertId: string }) {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ type: 'start-alert', alertId, level }),
       })
-      if (r.ok) setView('training')
+      // v215 (A6): a failed start SURFACES its real cause in the bell —
+      // never a silent dead click (the reader must know why nothing
+      // happened: rate limit, service warming, bad id, network).
+      if (r.ok) {
+        setView('training')
+      } else {
+        let detail = `HTTP ${r.status}`
+        try {
+          const j = (await r.json()) as { error?: string; message?: string }
+          if (j?.error || j?.message) detail = `${detail} — ${j.error ?? j.message}`
+        } catch { /* body was not json — keep the status line */ }
+        pushNotif('crit', `Practice start failed (${level}): ${detail}`)
+      }
+    } catch (err) {
+      pushNotif('crit', `Practice start failed (${level}): ${err instanceof Error ? err.message : 'network error — is the platform reachable?'}`)
     } finally {
       setBusy(null)
     }
   }
   return (
-    <div className="rounded-lg border border-teal-500/25 bg-teal-500/5 p-3">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-300">
+    <div className="rounded-lg border border-sd-mint/25 bg-sd-mint/5 p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-mint-text">
         <GraduationCap className="h-3.5 w-3.5" /> Practice this alert — pick your level
       </div>
-      <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
-        Same alert, three different graded investigations: <span className="text-teal-400">L1</span> runs the triage script (evidence → disposition → escalation), <span className="text-amber-400">L2</span> adds intermediate difficulty with correlation, timeline and scoping decisions, <span className="text-fuchsia-400">L3</span> runs advanced hunting (hypothesis → staged queries → findings → rule tuning). Grading is server-side; wrong answers teach.
+      <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-mid">
+        Same alert, three different graded investigations: <span className="text-sd-mint">L1</span> runs the triage script (evidence → disposition → escalation), <span className="text-sd-sevhigh">L2</span> adds intermediate difficulty with correlation, timeline and scoping decisions, <span className="text-sd-cobalt-mid">L3</span> runs advanced hunting (hypothesis → staged queries → findings → rule tuning). Grading is server-side; wrong answers teach.
       </p>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
         {(['L1', 'L2', 'L3'] as AnalystLevel[]).map((lvl) => (
@@ -908,20 +946,20 @@ function PracticeButton({ alertId }: { alertId: string }) {
             key={lvl} size="sm" variant="outline" disabled={busy !== null}
             onClick={() => void start(lvl)}
             className={cn(
-              'h-8 border-zinc-700 bg-zinc-900 text-xs font-bold',
-              lvl === 'L1' && 'hover:border-teal-500/60 hover:text-teal-300',
-              lvl === 'L2' && 'hover:border-amber-500/60 hover:text-amber-300',
-              lvl === 'L3' && 'hover:border-fuchsia-500/60 hover:text-fuchsia-300',
+              'h-8 border-sd-line-soft bg-sd-surface text-xs font-bold',
+              lvl === 'L1' && 'hover:border-sd-mint/60 hover:text-sd-mint-text',
+              lvl === 'L2' && 'hover:border-sd-sevhigh-btn/60 hover:text-sd-sevhigh',
+              lvl === 'L3' && 'hover:border-sd-cobalt/60 hover:text-sd-cobalt-fixed-text',
             )}
           >
             {busy === lvl ? '…' : lvl}
           </Button>
         ))}
       </div>
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[9px] text-zinc-600">
-        <span><span className="text-teal-400">L1</span> guided triage</span>
-        <span><span className="text-amber-400">L2</span> correlation & scoping</span>
-        <span><span className="text-fuchsia-400">L3</span> hunting & detection</span>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[9px] text-sd-sec-dim">
+        <span><span className="text-sd-mint">L1</span> guided triage</span>
+        <span><span className="text-sd-sevhigh">L2</span> correlation & scoping</span>
+        <span><span className="text-sd-cobalt-mid">L3</span> hunting & detection</span>
       </div>
     </div>
   )
@@ -930,7 +968,7 @@ function PracticeButton({ alertId }: { alertId: string }) {
 // ---------------- main view ----------------
 
 export function TriageView() {
-  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav, queueSearch, setQueueSearch, pushNotif } = useSoc()
+  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav, queueSearch, setQueueSearch, pushNotif, seatMode, estateMode, setSeatMode, setEstateMode, autoFeed, refresh, guideMode } = useSoc()
   const search = queueSearch
   const setSearch = setQueueSearch
   const [sevFilter, setSevFilter] = useState('all')
@@ -1046,17 +1084,21 @@ export function TriageView() {
       const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
       if (typing) return
       const key = e.key.toLowerCase()
-      if (key === '/') {
+      // BATCH 7: the dispatcher consumes the SAME machine map the
+      // shortcuts overlay renders — the cheat sheet can never lie
+      // about a binding the view dropped (or hide one it gained).
+      const action = triageActionFor(key)
+      if (action === 'search') {
         e.preventDefault()
         document.getElementById('queue-search-input')?.focus()
         return
       }
-      if (key === 'j' || key === 'k') {
+      if (action === 'down' || action === 'up') {
         e.preventDefault()
         const ids = filtered.map((a) => a.id)
         if (!ids.length) return
         const cur = ids.indexOf(selectedAlertId ?? '')
-        const next = key === 'j'
+        const next = action === 'down'
           ? (cur < 0 ? 0 : Math.min(ids.length - 1, cur + 1))
           : (cur < 0 ? 0 : Math.max(0, cur - 1))
         selectAlert(ids[next])
@@ -1066,22 +1108,26 @@ export function TriageView() {
       if (!selectedAlertId) return
       const sel = useSoc.getState().alerts.find((a) => a.id === selectedAlertId)
       if (!sel) return
-      if (key === 'enter') {
+      if (action === 'open') {
         // selection already opens the pane — but ensure evidence detail loads
         e.preventDefault()
         document.querySelector(`[data-alert-row="${selectedAlertId}"]`)?.scrollIntoView({ block: 'nearest' })
-      } else if (key === 'i') {
+      } else if (action === 'investigate') {
         if (sel.status === 'New') void act({ type: 'investigate', alertId: sel.id })
-      } else if (key === '1' || key === '2' || key === '3') {
+      } else if (action === 'tp' || action === 'btp' || action === 'fp') {
         if (!sel.classification && sel.status !== 'Resolved') {
-          const classification = key === '1' ? 'True Positive' : key === '2' ? 'Benign True Positive' : 'False Positive'
-          void act({ type: 'classify', alertId: sel.id, classification, confidence: confByAlert.get(sel.id) ?? 75 })
+          const classification = action === 'tp' ? 'True Positive' : action === 'btp' ? 'Benign True Positive' : 'False Positive'
+          if ((guideMode === 'learn' || guideMode === 'guided') && !sel.guide?.discriminatingEvidence) {
+            pushNotif('warn', 'Submit gate: name the discriminating record in the guide panel first (Learn/Guided modes).')
+          } else {
+            void act({ type: 'classify', alertId: sel.id, classification, confidence: confByAlert.get(sel.id) ?? 75 })
+          }
         }
-      } else if (key === 'e') {
+      } else if (action === 'escalate') {
         if (sel.status !== 'Resolved' && sel.status !== 'Escalated') {
           void act({ type: 'escalate', alertId: sel.id, tier: 1 })
         }
-      } else if (key === 'n') {
+      } else if (action === 'note') {
         e.preventDefault()
         document.getElementById('triage-note-input')?.focus()
       }
@@ -1124,24 +1170,24 @@ export function TriageView() {
   }
 
   const bulkBar = checked.size ? (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-cyan-500/30 bg-cyan-500/[0.06] px-3 py-2">
-      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-300">{checked.size} selected</span>
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/[0.06] px-3 py-2">
+      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-text">{checked.size} selected</span>
       <Button
         size="sm" variant="outline" disabled={bulkBusy || !checkedList.some((a) => !a.classification && a.status !== 'Resolved')}
         onClick={() => void runBulk('fp')}
-        className="h-7 border-zinc-700 bg-zinc-900 text-[11px] hover:border-zinc-400 hover:text-zinc-100"
+        className="h-7 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-sec hover:text-sd-ink"
       >
         {bulkBusy ? '…' : 'Close as False Positive'}
       </Button>
       <Button
         size="sm" variant="outline" disabled={bulkBusy || !checkedList.some((a) => a.status !== 'Resolved' && a.status !== 'Escalated')}
         onClick={() => void runBulk('escalate')}
-        className="h-7 border-zinc-700 bg-zinc-900 text-[11px] hover:border-orange-500/60 hover:text-orange-300"
+        className="h-7 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-orange-btn/60 hover:text-sd-orange-ink"
       >
         {bulkBusy ? '…' : 'Escalate to Tier 2'}
       </Button>
-      <span className="text-[9px] text-zinc-600">each action is graded individually</span>
-      <button onClick={() => setChecked(new Set())} className="ml-auto rounded px-1.5 py-0.5 text-[10px] text-zinc-500 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70">clear</button>
+      <span className="text-[9px] text-sd-sec-dim">each action is graded individually</span>
+      <button onClick={() => setChecked(new Set())} className="ml-auto rounded px-1.5 py-0.5 text-[10px] text-sd-sec-mid hover:text-sd-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70">clear</button>
     </div>
   ) : null
 
@@ -1171,7 +1217,7 @@ export function TriageView() {
       {search ? (
         <button
           onClick={() => setSearch('')}
-          className="flex w-full items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-left text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20"
+          className="flex w-full items-center gap-1.5 rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-2 py-1 text-left text-[10px] font-semibold text-sd-sevhigh hover:bg-sd-sevhigh-btn/20"
           title="Clear the pivot and show the full queue"
         >
           <Crosshair className="h-3 w-3 shrink-0" />
@@ -1180,12 +1226,12 @@ export function TriageView() {
         </button>
       ) : null}
       <div className="relative">
-        <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
+        <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" />
         <Input
           id="queue-search-input"
           value={search} onChange={(e) => setSearch(e.target.value)}
           placeholder="Search ID, IP, user, host, entity, product…  ( / )"
-          className="h-8 border-zinc-700 bg-zinc-900 pl-7 text-xs placeholder:text-zinc-600"
+          className="h-8 border-sd-line-soft bg-sd-surface pl-7 text-xs placeholder:text-sd-sec-dim"
         />
       </div>
       <div className="flex flex-wrap gap-1">
@@ -1193,8 +1239,8 @@ export function TriageView() {
           <button
             key={f.id} onClick={() => setTriageFilter(f.id)}
             className={cn(
-              'rounded px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70',
-              triageFilter === f.id ? 'bg-cyan-500 text-zinc-950' : 'bg-zinc-800/70 text-zinc-400 hover:text-zinc-200',
+              'rounded px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+              triageFilter === f.id ? 'bg-sd-cobalt text-sd-base' : 'bg-sd-line/70 text-sd-sec hover:text-sd-ink-2',
             )}
           >
             {f.label}
@@ -1203,29 +1249,29 @@ export function TriageView() {
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <Select value={sevFilter} onValueChange={setSevFilter}>
-          <SelectTrigger className="h-7 border-zinc-800 bg-zinc-900 text-[10px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-7 border-sd-line bg-sd-surface text-[10px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             <SelectItem value="all" className="text-[11px]">All severities</SelectItem>
             {SEV_ORDER.map((s) => <SelectItem key={s} value={s} className="text-[11px]">{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={sourceFilter} onValueChange={setSourceFilter}>
-          <SelectTrigger className="h-7 border-zinc-800 bg-zinc-900 text-[10px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-7 border-sd-line bg-sd-surface text-[10px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             <SelectItem value="all" className="text-[11px]">All sources</SelectItem>
             {sources.map((s) => <SelectItem key={s} value={s} className="text-[11px]">{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={catFilter} onValueChange={setCatFilter}>
-          <SelectTrigger className="h-7 border-zinc-800 bg-zinc-900 text-[10px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-7 border-sd-line bg-sd-surface text-[10px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             <SelectItem value="all" className="text-[11px]">All categories</SelectItem>
             {categories.map((c) => <SelectItem key={c} value={c} className="text-[11px]">{c}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={sort} onValueChange={setSort}>
-          <SelectTrigger className="h-7 border-zinc-800 bg-zinc-900 text-[10px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-7 border-sd-line bg-sd-surface text-[10px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             <SelectItem value="priority" className="text-[11px]">Sort: priority</SelectItem>
             <SelectItem value="newest" className="text-[11px]">Sort: newest</SelectItem>
             <SelectItem value="oldest" className="text-[11px]">Sort: oldest</SelectItem>
@@ -1257,30 +1303,88 @@ export function TriageView() {
 
   return (
     <div className="space-y-3">
+      {/* v215 BATCH 1 (A6): the queue control bar — Seat selector, Estate
+          selector, New Shift Queue. Server is the authority: the ACTIVE
+          lane (feed.seat/estate) renders next to the selector while the
+          request is in flight. */}
+      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-sd-line bg-sd-surface/40 px-2.5 py-2">
+        <Users className="h-3.5 w-3.5 text-sd-cobalt-deep/80" />
+        <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Seat</span>
+        {(['MIXED', 'L1_60_40', 'L2_50_50', 'L3_20_80'] as const).map((s) => (
+          <button
+            key={s}
+            onClick={() => setSeatMode(s)}
+            title={s === 'MIXED' ? 'Balanced legacy queue' : s === 'L1_60_40' ? 'L1 seat: 60% at-level + 40% adjacent (30% L2 + 10% L3·basic)' : s === 'L2_50_50' ? 'L2 seat: 50% at-level + 50% adjacent' : 'L3 seat: 20% escalations + 80% deep/stealth + chains'}
+            className={cn(
+              'rounded px-2 py-1 font-mono text-[10px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+              (seatMode || 'MIXED') === s ? 'bg-sd-cobalt text-sd-base' : 'bg-sd-line/70 text-sd-sec hover:text-sd-ink-2',
+            )}
+          >
+            {s === 'MIXED' ? 'Mixed' : s === 'L1_60_40' ? 'L1 · 60/40' : s === 'L2_50_50' ? 'L2 · 50/50' : 'L3 · 20/80'}
+          </button>
+        ))}
+        <span className="mx-1 h-4 w-px bg-sd-line" />
+        <Building2 className="h-3.5 w-3.5 text-sd-sevhigh/80" />
+        <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Estate</span>
+        {(['all_rotating', 'bfsi', 'bigtech', 'startup', 'scaleup', 'mnc', 'legacy_ot'] as const).map((e) => (
+          <button
+            key={e}
+            onClick={() => setEstateMode(e)}
+            title={e === 'all_rotating' ? 'Rotates across all six estates, every alert tagged with its company' : 'Pin the queue to one company estate'}
+            className={cn(
+              'rounded px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+              (estateMode || 'all_rotating') === e ? 'bg-sd-sevhigh-btn text-sd-base' : 'bg-sd-line/70 text-sd-sec hover:text-sd-ink-2',
+            )}
+          >
+            {e === 'all_rotating' ? 'All · rotating' : e === 'legacy_ot' ? 'Legacy/OT' : e.charAt(0).toUpperCase() + e.slice(1)}
+          </button>
+        ))}
+        <Button
+          variant="outline" size="sm"
+          onClick={() => { void act({ type: 'new-shift-queue' }).then(() => refresh()) }}
+          className="ml-auto h-7 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-cobalt/60 hover:text-sd-cobalt-text"
+          title="Clear every unclassified alert and start a fresh queue (classified history, incidents and XP are kept)"
+        >
+          <RotateCcw className="mr-1 h-3 w-3" /> New Shift Queue
+        </Button>
+      </div>
+      {autoFeed && ((autoFeed.seat && autoFeed.seat !== (seatMode || 'MIXED')) || (autoFeed.estate && autoFeed.estate !== (estateMode || 'all_rotating'))) ? (
+        <p className="rounded border border-sd-line bg-sd-surface/50 px-2.5 py-1.5 text-[10px] text-sd-sec-mid">
+          Lane switching… the server is serving <span className="font-mono text-sd-sec-strong">{autoFeed.seat ?? 'MIXED'}</span> / <span className="font-mono text-sd-sec-strong">{autoFeed.estate ?? 'all_rotating'}</span>; the next feed tick lands the new queue.
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold text-zinc-100">Alert Triage</h1>
-          <p className="text-xs text-zinc-500">Evidence-driven investigation workspace: read → enrich → correlate → classify → contain → resolve. Scored on methodology, not clicks.</p>
+          <h1 className="text-xl font-bold text-sd-ink">Alert Triage</h1>
+          <p className="text-xs text-sd-sec-mid">Evidence-driven investigation workspace: read → enrich → correlate → classify → contain → resolve. Scored on methodology, not clicks.</p>
         </div>
-        <div className="flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-1.5">
-          <Lightbulb className={cn('h-3.5 w-3.5', guided ? 'text-teal-400' : 'text-zinc-600')} />
-          <span className="text-[11px] text-zinc-400">Guided mode</span>
+        {/* v215 BATCH 2: the global 4-mode switcher (Learn/Guided/Solo/
+            Review) — the per-alert 8-stage loop panel renders inside the
+            detail pane (GuideLoopPanel). The legacy guided-mode pin stays
+            for the guided/exam visibility contract it already drives. */}
+        <GuideModeSwitcher />
+        {/* v10 toggle; v88: same persisted profile flag as the GuidedPin
+            now pinned in the app-shell header — both stay in sync through
+            act('guided-mode'), either can drive the other. */}
+        <div className="flex items-center gap-2 rounded-md border border-sd-line bg-sd-surface/60 px-3 py-1.5">
+          <Lightbulb className={cn('h-3.5 w-3.5', guided ? 'text-sd-mint' : 'text-sd-sec-dim')} />
+          <span className="text-[11px] text-sd-sec">Guided mode</span>
           <Switch
             checked={guided}
             onCheckedChange={(v) => void act({ type: 'guided-mode', enabled: v })}
             aria-label="Toggle guided mode"
-            className="data-[state=checked]:bg-teal-500"
+            className="data-[state=checked]:bg-sd-mint"
           />
         </div>
       </div>
 
       {/* v13: analyst level selector — filters the queue to level-suitable alerts and adapts coaching */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400">
-          <GraduationCap className="h-3.5 w-3.5 text-teal-400" />
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-sec">
+          <GraduationCap className="h-3.5 w-3.5 text-sd-mint" />
           <span className="uppercase tracking-wider">Train at level</span>
         </div>
-        <div className="flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5" role="group" aria-label="Analyst level">
+        <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5" role="group" aria-label="Analyst level">
           {LEVEL_FOCUS.map((l) => (
             <button
               key={l}
@@ -1288,7 +1392,7 @@ export function TriageView() {
               title={l === 'all' ? 'Show the full live queue' : LEVEL_HINTS[l]}
               className={cn(
                 'rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors',
-                level === l ? 'bg-teal-500 text-black' : 'text-zinc-500 hover:text-zinc-200',
+                level === l ? 'bg-sd-mint text-black' : 'text-sd-sec-mid hover:text-sd-ink-2',
               )}
             >
               {l === 'all' ? 'All' : (
@@ -1300,9 +1404,9 @@ export function TriageView() {
             </button>
           ))}
         </div>
-        <span className="text-[10px] text-zinc-600">{level === 'all' ? 'Full live queue — every level, every source.' : LEVEL_HINTS[level]} Practice any alert at a chosen level with the button in the Actions pane.</span>
+        <span className="text-[10px] text-sd-sec-dim">{level === 'all' ? 'Full live queue — every level, every source.' : LEVEL_HINTS[level]} Practice any alert at a chosen level with the button in the Actions pane.</span>
         {/* v33: keyboard lane hint — full sheet under ? */}
-        <span className="ml-auto hidden font-mono text-[9px] text-zinc-600 xl:inline">j/k move · 1/2/3 classify · e escalate · ? all shortcuts</span>
+        <span className="ml-auto hidden font-mono text-[9px] text-sd-sec-dim xl:inline">j/k move · 1/2/3 classify · e escalate · ? all shortcuts</span>
       </div>
 
       {/* v65: operational seat — queue composition + method + boundaries */}
@@ -1310,50 +1414,80 @@ export function TriageView() {
 
       {/* Desktop 3-pane */}
       <div className="hidden gap-3 xl:grid xl:grid-cols-[310px_minmax(0,1fr)_290px]">
-        <div className="flex max-h-[calc(100vh-190px)] flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40">
-          <div className="space-y-2 border-b border-zinc-800 p-2.5">{filterBar}</div>
+        <div className="flex max-h-[calc(100vh-190px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface/40">
+          <div className="space-y-2 border-b border-sd-line p-2.5">{filterBar}</div>
           <ScrollArea className="min-h-0 flex-1">{queueList}</ScrollArea>
-          <div className="border-t border-zinc-800 px-3 py-1.5 text-[10px] text-zinc-600">{filtered.length} alerts</div>
+          <div className="border-t border-sd-line px-3 py-1.5 text-[10px] text-sd-sec-dim">{filtered.length} alerts</div>
         </div>
 
-        <div className="max-h-[calc(100vh-190px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+        <div className="max-h-[calc(100vh-190px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40 p-4">
           {selected ? (
             <>
               {/* headline + breadcrumb for peer navigation */}
               <div className="mb-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[10px] text-zinc-500">{selected.id}</span>
+                  <span className="font-mono text-[10px] text-sd-sec-mid">{selected.id}</span>
                   <SeverityBadge s={selected.severity} />
                   <StatusBadge s={selected.status} />
                   <span className={cn('rounded border px-1 font-mono text-[10px] font-bold', riskTone(riskOf(selected)))} title="Risk score (Splunk RBA-style)">risk {riskOf(selected)}</span>
                   <span className={cn('font-mono text-[10px]', sourceColor(selected.source))}>{selected.productVendor ?? ''}{selected.productVendor ? ' · ' : ''}{selected.source} · {selected.type}</span>
                   {selected.chainId ? (
-                    <span className="inline-flex items-center gap-0.5 rounded border border-fuchsia-500/30 bg-fuchsia-500/10 px-1.5 text-[9px] font-semibold text-fuchsia-300">
+                    <span className="inline-flex items-center gap-0.5 rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 text-[9px] font-semibold text-sd-cobalt-fixed-text">
                       <Link2 className="h-2.5 w-2.5" /> {selected.chainLabel}
                     </span>
                   ) : null}
-                  <span className="ml-auto font-mono text-[10px] text-zinc-500">{fmtClock(selected.createdAt)}</span>
+                  <span className="ml-auto font-mono text-[10px] text-sd-sec-mid">{fmtClock(selected.createdAt)}</span>
                 </div>
-                <h2 className="text-base font-bold leading-snug text-zinc-100">{selected.title}</h2>
-                <div className="flex flex-wrap items-center gap-1 text-[10px] text-zinc-500">
+                <h2 className="text-base font-bold leading-snug text-sd-ink">{selected.title}</h2>
+                <div className="flex flex-wrap items-center gap-1 text-[10px] text-sd-sec-mid">
                   <span className="font-semibold">{selected.productName ?? 'Detection product unavailable'}</span>
-                  {selected.detectionRule ? <><span className="text-zinc-600">·</span><span className="font-mono">rule {selected.detectionRule}</span></> : null}
+                  {selected.detectionRule ? <><span className="text-sd-sec-dim">·</span><span className="font-mono">rule {selected.detectionRule}</span></> : null}
+                </div>
+                {/* v215 (A3): the estate context strip — company estate, asset
+                    role, criticality tier and network zone straight from the
+                    packet's intake block (day-to-day SOC header facts). */}
+                <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                  {selected.companyEstate ? (
+                    <span className="rounded border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/5 px-1.5 py-0.5 font-semibold text-sd-sevhigh/90" title="Company estate this alert was generated against">
+                      {selected.packet?.intake.estate ?? selected.companyEstate}
+                    </span>
+                  ) : null}
+                  {selected.packet?.intake.criticality ? (
+                    <span className="rounded border border-sd-line-soft bg-sd-surface/70 px-1.5 py-0.5 font-mono text-sd-sec" title="Asset criticality tier (CMDB)">
+                      {selected.packet.intake.criticality}
+                    </span>
+                  ) : null}
+                  {selected.assetRole ? (
+                    <span className="rounded border border-sd-line-soft bg-sd-surface/70 px-1.5 py-0.5 text-sd-sec" title="CMDB asset role">
+                      {selected.assetRole}
+                    </span>
+                  ) : null}
+                  {selected.networkZone ? (
+                    <span className="rounded border border-sd-line-soft bg-sd-surface/70 px-1.5 py-0.5 text-sd-sec" title="Network zone">
+                      {selected.networkZone}
+                    </span>
+                  ) : null}
+                  {selected.tierBand ? (
+                    <span className="rounded border border-sd-cobalt/25 bg-sd-cobalt/5 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-cobalt-text/90" title="The seat-sampling band this alert's template belongs to (difficulty, never a verdict)">
+                      band {selected.tierBand}
+                    </span>
+                  ) : null}
                 </div>
                 {selectedEntities.length ? (
                   <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">Entities:</span>
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">Entities:</span>
                     {selectedEntities.slice(0, 6).map((e) => (
                       <button
                         key={`${e.type}:${e.value}`}
                         onClick={() => pivot(e.value)}
-                        className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-amber-500/50 hover:text-amber-300"
+                        className="rounded border border-sd-line bg-sd-surface/70 px-1.5 py-0.5 font-mono text-[10px] text-sd-sec-strong hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
                         title={`Pivot the queue on this ${e.type}`}
                       >{e.type === 'account' ? 'user:' : e.type === 'host' ? 'host:' : `${e.type.slice(0, 3)}:`} {e.value}</button>
                     ))}
                   </div>
                 ) : null}
                 {triageNavStack.length ? (
-                  <button onClick={back} className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-400 hover:border-amber-500/50 hover:text-amber-300">
+                  <button onClick={back} className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] text-sd-sec hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh">
                     <ChevronLeft className="h-3 w-3" /> Back to investigation of {triageNavStack[triageNavStack.length - 1]}
                   </button>
                 ) : null}
@@ -1369,7 +1503,7 @@ export function TriageView() {
           )}
         </div>
 
-        <div className="max-h-[calc(100vh-190px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-3.5">
+        <div className="max-h-[calc(100vh-190px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40 p-3.5">
           {selected ? <ActionsPane key={selected.id} alert={selected} /> : <EmptyState title="Actions appear here" hint="Investigate → classify → contain → escalate/resolve." />}
         </div>
       </div>
@@ -1377,25 +1511,25 @@ export function TriageView() {
       {/* Mobile / tablet tabs */}
       <div className="xl:hidden">
         <Tabs defaultValue="queue">
-          <TabsList className="grid h-9 w-full grid-cols-3 bg-zinc-900">
+          <TabsList className="grid h-9 w-full grid-cols-3 bg-sd-surface">
             <TabsTrigger value="queue" className="text-xs">Queue ({filtered.length})</TabsTrigger>
             <TabsTrigger value="detail" className="text-xs">Detail</TabsTrigger>
             <TabsTrigger value="actions" className="text-xs">Actions</TabsTrigger>
           </TabsList>
           <TabsContent value="queue" className="mt-2">
             <div className="space-y-2 pb-2">{filterBar}</div>
-            <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40">{queueList}</div>
+            <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40">{queueList}</div>
           </TabsContent>
           <TabsContent value="detail" className="mt-2">
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+            <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
               {selected ? (
                 <>
                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[10px] text-zinc-500">{selected.id}</span>
+                    <span className="font-mono text-[10px] text-sd-sec-mid">{selected.id}</span>
                     <SeverityBadge s={selected.severity} />
                     <StatusBadge s={selected.status} />
                   </div>
-                  <h2 className="mb-2 text-sm font-bold text-zinc-100">{selected.title}</h2>
+                  <h2 className="mb-2 text-sm font-bold text-sd-ink">{selected.title}</h2>
                   {seat !== 'off' ? <div className="mb-2"><TierWorkbench seat={seat} alert={selected} /></div> : null}
                   <DetailPane alert={selected} guided={guided} level={level} all={alerts} onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot} />
                 </>
@@ -1403,7 +1537,7 @@ export function TriageView() {
             </div>
           </TabsContent>
           <TabsContent value="actions" className="mt-2">
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3.5">
+            <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3.5">
               {selected ? <ActionsPane key={selected.id} alert={selected} /> : <EmptyState title="Pick an alert first" />}
             </div>
           </TabsContent>

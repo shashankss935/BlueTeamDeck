@@ -30,7 +30,8 @@ describe('v63: event export', () => {
   const ev = { ts: '2026-11-13T10:00:00Z', source: 'edr', severity: 'Critical', srcIP: '10.0.0.5', name: 'Malware', fields: { sha: 'abc' } }
   test('CEF line format', () => {
     const cef = toCef(ev)
-    expect(cef.startsWith('CEF:0|CyberRange|SOC-Sim|63|Malware|Malware|10|')).toBe(true)
+    // v209 rebrand: the exporter's vendor field reads BlueTeamDeck (was CyberRange pre-rebrand)
+    expect(cef.startsWith('CEF:0|BlueTeamDeck|SOC-Sim|63|Malware|Malware|10|')).toBe(true)
     expect(cef).toContain('src=10.0.0.5')
     expect(cef).toContain('cs1=abc')
   })

@@ -205,19 +205,37 @@ export interface AiCall {
   /** hard wall-clock budget for the whole call (default 55 s) */
   timeoutMs?: number
   clock?: AiClock
+  /** v147: chat model tier — 'teach' (glm-4.7) or 'fast' (glm-4.5-air);
+   *  omitted = the SDK default model. */
+  tier?: import('./ai-model').ModelTier
 }
 
 async function rawChat(call: AiCall): Promise<string | null> {
   const { getZai } = await import('./zai')
   const zai = await getZai()
-  const completion = await zai.chat.completions.create({
+  const base: Record<string, unknown> = {
     messages: [
       { role: 'assistant', content: call.system },
       { role: 'user', content: call.user },
     ],
     thinking: { type: 'disabled' },
-  })
-  return completion.choices[0]?.message?.content ?? null
+  }
+  const aiModel = await import('./ai-model')
+  const body = call.tier
+    ? aiModel.withModel(base, call.tier)
+    : base
+  // v203: adaptive-ladder feedback — a HARD model error (unknown id /
+  // no permission) marks the id broken in-process so the next call
+  // degrades to the SDK default; quota/timeout text never does.
+  const model = typeof body.model === 'string' ? (body.model as string) : ''
+  try {
+    const completion = await zai.chat.completions.create(body as never)
+    if (model) aiModel.noteChatModelResult(model, true)
+    return completion.choices[0]?.message?.content ?? null
+  } catch (e) {
+    if (model) aiModel.noteChatModelResult(model, false, e instanceof Error ? e.message : String(e))
+    throw e
+  }
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number, clock: AiClock): Promise<T | null> {

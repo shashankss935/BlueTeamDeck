@@ -1,5 +1,5 @@
 # ============================================================
-# CyberRange SOC — local stack via docker compose (v60 P1.9)
+# BlueTeamDeck SOC — local stack via docker compose (v60 P1.9)
 #
 #   docker compose up --build
 #     platform  →  http://localhost:3000

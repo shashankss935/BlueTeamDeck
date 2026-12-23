@@ -11,7 +11,14 @@ cd "$(dirname "$0")/.."
 # passes ~50MB (the supervisor log is append-only and grows forever).
 [ -f engine.log ] && [ "$(stat -c%s engine.log 2>/dev/null || echo 0)" -gt 52428800 ] && : > engine.log
 
-bun scripts/engine-supervisor.mjs >> engine.log 2>&1 &
+# v71 any-environment: the supervisor itself is plain ESM — run it with
+# Bun when available, otherwise plain Node. (The ENGINE runtime inside
+# the supervisor is detected separately; see engine-supervisor.mjs.)
+if command -v bun >/dev/null 2>&1; then
+  bun scripts/engine-supervisor.mjs >> engine.log 2>&1 &
+else
+  node scripts/engine-supervisor.mjs >> engine.log 2>&1 &
+fi
 SUP_PID=$!
 # v67: preserve $? — a hard `exit 0` in the EXIT trap used to swallow an
 # exit 1 from the script body (nobody was told the stack failed to boot).

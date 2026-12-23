@@ -28,6 +28,11 @@ import { advanceContainment, type ContainmentAction } from '@/lib/soc/investigat
 import { runKql } from '@/lib/soc/investigation/kql'
 import { recoveryChecklist, gradeRecovery } from '@/lib/soc/shared/campaign-plan'
 import { buildCaseReport, type ReportAnalystInput, type ReportCaseState } from '@/lib/soc/investigation-report'
+// v211.1: platform guard — per-IP throttle (60/min: case actions at human
+// pace; the scenario-count cap inside stays) + 256 KiB body cap. The old
+// code tolerated an empty/unreadable body ({}) for bodyless actions — the
+// guard preserves that: an empty body passes through as {}.
+import { guard } from '@/lib/soc/request-guard'
 import {
   canOpenAt, effectiveTier, tierAfterHandoff, replayAllowed,
   issueAnalystToken, ownsCase, verdictWritable,
@@ -560,9 +565,10 @@ type Body = Record<string, unknown>
 export async function POST(req: NextRequest, ctx: { params: Promise<{ action: string[] }> }) {
   const { action } = await ctx.params
   const path = action.join('/')
+  const gate = await guard(req, { route: 'investigation', limit: 60, windowMs: 60_000, maxBodyBytes: 262_144 })
+  if (!gate.ok) return gate.response!
   const { role, requestedTier: tier, analystToken } = callerRole(req)
-  let body: Body = {}
-  try { body = await req.json() } catch { /* empty body allowed for some actions */ }
+  const body: Body = (gate.body ?? {}) as Body
   try {
     switch (path) {
       case 'open': {

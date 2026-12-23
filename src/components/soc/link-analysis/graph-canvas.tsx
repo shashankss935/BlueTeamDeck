@@ -27,7 +27,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { GraphModel, GraphNode } from '@/lib/soc/entity-graph-model'
-import { entityColor, sevColor, IN_INCIDENT, PATH_COLOR } from './palette'
+import { entityColor, sevColor, IN_INCIDENT, PATH_COLOR, shapeGlyph, entityShape } from './palette'
 import { Plus, Minus, Maximize2 } from 'lucide-react'
 
 const ZOOM_MIN = 0.25
@@ -446,7 +446,7 @@ export function GraphCanvas({
   }
 
   return (
-    <div ref={wrapRef} className="relative h-full w-full overflow-hidden bg-zinc-950/70" data-link-graph>
+    <div ref={wrapRef} className="relative h-full w-full overflow-hidden bg-sd-base/70" data-link-graph>
       <svg
         ref={svgRef}
         className="h-full w-full touch-none select-none"
@@ -507,7 +507,9 @@ export function GraphCanvas({
                 <g key={n.id} transform={`translate(${n.x} ${n.y})`} opacity={dim ? 0.14 : 1} data-node={n.id} className="cursor-pointer">
                   <circle r={Math.max(r, 11)} fill="transparent" />
                   <circle r={r + (isHover ? 9 : 5)} fill={col} opacity={isHover ? 0.3 : 0.15} />
-                  <circle r={r} fill={col} />
+                  {/* v216 BATCH 4: the glyph itself carries the entity type —
+                      shape + colour + label, one grammar shared with the legend */}
+                  <g style={{ color: col }} fill={col}>{shapeGlyph(entityShape(n.etype), r)}</g>
                   {isSel ? <circle r={r + 3.5} fill="none" stroke="#FFFFFF" strokeWidth={1.6} /> : null}
                   {nodeInPath(i) ? <circle r={r + 3.5} fill="none" stroke={PATH_COLOR} strokeWidth={1.4} strokeDasharray="3 2" /> : null}
                   {labelOn[i] ? (
@@ -563,38 +565,38 @@ export function GraphCanvas({
 
       {/* zoom controls + scale readout (one stack, no collisions) */}
       <div className="absolute bottom-2 right-2 z-10 flex flex-col items-end gap-1">
-        <div className="pointer-events-none rounded border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">{Math.round(k * 100)}%</div>
-        <button onClick={() => zoomAt(size.w / 2, size.h / 2, 1.3)} title="Zoom in" className="press rounded border border-zinc-700 bg-zinc-900/90 p-1 text-zinc-300 transition-colors hover:border-cyan-400/50 hover:text-cyan-300"><Plus className="h-3.5 w-3.5" /></button>
-        <button onClick={() => zoomAt(size.w / 2, size.h / 2, 1 / 1.3)} title="Zoom out" className="press rounded border border-zinc-700 bg-zinc-900/90 p-1 text-zinc-300 transition-colors hover:border-cyan-400/50 hover:text-cyan-300"><Minus className="h-3.5 w-3.5" /></button>
-        <button onClick={fitView} title="Fit view" className="press rounded border border-zinc-700 bg-zinc-900/90 p-1 text-zinc-300 transition-colors hover:border-cyan-400/50 hover:text-cyan-300"><Maximize2 className="h-3.5 w-3.5" /></button>
+        <div className="pointer-events-none rounded border border-sd-line bg-sd-surface/80 px-1.5 py-0.5 font-mono text-[10px] text-sd-sec-mid">{Math.round(k * 100)}%</div>
+        <button onClick={() => zoomAt(size.w / 2, size.h / 2, 1.3)} title="Zoom in" className="press rounded border border-sd-line-soft bg-sd-surface/90 p-1 text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text"><Plus className="h-3.5 w-3.5" /></button>
+        <button onClick={() => zoomAt(size.w / 2, size.h / 2, 1 / 1.3)} title="Zoom out" className="press rounded border border-sd-line-soft bg-sd-surface/90 p-1 text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text"><Minus className="h-3.5 w-3.5" /></button>
+        <button onClick={fitView} title="Fit view" className="press rounded border border-sd-line-soft bg-sd-surface/90 p-1 text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text"><Maximize2 className="h-3.5 w-3.5" /></button>
       </div>
 
       {/* hover tooltip — titles, not just ids */}
       {hover ? (
         <div
-          className="glass-pop pointer-events-none absolute z-20 max-w-[280px] rounded-md border border-zinc-700/70 px-2.5 py-2 text-[10px]"
+          className="glass-pop pointer-events-none absolute z-20 max-w-[280px] rounded-md border border-sd-line-soft/70 px-2.5 py-2 text-[10px]"
           style={{ left: Math.min(hover.sx + 14, Math.max(8, size.w - 250)), top: Math.max(4, hover.sy - 20) }}
         >
-          <div className="break-all font-mono font-bold text-zinc-100">{hover.label}</div>
-          <div className="mt-0.5 text-zinc-500">
+          <div className="break-all font-mono font-bold text-sd-ink">{hover.label}</div>
+          <div className="mt-0.5 text-sd-sec-mid">
             {hover.kind === 'entity'
               ? `${hover.etype} · appears in ${hover.degree} alert${hover.degree === 1 ? '' : 's'}`
               : `${hover.sev} · ${hover.status}`}
           </div>
-          {hover.kind === 'alert' && hover.title ? <div className="mt-1 text-zinc-300">{hover.title}</div> : null}
+          {hover.kind === 'alert' && hover.title ? <div className="mt-1 text-sd-sec-strong">{hover.title}</div> : null}
           {hover.kind === 'alert' && hover.inIncident ? <div className="mt-1" style={{ color: IN_INCIDENT }}>already in an incident</div> : null}
           {hover.titles.length ? (
-            <div className="mt-1 space-y-0.5 border-t border-zinc-800 pt-1">
-              {hover.titles.map((t, i) => <div key={i} className="truncate text-zinc-400">{t}</div>)}
-              {hover.extra > 0 ? <div className="text-zinc-600">+{hover.extra} more</div> : null}
+            <div className="mt-1 space-y-0.5 border-t border-sd-line pt-1">
+              {hover.titles.map((t, i) => <div key={i} className="truncate text-sd-sec">{t}</div>)}
+              {hover.extra > 0 ? <div className="text-sd-sec-dim">+{hover.extra} more</div> : null}
             </div>
           ) : null}
-          <div className="mt-1 border-t border-zinc-800 pt-1 text-[9px] text-zinc-600">click to inspect · double-click to {hover.kind === 'entity' ? 'pivot the queue' : 'open in triage'}</div>
+          <div className="mt-1 border-t border-sd-line pt-1 text-[9px] text-sd-sec-dim">click to inspect · double-click to {hover.kind === 'entity' ? 'pivot the queue' : 'open in triage'}</div>
         </div>
       ) : null}
 
       {!nodes.length ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-center text-[11px] text-zinc-600">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-center text-[11px] text-sd-sec-dim">
           {mode === 'investigate'
             ? 'Nothing expanded yet — tap the + buttons to grow the investigation.'
             : 'No entities yet — the engine seeds the pool within seconds.'}

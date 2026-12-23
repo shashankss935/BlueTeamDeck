@@ -9,11 +9,25 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
   try {
     const vm = await vmStateExport()
-    const body = gzipSync(JSON.stringify(vm), { level: 6 })
-    return new Response(new Uint8Array(body), {
+    // v211.1 gzip fix: manual gzip broke Vercel — the proxy strips the
+    // manually-set Content-Encoding header but passes the gzipped body
+    // through, so clients got gzip bytes as "application/json" and every
+    // parse failed (same bug class as /api/soc/state). OPT-IN via
+    // BTD_STATE_GZIP=1 for the dev/preview-tunnel host where the dev
+    // server does not compress; real hosts compress themselves.
+    if (process.env.BTD_STATE_GZIP === '1') {
+      const body = gzipSync(JSON.stringify(vm), { level: 6 })
+      return new Response(new Uint8Array(body), {
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Encoding': 'gzip',
+          'Cache-Control': 'no-store',
+        },
+      })
+    }
+    return new NextResponse(JSON.stringify(vm), {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Content-Encoding': 'gzip',
         'Cache-Control': 'no-store',
       },
     })

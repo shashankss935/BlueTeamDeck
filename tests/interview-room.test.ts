@@ -16,8 +16,12 @@
 //      rows, persistence to InterviewRun, history view
 // Run: bun test tests/
 // ============================================================
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, test, beforeEach } from 'bun:test'
 import { NextRequest } from 'next/server'
+// v211.1: the room route is per-IP throttled (40/min) — tests share the
+// 'local' IP bucket across the whole suite run, so each contract test
+// resets the sliding window (same isolation pattern as the v202 suite).
+import { resetThrottlesForTests } from '../src/lib/soc/shared/rate-limit'
 import {
   BANKS, CURRICULUM, HANDS_ON_BANKS, PROCESS_LENGTHS, TRACK_META, bankStats, buildProcess, mulberry32, processLength, processTotal, roundMix, rubricScore,
   type InterviewLevel,
@@ -685,6 +689,10 @@ describe('v39 ASR segmentation (0-30s upstream limit)', () => {
 /* ---------------- 5. API contract (AI off → deterministic) ---------------- */
 
 describe('interview room API contract', () => {
+  // v211.1: route throttles are module state — reset per test so the
+  // contract assertions measure the CONTRACT, not the rate limiter.
+  beforeEach(() => { resetThrottlesForTests() })
+
   test('GET ?view=stats returns bank stats without prompts or grading material', async () => {
     const res = await GET(req('GET', '?view=stats'))
     expect(res.status).toBe(200)

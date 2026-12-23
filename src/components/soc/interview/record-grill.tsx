@@ -122,10 +122,10 @@ export function RecordGrill() {
   }
 
   const verdictIcon = finished && last?.verdict
-    ? last.verdict.tone === 'good' ? <ShieldCheck className="h-4 w-4 text-emerald-400" />
-      : last.verdict.tone === 'ok' ? <Sparkles className="h-4 w-4 text-cyan-300" />
-        : last.verdict.tone === 'warn' ? <AlertTriangle className="h-4 w-4 text-amber-400" />
-          : <XCircle className="h-4 w-4 text-red-400" />
+    ? last.verdict.tone === 'good' ? <ShieldCheck className="h-4 w-4 text-sd-mint" />
+      : last.verdict.tone === 'ok' ? <Sparkles className="h-4 w-4 text-sd-cobalt-text" />
+        : last.verdict.tone === 'warn' ? <AlertTriangle className="h-4 w-4 text-sd-sevhigh" />
+          : <XCircle className="h-4 w-4 text-sd-sevcrit" />
     : null
 
   return (
@@ -133,22 +133,22 @@ export function RecordGrill() {
       {/* header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100">
-            <GraduationCap className="h-5 w-5 text-cyan-300" /> Record Grill
+          <h1 className="flex items-center gap-2 text-xl font-bold text-sd-ink">
+            <GraduationCap className="h-5 w-5 text-sd-cobalt-text" /> Record Grill
           </h1>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-sd-sec-mid">
             A written panel built from your actual record — the calls you made, the skills you missed. Defend them in writing.
           </p>
         </div>
         {session ? (
-          <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => void start()} disabled={loading}>
+          <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => void start()} disabled={loading}>
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> New interview
           </Button>
         ) : null}
       </div>
 
       {loading ? (
-        <Panel><p className="p-4 text-center text-xs text-zinc-500">The panel is reviewing your file…</p></Panel>
+        <Panel><p className="p-4 text-center text-xs text-sd-sec-mid">The panel is reviewing your file…</p></Panel>
       ) : needsHistory ? (
         <Panel>
           <EmptyState
@@ -157,7 +157,7 @@ export function RecordGrill() {
             hint={session ? '' : 'Complete a few Training Lab scenarios first — the interviewer wants YOUR graded calls to interrogate.'}
           />
           <div className="flex justify-center pb-3">
-            <Button size="sm" className="press h-8 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" onClick={() => setView('training')}>
+            <Button size="sm" className="press h-8 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" onClick={() => setView('training')}>
               <Dumbbell className="mr-1.5 h-3.5 w-3.5" /> Go to Training Lab
             </Button>
           </div>
@@ -169,12 +169,12 @@ export function RecordGrill() {
           {/* progress + running average */}
           <div className="glass-card flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/25 bg-cyan-400/10">
-                <MessageSquareText className="h-4 w-4 text-cyan-300" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/10">
+                <MessageSquareText className="h-4 w-4 text-sd-cobalt-text" />
               </div>
               <div>
-                <div className="font-mono text-[10px] font-bold text-zinc-400">QUESTION {Math.min(answered.length + 1, total)} / {total}</div>
-                <div className="text-[9px] text-zinc-600">{answered.length ? `running average ${avg}%` : 'panel is warmed up'}</div>
+                <div className="font-mono text-[10px] font-bold text-sd-sec">QUESTION {Math.min(answered.length + 1, total)} / {total}</div>
+                <div className="text-[9px] text-sd-sec-dim">{answered.length ? `running average ${avg}%` : 'panel is warmed up'}</div>
               </div>
             </div>
             <div className="ml-auto flex gap-1">
@@ -186,8 +186,8 @@ export function RecordGrill() {
                     title={KIND_LABEL[q.kind] ?? q.kind}
                     className={cn(
                       'h-1.5 w-8 rounded-full transition-colors',
-                      a ? (a.score >= 80 ? 'bg-emerald-400' : a.score >= 55 ? 'bg-yellow-400' : 'bg-red-400')
-                        : i === answered.length ? 'bg-cyan-400/60' : 'bg-zinc-800',
+                      a ? (a.score >= 80 ? 'bg-sd-mint' : a.score >= 55 ? 'bg-sd-sevhigh' : 'bg-sd-sevcrit')
+                        : i === answered.length ? 'bg-sd-cobalt-deep/60' : 'bg-sd-line',
                     )}
                   />
                 )
@@ -197,20 +197,20 @@ export function RecordGrill() {
 
           {/* question card */}
           {current && !finished ? (
-            <Panel title={<span className="flex items-center gap-2"><span className="rounded bg-cyan-400/10 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-cyan-300">{KIND_LABEL[current.kind] ?? current.kind}</span></span>}>
+            <Panel title={<span className="flex items-center gap-2"><span className="rounded bg-sd-cobalt-deep/10 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text">{KIND_LABEL[current.kind] ?? current.kind}</span></span>}>
               <div className="space-y-3">
-                <p className="text-sm font-medium leading-relaxed text-zinc-200">{current.prompt}</p>
+                <p className="text-sm font-medium leading-relaxed text-sd-ink-2">{current.prompt}</p>
                 <Textarea
                   value={answer}
                   onChange={(e) => setAnswer(e.target.value)}
                   rows={6}
                   placeholder="Answer like you're in the room — name the evidence, the trade-off, the decision…"
-                  className="border-zinc-700 bg-zinc-900/70 text-sm leading-relaxed placeholder:text-zinc-600 focus-visible:ring-cyan-400/40"
+                  className="border-sd-line-soft bg-sd-surface/70 text-sm leading-relaxed placeholder:text-sd-sec-dim focus-visible:ring-sd-cobalt-deep/40"
                   disabled={busy}
                 />
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[9px] text-zinc-600">{answer.trim().split(/\s+/).filter(Boolean).length} words · graded on evidence, structure and honesty</span>
-                  <Button size="sm" className="press h-8 bg-cyan-400 text-xs font-bold text-zinc-950 hover:bg-cyan-300" disabled={busy || answer.trim().length < 5} onClick={() => void submit()}>
+                  <span className="font-mono text-[9px] text-sd-sec-dim">{answer.trim().split(/\s+/).filter(Boolean).length} words · graded on evidence, structure and honesty</span>
+                  <Button size="sm" className="press h-8 bg-sd-cobalt-deep text-xs font-bold text-sd-base hover:bg-sd-cobalt-text" disabled={busy || answer.trim().length < 5} onClick={() => void submit()}>
                     <Send className="mr-1.5 h-3.5 w-3.5" /> {busy ? 'Panel is grading…' : 'Submit answer'} <ChevronRight className="ml-0.5 h-3 w-3" />
                   </Button>
                 </div>
@@ -220,15 +220,15 @@ export function RecordGrill() {
 
           {/* last graded answer */}
           {last ? (
-            <div ref={answerRef} className={cn('rounded-xl border p-4', last.score >= 80 ? 'border-emerald-500/30 bg-emerald-500/5' : last.score >= 55 ? 'border-yellow-500/30 bg-yellow-500/5' : 'border-red-500/30 bg-red-500/5')}>
+            <div ref={answerRef} className={cn('rounded-xl border p-4', last.score >= 80 ? 'border-sd-mint/30 bg-sd-mint/5' : last.score >= 55 ? 'border-sd-sevhigh-btn-yellow/30 bg-sd-sevhigh-btn-yellow/5' : 'border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/5')}>
               <div className="flex items-center gap-2">
-                <span className={cn('font-mono text-2xl font-black leading-none', last.score >= 80 ? 'text-emerald-400' : last.score >= 55 ? 'text-yellow-400' : 'text-red-400')}>{last.score}</span>
-                <span className="text-[10px] uppercase tracking-wider text-zinc-500">/ 100 · {last.aiScored ? 'AI panel' : 'rubric'}</span>
+                <span className={cn('font-mono text-2xl font-black leading-none', last.score >= 80 ? 'text-sd-mint' : last.score >= 55 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>{last.score}</span>
+                <span className="text-[10px] uppercase tracking-wider text-sd-sec-mid">/ 100 · {last.aiScored ? 'AI panel' : 'rubric'}</span>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">{last.feedback}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-sd-sec-strong">{last.feedback}</p>
               <details className="group mt-2">
-                <summary className="cursor-pointer text-[10px] font-semibold text-cyan-300/80 hover:text-cyan-300">What a strong answer contains</summary>
-                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{last.goodAnswer}</p>
+                <summary className="cursor-pointer text-[10px] font-semibold text-sd-cobalt-text/80 hover:text-sd-cobalt-text">What a strong answer contains</summary>
+                <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{last.goodAnswer}</p>
               </details>
             </div>
           ) : null}
@@ -236,16 +236,16 @@ export function RecordGrill() {
           {/* final verdict */}
           {finished && last?.verdict ? (
             <div className="glass-card rounded-xl p-5 text-center">
-              <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-300">
+              <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-sd-cobalt-text">
                 {verdictIcon} Panel verdict
               </div>
-              <div className={cn('mt-1 font-mono text-4xl font-black', avg >= 85 ? 'text-emerald-400' : avg >= 70 ? 'text-cyan-300' : avg >= 50 ? 'text-amber-400' : 'text-red-400')}>{avg}%</div>
-              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">{last.verdict.line}</p>
+              <div className={cn('mt-1 font-mono text-4xl font-black', avg >= 85 ? 'text-sd-mint' : avg >= 70 ? 'text-sd-cobalt-text' : avg >= 50 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>{avg}%</div>
+              <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-sd-sec">{last.verdict.line}</p>
               <div className="mt-3 flex justify-center gap-2">
-                <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-cyan-400/50 hover:text-cyan-300" onClick={() => void start()}>
+                <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => void start()}>
                   <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Run another panel
                 </Button>
-                <Button size="sm" variant="outline" className="press h-8 border-zinc-700 bg-zinc-900 text-xs hover:border-amber-400/50 hover:text-amber-300" onClick={() => setView('training')}>
+                <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-sevhigh/50 hover:text-sd-sevhigh" onClick={() => setView('training')}>
                   <Dumbbell className="mr-1.5 h-3.5 w-3.5" /> Drill the gaps
                 </Button>
               </div>
@@ -254,17 +254,17 @@ export function RecordGrill() {
 
           {/* transcript of earlier answers */}
           {answered.length > 1 ? (
-            <Panel title={<span className="flex items-center gap-2"><GraduationCap className="h-4 w-4 text-cyan-400" /> Earlier answers</span>}>
+            <Panel title={<span className="flex items-center gap-2"><GraduationCap className="h-4 w-4 text-sd-cobalt-deep" /> Earlier answers</span>}>
               <div className="space-y-2">
                 {answered.map((a) => {
                   const q = session.questions.find((x) => x.id === a.questionId)
                   return (
-                    <div key={a.questionId} className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-2.5">
+                    <div key={a.questionId} className="rounded-lg border border-sd-line bg-sd-surface/40 p-2.5">
                       <div className="flex items-center gap-2">
-                        <span className={cn('font-mono text-xs font-bold', a.score >= 80 ? 'text-emerald-400' : a.score >= 55 ? 'text-yellow-400' : 'text-red-400')}>{a.score}</span>
-                        <span className="truncate text-[10px] font-semibold text-zinc-400">{KIND_LABEL[q?.kind ?? ''] ?? q?.kind}</span>
+                        <span className={cn('font-mono text-xs font-bold', a.score >= 80 ? 'text-sd-mint' : a.score >= 55 ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>{a.score}</span>
+                        <span className="truncate text-[10px] font-semibold text-sd-sec">{KIND_LABEL[q?.kind ?? ''] ?? q?.kind}</span>
                       </div>
-                      <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-zinc-500">{a.answer}</p>
+                      <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-sd-sec-mid">{a.answer}</p>
                     </div>
                   )
                 })}

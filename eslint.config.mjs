@@ -39,7 +39,7 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-undef": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "scripts/**", "download/**", "upload/**", "public/*.html"]
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "scripts/**", "download/**", "upload/**", "public/*.html", ".zcode-site/**", ".zscripts/**", "tool-results/**", "db-backups/**", ".merge-backup/**", "prisma/generated/**", "backups/**", "overlay-v209/**", "overlay-v220/**", "v210-out/**"]
 }];
 
 export default eslintConfig;

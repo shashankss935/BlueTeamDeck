@@ -35,13 +35,13 @@ export function InterviewView() {
             onClick={() => setTab(t.key)}
             className={cn(
               'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
-              tab === t.key ? 'bg-cyan-400 text-zinc-950' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',
+              tab === t.key ? 'bg-sd-cobalt-deep text-sd-base' : 'text-sd-sec hover:bg-sd-line/60 hover:text-sd-ink-2',
             )}
           >
             <t.icon className="h-3.5 w-3.5" /> {t.label}
           </button>
         ))}
-        <span className="ml-auto hidden text-[10px] text-zinc-600 md:block">{active.hint}</span>
+        <span className="ml-auto hidden text-[10px] text-sd-sec-dim md:block">{active.hint}</span>
       </div>
 
       {tab === 'voice' ? <InterviewRoom /> : <RecordGrill />}

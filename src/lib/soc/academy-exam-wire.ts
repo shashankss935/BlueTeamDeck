@@ -142,7 +142,7 @@ const QUESTIONS: ExamQuestion[] = [
 const WIRE_EXAM_RAW: SocExam = {
   id: 'wire',
   name: 'NET-401 Network Security Certification',
-  difficulty: 'Medium',
+  difficulty: 'Hard',
   tier: 'L2',
   blurb: 'The NET-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — packets and layers, addressing and routing, protocol analysis, Wireshark craft, IPv6 and dual-stack, wireless and VPN, DNS, C2 and beaconing, IDS/IPS rule craft, encrypted-traffic analysis, QUIC, deception, flow analytics, architecture and cloud networking — plus 10 hands-on wire-investigation cases (packet and flow evidence, beacon and incident reconstruction). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
   passPct: 0.7,

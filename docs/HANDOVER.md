@@ -1,4 +1,4 @@
-# CyberRange SOC — Technical Handover
+# BlueTeamDeck SOC — Technical Handover
 
 > **Repository-verified:** 2026-11-04, at git `d9535e1` ("v21 ULTRAVIOLET theme + advanced interaction kit", main branch).
 > Every claim below was checked against the current working tree. Verification status vocabulary: **Implemented** (code exists) / **Functionally verified** (exercised during this inspection) / **Automated-test verified** (named test in `tests/`, run by this inspection) / **Partial** / **Planned** (discussed historically, absent in code) / **Unknown**.

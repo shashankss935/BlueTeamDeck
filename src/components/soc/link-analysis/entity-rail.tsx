@@ -49,29 +49,29 @@ export function EntityRail({
   return (
     <div className="flex h-full min-h-0 flex-col" data-link-rail>
       {/* search + sort */}
-      <div className="space-y-1.5 border-b border-zinc-800 p-2">
+      <div className="space-y-1.5 border-b border-sd-line p-2">
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-600" />
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-sd-sec-dim" />
             <Input
               value={search}
               onChange={(e) => onSearch(e.target.value)}
               placeholder="search entities…"
-              className="h-7 border-zinc-800 bg-zinc-900/70 pl-7 text-[11px] text-zinc-200 placeholder:text-zinc-600"
+              className="h-7 border-sd-line bg-sd-surface/70 pl-7 text-[11px] text-sd-ink-2 placeholder:text-sd-sec-dim"
             />
           </div>
           <Select value={sort} onValueChange={(v) => onSort(v as RailSort)}>
-            <SelectTrigger className="h-7 w-[104px] shrink-0 border-zinc-800 bg-zinc-900/70 text-[10px] text-zinc-300">
+            <SelectTrigger className="h-7 w-[104px] shrink-0 border-sd-line bg-sd-surface/70 text-[10px] text-sd-sec-strong">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="border-zinc-800 bg-zinc-900 text-[11px] text-zinc-200">
+            <SelectContent className="border-sd-line bg-sd-surface text-[11px] text-sd-ink-2">
               <SelectItem value="connections">connections</SelectItem>
               <SelectItem value="name">name</SelectItem>
               <SelectItem value="recent">last seen</SelectItem>
             </SelectContent>
           </Select>
           {onClose ? (
-            <button onClick={onClose} className="press rounded p-1 text-zinc-500 hover:text-zinc-200 md:hidden" aria-label="Close entity list">
+            <button onClick={onClose} className="press rounded p-1 text-sd-sec-mid hover:text-sd-ink-2 md:hidden" aria-label="Close entity list">
               <X className="h-3.5 w-3.5" />
             </button>
           ) : null}
@@ -88,7 +88,7 @@ export function EntityRail({
                   title={hidden ? `Show ${t} entities` : `Hide ${t} entities`}
                   className={cn(
                     'press inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide transition-colors',
-                    hidden ? 'border-zinc-800 bg-zinc-900/40 text-zinc-600 line-through' : 'border-zinc-700/70 bg-zinc-800/50 text-zinc-300 hover:border-zinc-600',
+                    hidden ? 'border-sd-line bg-sd-surface/40 text-sd-sec-dim line-through' : 'border-sd-line-soft/70 bg-sd-line/50 text-sd-sec-strong hover:border-sd-sec-dim',
                   )}
                 >
                   <span className="inline-block h-2 w-2 rounded-full" style={{ background: hidden ? '#52525B' : entityColor(t) }} />
@@ -111,30 +111,30 @@ export function EntityRail({
               onClick={() => onSelect(r.key)}
               title={`${r.type} — appears in ${r.degree} alert${r.degree === 1 ? '' : 's'} · first seen ${timeAgo(r.firstSeen)}`}
               className={cn(
-                'flex w-full items-center gap-1.5 border-b border-zinc-900 px-2 py-1.5 text-left transition-colors',
-                active ? 'bg-cyan-500/10' : 'hover:bg-zinc-900/60',
-                isFocus && 'border-l-2 border-l-cyan-400',
+                'flex w-full items-center gap-1.5 border-b border-sd-surface px-2 py-1.5 text-left transition-colors',
+                active ? 'bg-sd-cobalt/10' : 'hover:bg-sd-surface/60',
+                isFocus && 'border-l-2 border-l-sd-cobalt-deep',
               )}
             >
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: entityColor(r.type) }} />
-              <span className={cn('min-w-0 flex-1 truncate font-mono text-[10.5px]', active ? 'font-semibold text-cyan-200' : 'text-zinc-300')}>
+              <span className={cn('min-w-0 flex-1 truncate font-mono text-[10.5px]', active ? 'font-semibold text-sd-cobalt-pale' : 'text-sd-sec-strong')}>
                 {r.value}
               </span>
               {r.degree >= 2 ? (
-                <span className="shrink-0 font-mono text-[9.5px] font-bold text-cyan-300/80">×{r.degree}</span>
+                <span className="shrink-0 font-mono text-[9.5px] font-bold text-sd-cobalt-text/80">×{r.degree}</span>
               ) : null}
-              <span className="shrink-0 text-[8.5px] text-zinc-600">{timeAgo(r.lastSeen)}</span>
+              <span className="shrink-0 text-[8.5px] text-sd-sec-dim">{timeAgo(r.lastSeen)}</span>
             </button>
           )
         }) : (
-          <div className="px-2 py-3 text-[10px] leading-relaxed text-zinc-600">
+          <div className="px-2 py-3 text-[10px] leading-relaxed text-sd-sec-dim">
             {totalRecords ? 'No entity matches this search / filter.' : 'No entities yet — the engine seeds the pool within seconds.'}
           </div>
         )}
       </div>
 
       {/* footer */}
-      <div className="shrink-0 border-t border-zinc-800 px-2 py-1 text-[9px] text-zinc-600">
+      <div className="shrink-0 border-t border-sd-line px-2 py-1 text-[9px] text-sd-sec-dim">
         {records.length} of {totalRecords} entities · shared values carry ×N
       </div>
     </div>

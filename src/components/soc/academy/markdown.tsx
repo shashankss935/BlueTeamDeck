@@ -21,9 +21,9 @@ import { cn } from '@/lib/utils'
 export function inlineMd(s: string): string {
   return s
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/`([^`]+)`/g, '<code class="rounded-md border border-zinc-800/80 bg-zinc-950/70 px-1.5 py-px font-mono text-[12.5px] text-cyan-300">$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-zinc-100">$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em class="italic text-zinc-300">$1</em>')
+    .replace(/`([^`]+)`/g, '<code class="rounded-md border border-sd-line/80 bg-sd-base/70 px-1.5 py-px font-mono text-[12.5px] text-sd-cobalt-text">$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-sd-ink">$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em class="italic text-sd-sec-strong">$1</em>')
 }
 
 /** one fenced block in the parsed structure */
@@ -90,28 +90,28 @@ function CodeBlock({ lang, lines }: { lang: string; lines: string[] }) {
     } catch { /* clipboard unavailable — silent */ }
   }
   return (
-    <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/80">
-      <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-900/60 py-1.5 pl-3 pr-2">
+    <div className="overflow-hidden rounded-xl border border-sd-line bg-sd-base/80">
+      <div className="flex items-center justify-between border-b border-sd-line/80 bg-sd-surface/60 py-1.5 pl-3 pr-2">
         <div className="flex items-center gap-2">
           <span aria-hidden className="flex gap-1">
-            <span className="h-2 w-2 rounded-full bg-zinc-700" />
-            <span className="h-2 w-2 rounded-full bg-zinc-700" />
-            <span className="h-2 w-2 rounded-full bg-zinc-700" />
+            <span className="h-2 w-2 rounded-full bg-sd-line-soft" />
+            <span className="h-2 w-2 rounded-full bg-sd-line-soft" />
+            <span className="h-2 w-2 rounded-full bg-sd-line-soft" />
           </span>
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-sd-sec-mid">
             {lang || 'snippet'}
           </span>
         </div>
         <button
           onClick={() => void copy()}
-          className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500 transition-colors hover:bg-zinc-800/60 hover:text-zinc-300"
+          className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-sd-sec-mid transition-colors hover:bg-sd-line/60 hover:text-sd-sec-strong"
           aria-label="Copy snippet"
         >
-          {copied ? <Check className="h-3 w-3 text-teal-400" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3 w-3 text-sd-mint" /> : <Copy className="h-3 w-3" />}
           {copied ? 'copied' : 'copy'}
         </button>
       </div>
-      <pre className="overflow-x-auto p-3.5 font-mono text-[12px] leading-relaxed text-cyan-200/90">
+      <pre className="overflow-x-auto p-3.5 font-mono text-[12px] leading-relaxed text-sd-cobalt-pale/90">
 {lines.join('\n')}
       </pre>
     </div>
@@ -129,7 +129,7 @@ export function Markdown({ text, className }: { text: string; className?: string
             return (
               <h4
                 key={i}
-                className="pt-2 text-[11px] font-bold uppercase tracking-[0.15em] text-cyan-300"
+                className="pt-2 text-[11px] font-bold uppercase tracking-[0.15em] text-sd-cobalt-text"
                 dangerouslySetInnerHTML={{ __html: inlineMd(b.text) }}
               />
             )
@@ -137,14 +137,14 @@ export function Markdown({ text, className }: { text: string; className?: string
             return <CodeBlock key={i} lang={b.lang} lines={b.lines} />
           case 'table':
             return (
-              <div key={i} className="overflow-x-auto rounded-xl border border-zinc-800">
+              <div key={i} className="overflow-x-auto rounded-xl border border-sd-line">
                 <table className="w-full border-collapse text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-zinc-800 bg-zinc-900/70">
+                    <tr className="border-b border-sd-line bg-sd-surface/70">
                       {b.rows[0]?.map((c, k) => (
                         <th
                           key={k}
-                          className="px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-zinc-400"
+                          className="px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-sd-sec"
                           dangerouslySetInnerHTML={{ __html: inlineMd(c) }}
                         />
                       ))}
@@ -152,11 +152,11 @@ export function Markdown({ text, className }: { text: string; className?: string
                   </thead>
                   <tbody>
                     {b.rows.slice(1).map((r, j) => (
-                      <tr key={j} className={cn('border-b border-zinc-800/50 last:border-0', j % 2 === 1 && 'bg-zinc-900/30')}>
+                      <tr key={j} className={cn('border-b border-sd-line/50 last:border-0', j % 2 === 1 && 'bg-sd-surface/30')}>
                         {r.map((c, k) => (
                           <td
                             key={k}
-                            className={cn('px-3 py-2 align-top leading-relaxed', k === 0 ? 'font-mono text-[12px] font-semibold text-zinc-200' : 'text-zinc-400')}
+                            className={cn('px-3 py-2 align-top leading-relaxed', k === 0 ? 'font-mono text-[12px] font-semibold text-sd-ink-2' : 'text-sd-sec')}
                             dangerouslySetInnerHTML={{ __html: inlineMd(c) }}
                           />
                         ))}
@@ -170,7 +170,7 @@ export function Markdown({ text, className }: { text: string; className?: string
             return (
               <blockquote
                 key={i}
-                className="rounded-r-lg border-l-2 border-cyan-500/60 bg-cyan-500/5 py-2.5 pl-3.5 pr-3 text-[13.5px] italic leading-relaxed text-zinc-400"
+                className="rounded-r-lg border-l-2 border-sd-cobalt/60 bg-sd-cobalt/5 py-2.5 pl-3.5 pr-3 text-[13.5px] italic leading-relaxed text-sd-sec"
                 dangerouslySetInnerHTML={{ __html: inlineMd(b.text.join(' ')) }}
               />
             )
@@ -178,8 +178,8 @@ export function Markdown({ text, className }: { text: string; className?: string
             return (
               <ul key={i} className="space-y-2">
                 {b.items.map((li, j) => (
-                  <li key={j} className="flex gap-2.5 text-[14px] leading-7 text-zinc-300">
-                    <span aria-hidden className="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-[2px] bg-cyan-400/80" />
+                  <li key={j} className="flex gap-2.5 text-[14px] leading-7 text-sd-sec-strong">
+                    <span aria-hidden className="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-[2px] bg-sd-cobalt-deep/80" />
                     <span dangerouslySetInnerHTML={{ __html: inlineMd(li) }} />
                   </li>
                 ))}
@@ -189,7 +189,7 @@ export function Markdown({ text, className }: { text: string; className?: string
             return (
               <p
                 key={i}
-                className="text-[14px] leading-7 text-zinc-300"
+                className="text-[14px] leading-7 text-sd-sec-strong"
                 dangerouslySetInnerHTML={{ __html: inlineMd(b.text.join(' ')) }}
               />
             )

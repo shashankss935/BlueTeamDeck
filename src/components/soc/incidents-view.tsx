@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 import type { Incident, AlertView } from '@/lib/soc/store'
 import type { AlertEntity, TimelineEvent, Severity } from '@/lib/soc/shared/ids'
 import { incidentReportMd, downloadText } from '@/lib/soc/report-export'
+import { incidentSlaState, incidentMttaMin, incidentMttrMin, fmtSlaMin, slaTone } from '@/lib/soc/sla'
 import { useAiTask } from './ai/ai-kit'
 import type { IncidentNarrativeData } from '@/lib/soc/ai-tasks'
 
@@ -42,9 +43,9 @@ function PhaseStepper({ inc }: { inc: Incident }) {
             key={p.name}
             className={cn(
               'flex min-w-[120px] flex-1 items-center gap-1.5 rounded border px-2 py-1.5 text-[10px] font-bold uppercase tracking-wide',
-              inc.status === 'Closed' || done ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                : active ? 'border-amber-400/60 bg-amber-500/15 text-amber-300'
-                : 'border-zinc-800 bg-zinc-900/60 text-zinc-600',
+              inc.status === 'Closed' || done ? 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint'
+                : active ? 'border-sd-sevhigh/60 bg-sd-sevhigh-btn/15 text-sd-sevhigh'
+                : 'border-sd-line bg-sd-surface/60 text-sd-sec-dim',
             )}
           >
             <span className="font-mono">{i + 1}</span>
@@ -110,12 +111,12 @@ function buildAttackStory(alerts: AlertView[]): StoryEntry[] {
 }
 
 const ACTOR_DOT: Record<string, string> = {
-  attacker: 'bg-red-500', insider: 'bg-orange-400', user: 'bg-sky-400',
-  detection: 'bg-amber-400/80', system: 'bg-zinc-500',
+  attacker: 'bg-sd-sevcrit-btn-soft', insider: 'bg-sd-orange-btn', user: 'bg-sd-cobalt-text',
+  detection: 'bg-sd-sevhigh/80', system: 'bg-sd-sec-mid',
 }
 const ACTOR_TEXT: Record<string, string> = {
-  attacker: 'text-red-400', insider: 'text-orange-400', user: 'text-sky-400',
-  detection: 'text-amber-300', system: 'text-zinc-500',
+  attacker: 'text-sd-sevcrit', insider: 'text-sd-orange-btn', user: 'text-sd-cobalt-text',
+  detection: 'text-sd-sevhigh', system: 'text-sd-sec-mid',
 }
 
 /* ---------------- incident detail ---------------- */
@@ -133,8 +134,20 @@ function IncidentDetail({ inc }: { inc: Incident }) {
   )
   // pull the full evidence blob for every member alert so the attack story
   // and entity map show real telemetry, not just detection markers
+  // v211: cap the INITIAL hydration burst at 6 alerts — big incidents used
+  // to fan out one detail request per member alert on mount, stampeding
+  // cold serverless functions (each ~1 s + isolate boot) and making the
+  // Incidents view the laggiest module on the deployed site. The first 6
+  // carry the story; deeper members lazy-hydrate when opened elsewhere
+  // (triage deep links / notification pivots already load on demand).
   useEffect(() => {
-    for (const a of related) if (!a.evidence) void loadAlertDetail(a.id)
+    let queued = 0
+    for (const a of related) {
+      if (a.evidence) continue
+      if (queued >= 6) break
+      queued++
+      void loadAlertDetail(a.id)
+    }
   }, [related, loadAlertDetail])
   const entities = useMemo(() => aggregateEntities(related), [related])
   const story = useMemo(() => buildAttackStory(related), [related])
@@ -188,18 +201,45 @@ function IncidentDetail({ inc }: { inc: Incident }) {
       {/* Sentinel-style header */}
       <div className="relative space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[10px] text-zinc-500">{inc.id}</span>
+          <span className="font-mono text-[10px] text-sd-sec-mid">{inc.id}</span>
           <SeverityBadge s={inc.severity} />
-          <span className={cn('rounded border px-1.5 py-0.5 text-[10px] font-semibold', closed ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-orange-500/30 bg-orange-500/10 text-orange-400')}>
+          <span className={cn('rounded border px-1.5 py-0.5 text-[10px] font-semibold', closed ? 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint' : 'border-sd-orange-btn/30 bg-sd-orange-btn/10 text-sd-orange-btn')}>
             {inc.status}
           </span>
-          <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-400">
+          <span className="rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[10px] font-semibold text-sd-sec">
             owner: {inc.createdBy === 'you' ? 'you (Tier 1)' : inc.createdBy}
           </span>
-          <span className="rounded border border-fuchsia-500/30 bg-fuchsia-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-fuchsia-300">
+          <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 text-[10px] font-semibold text-sd-cobalt-fixed-text">
             {related.length} correlated alert{related.length === 1 ? '' : 's'}
           </span>
-          <span className="ml-auto font-mono text-[9px] text-zinc-600">
+          {/* v203: the incident's SLA clock + MTTA/MTTR readout — the same
+              response-time contract the queue uses, applied to the case */}
+          {(() => {
+            const sla = incidentSlaState(inc)
+            const mttr = incidentMttrMin(inc)
+            const mtta = incidentMttaMin(inc)
+            if (!sla && mttr == null) return null
+            return (
+              <span
+                title={sla
+                  ? `Incident SLA target ${fmtSlaMin(sla.slaMin)} — ${sla.breached ? `breached ${fmtSlaMin(sla.ageMin - sla.slaMin)} ago` : `${fmtSlaMin(sla.slaMin - sla.ageMin)} left`}`
+                  : `Closed in ${fmtSlaMin(mttr!)}${mtta != null ? ` · first touch ${fmtSlaMin(mtta)}` : ''}`}
+                className={cn(
+                  'rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums',
+                  !sla ? 'border border-sd-mint/30 bg-sd-mint/10 text-sd-mint'
+                    : slaTone(sla) === 'breached' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit'
+                      : slaTone(sla) === 'warn' ? 'bg-sd-orange-btn/10 text-sd-orange-ink'
+                        : 'bg-sd-mint/10 text-sd-mint',
+                )}
+              >
+                {sla
+                  ? sla.breached ? `SLA+${fmtSlaMin(sla.ageMin - sla.slaMin)}` : `⏱${fmtSlaMin(sla.slaMin - sla.ageMin)}`
+                  : `MTTR ${fmtSlaMin(mttr!)}`}
+                {mtta != null ? <span className="ml-1 font-normal text-sd-sec">MTTA {fmtSlaMin(mtta)}</span> : null}
+              </span>
+            )
+          })()}
+          <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">
             {new Date(firstSeen).toISOString().replace('T', ' ').substring(0, 19)}Z → {new Date(lastSeen).toISOString().replace('T', ' ').substring(0, 19)}Z
           </span>
         </div>
@@ -207,18 +247,18 @@ function IncidentDetail({ inc }: { inc: Incident }) {
         <Button
           size="sm" variant="ghost"
           onClick={() => void (ai.data ? ai.clear() : ai.run({ incidentId: inc.id }))}
-          className="absolute right-28 top-0 h-7 gap-1.5 px-2 text-[10px] text-cyan-400 hover:text-cyan-300"
+          className="absolute right-28 top-0 h-7 gap-1.5 px-2 text-[10px] text-sd-cobalt-deep hover:text-sd-cobalt-text"
           title="Draft an AI case narrative from the live incident record"
         >
           <Sparkles className={cn('h-3 w-3', ai.busy ? 'animate-pulse' : '')} />
           {ai.busy ? 'Writing…' : ai.data ? 'Hide narrative' : 'AI narrative'}
         </Button>
-        <h2 className="text-base font-bold text-zinc-100">{inc.title}</h2>
+        <h2 className="text-base font-bold text-sd-ink">{inc.title}</h2>
         {/* v33: take the case away with you — Markdown closure report */}
         <Button
           size="sm" variant="ghost"
           onClick={exportReport}
-          className="absolute right-0 top-0 h-7 gap-1.5 px-2 text-[10px] text-zinc-500 hover:text-cyan-300"
+          className="absolute right-0 top-0 h-7 gap-1.5 px-2 text-[10px] text-sd-sec-mid hover:text-sd-cobalt-text"
           title="Download the incident report (Markdown) — open cases export as interim reports"
         >
           <Download className="h-3 w-3" /> Export report
@@ -227,10 +267,10 @@ function IncidentDetail({ inc }: { inc: Incident }) {
         {(categories.length || tactics.length) ? (
           <div className="flex flex-wrap items-center gap-1">
             {categories.map((c) => (
-              <span key={c} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 text-[10px] text-zinc-400">{c}</span>
+              <span key={c} className="rounded border border-sd-line bg-sd-surface/70 px-1.5 py-0.5 text-[10px] text-sd-sec">{c}</span>
             ))}
             {tactics.map((t) => (
-              <span key={t} className="rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">ATT&amp;CK: {t}</span>
+              <span key={t} className="rounded border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/10 px-1.5 py-0.5 text-[10px] text-sd-sevhigh">ATT&amp;CK: {t}</span>
             ))}
           </div>
         ) : null}
@@ -246,18 +286,18 @@ function IncidentDetail({ inc }: { inc: Incident }) {
         {/* ---------- Overview: NIST lifecycle ---------- */}
         <TabsContent value="overview" className="mt-3 space-y-4">
           <div>
-            <div className="mb-1 flex items-center justify-between text-[10px] text-zinc-500">
+            <div className="mb-1 flex items-center justify-between text-[10px] text-sd-sec-mid">
               <span>Lifecycle progress</span>
               <span className="font-mono">{doneSteps}/{totalSteps} steps</span>
             </div>
-            <Progress value={(doneSteps / totalSteps) * 100} className="h-1.5 bg-zinc-800" />
+            <Progress value={(doneSteps / totalSteps) * 100} className="h-1.5 bg-sd-line" />
           </div>
 
           <PhaseStepper inc={inc} />
 
           {!closed ? (
             <div>
-              <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+              <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sd-sevhigh">
                 <Flame className="h-3.5 w-3.5" /> Current phase: {phase.name}
               </div>
               <div className="space-y-1.5">
@@ -268,69 +308,69 @@ function IncidentDetail({ inc }: { inc: Incident }) {
                     onClick={() => void run({ type: 'incident-step', incidentId: inc.id, stepId: s.id })}
                     className={cn(
                       'flex w-full gap-3 rounded-lg border p-3 text-left transition-colors',
-                      s.done ? 'border-emerald-500/25 bg-emerald-500/5 opacity-70' : 'border-zinc-800 bg-zinc-900/50 hover:border-amber-500/40',
+                      s.done ? 'border-sd-mint/25 bg-sd-mint/5 opacity-70' : 'border-sd-line bg-sd-surface/50 hover:border-sd-sevhigh-btn/40',
                     )}
                   >
-                    {s.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-zinc-600" />}
+                    {s.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sd-mint" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-sd-sec-dim" />}
                     <div className="min-w-0">
-                      <div className={cn('text-xs font-semibold', s.done ? 'text-zinc-500' : 'text-zinc-200')}>{s.title}</div>
-                      <div className="mt-0.5 text-[11px] leading-relaxed text-zinc-500">{s.description}</div>
+                      <div className={cn('text-xs font-semibold', s.done ? 'text-sd-sec-mid' : 'text-sd-ink-2')}>{s.title}</div>
+                      <div className="mt-0.5 text-[11px] leading-relaxed text-sd-sec-mid">{s.description}</div>
                     </div>
-                    {!s.done ? <ChevronRight className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-zinc-600" /> : null}
+                    {!s.done ? <ChevronRight className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-sd-sec-dim" /> : null}
                   </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 text-xs text-emerald-300">
+            <div className="rounded-lg border border-sd-mint/25 bg-sd-mint/5 p-3 text-xs text-sd-mint-text">
               <ShieldCheck className="mr-1.5 inline h-4 w-4" /> Incident closed after full lifecycle — eradication verified, recovery validated, lessons recorded.
             </div>
           )}
 
           {/* v41: the AI case narrative — summary, timeline, impact, containment */}
           {(ai.data || ai.busy || ai.error) ? (
-            <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/[0.04] p-4">
+            <div className="rounded-xl border border-sd-cobalt/25 bg-sd-cobalt/[0.04] p-4">
               <div className="mb-2 flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
-                <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">AI case narrative</span>
+                <Sparkles className="h-3.5 w-3.5 text-sd-cobalt-text" />
+                <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-sd-cobalt-text">AI case narrative</span>
                 {ai.source ? (
-                  <span className={cn('rounded px-1.5 py-px font-mono text-[9px] uppercase', ai.source === 'ai' ? 'bg-cyan-500/15 text-cyan-300' : 'bg-zinc-700/50 text-zinc-400')}>
+                  <span className={cn('rounded px-1.5 py-px font-mono text-[9px] uppercase', ai.source === 'ai' ? 'bg-sd-cobalt/15 text-sd-cobalt-text' : 'bg-sd-line-soft/50 text-sd-sec')}>
                     {ai.source === 'ai' ? 'ai' : 'offline rules'}
                   </span>
                 ) : null}
                 <span className="flex-1" />
-                {ai.error ? <button className="press text-[10px] font-bold text-cyan-400 underline underline-offset-2" onClick={() => void ai.run({ incidentId: inc.id })}>retry</button> : null}
-                <button onClick={() => ai.clear()} className="press text-zinc-500 hover:text-zinc-200" aria-label="Dismiss narrative">✕</button>
+                {ai.error ? <button className="press text-[10px] font-bold text-sd-cobalt-deep underline underline-offset-2" onClick={() => void ai.run({ incidentId: inc.id })}>retry</button> : null}
+                <button onClick={() => ai.clear()} className="press text-sd-sec-mid hover:text-sd-ink-2" aria-label="Dismiss narrative">✕</button>
               </div>
               {ai.busy ? (
-                <p className="flex items-center gap-2 text-[12px] text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" /> writing the case narrative from the live record…</p>
+                <p className="flex items-center gap-2 text-[12px] text-sd-sec-mid"><Loader2 className="h-3.5 w-3.5 animate-spin text-sd-cobalt-text" /> writing the case narrative from the live record…</p>
               ) : ai.error ? (
-                <p className="text-[12px] text-red-400">{ai.error}</p>
+                <p className="text-[12px] text-sd-sevcrit">{ai.error}</p>
               ) : ai.data ? (
                 <div className="space-y-2.5">
-                  <p className="text-[12.5px] leading-relaxed text-zinc-200">{ai.data.summary}</p>
+                  <p className="text-[12.5px] leading-relaxed text-sd-ink-2">{ai.data.summary}</p>
                   {ai.data.timeline ? (
                     <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Timeline</div>
-                      <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">{ai.data.timeline}</p>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Timeline</div>
+                      <p className="mt-1 text-[12px] leading-relaxed text-sd-sec">{ai.data.timeline}</p>
                     </div>
                   ) : null}
                   <div className="grid gap-2.5 sm:grid-cols-2">
-                    <div className="rounded-lg border border-zinc-800/70 bg-zinc-950/50 p-2.5">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Impact</div>
-                      <p className="mt-1 text-[12px] leading-relaxed text-zinc-300">{ai.data.impact}</p>
+                    <div className="rounded-lg border border-sd-line/70 bg-sd-base/50 p-2.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Impact</div>
+                      <p className="mt-1 text-[12px] leading-relaxed text-sd-sec-strong">{ai.data.impact}</p>
                     </div>
-                    <div className="rounded-lg border border-zinc-800/70 bg-zinc-950/50 p-2.5">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Containment</div>
-                      <p className="mt-1 text-[12px] leading-relaxed text-zinc-300">{ai.data.containment}</p>
+                    <div className="rounded-lg border border-sd-line/70 bg-sd-base/50 p-2.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Containment</div>
+                      <p className="mt-1 text-[12px] leading-relaxed text-sd-sec-strong">{ai.data.containment}</p>
                     </div>
                   </div>
                   {ai.data.recommendations.length ? (
                     <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Recommendations</div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Recommendations</div>
                       <ul className="mt-1 space-y-1">
                         {ai.data.recommendations.map((r, i) => (
-                          <li key={i} className="flex items-start gap-1.5 text-[12px] leading-relaxed text-zinc-300"><ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" /> {r}</li>
+                          <li key={i} className="flex items-start gap-1.5 text-[12px] leading-relaxed text-sd-sec-strong"><ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-cobalt-deep" /> {r}</li>
                         ))}
                       </ul>
                     </div>
@@ -342,7 +382,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
 
           {/* lessons learned */}
           <div>
-            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">
               <NotebookPen className="h-3.5 w-3.5" /> Lessons learned (required to close)
             </div>
             <Textarea
@@ -351,12 +391,12 @@ function IncidentDetail({ inc }: { inc: Incident }) {
               disabled={closed}
               rows={4}
               placeholder="Root cause? What did detection miss? Which detections/playbooks need updates? Who owns each action item?"
-              className="border-zinc-800 bg-zinc-900/60 text-xs placeholder:text-zinc-600"
+              className="border-sd-line bg-sd-surface/60 text-xs placeholder:text-sd-sec-dim"
             />
             {!closed ? (
               <Button
                 size="sm" variant="outline" disabled={busy || lessons.trim().length < 2} onClick={() => void run({ type: 'incident-lessons', incidentId: inc.id, lessons })}
-                className="mt-1.5 h-7 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100"
+                className="mt-1.5 h-7 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink"
               >
                 Save lessons
               </Button>
@@ -366,7 +406,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
           {!closed ? (
             <Button
               size="sm" disabled={busy} onClick={() => void run({ type: 'incident-close', incidentId: inc.id })}
-              variant="outline" className="h-8 gap-1.5 border-emerald-600/40 bg-emerald-500/10 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+              variant="outline" className="h-8 gap-1.5 border-sd-mint/40 bg-sd-mint/10 text-xs font-semibold text-sd-mint-text hover:bg-sd-mint/15 dark:text-sd-mint-text"
             >
               <Lock className="h-3.5 w-3.5" /> Close incident
             </Button>
@@ -375,24 +415,24 @@ function IncidentDetail({ inc }: { inc: Incident }) {
 
         {/* ---------- Alerts: member alerts ---------- */}
         <TabsContent value="alerts" className="mt-3 space-y-1.5">
-          <p className="text-[10px] leading-relaxed text-zinc-600">
+          <p className="text-[10px] leading-relaxed text-sd-sec-dim">
             Correlated alerts grouped into this incident — in Sentinel these are the incident&apos;s member alerts. Click one to investigate its full evidence in Triage.
           </p>
           {related.map((a) => (
             <button
               key={a.id}
               onClick={() => openInTriage(a.id)}
-              className="flex w-full flex-wrap items-center gap-2 rounded border border-zinc-800 bg-zinc-900/50 px-2.5 py-2 text-left text-[11px] transition-colors hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5"
+              className="flex w-full flex-wrap items-center gap-2 rounded border border-sd-line bg-sd-surface/50 px-2.5 py-2 text-left text-[11px] transition-colors hover:border-sd-cobalt/40 hover:bg-sd-cobalt/5"
             >
-              <span className="font-mono text-[10px] text-zinc-500">{a.id}</span>
+              <span className="font-mono text-[10px] text-sd-sec-mid">{a.id}</span>
               <SeverityBadge s={a.severity} />
-              <span className="truncate text-zinc-300">{a.title}</span>
+              <span className="truncate text-sd-sec-strong">{a.title}</span>
               <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                <span className={cn('font-mono text-[9px]', 'text-zinc-600')}>{a.source}</span>
+                <span className={cn('font-mono text-[9px]', 'text-sd-sec-dim')}>{a.source}</span>
                 {a.status === 'Resolved'
-                  ? <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1 text-[9px] font-bold uppercase text-emerald-300">resolved</span>
-                  : <span className="rounded border border-zinc-700 bg-zinc-800 px-1 text-[9px] font-bold uppercase text-zinc-400">{a.status}</span>}
-                <ChevronRight className="h-3 w-3 text-zinc-600" />
+                  ? <span className="rounded border border-sd-mint/30 bg-sd-mint/10 px-1 text-[9px] font-bold uppercase text-sd-mint-text">resolved</span>
+                  : <span className="rounded border border-sd-line-soft bg-sd-line px-1 text-[9px] font-bold uppercase text-sd-sec">{a.status}</span>}
+                <ChevronRight className="h-3 w-3 text-sd-sec-dim" />
               </span>
             </button>
           ))}
@@ -400,20 +440,20 @@ function IncidentDetail({ inc }: { inc: Incident }) {
 
         {/* ---------- Entities: aggregate + pivot ---------- */}
         <TabsContent value="entities" className="mt-3 space-y-1.5">
-          <p className="text-[10px] leading-relaxed text-zinc-600">
+          <p className="text-[10px] leading-relaxed text-sd-sec-dim">
             Every account, host, IP, domain and artifact across the member alerts — the incident&apos;s entity map (Sentinel shows exactly this on the incident sidebar).
             The count tells you how many alerts share each entity: shared attacker infrastructure is the strongest correlation signal.
           </p>
           {entities.map((e, i) => (
-            <div key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
-              <span className="rounded border border-zinc-700/70 bg-zinc-800/60 px-1 text-[9px] font-bold uppercase tracking-wide text-zinc-500">{e.type}</span>
+            <div key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
+              <span className="rounded border border-sd-line-soft/70 bg-sd-line/60 px-1 text-[9px] font-bold uppercase tracking-wide text-sd-sec-mid">{e.type}</span>
               <button
                 onClick={() => pivotEntity(e.value)}
-                className="break-all font-mono text-[11px] font-semibold text-zinc-200 underline-offset-2 hover:text-amber-300 hover:underline"
+                className="break-all font-mono text-[11px] font-semibold text-sd-ink-2 underline-offset-2 hover:text-sd-sevhigh hover:underline"
                 title="Pivot: search the alert queue for this entity"
               >{e.value}</button>
-              {e.roles[0] ? <span className="text-[10px] text-zinc-600">{e.roles[0]}</span> : null}
-              <span className="ml-auto shrink-0 rounded border border-fuchsia-500/30 bg-fuchsia-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-fuchsia-300">
+              {e.roles[0] ? <span className="text-[10px] text-sd-sec-dim">{e.roles[0]}</span> : null}
+              <span className="ml-auto shrink-0 rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-cobalt-fixed-text">
                 in {e.alertIds.length} alert{e.alertIds.length > 1 ? 's' : ''}
               </span>
             </div>
@@ -422,7 +462,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
 
         {/* ---------- Entity graph: link analysis ---------- */}
         <TabsContent value="graph" className="mt-3">
-          <p className="mb-2 text-[10px] leading-relaxed text-zinc-600">
+          <p className="mb-2 text-[10px] leading-relaxed text-sd-sec-dim">
             Link-analysis workbench across the member alerts — the industry-standard layout: searchable entity inventory on the left,
             the correlation graph in the middle, the full record of whatever you click on the right. Investigate mode grows the graph
             from one focal entity; find-path shows how two entities connect through shared alerts.
@@ -437,21 +477,21 @@ function IncidentDetail({ inc }: { inc: Incident }) {
         </TabsContent>
 
         {/* ---------- Attack story: merged kill chain ---------- */}
-        <TabsContent value="story" className="mt-3 space-y-3">
-          <p className="text-[10px] leading-relaxed text-zinc-600">
+        <TabsContent value="story" className="mt-3 space-y-3" data-soc-guide="incidents.evidence">
+          <p className="text-[10px] leading-relaxed text-sd-sec-dim">
             The member alerts&apos; pre-detection telemetry merged into one kill-chain narrative — Sentinel&apos;s &quot;attack story&quot;. Read it top-down:
             how the actor moved from first touch to the detection that opened this incident.
           </p>
           {story.length ? (
-            <div className="space-y-1.5 border-l border-zinc-800 pl-3">
+            <div className="space-y-1.5 border-l border-sd-line pl-3">
               {story.map((t, i) => (
                 <div key={i} className="relative text-[11px] leading-snug">
-                  <span className={cn('absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full', ACTOR_DOT[t.actor] ?? 'bg-zinc-500')} />
-                  <span className="font-mono text-[9px] text-zinc-600">{new Date(t.ts).toISOString().replace('T', ' ').substring(0, 19)}Z</span>{' '}
-                  <span className={cn('font-semibold', ACTOR_TEXT[t.actor] ?? 'text-zinc-400')}>{t.actor}</span>
-                  <span className="text-zinc-300"> — {t.event}</span>
-                  {t.details ? <div className="text-zinc-600">{t.details}</div> : null}
-                  {t.alertId ? <div className="font-mono text-[9px] text-zinc-600">from {t.alertId}</div> : null}
+                  <span className={cn('absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full', ACTOR_DOT[t.actor] ?? 'bg-sd-sec-mid')} />
+                  <span className="font-mono text-[9px] text-sd-sec-dim">{new Date(t.ts).toISOString().replace('T', ' ').substring(0, 19)}Z</span>{' '}
+                  <span className={cn('font-semibold', ACTOR_TEXT[t.actor] ?? 'text-sd-sec')}>{t.actor}</span>
+                  <span className="text-sd-sec-strong"> — {t.event}</span>
+                  {t.details ? <div className="text-sd-sec-dim">{t.details}</div> : null}
+                  {t.alertId ? <div className="font-mono text-[9px] text-sd-sec-dim">from {t.alertId}</div> : null}
                 </div>
               ))}
             </div>
@@ -464,7 +504,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
         <TabsContent value="activity" className="mt-3 space-y-3">
           {!closed ? (
             <div>
-              <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">
+              <div data-soc-guide="incidents.notes" className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">
                 <MessageSquarePlus className="h-3.5 w-3.5" /> Add activity comment
               </div>
               <Textarea
@@ -472,25 +512,25 @@ function IncidentDetail({ inc }: { inc: Incident }) {
                 onChange={(e) => setComment(e.target.value)}
                 rows={2}
                 placeholder="e.g. 'IR isolated fin-wks-04, memory capture taken, awaiting forensic triage'"
-                className="border-zinc-800 bg-zinc-900/60 text-xs placeholder:text-zinc-600"
+                className="border-sd-line bg-sd-surface/60 text-xs placeholder:text-sd-sec-dim"
               />
               <Button
                 size="sm" variant="outline" disabled={busy || comment.trim().length < 3}
                 onClick={() => { void run({ type: 'incident-comment', incidentId: inc.id, text: comment }); setComment('') }}
-                className="mt-1.5 h-7 border-zinc-700 bg-zinc-900 text-xs hover:text-zinc-100"
+                className="mt-1.5 h-7 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink"
               >
                 Post comment
               </Button>
             </div>
           ) : null}
           <div>
-            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">Incident timeline</div>
-            <div className="space-y-1 border-l border-zinc-800 pl-3">
+            <div data-soc-guide="incidents.timeline" className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Incident timeline</div>
+            <div className="space-y-1 border-l border-sd-line pl-3">
               {inc.timeline.map((t, i) => (
                 <div key={i} className="relative text-[11px] leading-snug">
-                  <span className="absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full bg-zinc-600" />
-                  <span className="font-mono text-[9px] text-zinc-600">{fmtClock(t.at)}</span>{' '}
-                  <span className="text-zinc-600">{t.by}:</span> <span className="text-zinc-400">{t.text}</span>
+                  <span className="absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full bg-sd-sec-dim" />
+                  <span className="font-mono text-[9px] text-sd-sec-dim">{fmtClock(t.at)}</span>{' '}
+                  <span className="text-sd-sec-dim">{t.by}:</span> <span className="text-sd-sec">{t.text}</span>
                 </div>
               ))}
             </div>
@@ -506,25 +546,41 @@ function IncidentDetail({ inc }: { inc: Incident }) {
 function IncidentListItem({ inc, selected, onClick, related }: { inc: Incident; selected: boolean; onClick: () => void; related: number }) {
   const doneSteps = inc.phases.reduce((s, p) => s + p.steps.filter((x) => x.done).length, 0)
   const totalSteps = inc.phases.reduce((s, p) => s + p.steps.length, 0)
+  // v203: the incident's own SLA clock — same tone buckets as the queue chips
+  const sla = incidentSlaState(inc)
   return (
     <button
       onClick={onClick}
       className={cn(
-        'w-full border-b border-zinc-800/70 border-l-2 px-3 py-2.5 text-left transition-colors',
-        selected ? 'border-l-amber-400 bg-zinc-800/60' : 'border-l-transparent hover:bg-zinc-800/30',
+        'w-full border-b border-sd-line/70 border-l-2 px-3 py-2.5 text-left transition-colors',
+        selected ? 'border-l-sd-sevhigh bg-sd-line/60' : 'border-l-transparent hover:bg-sd-line/30',
       )}
     >
       <div className="flex items-center gap-2">
-        <span className="font-mono text-[9px] text-zinc-600">{inc.id}</span>
+        <span className="font-mono text-[9px] text-sd-sec-dim">{inc.id}</span>
         <SeverityBadge s={inc.severity} />
-        <span className="ml-auto text-[9px] text-zinc-600">{timeAgo(inc.createdAt)}</span>
+        {sla ? (
+          <span
+            title={`Incident SLA target ${fmtSlaMin(sla.slaMin)} — ${sla.breached ? `breached ${fmtSlaMin(sla.ageMin - sla.slaMin)} ago` : `${fmtSlaMin(sla.slaMin - sla.ageMin)} left`}`}
+            className={cn(
+              'rounded px-1 font-mono text-[9px] font-bold tabular-nums',
+              slaTone(sla) === 'breached' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit' : slaTone(sla) === 'warn' ? 'bg-sd-orange-btn/10 text-sd-orange-ink' : 'bg-sd-mint/10 text-sd-mint',
+            )}
+          >
+            {sla.breached ? `SLA+${fmtSlaMin(sla.ageMin - sla.slaMin)}` : `⏱${fmtSlaMin(sla.slaMin - sla.ageMin)}`}
+          </span>
+        ) : null}
+        <span className="ml-auto text-[9px] text-sd-sec-dim">{timeAgo(inc.createdAt)}</span>
       </div>
-      <div className="mt-1 line-clamp-2 text-xs font-medium text-zinc-200">{inc.title}</div>
-      <div className="mt-1 flex items-center gap-1.5 text-[10px] text-zinc-500">
-        <Link2 className="h-2.5 w-2.5 text-fuchsia-400/70" />
+      <div className="mt-1 line-clamp-2 text-xs font-medium text-sd-ink-2">{inc.title}</div>
+      <div className="mt-1 flex items-center gap-1.5 text-[10px] text-sd-sec-mid">
+        <Link2 className="h-2.5 w-2.5 text-sd-cobalt-mid/70" />
         <span>{related} alert{related === 1 ? '' : 's'}</span>
         <span>·</span>
         <span>{inc.status === 'Closed' ? '✓ Closed' : `${doneSteps}/${totalSteps} lifecycle steps`}</span>
+        {inc.status === 'Closed' && incidentMttrMin(inc) != null ? (
+          <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">MTTR {fmtSlaMin(incidentMttrMin(inc)!)}</span>
+        ) : null}
       </div>
     </button>
   )
@@ -560,55 +616,57 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
     const r = await act({ type: 'incident-create', title: title.trim(), severity, alertIds: [...linked] })
     setBusy(false)
     if (r?.ok) {
-      // select the fresh incident (it is first in the list)
-      const st = useSoc.getState()
-      const first = st.incidents[0]
-      if (first) selectIncident(first.id)
+      // v216 BATCH 4: select BY ID from the response — the old
+      // positional first-in-list assumption broke whenever list order
+      // shifted (a second incident, a snapshot merge, a sort change
+      // silently selected the wrong case). List order is not a
+      // selection contract.
+      if (r.incidentId) selectIncident(r.incidentId)
       onDone()
     }
   }
 
   return (
-    <div className="space-y-2.5 rounded-lg border border-cyan-500/25 bg-cyan-500/[0.04] p-3">
-      <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+    <div className="space-y-2.5 rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/[0.04] p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sd-cobalt-text">
         <Plus className="h-3.5 w-3.5" /> Open a new incident
       </div>
-      <p className="text-[10px] leading-relaxed text-zinc-500">
+      <p className="text-[10px] leading-relaxed text-sd-sec-mid">
         For cases the engine did not correlate: a single critical alert, a hunt finding, or a judgment call. Links are optional —
         you can attach member alerts now or grow the case from triage later.
       </p>
       <Input
         value={title} onChange={(e) => setTitle(e.target.value)}
         placeholder="Incident title — e.g. 'Suspected credential compromise: finance department'"
-        className="h-8 border-zinc-700 bg-zinc-900 text-xs placeholder:text-zinc-600"
+        className="h-8 border-sd-line-soft bg-sd-surface text-xs placeholder:text-sd-sec-dim"
       />
       <div className="flex items-center gap-2">
         <Select value={severity} onValueChange={setSeverity}>
-          <SelectTrigger className="h-8 w-36 border-zinc-700 bg-zinc-900 text-xs"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-zinc-700 bg-zinc-900">
+          <SelectTrigger className="h-8 w-36 border-sd-line-soft bg-sd-surface text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line-soft bg-sd-surface">
             {(['Critical', 'High', 'Medium', 'Low', 'Info'] as Severity[]).map((s) => (
               <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>
             ))}
           </SelectContent>
         </Select>
         <div className="flex-1" />
-        <Button size="sm" variant="ghost" onClick={onDone} className="h-8 gap-1 px-2 text-[11px] text-zinc-500 hover:text-zinc-200">
+        <Button size="sm" variant="ghost" onClick={onDone} className="h-8 gap-1 px-2 text-[11px] text-sd-sec-mid hover:text-sd-ink-2">
           <X className="h-3.5 w-3.5" /> Cancel
         </Button>
         <Button
           size="sm" disabled={busy || title.trim().length < 5} onClick={() => void create()}
-          className="h-8 gap-1.5 bg-cyan-500 text-xs font-bold text-zinc-950 hover:bg-cyan-400"
+          className="h-8 gap-1.5 bg-sd-cobalt text-xs font-bold text-sd-base hover:bg-sd-cobalt-deep"
         >
           {busy ? 'Opening…' : 'Open incident'}
         </Button>
       </div>
       {/* optional member-alert linking */}
       <div className="space-y-1.5">
-        <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-600">Link member alerts (optional)</div>
+        <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">Link member alerts (optional)</div>
         <Input
           value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)}
           placeholder="Search open alerts by id, host, user, IP, entity…"
-          className="h-7 border-zinc-800 bg-zinc-900 text-[11px] placeholder:text-zinc-600"
+          className="h-7 border-sd-line bg-sd-surface text-[11px] placeholder:text-sd-sec-dim"
         />
         {linked.size ? (
           <div className="flex flex-wrap gap-1">
@@ -616,7 +674,7 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
               <button
                 key={id}
                 onClick={() => setLinked((cur) => { const n = new Set(cur); n.delete(id); return n })}
-                className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-300 hover:border-red-400/50 hover:text-red-300"
+                className="rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-cobalt-text hover:border-sd-sevcrit/50 hover:text-sd-sevcrit"
                 title="Remove from the incident"
               >
                 {id} ✕
@@ -633,17 +691,17 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
                 onClick={() => setLinked((cur) => { const n = new Set(cur); if (n.has(a.id)) n.delete(a.id); else n.add(a.id); return n })}
                 className={cn(
                   'flex w-full items-center gap-2 rounded border px-2 py-1 text-left text-[10px] transition-colors',
-                  on ? 'border-cyan-500/40 bg-cyan-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-600',
+                  on ? 'border-sd-cobalt/40 bg-sd-cobalt/10' : 'border-sd-line bg-sd-surface/50 hover:border-sd-sec-dim',
                 )}
               >
-                <span className={cn('h-2 w-2 shrink-0 rounded-full', on ? 'bg-cyan-400' : 'bg-zinc-700')} aria-hidden />
-                <span className="font-mono text-zinc-500">{a.id}</span>
+                <span className={cn('h-2 w-2 shrink-0 rounded-full', on ? 'bg-sd-cobalt-deep' : 'bg-sd-line-soft')} aria-hidden />
+                <span className="font-mono text-sd-sec-mid">{a.id}</span>
                 <SeverityBadge s={a.severity} />
-                <span className="min-w-0 flex-1 truncate text-zinc-400">{a.title}</span>
+                <span className="min-w-0 flex-1 truncate text-sd-sec">{a.title}</span>
               </button>
             )
           })}
-          {!candidates.length ? <div className="px-1 text-[10px] text-zinc-600">No matching open alerts.</div> : null}
+          {!candidates.length ? <div className="px-1 text-[10px] text-sd-sec-dim">No matching open alerts.</div> : null}
         </div>
       </div>
     </div>
@@ -683,7 +741,7 @@ export function IncidentsView() {
   const createBtn = (
     <button
       onClick={() => setCreating((v) => !v)}
-      className="press flex w-full items-center gap-1.5 border-b border-zinc-800 px-3 py-2 text-left text-[11px] font-semibold text-cyan-300 transition-colors hover:bg-cyan-500/5"
+      className="press flex w-full items-center gap-1.5 border-b border-sd-line px-3 py-2 text-left text-[11px] font-semibold text-sd-cobalt-text transition-colors hover:bg-sd-cobalt/5"
     >
       <Plus className="h-3.5 w-3.5" /> {creating ? 'Close the form' : 'Open a new incident…'}
     </button>
@@ -692,19 +750,19 @@ export function IncidentsView() {
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-xl font-bold text-zinc-100">Incident Room</h1>
-        <p className="text-xs text-zinc-500">
+        <h1 className="text-xl font-bold text-sd-ink">Incident Room</h1>
+        <p className="text-xs text-sd-sec-mid">
           Sentinel-style incident management: correlated alerts grouped with a shared entity map and merged attack story, driven through the NIST 800-61 lifecycle.
           Escalate a true positive to Tier 3 / CSIRT in Triage — or open a whole campaign as one incident. {openCount ? `${openCount} open incident${openCount === 1 ? '' : 's'}.` : 'No open incidents.'}
         </p>
       </div>
 
       <div className="hidden gap-3 lg:grid lg:grid-cols-[300px_minmax(0,1fr)]">
-        <div className="flex max-h-[calc(100vh-210px)] flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/40">
+        <div className="flex max-h-[calc(100vh-210px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface/40">
           {/* v33: manual incident creation entry */}
           {createBtn}
-          {creating ? <div className="border-b border-zinc-800 p-2"><NewIncidentForm onDone={() => setCreating(false)} /></div> : null}
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          {creating ? <div className="border-b border-sd-line p-2"><NewIncidentForm onDone={() => setCreating(false)} /></div> : null}
+          <div data-soc-guide="incidents.board" className="min-h-0 flex-1 overflow-y-auto">
             {incidents.length ? (
               incidents.map((i) => (
                 <IncidentListItem key={i.id} inc={i} selected={i.id === selectedIncidentId} onClick={() => selectIncident(i.id)} related={alertCount(i)} />
@@ -714,7 +772,7 @@ export function IncidentsView() {
             )}
           </div>
         </div>
-        <div className="max-h-[calc(100vh-210px)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+        <div className="max-h-[calc(100vh-210px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40 p-4">
           {selected ? <IncidentDetail key={selected.id} inc={selected} /> : (
             <div className="space-y-3">
               <EmptyState title="Select an incident" />
@@ -723,8 +781,8 @@ export function IncidentsView() {
                   v45: industry-standard workbench — entity rail + SVG graph
                   + inspector, investigate mode, find-path, AI correlation. */}
               <div>
-                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  <Network className="h-3.5 w-3.5 text-cyan-300" /> Live queue — link analysis workbench
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sd-sec-mid">
+                  <Network className="h-3.5 w-3.5 text-sd-cobalt-text" /> Live queue — link analysis workbench
                 </div>
                 <LinkAnalysis alerts={alerts} onPivotEntity={pivotEntity} onOpenAlert={openInTriage} incidentAlertIds={incidentAlertIds} height={520} />
               </div>
@@ -735,14 +793,14 @@ export function IncidentsView() {
 
       <div className="lg:hidden">
         <Tabs defaultValue="list">
-          <TabsList className="grid h-9 w-full grid-cols-2 bg-zinc-900">
+          <TabsList className="grid h-9 w-full grid-cols-2 bg-sd-surface">
             <TabsTrigger value="list" className="text-xs">Incidents ({incidents.length})</TabsTrigger>
             <TabsTrigger value="detail" className="text-xs">Detail</TabsTrigger>
           </TabsList>
           <TabsContent value="list" className="mt-2">
             {createBtn}
             {creating ? <div className="mb-2 p-2"><NewIncidentForm onDone={() => setCreating(false)} /></div> : null}
-            <ScrollArea className="max-h-[55vh] rounded-lg border border-zinc-800 bg-zinc-900/40">
+            <ScrollArea className="max-h-[55vh] rounded-lg border border-sd-line bg-sd-surface/40">
               {incidents.length ? (
                 incidents.map((i) => (
                   <IncidentListItem key={i.id} inc={i} selected={i.id === selectedIncidentId} onClick={() => selectIncident(i.id)} related={alertCount(i)} />
@@ -753,7 +811,7 @@ export function IncidentsView() {
             </ScrollArea>
           </TabsContent>
           <TabsContent value="detail" className="mt-2">
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+            <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
               {selected ? <IncidentDetail key={selected.id} inc={selected} /> : <EmptyState title="Select an incident from the list" />}
             </div>
           </TabsContent>

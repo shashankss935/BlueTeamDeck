@@ -4,9 +4,13 @@ import { createHash } from 'crypto'
 import { LEVEL_PERSONA, type InterviewLevel } from '@/lib/soc/interview-bank'
 import { concatWavs, splitTtsChunks } from '@/lib/soc/interview-wav'
 import { speakable, gapPauseMs, speechSpeed, isSpeechKind, TAIL_MS, type SpeechKind } from '@/lib/soc/interview-speech'
+// v211.1: platform guard — per-IP throttle (40 lines/min: interview
+// exchanges are multi-line; replays hit the LRU cache) + 64 KiB cap
+// (text is capped at 4000 chars by the route anyway).
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120
+export const maxDuration = 60
 
 // ============================================================
 // v38 Interview Room — interviewer voice (TTS).
@@ -51,8 +55,13 @@ const CACHE_TTL_MS = 2 * 60 * 60 * 1000
 const MAX_TTS_CHARS = 4000
 
 export async function POST(req: NextRequest) {
+  // v211.1: named `gate` — this module uses `g` for its globalThis cache alias.
+  // A throttled client falls back to the browser speechSynthesis interviewer
+  // voice (v206 voice-fallback) — the interview keeps running locally.
+  const gate = await guard(req, { route: 'interview-voice', limit: 40, windowMs: 60_000, maxBodyBytes: 65_536 })
+  if (!gate.ok) return gate.response!
   try {
-    const body = (await req.json()) as { text?: unknown; level?: unknown; kind?: unknown }
+    const body = (gate.body ?? {}) as { text?: unknown; level?: unknown; kind?: unknown }
     const raw = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : ''
     const level = body.level
     // v46: the line's delivery kind — unknown values fall back to 'question'
@@ -126,8 +135,11 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     if (e instanceof ZaiNotConfiguredError) {
       // v57: the #1 downloaded-copy failure — tell the user exactly
-      // how to turn AI voice on instead of a bare 503
-      console.error('[api/soc/interview/voice POST] AI not configured')
+      // how to turn AI voice on instead of a bare 503.
+      // v204: expected/handled condition → console.warn, not error —
+      // console.error created a permanent Vercel runtime-error group
+      // for a state the client already handles (subtitle fallback).
+      console.warn('[api/soc/interview/voice POST] AI not configured')
       return NextResponse.json({ ok: false, code: 'not-configured', message: e.message }, { status: 503 })
     }
     console.error('[api/soc/interview/voice POST]', e)

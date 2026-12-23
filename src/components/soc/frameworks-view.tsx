@@ -50,24 +50,24 @@ import {
 /* ---------------- small building blocks ---------------- */
 
 const TIER_TONE: Record<AnalystLevel, string> = {
-  L1: 'text-teal-300 border-teal-500/40 bg-teal-500/5',
-  L2: 'text-amber-300 border-amber-500/40 bg-amber-500/5',
-  L3: 'text-fuchsia-300 border-fuchsia-500/40 bg-fuchsia-500/5',
+  L1: 'text-sd-mint-text border-sd-mint/40 bg-sd-mint/5',
+  L2: 'text-sd-sevhigh border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/5',
+  L3: 'text-sd-cobalt-fixed-text border-sd-cobalt/40 bg-sd-cobalt/5',
 }
 
 function Chip({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold', className ?? 'border-zinc-800 bg-zinc-900/80 text-zinc-400')}>{children}</span>
+  return <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold', className ?? 'border-sd-line bg-sd-surface/80 text-sd-sec')}>{children}</span>
 }
 
 function Block({ title, items, tone }: { title: string; items: string[]; tone?: string }) {
   if (!items.length) return null
   return (
     <div>
-      <div className={cn('mb-1 text-[10px] font-bold uppercase tracking-wider', tone ?? 'text-zinc-500')}>{title}</div>
+      <div className={cn('mb-1 text-[10px] font-bold uppercase tracking-wider', tone ?? 'text-sd-sec-mid')}>{title}</div>
       <ul className="space-y-0.5">
         {items.map((x, i) => (
-          <li key={i} className="flex gap-1.5 text-[11px] leading-snug text-zinc-300">
-            <span className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-cyan-400/70" aria-hidden />{x}
+          <li key={i} className="flex gap-1.5 text-[11px] leading-snug text-sd-sec-strong">
+            <span className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-sd-cobalt-deep/70" aria-hidden />{x}
           </li>
         ))}
       </ul>
@@ -126,33 +126,33 @@ function KillChainTab() {
         {KILL_CHAIN_STAGES.map((s, i) => (
           <button key={s.stage} onClick={() => setSel(i)}
             className={cn('press flex min-w-[132px] flex-1 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all',
-              sel === i ? 'border-cyan-400/50 bg-cyan-400/10 shadow-sm' : 'card-hover border-zinc-800 bg-zinc-900/40')}>
-            <span className={cn('font-mono text-sm font-black', sel === i ? 'text-cyan-300' : 'text-zinc-600')}>{s.n}</span>
-            <span className="text-[10px] font-bold leading-tight text-zinc-200">{s.stage}</span>
+              sel === i ? 'border-sd-cobalt-deep/50 bg-sd-cobalt-deep/10 shadow-sm' : 'card-hover border-sd-line bg-sd-surface/40')}>
+            <span className={cn('font-mono text-sm font-black', sel === i ? 'text-sd-cobalt-text' : 'text-sd-sec-dim')}>{s.n}</span>
+            <span className="text-[10px] font-bold leading-tight text-sd-ink-2">{s.stage}</span>
           </button>
         ))}
       </div>
 
       {/* stage detail */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-400/15 font-mono text-xs font-black text-cyan-300">{stage.n}</span>
-          <h3 className="text-sm font-black text-zinc-100">{stage.stage}</h3>
-          {bridge?.tactics.map((t) => <Chip key={t} className="border-violet-500/40 bg-violet-500/10 text-violet-300">ATT&amp;CK: {t}</Chip>)}
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt-deep/15 font-mono text-xs font-black text-sd-cobalt-text">{stage.n}</span>
+          <h3 className="text-sm font-black text-sd-ink">{stage.stage}</h3>
+          {bridge?.tactics.map((t) => <Chip key={t} className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text">ATT&amp;CK: {t}</Chip>)}
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-zinc-300">{stage.objective}</p>
+        <p className="mt-2 text-xs leading-relaxed text-sd-sec-strong">{stage.objective}</p>
 
         <div className="mt-3 grid gap-4 md:grid-cols-2">
           <Block title="Attacker behaviors" items={stage.behaviors} />
           <Block title="Evidence that proves or hints at it" items={stage.evidence} />
           <Block title="Where defenders catch it" items={stage.detection} />
-          <Block title="Benign lookalikes (false-positive traps)" items={stage.benignLookalikes} tone="text-amber-400/90" />
-          <Block title="Questions a good investigator asks" items={stage.investigationQuestions} tone="text-cyan-400/90" />
-          <Block title="Proportionate response" items={stage.response} tone="text-emerald-400/90" />
+          <Block title="Benign lookalikes (false-positive traps)" items={stage.benignLookalikes} tone="text-sd-sevhigh/90" />
+          <Block title="Questions a good investigator asks" items={stage.investigationQuestions} tone="text-sd-cobalt-deep/90" />
+          <Block title="Proportionate response" items={stage.response} tone="text-sd-mint/90" />
         </div>
 
-        <div className="mt-3 rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5">
-          <Block title="What this stage can and cannot establish" items={stage.limitations} tone="text-rose-400/90" />
+        <div className="mt-3 rounded-md border border-sd-line bg-sd-base/60 p-2.5">
+          <Block title="What this stage can and cannot establish" items={stage.limitations} tone="text-sd-sevcrit/90" />
         </div>
 
         {/* v85 worked example — one intrusion told from both sides, phase by
@@ -160,16 +160,16 @@ function KillChainTab() {
             techniques + example + detection on one card, so the attacker
             story and the defender view stay side by side) */}
         {stage.workedExample ? (
-          <div className="mt-3 rounded-md border border-teal-500/25 bg-teal-500/[0.04] p-3">
+          <div className="mt-3 rounded-md border border-sd-mint/25 bg-sd-mint/[0.04] p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Play className="h-3.5 w-3.5 text-teal-300" />
-              <span className="text-[10px] font-black uppercase tracking-wider text-teal-300">Worked example — the CRIMSON TOLL intrusion, phase {stage.n}</span>
-              <span className="ml-auto text-[9px] text-zinc-500">fictional teaching thread · one story across all 7 phases</span>
+              <Play className="h-3.5 w-3.5 text-sd-mint-text" />
+              <span className="text-[10px] font-black uppercase tracking-wider text-sd-mint-text">Worked example — the CRIMSON TOLL intrusion, phase {stage.n}</span>
+              <span className="ml-auto text-[9px] text-sd-sec-mid">fictional teaching thread · one story across all 7 phases</span>
             </div>
             <div className="mt-2 grid gap-3 md:grid-cols-3">
-              <Block title="⚙ Techniques" items={stage.workedExample.techniques} tone="text-zinc-400" />
-              <Block title="🎯 What happened" items={stage.workedExample.example} tone="text-zinc-400" />
-              <Block title="🛡 Defender view" items={stage.workedExample.detectionNotes} tone="text-zinc-400" />
+              <Block title="⚙ Techniques" items={stage.workedExample.techniques} tone="text-sd-sec" />
+              <Block title="🎯 What happened" items={stage.workedExample.example} tone="text-sd-sec" />
+              <Block title="🛡 Defender view" items={stage.workedExample.detectionNotes} tone="text-sd-sec" />
             </div>
           </div>
         ) : null}
@@ -179,7 +179,7 @@ function KillChainTab() {
             {(['L1', 'L2', 'L3'] as AnalystLevel[]).map((l) => (
               <div key={l} className={cn('rounded-md border p-2', TIER_TONE[l])}>
                 <div className="text-[10px] font-black">{l} on shift</div>
-                <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">
+                <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">
                   {l === 'L1' ? primaryTactic.tier.l1 : l === 'L2' ? primaryTactic.tier.l2 : primaryTactic.tier.l3}
                 </p>
               </div>
@@ -209,20 +209,20 @@ function TechniqueCard({ tech, idx, open, onToggle, templateIdx }: {
   const refs = templateIdx.get(tech.id) ?? []
 
   return (
-    <div className={cn('rounded-lg border transition-all', open ? 'border-cyan-400/40 bg-cyan-400/5' : 'card-hover border-zinc-800 bg-zinc-900/40')}>
+    <div className={cn('rounded-lg border transition-all', open ? 'border-sd-cobalt-deep/40 bg-sd-cobalt-deep/5' : 'card-hover border-sd-line bg-sd-surface/40')}>
       <button onClick={onToggle} className="flex w-full items-center gap-2 p-2.5 text-left">
-        <span className="font-mono text-[10px] font-black text-cyan-400/90">{tech.id}</span>
-        <span className="text-[11px] font-bold text-zinc-100">{tech.name}</span>
+        <span className="font-mono text-[10px] font-black text-sd-cobalt-deep/90">{tech.id}</span>
+        <span className="text-[11px] font-bold text-sd-ink">{tech.name}</span>
         <span className="ml-auto flex items-center gap-1.5">
           {tech.killChain.map((k) => <Chip key={k}>{k}</Chip>)}
-          {refs.length ? <Chip className="border-teal-500/40 bg-teal-500/10 text-teal-300">{refs.length} alert{refs.length > 1 ? 's' : ''}</Chip> : null}
-          <ChevronDown className={cn('h-3.5 w-3.5 text-zinc-500 transition-transform', open && 'rotate-180')} />
+          {refs.length ? <Chip className="border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text">{refs.length} alert{refs.length > 1 ? 's' : ''}</Chip> : null}
+          <ChevronDown className={cn('h-3.5 w-3.5 text-sd-sec-mid transition-transform', open && 'rotate-180')} />
         </span>
       </button>
       {open ? (
-        <div className="space-y-3 border-t border-zinc-800/60 p-3">
+        <div className="space-y-3 border-t border-sd-line/60 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-zinc-300">{tech.what}</p>
+            <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-sd-sec-strong">{tech.what}</p>
             <AiButton onClick={() => void tutor.run({ techniqueId: tech.id })} busy={tutor.busy} label="AI tutor" className="h-7" />
           </div>
 
@@ -239,54 +239,54 @@ function TechniqueCard({ tech, idx, open, onToggle, templateIdx }: {
             >
               {tutor.data ? (
                 <div className="space-y-2">
-                  <p className="text-[11px] leading-relaxed text-zinc-300">{tutor.data.plain}</p>
+                  <p className="text-[11px] leading-relaxed text-sd-sec-strong">{tutor.data.plain}</p>
                   <div className="grid gap-1.5 sm:grid-cols-3">
-                    {([['L1', tutor.data.onShift.l1, 'text-teal-300 border-teal-500/40 bg-teal-500/5'], ['L2', tutor.data.onShift.l2, 'text-amber-300 border-amber-500/40 bg-amber-500/5'], ['L3', tutor.data.onShift.l3, 'text-fuchsia-300 border-fuchsia-500/40 bg-fuchsia-500/5']] as const).map(([tier, text, tone]) => (
+                    {([['L1', tutor.data.onShift.l1, 'text-sd-mint-text border-sd-mint/40 bg-sd-mint/5'], ['L2', tutor.data.onShift.l2, 'text-sd-sevhigh border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/5'], ['L3', tutor.data.onShift.l3, 'text-sd-cobalt-fixed-text border-sd-cobalt/40 bg-sd-cobalt/5']] as const).map(([tier, text, tone]) => (
                       <div key={tier} className={cn('rounded border px-2 py-1.5', tone)}>
                         <div className="font-mono text-[9px] font-bold uppercase tracking-wider">{tier}</div>
-                        <p className="mt-0.5 text-[10px] leading-relaxed text-zinc-300/90">{text}</p>
+                        <p className="mt-0.5 text-[10px] leading-relaxed text-sd-sec-strong/90">{text}</p>
                       </div>
                     ))}
                   </div>
                   {tutor.data.detect.length ? (
                     <div>
-                      <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">detection angles</span>
+                      <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">detection angles</span>
                       <ul className="mt-1 space-y-1">
                         {tutor.data.detect.map((d, i) => (
-                          <li key={i} className="flex items-start gap-1.5 text-[10.5px] leading-relaxed text-zinc-400">
-                            <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-emerald-400" /> {d}
+                          <li key={i} className="flex items-start gap-1.5 text-[10.5px] leading-relaxed text-sd-sec">
+                            <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-sd-mint" /> {d}
                           </li>
                         ))}
                       </ul>
                     </div>
                   ) : null}
-                  <p className="text-[10px] leading-relaxed text-cyan-700 dark:text-cyan-300/90">{tutor.data.here}</p>
+                  <p className="text-[10px] leading-relaxed text-sd-cobalt-btn-deep dark:text-sd-cobalt-text/90">{tutor.data.here}</p>
                 </div>
               ) : null}
             </AiPanel>
           ) : null}
           <div className="grid gap-3 md:grid-cols-2">
-            <Block title="Data sources" items={tech.sources} tone="text-cyan-400/90" />
-            <Block title="Detection advice" items={tech.detection} tone="text-emerald-400/90" />
-            <Block title="Benign lookalikes" items={tech.lookalikes} tone="text-amber-400/90" />
+            <Block title="Data sources" items={tech.sources} tone="text-sd-cobalt-deep/90" />
+            <Block title="Detection advice" items={tech.detection} tone="text-sd-mint/90" />
+            <Block title="Benign lookalikes" items={tech.lookalikes} tone="text-sd-sevhigh/90" />
             <div>
-              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-violet-400/90">Practise it in this platform</div>
+              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-mid/90">Practise it in this platform</div>
               {refs.length ? (
                 <div className="space-y-1">
                   {refs.map((r) => (
-                    <div key={r.key} className="flex items-center gap-1.5 rounded border border-zinc-800 bg-zinc-950/60 px-1.5 py-1">
+                    <div key={r.key} className="flex items-center gap-1.5 rounded border border-sd-line bg-sd-base/60 px-1.5 py-1">
                       <span className={cn('rounded px-1 font-mono text-[8px] font-bold',
-                        r.severity === 'Critical' ? 'bg-rose-500/15 text-rose-300' : r.severity === 'High' ? 'bg-orange-500/15 text-orange-300' : 'bg-zinc-800 text-zinc-400')}>{r.severity}</span>
-                      <span className="min-w-0 flex-1 truncate text-[10px] text-zinc-300">{r.title}</span>
+                        r.severity === 'Critical' ? 'bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft' : r.severity === 'High' ? 'bg-sd-orange-btn/15 text-sd-orange-ink' : 'bg-sd-line text-sd-sec')}>{r.severity}</span>
+                      <span className="min-w-0 flex-1 truncate text-[10px] text-sd-sec-strong">{r.title}</span>
                       <button
                         onClick={() => { setTrainingPreset(trainSelectionFor(r.key)); setView('training') }}
-                        className="press flex items-center gap-1 rounded bg-cyan-500 px-1.5 py-0.5 text-[9px] font-bold text-zinc-950">
+                        className="press flex items-center gap-1 rounded bg-sd-cobalt px-1.5 py-0.5 text-[9px] font-bold text-sd-base">
                         <Play className="h-2.5 w-2.5" /> Train
                       </button>
                     </div>
                   ))}
                 </div>
-              ) : <p className="text-[10px] text-zinc-500">No template in this simulator exercises {tech.id} yet — read the detection advice as your hunt hypothesis.</p>}
+              ) : <p className="text-[10px] text-sd-sec-mid">No template in this simulator exercises {tech.id} yet — read the detection advice as your hunt hypothesis.</p>}
             </div>
           </div>
           {idx === -1 ? null : null}
@@ -314,37 +314,37 @@ function AttackTab() {
   return (
     <div className="space-y-3">
       {/* intro + search */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Network className="h-4 w-4 text-cyan-300" />
-          <h3 className="text-sm font-black text-zinc-100">MITRE ATT&amp;CK Enterprise — the tactics &amp; techniques catalog</h3>
-          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{ATTACK_META.version} · {ATTACK_META.released}</Chip>
-          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{ATTACK_TACTICS.length} tactics</Chip>
-          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{ATTACK_META.techniques} techniques in the live matrix</Chip>
-          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{ATTACK_META.subTechniques} sub-techniques</Chip>
-          <Chip className="border-teal-500/40 bg-teal-500/10 text-teal-300">{ATTACK_TECHNIQUES.length} curated &amp; taught here</Chip>
+          <Network className="h-4 w-4 text-sd-cobalt-text" />
+          <h3 className="text-sm font-black text-sd-ink">MITRE ATT&amp;CK Enterprise — the tactics &amp; techniques catalog</h3>
+          <Chip className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">{ATTACK_META.version} · {ATTACK_META.released}</Chip>
+          <Chip className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">{ATTACK_TACTICS.length} tactics</Chip>
+          <Chip className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">{ATTACK_META.techniques} techniques in the live matrix</Chip>
+          <Chip className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">{ATTACK_META.subTechniques} sub-techniques</Chip>
+          <Chip className="border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text">{ATTACK_TECHNIQUES.length} curated &amp; taught here</Chip>
         </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-zinc-400">
-          ATT&amp;CK does not describe an attack ORDER — it names WHAT an attacker can do and HOW to see it. Tactics answer “what is the attacker trying to achieve right now?”, techniques answer “how, exactly?”. Every alert in this simulator carries its technique tag (e.g. <span className="font-mono text-cyan-300">T1566.001</span>) — the cards below cross-link each technique to the platform alerts that exercise it.
+        <p className="mt-1.5 text-[11px] leading-snug text-sd-sec">
+          ATT&amp;CK does not describe an attack ORDER — it names WHAT an attacker can do and HOW to see it. Tactics answer “what is the attacker trying to achieve right now?”, techniques answer “how, exactly?”. Every alert in this simulator carries its technique tag (e.g. <span className="font-mono text-sd-cobalt-text">T1566.001</span>) — the cards below cross-link each technique to the platform alerts that exercise it.
         </p>
-        <p className="mt-1.5 rounded-md border border-cyan-500/20 bg-cyan-500/5 px-2 py-1.5 text-[10px] leading-snug text-zinc-500">
-          <span className="font-bold text-cyan-300/90">Live-matrix numbers — verified {ATTACK_META.verifiedOn} against {ATTACK_META.source} (ATT&amp;CK {ATTACK_META.version}, released {ATTACK_META.released}).</span> Since v19 (April 2026) the former <span className="font-semibold text-zinc-300">Defense Evasion</span> tactic is two: <span className="font-semibold text-zinc-300">Stealth (TA0005)</span> — hiding in plain sight, masquerading, obfuscation — and <span className="font-semibold text-zinc-300">Defense Impairment (TA0112)</span> — breaking security tools, logs and trust controls. The {ATTACK_TECHNIQUES.length} techniques below are this platform&rsquo;s curated teaching set: every one of the {ATTACK_META.techniques} in the live matrix is fair game on shift.
+        <p className="mt-1.5 rounded-md border border-sd-cobalt/20 bg-sd-cobalt/5 px-2 py-1.5 text-[10px] leading-snug text-sd-sec-mid">
+          <span className="font-bold text-sd-cobalt-text/90">Live-matrix numbers — verified {ATTACK_META.verifiedOn} against {ATTACK_META.source} (ATT&amp;CK {ATTACK_META.version}, released {ATTACK_META.released}).</span> Since v19 (April 2026) the former <span className="font-semibold text-sd-sec-strong">Defense Evasion</span> tactic is two: <span className="font-semibold text-sd-sec-strong">Stealth (TA0005)</span> — hiding in plain sight, masquerading, obfuscation — and <span className="font-semibold text-sd-sec-strong">Defense Impairment (TA0112)</span> — breaking security tools, logs and trust controls. The {ATTACK_TECHNIQUES.length} techniques below are this platform&rsquo;s curated teaching set: every one of the {ATTACK_META.techniques} in the live matrix is fair game on shift.
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <div className="flex min-w-[200px] flex-1 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-950/60 px-2 py-1.5">
-            <Search className="h-3.5 w-3.5 text-zinc-500" />
+          <div className="flex min-w-[200px] flex-1 items-center gap-1.5 rounded-md border border-sd-line bg-sd-base/60 px-2 py-1.5">
+            <Search className="h-3.5 w-3.5 text-sd-sec-mid" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search technique id, name or keyword — try 'beacon' or 'T1110'"
-              className="w-full bg-transparent text-[11px] text-zinc-200 outline-none placeholder:text-zinc-600" />
+              className="w-full bg-transparent text-[11px] text-sd-ink-2 outline-none placeholder:text-sd-sec-dim" />
           </div>
         </div>
         <div className="mt-2 flex flex-wrap gap-1">
           <button onClick={() => setTactic('all')}
-            className={cn('rounded-full border px-2 py-0.5 text-[9px] font-bold', tactic === 'all' ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-300' : 'border-zinc-800 bg-zinc-900/60 text-zinc-500 hover:text-zinc-300')}>
+            className={cn('rounded-full border px-2 py-0.5 text-[9px] font-bold', tactic === 'all' ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/15 text-sd-cobalt-text' : 'border-sd-line bg-sd-surface/60 text-sd-sec-mid hover:text-sd-sec-strong')}>
             All tactics
           </button>
           {ATTACK_TACTICS.map((t) => (
             <button key={t.id} onClick={() => setTactic(t.name)} title={t.goal}
-              className={cn('rounded-full border px-2 py-0.5 text-[9px] font-bold', tactic === t.name ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-300' : 'border-zinc-800 bg-zinc-900/60 text-zinc-500 hover:text-zinc-300')}>
+              className={cn('rounded-full border px-2 py-0.5 text-[9px] font-bold', tactic === t.name ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/15 text-sd-cobalt-text' : 'border-sd-line bg-sd-surface/60 text-sd-sec-mid hover:text-sd-sec-strong')}>
               {t.name}
             </button>
           ))}
@@ -355,14 +355,14 @@ function AttackTab() {
       {tacticsShown.map((tac) => {
         const techs = techniquesForTactic(tac.name).filter((t) => filtered.includes(t))
         return (
-          <div key={tac.id} className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+          <div key={tac.id} className="rounded-lg border border-sd-line bg-sd-surface/60 p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[10px] font-black text-violet-300">{tac.id}</span>
-              <h4 className="text-xs font-black text-zinc-100">{tac.name}</h4>
-              <span className="text-[10px] font-semibold text-zinc-500">— {tac.goal}</span>
-              <div className="ml-auto flex gap-1">{tac.killChain.map((k) => <Chip key={k} className="border-violet-500/40 bg-violet-500/10 text-violet-300">{k}</Chip>)}</div>
+              <span className="font-mono text-[10px] font-black text-sd-cobalt-fixed-text">{tac.id}</span>
+              <h4 className="text-xs font-black text-sd-ink">{tac.name}</h4>
+              <span className="text-[10px] font-semibold text-sd-sec-mid">— {tac.goal}</span>
+              <div className="ml-auto flex gap-1">{tac.killChain.map((k) => <Chip key={k} className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text">{k}</Chip>)}</div>
             </div>
-            <p className="mt-1 text-[10px] leading-snug text-zinc-500">{tac.blurb}</p>
+            <p className="mt-1 text-[10px] leading-snug text-sd-sec-mid">{tac.blurb}</p>
             <div className="mt-2 space-y-1.5">
               {techs.map((t) => (
                 <TechniqueCard key={t.id} tech={t} idx={techs.indexOf(t)} open={open === t.id}
@@ -372,7 +372,7 @@ function AttackTab() {
           </div>
         )
       })}
-      {!tacticsShown.length ? <p className="py-6 text-center text-xs text-zinc-500">No technique matches “{q}”.</p> : null}
+      {!tacticsShown.length ? <p className="py-6 text-center text-xs text-sd-sec-mid">No technique matches “{q}”.</p> : null}
 
       {/* v86: from reading the catalog to naming behavior */}
       <FrameworkDrill id="attack-map" />
@@ -386,62 +386,62 @@ function CompareTab() {
   return (
     <div className="space-y-4">
       {/* comparison table */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex items-center gap-2">
-          <Table2 className="h-4 w-4 text-cyan-300" />
-          <h3 className="text-sm font-black text-zinc-100">Kill Chain vs ATT&amp;CK — same intrusion, two lenses</h3>
+          <Table2 className="h-4 w-4 text-sd-cobalt-text" />
+          <h3 className="text-sm font-black text-sd-ink">Kill Chain vs ATT&amp;CK — same intrusion, two lenses</h3>
         </div>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-left text-[11px]">
             <thead>
-              <tr className="border-b border-zinc-800">
-                <th className="py-1.5 pr-3 font-bold text-zinc-500">Aspect</th>
-                <th className="py-1.5 pr-3 font-bold text-teal-300">Cyber Kill Chain</th>
-                <th className="py-1.5 font-bold text-amber-300">MITRE ATT&amp;CK</th>
+              <tr className="border-b border-sd-line">
+                <th className="py-1.5 pr-3 font-bold text-sd-sec-mid">Aspect</th>
+                <th className="py-1.5 pr-3 font-bold text-sd-mint-text">Cyber Kill Chain</th>
+                <th className="py-1.5 font-bold text-sd-sevhigh">MITRE ATT&amp;CK</th>
               </tr>
             </thead>
             <tbody>
               {FRAMEWORK_COMPARE.map((r) => (
-                <tr key={r.aspect} className="border-b border-zinc-800/50 align-top">
-                  <td className="py-2 pr-3 font-bold text-zinc-300">{r.aspect}</td>
-                  <td className="py-2 pr-3 leading-snug text-zinc-400">{r.killChain}</td>
-                  <td className="py-2 leading-snug text-zinc-400">{r.attack}</td>
+                <tr key={r.aspect} className="border-b border-sd-line/50 align-top">
+                  <td className="py-2 pr-3 font-bold text-sd-sec-strong">{r.aspect}</td>
+                  <td className="py-2 pr-3 leading-snug text-sd-sec">{r.killChain}</td>
+                  <td className="py-2 leading-snug text-sd-sec">{r.attack}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="mt-2 rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5 text-[11px] leading-snug text-zinc-300">
-          <span className="font-bold text-cyan-300">The one-sentence version:</span> use the kill chain to STRUCTURE the story and ATT&amp;CK to NAME the behaviors — “the intrusion reached <em>Installation</em> (kill chain), implemented as <span className="font-mono text-cyan-300">T1053.005</span> Scheduled Task and <span className="font-mono text-cyan-300">T1547.001</span> Run Keys (ATT&amp;CK).” Neither model replaces evidence discipline: classify every stage Supported / Suspected / Not observed / Not applicable.
+        <p className="mt-2 rounded-md border border-sd-line bg-sd-base/60 p-2.5 text-[11px] leading-snug text-sd-sec-strong">
+          <span className="font-bold text-sd-cobalt-text">The one-sentence version:</span> use the kill chain to STRUCTURE the story and ATT&amp;CK to NAME the behaviors — “the intrusion reached <em>Installation</em> (kill chain), implemented as <span className="font-mono text-sd-cobalt-text">T1053.005</span> Scheduled Task and <span className="font-mono text-sd-cobalt-text">T1547.001</span> Run Keys (ATT&amp;CK).” Neither model replaces evidence discipline: classify every stage Supported / Suspected / Not observed / Not applicable.
         </p>
       </div>
 
       {/* bridge */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex items-center gap-2">
-          <Route className="h-4 w-4 text-violet-300" />
-          <h3 className="text-sm font-black text-zinc-100">Stage → tactic bridge</h3>
-          <span className="text-[10px] text-zinc-500">why each mapping is loose, and what that teaches</span>
+          <Route className="h-4 w-4 text-sd-cobalt-fixed-text" />
+          <h3 className="text-sm font-black text-sd-ink">Stage → tactic bridge</h3>
+          <span className="text-[10px] text-sd-sec-mid">why each mapping is loose, and what that teaches</span>
         </div>
         <div className="mt-2 space-y-1.5">
           {KILL_CHAIN_BRIDGE.map((b) => (
-            <div key={b.stage} className="rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5">
+            <div key={b.stage} className="rounded-md border border-sd-line bg-sd-base/60 p-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-bold text-zinc-200">{b.stage}</span>
-                <span className="text-zinc-600">→</span>
-                {b.tactics.map((t) => <Chip key={t} className="border-violet-500/40 bg-violet-500/10 text-violet-300">{t}</Chip>)}
+                <span className="text-[11px] font-bold text-sd-ink-2">{b.stage}</span>
+                <span className="text-sd-sec-dim">→</span>
+                {b.tactics.map((t) => <Chip key={t} className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text">{t}</Chip>)}
               </div>
-              <p className="mt-1 text-[10px] leading-snug text-zinc-500">{b.note}</p>
+              <p className="mt-1 text-[10px] leading-snug text-sd-sec-mid">{b.note}</p>
             </div>
           ))}
         </div>
       </div>
 
       {/* tier usage */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-cyan-300" />
-          <h3 className="text-sm font-black text-zinc-100">How each tier works with the frameworks</h3>
+          <Layers className="h-4 w-4 text-sd-cobalt-text" />
+          <h3 className="text-sm font-black text-sd-ink">How each tier works with the frameworks</h3>
         </div>
         <div className="mt-2 space-y-1.5">
           {TIER_USAGE.map((u, i) => {
@@ -452,8 +452,8 @@ function CompareTab() {
                   <ShieldAlert className="h-3.5 w-3.5" /> {u.tier}
                 </div>
                 <div className="mt-1 grid gap-2 md:grid-cols-2">
-                  <p className="text-[10px] leading-snug text-zinc-300"><span className="font-bold text-teal-300">Kill Chain:</span> {u.killChainUse}</p>
-                  <p className="text-[10px] leading-snug text-zinc-300"><span className="font-bold text-amber-300">ATT&amp;CK:</span> {u.attackUse}</p>
+                  <p className="text-[10px] leading-snug text-sd-sec-strong"><span className="font-bold text-sd-mint-text">Kill Chain:</span> {u.killChainUse}</p>
+                  <p className="text-[10px] leading-snug text-sd-sec-strong"><span className="font-bold text-sd-sevhigh">ATT&amp;CK:</span> {u.attackUse}</p>
                 </div>
               </div>
             )
@@ -462,11 +462,11 @@ function CompareTab() {
       </div>
 
       {/* from alert to report */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex items-center gap-2">
-          <BookOpen className="h-4 w-4 text-emerald-300" />
-          <h3 className="text-sm font-black text-zinc-100">From alert to framework-mapped report</h3>
-          <span className="text-[10px] text-zinc-500">the four habits that make findings defensible</span>
+          <BookOpen className="h-4 w-4 text-sd-mint-text" />
+          <h3 className="text-sm font-black text-sd-ink">From alert to framework-mapped report</h3>
+          <span className="text-[10px] text-sd-sec-mid">the four habits that make findings defensible</span>
         </div>
         <ol className="mt-2 space-y-1.5">
           {[
@@ -475,9 +475,9 @@ function CompareTab() {
             ['Classify honestly', 'Mark every stage Supported / Suspected / Not observed / Not applicable. "Not observed" is a finding, not a failure — it defines your blind spots.'],
             ['State residual risk', 'Close with what the evidence CANNOT establish (exfil unproven, recon invisible) — that is what separates a senior report from a summary.'],
           ].map(([h, d], i) => (
-            <li key={i} className="flex gap-2 rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 font-mono text-[10px] font-black text-emerald-300">{i + 1}</span>
-              <p className="text-[11px] leading-snug text-zinc-300"><span className="font-bold text-zinc-100">{h}:</span> {d}</p>
+            <li key={i} className="flex gap-2 rounded-md border border-sd-line bg-sd-base/60 p-2.5">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sd-mint/15 font-mono text-[10px] font-black text-sd-mint-text">{i + 1}</span>
+              <p className="text-[11px] leading-snug text-sd-sec-strong"><span className="font-bold text-sd-ink">{h}:</span> {d}</p>
             </li>
           ))}
         </ol>
@@ -494,7 +494,7 @@ function TierGrid({ lens }: { lens: { l1: string; l2: string; l3: string } }) {
       {(['L1', 'L2', 'L3'] as AnalystLevel[]).map((l) => (
         <div key={l} className={cn('rounded-md border p-2', TIER_TONE[l])}>
           <div className="text-[10px] font-black">{l} on shift</div>
-          <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{lens[l.toLowerCase() as 'l1' | 'l2' | 'l3']}</p>
+          <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{lens[l.toLowerCase() as 'l1' | 'l2' | 'l3']}</p>
         </div>
       ))}
     </div>
@@ -509,15 +509,15 @@ function DiamondTab() {
   return (
     <div className="space-y-4">
       {/* meta */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Diamond className="h-4 w-4 text-cyan-300" />
-          <h3 className="text-sm font-black text-zinc-100">{DIAMOND_META.name}</h3>
-          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{DIAMOND_META.type}</Chip>
-          <span className="text-[10px] text-zinc-500">{DIAMOND_META.origin}</span>
+          <Diamond className="h-4 w-4 text-sd-cobalt-text" />
+          <h3 className="text-sm font-black text-sd-ink">{DIAMOND_META.name}</h3>
+          <Chip className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">{DIAMOND_META.type}</Chip>
+          <span className="text-[10px] text-sd-sec-mid">{DIAMOND_META.origin}</span>
         </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-zinc-400">
-          Every intrusion event connects four vertices: an <span className="font-bold text-zinc-200">Adversary</span> deploys a <span className="font-bold text-zinc-200">Capability</span> over <span className="font-bold text-zinc-200">Infrastructure</span> against a <span className="font-bold text-zinc-200">Victim</span>. The model&apos;s superpower is not the picture — it is that ANY feature on ANY vertex pivots to every other vertex. One event = one diamond; an intrusion = a chain of diamonds linked by pivots.
+        <p className="mt-1.5 text-[11px] leading-snug text-sd-sec">
+          Every intrusion event connects four vertices: an <span className="font-bold text-sd-ink-2">Adversary</span> deploys a <span className="font-bold text-sd-ink-2">Capability</span> over <span className="font-bold text-sd-ink-2">Infrastructure</span> against a <span className="font-bold text-sd-ink-2">Victim</span>. The model&apos;s superpower is not the picture — it is that ANY feature on ANY vertex pivots to every other vertex. One event = one diamond; an intrusion = a chain of diamonds linked by pivots.
         </p>
       </div>
 
@@ -526,96 +526,96 @@ function DiamondTab() {
         {DIAMOND_VERTICES.map((v, i) => (
           <button key={v.id} onClick={() => setSel(i)}
             className={cn('press flex min-w-[140px] flex-1 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all',
-              sel === i ? 'border-cyan-400/50 bg-cyan-400/10 shadow-sm' : 'card-hover border-zinc-800 bg-zinc-900/40')}>
-            <Diamond className={cn('h-3.5 w-3.5', sel === i ? 'text-cyan-300' : 'text-zinc-600')} />
-            <span className="text-[11px] font-bold leading-tight text-zinc-200">{v.name}</span>
+              sel === i ? 'border-sd-cobalt-deep/50 bg-sd-cobalt-deep/10 shadow-sm' : 'card-hover border-sd-line bg-sd-surface/40')}>
+            <Diamond className={cn('h-3.5 w-3.5', sel === i ? 'text-sd-cobalt-text' : 'text-sd-sec-dim')} />
+            <span className="text-[11px] font-bold leading-tight text-sd-ink-2">{v.name}</span>
           </button>
         ))}
       </div>
 
       {/* vertex detail */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
-        <h3 className="text-sm font-black text-zinc-100">{vertex.name}</h3>
-        <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">{vertex.definition}</p>
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
+        <h3 className="text-sm font-black text-sd-ink">{vertex.name}</h3>
+        <p className="mt-1.5 text-xs leading-relaxed text-sd-sec-strong">{vertex.definition}</p>
         <div className="mt-3 grid gap-4 md:grid-cols-2">
-          <Block title="Questions a good analyst asks" items={vertex.questions} tone="text-cyan-400/90" />
-          <Block title="Where this vertex pivots" items={vertex.pivots} tone="text-emerald-400/90" />
+          <Block title="Questions a good analyst asks" items={vertex.questions} tone="text-sd-cobalt-deep/90" />
+          <Block title="Where this vertex pivots" items={vertex.pivots} tone="text-sd-mint/90" />
         </div>
       </div>
 
       {/* pivot pairs */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex items-center gap-2">
-          <Route className="h-4 w-4 text-violet-300" />
-          <h3 className="text-sm font-black text-zinc-100">The pivot questions — the method itself</h3>
-          <span className="text-[10px] text-zinc-500">walk these in every investigation</span>
+          <Route className="h-4 w-4 text-sd-cobalt-fixed-text" />
+          <h3 className="text-sm font-black text-sd-ink">The pivot questions — the method itself</h3>
+          <span className="text-[10px] text-sd-sec-mid">walk these in every investigation</span>
         </div>
         <div className="mt-2 space-y-1.5">
           {DIAMOND_PIVOT_PAIRS.map((p) => (
-            <div key={`${p.from}-${p.to}`} className="flex flex-wrap items-baseline gap-x-2 rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5">
-              <span className="text-[10px] font-black text-violet-300">{p.from} → {p.to}</span>
-              <span className="text-[11px] leading-snug text-zinc-300">{p.question}</span>
+            <div key={`${p.from}-${p.to}`} className="flex flex-wrap items-baseline gap-x-2 rounded-md border border-sd-line bg-sd-base/60 p-2.5">
+              <span className="text-[10px] font-black text-sd-cobalt-fixed-text">{p.from} → {p.to}</span>
+              <span className="text-[11px] leading-snug text-sd-sec-strong">{p.question}</span>
             </div>
           ))}
         </div>
       </div>
 
       {/* worked chain */}
-      <div className="rounded-lg border border-violet-500/25 bg-violet-500/5 p-4">
+      <div className="rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/5 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Sparkles className="h-4 w-4 text-violet-300" />
-          <h3 className="text-sm font-black text-zinc-100">Worked example — the CRIMSON TOLL campaign as a diamond chain</h3>
-          <span className="text-[10px] text-zinc-500">one intrusion, five linked diamonds</span>
+          <Sparkles className="h-4 w-4 text-sd-cobalt-fixed-text" />
+          <h3 className="text-sm font-black text-sd-ink">Worked example — the CRIMSON TOLL campaign as a diamond chain</h3>
+          <span className="text-[10px] text-sd-sec-mid">one intrusion, five linked diamonds</span>
         </div>
         <div className="mt-2 space-y-1.5">
           {DIAMOND_WORKED.map((e) => {
             const open = openEvent === e.event
             return (
-              <div key={e.event} className={cn('rounded-md border transition-all', open ? 'border-violet-400/40 bg-zinc-900/80' : 'border-zinc-800 bg-zinc-900/60')}>
+              <div key={e.event} className={cn('rounded-md border transition-all', open ? 'border-sd-cobalt-mid/40 bg-sd-surface/80' : 'border-sd-line bg-sd-surface/60')}>
                 <button onClick={() => setOpenEvent(open ? null : e.event)} className="flex w-full items-center gap-2 p-2.5 text-left">
-                  <span className="text-[11px] font-bold text-zinc-100">{e.event}</span>
-                  <ChevronDown className={cn('ml-auto h-3.5 w-3.5 text-zinc-500 transition-transform', open && 'rotate-180')} />
+                  <span className="text-[11px] font-bold text-sd-ink">{e.event}</span>
+                  <ChevronDown className={cn('ml-auto h-3.5 w-3.5 text-sd-sec-mid transition-transform', open && 'rotate-180')} />
                 </button>
                 {open ? (
-                  <div className="space-y-2 border-t border-zinc-800/60 p-3">
+                  <div className="space-y-2 border-t border-sd-line/60 p-3">
                     <div className="grid gap-2 md:grid-cols-2">
-                      <div className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-                        <div className="text-[9px] font-black uppercase tracking-wider text-cyan-400/90">Adversary</div>
-                        <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{e.adversary}</p>
+                      <div className="rounded border border-sd-line bg-sd-base/60 p-2">
+                        <div className="text-[9px] font-black uppercase tracking-wider text-sd-cobalt-deep/90">Adversary</div>
+                        <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{e.adversary}</p>
                       </div>
-                      <div className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-                        <div className="text-[9px] font-black uppercase tracking-wider text-cyan-400/90">Capability</div>
-                        <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{e.capability}</p>
+                      <div className="rounded border border-sd-line bg-sd-base/60 p-2">
+                        <div className="text-[9px] font-black uppercase tracking-wider text-sd-cobalt-deep/90">Capability</div>
+                        <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{e.capability}</p>
                       </div>
-                      <div className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-                        <div className="text-[9px] font-black uppercase tracking-wider text-cyan-400/90">Infrastructure</div>
-                        <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{e.infrastructure}</p>
+                      <div className="rounded border border-sd-line bg-sd-base/60 p-2">
+                        <div className="text-[9px] font-black uppercase tracking-wider text-sd-cobalt-deep/90">Infrastructure</div>
+                        <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{e.infrastructure}</p>
                       </div>
-                      <div className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-                        <div className="text-[9px] font-black uppercase tracking-wider text-cyan-400/90">Victim</div>
-                        <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{e.victim}</p>
+                      <div className="rounded border border-sd-line bg-sd-base/60 p-2">
+                        <div className="text-[9px] font-black uppercase tracking-wider text-sd-cobalt-deep/90">Victim</div>
+                        <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{e.victim}</p>
                       </div>
                     </div>
-                    <p className="text-[10px] leading-snug text-emerald-300"><span className="font-black">Next pivot:</span> {e.pivots}</p>
+                    <p className="text-[10px] leading-snug text-sd-mint-text"><span className="font-black">Next pivot:</span> {e.pivots}</p>
                   </div>
                 ) : null}
               </div>
             )
           })}
         </div>
-        <p className="mt-2 rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5 text-[11px] leading-snug text-zinc-300">
-          <span className="font-bold text-rose-300">Notice event 05:</span> the chain ends with an OPEN diamond — staging observed, egress never captured. The model forces you to show which vertices are filled by evidence and which are inference. That honesty is the feature.
+        <p className="mt-2 rounded-md border border-sd-line bg-sd-base/60 p-2.5 text-[11px] leading-snug text-sd-sec-strong">
+          <span className="font-bold text-sd-sevcrit-soft">Notice event 05:</span> the chain ends with an OPEN diamond — staging observed, egress never captured. The model forces you to show which vertices are filled by evidence and which are inference. That honesty is the feature.
         </p>
       </div>
 
       {/* limits + tier */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex items-center gap-2">
-          <ShieldAlert className="h-4 w-4 text-rose-300" />
-          <h3 className="text-sm font-black text-zinc-100">What the Diamond can and cannot do</h3>
+          <ShieldAlert className="h-4 w-4 text-sd-sevcrit-soft" />
+          <h3 className="text-sm font-black text-sd-ink">What the Diamond can and cannot do</h3>
         </div>
         <div className="mt-2">
-          <Block title="Limitations to respect" items={DIAMOND_LIMITS} tone="text-rose-400/90" />
+          <Block title="Limitations to respect" items={DIAMOND_LIMITS} tone="text-sd-sevcrit/90" />
         </div>
         <div className="mt-3">
           <TierGrid lens={DIAMOND_TIER} />
@@ -639,23 +639,23 @@ function PyramidTab() {
   return (
     <div className="space-y-4">
       {/* meta */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Triangle className="h-4 w-4 text-amber-300" />
-          <h3 className="text-sm font-black text-zinc-100">The Pyramid of Pain</h3>
-          <Chip className="border-amber-500/40 bg-amber-500/10 text-amber-300">Indicator strategy</Chip>
-          <span className="text-[10px] text-zinc-500">David J. Bianco, 2013</span>
+          <Triangle className="h-4 w-4 text-sd-sevhigh" />
+          <h3 className="text-sm font-black text-sd-ink">The Pyramid of Pain</h3>
+          <Chip className="border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh">Indicator strategy</Chip>
+          <span className="text-[10px] text-sd-sec-mid">David J. Bianco, 2013</span>
         </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-zinc-400">
-          Six kinds of indicators, ranked by how much it <span className="font-bold text-zinc-200">hurts the adversary</span> when you block them. Hashes are free to rotate; TTPs require retraining the whole operation. The ranking tells you where your detection effort pays rent — and why a SOC that lives on vendor IOC feeds loses every race by design.
+        <p className="mt-1.5 text-[11px] leading-snug text-sd-sec">
+          Six kinds of indicators, ranked by how much it <span className="font-bold text-sd-ink-2">hurts the adversary</span> when you block them. Hashes are free to rotate; TTPs require retraining the whole operation. The ranking tells you where your detection effort pays rent — and why a SOC that lives on vendor IOC feeds loses every race by design.
         </p>
       </div>
 
       {/* the pyramid */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex items-baseline justify-between">
-          <span className="text-[10px] font-black uppercase tracking-wider text-violet-300">▲ more pain for the adversary · more durable for you</span>
-          <span className="text-[10px] text-zinc-500">click a level</span>
+          <span className="text-[10px] font-black uppercase tracking-wider text-sd-cobalt-fixed-text">▲ more pain for the adversary · more durable for you</span>
+          <span className="text-[10px] text-sd-sec-mid">click a level</span>
         </div>
         <div className="mt-2 flex flex-col items-center gap-1">
           {[...PYRAMID_LEVELS].reverse().map((l) => {
@@ -664,7 +664,7 @@ function PyramidTab() {
             return (
               <button key={l.n} onClick={() => setSel(l.n - 1)} style={{ width: `${width}%` }}
                 className={cn('press flex items-center justify-center gap-2 rounded-md border px-2 py-2 transition-all',
-                  l.tone, active ? 'border-white/40 ring-2 ring-cyan-400/50' : 'border-white/10 hover:border-white/30')}>
+                  l.tone, active ? 'border-white/40 ring-2 ring-sd-cobalt-deep/50' : 'border-white/10 hover:border-white/30')}>
                 <span className="text-[11px] font-black text-white">{l.label}</span>
                 <span className="rounded bg-black/30 px-1.5 py-0.5 text-[9px] font-bold text-white/90">{l.pain}</span>
               </button>
@@ -672,55 +672,55 @@ function PyramidTab() {
           })}
         </div>
         <div className="mt-1.5 flex items-baseline justify-between">
-          <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">▼ trivial to rotate · resets every rotation</span>
-          <span className="text-[10px] text-zinc-500">levels 1-2 = IOC work · 4-6 = detection &amp; hunting</span>
+          <span className="text-[10px] font-black uppercase tracking-wider text-sd-sec-mid">▼ trivial to rotate · resets every rotation</span>
+          <span className="text-[10px] text-sd-sec-mid">levels 1-2 = IOC work · 4-6 = detection &amp; hunting</span>
         </div>
 
         {/* level detail */}
-        <div className="mt-3 rounded-md border border-zinc-800 bg-zinc-950/60 p-3">
+        <div className="mt-3 rounded-md border border-sd-line bg-sd-base/60 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-black text-amber-300">L{level.n}</span>
-            <h4 className="text-xs font-black text-zinc-100">{level.label}</h4>
-            <Chip className="border-amber-500/40 bg-amber-500/10 text-amber-300">adversary pain: {level.pain}</Chip>
+            <span className="font-mono text-xs font-black text-sd-sevhigh">L{level.n}</span>
+            <h4 className="text-xs font-black text-sd-ink">{level.label}</h4>
+            <Chip className="border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh">adversary pain: {level.pain}</Chip>
           </div>
-          <p className="mt-1.5 text-[11px] leading-snug text-zinc-300">{level.what}</p>
+          <p className="mt-1.5 text-[11px] leading-snug text-sd-sec-strong">{level.what}</p>
           <div className="mt-2 grid gap-2 md:grid-cols-2">
-            <div className="rounded border border-zinc-800 bg-zinc-900/60 p-2">
-              <div className="text-[9px] font-black uppercase tracking-wider text-rose-400/90">Cost to the adversary</div>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{level.adversaryCost}</p>
+            <div className="rounded border border-sd-line bg-sd-surface/60 p-2">
+              <div className="text-[9px] font-black uppercase tracking-wider text-sd-sevcrit/90">Cost to the adversary</div>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{level.adversaryCost}</p>
             </div>
-            <div className="rounded border border-zinc-800 bg-zinc-900/60 p-2">
-              <div className="text-[9px] font-black uppercase tracking-wider text-emerald-400/90">Value to you</div>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{level.defenderValue}</p>
+            <div className="rounded border border-sd-line bg-sd-surface/60 p-2">
+              <div className="text-[9px] font-black uppercase tracking-wider text-sd-mint/90">Value to you</div>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{level.defenderValue}</p>
             </div>
-            <div className="rounded border border-zinc-800 bg-zinc-900/60 p-2">
-              <div className="text-[9px] font-black uppercase tracking-wider text-cyan-400/90">In this platform&apos;s world</div>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{level.example}</p>
+            <div className="rounded border border-sd-line bg-sd-surface/60 p-2">
+              <div className="text-[9px] font-black uppercase tracking-wider text-sd-cobalt-deep/90">In this platform&apos;s world</div>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{level.example}</p>
             </div>
-            <div className="rounded border border-zinc-800 bg-zinc-900/60 p-2">
-              <div className="text-[9px] font-black uppercase tracking-wider text-violet-400/90">How to work at this level</div>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{level.guidance}</p>
+            <div className="rounded border border-sd-line bg-sd-surface/60 p-2">
+              <div className="text-[9px] font-black uppercase tracking-wider text-sd-cobalt-mid/90">How to work at this level</div>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{level.guidance}</p>
             </div>
           </div>
         </div>
       </div>
 
       {/* IOC trap */}
-      <div className="rounded-lg border border-rose-500/25 bg-rose-500/5 p-4">
+      <div className="rounded-lg border border-sd-sevcrit-btn/25 bg-sd-sevcrit-btn/5 p-4">
         <div className="flex items-center gap-2">
-          <ShieldAlert className="h-4 w-4 text-rose-300" />
-          <h3 className="text-sm font-black text-zinc-100">The IOC trap — where indicator-driven SOCs go to die</h3>
+          <ShieldAlert className="h-4 w-4 text-sd-sevcrit-soft" />
+          <h3 className="text-sm font-black text-sd-ink">The IOC trap — where indicator-driven SOCs go to die</h3>
         </div>
         <div className="mt-2">
-          <Block title="Discipline" items={PYRAMID_IOC_TRAP} tone="text-rose-400/90" />
+          <Block title="Discipline" items={PYRAMID_IOC_TRAP} tone="text-sd-sevcrit/90" />
         </div>
       </div>
 
       {/* tier */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-cyan-300" />
-          <h3 className="text-sm font-black text-zinc-100">How each tier climbs the pyramid</h3>
+          <Layers className="h-4 w-4 text-sd-cobalt-text" />
+          <h3 className="text-sm font-black text-sd-ink">How each tier climbs the pyramid</h3>
         </div>
         <div className="mt-2">
           <TierGrid lens={PYRAMID_TIER} />
@@ -739,16 +739,16 @@ function ToolkitCard({ id, name, origin, tag, why, open, onToggle }: {
   id: string; name: string; origin: string; tag: string; why: string; open: boolean; onToggle: () => void
 }) {
   return (
-    <div className={cn('rounded-lg border transition-all', open ? 'border-cyan-400/40 bg-cyan-400/5' : 'card-hover border-zinc-800 bg-zinc-900/40')}>
+    <div className={cn('rounded-lg border transition-all', open ? 'border-sd-cobalt-deep/40 bg-sd-cobalt-deep/5' : 'card-hover border-sd-line bg-sd-surface/40')}>
       <button onClick={onToggle} className="flex w-full items-center gap-2 p-2.5 text-left">
-        <span className="text-[11px] font-bold text-zinc-100">{name}</span>
-        <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{tag}</Chip>
+        <span className="text-[11px] font-bold text-sd-ink">{name}</span>
+        <Chip className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">{tag}</Chip>
         <span className="ml-auto flex items-center gap-2">
-          <span className="hidden text-[9px] text-zinc-500 sm:inline">{origin}</span>
-          <ChevronDown className={cn('h-3.5 w-3.5 text-zinc-500 transition-transform', open && 'rotate-180')} />
+          <span className="hidden text-[9px] text-sd-sec-mid sm:inline">{origin}</span>
+          <ChevronDown className={cn('h-3.5 w-3.5 text-sd-sec-mid transition-transform', open && 'rotate-180')} />
         </span>
       </button>
-      {open ? <div className="space-y-3 border-t border-zinc-800/60 p-3"><ToolkitDetail id={id} why={why} /></div> : null}
+      {open ? <div className="space-y-3 border-t border-sd-line/60 p-3"><ToolkitDetail id={id} why={why} /></div> : null}
     </div>
   )
 }
@@ -765,64 +765,64 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
   const drillId = DRILL_FOR[id]
   return (
     <div className="space-y-2.5">
-      <p className="text-[11px] leading-snug text-zinc-300"><span className="font-bold text-cyan-300">Why it matters:</span> {why}</p>
+      <p className="text-[11px] leading-snug text-sd-sec-strong"><span className="font-bold text-sd-cobalt-text">Why it matters:</span> {why}</p>
       {id === 'diamond' ? (
         <div className="space-y-1.5">
           {DIAMOND_VERTICES.map((v) => (
-            <div key={v.id} className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <span className="text-[10px] font-black text-cyan-300">{v.name}</span>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-400">{v.definition}</p>
+            <div key={v.id} className="rounded border border-sd-line bg-sd-base/60 p-2">
+              <span className="text-[10px] font-black text-sd-cobalt-text">{v.name}</span>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec">{v.definition}</p>
             </div>
           ))}
-          <p className="text-[10px] leading-snug text-zinc-500">Full explorer — vertices, pivot questions, worked diamond chain — lives in the <span className="font-bold text-zinc-300">Diamond Model</span> tab.</p>
+          <p className="text-[10px] leading-snug text-sd-sec-mid">Full explorer — vertices, pivot questions, worked diamond chain — lives in the <span className="font-bold text-sd-sec-strong">Diamond Model</span> tab.</p>
         </div>
       ) : null}
       {id === 'pyramid' ? (
         <div className="space-y-1">
           {PYRAMID_LEVELS.map((l) => (
-            <div key={l.n} className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-950/60 px-2 py-1">
-              <span className="font-mono text-[9px] font-black text-zinc-500">L{l.n}</span>
-              <span className="text-[10px] font-bold text-zinc-200">{l.label}</span>
-              <span className="ml-auto text-[9px] font-bold text-amber-300">{l.pain}</span>
+            <div key={l.n} className="flex items-center gap-2 rounded border border-sd-line bg-sd-base/60 px-2 py-1">
+              <span className="font-mono text-[9px] font-black text-sd-sec-mid">L{l.n}</span>
+              <span className="text-[10px] font-bold text-sd-ink-2">{l.label}</span>
+              <span className="ml-auto text-[9px] font-bold text-sd-sevhigh">{l.pain}</span>
             </div>
           ))}
-          <p className="text-[10px] leading-snug text-zinc-500">Full interactive pyramid with per-level strategy lives in the <span className="font-bold text-zinc-300">Pyramid of Pain</span> tab.</p>
+          <p className="text-[10px] leading-snug text-sd-sec-mid">Full interactive pyramid with per-level strategy lives in the <span className="font-bold text-sd-sec-strong">Pyramid of Pain</span> tab.</p>
         </div>
       ) : null}
       {id === 'ukc' ? (
         <div className="space-y-2">
           {(['In', 'Through', 'Out'] as const).map((cycle) => (
             <div key={cycle}>
-              <div className="text-[10px] font-black uppercase tracking-wider text-violet-400/90">{cycle === 'In' ? 'IN — getting in (1-8)' : cycle === 'Through' ? 'THROUGH — hacking through (9-14)' : 'OUT — taking it out (15-18)'}</div>
+              <div className="text-[10px] font-black uppercase tracking-wider text-sd-cobalt-mid/90">{cycle === 'In' ? 'IN — getting in (1-8)' : cycle === 'Through' ? 'THROUGH — hacking through (9-14)' : 'OUT — taking it out (15-18)'}</div>
               <div className="mt-1 space-y-1">
                 {UNIFIED_KILL_CHAIN.filter((p) => p.cycle === cycle).map((p) => (
-                  <div key={p.n} className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
+                  <div key={p.n} className="rounded border border-sd-line bg-sd-base/60 p-2">
                     <div className="flex items-baseline gap-1.5">
-                      <span className="font-mono text-[9px] font-black text-zinc-500">{p.n}</span>
-                      <span className="text-[10px] font-bold text-zinc-200">{p.name}</span>
+                      <span className="font-mono text-[9px] font-black text-sd-sec-mid">{p.n}</span>
+                      <span className="text-[10px] font-bold text-sd-ink-2">{p.name}</span>
                     </div>
-                    <p className="mt-0.5 text-[10px] leading-snug text-zinc-400">{p.note}</p>
+                    <p className="mt-0.5 text-[10px] leading-snug text-sd-sec">{p.note}</p>
                   </div>
                 ))}
               </div>
             </div>
           ))}
-          <Block title="How to use it" items={UKC_NOTES} tone="text-violet-400/90" />
+          <Block title="How to use it" items={UKC_NOTES} tone="text-sd-cobalt-mid/90" />
           <TierGrid lens={UKC_TIER} />
         </div>
       ) : null}
       {id === 'nist-ir' ? (
         <div className="space-y-1.5">
           {NIST_IR_PHASES.map((p) => (
-            <div key={p.n} className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
+            <div key={p.n} className="rounded border border-sd-line bg-sd-base/60 p-2">
               <div className="flex items-baseline gap-1.5">
-                <span className="font-mono text-[9px] font-black text-zinc-500">Phase {p.n}</span>
-                <span className="text-[10px] font-bold text-zinc-200">{p.name}</span>
+                <span className="font-mono text-[9px] font-black text-sd-sec-mid">Phase {p.n}</span>
+                <span className="text-[10px] font-bold text-sd-ink-2">{p.name}</span>
               </div>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-300">{p.goal}</p>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec-strong">{p.goal}</p>
               <div className="mt-1 grid gap-2 md:grid-cols-2">
-                <Block title="What good looks like" items={p.actions} tone="text-emerald-400/90" />
-                <Block title="Classic failure modes" items={p.pitfalls} tone="text-rose-400/90" />
+                <Block title="What good looks like" items={p.actions} tone="text-sd-mint/90" />
+                <Block title="Classic failure modes" items={p.pitfalls} tone="text-sd-sevcrit/90" />
               </div>
             </div>
           ))}
@@ -832,28 +832,28 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
       {id === 'picerl' ? (
         <div className="space-y-1.5">
           {SANS_PICERL.map((s) => (
-            <div key={s.letter} className="flex gap-2 rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-emerald-500/15 font-mono text-[10px] font-black text-emerald-300">{s.letter}</span>
+            <div key={s.letter} className="flex gap-2 rounded border border-sd-line bg-sd-base/60 p-2">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-sd-mint/15 font-mono text-[10px] font-black text-sd-mint-text">{s.letter}</span>
               <div>
-                <div className="text-[10px] font-bold text-zinc-200">{s.name}</div>
-                <p className="text-[10px] leading-snug text-zinc-400">{s.action}</p>
-                <p className="mt-0.5 text-[10px] leading-snug text-emerald-300/90">Floor: {s.floor}</p>
+                <div className="text-[10px] font-bold text-sd-ink-2">{s.name}</div>
+                <p className="text-[10px] leading-snug text-sd-sec">{s.action}</p>
+                <p className="mt-0.5 text-[10px] leading-snug text-sd-mint-text/90">Floor: {s.floor}</p>
               </div>
             </div>
           ))}
-          <p className="rounded border border-zinc-800 bg-zinc-950/60 p-2 text-[10px] leading-snug text-zinc-300">{SANS_PICERL_NOTE}</p>
+          <p className="rounded border border-sd-line bg-sd-base/60 p-2 text-[10px] leading-snug text-sd-sec-strong">{SANS_PICERL_NOTE}</p>
         </div>
       ) : null}
       {id === 'nist-csf' ? (
         <div className="space-y-1.5">
           {NIST_CSF_FUNCTIONS.map((f) => (
-            <div key={f.id} className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
+            <div key={f.id} className="rounded border border-sd-line bg-sd-base/60 p-2">
               <div className="flex items-baseline gap-1.5">
-                <span className="font-mono text-[9px] font-black text-violet-300">{f.id}</span>
-                <span className="text-[10px] font-bold text-zinc-200">{f.name}</span>
+                <span className="font-mono text-[9px] font-black text-sd-cobalt-fixed-text">{f.id}</span>
+                <span className="text-[10px] font-bold text-sd-ink-2">{f.name}</span>
               </div>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-400">{f.purpose}</p>
-              <p className="mt-1 text-[10px] leading-snug text-cyan-300/90">SOC angle: {f.socWork}</p>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec">{f.purpose}</p>
+              <p className="mt-1 text-[10px] leading-snug text-sd-cobalt-text/90">SOC angle: {f.socWork}</p>
               <div className="mt-1 flex flex-wrap gap-1">{f.categories.map((c) => <Chip key={c}>{c}</Chip>)}</div>
             </div>
           ))}
@@ -864,28 +864,28 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
             {CVSS_BANDS.map((b) => (
-              <div key={b.label} className="rounded border border-zinc-800 bg-zinc-950/60 p-2 text-center">
+              <div key={b.label} className="rounded border border-sd-line bg-sd-base/60 p-2 text-center">
                 <div className={cn('text-[11px] font-black', b.tone)}>{b.label}</div>
-                <div className="font-mono text-[9px] text-zinc-500">{b.range}</div>
+                <div className="font-mono text-[9px] text-sd-sec-mid">{b.range}</div>
               </div>
             ))}
           </div>
-          <Block title="Reading it like an analyst" items={CVSS_NOTES} tone="text-cyan-400/90" />
+          <Block title="Reading it like an analyst" items={CVSS_NOTES} tone="text-sd-cobalt-deep/90" />
         </div>
       ) : null}
       {id === 'd3fend' ? (
         <div className="space-y-1.5">
-          <p className="text-[10px] leading-snug text-zinc-400">{D3FEND_META.origin} — where ATT&amp;CK answers &quot;what can they do&quot;, D3FEND answers &quot;what do WE do about it&quot;.</p>
+          <p className="text-[10px] leading-snug text-sd-sec">{D3FEND_META.origin} — where ATT&amp;CK answers &quot;what can they do&quot;, D3FEND answers &quot;what do WE do about it&quot;.</p>
           {D3FEND_GROUPS.map((g) => (
-            <div key={g.name} className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <div className="text-[10px] font-black text-emerald-300">{g.name}</div>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-400">{g.goal}</p>
+            <div key={g.name} className="rounded border border-sd-line bg-sd-base/60 p-2">
+              <div className="text-[10px] font-black text-sd-mint-text">{g.name}</div>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec">{g.goal}</p>
               <div className="mt-1 space-y-0.5">
                 {g.countermeasures.map((c) => (
                   <div key={c.d3} className="flex flex-wrap items-baseline gap-1.5">
-                    <Chip className="border-emerald-500/40 bg-emerald-500/10 text-emerald-300">{c.d3}</Chip>
-                    <span className="text-[10px] font-bold text-zinc-200">{c.name}</span>
-                    <span className="text-[9px] text-zinc-500">vs {c.maps}</span>
+                    <Chip className="border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text">{c.d3}</Chip>
+                    <span className="text-[10px] font-bold text-sd-ink-2">{c.name}</span>
+                    <span className="text-[9px] text-sd-sec-mid">vs {c.maps}</span>
                   </div>
                 ))}
               </div>
@@ -897,16 +897,16 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
       {id === 'peak' ? (
         <div className="space-y-2">
           {PEAK_PHASES.map((p) => (
-            <div key={p.name} className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <div className="text-[10px] font-black text-cyan-300">{p.name}</div>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-400">{p.what}</p>
+            <div key={p.name} className="rounded border border-sd-line bg-sd-base/60 p-2">
+              <div className="text-[10px] font-black text-sd-cobalt-text">{p.name}</div>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec">{p.what}</p>
             </div>
           ))}
-          <div className="text-[10px] font-black uppercase tracking-wider text-zinc-500">The three hunt types</div>
+          <div className="text-[10px] font-black uppercase tracking-wider text-sd-sec-mid">The three hunt types</div>
           {PEAK_HUNT_TYPES.map((t) => (
-            <div key={t.name} className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <span className="text-[10px] font-bold text-zinc-200">{t.name}</span>
-              <p className="mt-0.5 text-[10px] leading-snug text-zinc-400">{t.desc}</p>
+            <div key={t.name} className="rounded border border-sd-line bg-sd-base/60 p-2">
+              <span className="text-[10px] font-bold text-sd-ink-2">{t.name}</span>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-sec">{t.desc}</p>
             </div>
           ))}
         </div>
@@ -914,11 +914,11 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
       {id === 'hmm' ? (
         <div className="space-y-1.5">
           {HMM_LEVELS.map((l) => (
-            <div key={l.id} className="flex gap-2 rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-violet-500/15 font-mono text-[9px] font-black text-violet-300">{l.id}</span>
+            <div key={l.id} className="flex gap-2 rounded border border-sd-line bg-sd-base/60 p-2">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-sd-cobalt/15 font-mono text-[9px] font-black text-sd-cobalt-fixed-text">{l.id}</span>
               <div>
-                <span className="text-[10px] font-bold text-zinc-200">{l.name}</span>
-                <p className="text-[10px] leading-snug text-zinc-400">{l.desc}</p>
+                <span className="text-[10px] font-bold text-sd-ink-2">{l.name}</span>
+                <p className="text-[10px] leading-snug text-sd-sec">{l.desc}</p>
               </div>
             </div>
           ))}
@@ -926,23 +926,23 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
       ) : null}
       {id === 'intel-cycle' ? (
         <div className="space-y-2">
-          <div className="text-[10px] font-black uppercase tracking-wider text-zinc-500">{INTEL_CYCLE_META.name}</div>
+          <div className="text-[10px] font-black uppercase tracking-wider text-sd-sec-mid">{INTEL_CYCLE_META.name}</div>
           {INTEL_CYCLE.map((s) => (
-            <div key={s.n} className="flex gap-2 rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <span className="font-mono text-[10px] font-black text-zinc-500">{s.n}</span>
+            <div key={s.n} className="flex gap-2 rounded border border-sd-line bg-sd-base/60 p-2">
+              <span className="font-mono text-[10px] font-black text-sd-sec-mid">{s.n}</span>
               <div>
-                <span className="text-[10px] font-bold text-zinc-200">{s.name}</span>
-                <p className="text-[10px] leading-snug text-zinc-400">{s.socReality}</p>
+                <span className="text-[10px] font-bold text-sd-ink-2">{s.name}</span>
+                <p className="text-[10px] leading-snug text-sd-sec">{s.socReality}</p>
               </div>
             </div>
           ))}
-          <div className="mt-2 text-[10px] font-black uppercase tracking-wider text-zinc-500">{F3EAD_META.name}</div>
+          <div className="mt-2 text-[10px] font-black uppercase tracking-wider text-sd-sec-mid">{F3EAD_META.name}</div>
           {F3EAD_STEPS.map((s) => (
-            <div key={s.name} className="flex gap-2 rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-cyan-500/15 font-mono text-[10px] font-black text-cyan-300">{s.letter}</span>
+            <div key={s.name} className="flex gap-2 rounded border border-sd-line bg-sd-base/60 p-2">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-sd-cobalt/15 font-mono text-[10px] font-black text-sd-cobalt-text">{s.letter}</span>
               <div>
-                <span className="text-[10px] font-bold text-zinc-200">{s.name}</span>
-                <p className="text-[10px] leading-snug text-zinc-400">{s.analyst}</p>
+                <span className="text-[10px] font-bold text-sd-ink-2">{s.name}</span>
+                <p className="text-[10px] leading-snug text-sd-sec">{s.analyst}</p>
               </div>
             </div>
           ))}
@@ -952,58 +952,58 @@ function ToolkitDetail({ id, why }: { id: string; why: string }) {
       {id === 'tlp' ? (
         <div className="space-y-1.5">
           {TLP_MARKINGS.map((m) => (
-            <div key={m.id} className="flex gap-2 rounded border border-zinc-800 bg-zinc-950/60 p-2">
+            <div key={m.id} className="flex gap-2 rounded border border-sd-line bg-sd-base/60 p-2">
               <span className={cn('h-5 w-1.5 shrink-0 rounded', m.tone)} />
               <div>
-                <span className="text-[10px] font-black text-zinc-100">{m.label}</span>
-                <span className="ml-2 text-[9px] font-bold text-zinc-500">{m.share}</span>
-                <p className="mt-0.5 text-[10px] leading-snug text-zinc-400">{m.use}</p>
+                <span className="text-[10px] font-black text-sd-ink">{m.label}</span>
+                <span className="ml-2 text-[9px] font-bold text-sd-sec-mid">{m.share}</span>
+                <p className="mt-0.5 text-[10px] leading-snug text-sd-sec">{m.use}</p>
               </div>
             </div>
           ))}
-          <Block title="The rules that get people fired" items={TLP_RULES} tone="text-rose-400/90" />
+          <Block title="The rules that get people fired" items={TLP_RULES} tone="text-sd-sevcrit/90" />
         </div>
       ) : null}
       {id === 'admiralty' ? (
         <div className="space-y-2">
           <div className="grid gap-2 md:grid-cols-2">
-            <div className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <div className="text-[10px] font-black uppercase tracking-wider text-cyan-400/90">Source reliability (A-F)</div>
+            <div className="rounded border border-sd-line bg-sd-base/60 p-2">
+              <div className="text-[10px] font-black uppercase tracking-wider text-sd-cobalt-deep/90">Source reliability (A-F)</div>
               <div className="mt-1 space-y-0.5">
                 {ADMIRALTY_RELIABILITY.map((r) => (
                   <div key={r.code} className="flex items-baseline gap-1.5">
-                    <span className="font-mono text-[10px] font-black text-cyan-300">{r.code}</span>
-                    <span className="text-[10px] leading-snug text-zinc-400">{r.label}</span>
+                    <span className="font-mono text-[10px] font-black text-sd-cobalt-text">{r.code}</span>
+                    <span className="text-[10px] leading-snug text-sd-sec">{r.label}</span>
                   </div>
                 ))}
               </div>
             </div>
-            <div className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
-              <div className="text-[10px] font-black uppercase tracking-wider text-emerald-400/90">Information credibility (1-6)</div>
+            <div className="rounded border border-sd-line bg-sd-base/60 p-2">
+              <div className="text-[10px] font-black uppercase tracking-wider text-sd-mint/90">Information credibility (1-6)</div>
               <div className="mt-1 space-y-0.5">
                 {ADMIRALTY_CREDIBILITY.map((r) => (
                   <div key={r.code} className="flex items-baseline gap-1.5">
-                    <span className="font-mono text-[10px] font-black text-emerald-300">{r.code}</span>
-                    <span className="text-[10px] leading-snug text-zinc-400">{r.label}</span>
+                    <span className="font-mono text-[10px] font-black text-sd-mint-text">{r.code}</span>
+                    <span className="text-[10px] leading-snug text-sd-sec">{r.label}</span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-          <p className="rounded border border-zinc-800 bg-zinc-950/60 p-2 text-[10px] leading-snug text-zinc-300">{ADMIRALTY_USAGE}</p>
+          <p className="rounded border border-sd-line bg-sd-base/60 p-2 text-[10px] leading-snug text-sd-sec-strong">{ADMIRALTY_USAGE}</p>
         </div>
       ) : null}
       {id === 'stride' ? (
         <div className="space-y-1.5">
           {STRIDE_THREATS.map((t) => (
-            <div key={t.letter} className="rounded border border-zinc-800 bg-zinc-950/60 p-2">
+            <div key={t.letter} className="rounded border border-sd-line bg-sd-base/60 p-2">
               <div className="flex flex-wrap items-baseline gap-1.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-amber-500/15 font-mono text-[10px] font-black text-amber-300">{t.letter}</span>
-                <span className="text-[10px] font-bold text-zinc-200">{t.name}</span>
-                <span className="text-[9px] text-zinc-500">violates: {t.violates}</span>
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-sd-sevhigh-btn/15 font-mono text-[10px] font-black text-sd-sevhigh">{t.letter}</span>
+                <span className="text-[10px] font-bold text-sd-ink-2">{t.name}</span>
+                <span className="text-[9px] text-sd-sec-mid">violates: {t.violates}</span>
               </div>
-              <p className="mt-1 text-[10px] leading-snug text-zinc-400"><span className="font-bold text-zinc-300">Example:</span> {t.example}</p>
-              <p className="mt-0.5 text-[10px] leading-snug text-cyan-300/90"><span className="font-bold">SOC lens:</span> {t.socLens}</p>
+              <p className="mt-1 text-[10px] leading-snug text-sd-sec"><span className="font-bold text-sd-sec-strong">Example:</span> {t.example}</p>
+              <p className="mt-0.5 text-[10px] leading-snug text-sd-cobalt-text/90"><span className="font-bold">SOC lens:</span> {t.socLens}</p>
             </div>
           ))}
         </div>
@@ -1018,22 +1018,22 @@ function ToolkitTab() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+      <div className="rounded-lg border border-sd-line bg-sd-surface/60 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Wrench className="h-4 w-4 text-cyan-300" />
-          <h3 className="text-sm font-black text-zinc-100">The analyst&apos;s toolkit — every framework beyond the big two</h3>
-          <Chip className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">{TOOLKIT_SECTIONS.reduce((n, s) => n + s.items.length, 0)} frameworks</Chip>
+          <Wrench className="h-4 w-4 text-sd-cobalt-text" />
+          <h3 className="text-sm font-black text-sd-ink">The analyst&apos;s toolkit — every framework beyond the big two</h3>
+          <Chip className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">{TOOLKIT_SECTIONS.reduce((n, s) => n + s.items.length, 0)} frameworks</Chip>
         </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-zinc-400">
+        <p className="mt-1.5 text-[11px] leading-snug text-sd-sec">
           Kill Chain and ATT&amp;CK are the headliners, but shift work runs on this wider set: correlation lenses for single events, process structures for response, defensive catalogs, and the rules that let intelligence travel safely. Each card is the model in field form — what it is, how to use it, where it breaks, what your tier does with it.
         </p>
       </div>
 
       {TOOLKIT_SECTIONS.map((sec) => (
-        <div key={sec.id} className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+        <div key={sec.id} className="rounded-lg border border-sd-line bg-sd-surface/60 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-xs font-black text-zinc-100">{sec.title}</h4>
-            <span className="text-[10px] text-zinc-500">{sec.blurb}</span>
+            <h4 className="text-xs font-black text-sd-ink">{sec.title}</h4>
+            <span className="text-[10px] text-sd-sec-mid">{sec.blurb}</span>
           </div>
           <div className="mt-2 space-y-1.5">
             {sec.items.map((it) => (
@@ -1067,19 +1067,19 @@ export function FrameworksView() {
       {/* header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-zinc-100">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-400/15 shadow-sm">
-              <Target className="h-4 w-4 text-cyan-300" />
+          <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-sd-ink">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt-deep/15 shadow-sm">
+              <Target className="h-4 w-4 text-sd-cobalt-text" />
             </span>
             Framework <span className="text-neon-gradient">Library</span>
           </h1>
-          <p className="mt-0.5 max-w-3xl text-xs text-zinc-400">{active.blurb}</p>
+          <p className="mt-0.5 max-w-3xl text-xs text-sd-sec">{active.blurb}</p>
         </div>
-        <div className="flex flex-wrap gap-1 rounded-lg border border-zinc-800 bg-zinc-900/60 p-1">
+        <div className="flex flex-wrap gap-1 rounded-lg border border-sd-line bg-sd-surface/60 p-1">
           {TABS.map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)}
               className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all',
-                tab === t.id ? 'bg-cyan-500 text-zinc-950 shadow-sm' : 'text-zinc-500 hover:text-zinc-200')}>
+                tab === t.id ? 'bg-sd-cobalt text-sd-base shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
               <t.icon className="h-3.5 w-3.5" /> {t.label}
             </button>
           ))}
@@ -1088,32 +1088,32 @@ export function FrameworksView() {
 
       {/* grounding banner */}
       {tab === 'chain' ? (
-        <div className="rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-3 text-[11px] leading-snug text-zinc-300">
-          <span className="flex items-center gap-1.5 font-bold text-cyan-300"><Sparkles className="h-3.5 w-3.5" /> Read this before the stages</span>
+        <div className="rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
+          <span className="flex items-center gap-1.5 font-bold text-sd-cobalt-text"><Sparkles className="h-3.5 w-3.5" /> Read this before the stages</span>
           <p className="mt-1">The kill chain is a PROGRESSION model: it structures the story of an intrusion from the outside in. Real intrusions skip stages (a valid-account login has no Weaponization), loop stages (C2 re-triggers Delivery inside), and run stages your telemetry cannot see. Absence of evidence is never evidence of absence — that is why every stage gets classified, not just the ones you can prove.</p>
         </div>
       ) : null}
       {tab === 'diamond' ? (
-        <div className="rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-3 text-[11px] leading-snug text-zinc-300">
-          <span className="flex items-center gap-1.5 font-bold text-cyan-300"><Sparkles className="h-3.5 w-3.5" /> Events, not incidents</span>
+        <div className="rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
+          <span className="flex items-center gap-1.5 font-bold text-sd-cobalt-text"><Sparkles className="h-3.5 w-3.5" /> Events, not incidents</span>
           <p className="mt-1">The Diamond Model works at the EVENT level: one diamond per observed event, then pivots link diamonds into an incident. If your incident note shows one diamond, you have not finished walking the pivots — and the Adversary vertex is inference, never telemetry. Treat it as a completeness checklist, not a drawing exercise.</p>
         </div>
       ) : null}
       {tab === 'pyramid' ? (
-        <div className="rounded-lg border border-amber-400/25 bg-amber-400/5 p-3 text-[11px] leading-snug text-zinc-300">
-          <span className="flex items-center gap-1.5 font-bold text-amber-300"><Sparkles className="h-3.5 w-3.5" /> Every indicator you touch sits somewhere on this pyramid</span>
+        <div className="rounded-lg border border-sd-sevhigh/25 bg-sd-sevhigh/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
+          <span className="flex items-center gap-1.5 font-bold text-sd-sevhigh"><Sparkles className="h-3.5 w-3.5" /> Every indicator you touch sits somewhere on this pyramid</span>
           <p className="mt-1">The question the pyramid answers is not “is this indicator good?” but “what does blocking this COST the attacker?”. Levels 1-3 (hashes, IPs, domains) reset with every infrastructure rotation; levels 4-6 (artifacts, tools, TTPs) survive it. Both work belongs in your shift — the skill is knowing which one you are holding.</p>
         </div>
       ) : null}
       {tab === 'toolkit' ? (
-        <div className="rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-3 text-[11px] leading-snug text-zinc-300">
-          <span className="flex items-center gap-1.5 font-bold text-cyan-300"><Sparkles className="h-3.5 w-3.5" /> Frameworks are lenses, not rules</span>
+        <div className="rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
+          <span className="flex items-center gap-1.5 font-bold text-sd-cobalt-text"><Sparkles className="h-3.5 w-3.5" /> Frameworks are lenses, not rules</span>
           <p className="mt-1">Every model here is a way of asking better questions — none of them detect anything by themselves. Learn each one as a discipline (what it makes you check, what it makes you admit), not as trivia: interviews and incident reviews use these names daily, and the analyst who can say “that recommendation is D3FEND eviction, not hardening” sounds exactly as senior as the work behind it.</p>
         </div>
       ) : null}
       {tab === 'use' ? (
-        <div className="rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-3 text-[11px] leading-snug text-zinc-300">
-          <span className="flex items-center gap-1.5 font-bold text-cyan-300"><Sparkles className="h-3.5 w-3.5" /> Two models, one discipline</span>
+        <div className="rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/5 p-3 text-[11px] leading-snug text-sd-sec-strong">
+          <span className="flex items-center gap-1.5 font-bold text-sd-cobalt-text"><Sparkles className="h-3.5 w-3.5" /> Two models, one discipline</span>
           <p className="mt-1">Neither framework detects anything by itself. Their value is the VOCABULARY: a queue of 5,000 alerts becomes measurable when every alert, incident and detection rule carries a technique tag, and every incident tells its stage story with honest classifications.</p>
         </div>
       ) : null}
@@ -1121,7 +1121,7 @@ export function FrameworksView() {
       {tab === 'chain' ? <KillChainTab /> : tab === 'attack' ? <AttackTab /> : tab === 'diamond' ? <DiamondTab /> : tab === 'pyramid' ? <PyramidTab /> : tab === 'toolkit' ? <ToolkitTab /> : <CompareTab />}
 
       {/* footer note */}
-      <p className="pb-2 text-center text-[9px] leading-snug text-zinc-600">
+      <p className="pb-2 text-center text-[9px] leading-snug text-sd-sec-dim">
         Sources, condensed for training: MITRE ATT&amp;CK Enterprise &amp; D3FEND (mitre.org) · Cyber Kill Chain, Lockheed Martin · Unified Kill Chain, Paul Pols (GPL) · Diamond Model, Caltagirone et al. · Pyramid of Pain &amp; HMM, David J. Bianco · NIST CSF 2.0 &amp; SP 800-61 · SANS PICERL · STRIDE, Microsoft · CVSS &amp; TLP 2.0, FIRST · PEAK, Splunk SURGe. The {modeSpec('guided').name.toLowerCase()} mode, {difficultySpec('standard').name.toLowerCase()} difficulty and {lengthSpec('standard').name.toLowerCase()} length are pre-selected when you train a technique — adjust them in the Training Lab.
       </p>
     </div>

@@ -25,16 +25,16 @@ import {
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
   Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair, Bot,
   Cloud, Search, ChevronLeft, ChevronRight, SlidersHorizontal,
-  Briefcase, TicketCheck, History, Users, Lock,
+  Briefcase, TicketCheck, History, Users, Lock, ClipboardList,
 } from 'lucide-react'
 
 // ---------- primitives ----------
 
 export function Cell({ k, v, tone, mono = true }: { k: string; v?: string | number | null; tone?: string; mono?: boolean }) {
   return (
-    <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
-      <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-600">{k}</div>
-      <div className={cn('mt-0.5 truncate text-xs font-semibold', mono && 'font-mono', tone ?? 'text-zinc-200')} title={v != null ? String(v) : undefined}>
+    <div className="rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
+      <div className="text-[9px] font-semibold uppercase tracking-wider text-sd-sec-dim">{k}</div>
+      <div className={cn('mt-0.5 truncate text-xs font-semibold', mono && 'font-mono', tone ?? 'text-sd-ink-2')} title={v != null ? String(v) : undefined}>
         {v == null || v === '' ? '—' : String(v)}
       </div>
     </div>
@@ -43,7 +43,7 @@ export function Cell({ k, v, tone, mono = true }: { k: string; v?: string | numb
 
 function SectionTitle({ icon, children, tone }: { icon?: React.ReactNode; children: React.ReactNode; tone?: string }) {
   return (
-    <div className={cn('flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider', tone ?? 'text-zinc-600')}>
+    <div className={cn('flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider', tone ?? 'text-sd-sec-dim')}>
       {icon}{children}
     </div>
   )
@@ -55,9 +55,9 @@ function VerdictPill({ v }: { v: string }) {
   return (
     <span className={cn(
       'inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold',
-      bad ? 'border-red-500/30 bg-red-500/10 text-red-300'
-        : good ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-        : 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300',
+      bad ? 'border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit'
+        : good ? 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint-text'
+        : 'border-sd-sevhigh-btn-yellow/30 bg-sd-sevhigh-btn-yellow/10 text-sd-sevhigh',
     )}>{v}</span>
   )
 }
@@ -100,7 +100,7 @@ export function EvidenceTabStrip({ children }: { children: React.ReactNode }) {
       <TabsList
         ref={ref}
         onScroll={measure}
-        className="flex h-9 w-full flex-nowrap items-center justify-start gap-1 overflow-x-auto bg-zinc-900/80 py-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-700/80 [&::-webkit-scrollbar-track]:bg-transparent"
+        className="flex h-9 w-full flex-nowrap items-center justify-start gap-1 overflow-x-auto bg-sd-surface/80 py-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-sd-line-soft/80 [&::-webkit-scrollbar-track]:bg-transparent"
       >
         {children}
       </TabsList>
@@ -108,7 +108,7 @@ export function EvidenceTabStrip({ children }: { children: React.ReactNode }) {
         <button
           type="button" tabIndex={-1} aria-label="Scroll evidence tabs left"
           onClick={() => nudge(-1)}
-          className="absolute inset-y-0 left-0 flex w-7 items-center justify-center rounded-l-lg bg-gradient-to-r from-zinc-900 via-zinc-900/80 to-transparent text-zinc-400 hover:text-zinc-100"
+          className="absolute inset-y-0 left-0 flex w-7 items-center justify-center rounded-l-lg bg-gradient-to-r from-sd-surface via-sd-surface/80 to-transparent text-sd-sec hover:text-sd-ink"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
@@ -117,7 +117,7 @@ export function EvidenceTabStrip({ children }: { children: React.ReactNode }) {
         <button
           type="button" tabIndex={-1} aria-label="Scroll evidence tabs right"
           onClick={() => nudge(1)}
-          className="absolute inset-y-0 right-0 flex w-7 items-center justify-center rounded-r-lg bg-gradient-to-l from-zinc-900 via-zinc-900/80 to-transparent text-zinc-400 hover:text-zinc-100"
+          className="absolute inset-y-0 right-0 flex w-7 items-center justify-center rounded-r-lg bg-gradient-to-l from-sd-surface via-sd-surface/80 to-transparent text-sd-sec hover:text-sd-ink"
         >
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
@@ -137,12 +137,12 @@ export function LogsTab({ a }: { a: AlertView }) {
         <SectionTitle icon={<FolderOpen className="h-3 w-3" />}>Raw detection logs ({logs.length})</SectionTitle>
         <div className="mt-1.5 space-y-2">
           {logs.map((l, i) => (
-            <div key={i} className="overflow-hidden rounded-md border border-zinc-800">
-              <div className="flex items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5 py-1">
-                <span className="font-mono text-[10px] font-bold text-yellow-300/90">{l.source}</span>
-                <span className="font-mono text-[9px] text-zinc-600">{fmtTs(l.ts)}</span>
+            <div key={i} className="overflow-hidden rounded-md border border-sd-line">
+              <div className="flex items-center gap-2 border-b border-sd-line bg-sd-surface px-2.5 py-1">
+                <span className="font-mono text-[10px] font-bold text-sd-sevhigh/90">{l.source}</span>
+                <span className="font-mono text-[9px] text-sd-sec-dim">{fmtTs(l.ts)}</span>
               </div>
-              <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all bg-black/60 p-2.5 font-mono text-[11px] leading-relaxed text-yellow-200/90">{l.text}</pre>
+              <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all bg-black/60 p-2.5 font-mono text-[11px] leading-relaxed text-sd-sevhigh-text/90">{l.text}</pre>
             </div>
           ))}
         </div>
@@ -152,13 +152,13 @@ export function LogsTab({ a }: { a: AlertView }) {
           <SectionTitle icon={<Layers className="h-3 w-3" />}>Related events ({events.length})</SectionTitle>
           <div className="mt-1.5 space-y-1.5">
             {events.map((e, i) => (
-              <div key={i} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+              <div key={i} className="rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[10px] font-bold text-sky-300">{e.id}</span>
-                  <span className="text-xs font-semibold text-zinc-200">{e.name}</span>
-                  <span className="ml-auto font-mono text-[9px] text-zinc-600">{fmtTs(e.ts)}</span>
+                  <span className="font-mono text-[10px] font-bold text-sd-cobalt-fixed-text">{e.id}</span>
+                  <span className="text-xs font-semibold text-sd-ink-2">{e.name}</span>
+                  <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{fmtTs(e.ts)}</span>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{e.details}</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{e.details}</p>
               </div>
             ))}
           </div>
@@ -178,14 +178,14 @@ export function TimelineTab({ a }: { a: AlertView }) {
       {attack.length ? (
         <div>
           <SectionTitle icon={<Clock className="h-3 w-3" />}>Attack timeline (reconstructed from telemetry)</SectionTitle>
-          <div className="mt-1.5 space-y-1.5 border-l border-zinc-800 pl-3">
+          <div className="mt-1.5 space-y-1.5 border-l border-sd-line pl-3">
             {[...attack].sort((x, y) => x.ts.localeCompare(y.ts)).map((t, i) => (
               <div key={i} className="relative text-[11px] leading-snug">
-                <span className={cn('absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full', t.actor === 'attacker' ? 'bg-red-500' : t.actor === 'insider' ? 'bg-orange-400' : t.actor === 'user' ? 'bg-sky-400' : 'bg-zinc-500')} />
-                <span className="font-mono text-[9px] text-zinc-600">{fmtTs(t.ts)}</span>{' '}
-                <span className={cn('font-semibold', t.actor === 'attacker' ? 'text-red-400' : t.actor === 'insider' ? 'text-orange-400' : 'text-zinc-400')}>{t.actor}</span>
-                <span className="text-zinc-300"> — {t.event}</span>
-                {t.details ? <div className="text-zinc-600">{t.details}</div> : null}
+                <span className={cn('absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full', t.actor === 'attacker' ? 'bg-sd-sevcrit-btn-soft' : t.actor === 'insider' ? 'bg-sd-orange-btn' : t.actor === 'user' ? 'bg-sd-cobalt-text' : 'bg-sd-sec-mid')} />
+                <span className="font-mono text-[9px] text-sd-sec-dim">{fmtTs(t.ts)}</span>{' '}
+                <span className={cn('font-semibold', t.actor === 'attacker' ? 'text-sd-sevcrit' : t.actor === 'insider' ? 'text-sd-orange-btn' : 'text-sd-sec')}>{t.actor}</span>
+                <span className="text-sd-sec-strong"> — {t.event}</span>
+                {t.details ? <div className="text-sd-sec-dim">{t.details}</div> : null}
               </div>
             ))}
           </div>
@@ -193,12 +193,12 @@ export function TimelineTab({ a }: { a: AlertView }) {
       ) : null}
       <div>
         <SectionTitle>Investigation & analyst timeline</SectionTitle>
-        <div className="mt-1.5 space-y-1 border-l border-zinc-800 pl-3">
+        <div className="mt-1.5 space-y-1 border-l border-sd-line pl-3">
           {analyst.map((t, i) => (
             <div key={i} className="relative text-[11px] leading-snug">
-              <span className="absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full bg-amber-400/70" />
-              <span className="font-mono text-[9px] text-zinc-600">{fmtTs(t.at)}</span>{' '}
-              <span className="text-zinc-600">{t.by}:</span> <span className="text-zinc-400">{t.text}</span>
+              <span className="absolute -left-[17px] top-1 h-1.5 w-1.5 rounded-full bg-sd-sevhigh/70" />
+              <span className="font-mono text-[9px] text-sd-sec-dim">{fmtTs(t.at)}</span>{' '}
+              <span className="text-sd-sec-dim">{t.by}:</span> <span className="text-sd-sec">{t.text}</span>
             </div>
           ))}
         </div>
@@ -215,25 +215,25 @@ export function EmailTab({ e }: { e: EmailMeta }) {
       <SectionTitle icon={<Mail className="h-3 w-3" />}>Email metadata</SectionTitle>
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
         <Cell k="From" v={e.from} />
-        {e.replyTo ? <Cell k="Reply-To" v={e.replyTo} tone="text-red-300" /> : null}
+        {e.replyTo ? <Cell k="Reply-To" v={e.replyTo} tone="text-sd-sevcrit" /> : null}
         <Cell k="Message-ID" v={e.messageId} />
-        <Cell k="Delivery" v={e.deliveryStatus} tone="text-yellow-300" mono={false} />
+        <Cell k="Delivery" v={e.deliveryStatus} tone="text-sd-sevhigh" mono={false} />
       </div>
       <div>
         <SectionTitle>Subject</SectionTitle>
-        <div className="mt-1 rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-xs font-semibold text-zinc-200">{e.subject}</div>
+        <div className="mt-1 rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2 text-xs font-semibold text-sd-ink-2">{e.subject}</div>
       </div>
       <div className="grid gap-1.5 sm:grid-cols-3">
-        <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-600">SPF</div>
+        <div className="rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-sd-sec-dim">SPF</div>
           <div className="mt-0.5 text-xs"><VerdictPill v={e.spf} /></div>
         </div>
-        <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-600">DKIM</div>
+        <div className="rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-sd-sec-dim">DKIM</div>
           <div className="mt-0.5 text-xs"><VerdictPill v={e.dkim} /></div>
         </div>
-        <div className="rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-600">DMARC</div>
+        <div className="rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-sd-sec-dim">DMARC</div>
           <div className="mt-0.5 text-xs"><VerdictPill v={e.dmarc} /></div>
         </div>
       </div>
@@ -241,10 +241,10 @@ export function EmailTab({ e }: { e: EmailMeta }) {
         <SectionTitle>Recipients ({e.recipients.length})</SectionTitle>
         <div className="mt-1.5 flex flex-wrap gap-1">
           {e.recipients.map((r) => (
-            <span key={r} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">{r}</span>
+            <span key={r} className="rounded border border-sd-line bg-sd-surface/70 px-1.5 py-0.5 font-mono text-[10px] text-sd-sec-strong">{r}</span>
           ))}
           {e.cc?.map((r) => (
-            <span key={r} className="rounded border border-yellow-500/30 bg-yellow-500/10 px-1.5 py-0.5 font-mono text-[10px] text-yellow-300">CC {r}</span>
+            <span key={r} className="rounded border border-sd-sevhigh-btn-yellow/30 bg-sd-sevhigh-btn-yellow/10 px-1.5 py-0.5 font-mono text-[10px] text-sd-sevhigh">CC {r}</span>
           ))}
         </div>
       </div>
@@ -253,13 +253,13 @@ export function EmailTab({ e }: { e: EmailMeta }) {
           <SectionTitle icon={<FileWarning className="h-3 w-3" />}>Attachments ({e.attachments.length})</SectionTitle>
           <div className="mt-1.5 space-y-1.5">
             {e.attachments.map((at, i) => (
-              <div key={i} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+              <div key={i} className="rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-zinc-200">{at.name}</span>
-                  <span className="text-[10px] text-zinc-500">{at.type} · {at.size}</span>
+                  <span className="font-mono text-xs font-bold text-sd-ink-2">{at.name}</span>
+                  <span className="text-[10px] text-sd-sec-mid">{at.type} · {at.size}</span>
                   <span className="ml-auto"><VerdictPill v={at.sandboxVerdict} /></span>
                 </div>
-                <div className="mt-1 break-all font-mono text-[10px] text-zinc-500">sha256: {at.sha256}</div>
+                <div className="mt-1 break-all font-mono text-[10px] text-sd-sec-mid">sha256: {at.sha256}</div>
               </div>
             ))}
           </div>
@@ -270,8 +270,8 @@ export function EmailTab({ e }: { e: EmailMeta }) {
           <SectionTitle icon={<ExternalLink className="h-3 w-3" />}>URLs ({e.urls.length})</SectionTitle>
           <div className="mt-1.5 space-y-1.5">
             {e.urls.map((u, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
-                <span className="break-all font-mono text-[11px] text-zinc-300">{u.url}</span>
+              <div key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2">
+                <span className="break-all font-mono text-[11px] text-sd-sec-strong">{u.url}</span>
                 <span className="ml-auto"><VerdictPill v={u.verdict} /></span>
               </div>
             ))}
@@ -286,35 +286,35 @@ export function EmailTab({ e }: { e: EmailMeta }) {
 
 function AuthRow({ x }: { x: AuthEntry }) {
   return (
-    <div className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+    <div className="rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
       <div className="flex flex-wrap items-center gap-2">
         {x.result === 'success'
-          ? <CircleCheck className="h-3 w-3 text-emerald-400" />
-          : <CircleX className="h-3 w-3 text-red-400" />}
-        <span className="font-mono font-semibold text-zinc-200">{x.user}</span>
-        <span className="text-zinc-500">{x.method}</span>
-        <span className="ml-auto font-mono text-[9px] text-zinc-600">{fmtTs(x.ts)}</span>
+          ? <CircleCheck className="h-3 w-3 text-sd-mint" />
+          : <CircleX className="h-3 w-3 text-sd-sevcrit" />}
+        <span className="font-mono font-semibold text-sd-ink-2">{x.user}</span>
+        <span className="text-sd-sec-mid">{x.method}</span>
+        <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{fmtTs(x.ts)}</span>
       </div>
-      <div className="mt-0.5 text-zinc-500">{x.src} · {x.geo ?? '—'}</div>
-      {x.note ? <div className="mt-0.5 text-zinc-600">{x.note}</div> : null}
+      <div className="mt-0.5 text-sd-sec-mid">{x.src} · {x.geo ?? '—'}</div>
+      {x.note ? <div className="mt-0.5 text-sd-sec-dim">{x.note}</div> : null}
     </div>
   )
 }
 
 function SessionRow({ x }: { x: SessionEntry }) {
   return (
-    <div className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+    <div className="rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
       <div className="flex flex-wrap items-center gap-2">
-        <KeyRound className="h-3 w-3 text-zinc-500" />
-        <span className="font-mono font-semibold text-zinc-200">{x.id}</span>
+        <KeyRound className="h-3 w-3 text-sd-sec-mid" />
+        <span className="font-mono font-semibold text-sd-ink-2">{x.id}</span>
         <span className={cn(
           'rounded border px-1 text-[9px] font-bold uppercase',
-          x.status === 'active' ? 'border-red-500/30 bg-red-500/10 text-red-300' : 'border-zinc-700 bg-zinc-800 text-zinc-400',
+          x.status === 'active' ? 'border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit' : 'border-sd-line-soft bg-sd-line text-sd-sec',
         )}>{x.status}</span>
-        <span className="ml-auto font-mono text-[9px] text-zinc-600">since {fmtTs(x.startedAt)}</span>
+        <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">since {fmtTs(x.startedAt)}</span>
       </div>
-      <div className="mt-0.5 text-zinc-500">{x.src} · {x.geo} · {x.device}</div>
-      <div className="text-zinc-600">trust: {x.trust}</div>
+      <div className="mt-0.5 text-sd-sec-mid">{x.src} · {x.geo} · {x.device}</div>
+      <div className="text-sd-sec-dim">trust: {x.trust}</div>
     </div>
   )
 }
@@ -336,11 +336,11 @@ export function IdentityTab({ e }: { e: IdentityMeta }) {
         <SectionTitle icon={<Smartphone className="h-3 w-3" />}>MFA events ({e.mfa.events.length})</SectionTitle>
         <div className="mt-1.5 space-y-1">
           {e.mfa.events.map((m, i) => (
-            <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
-              <span className={cn('font-semibold', m.result.includes('DENIED') ? 'text-emerald-400' : m.result.includes('APPROVED') || m.result.includes('satisfied') ? 'text-red-300' : 'text-yellow-300')}>{m.result}</span>
-              <span className="text-zinc-500">{m.method}</span>
-              <span className="ml-auto font-mono text-[9px] text-zinc-600">{fmtTs(m.ts)}</span>
-              {m.note ? <div className="w-full text-zinc-600">{m.note}</div> : null}
+            <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
+              <span className={cn('font-semibold', m.result.includes('DENIED') ? 'text-sd-mint' : m.result.includes('APPROVED') || m.result.includes('satisfied') ? 'text-sd-sevcrit' : 'text-sd-sevhigh')}>{m.result}</span>
+              <span className="text-sd-sec-mid">{m.method}</span>
+              <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{fmtTs(m.ts)}</span>
+              {m.note ? <div className="w-full text-sd-sec-dim">{m.note}</div> : null}
             </div>
           ))}
         </div>
@@ -360,8 +360,8 @@ export function IdentityTab({ e }: { e: IdentityMeta }) {
         <SectionTitle icon={<AlertTriangle className="h-3 w-3" />}>Risk signals</SectionTitle>
         <ul className="mt-1.5 space-y-1">
           {e.riskSignals.map((r, i) => (
-            <li key={i} className="flex gap-1.5 rounded border border-red-500/20 bg-red-500/5 px-2.5 py-1.5 text-[11px] text-zinc-300">
-              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-red-400" />{r}
+            <li key={i} className="flex gap-1.5 rounded border border-sd-sevcrit-btn-soft/20 bg-sd-sevcrit-btn-soft/5 px-2.5 py-1.5 text-[11px] text-sd-sec-strong">
+              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-sd-sevcrit" />{r}
             </li>
           ))}
         </ul>
@@ -372,12 +372,12 @@ export function IdentityTab({ e }: { e: IdentityMeta }) {
           <SectionTitle icon={<ShieldAlert className="h-3 w-3" />}>OAuth grants</SectionTitle>
           <div className="mt-1.5 space-y-1">
             {e.oauthGrants.map((g, i) => (
-              <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+              <div key={i} className="rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-zinc-200">{g.app}</span>
+                  <span className="font-semibold text-sd-ink-2">{g.app}</span>
                   <span className="ml-auto"><VerdictPill v={g.verdict} /></span>
                 </div>
-                <div className="text-zinc-500">scope: {g.scope} · granted {fmtTs(g.grantedAt)}</div>
+                <div className="text-sd-sec-mid">scope: {g.scope} · granted {fmtTs(g.grantedAt)}</div>
               </div>
             ))}
           </div>
@@ -389,7 +389,7 @@ export function IdentityTab({ e }: { e: IdentityMeta }) {
           <SectionTitle icon={<KeyRound className="h-3 w-3" />}>Privileged activity in session</SectionTitle>
           <ul className="mt-1.5 space-y-1">
             {e.privilegedActivity.map((p, i) => (
-              <li key={i} className="rounded border border-orange-500/20 bg-orange-500/5 px-2.5 py-1.5 text-[11px] text-zinc-300">{p}</li>
+              <li key={i} className="rounded border border-sd-orange-btn/20 bg-sd-orange-btn/5 px-2.5 py-1.5 text-[11px] text-sd-sec-strong">{p}</li>
             ))}
           </ul>
         </div>
@@ -409,22 +409,22 @@ export function EndpointTab({ e }: { e: EndpointMeta }) {
         <Cell k="OS" v={e.os} mono={false} />
         <Cell k="EDR agent" v={e.agentVersion} />
         <Cell k="Logged-in user" v={e.loggedInUser} />
-        {e.sandboxVerdict ? <Cell k="Sandbox verdict" v={e.sandboxVerdict} tone="text-red-300" mono={false} /> : null}
+        {e.sandboxVerdict ? <Cell k="Sandbox verdict" v={e.sandboxVerdict} tone="text-sd-sevcrit" mono={false} /> : null}
       </div>
 
       <div>
         <SectionTitle icon={<GitBranch className="h-3 w-3" />}>Process tree</SectionTitle>
         <div className="mt-1.5 space-y-1.5">
           {e.processTree.map((p, i) => (
-            <div key={i} className={cn('rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2', i > 0 && 'ml-4')}>
+            <div key={i} className={cn('rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2', i > 0 && 'ml-4')}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[10px] text-zinc-600">PID {p.pid}</span>
-                <span className="font-mono text-xs font-bold text-amber-300">{p.name}</span>
-                {p.user ? <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1 text-[9px] text-zinc-400">{p.user}</span> : null}
-                {p.parent ? <span className="font-mono text-[9px] text-zinc-600">← parent {p.parent}</span> : null}
+                <span className="font-mono text-[10px] text-sd-sec-dim">PID {p.pid}</span>
+                <span className="font-mono text-xs font-bold text-sd-sevhigh">{p.name}</span>
+                {p.user ? <span className="rounded border border-sd-line-soft bg-sd-line/70 px-1 text-[9px] text-sd-sec">{p.user}</span> : null}
+                {p.parent ? <span className="font-mono text-[9px] text-sd-sec-dim">← parent {p.parent}</span> : null}
               </div>
-              <div className="mt-1 break-all font-mono text-[10px] leading-relaxed text-zinc-400">{p.cmd}</div>
-              {p.note ? <div className="mt-0.5 text-[10px] text-zinc-500">{p.note}</div> : null}
+              <div className="mt-1 break-all font-mono text-[10px] leading-relaxed text-sd-sec">{p.cmd}</div>
+              {p.note ? <div className="mt-0.5 text-[10px] text-sd-sec-mid">{p.note}</div> : null}
             </div>
           ))}
         </div>
@@ -434,13 +434,13 @@ export function EndpointTab({ e }: { e: EndpointMeta }) {
         <SectionTitle icon={<FileWarning className="h-3 w-3" />}>Files</SectionTitle>
         <div className="mt-1.5 space-y-1.5">
           {e.files.map((f, i) => (
-            <div key={i} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
-              <div className="break-all font-mono text-[11px] text-zinc-300">{f.path}</div>
+            <div key={i} className="rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2">
+              <div className="break-all font-mono text-[11px] text-sd-sec-strong">{f.path}</div>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <VerdictPill v={f.verdict} />
-                <span className="text-[10px] text-zinc-500">{f.action}</span>
+                <span className="text-[10px] text-sd-sec-mid">{f.action}</span>
               </div>
-              <div className="mt-1 break-all font-mono text-[9px] text-zinc-600">sha256: {f.sha256}</div>
+              <div className="mt-1 break-all font-mono text-[9px] text-sd-sec-dim">sha256: {f.sha256}</div>
             </div>
           ))}
         </div>
@@ -451,9 +451,9 @@ export function EndpointTab({ e }: { e: EndpointMeta }) {
           <SectionTitle icon={<FolderOpen className="h-3 w-3" />}>Registry artifacts</SectionTitle>
           <div className="mt-1.5 space-y-1.5">
             {e.registry.map((r, i) => (
-              <div key={i} className="rounded-md border border-zinc-800 bg-zinc-900/60 px-3 py-2">
-                <div className="break-all font-mono text-[11px] text-zinc-300">{r.key}</div>
-                <div className="break-all font-mono text-[10px] text-zinc-500">= {r.value}</div>
+              <div key={i} className="rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2">
+                <div className="break-all font-mono text-[11px] text-sd-sec-strong">{r.key}</div>
+                <div className="break-all font-mono text-[10px] text-sd-sec-mid">= {r.value}</div>
                 <div className="mt-1"><VerdictPill v={r.verdict} /></div>
               </div>
             ))}
@@ -466,7 +466,7 @@ export function EndpointTab({ e }: { e: EndpointMeta }) {
           <SectionTitle icon={<ShieldAlert className="h-3 w-3" />}>Persistence mechanisms</SectionTitle>
           <ul className="mt-1.5 space-y-1">
             {e.persistence.map((p, i) => (
-              <li key={i} className="rounded border border-red-500/20 bg-red-500/5 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300">{p}</li>
+              <li key={i} className="rounded border border-sd-sevcrit-btn-soft/20 bg-sd-sevcrit-btn-soft/5 px-2.5 py-1.5 font-mono text-[11px] text-sd-sec-strong">{p}</li>
             ))}
           </ul>
         </div>
@@ -481,10 +481,10 @@ export function NetworkTab({ e }: { e: NetworkMeta }) {
   return (
     <div className="space-y-4">
       <SectionTitle icon={<Network className="h-3 w-3" />}>Network connections ({e.connections.length})</SectionTitle>
-      <div className="overflow-x-auto rounded-md border border-zinc-800">
+      <div className="overflow-x-auto rounded-md border border-sd-line">
         <table className="w-full text-[11px]">
           <thead>
-            <tr className="border-b border-zinc-800 bg-zinc-900 text-left text-[9px] uppercase tracking-wider text-zinc-600">
+            <tr className="border-b border-sd-line bg-sd-surface text-left text-[9px] uppercase tracking-wider text-sd-sec-dim">
               <th className="px-2.5 py-1.5">Time (UTC)</th>
               <th className="px-2.5 py-1.5">Proto</th>
               <th className="px-2.5 py-1.5">Source</th>
@@ -495,12 +495,12 @@ export function NetworkTab({ e }: { e: NetworkMeta }) {
           </thead>
           <tbody>
             {e.connections.map((c: ConnectionEntry, i) => (
-              <tr key={i} className="border-b border-zinc-800/60 bg-zinc-900/40">
-                <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-zinc-500">{fmtTs(c.ts)}</td>
-                <td className="px-2.5 py-1.5 font-mono text-zinc-300">{c.proto}</td>
-                <td className="px-2.5 py-1.5 font-mono text-orange-300">{c.src}</td>
-                <td className="px-2.5 py-1.5 font-mono text-zinc-300">{c.dst}:{c.dstPort}</td>
-                <td className="px-2.5 py-1.5 text-zinc-400">{c.info}</td>
+              <tr key={i} className="border-b border-sd-line/60 bg-sd-surface/40">
+                <td className="whitespace-nowrap px-2.5 py-1.5 font-mono text-sd-sec-mid">{fmtTs(c.ts)}</td>
+                <td className="px-2.5 py-1.5 font-mono text-sd-sec-strong">{c.proto}</td>
+                <td className="px-2.5 py-1.5 font-mono text-sd-orange-ink">{c.src}</td>
+                <td className="px-2.5 py-1.5 font-mono text-sd-sec-strong">{c.dst}:{c.dstPort}</td>
+                <td className="px-2.5 py-1.5 text-sd-sec">{c.info}</td>
                 <td className="px-2.5 py-1.5">{c.verdict ? <VerdictPill v={c.verdict} /> : '—'}</td>
               </tr>
             ))}
@@ -513,10 +513,10 @@ export function NetworkTab({ e }: { e: NetworkMeta }) {
           <SectionTitle icon={<Globe className="h-3 w-3" />}>DNS queries</SectionTitle>
           <div className="mt-1.5 space-y-1">
             {e.dns.map((q, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
-                <span className="font-mono text-zinc-300">{q.query}</span>
-                <span className="rounded border border-zinc-700 px-1 text-[9px] text-zinc-500">{q.qtype}</span>
-                <span className="font-mono text-zinc-500">→ {q.answer}</span>
+              <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
+                <span className="font-mono text-sd-sec-strong">{q.query}</span>
+                <span className="rounded border border-sd-line-soft px-1 text-[9px] text-sd-sec-mid">{q.qtype}</span>
+                <span className="font-mono text-sd-sec-mid">→ {q.answer}</span>
                 {q.verdict ? <span className="ml-auto"><VerdictPill v={q.verdict} /></span> : null}
               </div>
             ))}
@@ -525,11 +525,11 @@ export function NetworkTab({ e }: { e: NetworkMeta }) {
       ) : null}
 
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-        {e.ja3 ? <Cell k="JA3 fingerprint" v={e.ja3} tone="text-fuchsia-300" /> : null}
+        {e.ja3 ? <Cell k="JA3 fingerprint" v={e.ja3} tone="text-sd-cobalt-fixed-text" /> : null}
         {e.userAgent ? <Cell k="User agent" v={e.userAgent} /> : null}
         {e.bytesIn != null ? <Cell k="Bytes in" v={`${(e.bytesIn / 1024).toFixed(0)} KB`} /> : null}
         {e.bytesOut != null ? <Cell k="Bytes out" v={`${(e.bytesOut / 1024).toFixed(0)} KB`} /> : null}
-        {e.beacon ? <Cell k="Beacon interval" v={`${e.beacon.intervalSec}s ±${e.beacon.jitterPct}% (${e.beacon.count} obs)`} tone="text-red-300" /> : null}
+        {e.beacon ? <Cell k="Beacon interval" v={`${e.beacon.intervalSec}s ±${e.beacon.jitterPct}% (${e.beacon.count} obs)`} tone="text-sd-sevcrit" /> : null}
       </div>
     </div>
   )
@@ -549,12 +549,12 @@ export function CloudTab({ e }: { e: CloudMeta }) {
         <SectionTitle>API calls ({e.apiCalls.length})</SectionTitle>
         <div className="mt-1.5 space-y-1">
           {e.apiCalls.map((c, i) => (
-            <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+            <div key={i} className="rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono font-bold text-fuchsia-300">{c.call}</span>
-                <span className="ml-auto font-mono text-[9px] text-zinc-600">{fmtTs(c.ts)}</span>
+                <span className="font-mono font-bold text-sd-cobalt-fixed-text">{c.call}</span>
+                <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{fmtTs(c.ts)}</span>
               </div>
-              <div className="mt-0.5 text-zinc-500">{c.resource}</div>
+              <div className="mt-0.5 text-sd-sec-mid">{c.resource}</div>
               <div className="mt-1"><VerdictPill v={c.verdict} /></div>
             </div>
           ))}
@@ -565,7 +565,7 @@ export function CloudTab({ e }: { e: CloudMeta }) {
           <SectionTitle>Reachable resources</SectionTitle>
           <div className="mt-1.5 flex flex-wrap gap-1">
             {e.resources.map((r) => (
-              <span key={r} className="rounded border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">{r}</span>
+              <span key={r} className="rounded border border-sd-line bg-sd-surface/70 px-1.5 py-0.5 font-mono text-[10px] text-sd-sec-strong">{r}</span>
             ))}
           </div>
         </div>
@@ -586,23 +586,23 @@ export function IntelTab({ a }: { a: AlertView }) {
         <Cell k="ASN" v={en.srcASN} />
         <Cell k="Domain age" v={en.whoisAge} />
         <Cell k="Enriched at (UTC)" v={en.enrichedAt ? fmtTs(en.enrichedAt) : '—'} />
-        <Cell k="Detection confidence" v={a.detectionConfidence ?? '—'} tone="text-amber-300" />
-        <Cell k="IP reputation" v={en.ipReputation ?? (en.intelHits[0]?.verdict ?? '—')} mono={false} tone={/clean|no hits/i.test(en.intelHits[0]?.verdict ?? '') ? 'text-emerald-300' : 'text-red-300'} />
+        <Cell k="Detection confidence" v={a.detectionConfidence ?? '—'} tone="text-sd-sevhigh" />
+        <Cell k="IP reputation" v={en.ipReputation ?? (en.intelHits[0]?.verdict ?? '—')} mono={false} tone={/clean|no hits/i.test(en.intelHits[0]?.verdict ?? '') ? 'text-sd-mint-text' : 'text-sd-sevcrit'} />
         {en.domainReputation ? <Cell k="Domain reputation" v={en.domainReputation} mono={false} /> : null}
         {en.fileHashReputation ? <Cell k="Hash reputation" v={en.fileHashReputation} mono={false} /> : null}
         {en.intelProvider ? <Cell k="Primary TI provider" v={en.intelProvider} mono={false} /> : null}
       </div>
       <div className="space-y-1">
         {en.intelHits.map((h, i) => (
-          <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
-            <ShieldCheck className="h-3 w-3 text-zinc-500" />
-            <span className="font-semibold text-zinc-300">{h.source}</span>
+          <div key={i} className="flex flex-wrap items-center gap-2 rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
+            <ShieldCheck className="h-3 w-3 text-sd-sec-mid" />
+            <span className="font-semibold text-sd-sec-strong">{h.source}</span>
             <VerdictPill v={h.verdict} />
-            <span className="text-zinc-600">confidence: {h.confidence}</span>
+            <span className="text-sd-sec-dim">confidence: {h.confidence}</span>
           </div>
         ))}
       </div>
-      <p className="rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-[10px] leading-relaxed text-zinc-600">
+      <p className="rounded border border-sd-line bg-sd-surface/60 px-2.5 py-2 text-[10px] leading-relaxed text-sd-sec-dim">
         Note: telemetry uses RFC 5737 documentation ranges and a simulated TI feed — verdicts are synthetic and must not be attributed to real-world infrastructure.
       </p>
     </div>
@@ -623,8 +623,8 @@ export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1'
   const full = level === 'L3'
   const showTickets = level !== 'L1'
   const tierTone = c.asset.criticality === 'Tier-0'
-    ? 'text-red-300'
-    : c.asset.criticality === 'Tier-1' ? 'text-orange-300' : 'text-zinc-300'
+    ? 'text-sd-sevcrit'
+    : c.asset.criticality === 'Tier-1' ? 'text-sd-orange-ink' : 'text-sd-sec-strong'
 
   return (
     <div className="space-y-4">
@@ -632,7 +632,7 @@ export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1'
       <div>
         <SectionTitle icon={<Server className="h-3 w-3" />}>Asset record (CMDB)</SectionTitle>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          <Cell k="Asset" v={c.asset.name} tone="text-amber-300" />
+          <Cell k="Asset" v={c.asset.name} tone="text-sd-sevhigh" />
           <Cell k="Criticality" v={c.asset.criticality} mono={false} tone={tierTone} />
           <Cell k="Data classification" v={c.asset.dataClassification} mono={false} />
           <Cell k="Environment" v={c.asset.environment} mono={false} />
@@ -644,7 +644,7 @@ export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1'
         {full ? (
           <ul className="mt-1.5 space-y-1">
             {c.asset.notes.map((n, i) => (
-              <li key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px] text-zinc-400">{n}</li>
+              <li key={i} className="rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px] text-sd-sec">{n}</li>
             ))}
           </ul>
         ) : null}
@@ -654,20 +654,20 @@ export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1'
       <div>
         <SectionTitle icon={<Briefcase className="h-3 w-3" />}>Employee record (HR)</SectionTitle>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          <Cell k="Employee" v={c.hr.employee} mono={false} tone="text-amber-300" />
+          <Cell k="Employee" v={c.hr.employee} mono={false} tone="text-sd-sevhigh" />
           <Cell k="Title" v={c.hr.title} mono={false} />
           <Cell k="Department" v={c.hr.department} mono={false} />
           <Cell k="Manager" v={c.hr.manager} mono={false} />
           <Cell k="Site" v={c.hr.site} mono={false} />
-          <Cell k="Status" v={c.hr.status} mono={false} tone={/approved|on site|remote/.test(c.hr.status) && !/no travel/.test(c.hr.travelNote ?? '') ? undefined : 'text-yellow-300'} />
+          <Cell k="Status" v={c.hr.status} mono={false} tone={/approved|on site|remote/.test(c.hr.status) && !/no travel/.test(c.hr.travelNote ?? '') ? undefined : 'text-sd-sevhigh'} />
           <Cell k="Hired" v={c.hr.hireDate} />
         </div>
         {c.hr.travelNote ? (
           <div className={cn(
             'mt-1.5 rounded border px-2.5 py-1.5 text-[11px] leading-snug',
             /NO approved travel/i.test(c.hr.travelNote)
-              ? 'border-red-500/25 bg-red-500/5 text-red-200/90'
-              : 'border-emerald-500/25 bg-emerald-500/5 text-emerald-200/90',
+              ? 'border-sd-sevcrit-btn-soft/25 bg-sd-sevcrit-btn-soft/5 text-sd-sevcrit-soft/90'
+              : 'border-sd-mint/25 bg-sd-mint/5 text-sd-mint-wash/90',
           )}>
             <span className="font-semibold">Travel: </span>{c.hr.travelNote}
           </div>
@@ -675,13 +675,13 @@ export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1'
         {c.hr.flags.length ? (
           <ul className="mt-1.5 space-y-1">
             {c.hr.flags.map((f, i) => (
-              <li key={i} className="flex gap-1.5 rounded border border-yellow-500/20 bg-yellow-500/5 px-2.5 py-1.5 text-[11px] text-zinc-300">
-                <Lock className="mt-0.5 h-3 w-3 shrink-0 text-yellow-400" />{f}
+              <li key={i} className="flex gap-1.5 rounded border border-sd-sevhigh-btn-yellow/20 bg-sd-sevhigh-btn-yellow/5 px-2.5 py-1.5 text-[11px] text-sd-sec-strong">
+                <Lock className="mt-0.5 h-3 w-3 shrink-0 text-sd-sevhigh" />{f}
               </li>
             ))}
           </ul>
         ) : null}
-        <p className="mt-1 text-[10px] leading-relaxed text-zinc-600">HR data is privacy-gated: use it to verify authorization, never quote it in alert notes — reference the ticket instead.</p>
+        <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-dim">HR data is privacy-gated: use it to verify authorization, never quote it in alert notes — reference the ticket instead.</p>
       </div>
 
       {/* change tickets — L2+ */}
@@ -691,27 +691,26 @@ export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1'
           {c.changes.length ? (
             <div className="mt-1.5 space-y-1.5">
               {c.changes.map((t) => (
-                <div key={t.id} className={cn(
-                  'rounded-md border px-3 py-2',
-                  t.covers ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-yellow-500/25 bg-zinc-900/60',
-                )}>
+                // v215 (A6): the ticket renders with its OWN text only —
+                // no covers boolean, no pre-chewed verdict chip. Whether the
+                // window/scope covers THIS event is exactly the analyst's
+                // job (the discriminating check, not a served answer).
+                <div key={t.id} className="rounded-md border border-sd-line-soft/60 bg-sd-surface/60 px-3 py-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[11px] font-bold text-zinc-200">{t.id}</span>
-                    <span className="text-[11px] text-zinc-300">{t.title}</span>
-                    <span className={cn(
-                      'ml-auto rounded px-1.5 py-px font-mono text-[9px] font-bold',
-                      t.covers ? 'bg-emerald-500/15 text-emerald-300' : 'bg-yellow-500/15 text-yellow-300',
-                    )}>
-                      {t.covers ? 'COVERS THIS ACTIVITY' : 'DOES NOT COVER'}
+                    <span className="font-mono text-[11px] font-bold text-sd-ink-2">{t.id}</span>
+                    <span className="text-[11px] text-sd-sec-strong">{t.title}</span>
+                    <span className="ml-auto rounded border border-sd-sec-dim/50 px-1.5 py-px font-mono text-[9px] font-bold text-sd-sec">
+                      VERIFY AGAINST THIS EVENT
                     </span>
                   </div>
-                  <div className="mt-1 text-[10px] text-zinc-500">window: {t.window} · requested by {t.requester} · approved: {t.approver}</div>
-                  <div className="mt-1 text-[11px] leading-snug text-zinc-400">{t.note}</div>
+                  <div className="mt-1 text-[10px] text-sd-sec-mid">window: {t.window} · requested by {t.requester} · approved: {t.approver}</div>
+                  <div className="mt-1 text-[11px] leading-snug text-sd-sec">{t.note}</div>
+                  <div className="mt-1 text-[9px] leading-snug text-sd-sec-dim">Check the ticket's window × host × scope against THIS alert's timestamp and entities — a lookalike ticket is the classic TP tell.</div>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="mt-1.5 rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-[11px] text-zinc-500">
+            <p className="mt-1.5 rounded border border-sd-line bg-sd-surface/60 px-2.5 py-1.5 text-[11px] text-sd-sec-mid">
               No change tickets on file for this asset or user — for production systems that is itself an anomaly worth noting.
             </p>
           )}
@@ -724,12 +723,12 @@ export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1'
           <SectionTitle icon={<History className="h-3 w-3" />}>Prior SOC activity on these entities</SectionTitle>
           <div className="mt-1.5 space-y-1">
             {c.priors.map((p, i) => (
-              <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+              <div key={i} className="rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[9px] text-zinc-600">{p.when}</span>
-                  <span className="text-zinc-300">{p.what}</span>
+                  <span className="font-mono text-[9px] text-sd-sec-dim">{p.when}</span>
+                  <span className="text-sd-sec-strong">{p.what}</span>
                 </div>
-                <div className="mt-0.5 text-zinc-500">outcome: {p.outcome} · matched on {p.sameEntity}</div>
+                <div className="mt-0.5 text-sd-sec-mid">outcome: {p.outcome} · matched on {p.sameEntity}</div>
               </div>
             ))}
           </div>
@@ -740,7 +739,7 @@ export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1'
       {full && c.peerBaseline ? (
         <div>
           <SectionTitle icon={<Users className="h-3 w-3" />}>Peer baseline — is this normal for the team?</SectionTitle>
-          <p className="mt-1.5 rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-[11px] leading-snug text-zinc-400">{c.peerBaseline}</p>
+          <p className="mt-1.5 rounded border border-sd-line bg-sd-surface/60 px-2.5 py-1.5 text-[11px] leading-snug text-sd-sec">{c.peerBaseline}</p>
         </div>
       ) : null}
     </div>
@@ -758,17 +757,17 @@ export function MitreTab({ a }: { a: AlertView }) {
     <div className="space-y-2">
       <SectionTitle icon={<Crosshair className="h-3 w-3" />}>MITRE ATT&CK mapping ({techniques.length})</SectionTitle>
       {techniques.map((t, i) => (
-        <div key={i} className={cn('rounded-md border p-3', i === 0 ? 'border-amber-500/25 bg-amber-500/5' : 'border-zinc-800 bg-zinc-900/60')}>
+        <div key={i} className={cn('rounded-md border p-3', i === 0 ? 'border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/5' : 'border-sd-line bg-sd-surface/60')}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={cn('font-mono text-xs font-bold', i === 0 ? 'text-amber-300' : 'text-zinc-300')}>{t.id}</span>
-            <span className={cn('text-xs font-semibold', i === 0 ? 'text-amber-200' : 'text-zinc-200')}>{t.name}</span>
-            {i === 0 ? <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[9px] font-bold uppercase text-amber-300">primary</span> : null}
+            <span className={cn('font-mono text-xs font-bold', i === 0 ? 'text-sd-sevhigh' : 'text-sd-sec-strong')}>{t.id}</span>
+            <span className={cn('text-xs font-semibold', i === 0 ? 'text-sd-sevhigh-text' : 'text-sd-ink-2')}>{t.name}</span>
+            {i === 0 ? <span className="rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-1 text-[9px] font-bold uppercase text-sd-sevhigh">primary</span> : null}
           </div>
           <div className="mt-1 flex flex-wrap gap-1.5 text-[10px]">
-            <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-0.5 text-zinc-400">Tactic: {t.tactic}</span>
-            {t.subTechnique ? <span className="rounded border border-zinc-700 bg-zinc-800/70 px-1.5 py-0.5 text-zinc-400">Sub-technique: {t.subTechnique}</span> : null}
+            <span className="rounded border border-sd-line-soft bg-sd-line/70 px-1.5 py-0.5 text-sd-sec">Tactic: {t.tactic}</span>
+            {t.subTechnique ? <span className="rounded border border-sd-line-soft bg-sd-line/70 px-1.5 py-0.5 text-sd-sec">Sub-technique: {t.subTechnique}</span> : null}
           </div>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{t.explanation}</p>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-sd-sec">{t.explanation}</p>
         </div>
       ))}
     </div>
@@ -798,16 +797,16 @@ export function RelatedTab({ a, all, onOpenPeer, onCreateIncident }: {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/5 p-3">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-fuchsia-300">
+      <div className="rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/5 p-3">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-sd-cobalt-fixed-text">
           <Link2 className="h-3.5 w-3.5" /> Campaign — {a.chainLabel}
-          <span className="rounded border border-fuchsia-500/40 bg-fuchsia-500/10 px-1.5 py-0.5 font-mono text-[10px]">{a.chainId}</span>
-          <Button size="sm" variant="outline" className="ml-auto h-7 border-fuchsia-500/40 bg-transparent text-[11px] text-fuchsia-300 hover:bg-fuchsia-500/10" onClick={onCreateIncident}>
+          <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[10px]">{a.chainId}</span>
+          <Button size="sm" variant="outline" className="ml-auto h-7 border-sd-cobalt/40 bg-transparent text-[11px] text-sd-cobalt-fixed-text hover:bg-sd-cobalt/10" onClick={onCreateIncident}>
             Open as single incident
           </Button>
         </div>
         <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          <Cell k="Alerts in campaign" v={peers.length} tone="text-fuchsia-300" />
+          <Cell k="Alerts in campaign" v={peers.length} tone="text-sd-cobalt-fixed-text" />
           <Cell k="First observed" v={fmtTs(firstSeen)} />
           <Cell k="Last observed" v={fmtTs(lastSeen)} />
           <Cell k="Affected assets / users" v={`${assets.size} / ${users.size}`} />
@@ -823,11 +822,11 @@ export function RelatedTab({ a, all, onOpenPeer, onCreateIncident }: {
               onClick={() => onOpenPeer(p.id)}
               className={cn(
                 'flex w-full flex-wrap items-center gap-2 rounded border px-2.5 py-1.5 text-left text-[11px] transition-colors',
-                p.id === a.id ? 'border-amber-500/40 bg-amber-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-fuchsia-500/40 hover:bg-fuchsia-500/5',
+                p.id === a.id ? 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10' : 'border-sd-line bg-sd-surface/50 hover:border-sd-cobalt/40 hover:bg-sd-cobalt/5',
               )}
             >
-              <span className="font-mono text-[10px] text-zinc-500">{p.id}</span>
-              <span className="truncate text-zinc-300">{p.title}</span>
+              <span className="font-mono text-[10px] text-sd-sec-mid">{p.id}</span>
+              <span className="truncate text-sd-sec-strong">{p.title}</span>
               <span className="ml-auto flex items-center gap-1.5">
                 <SeverityBadge s={p.severity} />
                 <StatusBadge s={p.status} />
@@ -842,20 +841,20 @@ export function RelatedTab({ a, all, onOpenPeer, onCreateIncident }: {
           <SectionTitle icon={<Scale className="h-3 w-3" />}>Why these alerts are correlated</SectionTitle>
           <div className="mt-1.5 space-y-1">
             {corr.map((c, i) => (
-              <div key={i} className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2.5 py-1.5 text-[11px]">
+              <div key={i} className="rounded border border-sd-line/70 bg-sd-surface/40 px-2.5 py-1.5 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-zinc-300">{c.field}</span>
-                  <span className="break-all font-mono text-zinc-400">{c.value}</span>
+                  <span className="font-semibold text-sd-sec-strong">{c.field}</span>
+                  <span className="break-all font-mono text-sd-sec">{c.value}</span>
                   <span className={cn(
                     'ml-auto rounded border px-1 text-[9px] font-bold uppercase',
-                    c.confirmed ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-yellow-500/40 bg-yellow-500/10 text-yellow-300',
+                    c.confirmed ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-sevhigh-btn-yellow/40 bg-sd-sevhigh-btn-yellow/10 text-sd-sevhigh',
                   )}>{c.confirmed ? 'confirmed' : 'suspected'}</span>
                 </div>
-                <div className="mt-0.5 text-zinc-600">{c.note}</div>
+                <div className="mt-0.5 text-sd-sec-dim">{c.note}</div>
               </div>
             ))}
           </div>
-          <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-600">
+          <p className="mt-1.5 text-[10px] leading-relaxed text-sd-sec-dim">
             Correlation discipline: a shared IP alone does not prove the same attacker — confirmed links share multiple strong indicators (infrastructure + identity + payload); suspected links rely on timing or single generic indicators.
           </p>
         </div>
@@ -870,26 +869,26 @@ export function ScoreCard({ a }: { a: AlertView }) {
   const s = a.investigationScore
   if (!s) return null
   return (
-    <div className="rounded-lg border border-teal-500/30 bg-teal-500/5 p-3">
+    <div className="rounded-lg border border-sd-mint/30 bg-sd-mint/5 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Trophy className="h-4 w-4 text-teal-300" />
-        <span className="text-sm font-bold text-teal-200">Investigation score</span>
-        <span className="ml-auto font-mono text-xl font-bold text-teal-300">{s.total}<span className="text-xs text-zinc-500">/100</span></span>
+        <Trophy className="h-4 w-4 text-sd-mint-text" />
+        <span className="text-sm font-bold text-sd-mint-wash">Investigation score</span>
+        <span className="ml-auto font-mono text-xl font-bold text-sd-mint-text">{s.total}<span className="text-xs text-sd-sec-mid">/100</span></span>
       </div>
       <div className="mt-2 space-y-1">
         {s.lines.map((l, i) => (
           <div key={i} className="text-[11px]">
             <div className="flex items-center gap-2">
-              <span className="text-zinc-300">{l.label}</span>
-              <span className="ml-auto font-mono text-zinc-500">{l.got}/{l.max}</span>
+              <span className="text-sd-sec-strong">{l.label}</span>
+              <span className="ml-auto font-mono text-sd-sec-mid">{l.got}/{l.max}</span>
             </div>
-            <div className="mt-0.5 h-1 overflow-hidden rounded bg-zinc-800">
+            <div className="mt-0.5 h-1 overflow-hidden rounded bg-sd-line">
               <div
-                className={cn('h-full rounded', l.got / l.max >= 0.75 ? 'bg-emerald-400' : l.got / l.max >= 0.4 ? 'bg-yellow-400' : 'bg-red-400')}
+                className={cn('h-full rounded', l.got / l.max >= 0.75 ? 'bg-sd-mint' : l.got / l.max >= 0.4 ? 'bg-sd-sevhigh' : 'bg-sd-sevcrit')}
                 style={{ width: `${l.max ? Math.round((l.got / l.max) * 100) : 0}%` }}
               />
             </div>
-            <div className="mt-0.5 text-[10px] text-zinc-600">{l.note}</div>
+            <div className="mt-0.5 text-[10px] text-sd-sec-dim">{l.note}</div>
           </div>
         ))}
       </div>
@@ -905,8 +904,8 @@ export function ChecklistPanel({ a, onToggle }: { a: AlertView; onToggle: (item:
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between">
-        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-600">Evidence checklist</div>
-        <span className="font-mono text-[10px] text-zinc-500">{a.checklistDone.length}/{items.length}</span>
+        <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Evidence checklist</div>
+        <span className="font-mono text-[10px] text-sd-sec-mid">{a.checklistDone.length}/{items.length}</span>
       </div>
       <div className="space-y-1">
         {items.map((item) => {
@@ -916,11 +915,11 @@ export function ChecklistPanel({ a, onToggle }: { a: AlertView; onToggle: (item:
               key={item}
               className={cn(
                 'flex cursor-pointer items-start gap-2 rounded border px-2 py-1.5 text-[11px] leading-snug transition-colors',
-                done ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-200' : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:border-zinc-600',
+                done ? 'border-sd-mint/30 bg-sd-mint/5 text-sd-mint-text dark:text-sd-mint-wash' : 'border-sd-line bg-sd-surface/50 text-sd-sec hover:border-sd-sec-dim',
               )}
               onClick={() => onToggle(item)}
             >
-              <Checkbox checked={done} className="mt-0.5 data-[state=checked]:border-emerald-500 data-[state=checked]:bg-emerald-500" />
+              <Checkbox checked={done} className="mt-0.5 data-[state=checked]:border-sd-mint data-[state=checked]:bg-sd-mint" />
               <span className={done ? 'line-through opacity-80' : ''}>{item}</span>
             </label>
           )
@@ -944,9 +943,9 @@ const ENTITY_ICON: Record<string, React.ReactNode> = {
   container: <Layers className="h-3 w-3" />,
 }
 const ENTITY_COLOR: Record<string, string> = {
-  account: 'text-sky-300', host: 'text-amber-300', ip: 'text-orange-300',
-  domain: 'text-red-300', file: 'text-fuchsia-300', process: 'text-violet-300',
-  mailbox: 'text-teal-300', 'cloud-account': 'text-emerald-300', container: 'text-zinc-300',
+  account: 'text-sd-cobalt-fixed-text', host: 'text-sd-sevhigh', ip: 'text-sd-orange-ink',
+  domain: 'text-sd-sevcrit', file: 'text-sd-cobalt-fixed-text', process: 'text-sd-cobalt-fixed-text',
+  mailbox: 'text-sd-mint-text', 'cloud-account': 'text-sd-mint-text', container: 'text-sd-sec-strong',
 }
 
 function entityMatches(a: AlertView, type: string, value: string): boolean {
@@ -977,31 +976,31 @@ export function EntitiesTab({ a, all, onPivot }: { a: AlertView; all: AlertView[
         {entities.map((e, i) => {
           const related = all.filter((x) => x.id !== a.id && entityMatches(x, e.type, e.value)).length
           return (
-            <div key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 px-2.5 py-2">
-              <span className={cn('shrink-0', ENTITY_COLOR[e.type] ?? 'text-zinc-400')}>{ENTITY_ICON[e.type] ?? <Layers className="h-3 w-3" />}</span>
-              <span className="rounded border border-zinc-700/70 bg-zinc-800/60 px-1 text-[9px] font-bold uppercase tracking-wide text-zinc-500">{e.type}</span>
+            <div key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
+              <span className={cn('shrink-0', ENTITY_COLOR[e.type] ?? 'text-sd-sec')}>{ENTITY_ICON[e.type] ?? <Layers className="h-3 w-3" />}</span>
+              <span className="rounded border border-sd-line-soft/70 bg-sd-line/60 px-1 text-[9px] font-bold uppercase tracking-wide text-sd-sec-mid">{e.type}</span>
               <button
                 onClick={() => onPivot(e.value)}
-                className="break-all font-mono text-[11px] font-semibold text-zinc-200 underline-offset-2 hover:text-amber-300 hover:underline"
+                className="break-all font-mono text-[11px] font-semibold text-sd-ink-2 underline-offset-2 hover:text-sd-sevhigh hover:underline"
                 title="Pivot: filter the alert queue on this entity"
               >{e.value}</button>
-              {e.role ? <span className="text-[10px] text-zinc-600">{e.role}</span> : null}
-              {e.detail ? <span className="break-all font-mono text-[9px] text-zinc-600">{e.detail}</span> : null}
+              {e.role ? <span className="text-[10px] text-sd-sec-dim">{e.role}</span> : null}
+              {e.detail ? <span className="break-all font-mono text-[9px] text-sd-sec-dim">{e.detail}</span> : null}
               <span className="ml-auto shrink-0">
                 {related > 0 ? (
                   <button
                     onClick={() => onPivot(e.value)}
-                    className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300 hover:bg-amber-500/20"
+                    className="rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-sevhigh hover:bg-sd-sevhigh-btn/20"
                   >pivoted in {related} other alert{related > 1 ? 's' : ''}</button>
                 ) : (
-                  <span className="rounded border border-zinc-800 px-1.5 py-0.5 text-[9px] text-zinc-600">only in this alert</span>
+                  <span className="rounded border border-sd-line px-1.5 py-0.5 text-[9px] text-sd-sec-dim">only in this alert</span>
                 )}
               </span>
             </div>
           )
         })}
       </div>
-      <p className="rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-[10px] leading-relaxed text-zinc-600">
+      <p className="rounded border border-sd-line bg-sd-surface/60 px-2.5 py-2 text-[10px] leading-relaxed text-sd-sec-dim">
         Entity-centric investigation (the Sentinel/Defender model): you do not investigate alerts one by one — you pick the strongest entity
         (external IP, file hash, account) and pivot it across every telemetry source. The count badge tells you instantly whether the story is bigger than this one alert.
       </p>
@@ -1012,9 +1011,9 @@ export function EntitiesTab({ a, all, onPivot }: { a: AlertView; all: AlertView[
 // ---------- v12: SIEM hunt queries (SPL / KQL) ----------
 
 const ENGINE_BADGE: Record<string, string> = {
-  'Splunk SPL': 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
-  'Sentinel KQL': 'border-sky-500/40 bg-sky-500/10 text-sky-300',
-  'Pivot': 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  'Splunk SPL': 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text',
+  'Sentinel KQL': 'border-sd-cobalt-deep/40 bg-sd-cobalt-deep/10 text-sd-cobalt-fixed-text',
+  'Pivot': 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh',
 }
 
 export function HuntTab({ a }: { a: AlertView }) {
@@ -1036,24 +1035,24 @@ export function HuntTab({ a }: { a: AlertView }) {
       <SectionTitle icon={<Search className="h-3 w-3" />}>
         SIEM hunt queries ({queries.length}) — real SPL & KQL for this detection
       </SectionTitle>
-      <p className="rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-[10px] leading-relaxed text-zinc-500">
-        These are the exact query patterns you would run in <span className="text-emerald-400">Splunk</span> (Search &amp; Reporting) or{' '}
-        <span className="text-sky-400">Microsoft Sentinel</span> (Logs / Advanced Hunting) against this alert — with this alert&apos;s real values
+      <p className="rounded border border-sd-line bg-sd-surface/60 px-2.5 py-2 text-[10px] leading-relaxed text-sd-sec-mid">
+        These are the exact query patterns you would run in <span className="text-sd-mint">Splunk</span> (Search &amp; Reporting) or{' '}
+        <span className="text-sd-cobalt-text">Microsoft Sentinel</span> (Logs / Advanced Hunting) against this alert — with this alert&apos;s real values
         already substituted. Copy them, learn the syntax: &quot;I pivoted on the indicator in Splunk/KQL&quot; is the single most cited skill in SOC interviews.
       </p>
       {queries.map((q, i) => (
-        <div key={i} className="overflow-hidden rounded-md border border-zinc-800">
-          <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-2.5 py-1.5">
-            <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide', ENGINE_BADGE[q.engine] ?? 'border-zinc-700 bg-zinc-800 text-zinc-400')}>{q.engine}</span>
-            <span className="text-[11px] font-semibold text-zinc-300">{q.label}</span>
+        <div key={i} className="overflow-hidden rounded-md border border-sd-line">
+          <div className="flex flex-wrap items-center gap-2 border-b border-sd-line bg-sd-surface px-2.5 py-1.5">
+            <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide', ENGINE_BADGE[q.engine] ?? 'border-sd-line-soft bg-sd-line text-sd-sec')}>{q.engine}</span>
+            <span className="text-[11px] font-semibold text-sd-sec-strong">{q.label}</span>
             <button
               onClick={() => void copy(q)}
-              className="ml-auto rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-400 hover:border-amber-500/50 hover:text-amber-300"
+              className="ml-auto rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
             >{copied === q.label ? 'copied ✓' : 'copy'}</button>
           </div>
-          <pre className="overflow-x-auto whitespace-pre bg-black/60 p-2.5 font-mono text-[10.5px] leading-relaxed text-emerald-200/90">{q.query}</pre>
-          <div className="border-t border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-[10px] leading-relaxed text-zinc-500">
-            <span className="font-semibold text-zinc-400">What this finds:</span> {q.finds}
+          <pre className="overflow-x-auto whitespace-pre bg-black/60 p-2.5 font-mono text-[10.5px] leading-relaxed text-sd-mint-wash/90">{q.query}</pre>
+          <div className="border-t border-sd-line bg-sd-surface/60 px-2.5 py-1.5 text-[10px] leading-relaxed text-sd-sec-mid">
+            <span className="font-semibold text-sd-sec">What this finds:</span> {q.finds}
           </div>
         </div>
       ))}
@@ -1112,10 +1111,10 @@ export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?:
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-2.5 rounded border border-violet-500/25 bg-violet-500/5 px-3 py-2.5">
-        <Bot className="mt-0.5 h-4 w-4 shrink-0 text-violet-400" />
-        <div className="text-[11px] leading-relaxed text-zinc-400">
-          <span className="font-semibold text-violet-300">AI Analyst</span> — your on-shift mentor.
+      <div className="flex items-start gap-2.5 rounded border border-sd-cobalt/25 bg-sd-cobalt/5 px-3 py-2.5">
+        <Bot className="mt-0.5 h-4 w-4 shrink-0 text-sd-cobalt-mid" />
+        <div className="text-[11px] leading-relaxed text-sd-sec">
+          <span className="font-semibold text-sd-cobalt-fixed-text">AI Analyst</span> — your on-shift mentor.
           It walks you through the investigation but never reveals the verdict: the classification
           decision is yours and it is what you are graded on.
         </div>
@@ -1126,12 +1125,12 @@ export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?:
           size="sm"
           disabled={busy}
           onClick={() => void ask()}
-          className="h-8 bg-violet-600 px-3 text-[11px] hover:bg-violet-500"
+          className="h-8 bg-sd-cobalt-btn-deep px-3 text-[11px] hover:bg-sd-cobalt"
         >
           {busy ? 'Thinking…' : reply ? 'Re-analyze alert' : 'Ask the AI Analyst'}
         </Button>
         {/* v13: coaching depth — the mentor adapts to the analyst level */}
-        <div className="flex items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-900 p-0.5" role="group" aria-label="AI coaching level">
+        <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5" role="group" aria-label="AI coaching level">
           {(['L1', 'L2', 'L3'] as const).map((l) => (
             <button
               key={l}
@@ -1139,14 +1138,14 @@ export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?:
               title={LEVEL_LABEL[l]}
               className={cn(
                 'rounded px-2 py-1 text-[10px] font-bold transition-colors',
-                level === l ? 'bg-violet-500 text-white' : 'text-zinc-500 hover:text-zinc-200',
+                level === l ? 'bg-sd-cobalt text-white' : 'text-sd-sec-mid hover:text-sd-ink-2',
               )}
             >
               {l}
             </button>
           ))}
         </div>
-        <span className="text-[9px] text-zinc-600">mentor style: {LEVEL_LABEL[level]}</span>
+        <span className="text-[9px] text-sd-sec-dim">mentor style: {LEVEL_LABEL[level]}</span>
       </div>
 
       <div className="flex gap-2">
@@ -1157,33 +1156,33 @@ export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?:
             if (e.key === 'Enter' && question.trim() && !busy) void ask(question)
           }}
           placeholder="Ask a follow-up — e.g. how do I confirm the source host is compromised?"
-          className="h-8 flex-1 rounded border border-zinc-800 bg-zinc-900/70 px-2.5 text-[11px] text-zinc-300 placeholder:text-zinc-600 focus:border-violet-500/50 focus:outline-none"
+          className="h-8 flex-1 rounded border border-sd-line bg-sd-surface/70 px-2.5 text-[11px] text-sd-sec-strong placeholder:text-sd-sec-dim focus:border-sd-cobalt/50 focus:outline-none"
         />
         <Button
           size="sm"
           variant="outline"
           disabled={busy || !question.trim()}
           onClick={() => void ask(question)}
-          className="h-8 border-zinc-700 px-3 text-[11px] hover:border-violet-500/50"
+          className="h-8 border-sd-line-soft px-3 text-[11px] hover:border-sd-cobalt/50"
         >
           Send
         </Button>
       </div>
 
       {err ? (
-        <div className="rounded border border-red-500/30 bg-red-500/5 px-3 py-2 text-[11px] text-red-300">{err}</div>
+        <div className="rounded border border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/5 px-3 py-2 text-[11px] text-sd-sevcrit">{err}</div>
       ) : null}
 
       {busy ? (
-        <div className="space-y-1.5 rounded border border-zinc-800 bg-zinc-900/50 p-3">
-          <div className="h-2 w-2/3 animate-pulse rounded bg-zinc-800" />
-          <div className="h-2 w-full animate-pulse rounded bg-zinc-800" />
-          <div className="h-2 w-5/6 animate-pulse rounded bg-zinc-800" />
+        <div className="space-y-1.5 rounded border border-sd-line bg-sd-surface/50 p-3">
+          <div className="h-2 w-2/3 animate-pulse rounded bg-sd-line" />
+          <div className="h-2 w-full animate-pulse rounded bg-sd-line" />
+          <div className="h-2 w-5/6 animate-pulse rounded bg-sd-line" />
         </div>
       ) : null}
 
       {reply && !busy ? (
-        <div className="whitespace-pre-wrap rounded border border-zinc-800 bg-zinc-900/50 px-3 py-2.5 text-[11px] leading-relaxed text-zinc-300">
+        <div className="whitespace-pre-wrap rounded border border-sd-line bg-sd-surface/50 px-3 py-2.5 text-[11px] leading-relaxed text-sd-sec-strong">
           {reply}
         </div>
       ) : null}
@@ -1210,15 +1209,15 @@ export function DetectionTab({ a }: { a: AlertView }) {
         Detection engineering bench — rule under review
       </SectionTitle>
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-        <Cell k="Rule" v={rule} tone="text-fuchsia-300" />
+        <Cell k="Rule" v={rule} tone="text-sd-cobalt-fixed-text" />
         <Cell k="Technique" v={`${a.mitreId} · ${a.mitreTactic}`} />
         <Cell k="Source" v={a.productVendor ? `${a.productVendor} · ${a.source}` : a.source} />
-        <Cell k="Risk score" v={`${a.riskScore ?? '—'}/100`} tone="text-amber-300" />
+        <Cell k="Risk score" v={`${a.riskScore ?? '—'}/100`} tone="text-sd-sevhigh" />
       </div>
 
       <div>
         <SectionTitle icon={<AlertTriangle className="h-3 w-3" />}>What it fired on here</SectionTitle>
-        <p className="rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-[11px] leading-relaxed text-zinc-300">
+        <p className="rounded border border-sd-line bg-sd-surface/60 px-2.5 py-2 text-[11px] leading-relaxed text-sd-sec-strong">
           {a.why ?? a.description}
         </p>
       </div>
@@ -1227,18 +1226,136 @@ export function DetectionTab({ a }: { a: AlertView }) {
         <SectionTitle icon={<Crosshair className="h-3 w-3" />}>Tuning levers you must justify in the tuning report</SectionTitle>
         <div className="space-y-1.5">
           {levers.map((l) => (
-            <div key={l.k} className="rounded-md border border-zinc-800 bg-zinc-900/50 px-2.5 py-2">
-              <div className="text-[11px] font-semibold text-zinc-200">{l.k}</div>
-              <div className="mt-0.5 text-[10px] leading-relaxed text-zinc-500">{l.d}</div>
+            <div key={l.k} className="rounded-md border border-sd-line bg-sd-surface/50 px-2.5 py-2">
+              <div className="text-[11px] font-semibold text-sd-ink-2">{l.k}</div>
+              <div className="mt-0.5 text-[10px] leading-relaxed text-sd-sec-mid">{l.d}</div>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="rounded border border-fuchsia-500/25 bg-fuchsia-500/5 px-2.5 py-2 text-[10px] leading-relaxed text-zinc-400">
-        <span className="font-semibold text-fuchsia-300">Coverage rule:</span> a tuning change must raise precision WITHOUT losing true-positive
+      <div className="rounded border border-sd-cobalt/25 bg-sd-cobalt/5 px-2.5 py-2 text-[10px] leading-relaxed text-sd-sec">
+        <span className="font-semibold text-sd-cobalt-fixed-text">Coverage rule:</span> a tuning change must raise precision WITHOUT losing true-positive
         coverage for {a.mitreId}. Disable / threshold-down / window-widen decisions that blind the rule to the real attack pattern grade as coverage loss.
         State the residual risk you accept after tuning — senior reports always carry it.
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// v215 BATCH 1 (A1) — the INVESTIGATION PACKET tab ("Case File").
+// Renders the 6-part packet every served alert carries: intake →
+// baseline + change-ticket check → 2–3 adjacent-sensor pivots →
+// enrichment → evidence tension → tier actions (+ falsification
+// condition). Verdict-safe by construction: the packet asks the
+// discriminating question, it never answers it.
+// ============================================================
+
+export function InvestigationPacketTab({ p, alert: a }: { p: NonNullable<AlertView['packet']>; alert: AlertView }) {
+  const seat = (a.levels?.[0] ?? 'L2') as 'L1' | 'L2' | 'L3'
+  const tiers: Array<{ k: 'L1' | 'L2' | 'L3'; label: string }> = [
+    { k: 'L1', label: 'L1 — verify, classify, escalate cleanly' },
+    { k: 'L2', label: 'L2 — correlate, scope, contain proportionally' },
+    { k: 'L3', label: 'L3 — chains, eviction, detection gaps' },
+  ]
+  return (
+    <div className="space-y-3">
+      {/* 1 · intake */}
+      <div>
+        <SectionTitle icon={<ClipboardList className="h-3 w-3" />}>1 · Intake — what fired, where</SectionTitle>
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+          <Cell k="Rule" v={p.intake.rule} />
+          <Cell k="Source" v={`${p.intake.source}`} />
+          <Cell k="Product" v={p.intake.product} />
+          <Cell k="Event time" v={new Date(p.intake.eventTime).toISOString().replace('T', ' ').slice(0, 19) + 'Z'} />
+          <Cell k="Estate" v={p.intake.estate} tone="text-sd-sevhigh" mono={false} />
+          <Cell k="Asset role" v={p.intake.assetRole} mono={false} />
+          <Cell k="Criticality" v={p.intake.criticality} />
+          <Cell k="Zone" v={p.intake.zone} mono={false} />
+        </div>
+      </div>
+
+      {/* 2 · baseline + change ticket */}
+      <div>
+        <SectionTitle icon={<History className="h-3 w-3" />}>2 · Baseline & business context — the 30-day normal</SectionTitle>
+        <div className="mt-1.5 space-y-1.5">
+          <div className="rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
+            <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">Actor / role</div>
+            <div className="text-[11px] text-sd-sec-strong">{p.baseline.role}</div>
+          </div>
+          <div className="rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
+            <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">Normal for this estate (last 30 days)</div>
+            <div className="text-[11px] leading-relaxed text-sd-sec-strong">{p.baseline.normal30d}</div>
+          </div>
+          <div className={cn(
+            'rounded-md border px-2.5 py-2',
+            p.baseline.changeTicket ? 'border-sd-sevhigh-btn-yellow/25 bg-sd-sevhigh-btn-yellow/5' : 'border-sd-sevcrit-btn-soft/25 bg-sd-sevcrit-btn-soft/5',
+          )}>
+            <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">Change / IT ticket check{p.baseline.changeTicket ? ` — ${p.baseline.changeTicket} on file` : ''}</div>
+            <div className="text-[11px] leading-relaxed text-sd-sec-strong">{p.baseline.changeCheck}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3 · evidence pivots */}
+      <div>
+        <SectionTitle icon={<Link2 className="h-3 w-3" />}>3 · Adjacent-sensor pivots — the correlated record</SectionTitle>
+        <div className="mt-1.5 space-y-1.5">
+          {p.pivots.map((pv, i) => (
+            <div key={i} className="rounded-md border border-sd-line bg-sd-surface/50 px-2.5 py-2">
+              <div className="flex items-center gap-1.5">
+                <span className="rounded bg-sd-line px-1 py-px font-mono text-[9px] font-bold text-sd-cobalt-text">P{i + 1}</span>
+                <span className="text-[11px] font-semibold text-sd-ink-2">{pv.sensor}</span>
+                <span className="text-[10px] text-sd-sec-mid">— {pv.summary}</span>
+              </div>
+              <pre className="mt-1 overflow-x-auto rounded bg-sd-base/80 px-2 py-1.5 font-mono text-[10px] leading-relaxed text-sd-sec">{pv.log}</pre>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 4 · enrichment */}
+      <div>
+        <SectionTitle icon={<Globe className="h-3 w-3" />}>4 · Enrichment</SectionTitle>
+        <ul className="mt-1.5 space-y-1">
+          {p.enrichment.map((e, i) => (
+            <li key={i} className="rounded border border-sd-line bg-sd-surface/50 px-2.5 py-1.5 font-mono text-[10px] text-sd-sec">{e}</li>
+          ))}
+        </ul>
+      </div>
+
+      {/* 5 · evidence tension */}
+      <div className="rounded-md border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/5 px-2.5 py-2">
+        <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sevhigh">
+          <Scale className="h-3 w-3" /> 5 · Evidence tension — severity is queue priority, not verdict
+        </div>
+        <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong">{p.tension}</p>
+      </div>
+
+      {/* 6 · tier actions */}
+      <div>
+        <SectionTitle icon={<Layers className="h-3 w-3" />}>6 · What this tier does with it</SectionTitle>
+        <div className="mt-1.5 space-y-1.5">
+          {tiers.map((t) => (
+            <div key={t.k} className={cn(
+              'rounded-md border px-2.5 py-2',
+              t.k === seat ? 'border-sd-cobalt/30 bg-sd-cobalt/5' : 'border-sd-line bg-sd-surface/40',
+            )}>
+              <div className={cn('text-[10px] font-bold', t.k === seat ? 'text-sd-cobalt-text' : 'text-sd-sec-mid')}>{t.label}{t.k === seat ? ' · your seat' : ''}</div>
+              <ol className="mt-1 space-y-0.5">
+                {p.tierActions[t.k].map((step, i) => (
+                  <li key={i} className="text-[10px] leading-snug text-sd-sec"><span className="mr-1 font-mono text-sd-sec-dim">{i + 1}.</span>{step}</li>
+                ))}
+              </ol>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* falsification condition */}
+      <div className="rounded border border-sd-mint/25 bg-sd-mint/5 px-2.5 py-2 text-[10px] leading-relaxed text-sd-sec">
+        <span className="font-semibold text-sd-mint-text">Falsification:</span> {p.falsification}
       </div>
     </div>
   )

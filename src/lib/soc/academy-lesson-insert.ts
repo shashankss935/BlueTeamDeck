@@ -28,6 +28,12 @@ export interface LessonInsertion {
 export function insertLessons(base: TrackLesson[], insertions: LessonInsertion[]): TrackLesson[] {
   const out = [...base]
   for (const ins of insertions) {
+    // v134: the __head__ anchor inserts BEFORE the first lesson — used by
+    // the DET-401 bridge so the bridge leads the course.
+    if (ins.after === '__head__') {
+      out.unshift(...ins.lessons)
+      continue
+    }
     const i = out.findIndex((l) => l.id === ins.after)
     if (i === -1) throw new Error(`insertLessons: anchor lesson "${ins.after}" not found`)
     out.splice(i + 1, 0, ...ins.lessons)

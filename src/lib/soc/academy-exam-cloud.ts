@@ -143,7 +143,7 @@ const QUESTIONS: ExamQuestion[] = [
 export const CLOUD_EXAM: SocExam = balanceExam({
   id: 'cloud',
   name: 'CLOUD-401 Cloud & Identity Certification',
-  difficulty: 'Medium',
+  difficulty: 'Hard',
   tier: 'L3',
   blurb: 'The CLOUD-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — the cloud SOC model, Entra ID sign-in evidence, Conditional Access and PIM, Defender XDR, OAuth and consent abuse, AiTM and stolen sessions, M365 audit and BEC, AWS CloudTrail and GuardDuty, Azure control plane, Kubernetes and containers, CI/CD supply chain, secrets, device-code and token attacks, AI agents and SaaS supply chain, storage exposure and hybrid attack paths — plus 10 hands-on tenant-investigation cases (sign-in logs, audit trails, consent grants). 70% overall to pass. Grading is server-side; answers are never sent to the browser before you submit.',
   passPct: 0.7,

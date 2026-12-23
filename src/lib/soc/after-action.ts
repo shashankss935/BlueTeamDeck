@@ -249,9 +249,15 @@ export function buildAfterActionReport(input: AarInput): AfterActionReport {
     },
     headline: {
       alertsInWindow: dispositions.length,
-      triaged: decided.length,
-      correct: correct.length,
-      accuracy,
+      // v153 P1-A: shift-scoped headline — the runtime's own shift counters
+      // (maintained on every classify, survive wire-diet re-ingest windows)
+      // are the single source of truth for the active/ended shift, not the
+      // alerts currently resident in the wire window.
+      triaged: shift.active || shift.endedAt ? (shift.triageDuringShift ?? decided.length) : decided.length,
+      correct: shift.active || shift.endedAt ? (shift.correctDuringShift ?? correct.length) : correct.length,
+      accuracy: shift.active || shift.endedAt
+        ? Math.round(((shift.correctDuringShift ?? correct.length) / Math.max(1, shift.triageDuringShift ?? decided.length)) * 100)
+        : accuracy,
       escalations: dispositions.filter((r) => r.escalated).length,
       incidentsOpened: incidentRows.length,
       incidentsClosed: incidentRows.filter((i) => i.status === 'Closed').length,

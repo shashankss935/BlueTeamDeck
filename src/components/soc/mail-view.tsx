@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw, CheckCircle2, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSoc } from '@/store/soc-client'
+import { useWire, wireFailed, WireError } from './wire-gate' // v211: honest error/retry contract
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type { MailAnalystData } from '@/lib/soc/ai-tasks'
 import type { MailMessage } from '@/lib/soc/shared/mail-message'
@@ -84,14 +85,36 @@ interface MailWire {
   stats: { messages: number; authFails: number; detonated: number; malwareCases: number; pool: number }
 }
 
-const sevTone = (s: string) => (s === 'Critical' ? 'border-rose-500/50 text-rose-700 dark:text-rose-300' : s === 'High' ? 'border-orange-500/50 text-orange-700 dark:text-orange-300' : 'border-zinc-700 text-zinc-500')
+const sevTone = (s: string) => (s === 'Critical' ? 'border-sd-sevcrit-btn/50 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : s === 'High' ? 'border-sd-orange-btn/50 text-sd-orange-ink' : 'border-sd-line-soft text-sd-sec-mid')
 const isBadVerdict = (v: string) => /malicious|ransom|crypto|phish|credential|c2/i.test(v)
 
 const domainOf = (url: string) => /(?:h?xxps?:\/\/)?([a-z0-9][a-z0-9.-]+\.[a-z]{2,})/i.exec(url)?.[1] ?? url
 
+/** v198: the auth-summary rows with their guide anchors — From carries
+ *  mail.sender, Reply-To carries mail.reply-to (literal ids so the
+ *  registry↔render contract stays statically checkable). */
+function AUTH_ROWS(m: { from: string; replyTo?: string | null; messageId: string; deliveryStatus: string; spf: string; dkim: string; dmarc: string }): Array<[string, string | null, string]> {
+  return [
+    ['From', 'mail.sender', m.from],
+    ['Reply-To', 'mail.reply-to', m.replyTo ?? '— (none set)'],
+    ['Message-ID', null, m.messageId],
+    ['Delivery', null, m.deliveryStatus],
+    ['SPF', null, m.spf],
+    ['DKIM', null, m.dkim],
+    ['DMARC', null, m.dmarc],
+  ]
+}
+
 export function MailView() {
   const { setView, selectAlert, setIntelSeed } = useSoc()
-  const [wire, setWire] = useState<MailWire | null>(null)
+  // v211: the mailbox wire moves to the shared useWire gate — the old code
+  // set `wire` only when the response was ok inside a SILENT catch, so any
+  // failure (cold serverless start, 500, dropped request) left the view on
+  // the "Pulling mailbox + sandbox records" spinner forever. useWire adds
+  // a timeout budget, an honest error card with Retry, and auto-retries.
+  const mailWire = useWire<MailWire>('/api/soc/mail', { intervalMs: 20_000, timeoutMs: 14_000 })
+  const wire = mailWire.data
+  const load = mailWire.refresh
   const [tab, setTab] = useState<'mail' | 'malware'>('mail')
   const [selId, setSelId] = useState<string | null>(null)
   const [caseId, setCaseId] = useState<string | null>(null)
@@ -130,29 +153,11 @@ export function MailView() {
     }
   }, [])
 
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch('/api/soc/mail', { cache: 'no-store' })
-      if (res.ok) { setWire(await res.json()); setLastRefresh(Date.now()) }
-    } catch { /* retried by polling */ }
-  }, [])
-
-  useEffect(() => { void load() }, [load])
-
-  // v25: the mailbox is a live queue — poll every 20s so new phishing waves
-  // stream in without a view remount, plus a manual refresh affordance.
-  const [lastRefresh, setLastRefresh] = useState<number>(0)
+  // v211: wire transport handled by useWire above (initial load + 20s
+  // hidden-tab-aware polling + auto-retry) — the hand-rolled loader,
+  // poll interval and silent catch are gone.
   // v42: AI email analyst — per selected message, verdict-safe by contract
   const analyst = useAiTask<MailAnalystData>('mail-analyst')
-  useEffect(() => {
-    // v57: hidden tab pauses the mail poll — the socket still
-    // delivers real-time mail; this interval is just a catch-up
-    const t = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return
-      void load()
-    }, 20_000)
-    return () => clearInterval(t)
-  }, [load])
 
   const sel = useMemo(() => wire?.mail.find((m) => m.alertId === selId) ?? null, [wire, selId])
   const selCase = useMemo(() => wire?.malware.find((m) => m.alertId === caseId) ?? null, [wire, caseId])
@@ -179,10 +184,25 @@ export function MailView() {
     return wire.malware.filter((c) => `${c.title} ${c.hostname ?? ''} ${c.deviceId} ${c.loggedInUser} ${c.sandboxVerdict ?? ''} ${c.attackId ?? ''} ${c.attackName ?? ''}`.toLowerCase().includes(needle))
   }, [wire, caseQ])
 
+  // v211: the honest failure branch — the old gate ONLY had a spinner, so
+  // a failed /api/soc/mail (cold start, 500) meant an eternal "Pulling
+  // mailbox + sandbox records…". The error card names the reason and
+  // offers Retry; the hook is also auto-retrying in the background.
+  if (wireFailed(mailWire)) {
+    return (
+      <WireError
+        label="Mail & Malware"
+        error={mailWire.error ?? 'mailbox service unreachable'}
+        onRetry={mailWire.retry}
+        note="The mailbox service did not answer — usually a cold serverless start on the first visit of a while. Auto-retries are already running; Retry now forces one immediately."
+      />
+    )
+  }
+
   if (!wire) {
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-zinc-500">
-        <Loader2 className="h-7 w-7 animate-spin text-violet-400" />
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sd-sec-mid">
+        <Loader2 className="h-7 w-7 animate-spin text-sd-cobalt-mid" />
         <p className="text-sm">Pulling mailbox + sandbox records from the live estate…</p>
       </div>
     )
@@ -308,23 +328,23 @@ export function MailView() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-zinc-100"><Mail className="h-5 w-5 text-cyan-600 dark:text-cyan-300" /> Mail & Malware Triage</h1>
-          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-zinc-500">
+          <h1 className="flex items-center gap-2 text-xl font-bold text-sd-ink"><Mail className="h-5 w-5 text-sd-cobalt-btn dark:text-sd-cobalt-text" /> Mail & Malware Triage</h1>
+          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-sd-sec-mid">
             The phishing-to-payload path in one screen: gateway authentication (SPF/DKIM/DMARC + raw headers), attachment detonation, URL reputation and campaign peers — then the malware bench with sandbox artifacts, C2 indicators and extracted IOCs that pivot into Threat Intel.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex gap-2 font-mono text-[10px]">
-            <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-cyan-700 dark:text-cyan-300">{wire.stats.messages} messages</span>
-            <span className="rounded border border-zinc-700 bg-zinc-800/40 px-2 py-1 text-zinc-500">{wire.stats.authFails} auth anomalies</span>
-            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300">{wire.stats.detonated} malicious attachments</span>
-            <span className="rounded border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-violet-700 dark:text-violet-300">{wire.stats.malwareCases} malware cases</span>
+            <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-1 text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">{wire.stats.messages} messages</span>
+            <span className="rounded border border-sd-line-soft bg-sd-line/40 px-2 py-1 text-sd-sec-mid">{wire.stats.authFails} auth anomalies</span>
+            <span className="rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-2 py-1 text-sd-sevhigh-text dark:text-sd-sevhigh">{wire.stats.detonated} malicious attachments</span>
+            <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-1 text-sd-cobalt-dim dark:text-sd-cobalt-fixed-text">{wire.stats.malwareCases} malware cases</span>
           </div>
           {/* v25: live queue — auto-polls every 20s; manual refresh + last-read stamp */}
           <button onClick={() => void load()} disabled={dispoBusy}
-            className="inline-flex items-center gap-1 rounded border border-zinc-700 px-2 py-1 font-mono text-[10px] text-zinc-500 transition-colors hover:border-cyan-500/50 hover:text-cyan-700 dark:hover:text-cyan-300 disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded border border-sd-line-soft px-2 py-1 font-mono text-[10px] text-sd-sec-mid transition-colors hover:border-sd-cobalt/50 hover:text-sd-cobalt-btn-deep dark:hover:text-sd-cobalt-text disabled:opacity-40"
             title="Refresh mailbox + bench from the live estate">
-            <RefreshCw className={cn('h-3 w-3', dispoBusy && 'animate-spin')} /> refresh{lastRefresh ? ` · ${new Date(lastRefresh).toLocaleTimeString([], { hour12: false })}` : ''}
+            <RefreshCw className={cn('h-3 w-3', dispoBusy && 'animate-spin')} /> refresh{mailWire.updatedAt ? ` · ${new Date(mailWire.updatedAt).toLocaleTimeString([], { hour12: false })}` : ''}
           </button>
         </div>
       </header>
@@ -333,7 +353,7 @@ export function MailView() {
         {([['mail', 'Mailbox queue', Mail], ['malware', 'Malware bench', Bug]] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)}
             className={cn('inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide transition-colors',
-              tab === id ? 'border-violet-500 bg-violet-600 text-white shadow-sm' : 'border-zinc-700 text-zinc-500 hover:border-zinc-500')}>
+              tab === id ? 'border-sd-cobalt bg-sd-cobalt-btn-deep text-white shadow-sm' : 'border-sd-line-soft text-sd-sec-mid hover:border-sd-sec-mid')}>
             <Icon className="h-3.5 w-3.5" /> {label}
           </button>
         ))}
@@ -342,16 +362,16 @@ export function MailView() {
       {/* ---------------- mailbox queue ---------------- */}
       {tab === 'mail' ? (
         wire.mail.length === 0 ? (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-10 text-center text-sm text-zinc-500">No email-borne detections in the current pool — phishing waves, BEC lures and mail noise cycle through the rolling 100-alert queue; new mail streams in within a minute or two.</div>
+          <div className="rounded-xl border border-sd-line bg-sd-surface/50 p-10 text-center text-sm text-sd-sec-mid">No email-borne detections in the current pool — phishing waves, BEC lures and mail noise cycle through the rolling 100-alert queue; new mail streams in within a minute or two.</div>
         ) : (
           <div className="grid gap-4 lg:grid-cols-[380px_1fr]">
             {/* list */}
             <div className="min-w-0">
               {/* v24: search + triage filters */}
               <div className="relative mb-1.5">
-                <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
+                <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" />
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search subject, sender, recipient, Message-ID…"
-                  className="h-8 w-full rounded border border-zinc-700 bg-zinc-900 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-cyan-500/60 focus:outline-none" />
+                  className="h-8 w-full rounded border border-sd-line-soft bg-sd-surface pl-7 pr-2 text-xs text-sd-ink-2 placeholder:text-sd-sec-dim focus:border-sd-cobalt/60 focus:outline-none" />
               </div>
               <div className="mb-2 flex flex-wrap gap-1">
                 {/* v80: filter labels stay neutral — "auth anomalies" / "with endpoint
@@ -359,36 +379,36 @@ export function MailView() {
                 {([['all', 'All'], ['dmarc-fail', 'Auth anomalies'], ['attachments', 'Attachments'], ['campaign', 'Campaign'], ['detonated', 'Endpoint follow-up'], ['untriaged', 'Untriaged']] as const).map(([id, label]) => (
                   <button key={id} onClick={() => setMailFilter(id)}
                     className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide transition-colors',
-                      mailFilter === id ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200' : 'border-zinc-700 text-zinc-500 hover:border-zinc-500')}>
+                      mailFilter === id ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-btn-deep dark:text-sd-cobalt-pale' : 'border-sd-line-soft text-sd-sec-mid hover:border-sd-sec-mid')}>
                     {label}
                   </button>
                 ))}
               </div>
-              <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
+              <div data-soc-guide="mail.queue" className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
                 {/* v33: bulk gateway bar */}
                 {checked.size ? (
-                  <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-violet-500/30 bg-violet-500/[0.07] px-2.5 py-2 backdrop-blur">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-violet-300">{checked.size} selected</span>
+                  <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/[0.07] px-2.5 py-2 backdrop-blur">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text">{checked.size} selected</span>
                     <button disabled={bulkBusy} onClick={() => void bulkSeg('quarantine')}
-                      className="rounded border border-rose-500/50 px-2 py-0.5 text-[10px] font-bold text-rose-700 transition-colors hover:bg-rose-500/15 disabled:opacity-40 dark:text-rose-300">
+                      className="rounded border border-sd-sevcrit-btn/50 px-2 py-0.5 text-[10px] font-bold text-sd-sevcrit-btn transition-colors hover:bg-sd-sevcrit-btn/15 disabled:opacity-40 dark:text-sd-sevcrit-soft">
                       {bulkBusy ? '…' : 'Quarantine all'}
                     </button>
                     <button disabled={bulkBusy} onClick={() => void bulkSeg('release')}
-                      className="rounded border border-emerald-500/50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 transition-colors hover:bg-emerald-500/15 disabled:opacity-40 dark:text-emerald-300">
+                      className="rounded border border-sd-mint/50 px-2 py-0.5 text-[10px] font-bold text-sd-mint-text transition-colors hover:bg-sd-mint/15 disabled:opacity-40 dark:text-sd-mint-text">
                       {bulkBusy ? '…' : 'Release all'}
                     </button>
                     <button disabled={bulkBusy} onClick={() => void bulkSeg('purge')}
-                      className="rounded border border-violet-500/50 px-2 py-0.5 text-[10px] font-bold text-violet-700 transition-colors hover:bg-violet-500/15 disabled:opacity-40 dark:text-violet-300">
+                      className="rounded border border-sd-cobalt/50 px-2 py-0.5 text-[10px] font-bold text-sd-cobalt-dim transition-colors hover:bg-sd-cobalt/15 disabled:opacity-40 dark:text-sd-cobalt-fixed-text">
                       {bulkBusy ? '…' : 'Purge all'}
                     </button>
-                    <button onClick={() => setChecked(new Set())} className="ml-auto text-[10px] text-zinc-500 hover:text-zinc-200">clear</button>
+                    <button onClick={() => setChecked(new Set())} className="ml-auto text-[10px] text-sd-sec-mid hover:text-sd-ink-2">clear</button>
                   </div>
                 ) : null}
                 {mailList.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-zinc-800 p-6 text-center text-xs text-zinc-500">No messages match this search/filter — clear it or switch intensity; the engine streams new waves continuously.</div>
+                  <div className="rounded-lg border border-dashed border-sd-line p-6 text-center text-xs text-sd-sec-mid">No messages match this search/filter — clear it or switch intensity; the engine streams new waves continuously.</div>
                 ) : mailList.map((m) => (
                   <div key={m.alertId} className={cn('relative rounded-lg border p-3 transition-colors',
-                    selId === m.alertId ? 'border-cyan-500/50 bg-cyan-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-500 dark:hover:border-zinc-600')}>
+                    selId === m.alertId ? 'border-sd-cobalt/50 bg-sd-cobalt/10' : 'border-sd-line bg-sd-surface/50 hover:border-sd-sec-mid dark:hover:border-sd-sec-dim')}>
                     {/* v33: bulk-select checkbox (span nests legally in the row) */}
                     <span
                       role="checkbox"
@@ -398,24 +418,24 @@ export function MailView() {
                       onClick={(e) => { e.stopPropagation(); toggleChecked(m.alertId) }}
                       onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggleChecked(m.alertId) } }}
                       className={cn('absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded border transition-colors',
-                        checked.has(m.alertId) ? 'border-violet-400 bg-violet-400/90 text-zinc-950' : 'border-zinc-600 bg-zinc-900/80 text-transparent hover:border-violet-400/60')}
+                        checked.has(m.alertId) ? 'border-sd-cobalt-mid bg-sd-cobalt-mid/90 text-sd-base' : 'border-sd-sec-dim bg-sd-surface/80 text-transparent hover:border-sd-cobalt-mid/60')}
                     >
                       <CheckCircle2 className="h-2.5 w-2.5" aria-hidden />
                     </span>
                     <button onClick={() => { setSelId(m.alertId); setShowRaw(false); analyst.clear(); void openMessage(m.alertId) }} className="w-full pr-6 text-left">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[12px] font-semibold text-zinc-200">{m.subject}</span>
-                        <span className="shrink-0 rounded border border-zinc-700 px-1 py-0.5 font-mono text-[8px] font-bold uppercase text-zinc-500">{m.severity}</span>
+                        <span className="truncate text-[12px] font-semibold text-sd-ink-2">{m.subject}</span>
+                        <span className="shrink-0 rounded border border-sd-line-soft px-1 py-0.5 font-mono text-[8px] font-bold uppercase text-sd-sec-mid">{m.severity}</span>
                       </div>
-                      <div className="mt-1 truncate font-mono text-[10px] text-zinc-500">{m.from}</div>
+                      <div className="mt-1 truncate font-mono text-[10px] text-sd-sec-mid">{m.from}</div>
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {/* v80: neutral metadata only — no auth verdicts, no detonation/
                             reported flags. The verdict lives INSIDE the message: open it,
                             read it, then check the analysis tab. */}
-                        <span className="rounded border border-zinc-700 px-1 py-0.5 font-mono text-[8px] text-zinc-500">{new Date(m.receivedAt).toTimeString().slice(0, 5)}</span>
-                        {m.attachments.length ? <span className="inline-flex items-center gap-0.5 rounded border border-zinc-700 px-1 py-0.5 font-mono text-[8px] text-zinc-500"><Paperclip className="h-2.5 w-2.5" />{m.attachments.length} attach</span> : null}
-                        {m.urls.length ? <span className="inline-flex items-center gap-0.5 rounded border border-zinc-700 px-1 py-0.5 font-mono text-[8px] text-zinc-500"><Link2 className="h-2.5 w-2.5" />{m.urls.length} link{m.urls.length > 1 ? 's' : ''}</span> : null}
-                        {m.peers.length ? <span className="inline-flex items-center gap-0.5 rounded border border-zinc-700 px-1 py-0.5 font-mono text-[8px] text-zinc-500"><Users className="h-2.5 w-2.5" />×{m.peers.length + 1} peers</span> : null}
+                        <span className="rounded border border-sd-line-soft px-1 py-0.5 font-mono text-[8px] text-sd-sec-mid">{new Date(m.receivedAt).toTimeString().slice(0, 5)}</span>
+                        {m.attachments.length ? <span className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft px-1 py-0.5 font-mono text-[8px] text-sd-sec-mid"><Paperclip className="h-2.5 w-2.5" />{m.attachments.length} attach</span> : null}
+                        {m.urls.length ? <span className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft px-1 py-0.5 font-mono text-[8px] text-sd-sec-mid"><Link2 className="h-2.5 w-2.5" />{m.urls.length} link{m.urls.length > 1 ? 's' : ''}</span> : null}
+                        {m.peers.length ? <span className="inline-flex items-center gap-0.5 rounded border border-sd-line-soft px-1 py-0.5 font-mono text-[8px] text-sd-sec-mid"><Users className="h-2.5 w-2.5" />×{m.peers.length + 1} peers</span> : null}
                       </div>
                     </button>
                   </div>
@@ -425,24 +445,24 @@ export function MailView() {
 
             {/* detail */}
             {sel ? (
-              <div className="max-h-[560px] space-y-4 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 dark:border-zinc-800">
+              <div className="max-h-[560px] space-y-4 overflow-y-auto rounded-xl border border-sd-line bg-sd-surface/50 p-5 dark:border-sd-line">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h2 className="text-[15px] font-bold text-zinc-100">{sel.subject}</h2>
-                    <div className="mt-0.5 font-mono text-[10px] text-zinc-500">{sel.alertId} · received {new Date(sel.receivedAt).toLocaleTimeString([], { hour12: false })} · status {sel.status}{sel.classification ? ` · ${sel.classification}` : ''}</div>
+                    <h2 data-soc-guide="mail.subject" className="text-[15px] font-bold text-sd-ink">{sel.subject}</h2>
+                    <div className="mt-0.5 font-mono text-[10px] text-sd-sec-mid">{sel.alertId} · received {new Date(sel.receivedAt).toLocaleTimeString([], { hour12: false })} · status {sel.status}{sel.classification ? ` · ${sel.classification}` : ''}</div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {/* v81: the Message/Analysis switch, tucked into the toolbar — a
                         small muted segmented pill instead of a loud tab row, so the
                         detail pane reads like a mailbox, not a navigation. Active
                         state stays visible so it's always discoverable. */}
-                    <div className="flex items-center gap-0.5 rounded-md border border-zinc-800/80 bg-zinc-900/60 p-0.5"
+                    <div className="flex items-center gap-0.5 rounded-md border border-sd-line/80 bg-sd-surface/60 p-0.5"
                       title="Message — read the mail exactly as the recipient saw it · Analysis — gateway telemetry: auth, detonation, URLs, blast radius">
                       {([['message', 'Message', Mail], ['analysis', 'Analysis', ShieldQuestion]] as const).map(([id, label, Icon]) => (
                         <button key={id} onClick={() => setViewMode(id)}
                           title={id === 'message' ? 'Read the mail exactly as the recipient saw it' : 'Gateway analysis: authentication, detonation, URLs, blast radius'}
                           className={cn('inline-flex items-center gap-1 rounded px-2 py-1 text-[9px] font-semibold uppercase tracking-wide transition-colors',
-                            viewMode === id ? 'bg-zinc-700/60 text-zinc-200' : 'text-zinc-500 hover:text-zinc-300')}>
+                            viewMode === id ? 'bg-sd-line-soft/60 text-sd-ink-2' : 'text-sd-sec-mid hover:text-sd-sec-strong')}>
                           <Icon className="h-3 w-3" /> {label}
                         </button>
                       ))}
@@ -457,74 +477,74 @@ export function MailView() {
                 {viewMode === 'message' ? (
                   /* ---------------- the message itself (webmail style) ---------------- */
                   msgBusy ? (
-                    <div className="flex items-center justify-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 p-10 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> rendering message…</div>
+                    <div className="flex items-center justify-center gap-2 rounded-lg border border-sd-line bg-sd-surface/50 p-10 text-sm text-sd-sec-mid"><Loader2 className="h-4 w-4 animate-spin" /> rendering message…</div>
                   ) : msgErr ? (
-                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-8 text-center text-sm text-zinc-500">{msgErr} — close and reopen the message, or use the Analysis tab.</div>
+                    <div className="rounded-lg border border-sd-line bg-sd-surface/50 p-8 text-center text-sm text-sd-sec-mid">{msgErr} — close and reopen the message, or use the Analysis tab.</div>
                   ) : message ? (
                     <div className="space-y-3">
                       {/* webmail-style envelope header */}
-                      <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 px-4 py-3">
-                        <div className="text-[15px] font-bold text-zinc-100">{message.subject}</div>
-                        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[11px] text-zinc-400">
-                          <span className="font-semibold text-zinc-200">{message.fromName}</span>
-                          <span className="font-mono text-[10px] text-zinc-500">&lt;{message.from.replace(/^.*<|>.*$/g, '')}&gt;</span>
-                          {message.replyTo ? <span className="font-mono text-[10px] text-zinc-500">· reply-to {message.replyTo}</span> : null}
+                      <div className="rounded-lg border border-sd-line bg-sd-base/40 px-4 py-3">
+                        <div className="text-[15px] font-bold text-sd-ink">{message.subject}</div>
+                        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[11px] text-sd-sec">
+                          <span className="font-semibold text-sd-ink-2">{message.fromName}</span>
+                          <span className="font-mono text-[10px] text-sd-sec-mid">&lt;{message.from.replace(/^.*<|>.*$/g, '')}&gt;</span>
+                          {message.replyTo ? <span className="font-mono text-[10px] text-sd-sec-mid">· reply-to {message.replyTo}</span> : null}
                         </div>
-                        <div className="mt-0.5 font-mono text-[10px] text-zinc-500">to {message.to.slice(0, 4).join(', ')}{message.to.length > 4 ? `, +${message.to.length - 4} more` : ''}{message.cc?.length ? ` · cc ${message.cc.join(', ')}` : ''} · {new Date(message.date).toLocaleString([], { hour12: false })}</div>
+                        <div className="mt-0.5 font-mono text-[10px] text-sd-sec-mid">to {message.to.slice(0, 4).join(', ')}{message.to.length > 4 ? `, +${message.to.length - 4} more` : ''}{message.cc?.length ? ` · cc ${message.cc.join(', ')}` : ''} · {new Date(message.date).toLocaleString([], { hour12: false })}</div>
                       </div>
                       {/* body — reads like the inbox, not like a SOC verdict */}
-                      <div className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/40 px-4 py-4">
+                      <div className="space-y-3 rounded-lg border border-sd-line bg-sd-surface/40 px-4 py-4">
                         {message.body.map((b, i) => {
                           if (b.kind === 'link') {
                             return (
                               <div key={i}>
-                                <div className="text-[12.5px] leading-relaxed text-zinc-200">{b.text}</div>
-                                <a href={b.url} onClick={(ev) => { ev.preventDefault(); pivotIntel(domainOf(b.url ?? '')) }} className="mt-1 inline-block font-mono text-[11px] text-cyan-700 underline decoration-cyan-500/40 hover:decoration-cyan-400 dark:text-cyan-300" title="Pivot this domain in Threat Intel (the link does NOT open)">{b.url}</a>
+                                <div className="text-[12.5px] leading-relaxed text-sd-ink-2">{b.text}</div>
+                                <a href={b.url} onClick={(ev) => { ev.preventDefault(); pivotIntel(domainOf(b.url ?? '')) }} className="mt-1 inline-block font-mono text-[11px] text-sd-cobalt-btn-deep underline decoration-sd-cobalt/40 hover:decoration-sd-cobalt-deep dark:text-sd-cobalt-text" title="Pivot this domain in Threat Intel (the link does NOT open)">{b.url}</a>
                               </div>
                             )
                           }
-                          if (b.kind === 'note') return <div key={i} className="rounded border-l-2 border-zinc-600 bg-zinc-800/30 px-3 py-2 font-mono text-[10.5px] leading-relaxed text-zinc-400">{b.text}</div>
-                          if (b.kind === 'quote') return <div key={i} className="rounded border-l-2 border-zinc-700 bg-zinc-800/20 px-3 py-2 text-[11px] italic leading-relaxed text-zinc-500">{b.text}</div>
-                          if (b.kind === 'signature') return <div key={i} className="mt-2 border-t border-zinc-800 pt-2 text-[10.5px] leading-relaxed text-zinc-500">{b.text}</div>
-                          return <p key={i} className="whitespace-pre-line text-[12.5px] leading-relaxed text-zinc-200">{b.text}</p>
+                          if (b.kind === 'note') return <div key={i} className="rounded border-l-2 border-sd-sec-dim bg-sd-line/30 px-3 py-2 font-mono text-[10.5px] leading-relaxed text-sd-sec">{b.text}</div>
+                          if (b.kind === 'quote') return <div key={i} className="rounded border-l-2 border-sd-line-soft bg-sd-line/20 px-3 py-2 text-[11px] italic leading-relaxed text-sd-sec-mid">{b.text}</div>
+                          if (b.kind === 'signature') return <div key={i} className="mt-2 border-t border-sd-line pt-2 text-[10.5px] leading-relaxed text-sd-sec-mid">{b.text}</div>
+                          return <p key={i} className="whitespace-pre-line text-[12.5px] leading-relaxed text-sd-ink-2">{b.text}</p>
                         })}
                       </div>
                       {/* attachments as a mail client shows them */}
                       {message.attachments.length ? (
                         <div className="flex flex-wrap gap-2">
                           {message.attachments.map((a) => (
-                            <div key={a.name} className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 px-3 py-2">
-                              <Paperclip className="h-3.5 w-3.5 text-zinc-500" />
+                            <div key={a.name} className="flex items-center gap-2 rounded-lg border border-sd-line bg-sd-base/40 px-3 py-2">
+                              <Paperclip className="h-3.5 w-3.5 text-sd-sec-mid" />
                               <div>
-                                <div className="text-[11px] font-medium text-zinc-200">{a.name}</div>
-                                <div className="font-mono text-[9px] text-zinc-500">{a.type} · {a.size}</div>
+                                <div className="text-[11px] font-medium text-sd-ink-2">{a.name}</div>
+                                <div className="font-mono text-[9px] text-sd-sec-mid">{a.type} · {a.size}</div>
                               </div>
                             </div>
                           ))}
-                          <span className="self-center text-[9px] text-zinc-600">attachment content is not opened here — verdicts and hashes live in the Analysis tab</span>
+                          <span className="self-center text-[9px] text-sd-sec-dim">attachment content is not opened here — verdicts and hashes live in the Analysis tab</span>
                         </div>
                       ) : null}
                       {/* v81: quiet footer — raw-source toggle + collapsible guidance,
                           both muted so the message stays the focus. The ⓘ is always
                           there if you want the reminder; it never shouts. */}
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-800/60 pt-2">
-                        <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-zinc-500 transition-colors hover:text-cyan-700 dark:hover:text-cyan-300/80" onClick={() => setShowRaw((v) => !v)}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-sd-line/60 pt-2">
+                        <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-sec-mid transition-colors hover:text-sd-cobalt-btn-deep dark:hover:text-sd-cobalt-text/80" onClick={() => setShowRaw((v) => !v)}
                           title="The full RFC 5322 + MIME message as the gateway received it — Received chain, Authentication-Results, base64 parts">
                           <Braces className="h-3 w-3" /> {showRaw ? 'hide' : 'show'} original source
                         </button>
-                        <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-zinc-500 transition-colors hover:text-zinc-300" onClick={() => setShowHelp((v) => !v)}>
+                        <button className="inline-flex items-center gap-1 text-[9.5px] font-medium text-sd-sec-mid transition-colors hover:text-sd-sec-strong" onClick={() => setShowHelp((v) => !v)}>
                           <Info className="h-3 w-3" /> {showHelp ? 'hide' : 'how this view works'}
                         </button>
                       </div>
                       {showHelp ? (
-                        <p className="rounded border border-zinc-800/60 bg-zinc-900/40 px-3 py-2 text-[9.5px] leading-relaxed text-zinc-500">The body renders exactly what a recipient saw — the lure, the links, the pretext. Authentication results (SPF/DKIM/DMARC), sandbox verdicts and URL reputation are in the original source headers and the Analysis tab (top right): judge the message from its content first, then confirm against the gateway telemetry.</p>
+                        <p className="rounded border border-sd-line/60 bg-sd-surface/40 px-3 py-2 text-[9.5px] leading-relaxed text-sd-sec-mid">The body renders exactly what a recipient saw — the lure, the links, the pretext. Authentication results (SPF/DKIM/DMARC), sandbox verdicts and URL reputation are in the original source headers and the Analysis tab (top right): judge the message from its content first, then confirm against the gateway telemetry.</p>
                       ) : null}
                       {showRaw ? (
-                        <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded border border-zinc-800 bg-zinc-950/70 p-3 font-mono text-[9.5px] leading-relaxed text-zinc-400 dark:border-zinc-800">{message.rawSource}</pre>
+                        <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded border border-sd-line bg-sd-base/70 p-3 font-mono text-[9.5px] leading-relaxed text-sd-sec dark:border-sd-line">{message.rawSource}</pre>
                       ) : null}
                     </div>
                   ) : (
-                    <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-8 text-center text-sm text-zinc-500">Message not loaded — reopen it from the queue.</div>
+                    <div className="rounded-lg border border-sd-line bg-sd-surface/50 p-8 text-center text-sm text-sd-sec-mid">Message not loaded — reopen it from the queue.</div>
                   )
                 ) : (
                   <div className="hidden" />
@@ -532,14 +552,14 @@ export function MailView() {
 
                 {viewMode === 'analysis' ? (<>
                 {/* v22: graded disposition — the verdict, without leaving the mailbox */}
-                <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.04] px-3 py-2.5">
+                <div className="rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/[0.04] px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Disposition</span>
+                    <span data-soc-guide="malware.verdict" className="text-[10px] font-bold uppercase tracking-wider text-sd-sec">Disposition</span>
                     {sel.classification ? (
-                      <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">filed: {sel.classification}</span>
+                      <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-0.5 font-mono text-[10px] font-bold text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">filed: {sel.classification}</span>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
-                        {([['True Positive', 'border-rose-500/50 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300'], ['False Positive', 'border-emerald-500/50 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'], ['Benign True Positive', 'border-amber-500/50 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300']] as const).map(([label, tone]) => (
+                        {([['True Positive', 'border-sd-sevcrit-btn/50 text-sd-sevcrit-btn hover:bg-sd-sevcrit-btn/15 dark:text-sd-sevcrit-soft'], ['False Positive', 'border-sd-mint/50 text-sd-mint-text hover:bg-sd-mint/15 dark:text-sd-mint-text'], ['Benign True Positive', 'border-sd-sevhigh-btn/50 text-sd-sevhigh-text hover:bg-sd-sevhigh-btn/15 dark:text-sd-sevhigh']] as const).map(([label, tone]) => (
                           <button key={label} disabled={dispoBusy}
                             className={cn('rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50', tone)}
                             onClick={() => void classify(sel.alertId, label)}>
@@ -551,28 +571,28 @@ export function MailView() {
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     {sel.phishReported ? (
-                      <span className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"><Flag className="h-3 w-3" /> reported to SEC — gateway campaign pull filed</span>
+                      <span className="inline-flex items-center gap-1 rounded border border-sd-mint/40 bg-sd-mint/10 px-2 py-1 text-[10px] font-bold text-sd-mint-text"><Flag className="h-3 w-3" /> reported to SEC — gateway campaign pull filed</span>
                     ) : (
-                      <Button size="sm" variant="outline" className="h-7 border-amber-500/50 px-2 text-[10px] font-bold text-amber-700 hover:bg-amber-500/15 dark:text-amber-300" disabled={dispoBusy}
+                      <Button size="sm" variant="outline" className="h-7 border-sd-sevhigh-btn/50 px-2 text-[10px] font-bold text-sd-sevhigh-text hover:bg-sd-sevhigh-btn/15 dark:text-sd-sevhigh" disabled={dispoBusy}
                         onClick={() => void reportPhish(sel.alertId)} title="Submit this message to the secure email gateway: pulls matching messages from every mailbox, burns URLs at the proxy, feeds TI. +2 XP">
                         <Flag className="mr-1 h-3 w-3" /> Report phish to SEC
                       </Button>
                     )}
                     {/* v25: SEG mailbox actions — the gateway state actually changes */}
-                    <span className="mx-1 hidden h-4 w-px bg-zinc-700 sm:block" />
+                    <span className="mx-1 hidden h-4 w-px bg-sd-line-soft sm:block" />
                     {(() => {
                       const quarantined = /quarantined by analyst/i.test(sel.deliveryStatus)
                       return (
                         <>
-                          <Button size="sm" variant="outline" className="h-7 border-rose-500/50 px-2 text-[10px] font-bold text-rose-700 hover:bg-rose-500/15 dark:text-rose-300" disabled={dispoBusy || quarantined}
+                          <Button size="sm" variant="outline" className="h-7 border-sd-sevcrit-btn/50 px-2 text-[10px] font-bold text-sd-sevcrit-btn hover:bg-sd-sevcrit-btn/15 dark:text-sd-sevcrit-soft" disabled={dispoBusy || quarantined}
                             onClick={() => void segAction(sel.alertId, 'quarantine')} title="Pull this message from every recipient mailbox (graded — wrong pulls cost trust/XP)">
                             <ShieldBan className="mr-1 h-3 w-3" /> Quarantine
                           </Button>
-                          <Button size="sm" variant="outline" className="h-7 border-emerald-500/50 px-2 text-[10px] font-bold text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300" disabled={dispoBusy || !quarantined}
+                          <Button size="sm" variant="outline" className="h-7 border-sd-mint/50 px-2 text-[10px] font-bold text-sd-mint-text hover:bg-sd-mint/15 dark:text-sd-mint-text" disabled={dispoBusy || !quarantined}
                             onClick={() => void segAction(sel.alertId, 'release')} title="Release held mail back to the mailbox (graded — releasing a live phish is expensive)">
                             <Undo2 className="mr-1 h-3 w-3" /> Release
                           </Button>
-                          <Button size="sm" variant="outline" className="h-7 border-violet-500/50 px-2 text-[10px] font-bold text-violet-700 hover:bg-violet-500/15 dark:text-violet-300" disabled={dispoBusy || !quarantined}
+                          <Button size="sm" variant="outline" className="h-7 border-sd-cobalt/50 px-2 text-[10px] font-bold text-sd-cobalt-dim hover:bg-sd-cobalt/15 dark:text-sd-cobalt-fixed-text" disabled={dispoBusy || !quarantined}
                             onClick={() => void segAction(sel.alertId, 'purge')} title="Estate-wide purge of the quarantined message (graded)">
                             <Trash2 className="mr-1 h-3 w-3" /> Purge
                           </Button>
@@ -580,8 +600,8 @@ export function MailView() {
                       )
                     })()}
                   </div>
-                  <p className="mt-1 text-[9px] leading-relaxed text-zinc-600">Graded exactly like Alert Triage — evidence-first: authentication alone is not a verdict (SPF fails on forwarded mail too); let the attachment detonation, URL reputation and recipient scope decide.</p>
-                  {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">{dispoMsg}</p> : null}
+                  <p className="mt-1 text-[9px] leading-relaxed text-sd-sec-dim">Graded exactly like Alert Triage — evidence-first: authentication alone is not a verdict (SPF fails on forwarded mail too); let the attachment detonation, URL reputation and recipient scope decide.</p>
+                  {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">{dispoMsg}</p> : null}
                 </div>
 
                 {/* v42: AI email analyst — header/auth/URL/detonation coaching */}
@@ -597,17 +617,17 @@ export function MailView() {
                   >
                     {analyst.data ? (
                       <div className="space-y-2.5">
-                        <p className="text-[11.5px] leading-relaxed text-zinc-300">{analyst.data.read}</p>
-                        <div className="rounded border border-zinc-700/70 bg-zinc-900/60 px-2.5 py-1.5">
-                          <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">auth story</span>
-                          <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">{analyst.data.authStory}</p>
+                        <p className="text-[11.5px] leading-relaxed text-sd-sec-strong">{analyst.data.read}</p>
+                        <div className="rounded border border-sd-line-soft/70 bg-sd-surface/60 px-2.5 py-1.5">
+                          <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">auth story</span>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-sd-sec">{analyst.data.authStory}</p>
                         </div>
                         {analyst.data.indicators.length ? (
                           <div className="space-y-1.5">
                             {analyst.data.indicators.map((ind, i) => (
-                              <div key={i} className="rounded border border-zinc-700/70 bg-zinc-900/40 px-2.5 py-1.5">
-                                <div className="text-[11px] font-semibold text-zinc-200">{ind.what}</div>
-                                <div className="mt-0.5 text-[10.5px] leading-relaxed text-zinc-500">{ind.why}</div>
+                              <div key={i} className="rounded border border-sd-line-soft/70 bg-sd-surface/40 px-2.5 py-1.5">
+                                <div className="text-[11px] font-semibold text-sd-ink-2">{ind.what}</div>
+                                <div className="mt-0.5 text-[10.5px] leading-relaxed text-sd-sec-mid">{ind.why}</div>
                               </div>
                             ))}
                           </div>
@@ -615,8 +635,8 @@ export function MailView() {
                         {analyst.data.nextSteps.length ? (
                           <ul className="space-y-1">
                             {analyst.data.nextSteps.map((s, i) => (
-                              <li key={i} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-400">
-                                <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-cyan-400" /> {s}
+                              <li key={i} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-sd-sec">
+                                <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-sd-cobalt-deep" /> {s}
                               </li>
                             ))}
                           </ul>
@@ -629,16 +649,20 @@ export function MailView() {
                 {/* header authentication */}
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
-                    <h3 className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Header authentication (RFC 7601)</h3>
-                    <button className="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-700 hover:text-cyan-600 dark:text-cyan-300/80" onClick={() => setShowRaw((v) => !v)}>
+                    <h3 data-soc-guide="mail.spf-dkim-dmarc" className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Header authentication (RFC 7601)</h3>
+                    <button data-soc-guide="mail.headers" className="inline-flex items-center gap-1 text-[10px] font-semibold text-sd-cobalt-btn-deep hover:text-sd-cobalt-btn dark:text-sd-cobalt-text/80" onClick={() => setShowRaw((v) => !v)}>
                       <Braces className="h-3 w-3" /> {showRaw ? 'hide' : 'show'} raw headers (RFC 5322)
                     </button>
                   </div>
                   <div className="grid gap-1.5 sm:grid-cols-2">
-                    {[['From', sel.from], ['Reply-To', sel.replyTo ?? '— (none set)'], ['Message-ID', sel.messageId], ['Delivery', sel.deliveryStatus], ['SPF', sel.spf], ['DKIM', sel.dkim], ['DMARC', sel.dmarc]].map(([k, v]) => (
-                      <div key={k} className="rounded border border-zinc-800 bg-zinc-950/50 px-2.5 py-1.5 dark:border-zinc-800">
-                        <div className="font-mono text-[8px] uppercase tracking-wider text-zinc-500">{k}</div>
-                        <div className={cn('truncate font-mono text-[11px]', /fail|none/i.test(v) && k !== 'Reply-To' ? 'text-rose-700 dark:text-rose-300' : 'text-zinc-300')} title={v}>{v}</div>
+                    {/* v198: literal anchors for the two dynamic rows so the
+                        registry↔render contract stays statically checkable. */}
+                    <span data-soc-guide="mail.sender" className="hidden" aria-hidden="true" />
+                    <span data-soc-guide="mail.reply-to" className="hidden" aria-hidden="true" />
+                    {AUTH_ROWS(sel).map(([k, guide, v]) => (
+                      <div key={k} {...(guide ? { 'data-soc-guide': guide } : {})} className="rounded border border-sd-line bg-sd-base/50 px-2.5 py-1.5 dark:border-sd-line">
+                        <div className="font-mono text-[8px] uppercase tracking-wider text-sd-sec-mid">{k}</div>
+                        <div className={cn('truncate font-mono text-[11px]', /fail|none/i.test(v) && k !== 'Reply-To' ? 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'text-sd-sec-strong')} title={v}>{v}</div>
                       </div>
                     ))}
                   </div>
@@ -663,41 +687,41 @@ export function MailView() {
                     else signals.push({ good: true, text: 'Reply-To aligned with From (or absent) — no reply-to hijack on this message.' })
                     if (sel.recipients.length >= 3) signals.push({ good: false, text: `Blast radius — ${sel.recipients.length} recipients${sel.peers.length ? ` + ${sel.peers.length} campaign peers` : ''}: this is a spray, not correspondence.` })
                     return (
-                      <div className="mt-2 rounded border border-cyan-500/25 bg-cyan-500/[0.04] p-2.5">
-                        <div className="mb-1 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300"><AlignLeft className="h-3 w-3" /> auth analysis — this message</div>
+                      <div className="mt-2 rounded border border-sd-cobalt/25 bg-sd-cobalt/[0.04] p-2.5">
+                        <div className="mb-1 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-sd-cobalt-btn-deep dark:text-sd-cobalt-text"><AlignLeft className="h-3 w-3" /> auth analysis — this message</div>
                         <ul className="space-y-1">
                           {signals.map((s, i) => (
                             <li key={i} className="flex items-start gap-1.5 text-[10.5px] leading-relaxed">
-                              <span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', s.good ? 'bg-emerald-400' : 'bg-rose-400')} />
-                              <span className="text-zinc-300">{s.text}</span>
+                              <span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', s.good ? 'bg-sd-mint' : 'bg-sd-sevcrit')} />
+                              <span className="text-sd-sec-strong">{s.text}</span>
                             </li>
                           ))}
                         </ul>
                       </div>
                     )
                   })()}
-                  <p className="mt-1.5 text-[9.5px] leading-relaxed text-zinc-600">
+                  <p className="mt-1.5 text-[9.5px] leading-relaxed text-sd-sec-dim">
                     SPF fails when the sending IP is not authorized for the From domain; DKIM missing means no cryptographic signature to verify; DMARC is the policy that ties both — fail + p=quarantine/reject is the gateway&apos;s strongest signal, yet none of it is proof: lookalike domains pass everything, and forwarded mail fails SPF legitimately. Align the verdict with the payload and URL evidence below.
                   </p>
                   {showRaw ? (
-                    <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap rounded border border-zinc-800 bg-zinc-950/70 p-3 font-mono text-[9.5px] leading-relaxed text-zinc-400 dark:border-zinc-800">{rawHeaders(sel)}</pre>
+                    <pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap rounded border border-sd-line bg-sd-base/70 p-3 font-mono text-[9.5px] leading-relaxed text-sd-sec dark:border-sd-line">{rawHeaders(sel)}</pre>
                   ) : null}
                 </div>
 
                 {/* attachments — detonation */}
                 {sel.attachments.length > 0 && (
                   <div>
-                    <h3 className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500"><FileWarning className="h-3 w-3" /> Attachments — sandbox detonation</h3>
+                    <h3 data-soc-guide="mail.attachments" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><FileWarning className="h-3 w-3" /> Attachments — sandbox detonation</h3>
                     <div className="space-y-1.5">
                       {sel.attachments.map((a, i) => (
-                        <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-950/50 px-3 py-2 dark:border-zinc-800">
+                        <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-sd-line bg-sd-base/50 px-3 py-2 dark:border-sd-line">
                           <div className="min-w-0">
-                            <div className="truncate text-[12px] font-medium text-zinc-200">{a.name} <span className="font-mono text-[9px] text-zinc-500">({a.type} · {a.size})</span></div>
-                            <button className="truncate font-mono text-[9px] text-violet-700 hover:underline dark:text-violet-300/80" title="Pivot this hash in Threat Intel" onClick={() => pivotIntel(a.sha256)}>
+                            <div className="truncate text-[12px] font-medium text-sd-ink-2">{a.name} <span className="font-mono text-[9px] text-sd-sec-mid">({a.type} · {a.size})</span></div>
+                            <button className="truncate font-mono text-[9px] text-sd-cobalt-dim hover:underline dark:text-sd-cobalt-fixed-text/80" title="Pivot this hash in Threat Intel" onClick={() => pivotIntel(a.sha256)}>
                               sha256 {a.sha256}
                             </button>
                           </div>
-                          <span className={cn('rounded border px-2 py-0.5 font-mono text-[9px] font-bold uppercase', isBadVerdict(a.sandboxVerdict) ? 'border-rose-500/50 bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300')}>{a.sandboxVerdict}</span>
+                          <span className={cn('rounded border px-2 py-0.5 font-mono text-[9px] font-bold uppercase', isBadVerdict(a.sandboxVerdict) ? 'border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text')}>{a.sandboxVerdict}</span>
                         </div>
                       ))}
                     </div>
@@ -708,18 +732,18 @@ export function MailView() {
                 {sel.detonation ? (
                   <div>
                     <div className="mb-1.5 flex items-center justify-between">
-                      <h3 className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300"><Workflow className="h-3 w-3" /> Payload detonation — executed on an endpoint</h3>
-                      <button className="text-[10px] font-semibold text-cyan-700 hover:text-cyan-600 dark:text-cyan-300/80" onClick={() => { setCaseId(sel.alertId); setTab('malware') }}>
+                      <h3 className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sevcrit-btn dark:text-sd-sevcrit-soft"><Workflow className="h-3 w-3" /> Payload detonation — executed on an endpoint</h3>
+                      <button className="text-[10px] font-semibold text-sd-cobalt-btn-deep hover:text-sd-cobalt-btn dark:text-sd-cobalt-text/80" onClick={() => { setCaseId(sel.alertId); setTab('malware') }}>
                         open full sandbox case →
                       </button>
                     </div>
-                    <div className="space-y-1 rounded border border-rose-500/30 bg-rose-500/5 p-2.5">
-                      <div className="font-mono text-[9px] text-zinc-500">{sel.detonation.deviceId} ({sel.detonation.os}) · verdict {sel.detonation.sandboxVerdict ?? 'pending'}</div>
+                    <div className="space-y-1 rounded border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/5 p-2.5">
+                      <div className="font-mono text-[9px] text-sd-sec-mid">{sel.detonation.deviceId} ({sel.detonation.os}) · verdict {sel.detonation.sandboxVerdict ?? 'pending'}</div>
                       {sel.detonation.processTree.map((p) => (
                         <div key={p.pid} className="flex items-baseline gap-2 font-mono text-[10px] leading-relaxed">
-                          <span className="w-10 shrink-0 text-zinc-500">#{p.pid}</span>
-                          <span className={cn('shrink-0 font-bold', p.verdict && isBadVerdict(p.verdict) ? 'text-rose-700 dark:text-rose-300' : 'text-cyan-700 dark:text-cyan-200/80')}>{p.name ?? '?'}</span>
-                          {p.cmd ? <span className="truncate text-zinc-500" title={p.cmd}>{p.cmd}</span> : null}
+                          <span className="w-10 shrink-0 text-sd-sec-mid">#{p.pid}</span>
+                          <span className={cn('shrink-0 font-bold', p.verdict && isBadVerdict(p.verdict) ? 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'text-sd-cobalt-btn-deep dark:text-sd-cobalt-pale/80')}>{p.name ?? '?'}</span>
+                          {p.cmd ? <span className="truncate text-sd-sec-mid" title={p.cmd}>{p.cmd}</span> : null}
                         </div>
                       ))}
                     </div>
@@ -729,14 +753,14 @@ export function MailView() {
                 {/* URLs */}
                 {sel.urls.length > 0 && (
                   <div>
-                    <h3 className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500"><Link2 className="h-3 w-3" /> URLs — reputation</h3>
+                    <h3 data-soc-guide="mail.urls" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Link2 className="h-3 w-3" /> URLs — reputation</h3>
                     <div className="space-y-1.5">
                       {sel.urls.map((u, i) => (
-                        <div key={i} className="flex items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-950/50 px-3 py-1.5 dark:border-zinc-800">
-                          <button className="truncate font-mono text-[10px] text-cyan-700 hover:underline dark:text-cyan-200/80" title="Pivot this domain in Threat Intel" onClick={() => pivotIntel(domainOf(u.url))}>
+                        <div key={i} className="flex items-center justify-between gap-2 rounded border border-sd-line bg-sd-base/50 px-3 py-1.5 dark:border-sd-line">
+                          <button className="truncate font-mono text-[10px] text-sd-cobalt-btn-deep hover:underline dark:text-sd-cobalt-pale/80" title="Pivot this domain in Threat Intel" onClick={() => pivotIntel(domainOf(u.url))}>
                             {u.url}
                           </button>
-                          <span className={cn('shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase', isBadVerdict(u.verdict) ? 'border-rose-500/50 text-rose-700 dark:text-rose-300' : 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300')}>{u.verdict}</span>
+                          <span className={cn('shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase', isBadVerdict(u.verdict) ? 'border-sd-sevcrit-btn/50 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'border-sd-mint/40 text-sd-mint-text')}>{u.verdict}</span>
                         </div>
                       ))}
                     </div>
@@ -745,15 +769,15 @@ export function MailView() {
 
                 {/* recipients + campaign peers */}
                 <div>
-                  <h3 className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500"><Users className="h-3 w-3" /> Recipients & campaign blast radius</h3>
+                  <h3 data-soc-guide="mail.recipients" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Users className="h-3 w-3" /> Recipients & campaign blast radius</h3>
                   <div className="flex flex-wrap gap-1">
-                    {sel.recipients.map((r) => <span key={r} className="rounded bg-zinc-800/70 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">{r}</span>)}
+                    {sel.recipients.map((r) => <span key={r} className="rounded bg-sd-line/70 px-1.5 py-0.5 font-mono text-[10px] text-sd-sec-strong">{r}</span>)}
                   </div>
                   {sel.peers.length > 0 && (
                     <div className="mt-2 space-y-1">
                       {sel.peers.map((p) => (
-                        <button key={p.id} onClick={() => openInTriage(p.id)} className="flex w-full items-center justify-between gap-2 rounded border border-violet-500/30 bg-violet-500/5 px-2.5 py-1.5 text-left transition-colors hover:bg-violet-500/15">
-                          <span className="truncate text-[11px] text-violet-700 dark:text-violet-200">{p.title}</span>
+                        <button key={p.id} onClick={() => openInTriage(p.id)} className="flex w-full items-center justify-between gap-2 rounded border border-sd-cobalt/30 bg-sd-cobalt/5 px-2.5 py-1.5 text-left transition-colors hover:bg-sd-cobalt/15">
+                          <span className="truncate text-[11px] text-sd-cobalt-dim dark:text-sd-cobalt-fixed">{p.title}</span>
                           <span className={cn('shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', sevTone(p.severity))}>{p.severity}</span>
                         </button>
                       ))}
@@ -763,54 +787,54 @@ export function MailView() {
                 </>) : null}
               </div>
             ) : (
-              <div className="flex max-h-[560px] items-center justify-center rounded-xl border border-dashed border-zinc-800 text-sm text-zinc-500"><ShieldAlert className="mr-2 h-4 w-4" /> Select a message to inspect headers, detonation and blast radius.</div>
+              <div className="flex max-h-[560px] items-center justify-center rounded-xl border border-dashed border-sd-line text-sm text-sd-sec-mid"><ShieldAlert className="mr-2 h-4 w-4" /> Select a message to inspect headers, detonation and blast radius.</div>
             )}
           </div>
         )
       ) : (
         /* ---------------- malware bench ---------------- */
         wire.malware.length === 0 ? (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-10 text-center text-sm text-zinc-500">No endpoint/sandbox cases in the current pool yet.</div>
+          <div className="rounded-xl border border-sd-line bg-sd-surface/50 p-10 text-center text-sm text-sd-sec-mid">No endpoint/sandbox cases in the current pool yet.</div>
         ) : (
           <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
             <div className="min-w-0">
               {/* v24: bench search */}
               <div className="relative mb-2">
-                <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600" />
+                <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" />
                 <input value={caseQ} onChange={(e) => setCaseQ(e.target.value)} placeholder="Search host, verdict, ATT&CK, user…"
-                  className="h-8 w-full rounded border border-zinc-700 bg-zinc-900 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-violet-500/60 focus:outline-none" />
+                  className="h-8 w-full rounded border border-sd-line-soft bg-sd-surface pl-7 pr-2 text-xs text-sd-ink-2 placeholder:text-sd-sec-dim focus:border-sd-cobalt/60 focus:outline-none" />
               </div>
               <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
                 {caseList.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-zinc-800 p-6 text-center text-xs text-zinc-500">No cases match this search — clear it to see the full bench.</div>
+                  <div className="rounded-lg border border-dashed border-sd-line p-6 text-center text-xs text-sd-sec-mid">No cases match this search — clear it to see the full bench.</div>
                 ) : caseList.map((c) => (
                 <button key={c.alertId} onClick={() => setCaseId(c.alertId)}
-                  className={cn('w-full rounded-lg border p-3 text-left transition-colors', caseId === c.alertId ? 'border-violet-500/50 bg-violet-500/10' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-500 dark:hover:border-zinc-600')}>
+                  className={cn('w-full rounded-lg border p-3 text-left transition-colors', caseId === c.alertId ? 'border-sd-cobalt/50 bg-sd-cobalt/10' : 'border-sd-line bg-sd-surface/50 hover:border-sd-sec-mid dark:hover:border-sd-sec-dim')}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[12px] font-semibold text-zinc-200">{c.title}</span>
+                    <span className="truncate text-[12px] font-semibold text-sd-ink-2">{c.title}</span>
                     <span className={cn('shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', sevTone(c.severity))}>{c.severity}</span>
                   </div>
-                  <div className="mt-1 font-mono text-[10px] text-zinc-500">{c.hostname ?? c.deviceId} · {c.user ?? c.loggedInUser}</div>
-                  {c.sandboxVerdict ? <div className="mt-1 truncate font-mono text-[9px] text-rose-700 dark:text-rose-300/80">{c.sandboxVerdict}</div> : null}
+                  <div className="mt-1 font-mono text-[10px] text-sd-sec-mid">{c.hostname ?? c.deviceId} · {c.user ?? c.loggedInUser}</div>
+                  {c.sandboxVerdict ? <div className="mt-1 truncate font-mono text-[9px] text-sd-sevcrit-btn dark:text-sd-sevcrit-soft/80">{c.sandboxVerdict}</div> : null}
                 </button>
               ))}
               </div>
             </div>
             {selCase ? (
-              <div className="max-h-[560px] space-y-4 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 dark:border-zinc-800">
+              <div className="max-h-[560px] space-y-4 overflow-y-auto rounded-xl border border-sd-line bg-sd-surface/50 p-5 dark:border-sd-line">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h2 className="text-[15px] font-bold text-zinc-100">{selCase.title}</h2>
-                    <div className="mt-0.5 font-mono text-[10px] text-zinc-500">{selCase.alertId} · {selCase.deviceId} ({selCase.os}) · user {selCase.loggedInUser}</div>
+                    <h2 className="text-[15px] font-bold text-sd-ink">{selCase.title}</h2>
+                    <div className="mt-0.5 font-mono text-[10px] text-sd-sec-mid">{selCase.alertId} · {selCase.deviceId} ({selCase.os}) · user {selCase.loggedInUser}</div>
                     {selCase.attackId ? (
                       <div className="mt-1 flex flex-wrap items-center gap-1">
-                        <span className="rounded border border-violet-500/40 bg-violet-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-violet-700 dark:text-violet-300">ATT&CK {selCase.attackId}</span>
-                        {selCase.attackName ? <span className="text-[10px] text-zinc-500">{selCase.attackName}</span> : null}
+                        <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-cobalt-dim dark:text-sd-cobalt-fixed-text">ATT&CK {selCase.attackId}</span>
+                        {selCase.attackName ? <span className="text-[10px] text-sd-sec-mid">{selCase.attackName}</span> : null}
                       </div>
                     ) : null}
                   </div>
                   <div className="flex items-center gap-2">
-                    {selCase.sandboxVerdict ? <span className="rounded border border-rose-500/50 bg-rose-500/10 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-rose-700 dark:text-rose-300">{selCase.sandboxVerdict}</span> : null}
+                    {selCase.sandboxVerdict ? <span className="rounded border border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-sd-sevcrit-btn dark:text-sd-sevcrit-soft">{selCase.sandboxVerdict}</span> : null}
                     <Button size="sm" variant="outline" className="text-[10px]" onClick={() => openInTriage(selCase.alertId)}>
                       <ExternalLink className="mr-1 h-3 w-3" /> Investigate
                     </Button>
@@ -818,17 +842,17 @@ export function MailView() {
                 </div>
 
                 {/* v22: graded disposition on the bench too */}
-                <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.04] px-3 py-2.5">
+                <div className="rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/[0.04] px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Disposition</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec">Disposition</span>
                     {/* v25 fix: gate on classification (survives Escalated/Resolved),
                         not status — buttons used to resurrect after hand-off and
                         the API then rejected the re-classify. */}
                     {selCase.classification ? (
-                      <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">filed — {selCase.classification} · see Alert Triage</span>
+                      <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-0.5 font-mono text-[10px] font-bold text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">filed — {selCase.classification} · see Alert Triage</span>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
-                        {([['True Positive', 'border-rose-500/50 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300'], ['False Positive', 'border-emerald-500/50 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'], ['Benign True Positive', 'border-amber-500/50 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300']] as const).map(([label, tone]) => (
+                        {([['True Positive', 'border-sd-sevcrit-btn/50 text-sd-sevcrit-btn hover:bg-sd-sevcrit-btn/15 dark:text-sd-sevcrit-soft'], ['False Positive', 'border-sd-mint/50 text-sd-mint-text hover:bg-sd-mint/15 dark:text-sd-mint-text'], ['Benign True Positive', 'border-sd-sevhigh-btn/50 text-sd-sevhigh-text hover:bg-sd-sevhigh-btn/15 dark:text-sd-sevhigh']] as const).map(([label, tone]) => (
                           <button key={label} disabled={dispoBusy}
                             className={cn('rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50', tone)}
                             onClick={() => void classify(selCase.alertId, label)}>
@@ -838,19 +862,19 @@ export function MailView() {
                       </div>
                     )}
                   </div>
-                  {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">{dispoMsg}</p> : null}
+                  {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">{dispoMsg}</p> : null}
                 </div>
 
                 {/* process tree */}
                 <div>
-                  <h3 className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500"><Cpu className="h-3 w-3" /> Process tree (detonation timeline)</h3>
-                  <div className="space-y-1 rounded border border-zinc-800 bg-zinc-950/50 p-2.5 dark:border-zinc-800">
+                  <h3 data-soc-guide="malware.process-tree" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Cpu className="h-3 w-3" /> Process tree (detonation timeline)</h3>
+                  <div className="space-y-1 rounded border border-sd-line bg-sd-base/50 p-2.5 dark:border-sd-line">
                     {selCase.processTree.map((p) => (
                       <div key={p.pid} className="flex items-baseline gap-2 font-mono text-[10px] leading-relaxed">
-                        <span className="w-10 shrink-0 text-zinc-500">#{p.pid}</span>
-                        <span className={cn('shrink-0 font-bold', p.verdict && isBadVerdict(p.verdict) ? 'text-rose-700 dark:text-rose-300' : 'text-cyan-700 dark:text-cyan-200/80')}>{p.name ?? '?'}</span>
-                        {p.cmd ? <span className="truncate text-zinc-500" title={p.cmd}>{p.cmd}</span> : null}
-                        {p.verdict && isBadVerdict(p.verdict) ? <span className="ml-auto shrink-0 rounded border border-rose-500/40 px-1 font-bold uppercase text-rose-700 dark:text-rose-300">{p.verdict}</span> : null}
+                        <span className="w-10 shrink-0 text-sd-sec-mid">#{p.pid}</span>
+                        <span className={cn('shrink-0 font-bold', p.verdict && isBadVerdict(p.verdict) ? 'text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'text-sd-cobalt-btn-deep dark:text-sd-cobalt-pale/80')}>{p.name ?? '?'}</span>
+                        {p.cmd ? <span className="truncate text-sd-sec-mid" title={p.cmd}>{p.cmd}</span> : null}
+                        {p.verdict && isBadVerdict(p.verdict) ? <span className="ml-auto shrink-0 rounded border border-sd-sevcrit-btn/40 px-1 font-bold uppercase text-sd-sevcrit-btn dark:text-sd-sevcrit-soft">{p.verdict}</span> : null}
                       </div>
                     ))}
                   </div>
@@ -859,9 +883,9 @@ export function MailView() {
                 {/* C2 / network indicators */}
                 {selCase.c2.length > 0 && (
                   <div>
-                    <h3 className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500"><Globe className="h-3 w-3" /> C2 & network indicators (sandbox traffic)</h3>
+                    <h3 data-soc-guide="malware.network" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Globe className="h-3 w-3" /> C2 & network indicators (sandbox traffic)</h3>
                     <div className="space-y-1">
-                      {selCase.c2.map((c, i) => <div key={i} className="rounded border border-rose-500/30 bg-rose-500/5 px-2 py-1 font-mono text-[9.5px] text-rose-700 dark:text-rose-200/90">{c}</div>)}
+                      {selCase.c2.map((c, i) => <div key={i} className="rounded border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/5 px-2 py-1 font-mono text-[9.5px] text-sd-sevcrit-btn dark:text-sd-sevcrit-soft/90">{c}</div>)}
                     </div>
                   </div>
                 )}
@@ -869,15 +893,15 @@ export function MailView() {
                 {/* dropped files */}
                 {selCase.files.length > 0 && (
                   <div>
-                    <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Dropped files & actions</h3>
+                    <h3 data-soc-guide="malware.file-metadata" className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Dropped files & actions</h3>
                     <div className="space-y-1">
                       {selCase.files.map((f, i) => (
-                        <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-950/50 px-2.5 py-1.5 dark:border-zinc-800">
-                          <span className="truncate font-mono text-[10px] text-zinc-300">{f.path}</span>
+                        <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-sd-line bg-sd-base/50 px-2.5 py-1.5 dark:border-sd-line">
+                          <span className="truncate font-mono text-[10px] text-sd-sec-strong">{f.path}</span>
                           <span className="flex shrink-0 items-center gap-1.5">
-                            <span className="font-mono text-[9px] text-zinc-500">{/^[a-f0-9]{64}$/i.test(f.sha256) ? `${f.sha256.slice(0, 16)}…` : f.sha256}</span>
-                            <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase', isBadVerdict(f.verdict) ? 'border-rose-500/40 text-rose-700 dark:text-rose-300' : 'border-zinc-700 text-zinc-500')}>{f.verdict}</span>
-                            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[8px] text-zinc-400">{f.action}</span>
+                            <span className="font-mono text-[9px] text-sd-sec-mid">{/^[a-f0-9]{64}$/i.test(f.sha256) ? `${f.sha256.slice(0, 16)}…` : f.sha256}</span>
+                            <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase', isBadVerdict(f.verdict) ? 'border-sd-sevcrit-btn/40 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'border-sd-line-soft text-sd-sec-mid')}>{f.verdict}</span>
+                            <span className="rounded bg-sd-line px-1.5 py-0.5 font-mono text-[8px] text-sd-sec">{f.action}</span>
                           </span>
                         </div>
                       ))}
@@ -888,39 +912,39 @@ export function MailView() {
                 {/* persistence + IOCs */}
                 {(selCase.persistence.length > 0 || selCase.registry.length > 0) && (
                   <div>
-                    <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Persistence established</h3>
-                    <ul className="space-y-1 text-[11px] text-zinc-300">
-                      {selCase.persistence.map((p, i) => <li key={i} className="rounded border border-amber-500/30 bg-amber-500/5 px-2 py-1">⚓ {p}</li>)}
-                      {selCase.registry.map((r, i) => <li key={i} className="rounded border border-amber-500/30 bg-amber-500/5 px-2 py-1 font-mono text-[10px]">⚓ {r.key} = {r.value}</li>)}
+                    <h3 data-soc-guide="malware.registry" className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Persistence established</h3>
+                    <ul className="space-y-1 text-[11px] text-sd-sec-strong">
+                      {selCase.persistence.map((p, i) => <li key={i} className="rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/5 px-2 py-1">⚓ {p}</li>)}
+                      {selCase.registry.map((r, i) => <li key={i} className="rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/5 px-2 py-1 font-mono text-[10px]">⚓ {r.key} = {r.value}</li>)}
                     </ul>
                   </div>
                 )}
                 <div>
-                  <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Extracted IOCs — click to pivot in Threat Intel</h3>
+                  <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Extracted IOCs — click to pivot in Threat Intel</h3>
                   <div className="space-y-1.5">
                     {selCase.iocs.hashes.map((h) => (
-                      <button key={h} className="block w-full truncate rounded border border-zinc-800 bg-zinc-950/50 px-2 py-1 text-left font-mono text-[9.5px] text-violet-700 transition-colors hover:border-violet-500/50 dark:border-zinc-800 dark:text-violet-200/80" onClick={() => pivotIntel(h)}>
+                      <button key={h} className="block w-full truncate rounded border border-sd-line bg-sd-base/50 px-2 py-1 text-left font-mono text-[9.5px] text-sd-cobalt-dim transition-colors hover:border-sd-cobalt/50 dark:border-sd-line dark:text-sd-cobalt-fixed/80" onClick={() => pivotIntel(h)}>
                         sha256 · {h}
                       </button>
                     ))}
                     {selCase.iocs.domains.map((d) => (
-                      <button key={d} className="block w-full rounded border border-zinc-800 bg-zinc-950/50 px-2 py-1 text-left font-mono text-[9.5px] text-cyan-700 transition-colors hover:border-cyan-500/50 dark:border-zinc-800 dark:text-cyan-200/80" onClick={() => pivotIntel(d)}>
+                      <button key={d} className="block w-full rounded border border-sd-line bg-sd-base/50 px-2 py-1 text-left font-mono text-[9.5px] text-sd-cobalt-btn-deep transition-colors hover:border-sd-cobalt/50 dark:border-sd-line dark:text-sd-cobalt-pale/80" onClick={() => pivotIntel(d)}>
                         domain · {d}
                       </button>
                     ))}
                     {selCase.iocs.ips.map((ip) => (
-                      <button key={ip} className="block w-full rounded border border-zinc-800 bg-zinc-950/50 px-2 py-1 text-left font-mono text-[9.5px] text-amber-700 transition-colors hover:border-amber-500/50 dark:border-zinc-800 dark:text-amber-200/80" onClick={() => pivotIntel(ip)}>
+                      <button key={ip} className="block w-full rounded border border-sd-line bg-sd-base/50 px-2 py-1 text-left font-mono text-[9.5px] text-sd-sevhigh-text transition-colors hover:border-sd-sevhigh-btn/50 dark:border-sd-line dark:text-sd-sevhigh-text/80" onClick={() => pivotIntel(ip)}>
                         ip · {ip}
                       </button>
                     ))}
                     {selCase.iocs.hashes.length + selCase.iocs.domains.length + selCase.iocs.ips.length === 0 ? (
-                      <p className="text-[11px] italic text-zinc-500">No well-formed IOCs extracted from this case — check the process tree and network evidence manually.</p>
+                      <p className="text-[11px] italic text-sd-sec-mid">No well-formed IOCs extracted from this case — check the process tree and network evidence manually.</p>
                     ) : null}
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="flex max-h-[560px] items-center justify-center rounded-xl border border-dashed border-zinc-800 text-sm text-zinc-500"><Bug className="mr-2 h-4 w-4" /> Select a case for the sandbox artifact panel.</div>
+              <div className="flex max-h-[560px] items-center justify-center rounded-xl border border-dashed border-sd-line text-sm text-sd-sec-mid"><Bug className="mr-2 h-4 w-4" /> Select a case for the sandbox artifact panel.</div>
             )}
           </div>
         )

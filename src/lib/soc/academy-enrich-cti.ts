@@ -15,7 +15,7 @@ export const CTI_ENRICH: TrackEnrichment = {
 
   'cti-01': {
     intro: 'Intelligence is not information; it is information collected against requirements, analyzed against alternatives, and delivered to someone who must decide. This lesson grounds the intelligence lifecycle and PIRs (priority intelligence requirements) — the mechanism that turns "we should know about threats" into a prioritized, answerable program.',
-    prereqs: ['l2-05'],
+    prereqs: ['m0-03', 'l2-05'],
     baseline: [
       { context: 'Requirements discipline', normal: 'Written PIRs tied to decisions (which stacks we run, what we must patch first, what hunts we schedule); every collection activity traceable to a requirement', suspicious: 'Collection driven by curiosity and vendor volume; "requirements" that are topic lists with no decision attached; intelligence products nobody asked for answering questions nobody has', note: 'The PIR is a question WITH a decision behind it: no decision, no requirement — and the discipline is refusing to collect what serves nothing' },
       { context: 'Lifecycle operation', normal: 'Requirements → collection → processing → analysis → dissemination cycling with feedback; each stage\'s outputs feed the next deliberately', suspicious: 'The "lifecycle" as a poster: collection without requirements, analysis without alternatives, dissemination without feedback; the loop never closing', note: 'The loop is the product: feedback from consumers reshapes requirements — an intelligence program that does not change its questions has stopped learning' },

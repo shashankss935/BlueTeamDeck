@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server'
 import { runWorldWatch } from '@/lib/soc/world-watch'
 import { getWorldWatchReports } from '@/lib/soc/store'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 300
+export const maxDuration = 60
 
 // GET — radar scan history (newest first)
 export async function GET() {
@@ -18,9 +19,19 @@ export async function GET() {
 // POST — run one live scan: web search → AI analysis → inject alerts →
 // update incidents → store the report. mode: 'quick' (4 queries / 2 findings)
 // or 'deep' (7 queries / 3 findings).
+// v199 U2: guarded — the most expensive unauthenticated route on the
+// platform (web search + AI + engine inject, maxDuration 60) gets the
+// per-IP throttle + body cap. 4 scans/min is far above human cadence.
 export async function POST(req: Request) {
   try {
-    const body = (await req.json().catch(() => ({}))) as { mode?: 'quick' | 'deep' }
+    const g = await guard(req, {
+      route: 'world-watch',
+      limit: 4,
+      windowMs: 60_000,
+      fields: { mode: { kind: 'string', max: 10, optional: true } },
+    })
+    if (!g.ok) return NextResponse.json(await g.response!.json(), { status: g.response!.status })
+    const body = (g.body ?? {}) as { mode?: 'quick' | 'deep' }
     const mode = body.mode === 'deep' ? 'deep' : 'quick'
     const report = await runWorldWatch(mode)
     return NextResponse.json({ report })

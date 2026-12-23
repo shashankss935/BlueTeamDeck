@@ -38,41 +38,54 @@ export function useCountUp(target: number, duration = 550): number {
 
 export const SEV_ORDER: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Info']
 
+/** Signal Desk v6.1 — the severity glyph language: ▲◆●■ */
+export const SEV_GLYPH: Record<string, string> = {
+  Critical: '▲', High: '◆', Medium: '●', Low: '■', Info: '○',
+}
+
 export function sevColor(s: string): string {
   switch (s) {
-    case 'Critical': return 'text-red-400'
-    case 'High': return 'text-orange-400'
-    case 'Medium': return 'text-yellow-400'
-    case 'Low': return 'text-blue-400'
-    default: return 'text-zinc-400'
+    case 'Critical': return 'text-sd-sevcrit'
+    case 'High': return 'text-sd-orange-btn'
+    case 'Medium': return 'text-sd-sevhigh'
+    case 'Low': return 'text-sd-sevlow-deep'
+    default: return 'text-sd-sec'
   }
 }
 
 export function sevBg(s: string): string {
   switch (s) {
-    case 'Critical': return 'bg-red-500/15 text-red-400 border-red-500/30'
-    case 'High': return 'bg-orange-500/15 text-orange-400 border-orange-500/30'
-    case 'Medium': return 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30'
-    case 'Low': return 'bg-blue-500/15 text-blue-400 border-blue-500/30'
-    default: return 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30'
+    case 'Critical': return 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit border-sd-sevcrit-btn-soft/30'
+    case 'High': return 'bg-sd-orange-btn/15 text-sd-orange-btn border-sd-orange-btn/30'
+    case 'Medium': return 'bg-sd-sevhigh-btn-yellow/15 text-sd-sevhigh border-sd-sevhigh-btn-yellow/30'
+    case 'Low': return 'bg-sd-sevlow/15 text-sd-sevlow-deep border-sd-sevlow/30'
+    default: return 'bg-sd-sec-mid/15 text-sd-sec border-sd-sec-mid/30'
   }
 }
 
+/** Signal Desk severity chip — the design preview's .sev-chip idiom:
+ * hairline pill, glyph, mono-numeric tracking, token-driven ink. */
 export function SeverityBadge({ s, className }: { s: string; className?: string }) {
+  const tone =
+    s === 'Critical' ? 'sev-chip crit'
+    : s === 'High' ? 'sev-chip high'
+    : s === 'Medium' ? 'sev-chip med'
+    : s === 'Low' ? 'sev-chip low'
+    : 'sev-chip'
   return (
-    <span className={cn('inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider', sevBg(s), className)}>
-      {s}
+    <span className={cn(tone, className)}>
+      {SEV_GLYPH[s] ?? '○'} {s}
     </span>
   )
 }
 
 export function StatusBadge({ s }: { s: AlertStatus }) {
   const map: Record<AlertStatus, string> = {
-    New: 'bg-red-500/15 text-red-400 border-red-500/30',
-    Investigating: 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30',
-    Classified: 'bg-teal-500/15 text-teal-400 border-teal-500/30',
-    Escalated: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
-    Resolved: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+    New: 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit border-sd-sevcrit-btn-soft/30',
+    Investigating: 'bg-sd-sevhigh-btn-yellow/15 text-sd-sevhigh border-sd-sevhigh-btn-yellow/30',
+    Classified: 'bg-sd-mint/15 text-sd-mint border-sd-mint/30',
+    Escalated: 'bg-sd-orange-btn/15 text-sd-orange-btn border-sd-orange-btn/30',
+    Resolved: 'bg-sd-mint/15 text-sd-mint border-sd-mint/30',
   }
   return (
     <span className={cn('inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider', map[s])}>
@@ -83,9 +96,9 @@ export function StatusBadge({ s }: { s: AlertStatus }) {
 
 export function GroundTruthBadge({ g }: { g: GroundTruth }) {
   const map: Record<GroundTruth, string> = {
-    'True Positive': 'bg-red-500/15 text-red-400 border-red-500/30',
-    'False Positive': 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30',
-    'Benign True Positive': 'bg-teal-500/15 text-teal-400 border-teal-500/30',
+    'True Positive': 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit border-sd-sevcrit-btn-soft/30',
+    'False Positive': 'bg-sd-sec-mid/15 text-sd-sec border-sd-sec-mid/30',
+    'Benign True Positive': 'bg-sd-mint/15 text-sd-mint border-sd-mint/30',
   }
   return (
     <span className={cn('inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold', map[g])}>
@@ -126,8 +139,8 @@ export function Spark({ points, stroke, className }: { points: number[]; stroke:
   )
 }
 
-/** v35: the indigo accent ink — single source for sparklines/streams */
-export const ACCENT_INK = '#818cf8'
+/** v35 → v6.1: the cobalt evidence ink — sparklines/streams default */
+export const ACCENT_INK = '#9DB8FF'
 
 export interface KpiDelta {
   text: string
@@ -146,13 +159,13 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
   return (
     <div className="card-hover card-spotlight glass-card rounded-xl p-4">
       <div className="flex items-start justify-between">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-zinc-500">{label}</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-sd-sec-mid">{label}</div>
         {icon ? (
-          <div className="glass-inset flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-800/60">{icon}</div>
+          <div className="glass-inset flex h-7 w-7 items-center justify-center rounded-lg border border-sd-line/60">{icon}</div>
         ) : null}
       </div>
       <div className="mt-1 flex items-baseline gap-2">
-        <div className={cn('font-mono text-2xl font-bold tabular-nums', tone ?? 'text-zinc-100')}>
+        <div className={cn('font-mono text-2xl font-bold tabular-nums', tone ?? 'text-sd-ink')}>
           {numeric != null ? counted : value}
         </div>
         {/* v32: movement pill — “is this getting better or worse” at a glance */}
@@ -161,10 +174,10 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
             className={cn(
               'inline-flex items-center gap-0.5 rounded px-1 py-px align-middle font-mono text-[10px] font-bold tabular-nums',
               delta.dir === 'flat'
-                ? 'bg-zinc-500/10 text-zinc-400'
+                ? 'bg-sd-sec-mid/10 text-sd-sec'
                 : delta.good
-                  ? 'bg-emerald-500/10 text-emerald-400'
-                  : 'bg-red-500/10 text-red-400',
+                  ? 'bg-sd-mint/10 text-sd-mint'
+                  : 'bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit',
             )}
           >
             {delta.dir === 'up' ? '▲' : delta.dir === 'down' ? '▼' : '■'} {delta.text}
@@ -172,14 +185,22 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
         ) : null}
       </div>
       {spark && spark.length > 1 ? <Spark points={spark} stroke={sparkColor ?? ACCENT_INK} /> : null}
-      {sub ? <div className={cn('text-[11px] text-zinc-500', spark && spark.length > 1 ? 'mt-0.5' : 'mt-0.5')}>{sub}</div> : null}
+      {sub ? <div className={cn('text-[11px] text-sd-sec-mid', spark && spark.length > 1 ? 'mt-0.5' : 'mt-0.5')}>{sub}</div> : null}
       {target ? (
-        <div className="mt-1 flex items-center gap-1 border-t border-zinc-800/60 pt-1 text-[9px] uppercase tracking-wider text-zinc-600">
+        <div className="mt-1 flex items-center gap-1 border-t border-sd-line/60 pt-1 text-[9px] uppercase tracking-wider text-sd-sec-dim">
           <Target className="h-2.5 w-2.5" aria-hidden /> {target}
         </div>
       ) : null}
     </div>
   )
+}
+
+/** v122: compact number format for motion readouts (1.2k / 3.4M). */
+export function fmtNum(n: number): string {
+  if (!Number.isFinite(n)) return '—'
+  if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (Math.abs(n) >= 1_000) return `${(n / 1_000).toFixed(1)}k`
+  return String(Math.round(n))
 }
 
 export function Panel({ title, right, children, className }: {
@@ -188,8 +209,8 @@ export function Panel({ title, right, children, className }: {
   return (
     <div className={cn('panel-hover card-spotlight glass-card overflow-hidden rounded-xl', className)}>
       {title ? (
-        <div className="relative flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-          <h3 className="text-[13px] font-semibold tracking-wide text-zinc-100">{title}</h3>
+        <div className="relative flex items-center justify-between border-b border-sd-line px-4 py-3">
+          <h3 className="text-[13px] font-semibold tracking-wide text-sd-ink">{title}</h3>
           {right}
         </div>
       ) : null}
@@ -201,9 +222,9 @@ export function Panel({ title, right, children, className }: {
 export function EmptyState({ icon, title, hint }: { icon?: ReactNode; title: string; hint?: string }) {
   return (
     <div className="animate-fade-up flex flex-col items-center justify-center gap-2 p-8 text-center">
-      {icon ? <div className="text-zinc-500">{icon}</div> : null}
-      <div className="text-sm font-medium text-zinc-400">{title}</div>
-      {hint ? <div className="max-w-sm text-xs text-zinc-500">{hint}</div> : null}
+      {icon ? <div className="text-sd-sec-mid">{icon}</div> : null}
+      <div className="text-sm font-medium text-sd-sec">{title}</div>
+      {hint ? <div className="max-w-sm text-xs text-sd-sec-mid">{hint}</div> : null}
     </div>
   )
 }
@@ -230,12 +251,14 @@ export function fmtClock(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour12: false })
 }
 
+// v183: null-safe — a malformed/missing source renders neutral, never throws
 export function sourceColor(source: string): string {
-  if (source.includes('EDR')) return 'text-rose-300'
-  if (source.includes('NDR') || source.includes('Network')) return 'text-amber-300'
-  if (source.includes('Email')) return 'text-lime-300'
-  if (source.includes('Cloud') || source.includes('K8s')) return 'text-fuchsia-300'
-  if (source.includes('IAM')) return 'text-orange-300'
-  if (source.includes('WAF')) return 'text-red-300'
-  return 'text-zinc-400'
+  if (typeof source !== 'string') return 'text-sd-sec'
+  if (source.includes('EDR')) return 'text-sd-sevcrit-soft'
+  if (source.includes('NDR') || source.includes('Network')) return 'text-sd-sevhigh'
+  if (source.includes('Email')) return 'text-sd-mint'
+  if (source.includes('Cloud') || source.includes('K8s')) return 'text-sd-cobalt-fixed-text'
+  if (source.includes('IAM')) return 'text-sd-orange-ink'
+  if (source.includes('WAF')) return 'text-sd-sevcrit'
+  return 'text-sd-sec'
 }

@@ -1,0 +1,860 @@
+[
+  {
+    "mid": "cloud401-m6",
+    "code": "CLOUD-401",
+    "moduleTitle": "Azure Control Plane Defense",
+    "lessonIds": [
+      "cloud-11",
+      "cloud-12",
+      "cloud-19704"
+    ],
+    "addKeywords": [
+      "oauth"
+    ]
+  },
+  {
+    "mid": "cloud401-m7",
+    "code": "CLOUD-401",
+    "moduleTitle": "AWS Beyond CloudTrail",
+    "lessonIds": [
+      "cloud-13",
+      "cloud-14",
+      "cloud-19705"
+    ],
+    "addKeywords": [
+      "azure",
+      "containers"
+    ]
+  },
+  {
+    "mid": "cloud401-m8",
+    "code": "CLOUD-401",
+    "moduleTitle": "Kubernetes and Container Security",
+    "lessonIds": [
+      "cloud-15",
+      "cloud-16",
+      "cloud-19706"
+    ],
+    "addKeywords": [
+      "packet"
+    ]
+  },
+  {
+    "mid": "cti401-m4",
+    "code": "CTI-401",
+    "moduleTitle": "Technical Intelligence Craft",
+    "lessonIds": [
+      "cti-09",
+      "cti-10"
+    ],
+    "addKeywords": [
+      "hunting",
+      "mitre"
+    ]
+  },
+  {
+    "mid": "det401-m1",
+    "code": "DET-401",
+    "moduleTitle": "Lifecycle and Telemetry Foundations",
+    "lessonIds": [
+      "det-01",
+      "det-02"
+    ],
+    "addKeywords": [
+      "architecture",
+      "containment",
+      "mgmt",
+      "trust",
+      "visibility",
+      "vulnerability"
+    ]
+  },
+  {
+    "mid": "det401-m2",
+    "code": "DET-401",
+    "moduleTitle": "Sigma Authoring and Detection-as-Code",
+    "lessonIds": [
+      "det-03",
+      "det-04"
+    ],
+    "addKeywords": [
+      "engineering"
+    ]
+  },
+  {
+    "mid": "det401-m3",
+    "code": "DET-401",
+    "moduleTitle": "YARA and Efficacy Testing",
+    "lessonIds": [
+      "det-05",
+      "det-06"
+    ],
+    "addKeywords": [
+      "engineering"
+    ]
+  },
+  {
+    "mid": "det401-m4",
+    "code": "DET-401",
+    "moduleTitle": "Tuning Discipline and Intel-Driven Content",
+    "lessonIds": [
+      "det-07",
+      "det-08"
+    ],
+    "addKeywords": [
+      "craft",
+      "encrypted",
+      "mgmt",
+      "vulnerability"
+    ]
+  },
+  {
+    "mid": "det401-m6",
+    "code": "DET-401",
+    "moduleTitle": "Network and Statistical Content",
+    "lessonIds": [
+      "det-11",
+      "det-12"
+    ],
+    "addKeywords": [
+      "architecture",
+      "engineering",
+      "soc"
+    ]
+  },
+  {
+    "mid": "det401-m7",
+    "code": "DET-401",
+    "moduleTitle": "Data Engineering for Detections",
+    "lessonIds": [
+      "det-13",
+      "det-14",
+      "det-19702"
+    ],
+    "addKeywords": [
+      "forensics"
+    ]
+  },
+  {
+    "mid": "det401-m8",
+    "code": "DET-401",
+    "moduleTitle": "Content Governance at Scale",
+    "lessonIds": [
+      "det-15",
+      "det-16",
+      "det-19703"
+    ],
+    "addKeywords": [
+      "architecture"
+    ]
+  },
+  {
+    "mid": "net401-m1",
+    "code": "NET-401",
+    "moduleTitle": "Network Architecture and Packet Fundamentals",
+    "lessonIds": [
+      "net-01",
+      "net-19701"
+    ],
+    "addKeywords": [
+      "architecture",
+      "cloud",
+      "hybrid"
+    ]
+  },
+  {
+    "mid": "net401-m10",
+    "code": "NET-401",
+    "moduleTitle": "Wireless and Remote Edge Monitoring",
+    "lessonIds": [
+      "net-26",
+      "net-19706"
+    ],
+    "addKeywords": [
+      "addressing",
+      "architecture",
+      "routing"
+    ]
+  },
+  {
+    "mid": "net401-m11",
+    "code": "NET-401",
+    "moduleTitle": "Active Validation and Packet Craft",
+    "lessonIds": [
+      "net-27",
+      "net-19707"
+    ],
+    "addKeywords": [
+      "architecture",
+      "wireshark"
+    ]
+  },
+  {
+    "mid": "net401-m13",
+    "code": "NET-401",
+    "moduleTitle": "IDS Rule Craft and Encrypted Traffic Analysis",
+    "lessonIds": [
+      "net-21",
+      "net-22",
+      "net-19708"
+    ],
+    "addKeywords": [
+      "analytics",
+      "azure",
+      "beaconing",
+      "behavioral",
+      "consent",
+      "deep",
+      "dive",
+      "mgmt",
+      "oauth",
+      "plane"
+    ]
+  },
+  {
+    "mid": "net401-m14",
+    "code": "NET-401",
+    "moduleTitle": "Flow Analytics and NDR Operations",
+    "lessonIds": [
+      "net-23",
+      "net-28",
+      "net-19709"
+    ],
+    "addKeywords": [
+      "containers",
+      "kubernetes",
+      "visibility",
+      "wireshark"
+    ]
+  },
+  {
+    "mid": "net401-m15",
+    "code": "NET-401",
+    "moduleTitle": "The 2026 Wire",
+    "lessonIds": [
+      "netu-01",
+      "netu-02"
+    ],
+    "addKeywords": [
+      "ndr"
+    ]
+  },
+  {
+    "mid": "net401-m2",
+    "code": "NET-401",
+    "moduleTitle": "Addressing, Routing and Security Architecture",
+    "lessonIds": [
+      "net-02",
+      "net-03",
+      "net-07",
+      "net-17",
+      "net-18",
+      "net-19702"
+    ],
+    "addKeywords": [
+      "azure",
+      "conditional",
+      "craft",
+      "engineering",
+      "hybrid",
+      "networking",
+      "pim"
+    ]
+  },
+  {
+    "mid": "net401-m3",
+    "code": "NET-401",
+    "moduleTitle": "Protocol Analysis",
+    "lessonIds": [
+      "net-04",
+      "net-06",
+      "net-13",
+      "net-14",
+      "net-19703"
+    ],
+    "addKeywords": [
+      "reconstruction",
+      "routing",
+      "wireshark"
+    ]
+  },
+  {
+    "mid": "net401-m4",
+    "code": "NET-401",
+    "moduleTitle": "Wireshark and Packet Analysis",
+    "lessonIds": [
+      "net-09",
+      "net-19704"
+    ],
+    "addKeywords": [
+      "active",
+      "analytics",
+      "campaigns",
+      "containers",
+      "depth",
+      "hunting",
+      "incident",
+      "kubernetes",
+      "m365",
+      "validation"
+    ]
+  },
+  {
+    "mid": "net401-m5",
+    "code": "NET-401",
+    "moduleTitle": "DNS and Outbound Traffic Investigations",
+    "lessonIds": [
+      "net-05"
+    ],
+    "addKeywords": [
+      "outbound"
+    ]
+  },
+  {
+    "mid": "net401-m6",
+    "code": "NET-401",
+    "moduleTitle": "Beaconing and Command-and-Control Traffic",
+    "lessonIds": [
+      "net-10",
+      "net-11"
+    ],
+    "addKeywords": [
+      "campaigns",
+      "malware"
+    ]
+  },
+  {
+    "mid": "net401-m7",
+    "code": "NET-401",
+    "moduleTitle": "Lateral Movement and Enterprise Protocols",
+    "lessonIds": [
+      "net-15",
+      "net-12"
+    ],
+    "addKeywords": [
+      "enterprise",
+      "reconstruction",
+      "routing"
+    ]
+  },
+  {
+    "mid": "net401-m8",
+    "code": "NET-401",
+    "moduleTitle": "Network Detection and Visibility",
+    "lessonIds": [
+      "net-08",
+      "net-16",
+      "net-19",
+      "net-19705"
+    ],
+    "addKeywords": [
+      "depth",
+      "purple"
+    ]
+  },
+  {
+    "mid": "net401-m9",
+    "code": "NET-401",
+    "moduleTitle": "Network Incident Reconstruction",
+    "lessonIds": [
+      "net-20"
+    ],
+    "addKeywords": [
+      "campaigns",
+      "deep",
+      "dive",
+      "enterprise",
+      "forensics",
+      "hunting",
+      "movement",
+      "protocol",
+      "protocols",
+      "wireshark"
+    ]
+  },
+  {
+    "mid": "soc101-m1",
+    "code": "SOC-101",
+    "moduleTitle": "Introduction to Security Operations",
+    "lessonIds": [
+      "l1-01",
+      "l1-02"
+    ],
+    "addKeywords": [
+      "mitre",
+      "workflow"
+    ]
+  },
+  {
+    "mid": "soc101-m10",
+    "code": "SOC-101",
+    "moduleTitle": "Identity and Directory Basics",
+    "lessonIds": [
+      "l1-18"
+    ],
+    "addKeywords": [
+      "architecture",
+      "detection",
+      "networking",
+      "soc",
+      "trust",
+      "visibility",
+      "zero"
+    ]
+  },
+  {
+    "mid": "soc101-m11",
+    "code": "SOC-101",
+    "moduleTitle": "Practical SIEM Craft",
+    "lessonIds": [
+      "l1-19"
+    ],
+    "addKeywords": [
+      "cloud",
+      "enrichment",
+      "intel",
+      "malware",
+      "threat",
+      "tools",
+      "triage"
+    ]
+  },
+  {
+    "mid": "soc101-m12",
+    "code": "SOC-101",
+    "moduleTitle": "Email Authentication and Web Threats",
+    "lessonIds": [
+      "l1-20",
+      "l1-21"
+    ],
+    "addKeywords": [
+      "identity",
+      "malware"
+    ]
+  },
+  {
+    "mid": "soc101-m13",
+    "code": "SOC-101",
+    "moduleTitle": "Malware, Vulnerabilities and Human Attacks",
+    "lessonIds": [
+      "l1-22",
+      "l1-23",
+      "l1-24"
+    ],
+    "addKeywords": [
+      "networking",
+      "response",
+      "workflow"
+    ]
+  },
+  {
+    "mid": "soc101-m14",
+    "code": "SOC-101",
+    "moduleTitle": "The Analyst Toolkit",
+    "lessonIds": [
+      "l1-25",
+      "l1-26"
+    ],
+    "addKeywords": [
+      "mitre"
+    ]
+  },
+  {
+    "mid": "soc101-m16",
+    "code": "SOC-101",
+    "moduleTitle": "Analyst Scripting: PowerShell, Bash and Python",
+    "lessonIds": [
+      "l1x-script",
+      "l1-19705"
+    ],
+    "addKeywords": [
+      "analytics",
+      "enrichment"
+    ]
+  },
+  {
+    "mid": "soc101-m17",
+    "code": "SOC-101",
+    "moduleTitle": "L1 — Daily SOC Operations and Tool Handling",
+    "lessonIds": [
+      "l1q-01",
+      "l1q-02"
+    ],
+    "addKeywords": [
+      "intel",
+      "mitre",
+      "threat"
+    ]
+  },
+  {
+    "mid": "soc101-m2",
+    "code": "SOC-101",
+    "moduleTitle": "Networking Fundamentals",
+    "lessonIds": [
+      "l1-03",
+      "l1-04"
+    ],
+    "addKeywords": [
+      "architecture",
+      "common",
+      "dual",
+      "ipv6",
+      "routing",
+      "stack",
+      "trust",
+      "zero"
+    ]
+  },
+  {
+    "mid": "soc101-m3",
+    "code": "SOC-101",
+    "moduleTitle": "Operating Systems and Security Logs",
+    "lessonIds": [
+      "l1-05",
+      "l1-06"
+    ],
+    "addKeywords": [
+      "dive"
+    ]
+  },
+  {
+    "mid": "soc101-m4",
+    "code": "SOC-101",
+    "moduleTitle": "SIEM, EDR, and Security Telemetry",
+    "lessonIds": [
+      "l1-07",
+      "l1-08",
+      "l1-19701"
+    ],
+    "addKeywords": [
+      "defender",
+      "dive",
+      "malware",
+      "mgmt",
+      "vulnerability",
+      "workflow",
+      "xdr"
+    ]
+  },
+  {
+    "mid": "soc101-m5",
+    "code": "SOC-101",
+    "moduleTitle": "Alert Triage and Investigation",
+    "lessonIds": [
+      "l1-09",
+      "l1-10",
+      "l1-19702"
+    ],
+    "addKeywords": [
+      "cloud",
+      "deep",
+      "dive",
+      "investigation",
+      "linux",
+      "validation",
+      "wireshark"
+    ]
+  },
+  {
+    "mid": "soc101-m7",
+    "code": "SOC-101",
+    "moduleTitle": "Incident Response and Shift Handover",
+    "lessonIds": [
+      "l1-13",
+      "l1-14",
+      "l1-19703"
+    ],
+    "addKeywords": [
+      "intel",
+      "linux",
+      "mitre",
+      "threat",
+      "workflow"
+    ]
+  },
+  {
+    "mid": "soc101-m8",
+    "code": "SOC-101",
+    "moduleTitle": "Cyber Kill Chain Fundamentals",
+    "lessonIds": [
+      "l1-15"
+    ],
+    "addKeywords": [
+      "triage"
+    ]
+  },
+  {
+    "mid": "soc101-m9",
+    "code": "SOC-101",
+    "moduleTitle": "Security Foundations: Risk, Controls and the Defender Mindset",
+    "lessonIds": [
+      "l1-16",
+      "l1-17",
+      "l1-19704"
+    ],
+    "addKeywords": [
+      "mitre",
+      "visibility"
+    ]
+  },
+  {
+    "mid": "soc201-m1",
+    "code": "SOC-201",
+    "moduleTitle": "Investigation Methodology",
+    "lessonIds": [
+      "l2-12",
+      "l2-04",
+      "l2-19702"
+    ],
+    "addKeywords": [
+      "forensics",
+      "hunting",
+      "insider"
+    ]
+  },
+  {
+    "mid": "soc201-m11",
+    "code": "SOC-201",
+    "moduleTitle": "Advanced Host Forensics",
+    "lessonIds": [
+      "l2-15",
+      "l2-16",
+      "l2-17",
+      "l2-19701"
+    ],
+    "addKeywords": [
+      "advanced"
+    ]
+  },
+  {
+    "mid": "soc201-m12",
+    "code": "SOC-201",
+    "moduleTitle": "Investigation Query Craft",
+    "lessonIds": [
+      "l2-24"
+    ],
+    "addKeywords": [
+      "analytics",
+      "behavioral",
+      "deep",
+      "detection",
+      "dive",
+      "engineering",
+      "insider",
+      "intel",
+      "linux",
+      "mitre",
+      "threat"
+    ]
+  },
+  {
+    "mid": "soc201-m15",
+    "code": "SOC-201",
+    "moduleTitle": "Ransomware and Extortion Response",
+    "lessonIds": [
+      "l2-19"
+    ],
+    "addKeywords": [
+      "analytics",
+      "behavioral",
+      "command",
+      "conditional",
+      "m365",
+      "pim"
+    ]
+  },
+  {
+    "mid": "soc201-m2",
+    "code": "SOC-201",
+    "moduleTitle": "Advanced Windows Investigation",
+    "lessonIds": [
+      "l2-01"
+    ],
+    "addKeywords": [
+      "linux"
+    ]
+  },
+  {
+    "mid": "soc201-m3",
+    "code": "SOC-201",
+    "moduleTitle": "Persistence and Suspicious Execution",
+    "lessonIds": [
+      "l2-13"
+    ],
+    "addKeywords": [
+      "deep",
+      "dive",
+      "forensics",
+      "threat"
+    ]
+  },
+  {
+    "mid": "soc201-m4",
+    "code": "SOC-201",
+    "moduleTitle": "Linux Investigations",
+    "lessonIds": [
+      "l2-02"
+    ],
+    "addKeywords": [
+      "deep",
+      "dive"
+    ]
+  },
+  {
+    "mid": "soc201-m6",
+    "code": "SOC-201",
+    "moduleTitle": "Endpoint and Network Correlation",
+    "lessonIds": [
+      "l2-03"
+    ],
+    "addKeywords": [
+      "deep",
+      "dive"
+    ]
+  },
+  {
+    "mid": "soc201-m7",
+    "code": "SOC-201",
+    "moduleTitle": "Malware Triage",
+    "lessonIds": [
+      "l2-06",
+      "l2-05"
+    ],
+    "addKeywords": [
+      "advanced",
+      "forensics"
+    ]
+  },
+  {
+    "mid": "soc201-m9",
+    "code": "SOC-201",
+    "moduleTitle": "Incident Scope and Response",
+    "lessonIds": [
+      "l2-09",
+      "l2-10",
+      "l2-11"
+    ],
+    "addKeywords": [
+      "analytics",
+      "behavioral",
+      "command",
+      "intel",
+      "m365",
+      "mgmt",
+      "pim",
+      "threat"
+    ]
+  },
+  {
+    "mid": "soc301-m1",
+    "code": "SOC-301",
+    "moduleTitle": "Advanced Incident Analysis",
+    "lessonIds": [
+      "l3-11",
+      "l3-08",
+      "l3-19701"
+    ],
+    "addKeywords": [
+      "analytics",
+      "architecture",
+      "hunting",
+      "threat"
+    ]
+  },
+  {
+    "mid": "soc301-m10",
+    "code": "SOC-301",
+    "moduleTitle": "Coverage Mapping and Hunt Mathematics",
+    "lessonIds": [
+      "l3-17",
+      "l3-18"
+    ],
+    "addKeywords": [
+      "behavioral"
+    ]
+  },
+  {
+    "mid": "soc301-m3",
+    "code": "SOC-301",
+    "moduleTitle": "Threat Hunting Methodology",
+    "lessonIds": [
+      "l3-01",
+      "l3-02"
+    ],
+    "addKeywords": [
+      "azure",
+      "control",
+      "plane"
+    ]
+  },
+  {
+    "mid": "soc301-m4",
+    "code": "SOC-301",
+    "moduleTitle": "Advanced Endpoint Hunting and Forensics",
+    "lessonIds": [
+      "l3-13",
+      "l3-04",
+      "l3-03",
+      "l3-19702"
+    ],
+    "addKeywords": [
+      "dive",
+      "investigation",
+      "linux",
+      "purple",
+      "threat"
+    ]
+  },
+  {
+    "mid": "soc301-m6",
+    "code": "SOC-301",
+    "moduleTitle": "Network and C2 Hunting",
+    "lessonIds": [
+      "l3-15",
+      "l3-09"
+    ],
+    "addKeywords": [
+      "azure",
+      "plane"
+    ]
+  },
+  {
+    "mid": "soc301-m7",
+    "code": "SOC-301",
+    "moduleTitle": "SPL and KQL",
+    "lessonIds": [
+      "l3-16"
+    ],
+    "addKeywords": [
+      "behavioral",
+      "malware",
+      "purple",
+      "team",
+      "triage"
+    ]
+  },
+  {
+    "mid": "soc301-m8",
+    "code": "SOC-301",
+    "moduleTitle": "Detection Engineering",
+    "lessonIds": [
+      "l3-06"
+    ],
+    "addKeywords": [
+      "architecture"
+    ]
+  },
+  {
+    "mid": "soc301-m9",
+    "code": "SOC-301",
+    "moduleTitle": "Detection Tuning and Coverage",
+    "lessonIds": [
+      "l3-07",
+      "l3-10",
+      "l3-19703"
+    ],
+    "addKeywords": [
+      "mgmt"
+    ]
+  }
+]

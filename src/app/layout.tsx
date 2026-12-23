@@ -14,7 +14,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CyberRange SOC — Security Operations Training Platform",
+  title: "BlueTeamDeck SOC — Security Operations Training Platform",
   description:
     "Job-ready Security Operations Center simulator: live alert triage, escalation to incident response, NIST 800-61 lifecycle, threat intel, network monitoring, vulnerability management, playbooks and an analyst academy.",
   keywords: [
@@ -25,9 +25,9 @@ export const metadata: Metadata = {
     icon: "/range-mark.svg",
   },
   openGraph: {
-    title: "CyberRange SOC — Analyst Training Platform",
+    title: "BlueTeamDeck SOC — Analyst Training Platform",
     description: "Real-time SOC simulation: triage, escalate, respond, and level up from Trainee to SOC Architect.",
-    siteName: "CyberRange SOC",
+    siteName: "BlueTeamDeck SOC",
     type: "website",
   },
 };
@@ -42,7 +42,7 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-background text-foreground`}
       >
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
           {children}
         </ThemeProvider>
       </body>

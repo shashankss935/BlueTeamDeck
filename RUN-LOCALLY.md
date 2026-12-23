@@ -1,4 +1,4 @@
-# CyberRange SOC — Analyst Training Platform
+# BlueTeamDeck SOC — Analyst Training Platform
 
 Full-stack SOC analyst training simulator: 10 operational modules (alert triage with
 full investigation workflow, incidents, network monitor, threat intel, vulnerability
@@ -8,13 +8,16 @@ each, answer key balanced across A–D).
 
 ## Run it locally (any laptop, ~5 minutes)
 
-Requirements: [Node.js 18+](https://nodejs.org) (or Bun).
+Requirements: **Node.js 22.15+** (any current LTS) — or [Bun 1.x](https://bun.sh),
+or just [Docker](https://docs.docker.com/get-docker/). One of the three is
+enough; the stack auto-detects what is installed (Bun preferred, plain Node
+as the fallback, Docker as the fully self-contained option).
 
 ```bash
 # 1. unzip this package, then inside the folder:
 npm install
 
-# 2. start it
+# 2. start it (full stack: web + detection engine, both supervised)
 npm run dev
 
 # 3. open the app
@@ -23,6 +26,10 @@ npm run dev
 
 That's it. The SQLite database (`db/custom.db`) ships inside the package, so your
 training progress, XP and certifications persist between runs.
+
+> Windows note: `npm run dev` / `npm start` are bash stack scripts — run them
+> from WSL, or use `npm run dev:web` (plain Next.js) + `npm run dev:engine`
+> (supervised engine, runs anywhere Node runs), or the Docker path below.
 
 ## Enable the AI features + voice (interview, copilot, threat radar)
 
@@ -66,32 +73,90 @@ the config is read once at first use.
    Also allow the microphone when the browser asks, and check the icon in the
    address bar if recording never starts.
 
-## Get your own permanent public address (free)
+## v203: which AI models serve you (+ the voice connection test)
 
-The app is a standard Next.js project, so any Node host works.
+Every AI call now names its model explicitly — no more silently riding the
+provider's oldest default:
 
-**Vercel (easiest):**
-1. Create a free account at vercel.com
-2. Install the Vercel CLI: `npm i -g vercel`
-3. Inside the project folder run: `vercel`
-4. It prints a live URL like `https://cyberrange-soc.vercel.app`
+| Call | Model (v203) |
+| --- | --- |
+| Teaching / grading / mentor / briefings (`teach` tier) | **glm-5.3** — newest generation, probe-verified 2026-12-18 |
+| Bulk / tagging (`fast` tier) | glm-4.5-air |
+| Interviewer speech (TTS engine) | glm-4-voice |
+| Speech-to-text (ASR engine) | glm-4-asr |
 
-Note: on serverless hosts the SQLite file does not persist across deployments —
-fine for practice runs; keep `npm run dev` locally if you want durable progress.
+- **Pin or opt out:** set `SOC_AI_MODEL=glm-5.3` (or any id, or `none` to use
+  the provider default everywhere) in `.env`.
+- **Self-healing:** if the gateway ever hard-rejects an id, the next call
+  silently steps down to the provider default — a feature never looks broken.
+- **See it live:** the Interview Room shows a `voice check · <model>` chip on
+  mount — one free read of `GET /api/soc/interview/voice-check` that reports
+  AI configuration, the serving chat model, and the live speech quota state
+  (Open-Skydive-style connection test).
 
-**Railway / Render / a VPS:** `npm install && npm run build && npm start` (port 3000).
+**v203 local streaming captions (zero-quota speaking):** while you speak, the
+room now streams live captions locally — your browser's built-in speech
+recognition (Chrome/Edge/Safari, no download) or, if you self-host the Open
+Skydive speech pack (a sherpa-onnx streaming zipformer; set
+`NEXT_PUBLIC_SOC_LOCAL_ASR_MODEL_URL`, model + sha256 in
+`src/lib/soc/voice-engine.ts`), a fully offline engine. The cloud transcript
+remains the authoritative one; when the cloud speech quota is cooling down,
+your local captions rescue the answer for review instead of losing it.
+
+## Get your own permanent public address
+
+The app is a standard Next.js (standalone output) project plus a small companion
+process, so any Node host works. Two supported topologies:
+
+**Full stack (web + live engine) — any Node host / VPS / container:**
+
+```bash
+npm install && npm run build && npm start   # port 3000 (set PORT to change)
+```
+
+`npm start` runs BOTH processes (web server + supervised detection engine) and
+keeps them alive. Works with Bun or Node ≥ 22.15 — the scripts auto-detect what
+is installed. `npm run start:web` runs the web server alone.
+
+**Docker (self-contained, no host runtime needed):**
+
+```bash
+cp .env.example .env    # set SOC_INGEST_TOKEN + SOC_ENGINE_SECRET
+docker compose up --build
+```
+
+**Platform-only (no companion engine) — any serverless host:** the app runs
+fine without the engine; the live-feed badge shows offline and the UI falls
+back to HTTP polling of `/api/soc/state`. Set `SOC_SERVERLESS_SQLITE=1` on
+hosts with a read-only filesystem (the bundled SQLite seed is copied to the
+temp dir per instance), and `SOC_ENGINE_DISABLED=1` so the socket proxy
+short-circuits instead of timing out. To keep the live feed, host the engine
+anywhere that allows a long-running process and point the platform at it with
+`SOC_ENGINE_URL`.
+
+Note: on serverless hosts the SQLite file does not persist between
+deployments/instances — fine for practice runs; keep a local or Docker run if
+you want durable progress.
 
 ## Optional: the detection engine + ingest security
 
-The alert-generation simulator is a separate mini-service:
+The alert-generation simulator runs as a second process on port 3004. The
+default stack (`npm run dev` / `npm start`) starts and supervises it for you —
+to run it on its own:
 
 ```bash
-cd mini-services/soc-engine && bun install && bun run index.ts   # port 3004
+npm run dev:engine     # supervised engine alone (port 3004)
 ```
 
 It pushes generated alerts into the platform at `/api/soc/ingest`.
 
-**v60 security posture (changed):** since v60 the engine and the ingest route
+**v71 runtime note:** the engine is TypeScript run straight from source. The
+supervisor auto-detects the runtime — Bun when installed, otherwise plain
+Node ≥ 22.15 (native type stripping; a tiny resolve hook supplies the
+extensionless imports Bun/bundlers normally resolve). Override with
+`SOC_ENGINE_CMD` if you need a specific runtime.
+
+**v60 security posture (unchanged):** the engine and the ingest route
 **refuse open configurations**. The engine exits at boot without
 `SOC_INGEST_TOKEN` + `SOC_ENGINE_SECRET`, and the ingest route answers
 `503`/`401` unless the shared secret matches. For a local single-user dev box
@@ -105,12 +170,8 @@ cp .env.example .env
 #   (openssl rand -hex 32 for each), optionally SOC_ADMIN_TOKEN /
 #   SOC_INSTRUCTOR_TOKEN for elevated roles
 
-# platform (Next.js) — terminal 1
-npm run dev            # reads .env automatically
-
-# engine — terminal 2
-cd mini-services/soc-engine && bun install && bun run index.ts
-# bun also auto-loads the project-root .env
+# start the full stack — .env is picked up by BOTH processes
+npm run dev            # or: npm run build && npm start (production)
 ```
 
 Optional roles: browsers are anonymous analysts by default; posting the admin
@@ -124,7 +185,8 @@ realistic/interview — what the live feed reveals), `SOC_ACTIVITY_RHYTHM`
 (on = business-day tempo + night-automation noise; off by default — flat
 tempo, intervals as written), `SOC_SESSION_SEED` (fixed-seed replay),
 `SOC_PLATFORM_URL`, `SOC_ENGINE_PORT`, `SOC_ENGINE_STATE_DIR`,
-`SOC_ALLOWED_ORIGINS`.
+`SOC_ALLOWED_ORIGINS`, `SOC_ENGINE_BIND` (bind interface — `0.0.0.0` when the
+engine runs in its own container/box).
 
 **Docker (new):** `docker compose up --build` runs both services with the same
 `.env`, SQLite in a named volume (`dbdata`), engine state in another
@@ -165,8 +227,8 @@ SOC_ENGINE_INTENSITY=busy bun run index.ts
 |---|---|
 | App entry | `src/app/page.tsx` |
 | SOC modules (UI) | `src/components/soc/` |
-| Curriculum data (35 lessons) | `src/lib/soc/academy-curriculum-l1/l2/l3.ts` |
-| Certification exams (3 × 100 Q) | `src/lib/soc/academy-exam-easy/medium/hard.ts` |
+| Curriculum data (175 lessons · 92 modules) | `src/lib/soc/academy-curriculum-*.ts` |
+| Certification exams (7 exams · 780 Q) | `src/lib/soc/academy-exam-{easy,medium,hard,wire,cloud,det,cti}.ts` |
 | Answer-key balancer | `src/lib/soc/exam-balance.ts` |
 | Alert catalogue & engine | `src/lib/soc/` + `src/lib/soc/shared/` |
 | API routes | `src/app/api/soc/` |
@@ -178,6 +240,6 @@ SOC_ENGINE_INTENSITY=busy bun run index.ts
 - `npx tsc --noEmit` (src/) — 0 type errors
 - Production build — passes
 - `npx tsx scripts/audit-academy.ts` — 2,059 data-integrity checks pass
-  (35 lessons, 3×100 questions, answer key ≤40% per letter, 74 glossary terms)
+  (175 lessons, 7 exams · 780 questions, answer key ≤40% per letter, 305 glossary terms)
 - E2E: full 100-question Easy exam driven in a real browser → 100/100, certified,
   persisted across reload

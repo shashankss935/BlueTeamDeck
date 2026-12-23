@@ -20,6 +20,8 @@ import type { BankQuestion } from './interview-bank'
 /* ---------------- parsed profile ---------------- */
 
 export interface ResumeProfile {
+  /** the panelist-facing context line built from the uploaded resume */
+  context?: string
   /** best-effort candidate name (may be empty) */
   name: string
   /** current/most recent title line (may be empty) */
@@ -72,6 +74,16 @@ const TOOL_PATTERNS: Array<[RegExp, string]> = [
   [/\bbash\b|\bshell scripting\b/i, 'Bash'],
   [/\bsql\b/i, 'SQL'],
   [/\bsyslog\b/i, 'Syslog'],
+  // v126: the log-analysis vocabulary — a skills-list paste names the
+  // concrete log families and practices; map each to its tool label.
+  [/\bevtx\b|\bwindows[/ ](?:event log|eventlog)s?\b|\bwindows log\b/i, 'Windows Event Log / EVTX'],
+  [/\bpcap\b|\bpacket capture\b|\btraffic analysis\b/i, 'PCAP & Traffic Analysis'],
+  [/\bfirewall\b(?! log analysis)/i, 'Firewall Log Analysis'],
+  [/\bvpn\b(?! log analysis)/i, 'VPN Log Analysis'],
+  [/\bdns log|\bdns & network log|\bdns\b(?! log analysis)(?!\.)/i, 'DNS Log Analysis'],
+  [/\bioc\b|\biocs\b|\benrichment\b/i, 'IOC Enrichment'],
+  [/\balert triage\b|\btriage alerts?\b/i, 'Alert Triage'],
+  [/\bincident documentation\b|\breport preparation\b|\breport writing\b/i, 'Incident Documentation & Reporting'],
   [/\bzeek\b|\bbro ids\b/i, 'Zeek'],
   [/\bsuricata\b|\bsnort\b/i, 'Suricata / Snort'],
   [/\belastic\b|\belk\b(?!-|\w)/i, 'Elastic Stack'],
@@ -98,6 +110,11 @@ const SKILL_PATTERNS: Array<[RegExp, string]> = [
   [/\bscripting\b|\bautomation\b/i, 'scripting & automation'],
   [/\bsiem\b/i, 'SIEM operations'],
   [/\bedr\b|xdr\b/i, 'EDR / XDR operations'],
+  // v126: skills-list vocabulary continued — raw log reading, the
+  // fundamentals pair and the frameworks named without context.
+  [/\braw log analysis\b|\blog analysis\b/i, 'raw log analysis'],
+  [/\bnetworking fundamentals\b|\bnetworking & active directory\b/i, 'networking fundamentals'],
+  [/\bactive directory\b(?! fundamentals)|\bactive directory fundamentals\b/i, 'Active Directory fundamentals'],
   [/\bzero trust\b/i, 'zero trust'],
   [/\bmitre\b|att&ck\b/i, 'MITRE ATT&CK'],
   [/\bpci[- ]dss\b/i, 'PCI-DSS'],
@@ -116,10 +133,12 @@ const SKILL_PATTERNS: Array<[RegExp, string]> = [
 ]
 
 const CERT_PATTERNS: Array<[RegExp, string]> = [
-  [/\bsecurity\+?\b|sec\+?\b/i, 'CompTIA Security+'],
-  [/\bnetwork\+?\b/i, 'CompTIA Network+'],
-  [/\bcybersecurity analyst\b|\bcy[\s]?sa\+?\b/i, 'CompTIA CySA+'],
-  [/\bsysadmin\b|\blinux\+?\b/i, 'CompTIA Linux+'],
+  // v126: the CompTIA + patterns REQUIRE the literal '+' — the optional-+
+  // forms matched bare words ("Network Log Analysis" minted "Network+").
+  [/\bsecurity\+(?![a-z])/i, 'CompTIA Security+'],
+  [/\bnetwork\+(?![a-z])/i, 'CompTIA Network+'],
+  [/\bcybersecurity analyst\b|\bcysa\+(?![a-z])/i, 'CompTIA CySA+'],
+  [/\bsysadmin\b|\blinux\+(?![a-z])/i, 'CompTIA Linux+'],
   [/\bcissp\b/i, 'CISSP'],
   [/\bcissp(?: associate)?\b/i, 'CISSP'],
   [/\bsscp\b/i, 'SSCP'],
@@ -315,7 +334,11 @@ export function resumeQuestions(
   const pickFrom = <T>(arr: T[]): T | undefined => (arr.length ? arr[Math.floor(rand() * arr.length) % arr.length] : undefined)
   const short = (s: string, n = 110) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
 
-  // 1) claim deep-dive — "you wrote this, defend it" (screen round)
+  // 1) claim deep-dive — "you wrote this, defend it" (screen round).
+  //    v126: a skills-only paste has ZERO action claims (no bullets,
+  //    no verbs) — the deep-dive would vanish and the panel had nothing
+  //    to screen with. The skills question fills that slot: it names the
+  //    paste's own lead line and demands the practical reality behind it.
   const claim = bestClaims(p, 3)[0]
   if (claim) {
     out.push({
@@ -324,6 +347,18 @@ export function resumeQuestions(
       goodAnswer: 'A first-person, concrete walk-through of that exact claim: the context, their specific role and actions, artifacts or metrics from the result, and an honest complication or trade-off. Generic team achievements or vague "we improved X" without their personal contribution score under 40 — resume claims must survive being read back to the candidate.',
       rubric: ['I ', 'my role', 'situation', 'context', 'result', 'metric', 'specifically', 'challenge', 'because', 'we'],
       probe: 'What was YOUR specific contribution there, versus the rest of the team?',
+    })
+  } else if (p.skills.length || p.tools.length) {
+    const leadSkill = p.skills[0] ?? p.tools[0]!
+    const skillPrompt = level === 'L3'
+      ? `Your skills list leads with ${leadSkill}. Teach it to me like I am the new hire you are onboarding: what it actually means in a SOC context, where beginners get it wrong, and what you would check first when it shows up in an alert. A teacher's angle — wrong answers hand me a dictionary line, not the working knowledge.`
+      : `Your skills list leads with ${leadSkill}. Tell me what that looks like in practice on a live shift: the last concrete situation where you used it, what you saw, and what you did about it. I want the working reality behind the keyword, not the definition.`
+    out.push({
+      ...base(`rs-skill-${level.toLowerCase()}`, level, 'resume', 'intermediate'),
+      prompt: skillPrompt,
+      goodAnswer: 'Grounds the keyword in real shift work: a concrete situation, what the telemetry showed, the action taken and why. L3 answers additionally teach the concept — plain-language mechanics, the classic beginner mistake, and a first-check routine. Definitions quoted back with no situation score under 40.',
+      rubric: ['situation', 'saw', 'did', 'because', 'example', 'shift', 'teach', 'beginner', 'wrong', 'check'],
+      probe: 'And when that skill is the ONLY thing the alert gives you — what is your first move?',
     })
   }
 
@@ -376,7 +411,9 @@ export function resumeContextLine(p: ResumeProfile): string {
   if (p.name) bits.push(`candidate: ${p.name}`)
   if (p.title) bits.push(`title: ${p.title}`)
   if (p.years) bits.push(`${p.years}+ yrs experience`)
-  if (p.tools.length) bits.push(`tools: ${p.tools.slice(0, 6).join(', ')}`)
+  // v126: cap the tools slice at 10 (was 6) so late-alphabet log-analysis
+  // vocabulary (IOC Enrichment, Alert Triage) reaches the AI panel too.
+  if (p.tools.length) bits.push(`tools: ${p.tools.slice(0, 10).join(', ')}`)
   if (p.certs.length) bits.push(`certs: ${p.certs.slice(0, 4).join(', ')}`)
   bits.push(`questions marked [FROM RESUME] reference the candidate's own uploaded resume — grade them as a panelist who has read it`)
   return bits.join(' · ')

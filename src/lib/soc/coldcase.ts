@@ -1,11 +1,17 @@
 // ============================================================
 // CyberRange SOC — v30 #11: Cold Case archive
-// Unclassified TRUE-POSITIVE alerts that age out of the live
-// pool are sealed here instead of vanishing. Reopening a case
-// re-ingests a fresh copy with a NEW intel hit ("the domain
-// got flagged by a feed after the fact") — the fantasy of
-// inheriting an unsolved case with better tools.
-// The snapshot contains grading truth and NEVER crosses the
+// Unclassified alerts that age out of the live pool are sealed
+// here instead of vanishing.
+//
+// v216 BATCH 4 — MIXED VERDICTS, HONEST DRAWER: the archive seals
+// whatever the shift never finished — true positives, benign-true
+// positives and false positives alike. Presence in the drawer NEVER
+// implies a verdict: the learner inherits an UNFINISHED alert, and
+// the grading truth stays inside the server-only snapshot until the
+// reopened copy is classified. Reopening re-ingests a fresh copy with
+// a NEW intel hit ("the domain got flagged by a feed after the
+// fact") — the fantasy of inheriting an unsolved case with better
+// tools. The snapshot contains grading truth and NEVER crosses the
 // API; only the safe display projection does.
 // ============================================================
 
@@ -13,8 +19,9 @@ import { db } from '@/lib/db'
 import { hex } from '@/lib/soc/shared/ids'
 import type { EngineAlert } from '@/lib/soc/shared/ids'
 import type { PlatformAlert } from '@/lib/soc/store'
+import { coldCaseSeeds } from '@/lib/soc/shared/case-seeds'
 
-/** Archive shape — what the API ships (no snapshot). */
+/** Archive shape — what the API ships (no snapshot, NO verdict). */
 export interface ColdCaseDTO {
   id: string
   templateKey: string
@@ -29,11 +36,17 @@ export interface ColdCaseDTO {
   ageDays: number
   /** v33: the alert id of the reopened copy in the live queue (deep-link) */
   reopenedAlertId?: string | null
+  /** v216 BATCH 4: the seat/estate lane chips — extracted from the
+   *  server-side snapshot, verdict-free by construction. */
+  tierBand?: 'L1' | 'L2' | 'L3_BASIC' | 'L3_DEEP' | null
+  estate?: string | null
 }
 
 /** Sealing rules, pure so tests can drive them:
- *  • never-classified (no disposition yet — it got away)
- *  • ground truth TRUE POSITIVE (a real attack that slipped the queue)
+ *  • never-classified (no disposition yet — the shift never finished
+ *    looking; the verdict is still unknown TO THE ANALYST)
+ *  • ANY ground truth — mixed-verdict drawer: TP, BTP and FP cases
+ *    all haunt a real SOC, and presence must never imply a verdict
  *  • Critical/High first — the cases that actually haunt a SOC
  *  • one open case per template (a drawer of five port-scans teaches nothing)
  *  • capped archive (oldest sealed cases beyond the cap are released). */
@@ -54,7 +67,6 @@ export interface SealInput {
 export function sealCandidates<T extends SealInput>(evicted: T[]): T[] {
   return evicted.filter((a) =>
     !a.classification
-    && a.groundTruth === 'True Positive'
     && !!a.templateKey,
   )
 }
@@ -141,24 +153,70 @@ export function reopenTransform(snap: EngineAlert, now = new Date()): EngineAler
   return fresh
 }
 
+/** v216 BATCH 4: seed the drawer when it has never held a case — six
+ *  mixed-verdict exemplars (2 TP / 2 BTP / 2 FP) built from real
+ *  templates, so reopening + grading work exactly like a live seal.
+ *  Idempotent by count; a live-sealed case instantly disables it. */
+export async function seedColdCases(now = new Date()): Promise<number> {
+  const existing = await db.coldCase.count().catch(() => -1)
+  if (existing !== 0) return 0
+  const seeds = coldCaseSeeds(now)
+  let n = 0
+  for (const s of seeds) {
+    try {
+      await db.coldCase.create({
+        data: {
+          templateKey: s.templateKey,
+          title: s.title,
+          severity: s.severity,
+          category: s.category,
+          reason: s.reason,
+          snapshot: JSON.stringify(s.snapshot),
+          sealedAt: new Date(now.getTime() - s.sealedDaysAgo * 86_400_000),
+        },
+      })
+      n++
+    } catch (e) {
+      console.error('[coldcase] seed failed', e)
+    }
+  }
+  return n
+}
+
 export async function listColdCases(): Promise<ColdCaseDTO[]> {
+  // v216 BATCH 4: the demonstrable drawer — seed once when empty.
+  await seedColdCases()
   const rows = await db.coldCase.findMany({ orderBy: { sealedAt: 'desc' } }).catch(() => [])
   const now = Date.now()
-  return rows.map((r) => ({
-    id: r.id,
-    templateKey: r.templateKey,
-    title: r.title,
-    severity: r.severity,
-    category: r.category,
-    reason: r.reason,
-    sealedAt: r.sealedAt.toISOString(),
-    status: r.status as ColdCaseDTO['status'],
-    reopenedAt: r.reopenedAt?.toISOString() ?? null,
-    resolvedAt: r.resolvedAt?.toISOString() ?? null,
-    ageDays: Math.max(0, Math.floor((now - r.sealedAt.getTime()) / 86_400_000)),
-    // data JSON holds { status, reopenedAt, reopenedAlertId } for reopened cases
-    reopenedAlertId: (() => { try { return ((JSON.parse(r.data) as { reopenedAlertId?: string })?.reopenedAlertId) ?? null } catch { return null } })(),
-  }))
+  return rows.map((r) => {
+    // v216 BATCH 4: lane chips from the snapshot — the ONLY fields read
+    // out of it (both are learner-visible already on live alerts; the
+    // grading truth inside the snapshot stays server-side).
+    let tierBand: ColdCaseDTO['tierBand'] = null
+    let estate: ColdCaseDTO['estate'] = null
+    try {
+      const snap = JSON.parse(r.snapshot) as { tierBand?: ColdCaseDTO['tierBand']; companyEstate?: string }
+      tierBand = snap?.tierBand ?? null
+      estate = snap?.companyEstate ?? null
+    } catch { /* corrupt snapshot — the chips simply stay hidden */ }
+    return {
+      id: r.id,
+      templateKey: r.templateKey,
+      title: r.title,
+      severity: r.severity,
+      category: r.category,
+      reason: r.reason,
+      sealedAt: r.sealedAt.toISOString(),
+      status: r.status as ColdCaseDTO['status'],
+      reopenedAt: r.reopenedAt?.toISOString() ?? null,
+      resolvedAt: r.resolvedAt?.toISOString() ?? null,
+      ageDays: Math.max(0, Math.floor((now - r.sealedAt.getTime()) / 86_400_000)),
+      tierBand,
+      estate,
+      // data JSON holds { status, reopenedAt, reopenedAlertId } for reopened cases
+      reopenedAlertId: (() => { try { return ((JSON.parse(r.data) as { reopenedAlertId?: string })?.reopenedAlertId) ?? null } catch { return null } })(),
+    }
+  })
 }
 
 /** Reopen: transform the stored snapshot, re-ingest it into the live queue and

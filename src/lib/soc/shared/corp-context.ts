@@ -109,7 +109,10 @@ function hrFor(key: string, username: string, groundTruth: string): HrContext {
   const isInsider = ['insider-usb', 'insider-privilege', 'data-exfil'].includes(key)
   // geo-sensitive templates: HR either knows about the travel or does not.
   const geoTemplate = ['impossible-travel', 'vpn-geo-change', 'cloud-suspicious-login', 'vpn-takeover', 'password-spray'].includes(key)
-  const travelApproved = groundTruth === 'Benign True Positive' ? rr(0, 9) < 7 : rr(0, 9) < 2
+  // v77 contract: benign geo anomalies carry approved travel on file
+  // (deterministic — the triage lesson is "check HR before doubting the
+  // user"); true positives never do (the travel story does not exist).
+  const travelApproved = groundTruth === 'Benign True Positive'
   const base: HrContext = {
     employee: employeeNameFor(username),
     title: isService ? 'Service account (non-human)' : title,
@@ -157,7 +160,11 @@ function changesFor(key: string, hostname: string, groundTruth: string): ChangeR
   const chg = (id: number, title: string, window: string, covers: boolean, note: string): ChangeRecord =>
     ({ id: `CHG-${4020 + id}`, title, window, requester: pick(MANAGERS), approver: pick(['CAB (approved)', 'Emergency CAB (retro-approved)', 'CAB (approved)']), covers, note })
 
-  // templates whose benign story is scheduled/authorized work
+  // templates whose benign story is scheduled/authorized work.
+  // v215 (A1): the new benign twins + the lookalike TICKET-side of the
+  // new attack templates — a listed ATTACK key with TP truth gets the
+  // lookalike window (does-not-cover), the benign twin gets the
+  // covering record. That is the whole evidence-tension mechanism.
   const scheduledWork: Record<string, string> = {
     'software-update-powershell': 'Deploy workstation update package via PowerShell',
     'patch-wave-fleet': 'Monthly endpoint patch wave (fleet-wide)',
@@ -169,6 +176,31 @@ function changesFor(key: string, hostname: string, groundTruth: string): ChangeR
     'log-cleared': 'Log rotation policy change (SIEM team)',
     'container-escape': 'Node pool upgrade (K8s 1.29)',
     'fw-block-flood': 'Firewall policy push — edge ruleset refresh',
+    // ---- v215 finance (bfsi) ----
+    'payout-api-velocity-nocturne': 'Partner settlement batch window extension (evening)',
+    'whitelisted-payout-fraud': 'Partner settlement batch window (whitelisted lane)',
+    'penny-drop-weekend': 'Beneficiary verification batch — weekend sweep',
+    'ben-eod-settlement-cr': 'EOD settlement batch — approved window (pay-switch)',
+    'ben-vapt-bola-whitelisted': 'Authorised VAPT engagement — statement API in scope (vendor range)',
+    'ben-treasury-regexport': 'Treasury regulatory export — fortnightly filing',
+    'ben-teller-bulk-pii-cr': 'Branch quarterly audit — statement sampling (seeded)',
+    'ben-recon-batch-rerun': 'Reconciliation retry window — settlement leg repair',
+    // ---- v215 appsec/cloud ----
+    'ben-terraform-iam-deploy': 'Terraform IAM deploy via CI (merged plan)',
+    'ben-partner-api-burst': 'Partner integration UAT load window (agreed)',
+    'ben-analytics-migration-s3': 'Analytics re-platform — storage migration (CR)',
+    'ben-chaos-drill-terminated': 'Chaos drill — staging cell termination plan',
+    // ---- v215 AI ----
+    'ben-approved-ai-automation': 'Approved enterprise AI copilot — support digest (policy envelope)',
+    'ben-ai-load-eval': 'Model capacity evaluation — scheduled window',
+    'ben-redteam-llm-eval': 'Purple-team LLM robustness eval — window + corpus approved',
+    // ---- v215 endpoint / OT / MNC ----
+    'ben-sccm-intune-powershell': 'Patch Tuesday — SCCM fleet wave (monthly)',
+    'ben-purple-team-canary': 'Purple-team exercise window (canary-tagged detections)',
+    'ben-helpdesk-reset-verified': 'VIP MFA reset — verified callback (ITSM approved)',
+    'ben-ot-vendor-window': 'OT vendor maintenance window — badge + ticket on file',
+    'ben-backup-sweep-night': 'Nightly backup sweep — estate-wide window',
+    'ben-vuln-scan-authorized': 'Quarterly vulnerability scan — registered appliance ranges',
   }
   if (scheduledWork[key]) {
     if (benign) {

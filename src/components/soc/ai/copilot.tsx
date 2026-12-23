@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// CyberRange SOC — v41: the global AI Copilot.
+// BlueTeamDeck SOC — v41: the global AI Copilot.
 //
 // One drawer, available on EVERY view (⌘J or the floating orb).
 // Context-aware: it knows which screen the analyst is on and
@@ -16,9 +16,11 @@
 // ============================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { ArrowUp, Loader2, Sparkles, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSoc, type SocView } from '@/store/soc-client'
+import { GLOBAL_KEYBINDS } from '@/lib/soc/shared/shortcuts'
 import { callAi } from './ai-kit'
 
 const COPILOT_TOGGLE = 'soc:copilot-toggle'
@@ -51,7 +53,16 @@ const SUGGESTIONS: Partial<Record<SocView, string[]>> = {
 interface Msg { role: 'user' | 'assistant'; content: string }
 
 export function CopilotDrawer() {
-  const { view, selectedAlertId, metrics, progress } = useSoc()
+  // v211 PERF: selective subscription — the drawer re-rendered on every
+  // telemetry tick; it renders only these four slices.
+  const { view, selectedAlertId, metrics, progress } = useSoc(
+    useShallow((s) => ({
+      view: s.view,
+      selectedAlertId: s.selectedAlertId,
+      metrics: s.metrics,
+      progress: s.progress,
+    })),
+  )
   const [open, setOpen] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [input, setInput] = useState('')
@@ -61,11 +72,11 @@ export function CopilotDrawer() {
   const inputRef = useRef<HTMLInputElement>(null)
   const busyRef = useRef(false)
 
-  // ⌘J / palette toggle event
+  // ⌘J / palette toggle event (BATCH 7: combo from the shared shortcuts source)
   useEffect(() => {
     const onToggle = () => setOpen((v) => !v)
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === GLOBAL_KEYBINDS.copilot) {
         e.preventDefault()
         setOpen((v) => !v)
       }
@@ -131,11 +142,11 @@ export function CopilotDrawer() {
         // v82: docked, not floating — a small muted spark in the corner at
         // 60% opacity; brightens and names itself on hover so it stays
         // discoverable without competing with the workspace. ⌘J still works.
-        className="group press fixed bottom-4 right-4 z-40 flex h-8 w-8 items-center justify-center rounded-full border border-zinc-800 bg-zinc-950/70 text-zinc-500 opacity-60 shadow-none transition-all hover:scale-110 hover:border-cyan-400/40 hover:bg-zinc-950/90 hover:text-cyan-300 hover:opacity-100"
+        className="group press fixed bottom-4 right-4 z-40 flex h-8 w-8 items-center justify-center rounded-full border border-sd-line bg-sd-base/70 text-sd-sec-mid opacity-60 shadow-none transition-all hover:scale-110 hover:border-sd-cobalt-deep/40 hover:bg-sd-base/90 hover:text-sd-cobalt-text hover:opacity-100"
         title="AI Copilot — ⌘J"
       >
         <Sparkles className="h-3.5 w-3.5" />
-        <span className="pointer-events-none absolute right-9 hidden whitespace-nowrap rounded border border-zinc-800 bg-zinc-900/95 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-zinc-300 shadow-sm group-hover:block">
+        <span className="pointer-events-none absolute right-9 hidden whitespace-nowrap rounded border border-sd-line bg-sd-surface/95 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-sd-sec-strong shadow-sm group-hover:block">
           AI Copilot ⌘J
         </span>
       </button>
@@ -151,13 +162,13 @@ export function CopilotDrawer() {
       aria-label="AI Copilot"
     >
       {/* header */}
-      <div className="flex items-center gap-2 border-b border-zinc-800 px-4 py-3">
-        <Sparkles className="h-4 w-4 text-cyan-300" />
+      <div className="flex items-center gap-2 border-b border-sd-line px-4 py-3">
+        <Sparkles className="h-4 w-4 text-sd-cobalt-text" />
         <div className="flex-1 leading-tight">
-          <div className="text-[13px] font-bold text-zinc-100">CyberRange Copilot</div>
-          <div className="text-[10px] text-zinc-500">context: {view} {view === 'triage' && selectedAlertId ? `· alert ${selectedAlertId}` : ''}</div>
+          <div className="text-[13px] font-bold text-sd-ink">BlueTeamDeck Copilot</div>
+          <div className="text-[10px] text-sd-sec-mid">context: {view} {view === 'triage' && selectedAlertId ? `· alert ${selectedAlertId}` : ''}</div>
         </div>
-        <button onClick={() => setOpen(false)} className="press rounded p-1.5 text-zinc-500 hover:text-zinc-200" aria-label="Close copilot (Esc)">
+        <button onClick={() => setOpen(false)} className="press rounded p-1.5 text-sd-sec-mid hover:text-sd-ink-2" aria-label="Close copilot (Esc)">
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -166,9 +177,9 @@ export function CopilotDrawer() {
       <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {msgs.length === 0 ? (
           <div className="pt-6 text-center">
-            <Sparkles className="mx-auto h-7 w-7 text-cyan-300/60" />
-            <p className="mt-2 text-[13px] font-semibold text-zinc-200">Your SOC copilot is on shift</p>
-            <p className="mx-auto mt-1 max-w-[300px] text-[11.5px] leading-relaxed text-zinc-500">
+            <Sparkles className="mx-auto h-7 w-7 text-sd-cobalt-text/60" />
+            <p className="mt-2 text-[13px] font-semibold text-sd-ink-2">Your SOC copilot is on shift</p>
+            <p className="mx-auto mt-1 max-w-[300px] text-[11.5px] leading-relaxed text-sd-sec-mid">
               I can see the live queue ({metrics?.openAlerts ?? 0} open), your progress ({progress?.xp ?? 0} XP) and the alert you are triaging.
               Ask anything — I teach, I never spoil a graded verdict.
             </p>
@@ -179,8 +190,8 @@ export function CopilotDrawer() {
               <div className={cn(
                 'max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[12.5px] leading-relaxed',
                 m.role === 'user'
-                  ? 'bg-cyan-500/15 text-cyan-100'
-                  : 'border border-zinc-800 bg-zinc-900/80 text-zinc-200',
+                  ? 'bg-sd-cobalt/15 text-sd-cobalt-wash'
+                  : 'border border-sd-line bg-sd-surface/80 text-sd-ink-2',
               )}>
                 {m.content}
               </div>
@@ -188,26 +199,26 @@ export function CopilotDrawer() {
           ))
         )}
         {busy ? (
-          <div className="flex items-center gap-2 text-[11px] text-zinc-500">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" /> thinking — reading the live simulation state…
+          <div className="flex items-center gap-2 text-[11px] text-sd-sec-mid">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-sd-cobalt-text" /> thinking — reading the live simulation state…
           </div>
         ) : null}
         {error ? (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-[12px] text-red-400">
+          <div className="rounded-lg border border-sd-sevcrit-btn-soft/30 bg-sd-sevcrit-btn-soft/5 px-3 py-2 text-[12px] text-sd-sevcrit">
             {error}
-            <button onClick={() => setError(null)} className="press ml-2 underline underline-offset-2 hover:text-red-300">dismiss</button>
+            <button onClick={() => setError(null)} className="press ml-2 underline underline-offset-2 hover:text-sd-sevcrit">dismiss</button>
           </div>
         ) : null}
       </div>
 
       {/* suggestion chips */}
       {msgs.length === 0 ? (
-        <div className="flex flex-wrap gap-1.5 border-t border-zinc-800/70 px-4 py-2.5">
+        <div className="flex flex-wrap gap-1.5 border-t border-sd-line/70 px-4 py-2.5">
           {chips.map((c) => (
             <button
               key={c}
               onClick={() => void send(c)}
-              className="press rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 text-[11px] text-zinc-300 transition-colors hover:border-cyan-400/40 hover:text-cyan-200"
+              className="press rounded-md border border-sd-line bg-sd-surface/70 px-2.5 py-1.5 text-[11px] text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-pale"
             >
               {c}
             </button>
@@ -216,7 +227,7 @@ export function CopilotDrawer() {
       ) : null}
 
       {/* input */}
-      <div className="border-t border-zinc-800 p-3">
+      <div className="border-t border-sd-line p-3">
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => { e.preventDefault(); void send(input) }}
@@ -226,20 +237,20 @@ export function CopilotDrawer() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask your copilot…"
-            className="h-9 flex-1 rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 text-[12.5px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-cyan-400/50"
+            className="h-9 flex-1 rounded-lg border border-sd-line bg-sd-surface/70 px-3 text-[12.5px] text-sd-ink outline-none placeholder:text-sd-sec-dim focus:border-sd-cobalt-deep/50"
             maxLength={1000}
           />
           <button
             type="submit"
             disabled={busy || !input.trim()}
-            className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500 text-zinc-950 transition-opacity hover:bg-cyan-400 disabled:opacity-40"
+            className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sd-cobalt text-sd-base transition-opacity hover:bg-sd-cobalt-deep disabled:opacity-40"
             aria-label="Send"
           >
             <ArrowUp className="h-4 w-4" />
           </button>
         </form>
-        <div className="mt-1.5 text-[10px] text-zinc-600">
-          Grounded in live simulation data · never reveals graded verdicts · <kbd className="rounded border border-zinc-700 bg-zinc-800/70 px-1 font-mono text-[9px]">Esc</kbd> to close
+        <div className="mt-1.5 text-[10px] text-sd-sec-dim">
+          Grounded in live simulation data · never reveals graded verdicts · <kbd className="rounded border border-sd-line-soft bg-sd-line/70 px-1 font-mono text-[9px]">Esc</kbd> to close
         </div>
       </div>
     </aside>

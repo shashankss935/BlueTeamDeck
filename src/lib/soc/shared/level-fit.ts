@@ -279,3 +279,10 @@ export function levelsForKey(key: string | undefined | null): FitLevel[] {
   if (!key) return ['L1', 'L2', 'L3']
   return LEVEL_FIT[key] ?? ['L1', 'L2', 'L3']
 }
+
+/** v601: register a pattern-compiled template's level fit at compile time
+ *  (compilePattern writes the side-table entry so later pattern batches
+ *  extend LEVEL_FIT without hand-editing the static table). Idempotent. */
+export function registerPatternFit(key: string, levels: FitLevel[]): void {
+  if (key && Array.isArray(levels) && levels.length) LEVEL_FIT[key] = levels.slice()
+}

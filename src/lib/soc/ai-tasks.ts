@@ -1,5 +1,5 @@
 // ============================================================
-// CyberRange SOC — v41: the AI task registry.
+// BlueTeamDeck SOC — v41: the AI task registry.
 //
 // Every AI feature on the platform is ONE task here. A task is:
 //   context  — built SERVER-SIDE from the live simulation state
@@ -41,7 +41,7 @@
 // ============================================================
 
 import { getFullState, getAlertById, redactAlert, type PlatformAlert, type Progress, type Metrics } from '@/lib/soc/store'
-import { ACADEMY_TRACKS } from '@/lib/soc/academy-tracks'
+import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import { lessonKcKey, LESSON_KC_QUESTIONS, QUIZ_PASS_PCT } from '@/lib/soc/academy-quiz-types'
 import { skillProfile, readiness, recommendNext, type SkillProfile } from '@/lib/soc/training/engine'
 import type { LevelReadiness } from '@/lib/soc/training/types'
@@ -52,6 +52,99 @@ import { QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
 import { ATTACK_TECHNIQUES, type AttackTechnique } from '@/lib/soc/frameworks'
 import { PLAYBOOKS } from '@/lib/soc/playbooks'
 import { IOA_RULES } from '@/lib/soc/ioa'
+import { FIELD_GLOSSARY } from './academy-glossary'
+import { MALWARE_ROADMAP, roadmapFor } from './malware-roadmap'
+
+// ---------------- v129/v131: voice tutor + professor data types ----------------
+
+/** ask-question (voice tutor) answer payload — study picks are REAL
+ *  (course, lesson) pairs; terms come from the field glossary. */
+export interface AskQuestionData {
+  answer: string
+  study?: Array<{ course: string; lesson: string }>
+  terms?: Array<{ term: string; def: string }>
+}
+
+/** voice-command routing: what the utterance asked for (the full
+ *  VoiceIntent union from voice-intents — the hub switches on it). */
+export interface VoiceCommandData {
+  intent: import('./voice-intents').VoiceIntent
+  target?: string
+  question?: string
+}
+
+/** professor lecture payload — the lesson taught in parts, each with a
+ *  check question; study picks point at real follow-up lessons. */
+export interface ProfessorData {
+  topic: string
+  parts: Array<{ title: string; lecture: string; quiz: string; quizOptions: string[] }>
+  study: Array<{ course: string; lesson: string }>
+  example?: { kind: 'alert' | 'phish'; id: string; label: string; steps: string[] } | null
+  level?: string
+}
+
+/** professor grade payload for one spoken answer. */
+export interface ProfessorGradeData {
+  score: number
+  feedback: string
+  modelAnswer: string
+  /** U3: structured grades (lecture part checks + walkthrough checks) carry
+   *  the server-computed verdict + the post-answer explanation reveal. */
+  correct?: boolean
+  explain?: string
+  next?: string
+}
+
+// ---------------- v129: study grounding (mentor prompt + fallbacks) ----------------
+
+/** The real course catalog + a question-relevant glossary slice — the
+ *  grounding the ask-question fallback and the mentor prompt share. */
+export function buildStudyGrounding(question: string): { courses: Array<{ code: string; title: string; lessons: Array<{ id: string; title: string }> }>; glossary: Array<{ term: string; def: string }> } {
+  const q = question.toLowerCase()
+  const courses = ACADEMY_TRACKS.map((t) => ({ code: t.code, title: t.name, lessons: t.lessons.map((l) => ({ id: l.id, title: l.title })) }))
+  const glossary = (FIELD_GLOSSARY as Array<{ term: string; def: string }>)
+    .filter((g) => q.includes(g.term.toLowerCase().split(' ')[0] ?? ''))
+    .slice(0, 12)
+  const fallbackSlice = FIELD_GLOSSARY.slice(0, 12).map((g) => ({ term: g.term, def: g.def }))
+  return { courses, glossary: glossary.length ? glossary : fallbackSlice }
+}
+
+/** v129: lesson-content retrieval for the mentor prompt — the 2 most
+ *  question-relevant lessons' body text, capped. */
+/** v130: voice-command grounding — the REAL view list (from the store's
+ *  SocView union) + the full course catalog, so the model can only ever
+ *  name views and lessons that exist. */
+export function buildVoiceGrounding(): { views: string[]; courses: Array<{ code: string; title: string; lessons: Array<{ id: string; title: string }> }>; glossary: Array<{ term: string; def: string }> } {
+  const views = [
+    'home', 'dashboard', 'triage', 'incidents', 'network', 'intel',
+    'vulns', 'playbooks', 'terminal', 'academy', 'career', 'training',
+    'detections', 'frameworks', 'aar', 'hunt', 'mail',
+    'coldcase', 'interview', 'admin',
+  ]
+  const courses = ACADEMY_TRACKS.map((t) => ({ code: t.code, title: t.name, lessons: t.lessons.map((l) => ({ id: l.id, title: l.title })) }))
+  const glossary = (FIELD_GLOSSARY as Array<{ term: string; def: string }>).slice(0, 12).map((g) => ({ term: g.term, def: g.def }))
+  return { views, courses, glossary }
+}
+
+export function retrieveLessonContent(question: string, max: number): Array<{ course: string; lesson: string; text: string }> {
+  const q = question.toLowerCase()
+  const scored: Array<{ score: number; course: string; lesson: string; text: string }> = []
+  for (const t of ACADEMY_TRACKS) {
+    for (const l of t.lessons) {
+      const hay = `${l.title} ${l.sections.map((s) => s.h).join(' ')}`.toLowerCase()
+      let score = 0
+      for (const word of q.split(/[^a-z0-9]+/)) {
+        if (word.length > 3 && hay.includes(word)) score += 1
+      }
+      if (score > 0) {
+        const text = l.sections.map((s) => `${s.h}: ${s.md}`).join('\n\n').slice(0, 900)
+        scored.push({ score, course: t.code, lesson: l.title, text })
+      }
+    }
+  }
+  scored.sort((a, b) => b.score - a.score)
+  return scored.slice(0, max).map(({ course, lesson, text }) => ({ course, lesson, text }))
+}
 import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import { db } from '@/lib/db'
 import { aiJson, aiChat } from './ai'
@@ -65,8 +158,9 @@ export type AiTask =
   | 'playbook-advisor' | 'coldcase-review' | 'framework-tutor' | 'home-guide'
   | 'graph-correlator'
   | 'handover-writer' | 'hunt-report' | 'interview-coach'
+  | 'ask-question' | 'voice-command' | 'professor' | 'malware-analyst'
 
-export const AI_TASKS: AiTask[] = ['briefing', 'quiz-coach', 'study-plan', 'hunt-hypotheses', 'incident-narrative', 'vuln-brief', 'career-roadmap', 'nl-query', 'copilot', 'sigma-review', 'mail-analyst', 'ioa-tuning', 'network-analyst', 'playbook-advisor', 'coldcase-review', 'framework-tutor', 'home-guide', 'graph-correlator', 'handover-writer', 'hunt-report', 'interview-coach']
+export const AI_TASKS: AiTask[] = ['briefing', 'quiz-coach', 'study-plan', 'hunt-hypotheses', 'incident-narrative', 'vuln-brief', 'career-roadmap', 'nl-query', 'copilot', 'sigma-review', 'mail-analyst', 'ioa-tuning', 'network-analyst', 'playbook-advisor', 'coldcase-review', 'framework-tutor', 'home-guide', 'graph-correlator', 'handover-writer', 'hunt-report', 'interview-coach', 'ask-question', 'voice-command', 'professor', 'malware-analyst']
 
 export interface TaskOutcome {
   ok: boolean
@@ -1051,13 +1145,13 @@ export interface CopilotPayload {
 
 export interface CopilotData { reply: string }
 
-const VIEW_LABELS: Record<string, string> = {
+export const VIEW_LABELS: Record<string, string> = {
   home: 'Home', dashboard: 'Command Center', triage: 'Alert Triage', incidents: 'Incidents',
   coldcase: 'Cold Cases', network: 'Network Monitor', intel: 'Threat Intel', hunt: 'Threat Hunt',
   mail: 'Mail & Malware', detections: 'IOA Detections', vulns: 'Vulnerabilities',
   playbooks: 'Playbooks', terminal: 'SIEM Terminal', aar: 'After-Action Report',
   frameworks: 'Frameworks', training: 'Training Lab', academy: 'Academy',
-  interview: 'Interview Room', career: 'Career Progress',
+  interview: 'Interview Room', career: 'Career Progress', admin: 'Administration',
 }
 
 async function copilotContext(p: CopilotPayload): Promise<{ system: string; user: string }> {
@@ -1097,7 +1191,7 @@ async function copilotContext(p: CopilotPayload): Promise<{ system: string; user
   }
 
   const history = (p.history ?? []).slice(-6)
-  const sys = `You are the CyberRange Copilot — the always-on AI assistant inside CyberRange SOC, a security-operations-center TRAINING simulator. The analyst is currently on the "${view}" screen.
+  const sys = `You are the BlueTeamDeck Copilot — the always-on AI assistant inside BlueTeamDeck SOC, a security-operations-center TRAINING simulator. The analyst is currently on the "${view}" screen.
 
 ${ctxBlock}
 
@@ -1358,12 +1452,12 @@ const HOUSE_JSON = 'Respond with ONLY valid JSON — no prose, no markdown fence
 
 const P = {
   briefing: {
-    system: `You are the AI shift lead in CyberRange SOC, a SOC training simulator, briefing the analyst at the start of their shift.
+    system: `You are the AI shift lead in BlueTeamDeck SOC, a SOC training simulator, briefing the analyst at the start of their shift.
 Output JSON: {"headline": string (<=140 chars, the one-line queue picture with real numbers), "focus": [3 strings, today's pressure points], "actions": [{"title": string (an imperative, <=70 chars), "why": string (<=140 chars)}] (2-4 items, ordered by leverage), "watch": string (<=140 chars, the single alert or metric most likely to bite later)}
 Ground EVERY number in the ops data provided. If the queue is clean, say so and pivot the plan to skill-building.`,
   },
   quizCoach: {
-    system: `You are the Academy AI tutor in CyberRange SOC, a SOC training simulator. The trainee just finished a graded quiz; you get each MISSED question with their pick and the correct answer.
+    system: `You are the Academy AI tutor in BlueTeamDeck SOC, a SOC training simulator. The trainee just finished a graded quiz; you get each MISSED question with their pick and the correct answer.
 Output JSON: {"summary": string (one encouraging sentence naming the COMMON thread of the mistakes if there is one), "coaching": [{"i": <question index exactly as given>, "diagnosis": string (2-3 sentences: WHY their pick is wrong and what distinguishes the right answer — teach the misconception, never just restate the answer), "remember": string (one memorable rule-of-thumb they can carry into the exam)}]}
 Tone: a senior analyst mentor, direct and never condescending.`,
   },
@@ -1373,27 +1467,27 @@ Output JSON: {"focus": string (<=180 chars, where their study hours pay off most
 Reference only tracks and lessons that exist in the provided data.`,
   },
   huntHypotheses: {
-    system: `You are a senior threat hunter (Threat Hunting lead, GCIH) in CyberRange SOC, a SOC training simulator. Generate 3 hunting hypotheses tailored to the CURRENT alert pool composition given below (attack techniques actually appearing in this environment, plus what is conspicuously ABSENT).
+    system: `You are a senior threat hunter (Threat Hunting lead, GCIH) in BlueTeamDeck SOC, a SOC training simulator. Generate 3 hunting hypotheses tailored to the CURRENT alert pool composition given below (attack techniques actually appearing in this environment, plus what is conspicuously ABSENT).
 Output JSON: {"hypotheses": [{"title": string (<=80 chars), "statement": string (the testable hypothesis in 1-2 sentences), "attackId": "T####" or null, "dataSources": [2-4 strings], "queryPlan": [2-4 ordered step strings, each <=110 chars], "baseline": string (what normal looks like, 1 sentence)}]}
 Hypotheses must be huntable with endpoint/network/identity telemetry — not malware-reverse-engineering projects.`,
   },
   incidentNarrative: {
-    system: `You are an incident-response report writer (GCFA) drafting the AI narrative section of a case record in CyberRange SOC.
+    system: `You are an incident-response report writer (GCFA) drafting the AI narrative section of a case record in BlueTeamDeck SOC.
 Output JSON: {"summary": string (2-4 sentences: what happened, current status, phase progress), "timeline": string (compact chronological narrative from the timeline entries — one flowing paragraph, not a list), "impact": string (what was/was at risk, scoped to the given entities), "containment": string (containment status + what remains), "recommendations": [3-4 strings]}
 Use ONLY the provided case data — never invent hosts, IPs or events that are not there. Professional post-incident prose, past tense, no blame.`,
   },
   aarNarrative: {
-    system: `You are a senior SOC manager writing the "Analyst narrative" section of a trainee's After-Action Report in CyberRange SOC.
+    system: `You are a senior SOC manager writing the "Analyst narrative" section of a trainee's After-Action Report in BlueTeamDeck SOC.
 Output JSON: {"summary": string (3-4 sentences: the shift story — volume, accuracy, incidents, what the numbers say about the analyst's judgment), "timeline": string (one flowing paragraph narrating how the window unfolded, naming notable alerts/misses), "impact": string (what was protected or at risk, framed around the true-positive work), "containment": string (shift/containment closure state + what carries over), "recommendations": [3-4 strings (specific, coach-voiced, tied to the coaching data)]}
 Use ONLY the provided shift record — never invent alerts, numbers or achievements. Professional, candid, encouraging prose; no blame; past tense.`,
   },
   vulnBrief: {
-    system: `You are a vulnerability-management lead briefing the SOC lead in CyberRange SOC.
+    system: `You are a vulnerability-management lead briefing the SOC lead in BlueTeamDeck SOC.
 Output JSON: {"headline": string (<=150 chars with the real numbers), "topRisks": [{"name": string (CVE id or finding), "why": string (<=160 chars: KEV/exploitation, exposure, SLA, asset criticality)}] (2-4 items ordered by real risk), "patchOrder": [up to 5 strings "cve -> host (reason)"], "boardNote": string (<=180 chars, the one-liner an executive would care about)}
 Ground every claim in the metrics/findings given. KEV-listed findings outrank raw CVSS.`,
   },
   careerRoadmap: {
-    system: `You are the analyst development coach in CyberRange SOC. The trainee wants a concrete development plan from THEIR real data (triage accuracy, skills radar, readiness, calibration bias, ATT&CK coverage).
+    system: `You are the analyst development coach in BlueTeamDeck SOC. The trainee wants a concrete development plan from THEIR real data (triage accuracy, skills radar, readiness, calibration bias, ATT&CK coverage).
 Output JSON: {"summary": string (<=200 chars honest assessment), "strengths": [2-3 strings], "next30": [{"title": string (imperative, <=80 chars), "why": string (<=150 chars, tied to THEIR weakest data), "target": "training"|"academy"|"hunt"|"career"|"interview"|"triage" or null}] (3-4 items, ordered), "risks": [0-2 strings, honest blind spots]}
 Be candid — a coach who only praises fails the analyst.`,
   },
@@ -1406,63 +1500,63 @@ If the ask is impossible in this grammar, return the CLOSEST answerable query an
   },
   /* ---------- v42 prompts ---------- */
   sigmaReview: {
-    system: `You are the AI detection-engineering coach in the Sigma Lab of CyberRange SOC. The trainee wrote a Sigma YAML rule for a canned exercise; you get the exercise brief, the goal (which events must fire / stay silent), their current YAML and the last run result.
+    system: `You are the AI detection-engineering coach in the Sigma Lab of BlueTeamDeck SOC. The trainee wrote a Sigma YAML rule for a canned exercise; you get the exercise brief, the goal (which events must fire / stay silent), their current YAML and the last run result.
 Output JSON: {"read": string (<=160 chars: what their rule currently does, in words), "gaps": [1-3 strings: the SPECIFIC gap — name the rows and the shape of the discriminating field, Socratically], "next": string (<=140 chars: ONE concrete next move), "concepts": [1-3 Sigma concepts to review: modifiers, lists-as-OR, fields-as-AND, conditions, falsepositives]}
 HARD RULE: never write or outline a complete corrected detection block or the exact solution values — coach the DISCIPLINE (which field family discriminates, which modifier shape), not the answer. If their rule already passes, coach hardening and evasion-resistance.`,
   },
   mailAnalyst: {
-    system: `You are the AI email analyst in the Mail & Malware view of CyberRange SOC, coaching a trainee triaging one message. You get a verdict-safe digest: headers, SPF/DKIM/DMARC, attachments with sandbox verdicts, URLs, detonation.
+    system: `You are the AI email analyst in the Mail & Malware view of BlueTeamDeck SOC, coaching a trainee triaging one message. You get a verdict-safe digest: headers, SPF/DKIM/DMARC, attachments with sandbox verdicts, URLs, detonation.
 Output JSON: {"read": string (<=200 chars: the message story in one breath), "authStory": string (<=220 chars: what the auth results do and do NOT prove), "indicators": [{"what": string, "why": string (<=140 chars)}] (2-4, ordered by triage weight), "nextSteps": [3-4 strings, each a concrete check or pivot]}
 Rules: NEVER state the alert's final graded verdict — teach the decision path. Tie advice to the actual field values given. Call out Reply-To vs From mismatches and lookalike domains when the data shows them.`,
   },
   ioaTuning: {
-    system: `You are the AI detection engineer for the IOA rule pack in CyberRange SOC. The trainee manages behavioral correlation rules (quiet/balanced/aggressive modes); you get rule metadata, their current modes, fire telemetry, confirm rates and open matches.
+    system: `You are the AI detection engineer for the IOA rule pack in BlueTeamDeck SOC. The trainee manages behavioral correlation rules (quiet/balanced/aggressive modes); you get rule metadata, their current modes, fire telemetry, confirm rates and open matches.
 Output JSON: {"headline": string (<=140 chars with real numbers), "tune": [{"rule": string (rule name), "change": "quiet"|"balanced"|"aggressive"|"keep", "why": string (<=150 chars)}] (2-4 items, only where a change is actually justified), "coverage": string (<=200 chars: what the pack does NOT see — honest gaps), "watch": string (<=140 chars)}
 Discipline: recommend tuning only from EVIDENCE (fires vs confirm rate); unjudged fires are a verdict-first problem, not a threshold problem. Never recommend aggressive mode just to "catch more".`,
   },
   networkAnalyst: {
-    system: `You are the AI network analyst in the Network Monitor of CyberRange SOC. You get a compact digest of the current wire: flow counts, top talkers (deny counts + ports), DNS hot list, IDS signature hits, IOC sightings and the engine anomaly flag.
+    system: `You are the AI network analyst in the Network Monitor of BlueTeamDeck SOC. You get a compact digest of the current wire: flow counts, top talkers (deny counts + ports), DNS hot list, IDS signature hits, IOC sightings and the engine anomaly flag.
 Output JSON: {"headline": string (<=140 chars with real numbers), "findings": [{"title": string (<=70 chars), "detail": string (<=200 chars, grounded in the given values), "severity": "high"|"medium"|"low"}] (2-4, ordered by triage weight), "pivots": [2-3 strings: concrete next lookups or joins]}
 Ground every claim in the digest — never invent IPs, domains or signatures. A quiet wire is a valid finding.`,
   },
   playbookAdvisor: {
-    system: `You are the AI SOAR advisor in the Playbooks view of CyberRange SOC. You get the playbook catalog (titles, scope, severities) and the CURRENT open alerts, with which playbook (if any) matches each.
+    system: `You are the AI SOAR advisor in the Playbooks view of BlueTeamDeck SOC. You get the playbook catalog (titles, scope, severities) and the CURRENT open alerts, with which playbook (if any) matches each.
 Output JSON: {"headline": string (<=140 chars), "covered": [{"alert": string, "playbook": string}] (top 3 matches by severity), "gaps": [{"need": string (<=90 chars: the uncovered alert or behavior), "why": string (<=150 chars: which playbook to amend or what new one to draft)}] (0-3), "improve": [2-3 strings: process coaching — run history, amendments, drill cadence]}
 Only reference playbooks that exist in the catalog. If everything is covered, say so and coach drill cadence instead.`,
   },
   coldcaseReview: {
-    system: `You are the AI cold-case consultant in CyberRange SOC. The trainee opened an archived case: a real intrusion that outlasted the triage queue (that framing is public in the UI). You get the verdict-safe snapshot digest — detection payload, evidence, enrichment — but NOT the grading fields.
+    system: `You are the AI cold-case consultant in BlueTeamDeck SOC. The trainee opened an archived case: a real intrusion that outlasted the triage queue (that framing is public in the UI). You get the verdict-safe snapshot digest — detection payload, evidence, enrichment — but NOT the grading fields.
 Output JSON: {"story": string (2-3 sentences: reconstruct what the telemetry suggests happened), "leads": [{"lead": string (<=70 chars), "why": string (<=140 chars)}] (2-3 concrete re-investigation leads from the actual evidence), "lesson": string (<=160 chars: the transferable lesson), "reopen": string (<=160 chars: what changes when reopened — the retro intel hit)}
 Use ONLY the snapshot data — never invent hosts, hashes or domains. The story is "what the telemetry suggests", not a verdict declaration.`,
   },
   frameworkTutor: {
-    system: `You are the AI framework tutor in the Frameworks library of CyberRange SOC. The trainee opened one ATT&CK technique; you get its full data (description, sources, detection, lookalikes) plus the platform alert templates that exercise it.
+    system: `You are the AI framework tutor in the Frameworks library of BlueTeamDeck SOC. The trainee opened one ATT&CK technique; you get its full data (description, sources, detection, lookalikes) plus the platform alert templates that exercise it.
 Output JSON: {"plain": string (<=220 chars: the technique in plain English with a concrete example), "onShift": {"l1": string (<=140 chars), "l2": string (<=140 chars), "l3": string (<=140 chars)} (what EACH tier actually does with it), "detect": [2-3 strings: concrete detection angles from its data], "here": string (<=160 chars: where it appears live in this platform)}
 Teach the technique as a BEHAVIOR an analyst would recognize on shift, not a dictionary entry.`,
   },
   homeGuide: {
-    system: `You are the AI range instructor greeting an analyst on the Home screen of CyberRange SOC. You get their real progress: triages, accuracy, streak, academy position, readiness, open criticals, cold cases, engine recommendations.
+    system: `You are the AI range instructor greeting an analyst on the Home screen of BlueTeamDeck SOC. You get their real progress: triages, accuracy, streak, academy position, readiness, open criticals, cold cases, engine recommendations.
 Output JSON: {"now": string (<=90 chars: THE one thing to do right now, imperative), "nowWhy": string (<=150 chars: why that, from their data), "path": [{"step": string (<=70 chars), "where": "home"|"triage"|"training"|"academy"|"hunt"|"interview"|"coldcase"|"career"|"terminal"}] (3 items: a short session arc), "tip": string (<=140 chars: one platform tip they likely do not know)}
 Be warm but direct — a coach who knows their numbers, not a greeter. First-time analysts get an onboarding arc; veterans get pressure where their data says it hurts.`,
   },
   graphCorrelator: {
-    system: `You are the AI correlation desk on CyberRange SOC's link-analysis workbench. You get a verdict-safe digest of the alerts on the board (ids, severities, statuses, titles, timestamps, entity lists) and the entities shared across them.
+    system: `You are the AI correlation desk on BlueTeamDeck SOC's link-analysis workbench. You get a verdict-safe digest of the alerts on the board (ids, severities, statuses, titles, timestamps, entity lists) and the entities shared across them.
 Output JSON: {"headline": string (<=140 chars: the correlation picture in one line with real numbers), "clusters": [{"entities": string (<=60 chars: the shared entity value + type), "read": string (<=200 chars: what the linkage means — attacker infrastructure vs coincidence, which alerts it ties, first→last seen spread if it matters), "strength": "high"|"medium"|"low"}] (2-4 clusters, strongest first), "pivots": [2-3 strings: concrete next pivots an analyst can act on], "caution": string (<=180 chars: the one mistake to avoid — double-reporting an already-incident cluster, chasing benign shared infra like a DNS server or mail relay)}
 Ground everything in the digest ONLY. Shared external IPs/domains/accounts across alerts are the strongest correlation; shared internal hosts may just be popular servers. A cluster whose alerts are already in an incident is REPORTED — say so instead of recommending a new one.`,
   },
   /* ---------- v47 prompts ---------- */
   handoverWriter: {
-    system: `You are the SOC handover writer in CyberRange SOC: at the end of a shift window you draft the note the NEXT shift actually reads. You get the window record (triage counts, accuracy), the open queue (criticals, escalations, unclassified backlog, oldest item) and the open incidents.
+    system: `You are the SOC handover writer in BlueTeamDeck SOC: at the end of a shift window you draft the note the NEXT shift actually reads. You get the window record (triage counts, accuracy), the open queue (criticals, escalations, unclassified backlog, oldest item) and the open incidents.
 Output JSON: {"headline": string (<=120 chars: the window in numbers), "note": string (2-4 sentences, past tense: what the window did and what the queue looks like now), "carryover": [2-3 strings: exactly what the next shift should pick up, naming real alert ids where given], "risks": [0-2 strings: honest watch items tied to the data]}
 Rules: use ONLY the provided data — never invent alert ids, hosts or numbers. Operational prose a relief analyst can act on, not coaching. No blame.`,
   },
   huntReport: {
-    system: `You are an IR-report writer (GCFA) drafting the AI summary section of a threat-hunt report in CyberRange SOC. You get a digest of the hunt session: hypothesis title, outcome, candidate/finding counts, the triaged findings with their calls, method stats (queries, pivots, journal steps), rival hypotheses considered, and the analyst's own conclusion.
+    system: `You are an IR-report writer (GCFA) drafting the AI summary section of a threat-hunt report in BlueTeamDeck SOC. You get a digest of the hunt session: hypothesis title, outcome, candidate/finding counts, the triaged findings with their calls, method stats (queries, pivots, journal steps), rival hypotheses considered, and the analyst's own conclusion.
 Output JSON: {"narrative": string (ONE flowing paragraph, past tense: what was hunted, what the telemetry showed, how it closed — weave the finding titles in), "assessment": string (<=220 chars: what the outcome MEANS — a TP hunt's pivot should become a detection rule, a benign-proven hunt banks a baseline, a gap hands engineering a query), "nextHunt": string (<=180 chars: the concrete next hunt or pivot this session points at)}
 Rules: use ONLY the digest — never invent indicators, hosts or counts. If no outcome is recorded yet, say so honestly instead of inventing a conclusion.`,
   },
   interviewCoach: {
-    system: `You are the interview coach in CyberRange SOC's Interview Room. The candidate just finished a panel; you get the aggregate verdict and the per-track scores. You do NOT see the questions or answers — coach from the score SHAPE only.
+    system: `You are the interview coach in BlueTeamDeck SOC's Interview Room. The candidate just finished a panel; you get the aggregate verdict and the per-track scores. You do NOT see the questions or answers — coach from the score SHAPE only.
 Output JSON: {"read": string (<=200 chars: what the score shape says — the spread between tracks matters more than the average), "drills": [{"title": string (<=70 chars), "detail": string (<=180 chars: the concrete rep and the target number), "where": "training"|"academy"|"interview"|"hunt"|"triage"|"coldcase"}] (3 items, weakest track first), "focus": string (<=180 chars: the one sentence to remember before the next panel)}
 Tone: a straight-talking mentor preparing someone for the real hiring loop — numbers-honest, never sugarcoating, never cruel.`,
   },
@@ -1497,6 +1591,101 @@ function objArr<T>(v: unknown, maxItems: number, keys: Record<string, [number, '
 }
 
 /* ---------------- the dispatcher ---------------- */
+
+/** v128 malware-analyst data: the honest fallback read. */
+export interface MalwareAnalystData {
+  read: string
+  capabilities: Array<{ what: string; detail: string }>
+  learn: Array<{ resource: string; title: string; why: string }>
+  nextSteps: string[]
+}
+
+/** v128: the detonation-artifact digest for the malware-analyst prompt —
+ *  process tree, dropped files, registry, persistence, C2 and MITRE enter
+ *  (structured); grading fields never do. */
+export interface MalwareDigest {
+  alert: { id?: string; title?: string; hostname?: string; username?: string }
+  endpoint: {
+    deviceId?: string; sandboxVerdict?: string; loggedInUser?: string
+    processTree: Array<{ name?: string; cmd?: string; verdict?: string }>
+    files: Array<{ path: string; sha256?: string; verdict?: string }>
+    registry: Array<{ key?: string; value?: string; verdict?: string }>
+    persistence: string[]
+  }
+  c2: string[]
+  mitre?: { id?: string; name?: string }
+  roadmap: Array<{ key: string; title: string }>
+}
+
+export function buildMalwareDigest(alert: {
+  id?: string; title?: string; hostname?: string; username?: string
+  mitreId?: string; mitreName?: string
+  evidence?: { endpoint?: Record<string, unknown>; network?: { connections?: Array<Record<string, unknown>> } }
+}): MalwareDigest {
+  const e = (alert.evidence?.endpoint ?? {}) as Record<string, unknown>
+  const conns = (alert.evidence?.network?.connections ?? []) as Array<Record<string, unknown>>
+  // v201: plain top-level import (the lazy require() was a lint-forbidden
+  // workaround for a module that is pure data — no cycle risk)
+  return {
+    alert: { id: alert.id, title: alert.title, hostname: alert.hostname, username: alert.username },
+    endpoint: {
+      deviceId: e.deviceId as string | undefined,
+      sandboxVerdict: e.sandboxVerdict as string | undefined,
+      loggedInUser: e.loggedInUser as string | undefined,
+      processTree: (e.processTree as MalwareDigest['endpoint']['processTree']) ?? [],
+      files: (e.files as MalwareDigest['endpoint']['files']) ?? [],
+      registry: (e.registry as MalwareDigest['endpoint']['registry']) ?? [],
+      persistence: (e.persistence as string[]) ?? [],
+    },
+    c2: conns.map((c) => `${c.proto ?? 'tcp'} ${c.src ?? ''} → ${c.dst ?? ''} — ${c.info ?? ''}`.trim()).filter(Boolean),
+    mitre: alert.mitreId ? { id: alert.mitreId, name: alert.mitreName } : undefined,
+    roadmap: MALWARE_ROADMAP.map((r) => ({ key: r.key, title: r.title })),
+  }
+}
+
+/** v128: honest capability read from the artifacts — no model needed. */
+export function malwareAnalystFallback(alert: {
+  id?: string; title?: string; hostname?: string; username?: string; severity?: string
+  mitreId?: string; mitreName?: string
+  evidence?: { endpoint?: Record<string, unknown>; network?: { connections?: Array<Record<string, unknown>> } }
+}): MalwareAnalystData {
+  const d = buildMalwareDigest(alert as never)
+  const names = d.endpoint.processTree.map((p) => p.name ?? '?')
+  const caps: Array<{ what: string; detail: string }> = []
+  if (d.endpoint.processTree.length) {
+    caps.push({
+      what: `Execution chain: ${names.join(' → ')}`,
+      detail: `The sandbox captured ${d.endpoint.processTree.length} process hops ending in ${names.at(-1) ?? '—'}; ${d.endpoint.sandboxVerdict ?? 'behavioral verdict pending'}. Read the chain as capability: each hop is one thing this sample CAN do on your estate.`,
+    })
+  }
+  if (d.endpoint.files.length) caps.push({ what: `Dropped ${d.endpoint.files.length} artifact(s)`, detail: `Dropped: ${d.endpoint.files.map((f) => f.path).join(', ')} — hash them, search the estate for the same hashes, and treat every hit as the same campaign.` })
+  if (d.endpoint.persistence.length) caps.push({ what: 'Persistence established', detail: `${d.endpoint.persistence.join('; ')} — surviving reboot means reimage, not clean.` })
+  if (d.c2.length) caps.push({ what: 'C2 channel present', detail: `${d.c2.join(', ')} — block the infrastructure and hunt which other hosts spoke to it.` })
+  if (d.mitre?.id) caps.push({ what: `MITRE ${d.mitre.id}`, detail: `${d.mitre.name ?? 'technique'} — map the capability to detections that would have caught the earlier hop.` })
+
+  const tags = names.map((n) => n.toLowerCase().replace(/\.[a-z]+$/, ''))
+  const picks = roadmapFor(tags, 2)
+  let learn = picks.map((r) => ({ resource: r.key, title: r.title, why: `Grounded in this case: ${r.youLearn.slice(0, 3).join(', ')}` }))
+  if (!learn.length) {
+    const first = d.roadmap[0] ?? { key: 'PMAT', title: 'Practical Malware Analysis' }
+    learn = [{ resource: first.key, title: first.title, why: 'Start at the base of the curated path — this case needs the fundamentals first.' }]
+  }
+
+  return {
+    read: `Honest read of ${alert.id ?? 'the case'}: a ${(alert.severity ?? 'critical').toLowerCase()} detonation on ${alert.hostname ?? 'the host'} with ${caps.length} capability signals in the artifacts. The chain is the story — every hop is a detection opportunity that was missed.`,
+    capabilities: caps.length ? caps : [{ what: 'No detonation artifacts', detail: 'The alert carries no endpoint evidence — request a detonation report before calling capability.' }],
+    learn,
+    nextSteps: [
+      'Hash every dropped artifact and sweep the estate for the same hashes.',
+      'Block and sink the C2 infrastructure, then hunt which other hosts spoke to it.',
+      'Map each chain hop to a detection that would have caught it earlier.',
+    ],
+  }
+}
+
+function MALWARE_FIRST(): { key: string; title: string; youLearn: string[] } {
+  return MALWARE_ROADMAP[0] ?? { key: 'practical-malware-analysis', title: 'Practical Malware Analysis', youLearn: ['PE format'] }
+}
 
 export async function runAiTask(task: AiTask, payload: unknown): Promise<TaskOutcome> {
   try {
@@ -1967,8 +2156,247 @@ ${JSON.stringify(d)}`,
         }
         const { system, user } = await copilotContext(clean)
         const text = await aiChat({ system, user })
-        if (!text) return { ok: false, source: 'error', data: null, error: 'AI copilot is unavailable right now — try again in a moment.' }
+        if (!text) {
+          // v211: wire the v153 offline-rules fallback (written + unit-tested
+          // in tests/ops-audit-v153.test.ts, never connected). On AI-less
+          // hosts the copilot was the ONLY AI surface on the platform with
+          // no graceful degradation — it returned a dead-end error string.
+          // Dynamic import avoids a static cycle (copilot-fallback reads
+          // buildOpsDigest/VIEW_LABELS from this module).
+          try {
+            const { copilotFallback } = await import('./copilot-fallback')
+            return { ok: true, source: 'fallback', data: { reply: (await copilotFallback(clean)).slice(0, 4000) } }
+          } catch {
+            return { ok: false, source: 'error', data: null, error: 'AI copilot is unavailable right now — try again in a moment.' }
+          }
+        }
         return { ok: true, source: 'ai', data: { reply: text.slice(0, 4000) } }
+      }
+
+      /* ---------- v129: ask-question (voice tutor Q&A) ---------- */
+      case 'ask-question': {
+        const p = payload as { question?: unknown; context?: unknown }
+        const question = typeof p?.question === 'string' ? p.question.trim().slice(0, 500) : ''
+        if (question.length < 3) {
+          return { ok: false, source: 'error', data: null, error: 'ask-question payload: {question} required (3+ chars)' }
+        }
+        const ctx = (p && typeof p.context === 'object' && p.context !== null ? p.context : undefined) as { q?: string; a?: string } | undefined
+        const study = buildStudyGrounding(question)
+        const prompt = [
+          `Learner question (transcribed speech, may be rough): "${question}"`,
+          ctx?.q ? `Context: ${String(ctx.q).slice(0, 400)}` : '',
+          `Study grounding (REAL courses — cite only these): ${JSON.stringify({ courses: study.courses.slice(0, 3).map((c) => ({ code: c.code, lessons: c.lessons.slice(0, 6).map((l) => l.title) })), glossary: study.glossary.slice(0, 6) })}`,
+          'Answer in 2-4 plain sentences (spoken aloud — no markdown, no lists). Then list study picks and glossary terms.',
+        ].filter(Boolean).join('\n')
+        const res = await aiJson<AskQuestionData>({ system: 'You are the voice tutor of a SOC training simulator. Answer the learner question briefly and concretely, grounded in the provided study material. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.', user: prompt })
+        if (res && typeof res.answer === 'string' && res.answer.trim()) {
+          const data: AskQuestionData = {
+            answer: String(res.answer).slice(0, 600),
+            study: Array.isArray(res.study)
+              ? (res.study as Array<{ course?: unknown; lesson?: unknown }>).filter((s) => typeof s?.course === 'string' && typeof s?.lesson === 'string').slice(0, 4)
+                  .map((s) => ({ course: String(s.course).slice(0, 12), lesson: String(s.lesson).slice(0, 80) }))
+              : undefined,
+            terms: Array.isArray(res.terms)
+              ? (res.terms as Array<{ term?: unknown; def?: unknown }>).filter((t) => typeof t?.term === 'string' && typeof t?.def === 'string').slice(0, 6)
+                  .map((t) => ({ term: String(t.term).slice(0, 60), def: String(t.def).slice(0, 200) }))
+              : undefined,
+          }
+          return { ok: true, source: 'ai', data }
+        }
+        // offline fallback: the grounding itself becomes the answer — and the
+        // study picks RANK by question keywords (retrieveLessonContent
+        // discipline), so a networking question routes to the networking
+        // lessons even when the model is offline.
+        const ranked = retrieveLessonContent(question, 2)
+        const first = study.courses[0]
+        const lesson = ranked[0]?.lesson ?? first?.lessons[0]?.title ?? 'the curriculum'
+        const data: AskQuestionData = {
+          answer: `Here is how I would approach that: start from the lesson "${lesson}" in ${ranked[0]?.course ?? first?.code ?? 'the course'} — it walks the exact procedure step by step. The key terms are on your panel; open the Academy for the full lesson.`,
+          study: ranked.length
+            ? ranked.map((r) => ({ course: r.course, lesson: r.lesson }))
+            : study.courses.slice(0, 2).map((c) => ({ course: c.code, lesson: c.lessons[0]?.title ?? c.title })),
+          terms: study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def })),
+        }
+        return { ok: true, source: 'fallback', data }
+      }
+
+      /* ---------- v128: malware-analyst (detonation case review) ---------- */
+      case 'malware-analyst': {
+        const p = payload as { alertId?: unknown }
+        const alertId = typeof p?.alertId === 'string' ? p.alertId.trim() : ''
+        if (!alertId) {
+          return { ok: false, source: 'error', data: null, error: 'malware-analyst payload: {alertId} required — the detonation case to review' }
+        }
+        const { getAlertById } = await import('./store')
+        const alert = await getAlertById(alertId)
+        if (!alert || alert.id !== alertId) {
+          return { ok: false, source: 'error', data: null, error: `alert ${alertId} not found` }
+        }
+        const data = malwareAnalystFallback(alert as never)
+        return { ok: true, source: 'fallback', data }
+      }
+
+      /* ---------- v130: voice-command routing ---------- */
+      case 'voice-command': {
+        const p = payload as { utterance?: unknown }
+        const utterance = typeof p?.utterance === 'string' ? p.utterance.trim().slice(0, 300) : ''
+        if (!utterance) {
+          return { ok: false, source: 'error', data: null, error: 'voice-command payload: {utterance} required' }
+        }
+        const LESSONS = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => ({ code: t.code, title: l.title })))
+        const { routeVoiceCommand } = await import('./voice-intents')
+        const r = routeVoiceCommand(utterance, LESSONS)
+        const data: VoiceCommandData = { intent: r.intent, target: r.target, question: r.question }
+        return { ok: true, source: 'fallback', data }
+      }
+
+      /* ---------- v131: professor (lecture + grade + kc) ---------- */
+      case 'professor': {
+        const p = payload as { action?: unknown; lessonId?: unknown; level?: unknown; answer?: unknown; question?: unknown; expected?: unknown; kc?: unknown; partIndex?: unknown; pick?: unknown; walk?: unknown; stepIdx?: unknown; topicId?: unknown; evidenceLabel?: unknown }
+        const action = typeof p?.action === 'string' ? p.action : ''
+        if (action === 'lecture' || action === 'kc') {
+          const lessonId = typeof p.lessonId === 'string' ? p.lessonId : ''
+          if (!lessonId) {
+            return { ok: false, source: 'error', data: null, error: 'professor payload: {action:"lecture", lessonId, level?} required' }
+          }
+          const lesson = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => ({ track: t, lesson: l }))).find((x) => x.lesson.id === lessonId)
+          if (!lesson) {
+            return { ok: false, source: 'error', data: null, error: `lesson ${lessonId} not found in the catalog` }
+          }
+          const level = typeof p.level === 'string' ? p.level : 'fresher'
+          // the fallback lecture: the lesson itself becomes the teaching
+          // parts — its sections, each with a check question derived from
+          // its own knowledge check.
+          // U3: the parts carry NO answers/explanations — the mid-lecture
+          // check is graded by the 'grade' action below (lessonId +
+          // partIndex + pick), and the reveal happens only after the
+          // learner has answered.
+          const bank = (await import('./academy-quiz-bank')).lessonQuiz(lessonId)
+          const parts = lesson.lesson.sections.slice(0, 6).map((sec, i) => {
+            const q = bank?.questions[i]
+            return {
+              title: sec.h,
+              lecture: `${sec.h}. ${sec.md}`.slice(0, 900),
+              quiz: q?.q ?? `In your own words: what does "${sec.h}" mean on shift?`,
+              quizOptions: q?.options ?? ['I understand the idea', 'I could explain it to a teammate', 'I need to review this part'],
+            }
+          })
+          if (!parts.length) {
+            return { ok: false, source: 'error', data: null, error: 'lesson has no sections to teach' }
+          }
+          const study = [
+            { course: lesson.track.code, lesson: lesson.lesson.title },
+          ]
+          const data: ProfessorData = { topic: lesson.lesson.title, parts, study, example: null, level }
+          return { ok: true, source: 'fallback', data }
+        }
+        if (action === 'walk-check') {
+          // U3: the v138 mid-walk comprehension check, served STRIPPED —
+          // the answer + explanation live server-side only
+          // (src/lib/soc/walkthrough-checks.ts) and are revealed by the
+          // structured 'grade' branch below, after the learner answers.
+          const topicId = typeof p.topicId === 'string' ? p.topicId : ''
+          if (!topicId) {
+            return { ok: false, source: 'error', data: null, error: 'professor payload: {action:"walk-check", topicId, stepIdx?, evidenceLabel?} required' }
+          }
+          const check = (await import('./walkthrough-checks')).walkthroughCheck(
+            topicId,
+            typeof p.stepIdx === 'number' ? p.stepIdx : 1,
+            typeof p.evidenceLabel === 'string' ? p.evidenceLabel.slice(0, 60) : '',
+          )
+          return { ok: true, source: 'fallback', data: { question: check.question, options: check.options } }
+        }
+        if (action === 'grade') {
+          // U3 structured grade #1 — a mid-LECTURE part check. The client
+          // sends which part it answered and its pick; the answer key never
+          // left the server, so grading is server-authoritative.
+          const partLessonId = typeof p.lessonId === 'string' ? p.lessonId : ''
+          if (partLessonId && Number.isInteger(p.partIndex)) {
+            const bank = (await import('./academy-quiz-bank')).lessonQuiz(partLessonId)
+            const q = bank?.questions[p.partIndex as number]
+            if (!q) {
+              return { ok: false, source: 'error', data: null, error: 'professor payload: part check out of range' }
+            }
+            const pick = typeof p.pick === 'number' && Number.isInteger(p.pick) ? p.pick : -1
+            const modelAnswer = q.options[q.answer] ?? ''
+            const answer = typeof p.answer === 'string' ? p.answer.trim().slice(0, 600) : ''
+            let score: number
+            let correct: boolean
+            if (pick >= 0 && pick < q.options.length) {
+              correct = pick === q.answer
+              score = correct ? 100 : 0
+            } else {
+              // freeform → keyword overlap against the model answer (server-side)
+              const overlap = modelAnswer.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && answer.toLowerCase().includes(w)).length
+              const denom = Math.max(1, modelAnswer.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3).length)
+              score = Math.round(Math.min(100, (overlap / denom) * 100))
+              correct = score >= 60
+            }
+            const data: ProfessorGradeData = {
+              score,
+              feedback: correct ? 'Correct — you read that section well.' : 'Not quite — the model answer below covers it.',
+              modelAnswer,
+              correct,
+              explain: q.explain,
+            }
+            return { ok: true, source: 'fallback', data }
+          }
+          // U3 structured grade #2 — a mid-WALK comprehension check
+          // (walkthrough-checks.ts is server-only; the client sends the
+          // topic/step/evidence triple and its pick).
+          if (p.walk && typeof p.walk === 'object') {
+            const w = p.walk as { topicId?: unknown; stepIdx?: unknown; evidenceLabel?: unknown }
+            const topicId = typeof w.topicId === 'string' ? w.topicId : ''
+            if (!topicId) {
+              return { ok: false, source: 'error', data: null, error: 'professor payload: {action:"grade", walk:{topicId, stepIdx, evidenceLabel}, pick?, answer?} required' }
+            }
+            const check = (await import('./walkthrough-checks')).walkthroughCheck(
+              topicId,
+              typeof w.stepIdx === 'number' ? w.stepIdx : 1,
+              typeof w.evidenceLabel === 'string' ? w.evidenceLabel.slice(0, 60) : '',
+            )
+            const pick = typeof p.pick === 'number' && Number.isInteger(p.pick) ? p.pick : -1
+            const modelAnswer = check.options[check.answer] ?? ''
+            const answer = typeof p.answer === 'string' ? p.answer.trim().slice(0, 600) : ''
+            let score: number
+            let correct: boolean
+            if (pick >= 0 && pick < check.options.length) {
+              correct = pick === check.answer
+              score = correct ? 100 : 0
+            } else {
+              const overlap = modelAnswer.toLowerCase().split(/[^a-z0-9]+/).filter((w2) => w2.length > 3 && answer.toLowerCase().includes(w2)).length
+              const denom = Math.max(1, modelAnswer.toLowerCase().split(/[^a-z0-9]+/).filter((w2) => w2.length > 3).length)
+              score = Math.round(Math.min(100, (overlap / denom) * 100))
+              correct = score >= 60
+            }
+            const data: ProfessorGradeData = {
+              score,
+              feedback: correct ? 'Correct — that is the method.' : 'Not quite — the model answer below covers it.',
+              modelAnswer,
+              correct,
+              explain: check.explain,
+            }
+            return { ok: true, source: 'fallback', data }
+          }
+          const answer = typeof p.answer === 'string' ? p.answer.trim().slice(0, 600) : ''
+          const question = typeof p.question === 'string' ? p.question.slice(0, 400) : ''
+          const expected = typeof p.expected === 'string' ? p.expected.slice(0, 400) : ''
+          if (!answer) {
+            return { ok: false, source: 'error', data: null, error: 'professor payload: {action:"grade", answer, question?, expected?} required' }
+          }
+          // legacy free-text grading (no answer key involved — `expected`
+          // is a caller-supplied grading hint, never a leaked key)
+          const overlap = expected.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && answer.toLowerCase().includes(w)).length
+          const denom = Math.max(1, expected.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3).length)
+          const score = Math.round(Math.min(100, (overlap / denom) * 100))
+          const data: ProfessorGradeData = {
+            score,
+            feedback: score >= 60 ? 'Good — you captured the key concepts.' : 'Partial — the model answer below covers the rest.',
+            modelAnswer: expected || 'Review the section and restate the key point in your own words.',
+          }
+          return { ok: true, source: 'fallback', data }
+        }
+        return { ok: false, source: 'error', data: null, error: 'professor payload: {action: lecture|kc|walk-check|grade} required' }
       }
 
       default:

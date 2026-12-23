@@ -1349,46 +1349,15 @@ export const MODULE_LESSONS: ModuleLesson[] = [
 
 /* ============================================================
    Progress store (localStorage — payload-free, like IOA verdicts)
+   v211: the definitions moved to lab-progress.ts — a client-safe shard
+   (the app shell's use-lab-xp hook needs only loadLabProgress; pulling
+   it from here dragged the whole 121 KB lesson bank into the initial
+   bundle). Re-exported here so every existing importer is unchanged.
    ============================================================ */
 
-const LAB_KEY = 'soc-lab-lesson-progress-v1'
-
-export interface LabProgress {
-  /** Day-0 primer cards marked read, key = primer id */
-  primer: Record<string, boolean>
-  /** Day-0 primer checks passed once, key = primer id */
-  primerQuiz: Record<string, boolean>
-  /** mission completions, key `${lessonId}:${missionId}` */
-  missions: Record<string, boolean>
-  /** quiz questions answered correctly once, key `${lessonId}:${quizIndex}` */
-  quiz: Record<string, boolean>
-  /** one-time certification bonuses */
-  certified: Record<string, boolean>
-  /** investigation-method guided-case stages solved, key = stage id */
-  methodStages: Record<string, boolean>
-  /** level-track steps completed, key `${trackId}:${stepIdx}` */
-  tracks: Record<string, boolean>
-  /** level-track completion bonuses, key = track id */
-  trackDone: Record<string, boolean>
-  xp: number
-}
-
-export function emptyLabProgress(): LabProgress {
-  return { primer: {}, primerQuiz: {}, missions: {}, quiz: {}, certified: {}, methodStages: {}, tracks: {}, trackDone: {}, xp: 0 }
-}
-
-export function loadLabProgress(): LabProgress {
-  if (typeof window === 'undefined') return emptyLabProgress()
-  try {
-    return { ...emptyLabProgress(), ...(JSON.parse(window.localStorage.getItem(LAB_KEY) ?? '{}') as Partial<LabProgress>) }
-  } catch {
-    return emptyLabProgress()
-  }
-}
-
-export function saveLabProgress(p: LabProgress): void {
-  try { window.localStorage.setItem(LAB_KEY, JSON.stringify(p)) } catch { /* private mode */ }
-}
+export type { LabProgress } from './lab-progress'
+export { emptyLabProgress, loadLabProgress, saveLabProgress } from './lab-progress'
+import type { LabProgress } from './lab-progress'
 
 /** True the first time a mission is checked (guards double XP awards). */
 export function firstMission(p: LabProgress, lessonId: string, missionId: string): boolean {

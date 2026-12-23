@@ -26,19 +26,19 @@ export const REWIND_PASS = Math.ceil(REWIND_QUESTIONS * QUIZ_PASS_PCT)  // 4 of 
 export const TIER_STYLES: Record<string, string> = {
   // v71: the SPECIALIST bucket is gone — every course sits on the L1/L2/L3
   // ladder, so four chip styles cover all seven programs.
-  L1: 'border-teal-500/40 bg-teal-500/10 text-teal-300',
-  L2: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-  L3: 'border-red-500/40 bg-red-500/10 text-red-300',
+  L1: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text',
+  L2: 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh',
+  L3: 'border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit',
 }
 
 // ---------- path accent styles ----------
 export const PATH_ACCENTS: Record<PathAccent, { text: string; chip: string; bar: string; border: string; glow: string }> = {
-  cyan: { text: 'text-cyan-300', chip: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300', bar: 'bg-cyan-500', border: 'hover:border-cyan-500/40', glow: 'from-cyan-400/60 via-cyan-400/20 to-transparent' },
-  teal: { text: 'text-teal-300', chip: 'border-teal-500/40 bg-teal-500/10 text-teal-300', bar: 'bg-teal-500', border: 'hover:border-teal-500/40', glow: 'from-teal-400/60 via-teal-400/20 to-transparent' },
-  amber: { text: 'text-amber-300', chip: 'border-amber-500/40 bg-amber-500/10 text-amber-300', bar: 'bg-amber-500', border: 'hover:border-amber-500/40', glow: 'from-amber-400/60 via-amber-400/20 to-transparent' },
-  violet: { text: 'text-violet-300', chip: 'border-violet-500/40 bg-violet-500/10 text-violet-300', bar: 'bg-violet-500', border: 'hover:border-violet-500/40', glow: 'from-violet-400/60 via-violet-400/20 to-transparent' },
-  fuchsia: { text: 'text-fuchsia-300', chip: 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-300', bar: 'bg-fuchsia-500', border: 'hover:border-fuchsia-500/40', glow: 'from-fuchsia-400/60 via-fuchsia-400/20 to-transparent' },
-  emerald: { text: 'text-emerald-300', chip: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300', bar: 'bg-emerald-500', border: 'hover:border-emerald-500/40', glow: 'from-emerald-400/60 via-emerald-400/20 to-transparent' },
+  cyan: { text: 'text-sd-cobalt-text', chip: 'border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text', bar: 'bg-sd-cobalt', border: 'hover:border-sd-cobalt/40', glow: 'from-sd-cobalt-deep/60 via-sd-cobalt-deep/20 to-transparent' },
+  teal: { text: 'text-sd-mint-text', chip: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text', bar: 'bg-sd-mint', border: 'hover:border-sd-mint/40', glow: 'from-sd-mint/60 via-sd-mint/20 to-transparent' },
+  amber: { text: 'text-sd-sevhigh', chip: 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh', bar: 'bg-sd-sevhigh-btn', border: 'hover:border-sd-sevhigh-btn/40', glow: 'from-sd-sevhigh/60 via-sd-sevhigh/20 to-transparent' },
+  violet: { text: 'text-sd-cobalt-fixed-text', chip: 'border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text', bar: 'bg-sd-cobalt', border: 'hover:border-sd-cobalt/40', glow: 'from-sd-cobalt-mid/60 via-sd-cobalt-mid/20 to-transparent' },
+  fuchsia: { text: 'text-sd-cobalt-fixed-text', chip: 'border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-fixed-text', bar: 'bg-sd-cobalt', border: 'hover:border-sd-cobalt/40', glow: 'from-sd-cobalt-mid/60 via-sd-cobalt-mid/20 to-transparent' },
+  emerald: { text: 'text-sd-mint-text', chip: 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text', bar: 'bg-sd-mint', border: 'hover:border-sd-mint/40', glow: 'from-sd-mint/60 via-sd-mint/20 to-transparent' },
 }
 
 // ---------- learning-path status (client mirror of the server rule) ----------
@@ -77,17 +77,17 @@ export function Ring({ value, size = 72, stroke = 6.5, label, tone }: { value: n
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-zinc-800" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-sd-line" />
         <circle
           cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} strokeLinecap="round"
-          className={cn('transition-all duration-700', tone ?? 'stroke-cyan-400')}
+          className={cn('transition-all duration-700', tone ?? 'stroke-sd-cobalt-deep')}
           strokeDasharray={c}
           strokeDashoffset={c - (pct / 100) * c}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-mono text-[13px] font-bold tabular-nums text-zinc-100">{Math.round(pct)}%</span>
-        {label ? <span className="text-[7.5px] font-bold uppercase tracking-[0.14em] text-zinc-500">{label}</span> : null}
+        <span className="font-mono text-[13px] font-bold tabular-nums text-sd-ink">{Math.round(pct)}%</span>
+        {label ? <span className="text-[7.5px] font-bold uppercase tracking-[0.14em] text-sd-sec-mid">{label}</span> : null}
       </div>
     </div>
   )

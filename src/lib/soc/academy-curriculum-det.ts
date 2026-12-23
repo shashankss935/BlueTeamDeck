@@ -8,6 +8,7 @@
 import type { AcademyTrack } from './academy-types'
 import { insertLessons } from './academy-lesson-insert'
 import { DETX_EXPANSION } from './academy-lessons-detx'
+import { DET_BRIDGE_EXPANSION } from './academy-lessons-detbridge'
 
 export const DET_TRACK: AcademyTrack = {
   code: 'DET-401',
@@ -18,7 +19,7 @@ export const DET_TRACK: AcademyTrack = {
   meta: {
     audience: 'L2/L3 analysts moving into detection engineering; SOC leads who own rule quality and coverage.',
     difficulty: 'Advanced — detection engineering',
-    prerequisites: 'SOC-201 required and SOC-301 recommended — ATT&CK fluency, SIEM query craft and hunting methodology are assumed.',
+    prerequisites: 'SOC-201 required — a bridge lesson (det-bridge-01) carries the ATT&CK fluency, SIEM query craft and hunting methodology an L2 analyst needs before detection engineering; SOC-301 is not required. The Module 0 command-line lessons (m0-06) are the revision path.',
     outcomes: [
       'Run the detection lifecycle from use-case proposal through peer review, staged deployment and retirement',
       'Map telemetry coverage to ATT&CK and justify logging-level decisions with a threat model',
@@ -388,5 +389,5 @@ export const DET_TRACK: AcademyTrack = {
       takeaway: 'Intel becomes detection value through a translation discipline: extract behaviors, not indicators; prioritize by applicability, feasibility and precision; write with the generalization on the label; validate, sweep and feed results back. The best intel rules age in one direction — from actor-specific to behavior-generic — and that migration is planned in the first version, not hoped for later.',
       killChain: ['Delivery', 'Installation', 'Command and Control'],
     },
-  ], DETX_EXPANSION),
+  ], [...DETX_EXPANSION, ...DET_BRIDGE_EXPANSION]),
 }

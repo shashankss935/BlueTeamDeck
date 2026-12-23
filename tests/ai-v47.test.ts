@@ -26,7 +26,7 @@ const NEW_TASKS = ['handover-writer', 'hunt-report', 'interview-coach'] as const
 describe('v47 task registry', () => {
   test('all 3 new surfaces are registered (21 total after v45+v46)', () => {
     for (const t of NEW_TASKS) expect(AI_TASKS).toContain(t)
-    expect(AI_TASKS.length).toBe(21)
+    expect(AI_TASKS.length).toBe(25) // Dec-12: registry grew to 25 after v128/v129/v131 additions
   })
 })
 

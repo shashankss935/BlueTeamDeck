@@ -36,6 +36,11 @@ import { arrayBufferToBase64, downsample, encodeWav } from '@/lib/soc/interview-
 /* ---------------- interviewer voice (TTS) ---------------- */
 
 import { isSpeechKind, type SpeechKind } from '@/lib/soc/interview-speech'
+// v211: shared server-TTS health flag (same one the voice hub uses) — the
+// interviewer's background PREFETCH used to fire on every idle-screen
+// level switch even after the TTS route had answered 503 not-configured,
+// paying one doomed request each time on AI-less hosts.
+import { isServerTtsDown, markServerTtsDown } from '@/lib/soc/browser-tts'
 
 export interface InterviewVoiceState {
   speaking: boolean
@@ -141,7 +146,17 @@ export function useInterviewVoice(): InterviewVoiceState {
       if (unavailableRef.current) {
         const cb = onDoneRef.current
         onDoneRef.current = null
-        if (cb) cb()
+        // v206 VOICE-FALLBACK: the server TTS route latched down — speak
+        // through the browser's built-in speechSynthesis (zero keys) so
+        // the panel keeps TALKING instead of going subtitle-only.
+        // FAIL-OPEN by design: no window / no engine (SSR, Firefox
+        // Android) resolves instantly and the room paces on subtitles
+        // exactly as before.
+        setSpeaking(true)
+        void import('@/lib/soc/browser-tts')
+          .then((m) => m.speakViaBrowser(text, { rate: k === 'bridge' ? 0.9 : 1 }))
+          .catch(() => { /* subtitles still carry the line */ })
+          .finally(() => { setSpeaking(false); if (cb) cb() })
         return
       }
       setError(null)
@@ -190,18 +205,29 @@ export function useInterviewVoice(): InterviewVoiceState {
         })
         .catch((err: Error) => {
           setLoading(false)
-          setSpeaking(false)
           unavailableRef.current = true
           setUnavailable(true)
-          // v57: pass the server's setup guidance through when present
+          // v206 VOICE-FALLBACK: the server TTS route failed (no AI key,
+          // quota, outage) — speak THIS line through the browser engine
+          // too, so the candidate never hears a gap. No engine → the
+          // promise resolves instantly and subtitles carry the line.
+          setSpeaking(true)
+          void import('@/lib/soc/browser-tts')
+            .then((m) => m.speakViaBrowser(text, { rate: k === 'bridge' ? 0.9 : 1 }))
+            .catch(() => { /* best-effort */ })
+            .finally(() => {
+              setSpeaking(false)
+              const cb = onDoneRef.current
+              onDoneRef.current = null
+              if (cb) cb()
+            })
+          // v57: pass the server's setup guidance through when present;
+          // v206: name the active fallback instead of implying silence.
           setError(
             /not configured|\.z-ai-config/i.test(err?.message ?? '')
-              ? err.message
-              : 'interviewer voice unavailable — subtitles only',
+              ? `${err.message} — using the browser voice`
+              : 'interviewer voice unavailable — using the browser voice',
           )
-          const cb = onDoneRef.current
-          onDoneRef.current = null
-          if (cb) cb()
         })
     },
     [playBlob],
@@ -213,7 +239,7 @@ export function useInterviewVoice(): InterviewVoiceState {
    *  prefetch map is keyed by `kind|text` so a line is replayed at exactly
    *  the pace it was requested with. */
   const prefetch = useCallback((text: string, level: string, kind?: SpeechKind) => {
-    if (!text || unavailableRef.current) return
+    if (!text || unavailableRef.current || isServerTtsDown()) return
     const k: SpeechKind = isSpeechKind(kind) ? kind : 'question'
     const cacheKey = `${k}|${text}`
     if (prefetchRef.current.has(cacheKey) || inFlightRef.current.has(cacheKey)) return
@@ -233,7 +259,12 @@ export function useInterviewVoice(): InterviewVoiceState {
       body: JSON.stringify({ text, level, kind: k }),
     })
       .then(async (r) => {
-        if (!r.ok) return
+        // v211: a 503 here means the route is not-configured on this host —
+        // latch the shared down-flag so the idle screen never spams it again.
+        if (!r.ok) {
+          if (r.status === 503) markServerTtsDown()
+          return
+        }
         const blob = await r.blob()
         if (blob.size) prefetchRef.current.set(cacheKey, URL.createObjectURL(blob))
       })

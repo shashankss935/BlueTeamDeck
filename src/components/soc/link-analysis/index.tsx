@@ -35,7 +35,7 @@ import { useAiTask, AiPanel } from '../ai/ai-kit'
 import { GraphCanvas, type Selection } from './graph-canvas'
 import { EntityRail, type RailSort } from './entity-rail'
 import { Inspector } from './inspector'
-import { SEV_ORDER, sevColor, entityColor, IN_INCIDENT, PATH_COLOR } from './palette'
+import { SEV_ORDER, sevColor, entityColor, IN_INCIDENT, PATH_COLOR, ENTITY_LEGEND, shapeGlyph, entityShape } from './palette'
 import { Crosshair, Link2, Sparkles, X, ListTree, ArrowRightLeft, Network } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
@@ -77,6 +77,8 @@ export function LinkAnalysis({
   const [sort, setSort] = useState<RailSort>('connections')
   const [railOpen, setRailOpen] = useState(false)
   const [pathPanel, setPathPanel] = useState(false)
+  // v216 BATCH 4: the workbench legend (shape + colour + label grammar)
+  const [legendOpen, setLegendOpen] = useState(false)
   const [pathFrom, setPathFrom] = useState<string | null>(null)
   const [pathTo, setPathTo] = useState<string | null>(null)
   const [pathResult, setPathResult] = useState<PathStep[] | null | undefined>(undefined)
@@ -202,30 +204,30 @@ export function LinkAnalysis({
 
   /* ---------------- render ---------------- */
   return (
-    <div className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/60" style={{ height }} data-link-workbench>
+    <div className="overflow-hidden rounded-lg border border-sd-line bg-sd-base/60" style={{ height }} data-link-workbench>
       {/* ---- toolbar ---- */}
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-zinc-800 px-2">
-        <div className="flex overflow-hidden rounded border border-zinc-700" data-mode-segment>
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-sd-line px-2">
+        <div className="flex overflow-hidden rounded border border-sd-line-soft" data-mode-segment>
           <button
             onClick={() => { if (mode !== 'overview') clearInvestigate() }}
-            className={cn('px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors', mode === 'overview' ? 'bg-cyan-500/20 text-cyan-300' : 'bg-zinc-900 text-zinc-500 hover:text-zinc-300')}
+            className={cn('px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors', mode === 'overview' ? 'bg-sd-cobalt/20 text-sd-cobalt-text' : 'bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong')}
           >
             <Network className="mr-1 inline h-3 w-3" />Overview
           </button>
           <button
             onClick={enterInvestigate}
-            className={cn('px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors', mode === 'investigate' ? 'bg-cyan-500/20 text-cyan-300' : 'bg-zinc-900 text-zinc-500 hover:text-zinc-300')}
+            className={cn('px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors', mode === 'investigate' ? 'bg-sd-cobalt/20 text-sd-cobalt-text' : 'bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong')}
           >
             <Crosshair className="mr-1 inline h-3 w-3" />Investigate
           </button>
         </div>
 
         {mode === 'investigate' && focusRecord ? (
-          <div className="flex min-w-0 items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/5 px-1.5 py-0.5" data-investigating>
-            <Crosshair className="h-3 w-3 shrink-0 text-cyan-300" />
-            <span className="max-w-[160px] truncate font-mono text-[10px] font-semibold text-cyan-200" title={focusRecord.value}>{focusRecord.value}</span>
-            <span className="font-mono text-[9px] text-zinc-500">· {model.counts.alerts}a/{model.counts.entities}e</span>
-            <button onClick={clearInvestigate} className="press ml-0.5 text-zinc-500 hover:text-zinc-200" aria-label="Back to overview">
+          <div className="flex min-w-0 items-center gap-1 rounded border border-sd-cobalt/30 bg-sd-cobalt/5 px-1.5 py-0.5" data-investigating>
+            <Crosshair className="h-3 w-3 shrink-0 text-sd-cobalt-text" />
+            <span className="max-w-[160px] truncate font-mono text-[10px] font-semibold text-sd-cobalt-pale" title={focusRecord.value}>{focusRecord.value}</span>
+            <span className="font-mono text-[9px] text-sd-sec-mid">· {model.counts.alerts}a/{model.counts.entities}e</span>
+            <button onClick={clearInvestigate} className="press ml-0.5 text-sd-sec-mid hover:text-sd-ink-2" aria-label="Back to overview">
               <X className="h-3 w-3" />
             </button>
           </div>
@@ -238,7 +240,7 @@ export function LinkAnalysis({
           title="Find how two entities connect through shared alerts"
           className={cn(
             'press inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold transition-colors',
-            pathPanel || pathResult?.length ? 'border-amber-500/50 bg-amber-500/10 text-amber-300' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-amber-400/50 hover:text-amber-300',
+            pathPanel || pathResult?.length ? 'border-sd-sevhigh-btn/50 bg-sd-sevhigh-btn/10 text-sd-sevhigh' : 'border-sd-line-soft bg-sd-surface text-sd-sec-strong hover:border-sd-sevhigh/50 hover:text-sd-sevhigh',
           )}
         >
           <Link2 className="h-3 w-3" />Path
@@ -246,13 +248,13 @@ export function LinkAnalysis({
         <button
           onClick={runAi}
           disabled={ai.busy}
-          className="press inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold text-cyan-300 transition-colors hover:border-cyan-400/70 hover:text-cyan-200 disabled:opacity-60"
+          className="press inline-flex items-center gap-1 rounded border border-sd-cobalt/40 bg-sd-surface px-2 py-0.5 text-[10px] font-semibold text-sd-cobalt-text transition-colors hover:border-sd-cobalt-deep/70 hover:text-sd-cobalt-pale disabled:opacity-60"
         >
           <Sparkles className="h-3 w-3" />AI correlation
         </button>
         <button
           onClick={() => setRailOpen((v) => !v)}
-          className="press rounded border border-zinc-700 bg-zinc-900 p-1 text-zinc-300 md:hidden"
+          className="press rounded border border-sd-line-soft bg-sd-surface p-1 text-sd-sec-strong md:hidden"
           aria-label="Toggle entity list"
         >
           <ListTree className="h-3.5 w-3.5" />
@@ -264,7 +266,7 @@ export function LinkAnalysis({
         {/* left rail */}
         <aside
           className={cn(
-            'w-60 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950/95 backdrop-blur md:bg-transparent md:backdrop-blur-none',
+            'w-60 shrink-0 flex-col border-r border-sd-line bg-sd-base/95 backdrop-blur md:bg-transparent md:backdrop-blur-none',
             railOpen ? 'absolute inset-y-0 left-0 z-30 flex' : 'hidden md:flex',
           )}
         >
@@ -299,15 +301,49 @@ export function LinkAnalysis({
             onOpenAlert={onOpenAlert}
           />
 
+          {/* v216 BATCH 4: the workbench legend — one visual grammar
+              (shape + colour + label for every entity type) plus the
+              evidence-vs-coincidence rule the pivoting guide teaches. */}
+          <div className="absolute bottom-2 left-2 z-10 max-w-[min(430px,92%)] rounded-lg border border-sd-line bg-sd-base/95 px-2 py-1.5 backdrop-blur" data-graph-legend>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <button
+                onClick={() => setLegendOpen((v) => !v)}
+                aria-label={legendOpen ? 'Collapse the workbench legend' : 'Expand the workbench legend'}
+                className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:text-sd-ink-2"
+              >
+                <Network className="h-3 w-3 text-sd-cobalt-deep" /> Legend {legendOpen ? '−' : '+'}
+              </button>
+              {legendOpen ? (
+                <>
+                  {ENTITY_LEGEND.map((e) => (
+                    <span key={e.type} className="flex items-center gap-1" title={e.label}>
+                      <svg width="9" height="9" viewBox="-6 -6 12 12" style={{ color: entityColor(e.type) }} aria-hidden>
+                        {shapeGlyph(entityShape(e.type), 4.2)}
+                      </svg>
+                      <span className="text-[9px] text-sd-sec-mid">{e.label}</span>
+                    </span>
+                  ))}
+                  <span className="flex items-center gap-1" title="Find-path highlight">
+                    <svg width="9" height="9" viewBox="-6 -6 12 12" aria-hidden><circle r={4} fill="none" stroke={PATH_COLOR} strokeWidth={1.4} strokeDasharray="3 2" /></svg>
+                    <span className="text-[9px] text-sd-sec-mid">path</span>
+                  </span>
+                </>
+              ) : null}
+            </div>
+            <div className="mt-1 border-t border-sd-line/70 pt-1 text-[9px] leading-snug text-sd-sec-dim">
+              Evidence vs coincidence: a shared sighting is weak until two independent records agree — expand the entity, check who else touches it, and ask what would make this link benign before you pivot the queue on it.
+            </div>
+          </div>
+
           {/* find-path overlay */}
           {pathPanel ? (
-            <div className="absolute left-2 top-2 z-20 w-[min(430px,92%)] rounded-lg border border-amber-500/30 bg-zinc-950/95 p-2 backdrop-blur" data-path-panel>
+            <div className="absolute left-2 top-2 z-20 w-[min(430px,92%)] rounded-lg border border-sd-sevhigh-btn/30 bg-sd-base/95 p-2 backdrop-blur" data-path-panel>
               <div className="mb-1.5 flex items-center gap-1.5">
-                <Link2 className="h-3 w-3 text-amber-300" />
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">find path</span>
-                <span className="text-[9px] text-zinc-600">how are these two connected?</span>
+                <Link2 className="h-3 w-3 text-sd-sevhigh" />
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sevhigh">find path</span>
+                <span className="text-[9px] text-sd-sec-dim">how are these two connected?</span>
                 <span className="flex-1" />
-                <button onClick={() => { setPathPanel(false); setPathResult(undefined) }} className="press text-zinc-500 hover:text-zinc-200" aria-label="Close path finder">
+                <button onClick={() => { setPathPanel(false); setPathResult(undefined) }} className="press text-sd-sec-mid hover:text-sd-ink-2" aria-label="Close path finder">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -315,7 +351,7 @@ export function LinkAnalysis({
                 <PathSelect entities={selectEntities} value={pathFrom} onChange={setPathFrom} placeholder="from entity" />
                 <button
                   onClick={() => { setPathFrom(pathTo); setPathTo(pathFrom) }}
-                  className="press rounded border border-zinc-700 bg-zinc-900 p-1 text-zinc-400 hover:text-amber-300"
+                  className="press rounded border border-sd-line-soft bg-sd-surface p-1 text-sd-sec hover:text-sd-sevhigh"
                   aria-label="Swap endpoints"
                   title="Swap endpoints"
                 >
@@ -325,29 +361,29 @@ export function LinkAnalysis({
                 <button
                   onClick={runFindPath}
                   disabled={!pathFrom || !pathTo || pathFrom === pathTo}
-                  className="press rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-300 transition-colors hover:bg-amber-500/20 disabled:opacity-40"
+                  className="press rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-2 py-1 text-[10px] font-bold text-sd-sevhigh transition-colors hover:bg-sd-sevhigh-btn/20 disabled:opacity-40"
                 >
                   Find
                 </button>
               </div>
               {pathResult === null ? (
-                <div className="mt-1.5 text-[10px] text-zinc-500">
+                <div className="mt-1.5 text-[10px] text-sd-sec-mid">
                   No shared alerts between these two — they sit in disjoint clusters on this board.
                 </div>
               ) : null}
               {pathResult?.length ? (
-                <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-zinc-800 pt-1.5" data-path-result>
-                  <span className="font-mono text-[9px] text-zinc-600">{Math.max(0, pathResult.filter((s) => s.kind === 'alert').length)} hop{pathResult.filter((s) => s.kind === 'alert').length === 1 ? '' : 's'}</span>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-sd-line pt-1.5" data-path-result>
+                  <span className="font-mono text-[9px] text-sd-sec-dim">{Math.max(0, pathResult.filter((s) => s.kind === 'alert').length)} hop{pathResult.filter((s) => s.kind === 'alert').length === 1 ? '' : 's'}</span>
                   {pathResult.map((s, i) => {
                     if (s.kind === 'entity') {
                       const [type, ...rest] = s.key.split(':')
                       const value = rest.join(':')
                       return (
                         <span key={i} className="inline-flex items-center gap-1">
-                          {i > 0 ? <span className="text-zinc-700">→</span> : null}
+                          {i > 0 ? <span className="text-sd-line-soft">→</span> : null}
                           <button
                             onClick={() => selectEntity(s.key)}
-                            className="press rounded border border-zinc-700 bg-zinc-800/60 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-200 hover:border-zinc-500"
+                            className="press rounded border border-sd-line-soft bg-sd-line/60 px-1.5 py-0.5 font-mono text-[9.5px] text-sd-ink-2 hover:border-sd-sec-mid"
                             style={{ color: entityColor(type) }}
                             title={`${type}:${value}`}
                           >
@@ -359,7 +395,7 @@ export function LinkAnalysis({
                     const a = index.alertsById.get(s.alertId)
                     return (
                       <span key={i} className="inline-flex items-center gap-1">
-                        <span className="text-zinc-700">→</span>
+                        <span className="text-sd-line-soft">→</span>
                         <button
                           onClick={() => setSelected({ kind: 'alert', key: s.alertId })}
                           className="press rounded border px-1.5 py-0.5 font-mono text-[9.5px]"
@@ -379,7 +415,7 @@ export function LinkAnalysis({
           {/* AI correlation desk overlay — solid backing so graph edges
               never run through the text */}
           {aiOpen ? (
-            <div className="absolute bottom-2 left-2 z-20 max-h-[88%] w-[min(400px,92%)] overflow-y-auto rounded-xl bg-zinc-950/97 shadow-xl shadow-black/40" data-ai-correlation>
+            <div className="absolute bottom-2 left-2 z-20 max-h-[88%] w-[min(400px,92%)] overflow-y-auto rounded-xl bg-sd-base/97 shadow-xl shadow-black/40" data-ai-correlation>
               <AiPanel
                 title="AI correlation desk"
                 busy={ai.busy}
@@ -388,34 +424,34 @@ export function LinkAnalysis({
                 onClose={() => setAiOpen(false)}
                 source={ai.source}
                 note={resolvedScope.kind === 'incident' ? `incident: ${resolvedScope.title ?? ''}` : 'live queue'}
-                className="border-zinc-800 bg-transparent"
+                className="border-sd-line bg-transparent"
               >
                 {ai.data ? (
                   <div className="space-y-2.5">
-                    <p className="text-[11.5px] font-semibold leading-snug text-zinc-100">{ai.data.headline}</p>
+                    <p className="text-[11.5px] font-semibold leading-snug text-sd-ink">{ai.data.headline}</p>
                     {ai.data.clusters.map((c, i) => (
-                      <div key={i} className="rounded border border-zinc-800 bg-zinc-900/50 p-2">
+                      <div key={i} className="rounded border border-sd-line bg-sd-surface/50 p-2">
                         <div className="flex items-center gap-1.5">
                           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.strength === 'high' ? '#F87171' : c.strength === 'medium' ? '#FBBF24' : '#7E93A8' }} />
-                          <span className="break-all font-mono text-[10.5px] font-bold text-zinc-100">{c.entities}</span>
-                          <span className="ml-auto shrink-0 rounded border border-zinc-700 px-1 text-[8.5px] font-bold uppercase text-zinc-400">{c.strength}</span>
+                          <span className="break-all font-mono text-[10.5px] font-bold text-sd-ink">{c.entities}</span>
+                          <span className="ml-auto shrink-0 rounded border border-sd-line-soft px-1 text-[8.5px] font-bold uppercase text-sd-sec">{c.strength}</span>
                         </div>
-                        <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">{c.read}</p>
+                        <p className="mt-1 text-[10px] leading-relaxed text-sd-sec">{c.read}</p>
                       </div>
                     ))}
                     {ai.data.pivots.length ? (
                       <div>
-                        <div className="mb-1 text-[9px] font-bold uppercase tracking-wider text-zinc-600">next pivots</div>
+                        <div className="mb-1 text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">next pivots</div>
                         <ul className="space-y-1">
                           {ai.data.pivots.map((p, i) => (
-                            <li key={i} className="flex gap-1.5 text-[10px] leading-relaxed text-zinc-300">
-                              <span className="text-cyan-500">▸</span>{p}
+                            <li key={i} className="flex gap-1.5 text-[10px] leading-relaxed text-sd-sec-strong">
+                              <span className="text-sd-cobalt">▸</span>{p}
                             </li>
                           ))}
                         </ul>
                       </div>
                     ) : null}
-                    <div className="rounded border border-amber-500/25 bg-amber-500/5 p-2 text-[10px] leading-relaxed text-amber-200/90">
+                    <div className="rounded border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/5 p-2 text-[10px] leading-relaxed text-sd-sevhigh-text/90">
                       <b className="uppercase tracking-wider">caution</b> — {ai.data.caution}
                     </div>
                   </div>
@@ -427,7 +463,7 @@ export function LinkAnalysis({
 
         {/* right inspector */}
         {selected ? (
-          <aside className="absolute inset-y-0 right-0 z-20 flex w-72 shrink-0 flex-col border-l border-zinc-800 bg-zinc-950/95 backdrop-blur md:relative md:z-0 md:bg-transparent md:backdrop-blur-none">
+          <aside className="absolute inset-y-0 right-0 z-20 flex w-72 shrink-0 flex-col border-l border-sd-line bg-sd-base/95 backdrop-blur md:relative md:z-0 md:bg-transparent md:backdrop-blur-none">
             <Inspector
               index={index}
               selected={selected}
@@ -444,7 +480,7 @@ export function LinkAnalysis({
       </div>
 
       {/* ---- status bar ---- */}
-      <div className="flex h-7 shrink-0 items-center gap-x-3 overflow-x-auto border-t border-zinc-800 px-2 text-[9px] text-zinc-500" data-link-status>
+      <div className="flex h-7 shrink-0 items-center gap-x-3 overflow-x-auto border-t border-sd-line px-2 text-[9px] text-sd-sec-mid" data-link-status>
         {SEV_ORDER.map((s) => (
           <span key={s} className="inline-flex shrink-0 items-center gap-1">
             <span className="h-2 w-2 rounded-full" style={{ background: sevColor(s) }} />{s}
@@ -482,16 +518,16 @@ function PathSelect({
 }) {
   return (
     <Select value={value ?? ''} onValueChange={onChange}>
-      <SelectTrigger className="h-7 min-w-0 flex-1 border-zinc-700 bg-zinc-900 text-[10px] text-zinc-200">
+      <SelectTrigger className="h-7 min-w-0 flex-1 border-sd-line-soft bg-sd-surface text-[10px] text-sd-ink-2">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent className="max-h-64 border-zinc-700 bg-zinc-900 text-[10px] text-zinc-200">
+      <SelectContent className="max-h-64 border-sd-line-soft bg-sd-surface text-[10px] text-sd-ink-2">
         {entities.map((e) => (
           <SelectItem key={e.key} value={e.key} className="font-mono">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: entityColor(e.type) }} />
               {e.value.length > 26 ? `${e.value.slice(0, 25)}…` : e.value}
-              {e.degree >= 2 ? <span className="text-cyan-400">×{e.degree}</span> : null}
+              {e.degree >= 2 ? <span className="text-sd-cobalt-deep">×{e.degree}</span> : null}
             </span>
           </SelectItem>
         ))}

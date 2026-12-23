@@ -55,18 +55,18 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     enrichment: enrichmentFor('malicious'),
     }
   }),
-  mk('cloud-logging-disabled', 'Defense Evasion', 'Cloud Security', 'High', 5, (ctx) => {
+  mk('cloud-logging-disabled', 'Defense Impairment', 'Cloud Security', 'High', 5, (ctx) => {
     const extIp = extPick(ctx)
     const count = rr(4,40)
     const smallCount = rr(2,9)
     return {
-    type: 'Defense Evasion', source: 'Cloud Security', severity: 'High',
+    type: 'Defense Impairment', source: 'Cloud Security', severity: 'High',
     title: 'CloudTrail / audit logging disabled then re-enabled',
     description: `On ${cloudAcct()}, CloudTrail was stopped for ${count} minutes by the assumed role role-deploy-bot, then re-enabled. During the gap, ${smallCount} API calls occurred (invisible — trail off), including one iam:UpdateRole. Attackers pause the camera before acting.`,
     srcIP: extIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
     hostname: 'cloud-api', username: 'role-deploy-bot',
     rawLog: `{"ts":"${logTs(30)}","account":"${cloudAcct()}","events":["StopLogging (trail: management-events)","${smallCount} calls during gap (count from billing records)","StartLogging"],"gap_min":${count},"caller":"role-deploy-bot","role_session_origin":"${extIp}","billing_evidence":"API calls billed but not logged"}`,
-    mitreId: 'T1562.008', mitreName: 'Impair Defenses: Disable Cloud Logs', mitreTactic: 'Defense Impairment',
+    mitreId: 'T1685', mitreName: 'Disable or Modify Tools: Cloud Logs', mitreTactic: 'Defense Impairment',
     groundTruth: 'True Positive',
     triageGuide: 'The gap itself is the incident: what happened in the blackout? Billing records prove calls occurred. Treat the deploy-bot role as stolen, and use org-trail (which roles cannot stop) for the investigation.',
     why: 'Disabling the trail before acting is the cloud version of clearing logs — but billing metadata betrays the gap. The role that stopped logging must have been compromised first; find that original vector.',
@@ -122,12 +122,12 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     actions: ['Revert the security group to VPC-only ingress', 'Audit database connection logs since the change', 'Investigate the commit author and repo access', 'Re-enable branch protection and IaC policy checks'],
     enrichment: enrichmentFor('malicious'),
   })),
-  mk('cloud-role-assumption-anomaly', 'Defense Evasion', 'Cloud Security', 'High', 5, (ctx) => {
+  mk('cloud-role-assumption-anomaly', 'Stealth', 'Cloud Security', 'High', 5, (ctx) => {
     const extIp = extPick(ctx)
     const pickVal = pick(['vendor-portal', 'partner-sso'])
     const smallCount = rr(2,9)
     return {
-    type: 'Defense Evasion', source: 'Cloud Security', severity: 'High',
+    type: 'Defense Impairment', source: 'Cloud Security', severity: 'High',
     title: 'Cross-account role assumed from an impossible source',
     description: `The role arn:org-audit was assumed by identity ${pickVal} from ${extIp} — but that role is only assumable from the org audit account, and this source has never used it. The assume-role call came from a region the vendor never operates in, ${smallCount} minutes after their SSO was reported for phishing.`,
     srcIP: extIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
@@ -501,7 +501,7 @@ export const BATCH3_TEMPLATES: AlertTemplate[] = [
     const eventCount = rr(200,5000)
     const tinyCount = rr(1,3)
     return {
-    type: 'Sabotage', source: 'Data Security', severity: 'Critical',
+    type: 'Sabotage', source: 'DLP', severity: 'Critical',
     title: 'Mass deletion of project shares by a departing admin',
     description: `${victimUser} (sysadmin, last day tomorrow) deleted ${smallCount} project shares and ${eventCount} files across the engineering volume — recursive delete from a Domain Admin session, ${rr(2, 20)} minutes of activity, backup jobs for those shares were disabled ${tinyCount} days ago by the same account.`,
     srcIP: intIp(ctx), dstIP: intIp(ctx, 'second'), srcPort: eport(), dstPort: 445, protocol: 'SMB',

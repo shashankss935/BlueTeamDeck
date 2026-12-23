@@ -77,7 +77,7 @@ describe('#5 Daily Challenge', () => {
     const txt = shareText(spec, { date: spec.date, pct: 94, score: 94, maxScore: 100, hintsUsed: 2, durationSec: 512, scenarioKey: spec.key, level: spec.level, mode: spec.mode, dayNumber: spec.dayNumber }, 5)
     const lines = txt.split('\n')
     expect(lines.length).toBe(4)
-    expect(lines[0]).toContain('CyberRange Daily #')
+    expect(lines[0]).toContain('BlueTeamDeck Daily #') // v209 rebrand
     expect(lines[2]).toContain('94%')
     expect(lines[3]).toContain('5-day streak')
   })
@@ -163,14 +163,16 @@ import { buildAlert, ALERT_TEMPLATES } from '../src/lib/soc/shared/templates'
 describe('#11 Cold Cases', () => {
   const tpl = (key: string) => ALERT_TEMPLATES.find((t) => t.key === key)!
 
-  test('only unclassified TRUE POSITIVES with a templateKey are sealed', () => {
+  test('unclassified alerts with a templateKey are sealed — MIXED verdicts (v216 BATCH 4): TP, BTP and FP all seal', () => {
     const tp = { ...buildAlert(tpl('c2-beacon')), templateKey: 'c2-beacon' } as never as Record<string, unknown>
     const fp = { ...buildAlert(tpl('batch-logins')), templateKey: 'batch-logins' } as never as Record<string, unknown>
     const classified = { ...tp, classification: 'True Positive' }
     const keyless = { ...tp, templateKey: undefined }
     const out = sealCandidates([tp, fp, classified, keyless] as never)
-    expect(out.length).toBe(1)
+    // the drawer is mixed-verdict by design: both the TP and the FP seal
+    expect(out.length).toBe(2)
     expect((out[0] as unknown as Record<string, unknown>).templateKey).toBe('c2-beacon')
+    expect((out[1] as unknown as Record<string, unknown>).templateKey).toBe('batch-logins')
   })
 
   test('Critical outranks Medium at seal time; older first within a tier', () => {
@@ -258,8 +260,8 @@ describe('#6 Interview Grill', () => {
           { id: 'd2', kind: 'timeline-order', verdict: 'partial', earned: 4, max: 8 },
           { id: 'd3', kind: 'summary', verdict: 'correct', earned: 9, max: 10 },
         ],
-      },
-    ] as InterviewAttemptCtx[],
+      } as InterviewAttemptCtx[],
+    ],
     weakestSkill: 'timeline',
   }
 

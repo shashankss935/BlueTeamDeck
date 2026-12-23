@@ -79,8 +79,20 @@ export function speakable(text: string): string {
   t = t.replace(/\bvs\.?\b/gi, 'versus')
   // C2 (command and control) spoken naturally
   t = t.replace(/\bC2\b/g, 'C-two')
-  // collapse whitespace the rewrites may have produced
-  return t.replace(/\s+/g, ' ').trim()
+  // v141 — DNS is spelled, not read as a word ("dee en ess")
+  t = t.replace(/\bDNS\b/g, 'D N S')
+  // v141 — money reads the way people say it: "$500" → "500 dollars",
+  // "$1.2 k" → "1.2 thousand dollars", "$1,250,000" → "1,250,000 dollars".
+  // The bare digits/commas stay (engines read those naturally); only the
+  // unit is spoken aloud, and the symbol is dropped.
+  t = t.replace(/\$(\d[\d.,]*\s*)k\b/gi, '$1thousand dollars')
+  t = t.replace(/\$(\d[\d.,]*)/g, '$1 dollars')
+  // v141 — newline-separated fragments get a breath: collapse the newline
+  // into a period so the engine breaks there (not mid-fragment).
+  t = t.replace(/([\w)"'\]]+)\s*\n\s*/g, '$1. ')
+  // v141 — "e.g."-style abbreviations done; collapse whitespace the
+  // rewrites may have produced
+  return t.replace(/[ \t]+/g, ' ').trim()
 }
 
 /* ---------------- delivery: pauses ---------------- */
