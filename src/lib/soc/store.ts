@@ -790,18 +790,26 @@ export async function loadPersisted(): Promise<void> {
       }, 41)
       s.vm.scanSeq = Math.max(s.vm.scanSeq, maxSeq)
       s.vm.scansSeeded = scanRuns.length > 0
-      // v216 BATCH 4: the demonstrable floor — ONE fully-worked incident
-      // (every phase done, timeline authored, closed) so the NIST
-      // lifecycle is visible in Review from the first session on.
-      // Idempotent by fixed id; merge-safe (hydrate keeps one copy).
-      if (!s.incidents.some((i) => i.id === WORKED_INCIDENT_ID)) {
-        s.incidents.push(workedIncidentSeed(freshPhases()))
-        s.incidents.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-      }
       // playbook amendments are read on demand in getPlaybooks()
     } catch (e) {
       console.error('[soc-store] persistence load failed', e)
     } finally {
+      // v216 BATCH 4 → v222 P0-6: the demonstrable floor — ONE fully-worked
+      // incident (every phase done, timeline authored, closed) so the NIST
+      // lifecycle is visible in Review from the first session on.
+      // v222 fix: moved OUT of the try — a failed DB read (e.g. dev sqlite
+      // without the generated client, or a cold DB) previously aborted the
+      // whole load and silently skipped this pure in-memory seed, leaving
+      // Incidents empty on the audited site. Idempotent by fixed id;
+      // merge-safe (hydrate keeps one copy); needs no DB.
+      try {
+        if (!s.incidents.some((i) => i.id === WORKED_INCIDENT_ID)) {
+          s.incidents.push(workedIncidentSeed(freshPhases()))
+          s.incidents.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+        }
+      } catch (e) {
+        console.error('[soc-store] worked-incident seed failed', e)
+      }
       s.loaded = true
     }
   })()

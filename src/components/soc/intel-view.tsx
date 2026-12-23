@@ -797,8 +797,8 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
 
   return (
     <Panel
-      title={<span data-soc-guide="intel.enrichment" className="flex items-center gap-2"><Activity className="h-4 w-4 text-sd-sevhigh" /> IOC feed</span>}
-      right={<span className="text-[10px] text-sd-sec-dim">{filtered.length} / {IOCS.length} indicators · click a row to enrich</span>}
+      title={<span data-soc-guide="intel.enrichment" className="flex items-center gap-2"><Activity className="h-4 w-4 text-sd-sevhigh" /> IOC feed <span className="rounded border border-sd-line-soft px-1 py-px text-[8px] font-bold uppercase tracking-wider text-sd-sec-dim">simulated estate</span></span>}
+      right={<span className="text-[10px] text-sd-sec-dim">{filtered.length} / {IOCS.length} indicators · simulated teaching set · click a row to enrich</span>}
       className="lg:col-span-2"
     >
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
@@ -861,7 +861,7 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
 
 function CampaignCards({ onTechnique }: { onTechnique: (id: string) => void }) {
   return (
-    <Panel title={<span className="flex items-center gap-2"><Skull className="h-4 w-4 text-sd-cobalt-mid" /> Campaign tracking</span>}>
+    <Panel title={<span className="flex items-center gap-2"><Skull className="h-4 w-4 text-sd-cobalt-mid" /> Campaign tracking <span className="rounded border border-sd-line-soft px-1 py-px text-[8px] font-bold uppercase tracking-wider text-sd-sec-dim">simulated estate</span></span>}>
       <div className="space-y-2">
         {CAMPAIGNS.map((c) => {
           const iocs = IOCS.filter((i) => i.campaign === c.name)
@@ -968,8 +968,8 @@ function AttackPanel({ selected, onSelect, onOpenAlert }: {
 
   return (
     <Panel
-      title={<span className="flex items-center gap-2"><Crosshair className="h-4 w-4 text-sd-sevhigh" /> MITRE ATT&CK — detection coverage</span>}
-      right={<span className="text-[10px] text-sd-sec-dim">amber ring = seen in your live session · click any technique</span>}
+      title={<span className="flex items-center gap-2"><Crosshair className="h-4 w-4 text-sd-sevhigh" /> MITRE ATT&CK — detection coverage <span className="rounded border border-sd-line-soft px-1 py-px text-[8px] font-bold uppercase tracking-wider text-sd-sec-dim">simulated estate</span></span>}
+      right={<span className="text-[10px] text-sd-sec-dim">coverage of the simulated estate · amber ring = seen in your live session · click any technique</span>}
     >
       {/* summary */}
       <div className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-[10px] text-sd-sec-mid">
@@ -1524,15 +1524,15 @@ export function IntelView() {
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-bold text-sd-ink">Threat Intelligence</h1>
-        <p className="text-xs text-sd-sec-mid">Real-time IOC search across live internet sources — reputation, blocklists, DNS, registration, CVE exploitation — merged with your campaign intel and pivoted into the live alert pool.</p>
+        <p className="text-xs text-sd-sec-mid">Two kinds of data on this desk. <span className="font-semibold text-sd-ink-2">Live internet</span>: the real-time IOC search and the AI Threat Radar query real sources and cite them. <span className="font-semibold text-sd-ink-2">Simulated estate</span>: the IOC feed, campaign tracking and ATT&CK coverage below describe the training estate your engine simulates — they are teaching fixtures, not real-world intel.</p>
       </div>
 
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Intel indicators" value={IOCS.length} sub="curated platform feed" icon={<Radar className="h-4 w-4" />} />
-        <KpiCard label="Tracked campaigns" value={CAMPAIGNS.length} sub={`${activeCampaigns} active now`} tone={activeCampaigns ? 'text-sd-cobalt-fixed-text' : undefined} icon={<Skull className="h-4 w-4" />} />
-        <KpiCard label="ATT&CK coverage" value={`${avgCoverage}%`} sub="avg detection confidence" icon={<Crosshair className="h-4 w-4" />} />
-        <KpiCard label="Intel-matched alerts" value={intelMatched} sub="live alerts touching known IOCs" tone={intelMatched ? 'text-sd-sevhigh' : 'text-sd-sec-strong'} icon={<Link2 className="h-4 w-4" />} />
+        <KpiCard label="Intel indicators" value={IOCS.length} sub="simulated teaching set" icon={<Radar className="h-4 w-4" />} />
+        <KpiCard label="Tracked campaigns" value={CAMPAIGNS.length} sub={`simulated adversaries · ${activeCampaigns} active`} tone={activeCampaigns ? 'text-sd-cobalt-fixed-text' : undefined} icon={<Skull className="h-4 w-4" />} />
+        <KpiCard label="ATT&CK coverage" value={`${avgCoverage}%`} sub="simulated estate detections" icon={<Crosshair className="h-4 w-4" />} />
+        <KpiCard label="Intel-matched alerts" value={intelMatched} sub="alerts in your live session · simulated estate" tone={intelMatched ? 'text-sd-sevhigh' : 'text-sd-sec-strong'} icon={<Link2 className="h-4 w-4" />} />
       </div>
 
       {/* Real-time IOC search — the primary workbench: live multi-provider lookup */}
