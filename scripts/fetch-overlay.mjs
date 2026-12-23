@@ -27,6 +27,10 @@
 //   • v220.1 hotfix layer (runs in BOTH modes): strips the 12 route-level
 //     `export const maxDuration = 60` exports (see the normalizeTree
 //     comment for the why) — idempotent, exact substring swaps.
+//   • v220.2 hotfix layer (VERCEL builds only): removes the workspace
+//     artifacts the v220 payload tar accidentally shipped (upload/,
+//     download/, db/, tool-results/, prisma/db/custom.db, a stray
+//     --width) — none are read by server code on the platform.
 //   • 8 hard sha256 pins (7 parts + tar) (5 parts + concatenated tar); hard failure
 //     with a clear message if the transport site is unreachable or
 //     a hash drifts (no silent fallback to a half-built app).
@@ -186,11 +190,48 @@ function copyTree(from, to) {
 //      Exact substring swaps — the two routes whose ceiling had an
 //      explanatory comment (stream, mail) lose the comment with it so the
 //      code does not lie.
+//   4. v220.2 hotfix — the v220 payload tar accidentally shipped ~68 MB of
+//      workspace artifacts that v219's packaging excluded (upload/,
+//      download/, db/ with its .bak files, tool-results/, prisma/db/
+//      custom.db, a stray --width tar artifact). Turbopack's whole-project
+//      output tracing pulls them into EVERY route's trace, pushing each
+//      heavy route from ~198 MB to ~263 MB — over the platform's 225 MB
+//      function-isolation threshold — so every route became its own
+//      Serverless Function and patchBuild failed with "No more than 12
+//      Serverless Functions can be added to a Deployment on the Hobby
+//      plan". Deleting them on the builder restores the v219 trace
+//      profile (heavy routes ~199–203 MB, union ~217 MB → merged into a
+//      few functions). VERCEL-BUILDS ONLY: local/dev trees legitimately
+//      keep db/ (sqlite dev store), upload/ and download/ — this step
+//      must never run on a developer's workspace (guarded by the VERCEL
+//      env var, same gate ensure-seed.mjs uses).
 function normalizeTree() {
   const staleMiddleware = join(REPO, 'src', 'middleware.ts')
   if (existsSync(staleMiddleware)) {
     rmSync(staleMiddleware)
     console.log('[fetch-overlay] normalize: removed deprecated src/middleware.ts (src/proxy.ts supersedes it)')
+  }
+  // v220.2 hotfix (item 4 above): VERCEL-gated junk removal. rm-once
+  // semantics (idempotent — a second run finds nothing to delete).
+  // None of these are read by server code on the platform: production
+  // runs Postgres (DATABASE_URL), public/ assets ship separately, and
+  // ensure-seed.mjs already skips creating the sqlite seed on Vercel.
+  if (process.env.VERCEL) {
+    const buildJunk = [
+      ['upload (workspace artifacts, 23 MB)', 'upload'],
+      ['download (workspace deliverables, 31 MB)', 'download'],
+      ['db (dev sqlite + .bak files, 9 MB)', 'db'],
+      ['tool-results (3 MB)', 'tool-results'],
+      ['prisma/db/custom.db (sqlite seed — Postgres on the platform)', join('prisma', 'db', 'custom.db')],
+      ['--width (tar artifact)', '--width'],
+    ]
+    for (const [label, rel] of buildJunk) {
+      const p = join(REPO, rel)
+      if (existsSync(p)) {
+        rmSync(p, { recursive: true, force: true })
+        console.log(`[fetch-overlay] normalize: build-junk removed (${label})`)
+      }
+    }
   }
   // v220.1 hotfix (item 3 above): one patchFile per route — stream and
   // mail lose comment+export in one block; the other ten lose the bare
