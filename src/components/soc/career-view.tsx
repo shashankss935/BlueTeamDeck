@@ -453,7 +453,7 @@ export function CareerView() {
       <Tilt className="edge-gradient rounded-lg p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-sd-cobalt-text/80">Current rank</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-sd-cobalt-text">Current rank</div>
             <div className="text-neon-gradient mt-0.5 text-2xl font-black">{level.name}</div>
             <div className="text-xs text-sd-sec">{level.role}</div>
           </div>
@@ -808,7 +808,7 @@ export function CareerView() {
               {pathProgress.map(({ path, done, best }) => (
                 <div key={path.id} className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-[10.5px] text-sd-sec" title={path.blurb}>{path.name}</span>
-                  <span className={cn('shrink-0 rounded px-1 font-mono text-[9px]', done > 0 ? 'bg-sd-mint/15 text-sd-mint' : best > 0 ? 'bg-sd-sevhigh-btn-yellow/15 text-sd-sevhigh' : 'bg-sd-line text-sd-sec-dim')}>
+                  <span className={cn('shrink-0 rounded px-1 font-mono text-[9px]', done > 0 ? 'bg-sd-mint/15 text-sd-mint' : best > 0 ? 'bg-sd-sevhigh-btn-yellow/15 text-sd-sevhigh' : 'bg-sd-line text-sd-sec-strong')}>
                     {done > 0 ? `${done} passed` : best > 0 ? `best ${best}%` : 'not started'}
                   </span>
                 </div>
@@ -854,7 +854,7 @@ export function CareerView() {
                 return (
                   <div key={s.id}>
                     <div className="mb-1 flex items-center gap-2 text-xs">
-                      <s.icon className="h-3.5 w-3.5 text-sd-sevhigh/80" />
+                      <s.icon className="h-3.5 w-3.5 text-sd-sevhigh" />
                       <span className="text-sd-sec-strong">{s.label}</span>
                       <span className={cn('ml-auto font-mono font-bold', pct >= 75 ? 'text-sd-mint' : pct >= 40 ? 'text-sd-sevhigh' : 'text-sd-sec-mid')}>{pct}%</span>
                     </div>

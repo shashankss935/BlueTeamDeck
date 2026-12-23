@@ -553,7 +553,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
               onClick={() => setShowKeys(true)}
               title={on ? `${c.label}: key active` : `${c.label}: no key yet — click to configure`}
               className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition-colors',
-                on ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/[0.06] text-sd-sevhigh/80 hover:border-sd-sevhigh-btn/60')}
+                on ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/[0.06] text-sd-sevhigh hover:border-sd-sevhigh-btn/60')}
             >
               <KeyRound className="h-2.5 w-2.5" /> {c.label}: {on ? 'live' : 'add key'}
             </button>
@@ -1000,11 +1000,11 @@ function AttackPanel({ selected, onSelect, onOpenAlert }: {
                     title={`${t.id} ${t.name} — ${t.detectionCoverage}% coverage${seen ? ` · ${seen} live alert${seen > 1 ? 's' : ''}` : ''}`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-mono text-[9px] font-bold text-black/70">{t.id}</span>
-                      {seen > 0 ? <span className="rounded bg-black/30 px-1 font-mono text-[8px] font-bold text-sd-sevhigh-text">{seen}</span> : null}
+                      <span className="font-mono text-[9px] font-bold text-sd-ink/70">{t.id}</span>
+                      {seen > 0 ? <span className="rounded bg-sd-orange-btn px-1 font-mono text-[8px] font-bold text-sd-base">{seen}</span> : null}
                     </div>
-                    <div className="truncate text-[9px] font-semibold leading-tight text-black/80">{t.name}</div>
-                    <div className="text-[9px] font-bold text-black/60">{t.detectionCoverage}%</div>
+                    <div className="truncate text-[9px] font-semibold leading-tight text-sd-ink/80">{t.name}</div>
+                    <div className="text-[9px] font-bold text-sd-ink/60">{t.detectionCoverage}%</div>
                   </button>
                 )
               })}

@@ -84,7 +84,7 @@ export function GuidedHint({ view }: { view: SocView }) {
   return (
     <div data-testid="guided-hint" className="flex items-start gap-2 rounded-lg border border-sd-mint/25 bg-sd-mint/5 px-3 py-2">
       <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-mint" />
-      <p className="text-[11px] leading-snug text-sd-mint-wash/80">{GUIDED_HINTS[view]}</p>
+      <p className="text-[11px] leading-snug text-sd-mint-text">{GUIDED_HINTS[view]}</p>
     </div>
   )
 }

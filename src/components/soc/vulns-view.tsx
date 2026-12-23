@@ -257,7 +257,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
             </div>
           ) : null}
           {f.status === 'Fix-Pending-Verification' ? (
-            <div className="flex items-start gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/10 p-3 text-[11px] text-sd-cobalt-fixed">
+            <div className="flex items-start gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/10 p-3 text-[11px] text-sd-cobalt-text">
               <ScanLine className="mt-0.5 h-4 w-4 shrink-0 animate-pulse text-sd-cobalt-mid" />
               <span><span className="font-semibold">Verification scan in flight.</span> The fix is claimed but unproven — the scanner decides whether this closes as Fixed or reopens.</span>
             </div>

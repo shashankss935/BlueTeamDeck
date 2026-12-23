@@ -376,7 +376,7 @@ export function DashboardView() {
                 override annotated) — not the global baseline */}
             SOC environment online · engine intensity{' '}
             <span className="font-semibold text-sd-sevhigh">{engine.effectiveTier?.label ?? engine.intensityLabel}</span>
-            {engine.effectiveTier?.source === 'session' ? <span className="ml-0.5 text-[10px] text-sd-cobalt-text/80">(this session)</span> : null}
+            {engine.effectiveTier?.source === 'session' ? <span className="ml-0.5 text-[10px] text-sd-cobalt-text">(this session)</span> : null}
           </p>
         </div>
         <div className="flex gap-2">
@@ -398,7 +398,7 @@ export function DashboardView() {
           <span>2 · SLA watchlist — the clock decides urgency: <span className="text-sd-sec-strong">SLA ≠ severity ≠ verdict</span>: SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.</span>
           <span>3 · Severity &amp; source mix — what is hitting us, from where.</span>
           {seatMode !== 'off' || estateMode !== 'off' ? (
-            <span className="text-sd-cobalt-text/80">Your queue is seat/estate-shaped{seatMode !== 'off' ? ` (${seatMode})` : ''}{estateMode !== 'off' ? ` · ${estateMode} estate` : ''} — the mix you see is the lane you set in Triage.</span>
+            <span className="text-sd-cobalt-text">Your queue is seat/estate-shaped{seatMode !== 'off' ? ` (${seatMode})` : ''}{estateMode !== 'off' ? ` · ${estateMode} estate` : ''} — the mix you see is the lane you set in Triage.</span>
           ) : null}
         </div>
       ) : null}

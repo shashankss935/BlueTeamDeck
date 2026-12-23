@@ -227,7 +227,7 @@ export function RecordGrill() {
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-sd-sec-strong">{last.feedback}</p>
               <details className="group mt-2">
-                <summary className="cursor-pointer text-[10px] font-semibold text-sd-cobalt-text/80 hover:text-sd-cobalt-text">What a strong answer contains</summary>
+                <summary className="cursor-pointer text-[10px] font-semibold text-sd-cobalt-text">What a strong answer contains</summary>
                 <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{last.goodAnswer}</p>
               </details>
             </div>

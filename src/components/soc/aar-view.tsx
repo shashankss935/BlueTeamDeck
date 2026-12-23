@@ -24,7 +24,7 @@ function Stat({ label, value, accent }: { label: string; value: string | number;
   return (
     <div className="aar-avoid-break rounded-md border border-[#D7E1EA] bg-white px-3 py-2.5">
       <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#526579]">{label}</div>
-      <div className={`mt-0.5 font-mono text-xl font-black tabular-nums ${accent ? 'text-[#1F6FEB]' : 'text-[#172536]'}`}>{value}</div>
+      <div className={`mt-0.5 font-mono text-xl font-black tabular-nums ${accent ? 'text-[#3661CC]' : 'text-[#172536]'}`}>{value}</div>
     </div>
   )
 }
@@ -33,7 +33,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   return (
     <section className="aar-avoid-break mt-6">
       <h2 className="flex items-baseline gap-2 border-b border-[#D7E1EA] pb-1.5 text-[13px] font-black uppercase tracking-[0.18em] text-[#253447]">
-        <span className="font-mono text-[10px] text-[#1F6FEB]">{String(n).padStart(2, '0')}</span>
+        <span className="font-mono text-[10px] text-[#3661CC]">{String(n).padStart(2, '0')}</span>
         {title}
       </h2>
       <div className="mt-3">{children}</div>
@@ -44,7 +44,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
 const VERDICT_STYLE: Record<string, string> = {
   correct: 'bg-[#E7F6EF] text-[#065F46] border-[#BFE3D2]',
   incorrect: 'bg-[#fdeaec] text-[#b42334] border-[#f5c6cd]',
-  undecided: 'bg-[#fdf3dd] text-[#96690f] border-[#f0dcae]',
+  undecided: 'bg-[#fdf3dd] text-[#8A5F0D] border-[#f0dcae]',
 }
 
 export function AarView() {
@@ -125,7 +125,7 @@ export function AarView() {
       <article className="aar-print rounded-xl border border-[#D7E1EA] bg-[#F4F7FA] p-7 text-[#172536] shadow-sm print:rounded-none print:border-0 print:shadow-none sm:p-9">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#253447] pb-4">
           <div>
-            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#1F6FEB]">BlueTeamDeck SOC — shift debrief</div>
+            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#3661CC]">BlueTeamDeck SOC — shift debrief</div>
             <h1 className="mt-1 text-2xl font-black tracking-tight">After-Action Report</h1>
             <p className="mt-1 text-xs text-[#526579]">
               Generated {new Date(report.generatedAt).toLocaleString()} · Analyst rank: <strong>{report.analystRank}</strong>
@@ -157,7 +157,7 @@ export function AarView() {
             <span className="rounded border border-[#f5c6cd] bg-[#fdeaec] px-2 py-1 text-[#b42334]">True positives worked: {report.byVerdict.tp}</span>
             <span className="rounded border border-[#BFE3D2] bg-[#E7F6EF] px-2 py-1 text-[#065F46]">False positives closed: {report.byVerdict.fp}</span>
             <span className="rounded border border-[#BFE3D2] bg-[#E7F6EF] px-2 py-1 text-[#065F46]">Benign TPs documented: {report.byVerdict.btp}</span>
-            <span className="rounded border border-[#f0dcae] bg-[#fdf3dd] px-2 py-1 text-[#96690f]">Undecided (still open): {h.alertsInWindow - h.triaged}</span>
+            <span className="rounded border border-[#f0dcae] bg-[#fdf3dd] px-2 py-1 text-[#8A5F0D]">Undecided (still open): {h.alertsInWindow - h.triaged}</span>
             {report.byVerdict.undecidedTruePositive > 0 && (
               <span className="rounded border border-[#f5c6cd] bg-[#fdeaec] px-2 py-1 font-bold text-[#b42334]">⚠ {report.byVerdict.undecidedTruePositive} undecided alert(s) were REAL attacks</span>
             )}
@@ -168,7 +168,7 @@ export function AarView() {
           {/* v24: composite shift score — grade + the four weighted parts */}
           <div className="aar-avoid-break mt-4 flex flex-wrap items-stretch gap-4 rounded-md border border-[#D7E1EA] bg-white p-3.5">
             <div className="flex items-center gap-3">
-              <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-md border-2 text-2xl font-black ${report.score.total >= 70 ? 'border-[#065F46] text-[#065F46]' : report.score.total >= 55 ? 'border-[#96690f] text-[#96690f]' : 'border-[#b42334] text-[#b42334]'}`}>{report.score.grade}</div>
+              <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-md border-2 text-2xl font-black ${report.score.total >= 70 ? 'border-[#065F46] text-[#065F46]' : report.score.total >= 55 ? 'border-[#8A5F0D] text-[#8A5F0D]' : 'border-[#b42334] text-[#b42334]'}`}>{report.score.grade}</div>
               <div>
                 <div className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#526579]">shift score</div>
                 <div className="text-xl font-black tabular-nums">{report.score.total}<span className="text-xs font-bold text-[#526579]">/100</span></div>
@@ -183,7 +183,7 @@ export function AarView() {
                     <span className="font-mono tabular-nums text-[#526579]">{p.earned}/100</span>
                   </div>
                   <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-[#eaf4ee]">
-                    <div className={`h-full rounded-full ${p.earned >= 70 ? 'bg-[#065F46]' : p.earned >= 50 ? 'bg-[#96690f]' : 'bg-[#b42334]'}`} style={{ width: `${Math.max(2, p.earned)}%` }} />
+                    <div className={`h-full rounded-full ${p.earned >= 70 ? 'bg-[#065F46]' : p.earned >= 50 ? 'bg-[#8A5F0D]' : 'bg-[#b42334]'}`} style={{ width: `${Math.max(2, p.earned)}%` }} />
                   </div>
                   <div className="mt-0.5 text-[9.5px] text-[#526579]">{p.note}</div>
                 </div>
@@ -217,11 +217,11 @@ export function AarView() {
                         <div className="font-mono text-[9px] text-[#526579]">{r.id} · {r.type}</div>
                       </td>
                       <td className="px-2 py-1.5 font-mono">{r.severity.slice(0, 4)}</td>
-                      <td className="px-2 py-1.5">{r.classification ?? <span className="text-[#96690f]">undecided</span>}</td>
+                      <td className="px-2 py-1.5">{r.classification ?? <span className="text-[#8A5F0D]">undecided</span>}</td>
                       <td className="px-2 py-1.5">
                         <span className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${VERDICT_STYLE[r.verdict]}`}>{r.verdict}</span>
                       </td>
-                      <td className="px-2 py-1.5 font-mono tabular-nums">{r.investigationScore != null ? <span className={r.investigationScore >= 70 ? 'font-bold text-[#065F46]' : r.investigationScore >= 50 ? 'text-[#96690f]' : 'text-[#b42334]'}>{r.investigationScore}</span> : '—'}</td>
+                      <td className="px-2 py-1.5 font-mono tabular-nums">{r.investigationScore != null ? <span className={r.investigationScore >= 70 ? 'font-bold text-[#065F46]' : r.investigationScore >= 50 ? 'text-[#8A5F0D]' : 'text-[#b42334]'}>{r.investigationScore}</span> : '—'}</td>
                       <td className="px-2 py-1.5 font-mono tabular-nums">{r.secondsToClassify != null ? (r.secondsToClassify >= 60 ? `${Math.floor(r.secondsToClassify / 60)}m${r.secondsToClassify % 60}s` : `${r.secondsToClassify}s`) : '—'}</td>
                       <td className="px-2 py-1.5 text-[10px] text-[#526579]">
                         {[r.escalated ? 'escalated' : null, r.contained ? 'containment' : null, r.notes ? `${r.notes} note${r.notes > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || '—'}
@@ -253,7 +253,7 @@ export function AarView() {
                   </div>
                   <div className="mt-1.5 flex items-center gap-1.5" aria-hidden>
                     {Array.from({ length: i.phasesTotal }).map((_, idx) => (
-                      <span key={idx} className={`h-1.5 flex-1 rounded-full ${idx < i.phasesDone ? 'bg-[#1F6FEB]' : 'bg-[#ddece2]'}`} />
+                      <span key={idx} className={`h-1.5 flex-1 rounded-full ${idx < i.phasesDone ? 'bg-[#3661CC]' : 'bg-[#ddece2]'}`} />
                     ))}
                     <span className="ml-1.5 font-mono text-[10px] text-[#526579]">{i.phasesDone}/{i.phasesTotal} phases · {i.relatedAlerts} alert(s)</span>
                   </div>
@@ -273,9 +273,9 @@ export function AarView() {
               </ul>
             </div>
             <div className="aar-avoid-break rounded-md border border-[#f0dcae] bg-[#fdf3dd] p-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#96690f]"><Wrench className="h-3.5 w-3.5" /> Work on next shift</div>
+              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#8A5F0D]"><Wrench className="h-3.5 w-3.5" /> Work on next shift</div>
               <ul className="mt-2 space-y-1.5 text-[12px] leading-relaxed">
-                {report.coaching.filter((c) => c.tone === 'improve').map((c, i) => <li key={i} className="flex gap-1.5"><span className="text-[#96690f]">→</span>{c.text}</li>)}
+                {report.coaching.filter((c) => c.tone === 'improve').map((c, i) => <li key={i} className="flex gap-1.5"><span className="text-[#8A5F0D]">→</span>{c.text}</li>)}
               </ul>
             </div>
           </div>
@@ -318,7 +318,7 @@ export function AarView() {
                   ) : null}
                 </div>
               ) : (
-                <p className="mt-2 text-[11.5px] italic text-[#96690f]">{ai.error}</p>
+                <p className="mt-2 text-[11.5px] italic text-[#8A5F0D]">{ai.error}</p>
               )}
             </div>
           ) : null}

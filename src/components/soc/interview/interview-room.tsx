@@ -1203,7 +1203,7 @@ export function InterviewRoom() {
           {(resumeFile || resumePasted.trim().length >= 40) && !resumeOpen ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-sd-mint/25 bg-sd-mint/5 px-3 py-2">
               <Check className="h-3.5 w-3.5 text-sd-mint" />
-              <span className="text-[11px] text-sd-mint-wash/90">
+              <span className="text-[11px] text-sd-mint-text">
                 {resumeFile
                   ? `${resumeFile.name} (${Math.max(1, Math.round(resumeFile.size / 1024))} KB) on the desk`
                   : 'pasted resume on the desk'}
@@ -1440,7 +1440,7 @@ export function InterviewRoom() {
                         ))}
                       </div>
                     ) : null}
-                    {coach.data.focus ? <p className="text-[11px] italic text-sd-cobalt-text/80">Focus: {coach.data.focus}</p> : null}
+                    {coach.data.focus ? <p className="text-[11px] italic text-sd-cobalt-text">Focus: {coach.data.focus}</p> : null}
                   </div>
                 ) : null}
               </AiPanel>
@@ -1917,7 +1917,7 @@ export function InterviewRoom() {
           </div>
           <p className="mt-2 text-xs leading-relaxed text-sd-sec-strong">{lastResp.feedback}</p>
           <details className="group mt-2">
-            <summary className="cursor-pointer text-[10px] font-semibold text-sd-cobalt-text/80 hover:text-sd-cobalt-text">What a strong answer contains</summary>
+            <summary className="cursor-pointer text-[10px] font-semibold text-sd-cobalt-text">What a strong answer contains</summary>
             <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{lastResp.goodAnswer}</p>
           </details>
           {(() => {

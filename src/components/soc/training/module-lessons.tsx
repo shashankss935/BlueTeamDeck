@@ -432,13 +432,13 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
         <div className="flex flex-wrap items-center gap-2">
           <Compass className="h-4 w-4 text-sd-cobalt-text" />
           <h2 className="text-sm font-black tracking-tight text-sd-ink">Your training path</h2>
-          <span className="rounded-full border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text">start here</span>
+          <span className="flex items-center gap-1.5 rounded-full border border-sd-cobalt/40 bg-sd-cobalt-btn px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-on-cobalt">start here</span>
           <span className="ml-auto text-[10px] text-sd-sec-mid">five stations, in order — jump anywhere, the green card always knows your next move</span>
         </div>
 
         {/* DO THIS NEXT — the single recommended action */}
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-sd-mint/40 bg-sd-mint/[0.07] p-3 shadow-sm">
-          <span className="flex items-center gap-1.5 rounded bg-sd-mint/15 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-sd-mint-text">
+          <span className="flex items-center gap-1.5 rounded bg-sd-mint px-2 py-1 text-[9px] font-black uppercase tracking-wider text-sd-on-mint">
             <Play className="h-3 w-3" /> Do this next
           </span>
           <div className="min-w-0 flex-1">
@@ -466,13 +466,13 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
                     : finished ? 'border-sd-mint/25 bg-sd-mint/[0.03] hover:border-sd-mint/60'
                     : 'border-sd-line bg-sd-surface/50 hover:border-sd-cobalt/50')}>
                 <div className="flex items-center gap-1.5">
-                  <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-black', finished || st.n === nextStation ? 'bg-sd-mint/20 text-sd-mint-text' : 'bg-sd-line text-sd-sec')}>
+                  <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-black', finished || st.n === nextStation ? 'border border-sd-mint/50 bg-sd-mint/10 text-sd-ink' : 'bg-sd-line text-sd-sec-strong')}>
                     {finished ? <Check className="h-3 w-3" /> : st.n}
                   </span>
                   <span className="truncate text-[10.5px] font-bold text-sd-ink-2">{st.title}</span>
                 </div>
                 {st.n === nextStation ? (
-                  <div className="mt-1 flex items-center gap-1 text-[8px] font-black uppercase tracking-wider text-sd-mint-text">
+                  <div className="mt-1 flex items-center gap-1 text-[8px] font-black uppercase tracking-wider text-sd-ink">
                     <span className="relative flex h-1.5 w-1.5">
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sd-mint opacity-60" />
                       <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-sd-mint" />
@@ -501,8 +501,8 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
       {/* ① Day-0 primer — zero-knowledge orientation */}
       <div id="lab-sec-primer" className={cn('scroll-mt-3 rounded-lg border p-4', primerDone ? 'border-sd-mint/30 bg-sd-mint/[0.04]' : 'border-sd-cobalt-deep/30 bg-sd-cobalt-deep/[0.04]')}>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider', primerDone ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-cobalt-deep/15 text-sd-cobalt-fixed-text')}>
-            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-sd-cobalt-text/20 font-mono text-[9px] font-black text-sd-cobalt-wash-2">1</span>
+          <span className={cn('flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider', primerDone ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-cobalt-deep/10 text-sd-cobalt-fixed-text')}>
+          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-sd-cobalt-btn font-mono text-[9px] font-black text-sd-on-cobalt">1</span>
             <Compass className="h-3.5 w-3.5" /> Day 0 · Start here
           </span>
           <span className="text-[10px] text-sd-sec-mid">never touched security? this track assumes zero knowledge</span>

@@ -210,13 +210,13 @@ export function LinkAnalysis({
         <div className="flex overflow-hidden rounded border border-sd-line-soft" data-mode-segment>
           <button
             onClick={() => { if (mode !== 'overview') clearInvestigate() }}
-            className={cn('px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors', mode === 'overview' ? 'bg-sd-cobalt/20 text-sd-cobalt-text' : 'bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong')}
+            className={cn('px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors', mode === 'overview' ? 'bg-sd-cobalt/10 text-sd-cobalt-text' : 'bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong')}
           >
             <Network className="mr-1 inline h-3 w-3" />Overview
           </button>
           <button
             onClick={enterInvestigate}
-            className={cn('px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors', mode === 'investigate' ? 'bg-sd-cobalt/20 text-sd-cobalt-text' : 'bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong')}
+            className={cn('px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors', mode === 'investigate' ? 'bg-sd-cobalt/10 text-sd-cobalt-text' : 'bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong')}
           >
             <Crosshair className="mr-1 inline h-3 w-3" />Investigate
           </button>

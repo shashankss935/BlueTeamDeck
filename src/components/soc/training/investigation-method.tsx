@@ -107,7 +107,7 @@ export function InvestigationMethod() {
               <button key={s.id} onClick={() => setOpenStep(open ? null : s.id)}
                 className={cn(
                   'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold transition-colors',
-                  open ? 'border-sd-mint/60 bg-sd-mint/15 text-sd-mint-wash' : 'border-sd-line-soft bg-sd-surface/60 text-sd-sec hover:border-sd-mint/40 hover:text-sd-mint-text',
+                  open ? 'border-sd-mint/60 bg-sd-mint/15 text-sd-ink' : 'border-sd-line-soft bg-sd-surface/60 text-sd-sec hover:border-sd-mint/40 hover:text-sd-mint-text',
                 )}>
                 <span className={cn('flex h-4 w-4 items-center justify-center rounded-full font-mono text-[9px]', open ? 'bg-sd-mint text-sd-base' : 'bg-sd-line text-sd-sec-mid')}>{i + 1}</span>
                 {s.name}
@@ -125,7 +125,7 @@ export function InvestigationMethod() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sd-mint/15 font-mono text-[10px] font-bold text-sd-mint-text">{idx + 1}</span>
                 <span className="text-[12px] font-bold text-sd-ink">{step.name}</span>
-                <span className="rounded bg-sd-line px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-mint-text">answers: {step.question}</span>
+                <span className="rounded bg-sd-line px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-ink">answers: {step.question}</span>
                 <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">step {idx + 1} / {METHOD_STEPS.length}</span>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-sd-sec-strong">{step.plain}</p>
@@ -146,7 +146,7 @@ export function InvestigationMethod() {
                 </div>
                 <div className="lg:w-56">
                   <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Pro technique</div>
-                  <p className="mt-1 rounded-md border border-sd-mint/20 bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-mint-wash/90">{step.technique}</p>
+                  <p className="mt-1 rounded-md border border-sd-mint/20 bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-sec-strong">{step.technique}</p>
                   <Button size="sm" variant="outline"
                     className="mt-2 h-6 w-full gap-1 border-sd-mint/40 px-2 text-[10px] font-semibold text-sd-mint-text hover:bg-sd-mint/10 hover:text-sd-mint-wash"
                     onClick={() => setView(step.practice.viewId)}>

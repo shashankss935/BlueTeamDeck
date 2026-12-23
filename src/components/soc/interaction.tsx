@@ -359,7 +359,7 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
           onClick={() => onSelect(o.key)}
           className={cn(
             'press relative z-10 rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors duration-200',
-            active === o.key ? 'text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2',
+            active === o.key ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink-2',
           )}
         >
           {o.label}

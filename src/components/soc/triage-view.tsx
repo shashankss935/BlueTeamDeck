@@ -1409,7 +1409,7 @@ export function TriageView() {
               title={l === 'all' ? 'Show the full live queue' : LEVEL_HINTS[l]}
               className={cn(
                 'rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors',
-                level === l ? 'bg-sd-mint text-black' : 'text-sd-sec-mid hover:text-sd-ink-2',
+                level === l ? 'bg-sd-mint text-sd-on-mint' : 'text-sd-sec-mid hover:text-sd-ink-2',
               )}
             >
               {l === 'all' ? 'All' : (

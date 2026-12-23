@@ -281,7 +281,7 @@ export function InvestigationPlaybooks() {
                         {stepDone ? <Check className="h-3 w-3" /> : i + 1}
                       </span>
                       <span className={cn('text-[11px] font-bold', stepDone ? 'text-sd-mint-text' : 'text-sd-ink')}>{step.name}</span>
-                      <span className="rounded bg-sd-line px-1.5 py-0.5 text-[9px] font-semibold text-sd-mint-text">answers: {step.question}</span>
+                      <span className="rounded bg-sd-line px-1.5 py-0.5 text-[9px] font-semibold text-sd-ink">answers: {step.question}</span>
                       {teaching ? <span className="flex items-center gap-1 rounded bg-sd-cobalt/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text"><Play className="h-2.5 w-2.5 fill-current" /> teaching</span> : null}
                       <ChevronDown className={cn('ml-auto h-3.5 w-3.5 shrink-0 text-sd-sec-dim transition-transform', open && 'rotate-180')} />
                     </button>
