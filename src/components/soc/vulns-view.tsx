@@ -742,7 +742,7 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           </SelectContent>
         </Select>
         <Button size="sm" variant={kevOnly ? 'default' : 'outline'} onClick={() => setKevOnly(!kevOnly)}
-          className={cn('h-8 text-[11px]', kevOnly ? 'bg-sd-sevcrit-btn-soft text-white hover:bg-sd-sevcrit' : 'border-sd-line-soft bg-sd-surface hover:border-sd-sevcrit-btn-soft/50 hover:text-sd-sevcrit')}>
+          className={cn('h-8 text-[11px]', kevOnly ? 'bg-sd-sevcrit-btn-soft text-sd-base hover:bg-sd-sevcrit hover:text-white' : 'border-sd-line-soft bg-sd-surface hover:border-sd-sevcrit-btn-soft/50 hover:text-sd-sevcrit')}>
           <Flame className="mr-1 h-3 w-3" /> KEV only
         </Button>
         <a href="/api/soc/vuln/export" download className="ml-auto">

@@ -25,6 +25,7 @@ import type { SigmaRule } from '@/lib/soc/sigma-rule'
 // v215 (A6): coverage is fetched from the API (server computes the
 // matrix — the template catalogue never enters the client bundle).
 import type { CoverageReport } from '@/lib/soc/sigma-ops'
+import { saveDraft, loadDraft, clearDraft } from './module-boundary'
 
 /* ---------------- saved rules (localStorage, IOA-config style) ---------------- */
 
@@ -72,7 +73,7 @@ tags:
 
 export function SigmaConsole() {
   const alerts = useSoc((s) => s.alerts)
-  const [yaml, setYaml] = useState(STARTER)
+  const [yaml, setYaml] = useState(() => loadDraft('sigma') ?? STARTER)
   const [run, setRun] = useState<RunResponse | null>(null)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -87,6 +88,7 @@ export function SigmaConsole() {
   /* ---- the run: server matches against the LIVE board (not the canned sets) ---- */
   const fire = useCallback(async () => {
     setRunning(true); setError(null)
+    clearDraft('sigma') // v222 P0-1: a clean run clears the crash-recovery draft
     try {
       const r = await fetch('/api/soc/sigma', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -127,7 +129,12 @@ export function SigmaConsole() {
 
   const rows = useMemo(() => {
     if (!coverage) return []
-    return showGapsOnly ? coverage.gaps : coverage.techniques
+    // v222 P0-1: the coverage API ships the gap FLAG on every technique
+    // but not a separate gaps ARRAY — derive gaps locally so the table
+    // never reads undefined (the 6/6-crash class this fix kills), and
+    // stay forward-compatible with a payload that does carry gaps.
+    const gaps = Array.isArray(coverage.gaps) ? coverage.gaps : coverage.techniques.filter((t) => t.gap)
+    return showGapsOnly ? gaps : coverage.techniques
   }, [coverage, showGapsOnly])
 
   return (
@@ -160,10 +167,10 @@ export function SigmaConsole() {
           </div>
           <textarea
             value={yaml}
-            onChange={(e) => setYaml(e.target.value)}
+            onChange={(e) => { const v = e.target.value; setYaml(v); saveDraft('sigma', v) }}
             spellCheck={false}
             rows={18}
-            className="w-full rounded-lg border border-sd-line-soft bg-sd-base/80 p-3 font-mono text-[11px] leading-relaxed text-sd-cobalt-wash/90 focus:border-sd-cobalt/60 focus:outline-none"
+            className="w-full rounded-lg border border-sd-line-soft bg-sd-base/80 p-3 font-mono text-[11px] leading-relaxed text-sd-ink-2 focus:border-sd-cobalt/60 focus:outline-none"
           />
           {parsedPreview.ok ? (
             <p className="mt-1.5 font-mono text-[9.5px] text-sd-mint">

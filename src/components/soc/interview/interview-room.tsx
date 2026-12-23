@@ -295,6 +295,15 @@ function fmtElapsed(sec: number): string {
 
 export function InterviewRoom() {
   const [phase, setPhase] = useState<Phase>('idle')
+  // v222 P0-3: session-live document flag — active while the interview
+  // is actually running (started..report) so the heads-up rail stays
+  // silent through the session. Presentation-only coordination.
+  useEffect(() => {
+    const live = phase !== 'idle' && phase !== 'starting'
+    if (live) document.documentElement.setAttribute('data-session-live', 'interview')
+    else document.documentElement.removeAttribute('data-session-live')
+    return () => document.documentElement.removeAttribute('data-session-live')
+  }, [phase])
   const [level, setLevel] = useState<Level>('L1')
   // 'deep' = the FULL PROCESS (4 screen · 3 lab cases · 2+2 capstone) — the designed interview, on by default
   const [lengthKey, setLengthKey] = useState('deep')

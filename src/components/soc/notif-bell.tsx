@@ -105,7 +105,7 @@ export function NotifBell() {
       >
         <Bell className="h-3.5 w-3.5" aria-hidden />
         {notifUnread > 0 ? (
-          <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-sd-sevcrit-btn-soft px-1 text-[9px] font-bold leading-none text-white">
+          <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-sd-sevcrit-btn-soft px-1 text-[9px] font-bold leading-none text-sd-base">
             {notifUnread > 99 ? '99+' : notifUnread}
           </span>
         ) : null}
@@ -156,7 +156,8 @@ export function NotifBell() {
           </div>
           <div className="flex items-start gap-1.5 border-b border-sd-line px-3 py-2 text-[10px] leading-snug text-sd-sec-dim">
             <Bell className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint" aria-hidden />
-            Zero popups — every event is logged here silently. Nothing ever appears on screen.
+            Every event is logged here — this panel is the record of truth. Critical/High signals may also
+            appear briefly as dismissible heads-up cards (top-right; off in Learn modules and during exams — toggle in Settings).
           </div>
           <div className="max-h-80 overflow-y-auto">
             {filtered.length === 0 ? (

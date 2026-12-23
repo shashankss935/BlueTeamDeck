@@ -455,7 +455,7 @@ export function TrainingView() {
                 key={c.id}
                 onClick={() => setCats((cur) => (cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id]))}
                 title={c.blurb}
-                className={cn('press rounded-md border p-2 text-left transition-all', active ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/10 text-sd-cobalt-wash shadow-sm' : 'card-hover border-sd-line bg-sd-surface/40')}
+                className={cn('press rounded-md border p-2 text-left transition-all', active ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/10 text-sd-cobalt-fixed-text shadow-sm' : 'card-hover border-sd-line bg-sd-surface/40')}
               >
                 <div className="flex items-center gap-1.5 text-[10px] font-semibold"><Icon name={c.icon} className={cn('h-3 w-3', active ? 'text-sd-cobalt-text' : 'text-sd-mint')} /> {c.name}</div>
               </button>

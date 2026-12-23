@@ -235,7 +235,7 @@
   --color-sd-cobalt-ink: #00245C;
   --color-sd-cobalt-mid: #3D6BD8;
   --color-sd-cobalt-pale: #9DB8FF;
-  --color-sd-cobalt-text: #3D6BD8;
+  --color-sd-cobalt-text: #3661CC;
   --color-sd-cobalt-wash: #DCE8FF;
   --color-sd-cobalt-wash-2: #DCE8FF;
   --color-sd-ink: #16130E;
@@ -297,7 +297,7 @@ html.dark {
   --color-sd-orange-ink: #FF8A3D;
   --color-sd-orange-text: #FF8A3D;
   --color-sd-sec: #D6CEBE;
-  --color-sd-sec-dim: #8A8171;
+  --color-sd-sec-dim: #98907F;
   --color-sd-sec-mid: #C9C0AE;
   --color-sd-sec-strong: #E3DCCB;
   --color-sd-sevcrit: #F43F5E;
@@ -308,7 +308,7 @@ html.dark {
   --color-sd-sevhigh-btn: #FF8A3D;
   --color-sd-sevhigh-btn-yellow: #F59E0B;
   --color-sd-sevhigh-ink: #3B2A10;
-  --color-sd-sevhigh-text: #6E4A12;
+  --color-sd-sevhigh-text: #C8891F;
   --color-sd-sevlow: #A8B3C2;
   --color-sd-sevlow-deep: #A8B3C2;
   --color-sd-surface: #1B1815;

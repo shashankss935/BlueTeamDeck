@@ -261,7 +261,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
               onChange={(v) => changeSound(v === 'on')}
             />
           </Row>
-          <Row icon={<Radio className="h-3.5 w-3.5" />} label="Heads-up signals" hint="Live Critical/High cards bottom-right — the bell keeps every event as the log of truth">
+          <Row icon={<Radio className="h-3.5 w-3.5" />} label="Heads-up signals" hint="Live Critical/High cards, top-right below the header — never over your work. Default: on for Operations/Intelligence, off in Learn modules; always quiet during exams & interviews">
             <Seg
               ariaLabel="Heads-up signal cards"
               value={headsupOn ? 'on' : 'off'}

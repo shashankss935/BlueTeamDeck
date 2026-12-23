@@ -27,7 +27,7 @@ import {
 import { cn } from '@/lib/utils'
 import type { AlertView } from '@/lib/soc/store'
 import { SLA_MIN, ageMinutes, fmtSlaMin as fmtMin } from '@/lib/soc/sla'
-import { floorCounts } from '@/lib/soc/shared/floor-counts'
+import { floorCounts, alertMetrics, metricsDenominator } from '@/lib/soc/shared/floor-counts'
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
@@ -310,7 +310,9 @@ export function DashboardView() {
   // v216 BATCH 3: floorCounts is the ONE source of truth — Home, Command
   // and the server's computeMetrics agree on these formulas by test
   // (tests/batch3-home-command.test.ts), not by copy-paste.
-  const counts = floorCounts(alerts)
+    const counts = floorCounts(alerts)
+  // v222 P0-4: canonical counters (same selector as Home/shell)
+  const canonDash = alertMetrics(alerts, { generated: metrics?.pool, pool: metrics?.pool })
   const { critical, high } = counts
 
   // v26: Intel Drop — one glossary term per calendar day, deterministic so
@@ -426,7 +428,7 @@ export function DashboardView() {
         <KpiCard
           label="Open alerts"
           value={metrics?.openAlerts ?? 0}
-          sub={`${alerts.length} total seen`}
+          sub={metrics ? `${canonDash.open} open · ${canonDash.totalSeen} total pool` : `${alerts.length} in window`}
           icon={<Radar className="h-4 w-4 text-sd-sec-dim" />}
           spark={sparkOf('open')}
           sparkColor="#818cf8"
@@ -453,9 +455,11 @@ export function DashboardView() {
         />
         <KpiCard
           label="Accuracy"
-          value={`${metrics?.accuracy ?? 0}%`}
-          tone={(metrics?.accuracy ?? 0) >= 80 ? 'text-sd-mint' : 'text-sd-sevhigh'}
-          sub={`${progress?.correctTriages ?? 0}/${progress?.totalTriages ?? 0} correct`}
+          // v222 P0-8: 0/0 is NO DATA, never a failing score — a 0%
+          // with zero scored decisions read as a failed exam.
+          value={!progress?.totalTriages ? '—' : `${metrics?.accuracy ?? 0}%`}
+          tone={!progress?.totalTriages ? 'text-sd-sec' : (metrics?.accuracy ?? 0) >= 80 ? 'text-sd-mint' : 'text-sd-sevhigh'}
+          sub={!progress?.totalTriages ? 'not yet assessed — awaiting first scored decision' : `${progress?.correctTriages ?? 0}/${progress?.totalTriages ?? 0} correct`}
           icon={<Target className="h-4 w-4 text-sd-sec-dim" />}
           spark={sparkOf('accuracy')}
           sparkColor="#34d399"

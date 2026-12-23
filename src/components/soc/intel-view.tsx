@@ -1133,7 +1133,7 @@ function FindingCard({ f, onOpenAlert }: { f: WorldWatchFinding; onOpenAlert: (i
       {f.alertIds.length ? (
         <div className="mt-2 space-y-0.5">
           {f.alertIds.map((id) => (
-            <button key={id} onClick={() => onOpenAlert(id)} className="flex w-full items-center gap-1.5 rounded border border-sd-line bg-sd-surface px-2 py-1 text-left text-[10px] text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-wash-2">
+            <button key={id} onClick={() => onOpenAlert(id)} className="flex w-full items-center gap-1.5 rounded border border-sd-line bg-sd-surface px-2 py-1 text-left text-[10px] text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text">
               <ChevronRight className="h-3 w-3 text-sd-sec-dim" />
               <span className="font-mono font-bold">{id}</span>
               <span className="text-sd-sec-mid">— open in triage</span>
@@ -1298,7 +1298,7 @@ export function WorldWatchPanel({ onOpenAlert }: { onOpenAlert: (id: string) => 
         {scanning ? (
           <div className="flex items-center gap-2 rounded-md border border-sd-cobalt-deep/30 bg-sd-cobalt-deep/5 px-3 py-2.5">
             <Loader2 className="h-4 w-4 animate-spin text-sd-cobalt-text" />
-            <span className="text-xs text-sd-cobalt-wash-2">{SCAN_STAGES[stageIdx]}</span>
+            <span className="text-xs text-sd-cobalt-text">{SCAN_STAGES[stageIdx]}</span>
             <span className="ml-auto font-mono text-[10px] text-sd-cobalt-deep">{mode} scan</span>
           </div>
         ) : null}
@@ -1372,7 +1372,7 @@ export function WorldWatchPanel({ onOpenAlert }: { onOpenAlert: (id: string) => 
               {reports.map((r) => (
                 <button key={r.id} onClick={() => setSelectedId(r.id)}
                   className={cn('rounded border px-2 py-0.5 font-mono text-[10px] transition-colors',
-                    r.id === selected?.id ? 'border-sd-cobalt-deep/50 bg-sd-cobalt-deep/10 text-sd-cobalt-wash-2' : 'border-sd-line bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong')}>
+                    r.id === selected?.id ? 'border-sd-cobalt-deep/50 bg-sd-cobalt-deep/10 text-sd-cobalt-fixed-text' : 'border-sd-line bg-sd-surface text-sd-sec-mid hover:text-sd-sec-strong')}>
                   {r.id} · {r.findings.length}F/{r.alertsAdded.length}A
                 </button>
               ))}

@@ -23,7 +23,7 @@ import { RangeMark } from './logo'
 import { startOnboardingTour, TOUR_DONE_KEY } from './onboarding-tour'
 import { useLabXp } from './use-lab-xp'
 import { cn } from '@/lib/utils'
-import { floorCounts } from '@/lib/soc/shared/floor-counts'
+import { floorCounts, alertMetrics, metricsDenominator } from '@/lib/soc/shared/floor-counts'
 import { rankNextActions, type NextAction } from '@/lib/soc/shared/next-actions'
 import { slaState } from '@/lib/soc/sla'
 import {
@@ -163,6 +163,8 @@ export function HomeView() {
   // shared/floor-counts.ts) — Home, Command and the server's metrics
   // agree by shared selector + test, not by duplicated formulas.
   const counts = floorCounts(alerts)
+  // v222 P0-4: canonical counters (same selector as the shell/Command)
+  const canon = alertMetrics(alerts, { generated: metrics?.pool, pool: metrics?.pool })
   const openCriticals = counts.critical
   const slaAtRisk = alerts.filter((a) => {
     const s = slaState(a)
@@ -244,7 +246,7 @@ export function HomeView() {
                     : engine.everConnected ? '◆ Engine reconnecting' : '▲ Engine offline'}
               </span>
               <span className="sev-chip med !normal-case">
-                <Radar className="h-3 w-3" /> {metrics?.openAlerts ?? 0} open alerts
+                <Radar className="h-3 w-3" /> {canon.open} open · {canon.activeInWindow} active in window
               </span>
               {openCriticals > 0 ? (
                 <span className="sev-chip crit !normal-case">
@@ -451,7 +453,7 @@ export function HomeView() {
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-sd-line/60 pt-3 text-[11px]">
               <div>
-                <div className="font-mono text-base font-bold tabular-nums text-sd-ink">{metrics?.accuracy ?? 0}<span className="text-[10px] text-sd-sec-mid">%</span></div>
+                <div className="font-mono text-base font-bold tabular-nums text-sd-ink">{progress?.totalTriages ? `${metrics?.accuracy ?? 0}` : '—'}{progress?.totalTriages ? <span className="text-[10px] text-sd-sec-mid">%</span> : null}</div>
                 <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">triage accuracy</div>
               </div>
               <div>
@@ -475,7 +477,7 @@ export function HomeView() {
           >
             <div className="space-y-2 text-[11.5px]">
               {[
-                { label: 'Open alerts', value: metrics?.openAlerts ?? 0, tone: 'text-sd-cobalt-text' },
+                { label: 'Open alerts (total seen: ' + canon.totalSeen + ')', value: canon.open, tone: 'text-sd-cobalt-text' },
                 { label: 'Critical open', value: openCriticals, tone: openCriticals ? 'text-sd-sevcrit' : 'text-sd-sec' },
                 { label: 'Active incidents', value: metrics?.activeIncidents ?? 0, tone: metrics?.activeIncidents ? 'text-sd-orange-ink' : 'text-sd-sec' },
                 { label: 'Detection engine uptime', value: engine.uptimeSec > 0 ? `${Math.floor(engine.uptimeSec / 60)}m` : '—', tone: 'text-sd-sec-strong' },

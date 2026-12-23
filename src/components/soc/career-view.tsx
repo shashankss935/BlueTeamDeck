@@ -479,7 +479,10 @@ export function CareerView() {
       {/* stats grid — the verified record at a glance */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
-          { label: 'Triage accuracy', value: `${metrics?.accuracy ?? 0}%`, sub: `${progress.correctTriages}/${progress.totalTriages} correct` },
+          { label: 'Triage accuracy',
+  // v222 P0-8: 0/0 = no scored decisions yet, never a 0% grade
+  value: progress?.totalTriages ? `${metrics?.accuracy ?? 0}%` : '—',
+  sub: progress?.totalTriages ? `${progress.correctTriages}/${progress.totalTriages} correct` : 'not yet assessed — first classification pending' },
           { label: 'Best streak', value: progress.bestStreak, sub: 'consecutive correct' },
           { label: 'Escalations', value: progress.escalations, sub: 'tier transfers made' },
           { label: 'Incidents closed', value: progress.incidentsClosed, sub: 'full NIST lifecycle' },
@@ -642,7 +645,7 @@ export function CareerView() {
                                         }}
                                         className="group inline-flex max-w-full items-center gap-1.5 rounded border border-sd-line-soft/80 bg-sd-surface/60 px-2 py-1 text-left transition-colors hover:border-sd-cobalt/50 hover:bg-sd-cobalt/5">
                                         <Icon className={cn('h-3 w-3 shrink-0', c.kind === 'exam' ? 'text-sd-sevhigh' : c.kind === 'lab' ? 'text-sd-cobalt-deep' : 'text-sd-cobalt-mid')} />
-                                        <span className="min-w-0 truncate text-[10px] font-semibold text-sd-sec-strong group-hover:text-sd-cobalt-wash">{c.label}</span>
+                                        <span className="min-w-0 truncate text-[10px] font-semibold text-sd-sec-strong group-hover:text-sd-cobalt-text">{c.label}</span>
                                         <ArrowRight className="h-2.5 w-2.5 shrink-0 text-sd-sec-dim transition-colors group-hover:text-sd-cobalt-text" />
                                       </button>
                                     )

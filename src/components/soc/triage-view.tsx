@@ -40,6 +40,7 @@ import type { AnalystLevel } from '@/lib/soc/training/types'
 import { tierBadgeClass, tierForAlert, tierQueue } from '@/lib/soc/tiers'
 import { TierSwitcher, TierWorkbench, loadTierSeat, saveTierSeat, type TierSeat } from './tier-workbench'
 import { slaState, fmtSlaMin, slaTone } from '@/lib/soc/sla'
+import { alertMetrics } from '@/lib/soc/shared/floor-counts'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -1013,6 +1014,22 @@ export function TriageView() {
     return counts
   }, [alerts, seat])
 
+  // v222 P0-4: the queue-count strip reads the canonical selector (same
+  // fields as Home/Command/top bar) — status counts over the window.
+  const canonCounts = useMemo(() => {
+    const m = alertMetrics(alerts)
+    const by: Record<string, number> = {
+      all: alerts.length, new: m.newCount,
+      investigating: 0, classified: 0, escalated: 0, resolved: m.resolved,
+    }
+    for (const a of alerts) {
+      if (a.status === 'Investigating') by.investigating += 1
+      else if (a.status === 'Classified') by.classified += 1
+      else if (a.status === 'Escalated') by.escalated += 1
+    }
+    return by
+  }, [alerts])
+
   const filtered = useMemo(() => {
     let list = [...alerts]
     switch (triageFilter) {
@@ -1243,7 +1260,7 @@ export function TriageView() {
               triageFilter === f.id ? 'bg-sd-cobalt text-sd-base' : 'bg-sd-line/70 text-sd-sec hover:text-sd-ink-2',
             )}
           >
-            {f.label}
+            {f.label} <span className="font-mono tabular-nums opacity-70">{canonCounts[f.id] ?? 0}</span>
           </button>
         ))}
       </div>
@@ -1417,7 +1434,7 @@ export function TriageView() {
         <div className="flex max-h-[calc(100vh-190px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface/40">
           <div className="space-y-2 border-b border-sd-line p-2.5">{filterBar}</div>
           <ScrollArea className="min-h-0 flex-1">{queueList}</ScrollArea>
-          <div className="border-t border-sd-line px-3 py-1.5 text-[10px] text-sd-sec-dim">{filtered.length} alerts</div>
+          <div className="border-t border-sd-line px-3 py-1.5 text-[10px] text-sd-sec-dim">{filtered.length} shown · {alerts.length} active in window</div>
         </div>
 
         <div className="max-h-[calc(100vh-190px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40 p-4">

@@ -2,32 +2,36 @@
 
 // ============================================================
 // BlueTeamDeck — SIGNAL HEADS-UP CARDS · Signal Desk v6.2
-// (v221 Live-Ops). The bottom-right live-signal rail.
+// (v222 P0-3 redesign of the v221 rail).
 //
-// WHY (the doctrine, evolved, in the open): v33 built the desk
-// around a zero-popup philosophy — every event lands silently in
-// the Notification Center. v221's owner brief asked for a more
-// alive, more reactive desk, so the loudest events (live Critical
-// and High alerts) now ALSO surface as transient heads-up cards.
-// The philosophy's core is kept intact:
-//   • every event is still logged in the bell — cards are an
-//     ADDITIONAL surface, never the record of truth;
-//   • strictly capped (max 2 cards), self-dismissing (7 s),
-//     one-click to the signal, hover pauses the countdown;
-//   • Focus mode hides the rail entirely (single-signal work);
-//   • the Settings drawer turns the rail off (persisted);
-//   • motion off / prefers-reduced-motion → no slide animation;
-//   • only NEW alerts push a card (store arrivals — both the
-//     engine stream and the serverless auto feed land in the same
-//     alerts array), and the FIRST hydration never fires cards
-//     (you don't get spammed on page load).
-// Implementation note: arrivals are watched via a zustand
-// subscription (event-source setState, not effect-body setState —
-// the react-hooks/set-state-in-effect contract).
+// WHAT CHANGED FROM v221 (the P0-3 audit):
+//   • DOCK: cards float top-right BELOW the merged header, never
+//     over the bottom-right working area (Analyst Notes, entity
+//     graph controls, comparison tables, Academy cards all sit
+//     there — the v221 bottom-right dock covered them).
+//   • NO CLICK-STEALING: the card surface is pointer-events-none;
+//     only the dismiss control and the open link are interactive,
+//     so a card can never intercept a click aimed at workspace
+//     controls under it. (v221's whole card was a button.)
+//   • LEARN-GROUP DEFAULT OFF: heads-up signals default OFF in
+//     the Learn modules (Frameworks, Training Lab, Academy,
+//     Interview Room, Career) and ON in Operations/Intelligence/
+//     Process/Overview. The Settings toggle still rules overall;
+//     the per-group default applies when the user never chose.
+//   • SESSIONS ALWAYS QUIET: while a timed exam or interview
+//     session is live (documentElement[data-session-live]) the
+//     rail stays fully silent — no card can interrupt an exam.
+//   • KEYBOARD: each card is a labelled status region with a
+//     visible dismiss button (Esc dismisses the newest card).
+//   • Everything else from v221 kept: capped at 2, 7 s self-
+//     dismiss with countdown edge, hover pauses, first hydration
+//     silent, Focus mode hides, motion-off kills the slide,
+//     the bell stays the log of truth (copy there now tells the
+//     same story — see notif-bell.tsx).
 // ============================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSoc } from '@/store/soc-client'
+import { useSoc, type SocView } from '@/store/soc-client'
 import { readStored, HEADSUP_KEY } from './shell-prefs'
 import { SEV_GLYPH } from './bits'
 import { cn } from '@/lib/utils'
@@ -35,6 +39,11 @@ import type { AlertView } from '@/lib/soc/store'
 
 const MAX_CARDS = 2
 const DISMISS_MS = 7000
+
+/** v222 P0-3: Learn-group modules default the rail OFF (teaching spaces);
+ *  every other group defaults ON (live-ops spaces). Applies only when the
+ *  user has never set the preference themselves. */
+const LEARN_VIEWS = new Set<SocView>(['frameworks', 'training', 'academy', 'interview', 'career'])
 
 interface HeadsUpCard {
   key: number
@@ -58,17 +67,23 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
   const setView = useSoc((s) => s.setView)
   const selectAlert = useSoc((s) => s.selectAlert)
   const ready = useSoc((s) => s.ready)
+  const view = useSoc((s) => s.view)
 
   const [cards, setCards] = useState<HeadsUpCard[]>([])
   const [enabled, setEnabled] = useState(false)
+  const [sessionLive, setSessionLive] = useState(false)
   const seen = useRef<Set<string> | null>(null) // null until first hydration
   const timers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map())
   const hovered = useRef<Set<number>>(new Set())
 
-  // pref boot + live toggle (the Settings drawer writes the same key
-  // and dispatches the same event)
+  // pref boot + live toggle (the Settings drawer writes the same key and
+  // dispatches the same event). v222: when the user never chose, the
+  // ACTIVE VIEW's group default applies (Learn = off).
   useEffect(() => {
-    const read = () => setEnabled(readStored(HEADSUP_KEY, 'on') !== 'off')
+    const read = () => {
+      const raw = readStored(HEADSUP_KEY, '')
+      setEnabled(raw === '' ? !LEARN_VIEWS.has(view) : raw !== 'off')
+    }
     read()
     window.addEventListener('btd-headsup-change', read)
     window.addEventListener('storage', read)
@@ -76,6 +91,15 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
       window.removeEventListener('btd-headsup-change', read)
       window.removeEventListener('storage', read)
     }
+  }, [view])
+
+  // v222 P0-3: observe the session-live flag (exam + interview mark it).
+  useEffect(() => {
+    const check = () => setSessionLive(Boolean(document.documentElement.getAttribute('data-session-live')))
+    check()
+    const mo = new MutationObserver(check)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-session-live'] })
+    return () => mo.disconnect()
   }, [])
 
   const dismiss = useCallback((key: number) => {
@@ -85,10 +109,9 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
     setCards((cur) => cur.filter((c) => c.key !== key))
   }, [])
 
-  // watch the store via SUBSCRIPTION (event-source setState): every
-  // NEW alert id after the first hydration spawns a card; only
-  // Critical/High qualify. The first hydration just marks `seen` —
-  // no cards, no load-time spam.
+  // watch the store via SUBSCRIPTION (event-source setState): every NEW
+  // alert id after the first hydration spawns a card; only Critical/High
+  // qualify. The first hydration just marks seen — no load-time spam.
   useEffect(() => {
     const onStore = (state: { ready: boolean; alerts: AlertView[] }) => {
       if (!state.ready) return
@@ -103,18 +126,18 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
         if (!seen.current.has(a.id) && (a.severity === 'Critical' || a.severity === 'High')) fresh.push(a)
       }
       seen.current = ids
-      if (!fresh.length || !enabled) return
+      if (!fresh.length || !enabled || sessionLive) return
       const now = Date.now()
       const spawn = fresh.map((alert, i) => ({ key: now + i, alert, born: now }))
       setCards((cur) => [...spawn, ...cur].slice(0, MAX_CARDS))
     }
-    // late mount (store already hydrated): mark seen silently so the
-    // very first subscription event can't replay the whole queue
+    // late mount (store already hydrated): mark seen silently so the very
+    // first subscription event can't replay the whole queue
     const st = useSoc.getState()
     if (st.ready && seen.current == null) seen.current = new Set(st.alerts.map((a) => a.id))
     const unsub = useSoc.subscribe(onStore)
     return unsub
-  }, [enabled])
+  }, [enabled, sessionLive])
 
   // auto-dismiss timers for every card not already armed
   useEffect(() => {
@@ -133,25 +156,40 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
     }
   }, [cards, dismiss])
 
+  // v222: Esc dismisses the newest card (keyboard parity with the button)
+  useEffect(() => {
+    if (!cards.length) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+      const newest = cards[0]
+      if (newest) dismiss(newest.key)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [cards, dismiss])
+
   useEffect(() => () => { for (const t of timers.current.values()) clearTimeout(t) }, [])
 
-  if (!ready || !enabled || focusMode || !cards.length) return null
+  if (!ready || !enabled || focusMode || sessionLive || !cards.length) return null
 
   return (
     <div
-      // v221 stack contract: the float band (float-slot, z-[70] — voice orb,
-      // copilot orb, phone FAB, LiveStream) owns the bottom corner, so the
-      // heads-up rail sits ABOVE the band (z-[75], cleared bottom) — cards
-      // never fight the floats for clicks and stay under dialogs (z-[90+]).
-      className="pointer-events-none fixed bottom-[6.75rem] right-3 z-[75] flex w-[min(360px,calc(100vw-24px))] flex-col gap-2 max-[639px]:bottom-[8.25rem]"
+      // v222 P0-3 dock: top-right, BELOW the merged header (the rail never
+      // covers the bottom workspace areas). The container is inert; only
+      // the explicitly-interactive elements inside receive pointer events.
+      className="pointer-events-none fixed right-3 top-[64px] z-[75] flex w-[min(360px,calc(100vw-24px))] flex-col gap-2"
       aria-label="Live signal heads-up"
       data-testid="signal-headsup"
+      data-dock="top-right"
     >
       {cards.map((c) => (
         <div
           key={c.key}
           role="status"
-          className="hs-card pointer-events-auto group relative overflow-hidden rounded-md border bg-sd-surface shadow-[var(--glass-shadow-pop)]"
+          aria-label={`Live ${c.alert.severity} signal: ${c.alert.title}`}
+          className="hs-card pointer-events-none relative overflow-hidden rounded-md border bg-sd-surface shadow-[var(--glass-shadow-pop)]"
           data-sev={c.alert.severity}
           onMouseEnter={() => {
             if (hovered.current.has(c.key)) return
@@ -166,12 +204,7 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
             timers.current.set(c.key, t)
           }}
         >
-          <button
-            type="button"
-            onClick={() => { setView('triage'); selectAlert(c.alert.id); dismiss(c.key) }}
-            className="block w-full px-3 py-2.5 text-left"
-            title="Open this signal in Alert Triage"
-          >
+          <div className="px-3 py-2.5">
             <div className="flex items-baseline justify-between gap-2">
               <span className={cn(
                 'font-mono text-[9px] font-bold uppercase tracking-[0.18em]',
@@ -184,8 +217,28 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
             <div className="mt-0.5 truncate text-[12px] font-semibold text-sd-ink">{c.alert.title}</div>
             <div className="mt-0.5 flex items-center justify-between gap-2">
               <span className="truncate text-[10px] text-sd-sec-mid">{c.alert.hostname || c.alert.username || c.alert.type}</span>
-              <span className="hs-go shrink-0 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text">open →</span>
+              <span
+                role="button"
+                tabIndex={0}
+                // v222: ONLY this open link is interactive — the card body
+                // never steals clicks from workspace controls underneath.
+                className="pointer-events-auto cursor-pointer shrink-0 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text underline decoration-sd-cobalt-text/40 underline-offset-2 hover:decoration-sd-cobalt-text"
+                onClick={() => { setView('triage'); selectAlert(c.alert.id); dismiss(c.key) }}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setView('triage'); selectAlert(c.alert.id); dismiss(c.key) } }}
+                title="Open this signal in Alert Triage"
+              >
+                open →
+              </span>
             </div>
+          </div>
+          {/* dismiss — the other explicitly-interactive element */}
+          <button
+            type="button"
+            aria-label="Dismiss this signal card"
+            className="pointer-events-auto absolute right-1 top-1 rounded p-0.5 text-sd-sec-dim hover:text-sd-ink"
+            onClick={() => dismiss(c.key)}
+          >
+            <span aria-hidden className="text-[11px] leading-none">✕</span>
           </button>
           {/* the running countdown edge — pauses while hovered */}
           <span className="hs-timer" style={{ animationDuration: `${DISMISS_MS}ms` }} aria-hidden />

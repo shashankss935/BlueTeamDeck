@@ -41,8 +41,10 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur, Spark } from './bits'
+import { alertMetrics, metricsDenominator } from '@/lib/soc/shared/floor-counts'
 import { RangeMark } from './logo'
 import { BootSplash } from './boot-splash'
+import { ModuleBoundary } from './module-boundary'
 import { OnboardingTour, startOnboardingTour, TOUR_DONE_KEY } from './onboarding-tour'
 import { useCursorFX, useRipple, CommandPalette, type PaletteItem, Confetti, Segmented } from './interaction'
 import { useLabXp } from './use-lab-xp'
@@ -421,6 +423,13 @@ export function SocApp() {
   }, [overdrive])
 
   const newCount = useMemo(() => alerts.filter((a) => a.status === 'New').length, [alerts])
+  // v222 P0-4: the ONE canonical counter derivation for every shell
+  // surface (top bar, rail hints, heads-up context) — same
+  // selector Home/Command use, so identical fields can't drift.
+  const canon = useMemo(
+    () => alertMetrics(alerts, { generated: autoFeed?.generated, pool: metrics?.pool }),
+    [alerts, autoFeed?.generated, metrics?.pool],
+  )
 
   // ---- v221 Live-Ops: honest shell-state derivatives ----
   // crit-edge: at least one UNSEEN Critical in the queue → the desk's
@@ -443,17 +452,17 @@ export function SocApp() {
     const h: Partial<Record<SocView, string>> = {}
     if (ready) {
       if (progress) h.home = `streak ${progress.streak ?? 0} · ${totalXp} xp`
-      if (metrics) h.dashboard = `${metrics.openAlerts} open · ${metrics.activeIncidents} active`
+      if (metrics) h.dashboard = `${canon.open} open · ${metrics.activeIncidents} active · ${canon.totalSeen} pool`
       const openNew = alerts.filter((a) => a.status === 'New')
       const oldestSec = openNew.length
         ? Math.max(0, Math.round((Date.now() - Math.min(...openNew.map((a) => new Date(a.createdAt).getTime()))) / 1000))
         : 0
-      h.triage = openNew.length ? `${newCount} new · oldest ${fmtDur(oldestSec)}` : 'queue clear'
+      h.triage = openNew.length ? `${canon.newCount} new · oldest ${fmtDur(oldestSec)}` : 'queue clear'
       const openInc = incidents.filter((i) => i.status !== 'Closed').length
       h.incidents = openInc ? `${openInc} open` : 'no open incidents'
     }
     return h
-  }, [ready, progress, metrics, alerts, newCount, incidents, totalXp])
+  }, [ready, progress, metrics, alerts, newCount, incidents, totalXp, canon])
 
   const juiceActive = ready && !!progress
   const xpGain = useXpJuice(totalXp, juiceActive)
@@ -635,7 +644,7 @@ export function SocApp() {
       <div className="glass z-30 shrink-0 border-b">
         <header className="flex h-[52px] items-center gap-3 px-3 sm:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-2 border-sd-line bg-sd-cobalt font-mono text-[13px] font-extrabold text-white">BT</span>
+            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-2 border-sd-line bg-sd-cobalt-btn font-mono text-[13px] font-extrabold text-white">BT</span>
             <div className="leading-tight">
               <div className="whitespace-nowrap text-[15px] font-extrabold tracking-tight text-sd-ink">BlueTeam<span className="text-sd-orange-btn">Deck</span></div>
               <div className="hidden font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-mid sm:block">Signal Desk v6</div>
@@ -748,7 +757,7 @@ export function SocApp() {
           <span className="sev-chip wash hidden font-mono md:inline-flex">{ROUTES[view]}</span>
           {/* engine-generated count + estate context (honest, live) */}
           {autoFeed?.active ? (
-            <span className="sev-chip ok hidden lg:inline-flex">✓ {autoFeed.generated} generated</span>
+            <span className="sev-chip ok hidden lg:inline-flex" title={metricsDenominator(canon)}>✓ {canon.generated} generated · lifetime</span>
           ) : null}
           {/* shift window + estate context (honest, live) */}
           {shift?.active ? (
@@ -919,7 +928,7 @@ export function SocApp() {
               {view !== 'investigations' ? <GuideOverlay view={view} /> : null}
               <div className="mt-3 space-y-3">
                 {view !== 'investigations' && view !== 'home' ? <GuideHint view={view} /> : null}
-                {view === 'home' ? <HomeView /> : null}
+                <ModuleBoundary view={view}>{view === 'home' ? <HomeView /> : null}
                 {view === 'dashboard' ? <DashboardView /> : null}
                 {view === 'triage' ? <TriageView /> : null}
                 {view === 'incidents' ? <IncidentsView /> : null}
@@ -938,7 +947,7 @@ export function SocApp() {
                 {view === 'hunt' ? <HuntView /> : null}
                 {view === 'mail' ? <MailView /> : null}
                 {view === 'coldcase' ? <ColdcaseView /> : null}
-                {view === 'interview' ? <InterviewView /> : null}
+                {view === 'interview' ? <InterviewView /> : null}</ModuleBoundary>
                 {view === 'admin' ? <AdminView /> : null}
               </div>
             </div>

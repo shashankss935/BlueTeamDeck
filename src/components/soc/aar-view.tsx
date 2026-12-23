@@ -142,7 +142,13 @@ export function AarView() {
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             <Stat label="Alerts faced" value={h.alertsInWindow} />
             <Stat label="Triaged" value={h.triaged} />
-            <Stat label="Accuracy" value={`${h.accuracy}%`} accent />
+            {/* v222 P0-8: 0 triaged = NO DATA, never a failing 0% */}
+            {h.triaged > 0
+              ? <Stat label="Accuracy" value={`${h.accuracy}%`} accent />
+              : <Stat label="Accuracy" value="—" />}
+            {h.triaged > 0 ? null : (
+              <span className="col-span-2 text-[10px] text-[#526579] sm:col-span-3 lg:col-span-6">No scored decisions yet — accuracy and the shift score appear after your first classification.</span>
+            )}
             <Stat label="Escalated" value={h.escalations} />
             <Stat label="Incidents" value={`${h.incidentsClosed}/${h.incidentsOpened}`} />
             <Stat label="Mean triage" value={h.meanSecondsToClassify != null ? `${Math.floor(h.meanSecondsToClassify / 60)}m ${h.meanSecondsToClassify % 60}s` : '—'} />

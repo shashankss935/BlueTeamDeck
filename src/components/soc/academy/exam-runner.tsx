@@ -178,6 +178,15 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
     return () => { alive = false }
   }, [user, examId, attempt, phase])
 
+  // v222 P0-3: mark the document while a timed exam session is live —
+  // the heads-up rail (and any coaching chrome) observes this and stays
+  // silent for the session's duration. Presentation-only coordination.
+  useEffect(() => {
+    if (phase !== 'running') return
+    document.documentElement.setAttribute('data-session-live', 'exam')
+    return () => document.documentElement.removeAttribute('data-session-live')
+  }, [phase])
+
   // ---------------- timers ----------------
   useEffect(() => {
     if (phase !== 'running' && phase !== 'review') return

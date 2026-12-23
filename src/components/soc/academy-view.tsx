@@ -229,7 +229,7 @@ export function AcademyView() {
                 </span>
                 <div>
                   <div className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-sd-cobalt-deep/90">Continue where you left off</div>
-                  <div className="mt-0.5 text-[14px] font-bold text-sd-cobalt-wash">{continueStep.track.code} — {continueStep.track.name}</div>
+                  <div className="mt-0.5 text-[14px] font-bold text-sd-cobalt-text">{continueStep.track.code} — {continueStep.track.name}</div>
                   <div className="text-[11px] text-sd-sec">up next: {continueStep.label}</div>
                 </div>
               </div>

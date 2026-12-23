@@ -270,7 +270,7 @@ export function SigmaLab() {
                 onChange={(e) => setYaml(e.target.value)}
                 spellCheck={false}
                 rows={16}
-                className="w-full rounded-lg border border-sd-line-soft bg-sd-base/80 p-3 font-mono text-[11px] leading-relaxed text-sd-cobalt-wash/90 focus:border-sd-cobalt/60 focus:outline-none"
+                className="w-full rounded-lg border border-sd-line-soft bg-sd-base/80 p-3 font-mono text-[11px] leading-relaxed text-sd-ink-2 focus:border-sd-cobalt/60 focus:outline-none"
               />
               {!parsedPreview.ok ? (
                 <ul className="mt-1.5 space-y-0.5">
