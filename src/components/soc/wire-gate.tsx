@@ -119,12 +119,12 @@ export function useWire<T>(url: string, opts?: { intervalMs?: number; timeoutMs?
  *  so nobody stares at a silent spinner wondering. */
 export function WireLoading({ label, hint, elapsed }: { label: string; hint?: string; elapsed: number }) {
   return (
-    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-zinc-500">
-      <Loader2 className="h-7 w-7 animate-spin text-violet-400" />
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sd-sec-mid">
+      <Loader2 className="h-7 w-7 animate-spin text-sd-cobalt-mid" />
       <p className="text-sm">{label}</p>
-      <p className="font-mono text-[11px] text-zinc-600">{elapsed}s</p>
+      <p className="font-mono text-[11px] text-sd-sec-dim">{elapsed}s</p>
       {elapsed >= 5 && (
-        <p className="max-w-md text-center text-[11px] text-zinc-600">
+        <p className="max-w-md text-center text-[11px] text-sd-sec-dim">
           {hint ?? 'First load on a cold host compiles and boots the platform — this can take a few seconds. If it stalls, the error card will take over with a retry.'}
         </p>
       )}
@@ -136,13 +136,13 @@ export function WireLoading({ label, hint, elapsed }: { label: string; hint?: st
  *  that auto-retry is already running in the background. */
 export function WireError({ label, error, onRetry, note }: { label: string; error: string; onRetry: () => void; note?: string }) {
   return (
-    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-zinc-500">
-      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/10">
-        <WifiOff className="h-5 w-5 text-rose-400" />
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sd-sec-mid">
+      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/10">
+        <WifiOff className="h-5 w-5 text-sd-sevcrit" />
       </div>
-      <p className="text-sm font-semibold text-zinc-300">{label} did not load</p>
-      <p className="max-w-md text-center text-[12px] text-zinc-500">{error}</p>
-      <p className="max-w-md text-center text-[11px] text-zinc-600">
+      <p className="text-sm font-semibold text-sd-sec-strong">{label} did not load</p>
+      <p className="max-w-md text-center text-[12px] text-sd-sec-mid">{error}</p>
+      <p className="max-w-md text-center text-[11px] text-sd-sec-dim">
         {note ?? 'This is usually a cold serverless start — automatic retries are already running in the background.'}
       </p>
       <Button variant="outline" size="sm" onClick={onRetry}>

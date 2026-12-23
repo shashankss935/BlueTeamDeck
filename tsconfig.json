@@ -43,6 +43,12 @@
     "tests",
     "scripts",
     "download",
-    "upload"
+    "upload",
+    "backups",
+    "db-backups",
+    "overlay-v209",
+    "overlay-v220",
+    "v210-out",
+    "mini-services"
   ]
 }
