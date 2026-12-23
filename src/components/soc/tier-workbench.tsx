@@ -58,7 +58,7 @@ export function TierSwitcher({ seat, onChange }: { seat: TierSeat; onChange: (v:
             key={s.v}
             onClick={() => onChange(s.v)}
             className={cn(
-              'rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors',
+              'rounded px-2.5 min-h-[24px] text-[10px] font-bold uppercase tracking-wide transition-colors',
               seat === s.v ? 'bg-sd-sevhigh-btn text-sd-on-orange' : 'text-sd-sec-mid hover:text-sd-ink-2',
             )}
           >

@@ -18,6 +18,7 @@
 // its guided hint is a compile error, so the pin can never silently miss a
 // module again.
 import { Lightbulb } from 'lucide-react'
+import { useState } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { useSoc, type SocView } from '@/store/soc-client'
 import { cn } from '@/lib/utils'
@@ -69,22 +70,44 @@ export function GuidedPin() {
         checked={guided}
         onCheckedChange={(v) => void act({ type: 'guided-mode', enabled: v })}
         aria-label="Pinned guided mode"
-        className="data-[state=checked]:bg-sd-mint"
+        className="h-6 w-10 data-[state=checked]:bg-sd-mint"
       />
     </div>
   )
 }
 
-/** v88 — the per-module guided hint strip, rendered by the shell above every
- *  view. Self-subscribing: reads the same profile flag, renders null when the
- *  pin is OFF (exam conditions). */
+/** v88 → v222 P1-1 SLIM STRIP — the per-module guided hint, rendered by the
+ *  shell above every view. Self-subscribing: reads the same profile flag,
+ *  renders null when the pin is OFF (exam conditions). v222: the hint box is
+ *  now a ONE-LINE strip (10.5px, single row, py-1) — the full teaching text
+ *  sits in the title tooltip and a click expands it in place, so the strip
+ *  stops eating vertical space on every module while keeping every word
+ *  one click away. */
 export function GuidedHint({ view }: { view: SocView }) {
   const { progress } = useSoc()
+  const [expanded, setExpanded] = useState(false)
   if (!(progress?.guidedMode ?? true)) return null
   return (
-    <div data-testid="guided-hint" className="flex items-start gap-2 rounded-lg border border-sd-mint/25 bg-sd-mint/5 px-3 py-2">
-      <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-mint" />
-      <p className="text-[11px] leading-snug text-sd-mint-text">{GUIDED_HINTS[view]}</p>
+    <div data-testid="guided-hint" className="flex items-start gap-1.5 rounded-md border border-sd-mint/25 bg-sd-mint/[0.04] px-2.5 py-1">
+      <Lightbulb className="mt-[3px] h-3 w-3 shrink-0 text-sd-mint" aria-hidden />
+      <p
+        className={cn('text-[10.5px] leading-normal text-sd-mint-text', !expanded && 'line-clamp-1')}
+        title={GUIDED_HINTS[view]}
+        onClick={() => setExpanded((v) => !v)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded((v) => !v) } }}
+        aria-expanded={expanded}
+      >
+        {GUIDED_HINTS[view]}
+      </p>
+      <button
+        onClick={() => setExpanded((v) => !v)}
+        aria-label={expanded ? 'Collapse the guided hint' : 'Expand the guided hint'}
+        className="ml-auto shrink-0 self-center rounded px-1 text-[9px] font-bold uppercase tracking-wider text-sd-mint-text hover:bg-sd-mint/10"
+      >
+        {expanded ? 'less' : 'more'}
+      </button>
     </div>
   )
 }

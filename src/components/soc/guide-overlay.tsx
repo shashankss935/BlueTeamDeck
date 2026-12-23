@@ -82,7 +82,7 @@ export function GuidePin() {
         checked={guided}
         onCheckedChange={toggle}
         aria-label={guided ? 'Turn guide mode off (exam conditions)' : 'Turn guide mode on (teaching)'}
-        className="data-[state=checked]:bg-sd-mint"
+        className="h-6 w-10 data-[state=checked]:bg-sd-mint"
       />
     </div>
   )
@@ -152,26 +152,40 @@ export function GuideOverlay({ view }: { view: SocView }) {
       aria-label={`Guide: ${cur.title}`}
       className="rounded-lg border border-sd-mint/25 bg-sd-mint/[0.04]"
     >
-      {/* header row: module title + how-it-works toggle + dismiss */}
+      {/* v222 P1-1 SLIM STRIP: the module guide is ONE header row by default
+          — the teaching body (how this module works + the step walkthrough)
+          unfolds in place. Every module keeps its guide; the desk stops
+          paying 8+ lines of layout for it on every view. */}
       <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5">
         <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-mint-text">
           <Compass className="h-3.5 w-3.5" /> Guide · {cur.title}
         </span>
-        {steps.length ? (
+        <button
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          title={open ? 'Fold the guide strip' : 'How this module works — the teaching walkthrough'}
+          className="flex min-h-[24px] w-full items-center gap-1.5 rounded text-left sm:w-auto"
+        >
+          {open ? <ChevronDown className="h-3.5 w-3.5 text-sd-mint-text" /> : <ChevronRight className="h-3.5 w-3.5 text-sd-mint-text" />}
+          <span className="text-[11px] font-semibold text-sd-ink-2">How this module works{steps.length ? ` · ${steps.length}-step walkthrough` : ''}</span>
+        </button>
+        {open && steps.length ? (
           <span className="font-mono text-[10px] text-sd-sec-mid">{stepIdx + 1}/{steps.length} steps</span>
         ) : null}
         <button
-          onClick={() => { setOpen(false); dismiss() }}
+            onClick={() => { setOpen(false); dismiss() }}
           aria-label="Dismiss the guide for this module"
           title="Hide the guide for this module (re-open with the header Guide button)"
-          className="ml-auto rounded border border-sd-line-soft/70 p-0.5 text-sd-sec-mid hover:border-sd-sec hover:text-sd-ink-2"
+          className="ml-auto rounded border border-sd-line-soft/70 p-1.5 text-sd-sec-mid hover:border-sd-sec hover:text-sd-ink-2"
         >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
+      {open ? (
+      <div className="space-y-2 border-t border-sd-line/60 px-2.5 py-2">
       {/* how this works */}
-      <div className="border-t border-sd-line/60 px-2.5 py-2">
+      <div>
         <div className="text-[11px] font-semibold text-sd-ink-2">How this module works</div>
         <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{cur.works}</p>
         {cur.mechanics?.length ? (
@@ -185,16 +199,9 @@ export function GuideOverlay({ view }: { view: SocView }) {
 
       {/* how to investigate here — the step walkthrough */}
       {steps.length ? (
-        <div className="border-t border-sd-line/60 px-2.5 py-2">
-          <button
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            className="flex w-full items-center gap-1.5 text-left"
-          >
-            {open ? <ChevronDown className="h-3.5 w-3.5 text-sd-mint-text" /> : <ChevronRight className="h-3.5 w-3.5 text-sd-mint-text" />}
-            <span className="text-[11px] font-semibold text-sd-ink-2">How to investigate here — {steps.length}-step walkthrough</span>
-          </button>
-          {open && step ? (
+        <div className="border-t border-sd-line/60 pt-2">
+          <div className="text-[11px] font-semibold text-sd-ink-2">How to investigate here — {steps.length}-step walkthrough</div>
+          {step ? (
             <div className="mt-1.5">
               <div className="text-[11px] font-semibold text-sd-ink-2">{stepIdx + 1} · {step.title}</div>
               <div className="mt-1 grid gap-1.5 text-[10px] leading-relaxed md:grid-cols-2">
@@ -249,11 +256,17 @@ export function GuideOverlay({ view }: { view: SocView }) {
           ) : null}
         </div>
       ) : null}
+      </div>
+      ) : null}
     </section>
   )
 }
 
-/** v200 — the one-line guided strip for the shell (curriculum-sourced). */
+/** v200 → v222 P1-1: the shell strip is RETIRED — the v200 GuideHint and the
+ *  v88 GuidedHint were two thin hint surfaces never mounted in the current
+ *  shell (the v215 4-mode Guide Loop carries per-alert coaching; the module
+ *  guide is the slim strip above). Kept for the v200 test contract (the
+ *  early-return is pinned); do not mount it anywhere. */
 export function GuideHint({ view }: { view: SocView }) {
   const progress = useSoc((s) => s.progress)
   if (!(progress?.guidedMode ?? true)) return null

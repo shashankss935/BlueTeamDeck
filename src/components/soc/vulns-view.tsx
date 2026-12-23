@@ -515,7 +515,7 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           <div className="flex h-44 items-center">
             <ResponsiveContainer width="55%" height="100%">
               <PieChart>
-                <Pie data={donut} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={34} outerRadius={58} paddingAngle={2} stroke="none">
+                <Pie data={donut} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={34} outerRadius={58} paddingAngle={2} stroke="none" rootTabIndex={-1}>
                   {donut.map((e) => <Cell key={e.name} fill={SEV_COLORS[e.name]} />)}
                 </Pie>
                 <RTooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 11 }} />

@@ -2492,6 +2492,18 @@ export function VoiceHub(): React.ReactElement | null {
     setHubLayout(next)
     writeHubLayout(next)
   }
+  // v222 P1-5 (unified AI drawer): the Copilot drawer's "Voice practice"
+  // entry opens this hub — un-minimize (and remember the layout).
+  useEffect(() => {
+    const open = () => {
+      if (!layoutRef.current.minimized) return
+      const next = { ...layoutRef.current, minimized: false }
+      setHubLayout(next)
+      writeHubLayout(next)
+    }
+    window.addEventListener('soc:voice-open', open)
+    return () => window.removeEventListener('soc:voice-open', open)
+  }, [setHubLayout])
   const [recLevel, setRecLevel] = useState(0)
   // v137: the voice settings popover (persona + speed)
   const [showSettings, setShowSettings] = useState(false)

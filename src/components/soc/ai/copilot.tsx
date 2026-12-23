@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { ArrowUp, Loader2, Sparkles, X } from 'lucide-react'
+import { ArrowUp, GraduationCap, Loader2, Mic, Sparkles, Users, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSoc, type SocView } from '@/store/soc-client'
 import { GLOBAL_KEYBINDS } from '@/lib/soc/shared/shortcuts'
@@ -190,7 +190,7 @@ export function CopilotDrawer() {
               <div className={cn(
                 'max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[12.5px] leading-relaxed',
                 m.role === 'user'
-                  ? 'bg-sd-cobalt/15 text-sd-cobalt-wash'
+                  ? 'bg-sd-cobalt/15 text-sd-ink-2'
                   : 'border border-sd-line bg-sd-surface/80 text-sd-ink-2',
               )}>
                 {m.content}
@@ -210,6 +210,36 @@ export function CopilotDrawer() {
           </div>
         ) : null}
       </div>
+
+      {/* v222 P1-5: ONE drawer, every AI surface reachable from it — the
+          copilot is the unified entry point; the module-bound assistants
+          open in their modules, the voice practice hub opens in place. */}
+      {msgs.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-sd-line/70 px-4 py-2">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">AI surfaces</span>
+          <button
+            onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent('soc:voice-open')) }}
+            title="Voice practice hub — answer out loud, rehearse interviews and drills"
+            className="press rounded-md border border-sd-line bg-sd-surface/70 px-2 py-1 text-[10.5px] font-semibold text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text"
+          >
+            <Mic className="mr-1 inline h-3 w-3" /> Voice practice
+          </button>
+          <button
+            onClick={() => { setOpen(false); useSoc.getState().setView('interview') }}
+            title="Interview Room — the panel coach with rubric feedback"
+            className="press rounded-md border border-sd-line bg-sd-surface/70 px-2 py-1 text-[10.5px] font-semibold text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text"
+          >
+            <Users className="mr-1 inline h-3 w-3" /> Interview coach
+          </button>
+          <button
+            onClick={() => { setOpen(false); useSoc.getState().setView('academy') }}
+            title="Academy — lesson checkpoint tutor and exam prep"
+            className="press rounded-md border border-sd-line bg-sd-surface/70 px-2 py-1 text-[10.5px] font-semibold text-sd-sec-strong transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text"
+          >
+            <GraduationCap className="mr-1 inline h-3 w-3" /> Academy tutor
+          </button>
+        </div>
+      ) : null}
 
       {/* suggestion chips */}
       {msgs.length === 0 ? (

@@ -312,6 +312,7 @@ function KeySettingsPanel({ onSaved, onClose }: { onSaved: () => void; onClose: 
             <div className="mt-1.5 flex gap-1.5">
               <Input
                 type="password"
+                aria-label={`${k.label} API key`}
                 value={drafts[k.id] ?? ''}
                 onChange={(e) => setDrafts((x) => ({ ...x, [k.id]: e.target.value }))}
                 placeholder={k.active ? `replace ${k.hint ?? 'current key'}` : 'paste API key…'}
@@ -432,6 +433,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
         <div className="relative flex-1">
           <Input
             value={q}
+            aria-label="Search the internet for an IP, domain, URL, hash, email or CVE"
             onChange={(e) => onQChange(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') onRun(q) }}
             placeholder="Search the internet for an IP, domain, URL, hash, email or CVE…"
@@ -498,6 +500,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
                     <span className="flex min-w-[220px] flex-1 items-center gap-1">
                       <input
                         value={noteText}
+                        aria-label="Watchlist pin note — why is this pinned?"
                         onChange={(e) => setNoteText(e.target.value)}
                         placeholder="note — why is this pinned?"
                         className="h-6 flex-1 rounded border border-sd-line-soft bg-sd-surface px-1.5 text-[10px] text-sd-ink-2 placeholder:text-sd-sec-dim"
@@ -812,6 +815,7 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
         ))}
         <Input
           value={text} onChange={(e) => setText(e.target.value)}
+          aria-label="Filter the IOC feed"
           placeholder="filter feed…"
           className="ml-auto h-7 w-40 border-sd-line bg-sd-surface text-[11px] placeholder:text-sd-sec-dim"
         />
@@ -1025,6 +1029,7 @@ function AttackPanel({ selected, onSelect, onOpenAlert }: {
           <Input
             value={query} onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') submitQuery() }}
+            aria-label="ATT&CK technique lookup"
             placeholder="Technique lookup (e.g. T1110)"
             className="h-8 w-44 border-sd-line-soft bg-sd-surface font-mono text-xs placeholder:text-sd-sec-dim"
           />
@@ -1388,6 +1393,7 @@ export function WorldWatchPanel({ onOpenAlert }: { onOpenAlert: (id: string) => 
           <div className="mt-2 flex gap-2">
             <Input
               value={askQ}
+              aria-label="Ask the AI Threat Radar a question"
               onChange={(e) => setAskQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') void ask() }}
               placeholder="e.g. What ransomware families are most active this week?"

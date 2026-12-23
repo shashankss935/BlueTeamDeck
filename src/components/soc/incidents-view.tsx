@@ -390,6 +390,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
               onChange={(e) => setLessons(e.target.value)}
               disabled={closed}
               rows={4}
+              aria-label="Closure notes — root cause, detection gaps, playbook updates, action owners"
               placeholder="Root cause? What did detection miss? Which detections/playbooks need updates? Who owns each action item?"
               className="border-sd-line bg-sd-surface/60 text-xs placeholder:text-sd-sec-dim"
             />
@@ -511,6 +512,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 rows={2}
+                aria-label="Containment note"
                 placeholder="e.g. 'IR isolated fin-wks-04, memory capture taken, awaiting forensic triage'"
                 className="border-sd-line bg-sd-surface/60 text-xs placeholder:text-sd-sec-dim"
               />
@@ -637,6 +639,7 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
       </p>
       <Input
         value={title} onChange={(e) => setTitle(e.target.value)}
+        aria-label="Incident title"
         placeholder="Incident title — e.g. 'Suspected credential compromise: finance department'"
         className="h-8 border-sd-line-soft bg-sd-surface text-xs placeholder:text-sd-sec-dim"
       />
@@ -665,6 +668,7 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
         <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">Link member alerts (optional)</div>
         <Input
           value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)}
+          aria-label="Search open alerts to link as members"
           placeholder="Search open alerts by id, host, user, IP, entity…"
           className="h-7 border-sd-line bg-sd-surface text-[11px] placeholder:text-sd-sec-dim"
         />

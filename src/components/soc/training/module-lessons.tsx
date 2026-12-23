@@ -513,11 +513,15 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
           )}
         </div>
 
-        {/* progress dots */}
-        <div className="mt-3 flex items-center gap-1.5">
+        {/* progress dots — v222 P1-7: the dot is the VISUAL, the button is a
+            24px touch target (tap any step to jump to it) */}
+        <div className="mt-3 flex items-center gap-1">
           {START_HERE.map((c, i) => (
             <button key={c.id} onClick={() => { setPrimerIdx(i); setPrimerWrong(false) }} title={c.title}
-              className={cn('h-1.5 rounded-full transition-all', i === primerIdx ? 'w-8 bg-sd-cobalt-text' : progress.primerQuiz[c.id] ? 'w-3 bg-sd-mint/70' : 'w-3 bg-sd-line-soft hover:bg-sd-sec-dim')} />
+              aria-label={`Primer step ${i + 1}: ${c.title}`}
+              className="group flex h-6 min-w-[24px] items-center justify-center rounded-full px-1">
+              <span className={cn('block h-1.5 rounded-full transition-all', i === primerIdx ? 'w-8 bg-sd-cobalt-text' : progress.primerQuiz[c.id] ? 'w-3 bg-sd-mint/70' : 'w-3 bg-sd-line-soft group-hover:bg-sd-sec-dim')} />
+            </button>
           ))}
           <span className="ml-2 font-mono text-[9px] text-sd-sec-dim">step {primerIdx + 1} of {START_HERE.length}</span>
         </div>

@@ -174,11 +174,15 @@ export function InvestigationMethod() {
           )}
         </div>
 
-        {/* stage dots */}
-        <div className="mt-3 flex items-center gap-1.5">
+        {/* stage dots — v222 P1-7: the dot is the visual, the button is a
+            24px touch target (tap any stage to jump to it) */}
+        <div className="mt-3 flex items-center gap-1">
           {CASE_SIM.map((s, i) => (
             <button key={s.id} onClick={() => { setStageIdx(i); setWrongPick(null) }} title={s.title}
-              className={cn('h-1.5 rounded-full transition-all', i === curIdx ? 'w-8 bg-sd-cobalt-mid' : progress.methodStages[s.id] ? 'w-3 bg-sd-mint/70' : 'w-3 bg-sd-line-soft hover:bg-sd-sec-dim')} />
+              aria-label={`Method stage ${i + 1}: ${s.title}`}
+              className="group flex h-6 min-w-[24px] items-center justify-center rounded-full px-1">
+              <span className={cn('block h-1.5 rounded-full transition-all', i === curIdx ? 'w-8 bg-sd-cobalt-mid' : progress.methodStages[s.id] ? 'w-3 bg-sd-mint/70' : 'w-3 bg-sd-line-soft group-hover:bg-sd-sec-dim')} />
+            </button>
           ))}
           <span className="ml-2 font-mono text-[9px] text-sd-sec-dim">stage {curIdx + 1} of {CASE_SIM.length}</span>
         </div>

@@ -76,6 +76,7 @@ function Seg<T extends string>({ value, options, onChange, ariaLabel }: {
           key={o.v}
           role="radio"
           aria-checked={value === o.v}
+          aria-label={`${ariaLabel}: ${o.label}`}
           onClick={() => onChange(o.v)}
           className={cn(
             'min-h-[32px] px-2.5 text-[11px] font-semibold transition-colors',

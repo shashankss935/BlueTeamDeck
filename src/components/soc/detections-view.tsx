@@ -338,7 +338,7 @@ export function DetectionsView() {
                 <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5">
                   {SEV_FILTERS.map((f) => (
                     <button key={f} onClick={() => setSevFilter(f)}
-                      className={cn('rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors',
+                      className={cn('rounded min-h-[24px] px-2 text-[10px] font-bold uppercase tracking-wide transition-colors',
                         sevFilter === f ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
                       {f}
                     </button>
@@ -542,9 +542,9 @@ export function DetectionsView() {
                       <button
                         role="switch" aria-checked={enabled} aria-label={`Toggle rule ${r.name}`}
                         onClick={() => setRuleConfig(r.id, { enabled: !enabled })}
-                        className={cn('relative h-4.5 w-8 shrink-0 rounded-full transition-colors', enabled ? 'bg-sd-cobalt' : 'bg-sd-line-soft')}
+                        className={cn('relative h-6 w-10 shrink-0 rounded-full transition-colors', enabled ? 'bg-sd-cobalt' : 'bg-sd-line-soft')}
                       >
-                        <span className={cn('absolute top-0.5 h-3.5 w-3.5 rounded-full bg-sd-base transition-all', enabled ? 'left-4' : 'left-0.5')} />
+                        <span className={cn('absolute top-[3px] h-4.5 w-4.5 rounded-full bg-sd-base transition-all', enabled ? 'left-5' : 'left-[3px]')} />
                       </button>
                       <button className="min-w-0 flex-1 text-left" onClick={() => setExpanded(expanded === `rule:${r.id}` ? null : `rule:${r.id}`)}>
                         <div className="flex items-center gap-2">

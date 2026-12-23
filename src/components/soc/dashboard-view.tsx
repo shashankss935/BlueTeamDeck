@@ -575,7 +575,7 @@ export function DashboardView() {
             <div className="flex h-44 items-center gap-2">
               <ResponsiveContainer width="55%" height="100%">
                 <PieChart>
-                  <Pie data={sevData} dataKey="value" nameKey="name" innerRadius={38} outerRadius={62} paddingAngle={3} stroke="none">
+                  <Pie data={sevData} dataKey="value" nameKey="name" innerRadius={38} outerRadius={62} paddingAngle={3} stroke="none" rootTabIndex={-1}>
                     {sevData.map((d) => <Cell key={d.name} fill={SEV_COLORS[d.name]} />)}
                   </Pie>
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
@@ -621,7 +621,8 @@ export function DashboardView() {
             <button
               onClick={() => { if (queueHealth.oldest) { selectAlert(queueHealth.oldest.id); setView('triage') } }}
               disabled={!queueHealth.oldest}
-              className="block w-full truncate text-left text-xs font-semibold text-sd-ink-2 transition-colors hover:text-sd-cobalt-text disabled:hover:text-sd-ink-2"
+              aria-label={queueHealth.oldest ? `Oldest open alert — ${queueHealth.oldest.title}. Open it in Triage.` : 'No open alert — the queue is clear'}
+              className="block min-h-[24px] w-full truncate text-left text-xs font-semibold text-sd-ink-2 transition-colors hover:text-sd-cobalt-text disabled:hover:text-sd-ink-2"
               title={queueHealth.oldest ? `Open ${queueHealth.oldest.id} in the triage workspace` : undefined}
             >
               {queueHealth.oldest ? queueHealth.oldest.title : '—'}
@@ -666,7 +667,7 @@ export function DashboardView() {
             </div>
             <div className="mt-0.5 text-sm font-bold text-sd-ink">{intelDrop.term}</div>
             <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{intelDrop.def}</p>
-            <button onClick={() => setView('academy')} className="press mt-1.5 text-[10px] font-semibold text-sd-cobalt-fixed-text transition-colors hover:text-sd-cobalt-fixed">
+            <button onClick={() => setView('academy')} className="press mt-1.5 min-h-[24px] text-[10px] font-semibold text-sd-cobalt-fixed-text transition-colors hover:text-sd-cobalt-fixed">
               full field glossary in the Academy →
             </button>
           </div>
@@ -720,7 +721,7 @@ export function DashboardView() {
                   key={label}
                   onClick={() => setTrendRange(label)}
                   className={cn(
-                    'rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors',
+                    'rounded min-h-[24px] px-1.5 font-mono text-[9px] font-bold transition-colors',
                     trendRange === label ? 'bg-sd-cobalt/20 text-sd-cobalt-pale' : 'text-sd-sec-mid hover:text-sd-sec-strong',
                   )}
                 >
@@ -730,7 +731,7 @@ export function DashboardView() {
               <button
                 onClick={() => setTrendRange('all')}
                 className={cn(
-                  'rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors',
+                  'rounded min-h-[24px] px-1.5 font-mono text-[9px] font-bold transition-colors',
                   trendRange === 'all' ? 'bg-sd-cobalt/20 text-sd-cobalt-pale' : 'text-sd-sec-mid hover:text-sd-sec-strong',
                 )}
               >
@@ -759,7 +760,7 @@ export function DashboardView() {
                 ['xp', 'XP total', 'text-sd-sevhigh'],
               ] as const).map(([key, label, tone]) => (
                 <button key={key} onClick={() => setTrendSeries((cur) => { const n = new Set(cur); if (n.has(key)) n.delete(key); else n.add(key); return n.size ? n : cur })}
-                  className={cn('rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors',
+                  className={cn('rounded border min-h-[24px] px-1.5 font-mono text-[9px] font-bold transition-colors',
                     trendSeries.has(key) ? cn('border-sd-sec-mid/60 bg-sd-line/60', tone) : 'border-sd-line text-sd-sec-dim hover:text-sd-sec')}>
                   {trendSeries.has(key) ? '● ' : '○ '}{label}
                 </button>

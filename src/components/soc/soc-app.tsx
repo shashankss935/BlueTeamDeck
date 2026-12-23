@@ -288,6 +288,7 @@ export function SocApp() {
     ready, view, setView, init, refresh, progress, shift, engine, autoFeed,
     act, setIntensity, alerts, reconnectEngine, reconnectStream, streamOnline,
     seatMode, setSeatMode, estateMode, setEstateMode, guideMode, setGuideMode,
+    selectAlert, setAcademySeed,
     metrics, incidents } = useSoc(
     useShallow((s) => ({
       ready: s.ready, view: s.view, setView: s.setView, init: s.init, refresh: s.refresh,
@@ -298,6 +299,7 @@ export function SocApp() {
       seatMode: s.seatMode, setSeatMode: s.setSeatMode,
       estateMode: s.estateMode, setEstateMode: s.setEstateMode,
       guideMode: s.guideMode, setGuideMode: s.setGuideMode,
+      selectAlert: s.selectAlert, setAcademySeed: s.setAcademySeed,
       metrics: s.metrics, incidents: s.incidents,
     })),
   )
@@ -507,6 +509,20 @@ export function SocApp() {
   const seatSpec = SEATS[(seatMode as keyof typeof SEATS) in SEATS ? (seatMode as keyof typeof SEATS) : 'MIXED']
   const estateSpec = estateMode !== 'all_rotating' ? ESTATES[estateMode as keyof typeof ESTATES] : null
 
+  // v222 P1-6 (SEARCH DEPTH): the palette searches what its trigger
+  // promises — modules, ALERTS and LESSONS. The lesson index is fetched
+  // once (compact route, no curriculum in the shell bundle); alert items
+  // deep-link into Triage via the store selection; lesson items open the
+  // exact lesson in Academy via academySeed.
+  const [lessonIndex, setLessonIndex] = useState<Array<{ id: string; title: string; track: string; mins: number }>>([])
+  useEffect(() => {
+    let alive = true
+    fetch('/api/soc/academy/lessons-index').then((r) => r.json()).then((d) => {
+      if (alive && Array.isArray(d?.lessons)) setLessonIndex(d.lessons)
+    }).catch(() => { /* the palette still works without lesson depth */ })
+    return () => { alive = false }
+  }, [])
+
   const paletteItems: PaletteItem[] = [
     ...NAV.map((n) => ({
       id: `view-${n.id}`,
@@ -583,6 +599,26 @@ export function SocApp() {
       icon: <Zap className="h-4 w-4" />,
       hint: (engine.effectiveTier?.key ?? engine.intensity) === i.key ? 'current' : undefined,
       run: () => setIntensity(i.key),
+    })),
+    // ---- v222 P1-6: OPEN ALERTS — the newest 40, searchable by title/desc ----
+    ...alerts.slice(0, 40).map((a) => ({
+      id: `alert-${a.id}`,
+      label: a.title || a.id,
+      group: 'Alerts',
+      keywords: `${a.id} ${a.severity} ${a.category ?? ''} ${a.description ?? ''}`,
+      icon: <Radar className="h-4 w-4" />,
+      hint: a.severity,
+      run: () => { selectAlert(a.id); setView('triage') },
+    })),
+    // ---- v222 P1-6: ACADEMY LESSONS — deep-open the exact lesson ----
+    ...lessonIndex.map((l) => ({
+      id: `lesson-${l.id}`,
+      label: l.title,
+      group: 'Academy',
+      keywords: `lesson study learn ${l.track} ${l.mins} min`,
+      icon: <GraduationCap className="h-4 w-4" />,
+      hint: l.track,
+      run: () => { setView('academy'); setAcademySeed({ lessonId: l.id, trackCode: l.track }) },
     })),
   ]
 
@@ -712,7 +748,7 @@ export function SocApp() {
             aria-haspopup="dialog"
             aria-expanded={settingsOpen}
             data-tip="Settings"
-            className="press tip glass-inset flex h-7 w-7 items-center justify-center rounded-md border border-sd-line/60 text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2"
+            className="press tip glass-inset flex h-8 w-8 items-center justify-center rounded-md border border-sd-line/60 text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2"
           >
             <Settings2 className="h-3.5 w-3.5" aria-hidden />
           </button>
@@ -729,29 +765,37 @@ export function SocApp() {
         {/* contextbar — the desk's address bar: crumb · seat/estate · route */}
         <div className="sd-focus-hide flex flex-wrap items-center gap-2 border-t border-sd-line/70 bg-sd-surface/50 px-3 py-1.5 text-[11.5px] sm:px-4" aria-label="Case context bar">
           <span className="font-extrabold tracking-tight text-sd-ink-2">{currentNav ? `${String(NAV.indexOf(currentNav) + 1).padStart(2, '0')} ${currentNav.label}` : 'Home'}</span>
-          {/* seat lane — real store value, rides every state request */}
-          <label className="flex items-center gap-1.5 text-sd-sec-mid">
-            Seat
+          {/* seat lane — real store value, rides every state request.
+              v222 P1-2/P1-4: THE one seat selector (the triage pills were the
+              duplicate, now retired); the mix teaching tooltips ride the
+              options. */}
+          <label className="flex items-center gap-1.5 text-sd-sec-mid" title="Seat mix — the at-level/adjacent training ratio the queue serves">
+            <span className="hidden sm:inline">Seat</span>
+            <span className="font-mono text-sd-sec-dim sm:hidden">S</span>
             <select
               aria-label="Seat mode"
               value={seatMode}
               onChange={(e) => setSeatMode(e.target.value)}
               className="h-8 cursor-pointer rounded border border-sd-line bg-sd-surface px-1.5 text-[11px] font-semibold text-sd-ink-2"
             >
-              {Object.values(SEATS).map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+              <option value="MIXED" title="Balanced legacy queue">Mixed</option>
+              <option value="L1_60_40" title="L1 seat: 60% at-level + 40% adjacent (30% L2 + 10% L3·basic)">L1 · 60/40</option>
+              <option value="L2_50_50" title="L2 seat: 50% at-level + 50% adjacent">L2 · 50/50</option>
+              <option value="L3_20_80" title="L3 seat: 20% escalations + 80% deep/stealth + chains">L3 · 20/80</option>
             </select>
           </label>
-          {/* estate lane — real store value */}
-          <label className="flex items-center gap-1.5 text-sd-sec-mid">
-            Estate
+          {/* estate lane — real store value (THE one estate selector) */}
+          <label className="flex items-center gap-1.5 text-sd-sec-mid" title="Company estate — pin the queue to one estate, or rotate across all six">
+            <span className="hidden sm:inline">Estate</span>
+            <span className="font-mono text-sd-sec-dim sm:hidden">E</span>
             <select
               aria-label="Company estate"
               value={estateMode}
               onChange={(e) => setEstateMode(e.target.value as EstateMode)}
               className="h-8 max-w-[180px] cursor-pointer rounded border border-sd-line bg-sd-surface px-1.5 text-[11px] font-semibold text-sd-ink-2"
             >
-              <option value="all_rotating">all_rotating</option>
-              {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key}>{es.key}</option>)}
+              <option value="all_rotating" title="Rotates across all six estates, every alert tagged with its company">all_rotating</option>
+              {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key} title={`Pin the queue to the ${es.key} company estate`}>{es.key}</option>)}
             </select>
           </label>
           <span className="sev-chip wash hidden font-mono md:inline-flex">{ROUTES[view]}</span>

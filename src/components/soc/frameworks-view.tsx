@@ -125,7 +125,7 @@ function KillChainTab() {
       <div className="flex gap-1 overflow-x-auto pb-1">
         {KILL_CHAIN_STAGES.map((s, i) => (
           <button key={s.stage} onClick={() => setSel(i)}
-            className={cn('press flex min-w-[132px] flex-1 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all',
+            className={cn('press flex min-h-[24px] min-w-[132px] flex-1 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all',
               sel === i ? 'border-sd-cobalt-deep/50 bg-sd-cobalt-deep/10 shadow-sm' : 'card-hover border-sd-line bg-sd-surface/40')}>
             <span className={cn('font-mono text-sm font-black', sel === i ? 'text-sd-cobalt-text' : 'text-sd-sec-dim')}>{s.n}</span>
             <span className="text-[10px] font-bold leading-tight text-sd-ink-2">{s.stage}</span>

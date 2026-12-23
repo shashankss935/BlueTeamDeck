@@ -29,7 +29,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Radar, FileSearch, ArrowUpRight, CheckCircle2, StickyNote, Lightbulb, Crosshair,
   Link2, SearchCheck, BookOpen, Search, ChevronLeft, ChevronDown, ChevronUp, ShieldCheck, SlidersHorizontal,
-  Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame, Building2, RotateCcw,
+  Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame, RotateCcw,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AlertView } from '@/lib/soc/store'
@@ -387,15 +387,20 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   const ev = a.evidence
   const hasPeers = !!a.chainId && all.some((x) => x.chainId === a.chainId)
 
-  // context-sensitive tab list — never render empty/irrelevant tabs
+  // context-sensitive tab list — never render empty/irrelevant tabs.
+  // v222 P1-3 EVIDENCE-FIRST: the Case File (intake → baseline → change
+  // ticket → pivots) and the raw Logs lead; the identification summary
+  // (Overview) follows the evidence instead of preceding it — the analyst
+  // reads what happened before reading what the product thinks.
   const tabs = useMemo(() => {
-    const t: Array<{ id: string; label: string }> = [{ id: 'overview', label: 'Overview' }]
+    const t: Array<{ id: string; label: string }> = []
     // v215 (A1): the investigation packet rides first-class — the intake →
     // baseline → change-ticket → pivots → enrichment → tier-actions flow
     // a real analyst walks, every served alert carries it.
     if (a.packet) t.push({ id: 'packet', label: 'Case File' })
-    t.push({ id: 'entities', label: 'Entities' })
     t.push({ id: 'logs', label: 'Logs' })
+    t.push({ id: 'overview', label: 'Overview' })
+    t.push({ id: 'entities', label: 'Entities' })
     if (ev?.corp) t.push({ id: 'context', label: 'Context (HR/CMDB)' })
     if (ev?.email) t.push({ id: 'email', label: 'Email' })
     if (ev?.identity) t.push({ id: 'identity', label: 'Identity' })
@@ -426,7 +431,7 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   }
 
   return (
-    <Tabs key={a.id} defaultValue={level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : 'overview'} onValueChange={handleTabChange}>
+    <Tabs key={a.id} defaultValue={level === 'L3' ? 'hunt' : level === 'L2' && hasPeers ? 'related' : a.packet ? 'packet' : 'logs'} onValueChange={handleTabChange}>
       {/* v215 BATCH 2 (B5): the per-alert guide loop — 8-stage bar, hint
           ladder with XP pricing, submit gate, debrief, escalation builder */}
       <div className="mb-2"><GuideLoopPanel alert={a} /></div>
@@ -438,10 +443,10 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
       </EvidenceTabStrip>
 
       <div className="mt-3">
-        <TabsContent value="overview"><OverviewTab alert={a} guided={guided} /></TabsContent>
         {a.packet ? <TabsContent value="packet"><InvestigationPacketTab p={a.packet} alert={a} /></TabsContent> : null}
-        <TabsContent value="entities"><EntitiesTab a={a} all={all} onPivot={onPivot} /></TabsContent>
         <TabsContent value="logs"><LogsTab a={a} /></TabsContent>
+        <TabsContent value="overview"><OverviewTab alert={a} guided={guided} /></TabsContent>
+        <TabsContent value="entities"><EntitiesTab a={a} all={all} onPivot={onPivot} /></TabsContent>
         {ev?.email ? <TabsContent value="email"><EmailTab e={ev.email} /></TabsContent> : null}
         {ev?.identity ? <TabsContent value="identity"><IdentityTab e={ev.identity} /></TabsContent> : null}
         {ev?.endpoint ? <TabsContent value="endpoint"><EndpointTab e={ev.endpoint} /></TabsContent> : null}
@@ -969,7 +974,7 @@ function PracticeButton({ alertId }: { alertId: string }) {
 // ---------------- main view ----------------
 
 export function TriageView() {
-  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav, queueSearch, setQueueSearch, pushNotif, seatMode, estateMode, setSeatMode, setEstateMode, autoFeed, refresh, guideMode } = useSoc()
+  const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav, queueSearch, setQueueSearch, pushNotif, seatMode, estateMode, autoFeed, refresh, guideMode } = useSoc()
   const search = queueSearch
   const setSearch = setQueueSearch
   const [sevFilter, setSevFilter] = useState('all')
@@ -1107,7 +1112,8 @@ export function TriageView() {
       const action = triageActionFor(key)
       if (action === 'search') {
         e.preventDefault()
-        document.getElementById('queue-search-input')?.focus()
+        const vis = [...document.querySelectorAll('[data-queue-search]')].find((el) => (el as HTMLElement).offsetParent !== null)
+        ;(vis as HTMLInputElement | undefined)?.focus()
         return
       }
       if (action === 'down' || action === 'up') {
@@ -1245,7 +1251,8 @@ export function TriageView() {
       <div className="relative">
         <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sd-sec-dim" />
         <Input
-          id="queue-search-input"
+          data-queue-search
+          aria-label="Search the alert queue"
           value={search} onChange={(e) => setSearch(e.target.value)}
           placeholder="Search ID, IP, user, host, entity, product…  ( / )"
           className="h-8 border-sd-line-soft bg-sd-surface pl-7 text-xs placeholder:text-sd-sec-dim"
@@ -1320,42 +1327,22 @@ export function TriageView() {
 
   return (
     <div className="space-y-3">
-      {/* v215 BATCH 1 (A6): the queue control bar — Seat selector, Estate
-          selector, New Shift Queue. Server is the authority: the ACTIVE
-          lane (feed.seat/estate) renders next to the selector while the
-          request is in flight. */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-sd-line bg-sd-surface/40 px-2.5 py-2">
+      {/* v222 P1-4 DE-DUPLICATION: the seat/estate lane selectors live ONCE
+          — in the desk contextbar above every module. This bar now shows the
+          ACTIVE lane read-only plus the one unique action (New Shift
+          Queue); the seat-mix teaching tooltips moved onto the contextbar
+          selects. */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-line bg-sd-surface/40 px-2.5 py-2">
         <Users className="h-3.5 w-3.5 text-sd-cobalt-deep/80" />
-        <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Seat</span>
-        {(['MIXED', 'L1_60_40', 'L2_50_50', 'L3_20_80'] as const).map((s) => (
-          <button
-            key={s}
-            onClick={() => setSeatMode(s)}
-            title={s === 'MIXED' ? 'Balanced legacy queue' : s === 'L1_60_40' ? 'L1 seat: 60% at-level + 40% adjacent (30% L2 + 10% L3·basic)' : s === 'L2_50_50' ? 'L2 seat: 50% at-level + 50% adjacent' : 'L3 seat: 20% escalations + 80% deep/stealth + chains'}
-            className={cn(
-              'rounded px-2 py-1 font-mono text-[10px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
-              (seatMode || 'MIXED') === s ? 'bg-sd-cobalt text-sd-base' : 'bg-sd-line/70 text-sd-sec hover:text-sd-ink-2',
-            )}
-          >
-            {s === 'MIXED' ? 'Mixed' : s === 'L1_60_40' ? 'L1 · 60/40' : s === 'L2_50_50' ? 'L2 · 50/50' : 'L3 · 20/80'}
-          </button>
-        ))}
-        <span className="mx-1 h-4 w-px bg-sd-line" />
-        <Building2 className="h-3.5 w-3.5 text-sd-sevhigh/80" />
-        <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Estate</span>
-        {(['all_rotating', 'bfsi', 'bigtech', 'startup', 'scaleup', 'mnc', 'legacy_ot'] as const).map((e) => (
-          <button
-            key={e}
-            onClick={() => setEstateMode(e)}
-            title={e === 'all_rotating' ? 'Rotates across all six estates, every alert tagged with its company' : 'Pin the queue to one company estate'}
-            className={cn(
-              'rounded px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
-              (estateMode || 'all_rotating') === e ? 'bg-sd-sevhigh-btn text-sd-base' : 'bg-sd-line/70 text-sd-sec hover:text-sd-ink-2',
-            )}
-          >
-            {e === 'all_rotating' ? 'All · rotating' : e === 'legacy_ot' ? 'Legacy/OT' : e.charAt(0).toUpperCase() + e.slice(1)}
-          </button>
-        ))}
+        <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Lane</span>
+        <span className="rounded bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sd-cobalt-text" title="Seat mix — change it in the desk bar (Seat select, above every module)">
+          {(seatMode ?? 'MIXED') === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 · 60/40' : seatMode === 'L2_50_50' ? 'L2 · 50/50' : 'L3 · 20/80'}
+        </span>
+        <span className="text-[10px] text-sd-sec-dim">×</span>
+        <span className="rounded bg-sd-sevhigh-btn/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sd-sevhigh-text" title="Company estate — change it in the desk bar (Estate select, above every module)">
+          {(estateMode ?? 'all_rotating') === 'all_rotating' ? 'all_rotating' : estateMode}
+        </span>
+        <span className="hidden text-[10px] text-sd-sec-dim sm:inline">— switch the lane in the desk bar above</span>
         <Button
           variant="outline" size="sm"
           onClick={() => { void act({ type: 'new-shift-queue' }).then(() => refresh()) }}
@@ -1390,7 +1377,7 @@ export function TriageView() {
             checked={guided}
             onCheckedChange={(v) => void act({ type: 'guided-mode', enabled: v })}
             aria-label="Toggle guided mode"
-            className="data-[state=checked]:bg-sd-mint"
+            className="h-6 w-10 data-[state=checked]:bg-sd-mint"
           />
         </div>
       </div>
@@ -1408,7 +1395,7 @@ export function TriageView() {
               onClick={() => changeLevel(l)}
               title={l === 'all' ? 'Show the full live queue' : LEVEL_HINTS[l]}
               className={cn(
-                'rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors',
+                'rounded px-2.5 min-h-[24px] text-[10px] font-bold uppercase tracking-wide transition-colors',
                 level === l ? 'bg-sd-mint text-sd-on-mint' : 'text-sd-sec-mid hover:text-sd-ink-2',
               )}
             >

@@ -1410,3 +1410,22 @@ html[data-motion='off'] [data-engine-live='1'] .desk-ambient::after,
 html[data-motion='reduced'] [data-engine-live='1'] .desk-ambient::after { animation: none !important; opacity: 0.18; }
 html[data-motion='off'] [data-shell][data-critedge='1']::before,
 html[data-motion='reduced'] [data-shell][data-critedge='1']::before { animation: none !important; opacity: 0.6; }
+
+/* ============================================================
+   v222 P1-7 — MOBILE TAP-TARGET FLOOR (WCAG 2.2 2.5.8)
+   The desk is desktop-first and uses compact 9-10px micro-buttons
+   (py-0.5 ≈ 20px tall) that are fine under a pointer but below the
+   24px minimum target size for touch. At phone/tablet widths every
+   interactive control in the content area gets a 24px floor; the
+   desktop aesthetic is untouched.
+   ============================================================ */
+@media (max-width: 768px) {
+  main button:not(.sr-only),
+  main [role='button']:not(.sr-only),
+  main [role='switch']:not(.sr-only),
+  main [role='radio']:not(.sr-only),
+  main select,
+  main input:not([type='hidden']):not(.sr-only) {
+    min-height: 24px;
+  }
+}

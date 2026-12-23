@@ -596,7 +596,7 @@ export function TerminalView() {
             onClick={() => downloadText('siem-terminal-transcript.txt', terminalTranscriptTxt(
               lines.map((l) => ({ at: Date.now(), cmd: l.kind === 'in' ? l.text : undefined, out: l.text })),
             ))}
-            className="flex items-center gap-1 rounded border border-sd-line px-1.5 py-0.5 font-semibold uppercase tracking-wide text-sd-sec-mid transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+            className="flex min-h-[24px] items-center gap-1 rounded border border-sd-line px-1.5 font-semibold uppercase tracking-wide text-sd-sec-mid transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
             title="Download the full session transcript (.txt) — survives `clear`"
           >
             <Download className="h-3 w-3" /> transcript

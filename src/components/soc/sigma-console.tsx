@@ -156,11 +156,11 @@ export function SigmaConsole() {
             <span data-soc-guide="ioa.sigma-editor" className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">rule (YAML) — fires against the live window</span>
             <div className="flex gap-1.5">
               <button onClick={saveRule} disabled={!parsedPreview.ok}
-                className="inline-flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-bold uppercase text-sd-sec-mid hover:text-sd-sec-strong disabled:opacity-40">
+                className="inline-flex min-h-[24px] items-center gap-1 rounded border border-sd-line-soft px-1.5 text-[9px] font-bold uppercase text-sd-sec-mid hover:text-sd-sec-strong disabled:opacity-40">
                 <Save className="h-2.5 w-2.5" /> save
               </button>
               <button onClick={() => setYaml(STARTER)}
-                className="inline-flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-bold uppercase text-sd-sec-mid hover:text-sd-sec-strong">
+                className="inline-flex min-h-[24px] items-center gap-1 rounded border border-sd-line-soft px-1.5 text-[9px] font-bold uppercase text-sd-sec-mid hover:text-sd-sec-strong">
                 reset
               </button>
             </div>
@@ -272,7 +272,7 @@ export function SigmaConsole() {
             ) : null}
           </h2>
           <label className="flex cursor-pointer items-center gap-1.5 text-[10px] font-bold uppercase text-sd-sec-mid">
-            <input type="checkbox" checked={showGapsOnly} onChange={(e) => setShowGapsOnly(e.target.checked)} className="accent-sd-sevcrit-btn" />
+            <input type="checkbox" aria-label="Gaps only" checked={showGapsOnly} onChange={(e) => setShowGapsOnly(e.target.checked)} className="size-6 accent-sd-sevcrit-btn" />
             <Bug className="h-3 w-3" /> gaps only
           </label>
         </div>

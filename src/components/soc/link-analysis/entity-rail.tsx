@@ -56,6 +56,7 @@ export function EntityRail({
             <Input
               value={search}
               onChange={(e) => onSearch(e.target.value)}
+              aria-label="Search graph entities"
               placeholder="search entities…"
               className="h-7 border-sd-line bg-sd-surface/70 pl-7 text-[11px] text-sd-ink-2 placeholder:text-sd-sec-dim"
             />
