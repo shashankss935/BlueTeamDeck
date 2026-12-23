@@ -34,7 +34,7 @@ import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type { BriefingData, HandoverWriterData } from '@/lib/soc/ai-tasks'
 
 const SEV_COLORS: Record<string, string> = {
-  Critical: '#F87171', High: '#FB923C', Medium: '#FBBF24', Low: '#3B82F6', Info: '#7E93A8',
+  Critical: 'var(--sev-critical)', High: 'var(--sev-high)', Medium: 'var(--sev-medium)', Low: 'var(--sev-low)', Info: 'var(--chart-tick)',
 }
 
 /* ---------------- v30 #5: Daily Challenge card ---------------- */
@@ -395,7 +395,9 @@ export function DashboardView() {
           <BookOpen className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-deep/80" aria-hidden />
           <span className="font-bold uppercase tracking-wider text-sd-sec-mid">Read the board</span>
           <span>1 · KPI row — the floor at a glance: critical open, SLA movement, accuracy.</span>
-          <span>2 · SLA watchlist — the clock decides urgency: <span className="text-sd-sec-strong">SLA ≠ severity ≠ verdict</span>: SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.</span>
+          {/* v222 P1-10: the long "SLA ≠ severity ≠ verdict" explanation moved
+              into the tooltip on the chip — the strip stays one scannable line. */}
+          <span>2 · SLA watchlist — the clock decides urgency. <span tabIndex={0} className="cursor-help text-sd-sec-strong underline decoration-sd-line decoration-dotted underline-offset-2" title="SLA ≠ severity ≠ verdict — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.">SLA ≠ severity ≠ verdict</span></span>
           <span>3 · Severity &amp; source mix — what is hitting us, from where.</span>
           {seatMode !== 'off' || estateMode !== 'off' ? (
             <span className="text-sd-cobalt-text">Your queue is seat/estate-shaped{seatMode !== 'off' ? ` (${seatMode})` : ''}{estateMode !== 'off' ? ` · ${estateMode} estate` : ''} — the mix you see is the lane you set in Triage.</span>
@@ -414,7 +416,7 @@ export function DashboardView() {
           sub={critical ? 'act now — top of queue' : 'none open — floor quiet'}
           icon={<Flame className="h-4 w-4 text-sd-sevcrit-btn-soft/50" />}
           spark={sparkOf('critical')}
-          sparkColor="#f87171"
+          sparkColor="var(--sev-critical)"
           delta={deltaOf('critical', false)}
           target="triage < 30m"
         />
@@ -431,7 +433,7 @@ export function DashboardView() {
           sub={metrics ? `${canonDash.open} open · ${canonDash.totalSeen} total pool` : `${alerts.length} in window`}
           icon={<Radar className="h-4 w-4 text-sd-sec-dim" />}
           spark={sparkOf('open')}
-          sparkColor="#818cf8"
+          sparkColor="var(--color-sd-cobalt-mid)"
           delta={deltaOf('open', false)}
           target="live backlog"
         />
@@ -441,7 +443,7 @@ export function DashboardView() {
           tone={metrics?.activeIncidents ? 'text-sd-orange-ink' : undefined}
           sub={metrics?.activeIncidents ? `${progress?.incidentsClosed ?? 0} closed` : 'none open — floor quiet'}
           spark={sparkOf('incidents')}
-          sparkColor="#fb923c"
+          sparkColor="var(--sev-high)"
           delta={deltaOf('incidents', false)}
         />
         <KpiCard
@@ -450,7 +452,7 @@ export function DashboardView() {
           sub={metrics?.mttdSec == null ? 'awaiting first detect→classify' : 'detect→classify'}
           icon={<Timer className="h-4 w-4 text-sd-sec-dim" />}
           spark={mttdSpark.length > 1 ? mttdSpark : undefined}
-          sparkColor="#34d399"
+          sparkColor="var(--sev-verified)"
           target="target < 10m"
         />
         <KpiCard
@@ -462,7 +464,7 @@ export function DashboardView() {
           sub={!progress?.totalTriages ? 'not yet assessed — awaiting first scored decision' : `${progress?.correctTriages ?? 0}/${progress?.totalTriages ?? 0} correct`}
           icon={<Target className="h-4 w-4 text-sd-sec-dim" />}
           spark={sparkOf('accuracy')}
-          sparkColor="#34d399"
+          sparkColor="var(--sev-verified)"
           delta={deltaOf('accuracy', true)}
           target="keep ≥ 80%"
         />
@@ -556,15 +558,15 @@ export function DashboardView() {
               <AreaChart data={timeline} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gAlerts" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#4D9FFF" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#4D9FFF" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.45} />
+                    <stop offset="100%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
                 <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={4} />
                 <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} labelStyle={{ color: 'var(--chart-tick-strong)' }} />
-                <Area type="monotone" dataKey="alerts" stroke="#4D9FFF" strokeWidth={1.5} fill="url(#gAlerts)" />
+                <Area type="monotone" dataKey="alerts" stroke="var(--color-sd-cobalt-deep)" strokeWidth={1.5} fill="url(#gAlerts)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -781,8 +783,8 @@ export function DashboardView() {
                 }))} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="gradOpen" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#4D9FFF" stopOpacity={0.25} />
-                      <stop offset="100%" stopColor="#4D9FFF" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.25} />
+                      <stop offset="100%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
@@ -790,14 +792,14 @@ export function DashboardView() {
                   <YAxis yAxisId="left" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
                   <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={30} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="#4D9FFF" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
-                  {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="#F87171" strokeWidth={1.5} fill="#F87171" fillOpacity={0.05} /> : null}
-                  {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="#4D9FFF" strokeWidth={1.5} fill="#4D9FFF" fillOpacity={0.04} /> : null}
-                  {trendSeries.has('incidents') ? <Area yAxisId="left" type="monotone" dataKey="incidents" name="Active incidents" stroke="#fb923c" strokeWidth={1.5} fill="#fb923c" fillOpacity={0.05} /> : null}
-                  {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" stroke="#34d399" strokeWidth={1.5} fill="#34d399" fillOpacity={0.04} /> : null}
-                  {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="#34D399" strokeWidth={1.5} fill="#34D399" fillOpacity={0.04} /> : null}
-                  {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="#8A7CF6" strokeWidth={1.5} fill="#8A7CF6" fillOpacity={0.04} /> : null}
-                  {trendSeries.has('xp') ? <Area yAxisId="left" type="monotone" dataKey="xp" name="XP total" stroke="#fbbf24" strokeWidth={1.5} fill="#fbbf24" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="var(--color-sd-cobalt-deep)" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
+                  {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="var(--sev-critical)" strokeWidth={1.5} fill="var(--sev-critical)" fillOpacity={0.05} /> : null}
+                  {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="var(--color-sd-cobalt-deep)" strokeWidth={1.5} fill="var(--color-sd-cobalt-deep)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('incidents') ? <Area yAxisId="left" type="monotone" dataKey="incidents" name="Active incidents" stroke="var(--sev-high)" strokeWidth={1.5} fill="var(--sev-high)" fillOpacity={0.05} /> : null}
+                  {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" stroke="var(--sev-verified)" strokeWidth={1.5} fill="var(--sev-verified)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="var(--sev-verified)" strokeWidth={1.5} fill="var(--sev-verified)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="var(--color-sd-cobalt-mid)" strokeWidth={1.5} fill="var(--color-sd-cobalt-mid)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('xp') ? <Area yAxisId="left" type="monotone" dataKey="xp" name="XP total" stroke="var(--color-sd-orange-btn)" strokeWidth={1.5} fill="var(--color-sd-orange-btn)" fillOpacity={0.04} /> : null}
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -817,8 +819,8 @@ export function DashboardView() {
                 <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={9} />
                 <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-                <Area type="monotone" dataKey="in" stroke="#4D9FFF" strokeWidth={1.5} fill="#4D9FFF" fillOpacity={0.08} />
-                <Area type="monotone" dataKey="out" stroke="#8A7CF6" strokeWidth={1.5} fill="#8A7CF6" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="in" stroke="var(--color-sd-cobalt-deep)" strokeWidth={1.5} fill="var(--color-sd-cobalt-deep)" fillOpacity={0.08} />
+                <Area type="monotone" dataKey="out" stroke="var(--color-sd-cobalt-mid)" strokeWidth={1.5} fill="var(--color-sd-cobalt-mid)" fillOpacity={0.08} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -833,7 +835,7 @@ export function DashboardView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" width={120} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 9 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
-                  <Bar dataKey="count" fill="#8A7CF6" radius={[0, 3, 3, 0]} barSize={12} />
+                  <Bar dataKey="count" fill="var(--color-sd-cobalt-mid)" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -850,7 +852,7 @@ export function DashboardView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" width={86} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 10 }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
-                  <Bar dataKey="count" fill="#4D9FFF" radius={[0, 3, 3, 0]} barSize={12} />
+                  <Bar dataKey="count" fill="var(--color-sd-cobalt-deep)" radius={[0, 3, 3, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

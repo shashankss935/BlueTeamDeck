@@ -106,10 +106,20 @@ export function NetworkView() {
   const last = netHistory[netHistory.length - 1]
   const anomaly = last?.anomaly
 
-  const chartData = useMemo(() => netHistory.map((n) => ({
-    t: new Date(n.t).toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' }),
-    in: n.inMbps, out: n.outMbps, pps: n.pps,
-  })), [netHistory])
+  // v222 P1-10 zero-cliff fix: cold-start samples before the FIRST real
+  // reading render as nulls, so the area chart never draws a fake cliff
+  // from "no telemetry yet" at 0 Mbps up to live traffic — the line
+  // starts where the data starts. Zeros AFTER the first real reading
+  // stay zeros (a quiet wire is an honest reading, not a gap).
+  const chartData = useMemo(() => {
+    const raw = netHistory.map((n) => ({
+      t: new Date(n.t).toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' }),
+      in: n.inMbps, out: n.outMbps, pps: n.pps,
+    }))
+    const firstLive = raw.findIndex((p) => p.in > 0 || p.out > 0)
+    if (firstLive <= 0) return raw
+    return raw.map((p, i) => (i < firstLive ? { ...p, in: null, out: null } : p))
+  }, [netHistory])
 
   // ---- parsed telemetry (recomputed on each log line, cheap at 1/s) ----
   const flows = useMemo(() => {
@@ -323,20 +333,20 @@ export function NetworkView() {
             <AreaChart data={chartData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
               <defs>
                 <linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#4D9FFF" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#4D9FFF" stopOpacity={0.02} />
+                  <stop offset="0%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.35} />
+                  <stop offset="100%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#8A7CF6" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#8A7CF6" stopOpacity={0.02} />
+                  <stop offset="0%" stopColor="var(--color-sd-cobalt-mid)" stopOpacity={0.35} />
+                  <stop offset="100%" stopColor="var(--color-sd-cobalt-mid)" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
               <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
               <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval={14} />
               <YAxis tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
-              <Area type="monotone" dataKey="in" stroke="#4D9FFF" strokeWidth={1.5} fill="url(#gIn)" />
-              <Area type="monotone" dataKey="out" stroke="#8A7CF6" strokeWidth={1.5} fill="url(#gOut)" />
+              <Area type="monotone" dataKey="in" stroke="var(--color-sd-cobalt-deep)" strokeWidth={1.5} fill="url(#gIn)" />
+              <Area type="monotone" dataKey="out" stroke="var(--color-sd-cobalt-mid)" strokeWidth={1.5} fill="url(#gOut)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -424,7 +434,7 @@ export function NetworkView() {
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="port" width={104} tick={{ fill: 'var(--chart-tick-strong)', fontSize: 10, fontFamily: 'monospace' }} tickLine={false} axisLine={false} />
                   <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} cursor={{ fill: 'var(--chart-cursor)' }} />
-                  <Bar dataKey="count" fill="#fbbf24" radius={[0, 3, 3, 0]} barSize={14} />
+                  <Bar dataKey="count" fill="var(--color-sd-orange-btn)" radius={[0, 3, 3, 0]} barSize={14} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

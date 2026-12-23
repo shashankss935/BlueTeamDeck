@@ -26,7 +26,7 @@ import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
-  BookOpen, CheckCircle2, Circle, Plus, Trash2, Pen, ListChecks, Lightbulb,
+  BookOpen, CheckCircle2, Circle, CircleDot, Plus, Trash2, Pen, ListChecks, Lightbulb,
   Search, History, Link2, Timer, TrendingUp, Workflow, ArrowRight,
   ArrowUp, ArrowDown, FilePlus2, LayoutList,
 } from 'lucide-react'
@@ -559,20 +559,30 @@ export function PlaybooksView() {
                   {steps.map((s, i) => {
                     const done = doneList.includes(s.id)
                     const canMove = s.amended
+                    // v222 P1-11: three visible step states — done (mint),
+                    // NEXT UP (cobalt accent: the first undone step is where
+                    // the run resumes), pending (muted). failed/needs-approval
+                    // have no backing data in the run model yet — deferred
+                    // honestly, never faked.
+                    const nextUp = !done && steps.findIndex((x) => !doneList.includes(x.id)) === i
                     return (
-                      <div key={s.id} className={cn('flex gap-3 rounded-lg border p-3 transition-colors', done ? 'border-sd-mint/25 bg-sd-mint/5' : 'border-sd-line bg-sd-surface/50')}>
+                      <div key={s.id} className={cn('flex gap-3 rounded-lg border p-3 transition-colors',
+                        done ? 'border-sd-mint/25 bg-sd-mint/5'
+                          : nextUp ? 'border-sd-cobalt-deep/40 bg-sd-cobalt/[0.06]'
+                            : 'border-sd-line bg-sd-surface/50')}>
                         <button
                           onClick={() => !done && void run({ type: 'playbook-step', playbookId: live.id, stepId: s.id })}
                           disabled={done || busy}
                           className="mt-0.5 shrink-0"
                           aria-label={done ? 'Step complete' : 'Mark step complete'}
                         >
-                          {done ? <CheckCircle2 className="h-4 w-4 text-sd-mint" /> : <Circle className="h-4 w-4 text-sd-sec-dim hover:text-sd-sevhigh" />}
+                          {done ? <CheckCircle2 className="h-4 w-4 text-sd-mint" /> : nextUp ? <CircleDot className="h-4 w-4 text-sd-cobalt-text" /> : <Circle className="h-4 w-4 text-sd-sec-dim hover:text-sd-sevhigh" />}
                         </button>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-[10px] font-bold text-sd-sevhigh/80">{String(i + 1).padStart(2, '0')}</span>
+                            <span className={cn('font-mono text-[10px] font-bold', done ? 'text-sd-sec-dim' : nextUp ? 'text-sd-cobalt-text' : 'text-sd-sevhigh/80')}>{String(i + 1).padStart(2, '0')}</span>
                             <span className={cn('text-xs font-semibold', done ? 'text-sd-sec-mid' : 'text-sd-ink-2')}>{s.title}</span>
+                            {nextUp ? <span className="rounded border border-sd-cobalt-deep/40 bg-sd-cobalt/10 px-1 font-mono text-[8px] font-bold uppercase tracking-wider text-sd-cobalt-text">next up</span> : null}
                             {s.amended ? (
                               <Badge variant="outline" className="border-sd-mint/40 text-[8px] uppercase text-sd-mint-text">authored</Badge>
                             ) : null}

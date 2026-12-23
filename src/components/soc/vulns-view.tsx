@@ -36,7 +36,7 @@ import type { VulnBriefData } from '@/lib/soc/ai-tasks'
 type Tab = 'overview' | 'findings' | 'assets' | 'scans'
 
 const SEV_COLORS: Record<string, string> = {
-  Critical: '#EF4444', High: '#F97316', Medium: '#F59E0B', Low: '#3B82F6', Info: 'var(--chart-tick)',
+  Critical: 'var(--sev-critical)', High: 'var(--sev-high)', Medium: 'var(--sev-medium)', Low: 'var(--sev-low)', Info: 'var(--chart-tick)',
 }
 
 function sevClass(s: string): string {
@@ -544,17 +544,17 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
               <AreaChart data={trend} margin={{ top: 4, right: 4, left: -22, bottom: 0 }}>
                 <defs>
                   <linearGradient id="vmOpen" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#fbbf24" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#fbbf24" stopOpacity={0} />
+                    <stop offset="0%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="day" tick={{ fontSize: 9, fill: 'var(--chart-tick)' }} interval={4} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} />
                 <YAxis tick={{ fontSize: 9, fill: 'var(--chart-tick)' }} tickLine={false} axisLine={false} />
                 <RTooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 11 }} />
-                <Area type="monotone" dataKey="open" stroke="#fbbf24" strokeWidth={1.5} fill="url(#vmOpen)" name="open" />
-                <Area type="monotone" dataKey="critical" stroke="#ef4444" strokeWidth={1.5} fill="none" name="critical" />
-                <Area type="monotone" dataKey="high" stroke="#f97316" strokeWidth={1.5} fill="none" name="high" />
+                <Area type="monotone" dataKey="open" stroke="var(--color-sd-cobalt-deep)" strokeWidth={1.5} fill="url(#vmOpen)" name="open" />
+                <Area type="monotone" dataKey="critical" stroke="var(--sev-critical)" strokeWidth={1.5} fill="none" name="critical" />
+                <Area type="monotone" dataKey="high" stroke="var(--sev-high)" strokeWidth={1.5} fill="none" name="high" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -568,7 +568,7 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
                 <XAxis type="number" tick={{ fontSize: 9, fill: 'var(--chart-tick)' }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} />
                 <YAxis type="category" dataKey="hostname" width={104} tick={{ fontSize: 9, fill: 'var(--chart-tick-strong)' }} tickLine={false} axisLine={false} />
                 <RTooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 11 }} />
-                <Bar dataKey="risk" fill="#f59e0b" radius={[0, 3, 3, 0]} barSize={13} name="Σ VPR" />
+                <Bar dataKey="risk" fill="var(--color-sd-orange-btn)" radius={[0, 3, 3, 0]} barSize={13} name="Σ VPR" />
               </BarChart>
             </ResponsiveContainer>
           </div>

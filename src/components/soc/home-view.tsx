@@ -128,6 +128,18 @@ export function HomeView() {
   const level = levelFor(totalXp)
 
   const [tourDone, setTourDone] = useState(false)
+  // v222 P1-11: continue-where-you-left-off — the last non-home workspace
+  // (recorded by soc-app on every view change; UI state only).
+  const [lastView, setLastView] = useState<SocView | null>(null)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const v = localStorage.getItem('btd-last-view') as SocView | null
+        if (v && QUICK_GROUPS.some((g) => g.items.some((it) => it.view === v))) setLastView(v)
+      } catch { /* private mode */ }
+    }, 0)
+    return () => clearTimeout(t)
+  }, [])
   // v216 BATCH 3: today's daily-scenario state for the do-now ranking —
   // the light object route, `today` truthiness only. On a failed fetch we
   // do NOT recommend the daily (never recommend what we cannot verify).
@@ -258,8 +270,16 @@ export function HomeView() {
         </div>
 
         <div className="relative mt-5 flex flex-wrap gap-2">
-          <Button className="press h-9 bg-sd-cobalt text-xs font-bold text-sd-base hover:bg-sd-cobalt-deep" onClick={() => setView('dashboard')}>
-            <LayoutDashboard className="mr-1.5 h-4 w-4" /> Command Center <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
+          {lastView ? (() => {
+            const it = QUICK_GROUPS.flatMap((g) => g.items).find((x) => x.view === lastView)
+            return it ? (
+              <Button className="press h-9 bg-sd-cobalt text-xs font-bold text-sd-base hover:bg-sd-cobalt-deep" onClick={() => setView(lastView)}>
+                <it.icon className="mr-1.5 h-4 w-4" /> Continue: {it.label} <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
+              </Button>
+            ) : null
+          })() : null}
+          <Button variant={lastView ? 'outline' : 'default'} className={cn('press h-9 text-xs font-bold', lastView ? 'border-sd-line-soft bg-sd-surface hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text' : 'bg-sd-cobalt text-sd-base hover:bg-sd-cobalt-deep')} onClick={() => setView('dashboard')}>
+            <LayoutDashboard className="mr-1.5 h-4 w-4" /> Command Center {lastView ? null : <ChevronRight className="ml-0.5 h-3.5 w-3.5" />}
           </Button>
           <Button variant="outline" className="press h-9 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => setView('triage')}>
             <Radar className="mr-1.5 h-4 w-4" /> Go to triage
@@ -281,7 +301,9 @@ export function HomeView() {
           <span className="font-mono text-[9px] uppercase tracking-wider text-sd-sec-dim">{nextActions.length} action{nextActions.length === 1 ? '' : 's'} · recalculated every poll</span>
         </div>
         <ol className="mt-3 space-y-2">
-          {nextActions.map((a, i) => (
+          {/* v222 P1-11: Do-now is capped at three — the ranked hierarchy
+              keeps its order, the count above still names the full list. */}
+          {nextActions.slice(0, 3).map((a, i) => (
             <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2.5">
               <span className={cn(
                 'flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-black',

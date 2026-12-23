@@ -37,7 +37,7 @@ import { InvestigationCoach } from './investigation-coach'
 import { GuideLoopPanel, GuideModeSwitcher } from './guide-loop'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
 import type { AnalystLevel } from '@/lib/soc/training/types'
-import { tierBadgeClass, tierForAlert, tierQueue } from '@/lib/soc/tiers'
+import { tierForAlert, tierQueue } from '@/lib/soc/tiers'
 import { TierSwitcher, TierWorkbench, loadTierSeat, saveTierSeat, type TierSeat } from './tier-workbench'
 import { slaState, fmtSlaMin, slaTone } from '@/lib/soc/sla'
 import { alertMetrics } from '@/lib/soc/shared/floor-counts'
@@ -124,34 +124,33 @@ function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a:
           <CheckCircle2 className="h-2.5 w-2.5" aria-hidden />
         </span>
         <span className="font-mono text-[9px] text-sd-sec-dim">{a.id}</span>
-        {a.chainId ? (
-          <span className="inline-flex items-center gap-0.5 rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1 text-[9px] font-semibold text-sd-cobalt-fixed-text" title={`Correlated campaign: ${a.chainLabel}`}>
-            <Link2 className="h-2.5 w-2.5" /> campaign
-          </span>
-        ) : null}
-        {/* v203: repeat-cluster chip — the same detection on the same entity
-            fired again (SOC noise signature: triage once, then consider a
-            suppression note instead of re-working the same alert) */}
-        {(a.repeatCount ?? 1) > 1 ? (
-          <span
-            className="rounded border border-sd-sevhigh-btn/30 bg-sd-sevhigh-btn/10 px-1 font-mono text-[9px] font-bold text-sd-sevhigh"
-            title={`Repeat alert: the same detection on the same entity fired ${a.repeatCount} times this shift. Triage it once, then consider a suppression note.`}
-          >
-            ×{a.repeatCount}
-          </span>
-        ) : null}
-        {level !== 'all' && fits.includes(level) ? (
-          <span className="inline-flex items-center gap-0.5 rounded border border-sd-mint/30 bg-sd-mint/10 px-1 text-[9px] font-bold text-sd-mint-text" title={`Recommended for ${level} training`}>
-            <GraduationCap className="h-2.5 w-2.5" /> {level} fit
-          </span>
-        ) : null}
+        {/* v222 P1-9 badge de-noise: campaign/tier/status/repeat/level-fit
+            demote from the badge chorus to ONE muted middot metadata run —
+            the row keeps at most three SCANNABLE signals (severity glyph,
+            risk score, SLA clock, on the second line); everything else is
+            quiet text. Every fragment keeps its teaching tooltip. */}
         {(() => {
-          // v65: the OPERATIONAL tier that owns this alert (badge tooltip
-          // explains the routing rule — real-SOC queue ownership)
+          const meta: Array<{ key: string; text: string; title: string; strong?: boolean }> = []
+          if (a.chainId) meta.push({ key: 'c', text: 'campaign', title: `Correlated campaign: ${a.chainLabel}` })
           const r = tierForAlert({ ...a, escalationTier: undefined })
+          meta.push({ key: 't', text: r.tier, title: `Owned by ${r.tier}: ${r.reason}` })
+          if (a.status !== 'New') meta.push({ key: 's', text: a.status.toLowerCase(), title: `Status: ${a.status}` })
+          if ((a.repeatCount ?? 1) > 1) {
+            meta.push({
+              key: 'r', text: `×${a.repeatCount}`,
+              title: `Repeat alert: the same detection on the same entity fired ${a.repeatCount} times this shift. Triage it once, then consider a suppression note.`,
+            })
+          }
+          if (level !== 'all' && fits.includes(level)) meta.push({ key: 'l', text: `${level} fit`, title: `Recommended for ${level} training` })
+          if (!meta.length) return null
           return (
-            <span className={cn('rounded border px-1 font-mono text-[9px] font-bold', tierBadgeClass(r.tier))} title={`Owned by ${r.tier}: ${r.reason}`}>
-              {r.tier}
+            <span className="min-w-0 truncate text-[9px] text-sd-sec-mid">
+              {meta.map((m, i) => (
+                <span key={m.key} title={m.title}>
+                  {i > 0 ? <span className="mx-1 text-sd-sec-dim" aria-hidden>·</span> : null}
+                  {m.text}
+                </span>
+              ))}
             </span>
           )
         })()}
@@ -159,10 +158,11 @@ function QueueItem({ a, selected, onClick, level, checked, onToggleCheck }: { a:
       </div>
       <div className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-sd-ink-2">{a.title}</div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {/* the three scannable signals: severity glyph, risk score, SLA clock */}
         <SeverityBadge s={a.severity} />
-        <StatusBadge s={a.status} />
         <span className={cn('rounded border px-1 font-mono text-[9px] font-bold', riskTone(risk))} title="Risk score (Splunk RBA-style: severity + intel + asset criticality + confidence)">R:{risk}</span>
         <SlaChip a={a} />
+        {/* sensor/source + technique stay, but muted — metadata, not signals */}
         <span className={cn('font-mono text-[9px]', sourceColor(a.source))} title={`${a.productVendor ?? ''} — ${a.productName ?? a.source}`}>{a.productVendor ? `${a.productVendor} · ${a.source}` : a.source}</span>
         <span className="font-mono text-[9px] text-sd-sec-dim" title="MITRE ATT&CK technique">{a.mitreId}</span>
         <span className="ml-auto font-mono text-[9px] text-sd-sec-dim" title="Suitable analyst levels">{fits.join('/')}</span>

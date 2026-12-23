@@ -315,6 +315,14 @@ export function SocApp() {
     if (view === 'investigations') setView('training')
   }, [view, setView])
 
+  // v222 P1-11: record the last non-home workspace the analyst worked in,
+  // so Home can offer a true "Continue where you left off" (the storage
+  // key is UI state only — no progress data, safe to clear with prefs).
+  useEffect(() => {
+    if (view === 'home' || view === 'investigations') return
+    try { localStorage.setItem('btd-last-view', view) } catch { /* private mode */ }
+  }, [view])
+
   // ---- BATCH 12 desk-level controls: focus mode + shell density ----
   const [focusMode, setFocusMode] = useState(false)
   const [shellDensity, setShellDensity] = useState<ShellDensity>('comfort')

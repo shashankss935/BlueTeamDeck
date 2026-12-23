@@ -480,12 +480,12 @@ export function DetectionsView() {
                 <AreaChart data={activity} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="ioaOpen" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.45} />
-                      <stop offset="100%" stopColor="#f59e0b" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.45} />
+                      <stop offset="100%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.02} />
                     </linearGradient>
                     <linearGradient id="ioaConf" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity={0.4} />
-                      <stop offset="100%" stopColor="#10b981" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="var(--sev-verified)" stopOpacity={0.4} />
+                      <stop offset="100%" stopColor="var(--sev-verified)" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
@@ -495,8 +495,8 @@ export function DetectionsView() {
                     contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }}
                     labelStyle={{ color: 'var(--chart-tip-text)' }}
                   />
-                  <Area type="monotone" dataKey="open" name="Open" stroke="#f59e0b" strokeWidth={2} fill="url(#ioaOpen)" />
-                  <Area type="monotone" dataKey="confirmed" name="Confirmed" stroke="#10b981" strokeWidth={2} fill="url(#ioaConf)" />
+                  <Area type="monotone" dataKey="open" name="Open" stroke="var(--color-sd-cobalt-deep)" strokeWidth={2} fill="url(#ioaOpen)" />
+                  <Area type="monotone" dataKey="confirmed" name="Confirmed" stroke="var(--sev-verified)" strokeWidth={2} fill="url(#ioaConf)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

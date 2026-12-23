@@ -492,6 +492,28 @@ export function MailView() {
                         </div>
                         <div className="mt-0.5 font-mono text-[10px] text-sd-sec-mid">to {message.to.slice(0, 4).join(', ')}{message.to.length > 4 ? `, +${message.to.length - 4} more` : ''}{message.cc?.length ? ` · cc ${message.cc.join(', ')}` : ''} · {new Date(message.date).toLocaleString([], { hour12: false })}</div>
                       </div>
+                      {/* v222 P1-11: the 3-pill auth strip — the gateway's first read
+                          (pass/fail at a glance) without opening the raw source. Auth
+                          alone is never a verdict (forwarded mail fails SPF too); the
+                          drill-down stays in the Analysis tab, one click away. */}
+                      <div className="flex flex-wrap items-center gap-1.5" data-soc-guide="mail.auth-strip">
+                        {([['SPF', sel.spf], ['DKIM', sel.dkim], ['DMARC', sel.dmarc]] as const).map(([label, v]) => {
+                          const s = String(v).trim().toLowerCase()
+                          const pass = s.startsWith('pass')
+                          const fail = s.startsWith('fail') || s.startsWith('softfail')
+                          return (
+                            <span key={label} title={`${label}: ${v}`}
+                              className={cn('inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase',
+                                pass ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text'
+                                  : fail ? 'border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 text-sd-sevcrit dark:text-sd-sevcrit-soft'
+                                    : 'border-sd-line-soft bg-sd-line/30 text-sd-sec-mid')}>
+                              {label} {pass ? '✓ pass' : fail ? '✕ fail' : '· none'}
+                            </span>
+                          )
+                        })}
+                        <button className="text-[8.5px] text-sd-sec-dim underline decoration-dotted underline-offset-2 transition-colors hover:text-sd-sec-mid" onClick={() => setViewMode('analysis')}
+                          title="Authentication alone is not a verdict — forwarded mail fails SPF too. The full drill-down lives in the Analysis tab.">auth ≠ verdict — drill-down in Analysis</button>
+                      </div>
                       {/* body — reads like the inbox, not like a SOC verdict */}
                       <div className="space-y-3 rounded-lg border border-sd-line bg-sd-surface/40 px-4 py-4">
                         {message.body.map((b, i) => {

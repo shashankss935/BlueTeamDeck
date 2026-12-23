@@ -283,6 +283,9 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
             <button
               onClick={() => {
                 if (typeof localStorage === 'undefined') return
+                // v222 P1-8: destructive action names its consequence before
+                // firing — the reset clears tours/layout/density instantly.
+                if (!window.confirm('Reset desk preferences? Tours you dismissed will play again, layout snaps back to comfort density, motion/text-size/sound return to defaults. Learning progress is NOT touched.')) return
                 for (const k of [MOTION_KEY, TEXTSIZE_KEY, TIMER_KEY, 'btd-shell-focus', 'btd-shell-density', HEADSUP_KEY]) {
                   localStorage.removeItem(k)
                 }

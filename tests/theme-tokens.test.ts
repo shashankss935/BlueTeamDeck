@@ -45,7 +45,7 @@ const ALLOWED: Record<string, number> = {
   'soc/terminal-view.tsx': 31, // CRT console identity: monitor frame + per-command inks
   'soc/link-analysis/palette.tsx': 24,
   'soc/link-analysis/graph-canvas.tsx': 12,
-  'soc/network-view.tsx': 17, // SVG gradient stops on the fixed-dark canvas
+  'soc/network-view.tsx': 10, // v222 P1-10: chart series now token-based; remaining = terminal console inks on the fixed-black log canvas (dedicated terminal identity)
   'soc/intel-view.tsx': 2,
   'soc/hunt-view.tsx': 10, // exported report HTML (document.write, no app CSS)
   'soc/triage-view.tsx': 2, // v186 SPL/KQL .crt monitor frame inks
@@ -55,9 +55,9 @@ const ALLOWED: Record<string, number> = {
   'soc/link-analysis/inspector.tsx': 1,
   'soc/link-analysis/entity-rail.tsx': 1,
   'soc/interaction.tsx': 5, // canvas confetti (canvas 2D can't resolve var())
-  'soc/dashboard-view.tsx': 36, // sev ramp constants + spark data inks
-  'soc/vulns-view.tsx': 10, // sev/CVSS data ramp + gradient stops
-  'soc/detections-view.tsx': 6, // band SVG gradient stops
+  'soc/dashboard-view.tsx': 0, // v222 P1-10: full chart/spark palette sweep — SEV_COLORS + sparks + trend areas all carry sd-*/sev-* tokens now
+  'soc/vulns-view.tsx': 0, // v222 P1-10: trend/bar/severity palette all token-based
+  'soc/detections-view.tsx': 0, // v222 P1-10: IOA open/confirmed areas carry cobalt/mint tokens
   'soc/career-view.tsx': 2, // radar print palette (document identity)
   'soc/link-analysis/index.tsx': 3, // strength dot ink (graph data palette)
   'soc/bits.tsx': 1, // ACCENT_INK spark default (data ink, feeds Spark SVG)

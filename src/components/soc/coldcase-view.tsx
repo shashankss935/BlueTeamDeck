@@ -208,13 +208,20 @@ export function ColdcaseView() {
                 {c.estate ? <span className="rounded border border-sd-line-soft px-1 font-mono text-[8px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text/80">{c.estate}</span> : null}
               </div>
               <h3 className="mt-1.5 pr-14 text-[13px] font-bold leading-snug text-sd-ink">{c.title}</h3>
-              <p data-soc-guide="coldcase.timeline" className="mt-1 text-[10px] leading-relaxed text-sd-sec-mid">{c.reason}</p>
+              {/* v222 P1-11: kill the repeated boilerplate subtitle (the canned
+                  "aged out unclassified" line was 1 of 2 strings on every card).
+                  The visible line carries the UNIQUE discriminating telemetry
+                  the DTO has — aged-out delta, seal age, estate lane — and the
+                  original reason moves into the tooltip. Host / retro-IOC /
+                  verdict stay withheld by design (verdict-free drawer, grading
+                  integrity) — recorded as a deferred core-data follow-up. */}
+              <p data-soc-guide="coldcase.timeline" className="mt-1 text-[10px] leading-relaxed text-sd-sec-mid" title={c.reason}>
+                <span className="font-mono font-bold text-sd-sec-strong">{c.ageDays}d</span> in the drawer · sealed {timeAgo(c.sealedAt)}{c.estate ? <> · <span className="font-mono">{c.estate}</span> estate</> : ''}
+              </p>
 
               <div className="mt-2 flex items-center justify-between border-t border-sd-line/70 pt-2">
                 <span data-soc-guide="coldcase.evidence" className="font-mono text-[9px] text-sd-sec-dim">
-                  sealed {timeAgo(c.sealedAt)}
-                  {c.ageDays > 0 ? ` · ${c.ageDays}d old` : ''}
-                  {c.status === 'resolved' && c.resolvedAt ? ` · closed ${timeAgo(c.resolvedAt)}` : ''}
+                  {c.status === 'resolved' && c.resolvedAt ? `closed ${timeAgo(c.resolvedAt)}` : c.status === 'reopened' && c.reopenedAt ? `reopened ${timeAgo(c.reopenedAt)}` : 'sealed, unjudged'}
                 </span>
                 {c.status === 'cold' ? (
                   <Button
