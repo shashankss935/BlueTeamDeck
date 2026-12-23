@@ -41,7 +41,7 @@ import { join } from 'node:path'
 const ROOT = join(import.meta.dir, '..', 'src', 'components')
 
 const ALLOWED: Record<string, number> = {
-  'soc/aar-view.tsx': 102, // fixed-light paper document (see header)
+  'soc/aar-view.tsx': 103, // fixed-light paper document (see header) — v222 P0-8: +1 hex for the zero-data honesty line (unscored-decision note reuses the paper's #526579 ink)
   'soc/terminal-view.tsx': 31, // CRT console identity: monitor frame + per-command inks
   'soc/link-analysis/palette.tsx': 24,
   'soc/link-analysis/graph-canvas.tsx': 12,

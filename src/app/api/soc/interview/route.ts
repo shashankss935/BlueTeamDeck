@@ -7,7 +7,6 @@ import {
 } from '@/lib/soc/interview'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 // In-memory session store (same pattern as the training instance store).
 const g = globalThis as unknown as { __socInterview?: Map<string, InterviewSession> }

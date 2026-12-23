@@ -3,12 +3,6 @@ import { listAlertsNewestFirst } from '@/lib/soc/store'
 import { maybeAutoFeedTick } from '@/lib/soc/serverless-feed'
 
 export const dynamic = 'force-dynamic'
-// v211: this is the heaviest data route on the platform (it materializes
-// up to 100 full-evidence records + regex IOC extraction). Without an
-// explicit maxDuration it ran on the 10 s serverless default and cold
-// isolates 504'd — while the client swallowed the failure behind a
-// spinner that can never error out.
-export const maxDuration = 60
 
 // Mail & Malware triage aggregator (v17 → v211): every live alert that
 // carries email evidence becomes a mailbox row; every alert with

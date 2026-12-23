@@ -46,10 +46,6 @@ import { listAlertsNewestFirst, redactAlert, type PlatformAlert } from '@/lib/so
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-// v206: Hobby-safe ceiling. The stream closes itself at ~45 s via the
-// `bye` event so the function NEVER hits the wall clock — the client
-// reconnects cleanly instead of seeing a hard drop.
-export const maxDuration = 60
 
 /** stream heartbeat — also the generation heartbeat while connected */
 const TICK_MS = 2500

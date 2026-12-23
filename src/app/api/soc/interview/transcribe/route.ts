@@ -10,7 +10,6 @@ import { asrQuotaAcquire, asrQuotaReportOk, asrQuotaReportRateLimited } from '@/
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 // ============================================================
 // v40 Interview Room — candidate speech (ASR), quota-paced.

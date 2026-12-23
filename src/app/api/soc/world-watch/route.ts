@@ -4,7 +4,6 @@ import { getWorldWatchReports } from '@/lib/soc/store'
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 // GET — radar scan history (newest first)
 export async function GET() {

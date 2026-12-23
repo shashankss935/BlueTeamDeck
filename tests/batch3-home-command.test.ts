@@ -51,7 +51,7 @@ describe('B3.1 — floorCounts is the one source of truth', () => {
 
   test('source: Home consumes floorCounts — no inline critical formula left', () => {
     const home = read('src/components/soc/home-view.tsx')
-    expect(home).toContain("import { floorCounts } from '@/lib/soc/shared/floor-counts'")
+    expect(home).toMatch(/import \{ floorCounts[^}]*\} from '@\/lib\/soc\/shared\/floor-counts'/)
     expect(home).toContain('const counts = floorCounts(alerts)')
     expect(home).toContain('const openCriticals = counts.critical')
     expect(home).not.toContain("alerts.filter((a) => a.severity === 'Critical'")
@@ -59,7 +59,7 @@ describe('B3.1 — floorCounts is the one source of truth', () => {
 
   test('source: Command Center consumes floorCounts — no inline critical/high formulas left', () => {
     const dash = read('src/components/soc/dashboard-view.tsx')
-    expect(dash).toContain("import { floorCounts } from '@/lib/soc/shared/floor-counts'")
+    expect(dash).toMatch(/import \{ floorCounts[^}]*\} from '@\/lib\/soc\/shared\/floor-counts'/)
     expect(dash).toContain('const counts = floorCounts(alerts)')
     expect(dash).toContain('const { critical, high } = counts')
     expect(dash).not.toContain("alerts.filter((a) => a.severity === 'Critical' && a.status !== 'Resolved').length")

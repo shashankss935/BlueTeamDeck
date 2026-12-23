@@ -19,7 +19,6 @@ import { maybeAutoFeedTick } from '@/lib/soc/serverless-feed'
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 export async function POST(req: Request) {
   const g = await guard(req, { route: 'ai-assist', limit: 20, windowMs: 60_000, maxBodyBytes: 262_144 })

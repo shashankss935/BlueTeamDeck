@@ -11,7 +11,6 @@ import { withVoiceModel } from '@/lib/soc/ai-model'
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 // ============================================================
 // v129 Voice Tutor — POST /api/soc/tutor/ask { audio_base64 }

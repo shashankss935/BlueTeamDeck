@@ -14,7 +14,6 @@ import { runAiTask, AI_TASKS, type AiTask } from '@/lib/soc/ai-tasks'
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 export async function POST(req: Request) {
   // v199 U2: platform-wide guard — per-IP throttle (generous: every AI

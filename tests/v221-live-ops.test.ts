@@ -64,8 +64,12 @@ describe('v221 Live-Ops — heads-up signal cards', () => {
   test('L5. capped at 2, self-dismiss in 7s, settings-toggleable, focus-hidden', () => {
     expect(src).toContain('MAX_CARDS = 2')
     expect(src).toContain('DISMISS_MS = 7000')
-    expect(src).toContain("readStored(HEADSUP_KEY, 'on') !== 'off'")
-    expect(src).toContain('focusMode || !cards.length')
+    // v222 P0-3: the pref defaults per GROUP when the user never chose —
+    // Learn-group views default OFF, everything else ON; explicit choice
+    // (any stored value) still rules.
+    expect(src).toContain("readStored(HEADSUP_KEY, '')")
+    expect(src).toContain('LEARN_VIEWS.has(view)')
+    expect(src).toContain('focusMode || sessionLive || !cards.length')
   })
 
   test('L6. first hydration is silent — no load-time card spam', () => {
@@ -80,8 +84,12 @@ describe('v221 Live-Ops — heads-up signal cards', () => {
   })
 
   test('L8. the doctrine is documented in the component itself', () => {
+    // v222 P0-3: the zero-popup doctrine evolved — cards are an opt-out
+    // live-ops surface (group defaults), the bell stays the log of truth,
+    // and every event is still logged there.
     expect(src).toMatch(/logged in the bell|log of truth/)
-    expect(src).toContain('zero-popup')
+    expect(src).toContain('pointer-events-none')
+    expect(src).toContain('data-session-live')
   })
 })
 

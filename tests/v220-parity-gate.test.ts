@@ -99,7 +99,7 @@ const row = (id: string, cat: string, label: string, check: () => boolean) =>
   })
   row('S-45', 'shell', 'v221: ambient desk layer (glows + grid + scanline) motion-gated', () => has(css, '.desk-ambient') && has(css, 'ambient-drift') && has(css, 'desk-scan') && /data-motion='off'\] \.desk-ambient::before/.test(css))
   row('S-46', 'shell', 'v221: crit-edge pulse + engine-live attrs honest (store-derived)', () => has(app, 'data-critedge') && has(app, 'data-engine-live') && has(app, "a.status === 'New' && a.severity === 'Critical'") && has(css, 'crit-edge-pulse'))
-  row('S-47', 'shell', 'v221: rail live hints — hover swaps icon for real module numbers', () => has(app, 'railHints') && has(app, 'rm-hint') && has(css, '.rm-hint') && has(app, 'metrics.openAlerts'))
+  row('S-47', 'shell', 'v221: rail live hints — hover swaps icon for real module numbers (v222: the canonical canon selector replaced raw metrics.openAlerts)', () => has(app, 'railHints') && has(app, 'rm-hint') && has(css, '.rm-hint') && has(app, 'canon.open') && has(app, 'canon.newCount'))
   row('S-48', 'shell', 'v221: two-key goto (g+letter) with the shared GOTO map + armed chip', () => has(app, 'GOTO_KEYS') && has(app, 'gotoArmed') && has(read('src/lib/soc/shared/shortcuts.ts'), 'GOTO_KEYS') && has(read('src/components/soc/shortcuts-overlay.tsx'), 'GOTO_SHORTCUTS'))
   row('S-49', 'shell', 'v221: desk sound cues — rank-up + SLA breach + Settings row', () => {
     const a = read('src/lib/soc/audio-cue.ts')

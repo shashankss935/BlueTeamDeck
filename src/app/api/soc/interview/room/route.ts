@@ -25,7 +25,6 @@ import { readResume } from '@/lib/soc/interview-resume-ai'
 import { throttleOk, tooMany, clientIp } from '@/lib/soc/shared/rate-limit'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 // ============================================================
 // v40 Interview Room — the MERGED 3-round interview process.
