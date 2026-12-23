@@ -24,6 +24,9 @@
 //     the top serverless engine state to "Engine ON · Live" (exact
 //     substring swaps, idempotent — no-ops on the already-normalized
 //     payload).
+//   • v220.1 hotfix layer (runs in BOTH modes): strips the 12 route-level
+//     `export const maxDuration = 60` exports (see the normalizeTree
+//     comment for the why) — idempotent, exact substring swaps.
 //   • 8 hard sha256 pins (7 parts + tar) (5 parts + concatenated tar); hard failure
 //     with a clear message if the transport site is unreachable or
 //     a hash drifts (no silent fallback to a half-built app).
@@ -172,11 +175,46 @@ function copyTree(from, to) {
 //      as the platform's server-side auto feed + SSE push stream
 //      (verified live on production), so the badge/hud say the engine
 //      is ON. Exact substring swaps — never regex, no collateral edits.
+//   3. v220.1 hotfix — the 12 route-level `export const maxDuration = 60`
+//      exports are stripped. A per-route maxDuration gives each route its
+//      own function config fingerprint, and the platform stopped merging
+//      those into the shared bundle: patchBuild failed with "No more than
+//      12 Serverless Functions can be added to a Deployment on the Hobby
+//      plan" (12 custom-config routes + the default bundle > 12). With
+//      Fluid compute the project default timeout is 300 s, so the default
+//      is a strict upgrade over the 60 s pin for every stripped route.
+//      Exact substring swaps — the two routes whose ceiling had an
+//      explanatory comment (stream, mail) lose the comment with it so the
+//      code does not lie.
 function normalizeTree() {
   const staleMiddleware = join(REPO, 'src', 'middleware.ts')
   if (existsSync(staleMiddleware)) {
     rmSync(staleMiddleware)
     console.log('[fetch-overlay] normalize: removed deprecated src/middleware.ts (src/proxy.ts supersedes it)')
+  }
+  // v220.1 hotfix (item 3 above): one patchFile per route — stream and
+  // mail lose comment+export in one block; the other ten lose the bare
+  // export line. patchFile is exact-substring and idempotent, so a second
+  // run on an already-normalized tree is a no-op.
+  const maxDurationStrip = [
+    ['stream', [['// v206: Hobby-safe ceiling. The stream closes itself at ~45 s via the\n// `bye` event so the function NEVER hits the wall clock — the client\n// reconnects cleanly instead of seeing a hard drop.\nexport const maxDuration = 60\n', '']]],
+    ['mail', [["// v211: this is the heaviest data route on the platform (it materializes\n// up to 100 full-evidence records + regex IOC extraction). Without an\n// explicit maxDuration it ran on the 10 s serverless default and cold\n// isolates 504'd — while the client swallowed the failure behind a\n// spinner that can never error out.\nexport const maxDuration = 60\n", '']]],
+    ['ai', [['export const maxDuration = 60\n', '']]],
+    ['ai-assist', [['export const maxDuration = 60\n', '']]],
+    ['tutor/voice', [['export const maxDuration = 60\n', '']]],
+    ['tutor/stream', [['export const maxDuration = 60\n', '']]],
+    ['tutor/ask', [['export const maxDuration = 60\n', '']]],
+    ['world-watch', [['export const maxDuration = 60\n', '']]],
+    ['interview', [['export const maxDuration = 60\n', '']]],
+    ['interview/voice', [['export const maxDuration = 60\n', '']]],
+    ['interview/transcribe', [['export const maxDuration = 60\n', '']]],
+    ['interview/room', [['export const maxDuration = 60\n', '']]],
+  ]
+  for (const [r, pairs] of maxDurationStrip) {
+    const p = join(REPO, 'src', 'app', 'api', 'soc', ...r.split('/'), 'route.ts')
+    if (patchFile(p, pairs)) {
+      console.log(`[fetch-overlay] normalize: maxDuration=60 export stripped (${r}/route.ts) — the Fluid 300 s default applies`)
+    }
   }
   if (patchFile(join(REPO, 'src', 'components', 'soc', 'soc-app.tsx'), [
     ["? 'Online-Live' :", "? 'Engine ON · Live' :"],
