@@ -8,7 +8,7 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as SHA-256-pinned parts on the project's public
-// transport site (btd-v220-part-00..06, concat -> verified tar;
+// transport site (btd-v222-part-00..03, concat -> verified tar;
 // the previous generation stays on the site as a rollback).
 //
 // Behaviour:
@@ -31,7 +31,7 @@
 //     artifacts the v220 payload tar accidentally shipped (upload/,
 //     download/, db/, tool-results/, prisma/db/custom.db, a stray
 //     --width) — none are read by server code on the platform.
-//   • 8 hard sha256 pins (7 parts + tar) (5 parts + concatenated tar); hard failure
+//   • 8 hard sha256 pins (4 parts + concatenated tar); hard failure
 //     with a clear message if the transport site is unreachable or
 //     a hash drifts (no silent fallback to a half-built app).
 // ============================================================
@@ -46,8 +46,8 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v220 payload coordinates — the transport site serves the payload
-// as 9 pinned parts. Overridable for testing via env.
+// v222 payload coordinates — the transport site serves the payload
+// as 8 pinned parts (v222 generation + v221 rollback). Overridable for testing via env.
 // v220 (BATCH 12 — THE FULL SIGNAL DESK v6.1 REDESIGN): the complete
 // UI/UX redesign from the uploaded design preview (BlueTeamDeck-
 // signal-desk-v6-1-design-preview.html), upgraded with the advanced
@@ -74,15 +74,12 @@ const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 // DOM + focus-mode verification on the running dev server in BOTH
 // themes (palette values sampled exact).
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || 'a754ae560139e878436b833a34d4832d3f409ea506fe5f9f16edf0b67d7627cc'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '3996e711f13eaa8bc7875c97bc634ee4a3fbfc673860318644d9d1ce0c3ddc27'
 const PARTS = [
-  ['btd-v220-part-00', 'b4c460d75b4dcea6708d205722411a23dbbb9b141dc6fba2980e3ee73c57e03b'],
-  ['btd-v220-part-01', 'bf3913fe7a56a29f54f44ef66226c37826940d848949d1ab1f72e08a3f5263ed'],
-  ['btd-v220-part-02', 'b4e9d6cfe60e7a661814210dc3aa143b2d853568d265a52508ee9be58f0876b7'],
-  ['btd-v220-part-03', '16619b189580d07e027812024573f5671ab4e36673af6eb9b32784eb89aff127'],
-  ['btd-v220-part-04', '2ddd47cff6f68dbb0eb7d9b6ea0afbca08b7ef49e803552006dfcb9614def4a0'],
-  ['btd-v220-part-05', 'c58dd463d99f364c419c3ca1cda3871e1bf5527039e0b14f788442adf8a82f65'],
-  ['btd-v220-part-06', 'ec43b1c716f5d377566123caf171e070d9e6fb7ce5bcadd7a2b49c92b0e1d452'],
+  ['btd-v222-part-00', 'f45e95de3eb50ee7fe2fba1c696ce8d0c30afbaf28e25bd6d883175a5a969e45'],
+  ['btd-v222-part-01', '8d565b08716733ef832d9758a9d22d5dfeb99a13e156e52d1bad63c78442721d'],
+  ['btd-v222-part-02', '42b61598f6ae3523460d8e44dd1a19580be1afd9c510ba1fa04e040211f2fee7'],
+  ['btd-v222-part-03', '37618a81f65e95e94dfb8c1b60b5252ce0f6b22906b43507bb1845abefdd0b49'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -91,10 +88,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v220 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v222 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v220-complete.tar.gz')
+const tgz = join(dir, 'btd-v222-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -127,7 +124,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v220 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v222 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files

@@ -123,3 +123,4 @@ prisma/generated/
 /--width
 scripts/**/body*.pdf
 scripts/**/cover.pdf
+transport-stage*/
