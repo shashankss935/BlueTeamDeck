@@ -119,3 +119,15 @@ publicly-verified v221 payload (download + sha256 + extract, commit
 1bb386f), so local == production again. Nothing shipped was affected:
 the transport site, the GitHub push and the Vercel build all live
 outside the sandbox.
+
+## Post-recycle hardening (2026-12-23, second occurrence)
+
+The sandbox recycle rolled the local tree back a second time; the tree
+was restored byte-exact from the shipped v221 payload (commits
+1bb386f + e0cee99) and the recurring local-seed failure got a CLASS
+fix: `tests/seed-guard.mjs` (bunfig `[test] preload`) counts the
+tables in `db/custom.db` against the gated seed and restores it with
+a byte copy when a snapshot restored a stale generation. Verified by
+planting a deliberately broken 1-table seed: the full suite
+self-healed and ran **2278 pass / 0 fail**. Payload-side only — no
+production impact; the next payload generation carries it.
