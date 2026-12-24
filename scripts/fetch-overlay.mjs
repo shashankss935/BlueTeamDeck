@@ -8,8 +8,8 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as SHA-256-pinned parts on the project's public
-// transport site (btd-v221-part-00..03, concat -> verified tar;
-// the v220 generation stays on the site as a rollback).
+// transport site (btd-v222-part-00..03, concat -> verified tar;
+// the previous generation stays on the site as a rollback).
 //
 // Behaviour:
 //   • NO-OP as soon as the tree is complete (src/app/layout.tsx
@@ -31,39 +31,9 @@
 //     artifacts the v220 payload tar accidentally shipped (upload/,
 //     download/, db/, tool-results/, prisma/db/custom.db, a stray
 //     --width) — none are read by server code on the platform.
-//   • 8 hard sha256 pins (4 parts + tar) — hard failure
+//   • 8 hard sha256 pins (4 parts + concatenated tar); hard failure
 //     with a clear message if the transport site is unreachable or
 //     a hash drifts (no silent fallback to a half-built app).
-// ============================================================
-//
-// v221 (BATCH 13 — SIGNAL DESK v6.2 · LIVE-OPS LAYER): the v220 tree
-// upgraded with the Live-Ops dynamics batch, UI-only (core engine, 57
-// API routes, 26 Prisma models, hash routes, the 11 preserved
-// localStorage keys all untouched):
-//   • SignalHeadsUp — capped live-alert cards bottom-right (max 2,
-//     7 s self-dismiss, hover pauses, click deep-links into Triage,
-//     focus-mode hides, Settings toggle; the bell stays the log of
-//     truth; subscription-fed, first hydration silent).
-//   • SlaGauge — the worst-open-alert SLA arc in the rail (shared
-//     lib/soc/sla math, once-per-id breach sound cue).
-//   • Rail live hints — hover swaps the module icon for the module's
-//     real queue/incident/streak numbers.
-//   • Ambient desk layer — drifting cobalt/orange glows over a faint
-//     ops grid + engine-live top scanline + critical-edge pulse;
-//     every piece data-motion AND prefers-reduced-motion gated.
-//   • Two-key goto (g + letter) via the shared GOTO_KEYS map; the '?'
-//     sheet documents it (drift-proofed by shortcutTablesConsistent).
-//   • Desk sound cues — rank-up fanfare + SLA-breach double-beep via
-//     the v33 opt-in audio flag, now with its Settings > Sound row.
-//   • Repairs: stale link-analysis/palette.ts shadow removed (it
-//     blocked tsc), package-lock resynced (docx), bunfig test root
-//     pinned (stray backups/ test copies), and THE PACKAGING REPAIR
-//     AT THE SOURCE — the 158 workspace artifacts that broke both v220
-//     deploys are untracked, so this payload is 54.6 MB vs v220's
-//     111.6 MB and the v220.2 build-junk strip below is now a no-op
-//     safety net, not a required workaround.
-//   Gates: lint 0, tsc 0, 2278/2278 tests, production build exit 0,
-//     24/24 live browser checks (scripts/v221-verify.mjs).
 // ============================================================
 
 import { createHash } from 'node:crypto'
@@ -76,8 +46,8 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v220 payload coordinates — the transport site serves the payload
-// as 9 pinned parts. Overridable for testing via env.
+// v222 payload coordinates — the transport site serves the payload
+// as 8 pinned parts (v222 generation + v221 rollback). Overridable for testing via env.
 // v220 (BATCH 12 — THE FULL SIGNAL DESK v6.1 REDESIGN): the complete
 // UI/UX redesign from the uploaded design preview (BlueTeamDeck-
 // signal-desk-v6-1-design-preview.html), upgraded with the advanced
@@ -104,12 +74,12 @@ const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 // DOM + focus-mode verification on the running dev server in BOTH
 // themes (palette values sampled exact).
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '96ad9be3d63af291ae78463e261dfba36f91f346b0386028eefc9b70b3566d7a'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '3996e711f13eaa8bc7875c97bc634ee4a3fbfc673860318644d9d1ce0c3ddc27'
 const PARTS = [
-  ['btd-v221-part-00', '00680d31dbda43ecf522b4f72c33115879d8a9da3253edfef1e3edb932358a2d'],
-  ['btd-v221-part-01', 'ec631429f5fa0e9c4331322824f03ad97bbefa339e007eb7cc9764a34f19622d'],
-  ['btd-v221-part-02', 'e30ded82afa9942865abfebe3b909772cb0f38afe141f798e0ad66b1687d204c'],
-  ['btd-v221-part-03', '1c70a4ed78b4f8fce09c1a31b28bba1abf699c32bcca6052da0618bd019aa9af'],
+  ['btd-v222-part-00', 'f45e95de3eb50ee7fe2fba1c696ce8d0c30afbaf28e25bd6d883175a5a969e45'],
+  ['btd-v222-part-01', '8d565b08716733ef832d9758a9d22d5dfeb99a13e156e52d1bad63c78442721d'],
+  ['btd-v222-part-02', '42b61598f6ae3523460d8e44dd1a19580be1afd9c510ba1fa04e040211f2fee7'],
+  ['btd-v222-part-03', '37618a81f65e95e94dfb8c1b60b5252ce0f6b22906b43507bb1845abefdd0b49'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -118,10 +88,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v221 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v222 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v221-complete.tar.gz')
+const tgz = join(dir, 'btd-v222-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -154,7 +124,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v221 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v222 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files
