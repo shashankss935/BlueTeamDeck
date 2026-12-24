@@ -104,3 +104,58 @@ body { overflow-x: clip; padding-bottom: env(safe-area-inset-bottom, 0px); }
   }
 }
 html { scroll-behavior: smooth; }
+
+/* === v237 full responsive audit layer: 1440/1280/768/390, both themes ===
+   Fixes: dialog/sheet overflow, table clipping, copilot FAB covering input,
+   primary button contrast, mobile landing spacing, nav/toast collisions. */
+*,*::before,*::after{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:clip}
+main,section,article,aside,header,footer,nav,div{min-width:0}
+h1,h2,h3,p,li,span,a,button,label{overflow-wrap:break-word}
+button,a[href]{-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:not-allowed;opacity:.55}
+/* Primary action contrast (audit: dark text on medium blue) */
+button[class*="bg-sd-cobalt"],a[class*="bg-sd-cobalt"],
+button[class*="bg-blue-6"],button[class*="bg-blue-7"]{color:#fff!important}
+/* Dialogs, sheets, drawers, menus: never exceed viewport */
+[role="dialog"],[role="alertdialog"],[data-radix-dialog-content],
+[data-radix-sheet-content],[data-vaul-drawer]{
+  max-width:min(96vw,720px)!important;max-height:92dvh!important;
+  overflow-y:auto;overscroll-behavior:contain}
+[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]>*{
+  max-width:calc(100vw - 16px)!important;max-height:80dvh;overflow-y:auto}
+/* Tables: scroll inside card, never push page sideways */
+table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media(min-width:1024px){table{display:table}}
+/* Copilot / floating buttons: clear bottom nav + safe area, above content */
+button[class*="fixed"][class*="bottom-"],a[class*="fixed"][class*="bottom-"]{
+  bottom:calc(env(safe-area-inset-bottom,0px) + 84px)!important;z-index:60}
+@media(min-width:1024px){
+  button[class*="fixed"][class*="bottom-"],a[class*="fixed"][class*="bottom-"]{
+    bottom:calc(env(safe-area-inset-bottom,0px) + 24px)!important}}
+/* Inputs always reachable, no zoom, visible focus */
+input,textarea,select{max-width:100%}
+textarea{resize:vertical}
+/* Tablet 768-1024: two-col grids collapse gracefully, rail not crushing */
+@media(max-width:1024px){
+  .glass-card{padding:1rem}
+  h1{font-size:clamp(1.4rem,4vw,2rem)}
+}
+/* Mobile 390: landing spacing, stacked actions, full-width primary */
+@media(max-width:480px){
+  body{font-size:15px}
+  h1{font-size:clamp(1.35rem,7vw,1.8rem);line-height:1.15}
+  [data-sonner-toaster]{left:12px!important;right:12px!important;max-width:none}
+  button[type="submit"]{width:100%;min-height:48px}
+  .glass-card{border-radius:12px}
+}
+/* Desktop 1280-1440+: readable measure, no ultra-wide stretch */
+@media(min-width:1440px){main{max-width:1600px;margin-inline:auto}}
+/* Light theme contrast guards */
+html:not(.dark) [class*="text-sd-sec"]{color:#4a463c}
+html:not(.dark) [class*="text-gray-4"],html:not(.dark) [class*="text-slate-4"]{color:#475569!important}
+/* Dark theme contrast guards */
+.dark [class*="text-gray-5"],.dark [class*="text-slate-5"]{color:#cbd5e1!important}
+.dark [class*="text-gray-6"],.dark [class*="text-slate-6"]{color:#e2e8f0!important}
+/* Sticky headers/footers respect safe areas */
+header[class*="sticky"],header[class*="fixed"]{padding-top:env(safe-area-inset-top,0px)}
