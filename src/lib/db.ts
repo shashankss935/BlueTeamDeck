@@ -131,18 +131,32 @@ const baseClient: PostgresClient =
 
 // v224.1 SELF-HEALING GATE — see the block comment above. sqlite starts
 // confirmed (the seed is schema-complete); postgres confirms via the
-// guard. Throttle: a failed attempt is not retried more often than
-// every 60s per instance; only one attempt runs at a time even if the
-// 4s wait cap fires while the attempt continues in the background.
-const ENSURE_RETRY_THROTTLE_MS = 60_000
-const ENSURE_BUDGET_MS = 4_000
+// guard. v232: throttle is 5s (a 60s throttle left a warm instance
+// serving P2021 for a minute after a busy/gave-up ensure — guest
+// redeem, 2026-12-24), concurrent operations AWAIT the in-flight
+// attempt instead of racing ahead to a missing table, and the wait
+// budget is 10s: it is only ever spent when the schema is genuinely
+// unprovisioned, where proceeding anyway is a guaranteed P2021.
+// A confirmed schema costs one boolean check, as before.
+const ENSURE_RETRY_THROTTLE_MS = 5_000
+const ENSURE_BUDGET_MS = 10_000
 let schemaConfirmed = kind !== 'postgres'
 let ensureInflight: Promise<boolean> | null = null
 let ensureLastStart = 0
 
 async function schemaGate(): Promise<void> {
   if (schemaConfirmed) return
-  if (ensureInflight) return // one gate attempt at a time; never queue ops behind it
+  if (ensureInflight) {
+    // Await the single in-flight attempt (capped): racing ahead is
+    // how concurrent cold-start operations hit the not-yet-created
+    // table (P2021) while provisioning was still running.
+    const ok = await Promise.race([
+      ensureInflight,
+      new Promise<false>((r) => setTimeout(() => r(false), ENSURE_BUDGET_MS)),
+    ]).catch(() => false)
+    if (ok) schemaConfirmed = true
+    return
+  }
   if (Date.now() - ensureLastStart < ENSURE_RETRY_THROTTLE_MS) return
   ensureLastStart = Date.now()
   const attempt = ensureSchema(baseClient, { budgetMs: ENSURE_BUDGET_MS })
@@ -156,7 +170,6 @@ async function schemaGate(): Promise<void> {
   try {
     // Cap how long any single operation waits on provisioning; the
     // attempt continues in background and confirms schema when done.
-    // Auth tables already exist, so login must not stall behind it.
     const ok = await Promise.race([
       attempt,
       new Promise<false>((r) => setTimeout(() => r(false), ENSURE_BUDGET_MS)),

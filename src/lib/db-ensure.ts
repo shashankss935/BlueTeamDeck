@@ -1,6 +1,13 @@
 // ============================================================
 // U1 hardening (v211.2.1) — the RUNTIME schema guard.
 // v224.1 hardening: fast path + try-lock + transient retry.
+// v232 hardening: busy losers poll until the budget deadline (never
+// give up after 2 backoffs while a winner is still provisioning —
+// that surfaced P2021 on guest redeem, 2026-12-24), the fast path
+// verifies sentinel tables actually exist (a recorded migration
+// whose tables are missing is repaired with additive-only DDL),
+// and the provisioning transaction carries lock/statement timeouts
+// so a lock-blocked ALTER cannot hold the advisory lock hostage.
 //
 // Why this exists: the v211.2 root fix provisions the production
 // Postgres at BUILD time (scripts/ensure-seed.mjs runs `prisma
@@ -86,7 +93,12 @@ const TRANSIENT_CODES = new Set(['P1001', 'P1004', 'P2024', 'P2028', 'P2037'])
 /** Message-level fallbacks: transient engine errors that arrive without
  *  a Prisma error code (network stack classes seen in the same logs). */
 const TRANSIENT_MESSAGE_RE =
-  /Can't reach database server|Timed out fetching a new connection|too many connections|Connection terminated|Connection closed|ECONNRESET|ETIMEDOUT|socket hang up|Connection ended unexpectedly/i
+  /Can't reach database server|Timed out fetching a new connection|too many connections|Connection terminated|Connection closed|ECONNRESET|ETIMEDOUT|socket hang up|Connection ended unexpectedly|lock timeout|deadlock detected|canceling statement due to lock timeout/i
+
+/** Postgres SQLSTATEs (surfaced via Prisma meta.code) that mean
+ *  "retry shortly": lock_not_available, deadlock_detected,
+ *  query_canceled (statement_timeout). */
+const TRANSIENT_PG_CODES = new Set(['55P03', '40P01', '57014'])
 
 /** True when the error is a cold-start blip worth retrying, false when
  *  it is permanent (bad DDL, auth, config). Exported for unit tests. */
@@ -97,6 +109,7 @@ export function prismaErrorCode(e: unknown): string {
 export function isTransientDbError(e: unknown): boolean {
   const err = e as { code?: string; message?: string }
   if (err?.code && TRANSIENT_CODES.has(err.code)) return true
+  if (TRANSIENT_PG_CODES.has(prismaErrorCode(e))) return true
   return !!(err?.message && TRANSIENT_MESSAGE_RE.test(err.message))
 }
 /** Make DDL idempotent so a partially-applied migration can finish and
@@ -107,6 +120,26 @@ export function idempotentStatement(stmt: string): string {
     .replace(/CREATE UNIQUE INDEX (?!IF NOT EXISTS)/i, 'CREATE UNIQUE INDEX IF NOT EXISTS ')
     .replace(/CREATE INDEX (?!IF NOT EXISTS)/i, 'CREATE INDEX IF NOT EXISTS ')
     .replace(/(ALTER TABLE\s+"[^"]+"\s+ADD COLUMN\s+)(?!IF NOT EXISTS)/gi, '$1IF NOT EXISTS ')
+}
+
+/** True when a statement is purely additive DDL that is safe to
+ *  re-run against a live database (idempotentStatement makes each
+ *  one IF NOT EXISTS). Anything else — DELETE/UPDATE/DROP/data
+ *  backfills — is NEVER replayed by the repair path. */
+export function isAdditiveStatement(stmt: string): boolean {
+  const sql = stmt.replace(/^(?:\s*--[^\n]*\n)+/, '').trim()
+  return (
+    /^CREATE TABLE (IF NOT EXISTS )?"[^"]+"/i.test(sql) ||
+    /^CREATE (UNIQUE )?INDEX (IF NOT EXISTS )?"[^"]+"/i.test(sql) ||
+    /^ALTER TABLE "[^"]+" ADD COLUMN (IF NOT EXISTS )?"[^"]+"/i.test(sql)
+  )
+}
+
+/** Table names a migration creates (its sentinel tables). */
+export function createdTables(sql: string): string[] {
+  const out: string[] = []
+  for (const m of sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?"([^"]+)"/gi)) out.push(m[1]!)
+  return out
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -200,6 +233,22 @@ export async function recordedMigrationNames(client: ClientLike): Promise<Set<st
   }
 }
 
+/** Which of the given tables are MISSING from the public schema.
+ *  null = cannot tell (transient error) — callers treat that as
+ *  "unknown", never as "present", when deciding the fast path. */
+export async function missingTables(client: ClientLike, tables: string[]): Promise<string[] | null> {
+  if (!tables.length) return []
+  try {
+    const rows = (await client.$queryRawUnsafe(
+      `SELECT "tablename" FROM "pg_tables" WHERE "schemaname" = 'public'`,
+    )) as Array<{ tablename?: string }>
+    const present = new Set(rows.map((r) => String(r?.tablename ?? '')).filter(Boolean))
+    return tables.filter((t) => !present.has(t))
+  } catch {
+    return null
+  }
+}
+
 // Non-secret diagnostic summary (outcome, counts, Prisma error code, migration folder name).
 let lastEnsureDiag = 'unrun'
 export function getLastEnsureDiag(): string {
@@ -214,7 +263,11 @@ type EnsureAttempt = 'ready' | 'busy' | 'transient' | 'permanent'
  * fast path. Try-locks; a loser exits instantly instead of blocking
  * behind the winner (P2028 class). Returns the attempt outcome.
  */
-async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promise<EnsureAttempt> {
+async function provisionOnce(
+  client: ClientLike,
+  files: MigrationFile[],
+  repairNames: ReadonlySet<string> = new Set(),
+): Promise<EnsureAttempt> {
   let currentFile = 'lock'
   try {
     let lockHeld = false
@@ -232,6 +285,14 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
         const lv = String(got?.[0]?.lock ?? '').trim().toLowerCase()
         lockHeld = lv === 't' || lv === 'true'
         if (!lockHeld) return // another instance is provisioning — leave NOW
+        // Bound every DDL wait: an ALTER TABLE queued behind live
+        // AuthSession traffic must fail fast (55P03, transient) and
+        // release the advisory lock for a retry, instead of holding
+        // it while every other instance reports 'busy' and serves
+        // P2021. Best-effort: a proxy rejecting SET LOCAL must not
+        // block provisioning itself.
+        await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = '2500ms'`).catch(() => 0)
+        await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '12000ms'`).catch(() => 0)
         currentFile = 'migrations_table'
         await tx.$executeRawUnsafe(MIGRATIONS_TABLE_DDL)
         for (const file of files) {
@@ -240,16 +301,25 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
             'SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = $1 AND "finished_at" IS NOT NULL LIMIT 1',
             file.name,
           )) as unknown[]
-          if (applied.length) continue
+          const repairing = applied.length > 0 && repairNames.has(file.name)
+          if (applied.length && !repairing) continue
           // A row with finished_at NULL is a FAILED migration attempt
           // (e.g. build-time `prisma migrate deploy` P3018). It must not
           // count as applied: clear it so the fixed migration below can
           // apply and record a clean row.
-          await tx.$executeRawUnsafe(
-            'DELETE FROM "_prisma_migrations" WHERE "migration_name" = $1 AND "finished_at" IS NULL',
-            file.name,
+          if (!repairing) {
+            await tx.$executeRawUnsafe(
+              'DELETE FROM "_prisma_migrations" WHERE "migration_name" = $1 AND "finished_at" IS NULL',
+              file.name,
+            )
+          }
+          // Repair of a recorded-but-missing migration replays ONLY
+          // its additive DDL (CREATE TABLE/INDEX, ADD COLUMN — all
+          // IF NOT EXISTS after idempotentStatement); data statements
+          // such as 2_email_roles' DELETE are never replayed.
+          const statements = splitStatements(file.sql).filter(
+            (stmt) => !repairing || isAdditiveStatement(stmt),
           )
-          const statements = splitStatements(file.sql)
           let tolerated = 0
           for (const stmt of statements) {
             const sql = idempotentStatement(stmt).replace(/^(?:\s*--[^\n]*\n)+/, '').trim()
@@ -277,6 +347,10 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
               if (useSavepoint) await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT btd_stmt').catch(() => {})
               throw e
             }
+          }
+          if (repairing) {
+            console.log(`[db-ensure] repaired recorded migration ${file.name}: additive DDL re-applied (sentinel table was missing)`)
+            continue
           }
           await tx.$executeRawUnsafe(
             `INSERT INTO "_prisma_migrations" ("id", "checksum", "finished_at", "migration_name", "applied_steps_count")
@@ -344,51 +418,89 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
     return true // nothing to provision — trivially ready
   }
   const client = rawClient as ClientLike
-  const backoffs = opts.backoffs ?? [250, 750]
-  const busyWaitMs = opts.busyWaitMs ?? 1_000
-  const deadline = Date.now() + (opts.budgetMs ?? 6_000)
+  const backoffs = opts.backoffs ?? [250, 750, 1_500]
+  const busyWaitMs = opts.busyWaitMs ?? 500
+  const deadline = Date.now() + (opts.budgetMs ?? 10_000)
 
-  // ---- fast path: verify EVERY committed migration name is recorded ----
-  const recorded = await recordedMigrationNames(client)
-  if (recorded !== null && files.every((f) => recorded.has(f.name))) {
-    lastEnsureDiag = `fast-path:${recorded.size}:${files.length}`
-    console.log('[db-ensure] schema ready (postgres, fast path — all migrations recorded)')
-    return true
+  // Sentinel tables = every table any committed migration creates.
+  // The fast path must verify they EXIST, not only that migration
+  // names are recorded: a recorded-but-missing table (restore,
+  // manual drop, a record written without its DDL) otherwise reads
+  // as "ready" forever and every query on it dies with P2021.
+  const sentinel = [...new Set(files.flatMap((f) => createdTables(f.sql)))]
+  const repairNamesFor = (missing: string[] | null): Set<string> =>
+    new Set(
+      missing?.length
+        ? files.filter((f) => createdTables(f.sql).some((t) => missing.includes(t))).map((f) => f.name)
+        : [],
+    )
+  const confirmedReady = async (): Promise<boolean> => {
+    const recorded = await recordedMigrationNames(client)
+    if (recorded === null || !files.every((f) => recorded.has(f.name))) return false
+    const missing = await missingTables(client, sentinel)
+    return missing !== null && missing.length === 0
   }
 
-  // ---- full path: try-lock transaction + bounded transient retries ----
-  for (let attempt = 0; ; attempt++) {
+  // ---- fast path: every migration recorded AND its tables present ----
+  {
+    const recorded = await recordedMigrationNames(client)
+    if (recorded !== null && files.every((f) => recorded.has(f.name))) {
+      const missing = await missingTables(client, sentinel)
+      if (missing !== null && missing.length === 0) {
+        lastEnsureDiag = `fast-path:${recorded.size}:${files.length}`
+        console.log('[db-ensure] schema ready (postgres, fast path — all migrations recorded, sentinel tables present)')
+        return true
+      }
+      if (missing?.length) {
+        console.error(`[db-ensure] migrations recorded but sentinel tables missing (${missing.join(', ')}) — repairing with additive DDL`)
+      }
+    }
+  }
+
+  // ---- full path: try-lock transaction + bounded retries ----
+  // 'busy' is NOT a failure and must not exhaust the transient
+  // backoff budget: another instance is provisioning right now, so
+  // poll for its result until the wall-clock deadline. Giving up
+  // after ~3s of busy (the v230 behaviour) is what surfaced P2021
+  // to guest redeem while the winner was still working.
+  let transientAttempts = 0
+  for (;;) {
     if (Date.now() > deadline) {
       lastEnsureDiag = `budget:${files.length}`
       console.error('[db-ensure] budget exceeded — proceeding degraded, gate re-arms after throttle')
       return false
     }
-    const outcome = await provisionOnce(client, files)
+    const missing = await missingTables(client, sentinel)
+    const outcome = await provisionOnce(client, files, repairNamesFor(missing))
     if (outcome === 'ready') {
-      console.log('[db-ensure] schema ready (postgres)')
-      return true
+      // Trust, but verify: a repair/apply that still leaves a
+      // sentinel table missing must not confirm the gate.
+      if (await confirmedReady()) {
+        console.log('[db-ensure] schema ready (postgres)')
+        return true
+      }
+      lastEnsureDiag = `unverified:${files.length}`
+      console.error('[db-ensure] provisioning ran but sentinel tables are still missing — gate stays unconfirmed')
+      return false
     }
     if (outcome === 'permanent') return false
     if (outcome === 'busy') {
-      // The winner is provisioning right now. Wait briefly, then let
-      // the loop re-run — the next fast check inside provisionOnce's
-      // per-migration SELECTs (or the loop's next pass) sees the work
-      // done and exits without duplicating it.
-      await sleep(busyWaitMs)
-      const done = await recordedMigrationNames(client)
-      if (done !== null && files.every((f) => done.has(f.name))) {
-        lastEnsureDiag = `busy-done:${done.size}:${files.length}`
+      await sleep(Math.min(busyWaitMs, Math.max(0, deadline - Date.now())))
+      if (await confirmedReady()) {
+        lastEnsureDiag = `busy-done:${files.length}`
         console.log('[db-ensure] schema ready (postgres — the concurrent provisioner finished first)')
         return true
       }
+      continue // keep polling until the deadline; busy never gives up early
     }
-    if (attempt >= backoffs.length) {
+    // transient
+    if (transientAttempts >= backoffs.length) {
       lastEnsureDiag = `gave-up:${lastEnsureDiag}`
       console.error(
         '[db-ensure] schema ensure gave up after transient failures — the gate re-arms on the next operation; persistence errors surface until then',
       )
       return false
     }
-    await sleep(backoffs[attempt]!)
+    await sleep(backoffs[transientAttempts++]!)
   }
 }

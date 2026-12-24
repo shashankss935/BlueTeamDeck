@@ -30,6 +30,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  createdTables,
   ensureSchema,
   isTransientDbError,
   migrationFiles,
@@ -65,8 +66,12 @@ class MockClient implements Client {
 
   private tx(): Tx {
     return {
-      $executeRawUnsafe: async (query: string) => {
+      $executeRawUnsafe: async (query: string, ...values: unknown[]) => {
         this.executed.push(query)
+        // a real database records the migration row the INSERT writes
+        if (query.includes('INSERT INTO "_prisma_migrations"')) {
+          this.appliedNames.add(String(values[2]))
+        }
         return 1
       },
       $queryRawUnsafe: async (query: string, ...values: unknown[]) => {
@@ -89,6 +94,16 @@ class MockClient implements Client {
   }
 
   async $queryRawUnsafe(query: string): Promise<unknown> {
+    // v232 sentinel check: this mock database has every table the
+    // committed migrations create (recorded-but-missing is pinned
+    // in tests/db-ensure-guestlink-v232.test.ts)
+    if (query.includes('pg_tables')) {
+      const tables = [...new Set(migrationFiles().flatMap((f) => createdTables(f.sql)))]
+      return tables.map((tablename) => ({ tablename }))
+    }
+    if (query.includes('SELECT "migration_name"') && this.appliedNames.size) {
+      return [...this.appliedNames].map((migration_name) => ({ migration_name }))
+    }
     if (query.includes('COUNT(*)') || query.includes('SELECT "migration_name"')) {
       this.countCalls++
       const r = this.cfg.count?.(this.countCalls) ?? [{ n: 0 }]
