@@ -15,8 +15,13 @@
 import { NextResponse } from 'next/server'
 import { feedStatus } from '@/lib/soc/serverless-feed'
 import { netFeedActive } from '@/lib/soc/serverless-net-feed'
+import { guard } from '@/lib/soc/request-guard'
 
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'health', auth: 'public' })
+  if (!g.ok) return g.response!
+
   const now = Date.now()
 
   const SOC_ENGINE_URL = process.env.SOC_ENGINE_URL

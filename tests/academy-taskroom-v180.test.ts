@@ -21,6 +21,7 @@ import { buildRoomTasks, kcqKey, creditedCount } from '../src/lib/soc/academy-ta
 import { completeLesson, completeQuiz, taskRoomProgress } from '../src/lib/soc/store'
 import { GET, POST } from '../src/app/api/soc/academy/taskroom/route'
 import { db } from '../src/lib/db'
+import { TEST_COOKIE, fixtureUserId } from './authed'
 
 // the first SOC-101 lesson with sections — the classic room case
 const track = ACADEMY_TRACKS[0]!
@@ -40,6 +41,8 @@ beforeAll(async () => {
     ...Array.from({ length: LESSON_KC_QUESTIONS }, (_, j) => ({ id: `${kcqKey(lesson.id, j)}:quiz` })),
   ] } }).catch(() => {})
 })
+
+const fixtureActor = () => ({ id: fixtureUserId('learner'), username: 'learner_fixture', displayName: null, role: 'LEARNER' as const })
 
 describe('v180: task room model', () => {
   test('tasks are the lesson\'s own topic sections in order', () => {
@@ -100,9 +103,16 @@ describe('v180: task room model', () => {
 })
 
 describe('v180: task room route contract', () => {
-  const req = (url: string) => new Request(`http://localhost${url}`) as never
+  // v223: the route acts as the fixture learner — reset its rows for THIS
+  // lesson so the credit/bank contract asserts a clean slate on every run.
+  beforeAll(async () => {
+    const uid = fixtureUserId('learner')
+    await db.lessonProgress.deleteMany({ where: { id: { startsWith: `user:${uid}:kcq:${lesson.id}` } } }).catch(() => {})
+    await db.lessonProgress.deleteMany({ where: { id: { startsWith: `user:${uid}:lesson:${lesson.id}` } } }).catch(() => {})
+  })
+  const req = (url: string) => new Request(`http://localhost${url}`, { headers: { cookie: TEST_COOKIE } }) as never
   const post = (body: unknown) => new Request('http://localhost/api/soc/academy/taskroom', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     body: JSON.stringify(body),
   }) as never
 
@@ -153,7 +163,7 @@ describe('v180: task room route contract', () => {
     }
     // the LAST question banks the classic checkpoint at full marks
     expect(bankedSeen).toBe(true)
-    const { credited, kcScore } = await taskRoomProgress(lesson.id)
+    const { credited, kcScore } = await taskRoomProgress(lesson.id, fixtureActor())
     expect(credited.filter(Boolean).length).toBe(LESSON_KC_QUESTIONS)
     expect(kcScore).toBe(LESSON_KC_QUESTIONS)
     // the reader agrees
@@ -170,7 +180,7 @@ describe('v180: task room route contract', () => {
   test('completeLesson gate opens through the room flow', async () => {
     // kcScore is banked at full marks (previous test) — the classic
     // earned-completion gate must now open for the same lesson
-    const res = await completeLesson(lesson.id)
+    const res = await completeLesson(lesson.id, fixtureActor())
     expect(res.ok).toBe(true)
   })
 
@@ -185,7 +195,7 @@ describe('v180: task room route contract', () => {
 
 describe('v180: store reader', () => {
   test('taskRoomProgress reads the kcq markers and lesson score', async () => {
-    const { credited, kcScore } = await taskRoomProgress(lesson.id)
+    const { credited, kcScore } = await taskRoomProgress(lesson.id, fixtureActor())
     expect(credited.length).toBe(LESSON_KC_QUESTIONS)
     expect(credited.every(Boolean)).toBe(true)
     expect(kcScore).toBe(LESSON_KC_QUESTIONS)
@@ -204,6 +214,10 @@ describe('v181: hydration keeps lessonsDone clean', () => {
       await completeQuiz(kcqKey(lesson.id, j), 1, 1, 0)
     }
     await completeQuiz(`lesson:${lesson.id}`, LESSON_KC_QUESTIONS, LESSON_KC_QUESTIONS, 0)
+    // v223: self-contained — bank the bare lesson row in THIS namespace
+    // (the checkpoint above opens the gate; earlier describes bank through
+    // the fixture learner, not here).
+    await completeLesson(lesson.id)
     // fresh-process hydration: drop the singleton, re-load from the DB
     const g = globalThis as { __socStore?: unknown }
     const saved = g.__socStore

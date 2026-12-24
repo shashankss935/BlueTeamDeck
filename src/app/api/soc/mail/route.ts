@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { listAlertsNewestFirst } from '@/lib/soc/store'
 import { maybeAutoFeedTick } from '@/lib/soc/serverless-feed'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,7 +10,11 @@ export const dynamic = 'force-dynamic'
 // endpoint/sandbox evidence becomes a malware case. Detail (headers,
 // detonation, process tree) comes from the full alert record — the
 // wire-diet state strips evidence blobs.
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'mail', auth: 'user' })
+  if (!g.ok) return g.response!
+
   try {
     // v211: cold-boot parity with every other pool-derived route
     // (/api/soc/state, alert/[id], search, intel/lookup all tick the

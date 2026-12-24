@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { timingSafeEqual } from 'crypto'
 import { listIntelKeyStatus, setIntelKey, rotateIntelKey, rotationHistory } from '@/lib/soc/intel-keys'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,27 +11,19 @@ export const dynamic = 'force-dynamic'
 //                                        tail + timestamp kept in a ledger)
 // Keys live in data/intel-keys.json on the server (gitignored) and take
 // effect on the NEXT lookup — no process restart needed.
-// v67: writes require the SOC admin token when one is configured
-// (x-soc-admin-token, timing-safe compare). Without a configured token the
-// route stays open — the documented local-only training default.
+// v223 (AUTH WALL): reads AND writes require a signed-in ADMIN session
+// (guard auth: 'admin') — the shared admin-token gate is retired from
+// routing; a learner has no path to key reads, sets or rotations.
 function adminTokenConfigured(): string | undefined {
   const t = process.env.SOC_ADMIN_TOKEN
   return t && t.length >= 8 ? t : undefined
 }
 
-function adminDenied(req: Request): NextResponse | null {
-  const adminToken = adminTokenConfigured()
-  if (!adminToken) return null
-  const presented = req.headers.get('x-soc-admin-token') ?? ''
-  const a = Buffer.from(presented)
-  const b = Buffer.from(adminToken)
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    return NextResponse.json({ error: 'admin token required' }, { status: 403 })
-  }
-  return null
-}
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'intel-keys', auth: 'admin' })
+  if (!g.ok) return g.response!
 
-export async function GET() {
   return NextResponse.json(
     {
       keys: listIntelKeyStatus(),
@@ -49,9 +41,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const denied = adminDenied(req)
-  if (denied) return denied
-  const body = (await req.json().catch(() => null)) as { id?: string; value?: string } | null
+  // v223 AUTH WALL: role-gated (ADMIN) — the shared token gate retired.
+  const g = await guard(req, { route: 'intel-keys-post', auth: 'admin', maxBodyBytes: 2048 })
+  if (!g.ok) return g.response!
+  const body = (g.body ?? {}) as { id?: string; value?: string }
   if (!body?.id || typeof body.value !== 'string') {
     return NextResponse.json({ error: 'id and value are required' }, { status: 400 })
   }
@@ -66,9 +59,9 @@ export async function POST(req: Request) {
 // v199 U7: rotate — the old key's masked tail lands in the ledger, the new
 // key takes effect on the next lookup. Same admin gate as POST.
 export async function PUT(req: Request) {
-  const denied = adminDenied(req)
-  if (denied) return denied
-  const body = (await req.json().catch(() => null)) as { id?: string; value?: string } | null
+  const g = await guard(req, { route: 'intel-keys-put', auth: 'admin', maxBodyBytes: 2048 })
+  if (!g.ok) return g.response!
+  const body = (g.body ?? {}) as { id?: string; value?: string }
   if (!body?.id || typeof body.value !== 'string' || !body.value.trim()) {
     return NextResponse.json({ error: 'id and value (non-empty) are required' }, { status: 400 })
   }

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getZai } from '@/lib/soc/zai'
 import { chatModelBody } from '@/lib/soc/ai-model'
+import { guard } from '@/lib/soc/request-guard'
+import { userForRequest } from '@/lib/soc/auth'
 import {
   buildQuestions, fallbackScore, interviewContext, interviewVerdict,
   type InterviewSession,
@@ -34,6 +36,10 @@ function newId(): string {
 
 // GET — start a session (or fetch the live one).
 export async function GET(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'interview', auth: 'user' })
+  if (!g.ok) return g.response!
+
   try {
     const wanted = req.nextUrl.searchParams.get('session')
     const map = sessions()
@@ -78,7 +84,10 @@ export async function GET(req: NextRequest) {
 // POST — answer one question: AI panel grading with deterministic fallback.
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { sessionId: string; questionId: string; answer: string }
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'interview-post' })
+  if (!g.ok) return g.response!
+    const body = g.body as { sessionId: string; questionId: string; answer: string }
     if (!body?.sessionId || !body?.questionId || typeof body.answer !== 'string') {
       return NextResponse.json({ ok: false, message: 'sessionId, questionId and answer are required' }, { status: 400 })
     }
@@ -148,6 +157,9 @@ NOTE: <one sentence of the single most valuable coaching point>`
 
 // DELETE — drop the session (restart the interview).
 export async function DELETE(req: NextRequest) {
+  // v223 AUTH WALL: session required even for teardown.
+  const wall = await userForRequest(req)
+  if (!wall) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
   const id = req.nextUrl.searchParams.get('session')
   if (id) sessions().delete(id)
   return NextResponse.json({ ok: true })

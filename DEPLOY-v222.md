@@ -100,5 +100,5 @@
 
 ## Local tree == shipped tree
 
-Working tree clean after commit `13e430d`; the payload was built from the
+Working tree clean after commit `48a9cef`; the payload was built from the
 committed tree (git-archive-faithful staging of all 1362 tracked files).

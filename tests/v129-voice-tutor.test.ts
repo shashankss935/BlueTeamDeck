@@ -35,6 +35,7 @@ import { POST as voicePOST } from '../src/app/api/soc/tutor/voice/route'
 // outcomes — spoken text (ok:true) and 200-but-empty (code:'no-speech') —
 // without env flags needing to be set before the import is evaluated.
 import { POST as askPOST } from '../src/app/api/soc/tutor/ask/route'
+import { TEST_COOKIE } from './authed'
 
 const AI_URL = 'http://localhost:3000/api/soc/ai'
 const VOICE_URL = 'http://localhost:3000/api/soc/tutor/voice'
@@ -44,7 +45,7 @@ function jsonReq(url: string, body: unknown): NextRequest {
   return new NextRequest(url, {
     method: 'POST',
     body: JSON.stringify(body),
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
   }) as NextRequest
 }
 

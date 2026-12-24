@@ -6,7 +6,10 @@ import { guard } from '@/lib/soc/request-guard'
 export const dynamic = 'force-dynamic'
 
 // GET — radar scan history (newest first)
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'world-watch' })
+  if (!g.ok) return g.response!
   try {
     return NextResponse.json({ reports: getWorldWatchReports() })
   } catch (e) {
@@ -27,6 +30,7 @@ export async function POST(req: Request) {
       route: 'world-watch',
       limit: 4,
       windowMs: 60_000,
+      auth: 'admin', // v223: world-watch controls are ADMIN-grade
       fields: { mode: { kind: 'string', max: 10, optional: true } },
     })
     if (!g.ok) return NextResponse.json(await g.response!.json(), { status: g.response!.status })

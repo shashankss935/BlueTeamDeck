@@ -4,9 +4,10 @@
 // ============================================================
 import { describe, expect, test } from 'bun:test'
 import { POST } from '../src/app/api/soc/learner-session/[...action]/route'
+import { TEST_COOKIE } from './authed'
 
 const mk = (b: Record<string, unknown>) => new Request('http://l/api/soc/learner-session/x', {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b),
+  method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE }, body: JSON.stringify(b),
 }) as unknown as Parameters<typeof POST>[0]
 
 const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`

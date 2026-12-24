@@ -19,6 +19,7 @@ export async function POST(req: NextRequest) {
       limit: 10,
       windowMs: 60_000,
       maxBodyBytes: 32_769,
+      auth: 'admin', // v223: content authoring is ADMIN-grade
       fields: { doc: { kind: 'string', max: 20_000 } },
     })
     if (!g.ok) return NextResponse.json(await g.response!.json(), { status: g.response!.status })

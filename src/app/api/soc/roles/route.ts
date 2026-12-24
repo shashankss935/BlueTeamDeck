@@ -5,12 +5,17 @@
 // nothing here (this route exposes no secrets — it is reference data).
 import { NextRequest, NextResponse } from 'next/server'
 import { ROLE_PERMISSIONS, roleCan, teamVisibility, type SessionRole } from '@/lib/soc/investigation/expansion'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
 const ROLES: SessionRole[] = ['analyst', 'instructor', 'observer', 'team-lead', 'team-member']
 
 export async function GET(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'roles', auth: 'user' })
+  if (!g.ok) return g.response!
+
   const url = new URL(req.url ?? 'http://local/api/soc/roles')
   const role = url.searchParams.get('role')
   const permission = url.searchParams.get('can')

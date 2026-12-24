@@ -23,6 +23,7 @@ import { readResume } from '@/lib/soc/interview-resume-ai'
 // actions/min per IP (start/answer/next at human pace) and an 8 MiB
 // content-length ceiling that comfortably covers the 4 MiB resume cap.
 import { throttleOk, tooMany, clientIp } from '@/lib/soc/shared/rate-limit'
+import { userForRequest } from '@/lib/soc/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -440,6 +441,10 @@ async function simulationRecord(): Promise<{ attempts: number; avgPct: number; w
 }
 
 export async function POST(req: NextRequest) {
+  // v223 AUTH WALL: multipart uploads bypass guard()'s JSON body cap —
+  // the session check runs directly, the custom throttle stays.
+  const wall = await userForRequest(req)
+  if (!wall) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
   // v211.1: throttle + size cap BEFORE any multipart/JSON parsing.
   if (!throttleOk('interview-room', clientIp(req), 40, 60_000)) return tooMany('interview-room', 40, 60)
   const declared = Number(req.headers.get('content-length') ?? '0')
@@ -756,6 +761,9 @@ export async function POST(req: NextRequest) {
 /* ---------------- DELETE: abort ---------------- */
 
 export async function DELETE(req: NextRequest) {
+  // v223 AUTH WALL: session required even for teardown.
+  const wall = await userForRequest(req)
+  if (!wall) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
   const id = req.nextUrl.searchParams.get('session')
   if (id) rooms().delete(id)
   return NextResponse.json({ ok: true })

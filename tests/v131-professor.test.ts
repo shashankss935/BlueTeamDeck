@@ -18,6 +18,7 @@ import { NextRequest } from 'next/server'
 import { routeVoiceCommand, VOICE_COURSE_ALIASES, VOICE_VIEW_ALIASES, type LessonRef } from '../src/lib/soc/voice-intents'
 import { AI_TASKS } from '../src/lib/soc/ai-tasks'
 import { ACADEMY_TRACKS } from '../src/lib/soc/academy-curriculum'
+import { TEST_COOKIE } from './authed'
 
 const AI_URL = 'http://localhost:3000/api/soc/ai'
 
@@ -25,7 +26,7 @@ function jsonReq(body: unknown): NextRequest {
   return new NextRequest(AI_URL, {
     method: 'POST',
     body: JSON.stringify(body),
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
   }) as NextRequest
 }
 

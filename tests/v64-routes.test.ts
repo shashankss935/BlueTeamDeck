@@ -5,6 +5,7 @@
 // ============================================================
 import { describe, expect, test, afterAll } from 'bun:test'
 import { db } from '../src/lib/db'
+import { TEST_COOKIE, ADMIN_COOKIE } from './authed'
 
 type Ctx = { params: Promise<{ action: string[] }> }
 const invRoute = () => import('../src/app/api/soc/investigation/[...action]/route.ts')
@@ -12,7 +13,7 @@ const invRoute = () => import('../src/app/api/soc/investigation/[...action]/rout
 async function inv(action: string, body: Record<string, unknown>, headers: Record<string, string> = {}) {
   const { POST } = await invRoute()
   const req = new Request('http://local/api/soc/investigation', {
-    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE, ...headers }, body: JSON.stringify(body),
   })
   const res = await POST(req as never, { params: Promise.resolve({ action: action.split('/') }) })
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
@@ -22,7 +23,7 @@ async function route(mod: string, body?: Record<string, unknown>, headers: Recor
   const { POST, GET } = await import(mod)
   const h = method === 'GET' ? GET! : POST!
   const req = new Request('http://local/api/soc', {
-    method, headers: { 'content-type': 'application/json', ...headers },
+    method, headers: { 'content-type': 'application/json', cookie: TEST_COOKIE, ...headers },
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
   const res = await h(req as never)
@@ -102,17 +103,17 @@ describe('v64-C: export route (closed-case debrief + ownership)', () => {
     const col = await inv('collect', { caseId: open.body.caseId, query: { source: 'edr' }, label: 'e' }, as)
     await inv('handoff', { caseId: open.body.caseId, toTier: 'L3', brief: 'C2 beacon egress needs containment authority.', citedEvidenceIds: [String(col.body.evidenceId)] }, as)
     await inv('verdict', { caseId: open.body.caseId, verdict: 'escalate-incident', confidence: 80 }, as)
-    const nd = await route('../src/app/api/soc/export/route.ts', { caseId: open.body.caseId, format: 'ndjson' }, as)
+    const nd = await route('../src/app/api/soc/export/route.ts', { caseId: open.body.caseId, format: 'ndjson' }, { ...as, cookie: ADMIN_COOKIE })
     expect(nd.status).toBe(200)
     expect(Number(nd.body.count)).toBeGreaterThan(5)
     const lines = String(nd.body.payload).split('\n')
     for (const l of lines) expect(() => JSON.parse(l)).not.toThrow()
     expect(JSON.stringify(nd.body.payload)).not.toContain('__stage')
-    const cef = await route('../src/app/api/soc/export/route.ts', { caseId: open.body.caseId, format: 'cef' }, as)
+    const cef = await route('../src/app/api/soc/export/route.ts', { caseId: open.body.caseId, format: 'cef' }, { ...as, cookie: ADMIN_COOKIE })
     expect(cef.status).toBe(200)
     expect(String(cef.body.payload).startsWith('CEF:0')).toBe(true)
     // another learner -> 403
-    const other = await route('../src/app/api/soc/export/route.ts', { caseId: open.body.caseId, format: 'ndjson' }, { 'x-soc-analyst-token': 'x.y'.padEnd(40, '0') })
+    const other = await route('../src/app/api/soc/export/route.ts', { caseId: open.body.caseId, format: 'ndjson' }, { cookie: TEST_COOKIE })
     expect(other.status).toBe(403)
   })
 })
@@ -127,13 +128,13 @@ describe('v64-C: scenario authoring route', () => {
           { key: 's2', sources: ['proxy'], expectedFinding: 'c2 beacon', verdict: 'attack' },
         ],
       }),
-    })
+    }, { cookie: ADMIN_COOKIE })
     expect(good.status).toBe(200)
     expect(good.body.stage).toBe('validate')
-    const bad = await route('../src/app/api/soc/scenario-authoring/route.ts', { doc: '{ not json' })
+    const bad = await route('../src/app/api/soc/scenario-authoring/route.ts', { doc: '{ not json' }, { cookie: ADMIN_COOKIE })
     expect(bad.status).toBe(400)
     expect(bad.body.stage).toBe('parse')
-    const empty = await route('../src/app/api/soc/scenario-authoring/route.ts', { doc: '' })
+    const empty = await route('../src/app/api/soc/scenario-authoring/route.ts', { doc: '' }, { cookie: ADMIN_COOKIE })
     expect(empty.status).toBe(400)
   })
 })
@@ -146,7 +147,7 @@ describe('v64-C: roles route', () => {
     expect(matrix.instructor).toContain('inject-events')
     // per-permission check through the real handler with query params
     const { GET } = await import('../src/app/api/soc/roles/route.ts')
-    const mk = (u: string) => GET(new Request(u) as never)
+    const mk = (u: string) => GET(new Request(u, { headers: { cookie: TEST_COOKIE } }) as never)
     const yes = await (await mk('http://local/api/soc/roles?role=instructor&can=inject-events')).json()
     expect(yes.allowed).toBe(true)
     const no = await mk('http://local/api/soc/roles?role=bogus&can=x')

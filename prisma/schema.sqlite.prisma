@@ -386,17 +386,31 @@ model InvestigationSession {
 // tests/multiuser-isolation.test.ts pins the isolation.
 // ────────────────────────────────────────────────────────────────
 
-/// a registered learner — the username is the identity (no email infra)
+/// a registered learner — v223: email is the login identifier for new
+/// accounts (legacy username-only rows keep working: username login
+/// stays, email is null until they add one), role is exactly ADMIN or
+/// LEARNER (bootstrap: the first successful login whose normalised
+/// email equals ADMIN_EMAIL, while no ADMIN exists), disabled blocks
+/// login + revokes sessions at the next request.
 model User {
-  id           String    @id
-  username     String    @unique
-  passwordHash String
-  displayName  String?
-  createdAt    DateTime  @default(now())
-  lastLoginAt  DateTime?
+  id                String    @id
+  username          String    @unique
+  /// normalised (lowercased) login email — unique; null on v213 legacy rows
+  email             String?   @unique
+  passwordHash      String
+  displayName       String?
+  role              String    @default("LEARNER") // ADMIN | LEARNER — no other values
+  disabled          Boolean   @default(false)
+  /// set on every password change — password change revokes all OTHER sessions
+  passwordChangedAt DateTime?
+  createdAt         DateTime  @default(now())
+  lastLoginAt       DateTime?
 }
 
-/// an httpOnly session cookie row (id = the cookie token)
+/// an httpOnly session cookie row — v223: id is the SHA-256 of the
+/// cookie token (hashed at rest, so a database leak hands out no
+/// live sessions). The legacy raw-token rows were deleted by the
+/// v223 migration (forced re-login, one time).
 model AuthSession {
   id         String   @id
   userId     String
@@ -404,6 +418,53 @@ model AuthSession {
   expiresAt  DateTime
   lastSeenAt DateTime @default(now())
   @@index([userId])
+}
+
+/// v223: one row per linked login method — password, Google, Apple.
+/// Account linking is BY VERIFIED EMAIL ONLY: a provider identity
+/// with an unverified email can never link to or claim an account.
+/// Unlinking the last remaining method is refused (no self-lockout).
+model UserIdentity {
+  id          String   @id
+  userId      String
+  provider    String // 'password' | 'google' | 'apple'
+  subject     String // provider-stable subject id (sub claim)
+  email       String // the VERIFIED email at link time (normalised)
+  createdAt   DateTime @default(now())
+  lastUsedAt  DateTime @default(now())
+  @@unique([provider, subject])
+  @@index([userId])
+}
+
+/// v223: login/signup/oauth/lockout outcomes — the DB-backed rate
+/// limiting counters (serverless-safe, survives isolate recycling)
+/// AND the auth audit trail in one table. No secrets, no tokens,
+/// no password material — identifiers are normalised, IPs are salted
+/// hashes (raw IPs never stored).
+model AuthEvent {
+  id         String   @id
+  kind       String // 'login' | 'signup' | 'oauth' | 'lockout' | 'password-change' | 'session'
+  identifier String? // normalised email or username (null on OAuth refusal paths)
+  userId     String?
+  ipHash     String?
+  ok         Boolean
+  detail     String? // outcome phrase — never a secret, never an email of ANOTHER user
+  at         DateTime @default(now())
+  @@index([identifier, at])
+  @@index([userId, at])
+}
+
+/// v223: the admin action ledger — who (admin user id), what, target
+/// user id, when. Written server-side by every admin-grade action;
+/// readable by admins only, never by learners. No passwords/tokens.
+model AdminAudit {
+  id            String   @id
+  adminUserId   String
+  action        String // 'disable-user' | 'enable-user' | 'reset-password' | 'promote' | 'demote' | 'revoke-sessions' | ...
+  targetUserId  String?
+  detail        String
+  at            DateTime @default(now())
+  @@index([at])
 }
 
 /// one server-side exam attempt per (user, paper, attempt) — the
@@ -447,4 +508,81 @@ model Certificate {
   scaledScore Int?
   issuedAt    DateTime @default(now())
   @@unique([userId, examId])
+}
+
+/// v224 (PROFILE PAGE): one row per account — display identity, avatar
+/// preference, per-section public-profile privacy, share slug. Absent row
+/// = all defaults (initials avatar, sharing OFF, every section Private).
+model ProfileMeta {
+  id               String   @id // = User.id
+  displayName      String?
+  avatarInitials   String?  // explicit initials override (<=3 chars)
+  avatarColor      String?  // Signal Desk palette token name for the ring
+  publicSlug       String?  @unique // opaque share slug; null = sharing OFF
+  publicEnabled    Boolean  @default(false)
+  /// JSON per-section map: { identity: 0|1, rank: 0|1, badges: 0|1, skills: 0|1,
+  /// activity: 0|1, completions: 0|1, certificates: 0|1, extCerts: 0|1,
+  /// social: 0|1, streak: 0|1, recruiter: 0|1 } — 1 = public. Default all 0.
+  privacy          String   @default("{}")
+  prefsJson        String   @default("{}") // profile-scoped prefs (theme override etc.)
+  updatedAt        DateTime @updatedAt
+  updatedAt_       DateTime @default(now())
+}
+
+/// v224 (ADMIN CONSOLE 8A): an assignment from the sole admin to one
+/// learner (or all). Completion is AUTO-DETECTED from real graded rows
+/// (ExamAttempt passed / LessonProgress complete / Certificate issued /
+/// TrainingAttempt graded) — never a manual tick-box.
+model Assignment {
+  id          String    @id
+  learnerId   String?   // null = all current learners (broadcast)
+  kind        String    // 'academy-lesson' | 'academy-course' | 'exam' | 'training' | 'hunt' | 'coldcase' | 'alert-set'
+  refId       String    // lesson/course/exam/scenario id
+  title       String
+  note        String?
+  dueAt       DateTime?
+  createdBy   String
+  cancelledAt DateTime?
+  completedAt DateTime? // stamped on auto-detection; derived daily, never manual
+  createdAt   DateTime  @default(now())
+  @@index([learnerId])
+  @@index([kind, refId])
+}
+
+/// v224 (ADMIN CONSOLE 8A): single-use expiring invite links (role is
+/// always LEARNER — never any other value). Consumed or expired rows are
+/// refused at claim time.
+model Invite {
+  id          String    @id
+  email       String    // normalised target email (display-only for the admin)
+  tokenHash   String    @unique // SHA-256 of the opaque invite token
+  createdBy   String
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+/// v224 (BENCHMARK PROFILE): self-reported external certification
+/// (Security+/CySA+/SC-200...) — clearly labelled self-reported, never
+/// counted toward rank, level or skills.
+model ExternalCert {
+  id         String   @id
+  userId     String
+  name       String
+  issuer     String
+  obtainedAt DateTime
+  verifyUrl  String?
+  createdAt  DateTime @default(now())
+  @@index([userId])
+}
+
+/// v224 (BENCHMARK PROFILE): optional public social links (validated
+/// https URLs, rel=noopener when rendered).
+model SocialLink {
+  id        String  @id
+  userId    String
+  provider  String // 'github' | 'linkedin'
+  url       String
+  createdAt DateTime @default(now())
+  @@unique([userId, provider])
 }

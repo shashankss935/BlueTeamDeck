@@ -14,6 +14,7 @@ export const DEEPLINK_VIEWS = [
   'vulns', 'playbooks', 'terminal', 'academy', 'career', 'training',
   'detections', 'frameworks', 'aar', 'hunt', 'mail', 'coldcase', 'interview',
   'sigma',  // v202: Sigma Console
+  'profile', // v224 (PROFILE PAGE): deep links work like every other view
 ] as const
 
 export type DeepView = (typeof DEEPLINK_VIEWS)[number]

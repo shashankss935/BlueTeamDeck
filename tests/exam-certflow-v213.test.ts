@@ -14,6 +14,7 @@ import { attemptOptionOrder } from '../src/lib/soc/attempt-order'
 import { CERT_TIME_LIMIT_SEC } from '../src/lib/soc/pbq/exam-shape'
 import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
 import { db } from '../src/lib/db'
+import { TEST_COOKIE } from './authed'
 
 const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`
 const uname = `cert_${run}`
@@ -30,7 +31,7 @@ const withCookie = (url: string, method = 'GET', body?: unknown) => new Request(
 
 beforeAll(async () => {
   const res = await authPOST(new Request('http://localhost/api/soc/auth', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     body: JSON.stringify({ action: 'register', username: uname, password: 'cert-flow-pass-1' }),
   }) as never)
   expect(res.status).toBe(201)

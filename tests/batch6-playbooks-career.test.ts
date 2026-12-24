@@ -36,6 +36,7 @@ import { registerUser, mintSession, SESSION_COOKIE, type Actor } from '../src/li
 import { db } from '../src/lib/db'
 import { readFileSync } from 'node:fs'
 import type { Prisma } from '@prisma/client'
+import { TEST_COOKIE } from './authed'
 
 const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`
 
@@ -199,7 +200,7 @@ describe('BATCH 6 — Playbook authoring + Career hydration', () => {
 
   test('B6.6 the action route drives create / move / delete end-to-end', async () => {
     const call = (body: unknown) => actionPOST(new Request('http://localhost/api/soc/action', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE }, body: JSON.stringify(body),
     }) as never)
 
     const created = await call({ type: 'playbook-create', title: `Route runbook ${run}`, description: '', severity: 'Critical', appliesTo: ['Insider Threat'], steps: [{ title: 'R1', description: 'x' }, { title: 'R2', description: 'y' }] })
@@ -263,13 +264,14 @@ describe('BATCH 6 — Playbook authoring + Career hydration', () => {
       ? samState.progress.lessonsDone.length
       : samState.progress.lessonsDone).toBe(0)
 
-    // anonymous poll: the shared singleton floor (no swap happens)
+    // v223 AUTH WALL: the anonymous poll no longer reaches the floor at
+    // all — the API answers 401 with no data (the shared-singleton
+    // anonymous experience is retired; access control lives in the app).
     const anon = await stateGET(new Request('http://localhost/api/soc/state') as never)
-    const anonState = (await anon.json()) as { progress: { lessonsDone: string[] | number } }
-    expect(anonState.progress).toBeDefined()
-    expect(Array.isArray(anonState.progress.lessonsDone)
-      ? anonState.progress.lessonsDone.length
-      : anonState.progress.lessonsDone).toBeGreaterThanOrEqual(0)
+    expect(anon.status).toBe(401)
+    const anonBody = await anon.json() as Record<string, unknown>
+    expect(JSON.stringify(anonBody)).not.toContain('lessonsDone')
+    expect(JSON.stringify(anonBody)).not.toContain('progress')
   })
 
   test('B6.8 dual-provider parity: CustomPlaybook lives in both schemas identically', () => {

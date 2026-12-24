@@ -12,7 +12,7 @@
 //      answers never ship, deterministic serving, full-credit
 //      and partial-credit grading, the cert-mode auth gate
 // ============================================================
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, test, beforeAll, afterAll } from 'bun:test'
 import { gradePbq, pbqToView } from '../src/lib/soc/pbq/engine'
 import type { Pbq } from '../src/lib/soc/pbq/types'
 import { PBQ_BANKS } from '../src/lib/soc/pbq'
@@ -24,6 +24,8 @@ import { buildServedPaper, mcqWire } from '../src/lib/soc/pbq/serve'
 import { attemptOptionOrder, attemptQuestionOrder } from '../src/lib/soc/attempt-order'
 import { GET as examGET, POST as examPOST } from '../src/app/api/soc/academy/exam/route'
 import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
+import { TEST_COOKIE } from './authed'
+import { registerUser, mintSession } from '../src/lib/soc/auth'
 
 // ---------------- 1. per-type partial credit ----------------
 const basePbq = (over: Partial<Pbq> & Pick<Pbq, 'id' | 'type' | 'points' | 'stem' | 'explain' | 'rubric'>): Pbq => ({
@@ -334,9 +336,33 @@ describe('v213 serving: deterministic papers + no-repeat (C4)', () => {
 // ---------------- 6. route contract ----------------
 describe('v213 exam route: the learner contract', () => {
   const easy = SOC_EXAMS.find((e) => e.id === 'easy')!
-  const req = (url: string) => new Request(`http://localhost${url}`) as never
+  // v223: a THROWAWAY learner per run — attempt-history isolation. The
+  // pinned served sets derive from the learner's previous attempts, so a
+  // shared fixture would leak history between runs.
+  const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`
+  let cookie = ''
+  let uid = ''
+  beforeAll(async () => {
+    const r = await registerUser(`pbq_${run}`, 'password-12345', null)
+    if ('error' in r) throw new Error(r.error)
+    uid = r.user.id
+    cookie = `btd_session=${await mintSession(r.user.id)}`
+  })
+  afterAll(async () => {
+    if (uid) {
+      // direct cleanup — the throwaway learner never appears in other suites
+      const { db } = await import('../src/lib/db')
+      const u = await db.user.findUnique({ where: { username: `pbq_${run}` } })
+      if (u) {
+        await db.authSession.deleteMany({ where: { userId: u.id } }).catch(() => {})
+        await db.examAttempt.deleteMany({ where: { userId: u.id } }).catch(() => {})
+        await db.user.deleteMany({ where: { id: u.id } }).catch(() => {})
+      }
+    }
+  })
+  const req = (url: string) => new Request(`http://localhost${url}`, { headers: { cookie } }) as never
   const post = (body: unknown) => new Request('http://localhost/api/soc/academy/exam', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body),
   }) as never
 
   test('GET mode=practice serves 60 MCQs + 4 PBQs with NO rubric on the wire', async () => {
@@ -352,7 +378,9 @@ describe('v213 exam route: the learner contract', () => {
     expect(d.mcqCount).toBe(60)
     expect(d.questions.length).toBe(60)
     expect(d.pbq.length).toBe(4) // L1 paper
-    expect(d.attemptId).toBeNull() // anonymous practice: no attempt row
+    // v223: the wall retired anonymous practice — a signed-in learner's
+    // practice session carries their per-user attempt row
+    expect(typeof d.attemptId).toBe('string')
     const wire = JSON.stringify(d)
     expect(wire).not.toContain('rubric')
     expect(wire).not.toContain('"explain"')
@@ -360,16 +388,30 @@ describe('v213 exam route: the learner contract', () => {
     expect(d.total).toBe(60 + d.pbq.reduce((s, p) => s + (p.points as number), 0))
   })
 
-  test('GET mode=cert requires a signed-in learner (C2)', async () => {
-    const r = await examGET(req('/api/soc/academy/exam?id=easy&mode=cert'))
+  test('v223 wall: cert (and every exam read) requires a signed-in session', async () => {
+    // anonymous — no cookie at all: the guard wall answers 401 first
+    const r = await examGET(new Request('http://localhost/api/soc/academy/exam?id=easy&mode=cert') as never)
     expect(r.status).toBe(401)
-    const d = (await r.json()) as { needAuth: boolean }
-    expect(d.needAuth).toBe(true)
+    const d = (await r.json()) as { ok: boolean; error?: string }
+    expect(d.ok).toBe(false)
+    expect(d.error).toContain('sign in required')
+    // signed-in: the cert paper serves with a per-user attempt row
+    const r2 = await examGET(req('/api/soc/academy/exam?id=easy&mode=cert'))
+    expect(r2.status).toBe(200)
+    const d2 = (await r2.json()) as { ok: boolean; mode: string; attemptId: string | null }
+    expect(d2.ok).toBe(true)
+    expect(d2.mode).toBe('cert')
+    expect(typeof d2.attemptId).toBe('string')
   })
 
   test('full-credit submission grades 100% + scaled 900; answers align to the served order', async () => {
+    // the rebuild below passes previous=null — wipe this learner's attempt
+    // history first so the GET serves a no-history paper (the earlier tests
+    // in this block each minted an attempt row for the same learner)
+    const { db } = await import('../src/lib/db')
+    await db.examAttempt.deleteMany({ where: { userId: uid } }).catch(() => {})
     const g = (await (await examGET(req('/api/soc/academy/exam?id=easy&mode=practice'))).json()) as {
-      seed: string; questions: Array<{ q: string }>; pbq: Array<{ id: string }>
+      seed: string; questions: Array<{ q: string }>; pbq: Array<{ id: string }>; attemptId: string | null
     }
     // rebuild the served set the way the server does (deterministic)
     const served = buildServedPaper(easy.questions, PBQ_BANKS.easy, 'L1', null, g.seed, null)
@@ -384,7 +426,7 @@ describe('v213 exam route: the learner contract', () => {
     const pbq: Record<string, unknown> = {}
     for (const p of servedPbqs) pbq[p.id] = perfectAnswer(p)
 
-    const r = await examPOST(post({ id: 'easy', mode: 'practice', seed: g.seed, answers, pbq }))
+    const r = await examPOST(post({ id: 'easy', mode: 'practice', seed: g.seed, attemptId: g.attemptId, answers, pbq }))
     expect(r.status).toBe(200)
     const d = (await r.json()) as {
       ok: boolean; score: number; total: number; passed: boolean; scaledScore: number
@@ -401,6 +443,10 @@ describe('v213 exam route: the learner contract', () => {
   })
 
   test('C3 gate: 70%+ overall with a failed PBQ section does NOT pass', async () => {
+    // same as above: the C4 no-repeat sampling must see NO history for the
+    // rebuild (previous=null) to match what GET serves
+    const { db } = await import('../src/lib/db')
+    await db.examAttempt.deleteMany({ where: { userId: uid } }).catch(() => {})
     const g = (await (await examGET(req('/api/soc/academy/exam?id=easy&mode=practice'))).json()) as { seed: string }
     const served = buildServedPaper(easy.questions, PBQ_BANKS.easy, 'L1', null, g.seed, null)
     const wire = mcqWire(easy.questions, served, g.seed)
@@ -415,7 +461,7 @@ describe('v213 exam route: the learner contract', () => {
     const pbq: Record<string, unknown> = {}
     servedPbqs.forEach((p, i) => { pbq[p.id] = i === 0 ? perfectAnswer(p) : null })
 
-    const r = await examPOST(post({ id: 'easy', mode: 'practice', seed: g.seed, answers, pbq }))
+    const r = await examPOST(post({ id: 'easy', mode: 'practice', seed: g.seed, attemptId: g.attemptId, answers, pbq }))
     const d = (await r.json()) as { passed: boolean; score: number; total: number; sections: { pbq: { got: number; total: number } } }
     expect(d.sections.pbq.got / d.sections.pbq.total).toBeLessThan(PBQ_SECTION_PASS_PCT)
     expect(d.score / d.total).toBeGreaterThan(PASS_PCT) // overall above the line…

@@ -14,10 +14,15 @@
 // path wins) — the client then leaves the rings alone.
 
 import { netFeedSnapshot } from '@/lib/soc/serverless-net-feed'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'net', auth: 'user' })
+  if (!g.ok) return g.response!
+
   try {
     const snap = netFeedSnapshot()
     if (!snap) {

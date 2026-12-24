@@ -1,0 +1,678 @@
+'use client'
+
+// ============================================================
+// src/components/soc/admin-console.tsx — v224 (ADMIN CONSOLE 8A)
+//
+// The sole-admin benchmark console, rendered inside the
+// Administration module (one admin system, no fork):
+//   • Learner drill-down — ANY learner's FULL profile record,
+//     exactly the Profile page's own view, read-only + audit-logged
+//   • Assignments — assign Academy course/lesson, exam, training,
+//     hunt, cold case or alert set; due dates; overdue; completion
+//     AUTO-DETECTED from graded rows (never a manual tick-box)
+//   • Invites — single-use expiring links (role is ALWAYS learner;
+//     no email service configured — the link is copyable, never
+//     "sent" dishonestly)
+//   • Engagement analytics — active day/week/month, logins, XP top,
+//     inactive learners (canonical selectors, honest small-population
+//     wording), per-course completion, exam pass rates
+//   • System health — engine/db status, counts, env BY NAME ONLY
+//   • People report — one printable per-learner report (print button)
+//   • CSV export — learners table (no secrets, no ground truth)
+// Every action is server-enforced admin; a learner never receives a
+// byte from this surface (403/redirect server-side, not CSS-hidden).
+// ============================================================
+
+import { useCallback, useEffect, useState } from 'react'
+import { Panel } from './bits'
+import { Button } from '@/components/ui/button'
+import {
+  Loader2, Users, ClipboardList, UserPlus, Activity, Server, FileText, Download,
+  Copy, Check, XCircle, ChevronRight, Printer,
+} from 'lucide-react'
+
+/* ---------------- types (mirror the API) ---------------- */
+
+interface ConsoleUser {
+  id: string; username: string; email: string | null; displayName: string | null
+  role: string; disabled: boolean; createdAt: string; lastLoginAt: string | null
+  activeSessions: number; xp: number; examAttempts: number
+  publicProfile: { publicEnabled: boolean; publicSlug: string | null }
+}
+
+interface ConsoleAssignment {
+  id: string; learnerId: string | null; kind: string; refId: string; title: string
+  note: string | null; dueAt: string | null; completedAt: string | null; cancelledAt: string | null
+  createdAt: string; learnerName: string | null; autoDetectable: boolean
+}
+
+interface ConsoleInvite {
+  id: string; email: string; expiresAt: string; consumedAt: string | null; createdAt: string
+}
+
+interface ConsoleAnalytics {
+  counts: { users: number; admins: number; learners: number; disabled: number }
+  active: { day: number; week: number; month: number; note: string }
+  logins: { last24h: number; last7d: number; last30d: number }
+  xpTop: Array<{ userId: string; name: string; xp: number }>
+  inactiveLearners: Array<{ userId: string; name: string; lastActive: string | null }>
+  perCourseCompletion: Array<{ code: string; title: string; enrolledProgress: number; complete: number }>
+  examPassRates: Array<{ examId: string; title: string; attempts: number; passed: number }>
+  population: { total: number; wording: string }
+}
+
+interface ConsoleSystem {
+  engine: { reachable: boolean; note: string }
+  db: { ok: boolean }
+  env: Record<string, 'set' | 'unset'>
+  counts: { users: number; examAttempts: number; certificates: number; assignments: number; invites: number; lessonsBank: number; examsBank: number }
+}
+
+interface LearnerRecord {
+  identity: {
+    id: string; username: string; email: string | null; displayName: string | null
+    role: 'ADMIN' | 'LEARNER'; disabled: boolean; createdAt: string; lastLoginAt: string | null
+    avatar: { initials: string; color: string }
+  }
+  academy: {
+    xp: number
+    level: { title: string; role: string; min: number; next?: { title: string; min: number } }
+    lessonsDone: number; lessonsTotal: number
+    perTrack: Array<{ code: string; title: string; lessonsDone: number; lessonsTotal: number; complete: boolean; modulesDone: number; modulesTotal: number }>
+    examAttempts: Array<{ id: string; examId: string; mode: string; score: number | null; total: number | null; passed: boolean | null; scaledScore: number | null; startedAt: string; submittedAt: string | null }>
+    bestPerExam: Array<{ examId: string; title: string; tier: string; bestScore: number | null; bestScaled: number | null; passed: boolean; attempts: number }>
+    certificates: Array<{ id: string; examId: string; name: string; courseCode: string; score: number; scaledScore: number | null; issuedAt: string }>
+    achievements: Array<{ id: string; title: string; desc: string; icon: string; xp: number; unlockedAt: string }>
+  }
+  privacy: { publicEnabled: boolean; publicSlug: string | null }
+  assignments: Array<{ id: string; kind: string; refId: string; title: string; dueAt: string | null; completedAt: string | null; cancelledAt: boolean; createdAt: string }>
+}
+
+const fmtDate = (iso: string | null | undefined) => {
+  if (!iso) return '—'
+  try { return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) } catch { return iso }
+}
+const fmtDateTime = (iso: string | null | undefined) => {
+  if (!iso) return '—'
+  try { return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) } catch { return iso }
+}
+
+/* ---------------- the console ---------------- */
+
+type Tab = 'learners' | 'assignments' | 'invites' | 'analytics' | 'system'
+
+export function AdminConsole() {
+  const [tab, setTab] = useState<Tab>('learners')
+  const [users, setUsers] = useState<ConsoleUser[] | null>(null)
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [drill, setDrill] = useState<LearnerRecord | null>(null)
+  const [assignments, setAssignments] = useState<ConsoleAssignment[] | null>(null)
+  const [invites, setInvites] = useState<ConsoleInvite[] | null>(null)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteLink, setInviteLink] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [analytics, setAnalytics] = useState<ConsoleAnalytics | null>(null)
+  const [system, setSystem] = useState<ConsoleSystem | null>(null)
+  const [peopleReport, setPeopleReport] = useState<Record<string, unknown> | null>(null)
+  const [reportFor, setReportFor] = useState<string | null>(null)
+
+  const api = useCallback(async (view: string, extra?: Record<string, string>) => {
+    const p = new URLSearchParams({ view, ...(extra ?? {}) })
+    const r = await fetch(`/api/soc/admin/console?${p}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  }, [])
+
+  const post = useCallback(async (body: Record<string, unknown>) => {
+    const r = await fetch('/api/soc/admin/console', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
+    })
+    const j = (await r.json().catch(() => ({}))) as Record<string, unknown>
+    return { ok: r.ok, status: r.status, j }
+  }, [])
+
+  const loadLearners = useCallback(async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const j = (await api('learners')) as { users?: ConsoleUser[] }
+      setUsers(j.users ?? [])
+    } catch (e) { setMsg(`learner list failed: ${String(e).slice(0, 100)}`) } finally { setBusy(false) }
+  }, [api])
+
+  const loadAssignments = useCallback(async () => {
+    try {
+      const j = (await api('assignments')) as { assignments?: ConsoleAssignment[] }
+      setAssignments(j.assignments ?? [])
+    } catch { setAssignments(null) }
+  }, [api])
+
+  const loadInvites = useCallback(async () => {
+    try {
+      const j = (await api('invites')) as { invites?: ConsoleInvite[] }
+      setInvites(j.invites ?? [])
+    } catch { setInvites(null) }
+  }, [api])
+
+  const loadAnalytics = useCallback(async () => {
+    try {
+      const j = (await api('analytics')) as { analytics?: ConsoleAnalytics }
+      setAnalytics(j.analytics ?? null)
+    } catch { setAnalytics(null) }
+  }, [api])
+
+  const loadSystem = useCallback(async () => {
+    try {
+      const j = (await api('system')) as { system?: ConsoleSystem }
+      setSystem(j.system ?? null)
+    } catch { setSystem(null) }
+  }, [api])
+
+  useEffect(() => {
+    void loadLearners()
+    void loadAssignments()
+    void loadInvites()
+  }, [loadLearners, loadAssignments, loadInvites])
+
+  useEffect(() => {
+    if (tab === 'analytics' && !analytics) void loadAnalytics()
+    if (tab === 'system' && !system) void loadSystem()
+  }, [tab, analytics, system, loadAnalytics, loadSystem])
+
+  const openDrill = useCallback(async (u: ConsoleUser) => {
+    setBusy(true); setDrill(null); setPeopleReport(null); setReportFor(null); setMsg(null)
+    try {
+      const j = (await api('learner', { id: u.id })) as { record?: LearnerRecord }
+      setDrill(j.record ?? null)
+    } catch (e) { setMsg(`drill-down failed: ${String(e).slice(0, 100)}`) } finally { setBusy(false) }
+  }, [api])
+
+  const openReport = useCallback(async (u: ConsoleUser) => {
+    setBusy(true); setPeopleReport(null); setReportFor(u.username)
+    try {
+      const j = (await api('report', { id: u.id })) as { report?: Record<string, unknown> }
+      setPeopleReport(j.report ?? null)
+    } catch (e) { setMsg(`people report failed: ${String(e).slice(0, 100)}`) } finally { setBusy(false) }
+  }, [api])
+
+  const filtered = (users ?? []).filter((u) => {
+    const q = query.trim().toLowerCase()
+    if (!q) return true
+    return [u.username, u.email, u.displayName].some((v) => v?.toLowerCase().includes(q))
+  })
+
+  const TABS: Array<[Tab, string, typeof Users]> = [
+    ['learners', 'Learners & drill-down', Users],
+    ['assignments', 'Assignments', ClipboardList],
+    ['invites', 'Invites', UserPlus],
+    ['analytics', 'Analytics', Activity],
+    ['system', 'System & health', Server],
+  ]
+
+  return (
+    <Panel title="Admin console" right={<code className="text-[10px] text-sd-sec-mid">sole-admin · audit-logged</code>} className="lg:col-span-2">
+      {/* ---- drill-down modal ---- */}
+      {drill ? <Drilldown record={drill} onClose={() => setDrill(null)} /> : null}
+
+      {/* ---- people report ---- */}
+      {peopleReport ? (
+        <div className="mb-4 rounded-lg border border-sd-cobalt/40 bg-sd-cobalt/5 p-3" data-testid="people-report">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-sd-cobalt-text">people report — {reportFor} (generated {fmtDateTime(String((peopleReport as { generatedAt: string }).generatedAt))})</div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => window.print()}><Printer className="h-3 w-3" aria-hidden /> Print</Button>
+              <Button size="sm" variant="ghost" onClick={() => setPeopleReport(null)}>Close</Button>
+            </div>
+          </div>
+          <pre className="mt-2 max-h-72 overflow-auto rounded bg-sd-base/60 p-3 font-mono text-[10.5px] leading-relaxed text-sd-sec">{JSON.stringify(peopleReport, null, 2)}</pre>
+          <p className="mt-1 font-mono text-[9px] text-sd-sec-dim">read-only, generated from the same canonical slice as the learner's own Profile — no secrets, no grading ground truth</p>
+        </div>
+      ) : null}
+
+      {/* ---- tabs ---- */}
+      <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Admin console sections">
+        {TABS.map(([id, label, Icon]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`press flex min-h-8 items-center gap-1.5 rounded-md border px-2.5 font-mono text-[10px] font-bold uppercase tracking-wider transition-colors ${tab === id ? 'border-sd-cobalt-deep/60 bg-sd-cobalt-deep/10 text-sd-cobalt-text' : 'border-sd-line-soft bg-sd-surface text-sd-sec-mid hover:text-sd-ink'}`}
+          >
+            <Icon className="h-3 w-3" aria-hidden /> {label}
+          </button>
+        ))}
+      </div>
+
+      {msg ? <p role="alert" className="mb-2 rounded border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-3 py-2 text-[11px] text-sd-sevcrit">{msg}</p> : null}
+
+      {/* ---- learners tab ---- */}
+      {tab === 'learners' ? (
+        <div>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="search name / email / username"
+              aria-label="search learners"
+              className="h-8 min-w-[180px] flex-1 rounded-md border border-sd-line-soft bg-sd-surface px-2.5 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
+            />
+            <Button size="sm" variant="outline" onClick={() => void loadLearners()} disabled={busy}>
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Users className="h-3.5 w-3.5" aria-hidden />} Reload
+            </Button>
+            <a
+              href="/api/soc/admin/console?view=export-learners"
+              className="press flex min-h-8 items-center gap-1.5 rounded-md border border-sd-line-soft bg-sd-surface px-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid hover:text-sd-ink"
+              data-testid="export-learners-csv"
+            >
+              <Download className="h-3 w-3" aria-hidden /> CSV
+            </a>
+          </div>
+          {users === null ? (
+            <p className="text-[12px] text-sd-sec-mid">loading accounts…</p>
+          ) : filtered.length === 0 ? (
+            <p className="text-[12px] text-sd-sec-mid">{query ? 'no accounts match the search' : 'no accounts yet'}</p>
+          ) : (
+            <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
+              {filtered.map((u) => (
+                <div key={u.id} className="rounded-lg border border-sd-line bg-sd-surface/40 p-2" data-console-user={u.username}>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="font-bold text-sd-ink-2">{u.displayName ?? u.username}</span>
+                    <span className="font-mono text-[9.5px] text-sd-sec-mid">{u.email ?? u.username}</span>
+                    {u.role === 'ADMIN' ? <span className="rounded bg-sd-orange-btn/15 px-1 text-[9px] font-bold uppercase text-sd-orange-ink">admin</span> : null}
+                    {u.disabled ? <span className="rounded bg-sd-sevcrit-btn/15 px-1 text-[9px] font-bold uppercase text-sd-sevcrit">disabled</span> : null}
+                    {u.publicProfile?.publicEnabled ? <span className="rounded bg-sd-cobalt/10 px-1 text-[9px] font-bold uppercase text-sd-cobalt-text">public link on</span> : null}
+                    <span className="font-mono text-[9px] text-sd-sec-mid">{u.xp.toLocaleString()} XP · {u.examAttempts} attempts · {u.activeSessions} session{u.activeSessions === 1 ? '' : 's'}</span>
+                    <span className="text-[9px] text-sd-sec-mid">joined {fmtDate(u.createdAt)} · last login {fmtDate(u.lastLoginAt)}</span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <button onClick={() => void openDrill(u)} className="flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-strong hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text">
+                      <ChevronRight className="h-2.5 w-2.5" aria-hidden /> Full record (read-only)
+                    </button>
+                    <button
+                      onClick={async () => {
+                        const kind = window.prompt('Assignment kind — academy-lesson | academy-course | exam | training | hunt | coldcase | alert-set', 'academy-lesson')
+                        if (!kind) return
+                        const refId = window.prompt('Target id / code (e.g. soc-101-intro, SOC-101, easy)', '')
+                        if (!refId) return
+                        const title = window.prompt('Title the learner sees', '')
+                        if (!title) return
+                        const due = window.prompt('Due date (YYYY-MM-DD, empty = no due date)', '')
+                        const { ok, status, j } = await post({
+                          action: 'assignment-create', kind, refId, title,
+                          learnerId: u.id,
+                          dueAt: due ? new Date(due).toISOString() : null,
+                        })
+                        if (ok) { setMsg(`Assignment created for ${u.username}.`); await loadAssignments(); setTab('assignments') }
+                        else setMsg(String(j.message ?? `assignment failed (HTTP ${status})`))
+                      }}
+                      className="flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-strong hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text"
+                    >
+                      <ClipboardList className="h-2.5 w-2.5" aria-hidden /> Assign work
+                    </button>
+                    <button onClick={() => void openReport(u)} className="flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-strong hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text">
+                      <FileText className="h-2.5 w-2.5" aria-hidden /> People report
+                    </button>
+                    {u.publicProfile?.publicEnabled ? (
+                      <button
+                        onClick={async () => {
+                          if (!window.confirm(`Force-disable the public profile link for "${u.username}"? The link dies immediately (404 for visitors). Audited.`)) return
+                          const { ok, status } = await post({ action: 'public-disable', userId: u.id })
+                          if (ok) { setMsg(`Public link for ${u.username} force-disabled.`); await loadLearners() }
+                          else setMsg(`force-disable failed (HTTP ${status})`)
+                        }}
+                        className="flex items-center gap-1 rounded border border-sd-sevcrit-btn/30 px-1.5 py-0.5 text-[9px] font-semibold text-sd-sevcrit hover:border-sd-sevcrit-btn/60"
+                      >
+                        <XCircle className="h-2.5 w-2.5" aria-hidden /> Kill public link
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="mt-1.5 font-mono text-[9px] text-sd-sec-dim">
+            the user-management actions (disable/enable, reset password, promote/demote, revoke sessions) live in the Learners &amp; sessions panel — one surface per concern, all audit-logged
+          </p>
+        </div>
+      ) : null}
+
+      {/* ---- assignments tab ---- */}
+      {tab === 'assignments' ? <AssignmentsTab assignments={assignments} reload={loadAssignments} post={post} setMsg={setMsg} /> : null}
+
+      {/* ---- invites tab ---- */}
+      {tab === 'invites' ? (
+        <div>
+          <p className="mb-2 text-[11px] leading-relaxed text-sd-sec">
+            Single-use invite links, valid 14 days. The invite grants SIGNUP permission only — every invited account is a normal LEARNER (role is fixed server-side; admin bootstrap rules untouched). No email service is configured on this deployment, so the link is copyable, never claimed as sent.
+          </p>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <input
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="learner email"
+              type="email"
+              aria-label="invite email"
+              className="h-8 min-w-[200px] flex-1 rounded-md border border-sd-line-soft bg-sd-surface px-2.5 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
+            />
+            <Button
+              size="sm"
+              disabled={!inviteEmail.includes('@') }
+              onClick={async () => {
+                const { ok, j } = await post({ action: 'invite-create', email: inviteEmail })
+                if (ok) {
+                  setInviteLink(String(j.url ?? ''))
+                  setInviteEmail('')
+                  await loadInvites()
+                } else setMsg(String(j.message ?? 'invite failed'))
+              }}
+            >
+              <UserPlus className="h-3.5 w-3.5" aria-hidden /> Create invite link
+            </Button>
+          </div>
+          {inviteLink ? (
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-sd-mint/40 bg-sd-mint/5 p-2.5">
+              <code className="min-w-0 flex-1 truncate font-mono text-[11px]">{typeof window !== 'undefined' ? window.location.origin : ''}{inviteLink}</code>
+              <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}${inviteLink}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }) }}>
+                {copied ? <Check className="h-3 w-3" aria-hidden /> : <Copy className="h-3 w-3" aria-hidden />} {copied ? 'copied' : 'copy'}
+              </Button>
+            </div>
+          ) : null}
+          {invites === null ? (
+            <p className="text-[12px] text-sd-sec-mid">loading invites…</p>
+          ) : invites.length === 0 ? (
+            <p className="text-[12px] text-sd-sec-mid">no invites yet</p>
+          ) : (
+            <ul className="space-y-1.5">
+              {invites.map((inv) => (
+                <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-sd-line-soft bg-sd-surface px-2.5 py-1.5 text-[11px]">
+                  <span className="font-mono text-[10px]">{inv.email}</span>
+                  <span className="text-[9.5px] text-sd-sec-mid">
+                    {inv.consumedAt ? `consumed ${fmtDateTime(inv.consumedAt)}` : new Date(inv.expiresAt).getTime() < Date.now() ? 'expired' : `expires ${fmtDate(inv.expiresAt)}`}
+                  </span>
+                  {!inv.consumedAt && new Date(inv.expiresAt).getTime() > Date.now() ? (
+                    <button
+                      onClick={async () => {
+                        if (!window.confirm('Revoke this invite? The link stops working immediately.')) return
+                        await post({ action: 'invite-revoke', id: inv.id })
+                        await loadInvites()
+                      }}
+                      className="rounded border border-sd-sevcrit-btn/30 px-1.5 py-0.5 text-[9px] font-semibold text-sd-sevcrit hover:border-sd-sevcrit-btn/60"
+                    >
+                      revoke
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+
+      {/* ---- analytics tab ---- */}
+      {tab === 'analytics' ? (
+        analytics === null ? (
+          <p className="text-[12px] text-sd-sec-mid"><Loader2 className="mr-1 inline h-3 w-3 animate-spin" aria-hidden /> loading analytics…</p>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-[11px] text-sd-sec-mid">{analytics.population.wording}</p>
+            <div className="grid gap-2 sm:grid-cols-4">
+              <Stat label="accounts" value={String(analytics.counts.users)} sub={`${analytics.counts.learners} learner · ${analytics.counts.admins} admin · ${analytics.counts.disabled} disabled`} />
+              <Stat label="active today" value={String(analytics.active.day)} sub="session seen in 24h" />
+              <Stat label="active this week" value={String(analytics.active.week)} sub="7-day window" />
+              <Stat label="active this month" value={String(analytics.active.month)} sub="30-day window" />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Stat label="logins 24h" value={String(analytics.logins.last24h)} sub={`7d ${analytics.logins.last7d} · 30d ${analytics.logins.last30d}`} />
+              <Stat label="top XP" value={analytics.xpTop[0] ? `${analytics.xpTop[0].xp}` : '—'} sub={analytics.xpTop[0]?.name ?? 'no graded work yet'} />
+              <Stat label="measurement" value="sessions" sub={analytics.active.note} />
+            </div>
+            <div>
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.14em] text-sd-sec">Per-course completion (certificates issued)</h4>
+              <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+                {analytics.perCourseCompletion.map((c) => (
+                  <li key={c.code} className="flex items-center justify-between rounded border border-sd-line-soft bg-sd-surface px-2.5 py-1.5 text-[11px]">
+                    <span><span className="font-mono text-[9px] text-sd-sec-mid">{c.code}</span> {c.title}</span>
+                    <span className="font-mono text-[10px]">{c.complete}/{c.enrolledProgress} complete</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.14em] text-sd-sec">Exam pass rates (submitted attempts)</h4>
+              <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+                {analytics.examPassRates.map((e) => (
+                  <li key={e.examId} className="flex items-center justify-between rounded border border-sd-line-soft bg-sd-surface px-2.5 py-1.5 text-[11px]">
+                    <span>{e.title}</span>
+                    <span className="font-mono text-[10px]">{e.passed}/{e.attempts} passed{e.attempts === 0 ? ' (no attempts yet)' : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {analytics.inactiveLearners.length ? (
+              <div>
+                <h4 className="text-[11px] font-bold uppercase tracking-[0.14em] text-sd-sec">Least recently active learners</h4>
+                <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                  {analytics.inactiveLearners.slice(0, 8).map((l) => (
+                    <li key={l.userId} className="rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px]">
+                      {l.name} — {l.lastActive ? `last seen ${fmtDate(l.lastActive)}` : 'never signed in'}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        )
+      ) : null}
+
+      {/* ---- system tab ---- */}
+      {tab === 'system' ? (
+        system === null ? (
+          <p className="text-[12px] text-sd-sec-mid"><Loader2 className="mr-1 inline h-3 w-3 animate-spin" aria-hidden /> probing system…</p>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Stat label="engine" value={system.engine.reachable ? 'reachable' : 'unreachable'} sub={system.engine.reachable ? ':3004 /metrics answered' : 'the detection engine did not answer its probe'} tone={system.engine.reachable ? 'ok' : 'warn'} />
+              <Stat label="database" value={system.db.ok ? 'ok' : 'error'} sub="the platform reads + writes through Prisma" tone={system.db.ok ? 'ok' : 'warn'} />
+              <Stat label="store counts" value={String(system.counts.users)} sub={`${system.counts.examAttempts} attempts · ${system.counts.certificates} certs · ${system.counts.assignments} assignments · ${system.counts.invites} invites`} />
+            </div>
+            <div>
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.14em] text-sd-sec">Environment configuration <span className="font-mono text-[9px] font-normal text-sd-sec-dim">by name only — values are never shown, logged or exported</span></h4>
+              <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+                {Object.entries(system.env).map(([name, state]) => (
+                  <li key={name} className="flex items-center justify-between rounded border border-sd-line-soft bg-sd-surface px-2.5 py-1.5 font-mono text-[10.5px]">
+                    <code>{name}</code>
+                    <span className={state === 'set' ? 'font-bold text-sd-mint-text' : 'text-sd-sec-mid'}>{state === 'set' ? 'configured' : 'not configured'}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[10px] text-sd-sec-mid">
+                Google sign-in lights up when GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are set; Apple needs its four values. ADMIN_EMAIL is the one-time sole-admin bootstrap claim. Set them in your deploy platform&apos;s environment and redeploy — the login screen updates itself, honestly.
+              </p>
+            </div>
+            <p className="font-mono text-[9px] text-sd-sec-dim">runtime-error summaries and the audit ledger live in the panels below / the admin ledger surface — the counts here come from the same canonical rows.</p>
+          </div>
+        )
+      ) : null}
+    </Panel>
+  )
+}
+
+function Stat({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: 'ok' | 'warn' }) {
+  return (
+    <div className="rounded-lg border border-sd-line-soft bg-sd-surface p-2.5">
+      <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-dim">{label}</div>
+      <div className={`mt-0.5 text-lg font-extrabold ${tone === 'ok' ? 'text-sd-mint-text' : tone === 'warn' ? 'text-sd-sevcrit' : ''}`}>{value}</div>
+      <div className="text-[9.5px] leading-snug text-sd-sec-mid">{sub}</div>
+    </div>
+  )
+}
+
+/* ---------------- assignments tab (inline sub-form) ---------------- */
+
+function AssignmentsTab({ assignments, reload, post, setMsg }: {
+  assignments: ConsoleAssignment[] | null
+  reload: () => Promise<void>
+  post: (b: Record<string, unknown>) => Promise<{ ok: boolean; status: number; j: Record<string, unknown> }>
+  setMsg: (m: string | null) => void
+}) {
+  const [kind, setKind] = useState('academy-lesson')
+  const [refId, setRefId] = useState('')
+  const [title, setTitle] = useState('')
+  const [dueAt, setDueAt] = useState('')
+  const [creating, setCreating] = useState(false)
+
+  const KIND_OPTIONS: Array<[string, string]> = [
+    ['academy-lesson', 'Academy lesson (id, e.g. soc-101-intro)'],
+    ['academy-course', 'Academy course (code, e.g. SOC-101)'],
+    ['exam', 'Certification exam (id, e.g. easy)'],
+    ['training', 'Training Lab scenario (scenarioKey)'],
+    ['hunt', 'Threat Hunt (hypothesis id)'],
+    ['coldcase', 'Cold Case (case id)'],
+    ['alert-set', 'Alert set (queue seed id)'],
+  ]
+
+  const now = Date.now()
+
+  return (
+    <div>
+      <p className="mb-2 text-[11px] leading-relaxed text-sd-sec">
+        Assign work with a due date. Completion is AUTO-DETECTED from real graded rows (lesson completed, course finished, exam passed) — there is no manual tick-box. Hunt / cold-case / alert-set assignments are visible to the learner but cannot be auto-detected per-user on the shared floor (stated honestly as such).
+      </p>
+      <div className="mb-3 grid gap-2 rounded-lg border border-sd-line-soft bg-sd-surface p-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Kind</span>
+          <select value={kind} onChange={(e) => setKind(e.target.value)} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]">
+            {KIND_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Target id / code</span>
+          <input value={refId} onChange={(e) => setRefId(e.target.value)} placeholder="e.g. soc-101-intro" className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Title the learner sees</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Kick off SOC-101" maxLength={140} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Due date (optional)</span>
+          <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px] [color-scheme:light_dark]" />
+        </label>
+        <div className="sm:col-span-2">
+          <Button
+            size="sm"
+            disabled={creating || !refId.trim() || !title.trim()}
+            onClick={async () => {
+              setCreating(true); setMsg(null)
+              const { ok, status, j } = await post({
+                action: 'assignment-create', kind, refId: refId.trim(), title: title.trim(),
+                dueAt: dueAt ? new Date(dueAt).toISOString() : null,
+              })
+              if (ok) { setRefId(''); setTitle(''); setDueAt(''); await reload(); setMsg('Assignment created for ALL learners (broadcast).') }
+              else setMsg(String(j.message ?? `assignment failed (HTTP ${status})`))
+              setCreating(false)
+            }}
+          >
+            <ClipboardList className="h-3.5 w-3.5" aria-hidden /> Assign to all learners
+          </Button>
+          <span className="ml-2 font-mono text-[9px] text-sd-sec-dim">this form broadcasts to ALL learners — per-learner assignment: “Assign work” on a learner&apos;s row</span>
+        </div>
+      </div>
+      {assignments === null ? (
+        <p className="text-[12px] text-sd-sec-mid">loading assignments…</p>
+      ) : assignments.length === 0 ? (
+        <p className="text-[12px] text-sd-sec-mid">no assignments yet</p>
+      ) : (
+        <ul className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
+          {assignments.map((a) => {
+            const overdue = !a.completedAt && !a.cancelledAt && a.dueAt && new Date(a.dueAt).getTime() < now
+            return (
+              <li key={a.id} className={`rounded border p-2 text-[11px] ${a.cancelledAt ? 'border-sd-line-soft bg-sd-surface/40 opacity-60' : overdue ? 'border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/5' : 'border-sd-line-soft bg-sd-surface'}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold">{a.title}</span>
+                  <span className="rounded bg-sd-cobalt/10 px-1.5 font-mono text-[9px] uppercase text-sd-cobalt-text">{a.kind}</span>
+                  <span className="font-mono text-[9px] text-sd-sec-mid">{a.learnerName ?? 'All learners'}</span>
+                  {a.dueAt ? <span className={`font-mono text-[9.5px] ${overdue ? 'text-sd-sevcrit' : 'text-sd-sec-mid'}`}>due {fmtDate(a.dueAt)}{overdue ? ' — OVERDUE' : ''}</span> : null}
+                  {a.completedAt ? <span className="font-mono text-[9.5px] text-sd-mint-text">completed {fmtDate(a.completedAt)}{a.autoDetectable ? ' (auto-detected)' : ''}</span> : null}
+                  {a.cancelledAt ? <span className="font-mono text-[9.5px] text-sd-sec-mid">cancelled</span> : null}
+                  {!a.autoDetectable && !a.completedAt ? <span className="font-mono text-[9px] text-sd-sec-dim">completion not auto-detectable (shared floor)</span> : null}
+                </div>
+                {!a.cancelledAt && !a.completedAt ? (
+                  <button
+                    onClick={async () => {
+                      if (!window.confirm(`Cancel the assignment "${a.title}"? The learner stops seeing it.`)) return
+                      await post({ action: 'assignment-cancel', id: a.id })
+                      await reload()
+                    }}
+                    className="mt-1 rounded border border-sd-sevcrit-btn/30 px-1.5 py-0.5 text-[9px] font-semibold text-sd-sevcrit hover:border-sd-sevcrit-btn/60"
+                  >
+                    cancel assignment
+                  </button>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/* ---------------- drill-down modal ---------------- */
+
+function Drilldown({ record, onClose }: { record: LearnerRecord; onClose: () => void }) {
+  const id = record.identity
+  const a = record.academy
+  return (
+    <div className="mb-4 rounded-lg border border-sd-cobalt/50 bg-sd-cobalt/5 p-3" data-testid="learner-drilldown" role="dialog" aria-label={`Full record for ${id.username}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-${id.avatar.color} bg-${id.avatar.color}/15 text-[12px] font-extrabold text-${id.avatar.color}`} aria-hidden>{id.avatar.initials}</span>
+          <div>
+            <div className="flex items-center gap-1.5 text-[13px] font-bold">
+              {id.displayName ?? id.username}
+              {id.role === 'ADMIN' ? <span className="rounded bg-sd-orange-btn/15 px-1 font-mono text-[9px] uppercase text-sd-orange-ink">admin</span> : null}
+              {id.disabled ? <span className="rounded bg-sd-sevcrit-btn/15 px-1 font-mono text-[9px] uppercase text-sd-sevcrit">disabled</span> : null}
+            </div>
+            <div className="font-mono text-[9px] text-sd-sec-mid">{id.email ?? id.username} · joined {fmtDate(id.createdAt)} · last login {fmtDateTime(id.lastLoginAt)}</div>
+          </div>
+        </div>
+        <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <Stat label="XP · level" value={`${a.xp}`} sub={a.level.role} />
+        <Stat label="lessons" value={`${a.lessonsDone}/${a.lessonsTotal}`} sub="completed across all courses" />
+        <Stat label="certificates" value={String(a.certificates.length)} sub={a.certificates.length ? a.certificates.map((c) => c.courseCode).join(', ') : 'none yet'} />
+      </div>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div>
+          <h4 className="text-[10px] font-bold uppercase tracking-[0.14em] text-sd-sec">Per-course</h4>
+          <ul className="mt-1 space-y-0.5 text-[10.5px]">
+            {a.perTrack.map((t) => (
+              <li key={t.code} className="flex justify-between gap-2">
+                <span><span className="font-mono text-[8.5px] text-sd-sec-mid">{t.code}</span> {t.title}</span>
+                <span className="font-mono">{t.lessonsDone}/{t.lessonsTotal}{t.complete ? ' ✓' : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h4 className="text-[10px] font-bold uppercase tracking-[0.14em] text-sd-sec">Exams (best)</h4>
+          <ul className="mt-1 space-y-0.5 text-[10.5px]">
+            {a.bestPerExam.map((e) => (
+              <li key={e.examId} className="flex justify-between gap-2">
+                <span>{e.title}</span>
+                <span className="font-mono">{e.bestScore ?? '—'}{e.passed ? ' · passed' : e.attempts ? '' : ' · none'}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <p className="mt-2 font-mono text-[9px] text-sd-sec-dim">
+        read-only full record — identical data to the learner&apos;s own Profile page; this view is audit-logged. Floor work (triage/incidents/hunts) is shared simulation, not per-user.
+      </p>
+    </div>
+  )
+}

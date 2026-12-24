@@ -114,6 +114,7 @@ import { setZaiConfigPathsForTest, resetZaiForTest, isZaiConfigured } from '../s
 // bucket across the whole suite run, so the route-contract describe resets
 // the sliding window per test (same isolation pattern as the v202 suite).
 import { resetThrottlesForTests } from '../src/lib/soc/shared/rate-limit'
+import { TEST_COOKIE } from './authed'
 
 /** Hermetic fake config: a temp dir with a valid-looking .z-ai-config —
  *  the zai accessor's file convention — so the module under test believes
@@ -337,7 +338,7 @@ describe('v127 route contract — start with resume, mocked ZAI', () => {
     const res = await POST(new NextRequest(BASE, {
       method: 'POST',
       body: JSON.stringify({ type: 'start', level: 'L2', band: 'junior', length: 'deep', resumeText: RESUME }),
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     }) as NextRequest)
     expect(res.status).toBe(200)
     const json = (await res.json()) as {
@@ -364,7 +365,7 @@ describe('v127 route contract — start with resume, mocked ZAI', () => {
     const res = await POST(new NextRequest(BASE, {
       method: 'POST',
       body: JSON.stringify({ type: 'start', level: 'L1', band: 'fresher', length: 'deep', resumeText: RESUME }),
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     }) as NextRequest)
     const raw = await res.text()
     // grading material never crosses to the client: the AI panelist

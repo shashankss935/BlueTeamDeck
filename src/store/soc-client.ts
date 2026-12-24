@@ -52,6 +52,9 @@ export type SocView =
   // Lab inside IOA Detections remains the canned-event teaching wing).
   | 'sigma'
   | 'coldcase' | 'interview' | 'admin'
+  // v224 (PROFILE PAGE): the signed-in analyst's own complete record —
+  // one view, every module's progress, privacy controls, security.
+  | 'profile'
   // v70: 'investigations' was folded into Training Lab → Case Room.
   // The type is kept so old deep links can be REDIRECTED, not rendered.
   | 'investigations'
@@ -148,7 +151,7 @@ interface SocState {
   /** v213 (MULTIUSER): the signed-in learner, or null (anonymous — the
    *  shared singleton experience). Boot-fetched from GET /api/soc/auth;
    *  academy progress swaps to the learner's namespace server-side. */
-  user: { id: string; username: string; displayName: string | null } | null
+  user: { id: string; username: string; email?: string | null; displayName: string | null; role?: 'ADMIN' | 'LEARNER' } | null
   setUser: (u: { id: string; username: string; displayName: string | null } | null) => void
   authReady: boolean
 
@@ -574,7 +577,7 @@ export const useSoc = create<SocState>((set, get) => ({
     // very first /api/soc/state pull (the server swaps the fields).
     fetch('/api/soc/auth', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('auth boot failed'))))
-      .then((d: { user?: { id: string; username: string; displayName: string | null } | null }) => {
+      .then((d: { user?: { id: string; username: string; email?: string | null; displayName: string | null; role?: 'ADMIN' | 'LEARNER' } | null }) => {
         set({ user: d?.user ?? null, authReady: true })
       })
       .catch(() => set({ user: null, authReady: true }))
@@ -909,6 +912,19 @@ export const useSoc = create<SocState>((set, get) => ({
         headers: { 'x-btd-guide-mode': get().guideMode || 'guided' },
       })
       clearTimeout(abortTimer)
+      // v223 (AUTH WALL): a 401 mid-work means the session ended — save
+      // the current view as the return target and hand the visitor to
+      // the login page with a clear message. The next successful login
+      // returns them to the exact view they were on.
+      if (r.status === 401) {
+        try {
+          const ret = window.location.hash && window.location.hash.startsWith('#/')
+            ? window.location.hash.slice(1) : window.location.pathname
+          if (ret && ret.startsWith('/')) sessionStorage.setItem('btd-auth-return', ret)
+        } catch { /* private mode */ }
+        window.location.assign('/login?error=' + encodeURIComponent('your session ended — sign in to return to the desk'))
+        return
+      }
       if (!r.ok) return
       const data = (await r.json()) as FullStateResponse
       // zero-popup: alerts discovered by polling (no live websocket) are logged too —

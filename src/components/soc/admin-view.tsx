@@ -3,23 +3,18 @@
 // ============================================================
 // BlueTeamDeck — Administration surface.
 //
-// v199 U3: scenario authoring editor + live intel key vault +
-//   admin-token posture (writes gated by x-soc-admin-token when
-//   SOC_ADMIN_TOKEN is configured on the server).
-// BATCH 5 (v219) — the audit's only PARTIAL module gets its
-//   missing surfaces:
-//   * Learners & sessions — every registered account with its
-//     active-session count and a revoke-sessions action (the
-//     operator can sign a learner out WITHOUT destroying the
-//     learner's progress rows; scope is stated in the UI).
-//   * Role permission matrix — the read-only /api/soc/roles data
-//     finally has a UI consumer (reference panel, no secrets).
-//   * The admin token is NEVER read from a NEXT_PUBLIC variable
-//     (that pattern embeds the token in the client bundle and
-//     defeats the very gate it documents). When the server says a
-//     token is configured, the operator types it per-session into
-//     a password field that lives in component state only and
-//     rides the x-soc-admin-token header on writes.
+// v199 U3: scenario authoring editor + live intel key vault.
+// BATCH 5 (v219): learners & sessions (revoke-sessions action — the
+//   operator signs a learner out WITHOUT destroying the learner's
+//   progress rows; scope is stated in the UI) + the role permission
+//   matrix as a read-only /api/soc/roles consumer.
+// v223 (AUTH WALL): the shared admin-token gate is RETIRED — every
+//   read and write here is server-side role-gated (guard auth:
+//   'admin', a valid ADMIN session). No token is typed, bundled or
+//   read from any NEXT_PUBLIC variable: a learner has NO path to
+//   these actions. New tools: disable/enable account, reset password
+//   (temporary, shown once), promote/demote (last-admin protected)
+//   and the admin action ledger (/api/soc/admin/audit).
 //
 // Nothing here ships hidden grading truth: the authoring route's
 // response only mirrors the submitted doc back with validation
@@ -29,10 +24,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Panel, EmptyState } from './bits'
+import { AdminConsole } from './admin-console'
 import { cn } from '@/lib/utils'
 import {
   ShieldCheck, FileCode2, KeyRound, RotateCcw, CheckCircle2, XCircle, Loader2, Terminal,
-  Users, UserX, ScrollText,
+  Users, UserX, ScrollText, UserRound,
 } from 'lucide-react'
 
 interface KeyStatus {
@@ -52,11 +48,24 @@ interface RotationEntry { rotatedAt: string; hint: string }
 interface AdminUser {
   id: string
   username: string
+  email: string | null
   displayName: string | null
+  role: 'ADMIN' | 'LEARNER'
+  disabled: boolean
   createdAt: string
   lastLoginAt: string | null
   activeSessions: number
-  lastSessionSeen: string | null
+  xp: number
+  examAttempts: number
+}
+
+interface AuditEntry {
+  id: string
+  admin: string
+  action: string
+  target: string | null
+  detail: string
+  at: string
 }
 
 interface RoleMatrix {
@@ -99,36 +108,30 @@ export function AdminView() {
   const [keyBusy, setKeyBusy] = useState(false)
   const [keyMsg, setKeyMsg] = useState<string | null>(null)
 
-  // ---- BATCH 5: admin token (state-only) + users + roles ----
-  const [adminTokenRequired, setAdminTokenRequired] = useState(false)
-  const [adminToken, setAdminToken] = useState('')
+  // ---- v223 (AUTH WALL): role-based admin — the token gate is retired;
+  // the signed-in ADMIN session is the credential. Users + audit + roles.
   const [users, setUsers] = useState<AdminUser[] | null>(null)
   const [usersBusy, setUsersBusy] = useState(false)
   const [usersMsg, setUsersMsg] = useState<string | null>(null)
   const [roles, setRoles] = useState<RoleMatrix | null>(null)
-
-  const authHeaders = useCallback((): Record<string, string> => {
-    const h: Record<string, string> = { 'content-type': 'application/json' }
-    if (adminToken.trim()) h['x-soc-admin-token'] = adminToken.trim()
-    return h
-  }, [adminToken])
+  const [audit, setAudit] = useState<AuditEntry[] | null>(null)
+  const [tempPw, setTempPw] = useState<{ username: string; password: string } | null>(null)
 
   const loadUsers = useCallback(async () => {
     setUsersBusy(true)
     setUsersMsg(null)
     try {
-      const r = await fetch('/api/soc/admin/users', {
-        headers: adminToken.trim() ? { 'x-soc-admin-token': adminToken.trim() } : {},
-        signal: AbortSignal.timeout(10000),
-      })
-      if (r.status === 403) {
-        setUsersMsg('403 — admin token required. Present the token above, then reload.')
+      const r = await fetch('/api/soc/admin/users', { signal: AbortSignal.timeout(10000), cache: 'no-store' })
+      if (r.status === 401) {
+        setUsersMsg('401 — sign in first.')
+        setUsers(null)
+      } else if (r.status === 403) {
+        setUsersMsg('403 — this surface is admin-only (role ADMIN required).')
         setUsers(null)
       } else if (!r.ok) {
-        setUsersMsg(`users list failed (HTTP ${r.status})`)
+        setUsersMsg(`users list failed (HTTP ${r.status}) — retry below`)
       } else {
-        const j = (await r.json()) as { adminTokenRequired?: boolean; users?: AdminUser[] }
-        setAdminTokenRequired(!!j.adminTokenRequired)
+        const j = (await r.json()) as { users?: AdminUser[] }
         setUsers(j.users ?? [])
       }
     } catch (e) {
@@ -136,30 +139,91 @@ export function AdminView() {
     } finally {
       setUsersBusy(false)
     }
-  }, [adminToken])
+  }, [])
+
+  const loadAudit = useCallback(async () => {
+    try {
+      const r = await fetch('/api/soc/admin/audit', { signal: AbortSignal.timeout(10000), cache: 'no-store' })
+      if (!r.ok) { setAudit(null); return }
+      const j = (await r.json()) as { entries?: AuditEntry[] }
+      setAudit(j.entries ?? [])
+    } catch { setAudit(null) }
+  }, [])
+
+  /** v223: one POST for every admin user action — consequence-naming
+   * confirmations live at the call sites; the API enforces the wall. */
+  const adminAction = useCallback(async (body: Record<string, unknown>) => {
+    const r = await fetch('/api/soc/admin/users', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
+    })
+    const j = (await r.json().catch(() => ({}))) as Record<string, unknown>
+    return { status: r.status, ok: r.ok, j }
+  }, [])
 
   const revokeUserSessions = useCallback(async (u: AdminUser) => {
     if (!window.confirm(`Revoke every active session for "${u.username}"? Their signed-in tabs become anonymous on the next request. Progress rows (scores, XP, certificates) are NOT touched.`)) return
     setUsersBusy(true)
     setUsersMsg(null)
     try {
-      const r = await fetch('/api/soc/admin/users', {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({ action: 'revoke-sessions', userId: u.id }),
-        signal: AbortSignal.timeout(10000),
-      })
-      const j = (await r.json().catch(() => ({}))) as { revoked?: number; error?: string }
-      if (r.status === 403) setUsersMsg('403 — admin token required to revoke sessions.')
-      else if (!r.ok) setUsersMsg(`revoke failed (HTTP ${r.status}${j.error ? ` — ${j.error}` : ''})`)
+      const { status, ok, j } = await adminAction({ action: 'revoke-sessions', userId: u.id })
+      if (status === 403) setUsersMsg('403 — admin only.')
+      else if (!ok) setUsersMsg(`revoke failed (HTTP ${status}${j.error ? ` — ${j.error}` : ''})`)
       else setUsersMsg(`Revoked ${j.revoked ?? 0} session(s) for ${u.username}. The learner must sign in again.`)
-      await loadUsers()
+      await loadUsers(); await loadAudit()
     } catch (e) {
       setUsersMsg(`revoke failed: ${String(e).slice(0, 100)}`)
     } finally {
       setUsersBusy(false)
     }
-  }, [authHeaders, loadUsers])
+  }, [adminAction, loadUsers, loadAudit])
+
+  const toggleDisabled = useCallback(async (u: AdminUser) => {
+    const disabling = !u.disabled
+    const why = disabling
+      ? `Disable "${u.username}"? They can no longer sign in, and every active session is revoked on their next request. Progress rows are NOT touched.`
+      : `Re-enable "${u.username}"? They can sign in again with their password.`
+    if (!window.confirm(why)) return
+    setUsersBusy(true)
+    try {
+      const { status, ok, j } = await adminAction({ action: disabling ? 'disable-user' : 'enable-user', userId: u.id })
+      if (status === 409) setUsersMsg(String(j.error ?? 'the last admin cannot be disabled'))
+      else if (!ok) setUsersMsg(`action failed (HTTP ${status}${j.error ? ` — ${j.error}` : ''})`)
+      else setUsersMsg(`${u.username} ${disabling ? 'disabled — sessions revoked' : 're-enabled'}.`)
+      await loadUsers(); await loadAudit()
+    } finally { setUsersBusy(false) }
+  }, [adminAction, loadUsers, loadAudit])
+
+  const resetPassword = useCallback(async (u: AdminUser) => {
+    if (!window.confirm(`Issue a temporary password for "${u.username}"? Their current password stops working immediately and ALL their sessions are revoked — hand them the temporary password by a side channel; they must change it at first login.`)) return
+    setUsersBusy(true)
+    try {
+      const { status, ok, j } = await adminAction({ action: 'reset-password', userId: u.id })
+      if (!ok) setUsersMsg(`reset failed (HTTP ${status}${j.error ? ` — ${j.error}` : ''})`)
+      else {
+        setTempPw({ username: u.username, password: String(j.temporaryPassword ?? '') })
+        setUsersMsg(`Temporary password issued for ${u.username} — shown ONCE below.`)
+      }
+      await loadUsers(); await loadAudit()
+    } finally { setUsersBusy(false) }
+  }, [adminAction, loadUsers, loadAudit])
+
+  const setRole = useCallback(async (u: AdminUser, promote: boolean) => {
+    const why = promote
+      ? `Promote "${u.username}" to ADMIN? They gain the Administration module, user management, and every admin action — audit-logged.`
+      : `Demote "${u.username}" to LEARNER? They lose every admin capability on their next request.`
+    if (!window.confirm(why)) return
+    setUsersBusy(true)
+    try {
+      const { status, ok, j } = await adminAction({ action: promote ? 'promote' : 'demote', userId: u.id })
+      if (status === 409) setUsersMsg(String(j.error ?? 'the last admin cannot be demoted'))
+      else if (!ok) setUsersMsg(`role change failed (HTTP ${status})`)
+      else setUsersMsg(`${u.username} is now ${promote ? 'ADMIN' : 'LEARNER'}.`)
+      await loadUsers(); await loadAudit()
+    } finally { setUsersBusy(false) }
+  }, [adminAction, loadUsers, loadAudit])
 
   const loadRoles = useCallback(async () => {
     try {
@@ -173,14 +237,13 @@ export function AdminView() {
   const loadKeys = useCallback(async () => {
     try {
       const r = await fetch('/api/soc/intel/keys', { signal: AbortSignal.timeout(10000) })
-      const j = (await r.json()) as { keys?: KeyStatus[]; rotations?: Record<string, RotationEntry[]>; adminTokenRequired?: boolean }
+      const j = (await r.json()) as { keys?: KeyStatus[]; rotations?: Record<string, RotationEntry[]> }
       setKeys(j.keys ?? [])
       setRotations(j.rotations ?? {})
-      if (typeof j.adminTokenRequired === 'boolean') setAdminTokenRequired(j.adminTokenRequired)
     } catch { /* engine off — status stays empty */ }
   }, [])
 
-  useEffect(() => { void loadKeys(); void loadRoles() }, [loadKeys, loadRoles])
+  useEffect(() => { void loadKeys(); void loadRoles(); void loadUsers(); void loadAudit() }, [loadKeys, loadRoles, loadUsers, loadAudit])
 
   const validate = async () => {
     setChecking(true)
@@ -208,12 +271,12 @@ export function AdminView() {
     try {
       const r = await fetch('/api/soc/intel/keys', {
         method: 'PUT',
-        headers: authHeaders(),
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ id: rotateId, value: rotateValue.trim() }),
         signal: AbortSignal.timeout(10000),
       })
       const j = (await r.json().catch(() => ({}))) as { rotations?: Record<string, RotationEntry[]>; error?: string }
-      if (r.status === 403) setKeyMsg(`403 — admin token required to rotate ${rotateId}. Present the token above and retry.`)
+      if (r.status === 403) setKeyMsg('403 — admin only (role ADMIN required).')
       else if (r.status === 400) setKeyMsg(`400 — ${(j.error ?? 'bad request')}`)
       else {
         setKeyMsg(`Rotated ${rotateId} — replaced key kept in the ledger (${j.rotations?.[rotateId]?.[0]?.hint ?? 'no prior key'}).`)
@@ -236,63 +299,96 @@ export function AdminView() {
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt-deep/15 shadow-sm"><ShieldCheck className="h-4 w-4 text-sd-cobalt-text" /></span>
             Administration
           </h1>
-          <p className="mt-0.5 text-xs text-sd-sec">Learners &amp; sessions, the role matrix, scenario authoring, intel key rotation and the platform&apos;s admin-token posture — one operator surface.</p>
+          <p className="mt-0.5 text-xs text-sd-sec">Learners &amp; sessions, roles, scenario authoring, intel key rotation and the admin action ledger — one operator surface, admin-role gated server-side.</p>
         </div>
       </div>
 
-      {/* ---------- BATCH 5: presented admin token (state-only) ---------- */}
-      {adminTokenRequired ? (
-        <Panel title="Admin token" right={<code className="text-[10px] text-sd-sec-mid">presented per-session · never bundled</code>}>
-          <p className="mb-2 text-[11px] leading-relaxed text-sd-sec">
-            This server has <code className="text-sd-sec-strong">SOC_ADMIN_TOKEN</code> configured, so every write below requires it. Type it here — it lives in this tab&apos;s memory only, rides the <code className="text-sd-sec-strong">x-soc-admin-token</code> header on requests, and is never read from any public environment variable.
-          </p>
-          <input
-            value={adminToken}
-            onChange={(e) => setAdminToken(e.target.value)}
-            placeholder="present the SOC_ADMIN_TOKEN value"
-            className="w-full max-w-md rounded border border-sd-line-soft bg-sd-base/80 px-2 py-1.5 font-mono text-[11px] text-sd-ink-2 focus:border-sd-cobalt-deep/50 focus:outline-none"
-            type="password"
-            autoComplete="off"
-          />
-        </Panel>
-      ) : null}
-
       <div className="grid gap-4 lg:grid-cols-2">
+        {/* ---------- v224 (ADMIN CONSOLE 8A): drill-down, assignments,
+            invites, analytics, system health, people report, CSV ---------- */}
+        <AdminConsole />
+
         {/* ---------- BATCH 5: learners & sessions ---------- */}
         <Panel title="Learners & sessions" right={<code className="text-[10px] text-sd-sec-mid">per-user · revoke scope: sessions only</code>}>
           <p className="mb-2 text-[11px] leading-relaxed text-sd-sec">
-            Every registered learner account with its active sessions (httpOnly cookies, 30-day expiry). Revoking signs the learner out everywhere — it never touches progress rows, exam attempts or certificates.
+            Every account with role, sign-in state, sessions and headline learning stats (real rows — XP, exam attempts). Revoking signs a learner out everywhere — it never touches progress rows, exam attempts or certificates.
           </p>
           <div className="mb-2 flex items-center gap-2">
             <Button size="sm" variant="ghost" onClick={() => void loadUsers()} disabled={usersBusy}>
               {usersBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Users className="h-3.5 w-3.5" />}
-              {users === null ? 'Load learners' : 'Reload'}
+              {users === null ? 'Load accounts' : 'Reload'}
             </Button>
-            <span className="text-[10px] text-sd-sec-mid">reads are admin-gated when a token is configured</span>
+            <span className="text-[10px] text-sd-sec-mid">the list loads automatically for admins; retry on a failed read</span>
           </div>
+          {tempPw ? (
+            <div className="mb-2 rounded-lg border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 p-2.5" data-testid="temp-password">
+              <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sevhigh">temporary password for {tempPw.username} — shown once, copy now</div>
+              <div className="mt-1 flex items-center gap-2">
+                <code className="rounded bg-sd-base/70 px-2 py-1 font-mono text-[12px] font-bold text-sd-ink">{tempPw.password}</code>
+                <Button size="sm" variant="outline" className="h-7 border-sd-line-soft bg-sd-surface px-2 text-[10px]" onClick={() => { void navigator.clipboard?.writeText(tempPw.password).catch(() => {}); setTempPw(null) }}>
+                  Copy &amp; dismiss
+                </Button>
+              </div>
+              <p className="mt-1 text-[9.5px] text-sd-sec-mid">All their sessions were revoked — the learner signs in with this, then must change it.</p>
+            </div>
+          ) : null}
           {users === null ? (
             <EmptyState icon={<Users className="h-5 w-5" />} title="Learner list not loaded" hint="Load the list to manage accounts and sessions." />
           ) : users.length === 0 ? (
             <EmptyState icon={<Users className="h-5 w-5" />} title="No registered learners yet" hint="Accounts appear here the moment someone registers." />
           ) : (
-            <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+            <div className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
               {users.map((u) => (
-                <div key={u.id} data-admin-user={u.username} className="rounded-lg border border-sd-line bg-sd-surface/40 p-2">
+                <div key={u.id} data-admin-user={u.username} className={cn('rounded-lg border bg-sd-surface/40 p-2', u.disabled ? 'border-sd-sevcrit-btn/30 opacity-70' : 'border-sd-line')}>
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
                     <span className="font-bold text-sd-ink-2">{u.username}</span>
-                    {u.displayName ? <span className="text-sd-sec-mid">({u.displayName})</span> : null}
+                    {u.email ? <span className="font-mono text-[9.5px] text-sd-sec-mid">{u.email}</span> : null}
+                    {u.role === 'ADMIN'
+                      ? <span className="rounded bg-sd-orange-btn/15 px-1 text-[9px] font-bold uppercase text-sd-orange-ink">admin</span>
+                      : <span className="rounded bg-sd-cobalt-deep/10 px-1 text-[9px] font-bold uppercase text-sd-cobalt-text">learner</span>}
+                    {u.disabled ? <span className="rounded bg-sd-sevcrit-btn/15 px-1 text-[9px] font-bold uppercase text-sd-sevcrit">disabled</span> : null}
                     <span className={cn('rounded px-1 text-[9px] font-bold', u.activeSessions > 0 ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-line-soft/40 text-sd-sec')}>
                       {u.activeSessions} active session{u.activeSessions === 1 ? '' : 's'}
                     </span>
+                    <span className="font-mono text-[9px] text-sd-sec-mid">{u.xp.toLocaleString()} XP · {u.examAttempts} exam attempt{u.examAttempts === 1 ? '' : 's'}</span>
                     <span className="text-[9px] text-sd-sec-mid">joined {fmtDate(u.createdAt)}</span>
                     <span className="text-[9px] text-sd-sec-mid">last login {fmtDate(u.lastLoginAt)}</span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <button
-                      className="ml-auto flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-strong hover:border-sd-sevcrit/40 hover:text-sd-sevcrit disabled:opacity-40"
+                      className="flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-strong hover:border-sd-sevcrit-btn/40 hover:text-sd-sevcrit disabled:opacity-40"
                       onClick={() => void revokeUserSessions(u)}
                       disabled={usersBusy || u.activeSessions === 0}
                     >
                       <UserX className="h-2.5 w-2.5" />
                       Revoke sessions
+                    </button>
+                    <button
+                      className="flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-strong hover:border-sd-sevcrit-btn/40 hover:text-sd-sevcrit disabled:opacity-40"
+                      onClick={() => void toggleDisabled(u)}
+                      disabled={usersBusy}
+                    >
+                      <UserRound className="h-2.5 w-2.5" />
+                      {u.disabled ? 'Re-enable' : 'Disable'}
+                    </button>
+                    <button
+                      className="flex items-center gap-1 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-strong hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh disabled:opacity-40"
+                      onClick={() => void resetPassword(u)}
+                      disabled={usersBusy}
+                    >
+                      <KeyRound className="h-2.5 w-2.5" />
+                      Reset password
+                    </button>
+                    <button
+                      className={cn('flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-semibold disabled:opacity-40',
+                        u.role === 'ADMIN'
+                          ? 'border-sd-line-soft text-sd-sec-strong hover:border-sd-sevcrit-btn/40 hover:text-sd-sevcrit'
+                          : 'border-sd-orange-btn/40 text-sd-orange-ink hover:bg-sd-orange-btn/10')}
+                      onClick={() => void setRole(u, u.role !== 'ADMIN')}
+                      disabled={usersBusy}
+                    >
+                      <ShieldCheck className="h-2.5 w-2.5" />
+                      {u.role === 'ADMIN' ? 'Demote to learner' : 'Promote to admin'}
                     </button>
                   </div>
                 </div>
@@ -300,6 +396,30 @@ export function AdminView() {
             </div>
           )}
           {usersMsg ? <p className="mt-2 rounded border border-sd-cobalt-deep/20 bg-sd-cobalt-deep/5 p-2 text-[10px] text-sd-cobalt-pale">{usersMsg}</p> : null}
+        </Panel>
+
+        {/* ---------- v223: the admin action ledger ---------- */}
+        <Panel title="Admin action ledger" right={<code className="text-[10px] text-sd-sec-mid">newest 200 · /api/soc/admin/audit</code>}>
+          <p className="mb-2 text-[11px] leading-relaxed text-sd-sec">
+            Every admin action, server-written: who acted, what, on which account, when. Admin-readable only — learners never see the ledger, and no passwords or tokens ever enter it.
+          </p>
+          {audit === null ? (
+            <EmptyState icon={<ScrollText className="h-5 w-5" />} title="Ledger not loaded" hint="Admins can retry with the Reload button in the accounts panel." />
+          ) : audit.length === 0 ? (
+            <EmptyState icon={<ScrollText className="h-5 w-5" />} title="No admin actions yet" hint="Disable/enable, reset-password, promote/demote and session revocations land here." />
+          ) : (
+            <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
+              {audit.map((a) => (
+                <div key={a.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded border border-sd-line/70 bg-sd-surface/40 px-2 py-1 font-mono text-[9.5px]">
+                  <span className="text-sd-sec-dim">{new Date(a.at).toLocaleString()}</span>
+                  <span className="font-bold text-sd-cobalt-text">{a.admin}</span>
+                  <span className="text-sd-ink-2">{a.action}</span>
+                  {a.target ? <span className="text-sd-sec-mid">→ {a.target}</span> : null}
+                  <span className="text-sd-sec-mid">{a.detail}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </Panel>
 
         {/* ---------- BATCH 5: role permission matrix ---------- */}
@@ -417,21 +537,21 @@ export function AdminView() {
         </Panel>
       </div>
 
-      {/* ---------- admin token posture ---------- */}
-      <Panel title="Admin-token posture" right={<code className="text-0 text-sd-sec-mid">SOC_ADMIN_TOKEN</code>}>
+      {/* ---------- v223 admin posture — the role wall ---------- */}
+      <Panel title="Admin posture" right={<code className="text-[10px] text-sd-sec-mid">role-gated · audit-logged</code>}>
         <div className="grid gap-2 text-[11px] leading-relaxed text-sd-sec sm:grid-cols-2">
           <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3">
-            <p className="flex items-center gap-1.5 font-bold text-sd-ink-2"><Terminal className="h-3.5 w-3.5 text-sd-cobalt-text" /> What the token gates</p>
+            <p className="flex items-center gap-1.5 font-bold text-sd-ink-2"><Terminal className="h-3.5 w-3.5 text-sd-cobalt-text" /> What the ADMIN role gates</p>
             <ul className="mt-1 space-y-1">
-              <li>• <code className="text-sd-sec-strong">POST /api/soc/action {'{type:"reset"}'}</code> — full profile wipe (v199)</li>
-              <li>• <code className="text-sd-sec-strong">PUT /api/soc/intel/keys</code> — key rotation writes</li>
-              <li>• <code className="text-sd-sec-strong">GET/POST /api/soc/admin/users</code> — learner list + session revocation (BATCH 5)</li>
-              <li>• <code className="text-sd-sec-strong">POST</code> intel key sets + investigation admin actions</li>
+              <li>• <code className="text-sd-sec-strong">GET/POST /api/soc/admin/users</code> — accounts, sessions, disable/enable, reset password, promote/demote</li>
+              <li>• <code className="text-sd-sec-strong">PUT /api/soc/intel/keys</code> — intel key rotation writes</li>
+              <li>• <code className="text-sd-sec-strong">POST {'{type:"reset"}'}</code> /api/soc/action — full profile wipe (v223: ADMIN role)</li>
+              <li>• <code className="text-sd-sec-strong">POST /api/soc/world-watch</code> — live radar scans; scenario authoring validation</li>
             </ul>
           </div>
           <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3">
-            <p className="flex items-center gap-1.5 font-bold text-sd-ink-2"><ShieldCheck className="h-3.5 w-3.5 text-sd-mint-text" /> How to configure</p>
-            <p className="mt-1">Set <code className="text-sd-sec-strong">SOC_ADMIN_TOKEN</code> in the server&apos;s environment (8+ chars). When unset, the single-user training default keeps these routes open — the documented local-only posture. The token is verified timing-safe on every gated write, and the client never bundles it: an operator presents it per-session in the panel above.</p>
+            <p className="flex items-center gap-1.5 font-bold text-sd-ink-2"><ShieldCheck className="h-3.5 w-3.5 text-sd-mint-text" /> How access works</p>
+            <p className="mt-1">The shared admin-token gate is retired. Every surface here requires a signed-in <code className="text-sd-sec-strong">ADMIN</code> session — enforced server-side on each request (guard <code className="text-sd-sec-strong">auth: &apos;admin&apos;</code>), fresh from the User row, so a demotion takes effect immediately. There is exactly one bootstrap path (the first <code className="text-sd-sec-strong">ADMIN_EMAIL</code> match while no admin exists); afterwards only an admin can promote another admin, the last admin can never be demoted or disabled, and every action lands in the audit ledger.</p>
           </div>
         </div>
       </Panel>

@@ -25,6 +25,7 @@ import { parseExamRef, examVariantKey, EXAM_VARIANT_COUNTS, EXAM_LEVELS_OF } fro
 // legacy shared-floor read (the pre-multiuser behavior, unchanged).
 import { userForRequest } from '@/lib/soc/auth'
 import { quizScoreFor } from '@/lib/soc/academy-user'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,6 +45,10 @@ function verifyId(examId: string, best: number, date: string): string {
 }
 
 export async function GET(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'certificate', auth: 'user' })
+  if (!g.ok) return g.response!
+
   try {
     const rawId = req.nextUrl.pathname.split('/').pop() ?? ''
     // v156: the exam id may carry a level variant (wire@L1) — the

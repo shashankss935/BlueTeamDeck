@@ -22,6 +22,7 @@ import {
   type InterviewLevel,
 } from '../src/lib/soc/interview-bank'
 import { POST, GET } from '../src/app/api/soc/interview/room/route'
+import { TEST_COOKIE } from './authed'
 
 const BASE = 'http://localhost:3000/api/soc/interview/room'
 
@@ -29,7 +30,7 @@ function req(body?: unknown): NextRequest {
   return new NextRequest(BASE, {
     method: 'POST',
     ...(body !== undefined
-      ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }
+      ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json', cookie: TEST_COOKIE } }
       : {}),
   }) as NextRequest
 }

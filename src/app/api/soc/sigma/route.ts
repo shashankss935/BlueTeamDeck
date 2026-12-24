@@ -57,7 +57,10 @@ export async function POST(req: NextRequest) {
   })
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'sigma' })
+  if (!g.ok) return g.response!
   // Stock matrix: IOA_RULES + template catalog against ATTACK_TECHNIQUES.
   // The analyst's own saved Sigma rules live in localStorage; the client
   // overlays them on this matrix locally (the server stays stateless —

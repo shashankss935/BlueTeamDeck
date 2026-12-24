@@ -10,6 +10,7 @@ import { issueAnalystToken, ownsCase, verdictWritable } from '../src/lib/soc/inv
 import { visibilityPolicy, toPublicAlert } from '../src/lib/soc/shared/ids'
 import { classifyAlert } from '../src/lib/soc/store'
 import { ALERT_TEMPLATES, buildAlert } from '../src/lib/soc/shared/templates'
+import { TEST_COOKIE } from './authed'
 
 // ---- route dispatch harness -------------------------------------------
 // The route exports POST(req, ctx); we call it with minimal NextRequest
@@ -22,7 +23,7 @@ async function call(action: string, body: Record<string, unknown>, headers: Reco
   const { POST } = await route()
   const req = new Request('http://local/api/soc/investigation', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: { 'content-type': 'application/json', cookie: TEST_COOKIE, ...headers },
     body: JSON.stringify(body),
   }) as never
   const ctx: Ctx = { params: Promise.resolve({ action: action.split('/') }) }

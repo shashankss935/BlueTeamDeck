@@ -14,6 +14,7 @@ import { getFullState } from '@/lib/soc/store'
 import { history, scenarioTitle } from '@/lib/soc/training/engine'
 import { lessonKcKey, LESSON_KC_QUESTIONS, QUIZ_PASS_PCT } from '@/lib/soc/academy-quiz-types'
 import { db } from '@/lib/db'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,7 +46,11 @@ function kpi(label: string, value: string, sub = ''): string {
   return `<div class="kpi"><div class="kv">${value}</div><div class="kl">${label}</div>${sub ? `<div class="ks">${sub}</div>` : ''}</div>`
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'transcript', auth: 'user' })
+  if (!g.ok) return g.response!
+
   try {
     const state = await getFullState()
     const [attempts, interviews, dailies] = await Promise.all([

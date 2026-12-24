@@ -13,8 +13,13 @@ import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { storeMetrics } from '@/lib/soc/store'
 import { renderPlatformMetrics, type PlatformMetricsData } from '@/lib/soc/platform-metrics'
+import { guard } from '@/lib/soc/request-guard'
 
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'metrics', auth: 'user' })
+  if (!g.ok) return g.response!
+
   try {
     const ENGINE_URL = process.env.SOC_ENGINE_URL || 'http://127.0.0.1:3004'
     const [store, profile, engineReachable, caseRows, actionRows, scoreRows] = await Promise.all([

@@ -8,6 +8,7 @@ import { completeQuiz } from '@/lib/soc/store'
 import { newAttemptSeed, parseAttemptSeed, attemptQuestionOrder, attemptOptionOrder, canonicalizeAttemptAnswers } from '@/lib/soc/attempt-order'
 import { userForRequest } from '@/lib/soc/auth'
 import { gateLesson, gateModuleAssessment } from '@/lib/soc/academy-prereq-gate'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +30,10 @@ export const dynamic = 'force-dynamic'
  *      tests). Results align to the submitted attempt positions.
  */
 export async function GET(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'quiz', auth: 'user' })
+  if (!g.ok) return g.response!
+
   const { searchParams } = new URL(req.url)
   const kind = searchParams.get('kind')
   const id = searchParams.get('id') ?? ''
@@ -49,9 +54,12 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'quiz-post' })
+  if (!g.ok) return g.response!
   let body: { kind?: string; id?: string; answers?: unknown; seed?: unknown }
   try {
-    body = await req.json()
+    body = g.body as { kind?: string; id?: string; answers?: unknown; seed?: unknown }
   } catch {
     return NextResponse.json({ ok: false, message: 'invalid JSON' }, { status: 400 })
   }

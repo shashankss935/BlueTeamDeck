@@ -17,6 +17,7 @@ import {
 import { resetStoreForTests, ingestAlert } from '@/lib/soc/store'
 import { POST, GET } from '@/app/api/soc/sigma/route'
 import type { EngineAlert } from '@/lib/soc/shared/ids'
+import { TEST_COOKIE } from './authed'
 
 /* ---- a real template gen, driven through the real ingest path ---- */
 
@@ -193,7 +194,7 @@ describe('v202 API route contract', () => {
   test('POST malformed YAML → 400 with readable errors', async () => {
     const req = new Request('http://x/api/soc/sigma', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', cookie: TEST_COOKIE },
       body: JSON.stringify({ yaml: 'title: no detection\n' }),
     })
     const res = await POST(req as never)
@@ -208,7 +209,7 @@ describe('v202 API route contract', () => {
     ingestAlert(benign)
     const req = new Request('http://x/api/soc/sigma', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', cookie: TEST_COOKIE },
       body: JSON.stringify({
         yaml: `title: live spray hunt
 detection:
@@ -230,7 +231,7 @@ detection:
   })
 
   test('GET returns the stock coverage matrix', async () => {
-    const res = await GET()
+    const res = await GET(new Request('http://x/api/soc/sigma', { headers: { cookie: TEST_COOKIE } }) as never)
     expect(res.status).toBe(200)
     const j = await res.json()
     expect(j.ok).toBe(true)
@@ -240,7 +241,7 @@ detection:
 
   test('POST rate limit: the 21st call in a window is 429', async () => {
     const mk = () => new Request('http://x/api/soc/sigma', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', cookie: TEST_COOKIE },
       body: JSON.stringify({ yaml: 'title: x\ndetection:\n  sel:\n    title|contains: x\n  condition: sel\n' }),
     })
     let last = 200

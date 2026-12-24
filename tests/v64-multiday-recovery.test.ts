@@ -11,13 +11,14 @@ import {
 } from '../src/lib/soc/shared/campaign-plan'
 import { emptyMemory } from '../src/lib/soc/shared/adversary-memory'
 import { db } from '../src/lib/db'
+import { TEST_COOKIE } from './authed'
 
 type Ctx = { params: Promise<{ action: string[] }> }
 
 async function inv(action: string, body: Record<string, unknown>, headers: Record<string, string> = {}) {
   const { POST } = await import('../src/app/api/soc/investigation/[...action]/route.ts')
   const req = new Request('http://local/api/soc/investigation', {
-    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE, ...headers }, body: JSON.stringify(body),
   })
   const res = await POST(req as never, { params: Promise.resolve({ action: action.split('/') }) })
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }

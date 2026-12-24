@@ -5,11 +5,12 @@
 // ============================================================
 import { describe, expect, test } from 'bun:test'
 import { GET, POST } from '../src/app/api/soc/learner-session/[...action]/route'
+import { TEST_COOKIE } from './authed'
 
 function req(body?: Record<string, unknown>, url = 'http://localhost/api/soc/learner-session/x') {
   return new Request(url, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }) as unknown as Parameters<typeof POST>[0]
 }

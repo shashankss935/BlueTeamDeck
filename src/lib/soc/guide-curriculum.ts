@@ -848,6 +848,13 @@ export const GUIDES: Record<SocView, GuideCurriculum> = {
     steps: [],
     hint: 'Investigations now lives in the Training Lab (Case Room wing) — the guided, server-graded cases are there.',
   },
+
+  profile: {
+    title: 'My Profile',
+    works: 'Your one complete record: identity, Academy progress from the same graders as the floor, certificates with public verify links, security (password + sessions), and the privacy controls for the opt-in public profile. Honest zeros everywhere — a number only appears when a graded row backs it.',
+    steps: [],
+    hint: 'The numbers here are the same ones the Academy shows — lessons count when the knowledge check passed; exam bests come from submitted attempts. The shared floor (triage, incidents, hunts) is simulation-wide, so it is labelled instead of faked per-user.',
+  },
 }
 
 // v200: convenience — the per-view hint the shell strip renders.

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { userForRequest } from '@/lib/soc/auth'
 import { certificatesFor } from '@/lib/soc/academy-user'
 import { examMetaById } from '@/lib/soc/academy-exam-registry'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,6 +16,10 @@ export const dynamic = 'force-dynamic'
  * public credential id: /verify/<id> proves it to anyone.
  */
 export async function GET(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'certificates', auth: 'user' })
+  if (!g.ok) return g.response!
+
   const actor = await userForRequest(req)
   if (!actor) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
   const rows = await certificatesFor(actor)

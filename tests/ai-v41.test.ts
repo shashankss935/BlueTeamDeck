@@ -26,6 +26,7 @@ import {
 import { runAiTask, buildAlertDigest, AI_TASKS } from '../src/lib/soc/ai-tasks'
 import { POST as POST_AI } from '../src/app/api/soc/ai/route'
 import type { PlatformAlert } from '../src/lib/soc/store'
+import { TEST_COOKIE } from './authed'
 
 /* ---------------- helpers ---------------- */
 
@@ -299,7 +300,7 @@ describe('v41 /api/soc/ai route contract', () => {
     return new NextRequest('http://localhost:3000/api/soc/ai', {
       method: 'POST',
       body: typeof body === 'string' ? body : JSON.stringify(body),
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     })
   }
 

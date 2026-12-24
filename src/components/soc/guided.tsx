@@ -47,6 +47,9 @@ const GUIDED_HINTS: Record<SocView, string> = {
   interview: 'Answer out loud, then compare with the model answer — guided mode shows the rubric before you grade yourself.',
   career: 'Set a goal role first: every “do this next” hint across the platform then serves that roadmap.',
   admin: 'Administration is operator surface, not a drill: validate scenario docs against the authored-subset schema before use, and rotate intel keys when the masked tail no longer matches the provider portal.',
+  // v224 (PROFILE PAGE): the own-record surface — no investigation to
+  // guide; the guided pointer names the honest reading of the numbers.
+  profile: 'Your profile numbers come from the same graders as the Academy floor: lessons count when the knowledge check passed, exams when submitted and graded. The shared simulation floor (triage, incidents, hunts) is not per-user — the profile says so instead of inventing per-analyst counts.',
   // v70: legacy deep link — redirected to Training Lab before render; kept
   // so the Record stays exhaustive over SocView.
   investigations: 'Legacy deep link — Investigations now lives in the Training Lab, where Case Room holds the guided, server-graded cases.',

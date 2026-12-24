@@ -2,11 +2,16 @@ import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { dailySpec, streakOf, bestStreakOf, shareText, type DailyRunLite } from '@/lib/soc/daily'
 import { localDateStr } from '@/lib/soc/insights'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
 // GET — today's challenge, whether it's done, streak + recent history.
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'daily', auth: 'user' })
+  if (!g.ok) return g.response!
+
   try {
     const today = localDateStr()
     const spec = dailySpec(today)

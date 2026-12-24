@@ -1,82 +1,184 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
-import { adminGateOk, adminTokenConfigured } from '@/lib/soc/admin-gate'
+import { guard } from '@/lib/soc/request-guard'
+import {
+  hashPassword, revokeUserSessions, isLastAdmin, authEvent, ipHashFor,
+} from '@/lib/soc/auth'
 
 export const dynamic = 'force-dynamic'
 
 // ============================================================
 // BATCH 5 (v219) — Administration expansion: user + session
-// management, the surface the audit called the only PARTIAL
-// module's biggest hole.
+// management.
+// v223 (AUTH WALL) — the surface is now ROLE-gated (auth: 'admin'):
+// a valid session AND role ADMIN, enforced by the shared guard so the
+// check cannot be forgotten. The old shared admin-token gate is
+// retired from routing (real admin identity is the boundary).
 //
-// GET  → { adminTokenRequired, users: [...] } — every registered
-//        learner with their active-session count (expiresAt in the
-//        future). passwordHash NEVER crosses the wire.
-// POST { action: 'revoke-sessions', userId? | sessionId? } →
-//        deletes the matching AuthSession rows (idempotent — the
-//        learner's next request is anonymous; data rows stay).
+// GET  → { users: [...] } — every account with role, disabled state,
+//        created/last-login, active-session count, headline learning
+//        stats (XP + exam attempts from real rows, never fabricated).
+//        passwordHash NEVER crosses the wire.
+// POST { action: 'revoke-sessions', userId? | sessionId? }
+//        — deletes matching session rows (progress rows untouched).
+// POST { action: 'disable-user' | 'enable-user', userId }
+//        — disabled accounts cannot log in; existing sessions are
+//          revoked immediately (the next request is anonymous).
+// POST { action: 'reset-password', userId }
+//        — mints a TEMPORARY password, returns it ONCE (stored
+//          hashed), the learner must change it at next login.
+// POST { action: 'promote' | 'demote', userId }
+//        — role changes; the LAST admin can never be demoted or
+//          disabled (including self-action) — the site can never
+//          lock itself out of administration.
 //
-// Writes AND reads are admin-gated when SOC_ADMIN_TOKEN is
-// configured (timing-safe compare, same gate as /action reset and
-// /intel/keys). Without a token the local-only training default
-// applies — consistent with the platform's documented posture.
-// The revocation is honest about scope: sessions die, progress rows
-// (quiz scores, XP, exam attempts, certificates) are NOT touched —
-// an operator should be able to sign a learner out without
-// destroying the learner's record.
+// Every action writes an AdminAudit row (who, what, target, when);
+// no passwords or tokens in the ledger.
 // ============================================================
 
+function publicUser(u: {
+  id: string; username: string; email: string | null; displayName: string | null
+  role: string; disabled: boolean; createdAt: Date; lastLoginAt: Date | null
+}, extras: { activeSessions: number; xp: number; examAttempts: number }) {
+  return {
+    id: u.id,
+    username: u.username,
+    email: u.email,
+    displayName: u.displayName ?? null,
+    role: u.role,
+    disabled: u.disabled,
+    createdAt: u.createdAt,
+    lastLoginAt: u.lastLoginAt ?? null,
+    activeSessions: extras.activeSessions,
+    xp: extras.xp,
+    examAttempts: extras.examAttempts,
+  }
+}
+
 export async function GET(req: NextRequest) {
-  const gate = adminGateOk(req)
-  if (!gate.ok) {
-    return NextResponse.json({ error: gate.reason ?? 'admin token required' }, { status: 403 })
-  }
+  const g = await guard(req, { route: 'admin-users', auth: 'admin', limit: 30, windowMs: 60_000 })
+  if (!g.ok) return g.response!
   const now = new Date()
-  const [users, activeSessions] = await Promise.all([
-    db.user.findMany({ orderBy: { createdAt: 'desc' }, select: { id: true, username: true, displayName: true, createdAt: true, lastLoginAt: true } }),
-    db.authSession.findMany({ where: { expiresAt: { gt: now } }, select: { userId: true, createdAt: true, lastSeenAt: true, expiresAt: true } }),
+  const [users, activeSessions, profiles, attempts] = await Promise.all([
+    db.user.findMany({
+      orderBy: [{ createdAt: 'desc' }],
+      select: {
+        id: true, username: true, email: true, displayName: true, role: true,
+        disabled: true, createdAt: true, lastLoginAt: true,
+      },
+    }),
+    db.authSession.findMany({ where: { expiresAt: { gt: now } }, select: { userId: true } }),
+    // per-user profiles are AnalystProfile rows keyed `user:<userId>` (academy-user.ts)
+    db.analystProfile.findMany({ where: { id: { startsWith: 'user:' } }, select: { id: true, xp: true } }),
+    db.examAttempt.groupBy({ by: ['userId'], _count: { _all: true } }),
   ])
-  const byUser = new Map<string, { count: number; lastSeen: Date | null; expires: Date | null }>()
-  for (const s of activeSessions) {
-    const cur = byUser.get(s.userId) ?? { count: 0, lastSeen: null, expires: null }
-    cur.count += 1
-    if (!cur.lastSeen || s.lastSeenAt > cur.lastSeen) cur.lastSeen = s.lastSeenAt
-    if (!cur.expires || s.expiresAt > cur.expires) cur.expires = s.expiresAt
-    byUser.set(s.userId, cur)
+  const sess = new Map<string, number>()
+  for (const s of activeSessions) sess.set(s.userId, (sess.get(s.userId) ?? 0) + 1)
+  const xp = new Map<string, number>()
+  for (const p of profiles) {
+    const uid = p.id.startsWith('user:') ? p.id.slice(5) : null
+    if (uid) xp.set(uid, p.xp)
   }
+  const att = new Map<string, number>()
+  for (const a of attempts) att.set(a.userId, a._count._all)
   return NextResponse.json(
     {
-      adminTokenRequired: !!adminTokenConfigured(),
-      users: users.map((u) => ({
-        id: u.id,
-        username: u.username,
-        displayName: u.displayName ?? null,
-        createdAt: u.createdAt,
-        lastLoginAt: u.lastLoginAt ?? null,
-        activeSessions: byUser.get(u.id)?.count ?? 0,
-        lastSessionSeen: byUser.get(u.id)?.lastSeen ?? null,
+      ok: true,
+      users: users.map((u) => publicUser(u, {
+        activeSessions: sess.get(u.id) ?? 0,
+        xp: xp.get(u.id) ?? 0,
+        examAttempts: att.get(u.id) ?? 0,
       })),
     },
     { headers: { 'cache-control': 'no-store' } },
   )
 }
 
+async function audit(adminUserId: string, action: string, targetUserId: string | null, detail: string) {
+  await db.adminAudit.create({
+    data: { id: randomUUID(), adminUserId, action, targetUserId, detail },
+  }).catch(() => { /* the ledger is best-effort, never blocks the action */ })
+}
+
 export async function POST(req: NextRequest) {
-  const gate = adminGateOk(req)
-  if (!gate.ok) {
-    return NextResponse.json({ error: gate.reason ?? 'admin token required' }, { status: 403 })
+  const g = await guard(req, { route: 'admin-users-post', auth: 'admin', limit: 20, windowMs: 60_000 })
+  if (!g.ok) return g.response!
+  const actor = g.actor!
+  const b = (g.body ?? {}) as { action?: string; userId?: string; sessionId?: string }
+  const ip = ipHashFor(req)
+
+  if (b.action === 'revoke-sessions') {
+    if (typeof b.sessionId === 'string' && b.sessionId) {
+      const r = await db.authSession.deleteMany({ where: { id: b.sessionId } })
+      await audit(actor.id, 'revoke-sessions', b.userId ?? null, `scope=session rows=${r.count}`)
+      return NextResponse.json({ ok: true, revoked: r.count, scope: 'session' })
+    }
+    if (typeof b.userId === 'string' && b.userId) {
+      const r = await db.authSession.deleteMany({ where: { userId: b.userId } })
+      await audit(actor.id, 'revoke-sessions', b.userId, `scope=user rows=${r.count}`)
+      return NextResponse.json({ ok: true, revoked: r.count, scope: 'user' })
+    }
+    return NextResponse.json({ error: 'userId or sessionId required' }, { status: 400 })
   }
-  const body = (await req.json().catch(() => null)) as { action?: string; userId?: string; sessionId?: string } | null
-  if (body?.action !== 'revoke-sessions') {
-    return NextResponse.json({ error: 'unknown action' }, { status: 400 })
+
+  if (b.action === 'disable-user' || b.action === 'enable-user') {
+    if (typeof b.userId !== 'string' || !b.userId) return NextResponse.json({ error: 'userId required' }, { status: 400 })
+    const target = await db.user.findUnique({ where: { id: b.userId } })
+    if (!target) return NextResponse.json({ error: 'user not found' }, { status: 404 })
+    if (b.action === 'disable-user') {
+      // last-admin protection: the sole admin can never be disabled
+      if (target.role === 'ADMIN' && await isLastAdmin(target.id)) {
+        return NextResponse.json({ error: 'the last admin cannot be disabled — promote another admin first' }, { status: 409 })
+      }
+      await db.user.update({ where: { id: target.id }, data: { disabled: true } })
+      await revokeUserSessions(target.id)
+      await authEvent('session', { identifier: target.email ?? target.username, userId: target.id, ok: false, detail: 'account disabled — sessions revoked' })
+      await audit(actor.id, 'disable-user', target.id, 'sessions revoked')
+      return NextResponse.json({ ok: true, disabled: true })
+    }
+    await db.user.update({ where: { id: target.id }, data: { disabled: false } })
+    await audit(actor.id, 'enable-user', target.id, 'account re-enabled')
+    return NextResponse.json({ ok: true, disabled: false })
   }
-  if (typeof body.sessionId === 'string' && body.sessionId) {
-    const r = await db.authSession.deleteMany({ where: { id: body.sessionId } })
-    return NextResponse.json({ ok: true, revoked: r.count, scope: 'session' })
+
+  if (b.action === 'reset-password') {
+    if (typeof b.userId !== 'string' || !b.userId) return NextResponse.json({ error: 'userId required' }, { status: 400 })
+    const target = await db.user.findUnique({ where: { id: b.userId } })
+    if (!target) return NextResponse.json({ error: 'user not found' }, { status: 404 })
+    // temporary password: strong, shown ONCE, stored hashed; all
+    // sessions revoked so only the temp-password holder signs in.
+    const temp = `BTD-${randomUUID().replace(/-/g, '').slice(0, 16)}`
+    await db.user.update({
+      where: { id: target.id },
+      data: { passwordHash: hashPassword(temp), passwordChangedAt: null },
+    })
+    await revokeUserSessions(target.id)
+    await audit(actor.id, 'reset-password', target.id, 'temporary password issued, sessions revoked')
+    return NextResponse.json({ ok: true, temporaryPassword: temp, mustChange: true })
   }
-  if (typeof body.userId === 'string' && body.userId) {
-    const r = await db.authSession.deleteMany({ where: { userId: body.userId } })
-    return NextResponse.json({ ok: true, revoked: r.count, scope: 'user' })
+
+  if (b.action === 'promote' || b.action === 'demote') {
+    if (typeof b.userId !== 'string' || !b.userId) return NextResponse.json({ error: 'userId required' }, { status: 400 })
+    const target = await db.user.findUnique({ where: { id: b.userId } })
+    if (!target) return NextResponse.json({ error: 'user not found' }, { status: 404 })
+    if (b.action === 'promote') {
+      // the exactly-one-bootstrap is over: promotion is an explicit
+      // admin action now. Guard: promoting an already-admin is a no-op.
+      if (target.role === 'ADMIN') return NextResponse.json({ ok: true, role: 'ADMIN' })
+      await db.user.update({ where: { id: target.id }, data: { role: 'ADMIN' } })
+      await audit(actor.id, 'promote', target.id, 'promoted to ADMIN')
+      return NextResponse.json({ ok: true, role: 'ADMIN' })
+    }
+    // demote — last-admin protection, including self-demote
+    if (target.role === 'ADMIN' && await isLastAdmin(target.id)) {
+      return NextResponse.json({ error: 'the last admin cannot be demoted — promote another admin first' }, { status: 409 })
+    }
+    if (target.role !== 'ADMIN') return NextResponse.json({ ok: true, role: 'LEARNER' })
+    await db.user.update({ where: { id: target.id }, data: { role: 'LEARNER' } })
+    await audit(actor.id, 'demote', target.id, 'demoted to LEARNER')
+    return NextResponse.json({ ok: true, role: 'LEARNER' })
   }
-  return NextResponse.json({ error: 'userId or sessionId is required' }, { status: 400 })
+
+  return NextResponse.json({ error: 'unknown action' }, { status: 400 })
 }

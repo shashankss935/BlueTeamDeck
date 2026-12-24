@@ -3,8 +3,8 @@ import { describe, test, expect } from 'bun:test'
 import { GET } from '../src/app/api/health/route'
 
 describe('v147c P0-3: health endpoint', () => {
-  test('GET returns 200 + JSON with the supervision fields', async () => {
-    const res = await GET()
+  test('GET returns 200 + JSON with the supervision fields (public posture)', async () => {
+    const res = await GET(new Request('http://localhost/api/health') as never)
     expect(res.status).toBe(200)
     const d = await res.json()
     expect(d.status).toBe('ok')

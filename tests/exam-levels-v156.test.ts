@@ -33,6 +33,7 @@ import {
   examScoreKeys, isLevelPaperPassed,
 } from '../src/lib/soc/academy-exam-registry'
 import { examPassed } from '../src/lib/soc/academy-progress'
+import { TEST_COOKIE } from './authed'
 
 /* ---------------- 1. Hard at its level (Easy reads Easy — U4) ---------------- */
 
@@ -205,7 +206,7 @@ const EXAM_URL = 'http://localhost:3000/api/soc/academy/exam'
 
 describe('v156: the exam API serves level papers stripped, grades them server-side', () => {
   test('GET ?id=wire&level=L1 — the L1 paper, answers stripped, 10 cases', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=wire&level=L1`) as NextRequest
+    const req = new NextRequest(`${EXAM_URL}?id=wire&level=L1`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     expect(res.status).toBe(200)
     const json = await res.json() as {
@@ -227,7 +228,7 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
   })
 
   test('GET ?id=wire&level=L3 — 94 questions, 15 cases, hard-for-L3', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=wire&level=L3`) as NextRequest
+    const req = new NextRequest(`${EXAM_URL}?id=wire&level=L3`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     const json = await res.json() as { total: number; questions: Array<{ caseFile?: unknown }> }
     expect(json.total).toBe(94)
@@ -235,7 +236,7 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
   })
 
   test('GET ?id=cloud&level=L2 — the L2 paper (74 questions, 15 cases)', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=cloud&level=L2`) as NextRequest
+    const req = new NextRequest(`${EXAM_URL}?id=cloud&level=L2`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     const json = await res.json() as { id: string; total: number; questions: Array<{ caseFile?: unknown }> }
     expect(json.id).toBe('cloud@L2')
@@ -244,7 +245,7 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
   })
 
   test('level is ignored for tier gates (easy stays the 110-question base paper)', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=easy&level=L1`) as NextRequest
+    const req = new NextRequest(`${EXAM_URL}?id=easy&level=L1`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     expect(res.status).toBe(200)
     const json = await res.json() as { id: string; total: number }
@@ -256,24 +257,24 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
     for (const url of [
       `${EXAM_URL}?id=nope`, `${EXAM_URL}?id=easy@L1`, `${EXAM_URL}?id=wire@L9`,
     ]) {
-      const res = await GET(new NextRequest(url) as NextRequest)
+      const res = await GET(new NextRequest(url, { headers: { cookie: TEST_COOKIE } }) as NextRequest)
       expect(res.status).toBe(404)
     }
     // 'L9' is not a level at all → treated as "no level" → the base paper
     // (never a different paper than the id asks for)
-    const res = await GET(new NextRequest(`${EXAM_URL}?id=wire&level=L9`) as NextRequest)
+    const res = await GET(new NextRequest(`${EXAM_URL}?id=wire&level=L9`, { headers: { cookie: TEST_COOKIE } }) as NextRequest)
     expect(res.status).toBe(200)
     const json = await res.json() as { id: string }
     expect(json.id).toBe('wire')
     // a REAL level the specialist does not offer → 404 (no silent substitution)
-    const res2 = await GET(new NextRequest(`${EXAM_URL}?id=cloud&level=L1`) as NextRequest)
+    const res2 = await GET(new NextRequest(`${EXAM_URL}?id=cloud&level=L1`, { headers: { cookie: TEST_COOKIE } }) as NextRequest)
     expect(res2.status).toBe(404)
   })
 
   test('POST { id: "wire@L1" } grades the level paper: 31 slots, persisting under exam:wire@L1', async () => {
     const exam = examVariant('wire', 'L1')!
-    const req = new NextRequest(EXAM_URL, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+    const req = new NextRequest(EXAM_URL, { headers: { cookie: TEST_COOKIE },
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
       body: JSON.stringify({ id: 'wire@L1', answers: new Array(exam.questions.length).fill(-1) }),
     }) as NextRequest
     const res = await POST(req)
@@ -286,8 +287,8 @@ describe('v156: the exam API serves level papers stripped, grades them server-si
   })
 
   test('POST rejects a wrong-length answers array for a level paper', async () => {
-    const req = new NextRequest(EXAM_URL, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+    const req = new NextRequest(EXAM_URL, { headers: { cookie: TEST_COOKIE },
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
       body: JSON.stringify({ id: 'wire@L1', answers: new Array(40).fill(0) }),
     }) as NextRequest
     const res = await POST(req)

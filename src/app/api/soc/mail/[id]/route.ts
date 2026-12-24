@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getAlertById } from '@/lib/soc/store'
 import { renderMailMessage } from '@/lib/soc/shared/mail-message'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -8,6 +9,10 @@ export const dynamic = 'force-dynamic'
 // recipient saw plus the full RFC 5322 raw source. Rendered on demand
 // (deterministic per alert id) so the wire-diet mailbox list stays lean.
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(_req, { route: 'mail-id', auth: 'user' })
+  if (!g.ok) return g.response!
+
   const { id } = await params
   try {
     const alert = await getAlertById(id)

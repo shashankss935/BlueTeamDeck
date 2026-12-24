@@ -24,6 +24,7 @@ import {
 import { conceptHit, normalizeText, rubricCoverage, stem } from '../src/lib/soc/interview-match'
 import { rubricScore } from '../src/lib/soc/interview-bank'
 import { POST as POST_TRANSCRIBE } from '../src/app/api/soc/interview/transcribe/route'
+import { TEST_COOKIE } from './authed'
 
 /* ---------------- helpers ---------------- */
 
@@ -214,7 +215,7 @@ describe('v40 transcribe route — one request per answer, parts reporting', () 
       new NextRequest('http://localhost:3000/api/soc/interview/transcribe', {
         method: 'POST',
         body: JSON.stringify({ audio_base64: b64 }),
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
       }) as NextRequest,
     )
     expect(r.status).toBe(200)
@@ -232,7 +233,7 @@ describe('v40 transcribe route — one request per answer, parts reporting', () 
       new NextRequest('http://localhost:3000/api/soc/interview/transcribe', {
         method: 'POST',
         body: JSON.stringify(body),
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
       }) as NextRequest
     const noAudio = await POST_TRANSCRIBE(mk({}))
     expect(noAudio.status).toBe(400)

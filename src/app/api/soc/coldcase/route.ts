@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { listColdCases, reopenColdCase } from '@/lib/soc/coldcase'
 import { ingestAlert } from '@/lib/soc/store'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
 // GET — the archive (safe projection only; snapshots stay server-side).
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'coldcase' })
+  if (!g.ok) return g.response!
   try {
     return NextResponse.json({ cases: await listColdCases() })
   } catch (e) {
@@ -17,7 +21,10 @@ export async function GET() {
 // POST — reopen a case: fresh copy re-enters the live queue with new intel.
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { type: 'reopen'; id: string }
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'coldcase' })
+  if (!g.ok) return g.response!
+    const body = g.body as { type: 'reopen'; id: string }
     if (body?.type !== 'reopen' || !body.id) {
       return NextResponse.json({ ok: false, message: 'type and id are required' }, { status: 400 })
     }

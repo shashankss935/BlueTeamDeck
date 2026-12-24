@@ -10,7 +10,8 @@
 // ============================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Settings2, X, Type, Rows3, Gauge, Palette, Timer, RotateCcw, UserRound, Volume2, Radio } from 'lucide-react'
+import { Settings2, X, Type, Rows3, Gauge, Palette, Timer, RotateCcw, UserRound, Volume2, Radio, KeyRound, LogOut } from 'lucide-react'
+import { useSoc } from '@/store/soc-client'
 import { useTheme } from 'next-themes'
 import { cn } from '@/lib/utils'
 import { readStored, HEADSUP_KEY, type ShellDensity } from './shell-prefs'
@@ -97,6 +98,44 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
   onDensityChange: (d: ShellDensity) => void
 }) {
   const { theme, setTheme, resolvedTheme } = useTheme()
+  // v223 (AUTH WALL): the signed-in identity + self-service rows.
+  const user = useSoc((st) => st.user)
+  const setView = useSoc((st) => st.setView)
+  const [pwBusy, setPwBusy] = useState(false)
+  const [pwMsg, setPwMsg] = useState<string | null>(null)
+  const [sessions, setSessions] = useState<Array<{ id: string; createdAt: string; lastSeenAt: string; expiresAt: string }> | null>(null)
+  const loadSessions = useCallback(() => {
+    fetch('/api/soc/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'sessions' }) })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('sessions failed'))))
+      .then((d) => setSessions(d?.sessions ?? []))
+      .catch(() => setSessions([]))
+  }, [])
+  useEffect(() => { if (open) loadSessions() }, [open, loadSessions])
+  async function changePassword(ev: React.FormEvent<HTMLFormElement>) {
+    ev.preventDefault()
+    const fd = new FormData(ev.currentTarget)
+    const current = String(fd.get('current') ?? '')
+    const next = String(fd.get('next') ?? '')
+    setPwBusy(true); setPwMsg(null)
+    try {
+      const r = await fetch('/api/soc/auth', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'change-password', current, next }),
+      })
+      const d = (await r.json()) as { ok?: boolean; message?: string }
+      setPwMsg(d.message ?? (r.ok ? 'Password changed.' : 'change failed'))
+      if (r.ok) { ev.currentTarget.reset(); loadSessions() }
+    } catch { setPwMsg('network error — try again') } finally { setPwBusy(false) }
+  }
+  async function revokeOthers() {
+    await fetch('/api/soc/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'revoke-other-sessions' }) }).catch(() => {})
+    loadSessions()
+  }
+  function signOut() {
+    fetch('/api/soc/auth', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) })
+      .catch(() => {})
+      .finally(() => { window.location.href = '/' })
+  }
   const [mounted, setMounted] = useState(false)
   const [motion, setMotion] = useState<MotionMode>('on')
   const [textSize, setTextSize] = useState<TextSize>('md')
@@ -270,15 +309,76 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
               onChange={(v) => changeHeadsup(v === 'on')}
             />
           </Row>
-          <Row icon={<UserRound className="h-3.5 w-3.5" />} label="Account" hint="Sign-in and certificates live in Academy · Verify">
-            <a
-              href="#/academy"
-              onClick={onClose}
-              className="flex min-h-[32px] items-center gap-1.5 rounded-md border border-sd-line bg-sd-surface px-2.5 text-[11px] font-semibold text-sd-cobalt hover:bg-sd-surface2"
-            >
-              Academy account
-            </a>
-          </Row>
+          {/* v223 (AUTH WALL): account self-service — identity + role,
+              change password (revokes other sessions), active sessions
+              with revoke, one obvious log out. Admins see the ADMIN tag;
+              the Administration module itself is admin-only server-side. */}
+          <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[12px] font-bold text-sd-ink-2">
+                  <UserRound className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" aria-hidden />
+                  <span className="shrink-0">Account</span>
+                  <span className="truncate font-normal text-sd-sec-mid" data-testid="account-identity">{user ? (user.email ?? user.username) : 'signed out'}</span>
+                </div>
+                <div className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-dim">
+                  {user ? `${user.role === 'ADMIN' ? 'admin' : 'learner'} · ${user.username}` : 'no session'}
+                </div>
+              </div>
+              <button
+                onClick={() => void signOut()}
+                className="press inline-flex min-h-[32px] items-center gap-1 rounded-md border border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 px-2.5 text-[11px] font-bold text-sd-sevcrit hover:bg-sd-sevcrit-btn/20"
+              >
+                <LogOut className="h-3 w-3" aria-hidden /> Log out
+              </button>
+            </div>
+            {user ? (
+              <button
+                onClick={() => { setView('profile'); onClose() }}
+                data-testid="drawer-open-profile"
+                className="press mt-2.5 inline-flex min-h-[32px] w-full items-center justify-center gap-1 rounded-md border border-sd-cobalt-deep/40 bg-sd-cobalt-deep/10 px-2.5 text-[11px] font-bold text-sd-cobalt-text hover:bg-sd-cobalt-deep/20"
+              >
+                <UserRound className="h-3 w-3" aria-hidden /> Open my full profile — progress, badges, privacy
+              </button>
+            ) : null}
+            {user ? (
+              <>
+                <form onSubmit={changePassword} className="mt-3 space-y-1.5 border-t border-sd-line/70 pt-2.5">
+                  <div className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-dim">
+                    <KeyRound className="h-3 w-3" aria-hidden /> change password (10+ chars — signs out other tabs)
+                  </div>
+                  <input name="current" type="password" placeholder="current password" autoComplete="current-password" required
+                    className="h-8 w-full rounded border border-sd-line-soft bg-sd-surface px-2 text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70" />
+                  <input name="next" type="password" placeholder="new password (min 10)" autoComplete="new-password" required minLength={10}
+                    className="h-8 w-full rounded border border-sd-line-soft bg-sd-surface px-2 text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70" />
+                  {pwMsg ? <p role="alert" className="text-[10px] text-sd-sec-strong">{pwMsg}</p> : null}
+                  <button type="submit" disabled={pwBusy} className="press h-8 w-full rounded border border-sd-cobalt-deep/40 bg-sd-cobalt-deep/10 text-[11px] font-bold text-sd-cobalt-text hover:bg-sd-cobalt-deep/20 disabled:opacity-50">
+                    {pwBusy ? 'Changing…' : 'Change password'}
+                  </button>
+                </form>
+                {sessions ? (
+                  <div className="mt-3 border-t border-sd-line/70 pt-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-dim">active sessions · {sessions.length}</span>
+                      {sessions.length > 1 ? (
+                        <button onClick={() => void revokeOthers()} className="press rounded border border-sd-line px-1.5 py-0.5 text-[9.5px] font-bold text-sd-sec hover:border-sd-sevcrit-btn/40 hover:text-sd-sevcrit">
+                          sign out other devices
+                        </button>
+                      ) : null}
+                    </div>
+                    <ul className="mt-1.5 space-y-1">
+                      {sessions.map((ss) => (
+                        <li key={ss.id} className="flex items-center justify-between font-mono text-[9.5px] text-sd-sec-mid">
+                          <span>device ····{ss.id}</span>
+                          <span title={`expires ${new Date(ss.expiresAt).toLocaleString()}`}>last seen {new Date(ss.lastSeenAt).toLocaleTimeString()}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </div>
           <Row icon={<RotateCcw className="h-3.5 w-3.5" />} label="Data & reset" hint="Clear this desk's local preferences (tours, layout, density)">
             <button
               onClick={() => {

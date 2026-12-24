@@ -42,6 +42,7 @@
 // ============================================================
 
 import { listAlertsNewestFirst, redactAlert, type PlatformAlert } from '@/lib/soc/store'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -55,6 +56,10 @@ const WINDOW_MS = 45_000
 const SCAN_CAP = 30
 
 export async function GET(req: Request): Promise<Response> {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'stream', auth: 'user' })
+  if (!g.ok) return g.response!
+
   const enc = new TextEncoder()
   let closed = false
   let timer: ReturnType<typeof setInterval> | null = null

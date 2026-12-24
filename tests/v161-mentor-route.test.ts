@@ -14,6 +14,7 @@
 // bun test boots it under NODE_ENV=test with no cloud keys.
 // ============================================================
 import { describe, test, expect, beforeAll } from 'bun:test'
+import { TEST_COOKIE } from './authed'
 
 const NODE_ENV_SAVED = process.env.NODE_ENV
 beforeAll(() => { process.env.NODE_ENV = 'test' })
@@ -34,7 +35,7 @@ async function collect(body: string): Promise<Array<Record<string, unknown>>> {
 async function ask(payload: Record<string, unknown>): Promise<{ res: Response; events: Array<Record<string, unknown>> }> {
   const req = new Request('http://localhost/api/soc/tutor/stream', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     body: JSON.stringify(payload),
   })
   const res = await (route as { POST: (r: Request) => Promise<Response> }).POST(req as never)

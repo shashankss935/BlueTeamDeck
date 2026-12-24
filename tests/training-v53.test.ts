@@ -21,6 +21,7 @@ import { CAREER_PATHS } from '../src/lib/soc/academy-paths'
 import { SOC_EXAMS, passMark, TOTAL_EXAM_QUESTIONS } from '../src/lib/soc/academy-exams'
 import { ACADEMY_EXAM_META } from '../src/lib/soc/academy-exam-meta'
 import { GET, POST } from '../src/app/api/soc/academy/exam/route'
+import { TEST_COOKIE } from './authed'
 
 /* ---------------- 1. Career path naming ---------------- */
 
@@ -133,7 +134,7 @@ const EXAM_URL = 'http://localhost:3000/api/soc/academy/exam'
 
 describe('v53: exam API ships case files, still strips answers', () => {
   test('GET ?id=easy — no answer/explain anywhere; case files present on investigation items', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=easy`) as NextRequest
+    const req = new NextRequest(`${EXAM_URL}?id=easy`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     expect(res.status).toBe(200)
     const json = await res.json() as { questions: Array<Record<string, unknown>>; total: number; passMark: number }
@@ -154,7 +155,7 @@ describe('v53: exam API ships case files, still strips answers', () => {
   })
 
   test('GET ?id=wire — ships its 10 wire cases stripped too', async () => {
-    const req = new NextRequest(`${EXAM_URL}?id=wire`) as NextRequest
+    const req = new NextRequest(`${EXAM_URL}?id=wire`, { headers: { cookie: TEST_COOKIE } }) as NextRequest
     const res = await GET(req)
     const json = await res.json() as { questions: Array<{ caseFile?: unknown }>; total: number }
     expect(json.total).toBe(110)
@@ -163,7 +164,7 @@ describe('v53: exam API ships case files, still strips answers', () => {
 
   test('POST grading still works with the larger banks (unanswered graded wrong)', async () => {
     const req = new NextRequest(EXAM_URL, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
       body: JSON.stringify({ id: 'easy', answers: new Array(110).fill(-1) }),
     }) as NextRequest
     const res = await POST(req)
@@ -180,7 +181,7 @@ describe('v53: exam API ships case files, still strips answers', () => {
 
   test('POST rejects a wrong-length answers array', async () => {
     const req = new NextRequest(EXAM_URL, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
       body: JSON.stringify({ id: 'easy', answers: new Array(100).fill(0) }),
     }) as NextRequest
     const res = await POST(req)

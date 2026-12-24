@@ -8,8 +8,8 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as SHA-256-pinned parts on the project's public
-// transport site (btd-v222-part-00..03, concat -> verified tar;
-// the previous generation stays on the site as a rollback).
+// transport site (btd-v224-part-00..03, concat -> verified tar;
+// the v223 generation stays on the site as a rollback).
 //
 // Behaviour:
 //   • NO-OP as soon as the tree is complete (src/app/layout.tsx
@@ -74,12 +74,12 @@ const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 // DOM + focus-mode verification on the running dev server in BOTH
 // themes (palette values sampled exact).
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '3996e711f13eaa8bc7875c97bc634ee4a3fbfc673860318644d9d1ce0c3ddc27'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '832569f0b6f94ffb88301a06425c588361a4eaf003f42d920c34ae14b6307080'
 const PARTS = [
-  ['btd-v222-part-00', 'f45e95de3eb50ee7fe2fba1c696ce8d0c30afbaf28e25bd6d883175a5a969e45'],
-  ['btd-v222-part-01', '8d565b08716733ef832d9758a9d22d5dfeb99a13e156e52d1bad63c78442721d'],
-  ['btd-v222-part-02', '42b61598f6ae3523460d8e44dd1a19580be1afd9c510ba1fa04e040211f2fee7'],
-  ['btd-v222-part-03', '37618a81f65e95e94dfb8c1b60b5252ce0f6b22906b43507bb1845abefdd0b49'],
+  ['btd-v224-part-00', '7db2756ed71f3ccfad3d345bc03c6c4ad01cc13fe68873a27a10d52bf3421ec1'],
+  ['btd-v224-part-01', 'd1621dace1e18f651f6891f42caf50a2530e420d64a07a1f29765404545b429d'],
+  ['btd-v224-part-02', '1cb5b46c03e4c53802463fe5ffc1a26b928ea834774f447189c865e62a4eeb74'],
+  ['btd-v224-part-03', '21028441252e206518b361ba785733fd491d60a8426259feb2f1b6b7cf6c7729'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -88,10 +88,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v222 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v224 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v222-complete.tar.gz')
+const tgz = join(dir, 'btd-v224-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {

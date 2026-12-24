@@ -29,6 +29,7 @@ import {
 import { concatWavs, downsample, encodeWav, findCutIndex, normalizeWavLoudness, splitTtsChunks, splitWavForAsr, wavDurationSec } from '../src/lib/soc/interview-wav'
 import { GET, POST } from '../src/app/api/soc/interview/room/route'
 import { POST as POST_TRANSCRIBE } from '../src/app/api/soc/interview/transcribe/route'
+import { TEST_COOKIE } from './authed'
 
 const BASE = 'http://localhost:3000/api/soc/interview/room'
 
@@ -36,8 +37,8 @@ function req(method: 'GET' | 'POST', url: string, body?: unknown): NextRequest {
   return new NextRequest(BASE + url, {
     method,
     ...(body !== undefined
-      ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }
-      : {}),
+      ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json', cookie: TEST_COOKIE } }
+      : { headers: { cookie: TEST_COOKIE } }),
   }) as NextRequest
 }
 
@@ -661,7 +662,7 @@ describe('v39 ASR segmentation (0-30s upstream limit)', () => {
       new NextRequest('http://localhost:3000/api/soc/interview/transcribe', {
         method: 'POST',
         body: JSON.stringify({ audio_base64: b64 }),
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
       }) as NextRequest,
     )
     expect(r.status).toBe(200)
@@ -677,7 +678,7 @@ describe('v39 ASR segmentation (0-30s upstream limit)', () => {
       new NextRequest('http://localhost:3000/api/soc/interview/transcribe', {
         method: 'POST',
         body: JSON.stringify(body),
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
       }) as NextRequest
     const noAudio = await POST_TRANSCRIBE(mk({}))
     expect(noAudio.status).toBe(400)

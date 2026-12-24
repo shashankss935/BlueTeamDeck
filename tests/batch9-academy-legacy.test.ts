@@ -81,27 +81,17 @@ describe('BATCH 9 — Academy leftovers', () => {
     expect(vid(html)).toBe(vid(html2))
   })
 
-  test('B9.2 anonymous keeps the legacy contract: shared-floor read, no name line', async () => {
-    // The shared floor's own exam history decides — the anonymous
-    // contract is the READ SOURCE (shared singleton), not a fixed
-    // pass/fail. Pin exactly that: same source, same verdict, and
-    // never the per-user "awarded to" line.
-    const { getFullState } = await import('../src/lib/soc/store')
-    const { examMetaById } = await import('../src/lib/soc/academy-exam-meta')
-    const meta = examMetaById('easy')!
-    const sharedBest = (await getFullState()).progress.quizScores['exam:easy'] ?? 0
-    const passMark = Math.ceil(meta.count * meta.passPct)
+  test('B9.2 v223 wall: anonymous gets an honest 401 — no shared-floor read, no name line', async () => {
+    // The anonymous shared-floor certificate read is RETIRED by the
+    // auth wall: access control lives in the app, so an anonymous
+    // request never reaches the read source. Pin exactly that: 401,
+    // no HTML body, no per-user data of any kind.
     const res = await certGET(req(certUrl('easy')) as never)
-    expect(res.status).toBe(sharedBest >= passMark ? 200 : 403)
-    if (res.status === 200) {
-      const html = await res.text()
-      expect(html).not.toContain('awarded to')
-      expect(html).toContain('BlueTeamDeck Academy')
-    } else {
-      const j = (await res.json()) as { ok?: boolean; message?: string }
-      expect(j.ok).toBe(false)
-      expect(j.message).toContain('not earned yet')
-    }
+    expect(res.status).toBe(401)
+    const body = await res.text()
+    expect(body).not.toContain('awarded to')
+    expect(body).not.toContain('CRS-')
+    expect(body.toLowerCase()).not.toContain('<html')
   })
 
   test('B9.3 isolation: sam never prints kim\'s pass', async () => {

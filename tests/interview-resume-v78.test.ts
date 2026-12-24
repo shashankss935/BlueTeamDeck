@@ -15,6 +15,7 @@
 import { describe, expect, test } from 'bun:test'
 import { parseResume, resumeQuestions, resumeContextLine, extractResumeText } from '../src/lib/soc/interview-resume'
 import { buildProcess, mergeResumeQuestions, type BankQuestion } from '../src/lib/soc/interview-bank'
+import { TEST_COOKIE } from './authed'
 const RESUME = `Jordan Reyes
 SOC Analyst II
 jordan.reyes@example.com · +1 555 0100
@@ -213,7 +214,7 @@ describe('v78: wire contract', () => {
     fd.set('level', 'L2')
     fd.set('length', 'quick')
     fd.set('resume', new File([RESUME], 'resume.txt', { type: 'text/plain' }))
-    const req = new NextRequest('http://x/api/soc/interview/room', { method: 'POST', body: fd })
+    const req = new NextRequest('http://x/api/soc/interview/room', { method: 'POST', body: fd, headers: { cookie: TEST_COOKIE } })
     const r = await POST(req)
     const j = (await r.json()) as {
       ok: boolean
@@ -254,7 +255,7 @@ describe('v78: wire contract', () => {
     fd.set('level', 'L1')
     fd.set('length', 'quick')
     fd.set('resume', new File([Buffer.from('PK\x03\x04fake')], 'resume.docx'))
-    const req = new NextRequest('http://x/api/soc/interview/room', { method: 'POST', body: fd })
+    const req = new NextRequest('http://x/api/soc/interview/room', { method: 'POST', body: fd, headers: { cookie: TEST_COOKIE } })
     const j = (await (await POST(req)).json()) as { ok: boolean; warning?: string; session?: { resume: unknown } }
     expect(j.ok).toBeTrue()
     expect(j.warning).toContain('DOCX')

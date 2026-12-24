@@ -37,7 +37,7 @@ import { SEATS } from '@/lib/soc/shared/seats'
 import { ESTATES, type EstateMode } from '@/lib/soc/shared/estates'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2,
+  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2, UserRound,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur, Spark } from './bits'
@@ -102,6 +102,7 @@ const MailView = dynView(() => import('./mail-view'), 'MailView')
 const ColdcaseView = dynView(() => import('./coldcase-view'), 'ColdcaseView')
 const InterviewView = dynView(() => import('./interview-view'), 'InterviewView')
 const AdminView = dynView(() => import('./admin-view'), 'AdminView')
+const ProfileView = dynView(() => import('./profile-view'), 'ProfileView')
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
   { id: 'home', label: 'Home', icon: Home, group: 'Overview' },
@@ -120,6 +121,7 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
   { id: 'terminal', label: 'SIEM Terminal', icon: Terminal, group: 'Process' },
   { id: 'aar', label: 'After-Action Report', icon: FileText, group: 'Process' },
   { id: 'admin', label: 'Administration', icon: Shield, group: 'Process' },
+  { id: 'profile', label: 'My Profile', icon: UserRound, group: 'Process' },
   { id: 'frameworks', label: 'Frameworks', icon: Target, group: 'Learn' },
   { id: 'training', label: 'Training Lab', icon: Dumbbell, group: 'Learn' },
   { id: 'academy', label: 'Academy', icon: GraduationCap, group: 'Learn' },
@@ -135,6 +137,7 @@ const ROUTES: Record<SocView, string> = {
   playbooks: '#/playbooks', terminal: '#/terminal', aar: '#/aar', admin: '#/admin',
   frameworks: '#/frameworks', training: '#/training', academy: '#/academy',
   interview: '#/interview', career: '#/career', investigations: '#/training',
+  profile: '#/profile',
 }
 
 function Clock() {
@@ -289,7 +292,7 @@ export function SocApp() {
     act, setIntensity, alerts, reconnectEngine, reconnectStream, streamOnline,
     seatMode, setSeatMode, estateMode, setEstateMode, guideMode, setGuideMode,
     selectAlert, setAcademySeed,
-    metrics, incidents } = useSoc(
+    metrics, incidents, user, setUser } = useSoc(
     useShallow((s) => ({
       ready: s.ready, view: s.view, setView: s.setView, init: s.init, refresh: s.refresh,
       progress: s.progress, shift: s.shift, engine: s.engine, autoFeed: s.autoFeed,
@@ -301,8 +304,16 @@ export function SocApp() {
       guideMode: s.guideMode, setGuideMode: s.setGuideMode,
       selectAlert: s.selectAlert, setAcademySeed: s.setAcademySeed,
       metrics: s.metrics, incidents: s.incidents,
+      user: s.user, setUser: s.setUser,
     })),
   )
+
+  // v223 (AUTH WALL): role-honest navigation — learners never see the
+  // Administration entry; the server guard is the real boundary, this
+  // is presentation. Numbering stays the canonical 01-21 (the admin
+  // module keeps its number whether rendered or not).
+  const navItems = user?.role === 'ADMIN' ? NAV : NAV.filter((n) => n.id !== 'admin')
+  const navIndexOf = (id: SocView) => NAV.findIndex((n) => n.id === id)
 
   const [mounted, setMounted] = useState(false)
   useEffect(() => { setMounted(true) }, [])
@@ -510,8 +521,8 @@ export function SocApp() {
     return () => clearTimeout(t)
   }, [ready])
 
-  const groups = Array.from(new Set(NAV.map((n) => n.group)))
-  const currentNav = NAV.find((n) => n.id === view)
+  const groups = Array.from(new Set(navItems.map((n) => n.group)))
+  const currentNav = navItems.find((n) => n.id === view)
 
   // Signal Desk: seat/estate chips for the contextbar (real store values)
   const seatSpec = SEATS[(seatMode as keyof typeof SEATS) in SEATS ? (seatMode as keyof typeof SEATS) : 'MIXED']
@@ -532,7 +543,7 @@ export function SocApp() {
   }, [])
 
   const paletteItems: PaletteItem[] = [
-    ...NAV.map((n) => ({
+    ...navItems.map((n) => ({
       id: `view-${n.id}`,
       label: n.label,
       group: 'Go to',
@@ -746,6 +757,23 @@ export function SocApp() {
             {focusMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
 
+          {/* v223 account chip — the signed-in identity + role; click opens
+              Profile (v224), the full own-record surface. The chip never
+              renders for an unauthenticated visitor (the server wall has
+              already redirected those to the landing page). */}
+          {user ? (
+            <button
+              onClick={() => setView('profile')}
+              aria-label="Open my profile"
+              data-tip={`${user.displayName ?? user.email ?? user.username} · ${user.role === 'ADMIN' ? 'Admin' : 'Learner'} · click for your full record`}
+              data-testid="topbar-account-chip"
+              className="press tip glass-inset hidden h-8 items-center gap-1.5 rounded-md border border-sd-line/60 px-2 font-mono text-[9px] uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2 sm:flex"
+            >
+              <UserRound className="h-3 w-3" aria-hidden />
+              <span className="max-w-[130px] truncate">{user.displayName ?? user.email ?? user.username}</span>
+              {user?.role === 'ADMIN' ? <span className="rounded bg-sd-orange-btn/15 px-1 text-sd-orange-ink">admin</span> : null}
+            </button>
+          ) : null}
           <NotifBell />
           <GuidePin />
           <ThemeToggle />
@@ -825,7 +853,7 @@ export function SocApp() {
 
       {/* ---------- Mobile nav strip ---------- */}
       <nav className="sd-focus-hide glass z-10 flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1.5 lg:hidden" aria-label="Sections">
-        {NAV.map((n, i) => (
+        {navItems.map((n, i) => (
           <button
             key={n.id}
             onClick={() => setView(n.id)}
@@ -857,7 +885,7 @@ export function SocApp() {
           {groups.map((grp) => (
             <div key={grp} className="mb-0.5">
               <div className="navgroup">{grp}</div>
-              {NAV.map((n, i) => ({ ...n, n0: i })).filter((n) => n.group === grp).map((n) => (
+              {navItems.map((n, i) => ({ ...n, n0: i })).filter((n) => n.group === grp).map((n) => (
                 <button
                   key={n.id}
                   onClick={() => setView(n.id)}
@@ -999,7 +1027,8 @@ export function SocApp() {
                 {view === 'hunt' ? <HuntView /> : null}
                 {view === 'mail' ? <MailView /> : null}
                 {view === 'coldcase' ? <ColdcaseView /> : null}
-                {view === 'interview' ? <InterviewView /> : null}</ModuleBoundary>
+                {view === 'interview' ? <InterviewView /> : null}
+                {view === 'profile' ? <ProfileView /> : null}</ModuleBoundary>
                 {view === 'admin' ? <AdminView /> : null}
               </div>
             </div>

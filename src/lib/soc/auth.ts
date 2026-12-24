@@ -1,21 +1,39 @@
 // ============================================================
 // v213 (MULTIUSER) — learner accounts + httpOnly session cookies.
+// v223 (AUTH WALL) — email identity, roles, hashed sessions,
+// OAuth identities, DB-backed lockout, the single-admin bootstrap.
 //
-// PRODUCT_MODE=MULTIUSER identity layer:
 //   • User rows: username (unique, case-insensitive by lowercasing
-//     on write), scrypt password hash (node crypto — no external
-//     dependency, works in every runtime the platform ships).
-//   • AuthSession rows: the cookie token IS the row id (random
-//     256-bit hex). httpOnly + sameSite=lax + secure in production.
-//   • userForRequest(req): one lookup used by every route that
-//     needs the actor. Anonymous requests → null (the shared
-//     singleton experience keeps working exactly as before).
+//     on write; kept for v213 accounts) + email (unique, normalised —
+//     the login identifier for every NEW account), scrypt password
+//     hash (node crypto — no external dependency), role (exactly
+//     'ADMIN' | 'LEARNER'), disabled.
+//   • AuthSession rows: the id IS the SHA-256 of the cookie token.
+//     The cookie carries the raw 256-bit hex; a database leak hands
+//     out no live sessions. httpOnly + sameSite=lax + secure in
+//     production, 30 days, server-side revocation.
+//   • userForRequest(req): one lookup used by every route that needs
+//     the actor — resolves role FRESH from the User row on every
+//     request, so a demotion/disable takes effect on the very next
+//     request. Disabled accounts lose their session immediately.
+//   • ADMIN_EMAIL bootstrap (server-side only, evaluated once per
+//     successful signup/login): the FIRST user whose normalised email
+//     equals normalised ADMIN_EMAIL is promoted to ADMIN while no
+//     ADMIN exists. After that the env var promotes nobody — ever.
+//   • Login lockout: DB-backed per-identifier counters (AuthEvent
+//     rows) — serverless-safe, survives isolate recycling. Temporary,
+//     per-source aware: the sole admin can never be permanently
+//     locked out by guessing (windows expire).
+//   • Audit: every signup/login/oauth/lockout/password-change
+//     outcome writes an AuthEvent row. No secrets, no raw IPs (the
+//     IP is stored as a salted hash only).
 //
 // Academy data isolation (progress / XP / exam attempts / grades /
 // certificates) is keyed by userId in src/lib/soc/academy-user.ts.
 // ============================================================
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { db } from '@/lib/db'
+import { clientIpFromHeaders } from './request-guard'
 
 export const SESSION_COOKIE = 'btd_session'
 export const SESSION_DAYS = 30
@@ -24,7 +42,9 @@ export const SESSION_DAYS = 30
 export interface Actor {
   id: string
   username: string
+  email?: string | null
   displayName?: string | null
+  role: 'ADMIN' | 'LEARNER'
 }
 
 // ---------------- password hashing (scrypt) ----------------
@@ -48,33 +68,83 @@ export function verifyPassword(password: string, stored: string): boolean {
   }
 }
 
+// a fixed-format hash so the login-miss path runs the same scrypt work
+const DUMMY_HASH = hashPassword('btd-timing-equalizer')
+
 // ---------------- validation ----------------
 export const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,32}$/
-export const MIN_PASSWORD = 8
+/** v223: new passwords require 10+ characters (long passphrases accepted, no truncation). */
+export const MIN_PASSWORD = 10
+/** v213 accounts were created under the 8-char rule — existing passwords keep working. */
+export const LEGACY_MIN_PASSWORD = 8
+
+/** pragmatic RFC-ish email shape — length-capped, no whitespace, a dot in the domain */
+export const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/
+
+export function normalizeEmail(e: unknown): string | null {
+  if (typeof e !== 'string') return null
+  const t = e.trim().toLowerCase()
+  if (!EMAIL_RE.test(t) || t.length > 254) return null
+  return t
+}
 
 export function validateCredentials(username: unknown, password: unknown): { username: string; password: string } | { error: string } {
   if (typeof username !== 'string' || typeof password !== 'string') return { error: 'username and password are required' }
   const u = username.trim()
   if (!USERNAME_RE.test(u)) return { error: 'username must be 3-32 chars: letters, digits, dot, dash or underscore' }
-  if (password.length < MIN_PASSWORD) return { error: `password must be at least ${MIN_PASSWORD} characters` }
+  if (password.length < LEGACY_MIN_PASSWORD) return { error: `password must be at least ${LEGACY_MIN_PASSWORD} characters` }
   if (password.length > 200) return { error: 'password too long' }
   return { username: u.toLowerCase(), password }
 }
 
-// ---------------- sessions ----------------
+/** v223 password policy for NEW credentials (signup + password change). */
+export function validateNewPassword(password: unknown): string | null {
+  if (typeof password !== 'string') return 'password is required'
+  if (password.length < MIN_PASSWORD) return `password must be at least ${MIN_PASSWORD} characters`
+  if (password.length > 200) return 'password too long'
+  return null
+}
+
+// ---------------- sessions (hashed at rest) ----------------
 export function sessionExpiry(): Date {
   return new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
 }
 
-/** Mint a fresh session row for a user; returns the cookie token. */
+const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex')
+
+/** Mint a fresh session row for a user; returns the RAW cookie token
+ * (the row id is the sha256 of it — hashed at rest). */
 export async function mintSession(userId: string): Promise<string> {
-  const id = randomBytes(32).toString('hex')
-  await db.authSession.create({ data: { id, userId, expiresAt: sessionExpiry() } })
-  return id
+  const raw = randomBytes(32).toString('hex')
+  await db.authSession.create({ data: { id: sha256Hex(raw), userId, expiresAt: sessionExpiry() } })
+  return raw
 }
 
 export async function destroySession(token: string): Promise<void> {
-  await db.authSession.deleteMany({ where: { id: token } })
+  await db.authSession.deleteMany({ where: { id: sha256Hex(token) } })
+}
+
+export async function revokeUserSessions(userId: string, exceptToken?: string | null): Promise<number> {
+  const where: { userId: string; id?: { not: string } } = { userId }
+  if (exceptToken) where.id = { not: sha256Hex(exceptToken) }
+  const r = await db.authSession.deleteMany({ where })
+  return r.count
+}
+
+export async function listSessions(userId: string) {
+  const rows = await db.authSession.findMany({
+    where: { userId, expiresAt: { gt: new Date() } },
+    orderBy: { lastSeenAt: 'desc' },
+    select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true },
+  })
+  // id is the HASH — only the last 6 hex chars are ever shown, as a
+  // non-replayable device hint. The raw token never leaves the cookie.
+  return rows.map((r) => ({
+    id: r.id.slice(-6),
+    createdAt: r.createdAt,
+    lastSeenAt: r.lastSeenAt,
+    expiresAt: r.expiresAt,
+  }))
 }
 
 /** Cookie header value options shared by every set/clear site. */
@@ -88,11 +158,68 @@ export function sessionCookieOptions(expires?: Date) {
   }
 }
 
+// ---------------- audit + lockout (DB-backed) ----------------
+const IP_SALT = process.env.SOC_SESSION_SALT || 'btd-ip-salt-v223'
+
+/** Salted one-way IP hash — raw IPs are never stored. */
+export function ipHashFor(req: Request): string {
+  return sha256Hex(IP_SALT + ':' + clientIpFromHeaders(req.headers))
+}
+
+export async function authEvent(kind: string, opts: { identifier?: string | null; userId?: string | null; ipHash?: string | null; ok: boolean; detail?: string }) {
+  await db.authEvent.create({
+    data: {
+      id: randomUUID(),
+      kind,
+      identifier: opts.identifier ?? null,
+      userId: opts.userId ?? null,
+      ipHash: opts.ipHash ?? null,
+      ok: opts.ok,
+      detail: opts.detail ?? null,
+    },
+  }).catch(() => { /* audit is best-effort — never block the auth path on it */ })
+}
+
+const LOCK_WINDOW_MS = 15 * 60 * 1000
+const LOCK_FAILS = 10
+const IP_LOCK_FAILS = 30
+
+async function failedLoginCount(identifier: string | null, ipHash: string | null): Promise<{ byIdentifier: number; byIp: number }> {
+  const since = new Date(Date.now() - LOCK_WINDOW_MS)
+  const [byId, byIp] = await Promise.all([
+    identifier
+      ? db.authEvent.count({ where: { kind: 'login', identifier, ok: false, at: { gt: since } } })
+      : Promise.resolve(0),
+    ipHash
+      ? db.authEvent.count({ where: { kind: 'login', ipHash, ok: false, at: { gt: since } } })
+      : Promise.resolve(0),
+  ])
+  return { byIdentifier: byId, byIp: byIp }
+}
+
+/** Temporary lockout check: per-identifier and per-source counters.
+ * Windows expire — a lockout is never permanent (the admin can always
+ * log in again after the window passes, even under attack noise). */
+export async function lockoutState(identifier: string | null, ipHash: string | null): Promise<{ locked: boolean; retryAfterMin: number }> {
+  const { byIdentifier, byIp } = await failedLoginCount(identifier, ipHash)
+  const locked = byIdentifier >= LOCK_FAILS || byIp >= IP_LOCK_FAILS
+  return { locked, retryAfterMin: Math.ceil(LOCK_WINDOW_MS / 60000) }
+}
+
+/** Progressive backoff delay for the login path (the honest, response-
+ * shaping form of throttling): each recent failure adds a little time. */
+export function backoffDelayMs(recentFails: number): number {
+  if (recentFails < 3) return 0
+  return Math.min(2_000, 250 * 2 ** (recentFails - 3))
+}
+
 // ---------------- the single lookup every route uses ----------------
 /**
  * Resolve the actor from the request's session cookie. Expired or
- * unknown sessions → null (treated as anonymous). Touches
- * lastSeenAt at most once a minute per process to keep writes cheap.
+ * unknown sessions → null (treated as anonymous). Touches lastSeenAt
+ * at most once a minute per process to keep writes cheap. Disabled
+ * users lose their session on the spot. Role is read FRESH from the
+ * row on every request — demotion/disable takes effect immediately.
  */
 export async function userForRequest(req: Request): Promise<Actor | null> {
   const cookieHeader = req.headers.get('cookie') ?? ''
@@ -102,21 +229,177 @@ export async function userForRequest(req: Request): Promise<Actor | null> {
     if (k === SESSION_COOKIE) { token = v.join('='); break }
   }
   if (!token || token.length < 32) return null
-  const session = await db.authSession.findUnique({ where: { id: token } })
+  const session = await db.authSession.findUnique({ where: { id: sha256Hex(token) } })
   if (!session) return null
   if (session.expiresAt.getTime() < Date.now()) {
-    await db.authSession.deleteMany({ where: { id: token } }).catch(() => {})
+    await db.authSession.deleteMany({ where: { id: sha256Hex(token) } }).catch(() => {})
     return null
   }
   const user = await db.user.findUnique({ where: { id: session.userId } })
   if (!user) return null
-  if (Date.now() - session.lastSeenAt.getTime() > 60_000) {
-    await db.authSession.update({ where: { id: token }, data: { lastSeenAt: new Date() } }).catch(() => {})
+  if (user.disabled) {
+    // disable revokes sessions immediately — the next request is anonymous
+    await db.authSession.deleteMany({ where: { userId: user.id } }).catch(() => {})
+    return null
   }
-  return { id: user.id, username: user.username, displayName: user.displayName }
+  if (Date.now() - session.lastSeenAt.getTime() > 60_000) {
+    await db.authSession.update({ where: { id: sha256Hex(token) }, data: { lastSeenAt: new Date() } }).catch(() => {})
+  }
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER',
+  }
 }
 
-// ---------------- register / login ----------------
+// ---------------- the single-admin bootstrap ----------------
+/**
+ * Evaluated server-side ONLY, on successful signup/login with a
+ * verified email match. At most ONE promotion ever: once an ADMIN
+ * exists, changing ADMIN_EMAIL promotes nobody. Unset/empty env →
+ * nobody is promoted, the app keeps working, no default admin.
+ * The env VALUE is never logged or returned.
+ */
+export async function bootstrapAdminIfNeeded(normalisedEmail: string | null): Promise<void> {
+  if (!normalisedEmail) return
+  const want = normalizeEmail(process.env.ADMIN_EMAIL)
+  if (!want || want !== normalisedEmail) return
+  const adminCount = await db.user.count({ where: { role: 'ADMIN' } })
+  if (adminCount > 0) return
+  await db.user.updateMany({ where: { email: normalisedEmail }, data: { role: 'ADMIN' } })
+}
+
+/** Exactly-one-admin invariant helpers for admin actions. */
+export async function adminCount(): Promise<number> {
+  return db.user.count({ where: { role: 'ADMIN' } })
+}
+
+/** True when target is the LAST admin — demote/disable/delete refuse. */
+export async function isLastAdmin(targetUserId: string): Promise<boolean> {
+  const n = await adminCount()
+  if (n > 1) return false
+  const only = await db.user.findFirst({ where: { role: 'ADMIN' } })
+  return !!only && only.id === targetUserId
+}
+
+// ---------------- register / login (v213 username + v223 email) ----------------
+
+function usernameFromEmail(email: string): string {
+  // stable, unique-friendly: local part + short email hash
+  const local = email.split('@')[0]!.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 20) || 'learner'
+  return `${local}.${sha256Hex(email).slice(0, 6)}`
+}
+
+/**
+ * v223 email signup. Creates a LEARNER (except the one-time bootstrap).
+ * Duplicate-email responses are indistinguishable from success responses
+ * (no account enumeration): same { ok: true } shape, no cookie minted.
+ */
+export async function registerWithEmail(email: unknown, password: unknown, displayName: unknown) {
+  const e = normalizeEmail(email)
+  if (!e) return { error: 'enter a valid email address', status: 400 as const }
+  const pwErr = validateNewPassword(password)
+  if (pwErr) return { error: pwErr, status: 400 as const }
+  const name = typeof displayName === 'string' && displayName.trim() ? displayName.trim().slice(0, 60) : null
+
+  const existing = await db.user.findUnique({ where: { email: e } })
+  if (existing) {
+    // NO enumeration: identical response shape as a fresh signup
+    return { duplicate: true as const, status: 201 as const }
+  }
+  // username derived from email (username stays unique + stable)
+  let username = usernameFromEmail(e)
+  for (let i = 0; i < 5; i++) {
+    const taken = await db.user.findUnique({ where: { username } })
+    if (!taken) break
+    username = usernameFromEmail(e) + randomBytes(2).toString('hex')
+  }
+  const user = await db.user.create({
+    data: {
+      id: randomUUID(),
+      username,
+      email: e,
+      passwordHash: hashPassword(password as string),
+      displayName: name,
+      role: 'LEARNER',
+    },
+  })
+  await db.userIdentity.create({
+    data: { id: randomUUID(), userId: user.id, provider: 'password', subject: e, email: e },
+  }).catch(() => { /* link row is best-effort; the account itself exists */ })
+  await bootstrapAdminIfNeeded(e)
+  return { user, status: 201 as const }
+}
+
+/**
+ * v223 login by email OR legacy username. Generic errors, dummy-hash
+ * timing, temporary lockout, disabled accounts refused like bad
+ * credentials (no enumeration), audit + counters on every path.
+ */
+export async function loginByIdentifier(identifier: unknown, password: unknown, ipHash?: string | null) {
+  if (typeof identifier !== 'string' || typeof password !== 'string') return { error: 'enter your email and password', status: 400 as const }
+  const ident = identifier.trim().toLowerCase()
+  const email = normalizeEmail(ident)
+  const lookups: Array<'email' | 'username'> = []
+  if (ident.includes('@') && email) lookups.push('email')
+  else { lookups.push('username'); if (email) lookups.push('email') }
+
+  const lock = await lockoutState(email ?? (lookups.includes('username') ? ident : null), ipHash ?? null)
+  if (lock.locked) {
+    await authEvent('lockout', { identifier: email ?? ident, ipHash: ipHash ?? null, ok: false, detail: 'temporary lock active' })
+    return { error: `too many failed attempts — try again in ~${lock.retryAfterMin} minutes`, status: 429 as const }
+  }
+
+  let user: Awaited<ReturnType<typeof db.user.findFirst>> = null
+  for (const by of lookups) {
+    const row = by === 'email'
+      ? await db.user.findUnique({ where: { email: ident } })
+      : await db.user.findUnique({ where: { username: ident } })
+    if (row) { user = row; break }
+  }
+  // constant-ish work on the miss path too (scrypt on a dummy) so the
+  // response time does not reveal whether the identifier exists
+  const stored = user?.passwordHash ?? DUMMY_HASH
+  const fails = await failedLoginCount(email ?? ident, null)
+  if (fails.byIdentifier >= 3) await new Promise((r) => setTimeout(r, backoffDelayMs(fails.byIdentifier)))
+  const ok = verifyPassword(password, stored)
+  if (!user || !ok) {
+    await authEvent('login', { identifier: email ?? ident, userId: user?.id ?? null, ipHash: ipHash ?? null, ok: false, detail: 'invalid credentials' })
+    return { error: 'invalid email or password', status: 401 as const }
+  }
+  if (user.disabled) {
+    await authEvent('login', { identifier: user.email ?? user.username, userId: user.id, ipHash: ipHash ?? null, ok: false, detail: 'account disabled' })
+    return { error: 'invalid email or password', status: 401 as const }
+  }
+  await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }).catch(() => {})
+  await bootstrapAdminIfNeeded(user.email)
+  await authEvent('login', { identifier: user.email ?? user.username, userId: user.id, ipHash: ipHash ?? null, ok: true, detail: 'password login' })
+  return { user: { ...user, role: user.role === 'ADMIN' ? 'ADMIN' as const : 'LEARNER' as const }, status: 200 as const }
+}
+
+/**
+ * v223 password change: current password required; all OTHER sessions
+ * revoked; the acting session survives. Password-change events audited.
+ */
+export async function changePassword(userId: string, current: unknown, next: unknown, exceptToken?: string | null) {
+  if (typeof current !== 'string' || typeof next !== 'string') return { error: 'current and new password are required', status: 400 as const }
+  const user = await db.user.findUnique({ where: { id: userId } })
+  if (!user) return { error: 'invalid credentials', status: 401 as const }
+  const stored = user.passwordHash ?? DUMMY_HASH
+  const ok = verifyPassword(current, stored)
+  if (!ok) return { error: 'current password is incorrect', status: 401 as const }
+  const pwErr = validateNewPassword(next)
+  if (pwErr) return { error: pwErr, status: 400 as const }
+  if (next === current) return { error: 'the new password must differ from the current one', status: 400 as const }
+  await db.user.update({ where: { id: userId }, data: { passwordHash: hashPassword(next), passwordChangedAt: new Date() } })
+  const revoked = await revokeUserSessions(userId, exceptToken)
+  return { status: 200 as const, revokedOtherSessions: revoked }
+}
+
+// ---------------- v213 compatibility (username register/login) ----------------
+
 export async function registerUser(username: unknown, password: unknown, displayName: unknown) {
   const v = validateCredentials(username, password)
   if ('error' in v) return { error: v.error, status: 400 as const }
@@ -124,23 +407,11 @@ export async function registerUser(username: unknown, password: unknown, display
   if (existing) return { error: 'that username is taken', status: 409 as const }
   const name = typeof displayName === 'string' && displayName.trim() ? displayName.trim().slice(0, 60) : null
   const user = await db.user.create({
-    data: { id: randomUUID(), username: v.username, passwordHash: hashPassword(v.password), displayName: name },
+    data: { id: randomUUID(), username: v.username, passwordHash: hashPassword(v.password), displayName: name, role: 'LEARNER' },
   })
   return { user, status: 201 as const }
 }
 
-export async function loginUser(username: unknown, password: unknown) {
-  if (typeof username !== 'string' || typeof password !== 'string') return { error: 'username and password are required', status: 400 as const }
-  const u = username.trim().toLowerCase()
-  const user = await db.user.findUnique({ where: { username: u } })
-  // constant-ish work on the miss path too (scrypt on a dummy) so the
-  // response time does not reveal whether the username exists
-  const stored = user?.passwordHash ?? DUMMY_HASH
-  const ok = verifyPassword(password, stored)
-  if (!user || !ok) return { error: 'wrong username or password', status: 401 as const }
-  await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }).catch(() => {})
-  return { user, status: 200 as const }
+export async function loginUser(username: unknown, password: unknown, ipHash?: string | null) {
+  return loginByIdentifier(username, password, ipHash)
 }
-
-// a fixed-format hash so the login-miss path runs the same scrypt work
-const DUMMY_HASH = hashPassword('btd-timing-equalizer')

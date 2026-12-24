@@ -12,6 +12,7 @@ import { NextRequest } from 'next/server'
 import { GET, POST } from '../src/app/api/soc/training/route'
 import { scenarioCatalogSummaryWire } from '../src/lib/soc/training/catalog-summary'
 import type { ScenarioSummaryWireRow } from '../src/lib/soc/training/catalog-summary'
+import { TEST_COOKIE } from './authed'
 
 const BASE = 'http://localhost:3000/api/soc/training'
 
@@ -33,8 +34,8 @@ function req(method: 'GET' | 'POST', url: string, body?: unknown): NextRequest {
   return new NextRequest(BASE + url, {
     method,
     ...(body !== undefined
-      ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }
-      : {}),
+      ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json', cookie: TEST_COOKIE } }
+      : { headers: { cookie: TEST_COOKIE } }),
   }) as NextRequest
 }
 
@@ -97,7 +98,7 @@ describe('training API contract: POST /api/soc/training', () => {
 
   test('unknown action and invalid JSON → 400, unknown decision → ok:false', async () => {
     expect((await POST(req('POST', '', { type: 'nope' }))).status).toBe(400)
-    const bad = new NextRequest(BASE, { method: 'POST', body: 'not-json', headers: { 'content-type': 'application/json' } })
+    const bad = new NextRequest(BASE, { method: 'POST', body: 'not-json', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE } })
     expect((await POST(bad)).status).toBe(400)
     const r = await (await POST(req('POST', '', { type: 'decide', decisionId: 'missing-id', answer: 1 }))).json() as { ok: boolean }
     expect(r.ok).toBe(false)

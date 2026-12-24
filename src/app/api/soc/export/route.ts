@@ -8,6 +8,7 @@ import { deriveWorld } from '@/lib/soc/investigation'
 import { ownsCase, type SessionRole } from '@/lib/soc/investigation/access'
 import { toCef, toNdjson, type ExportEvent } from '@/lib/soc/investigation/expansion'
 import type { Tier } from '@/lib/soc/investigation'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +20,10 @@ function caller(req: NextRequest): { role: SessionRole; analystToken: string | n
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json().catch(() => ({}))) as { caseId?: string; format?: string; seed?: number }
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'export', auth: 'admin' })
+  if (!g.ok) return g.response!
+    const body = (g.body ?? {}) as { caseId?: string; format?: string; seed?: number }
     const { role, analystToken } = caller(req)
     if (!body.caseId) return NextResponse.json({ error: 'caseId required' }, { status: 400 })
     const row = await db.case.findUnique({ where: { id: String(body.caseId) } })
@@ -59,6 +63,10 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'export', auth: 'admin' })
+  if (!g.ok) return g.response!
+
   void req
   return NextResponse.json({ formats: ['ndjson', 'cef'], note: 'POST { caseId, format } — closed cases only' })
 }

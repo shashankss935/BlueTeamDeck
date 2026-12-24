@@ -31,6 +31,7 @@ import {
 } from '../src/lib/soc/academy-user'
 import { validateCredentials, hashPassword, verifyPassword, registerUser, SESSION_COOKIE } from '../src/lib/soc/auth'
 import { verifyCertificate } from '../src/lib/soc/academy-verify'
+import { TEST_COOKIE } from './authed'
 
 const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`
 const u1name = `kim_${run}`
@@ -40,7 +41,7 @@ type CookieUser = { id: string; username: string; displayName: string | null; co
 
 async function registerViaRoute(username: string, password: string, displayName?: string): Promise<{ res: Response; user: CookieUser | null }> {
   const res = await authPOST(new Request('http://localhost/api/soc/auth', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     body: JSON.stringify({ action: 'register', username, password, ...(displayName ? { displayName } : {}) }),
   }) as never)
   const d = (await res.json()) as { ok?: boolean; user?: { id: string; username: string; displayName: string | null } | null }
@@ -51,7 +52,7 @@ async function registerViaRoute(username: string, password: string, displayName?
 
 async function loginViaRoute(username: string, password: string): Promise<{ res: Response; cookie: string | null }> {
   const res = await authPOST(new Request('http://localhost/api/soc/auth', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     body: JSON.stringify({ action: 'login', username, password }),
   }) as never)
   const token = res.headers.getSetCookie?.().find((c: string) => c.startsWith(SESSION_COOKIE))?.split(';')[0]?.split('=')[1]

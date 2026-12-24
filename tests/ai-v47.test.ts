@@ -18,6 +18,7 @@ import { describe, expect, test } from 'bun:test'
 import { NextRequest } from 'next/server'
 import { runAiTask, AI_TASKS } from '../src/lib/soc/ai-tasks'
 import { POST as POST_AI } from '../src/app/api/soc/ai/route'
+import { TEST_COOKIE } from './authed'
 
 /* ---------------- 1. registry + fallbacks ---------------- */
 
@@ -174,7 +175,7 @@ describe('v47 /api/soc/ai route contract', () => {
     return new NextRequest('http://localhost:3000/api/soc/ai', {
       method: 'POST',
       body: typeof body === 'string' ? body : JSON.stringify(body),
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     })
   }
 

@@ -1,5 +1,6 @@
 // ============================================================
 // U1 hardening (v211.2.1) — the RUNTIME schema guard.
+// v224.1 hardening: fast path + try-lock + transient retry.
 //
 // Why this exists: the v211.2 root fix provisions the production
 // Postgres at BUILD time (scripts/ensure-seed.mjs runs `prisma
@@ -11,21 +12,49 @@
 // P2021 "table does not exist" (verified in the Vercel runtime
 // error console, 16:04–16:30 UTC).
 //
-// This guard makes the data layer SELF-HEALING: on the first DB call
-// after a cold start it checks _prisma_migrations and, inside ONE
-// transaction pinned by a Postgres advisory lock, applies every
-// committed migration in order — idempotently (42P07/42710
-// already-exists errors are tolerated statement-by-statement) —
-// then records each migration in _prisma_migrations with the TRUE
-// sha256 checksum of its file, byte-compatible with `prisma migrate
-// deploy` (a later build-time deploy that reaches the same database
-// sees the migrations as applied and no-ops; it never re-runs DDL
-// that the guard already applied).
+// v224.1 — the cold-start failure chain seen live since v223
+// (runtime console 2026-12-24, deployment dpl_5qoDBGXc):
+//   • P1001 "Can't reach database server at db.prisma.io:5432" on /
+//     and /login, P2024 "Timed out fetching a new connection" on /,
+//     /api/soc/auth, /api/soc/interview/room — transient cold-start
+//     network/pool misses (pool is pinned to connection_limit=2 on
+//     the connection-capped plan; several instances cold-starting at
+//     once briefly saturate it).
+//   • The guard ran ONE blocking advisory-lock transaction per cold
+//     start even on a fully provisioned database, so every instance
+//     paid the lock+tx cost, and a transient miss left that instance
+//     schema-less FOR ITS WHOLE LIFETIME (schemaReady was a single
+//     settled promise; the P2021 ShiftSnapshot/ScanRun errors kept
+//     firing for hours afterwards — count=71).
+//   • P2028 evidence ("484768 ms passed since the start of the
+//     transaction") — a loser's transaction BLOCKED on
+//     pg_advisory_xact_lock behind a wedged winner connection for
+//     8+ minutes, holding a pooled connection (limit 2) and freezing
+//     the route until the lambda died at 300s.
 //
-// Failure contract: the guard NEVER rejects — on any error it logs
-// loudly and resolves, so the app degrades exactly as before (the
-// first model query surfaces P2021 in the runtime console) instead
-// of bricking the route. sqlite (dev/test) never enters this path.
+// The v224.1 contract, each item aimed at one observed failure:
+//   • FAST PATH — one cheap COUNT(*) on _prisma_migrations outside
+//     any transaction: a provisioned database returns immediately
+//     (no lock, no tx, no pool pressure). Post-first-boot cold
+//     starts never touch the lock at all.
+//   • TRY-LOCK — pg_try_advisory_xact_lock instead of the blocking
+//     variant: a loser exits the transaction instantly ('busy'),
+//     rechecks after a short wait, and never holds a pooled
+//     connection hostage behind a wedged peer (kills P2028/300s).
+//   • TRANSIENT RETRY — P1001/P1004/P2024/P2028/P2037 (and the
+//     equivalent message classes) are retried with backoff inside
+//     the guard; a cold-start blip no longer permanently bricks the
+//     instance. Permanent errors still give up immediately.
+//   • SELF-HEALING GATE — ensureSchema now reports success/failure
+//     (boolean, still never throws); db.ts re-arms a failed gate on
+//     later operations with a >=5s throttle, so a warm instance
+//     recovers without waiting for the next cold start.
+//
+// Failure contract (unchanged): the guard NEVER rejects — on any
+// error it logs loudly and resolves (false), so the app degrades
+// exactly as before (the first model query surfaces P2021 in the
+// runtime console) instead of bricking the route. sqlite (dev/test)
+// never enters this path.
 // ============================================================
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -38,6 +67,7 @@ type TxLike = {
 }
 type ClientLike = {
   $transaction(fn: (tx: TxLike) => Promise<void>, options?: { timeout?: number; maxWait?: number }): Promise<unknown>
+  $queryRawUnsafe(query: string, ...values: unknown[]): Promise<unknown>
 }
 
 /** Arbitrary cross-process lock id (never reuse for anything else). */
@@ -47,6 +77,26 @@ const ADVISORY_LOCK_ID = 380039481
  *  idempotency contract (concurrent cold starts + re-runs after partial
  *  provisioning both land here). */
 const TOLERATED_CODES = new Set(['42P07', '42710'])
+
+/** Prisma error codes that mean "the database was briefly unreachable
+ *  or the tiny serverless pool was busy" — the retry classes. Every
+ *  one was observed in the production runtime console. */
+const TRANSIENT_CODES = new Set(['P1001', 'P1004', 'P2024', 'P2028', 'P2037'])
+
+/** Message-level fallbacks: transient engine errors that arrive without
+ *  a Prisma error code (network stack classes seen in the same logs). */
+const TRANSIENT_MESSAGE_RE =
+  /Can't reach database server|Timed out fetching a new connection|too many connections|Connection terminated|Connection closed|ECONNRESET|ETIMEDOUT|socket hang up|Connection ended unexpectedly/i
+
+/** True when the error is a cold-start blip worth retrying, false when
+ *  it is permanent (bad DDL, auth, config). Exported for unit tests. */
+export function isTransientDbError(e: unknown): boolean {
+  const err = e as { code?: string; message?: string }
+  if (err?.code && TRANSIENT_CODES.has(err.code)) return true
+  return !!(err?.message && TRANSIENT_MESSAGE_RE.test(err.message))
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 /** One committed migration, read from the repo's prisma/migrations. */
 export interface MigrationFile {
@@ -104,78 +154,161 @@ const MIGRATIONS_TABLE_DDL = `CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
     "id" VARCHAR(36) PRIMARY KEY NOT NULL,
     "checksum" VARCHAR(64) NOT NULL,
     "finished_at" TIMESTAMPTZ,
-    "migration_name" VARCHAR(255) NOT NULL,
     "logs" TEXT,
     "applied_steps_count" INTEGER NOT NULL DEFAULT 0
 )`
 
+/** How many committed migrations are recorded as applied.
+ *  null = "cannot tell" (table missing on a fresh database, or a
+ *  transient error) — callers fall through to the full path. */
+export async function recordedMigrationCount(client: ClientLike): Promise<number | null> {
+  try {
+    const rows = (await client.$queryRawUnsafe('SELECT COUNT(*)::int AS n FROM "_prisma_migrations"')) as Array<{ n?: number }>
+    const n = Number(rows?.[0]?.n)
+    return Number.isFinite(n) ? n : null
+  } catch {
+    return null
+  }
+}
+
+/** Result vocabulary of one provisioning attempt. */
+type EnsureAttempt = 'ready' | 'busy' | 'transient' | 'permanent'
+
+/**
+ * One provisioning attempt: the transactional apply path behind the
+ * fast path. Try-locks; a loser exits instantly instead of blocking
+ * behind the winner (P2028 class). Returns the attempt outcome.
+ */
+async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promise<EnsureAttempt> {
+  try {
+    let lockHeld = false
+    await client.$transaction(
+      async (tx) => {
+        // NOTE the ::text cast — pg_try_advisory_xact_lock returns a
+        // BOOLEAN-or-void column family and Prisma's raw-query
+        // deserializer rejects void (verified live in production
+        // 2026-12-21: "Failed to deserialize column of type 'void'",
+        // P2010); casting makes the single-cell result a normal text
+        // value we can read without deserializer trouble.
+        const got = (await tx.$queryRawUnsafe(
+          `SELECT pg_try_advisory_xact_lock(${ADVISORY_LOCK_ID})::text AS lock`,
+        )) as Array<{ lock?: string }>
+        lockHeld = String(got?.[0]?.lock) === 't'
+        if (!lockHeld) return // another instance is provisioning — leave NOW
+        await tx.$executeRawUnsafe(MIGRATIONS_TABLE_DDL)
+        for (const file of files) {
+          const applied = (await tx.$queryRawUnsafe(
+            'SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = $1 LIMIT 1',
+            file.name,
+          )) as unknown[]
+          if (applied.length) continue
+          const statements = splitStatements(file.sql)
+          let tolerated = 0
+          for (const stmt of statements) {
+            try {
+              await tx.$executeRawUnsafe(stmt)
+            } catch (e) {
+              const code = (e as { code?: string })?.code
+              if (code && TOLERATED_CODES.has(code)) {
+                tolerated++
+                continue
+              }
+              throw e
+            }
+          }
+          await tx.$executeRawUnsafe(
+            `INSERT INTO "_prisma_migrations" ("id", "checksum", "finished_at", "migration_name", "applied_steps_count")
+             VALUES ($1, $2, now(), $3, $4)
+             ON CONFLICT ("id") DO NOTHING`,
+            deterministicId(file.name),
+            checksumOf(file.sql),
+            file.name,
+            statements.length,
+          )
+          console.log(
+            `[db-ensure] applied migration ${file.name}: ${statements.length} statements` +
+              (tolerated ? `, ${tolerated} already present (idempotent re-run)` : '') +
+              ' — schema is now provisioned for this database',
+          )
+        }
+      },
+      { timeout: 30_000, maxWait: 5_000 },
+    )
+    return lockHeld ? 'ready' : 'busy'
+  } catch (e) {
+    if (isTransientDbError(e)) {
+      console.error('[db-ensure] transient error during schema ensure (will retry):', (e as Error)?.message ?? e)
+      return 'transient'
+    }
+    // NEVER throw: log loudly and give up — the next model query
+    // surfaces the underlying problem (e.g. P2021) in the runtime
+    // console, same behavior as before the guard.
+    console.error('[db-ensure] schema ensure failed — persistence errors will follow until fixed:', e)
+    return 'permanent'
+  }
+}
+
+export interface EnsureOptions {
+  /** Backoff between attempts after a transient error (ms). */
+  backoffs?: number[]
+  /** How long a lock-loser waits before rechecking (ms). */
+  busyWaitMs?: number
+}
+
 /**
  * Provision the schema if (and only if) any committed migration is not
- * yet recorded in _prisma_migrations. Runs entirely inside ONE
- * transaction holding pg_advisory_xact_lock, so concurrent cold starts
- * serialize and the loser re-checks (and no-ops) after the winner
- * commits. Never throws — see the failure contract in the header.
+ * yet recorded in _prisma_migrations. FAST PATH first (no lock, no
+ * transaction); the transactional path try-locks so concurrent cold
+ * starts serialize without ever blocking; transient errors retry with
+ * backoff. Resolves TRUE when the schema is confirmed ready, FALSE
+ * when it gave up. Never throws — see the failure contract above.
  */
-export async function ensureSchema(rawClient: unknown): Promise<void> {
+export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {}): Promise<boolean> {
   let files: MigrationFile[]
   try {
     files = migrationFiles()
   } catch (e) {
     console.error('[db-ensure] could not read the committed migrations (schema stays as-is):', e)
-    return
+    return false
   }
-  if (!files.length) return
+  if (!files.length) return true // nothing to provision — trivially ready
   const client = rawClient as ClientLike
-  try {
-    await client.$transaction(async (tx) => {
-      // serialize concurrent provisioners; released automatically at commit.
-      // NOTE the ::text cast — pg_advisory_xact_lock returns a VOID column and
-      // Prisma's raw-query deserializer rejects void (verified live in
-      // production 2026-12-21: "Failed to deserialize column of type 'void'"
-      // P2010); casting makes the single-cell result a normal text value.
-      await tx.$queryRawUnsafe(`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_ID})::text AS lock`)
-      await tx.$executeRawUnsafe(MIGRATIONS_TABLE_DDL)
-      for (const file of files) {
-        const applied = (await tx.$queryRawUnsafe(
-          'SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = $1 LIMIT 1',
-          file.name,
-        )) as unknown[]
-        if (applied.length) continue
-        const statements = splitStatements(file.sql)
-        let tolerated = 0
-        for (const stmt of statements) {
-          try {
-            await tx.$executeRawUnsafe(stmt)
-          } catch (e) {
-            const code = (e as { code?: string })?.code
-            if (code && TOLERATED_CODES.has(code)) {
-              tolerated++
-              continue
-            }
-            throw e
-          }
-        }
-        await tx.$executeRawUnsafe(
-          `INSERT INTO "_prisma_migrations" ("id", "checksum", "finished_at", "migration_name", "applied_steps_count")
-           VALUES ($1, $2, now(), $3, $4)
-           ON CONFLICT ("id") DO NOTHING`,
-          deterministicId(file.name),
-          checksumOf(file.sql),
-          file.name,
-          statements.length,
-        )
-        console.log(
-          `[db-ensure] applied migration ${file.name}: ${statements.length} statements` +
-            (tolerated ? `, ${tolerated} already present (idempotent re-run)` : '') +
-            ' — schema is now provisioned for this database',
-        )
+  const backoffs = opts.backoffs ?? [250, 1_000, 2_000]
+  const busyWaitMs = opts.busyWaitMs ?? 3_000
+
+  // ---- fast path: provisioned databases answer one cheap query ----
+  const recorded = await recordedMigrationCount(client)
+  if (recorded !== null && recorded >= files.length) {
+    console.log('[db-ensure] schema ready (postgres, fast path — all migrations recorded)')
+    return true
+  }
+
+  // ---- full path: try-lock transaction + bounded transient retries ----
+  for (let attempt = 0; ; attempt++) {
+    const outcome = await provisionOnce(client, files)
+    if (outcome === 'ready') {
+      console.log('[db-ensure] schema ready (postgres)')
+      return true
+    }
+    if (outcome === 'permanent') return false
+    if (outcome === 'busy') {
+      // The winner is provisioning right now. Wait briefly, then let
+      // the loop re-run — the next fast check inside provisionOnce's
+      // per-migration SELECTs (or the loop's next pass) sees the work
+      // done and exits without duplicating it.
+      await sleep(busyWaitMs)
+      const done = await recordedMigrationCount(client)
+      if (done !== null && done >= files.length) {
+        console.log('[db-ensure] schema ready (postgres — the concurrent provisioner finished first)')
+        return true
       }
-    }, { timeout: 30_000, maxWait: 5_000 })
-    console.log('[db-ensure] schema ready (postgres)')
-  } catch (e) {
-    // NEVER reject: the app must not brick on a guard failure. The next
-    // model query surfaces the underlying problem (e.g. P2021) in the
-    // runtime console — same behavior as before the guard, loudly logged.
-    console.error('[db-ensure] schema ensure failed — persistence errors will follow until fixed:', e)
+    }
+    if (attempt >= backoffs.length) {
+      console.error(
+        '[db-ensure] schema ensure gave up after transient failures — the gate re-arms on the next operation; persistence errors surface until then',
+      )
+      return false
+    }
+    await sleep(backoffs[attempt]!)
   }
 }

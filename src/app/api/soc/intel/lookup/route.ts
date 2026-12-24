@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { lookupIntel } from '@/lib/soc/intel-live'
 import { findIntelMatches } from '@/lib/soc/store'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,6 +10,10 @@ export const dynamic = 'force-dynamic'
 // Google DoH, RDAP, crt.sh, OpenPhish, NVD, EPSS + optional VirusTotal /
 // AbuseIPDB keys) and merges the platform's curated scenario intel.
 export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'intel-lookup', auth: 'user' })
+  if (!g.ok) return g.response!
+
   const { searchParams } = new URL(req.url)
   const q = (searchParams.get('q') ?? '').trim()
 

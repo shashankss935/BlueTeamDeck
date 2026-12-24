@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { TrainingSelection, AnalystLevel, LearningMode, ScenarioLength } from '@/lib/soc/training/types'
 import { scenarioCatalogSummaryWire } from '@/lib/soc/training/catalog-summary'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -61,6 +62,10 @@ async function engine() {
 
 // GET ?view=ping|state|catalog|history|profile|readiness|recommend
 export async function GET(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'training', auth: 'user' })
+  if (!g.ok) return g.response!
+
   const t0 = Date.now()
   const view = req.nextUrl.searchParams.get('view') ?? 'state'
   try {
@@ -136,9 +141,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const t0 = Date.now()
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'training-post' })
+  if (!g.ok) return g.response!
   let body: Body
   try {
-    body = (await req.json()) as Body
+    body = g.body as Body
   } catch {
     logHit('POST invalid-json', 400, t0)
     return NextResponse.json({ ok: false, message: 'invalid JSON' }, { status: 400 })

@@ -13,7 +13,6 @@ import {
   redactAlert, reportPhishAlert, mailGatewayAction, setTargetTrack,
   newShiftQueue,
 } from '@/lib/soc/store'
-import { adminGateOk } from '@/lib/soc/admin-gate'
 import { guard } from '@/lib/soc/request-guard'
 import { userForRequest } from '@/lib/soc/auth'
 import { gateLesson } from '@/lib/soc/academy-prereq-gate'
@@ -130,14 +129,13 @@ export async function POST(req: NextRequest) {
       // v215 (A6): the Triage control bar's fresh-queue button
       case 'new-shift-queue': return ship(newShiftQueue())
       case 'guided-mode': return ship(await setGuidedMode(body.enabled))
-      // v199: reset wipes the whole learner profile — the one truly
-      // destructive debug action. When SOC_ADMIN_TOKEN is configured it
-      // now requires x-soc-admin-token (same gate as /intel/keys and the
-      // investigation routes); without a configured token the single-user
-      // training default stays open, as documented.
+      // v223 (AUTH WALL): reset wipes the learner profile — the one
+      // truly destructive debug action. It now requires the acting
+      // session to hold the ADMIN ROLE (server-enforced, fresh from the
+      // User row on every request). The old shared admin-token gate is
+      // retired from routing; a learner has NO path to this action.
       case 'reset': {
-        const gate = adminGateOk(req)
-        if (!gate.ok) return NextResponse.json({ ok: false, message: 'admin token required' }, { status: 403 })
+        if (actor?.role !== 'ADMIN') return NextResponse.json({ ok: false, message: 'admin only' }, { status: 403 })
         return ship(await resetProgress())
       }
       default: return NextResponse.json({ ok: false, message: 'unknown action' }, { status: 400 })

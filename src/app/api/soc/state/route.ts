@@ -3,10 +3,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getFullState } from '@/lib/soc/store'
 import { userForRequest } from '@/lib/soc/auth'
 import { academySliceOf } from '@/lib/soc/academy-user'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'state', auth: 'user' })
+  if (!g.ok) return g.response!
+
   try {
     // v215 (A2/A3): the seat + estate lane rides every stateless request as
     // explicit params (rule 8 — cold starts never reset a shift). Last

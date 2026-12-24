@@ -1,27 +1,33 @@
 // ============================================================
 // v199 U2 — the platform-wide request guard.
+// v223 (AUTH WALL) — the guard is now also the DEFAULT-PATH session
+// wall. auth: 'user' is the default: a valid session is required,
+// so a new route cannot forget the wall. Public routes pass
+// auth: 'public' explicitly. Admin-grade routes pass auth: 'admin'
+// (valid session AND role ADMIN). State-changing requests carrying a
+// session cookie get a same-origin Origin check (CSRF defence that
+// covers admin actions too).
 //
-// FEATURE_STATUS row 62: "Rate limiting / input validation
-// framework — Absent (ad-hoc per-route checks only)". This module
-// is the shared framework the row asked for:
-//
-//   guard(req, opts) → { ok, response? }
-//     1. BODY   — size-capped JSON parse (default 64 KiB) with a
+//   guard(req, opts) → { ok, response?, actor? }
+//     1. LIMIT  — per-IP sliding-window throttle on the shared
+//                 rate-limit.ts core (generous defaults: a human
+//                 learner never trips them; abuse-shaping only).
+//     2. AUTH   — resolve the actor (session cookie → fresh User row).
+//                 'user' (default): no session → 401 JSON.
+//                 'admin': no session → 401; learner session → 403.
+//                 'public': anonymous allowed (health, auth entry,
+//                 OAuth callbacks, the machine ingest path).
+//     3. CSRF   — POST/PUT/PATCH with a session cookie: Origin (or
+//                 Referer) host must match the request host.
+//     4. BODY   — size-capped JSON parse (default 64 KiB) with a
 //                 clear 413 instead of a hanging req.json().
-//     2. FIELDS — declarative field specs: string/number/boolean/
+//     5. FIELDS — declarative field specs: string/number/boolean/
 //                 string-array + max lengths. Unknown fields are
 //                 tolerated (the routes' own switch validation
 //                 remains the authority on action types).
-//     3. LIMIT  — per-IP sliding-window throttle on the shared
-//                 rate-limit.ts core (generous defaults: a human
-//                 learner never trips them; abuse-shaping only).
-//
-// Deliberately dependency-free (the project's zod was removed in
-// the v49 dependency diet — this is hand-rolled on purpose).
-// Per-process state, restarts clean, same philosophy as
-// rate-limit.ts.
 // ============================================================
 import { throttleOk } from './shared/rate-limit'
+import { userForRequest, type Actor } from './auth'
 
 export interface FieldSpec {
   kind: 'string' | 'number' | 'boolean' | 'string[]'
@@ -44,6 +50,9 @@ export interface GuardOptions {
   maxBodyBytes?: number
   /** declared fields; anything else passes through untouched */
   fields?: Record<string, FieldSpec>
+  /** v223: auth posture. DEFAULT 'user' — the wall is the default
+   *  path; public routes must opt out explicitly. */
+  auth?: 'user' | 'public' | 'admin'
 }
 
 export interface GuardResult {
@@ -52,6 +61,9 @@ export interface GuardResult {
   response: Response | null
   /** parsed body when ok and the request was JSON */
   body: Record<string, unknown> | null
+  /** v223: the resolved actor when ok (null on 'public' routes or
+   *  anonymous requests the posture allows). */
+  actor: Actor | null
 }
 
 const respond = (status: number, error: string, extra?: Record<string, unknown>) =>
@@ -99,12 +111,36 @@ export function fieldError(name: string, spec: FieldSpec, value: unknown): strin
   }
 }
 
-/** The platform-wide guard. Order: throttle → body → fields. */
+/** v223 CSRF defence: for cookie-authenticated state-changing requests
+ * the Origin (fallback Referer) host must match the request's own host.
+ * Non-browser callers (no session cookie) are not blocked; the machine
+ * ingest path uses its own token, not cookies. */
+function originOk(req: Request, hasSessionCookie: boolean): boolean {
+  const method = req.method.toUpperCase()
+  if (method !== 'POST' && method !== 'PUT' && method !== 'PATCH') return true
+  if (!hasSessionCookie) return true
+  const origin = req.headers.get('origin')
+  const referer = req.headers.get('referer')
+  const source = origin ?? referer
+  if (!source) return true // same-origin browser fetches always send Origin on POST
+  let sourceHost: string | null = null
+  try { sourceHost = new URL(source).host } catch { return false }
+  // real HTTP always carries Host (x-forwarded-host on proxies); a
+  // hand-constructed Request may not, so fall back to the URL's host.
+  const headerHost = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+  const urlHost = (() => { try { return new URL(req.url).host } catch { return null } })()
+  const host = headerHost ?? urlHost
+  if (!host || !sourceHost) return false
+  return sourceHost.toLowerCase() === host.toLowerCase()
+}
+
+/** The platform-wide guard. Order: throttle → auth → csrf → body → fields. */
 export async function guard(req: Request, opts: GuardOptions = {}): Promise<GuardResult> {
   const route = opts.route ?? 'route'
   const limit = opts.limit ?? 30
   const windowMs = opts.windowMs ?? 60_000
   const maxBodyBytes = opts.maxBodyBytes ?? 65_536
+  const auth = opts.auth ?? 'user'
 
   const ip = clientIpFromHeaders(req.headers)
   if (!throttleOk(route, ip, limit, windowMs)) {
@@ -115,45 +151,72 @@ export async function guard(req: Request, opts: GuardOptions = {}): Promise<Guar
         { status: 429, headers: { 'Retry-After': String(Math.ceil(windowMs / 1000)) } },
       ),
       body: null,
+      actor: null,
     }
   }
 
   const method = req.method.toUpperCase()
+  if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+    // size cap FIRST (header-only, no body read): an oversized body is
+    // DoS-shaped, not access-shaped — answering 413 before any DB work
+    // is both cheaper and honest for anonymous callers too.
+    const lengthHeader = req.headers.get('content-length')
+    if (lengthHeader && Number(lengthHeader) > maxBodyBytes) {
+      return { ok: false, response: respond(413, `body too large (max ${maxBodyBytes} bytes)`), body: null, actor: null }
+    }
+  }
+
+  // ---- v223: the session wall (default 'user') ----
+  const actor = await userForRequest(req)
+  if (auth === 'user' && !actor) {
+    return { ok: false, response: respond(401, 'sign in required'), body: null, actor: null }
+  }
+  if (auth === 'admin') {
+    if (!actor) return { ok: false, response: respond(401, 'sign in required'), body: null, actor: null }
+    if (actor.role !== 'ADMIN') return { ok: false, response: respond(403, 'admin only'), body: null, actor: null }
+  }
+
+  const cookieHeader = req.headers.get('cookie') ?? ''
+  const hasSessionCookie = cookieHeader.includes('btd_session=')
+  if (!originOk(req, hasSessionCookie)) {
+    return { ok: false, response: respond(403, 'cross-origin request rejected'), body: null, actor: null }
+  }
+
   if (method !== 'POST' && method !== 'PUT' && method !== 'PATCH') {
-    return { ok: true, response: null, body: null }
+    return { ok: true, response: null, body: null, actor }
   }
 
   const lengthHeader = req.headers.get('content-length')
   if (lengthHeader && Number(lengthHeader) > maxBodyBytes) {
-    return { ok: false, response: respond(413, `body too large (max ${maxBodyBytes} bytes)`), body: null }
+    return { ok: false, response: respond(413, `body too large (max ${maxBodyBytes} bytes)`), body: null, actor }
   }
 
   const raw = await req.text().catch(() => null)
   if (raw === null) {
-    return { ok: false, response: respond(400, 'unreadable body'), body: null }
+    return { ok: false, response: respond(400, 'unreadable body'), body: null, actor }
   }
   if (raw.length === 0) {
-    return { ok: true, response: null, body: {} }
+    return { ok: true, response: null, body: {}, actor }
   }
   if (Buffer.byteLength(raw, 'utf8') > maxBodyBytes) {
-    return { ok: false, response: respond(413, `body too large (max ${maxBodyBytes} bytes)`), body: null }
+    return { ok: false, response: respond(413, `body too large (max ${maxBodyBytes} bytes)`), body: null, actor }
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch {
-    return { ok: false, response: respond(400, 'invalid JSON body'), body: null }
+    return { ok: false, response: respond(400, 'invalid JSON body'), body: null, actor }
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, response: respond(400, 'body must be a JSON object'), body: null }
+    return { ok: false, response: respond(400, 'body must be a JSON object'), body: null, actor }
   }
   const body = parsed as Record<string, unknown>
 
   if (opts.fields) {
     for (const [name, spec] of Object.entries(opts.fields)) {
       const err = fieldError(name, spec, body[name])
-      if (err) return { ok: false, response: respond(400, err), body: null }
+      if (err) return { ok: false, response: respond(400, err), body: null, actor }
     }
   }
-  return { ok: true, response: null, body }
+  return { ok: true, response: null, body, actor }
 }

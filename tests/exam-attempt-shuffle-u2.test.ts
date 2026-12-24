@@ -19,13 +19,14 @@ import { GET as examGET, POST as examPOST } from '../src/app/api/soc/academy/exa
 import { GET as quizGET, POST as quizPOST } from '../src/app/api/soc/academy/quiz/route'
 import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
 import { lessonQuiz } from '../src/lib/soc/academy-quiz-bank'
+import { TEST_COOKIE, fixtureUserId } from './authed'
 
 type RouteReq = Parameters<typeof examGET>[0]
 function getReq(url: string): RouteReq {
-  return new Request(url, { method: 'GET' }) as unknown as RouteReq
+  return new Request(url, { method: 'GET', headers: { cookie: TEST_COOKIE } }) as unknown as RouteReq
 }
 function postReq(url: string, body: unknown): RouteReq {
-  return new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) as unknown as RouteReq
+  return new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', cookie: TEST_COOKIE }, body: JSON.stringify(body) }) as unknown as RouteReq
 }
 
 const easy = SOC_EXAMS.find((e) => e.id === 'easy')!
@@ -175,11 +176,12 @@ describe('U2 quiz route: knowledge checks randomise per attempt too', () => {
     const { trackExtras } = await import('../src/lib/soc/academy-modules')
     const { rewindKey } = await import('../src/lib/soc/academy-quiz-types')
     const { completeQuiz } = await import('../src/lib/soc/store')
+    const actor = { id: fixtureUserId('learner'), username: 'learner_fixture', displayName: null, role: 'LEARNER' as const }
     const modules = trackExtras('SOC-101')?.modules ?? []
     for (const m of modules) {
       const mod = m as { id: string; lessonIds: string[] }
       if (mod.lessonIds.includes(LESSON)) break
-      await completeQuiz(rewindKey(mod.id), 5, 5, 0, null)
+      await completeQuiz(rewindKey(mod.id), 5, 5, 0, actor)
     }
   })
 

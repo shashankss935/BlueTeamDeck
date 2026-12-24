@@ -5,6 +5,7 @@
 // which backend served and whether it degraded — the UI can surface that.
 import { NextRequest, NextResponse } from 'next/server'
 import { searchAlerts, type SearchHit } from '@/lib/soc/search-backend'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,7 +13,10 @@ const MAX_LIMIT = 100
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json().catch(() => ({}))) as { text?: string; severity?: string; limit?: number }
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'search' })
+  if (!g.ok) return g.response!
+    const body = (g.body ?? {}) as { text?: string; severity?: string; limit?: number }
     const q = {
       text: String(body.text ?? '').slice(0, 200),
       severity: body.severity && ['Critical', 'High', 'Medium', 'Low', 'Info'].includes(body.severity) ? body.severity : undefined,

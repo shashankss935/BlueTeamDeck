@@ -19,6 +19,7 @@ import type { PbqGrade } from '@/lib/soc/pbq/types'
 import { examMetaById } from '@/lib/soc/academy-exam-registry'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
 import { courseStatus } from '@/lib/soc/academy-progress'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,6 +71,10 @@ function resolveGet(id: string, level: string | null) {
 
 // ---------------- the v213 paper (GET) ----------------
 export async function GET(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'exam', auth: 'user' })
+  if (!g.ok) return g.response!
+
   const { searchParams } = new URL(req.url)
   const id = searchParams.get('id') ?? ''
   const level = searchParams.get('level')
@@ -178,9 +183,12 @@ export async function GET(req: NextRequest) {
 
 // ---------------- grading (POST) ----------------
 export async function POST(req: NextRequest) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'exam-post' })
+  if (!g.ok) return g.response!
   let body: { id?: string; mode?: unknown; answers?: unknown; seed?: unknown; pbq?: unknown; attemptId?: unknown }
   try {
-    body = await req.json()
+    body = g.body as { id?: string; mode?: unknown; answers?: unknown; seed?: unknown; pbq?: unknown; attemptId?: unknown }
   } catch {
     return NextResponse.json({ ok: false, message: 'invalid JSON' }, { status: 400 })
   }
