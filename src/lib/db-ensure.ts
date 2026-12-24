@@ -27,7 +27,7 @@
 //     settled promise; the P2021 ShiftSnapshot/ScanRun errors kept
 //     firing for hours afterwards — count=71).
 //   • P2028 evidence ("484768 ms passed since the start of the
-//     transaction") — a loser's transaction BLOCKED on
+//     transaction") — a loser's ensure transaction BLOCKED on
 //     pg_advisory_xact_lock behind a wedged winner connection for
 //     8+ minutes, holding a pooled connection (limit 2) and freezing
 //     the route until the lambda died at 300s.
@@ -294,7 +294,9 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
     if (outcome === 'permanent') return false
     if (outcome === 'busy') {
       // The winner is provisioning right now. Wait briefly, then let
-      // the loop re-run — the next pass sees the work done and exits.
+      // the loop re-run — the next fast check inside provisionOnce's
+      // per-migration SELECTs (or the loop's next pass) sees the work
+      // done and exits without duplicating it.
       await sleep(busyWaitMs)
       const done = await recordedMigrationCount(client)
       if (done !== null && done >= files.length) {
