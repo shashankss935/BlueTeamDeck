@@ -30,7 +30,7 @@ describe('module labs coverage (Batches 5-11 proof mounts)', () => {
     }
   })
   test('proof-mounted modules present', () => {
-    for (const m of ['network', 'intel', 'detections', 'sigma', 'hunt', 'vulns', 'incidents'])
+    for (const m of ['network', 'intel', 'detections', 'sigma', 'hunt', 'vulns', 'incidents', 'training', 'playbooks', 'terminal', 'academy', 'frameworks', 'interview', 'career', 'aar', 'admin'])
       expect(LAB_MODULES).toContain(m as never)
   })
   test('public lab payloads carry no spoilers or answer keys', () => {
