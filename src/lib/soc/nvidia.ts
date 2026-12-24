@@ -46,7 +46,7 @@ export interface NvidiaEnvStatus {
 
 const DEFAULT_MODELS = {
   reasoning: 'nvidia/llama-3.1-nemotron-ultra-253b-v1',
-  vision: 'nvidia/llama-3.2-90b-vision-instruct',
+  vision: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
   asr: 'nvidia/parakeet-ctc-1.1b-asr',
   tts: 'nvidia/magpie-tts-multilingual',
   maxine: 'nvidia/maxine-studio-voice-nim',
