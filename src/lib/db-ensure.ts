@@ -154,6 +154,7 @@ const MIGRATIONS_TABLE_DDL = `CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
     "id" VARCHAR(36) PRIMARY KEY NOT NULL,
     "checksum" VARCHAR(64) NOT NULL,
     "finished_at" TIMESTAMPTZ,
+    "migration_name" VARCHAR(255) NOT NULL,
     "logs" TEXT,
     "applied_steps_count" INTEGER NOT NULL DEFAULT 0
 )`

@@ -48,7 +48,7 @@ deployment dpl_5qoDBGXc at ship time):
   full lock transaction on every cold start even when provisioned.
 
 The fix (src/lib/db-ensure.ts + src/lib/db.ts,
-tests/db-ensure-hardening-v224.test.ts — 10 behavioural tests):
+tests/db-ensure-hardening-v224.test.ts — 12 behavioural + source-level tests):
 
 1. FAST PATH — one cheap `SELECT COUNT(*)::int` on _prisma_migrations
    outside any transaction: provisioned databases answer immediately;
@@ -63,6 +63,33 @@ tests/db-ensure-hardening-v224.test.ts — 10 behavioural tests):
    by a gate that re-arms a failed ensure on a later operation (>=5s
    throttle, single in-flight attempt): an instance heals itself instead
    of staying schema-less until the next cold start.
+
+## v224.1.1 — post-ship drift audit + a real DDL regression, caught and fixed
+
+A per-file blob-sha verify of every pushed batch (remote bytes vs local
+gated bytes, git hash-object vs the raw file) caught two drifts — one of
+them a REAL regression, not whitespace:
+
+- prisma/schema.prisma — 3 whitespace-only alignment differences.
+  Functionally null; repaired byte-exact anyway (the byte-exact
+  contract is the point).
+- src/lib/db-ensure.ts — the LOCAL rewrite had silently dropped the
+  `"migration_name" VARCHAR(255) NOT NULL` line from
+  MIGRATIONS_TABLE_DDL (a rewrite transcription loss; the pre-hardening
+  original at f28b318 has the line). The guard's per-migration SELECT
+  queries exactly that column — on a real Postgres the ensure would
+  create the table WITHOUT the column and then fail every lookup with
+  a column-does-not-exist error: the new tables would still be created
+  (that path works), but the guard would re-run its full transaction on
+  every cold start and never take the fast path. The 2343-test suite
+  stayed green because the mock client records statements without
+  parsing the DDL string — exactly the class mocks cannot see. Fixed in
+  the gated tree, pinned by TWO new source-level tests in the hardening
+  suite (the DDL must declare all six columns; every _prisma_migrations
+  column the guard QUERIES must exist in the DDL), repair pushed. The
+  payload tar on the transport carries the pre-fix copy, but the
+  repo-wins merge makes it inert — the repo file wins, so the shipped
+  tree runs the fixed guard.
 
 ## What shipped in the tree (v224 content)
 
@@ -109,19 +136,18 @@ tests/db-ensure-hardening-v224.test.ts — 10 behavioural tests):
    U3 leak sealed. Lockout cross-run poison found and fixed earlier
    (failed-login rows locked the shared IP).
 
-## Gates (re-run this session on the exact shipped tree — raw)
+## Gates (re-run 2026-12-24 on the exact fixed tree — raw)
 
 - lint: 0 errors · tsc: 0 errors
-- tests: **2343 pass / 0 fail** (bun test, 179 files; v223 baseline
-  2297, v224 adds 26 profile/admin tests + 10 hardening tests)
+- tests: **2345 pass / 0 fail** (bun test, 179 files; v223 baseline
+  2297, v224 adds 26 profile/admin tests + 12 hardening/pin tests)
 - production build: exit 0, full route table, /p/[slug] present,
   standalone bundle OK
-- runtime smoke: **39/39 PASS** (scripts/v223-smoke.mjs vs the built
-  standalone server; wall 401, /login + /signup 200, profile lifecycle,
-  admin 403 for learner, sharing lifecycle, export, 413/429)
-- DOM + visual audit: **42/42 PASS** (scripts/v224-dom-audit.mjs;
-  public-page contrast 16.48:1; 390px no horizontal scroll;
-  screenshots in download/v224-shots/)
+- runtime smoke: **39/39 PASS** (fresh server boot, run AFTER the DOM
+  audit boot — the auth-flood lockout-poisoning ordering lesson)
+- DOM + visual audit: **42/42 PASS** (fresh boot; public-page contrast
+  16.48:1; 390px no horizontal scroll; screenshots in
+  download/v224-shots/)
 - NOTE (test-ordering artifact, not a regression): running the smoke
   immediately before the DOM audit poisons the audit's fixture signup —
   the smoke's auth-flood test leaves a 15-minute per-IP lockout row in

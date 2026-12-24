@@ -27,6 +27,8 @@
 //   5. PERMANENT errors fail fast without burning retries.
 // ============================================================
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   ensureSchema,
   isTransientDbError,
@@ -253,5 +255,48 @@ describe('v224.1 permanent errors: no retry storm', () => {
     const ok = await ensureSchema(c, FAST)
     expect(ok).toBe(false)
     expect(c.txCalls).toBe(1)
+  })
+})
+
+// ---------- 7. the migrations-table DDL pins the full column set ----------
+// The mock suite never parses the DDL string, so a dropped column would sail
+// through every behavioural test and only explode on a real Postgres (the
+// per-migration SELECT references "migration_name" — verified 2026-12-24:
+// a rewrite of this file silently dropped the migration_name line and 2343
+// tests stayed green). This source-level pin closes that class.
+describe('v224.1 the DDL declares the full _prisma_migrations column set', () => {
+  test('MIGRATIONS_TABLE_DDL carries all six columns incl. migration_name', () => {
+    const guardSrc = readFileSync(join(import.meta.dir, '..', 'src', 'lib', 'db-ensure.ts'), 'utf8')
+    const ddl = guardSrc.match(/const MIGRATIONS_TABLE_DDL = `([^`]+)`/)?.[1] ?? ''
+    expect(ddl).toContain('CREATE TABLE IF NOT EXISTS "_prisma_migrations"')
+    for (const col of [
+      '"id" VARCHAR(36) PRIMARY KEY NOT NULL',
+      '"checksum" VARCHAR(64) NOT NULL',
+      '"finished_at" TIMESTAMPTZ',
+      '"migration_name" VARCHAR(255) NOT NULL',
+      '"logs" TEXT',
+      '"applied_steps_count" INTEGER NOT NULL DEFAULT 0',
+    ]) {
+      expect(ddl).toContain(col)
+    }
+  })
+  test('every column the guard QUERIES exists in the DDL (SELECT/INSERT reference check)', () => {
+    const guardSrc = readFileSync(join(import.meta.dir, '..', 'src', 'lib', 'db-ensure.ts'), 'utf8')
+    const ddl = guardSrc.match(/const MIGRATIONS_TABLE_DDL = `([^`]+)`/)?.[1] ?? ''
+    // the two statements that address _prisma_migrations by column must
+    // reference only columns the DDL creates
+    const referenced = [
+      ...guardSrc.matchAll(/FROM "_prisma_migrations" WHERE "([a-z_]+)"/g),
+      ...guardSrc.matchAll(/INSERT INTO "_prisma_migrations" \(([^)]+)\)/g),
+    ]
+    expect(referenced.length).toBeGreaterThan(0)
+    for (const m of referenced) {
+      for (const col of (m[1] ?? '')
+        .split(',')
+        .map((s) => s.trim().split(' ')[0].replace(/"/g, ''))
+        .filter(Boolean)) {
+        expect(ddl).toContain(`"${col}"`)
+      }
+    }
   })
 })
