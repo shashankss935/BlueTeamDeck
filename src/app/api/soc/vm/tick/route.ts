@@ -1,12 +1,17 @@
 import { gzipSync } from 'node:zlib'
 import { NextResponse } from 'next/server'
 import { vmStateExport } from '@/lib/soc/store'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
 // Lightweight VM-only poll: the client hits this every ~2s while scans are
 // running so progress bars move live without pulling the full platform state.
-export async function GET() {
+export async function GET(req: Request) {
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'vm-tick', auth: 'user' })
+  if (!g.ok) return g.response!
+
   try {
     const vm = await vmStateExport()
     // v211.1 gzip fix: manual gzip broke Vercel — the proxy strips the

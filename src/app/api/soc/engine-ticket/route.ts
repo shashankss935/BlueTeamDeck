@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 import { issueEngineTicket, INSECURE_DEV_SECRET, type EngineRole } from '@/lib/soc/shared/engine-ticket'
+import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,7 +44,10 @@ class ProdTicketRefusal extends Error {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json().catch(() => ({}))) as { adminToken?: string; instructorToken?: string; sessionId?: string }
+  // v223 AUTH WALL: the session gate is the default path.
+  const g = await guard(req, { route: 'engine-ticket' })
+  if (!g.ok) return g.response!
+    const body = (g.body ?? {}) as { adminToken?: string; instructorToken?: string; sessionId?: string }
     let role: EngineRole = 'analyst'
     if (tokenEq(body.adminToken, process.env.SOC_ADMIN_TOKEN)) role = 'admin'
     else if (tokenEq(body.instructorToken, process.env.SOC_INSTRUCTOR_TOKEN)) role = 'instructor'
