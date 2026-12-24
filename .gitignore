@@ -103,3 +103,24 @@ scripts/socdoc_cover.pdf
 
 # U1: generated prisma clients (sqlite mirror) — always generated at build, never committed
 prisma/generated/
+
+# v221 payload hygiene: the overlay transport payloads (parts + tars +
+# transport stages) are regenerable build outputs — they must NEVER ride
+# the source payload (the post-ship index pollution that re-added
+# overlay-parts/, overlay-v209/ and overlay-v220/ shipped ~180 MB of
+# binary dead weight into the packaging index and nearly repeated the
+# v220 deploy failure class).
+/overlay-parts/
+/overlay-v209/
+/overlay-v220/
+/overlay-v221/
+# v221: workspace artifacts that never belong in a clone (local-only:
+# dev seed, uploads, deliverables, tool scratch, the tar artifact)
+/db/
+/prisma/db/
+/tool-results/
+/backups/
+/--width
+scripts/**/body*.pdf
+scripts/**/cover.pdf
+transport-stage*/
