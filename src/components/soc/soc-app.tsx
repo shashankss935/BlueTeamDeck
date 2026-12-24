@@ -826,7 +826,7 @@ export function SocApp() {
 
         {/* contextbar — the desk's address bar: crumb · seat/estate · route */}
         <div className="sd-focus-hide flex flex-wrap items-center gap-2 border-t border-sd-line/70 bg-sd-surface/50 px-3 py-1.5 text-[11.5px] sm:px-4" aria-label="Case context bar">
-          <span className="font-extrabold tracking-tight text-sd-ink-2">{currentNav ? `${String(NAV.indexOf(currentNav) + 1).padStart(2, '0')} ${currentNav.label}` : 'Home'}</span>
+          <span className="font-extrabold tracking-tight text-sd-ink-2">{currentNav ? currentNav.label : 'Home'}</span>
           {/* seat lane — real store value, rides every state request.
               v222 P1-2/P1-4: THE one seat selector (the triage pills were the
               duplicate, now retired); the mix teaching tooltips ride the
@@ -894,7 +894,6 @@ export function SocApp() {
                 : 'border-transparent text-sd-sec hover:bg-sd-line/60 hover:text-sd-ink-2',
             )}
           >
-            <span className="font-mono text-[10px] font-bold text-sd-cobalt">{String(i + 1).padStart(2, '0')}</span>
             {n.label}
             {n.id === 'triage' && newCount > 0 ? (
               <span className="rounded-full bg-sd-sevcrit-btn px-1.5 text-[9px] font-bold text-white">{newCount}</span>
@@ -905,7 +904,7 @@ export function SocApp() {
 
       <div className="z-10 flex min-h-0 flex-1">
         {/* ---------- Desktop rail — numbered 01–21 (Signal Desk) ---------- */}
-        <aside className="sd-focus-hide glass rail-wrap hidden w-60 shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation 01 to 21">
+        <aside className="sd-focus-hide glass rail-wrap hidden w-60 shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation">
           {ready ? <RateSpark alerts={alerts} /> : null}
           {ready ? <SlaGauge /> : null}
           {groups.map((grp) => (
@@ -921,7 +920,6 @@ export function SocApp() {
                   aria-current={view === n.id ? 'page' : undefined}
                   className="rail-btn mx-2 mb-0.5 w-[calc(100%-16px)]"
                 >
-                  <span className="rn">{String(n.n0 + 1).padStart(2, '0')}</span>
                   <span className="min-w-0 truncate">{n.label}</span>
                   {/* v221 Live-Ops: hover swaps icon (or new-count badge)
                       for the module's REAL live numbers — the rail becomes

@@ -250,3 +250,5 @@ button[class*="bg-sd-cobalt"]:disabled{opacity:1!important;filter:saturate(.55) 
 main{animation:btd-page-in .35s ease both}
 .btd-loader svg *{stroke-dasharray:120;animation:btd-draw 1.6s ease both}
 @media(prefers-reduced-motion:reduce){.btd-hero,.btd-hero h1,main,.btd-loader svg *{animation:none!important}}
+/* v243 module numbers removed everywhere — names only */
+.rn{display:none!important}
