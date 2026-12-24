@@ -8,7 +8,7 @@
 // src/ + public/ cannot be pushed through the GitHub API from the
 // sandbox (App token lacks workflows/content size constraints).
 // The bulk travels as SHA-256-pinned parts on the project's public
-// transport site (btd-v222-part-00..03, concat -> verified tar;
+// transport site (btd-v223-part-00..03, concat -> verified tar;
 // the previous generation stays on the site as a rollback).
 //
 // Behaviour:
@@ -46,8 +46,16 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v222 payload coordinates — the transport site serves the payload
-// as 8 pinned parts (v222 generation + v221 rollback). Overridable for testing via env.
+// v223 payload coordinates — the transport site serves the payload
+// as 8 pinned parts (v223 generation + v222 rollback). Overridable for testing via env.
+// v223 (AUTH WALL): the site is login-gated in the app — public landing/
+//   login/signup + certificate verify only; every module page and app API
+//   requires a valid session (401 JSON). One admin via the ADMIN_EMAIL
+//   bootstrap; server-side role gates on every admin route (the shared
+//   admin-token gate is retired); email+password + Google + Apple login
+//   (env-gated, honest not-configured states); hashed-at-rest revocable
+//   sessions; rate limiting + lockout; no-enumeration errors; CSRF origin
+//   checks; per-user data stays IDOR-scoped; admin tools + audit ledger.
 // v220 (BATCH 12 — THE FULL SIGNAL DESK v6.1 REDESIGN): the complete
 // UI/UX redesign from the uploaded design preview (BlueTeamDeck-
 // signal-desk-v6-1-design-preview.html), upgraded with the advanced
@@ -74,12 +82,12 @@ const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 // DOM + focus-mode verification on the running dev server in BOTH
 // themes (palette values sampled exact).
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '3996e711f13eaa8bc7875c97bc634ee4a3fbfc673860318644d9d1ce0c3ddc27'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '01812308da37e26a3d4c23950932b9bae1191e77cd4d75110e959884d00b8295'
 const PARTS = [
-  ['btd-v222-part-00', 'f45e95de3eb50ee7fe2fba1c696ce8d0c30afbaf28e25bd6d883175a5a969e45'],
-  ['btd-v222-part-01', '8d565b08716733ef832d9758a9d22d5dfeb99a13e156e52d1bad63c78442721d'],
-  ['btd-v222-part-02', '42b61598f6ae3523460d8e44dd1a19580be1afd9c510ba1fa04e040211f2fee7'],
-  ['btd-v222-part-03', '37618a81f65e95e94dfb8c1b60b5252ce0f6b22906b43507bb1845abefdd0b49'],
+  ['btd-v223-part-00', '4e782c069dfcc96abd0cd251045b81db693462d64a44545061a3cfe6f7237419'],
+  ['btd-v223-part-01', 'e7e653494c23acd90eead4663dc9139987e45c8414adb5580f6da3d2374d287a'],
+  ['btd-v223-part-02', '550a0e72c0c42dd61e1795f71f63aa1a1a107d506692b14ca3dfc0167a0416de'],
+  ['btd-v223-part-03', '6293c758bf92fb38f9d21f3995e912adcb416c59a2e3ad80f74ed2b154afc88b'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -88,10 +96,10 @@ if (existsSync(COMPLETE)) {
   process.exit(0)
 }
 
-console.log('[fetch-overlay] slim tree detected — fetching v222 payload parts')
+console.log('[fetch-overlay] slim tree detected — fetching v223 payload parts')
 
 const dir = mkdtempSync(join(tmpdir(), 'btd-overlay-'))
-const tgz = join(dir, 'btd-v222-complete.tar.gz')
+const tgz = join(dir, 'btd-v223-complete.tar.gz')
 const chunks = []
 
 for (const [name, sha] of PARTS) {
@@ -124,7 +132,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v222 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v223 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files
@@ -194,8 +202,8 @@ function copyTree(from, to) {
 //      output tracing pulls them into EVERY route's trace, pushing each
 //      heavy route from ~198 MB to ~263 MB — over the platform's 225 MB
 //      function-isolation threshold — so every route became its own
-//      Serverless Function and patchBuild failed with "No more than 12
-//      Serverless Functions can be added to a Deployment on the Hobby
+//      Serverless Function and patchBuild failed with "No more than
+//      12 Serverless Functions can be added to a Deployment on the Hobby
 //      plan". Deleting them on the builder restores the v219 trace
 //      profile (heavy routes ~199–203 MB, union ~217 MB → merged into a
 //      few functions). VERCEL-BUILDS ONLY: local/dev trees legitimately
