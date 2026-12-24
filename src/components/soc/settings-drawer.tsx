@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// BlueTeamDeck SOC — SettingsDrawer · SIGNAL DESK v6.1 (BATCH 12
+// BlueTeamDeck SOC — SettingsDrawer · BlueTeamDeck v6.1 (BATCH 12
 // deviation fix). The Section 4 SETTINGS surface: text size,
 // density, motion, theme, pause/session timer, account
 // (Academy carries auth), shell defaults, data/reset.
@@ -403,7 +403,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
         </div>
 
         <div className="border-t border-sd-line bg-sd-surface2 px-4 py-2.5 font-mono text-[9.5px] uppercase tracking-[0.15em] text-sd-sec-mid">
-          BlueTeamDeck · Signal Desk v6.2
+          BlueTeamDeck
         </div>
       </div>
     </>

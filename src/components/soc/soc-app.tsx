@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// BlueTeamDeck — application shell · SIGNAL DESK v6.2 (BATCH 13)
+// BlueTeamDeck — application shell · BlueTeamDeck
 //
 // Redesigned from upload/BlueTeamDeck-signal-desk-v6-1-design-preview.html:
 //   • Numbered rail 01–21 with mono group labels, the cobalt
@@ -194,7 +194,7 @@ function CelebrationBanner({ eyebrow, title, sub, icon }: { eyebrow: string; tit
   )
 }
 
-/** The Signal Desk engine pill — 6 honest states (v203.3/v204/v206). */
+/** The BlueTeamDeck engine pill — 6 honest states (v203.3/v204/v206). */
 function EnginePill({ connected, unavailable, everConnected, autoFeed, streamOnline, onClick }: {
   connected: boolean
   unavailable: boolean | undefined
@@ -532,7 +532,7 @@ export function SocApp() {
   const groups = Array.from(new Set(navItems.map((n) => n.group)))
   const currentNav = navItems.find((n) => n.id === view)
 
-  // Signal Desk: seat/estate chips for the contextbar (real store values)
+  // BlueTeamDeck: seat/estate chips for the contextbar (real store values)
   const seatSpec = SEATS[(seatMode as keyof typeof SEATS) in SEATS ? (seatMode as keyof typeof SEATS) : 'MIXED']
   const estateSpec = estateMode !== 'all_rotating' ? ESTATES[estateMode as keyof typeof ESTATES] : null
 
@@ -703,7 +703,7 @@ export function SocApp() {
         />
       ) : null}
 
-      {/* ---------- shellhead: topbar + contextbar (Signal Desk) ---------- */}
+      {/* ---------- shellhead: topbar + contextbar (BlueTeamDeck) ---------- */}
       <div className="glass z-30 shrink-0 border-b">
         <header className="flex h-[52px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
@@ -741,7 +741,7 @@ export function SocApp() {
             />
           </div>
 
-          {/* analyst identity — animated rank ring (Signal Desk) */}
+          {/* analyst identity — animated rank ring (BlueTeamDeck) */}
           {totalLevel ? <XpRing xp={totalXp} level={totalLevel} gain={xpGain} /> : null}
 
           {/* v223 account chip — the signed-in identity + role; click opens
@@ -882,7 +882,7 @@ export function SocApp() {
       </nav>
 
       <div className="z-10 flex min-h-0 flex-1">
-        {/* ---------- Desktop rail — numbered 01–21 (Signal Desk) ---------- */}
+        {/* ---------- Desktop rail — numbered 01–21 (BlueTeamDeck) ---------- */}
         <aside className="sd-focus-hide glass rail-wrap hidden w-60 shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation">
           {ready ? <RateSpark alerts={alerts} /> : null}
           {ready ? <SlaGauge /> : null}

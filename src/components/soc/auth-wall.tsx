@@ -2,7 +2,7 @@
 
 // ============================================================
 // v223 (AUTH WALL) — the public boundary surfaces: the landing
-// page, the login page, the signup page. Signal Desk identity
+// page, the login page, the signup page. BlueTeamDeck identity
 // (warm-paper light / stepped-ink dark), both themes, desktop-first
 // with mobile collapse, reduced-motion honoured, focus-visible
 // states on every control, forms fully keyboard-operable, errors
@@ -50,7 +50,7 @@ export function LandingView() {
           <RangeMark className="h-9 w-9" />
           <div>
             <div className="text-lg font-extrabold tracking-tight">BlueTeamDeck</div>
-            <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-sd-sec-mid">Signal Desk · SOC Training</div>
+            <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-sd-sec-mid">SOC Training</div>
           </div>
         </header>
 
@@ -147,7 +147,7 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: str
           <RangeMark className="h-8 w-8" />
           <div>
             <div className="text-base font-extrabold tracking-tight">BlueTeamDeck</div>
-            <div className="font-mono text-[8.5px] uppercase tracking-[0.3em] text-sd-sec-mid">Signal Desk · SOC Training</div>
+            <div className="font-mono text-[8.5px] uppercase tracking-[0.3em] text-sd-sec-mid">SOC Training</div>
           </div>
         </div>
         <div className="glass-card rounded-xl p-5 sm:p-6">

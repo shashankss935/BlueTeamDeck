@@ -1,7 +1,7 @@
-/* BlueTeamDeck — Canva Signal Desk dynamic UI layer (v231)
+/* BlueTeamDeck — Canva BlueTeamDeck dynamic UI layer (v231)
    Source: Canva DAHenuvGDV0 (21pp redesign) + DAHenyV_wRY (15pp dynamic).
    UI/UX only: no engine, API, grading, data, auth or route changes.
-   Signal Desk locked: warm paper light / warm ink dark, cobalt evidence,
+   BlueTeamDeck locked: warm paper light / warm ink dark, cobalt evidence,
    signal orange action, mint verified, amber only High severity. */
 
 /* --- Readability floor: kill sub-10px microtext found in audit --- */
@@ -257,3 +257,35 @@ main{animation:btd-page-in .35s ease both}
 .rail-btn{display:flex!important;align-items:center;gap:.5rem;text-align:left}
 .rail-btn>span:first-child{flex:1 1 auto;min-width:0;overflow:visible;text-overflow:clip;white-space:normal}
 .rail-btn .rm{margin-left:auto;flex-shrink:0}
+
+
+/* === v248 design improvement: clean labels, layout, colours, buttons === */
+/* Layout rhythm all modules/sizes */
+main{padding:clamp(12px,2vw,28px)!important}
+.glass-card{border-radius:16px;padding:clamp(14px,1.6vw,22px)}
+section,article{min-width:0}
+@media(max-width:640px){main{padding:12px 10px 96px!important}.glass-card{padding:14px;border-radius:14px}}
+@media(min-width:641px) and (max-width:1024px){main{padding:18px!important}}
+/* Colour combinations: readable hierarchy both themes */
+html:not(.dark) body{color:#211d16;background:#f7f2e7}
+html:not(.dark) [class*="text-sd-sec"]{color:#514b3d!important}
+html:not(.dark) [class*="text-sd-ink"]{color:#211d16!important}
+.dark body{color:#f3eee3;background:#14120f}
+.dark [class*="text-sd-sec"]{color:#cfc7b4!important}
+.dark [class*="text-sd-ink"]{color:#f7f2e7!important}
+.dark [class*="border-sd-line"]{border-color:#4a4438!important}
+html:not(.dark) [class*="border-sd-line"]{border-color:#d8cfba!important}
+/* Buttons: always visible, labelled, clickable; disabled honest not invisible */
+button,[role="button"],a[href]{pointer-events:auto;cursor:pointer}
+button:not(:disabled):hover,a[href]:hover{filter:brightness(1.07)}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #ff6b1a!important;outline-offset:2px}
+button:disabled,[aria-disabled="true"]{opacity:.72!important;cursor:not-allowed!important;filter:grayscale(.25)}
+button[class*="bg-sd-orange"],a[class*="bg-sd-orange"]{color:#1a1208!important;font-weight:700}
+button[class*="bg-sd-mint"],a[class*="bg-sd-mint"]{color:#06281c!important;font-weight:700}
+button[class*="bg-sd-cobalt"]:not([class*="bg-sd-cobalt/"]),a[class*="bg-sd-cobalt"]:not([class*="bg-sd-cobalt/"]){background:#2f55d4!important;color:#fff!important;font-weight:700}
+.dark button[class*="bg-sd-cobalt"]:not([class*="bg-sd-cobalt/"]){background:#3d63e8!important}
+/* Icon buttons keep hit area without deforming */
+header button,header a[href]{min-width:36px;min-height:36px}
+@media(pointer:coarse){button:not([class*="rounded-full"]),[role="tab"]{min-height:40px}}
+/* Overlays never swallow page clicks */
+[data-sonner-toaster]{pointer-events:none!important}
