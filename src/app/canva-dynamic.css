@@ -289,3 +289,37 @@ header button,header a[href]{min-width:36px;min-height:36px}
 @media(pointer:coarse){button:not([class*="rounded-full"]),[role="tab"]{min-height:40px}}
 /* Overlays never swallow page clicks */
 [data-sonner-toaster]{pointer-events:none!important}
+
+/* === v249 Canva trust + drawn-to-learn colours ===
+   Canva redesign DAHenuvGDV0: deep navy = trust/structure, cobalt = evidence,
+   mint = progress/done, warm paper = calm reading, orange = action only.
+   Goal: site looks reliable at first sight and invites learning. */
+/* Calm trustworthy surfaces */
+html:not(.dark) body{background:#f6f3ec!important;color:#1c2433!important}
+.dark body{background:#101623!important;color:#eef2f8!important}
+.glass-card{box-shadow:0 1px 2px rgb(10 25 60/.06),0 8px 24px -18px rgb(10 25 60/.35);border:1px solid rgb(47 85 212/.14)}
+.dark .glass-card{box-shadow:0 1px 2px rgb(0 0 0/.4),0 10px 28px -18px rgb(0 0 0/.8);border-color:rgb(120 160 255/.18)}
+/* Headings: deep-navy authority light, clean white dark */
+html:not(.dark) h1,html:not(.dark) h2{color:#0a1f4d!important;letter-spacing:-.01em}
+.dark h1,.dark h2{color:#f4f7ff!important;letter-spacing:-.01em}
+/* Learning links invite clicking, clearly */
+a[href]:not([class*="bg-"]){color:#2450c8;text-decoration-thickness:1px;text-underline-offset:3px}
+.dark a[href]:not([class*="bg-"]){color:#9db9ff}
+a[href]:hover{text-decoration:underline}
+/* Progress = mint reward, visible growth */
+[role="progressbar"]{background:rgb(46 230 168/.18)!important;border-radius:999px;overflow:hidden}
+[role="progressbar"]>*{background:linear-gradient(90deg,#19c98d,#2ee6a8)!important;border-radius:999px}
+progress{accent-color:#19c98d}
+input[type="checkbox"],input[type="radio"]{accent-color:#2450c8;width:18px;height:18px}
+/* Active place is obvious = reliable navigation */
+[aria-current="page"],[aria-selected="true"]{box-shadow:inset 3px 0 0 #2ee6a8}
+.rail-btn[aria-current="page"]{background:rgb(47 85 212/.12)!important;font-weight:700}
+.dark .rail-btn[aria-current="page"]{background:rgb(91 124 255/.20)!important}
+/* Primary action stays orange, secondary cobalt: one clear next step */
+button[class*="bg-sd-orange"],a[class*="bg-sd-orange"]{background:linear-gradient(180deg,#ff7d33,#f55d0d)!important;box-shadow:0 6px 16px -8px rgb(245 93 13/.7)}
+/* Inputs look safe and ready */
+input,textarea,select{border-radius:10px}
+input:focus,textarea:focus,select:focus{border-color:#2450c8!important;box-shadow:0 0 0 3px rgb(47 85 212/.22)!important;outline:none}
+::selection{background:#2ee6a8;color:#06281c}
+/* Gentle learn-more hover on cards, reduced-motion already handled above */
+@media(hover:hover){.glass-card:hover{border-color:rgb(46 230 168/.55);box-shadow:0 2px 4px rgb(10 25 60/.07),0 14px 32px -20px rgb(10 25 60/.45)}}
