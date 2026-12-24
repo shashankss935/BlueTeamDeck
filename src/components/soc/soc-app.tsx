@@ -1033,7 +1033,7 @@ export function SocApp() {
             <div key={view} className="view-sweep mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
               {view !== 'investigations' ? <GuideOverlay view={view} /> : null}
               <div className="mt-3 space-y-3">
-                {view !== 'investigations' && view !== 'home' ? : null}
+                {view !== 'investigations' && view !== 'home' ? <GuideHint view={view} /> : null}
                 <ModuleBoundary view={view}>{view === 'home' ? <HomeView /> : null}
                 {view === 'dashboard' ? <DashboardView /> : null}
                 {view === 'triage' ? <TriageView /> : null}
