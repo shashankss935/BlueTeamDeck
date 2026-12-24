@@ -192,23 +192,29 @@ describe('U1 db-ensure: the runtime schema guard provisions unreachable-at-build
     expect(a).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/)
     expect(deterministicId('1_other')).not.toBe(a)
   })
-  test('db.ts wires the guard: postgres awaits ensureSchema before the first model call', () => {
+  test('db.ts wires the guard: postgres operations pass the self-healing ensure gate first', () => {
     const dbSrc = readFileSync(join(REPO, 'src/lib/db.ts'), 'utf8')
     expect(dbSrc).toContain("from './db-ensure'")
     expect(dbSrc).toContain('ensureSchema(baseClient)')
     expect(dbSrc).toContain('$allOperations')
-    expect(dbSrc).toContain('await schemaReady')
+    expect(dbSrc).toContain('await schemaGate()')
     // sqlite stays guard-free (the seed is schema-complete)
-    expect(dbSrc).toContain(": Promise.resolve()")
+    expect(dbSrc).toContain("kind !== 'postgres'")
+    // a transiently-failed gate re-arms instead of staying broken for the
+    // instance lifetime (the v223 production failure mode)
+    expect(dbSrc).toContain('ENSURE_RETRY_THROTTLE_MS')
   })
   test('next.config ships the migrations inside every /api bundle', () => {
     const cfg = readFileSync(join(REPO, 'next.config.ts'), 'utf8')
     expect(cfg).toContain('"./prisma/migrations/**/*"')
   })
-  test('the advisory lock is cast to text (prisma raw deserializer rejects void columns)', () => {
+  test('the advisory lock NEVER blocks (try-lock) and stays cast to text (prisma raw deserializer rejects void columns)', () => {
     const guardSrc = readFileSync(join(REPO, 'src/lib/db-ensure.ts'), 'utf8')
-    expect(guardSrc).toContain('pg_advisory_xact_lock(')
+    expect(guardSrc).toContain('pg_try_advisory_xact_lock(')
     expect(guardSrc).toContain('::text AS lock')
+    // the transient classes seen live in production drive the retry path
+    expect(guardSrc).toContain("'P1001'")
+    expect(guardSrc).toContain("'P2024'")
   })
   test('postgres URLs gain a serverless connection_limit unless the operator pinned one', () => {
     const dbSrc = readFileSync(join(REPO, 'src/lib/db.ts'), 'utf8')
