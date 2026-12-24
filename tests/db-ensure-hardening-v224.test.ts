@@ -48,7 +48,7 @@ type Client = {
 
 interface MockCfg {
   /** Fast-path COUNT result by call index (default: [{n: 0}] unless thrown). */
-  count?: (call: number) => Array<{ n: number }> | { __throw: unknown }
+  count?: (call: number) => Array<{ n?: number; migration_name?: string }> | { __throw: unknown }
   /** pg_try_advisory_xact_lock result by transaction attempt (default 't'). */
   lock?: (txAttempt: number) => string
   /** Extra error to raise inside $transaction by attempt (undefined = none). */
@@ -89,11 +89,17 @@ class MockClient implements Client {
   }
 
   async $queryRawUnsafe(query: string): Promise<unknown> {
-    if (query.includes('COUNT(*)')) {
+    if (query.includes('COUNT(*)') || query.includes('SELECT "migration_name"')) {
       this.countCalls++
       const r = this.cfg.count?.(this.countCalls) ?? [{ n: 0 }]
       if (r && typeof r === 'object' && '__throw' in (r as Record<string, unknown>)) {
         throw (r as { __throw: unknown }).__throw
+      }
+      if (query.includes('SELECT "migration_name"')) {
+        const arr = r as Array<{ n?: number; migration_name?: string }>
+        if (arr.length && 'migration_name' in arr[0]!) return arr
+        const count = Number(arr[0]?.n ?? 0)
+        return migrationFiles().slice(0, count).map((f) => ({ migration_name: f.name }))
       }
       return r
     }
@@ -147,6 +153,14 @@ describe('v224.1 fast path: a provisioned database costs ONE query', () => {
     expect(await recordedMigrationCount(okClient as unknown as Client)).toBe(4)
     const throwClient = new MockClient({ count: () => ({ __throw: Object.assign(new Error('P2021 table does not exist'), { code: 'P2021' }) }) })
     expect(await recordedMigrationCount(throwClient as unknown as Client)).toBe(null)
+  })
+  test('stale/extra rows matching count do NOT skip a missing committed migration name', async () => {
+    const files = migrationFiles()
+    const stale = [...files.slice(0, -1).map((f) => ({ migration_name: f.name })), { migration_name: '99_retired_old_row' }]
+    const c = new MockClient({ count: () => stale })
+    const ok = await ensureSchema(c, FAST)
+    expect(ok).toBe(true)
+    expect(c.txCalls).toBe(1)
   })
 })
 

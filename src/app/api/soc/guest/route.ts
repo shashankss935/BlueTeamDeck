@@ -4,7 +4,7 @@ import {
   SESSION_COOKIE, REFRESH_COOKIE, sessionCookieOptions, destroySession, ipHashFor,
 } from '@/lib/soc/auth'
 import { redeemGuestLink, submitFeedback, convertGuestToAccount } from '@/lib/soc/guest'
-import { prismaErrorCode } from '@/lib/db-ensure'
+import { prismaErrorCode, getLastEnsureDiag } from '@/lib/db-ensure'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,10 +52,16 @@ export async function GET(req: NextRequest) {
     result = await redeemGuestLink(token, ipHashFor(req))
   } catch (e) {
     const code = prismaErrorCode(e)
-    console.error(`[guest] redeemGuestLink failed code=${code}`)
+    const ensure = getLastEnsureDiag()
+    console.error(`[guest] redeemGuestLink failed code=${code} ensure=${ensure}`)
     return new NextResponse('Service temporarily unavailable', {
       status: 503,
-      headers: { 'content-type': 'text/plain; charset=utf-8', 'X-BTD-Error-Code': code, ...NO_LEAK_HEADERS },
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'X-BTD-Error-Code': code,
+        'X-BTD-Ensure': ensure,
+        ...NO_LEAK_HEADERS,
+      },
     })
   }
   if (!result.ok) {

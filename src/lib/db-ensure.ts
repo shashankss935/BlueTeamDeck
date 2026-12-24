@@ -187,6 +187,25 @@ export async function recordedMigrationCount(client: ClientLike): Promise<number
   }
 }
 
+/** Exact set of applied migration names (prevents old/duplicate rows from
+ *  fooling a count-only fast path). Returns null when unknown. */
+export async function recordedMigrationNames(client: ClientLike): Promise<Set<string> | null> {
+  try {
+    const rows = (await client.$queryRawUnsafe(
+      'SELECT "migration_name" FROM "_prisma_migrations" WHERE "finished_at" IS NOT NULL',
+    )) as Array<{ migration_name?: string }>
+    return new Set(rows.map((r) => String(r?.migration_name ?? '')).filter(Boolean))
+  } catch {
+    return null
+  }
+}
+
+// Non-secret diagnostic summary (outcome, counts, Prisma error code, migration folder name).
+let lastEnsureDiag = 'unrun'
+export function getLastEnsureDiag(): string {
+  return lastEnsureDiag
+}
+
 /** Result vocabulary of one provisioning attempt. */
 type EnsureAttempt = 'ready' | 'busy' | 'transient' | 'permanent'
 
@@ -196,6 +215,7 @@ type EnsureAttempt = 'ready' | 'busy' | 'transient' | 'permanent'
  * behind the winner (P2028 class). Returns the attempt outcome.
  */
 async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promise<EnsureAttempt> {
+  let currentFile = 'lock'
   try {
     let lockHeld = false
     await client.$transaction(
@@ -211,8 +231,10 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
         )) as Array<{ lock?: string }>
         lockHeld = String(got?.[0]?.lock) === 't'
         if (!lockHeld) return // another instance is provisioning — leave NOW
+        currentFile = 'migrations_table'
         await tx.$executeRawUnsafe(MIGRATIONS_TABLE_DDL)
         for (const file of files) {
+          currentFile = file.name
           const applied = (await tx.$queryRawUnsafe(
             'SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = $1 AND "finished_at" IS NOT NULL LIMIT 1',
             file.name,
@@ -273,16 +295,21 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
       },
       { timeout: 15_000, maxWait: 2_000 },
     )
+    if (lockHeld) lastEnsureDiag = `ready:${files.length}`
+    else lastEnsureDiag = `busy:${files.length}`
     return lockHeld ? 'ready' : 'busy'
   } catch (e) {
+    const code = prismaErrorCode(e)
     if (isTransientDbError(e)) {
-      console.error(`[db-ensure] transient error code=${prismaErrorCode(e)} during schema ensure (will retry):`, (e as Error)?.message ?? e)
+      lastEnsureDiag = `transient:${code}:${currentFile}`
+      console.error(`[db-ensure] transient error code=${code} during schema ensure (will retry):`, (e as Error)?.message ?? e)
       return 'transient'
     }
     // NEVER throw: log loudly and give up — the next model query
     // surfaces the underlying problem (e.g. P2021) in the runtime
     // console, same behavior as before the guard.
-    console.error(`[db-ensure] schema ensure failed code=${prismaErrorCode(e)} — persistence errors will follow until fixed:`, (e as Error)?.message ?? e)
+    lastEnsureDiag = `permanent:${code}:${currentFile}`
+    console.error(`[db-ensure] schema ensure failed code=${code} file=${currentFile} — persistence errors will follow until fixed:`, (e as Error)?.message ?? e)
     return 'permanent'
   }
 }
@@ -307,18 +334,23 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
   try {
     files = migrationFiles()
   } catch (e) {
+    lastEnsureDiag = 'read-err'
     console.error('[db-ensure] could not read the committed migrations (schema stays as-is):', e)
     return false
   }
-  if (!files.length) return true // nothing to provision — trivially ready
+  if (!files.length) {
+    lastEnsureDiag = 'no-files'
+    return true // nothing to provision — trivially ready
+  }
   const client = rawClient as ClientLike
   const backoffs = opts.backoffs ?? [250, 750]
   const busyWaitMs = opts.busyWaitMs ?? 1_000
   const deadline = Date.now() + (opts.budgetMs ?? 6_000)
 
-  // ---- fast path: provisioned databases answer one cheap query ----
-  const recorded = await recordedMigrationCount(client)
-  if (recorded !== null && recorded >= files.length) {
+  // ---- fast path: verify EVERY committed migration name is recorded ----
+  const recorded = await recordedMigrationNames(client)
+  if (recorded !== null && files.every((f) => recorded.has(f.name))) {
+    lastEnsureDiag = `fast-path:${recorded.size}:${files.length}`
     console.log('[db-ensure] schema ready (postgres, fast path — all migrations recorded)')
     return true
   }
@@ -326,6 +358,7 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
   // ---- full path: try-lock transaction + bounded transient retries ----
   for (let attempt = 0; ; attempt++) {
     if (Date.now() > deadline) {
+      lastEnsureDiag = `budget:${files.length}`
       console.error('[db-ensure] budget exceeded — proceeding degraded, gate re-arms after throttle')
       return false
     }
@@ -341,13 +374,15 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
       // per-migration SELECTs (or the loop's next pass) sees the work
       // done and exits without duplicating it.
       await sleep(busyWaitMs)
-      const done = await recordedMigrationCount(client)
-      if (done !== null && done >= files.length) {
+      const done = await recordedMigrationNames(client)
+      if (done !== null && files.every((f) => done.has(f.name))) {
+        lastEnsureDiag = `busy-done:${done.size}:${files.length}`
         console.log('[db-ensure] schema ready (postgres — the concurrent provisioner finished first)')
         return true
       }
     }
     if (attempt >= backoffs.length) {
+      lastEnsureDiag = `gave-up:${lastEnsureDiag}`
       console.error(
         '[db-ensure] schema ensure gave up after transient failures — the gate re-arms on the next operation; persistence errors surface until then',
       )
