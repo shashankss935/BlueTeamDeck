@@ -189,7 +189,7 @@ describe('v224.1 try-lock: a loser exits instantly and credits the winner', () =
     const c = new MockClient({
       count: (call) => {
         if (call === 1) {
-          // fast path: migrations table missing → full provisioning path
+          // fast path: table missing → full provisioning path
           return { __throw: Object.assign(new Error('P2021'), { code: 'P2021' }) }
         }
         // after the busy wait the WINNER finished provisioning

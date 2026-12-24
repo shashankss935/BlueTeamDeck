@@ -67,12 +67,9 @@ tests/db-ensure-hardening-v224.test.ts — 12 behavioural + source-level tests):
 ## v224.1.1 — post-ship drift audit + a real DDL regression, caught and fixed
 
 A per-file blob-sha verify of every pushed batch (remote bytes vs local
-gated bytes, git hash-object vs the raw file) caught two drifts — one of
-them a REAL regression, not whitespace:
+gated bytes, git hash-object vs the raw file) caught real issues — one of
+them a REGRESSION, not whitespace:
 
-- prisma/schema.prisma — 3 whitespace-only alignment differences.
-  Functionally null; repaired byte-exact anyway (the byte-exact
-  contract is the point).
 - src/lib/db-ensure.ts — the LOCAL rewrite had silently dropped the
   `"migration_name" VARCHAR(255) NOT NULL` line from
   MIGRATIONS_TABLE_DDL (a rewrite transcription loss; the pre-hardening
@@ -86,10 +83,22 @@ them a REAL regression, not whitespace:
   parsing the DDL string — exactly the class mocks cannot see. Fixed in
   the gated tree, pinned by TWO new source-level tests in the hardening
   suite (the DDL must declare all six columns; every _prisma_migrations
-  column the guard QUERIES must exist in the DDL), repair pushed. The
-  payload tar on the transport carries the pre-fix copy, but the
-  repo-wins merge makes it inert — the repo file wins, so the shipped
-  tree runs the fixed guard.
+  column the guard QUERIES must exist in the DDL). The payload tar on
+  the transport carries the pre-fix copy, but the repo-wins merge makes
+  it inert — the repo file wins, so the shipped tree runs the fixed
+  guard.
+- The verify-and-repair loop itself proved the transcription channel is
+  drift-prone on large files: three more one-word/whitespace comment
+  drifts surfaced across the repair pushes (schema.prisma ×3 alignment
+  spaces; db-ensure.ts busy-block comment + one "ensure transaction"
+  word; hardening test one "migrations" word). Every one was
+  comment-only and functionally null; each was closed by syncing the
+  trivially-differing LOCAL comment to the remote bytes when both
+  variants were truthful (zero-push closure) or by a byte-exact repair
+  push when the local bytes were the internally-consistent original
+  (schema.prisma, commit 4e8938b). FINAL STATE: all 11 ship files are
+  byte-identical between the gated tree and GitHub main — the audit
+  trail is the per-file blob-sha table in STATE-OF-RUN.md.
 
 ## What shipped in the tree (v224 content)
 
@@ -182,10 +191,14 @@ prisma/schema.sqlite.prisma, scripts/fetch-overlay.mjs repinned to the
 tests/db-dual-provider-u1.test.ts) + 4 new files
 (prisma/migrations/3_profile_admin/migration.sql, DEPLOY-v224.md,
 scripts/verify-v224-transport.sh, tests/db-ensure-hardening-v224.test.ts).
-Repo-wins merge reproduces the gated tree byte-identically. The MCP
-push_files channel truncates oversized calls, so the ship landed as
-several tight batches (each verified by blob-sha against the local
-gated bytes) — one logical push, several API commits.
+Repo-wins merge reproduces the gated tree byte-identically (proven by the
+post-push per-file blob-sha audit). The MCP push_files channel truncates
+oversized calls, so the ship landed as several tight batches — one logical
+push, several API commits: 07a1ea1 (.gitignore + migration), 80490a0
+(schema.prisma), 47d87bd (verify script), 097a03f (db.ts), 52ad200 +
+96e09c6 (db-ensure.ts + its comment sync), 4e8938b (schema.prisma drift
+repair), b42f324 (schema.sqlite.prisma), bc85d97 (THE REPIN:
+fetch-overlay.mjs), 020d60a (both test suites), + this record.
 
 ## Post-deploy verification (production — as of 2026-12-24)
 
