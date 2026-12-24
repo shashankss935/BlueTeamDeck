@@ -164,7 +164,9 @@ const MIGRATIONS_TABLE_DDL = `CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
  *  transient error) — callers fall through to the full path. */
 export async function recordedMigrationCount(client: ClientLike): Promise<number | null> {
   try {
-    const rows = (await client.$queryRawUnsafe('SELECT COUNT(*)::int AS n FROM "_prisma_migrations"')) as Array<{ n?: number }>
+    const rows = (await client.$queryRawUnsafe(
+      'SELECT COUNT(*)::int AS n FROM "_prisma_migrations" WHERE "finished_at" IS NOT NULL',
+    )) as Array<{ n?: number }>
     const n = Number(rows?.[0]?.n)
     return Number.isFinite(n) ? n : null
   } catch {
@@ -199,10 +201,18 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
         await tx.$executeRawUnsafe(MIGRATIONS_TABLE_DDL)
         for (const file of files) {
           const applied = (await tx.$queryRawUnsafe(
-            'SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = $1 LIMIT 1',
+            'SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = $1 AND "finished_at" IS NOT NULL LIMIT 1',
             file.name,
           )) as unknown[]
           if (applied.length) continue
+          // A row with finished_at NULL is a FAILED migration attempt
+          // (e.g. build-time `prisma migrate deploy` P3018). It must not
+          // count as applied: clear it so the fixed migration below can
+          // apply and record a clean row.
+          await tx.$executeRawUnsafe(
+            'DELETE FROM "_prisma_migrations" WHERE "migration_name" = $1 AND "finished_at" IS NULL',
+            file.name,
+          )
           const statements = splitStatements(file.sql)
           let tolerated = 0
           for (const stmt of statements) {

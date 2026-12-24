@@ -12,8 +12,8 @@ CREATE TABLE "ProfileMeta" (
     "publicEnabled" BOOLEAN NOT NULL DEFAULT false,
     "privacy" TEXT NOT NULL DEFAULT '{}',
     "prefsJson" TEXT NOT NULL DEFAULT '{}',
-    "updatedAt" DATETIME NOT NULL,
-    "updatedAt_" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "updatedAt_" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX "ProfileMeta_publicSlug_key" ON "ProfileMeta"("publicSlug");
 
@@ -26,11 +26,11 @@ CREATE TABLE "Assignment" (
     "refId" TEXT NOT NULL,
     "title" TEXT NOT NULL,
     "note" TEXT,
-    "dueAt" DATETIME,
+    "dueAt" TIMESTAMP(3),
     "createdBy" TEXT NOT NULL,
-    "cancelledAt" DATETIME,
-    "completedAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "cancelledAt" TIMESTAMP(3),
+    "completedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX "Assignment_learnerId_idx" ON "Assignment"("learnerId");
 CREATE INDEX "Assignment_kind_refId_idx" ON "Assignment"("kind", "refId");
@@ -41,9 +41,9 @@ CREATE TABLE "Invite" (
     "email" TEXT NOT NULL,
     "tokenHash" TEXT NOT NULL,
     "createdBy" TEXT NOT NULL,
-    "expiresAt" DATETIME NOT NULL,
-    "consumedAt" DATETIME,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "consumedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX "Invite_tokenHash_key" ON "Invite"("tokenHash");
 
@@ -53,9 +53,9 @@ CREATE TABLE "ExternalCert" (
     "userId" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "issuer" TEXT NOT NULL,
-    "obtainedAt" DATETIME NOT NULL,
+    "obtainedAt" TIMESTAMP(3) NOT NULL,
     "verifyUrl" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX "ExternalCert_userId_idx" ON "ExternalCert"("userId");
 
@@ -65,6 +65,6 @@ CREATE TABLE "SocialLink" (
     "userId" TEXT NOT NULL,
     "provider" TEXT NOT NULL,
     "url" TEXT NOT NULL,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX "SocialLink_userId_provider_key" ON "SocialLink"("userId", "provider");

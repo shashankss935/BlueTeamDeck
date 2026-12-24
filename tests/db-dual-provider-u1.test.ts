@@ -117,14 +117,14 @@ describe('U1 ensure-seed: build-time bootstrap does the four required steps', ()
     expect(seedScript).toContain("['prisma', 'generate', '--schema', 'prisma/schema.prisma']")
     expect(seedScript).toContain("['prisma', 'generate', '--schema', 'prisma/schema.sqlite.prisma']")
   })
-  test('runs prisma migrate deploy for postgres URLs — no try/catch swallowing', () => {
+  test('runs prisma migrate deploy for postgres URLs — fatal locally, non-fatal on Vercel', () => {
     const deploy = seedScript.match(/\[\s*'prisma',\s*'migrate',\s*'deploy',\s*'--schema',\s*'prisma\/schema\.prisma'\s*,?\s*\]/)
     expect(deploy).not.toBeNull()
-    // the migrate deploy block must NOT be inside a try/catch (loud build failure)
-    const idx = seedScript.indexOf(deploy![0])
-    const block = seedScript.slice(Math.max(0, idx - 400), idx)
-    expect(block.includes('try {')).toBe(false)
-    expect(block.includes('on purpose')).toBe(true)
+    // v227: on Vercel a migrate failure must not block shipping code —
+    // the runtime db-ensure guard provisions/recovers on first request.
+    // Local/self-hosted builds keep the loud fatal failure.
+    expect(seedScript).toContain('if (!onVercel) throw e')
+    expect(seedScript).toContain('runtime db-ensure will provision/recover')
   })
   test('seed db push is pinned to the sqlite mirror schema with a file: URL override', () => {
     const pushes = seedScript.match(/\[\s*'prisma',\s*'db',\s*'push'[^$]*?--schema',\s*'prisma\/schema\.sqlite\.prisma'/g) ?? []

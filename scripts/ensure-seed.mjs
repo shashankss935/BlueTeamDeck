@@ -19,10 +19,10 @@
 //
 //   2. Production PostgreSQL: `prisma migrate deploy` applies the
 //      committed migrations under prisma/migrations to the
-//      DATABASE_URL Postgres. A failed deploy FAILS the build —
-//      broken persistence must never ship silently again (the
-//      v211.2 root-cause fix; before it, every academy write died
-//      at runtime).
+//      DATABASE_URL Postgres. A failed deploy FAILS local/self-hosted
+//      builds; on Vercel it warns and continues (v227) because the
+//      runtime db-ensure guard provisions/recovers the schema on first
+//      request — a builder-side DB miss must not block shipping code.
 //
 //   3. Make db/custom.db exist for LOCAL + self-hosted runs (Vercel
 //      builds SKIP this step — v214 cold-start diet: the lambdas run
@@ -100,12 +100,25 @@ execFileSync(npx, ['prisma', 'generate', '--schema', 'prisma/schema.sqlite.prism
 // 2. Production PostgreSQL: apply committed migrations, LOUDLY.
 if (runtimeKind === 'postgres') {
   console.log('[ensure-seed] DATABASE_URL is PostgreSQL — running prisma migrate deploy')
-  // No try/catch on purpose: a failed migration deploy must fail the
-  // build (the app would 500 on every persistence call otherwise).
-  execFileSync(npx, ['prisma', 'migrate', 'deploy', '--schema', 'prisma/schema.prisma'], {
-    cwd: REPO,
-    stdio: 'inherit',
-  })
+  const onVercel = process.env.VERCEL === '1' || !!process.env.VERCEL_ENV
+  try {
+    execFileSync(npx, ['prisma', 'migrate', 'deploy', '--schema', 'prisma/schema.prisma'], {
+      cwd: REPO,
+      stdio: 'inherit',
+    })
+  } catch (e) {
+    if (!onVercel) throw e
+    // Vercel build: a migrate failure (DB unreachable from the builder,
+    // or a previously failed migration row awaiting recovery) must not
+    // block shipping code. The runtime schema guard (src/lib/db-ensure.ts)
+    // applies committed migrations on first request, clears failed
+    // migration rows, and logs loudly if it cannot. Local/self-hosted
+    // builds keep the fatal behaviour above.
+    console.warn(
+      '[ensure-seed] WARNING: prisma migrate deploy failed on Vercel build — continuing; runtime db-ensure will provision/recover the schema on first request:',
+      e?.message ?? e,
+    )
+  }
 }
 
 // 3. Empty seed for local/self-hosted runs (SQLite mirror).
