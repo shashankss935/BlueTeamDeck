@@ -16,7 +16,7 @@ export function BootSplash({ headline }: { headline: string }) {
   return (
     <div className="flex flex-col items-center gap-4" role="status" aria-live="polite">
       {/* the mark — static, no range-finder sweep */}
-      <RangeMark className="h-12 w-12" />
+      <RangeMark className="h-16 w-16" animated />
 
       <div className="animate-pulse-soft text-sm text-sec">Connecting to the SOC platform…</div>
 

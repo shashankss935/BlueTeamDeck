@@ -22,12 +22,15 @@ export const metadata: Metadata = {
     "SIEM", "threat intelligence", "cybersecurity training", "blue team",
   ],
   icons: {
-    icon: "/range-mark.svg",
+    icon: "/blueteamdeck-logo.svg",
+    shortcut: "/blueteamdeck-logo.svg",
+    apple: "/blueteamdeck-logo.svg",
   },
   openGraph: {
     title: "BlueTeamDeck SOC — Analyst Training Platform",
     description: "Real-time SOC simulation: triage, escalate, respond, and level up from Trainee to SOC Architect.",
     siteName: "BlueTeamDeck SOC",
+    images: ["/blueteamdeck-logo.svg"],
     type: "website",
   },
 };
