@@ -744,27 +744,6 @@ export function SocApp() {
           {/* analyst identity — animated rank ring (Signal Desk) */}
           {totalLevel ? <XpRing xp={totalXp} level={totalLevel} gain={xpGain} /> : null}
 
-          {/* BATCH 12 desk controls: density + focus mode */}
-          <button
-            onClick={toggleDensity}
-            aria-pressed={shellDensity === 'compact'}
-            title={shellDensity === 'compact' ? 'Compact density — tighter rows everywhere. Click for comfortable.' : 'Comfortable density — click for compact rows'}
-            className="press glass-btn hidden h-9 w-9 place-items-center rounded-md border text-sd-sec-mid hover:text-sd-sec-strong sm:grid"
-          >
-            {shellDensity === 'compact' ? <Rows4 className="h-3.5 w-3.5" /> : <Rows3 className="h-3.5 w-3.5" />}
-          </button>
-          <button
-            onClick={() => toggleFocus()}
-            aria-pressed={focusMode}
-            title={focusMode ? 'Focus mode ON — one signal, no chrome (Esc to exit)' : 'Focus mode — fold away rail, context bar and mobile strip for single-signal work'}
-            className={cn(
-              'press glass-btn hidden h-9 w-9 place-items-center rounded-md border sm:grid',
-              focusMode ? 'border-sd-orange-btn/60 text-sd-orange-btn' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong',
-            )}
-          >
-            {focusMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          </button>
-
           {/* v223 account chip — the signed-in identity + role; click opens
               Profile (v224), the full own-record surface. The chip never
               renders for an unauthenticated visitor (the server wall has
