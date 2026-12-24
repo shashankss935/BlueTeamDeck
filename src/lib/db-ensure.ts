@@ -90,10 +90,22 @@ const TRANSIENT_MESSAGE_RE =
 
 /** True when the error is a cold-start blip worth retrying, false when
  *  it is permanent (bad DDL, auth, config). Exported for unit tests. */
+export function prismaErrorCode(e: unknown): string {
+  const err = e as { code?: string; meta?: { code?: string } }
+  return err?.meta?.code ?? err?.code ?? 'unknown'
+}
 export function isTransientDbError(e: unknown): boolean {
   const err = e as { code?: string; message?: string }
   if (err?.code && TRANSIENT_CODES.has(err.code)) return true
   return !!(err?.message && TRANSIENT_MESSAGE_RE.test(err.message))
+}
+/** Make DDL idempotent so a partially-applied migration can finish and
+ *  be recorded instead of failing forever on already-exists. */
+export function idempotentStatement(stmt: string): string {
+  return stmt
+    .replace(/CREATE TABLE (?!IF NOT EXISTS)/i, 'CREATE TABLE IF NOT EXISTS ')
+    .replace(/CREATE UNIQUE INDEX (?!IF NOT EXISTS)/i, 'CREATE UNIQUE INDEX IF NOT EXISTS ')
+    .replace(/CREATE INDEX (?!IF NOT EXISTS)/i, 'CREATE INDEX IF NOT EXISTS ')
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -217,10 +229,10 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
           let tolerated = 0
           for (const stmt of statements) {
             try {
-              await tx.$executeRawUnsafe(stmt)
+              await tx.$executeRawUnsafe(idempotentStatement(stmt))
             } catch (e) {
-              const code = (e as { code?: string })?.code
-              if (code && TOLERATED_CODES.has(code)) {
+              const code = prismaErrorCode(e)
+              if (TOLERATED_CODES.has(code) || /already exists/i.test((e as Error)?.message ?? '')) {
                 tolerated++
                 continue
               }
@@ -243,27 +255,27 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
           )
         }
       },
-      { timeout: 30_000, maxWait: 5_000 },
+      { timeout: 15_000, maxWait: 2_000 },
     )
     return lockHeld ? 'ready' : 'busy'
   } catch (e) {
     if (isTransientDbError(e)) {
-      console.error('[db-ensure] transient error during schema ensure (will retry):', (e as Error)?.message ?? e)
+      console.error(`[db-ensure] transient error code=${prismaErrorCode(e)} during schema ensure (will retry):`, (e as Error)?.message ?? e)
       return 'transient'
     }
     // NEVER throw: log loudly and give up — the next model query
     // surfaces the underlying problem (e.g. P2021) in the runtime
     // console, same behavior as before the guard.
-    console.error('[db-ensure] schema ensure failed — persistence errors will follow until fixed:', e)
+    console.error(`[db-ensure] schema ensure failed code=${prismaErrorCode(e)} — persistence errors will follow until fixed:`, (e as Error)?.message ?? e)
     return 'permanent'
   }
 }
 
 export interface EnsureOptions {
-  /** Backoff between attempts after a transient error (ms). */
   backoffs?: number[]
-  /** How long a lock-loser waits before rechecking (ms). */
   busyWaitMs?: number
+  /** Hard wall-clock budget; gate must never stall a request beyond it. */
+  budgetMs?: number
 }
 
 /**
@@ -284,8 +296,9 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
   }
   if (!files.length) return true // nothing to provision — trivially ready
   const client = rawClient as ClientLike
-  const backoffs = opts.backoffs ?? [250, 1_000, 2_000]
-  const busyWaitMs = opts.busyWaitMs ?? 3_000
+  const backoffs = opts.backoffs ?? [250, 750]
+  const busyWaitMs = opts.busyWaitMs ?? 1_000
+  const deadline = Date.now() + (opts.budgetMs ?? 6_000)
 
   // ---- fast path: provisioned databases answer one cheap query ----
   const recorded = await recordedMigrationCount(client)
@@ -296,6 +309,10 @@ export async function ensureSchema(rawClient: unknown, opts: EnsureOptions = {})
 
   // ---- full path: try-lock transaction + bounded transient retries ----
   for (let attempt = 0; ; attempt++) {
+    if (Date.now() > deadline) {
+      console.error('[db-ensure] budget exceeded — proceeding degraded, gate re-arms after throttle')
+      return false
+    }
     const outcome = await provisionOnce(client, files)
     if (outcome === 'ready') {
       console.log('[db-ensure] schema ready (postgres)')

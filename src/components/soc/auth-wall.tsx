@@ -228,6 +228,7 @@ export function LoginView() {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'login', identifier, password }),
+        signal: AbortSignal.timeout(20_000),
       })
       const d = (await r.json()) as { ok?: boolean; message?: string }
       if (r.ok && d.ok) {
@@ -239,7 +240,7 @@ export function LoginView() {
       }
       setMsg({ kind: 'error', text: d.message ?? 'sign-in failed' })
     } catch {
-      setMsg({ kind: 'error', text: 'network error — try again' })
+      setMsg({ kind: 'error', text: 'sign-in timed out or network error — try again' })
     } finally {
       setBusy(false)
     }
@@ -318,6 +319,7 @@ export function SignupView() {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'register', identifier: email, password, displayName }),
+        signal: AbortSignal.timeout(20_000),
       })
       const d = (await r.json()) as { ok?: boolean; user?: unknown; message?: string }
       if (r.ok && d.ok && d.user) {
@@ -333,7 +335,7 @@ export function SignupView() {
       }
       setMsg({ kind: 'error', text: d.message ?? 'signup failed' })
     } catch {
-      setMsg({ kind: 'error', text: 'network error — try again' })
+      setMsg({ kind: 'error', text: 'sign-in timed out or network error — try again' })
     } finally {
       setBusy(false)
     }

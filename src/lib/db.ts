@@ -134,23 +134,29 @@ const baseClient: PostgresClient =
 // guard. Throttle: a failed attempt is not retried more often than
 // every 5s per instance; concurrent operations await the single
 // in-flight attempt instead of stampeding the 2-connection pool.
-const ENSURE_RETRY_THROTTLE_MS = 5_000
+const ENSURE_RETRY_THROTTLE_MS = 60_000
+const ENSURE_BUDGET_MS = 4_000
 let schemaConfirmed = kind !== 'postgres'
 let ensureInflight: Promise<boolean> | null = null
 let ensureLastStart = 0
 
 async function schemaGate(): Promise<void> {
   if (schemaConfirmed) return
-  if (ensureInflight) {
-    await ensureInflight
-    return
-  }
+  if (ensureInflight) return // one gate attempt at a time; never queue ops behind it
   if (Date.now() - ensureLastStart < ENSURE_RETRY_THROTTLE_MS) return
   ensureLastStart = Date.now()
-  const attempt = ensureSchema(baseClient)
+  const attempt = ensureSchema(baseClient, { budgetMs: ENSURE_BUDGET_MS })
   ensureInflight = attempt
+  attempt.then((ok) => { if (ok) schemaConfirmed = true }).catch(() => {})
   try {
-    if (await attempt) schemaConfirmed = true
+    // Cap how long any single operation waits on provisioning; the
+    // attempt continues in background and confirms schema when done.
+    // Auth tables already exist, so login must not stall behind it.
+    const ok = await Promise.race([
+      attempt,
+      new Promise<false>((r) => setTimeout(() => r(false), ENSURE_BUDGET_MS)),
+    ])
+    if (ok) schemaConfirmed = true
   } catch {
     // never happens (ensureSchema never rejects) — belt and braces.
   } finally {
