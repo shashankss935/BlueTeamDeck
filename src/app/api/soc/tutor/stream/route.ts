@@ -44,7 +44,6 @@ import { guard } from '@/lib/soc/request-guard'
 // ============================================================
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 /** how many chars of spoken text go in one spoken_delta frame */
 const SPOKEN_FLUSH_CHARS = 80

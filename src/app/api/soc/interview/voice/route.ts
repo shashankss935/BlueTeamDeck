@@ -10,7 +10,6 @@ import { speakable, gapPauseMs, speechSpeed, isSpeechKind, TAIL_MS, type SpeechK
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 // ============================================================
 // v38 Interview Room — interviewer voice (TTS).

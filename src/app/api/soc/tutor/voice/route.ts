@@ -12,7 +12,6 @@ import { TUTOR_VOICE, tutorSpeed, isTutorKind, VOICE_TUTOR_MAX_TTS_CHARS, speaka
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 // ============================================================
 // v129 Voice Tutor — POST /api/soc/tutor/voice { text, kind? }
