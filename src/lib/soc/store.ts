@@ -119,9 +119,36 @@ export function listAlertsNewestFirst(cap: number): PlatformAlert[] {
     .filter(Boolean) as PlatformAlert[]
 }
 
+/** Strip grading-truth / verdict markers from raw telemetry strings so no
+ *  pre-classification alert payload or log line leaks the expected call. */
+export function scrubRawLogSpoilers(text: string): string {
+  return text
+    .replace(/\s*\b(?:sandbox_verdict|feed_verdict|verdict)=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\bdisposition=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\bbenign=(?:true|false)\b/gi, '')
+    .replace(/\s*\bgroundTruth=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\bconfidence=feed_stale\b/gi, '')
+    .replace(/\s*\|\s*\|/g, ' |')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .trim()
+}
+
 export function redactAlert<T extends PlatformAlert>(a: T): T {
+  const classified = !!a.classification
+  const rawLog = !classified && typeof a.rawLog === 'string' ? scrubRawLogSpoilers(a.rawLog) : a.rawLog
+  const evidence = a.evidence
+    ? {
+        ...a.evidence,
+        corp: a.evidence.corp ? stripCorpCovers(a.evidence.corp) : undefined,
+        logs: !classified && Array.isArray(a.evidence.logs)
+          ? a.evidence.logs.map((l) => (l && typeof l.text === 'string' ? { ...l, text: scrubRawLogSpoilers(l.text) } : l))
+          : a.evidence.logs,
+      }
+    : a.evidence
   const base = {
     ...a,
+    rawLog,
     templateKey: undefined as unknown as T['templateKey'],
     // v120 leak fix: variant material embeds the hidden templateKey
     // (variantKey = '<key>#<axis>') — both fields never reach the client,
@@ -134,10 +161,10 @@ export function redactAlert<T extends PlatformAlert>(a: T): T {
     // v215 (A6): the corp change-ticket COVERS boolean is near-verdict
     // truth (the analyst must read the ticket text and decide); the
     // ticket itself ships, the boolean never does.
-    evidence: a.evidence ? { ...a.evidence, corp: a.evidence.corp ? stripCorpCovers(a.evidence.corp) : undefined } : a.evidence,
+    evidence,
     scenario: a.templateKey ? scenarioFor(a.templateKey) : undefined,
   }
-  if (a.classification) return base as T
+  if (classified) return base as T
   return {
     ...base,
     groundTruth: undefined as unknown as T['groundTruth'],

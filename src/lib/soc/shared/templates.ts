@@ -856,7 +856,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `Threat-intel correlation matched sustained outbound traffic from ${victimHost} to ${c2Ip} — listed by EmergingThreats as known C2 infrastructure (first listed ${listedDaysAgo} days ago, confidence High). The contact pattern spans ${rr(2, 5)} days with periodic check-ins, not a single stray packet. ${pick(['rundll32.exe', 'svchost.exe'])} is the initiating process per EDR correlation.`,
       srcIP: intIp, dstIP: c2Ip, srcPort: eport(), dstPort, protocol: 'TCP',
       hostname: victimHost, username: user(ctx),
-      rawLog: `ts=${logTs(2)} ndr ti_match src=${intIp} dst=${c2Ip}:${dstPort} direction=outbound ti=[EmergingThreats:known C2 infrastructure (High); AlienVault OTX:Cobalt Strike team-server] first_seen="${logTs(rr(172800, 432000))}" connections=${rr(40, 900)} last_listed="${listedDaysAgo}d ago" initiator="rundll32.exe (injected)" verdict=tp`,
+      rawLog: `ts=${logTs(2)} ndr ti_match src=${intIp} dst=${c2Ip}:${dstPort} direction=outbound ti=[EmergingThreats:known C2 infrastructure (High); AlienVault OTX:Cobalt Strike team-server] first_seen="${logTs(rr(172800, 432000))}" connections=${rr(40, 900)} last_listed="${listedDaysAgo}d ago" initiator="rundll32.exe (injected)"`,
       mitreId: 'T1071', mitreName: 'Application Layer Protocol', mitreTactic: 'Command and Control',
       groundTruth: 'True Positive',
       triageGuide: 'Direction decides everything: OUTBOUND to a listed C2 IP means the internal host is compromised (inbound scans that get dropped are just internet noise). Check how long the contact has run and which process owns it before you block.',

@@ -36,6 +36,16 @@ export async function GET(req: NextRequest) {
     const a = await getAlertById(alertId)
     if (!a) return NextResponse.json({ error: 'alert not found' }, { status: 404 })
     const mode = modeOf(req)
+    if (mode === 'solo') {
+      return NextResponse.json({
+        ok: true,
+        mode,
+        pricing: { hints: false, pricedLadder: false, h1: 0, h2: 0, h3: 0, revealAllowed: false, xpMultiplier: GUIDE_MODE_SPECS.solo.xpMultiplier },
+        usage: a.guide ?? null,
+        debrief: a.classification ? (a.guideDebrief ?? null) : null,
+        script: null,
+      })
+    }
     const raw = getAlertRaw(alertId)!
     const client = buildGuideClient(raw as never, mode)
     return NextResponse.json({
@@ -73,6 +83,9 @@ export async function POST(req: NextRequest) {
     confidence?: number | null
   }
   const mode = modeOf(req)
+  if (mode === 'solo' && (body.kind === 'hint' || body.kind === 'reveal')) {
+    return NextResponse.json({ ok: false, error: 'guide is off in solo mode' }, { status: 403 })
+  }
   try {
     if (!body.alertId) return NextResponse.json({ error: 'alertId required' }, { status: 400 })
     const out = (() => {

@@ -273,7 +273,7 @@ export const L1_PATTERNS: PatternSpec[] = [
     meta: { category: 'Email Security', rule: 'EGW-FAX-RELAY-ODDITY', zone: 'Email perimeter', role: 'Mail gateway', confidence: 'Low', device: 'mail-gateway (SEG)' },
     titles: ['Fax-relay emails with garbled attachments (benign)', 'Legacy fax-to-mail attachments tripping heuristics', 'Fax gateway producing "encoded" attachments', 'Old fax relay misread as encoded payload'],
     description: 'The branch fax-to-email relay delivers TIFFs with opaque filenames that heuristic rules read as "encoded executable" attachments. {n1} legitimate faxes were flagged this morning at {company}; the relay has run for years and the attachments are standard TIFF.',
-    rawLog: 'ts={sha8} rule=EGW-FAX-RELAY-ODDITY relay=fax-gw-branch flagged={n1} attach_type=image/tiff filename_entropy=high history=years benign=true verdict=legacy_relay disposition=release',
+    rawLog: 'ts={sha8} rule=EGW-FAX-RELAY-ODDITY relay=fax-gw-branch flagged={n1} attach_type=image/tiff filename_entropy=high history=years',
     mitreId: 'T1203', mitreName: 'Exploitation for Client Execution', mitreTactic: 'Execution',
     triageGuide: 'Confirm attachments are TIFF, release them, and add the relay to the heuristic allowlist — a decades-old benign pattern.',
     why: 'Legacy relay filenames pattern-match encoded malware; history and file type clear it.',
