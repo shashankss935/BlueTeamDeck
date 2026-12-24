@@ -116,9 +116,9 @@ model ScanRun {
   targetFindingId String?
   startedAt       DateTime
   durationMs      Int       @default(20000)
-  completedAt      DateTime?
+  completedAt     DateTime?
   newFindings     String    @default("[]")  // JSON finding ids
-  newResolved     String    @default("[]") // JSON finding ids
+  newResolved     String    @default("[]")  // JSON finding ids
 }
 
 // v17 — live SOC state snapshot (alerts, incidents, shift, playbook runs).
@@ -405,7 +405,7 @@ model User {
   passwordHash      String
   displayName       String?
   role              String    @default("LEARNER") // ADMIN | LEARNER — no other values
-  disabled          Boolean  @default(false)
+  disabled          Boolean   @default(false)
   /// set on every password change — password change revokes all OTHER sessions
   passwordChangedAt DateTime?
   createdAt         DateTime  @default(now())
