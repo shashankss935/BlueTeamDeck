@@ -1190,7 +1190,7 @@ export function TriageView() {
     }
     setBulkBusy(false)
     setChecked(new Set())
-    pushNotif('info', `Bulk ${kind === 'fp' ? 'close-as-FP' : 'escalation'} complete`, `${ok}/${targets.length} applied — each alert carries its own graded verdict in the record.`)
+    pushNotif('info', 'Bulk escalation complete', `${ok}/${targets.length} applied.`)
   }
 
   function toggleCheck(id: string) {
