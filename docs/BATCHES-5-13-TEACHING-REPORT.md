@@ -59,3 +59,10 @@ grading skeleton.
 - Planted-failure CI proof run: scan patterns extended and unit-tested;
   a deliberately failing CI run was not pushed to `main`.
 - Performance bundle budget measurement: not measured this pass.
+- CI workflow edit (extend spoiler scan to client lab files): BLOCKED by
+  GitHub App permission — `403 Resource not accessible by integration` on
+  `.github/workflows/ci.yml` tree creation (verified twice, v236). The
+  equivalent scan is unit-tested (`tests/module-labs-v234.test.ts`) and
+  was run locally clean. To apply manually, add to the existing
+  "Spoiler & client NVIDIA leak scan" step:
+  `grep -rnE '^\s*(answer|debrief):' src/lib/soc/module-labs.ts src/components/soc/module-conclusion-lab.tsx` and fail if non-empty.
