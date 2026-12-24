@@ -182,3 +182,19 @@ html:not(.dark) button:disabled{color:#5c4633}
 /* Academy reading measure + exam/catalog cards, all sizes */
 article p,article li{max-width:72ch}
 @media(max-width:768px){article p,article li{font-size:15px;line-height:1.65}}
+
+/* v239 ROOT contrast: *-wash tokens are BACKGROUND tints (dark mint-wash #123528,
+   cobalt-wash #2B3B5E) — any remaining text-*-wash class anywhere renders
+   dark-on-dark (1.3:1). Force the matching *-text token (dark mint-text
+   #5ED6A5 = 9.8:1, light #075C42 = 7.5:1 on surface). */
+[class*="text-sd-mint-wash"]{color:var(--color-sd-mint-text)!important}
+[class*="text-sd-cobalt-wash"]{color:var(--color-sd-cobalt-text)!important}
+
+/* v239 Academy lesson mobile scale: readable 15-16px, compact rail, no clipping */
+@media(max-width:640px){
+  article h1{font-size:19px!important;line-height:1.25!important}
+  article h2,article h3{font-size:16px!important;line-height:1.35!important}
+  article h4{font-size:15px!important}
+  article p,article li,article dd{font-size:15px!important;line-height:1.6!important;overflow-wrap:anywhere}
+  article pre,article table{max-width:100%;overflow-x:auto}
+}

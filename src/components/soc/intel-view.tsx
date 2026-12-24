@@ -662,7 +662,7 @@ function IntelLookup({ q, onQChange, phase, result, visible, error, onRun, onOpe
             <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-sd-mint/25 bg-sd-mint/[0.04] px-3 py-2">
               <span className="text-[9px] font-bold uppercase tracking-wider text-sd-mint/80">real-world signals:</span>
               {result.signals.map((s, i) => (
-                <span key={i} className="rounded bg-sd-mint/10 px-1.5 py-0.5 text-[10px] text-sd-mint-deep/90 dark:text-sd-mint-wash/90">{s}</span>
+                <span key={i} className="rounded bg-sd-mint/10 px-1.5 py-0.5 text-[10px] text-sd-mint-deep/90 dark:text-sd-mint-text/90">{s}</span>
               ))}
             </div>
           ) : null}

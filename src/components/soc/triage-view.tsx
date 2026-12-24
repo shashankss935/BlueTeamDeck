@@ -218,7 +218,7 @@ function ScenarioCard({ a }: { a: AlertView }) {
             </div>
             <div>
               <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Microsoft Sentinel KQL</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sd-cobalt-wash-2/90">{sc.kql}</pre>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sd-cobalt-text/90">{sc.kql}</pre>
             </div>
             <p className="text-[10px] leading-relaxed text-sd-sec-mid"><span className="font-semibold text-sd-sec">What it reveals:</span> {sc.explains}</p>
           </div>

@@ -715,7 +715,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                   {q.options.map((opt, oi) => (
                     <button key={oi} type="button" onClick={() => setMcqAnswers((prev) => ({ ...prev, [i]: oi }))}
                       className={cn('flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[12.5px] leading-snug transition-colors',
-                        mcqAnswers[i] === oi ? 'border-sd-cobalt/60 bg-sd-cobalt/[0.12] text-sd-cobalt-wash' : 'border-sd-line bg-sd-base/50 text-sd-sec-strong hover:border-sd-line-soft hover:text-sd-ink')}>
+                        mcqAnswers[i] === oi ? 'border-sd-cobalt/60 bg-sd-cobalt/[0.12] text-sd-cobalt-text' : 'border-sd-line bg-sd-base/50 text-sd-sec-strong hover:border-sd-line-soft hover:text-sd-ink')}>
                       <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold',
                         mcqAnswers[i] === oi ? 'border-sd-cobalt-deep bg-sd-cobalt/20 text-sd-cobalt-pale' : 'border-sd-line-soft text-sd-sec-mid')}>
                         {'ABCD'[oi] ?? String(oi + 1)}

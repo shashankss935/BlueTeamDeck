@@ -382,7 +382,7 @@ export function GuideLoopPanel({ alert }: { alert: AlertView }) {
               </details>
               {/* seat variants */}
               <div className="flex flex-wrap gap-1 text-[10px]">
-                <span className="rounded bg-sd-mint/10 px-1.5 py-0.5 text-sd-mint-wash">L1: {script.seatVariants.L1}</span>
+                <span className="rounded bg-sd-mint/10 px-1.5 py-0.5 text-sd-mint-text">L1: {script.seatVariants.L1}</span>
                 <span className="rounded bg-sd-sevhigh-btn/10 px-1.5 py-0.5 text-sd-sevhigh-text">L2: {script.seatVariants.L2}</span>
                 <span className="rounded bg-sd-cobalt/10 px-1.5 py-0.5 text-sd-cobalt-fixed">L3: {script.seatVariants.L3}</span>
               </div>

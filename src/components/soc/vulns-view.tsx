@@ -251,7 +251,7 @@ function FindingSheet({ finding, onClose }: { finding: VmFindingWire | null; onC
 
           {/* lifecycle state banners */}
           {f.status === 'Fixed' ? (
-            <div className="flex items-start gap-2 rounded-lg border border-sd-mint/30 bg-sd-mint/10 p-3 text-[11px] text-sd-mint-deep dark:text-sd-mint-wash">
+            <div className="flex items-start gap-2 rounded-lg border border-sd-mint/30 bg-sd-mint/10 p-3 text-[11px] text-sd-mint-deep dark:text-sd-mint-text">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sd-mint" />
               <span><span className="font-semibold">Closed as Fixed — verified by re-scan{f.verifiedAt ? ` on ${fmtDay(f.verifiedAt)}` : ''}.</span> The plugin no longer detects the vulnerable version. This is the only path to &quot;Fixed&quot;.</span>
             </div>

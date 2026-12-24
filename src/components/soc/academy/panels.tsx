@@ -59,7 +59,7 @@ export function SectionHead({ icon, eyebrow, title, hint, tone = 'cyan' }: {
       <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border', tones[tone])}>{icon}</span>
       <div className="min-w-0">
         <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-sd-sec-mid">{eyebrow}</div>
-        <h3 className="text-[16.5px] font-bold leading-snug text-sd-ink">{title}</h3>
+        <h3 className="text-[15.5px] font-bold leading-snug sm:text-[16.5px] text-sd-ink">{title}</h3>
       </div>
       {hint ? <span className="hidden text-[10.5px] text-sd-sec-dim sm:inline">— {hint}</span> : null}
     </div>
@@ -81,7 +81,7 @@ export function LessonIntro({ intro, prereqs, track, onJump }: {
   return (
     <div>
       <SectionHead icon={<Compass className="h-4.5 w-4.5" />} eyebrow="The on-shift problem" title="Why this lesson exists" />
-      <p className="mt-3 border-l-2 border-sd-cobalt/40 pl-4 text-[15px] leading-8 text-sd-sec-strong">{intro}</p>
+      <p className="mt-3 border-l-2 border-sd-cobalt/40 pl-4 text-[15px] leading-[1.65] text-sd-sec-strong">{intro}</p>
       {chips.length ? (
         <div className="mt-4 flex flex-wrap items-center gap-2 pl-6 sm:pl-[26px]">
           <span className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-sd-sec-dim">Builds on</span>
@@ -113,7 +113,7 @@ export function ObjectivesPanel({ objectives }: { objectives: string[] }) {
       <SectionHead icon={<Target className="h-4.5 w-4.5" />} eyebrow="Measurable outcomes" title="After this lesson, you will be able to" />
       <ul className="mt-3.5 space-y-2.5">
         {objectives.map((o, i) => (
-          <li key={i} className="flex items-start gap-3 rounded-xl border border-sd-line/80 bg-sd-surface/40 px-3.5 py-2.5 text-[14px] leading-relaxed text-sd-sec-strong">
+          <li key={i} className="flex items-start gap-3 rounded-xl border border-sd-line/80 bg-sd-surface/40 px-3 py-2.5 text-[15px] leading-[1.55] sm:px-3.5 text-sd-sec-strong">
             <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-sd-mint/40 bg-sd-mint/10 font-mono text-[10px] font-bold text-sd-mint-text">
               {i + 1}
             </span>

@@ -434,7 +434,7 @@ export function DetectionsView() {
 
                           {/* verdict actions */}
                           <div className="flex flex-wrap items-center gap-2">
-                            <Button size="sm" className={cn('h-7 gap-1.5 text-xs font-bold', st === 'confirmed' ? 'bg-sd-mint/15 text-sd-mint-text dark:bg-sd-mint/40 dark:text-sd-mint-wash' : 'bg-sd-mint text-white hover:bg-sd-mint')} onClick={() => verdict(m, st === 'confirmed' ? 'open' : 'confirmed')}>
+                            <Button size="sm" className={cn('h-7 gap-1.5 text-xs font-bold', st === 'confirmed' ? 'bg-sd-mint/15 text-sd-mint-text dark:bg-sd-mint/40 dark:text-sd-mint-text' : 'bg-sd-mint text-white hover:bg-sd-mint')} onClick={() => verdict(m, st === 'confirmed' ? 'open' : 'confirmed')}>
                               <ShieldCheck className="h-3.5 w-3.5" /> {st === 'confirmed' ? 'Confirmed' : 'Confirm behavior'}
                             </Button>
                             <Button size="sm" variant="outline" className={cn('h-7 gap-1.5 border-sd-line-soft bg-sd-surface text-xs', st === 'dismissed' && 'opacity-60')} onClick={() => verdict(m, st === 'dismissed' ? 'open' : 'dismissed')}>

@@ -459,7 +459,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                 <span className="ml-1 flex items-center gap-1 rounded bg-sd-mint/15 px-1.5 py-px font-bold text-sd-mint-text"><CheckCircle2 className="h-3 w-3" /> completed</span>
               ) : null}
             </div>
-            <h1 className="mt-2 max-w-[24ch] text-balance text-[20px] font-bold leading-[1.2] tracking-tight text-sd-ink sm:text-[26px]">{lesson.title}</h1>
+            <h1 className="mt-2 max-w-[24ch] text-balance text-[19px] font-bold leading-[1.25] tracking-tight text-sd-ink sm:text-[26px]">{lesson.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-sd-sec-mid">
               <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /> {lesson.mins} min read</span>
               <span className="flex items-center gap-1.5"><ListChecks className="h-3.5 w-3.5" /> {LESSON_KC_QUESTIONS}-question checkpoint</span>
@@ -477,23 +477,23 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
 
           {/* the article: chapter timeline */}
           <article ref={articleRef} className="mt-6 pb-2">
-            <div className={cn('mx-auto w-full space-y-8 text-[15px] leading-[1.65]', focusMode ? 'max-w-[880px]' : 'max-w-[760px]')}>
+            <div className={cn('mx-auto w-full space-y-6 text-[15px] leading-[1.6] sm:space-y-8', focusMode ? 'max-w-[880px]' : 'max-w-[760px]')}>
               {sections.map((sec, si) => (
                 <section
                   key={sec.id}
                   id={sec.id}
-                  className="relative scroll-mt-24 pl-8 sm:pl-11"
+                  className="relative scroll-mt-24 pl-7 sm:pl-11"
                 >
                   {/* timeline rail + stop */}
                   <span aria-hidden className={cn(
-                    'absolute left-[13px] top-7 bottom-[-2.5rem] w-px sm:left-[17px]',
+                    'absolute left-[11px] top-7 bottom-[-2.5rem] w-px sm:left-[17px]',
                     si === sections.length - 1 ? 'bottom-0' : '',
                     si <= activeSection ? 'bg-sd-cobalt/40' : 'bg-sd-line',
                   )} />
                   <span
                     aria-hidden
                     className={cn(
-                      'absolute left-0 top-[13px] flex h-7 w-7 items-center justify-center rounded-full border-2 font-mono text-[10px] font-bold transition-all duration-300 sm:h-8 sm:w-8 sm:text-[11px]',
+                      'absolute left-0 top-[13px] flex h-6 w-6 items-center justify-center rounded-full border-2 font-mono text-[10px] font-bold transition-all duration-300 sm:h-8 sm:w-8 sm:text-[11px]',
                       si === activeSection
                         ? 'scale-110 border-sd-cobalt-deep bg-sd-cobalt/15 text-sd-cobalt-text shadow-[0_0_0_4px_rgba(99,102,241,0.12)]'
                         : si < activeSection

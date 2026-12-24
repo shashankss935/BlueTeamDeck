@@ -667,7 +667,7 @@ export function CorpContextTab({ a, level = 'L2' }: { a: AlertView; level?: 'L1'
             'mt-1.5 rounded border px-2.5 py-1.5 text-[11px] leading-snug',
             /NO approved travel/i.test(c.hr.travelNote)
               ? 'border-sd-sevcrit-btn-soft/25 bg-sd-sevcrit-btn-soft/5 text-sd-sevcrit-soft/90'
-              : 'border-sd-mint/25 bg-sd-mint/5 text-sd-mint-wash/90',
+              : 'border-sd-mint/25 bg-sd-mint/5 text-sd-mint-text/90',
           )}>
             <span className="font-semibold">Travel: </span>{c.hr.travelNote}
           </div>
@@ -872,7 +872,7 @@ export function ScoreCard({ a }: { a: AlertView }) {
     <div className="rounded-lg border border-sd-mint/30 bg-sd-mint/5 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Trophy className="h-4 w-4 text-sd-mint-text" />
-        <span className="text-sm font-bold text-sd-mint-wash">Investigation score</span>
+        <span className="text-sm font-bold text-sd-mint-text">Investigation score</span>
         <span className="ml-auto font-mono text-xl font-bold text-sd-mint-text">{s.total}<span className="text-xs text-sd-sec-mid">/100</span></span>
       </div>
       <div className="mt-2 space-y-1">
@@ -915,7 +915,7 @@ export function ChecklistPanel({ a, onToggle }: { a: AlertView; onToggle: (item:
               key={item}
               className={cn(
                 'flex cursor-pointer items-start gap-2 rounded border px-2 py-1.5 text-[11px] leading-snug transition-colors',
-                done ? 'border-sd-mint/30 bg-sd-mint/5 text-sd-mint-text dark:text-sd-mint-wash' : 'border-sd-line bg-sd-surface/50 text-sd-sec hover:border-sd-sec-dim',
+                done ? 'border-sd-mint/30 bg-sd-mint/5 text-sd-mint-text dark:text-sd-mint-text' : 'border-sd-line bg-sd-surface/50 text-sd-sec hover:border-sd-sec-dim',
               )}
               onClick={() => onToggle(item)}
             >
@@ -1050,7 +1050,7 @@ export function HuntTab({ a }: { a: AlertView }) {
               className="ml-auto rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
             >{copied === q.label ? 'copied ✓' : 'copy'}</button>
           </div>
-          <pre className="overflow-x-auto whitespace-pre bg-black/60 p-2.5 font-mono text-[10.5px] leading-relaxed text-sd-mint-wash/90">{q.query}</pre>
+          <pre className="overflow-x-auto whitespace-pre bg-black/60 p-2.5 font-mono text-[10.5px] leading-relaxed text-sd-mint-text/90">{q.query}</pre>
           <div className="border-t border-sd-line bg-sd-surface/60 px-2.5 py-1.5 text-[10px] leading-relaxed text-sd-sec-mid">
             <span className="font-semibold text-sd-sec">What this finds:</span> {q.finds}
           </div>

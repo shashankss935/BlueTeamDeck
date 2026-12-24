@@ -310,7 +310,7 @@ export function HuntView() {
       {status ? (
         <div className={cn('rounded-lg border px-3.5 py-2.5 text-xs',
           status.ok
-            ? 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint-deep dark:border-sd-mint/25 dark:bg-sd-mint/10 dark:text-sd-mint-wash'
+            ? 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint-deep dark:border-sd-mint/25 dark:bg-sd-mint/10 dark:text-sd-mint-text'
             : 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh-ink dark:border-sd-cobalt/30 dark:bg-sd-cobalt/10 dark:text-sd-cobalt-fixed')}>{status.text}</div>
       ) : null}
 

@@ -219,7 +219,7 @@ export function GuideOverlay({ view }: { view: SocView }) {
                   ) : null}
                 </div>
                 <div className="space-y-1">
-                  <p className="rounded border border-sd-mint/25 bg-sd-mint/5 px-1.5 py-1 text-sd-mint-wash/90"><span className="font-semibold">Normal:</span> {step.normalVs.normal}</p>
+                  <p className="rounded border border-sd-mint/25 bg-sd-mint/5 px-1.5 py-1 text-sd-mint-text/90"><span className="font-semibold">Normal:</span> {step.normalVs.normal}</p>
                   <p className="rounded border border-sd-sevcrit-btn/25 bg-sd-sevcrit-btn/5 px-1.5 py-1 text-sd-sevcrit-soft/90"><span className="font-semibold">Suspicious:</span> {step.normalVs.suspicious}</p>
                 </div>
               </div>
@@ -234,7 +234,7 @@ export function GuideOverlay({ view }: { view: SocView }) {
                 <button
                   disabled={stepIdx === steps.length - 1}
                   onClick={() => setStepIdx(stepIdx + 1)}
-                  className="rounded border border-sd-mint/40 bg-sd-mint/15 px-2 py-0.5 text-[10px] font-semibold text-sd-mint-wash disabled:opacity-40 hover:bg-sd-mint/25"
+                  className="rounded border border-sd-mint/40 bg-sd-mint/15 px-2 py-0.5 text-[10px] font-semibold text-sd-mint-text disabled:opacity-40 hover:bg-sd-mint/25"
                 >
                   Done — next step
                 </button>
@@ -275,7 +275,7 @@ export function GuideHint({ view }: { view: SocView }) {
   return (
     <div data-testid="guided-hint" className="flex items-start gap-2 rounded-lg border border-sd-mint/25 bg-sd-mint/5 px-3 py-2">
       <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-mint" />
-      <p className="text-[11px] leading-snug text-sd-mint-wash/80">{cur.hint}</p>
+      <p className="text-[11px] leading-snug text-sd-mint-text/80">{cur.hint}</p>
     </div>
   )
 }
