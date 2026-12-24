@@ -89,10 +89,13 @@ describe('v199 U7: intel key rotation', () => {
 describe('v199 U7: the keys route exposes PUT rotation with the admin gate', () => {
   const src = readFileSync(new URL('../src/app/api/soc/intel/keys/route.ts', import.meta.url), 'utf8')
 
-  test('PUT rotate exists and is admin-gated like POST', () => {
+  test('PUT rotate exists and is ROLE-gated (v223: auth admin, the token gate retired)', () => {
     expect(src).toContain('export async function PUT(req: Request)')
     expect(src).toContain('rotateIntelKey')
-    expect(src).toContain('adminDenied')
+    expect(src).toContain("route: 'intel-keys-put', auth: 'admin'")
+    // the shared token helper is gone from routing
+    expect(src).not.toContain('adminDenied')
+    expect(src).not.toContain('x-soc-admin-token')
   })
 
   test('GET now carries the masked rotations ledger', () => {

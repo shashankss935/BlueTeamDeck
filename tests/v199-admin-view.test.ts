@@ -31,9 +31,15 @@ describe('v199 U3: the admin view exists and is wired into the shell', () => {
     expect(view).toContain('type="password"')
   })
 
-  test('the admin-token posture panel documents the v199 gate', () => {
-    expect(view).toContain('SOC_ADMIN_TOKEN')
-    expect(view).toContain('Admin-token posture')
+  test('the admin posture panel documents the v223 role gate (token retired)', () => {
+    // v223: the shared admin-token gate is RETIRED — the Administration
+    // surface is server-side role-gated (guard auth: 'admin'). The posture
+    // panel must say so, and the NEXT_PUBLIC token must be gone entirely.
+    expect(view).toContain('Admin posture')
+    expect(view).toContain('role-gated · audit-logged')
+    expect(view).toContain('The shared admin-token gate is retired')
+    expect(view).toContain("auth: &apos;admin&apos;")
+    expect(view).not.toContain('SOC_ADMIN_TOKEN')
   })
 
   test('the sample doc parses as the authored-subset YAML (stage lines present)', () => {

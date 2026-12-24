@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { POST as sigmaPost } from '@/app/api/soc/sigma/route'
 import { resetStoreForTests } from '@/lib/soc/store'
 import { resetThrottlesForTests } from '@/lib/soc/shared/rate-limit'
+import { TEST_COOKIE } from './authed'
 
 describe('v202 security headers (middleware contract)', () => {
   // middleware runs per-request in Next; here we verify the CONTRACT:
@@ -63,7 +64,7 @@ describe('v202 sigma body caps (guard)', () => {
     const big = 'title: x\ndetection:\n  sel:\n    raw_log|contains: ' + 'a'.repeat(70_000) + '\n  condition: sel\n'
     const req = new Request('http://x/api/soc/sigma', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', cookie: TEST_COOKIE },
       body: JSON.stringify({ yaml: big }),
     })
     const res = await sigmaPost(req as never)
@@ -74,7 +75,7 @@ describe('v202 sigma body caps (guard)', () => {
     const huge = JSON.stringify({ yaml: 'title: x\ndetection:\n  sel:\n    a: ' + 'x'.repeat(100_000) + '\n  condition: sel\n' })
     const req = new Request('http://x/api/soc/sigma', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', cookie: TEST_COOKIE },
       body: huge,
     })
     const res = await sigmaPost(req as never)

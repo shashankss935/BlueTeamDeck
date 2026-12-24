@@ -46,12 +46,13 @@ describe('v199 U8: the reset admin gate (unit level)', () => {
 describe('v199 U8: the action route wires the gate before resetProgress', () => {
   const src = readFileSync(new URL('../src/app/api/soc/action/route.ts', import.meta.url), 'utf8')
 
-  test('the route imports the shared gate and checks it on reset', () => {
-    expect(src).toContain("import { adminGateOk } from '@/lib/soc/admin-gate'")
-    expect(src).toContain('case \'reset\':')
-    expect(src).toContain('const gate = adminGateOk(req)')
-    expect(src).toContain("'admin token required'")
+  test('v223: reset is ROLE-gated (ADMIN session; the token gate retired)', () => {
+    expect(src).toContain("case 'reset':")
+    expect(src).toContain("actor?.role !== 'ADMIN'")
+    expect(src).toContain("'admin only'")
     expect(src).toContain('status: 403')
+    // the shared admin-token import is GONE from routing
+    expect(src).not.toContain('adminGateOk')
   })
 
   test('reset still calls resetProgress after the gate passes', () => {

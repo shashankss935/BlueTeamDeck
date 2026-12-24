@@ -12,12 +12,13 @@
 import { describe, expect, test } from 'bun:test'
 import { NextRequest } from 'next/server'
 import { POST } from '../src/app/api/soc/engine-ticket/route'
+import { TEST_COOKIE } from './authed'
 
 const BASE = 'http://localhost:3000/api/soc/engine-ticket'
 const req = () =>
   new NextRequest(BASE, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', cookie: TEST_COOKIE },
     body: '{}',
   }) as NextRequest
 
