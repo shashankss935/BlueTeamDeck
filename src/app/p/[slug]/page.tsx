@@ -11,6 +11,7 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { LandingShell } from '@/components/soc/auth-wall'
+import { RangeMark } from '@/components/soc/logo'
 
 export const dynamic = 'force-dynamic'
 
@@ -65,9 +66,12 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
     <LandingShell>
       <div className="mx-auto max-w-3xl px-4 py-10 sm:px-8">
         <header className="flex items-center justify-between gap-3">
-          <div>
-            <div className="text-lg font-extrabold tracking-tight">BlueTeamDeck</div>
-            <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-sd-sec-mid">Public analyst profile</div>
+          <div className="flex items-center gap-2.5">
+            <RangeMark className="h-9 w-9 text-sd-ink" />
+            <div>
+              <div className="text-lg font-extrabold tracking-tight">BlueTeamDeck</div>
+              <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-sd-sec-mid">Public analyst profile</div>
+            </div>
           </div>
           <Link href="/" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Visit the range</Link>
         </header>

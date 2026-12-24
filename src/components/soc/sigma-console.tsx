@@ -188,7 +188,7 @@ export function SigmaConsole() {
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">saved rules ({saved.length}/{MAX_SAVED})</span>
                 <button onClick={() => { localStorage.removeItem(SAVED_KEY); setSaved([]) }}
-                  className="inline-flex items-center gap-1 text-[9px] font-bold uppercase text-sd-line-soft hover:text-sd-sevcrit">
+                  className="inline-flex items-center gap-1 text-[9px] font-bold uppercase text-sd-sec-mid hover:text-sd-sevcrit">
                   <Trash2 className="h-2.5 w-2.5" /> clear
                 </button>
               </div>

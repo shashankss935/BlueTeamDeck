@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSoc } from '@/store/soc-client'
 import { Panel } from './bits'
+import { RangeMark } from './logo'
 import { Button } from '@/components/ui/button'
 import {
   User, Shield, Lock, KeyRound, LogOut, Globe, Award, Github, Linkedin,
@@ -147,8 +148,27 @@ function IdentityHeader({ profile, msg, post }: { profile: ProfileSlice; msg: Ms
     if (okName && okAvatar) setEditing(false)
   }
 
+  const logout = () => {
+    void fetch('/api/soc/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).finally(() => { window.location.href = '/login' })
+  }
+
   return (
-    <Panel title="Profile" right={<span className="font-mono text-[10px] text-sd-sec-mid">the record of everything you did here</span>}>
+    <Panel
+      title="Profile"
+      right={
+        <div className="flex items-center gap-2.5">
+          <RangeMark className="h-5 w-5 text-sd-ink" />
+          <span className="hidden font-mono text-[10px] text-sd-sec-mid sm:inline">the record of everything you did here</span>
+          <Button variant="outline" size="sm" onClick={logout} data-testid="profile-logout" className="h-7 gap-1 px-2 font-mono text-[10px] uppercase">
+            <LogOut className="h-3 w-3" aria-hidden /> Logout
+          </Button>
+        </div>
+      }
+    >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-${u.avatar.color} bg-${u.avatar.color}/15 text-lg font-extrabold text-${u.avatar.color}`} aria-hidden>
           {u.avatar.initials}

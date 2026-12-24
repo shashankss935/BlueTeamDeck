@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff } from 'lucide-react'
 import { RangeMark } from './logo'
+import { IntroBanner } from './intro-banner'
 import { cn } from '@/lib/utils'
 
 /* ---------------- the 21-module public teaser (names/numbers only —
@@ -107,6 +108,7 @@ export function LandingView() {
           Credentials are verifiable by anyone at /verify — the floor itself is for signed-in learners.
         </footer>
       </main>
+      <IntroBanner />
     </div>
   )
 }
@@ -198,6 +200,7 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: str
           <div className="mt-5">{children}</div>
         </div>
       </main>
+      <IntroBanner />
     </div>
   )
 }

@@ -22,16 +22,28 @@ export const metadata: Metadata = {
     "SIEM", "threat intelligence", "cybersecurity training", "blue team",
   ],
   icons: {
-    icon: "/blueteamdeck-logo.svg",
-    shortcut: "/blueteamdeck-logo.svg",
-    apple: "/blueteamdeck-logo.svg",
+    icon: [
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+      { url: "/blueteamdeck-logo.svg", type: "image/svg+xml" },
+      { url: "/icon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
   },
+  manifest: "/manifest.webmanifest",
   openGraph: {
     title: "BlueTeamDeck SOC — Analyst Training Platform",
-    description: "Real-time SOC simulation: triage, escalate, respond, and level up from Trainee to SOC Architect.",
+    description: "Learn the desk. Work the signal. Real-time SOC simulation: triage, escalate, respond, and level up from Trainee to SOC Architect.",
     siteName: "BlueTeamDeck SOC",
-    images: ["/blueteamdeck-logo.svg"],
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "BlueTeamDeck — Learn the desk. Work the signal." }],
     type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "BlueTeamDeck SOC — Analyst Training Platform",
+    description: "Learn the desk. Work the signal.",
+    images: ["/og-image.png"],
   },
 };
 

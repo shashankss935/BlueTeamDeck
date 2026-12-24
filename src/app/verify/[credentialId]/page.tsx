@@ -12,6 +12,7 @@
 // ============================================================
 import { verifyCertificate } from '@/lib/soc/academy-verify'
 import { VerifyPrintButton } from './print-button'
+import { RangeMark } from '@/components/soc/logo'
 import { Award, BadgeCheck, Fingerprint, ShieldX } from 'lucide-react'
 import Link from 'next/link'
 
@@ -52,13 +53,16 @@ export default async function VerifyPage({ params }: { params: Promise<{ credent
           <span aria-hidden className="absolute inset-y-0 left-0 w-[5px] bg-sd-sevhigh/70" />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Award className="h-8 w-8 text-sd-sevhigh print:text-sd-sevhigh-btn" />
+              <RangeMark className="h-11 w-11 text-sd-ink print:text-[#12110F]" />
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-sd-sevhigh print:text-sd-sevhigh-text">BlueTeamDeck — verified certificate</div>
                 <div className="text-lg font-bold tracking-tight text-sd-ink print:text-sd-surface">{view.name}</div>
               </div>
             </div>
-            <BadgeCheck className="h-9 w-9 text-sd-mint print:text-sd-mint" />
+            <div className="flex items-center gap-1.5">
+              <Award className="h-5 w-5 text-sd-sevhigh print:text-sd-sevhigh-btn" />
+              <BadgeCheck className="h-8 w-8 text-sd-mint print:text-sd-mint" />
+            </div>
           </div>
 
           <dl className="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2">

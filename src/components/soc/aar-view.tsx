@@ -16,6 +16,7 @@ import { aarReportMd, downloadText } from '@/lib/soc/report-export'
 import { AiButton, useAiTask } from './ai/ai-kit'
 import type { IncidentNarrativeData } from '@/lib/soc/ai-tasks'
 import { useWire, wireFailed, WireError } from './wire-gate' // v211: honest error/retry contract
+import { RangeMark } from './logo'
 
 const fmtClock = (iso: string | undefined) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : '—')
 const fmtDay = (iso: string | undefined) => (iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '—')
@@ -124,12 +125,15 @@ export function AarView() {
       {/* the paper document */}
       <article className="aar-print rounded-xl border border-[#D7E1EA] bg-[#F4F7FA] p-7 text-[#172536] shadow-sm print:rounded-none print:border-0 print:shadow-none sm:p-9">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#253447] pb-4">
-          <div>
-            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#3661CC]">BlueTeamDeck SOC — shift debrief</div>
-            <h1 className="mt-1 text-2xl font-black tracking-tight">After-Action Report</h1>
-            <p className="mt-1 text-xs text-[#526579]">
-              Generated {new Date(report.generatedAt).toLocaleString()} · Analyst rank: <strong>{report.analystRank}</strong>
-            </p>
+          <div className="flex items-start gap-3">
+            <RangeMark className="mt-0.5 h-10 w-10" />
+            <div>
+              <div className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#3661CC]">BlueTeamDeck SOC — shift debrief</div>
+              <h1 className="mt-1 text-2xl font-black tracking-tight">After-Action Report</h1>
+              <p className="mt-1 text-xs text-[#526579]">
+                Generated {new Date(report.generatedAt).toLocaleString()} · Analyst rank: <strong>{report.analystRank}</strong>
+              </p>
+            </div>
           </div>
           <div className="rounded-md border border-[#D7E1EA] bg-white px-3 py-2 text-right font-mono text-[11px] leading-relaxed">
             <div><span className="text-[#526579]">window</span> {report.shift.startedAt ? `${fmtDay(report.shift.startedAt)} ${fmtClock(report.shift.startedAt)}` : '—'} → {report.shift.active ? 'LIVE' : `${fmtDay(report.shift.endedAt)} ${fmtClock(report.shift.endedAt)}`}</div>

@@ -37,7 +37,7 @@ import { SEATS } from '@/lib/soc/shared/seats'
 import { ESTATES, type EstateMode } from '@/lib/soc/shared/estates'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
-  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2, UserRound,
+  Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2, UserRound, LogOut,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { fmtDur, Spark } from './bits'
@@ -699,10 +699,10 @@ export function SocApp() {
       <div className="glass z-30 shrink-0 border-b">
         <header className="flex h-[52px] items-center gap-3 px-3 sm:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-2 border-sd-line bg-sd-cobalt-btn font-mono text-[13px] font-extrabold text-white">BT</span>
+            <RangeMark className="h-9 w-9 text-sd-ink" />
             <div className="leading-tight">
               <div className="whitespace-nowrap text-[15px] font-extrabold tracking-tight text-sd-ink">BlueTeam<span className="text-sd-orange-btn">Deck</span></div>
-              <div className="hidden font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-mid sm:block">Signal Desk v6</div>
+              <div className="hidden font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-mid sm:block">Learn the desk. Work the signal.</div>
             </div>
           </div>
 
@@ -788,6 +788,24 @@ export function SocApp() {
           >
             <Settings2 className="h-3.5 w-3.5" aria-hidden />
           </button>
+          {user ? (
+            <button
+              onClick={() => {
+                void fetch('/api/soc/auth', {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ action: 'logout' }),
+                }).finally(() => { window.location.href = '/login' })
+              }}
+              aria-label="Log out"
+              data-tip="Log out"
+              data-testid="topbar-logout"
+              className="press tip glass-inset flex h-8 items-center gap-1 rounded-md border border-sd-line/60 px-2 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-sevcrit-btn/50 hover:text-sd-sevcrit"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden />
+              <span className="hidden lg:inline">Logout</span>
+            </button>
+          ) : null}
           <Clock />
         </header>
 

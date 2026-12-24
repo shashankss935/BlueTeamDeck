@@ -25,6 +25,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Panel } from './bits'
+import { RangeMark } from './logo'
 import { Button } from '@/components/ui/button'
 import {
   Loader2, Users, ClipboardList, UserPlus, Activity, Server, FileText, Download,
@@ -212,7 +213,7 @@ export function AdminConsole() {
   ]
 
   return (
-    <Panel title="Admin console" right={<code className="text-[10px] text-sd-sec-mid">sole-admin · audit-logged</code>} className="lg:col-span-2">
+    <Panel title="Admin console" right={<div className="flex items-center gap-2"><RangeMark className="h-5 w-5 text-sd-ink" /><code className="text-[10px] text-sd-sec-mid">sole-admin · audit-logged</code></div>} className="lg:col-span-2">
       {/* ---- drill-down modal ---- */}
       {drill ? <Drilldown record={drill} onClose={() => setDrill(null)} /> : null}
 
