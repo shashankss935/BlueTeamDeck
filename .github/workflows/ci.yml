@@ -48,7 +48,10 @@ jobs:
 
       - name: Secret scan (names only — no values printed)
         run: |
-          if grep -rnE '(AIza[0-9A-Za-z_-]{20,}|sk-[a-zA-Z0-9]{20,}|nvapi-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' src/ prisma/ tests/ scripts/ 2>/dev/null | cut -d: -f1,2; then
+          set -o pipefail
+          OUT=$(grep -rnE '(AIza[0-9A-Za-z_-]{20,}|sk-[a-zA-Z0-9]{20,}|nvapi-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' src/ prisma/ tests/ scripts/ 2>/dev/null | cut -d: -f1,2 || true)
+          if [ -n "$OUT" ]; then
+            echo "$OUT"
             echo "ERROR: Potential secret literal detected (paths only above)."
             exit 1
           fi
@@ -56,11 +59,16 @@ jobs:
 
       - name: Spoiler & client NVIDIA leak scan
         run: |
-          if grep -rnE 'NVIDIA_API_KEY|integrate\.api\.nvidia\.com' src/components/ src/app/login/ src/app/signup/ src/app/p/ src/app/verify/ --include='*.ts' --include='*.tsx' 2>/dev/null | cut -d: -f1,2; then
+          set -o pipefail
+          NV_OUT=$(grep -rnE 'NVIDIA_API_KEY|integrate\.api\.nvidia\.com' src/components/ src/app/login/ src/app/signup/ src/app/p/ src/app/verify/ --include='*.ts' --include='*.tsx' 2>/dev/null | cut -d: -f1,2 || true)
+          if [ -n "$NV_OUT" ]; then
+            echo "$NV_OUT"
             echo "ERROR: Client-side NVIDIA key/endpoint reference detected."
             exit 1
           fi
-          if grep -rnE 'verdict=(tp|fp|legacy_relay)|benign=true|sandbox_verdict=malicious' src/lib/soc/shared/ 2>/dev/null | cut -d: -f1,2; then
+          SP_OUT=$(grep -rnE 'verdict=(tp|fp|legacy_relay)|benign=true|sandbox_verdict=malicious' src/lib/soc/shared/ 2>/dev/null | cut -d: -f1,2 || true)
+          if [ -n "$SP_OUT" ]; then
+            echo "$SP_OUT"
             echo "ERROR: Template spoiler detected in src/lib/soc/shared/."
             exit 1
           fi
