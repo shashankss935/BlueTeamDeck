@@ -11,7 +11,7 @@
   },
   "scripts": {
     "dev": "bash scripts/dev-with-engine.sh",
-    "build": "node scripts/fetch-overlay.mjs && node scripts/ensure-seed.mjs && next build && node scripts/postbuild-standalone.mjs",
+    "build": "node scripts/normalize-tree.mjs && node scripts/ensure-seed.mjs && next build && node scripts/postbuild-standalone.mjs",
     "start": "bash scripts/start-with-engine.sh",
     "lint": "eslint .",
     "e2e": "node scripts/e2e-smoke.mjs",

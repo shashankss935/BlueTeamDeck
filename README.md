@@ -39,8 +39,10 @@ cp .env.example .env    # set SOC_INGEST_TOKEN + SOC_ENGINE_SECRET
 docker compose up --build
 ```
 
-The SQLite database (`db/custom.db`) ships with the repo, so training
-progress, XP and certifications persist between runs.
+The SQLite database (`db/custom.db`) is created automatically on the first
+build/run (`scripts/ensure-seed.mjs` provisions the full schema + seed), so
+training progress, XP and certifications persist between runs — no binary
+database file is needed from the repo.
 
 ## Enable the AI features + voice (interview, copilot, threat radar)
 
