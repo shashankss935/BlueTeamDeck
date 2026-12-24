@@ -99,12 +99,22 @@ const globalForPrisma = globalThis as unknown as {
 }
 
 // ────────────────────────────────────────────────────────────────
-// v211.2.1 runtime schema guard: on production (postgres) the very
-// first model operation awaits ensureSchema(), which provisions any
-// committed migration the database is missing — see db-ensure.ts for
-// why the build-time migrate deploy alone was not enough. The guard
-// runs ONCE PER PROCESS (module init), never rejects, and resolves to
-// a no-op for sqlite (the seed is schema-complete by construction).
+// v224.1 runtime schema guard + SELF-HEALING GATE: on production
+// (postgres) the first model operation triggers ensureSchema(), which
+// provisions any committed migration the database is missing — see
+// db-ensure.ts for why the build-time migrate deploy alone was not
+// enough. The gate differs from the old one-shot promise in the ways
+// the 2026-12-24 runtime console proved necessary:
+//   • CONFIRMED READY → a boolean check, zero overhead, no re-runs;
+//   • FAILED TRANSIENTLY (P1001/P2024 cold-start blips on a pool
+//     pinned to connection_limit=2) → re-arms on a later operation
+//     after a >=5s throttle, so the instance heals itself instead of
+//     staying schema-less for its whole life (the v223 failure mode:
+//     a transient ensure miss left P2021 firing for hours);
+//   • CONCURRENT OPERATIONS await the single in-flight attempt.
+// The guard still NEVER rejects — a failed gate lets the query run and
+// surface the real error, exactly as before. sqlite (dev/test) never
+// enters this path (the seed is schema-complete by construction).
 // Raw queries are NOT intercepted — nothing in src/ uses them.
 // ────────────────────────────────────────────────────────────────
 const baseClient: PostgresClient =
@@ -119,16 +129,43 @@ const baseClient: PostgresClient =
       log: process.env.NODE_ENV === 'development' ? ['query'] : ['error'],
     }) as unknown as PostgresClient)
 
-const schemaReady: Promise<void> = kind === 'postgres' ? ensureSchema(baseClient) : Promise.resolve()
+// v224.1 SELF-HEALING GATE — see the block comment above. sqlite starts
+// confirmed (the seed is schema-complete); postgres confirms via the
+// guard. Throttle: a failed attempt is not retried more often than
+// every 5s per instance; concurrent operations await the single
+// in-flight attempt instead of stampeding the 2-connection pool.
+const ENSURE_RETRY_THROTTLE_MS = 5_000
+let schemaConfirmed = kind !== 'postgres'
+let ensureInflight: Promise<boolean> | null = null
+let ensureLastStart = 0
+
+async function schemaGate(): Promise<void> {
+  if (schemaConfirmed) return
+  if (ensureInflight) {
+    await ensureInflight
+    return
+  }
+  if (Date.now() - ensureLastStart < ENSURE_RETRY_THROTTLE_MS) return
+  ensureLastStart = Date.now()
+  const attempt = ensureSchema(baseClient)
+  ensureInflight = attempt
+  try {
+    if (await attempt) schemaConfirmed = true
+  } catch {
+    // never happens (ensureSchema never rejects) — belt and braces.
+  } finally {
+    ensureInflight = null
+  }
+}
 
 // The extended client's model surface is type-identical for every
 // call site (db.<model>.<op>()); the extension only inserts the
-// once-per-process schema await in front of each operation.
+// self-healing schema await in front of each operation.
 const guardedClient: PostgresClient = baseClient.$extends({
   query: {
     $allModels: {
       async $allOperations({ query, args }) {
-        await schemaReady
+        await schemaGate()
         return query(args)
       },
     },
