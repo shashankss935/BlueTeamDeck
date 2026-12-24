@@ -160,6 +160,9 @@ export function sessionCookieOptions(expires?: Date) {
 
 // ---------------- audit + lockout (DB-backed) ----------------
 const IP_SALT = process.env.SOC_SESSION_SALT || 'btd-ip-salt-v223'
+if (!process.env.SOC_SESSION_SALT && process.env.NODE_ENV === 'production') {
+  console.warn('[auth] SOC_SESSION_SALT is unset — using default IP hash salt. Set SOC_SESSION_SALT for deployment-unique IP hashes.')
+}
 
 /** Salted one-way IP hash — raw IPs are never stored. */
 export function ipHashFor(req: Request): string {
@@ -200,10 +203,10 @@ async function failedLoginCount(identifier: string | null, ipHash: string | null
 /** Temporary lockout check: per-identifier and per-source counters.
  * Windows expire — a lockout is never permanent (the admin can always
  * log in again after the window passes, even under attack noise). */
-export async function lockoutState(identifier: string | null, ipHash: string | null): Promise<{ locked: boolean; retryAfterMin: number }> {
+export async function lockoutState(identifier: string | null, ipHash: string | null): Promise<{ locked: boolean; retryAfterMin: number; byIdentifier: number }> {
   const { byIdentifier, byIp } = await failedLoginCount(identifier, ipHash)
   const locked = byIdentifier >= LOCK_FAILS || byIp >= IP_LOCK_FAILS
-  return { locked, retryAfterMin: Math.ceil(LOCK_WINDOW_MS / 60000) }
+  return { locked, retryAfterMin: Math.ceil(LOCK_WINDOW_MS / 60000), byIdentifier }
 }
 
 /** Progressive backoff delay for the login path (the honest, response-
@@ -362,8 +365,7 @@ export async function loginByIdentifier(identifier: unknown, password: unknown, 
   // constant-ish work on the miss path too (scrypt on a dummy) so the
   // response time does not reveal whether the identifier exists
   const stored = user?.passwordHash ?? DUMMY_HASH
-  const fails = await failedLoginCount(email ?? ident, null)
-  if (fails.byIdentifier >= 3) await new Promise((r) => setTimeout(r, backoffDelayMs(fails.byIdentifier)))
+  if (lock.byIdentifier >= 3) await new Promise((r) => setTimeout(r, backoffDelayMs(lock.byIdentifier)))
   const ok = verifyPassword(password, stored)
   if (!user || !ok) {
     await authEvent('login', { identifier: email ?? ident, userId: user?.id ?? null, ipHash: ipHash ?? null, ok: false, detail: 'invalid credentials' })

@@ -127,7 +127,7 @@ function useProviders() {
 function returnToPath(): string {
   try {
     const t = sessionStorage.getItem('btd-auth-return')
-    if (t && t.startsWith('/') && !t.startsWith('//')) return t
+    if (t && t.startsWith('/') && !t.startsWith('//') && !t.includes('\\')) return t
   } catch { /* private mode */ }
   return '/'
 }

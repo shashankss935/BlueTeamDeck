@@ -19,7 +19,9 @@ export const dynamic = 'force-dynamic'
 
 export default async function VerifyPage({ params }: { params: Promise<{ credentialId: string }> }) {
   const { credentialId } = await params
-  const view = await verifyCertificate(decodeURIComponent(credentialId))
+  let decodedId: string | null = null
+  try { decodedId = decodeURIComponent(credentialId) } catch { decodedId = null }
+  const view = decodedId ? await verifyCertificate(decodedId) : null
 
   if (!view) {
     return (
@@ -41,7 +43,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ credent
       <div className="w-full max-w-2xl">
         {/* on-screen chrome */}
         <div className="mb-4 flex items-center justify-between print:hidden">
-          <Link href="/" className="text-[11.5px] font-semibold text-sd-cobalt-text hover:text-sd-cobalt-pale">← CyberRange SOC</Link>
+          <Link href="/" className="text-[11.5px] font-semibold text-sd-cobalt-text hover:text-sd-cobalt-pale">← BlueTeamDeck</Link>
           <VerifyPrintButton />
         </div>
 
@@ -52,7 +54,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ credent
             <div className="flex items-center gap-2.5">
               <Award className="h-8 w-8 text-sd-sevhigh print:text-sd-sevhigh-btn" />
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-sd-sevhigh print:text-sd-sevhigh-text">CyberRange SOC — verified certificate</div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-sd-sevhigh print:text-sd-sevhigh-text">BlueTeamDeck — verified certificate</div>
                 <div className="text-lg font-bold tracking-tight text-sd-ink print:text-sd-surface">{view.name}</div>
               </div>
             </div>
@@ -89,7 +91,7 @@ export default async function VerifyPage({ params }: { params: Promise<{ credent
             </div>
           </div>
           <p className="mt-4 text-[10.5px] leading-relaxed text-sd-sec-dim print:text-sd-sec-dim">
-            Issued by the CyberRange SOC Academy to the named holder after server-verified completion of the course
+            Issued by the BlueTeamDeck Academy to the named holder after server-verified completion of the course
             (every module, the capstone at ≥70%) and a passing certification exam. This public page is the record of issue.
           </p>
         </div>

@@ -180,9 +180,14 @@ export async function revokeInvite(adminId: string, inviteId: string): Promise<v
 export async function consumeInvite(token: unknown): Promise<{ ok: boolean; email: string | null }> {
   if (typeof token !== 'string' || token.length < 20) return { ok: false, email: null }
   const hash = sha256Hex(token)
+  const now = new Date()
   const row = await db.invite.findUnique({ where: { tokenHash: hash } })
-  if (!row || row.consumedAt || row.expiresAt.getTime() < Date.now()) return { ok: false, email: null }
-  await db.invite.update({ where: { id: row.id }, data: { consumedAt: new Date() } })
+  if (!row || row.consumedAt || row.expiresAt.getTime() < now.getTime()) return { ok: false, email: null }
+  const updated = await db.invite.updateMany({
+    where: { id: row.id, consumedAt: null, expiresAt: { gt: now } },
+    data: { consumedAt: now },
+  })
+  if (updated.count !== 1) return { ok: false, email: null }
   return { ok: true, email: row.email }
 }
 
@@ -302,8 +307,9 @@ export function peopleReportOf(slice: ProfileSlice): Record<string, unknown> {
 // ---------------- CSV export (no secrets, no ground truth) ----------------
 
 function csvEscape(v: unknown): string {
-  const s = v == null ? '' : String(v)
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  const raw = v == null ? '' : String(v)
+  const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 export function learnersCsv(users: Array<Record<string, unknown>>): string {
@@ -327,25 +333,29 @@ export interface SystemStatus {
 }
 
 export async function systemStatus(engineReachable: boolean): Promise<SystemStatus> {
-  const [users, attempts, certs, assignments, invites] = await Promise.all([
-    db.user.count(),
-    db.examAttempt.count(),
-    db.certificate.count(),
-    db.assignment.count(),
-    db.invite.count(),
-  ])
   const env: Record<string, 'set' | 'unset'> = {
     ADMIN_EMAIL: process.env.ADMIN_EMAIL ? 'set' : 'unset',
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ? 'set' : 'unset',
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ? 'set' : 'unset',
     APPLE_CLIENT_ID: process.env.APPLE_CLIENT_ID ? 'set' : 'unset',
-    APPLE_CLIENT_SECRET: process.env.APPLE_CLIENT_SECRET ? 'set' : 'unset',
+    APPLE_PRIVATE_KEY: process.env.APPLE_PRIVATE_KEY ? 'set' : 'unset',
     APPLE_TEAM_ID: process.env.APPLE_TEAM_ID ? 'set' : 'unset',
     APPLE_KEY_ID: process.env.APPLE_KEY_ID ? 'set' : 'unset',
     DATABASE_URL: process.env.DATABASE_URL ? 'set' : 'unset',
   }
   let dbOk = true
-  try { await db.user.count() } catch { dbOk = false }
+  let users = 0, attempts = 0, certs = 0, assignments = 0, invites = 0
+  try {
+    ;[users, attempts, certs, assignments, invites] = await Promise.all([
+      db.user.count(),
+      db.examAttempt.count(),
+      db.certificate.count(),
+      db.assignment.count(),
+      db.invite.count(),
+    ])
+  } catch {
+    dbOk = false
+  }
   return {
     engine: {
       reachable: engineReachable,

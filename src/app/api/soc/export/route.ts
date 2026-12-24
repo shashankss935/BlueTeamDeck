@@ -3,6 +3,7 @@
 // post-investigation; the raw world mid-case would leak stage truths).
 // Ownership: the case analyst or admin, same as the replay debrief.
 import { NextRequest, NextResponse } from 'next/server'
+import { timingSafeEqual } from 'node:crypto'
 import { db } from '@/lib/db'
 import { deriveWorld } from '@/lib/soc/investigation'
 import { ownsCase, type SessionRole } from '@/lib/soc/investigation/access'
@@ -12,9 +13,16 @@ import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
-function caller(req: NextRequest): { role: SessionRole; analystToken: string | null } {
-  const adminToken = process.env.SOC_ADMIN_TOKEN
-  const role: SessionRole = adminToken && req.headers.get('x-soc-admin-token') === adminToken ? 'admin' : 'analyst'
+function tokenEq(a: string | null, b: string | undefined): boolean {
+  if (!a || !b) return false
+  const x = Buffer.from(a)
+  const y = Buffer.from(b)
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+
+function caller(req: NextRequest, actorRole?: 'ADMIN' | 'LEARNER'): { role: SessionRole; analystToken: string | null } {
+  const isAdmin = actorRole === 'ADMIN' || tokenEq(req.headers.get('x-soc-admin-token'), process.env.SOC_ADMIN_TOKEN)
+  const role: SessionRole = isAdmin ? 'admin' : 'analyst'
   return { role, analystToken: req.headers.get('x-soc-analyst-token') }
 }
 
@@ -24,7 +32,7 @@ export async function POST(req: NextRequest) {
   const g = await guard(req, { route: 'export', auth: 'admin' })
   if (!g.ok) return g.response!
     const body = (g.body ?? {}) as { caseId?: string; format?: string; seed?: number }
-    const { role, analystToken } = caller(req)
+    const { role, analystToken } = caller(req, g.actor?.role)
     if (!body.caseId) return NextResponse.json({ error: 'caseId required' }, { status: 400 })
     const row = await db.case.findUnique({ where: { id: String(body.caseId) } })
     if (!row) return NextResponse.json({ error: 'case not found' }, { status: 404 })

@@ -4,7 +4,7 @@
 // IOC watchlist · IOA rule telemetry · manual incident guards
 // Run: bun test tests/
 // ============================================================
-import { describe, expect, test, beforeAll, afterAll } from 'bun:test'
+import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 
 /* ---------------- v33: deep-link hash router ---------------- */
 
@@ -268,9 +268,8 @@ describe('v33: after-action report markdown + watchlist CSV + transcript', () =>
 import { loadWatchlist, pinToWatchlist, removeFromWatchlist, annotateWatchlist, watchlistHas } from '../src/lib/soc/ioc-watchlist'
 
 describe('v33: IOC watchlist', () => {
-  let store: Map<string, string>
-  beforeAll(() => {
-    store = new Map()
+  const store = new Map<string, string>()
+  beforeEach(() => {
     ;(globalThis as unknown as { window: unknown }).window = {
       localStorage: {
         getItem: (k: string) => store.get(k) ?? null,
@@ -279,7 +278,7 @@ describe('v33: IOC watchlist', () => {
       },
     }
   })
-  afterAll(() => { delete (globalThis as unknown as { window?: unknown }).window })
+  afterEach(() => { delete (globalThis as unknown as { window?: unknown }).window })
 
   test('pin → list, dedupe, annotate, remove', () => {
     expect(loadWatchlist()).toEqual([])
@@ -326,9 +325,8 @@ function mkMatch(ruleId: string, entityKey: string): IoaMatch {
 }
 
 describe('v33: IOA rule telemetry', () => {
-  let store: Map<string, string>
-  beforeAll(() => {
-    store = new Map()
+  const store = new Map<string, string>()
+  beforeEach(() => {
     ;(globalThis as unknown as { window: unknown }).window = {
       localStorage: {
         getItem: (k: string) => store.get(k) ?? null,
@@ -336,11 +334,8 @@ describe('v33: IOA rule telemetry', () => {
         removeItem: (k: string) => { store.delete(k) },
       },
     }
-    // clean slate for both keys the module uses
-    store.delete('ioa-fire-history-v1')
-    store.delete('ioa-analyst-state-v1')
   })
-  afterAll(() => { delete (globalThis as unknown as { window?: unknown }).window })
+  afterEach(() => { delete (globalThis as unknown as { window?: unknown }).window })
 
   test('fires are recorded once per match identity', () => {
     const m = mkMatch('r1', 'host:hr-wks-12')

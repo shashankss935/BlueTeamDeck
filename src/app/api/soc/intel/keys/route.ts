@@ -14,11 +14,6 @@ export const dynamic = 'force-dynamic'
 // v223 (AUTH WALL): reads AND writes require a signed-in ADMIN session
 // (guard auth: 'admin') — the shared admin-token gate is retired from
 // routing; a learner has no path to key reads, sets or rotations.
-function adminTokenConfigured(): string | undefined {
-  const t = process.env.SOC_ADMIN_TOKEN
-  return t && t.length >= 8 ? t : undefined
-}
-
 export async function GET(req: Request) {
   // v223 AUTH WALL: the session gate is the default path.
   const g = await guard(req, { route: 'intel-keys', auth: 'admin' })
@@ -31,10 +26,8 @@ export async function GET(req: Request) {
       rotations: Object.fromEntries(
         listIntelKeyStatus().map((k) => [k.id, rotationHistory(k.id)]),
       ),
-      // BATCH 5: tells the client whether writes need a presented
-      // token (the client NEVER reads the token from a NEXT_PUBLIC
-      // var — the operator types it per-operation instead).
-      adminTokenRequired: !!adminTokenConfigured(),
+      // v223: role-gated by ADMIN session; the legacy shared token is retired.
+      adminTokenRequired: false,
     },
     { headers: { 'cache-control': 'no-store' } },
   )

@@ -148,6 +148,7 @@ export async function POST(req: NextRequest) {
     if (!target) return NextResponse.json({ error: 'user not found' }, { status: 404 })
     // temporary password: strong, shown ONCE, stored hashed; all
     // sessions revoked so only the temp-password holder signs in.
+    // Forced password change at next login is not yet schema-backed.
     const temp = `BTD-${randomUUID().replace(/-/g, '').slice(0, 16)}`
     await db.user.update({
       where: { id: target.id },
@@ -155,7 +156,7 @@ export async function POST(req: NextRequest) {
     })
     await revokeUserSessions(target.id)
     await audit(actor.id, 'reset-password', target.id, 'temporary password issued, sessions revoked')
-    return NextResponse.json({ ok: true, temporaryPassword: temp, mustChange: true })
+    return NextResponse.json({ ok: true, temporaryPassword: temp, mustChange: false })
   }
 
   if (b.action === 'promote' || b.action === 'demote') {

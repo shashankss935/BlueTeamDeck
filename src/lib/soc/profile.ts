@@ -236,7 +236,14 @@ export function publicProjectionOf(slice: ProfileSlice): Record<string, unknown>
 const SLUG_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
 
 export function newPublicSlug(): string {
-  return Array.from({ length: 12 }, () => SLUG_ALPHABET[Math.floor(Math.random() * SLUG_ALPHABET.length)]).join('')
+  const limit = Math.floor(256 / SLUG_ALPHABET.length) * SLUG_ALPHABET.length
+  let out = ''
+  while (out.length < 12) {
+    for (const b of randomBytes(16)) {
+      if (b < limit && out.length < 12) out += SLUG_ALPHABET[b % SLUG_ALPHABET.length]!
+    }
+  }
+  return out
 }
 
 export async function ensureProfileMeta(userId: string) {
@@ -352,18 +359,23 @@ export async function deleteAccount(userId: string): Promise<{ ok: boolean; erro
     if (admins <= 1) return { ok: false, error: 'the sole admin account cannot be deleted — promote another admin first, in Administration', status: 409 }
   }
   const prefix = `user:${userId}:`
-  await db.authSession.deleteMany({ where: { userId } })
-  await db.userIdentity.deleteMany({ where: { userId } })
-  await db.authEvent.deleteMany({ where: { userId } })
-  await db.examAttempt.deleteMany({ where: { userId } })
-  await db.certificate.deleteMany({ where: { userId } })
-  await db.externalCert.deleteMany({ where: { userId } })
-  await db.socialLink.deleteMany({ where: { userId } })
-  await db.profileMeta.deleteMany({ where: { id: userId } })
-  await db.lessonProgress.deleteMany({ where: { id: { startsWith: prefix } } })
-  await db.achievement.deleteMany({ where: { id: { startsWith: prefix } } })
-  await db.analystProfile.deleteMany({ where: { id: userProfileRowId(userId) } })
-  await db.assignment.deleteMany({ where: { learnerId: userId } })
-  await db.user.delete({ where: { id: userId } })
+  await db.$transaction([
+    db.authSession.deleteMany({ where: { userId } }),
+    db.userIdentity.deleteMany({ where: { userId } }),
+    db.authEvent.updateMany({
+      where: { userId },
+      data: { userId: null, identifier: null, ipHash: null, detail: 'account deleted (anonymised)' },
+    }),
+    db.examAttempt.deleteMany({ where: { userId } }),
+    db.certificate.deleteMany({ where: { userId } }),
+    db.externalCert.deleteMany({ where: { userId } }),
+    db.socialLink.deleteMany({ where: { userId } }),
+    db.profileMeta.deleteMany({ where: { id: userId } }),
+    db.lessonProgress.deleteMany({ where: { id: { startsWith: prefix } } }),
+    db.achievement.deleteMany({ where: { id: { startsWith: prefix } } }),
+    db.analystProfile.deleteMany({ where: { id: userProfileRowId(userId) } }),
+    db.assignment.deleteMany({ where: { learnerId: userId } }),
+    db.user.delete({ where: { id: userId } }),
+  ])
   return { ok: true }
 }

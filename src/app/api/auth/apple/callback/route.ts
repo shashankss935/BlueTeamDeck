@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { timingSafeEqual } from 'node:crypto'
 import { throttleOk } from '@/lib/soc/shared/rate-limit'
 import { clientIpFromHeaders } from '@/lib/soc/request-guard'
 import {
   appleConfigured, appleExchangeCode, validateIdToken, linkOrCreate,
   OAUTH_STATE_COOKIE, callbackUri, oauthStateCookieOptions, type OAuthState,
 } from '@/lib/soc/oauth'
-import { SESSION_COOKIE, sessionCookieOptions, ipHashFor } from '@/lib/soc/auth'
+import { SESSION_COOKIE, sessionCookieOptions, sessionExpiry, ipHashFor } from '@/lib/soc/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,6 +22,13 @@ export const dynamic = 'force-dynamic'
 // private-relay addresses are verified and treated like any other.
 // Same httpOnly hashed AuthSession as password login.
 // ============================================================
+
+function stateMatches(got: string | undefined, want: string | undefined): boolean {
+  if (!got || !want) return false
+  const a = Buffer.from(got)
+  const b = Buffer.from(want)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 function base(req: NextRequest): URL {
   const proto = req.headers.get('x-forwarded-proto') ?? 'https'
@@ -56,7 +64,7 @@ export async function POST(req: NextRequest) {
   try {
     st = JSON.parse(req.cookies.get(OAUTH_STATE_COOKIE)?.value ?? 'null') as OAuthState | null
   } catch { st = null }
-  if (!st || st.provider !== 'apple' || !form.state || form.state !== st.state) return fail(req, 'state')
+  if (!st || st.provider !== 'apple' || !stateMatches(form.state, st.state)) return fail(req, 'state')
 
   const ip = ipHashFor(req)
   // id_token arrives with the form_post (response_type=code id_token);
@@ -84,7 +92,7 @@ export async function POST(req: NextRequest) {
   }
 
   const res = NextResponse.redirect(new URL(st.returnTo, base(req)))
-  res.cookies.set(SESSION_COOKIE, link.token!, sessionCookieOptions())
-  res.cookies.set(OAUTH_STATE_COOKIE, '', { ...oauthStateCookieOptions(), maxAge: 0 })
+  res.cookies.set(SESSION_COOKIE, link.token!, sessionCookieOptions(sessionExpiry()))
+  res.cookies.set(OAUTH_STATE_COOKIE, '', { ...oauthStateCookieOptions('apple'), maxAge: 0 })
   return res
 }

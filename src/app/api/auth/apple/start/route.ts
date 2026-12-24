@@ -20,6 +20,6 @@ export async function GET(req: NextRequest) {
   const returnTo = req.nextUrl.searchParams.get('returnTo') ?? '/'
   const st = newOAuthState('apple', returnTo)
   const res = NextResponse.redirect(appleStartUrl(process.env.APPLE_CLIENT_ID!, callbackUri(req, 'apple'), st))
-  res.cookies.set(OAUTH_STATE_COOKIE, JSON.stringify(st), oauthStateCookieOptions())
+  res.cookies.set(OAUTH_STATE_COOKIE, JSON.stringify(st), oauthStateCookieOptions('apple'))
   return res
 }

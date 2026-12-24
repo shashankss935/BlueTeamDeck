@@ -195,7 +195,7 @@ describe('U1 db-ensure: the runtime schema guard provisions unreachable-at-build
   test('db.ts wires the guard: postgres operations pass the self-healing ensure gate first', () => {
     const dbSrc = readFileSync(join(REPO, 'src/lib/db.ts'), 'utf8')
     expect(dbSrc).toContain("from './db-ensure'")
-    expect(dbSrc).toContain('ensureSchema(baseClient)')
+    expect(dbSrc).toContain('ensureSchema(baseClient, { budgetMs: ENSURE_BUDGET_MS })')
     expect(dbSrc).toContain('$allOperations')
     expect(dbSrc).toContain('await schemaGate()')
     // sqlite stays guard-free (the seed is schema-complete)
@@ -203,6 +203,7 @@ describe('U1 db-ensure: the runtime schema guard provisions unreachable-at-build
     // a transiently-failed gate re-arms instead of staying broken for the
     // instance lifetime (the v223 production failure mode)
     expect(dbSrc).toContain('ENSURE_RETRY_THROTTLE_MS')
+    expect(dbSrc).toContain('.finally(() => {')
   })
   test('next.config ships the migrations inside every /api bundle', () => {
     const cfg = readFileSync(join(REPO, 'next.config.ts'), 'utf8')

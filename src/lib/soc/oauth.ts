@@ -60,7 +60,9 @@ export interface OAuthState {
 }
 
 export function newOAuthState(provider: 'google' | 'apple', returnTo: string): OAuthState {
-  const raw = returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo.slice(0, 200) : '/'
+  const raw = returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.includes('\\')
+    ? returnTo.slice(0, 200)
+    : '/'
   return {
     provider,
     state: randomBytes(24).toString('hex'),
@@ -71,11 +73,16 @@ export function newOAuthState(provider: 'google' | 'apple', returnTo: string): O
   }
 }
 
-export function oauthStateCookieOptions() {
+export function oauthStateCookieOptions(provider?: 'google' | 'apple') {
+  const isProd = process.env.NODE_ENV === 'production'
+  // Apple returns via a cross-site POST (response_mode=form_post); modern
+  // browsers withhold SameSite=Lax cookies on cross-site POSTs, so Apple
+  // needs SameSite=None; Secure in production.
+  const crossSitePost = provider === 'apple' && isProd
   return {
     httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
+    sameSite: (crossSitePost ? 'none' : 'lax') as 'none' | 'lax',
+    secure: crossSitePost ? true : isProd,
     path: '/',
     maxAge: OAUTH_STATE_MAX_AGE,
   }
@@ -84,6 +91,23 @@ export function oauthStateCookieOptions() {
 // ---------------- JWT / JWKS (no external deps) ----------------
 
 interface Jwk { kid?: string; kty: string; n?: string; e?: string; x?: string; y?: string; crv?: string; alg?: string }
+
+const JWKS_CACHE_TTL_MS = 5 * 60 * 1000
+const jwksCache = new Map<string, { keys: Jwk[]; expiresAt: number }>()
+
+async function fetchJwks(jwksUrl: string): Promise<Jwk[] | null> {
+  const hit = jwksCache.get(jwksUrl)
+  if (hit && hit.expiresAt > Date.now()) return hit.keys
+  try {
+    const res = await fetch(jwksUrl, { cache: 'no-store', signal: AbortSignal.timeout(8_000) })
+    if (!res.ok) return null
+    const keys = ((await res.json()) as { keys?: Jwk[] }).keys ?? []
+    jwksCache.set(jwksUrl, { keys, expiresAt: Date.now() + JWKS_CACHE_TTL_MS })
+    return keys
+  } catch {
+    return null
+  }
+}
 
 function b64uToBuf(s: string): Buffer {
   const b = s.replace(/-/g, '+').replace(/_/g, '/')
@@ -133,31 +157,29 @@ export async function validateIdToken(idToken: string, jwksUrl: string, want: { 
     return null
   }
   if (header.alg !== 'RS256' && header.alg !== 'ES256') return null
-  if (typeof payload.iss !== 'string' || typeof payload.aud !== 'string' || typeof payload.exp !== 'number' || typeof payload.sub !== 'string' || !payload.sub) return null
+  if (!header.kid || typeof header.kid !== 'string') return null
+  const audValid = typeof payload.aud === 'string' || (Array.isArray(payload.aud) && payload.aud.every((a) => typeof a === 'string'))
+  if (typeof payload.iss !== 'string' || !audValid || typeof payload.exp !== 'number' || typeof payload.sub !== 'string' || !payload.sub) return null
 
   // freshness + issuer + audience
   if (payload.exp * 1000 < Date.now() - 30_000) return null
   const wantIss = Array.isArray(want.iss) ? want.iss : [want.iss]
   if (!wantIss.includes(payload.iss)) return null
-  const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud]
+  const auds = Array.isArray(payload.aud) ? (payload.aud as string[]) : [payload.aud as string]
   if (!auds.includes(want.aud)) return null
   if (want.nonce && payload.nonce !== want.nonce) return null
 
   // signature against the kid-matched JWK
-  let keys: Jwk[] = []
-  try {
-    const res = await fetch(jwksUrl, { cache: 'no-store' })
-    if (!res.ok) return null
-    keys = ((await res.json()) as { keys?: Jwk[] }).keys ?? []
-  } catch {
-    return null
-  }
+  const keys = await fetchJwks(jwksUrl)
+  if (!keys) return null
   const jwk = keys.find((k) => k.kid === header.kid) ?? null
   const key = jwk ? jwkToKeyObject(jwk) : null
   if (!key) return null
+  const sig = b64uToBuf(sRaw!)
   const okSig = header.alg === 'RS256'
-    ? cryptoVerify('RSA-SHA256', Buffer.from(`${hRaw}.${pRaw}`), key, b64uToBuf(sRaw!))
-    : cryptoVerify('sha256', Buffer.from(`${hRaw}.${pRaw}`), key, b64uToBuf(sRaw!))
+    ? cryptoVerify('RSA-SHA256', Buffer.from(`${hRaw}.${pRaw}`), key, sig)
+    // JWS ES256 signatures are raw IEEE P1363 (r || s), not ASN.1 DER.
+    : cryptoVerify('sha256', Buffer.from(`${hRaw}.${pRaw}`), { key, dsaEncoding: 'ieee-p1363' }, sig)
   if (!okSig) return null
 
   // verified-email semantics per provider
@@ -165,7 +187,7 @@ export async function validateIdToken(idToken: string, jwksUrl: string, want: { 
   const emailVerified = ev === true || ev === 'true'
   return {
     iss: payload.iss,
-    aud: payload.aud,
+    aud: auds.includes(want.aud) ? want.aud : auds[0]!,
     exp: payload.exp,
     sub: payload.sub,
     email: typeof payload.email === 'string' ? payload.email.toLowerCase() : undefined,

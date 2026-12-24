@@ -132,8 +132,8 @@ const baseClient: PostgresClient =
 // v224.1 SELF-HEALING GATE — see the block comment above. sqlite starts
 // confirmed (the seed is schema-complete); postgres confirms via the
 // guard. Throttle: a failed attempt is not retried more often than
-// every 5s per instance; concurrent operations await the single
-// in-flight attempt instead of stampeding the 2-connection pool.
+// every 60s per instance; only one attempt runs at a time even if the
+// 4s wait cap fires while the attempt continues in the background.
 const ENSURE_RETRY_THROTTLE_MS = 60_000
 const ENSURE_BUDGET_MS = 4_000
 let schemaConfirmed = kind !== 'postgres'
@@ -147,7 +147,12 @@ async function schemaGate(): Promise<void> {
   ensureLastStart = Date.now()
   const attempt = ensureSchema(baseClient, { budgetMs: ENSURE_BUDGET_MS })
   ensureInflight = attempt
-  attempt.then((ok) => { if (ok) schemaConfirmed = true }).catch(() => {})
+  attempt
+    .then((ok) => { if (ok) schemaConfirmed = true })
+    .catch(() => {})
+    .finally(() => {
+      if (ensureInflight === attempt) ensureInflight = null
+    })
   try {
     // Cap how long any single operation waits on provisioning; the
     // attempt continues in background and confirms schema when done.
@@ -159,8 +164,6 @@ async function schemaGate(): Promise<void> {
     if (ok) schemaConfirmed = true
   } catch {
     // never happens (ensureSchema never rejects) — belt and braces.
-  } finally {
-    ensureInflight = null
   }
 }
 

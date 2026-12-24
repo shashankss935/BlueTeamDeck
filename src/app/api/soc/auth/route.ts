@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { guard } from '@/lib/soc/request-guard'
 import {
-  SESSION_COOKIE, sessionCookieOptions, mintSession, destroySession, userForRequest,
+  SESSION_COOKIE, sessionCookieOptions, sessionExpiry, mintSession, destroySession, userForRequest,
   registerUser, registerWithEmail, loginByIdentifier, changePassword, listSessions,
-  revokeUserSessions, authEvent, ipHashFor, type Actor,
+  revokeUserSessions, validateNewPassword, authEvent, ipHashFor, type Actor,
 } from '@/lib/soc/auth'
 
 export const dynamic = 'force-dynamic'
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic'
  * POST { action: 'register', identifier, password, displayName? }
  *      — email signup when the identifier is an email (min 10 chars),
  *        legacy username signup otherwise (v213 Academy compat).
- *        Duplicate-email responses are indistinguishable from success.
+ *        Duplicate-email responses return ok:true without a user/cookie.
  * POST { action: 'login', identifier, password } — email or username,
  *        generic errors, dummy-hash timing, temporary lockout.
  * POST { action: 'logout' } → destroys the session row + clears the cookie.
@@ -71,14 +71,6 @@ export async function POST(req: NextRequest) {
   if (action === 'register') {
     const identifier = b.identifier ?? b.email ?? b.username
     const email = typeof identifier === 'string' && identifier.includes('@')
-    // v224 (ADMIN CONSOLE 8A): a valid invite token grants signup
-    // permission ONLY — the account is a normal LEARNER signup, admin
-    // bootstrap rules untouched. Invalid/expired/consumed tokens are
-    // ignored silently (the signup proceeds as a normal public signup).
-    if (typeof b.invite === 'string' && b.invite) {
-      const { consumeInvite } = await import('@/lib/soc/admin-console')
-      await consumeInvite(b.invite)
-    }
     if (email) {
       const r = await registerWithEmail(identifier, b.password, b.displayName)
       if ('error' in r) {
@@ -86,23 +78,37 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, message: r.error }, { status: r.status })
       }
       if ('duplicate' in r) {
-        // no enumeration: identical body as a fresh signup, no cookie
+        // Return ok:true without a user/cookie (SignupView displays the
+        // generic "if the email is new" message). Do not burn invites here.
         await authEvent('signup', { identifier: String(identifier).toLowerCase(), ipHash: ip, ok: false, detail: 'duplicate (silent)' })
         return NextResponse.json({ ok: true, user: null, message: 'If the email is new, the account is ready — continue and sign in with it.' }, { status: 201 })
+      }
+      // v224: consume optional single-use invite only after account creation succeeds
+      // so mistyped emails/passwords never burn a valid invite token.
+      if (typeof b.invite === 'string' && b.invite) {
+        const { consumeInvite } = await import('@/lib/soc/admin-console')
+        await consumeInvite(b.invite)
       }
       await authEvent('signup', { identifier: r.user.email, userId: r.user.id, ipHash: ip, ok: true, detail: 'email signup' })
       const token = await mintSession(r.user.id)
       const res = NextResponse.json({ ok: true, user: actorView({ ...r.user, role: r.user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER' }), message: `Welcome — your progress saves to your account.` }, { status: 201 })
-      res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions())
+      res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(sessionExpiry()))
       return res
     }
-    // legacy username signup (v213 Academy account-bar compat)
+    // legacy username signup (v213 Academy account-bar compat) — still
+    // enforce the v223 10-char password minimum on new HTTP signups.
+    const pwErr = validateNewPassword(b.password)
+    if (pwErr) return NextResponse.json({ ok: false, message: pwErr }, { status: 400 })
     const r = await registerUser(identifier, b.password, b.displayName)
     if ('error' in r) return NextResponse.json({ ok: false, message: r.error }, { status: r.status })
+    if (typeof b.invite === 'string' && b.invite) {
+      const { consumeInvite } = await import('@/lib/soc/admin-console')
+      await consumeInvite(b.invite)
+    }
     await authEvent('signup', { identifier: r.user.username, userId: r.user.id, ipHash: ip, ok: true, detail: 'username signup' })
     const token = await mintSession(r.user.id)
     const res = NextResponse.json({ ok: true, user: actorView({ ...r.user, role: 'LEARNER' }), message: `Welcome, ${r.user.username} — your Academy progress is now saved to your account.` }, { status: 201 })
-    res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions())
+    res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(sessionExpiry()))
     return res
   }
 
@@ -112,7 +118,7 @@ export async function POST(req: NextRequest) {
     if ('error' in r) return NextResponse.json({ ok: false, message: r.error }, { status: r.status })
     const token = await mintSession(r.user.id)
     const res = NextResponse.json({ ok: true, user: actorView({ ...r.user, role: r.user.role }), message: `Signed in as ${r.user.username}.` })
-    res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions())
+    res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(sessionExpiry()))
     return res
   }
 
@@ -125,7 +131,7 @@ export async function POST(req: NextRequest) {
   }
 
   // ---- self-service actions below: a session is required ----
-  const actor = await userForRequest(req)
+  const actor = gate.actor
   if (!actor) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
   const token = sessionTokenFrom(req)
 
@@ -146,16 +152,31 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, revoked })
   }
 
-  // v224 (PROFILE PAGE): revoke ONE other session by its hashed row id —
-  // scoped to the actor (id AND userId), so a session id from another
-  // user simply matches nothing.
+  // v224 (PROFILE PAGE): revoke ONE session scoped to the actor.
+  // Accepts either the full 64-char SHA-256 id (from profileSliceOf) or
+  // the 6-char hex device hint suffix (from action: 'sessions').
   if (action === 'revoke-session') {
     if (typeof b.sessionId !== 'string' || !b.sessionId) {
       return NextResponse.json({ ok: false, message: 'session id required' }, { status: 400 })
     }
-    const r = await db.authSession.deleteMany({ where: { id: b.sessionId, userId: actor.id } })
-    await authEvent('session', { userId: actor.id, ipHash: ip, ok: true, detail: r.count > 0 ? 'one other session revoked' : 'no matching session (already gone or not yours)' })
-    return NextResponse.json({ ok: true, revoked: r.count })
+    let revoked = 0
+    if (/^[a-f0-9]{6}$/i.test(b.sessionId)) {
+      const matches = await db.authSession.findMany({
+        where: { userId: actor.id, id: { endsWith: b.sessionId.toLowerCase() } },
+        select: { id: true },
+      })
+      if (matches.length === 1) {
+        const r = await db.authSession.deleteMany({ where: { id: matches[0]!.id, userId: actor.id } })
+        revoked = r.count
+      } else if (matches.length > 1) {
+        return NextResponse.json({ ok: false, message: 'ambiguous session hint' }, { status: 409 })
+      }
+    } else {
+      const r = await db.authSession.deleteMany({ where: { id: b.sessionId, userId: actor.id } })
+      revoked = r.count
+    }
+    await authEvent('session', { userId: actor.id, ipHash: ip, ok: true, detail: revoked > 0 ? 'one other session revoked' : 'no matching session (already gone or not yours)' })
+    return NextResponse.json({ ok: true, revoked })
   }
 
   return NextResponse.json({ ok: false, message: 'unknown action' }, { status: 400 })

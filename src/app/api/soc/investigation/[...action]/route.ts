@@ -18,6 +18,7 @@
 //     pending chain steps (closed loop, end to end).
 // ============================================================
 import { NextRequest, NextResponse } from 'next/server'
+import { timingSafeEqual } from 'node:crypto'
 import { db } from '@/lib/db'
 import {
   scenarioFor, deriveBlueprint, deriveWorld, queryWorld, coverageOf,
@@ -45,10 +46,15 @@ export const dynamic = 'force-dynamic'
  *  admin token as the engine (P1.2); everyone else is an analyst whose
  *  identity is the SIGNED TOKEN issued at open (v63.2) — the tier
  *  header remains a downgrade-only request (v61.1). */
+function tokenEq(a: string | null, b: string | undefined): boolean {
+  if (!a || !b) return false
+  const x = Buffer.from(a)
+  const y = Buffer.from(b)
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+
 function callerRole(req: NextRequest): { role: SessionRole; requestedTier: Tier | 'case'; analystToken: string | null } {
-  const adminToken = process.env.SOC_ADMIN_TOKEN
-  const header = req.headers.get('x-soc-admin-token')
-  const role: SessionRole = adminToken && header === adminToken ? 'admin' : 'analyst'
+  const role: SessionRole = tokenEq(req.headers.get('x-soc-admin-token'), process.env.SOC_ADMIN_TOKEN) ? 'admin' : 'analyst'
   const tierHeader = req.headers.get('x-soc-tier')
   // v63.2: ABSENT header = act at the case tier (the normal path);
   // an explicit header can only DOWNGRADE against the case row

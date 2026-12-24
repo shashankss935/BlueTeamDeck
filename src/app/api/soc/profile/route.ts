@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { guard } from '@/lib/soc/request-guard'
-import { changePassword, revokeUserSessions, authEvent, ipHashFor, SESSION_COOKIE, sessionCookieOptions } from '@/lib/soc/auth'
+import { changePassword, revokeUserSessions, authEvent, ipHashFor, SESSION_COOKIE, sessionCookieOptions, sessionExpiry } from '@/lib/soc/auth'
 import { createHash } from 'node:crypto'
 import {
   profileSliceOf, updateDisplayName, updateAvatar, upsertSocialLink, removeSocialLink,
@@ -34,13 +34,18 @@ export const dynamic = 'force-dynamic'
  * but this GET returns their STATE so the profile page renders them.
  */
 
-function sessionHashOf(req: NextRequest): string | null {
+function sessionTokenOf(req: NextRequest): string | null {
   const header = req.headers.get('cookie') ?? ''
   for (const part of header.split(';')) {
     const [k, ...v] = part.trim().split('=')
-    if (k === SESSION_COOKIE && v.length) return createHash('sha256').update(v.join('=')).digest('hex')
+    if (k === SESSION_COOKIE && v.length) return v.join('=')
   }
   return null
+}
+
+function sessionHashOf(req: NextRequest): string | null {
+  const tok = sessionTokenOf(req)
+  return tok ? createHash('sha256').update(tok).digest('hex') : null
 }
 
 export async function GET(req: NextRequest) {
@@ -121,11 +126,11 @@ export async function POST(req: NextRequest) {
       const { mintSession } = await import('@/lib/soc/auth')
       const fresh = await mintSession(actor.id)
       const res = NextResponse.json({ ok: true, message: `Password changed — all other sessions (${r.revokedOtherSessions}) signed out.` })
-      res.cookies.set(SESSION_COOKIE, fresh, sessionCookieOptions())
+      res.cookies.set(SESSION_COOKIE, fresh, sessionCookieOptions(sessionExpiry()))
       return res
     }
     case 'revoke-other-sessions': {
-      const revoked = await revokeUserSessions(actor.id)
+      const revoked = await revokeUserSessions(actor.id, sessionTokenOf(req))
       await authEvent('session', { userId: actor.id, ipHash: ip, ok: true, detail: `self-revoked ${revoked} other session(s)` })
       return NextResponse.json({ ok: true, revoked })
     }

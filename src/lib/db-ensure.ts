@@ -76,7 +76,7 @@ const ADVISORY_LOCK_ID = 380039481
 /** Postgres errors that mean "this object already exists" — the guard's
  *  idempotency contract (concurrent cold starts + re-runs after partial
  *  provisioning both land here). */
-const TOLERATED_CODES = new Set(['42P07', '42710'])
+const TOLERATED_CODES = new Set(['42P07', '42710', '42701'])
 
 /** Prisma error codes that mean "the database was briefly unreachable
  *  or the tiny serverless pool was busy" — the retry classes. Every
@@ -106,6 +106,7 @@ export function idempotentStatement(stmt: string): string {
     .replace(/CREATE TABLE (?!IF NOT EXISTS)/i, 'CREATE TABLE IF NOT EXISTS ')
     .replace(/CREATE UNIQUE INDEX (?!IF NOT EXISTS)/i, 'CREATE UNIQUE INDEX IF NOT EXISTS ')
     .replace(/CREATE INDEX (?!IF NOT EXISTS)/i, 'CREATE INDEX IF NOT EXISTS ')
+    .replace(/(ALTER TABLE\s+"[^"]+"\s+ADD COLUMN\s+)(?!IF NOT EXISTS)/gi, '$1IF NOT EXISTS ')
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -228,14 +229,19 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
           const statements = splitStatements(file.sql)
           let tolerated = 0
           for (const stmt of statements) {
+            await tx.$executeRawUnsafe('SAVEPOINT btd_stmt')
             try {
               await tx.$executeRawUnsafe(idempotentStatement(stmt))
+              await tx.$executeRawUnsafe('RELEASE SAVEPOINT btd_stmt')
             } catch (e) {
               const code = prismaErrorCode(e)
               if (TOLERATED_CODES.has(code) || /already exists/i.test((e as Error)?.message ?? '')) {
+                await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT btd_stmt')
+                await tx.$executeRawUnsafe('RELEASE SAVEPOINT btd_stmt')
                 tolerated++
                 continue
               }
+              await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT btd_stmt').catch(() => {})
               throw e
             }
           }

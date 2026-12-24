@@ -29,8 +29,8 @@
 //
 // Deliberately NOT a per-response nonce for scripts: Next's App Router
 // emits its bootstrap inline; a nonce would require header plumbing
-// through every RSC render. 'self'-only scripts still block every
-// external script and inline injection — the actual threat here.
+// through every RSC render. 'self' blocks external script origins, though
+// 'unsafe-inline' remains until a nonce pipeline is implemented.
 // ============================================================
 
 import { NextResponse, type NextRequest } from 'next/server'

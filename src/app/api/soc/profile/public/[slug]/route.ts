@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { guard } from '@/lib/soc/request-guard'
 import { profileSliceOf, publicProjectionOf } from '@/lib/soc/profile'
 
 export const dynamic = 'force-dynamic'
@@ -13,7 +14,9 @@ export const dynamic = 'force-dynamic'
  * `X-Robots-Tag: noindex` always: public profiles never enter search
  * indexes unless the learner explicitly opts in via the meta robots tag.
  */
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ slug: string }> }) {
+export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: string }> }) {
+  const g = await guard(req, { route: 'public-profile', auth: 'public', limit: 60, windowMs: 60_000 })
+  if (!g.ok) return g.response!
   const { slug } = await ctx.params
   if (!slug || slug.length < 8) return NextResponse.json({ ok: false }, { status: 404 })
   const meta = await db.profileMeta.findUnique({ where: { publicSlug: slug } })
