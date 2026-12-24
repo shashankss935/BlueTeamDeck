@@ -1,0 +1,11 @@
+# bunfig.toml — BlueTeamDeck test config
+# v221: bun test scans the WHOLE tree by default, which drags in stray
+# COPIES of test files (e.g. backups/pre-ff-20261221/tests/) whose
+# relative imports can't resolve — phantom "1 fail / 1 error" noise that
+# has nothing to do with the tree under test. The suite lives in
+# tests/ and only tests/ is the suite.
+# v221.1: the seed-guard preload repairs the recycled-stale local
+# db/custom.db before the suite boots (see tests/seed-guard.mjs).
+[test]
+root = "tests"
+preload = ["./tests/seed-guard.mjs"]

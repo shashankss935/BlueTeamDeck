@@ -114,6 +114,12 @@ prisma/generated/
 /overlay-v209/
 /overlay-v220/
 /overlay-v221/
+/overlay-v222/
+# v225 (FIRST PRIORITY BYPASS stage): the v222 generation's staged parts
+# + tar (113 MB) were re-committed by the cceec1f bulk re-stage; they are
+# regenerable transport artifacts (the payload builder excludes
+# overlay-v222/ by prefix) and are now untracked — PINS.md and .tmp-index
+# stay tracked as the rollback record.
 # v221: workspace artifacts that never belong in a clone (local-only:
 # dev seed, uploads, deliverables, tool scratch, the tar artifact)
 /db/
