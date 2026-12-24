@@ -51,7 +51,7 @@ export function notifyShellPrefsChanged(): void {
 
 function Row({ icon, label, children, hint }: { icon: React.ReactNode; label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <div className="flex flex-col gap-2.5 border-b border-sd-line/60 py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+    <div className="flex flex-col gap-2.5 border-b border-sd-line/60 py-3 last:border-b-0 flex-col sm:justify-between sm:gap-3">
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface2 text-sd-sec">{icon}</span>
         <div className="min-w-0">

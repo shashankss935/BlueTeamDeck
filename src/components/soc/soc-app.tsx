@@ -182,7 +182,7 @@ function useXpJuice(xp: number | null | undefined, active: boolean) {
 // v26: celebration banner — used for rank-ups AND the Konami easter egg
 function CelebrationBanner({ eyebrow, title, sub, icon }: { eyebrow: string; title: string; sub: string; icon?: React.ReactNode }) {
   return (
-    <div className="animate-scale-in pointer-events-none fixed left-1/2 top-16 z-50" role="status">
+    <div className="animate-scale-in pointer-events-none fixed left-1/2 top-16 -translate-x-1/2 w-[min(92vw,480px)] z-50" role="status">
       <div className="edge-gradient rounded-md px-7 py-3.5 text-center">
         <div className="eyebrow flex items-center justify-center gap-2 !text-[10px] !tracking-[0.3em] text-sd-orange-btn">
           {icon ?? <TrendingUp className="h-3 w-3" />} {eyebrow}
@@ -1033,7 +1033,7 @@ export function SocApp() {
             <div key={view} className="view-sweep mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
               {view !== 'investigations' ? <GuideOverlay view={view} /> : null}
               <div className="mt-3 space-y-3">
-                {view !== 'investigations' && view !== 'home' ? <GuideHint view={view} /> : null}
+                {view !== 'investigations' && view !== 'home' ? : null}
                 <ModuleBoundary view={view}>{view === 'home' ? <HomeView /> : null}
                 {view === 'dashboard' ? <DashboardView /> : null}
                 {view === 'triage' ? <TriageView /> : null}

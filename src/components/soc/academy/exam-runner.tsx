@@ -492,7 +492,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             <div className="mt-3 space-y-2">
               {result.topics.slice(0, 8).map((t) => (
                 <div key={t.topic} className="flex items-center gap-3">
-                  <span className="w-64 shrink-0 truncate text-[11.5px] text-sd-sec">{t.topic}</span>
+                  <span className="min-w-0 flex-1 break-words text-[11.5px] text-sd-sec">{t.topic}</span>
                   <Progress className="h-1.5 flex-1" value={(t.got / Math.max(1, t.total)) * 100} />
                   <span className="w-12 shrink-0 text-right font-mono text-[11px] text-sd-sec-mid">{t.got}/{t.total}</span>
                 </div>
@@ -510,7 +510,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             <div className="mt-3 space-y-2">
               {studyPlan.slice(0, 5).map((s) => (
                 <div key={s.topic} className="flex flex-wrap items-center gap-2.5 rounded-lg border border-sd-line bg-sd-base/50 px-3 py-2.5">
-                  <span className="w-56 shrink-0 truncate text-[12px] font-semibold text-sd-ink-2">{s.topic}</span>
+                  <span className="min-w-0 flex-1 break-words text-[12px] font-semibold text-sd-ink-2">{s.topic}</span>
                   <span className={cn('w-12 shrink-0 font-mono text-[12px] font-bold', s.pct >= 60 ? 'text-sd-mint-text' : 'text-sd-sevcrit')}>{s.pct}%</span>
                   <div className="flex flex-1 flex-wrap gap-1.5">
                     {s.refs.map((ref) => (
