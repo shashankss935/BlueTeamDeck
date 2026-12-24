@@ -195,6 +195,16 @@ describe('v224.1 full path: fresh database gets every migration applied once', (
     // and the migrations-table DDL ran exactly once inside the tx
     expect(c.executed.filter((q) => q.includes('CREATE TABLE IF NOT EXISTS "_prisma_migrations"')).length).toBe(1)
   })
+  test('real Postgres ::text cast returning "true" acquires the lock and applies migrations', async () => {
+    const c = new MockClient({
+      count: () => ({ __throw: Object.assign(new Error('P2021 table does not exist'), { code: 'P2021' }) }),
+      lock: () => 'true',
+    })
+    const ok = await ensureSchema(c, FAST)
+    expect(ok).toBe(true)
+    expect(c.txCalls).toBe(1)
+    expect(c.executed.filter((q) => q.includes('CREATE TABLE IF NOT EXISTS "_prisma_migrations"')).length).toBe(1)
+  })
 })
 
 // ---------- 4. busy loser never blocks ----------

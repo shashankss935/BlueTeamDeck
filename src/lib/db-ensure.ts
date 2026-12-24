@@ -229,7 +229,8 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
         const got = (await tx.$queryRawUnsafe(
           `SELECT pg_try_advisory_xact_lock(${ADVISORY_LOCK_ID})::text AS lock`,
         )) as Array<{ lock?: string }>
-        lockHeld = String(got?.[0]?.lock) === 't'
+        const lv = String(got?.[0]?.lock ?? '').trim().toLowerCase()
+        lockHeld = lv === 't' || lv === 'true'
         if (!lockHeld) return // another instance is provisioning — leave NOW
         currentFile = 'migrations_table'
         await tx.$executeRawUnsafe(MIGRATIONS_TABLE_DDL)
