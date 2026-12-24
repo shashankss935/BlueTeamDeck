@@ -187,8 +187,8 @@ function copyTree(from, to) {
 //   3. v220.1 hotfix — the 12 route-level `export const maxDuration = 60`
 //      exports are stripped. A per-route maxDuration gives each route its
 //      own function config fingerprint, and the platform stopped merging
-//      those into the shared bundle: patchBuild failed with "No more than
-//      12 Serverless Functions can be added to a Deployment on the Hobby
+//      those into the shared bundle: patchBuild failed with "No more than 12
+//      Serverless Functions can be added to a Deployment on the Hobby
 //      plan" (12 custom-config routes + the default bundle > 12). With
 //      Fluid compute the project default timeout is 300 s, so the default
 //      is a strict upgrade over the 60 s pin for every stripped route.
