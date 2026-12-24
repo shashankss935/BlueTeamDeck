@@ -4,6 +4,7 @@ import {
   SESSION_COOKIE, REFRESH_COOKIE, sessionCookieOptions, destroySession, ipHashFor,
 } from '@/lib/soc/auth'
 import { redeemGuestLink, submitFeedback, convertGuestToAccount } from '@/lib/soc/guest'
+import { prismaErrorCode } from '@/lib/db-ensure'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,7 +47,17 @@ export async function GET(req: NextRequest) {
   const g = await guard(req, { route: 'guest-redeem', auth: 'public', limit: 15, windowMs: 60_000 })
   if (!g.ok) return g.response!
   const token = req.nextUrl.searchParams.get('token') ?? ''
-  const result = await redeemGuestLink(token, ipHashFor(req))
+  let result: Awaited<ReturnType<typeof redeemGuestLink>>
+  try {
+    result = await redeemGuestLink(token, ipHashFor(req))
+  } catch (e) {
+    const code = prismaErrorCode(e)
+    console.error(`[guest] redeemGuestLink failed code=${code}`)
+    return new NextResponse('Service temporarily unavailable', {
+      status: 503,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'X-BTD-Error-Code': code, ...NO_LEAK_HEADERS },
+    })
+  }
   if (!result.ok) {
     return new NextResponse(invalidLinkHtml(), {
       status: 403,

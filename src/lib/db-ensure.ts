@@ -229,19 +229,29 @@ async function provisionOnce(client: ClientLike, files: MigrationFile[]): Promis
           const statements = splitStatements(file.sql)
           let tolerated = 0
           for (const stmt of statements) {
-            await tx.$executeRawUnsafe('SAVEPOINT btd_stmt')
+            const sql = idempotentStatement(stmt).replace(/^(?:\s*--[^\n]*\n)+/, '').trim()
+            if (!sql) continue
+            let useSavepoint = true
             try {
-              await tx.$executeRawUnsafe(idempotentStatement(stmt))
-              await tx.$executeRawUnsafe('RELEASE SAVEPOINT btd_stmt')
+              await tx.$executeRawUnsafe('SAVEPOINT btd_stmt')
+            } catch {
+              // Pooled Postgres proxies that disallow SAVEPOINT fall through to direct idempotent DDL.
+              useSavepoint = false
+            }
+            try {
+              await tx.$executeRawUnsafe(sql)
+              if (useSavepoint) await tx.$executeRawUnsafe('RELEASE SAVEPOINT btd_stmt')
             } catch (e) {
               const code = prismaErrorCode(e)
               if (TOLERATED_CODES.has(code) || /already exists/i.test((e as Error)?.message ?? '')) {
-                await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT btd_stmt')
-                await tx.$executeRawUnsafe('RELEASE SAVEPOINT btd_stmt')
+                if (useSavepoint) {
+                  await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT btd_stmt')
+                  await tx.$executeRawUnsafe('RELEASE SAVEPOINT btd_stmt')
+                }
                 tolerated++
                 continue
               }
-              await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT btd_stmt').catch(() => {})
+              if (useSavepoint) await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT btd_stmt').catch(() => {})
               throw e
             }
           }

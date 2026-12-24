@@ -328,13 +328,16 @@ export interface SystemStatus {
   env: Record<string, 'set' | 'unset'> // names only — NEVER values
   counts: {
     users: number; examAttempts: number; certificates: number; assignments: number
-    invites: number; lessonsBank: number; examsBank: number
+    invites: number; guestLinks: number; feedbackItems: number; lessonsBank: number; examsBank: number
   }
 }
 
 export async function systemStatus(engineReachable: boolean): Promise<SystemStatus> {
+  const { nvidiaStatus } = await import('@/lib/soc/nvidia')
+  const nv = nvidiaStatus()
   const env: Record<string, 'set' | 'unset'> = {
     ADMIN_EMAIL: process.env.ADMIN_EMAIL ? 'set' : 'unset',
+    SOC_SESSION_SALT: process.env.SOC_SESSION_SALT ? 'set' : 'unset',
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ? 'set' : 'unset',
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ? 'set' : 'unset',
     APPLE_CLIENT_ID: process.env.APPLE_CLIENT_ID ? 'set' : 'unset',
@@ -342,16 +345,21 @@ export async function systemStatus(engineReachable: boolean): Promise<SystemStat
     APPLE_TEAM_ID: process.env.APPLE_TEAM_ID ? 'set' : 'unset',
     APPLE_KEY_ID: process.env.APPLE_KEY_ID ? 'set' : 'unset',
     DATABASE_URL: process.env.DATABASE_URL ? 'set' : 'unset',
+    ZAI_BASE_URL: process.env.ZAI_BASE_URL ? 'set' : 'unset',
+    ZAI_API_KEY: process.env.ZAI_API_KEY ? 'set' : 'unset',
+    ...nv.env,
   }
   let dbOk = true
-  let users = 0, attempts = 0, certs = 0, assignments = 0, invites = 0
+  let users = 0, attempts = 0, certs = 0, assignments = 0, invites = 0, guestLinks = 0, feedbackItems = 0
   try {
-    ;[users, attempts, certs, assignments, invites] = await Promise.all([
+    ;[users, attempts, certs, assignments, invites, guestLinks, feedbackItems] = await Promise.all([
       db.user.count(),
       db.examAttempt.count(),
       db.certificate.count(),
       db.assignment.count(),
       db.invite.count(),
+      db.guestLink.count(),
+      db.feedbackItem.count(),
     ])
   } catch {
     dbOk = false
@@ -364,7 +372,7 @@ export async function systemStatus(engineReachable: boolean): Promise<SystemStat
     db: { ok: dbOk },
     env,
     counts: {
-      users, examAttempts: attempts, certificates: certs, assignments, invites,
+      users, examAttempts: attempts, certificates: certs, assignments, invites, guestLinks, feedbackItems,
       lessonsBank: ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0),
       examsBank: SOC_EXAMS.length,
     },

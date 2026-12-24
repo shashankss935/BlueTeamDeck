@@ -1,0 +1,68 @@
+name: BlueTeamDeck CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: file:./db/custom.db
+      NODE_OPTIONS: --no-deprecation
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.2.14'
+
+      - name: Install dependencies (frozen lockfile)
+        run: npm ci
+
+      - name: Generate Prisma clients & seed local SQLite DB
+        run: node scripts/ensure-seed.mjs
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run test suite
+        run: bun test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Secret scan (names only — no values printed)
+        run: |
+          if grep -rnE '(AIza[0-9A-Za-z_-]{20,}|sk-[a-zA-Z0-9]{20,}|nvapi-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' src/ prisma/ tests/ scripts/ 2>/dev/null | cut -d: -f1,2; then
+            echo "ERROR: Potential secret literal detected (paths only above)."
+            exit 1
+          fi
+          echo "Secret scan clean: 0 hits."
+
+      - name: Spoiler & client NVIDIA leak scan
+        run: |
+          if grep -rnE 'NVIDIA_API_KEY|integrate\.api\.nvidia\.com' src/components/ src/app/login/ src/app/signup/ src/app/p/ src/app/verify/ --include='*.ts' --include='*.tsx' 2>/dev/null | cut -d: -f1,2; then
+            echo "ERROR: Client-side NVIDIA key/endpoint reference detected."
+            exit 1
+          fi
+          if grep -rnE 'verdict=(tp|fp|legacy_relay)|benign=true|sandbox_verdict=malicious' src/lib/soc/shared/ 2>/dev/null | cut -d: -f1,2; then
+            echo "ERROR: Template spoiler detected in src/lib/soc/shared/."
+            exit 1
+          fi
+          echo "Spoiler & client-NVIDIA scan clean: 0 hits."
