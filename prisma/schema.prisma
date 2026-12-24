@@ -39,12 +39,12 @@ model AnalystProfile {
   escalations    Int      @default(0)
   incidentsClosed Int     @default(0)
   playbooksUsed  Int      @default(0)
-  shiftCount     Int      @default(0)
+  shiftCount     Int      @default(true)
   guidedMode     Boolean  @default(true)
   // v26 — the analyst's chosen goal role (Career view "Set as my goal"),
   // persisted so the roadmap and next-action engine stay anchored across reloads
   targetTrack    String?
-  // v30 — personal ATT&CK coverage: JSON { [mitreId]: count }, one count per
+  // v30 — personal ATT&CK coverage: JSON { itreId]: count }, one count per
   // classified alert / completed scenario carrying that technique
   techniqueLog   String?
   // v30 — calibration training log: JSON CalibrationEntry[] (capped in code)
@@ -375,8 +375,8 @@ model InvestigationSession {
   actions      String   @default("[]")
   chat         String   @default("[]")
   grade        String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   @@unique([sessionId, scenarioId, attemptId])
   @@index([scenarioId])
 }
@@ -391,17 +391,31 @@ model InvestigationSession {
 // tests/multiuser-isolation.test.ts pins the isolation.
 // ────────────────────────────────────────────────────────────────
 
-/// a registered learner — the username is the identity (no email infra)
+/// a registered learner — v223: email is the login identifier for new
+/// accounts (legacy username-only rows keep working: username login
+/// stays, email is null until they add one), role is exactly ADMIN or
+/// LEARNER (bootstrap: the first successful login whose normalised
+/// email equals ADMIN_EMAIL, while no ADMIN exists), disabled blocks
+/// login + revokes sessions at the next request.
 model User {
-  id           String    @id
-  username     String    @unique
-  passwordHash String
-  displayName  String?
-  createdAt    DateTime  @default(now())
-  lastLoginAt  DateTime?
+  id                String    @id
+  username          String    @unique
+  /// normalised (lowercased) login email — unique; null on v213 legacy rows
+  email             String?   @unique
+  passwordHash      String
+  displayName       String?
+  role              String    @default("LEARNER") // ADMIN | LEARNER — no other values
+  disabled          Boolean   @default(false)
+  /// set on every password change — password change revokes all OTHER sessions
+  passwordChangedAt DateTime?
+  createdAt         DateTime  @default(now())
+  lastLoginAt       DateTime?
 }
 
-/// an httpOnly session cookie row (id = the cookie token)
+/// an httpOnly session cookie row — v223: id is the SHA-256 of the
+/// cookie token (hashed at rest, so a database leak hands out no
+/// live sessions). The legacy raw-token rows were deleted by the
+/// v223 migration (forced re-login, one time).
 model AuthSession {
   id         String   @id
   userId     String
@@ -409,6 +423,53 @@ model AuthSession {
   expiresAt  DateTime
   lastSeenAt DateTime @default(now())
   @@index([userId])
+}
+
+/// v223: one row per linked login method — password, Google, Apple.
+/// Account linking is BY VERIFIED EMAIL ONLY: a provider identity
+/// with an unverified email can never link to or claim an account.
+/// Unlinking the last remaining method is refused (no self-lockout).
+model UserIdentity {
+  id          String   @id
+  userId      String
+  provider    String // 'password' | 'google' | 'apple'
+  subject     String // provider-stable subject id (sub claim)
+  email       String // the VERIFIED email at link time (normalised)
+  createdAt   DateTime @default(now())
+  lastUsedAt  DateTime @default(now())
+  @@unique([provider, subject])
+  @@index([userId])
+}
+
+/// v223: login/signup/oauth/lockout outcomes — the DB-backed rate
+/// limiting counters (serverless-safe, survives isolate recycling)
+/// AND the auth audit trail in one table. No secrets, no tokens,
+/// no password material — identifiers are normalised, IPs are salted
+/// hashes (raw IPs never stored).
+model AuthEvent {
+  id         String   @id
+  kind       String // 'login' | 'signup' | 'oauth' | 'lockout' | 'password-change' | 'session'
+  identifier String? // normalised email or username (null on OAuth refusal paths)
+  userId     String?
+  ipHash     String?
+  ok         Boolean
+  detail     String? // outcome phrase — never a secret, never an email of ANOTHER user
+  at         DateTime @default(now())
+  @@index([identifier, at])
+  @@index([userId, at])
+}
+
+/// v223: the admin action ledger — who (admin user id), what, target
+/// user id, when. Written server-side by every admin-grade action;
+/// readable by admins only, never by learners. No passwords/tokens.
+model AdminAudit {
+  id            String   @id
+  adminUserId   String
+  action        String // 'disable-user' | 'enable-user' | 'reset-password' | 'promote' | 'demote' | 'revoke-sessions' | ...
+  targetUserId  String?
+  detail        String
+  at            DateTime @default(now())
+  @@index([at])
 }
 
 /// one server-side exam attempt per (user, paper, attempt) — the
