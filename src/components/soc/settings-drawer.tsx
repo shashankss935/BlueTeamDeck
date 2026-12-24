@@ -141,7 +141,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
   const [textSize, setTextSize] = useState<TextSize>('md')
   const [timerOn, setTimerOn] = useState(true)
   const [soundOn, setSoundOn] = useState(false)
-  const [headsupOn, setHeadsupOn] = useState(true)
+  const [headsupOn, setHeadsupOn] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -156,7 +156,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
     setTextSize(readStored(TEXTSIZE_KEY, 'md') as TextSize)
     setTimerOn(readStored(TIMER_KEY, 'on') === 'on')
     setSoundOn(audioCuesEnabled())
-    setHeadsupOn(readStored(HEADSUP_KEY, 'on') !== 'off')
+    setHeadsupOn(readStored(HEADSUP_KEY, 'off') === 'on')
   }, [mounted, open])
 
   // session timer — honest wall-clock since the drawer's session
@@ -301,7 +301,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
               onChange={(v) => changeSound(v === 'on')}
             />
           </Row>
-          <Row icon={<Radio className="h-3.5 w-3.5" />} label="Heads-up signals" hint="Live Critical/High cards, top-right below the header — never over your work. Default: on for Operations/Intelligence, off in Learn modules; always quiet during exams & interviews">
+          <Row icon={<Radio className="h-3.5 w-3.5" />} label="Heads-up signals" hint="Off by default — popups never disturb. Turn on only if you want live Critical/High cards.">
             <Seg
               ariaLabel="Heads-up signal cards"
               value={headsupOn ? 'on' : 'off'}

@@ -18,18 +18,8 @@ import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff } from 'lucide-react'
 import { RangeMark } from './logo'
-import { IntroBanner } from './intro-banner'
 import { cn } from '@/lib/utils'
 
-/* ---------------- the 21-module public teaser (names/numbers only —
-   no live data, no counts, nothing operational) ---------------- */
-const MODULES: Array<[string, string]> = [
-  ['01', 'Home'], ['02', 'Command Center'], ['03', 'Alert Triage'], ['04', 'Incidents'],
-  ['05', 'Cold Cases'], ['06', 'Network Monitor'], ['07', 'Threat Intel'], ['08', 'Threat Hunt'],
-  ['09', 'Mail & Malware'], ['10', 'IOA Detections'], ['11', 'Sigma Console'], ['12', 'Vulnerabilities'],
-  ['13', 'Playbooks'], ['14', 'SIEM Terminal'], ['15', 'After-Action Report'], ['16', 'Administration'],
-  ['17', 'Frameworks'], ['18', 'Training Lab'], ['19', 'Academy'], ['20', 'Interview Room'], ['21', 'Career Progress'],
-]
 
 export function LandingView() {
   const router = useRouter()
@@ -55,7 +45,7 @@ export function LandingView() {
       {/* faint scope rings — brand watermark */}
       <div className="pointer-events-none fixed -right-24 -top-28 h-96 w-96 rounded-full border border-sd-line opacity-40" aria-hidden />
       <div className="pointer-events-none fixed -right-8 -top-12 h-52 w-52 rounded-full border border-sd-line opacity-30" aria-hidden />
-      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-8 sm:py-16">
+      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8 sm:py-12" style={{maxWidth:768}}>
         <header className="flex items-center gap-3">
           <RangeMark className="h-9 w-9" />
           <div>
@@ -64,51 +54,17 @@ export function LandingView() {
           </div>
         </header>
 
-        <section className="mt-12 max-w-2xl">
+        <section className="btd-hero mx-auto mt-16 max-w-xl text-center sm:mt-24">
           <p className="eyebrow">Blue-team training range</p>
-          <h1 className="mt-2 text-balance text-3xl font-extrabold leading-tight tracking-[-0.02em] sm:text-4xl">
-            Work a live security operations floor — triage real alert streams, run incidents, and level up from Trainee to SOC Architect.
-          </h1>
-          <p className="mt-4 text-sm leading-relaxed text-sd-sec sm:text-[15px]">
-            BlueTeamDeck is a training security operations center: a detection engine streams alerts continuously,
-            every workspace works the same estate, and everything you do is scored the way real SOC analysts are judged.
-            21 workspaces — from first triage to threat hunting, malware analysis and incident command.
-          </p>
-          <div className="mt-7 flex flex-wrap gap-2.5">
-            <button onClick={() => go('/login')} className="press h-10 rounded-md bg-sd-cobalt-btn px-5 text-sm font-bold text-sd-base transition-colors hover:bg-sd-cobalt-btn-deep">
-              Log in
-            </button>
-            <button onClick={() => go('/signup')} className="press h-10 rounded-md border border-sd-line-soft bg-sd-surface px-5 text-sm font-bold transition-colors hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text">
-              Create account
-            </button>
+          <h1 className="mt-3 text-balance text-3xl font-extrabold leading-tight tracking-[-0.02em] sm:text-4xl">Learn the desk.<br/>Work the signal.</h1>
+          <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-sd-sec">21 SOC workspaces. Live alerts, Academy, investigations — scored like the real floor.</p>
+          <div className="mt-7 flex flex-wrap justify-center gap-2.5">
+            <button onClick={() => go('/login')} className="press h-11 rounded-md bg-sd-cobalt-btn px-6 text-sm font-bold text-white transition-colors hover:bg-sd-cobalt-btn-deep">Log in</button>
+            <button onClick={() => go('/signup')} className="press h-11 rounded-md border border-sd-line-soft bg-sd-surface px-6 text-sm font-bold transition-colors hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text">Create account</button>
           </div>
-          <p className="mt-3 font-mono text-[10px] text-sd-sec-dim">
-            {providers.google || providers.apple
-              ? `Sign in with email — or Continue with ${[providers.google && 'Google', providers.apple && 'Apple'].filter(Boolean).join(' / ')} — to enter the floor.`
-              : 'Sign in with your email and password to enter the floor.'}
-          </p>
+          <p className="mt-3 font-mono text-[10px] text-sd-sec-dim">{providers.google || providers.apple ? 'Email, Google or Apple sign-in.' : 'Email sign-in.'} Certificates verifiable at /verify.</p>
         </section>
-
-        <section className="mt-14">
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-[13px] font-bold uppercase tracking-[0.14em] text-sd-sec">The 21 workspaces</h2>
-            <span className="font-mono text-[10px] text-sd-sec-dim">log in to open the floor</span>
-          </div>
-          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            {MODULES.map(([n, label]) => (
-              <li key={n} className="flex items-center gap-2 rounded-lg border border-sd-line bg-sd-surface/40 px-2.5 py-2">
-                <span className="font-mono text-[10px] font-bold text-sd-cobalt-text">{n}</span>
-                <span className="truncate text-[12px] font-medium text-sd-sec-strong">{label}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <footer className="mt-14 border-t border-sd-line pt-4 font-mono text-[9.5px] uppercase tracking-[0.2em] text-sd-sec-dim">
-          Credentials are verifiable by anyone at /verify — the floor itself is for signed-in learners.
-        </footer>
       </main>
-      <IntroBanner />
     </div>
   )
 }
@@ -186,7 +142,7 @@ export function LandingShell({ children }: { children: React.ReactNode }) {
 function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-sd-base px-4 py-10 text-sd-ink">
-      <main className="w-full max-w-md">
+      <main className="btd-hero w-full" style={{maxWidth:400}}>
         <div className="mb-6 flex items-center gap-3">
           <RangeMark className="h-8 w-8" />
           <div>
@@ -200,7 +156,6 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: str
           <div className="mt-5">{children}</div>
         </div>
       </main>
-      <IntroBanner />
     </div>
   )
 }

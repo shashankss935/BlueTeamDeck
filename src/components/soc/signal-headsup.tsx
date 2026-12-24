@@ -82,7 +82,7 @@ export function SignalHeadsUp({ focusMode }: { focusMode: boolean }) {
   useEffect(() => {
     const read = () => {
       const raw = readStored(HEADSUP_KEY, '')
-      setEnabled(raw === '' ? !LEARN_VIEWS.has(view) : raw !== 'off')
+      setEnabled(raw === 'on') // v242: popups hidden by default, opt-in only
     }
     read()
     window.addEventListener('btd-headsup-change', read)
