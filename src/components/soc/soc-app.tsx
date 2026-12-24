@@ -68,8 +68,13 @@ import { CountUp } from './learn-motion'
 // v211 PERF — lazy module loading (unchanged contract).
 // ============================================================
 const ViewLoading = () => (
-  <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sd-sec-mid">
-    <Loader2 className="h-6 w-6 animate-spin text-sd-cobalt-deep" />
+  <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sd-sec-mid" aria-label="Loading module">
+    <Loader2 className="h-6 w-6 animate-spin text-sd-cobalt-deep motion-reduce:animate-none" />
+    <div className="w-full max-w-xl space-y-2 px-4" aria-hidden>
+      <div className="h-4 w-1/3 rounded bg-sd-line-soft motion-safe:animate-pulse" />
+      <div className="h-24 w-full rounded bg-sd-line-soft/70 motion-safe:animate-pulse" />
+      <div className="h-4 w-2/3 rounded bg-sd-line-soft motion-safe:animate-pulse" />
+    </div>
     <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-sd-sec-mid">loading module…</p>
   </div>
 )
@@ -103,6 +108,9 @@ const ColdcaseView = dynView(() => import('./coldcase-view'), 'ColdcaseView')
 const InterviewView = dynView(() => import('./interview-view'), 'InterviewView')
 const AdminView = dynView(() => import('./admin-view'), 'AdminView')
 const ProfileView = dynView(() => import('./profile-view'), 'ProfileView')
+// v234 (Batches 5-11): proof-board conclusion lab mounted under each
+// module view; renders nothing for modules without labs.
+const ModuleConclusionLab = dynamic(() => import('./module-conclusion-lab').then((m) => ({ default: m.ModuleConclusionLab })), { ssr: false })
 
 const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; group: string }> = [
   { id: 'home', label: 'Home', icon: Home, group: 'Overview' },
@@ -1048,6 +1056,7 @@ export function SocApp() {
                 {view === 'interview' ? <InterviewView /> : null}
                 {view === 'profile' ? <ProfileView /> : null}</ModuleBoundary>
                 {view === 'admin' ? <AdminView /> : null}
+                <ModuleConclusionLab module={view} guideMode={guideMode} />
               </div>
             </div>
           )}

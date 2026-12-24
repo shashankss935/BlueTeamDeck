@@ -18,6 +18,7 @@ import { userForRequest } from '@/lib/soc/auth'
 import { gateLesson } from '@/lib/soc/academy-prereq-gate'
 import type { ActionOutcome } from '@/lib/soc/store'
 import type { ProofSubmission } from '@/lib/soc/proof-board'
+import { gradeModuleLab } from '@/lib/soc/module-labs-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,6 +63,7 @@ type Action =
   | { type: 'new-shift-queue' }
   | { type: 'guided-mode'; enabled: boolean }
   | { type: 'reset' }
+  | { type: 'module-lab'; labId: string; choice: string; confidence?: number | null; proof?: ProofSubmission | null }
 
 export async function POST(req: NextRequest) {
   // v199 U2: platform-wide guard — per-IP throttle (120/min covers the
@@ -144,6 +146,12 @@ export async function POST(req: NextRequest) {
       case 'reset': {
         if (actor?.role !== 'ADMIN') return NextResponse.json({ ok: false, message: 'admin only' }, { status: 403 })
         return ship(await resetProgress())
+      }
+      case 'module-lab': {
+        // v234 (Batches 5-11): module conclusions are proof-gated and
+        // graded server-side; answer keys never ship to the client.
+        const r = gradeModuleLab(String(body.labId ?? ''), String(body.choice ?? ''), body.confidence ?? null, body.proof ?? null)
+        return NextResponse.json(r, { status: r.ok ? 200 : 400 })
       }
       default: return NextResponse.json({ ok: false, message: 'unknown action' }, { status: 400 })
     }
