@@ -39,12 +39,12 @@ model AnalystProfile {
   escalations    Int      @default(0)
   incidentsClosed Int     @default(0)
   playbooksUsed  Int      @default(0)
-  shiftCount     Int      @default(true)
+  shiftCount     Int      @default(0)
   guidedMode     Boolean  @default(true)
   // v26 — the analyst's chosen goal role (Career view "Set as my goal"),
   // persisted so the roadmap and next-action engine stay anchored across reloads
   targetTrack    String?
-  // v30 — personal ATT&CK coverage: JSON { itreId]: count }, one count per
+  // v30 — personal ATT&CK coverage: JSON { [mitreId]: count }, one count per
   // classified alert / completed scenario carrying that technique
   techniqueLog   String?
   // v30 — calibration training log: JSON CalibrationEntry[] (capped in code)
@@ -375,8 +375,8 @@ model InvestigationSession {
   actions      String   @default("[]")
   chat         String   @default("[]")
   grade        String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
   @@unique([sessionId, scenarioId, attemptId])
   @@index([scenarioId])
 }
