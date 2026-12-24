@@ -1,16 +1,70 @@
-# DEPLOY v224 — PROFILE PAGE + ADMIN CONSOLE (add-on on v223)
+# DEPLOY v224 — PROFILE PAGE + ADMIN CONSOLE + v224.1 DB-ENSURE HARDENING
 
 - Date: 2026-12-24 (Asia/Shanghai)
-- Status: **CODE COMPLETE + ALL LOCAL GATES GREEN — TRANSPORT/PUSH BLOCKED**
-  (ZCode Sites credentials rejected this session: `UNAUTHENTICATED` on
-  `zcode-site list`; the v224 parts cannot be uploaded, so the repin was
-  NOT pushed — the no-fabrication rule prohibits a push whose build would
-  fetch parts that are not live. v223 stays the live generation, verified.)
-- Production domain: https://blueteamdeck.vercel.app (unchanged, on v223)
-- Transport: v223 current + byte-verified (parts 200); v224 parts staged
-  at overlay-v224/out/ with PINS.md + scripts/verify-v224-transport.sh ready.
+- Status: **PUSHED — PRODUCTION PENDING THE TRANSPORT QUOTA RESET (2027-01-01)**.
+  The full v224 ship is committed to GitHub main (commits 07a1ea1,
+  80490a0 + the follow-up batches: repinned fetch-overlay, the v224.1
+  hardening pair, both schemas, both test suites, the verify script,
+  this record). The transport site carries the v224 payload byte-
+  verified (function version 24, ALL-GREEN at 07:26 UTC) — but the
+  ZCode Sites account then exhausted its MONTHLY 10 GB traffic quota
+  (10.79/10 GB used, period 2026-12-01→2027-01-01, quotaState exceeded)
+  and now serves 503 to every request, including Vercel builders.
+  Consequence: every build of main fails at the fetch-overlay step
+  (HTTP 503) until the quota resets 2027-01-01 00:00 +08. Production
+  keeps serving the last READY deployment — v223 (dpl_5qoDBGXc) — and
+  is NOT affected: failed builds never touch the running deployment.
+  When the quota resets, the FIRST push-triggered build fetches the
+  pinned v224 parts and ships v224 with zero further action; a one-time
+  scheduled job (2027-01-01) verifies the transport ALL-GREEN, nudges
+  main with a docs commit to trigger the build, and runs the live
+  probes. (Previous session's blocker was rejected Sites credentials;
+  this session's blocker is the quota — the payload itself is fully
+  staged, byte-verified, and 100% pushed.)
+- Production domain: https://blueteamdeck.vercel.app
+- Transport: v224 current generation (4 parts + tar + index, ALL-GREEN),
+  v223 rollback retained, v222 dropped at the ZCode 200 MB package limit
+  (pins preserved in scripts/verify-v222-transport.sh + overlay-v222/out/PINS.md).
 
-## What shipped in the tree (commits 5d1f13d + the gates commits)
+## v224.1 — the DB-ensure hardening (folded into this ship)
+
+Production evidence (Vercel runtime console, 2026-12-21..24, current
+deployment dpl_5qoDBGXc at ship time):
+
+- P1001 "Can't reach database server at `db.prisma.io:5432`" on / and
+  /login — cold-start network misses.
+- P2024 "Timed out fetching a new connection from the connection pool"
+  (pool pinned to connection_limit=2) on /, /api/soc/auth,
+  /api/soc/interview/room.
+- P2028 "Transaction already closed: … 484768 ms passed since the start
+  of the transaction" — a loser's ensure transaction BLOCKED on
+  pg_advisory_xact_lock behind a wedged winner, holding one of the 2
+  pooled connections for 8+ minutes; /api/soc/state hit the 300s lambda
+  timeout 9 times.
+- The P2021 fallout: ShiftSnapshot/ScanRun "table does not exist"
+  (count=71 over 2.5 days, still firing at ship time) — every transiently
+  failed ensure left that instance schema-less for its whole lifetime
+  (schemaReady was a one-shot settled promise), and the guard re-ran its
+  full lock transaction on every cold start even when provisioned.
+
+The fix (src/lib/db-ensure.ts + src/lib/db.ts,
+tests/db-ensure-hardening-v224.test.ts — 10 behavioural tests):
+
+1. FAST PATH — one cheap `SELECT COUNT(*)::int` on _prisma_migrations
+   outside any transaction: provisioned databases answer immediately;
+   the advisory-lock transaction never runs again.
+2. TRY-LOCK — pg_try_advisory_xact_lock (still ::text-cast for the
+   Prisma void-deserializer): a loser exits the transaction instantly,
+   waits briefly, rechecks, and credits the winner — never blocks.
+3. TRANSIENT RETRY — P1001/P1004/P2024/P2028/P2037 (+message classes)
+   retry with 250ms/1s/2s backoff inside the guard; permanent errors
+   (e.g. P2010-class) still fail fast without burning retries.
+4. SELF-HEALING GATE — db.ts's one-shot `schemaReady` promise replaced
+   by a gate that re-arms a failed ensure on a later operation (>=5s
+   throttle, single in-flight attempt): an instance heals itself instead
+   of staying schema-less until the next cold start.
+
+## What shipped in the tree (v224 content)
 
 1. Schema migration `3_profile_admin` (additive-only): ProfileMeta
    (display name, initials/color avatar, public slug, per-section privacy,
@@ -48,38 +102,97 @@
    caps-email normalisation (trim+lowercase on signup/login), generic
    identical errors, show/hide password, caps-lock hint, honest
    provider states.
-7. Tests: 34 new (auth matrix anon/learner/admin, IDOR, privacy
+7. Tests: 34 v224 tests (auth matrix anon/learner/admin, IDOR, privacy
    defaults + link lifecycle, assignment auto-detect, last-admin,
    export content scan, invite single-use/expiry/revoke, caps-email,
-   /signup route, throttle unit). U3 leak sealed. Lockout cross-run
-   poison found and fixed (failed-login rows locked the shared IP).
+   /signup route, throttle unit) + the 10 v224.1 hardening tests.
+   U3 leak sealed. Lockout cross-run poison found and fixed earlier
+   (failed-login rows locked the shared IP).
 
-## Gates (raw)
+## Gates (re-run this session on the exact shipped tree — raw)
 
-- lint: 0 errors · tsc: 0 errors · tests: **2333 pass / 0 fail**
-  (v223 baseline 2297) · build: exit 0, /p/[slug] in the route table
-- runtime smoke: **39/39 PASS** (12 new v224 probes)
-- DOM + visual audit: **42/42 PASS**; contrast evidence light 17.33:1 /
-  dark 15.44:1 / public 16.48:1; 390px no horizontal scroll;
-  screenshots in download/v224-shots/ (8 files)
-- payload: 1396 files, 54.3 MB tar, 4 parts, round-trip verified,
-  0 junk entries. Pins in overlay-v224/out/PINS.md; fetch-overlay.mjs
-  repinned to v224 (v223 retained as rollback in the script comments +
-  verify-v224-transport.sh pins).
+- lint: 0 errors · tsc: 0 errors
+- tests: **2343 pass / 0 fail** (bun test, 179 files; v223 baseline
+  2297, v224 adds 26 profile/admin tests + 10 hardening tests)
+- production build: exit 0, full route table, /p/[slug] present,
+  standalone bundle OK
+- runtime smoke: **39/39 PASS** (scripts/v223-smoke.mjs vs the built
+  standalone server; wall 401, /login + /signup 200, profile lifecycle,
+  admin 403 for learner, sharing lifecycle, export, 413/429)
+- DOM + visual audit: **42/42 PASS** (scripts/v224-dom-audit.mjs;
+  public-page contrast 16.48:1; 390px no horizontal scroll;
+  screenshots in download/v224-shots/)
+- NOTE (test-ordering artifact, not a regression): running the smoke
+  immediately before the DOM audit poisons the audit's fixture signup —
+  the smoke's auth-flood test leaves a 15-minute per-IP lockout row in
+  the shared server DB. Boot a fresh server between the two (or run the
+  audit first). Recorded so nobody re-triages it as a failure.
+- Local-sandbox recovery performed this session: db/custom.db and
+  prisma/db/custom.db were wiped by the recycle — regenerated via
+  scripts/ensure-seed.mjs (schema-only seed), suite self-healed to
+  2343/0. Local git was re-staged + committed (cceec1f) so the payload
+  builder's HEAD-seeded index carried all 32 post-v222 files (the
+  first rebuild without it silently produced a 1364-entry tar missing
+  auth-wall/profile/admin — caught by the entry-count gate).
 
-## TO FINISH THE SHIP (next session, ~10 min)
+## Payload + transport (raw)
 
-1. `node skills/site-deploy/scripts/zcode-site.mjs deploy .zcode-site/stage`
-   — needs working Sites credentials (this session: UNAUTHENTICATED).
-   Stage layout = transport site: parts at site root. Upload the four
-   btd-v224-part-00..03 (from overlay-v224/out/) next to the existing
-   v223 parts, update the index HTML generation note to v224.
-2. `bash scripts/verify-v224-transport.sh` → expect ALL-GREEN (10 OK).
-3. ONE push of the repo delta (fetch-overlay repin + this record +
-   verify script + DEPLOY-v224) to GitHub main via the GitHub MCP
-   push_files path (btd-git-sync). Vercel rebuilds; the overlay fetch
-   self-disables when the tree is complete.
-4. Confirm Vercel READY + zero runtime errors + live proof:
-   anon profile 401, /login Create-account → /signup 200,
-   #/profile renders signed-in, /p/<slug> honors privacy.
-5. Rollback = repin v223 (pins inside verify-v224-transport.sh) + push.
+- overlay-v224/out/: tar 57004808 B (54.4 MB), sha256
+  0789a5997796ac18688785f1a6c95ef68b3d0a517c64c4ce55caceb5af148c82,
+  4 parts (16 MiB × 3 + 6673160 B), round-trip verified,
+  **1400 entries**, junk scan 0 (upload/ download/ db/ tool-results/
+  overlay-* backups/ --width .env all absent).
+- Transport redeployed (ZCode site function version 24, 11 files,
+  113953665 B unpacked) and byte-verified from the public URLs:
+  scripts/verify-v224-transport.sh — **ALL-GREEN** (8/8 parts +
+  concatenated tar + 1400-entry count + v222-404 confirmation +
+  index generation note).
+
+## The push (batched to GitHub main — the payload-channel note)
+
+Slim-repo intersection: 8 changed files (.gitignore, prisma/schema.prisma,
+prisma/schema.sqlite.prisma, scripts/fetch-overlay.mjs repinned to the
+1400-entry v224 generation, src/lib/db-ensure.ts, src/lib/db.ts,
+tests/db-dual-provider-u1.test.ts) + 4 new files
+(prisma/migrations/3_profile_admin/migration.sql, DEPLOY-v224.md,
+scripts/verify-v224-transport.sh, tests/db-ensure-hardening-v224.test.ts).
+Repo-wins merge reproduces the gated tree byte-identically. The MCP
+push_files channel truncates oversized calls, so the ship landed as
+several tight batches (each verified by blob-sha against the local
+gated bytes) — one logical push, several API commits.
+
+## Post-deploy verification (production — as of 2026-12-24)
+
+- The two commits pushed BEFORE the quota tip-over (07a1ea1, 80490a0)
+  triggered production builds dpl_Ht3oeRj + dpl_FfJGad9 — both ERROR
+  at the fetch-overlay step (transport 503). Expected, harmless to the
+  running production.
+- Production serves the v223 AUTH WALL deployment dpl_5qoDBGXc (READY,
+  rollback candidate): live-probed 2026-12-24 — /api/health engine up,
+  anon /api/soc/state 401, /login 200, /signup 200 (raw output in the
+  state file).
+- v224 verification happens on the first post-reset build:
+  deployment READY, runtime-error recheck (the ShiftSnapshot P2021
+  class must stop firing once a successful ensure provisions the
+  missing tables), anon profile 401, learner profile + admin 403,
+  /p/slug privacy lifecycle.
+
+## Rollback
+
+Repin v223 (pins in scripts/verify-v223-transport.sh +
+overlay-v223/out/PINS.md) and push — the v223 parts are retained live
+on the transport site. (Post-reset only: until the quota resets, no
+build can fetch EITHER generation, so production simply stays on the
+running v223 deployment.)
+
+## Remaining user actions (not agent-doable — honest)
+
+- Claim the sole admin (if not done): DEPLOY-v223.md steps a–g
+  (ADMIN_EMAIL env + first matching signup).
+- Disable any throwaway probe learner created during earlier manual
+  production testing: Admin Console → Learners → search → Disable
+  (audit-logged). No probe-account email was recorded anywhere in the
+  sandbox records (the v223 smoke used random `smoke_*@example.test`
+  identifiers against the LOCAL standalone server, which never touched
+  production), so this is a 2-click admin review of the real learner
+  list, not a scripted action.

@@ -46,8 +46,8 @@ import { fileURLToPath } from 'node:url'
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 
-// v222 payload coordinates — the transport site serves the payload
-// as 8 pinned parts (v222 generation + v221 rollback). Overridable for testing via env.
+// v224 payload coordinates — the transport site serves the payload
+// as 4 pinned parts (v224 generation + v223 rollback). Overridable for testing via env.
 // v220 (BATCH 12 — THE FULL SIGNAL DESK v6.1 REDESIGN): the complete
 // UI/UX redesign from the uploaded design preview (BlueTeamDeck-
 // signal-desk-v6-1-design-preview.html), upgraded with the advanced
@@ -74,12 +74,12 @@ const COMPLETE = join(REPO, 'src', 'app', 'layout.tsx')
 // DOM + focus-mode verification on the running dev server in BOTH
 // themes (palette values sampled exact).
 const BASE = process.env.BTD_PARTS_BASE || 'https://btd-src-overlay-poth.zai-ai.site'
-const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '832569f0b6f94ffb88301a06425c588361a4eaf003f42d920c34ae14b6307080'
+const TAR_SHA256 = process.env.BTD_TAR_SHA256 || '0789a5997796ac18688785f1a6c95ef68b3d0a517c64c4ce55caceb5af148c82'
 const PARTS = [
-  ['btd-v224-part-00', '7db2756ed71f3ccfad3d345bc03c6c4ad01cc13fe68873a27a10d52bf3421ec1'],
-  ['btd-v224-part-01', 'd1621dace1e18f651f6891f42caf50a2530e420d64a07a1f29765404545b429d'],
-  ['btd-v224-part-02', '1cb5b46c03e4c53802463fe5ffc1a26b928ea834774f447189c865e62a4eeb74'],
-  ['btd-v224-part-03', '21028441252e206518b361ba785733fd491d60a8426259feb2f1b6b7cf6c7729'],
+  ['btd-v224-part-00', '2fdaccc0814af319aa9cd269e44596e162698537ada5748eb3d87571494b2ab4'],
+  ['btd-v224-part-01', 'e98e5c29f6335b08ac3b1b233cdf03daef44919b242199e0b8e80785b0872137'],
+  ['btd-v224-part-02', 'b02763dd483828937f5a35c26705215849154daefc917e8253d009506cd0ccd3'],
+  ['btd-v224-part-03', '564ab48876c2521d47ab518709bad12083a4e42cb40902e420fae883437079ea'],
 ]
 
 if (existsSync(COMPLETE)) {
@@ -124,7 +124,7 @@ if (tarGot !== TAR_SHA256) {
   console.error(`[fetch-overlay] FATAL: concatenated tar sha256 mismatch — expected ${TAR_SHA256}, got ${tarGot}`)
   process.exit(1)
 }
-console.log('[fetch-overlay] full v222 tar verified — unpacking (repo files win)')
+console.log('[fetch-overlay] full v224 tar verified — unpacking (repo files win)')
 
 // Extract to a staging dir, then merge-copy with no-clobber semantics:
 // descend into directories, skip files that already exist, so files
