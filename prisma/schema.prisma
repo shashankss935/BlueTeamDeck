@@ -116,9 +116,9 @@ model ScanRun {
   targetFindingId String?
   startedAt       DateTime
   durationMs      Int       @default(20000)
-  completedAt     DateTime?
+  completedAt      DateTime?
   newFindings     String    @default("[]")  // JSON finding ids
-  newResolved     String    @default("[]")  // JSON finding ids
+  newResolved     String    @default("[]") // JSON finding ids
 }
 
 // v17 — live SOC state snapshot (alerts, incidents, shift, playbook runs).
@@ -405,7 +405,7 @@ model User {
   passwordHash      String
   displayName       String?
   role              String    @default("LEARNER") // ADMIN | LEARNER — no other values
-  disabled          Boolean   @default(false)
+  disabled          Boolean  @default(false)
   /// set on every password change — password change revokes all OTHER sessions
   passwordChangedAt DateTime?
   createdAt         DateTime  @default(now())
@@ -513,4 +513,81 @@ model Certificate {
   scaledScore Int?
   issuedAt    DateTime @default(now())
   @@unique([userId, examId])
+}
+
+/// v224 (PROFILE PAGE): one row per account — display identity, avatar
+/// preference, per-section public-profile privacy, share slug. Absent row
+/// = all defaults (initials avatar, sharing OFF, every section Private).
+model ProfileMeta {
+  id               String   @id // = User.id
+  displayName      String?
+  avatarInitials   String?  // explicit initials override (<=3 chars)
+  avatarColor      String?  // Signal Desk palette token name for the ring
+  publicSlug       String?  @unique // opaque share slug; null = sharing OFF
+  publicEnabled    Boolean  @default(false)
+  /// JSON per-section map: { identity: 0|1, rank: 0|1, badges: 0|1, skills: 0|1,
+  /// activity: 0|1, completions: 0|1, certificates: 0|1, extCerts: 0|1,
+  /// social: 0|1, streak: 0|1, recruiter: 0|1 } — 1 = public. Default all 0.
+  privacy          String   @default("{}")
+  prefsJson        String   @default("{}") // profile-scoped prefs (theme override etc.)
+  updatedAt        DateTime @updatedAt
+  updatedAt_       DateTime @default(now())
+}
+
+/// v224 (ADMIN CONSOLE 8A): an assignment from the sole admin to one
+/// learner (or all). Completion is AUTO-DETECTED from real graded rows
+/// (ExamAttempt passed / LessonProgress complete / Certificate issued /
+/// TrainingAttempt graded) — never a manual tick-box.
+model Assignment {
+  id          String    @id
+  learnerId   String?   // null = all current learners (broadcast)
+  kind        String    // 'academy-lesson' | 'academy-course' | 'exam' | 'training' | 'hunt' | 'coldcase' | 'alert-set'
+  refId       String    // lesson/course/exam/scenario id
+  title       String
+  note        String?
+  dueAt       DateTime?
+  createdBy   String
+  cancelledAt DateTime?
+  completedAt DateTime? // stamped on auto-detection; derived daily, never manual
+  createdAt   DateTime  @default(now())
+  @@index([learnerId])
+  @@index([kind, refId])
+}
+
+/// v224 (ADMIN CONSOLE 8A): single-use expiring invite links (role is
+/// always LEARNER — never any other value). Consumed or expired rows are
+/// refused at claim time.
+model Invite {
+  id          String    @id
+  email       String    // normalised target email (display-only for the admin)
+  tokenHash   String    @unique // SHA-256 of the opaque invite token
+  createdBy   String
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+/// v224 (BENCHMARK PROFILE): self-reported external certification
+/// (Security+/CySA+/SC-200...) — clearly labelled self-reported, never
+/// counted toward rank, level or skills.
+model ExternalCert {
+  id         String   @id
+  userId     String
+  name       String
+  issuer     String
+  obtainedAt DateTime
+  verifyUrl  String?
+  createdAt  DateTime @default(now())
+  @@index([userId])
+}
+
+/// v224 (BENCHMARK PROFILE): optional public social links (validated
+/// https URLs, rel=noopener when rendered).
+model SocialLink {
+  id        String  @id
+  userId    String
+  provider  String // 'github' | 'linkedin'
+  url       String
+  createdAt DateTime @default(now())
+  @@unique([userId, provider])
 }
