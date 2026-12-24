@@ -34,6 +34,8 @@ import {
 import { cn } from '@/lib/utils'
 import type { AlertView } from '@/lib/soc/store'
 import { InvestigationCoach } from './investigation-coach'
+import { ProofBoardPanel } from './proof-board'
+import { evaluateProofGate, type ProofSubmission } from '@/lib/soc/proof-board'
 import { GuideLoopPanel, GuideModeSwitcher } from './guide-loop'
 import type { GroundTruth, Severity } from '@/lib/soc/shared/ids'
 import type { AnalystLevel } from '@/lib/soc/training/types'
@@ -491,8 +493,6 @@ const STEP_TONE: Record<StepState, { ring: string; dot: string; label: string }>
 // classification records the confidence the analyst actually stated instead
 // of a hardcoded number that skews the calibration report (Career view).
 const confByAlert = new Map<string, number>()
-// bulk close-as-FP has no per-alert slider — it states the default
-const BULK_CONFIDENCE = 75
 
 function ActionsPane({ alert: a }: { alert: AlertView }) {
   const { act, guideMode } = useSoc()
@@ -505,6 +505,8 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
   const [busy, setBusy] = useState(false)
   // v66: which step the analyst pinned open (null = follow the workflow)
   const [pinned, setPinned] = useState<number | null>(null)
+  const [proof, setProof] = useState<ProofSubmission | null>(null)
+  const proofGate = evaluateProofGate(proof ? { ...proof, confidence: conf } : null, a.severity)
 
   const done = a.status === 'Resolved'
   const escalated = a.status === 'Escalated'
@@ -649,19 +651,28 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
               <p className="mt-1 text-[9px] leading-snug text-sd-sec-dim">Stated before you see the verdict — accuracy vs confidence is your calibration report (Career view).</p>
             </div>
           ) : null}
+          {!a.classification ? (
+            <div className="mb-2">
+              <ProofBoardPanel alert={a as unknown as Record<string, any>} guideMode={guideMode || 'guided'} confidence={conf} disabled={busy || done} onChange={setProof} />
+            </div>
+          ) : a.proof?.grade ? (
+            <div className="mb-2 rounded border border-sd-line bg-sd-surface/50 px-2 py-1.5 text-[10px] text-sd-sec-mid">
+              Proof-chain grade: evidence {a.proof.grade.evidenceQuality}/100 · pivot efficiency {a.proof.grade.pivotEfficiency}/100 · calibration {a.proof.grade.calibration}/100. {a.proof.grade.explanation}
+            </div>
+          ) : null}
           <div className="space-y-1.5">
             {(['True Positive', 'False Positive', 'Benign True Positive'] as GroundTruth[]).map((g) => (
               <Button
                 key={g} variant="outline" size="sm"
-                disabled={busy || done || !!a.classification || ((guideMode === 'learn' || guideMode === 'guided') && !a.guide?.discriminatingEvidence)}
-                title={((guideMode === 'learn' || guideMode === 'guided') && !a.guide?.discriminatingEvidence) ? 'Learn/Guided: pass the stage-6 submit gate in the guide panel first' : undefined}
+                disabled={busy || done || !!a.classification || !proofGate.ok || ((guideMode === 'learn' || guideMode === 'guided') && !a.guide?.discriminatingEvidence)}
+                title={!proofGate.ok ? `Proof gate: ${proofGate.missing[0] ?? 'pin proof first'}` : ((guideMode === 'learn' || guideMode === 'guided') && !a.guide?.discriminatingEvidence) ? 'Learn/Guided: pass the stage-6 submit gate in the guide panel first' : undefined}
                 className={cn(
                   'h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs',
                   g === 'True Positive' && 'hover:border-sd-sevcrit-btn-soft/60 hover:text-sd-sevcrit',
                   g === 'False Positive' && 'hover:border-sd-sec/60 hover:text-sd-ink-2',
                   g === 'Benign True Positive' && 'hover:border-sd-mint/60 hover:text-sd-mint-text',
                 )}
-                onClick={() => void run({ type: 'classify', alertId: a.id, classification: g, confidence: conf })}
+                onClick={() => void run({ type: 'classify', alertId: a.id, classification: g, confidence: conf, proof: proof ? { ...proof, confidence: conf } : null })}
               >
                 {g === 'True Positive' ? <Radar className="h-3.5 w-3.5 text-sd-sevcrit" /> : g === 'False Positive' ? <CheckCircle2 className="h-3.5 w-3.5 text-sd-sec" /> : <BookOpen className="h-3.5 w-3.5 text-sd-mint" />}
                 {g}
@@ -1140,11 +1151,8 @@ export function TriageView() {
       } else if (action === 'tp' || action === 'btp' || action === 'fp') {
         if (!sel.classification && sel.status !== 'Resolved') {
           const classification = action === 'tp' ? 'True Positive' : action === 'btp' ? 'Benign True Positive' : 'False Positive'
-          if ((guideMode === 'learn' || guideMode === 'guided') && !sel.guide?.discriminatingEvidence) {
-            pushNotif('warn', 'Submit gate: name the discriminating record in the guide panel first (Learn/Guided modes).')
-          } else {
-            void act({ type: 'classify', alertId: sel.id, classification, confidence: confByAlert.get(sel.id) ?? 75 })
-          }
+          void classification
+          pushNotif('warn', 'Proof gate: pin evidence on the proof board, complete the falsification check, then submit the verdict from the Classify step.')
         }
       } else if (action === 'escalate') {
         if (sel.status !== 'Resolved' && sel.status !== 'Escalated') {
@@ -1170,12 +1178,14 @@ export function TriageView() {
       ? checkedList.filter((a) => !a.classification && a.status !== 'Resolved')
       : checkedList.filter((a) => a.status !== 'Resolved' && a.status !== 'Escalated')
     if (!targets.length) return
+    if (kind === 'fp') {
+      pushNotif('warn', 'Proof gate: bulk close-as-FP is disabled — each verdict needs its own pinned proof board and falsification check in Alert Triage.')
+      return
+    }
     setBulkBusy(true)
     let ok = 0
     for (const a of targets) {
-      const r = kind === 'fp'
-        ? await act({ type: 'classify', alertId: a.id, classification: 'False Positive', confidence: BULK_CONFIDENCE })
-        : await act({ type: 'escalate', alertId: a.id, tier: 1 })
+      const r = await act({ type: 'escalate', alertId: a.id, tier: 1 })
       if (r?.ok) ok += 1
     }
     setBulkBusy(false)

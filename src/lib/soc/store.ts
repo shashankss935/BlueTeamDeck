@@ -42,6 +42,7 @@ import { capstoneKey } from '@/lib/soc/academy-progress'
 import { recordCalibration, recordTechnique } from '@/lib/soc/insights'
 import { sealColdCases } from '@/lib/soc/coldcase'
 import type { PlatformMetricsData } from '@/lib/soc/platform-metrics'
+import { evaluateProofGate, gradeDisposition, type ProofSubmission } from '@/lib/soc/proof-board'
 
 export interface TriageNote { at: string; by: string; text: string }
 export interface TimelineEntry { at: string; by: string; text: string }
@@ -84,6 +85,9 @@ export interface PlatformAlert extends EngineAlert {
    * one included. Purely triage metadata for the queue's noise chip; the
    * fingerprint itself is computed server-side and never ships. */
   repeatCount?: number
+  /* v233: learner proof board + falsification + proof-chain grade,
+   * stored at classify time (learner's own record, no ground truth). */
+  proof?: ProofSubmission & { grade?: ReturnType<typeof gradeDisposition> }
 }
 
 /** What the browser may hold for any alert: the full shape MINUS the fields
@@ -1160,12 +1164,42 @@ export function buildDebriefFor(a: PlatformAlert, ctx: { correct: boolean; confi
   }
 }
 
-export async function classifyAlert(alertId: string, classification: GroundTruth, confidence?: number, guide?: { mode?: string; discriminatingEvidence?: string }): Promise<ActionResult> {
+export async function classifyAlert(alertId: string, classification: GroundTruth, confidence?: number, guide?: { mode?: string; discriminatingEvidence?: string; proof?: ProofSubmission | null }): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
   const a = s.alerts.get(alertId)
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.classification) return { ok: false, message: `Already classified as ${a.classification}` }
+  // v233 proof gate (server-side): when a proof submission is supplied
+  // (the action API always requires one), the verdict is rejected below
+  // the severity-scaled minimum — pinned items, independent sources,
+  // against/unknown, scope/baseline/business pivots, falsification
+  // actually checked, and stated confidence. No mutation on rejection.
+  if (guide && 'proof' in guide) {
+    const proof = guide.proof ?? null
+    const gate = evaluateProofGate(
+      proof ? { ...proof, confidence: proof.confidence ?? confidence ?? null } : null,
+      a.severity,
+    )
+    if (!gate.ok) {
+      return { ok: false, kind: 'bad', alert: a, message: `Proof gate: verdict not accepted yet — ${gate.missing.join('; ')}.` }
+    }
+    const clean = (t: unknown, n: number) => scrubRawLogSpoilers(String(t ?? '')).slice(0, n)
+    a.proof = {
+      board: (proof!.board ?? []).slice(0, 24).map((x) => ({
+        id: clean(x.id, 120), claim: clean(x.claim, 400), source: clean(x.source, 120),
+        sourceKind: clean(x.sourceKind, 40), timestamp: clean(x.timestamp, 60),
+        reliability: x.reliability === 'high' || x.reliability === 'low' ? x.reliability : 'medium',
+        simulated: true, column: x.column === 'against' || x.column === 'unknown' ? x.column : 'for',
+        why: clean(x.why, 200),
+      })),
+      falsification: { statement: clean(proof!.falsification?.statement, 400), checkedPivot: (proof!.falsification?.checkedPivot ?? '') as ProofSubmission['falsification']['checkedPivot'] },
+      confidence: proof!.confidence ?? confidence ?? null,
+      pivotsRun: (proof!.pivotsRun ?? []).slice(0, 40),
+      closureNote: proof!.closureNote ? clean(proof!.closureNote, 600) : undefined,
+    }
+    a.proof.grade = gradeDisposition(classification, a.groundTruth, a.proof.confidence, a.proof)
+  }
   const now = new Date().toISOString()
   // v43 — the shift window auto-arms on the first classification (see
   // autoArmShift): the triage that opens the window counts into it, so the

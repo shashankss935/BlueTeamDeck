@@ -21,6 +21,8 @@ import { useWire, wireFailed, WireError } from './wire-gate' // v211: honest err
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type { MailAnalystData } from '@/lib/soc/ai-tasks'
 import type { MailMessage } from '@/lib/soc/shared/mail-message'
+import { ProofBoardPanel } from './proof-board'
+import { evaluateProofGate, type ProofSubmission } from '@/lib/soc/proof-board'
 
 interface DetonationMini {
   deviceId: string
@@ -106,7 +108,7 @@ function AUTH_ROWS(m: { from: string; replyTo?: string | null; messageId: string
 }
 
 export function MailView() {
-  const { setView, selectAlert, setIntelSeed } = useSoc()
+  const { setView, selectAlert, setIntelSeed, alerts, guideMode } = useSoc()
   // v211: the mailbox wire moves to the shared useWire gate — the old code
   // set `wire` only when the response was ok inside a SILENT catch, so any
   // failure (cold serverless start, 500, dropped request) left the view on
@@ -122,6 +124,8 @@ export function MailView() {
   // v22: graded disposition without leaving the mailbox
   const [dispoBusy, setDispoBusy] = useState(false)
   const [dispoMsg, setDispoMsg] = useState<string | null>(null)
+  const [proof, setProof] = useState<ProofSubmission | null>(null)
+  const [proofConf, setProofConf] = useState(75)
   // v24: mailbox search + triage filters; bench search
   const [q, setQ] = useState('')
   const [mailFilter, setMailFilter] = useState<'all' | 'dmarc-fail' | 'attachments' | 'campaign' | 'detonated' | 'untriaged'>('all')
@@ -211,13 +215,27 @@ export function MailView() {
   const openInTriage = (alertId: string) => { selectAlert(alertId); setView('triage') }
   const pivotIntel = (value: string) => { setIntelSeed({ value, from: sel?.alertId ?? selCase?.alertId ?? 'mail' }); setView('intel') }
 
+  const proofPanelFor = (alertId: string) => {
+    const a = alerts.find((x) => x.id === alertId)
+    if (!a) return <p className="mt-1 text-[10px] text-sd-sec-mid">Proof gate: open this alert in Alert Triage to pin evidence before filing a verdict.</p>
+    const gate = evaluateProofGate(proof ? { ...proof, confidence: proofConf } : null, a.severity)
+    return (
+      <div className="mt-2 w-full space-y-1">
+        <label className="flex items-center gap-2 text-[10px] text-sd-sec">Confidence {proofConf}%
+          <input type="range" min={50} max={100} step={5} value={proofConf} aria-label="Confidence" onChange={(e) => setProofConf(Number(e.target.value))} className="h-1 flex-1 accent-sd-cobalt-deep" />
+        </label>
+        <ProofBoardPanel key={alertId} alert={a as unknown as Record<string, any>} guideMode={guideMode || 'guided'} confidence={proofConf} disabled={dispoBusy} onChange={setProof} />
+        {!gate.ok ? <p className="text-[10px] text-sd-sevhigh-text">Verdict locked until proof gate met: {gate.missing[0]}</p> : null}
+      </div>
+    )
+  }
   // v22: file the disposition straight from the mail workbench — same graded
   // classify pipeline as Alert Triage (XP, accuracy and streaks all count).
   const classify = async (alertId: string, classification: 'True Positive' | 'False Positive' | 'Benign True Positive') => {
     setDispoBusy(true)
     setDispoMsg(null)
     try {
-      const r = await fetch('/api/soc/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'classify', alertId, classification }) })
+      const r = await fetch('/api/soc/action', { method: 'POST', headers: { 'content-type': 'application/json', 'x-btd-guide-mode': guideMode || 'guided' }, body: JSON.stringify({ type: 'classify', alertId, classification, confidence: proofConf, guideMode: guideMode || 'guided', proof: proof ? { ...proof, confidence: proofConf } : null }) })
       const j = (await r.json()) as { ok: boolean; message: string }
       setDispoMsg(j.message)
       await load()
@@ -582,7 +600,7 @@ export function MailView() {
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {([['True Positive', 'border-sd-sevcrit-btn/50 text-sd-sevcrit-btn hover:bg-sd-sevcrit-btn/15 dark:text-sd-sevcrit-soft'], ['False Positive', 'border-sd-mint/50 text-sd-mint-text hover:bg-sd-mint/15 dark:text-sd-mint-text'], ['Benign True Positive', 'border-sd-sevhigh-btn/50 text-sd-sevhigh-text hover:bg-sd-sevhigh-btn/15 dark:text-sd-sevhigh']] as const).map(([label, tone]) => (
-                          <button key={label} disabled={dispoBusy}
+                          <button key={label} disabled={dispoBusy || !evaluateProofGate(proof ? { ...proof, confidence: proofConf } : null, sel?.severity ?? selCase?.severity ?? 'Medium').ok}
                             className={cn('rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50', tone)}
                             onClick={() => void classify(sel.alertId, label)}>
                             {label}
@@ -591,6 +609,7 @@ export function MailView() {
                       </div>
                     )}
                   </div>
+                  {!sel.classification ? proofPanelFor(sel.alertId) : null}
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     {sel.phishReported ? (
                       <span className="inline-flex items-center gap-1 rounded border border-sd-mint/40 bg-sd-mint/10 px-2 py-1 text-[10px] font-bold text-sd-mint-text"><Flag className="h-3 w-3" /> reported to SEC — gateway campaign pull filed</span>
@@ -875,7 +894,7 @@ export function MailView() {
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {([['True Positive', 'border-sd-sevcrit-btn/50 text-sd-sevcrit-btn hover:bg-sd-sevcrit-btn/15 dark:text-sd-sevcrit-soft'], ['False Positive', 'border-sd-mint/50 text-sd-mint-text hover:bg-sd-mint/15 dark:text-sd-mint-text'], ['Benign True Positive', 'border-sd-sevhigh-btn/50 text-sd-sevhigh-text hover:bg-sd-sevhigh-btn/15 dark:text-sd-sevhigh']] as const).map(([label, tone]) => (
-                          <button key={label} disabled={dispoBusy}
+                          <button key={label} disabled={dispoBusy || !evaluateProofGate(proof ? { ...proof, confidence: proofConf } : null, sel?.severity ?? selCase?.severity ?? 'Medium').ok}
                             className={cn('rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50', tone)}
                             onClick={() => void classify(selCase.alertId, label)}>
                             {label}
@@ -884,6 +903,7 @@ export function MailView() {
                       </div>
                     )}
                   </div>
+                  {!selCase.classification ? proofPanelFor(selCase.alertId) : null}
                   {dispoMsg ? <p className="mt-1 text-[10px] font-semibold text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">{dispoMsg}</p> : null}
                 </div>
 

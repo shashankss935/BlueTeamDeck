@@ -17,11 +17,12 @@ import { guard } from '@/lib/soc/request-guard'
 import { userForRequest } from '@/lib/soc/auth'
 import { gateLesson } from '@/lib/soc/academy-prereq-gate'
 import type { ActionOutcome } from '@/lib/soc/store'
+import type { ProofSubmission } from '@/lib/soc/proof-board'
 
 export const dynamic = 'force-dynamic'
 
 type Action =
-  | { type: 'classify'; alertId: string; classification: GroundTruth; confidence?: number; guideMode?: string; discriminatingEvidence?: string }
+  | { type: 'classify'; alertId: string; classification: GroundTruth; confidence?: number; guideMode?: string; discriminatingEvidence?: string; proof?: ProofSubmission | null }
   | { type: 'investigate'; alertId: string }
   | { type: 'note'; alertId: string; text: string }
   | { type: 'alert-delete'; alertId: string }
@@ -81,7 +82,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(r)
     }
     switch (body.type) {
-      case 'classify': return ship(await classifyAlert(body.alertId, body.classification, body.confidence, { mode: body.guideMode, discriminatingEvidence: body.discriminatingEvidence }))
+      case 'classify': {
+        // v233: verdicts through the API are proof-gated server-side.
+        // Missing proof is rejected here; insufficient proof is rejected
+        // in classifyAlert against the severity-scaled minimum.
+        if (!body.proof) return NextResponse.json({ ok: false, kind: 'bad', message: 'Proof gate: pin evidence on the proof board (FOR/AGAINST/UNKNOWN), complete the falsification check, and state confidence before submitting a verdict.' }, { status: 400 })
+        return ship(await classifyAlert(body.alertId, body.classification, body.confidence, { mode: body.guideMode, discriminatingEvidence: body.discriminatingEvidence, proof: body.proof }))
+      }
       case 'investigate': return ship(await startInvestigation(body.alertId))
       case 'note': return ship(await addNote(body.alertId, body.text))
       case 'alert-delete': return ship(deleteAlert(body.alertId))
