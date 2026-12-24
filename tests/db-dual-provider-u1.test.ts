@@ -100,7 +100,7 @@ describe('U1 baseline migration provisions production Postgres', () => {
     for (const name of models) {
       // v213: models may span several committed migrations (0_init +
       // 1_multiuser_identity) — the runtime guard applies them all in order
-      const re = new RegExp(`CREATE TABLE "${name}"`, 'i')
+      const re = new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?"${name}"`, 'i')
       expect(re.test(allSql)).toBe(true)
     }
   })

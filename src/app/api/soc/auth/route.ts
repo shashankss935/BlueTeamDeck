@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { guard } from '@/lib/soc/request-guard'
 import {
-  SESSION_COOKIE, sessionCookieOptions, sessionExpiry, mintSession, destroySession, userForRequest,
-  registerUser, registerWithEmail, loginByIdentifier, changePassword, listSessions,
-  revokeUserSessions, validateNewPassword, authEvent, ipHashFor, type Actor,
+  SESSION_COOKIE, REFRESH_COOKIE, sessionCookieOptions, mintSessionPair, rotateRefreshToken,
+  destroySession, userForRequest, registerUser, registerWithEmail, loginByIdentifier, changePassword,
+  listSessions, revokeUserSessions, validateNewPassword, authEvent, ipHashFor, type Actor,
 } from '@/lib/soc/auth'
 
 export const dynamic = 'force-dynamic'
@@ -12,30 +12,29 @@ export const dynamic = 'force-dynamic'
 /**
  * v213 (MULTIUSER) — learner account surface.
  * v223 (AUTH WALL) — email signup, email-or-username login, lockout,
- * password change, own-session management, provider status. POST stays
- * auth: 'public' (it is how you get a session); the self-service
- * actions resolve the actor themselves and 401 without one.
+ * password change, own-session management, provider status.
+ * v230 — rotating refresh token cookie (btd_refresh) with reuse detection.
  *
  * POST { action: 'register', identifier, password, displayName? }
- *      — email signup when the identifier is an email (min 10 chars),
- *        legacy username signup otherwise (v213 Academy compat).
- *        Duplicate-email responses return ok:true without a user/cookie.
- * POST { action: 'login', identifier, password } — email or username,
- *        generic errors, dummy-hash timing, temporary lockout.
- * POST { action: 'logout' } → destroys the session row + clears the cookie.
+ * POST { action: 'login', identifier, password }
+ * POST { action: 'refresh' } — rotates session + refresh token atomically
+ * POST { action: 'logout' } → destroys the session family + clears cookies.
  * POST { action: 'change-password', current, next } — revokes all OTHER sessions.
  * POST { action: 'sessions' } → the actor's active sessions (device hints).
  * POST { action: 'revoke-other-sessions' } → keep this one, kill the rest.
  * GET  → { user, role, providers } — the current actor or null, plus the
  *        honest OAuth provider configuration state for the login UI.
- *
- * Platform guard on every POST (throttle + body cap). Register/login are
- * deliberately tight (10/min per IP) — brute-force shaping, not a
- * human-pace limit. The DB-backed lockout layer sits on top.
  */
 
 function actorView(u: Actor) {
-  return { id: u.id, username: u.username, email: u.email ?? null, displayName: u.displayName ?? null, role: u.role }
+  return {
+    id: u.id,
+    username: u.username,
+    email: u.email ?? null,
+    displayName: u.displayName ?? null,
+    role: u.role,
+    ...(u.isGuest ? { isGuest: true } : {}),
+  }
 }
 
 /** Honest provider states for the login UI: a provider is offered only
@@ -52,13 +51,17 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ ok: true, user: user ? actorView(user) : null, providers: providerStatus() })
 }
 
-function sessionTokenFrom(req: NextRequest): string | null {
+function cookieFrom(req: NextRequest, name: string): string | null {
   const cookieHeader = req.headers.get('cookie') ?? ''
   for (const part of cookieHeader.split(';')) {
     const [k, ...v] = part.trim().split('=')
-    if (k === SESSION_COOKIE) return v.join('=')
+    if (k === name) return v.join('=')
   }
   return null
+}
+
+function sessionTokenFrom(req: NextRequest): string | null {
+  return cookieFrom(req, SESSION_COOKIE)
 }
 
 export async function POST(req: NextRequest) {
@@ -90,9 +93,10 @@ export async function POST(req: NextRequest) {
         await consumeInvite(b.invite)
       }
       await authEvent('signup', { identifier: r.user.email, userId: r.user.id, ipHash: ip, ok: true, detail: 'email signup' })
-      const token = await mintSession(r.user.id)
+      const pair = await mintSessionPair(r.user.id)
       const res = NextResponse.json({ ok: true, user: actorView({ ...r.user, role: r.user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER' }), message: `Welcome — your progress saves to your account.` }, { status: 201 })
-      res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(sessionExpiry()))
+      res.cookies.set(SESSION_COOKIE, pair.token, sessionCookieOptions(pair.expiresAt))
+      res.cookies.set(REFRESH_COOKIE, pair.refreshToken, sessionCookieOptions(pair.absoluteExpiresAt))
       return res
     }
     // legacy username signup (v213 Academy account-bar compat) — still
@@ -106,9 +110,10 @@ export async function POST(req: NextRequest) {
       await consumeInvite(b.invite)
     }
     await authEvent('signup', { identifier: r.user.username, userId: r.user.id, ipHash: ip, ok: true, detail: 'username signup' })
-    const token = await mintSession(r.user.id)
+    const pair = await mintSessionPair(r.user.id)
     const res = NextResponse.json({ ok: true, user: actorView({ ...r.user, role: 'LEARNER' }), message: `Welcome, ${r.user.username} — your Academy progress is now saved to your account.` }, { status: 201 })
-    res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(sessionExpiry()))
+    res.cookies.set(SESSION_COOKIE, pair.token, sessionCookieOptions(pair.expiresAt))
+    res.cookies.set(REFRESH_COOKIE, pair.refreshToken, sessionCookieOptions(pair.absoluteExpiresAt))
     return res
   }
 
@@ -116,9 +121,25 @@ export async function POST(req: NextRequest) {
     const identifier = b.identifier ?? b.email ?? b.username
     const r = await loginByIdentifier(identifier, b.password, ip)
     if ('error' in r) return NextResponse.json({ ok: false, message: r.error }, { status: r.status })
-    const token = await mintSession(r.user.id)
+    const pair = await mintSessionPair(r.user.id)
     const res = NextResponse.json({ ok: true, user: actorView({ ...r.user, role: r.user.role }), message: `Signed in as ${r.user.username}.` })
-    res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(sessionExpiry()))
+    res.cookies.set(SESSION_COOKIE, pair.token, sessionCookieOptions(pair.expiresAt))
+    res.cookies.set(REFRESH_COOKIE, pair.refreshToken, sessionCookieOptions(pair.absoluteExpiresAt))
+    return res
+  }
+
+  if (action === 'refresh') {
+    const rt = cookieFrom(req, REFRESH_COOKIE) ?? ''
+    const r = await rotateRefreshToken(rt)
+    if (!r.ok) {
+      const res = NextResponse.json({ ok: false, message: 'session expired — please sign in again' }, { status: 401 })
+      res.cookies.set(SESSION_COOKIE, '', { ...sessionCookieOptions(), expires: new Date(0) })
+      res.cookies.set(REFRESH_COOKIE, '', { ...sessionCookieOptions(), expires: new Date(0) })
+      return res
+    }
+    const res = NextResponse.json({ ok: true, expiresAt: r.expiresAt.toISOString() })
+    res.cookies.set(SESSION_COOKIE, r.token, sessionCookieOptions(r.expiresAt))
+    res.cookies.set(REFRESH_COOKIE, r.refreshToken, sessionCookieOptions(r.absoluteExpiresAt))
     return res
   }
 
@@ -127,6 +148,7 @@ export async function POST(req: NextRequest) {
     if (token) await destroySession(token).catch(() => {})
     const res = NextResponse.json({ ok: true, user: null, message: 'Signed out.' })
     res.cookies.set(SESSION_COOKIE, '', { ...sessionCookieOptions(), expires: new Date(0) })
+    res.cookies.set(REFRESH_COOKIE, '', { ...sessionCookieOptions(), expires: new Date(0) })
     return res
   }
 

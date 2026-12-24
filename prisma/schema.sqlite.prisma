@@ -412,12 +412,20 @@ model User {
 /// live sessions). The legacy raw-token rows were deleted by the
 /// v223 migration (forced re-login, one time).
 model AuthSession {
-  id         String   @id
-  userId     String
-  createdAt  DateTime @default(now())
-  expiresAt  DateTime
-  lastSeenAt DateTime @default(now())
+  id                String    @id
+  userId            String
+  familyId          String?
+  refreshHash       String?   @unique
+  refreshRotatedAt  DateTime?
+  absoluteExpiresAt DateTime?
+  isGuest           Boolean   @default(false)
+  guestLinkId       String?
+  createdAt         DateTime  @default(now())
+  expiresAt         DateTime
+  lastSeenAt        DateTime  @default(now())
   @@index([userId])
+  @@index([familyId])
+  @@index([guestLinkId])
 }
 
 /// v223: one row per linked login method — password, Google, Apple.
@@ -585,4 +593,53 @@ model SocialLink {
   url       String
   createdAt DateTime @default(now())
   @@unique([userId, provider])
+}
+
+/// v230: admin-generated shareable guest invite links (hashed tokens only).
+model GuestLink {
+  id             String    @id
+  label          String
+  note           String?
+  tokenHash      String    @unique
+  createdBy      String
+  expiresAt      DateTime
+  maxUses        Int       @default(1)
+  usedCount      Int       @default(0)
+  revokedAt      DateTime?
+  lastUsedAt     DateTime?
+  allowedModules String?
+  createdAt      DateTime  @default(now())
+  @@index([expiresAt])
+}
+
+/// v230: usage log for guest invite links (hashed IP only, never tokens).
+model GuestEvent {
+  id          String   @id
+  guestLinkId String?
+  kind        String // 'generated' | 'opened' | 'session-created' | 'converted' | 'expired' | 'revoked' | 'rejected'
+  ipHash      String?
+  detail      String?
+  at          DateTime @default(now())
+  @@index([guestLinkId, at])
+}
+
+/// v230: guest and learner feedback submitted to the sole-admin Feedback Inbox.
+model FeedbackItem {
+  id           String   @id
+  source       String // 'guest' | 'learner'
+  userId       String?
+  guestLinkId  String?
+  guestLabel   String?
+  module       String?
+  rating       Int?
+  tried        String?
+  worked       String?
+  confusing    String?
+  bugs         String?
+  suggestions  String?
+  contactEmail String?
+  status       String   @default("new") // 'new' | 'read' | 'actioned'
+  createdAt    DateTime @default(now())
+  @@index([status, createdAt])
+  @@index([guestLinkId])
 }

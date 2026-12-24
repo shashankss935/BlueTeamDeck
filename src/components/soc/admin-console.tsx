@@ -29,7 +29,7 @@ import { RangeMark } from './logo'
 import { Button } from '@/components/ui/button'
 import {
   Loader2, Users, ClipboardList, UserPlus, Activity, Server, FileText, Download,
-  Copy, Check, XCircle, ChevronRight, Printer,
+  Copy, Check, XCircle, ChevronRight, Printer, Link2, MessageSquare,
 } from 'lucide-react'
 
 /* ---------------- types (mirror the API) ---------------- */
@@ -49,6 +49,17 @@ interface ConsoleAssignment {
 
 interface ConsoleInvite {
   id: string; email: string; expiresAt: string; consumedAt: string | null; createdAt: string
+}
+
+interface ConsoleGuestLink {
+  id: string; label: string; note: string | null; maxUses: number; usedCount: number; usesLeft: number
+  expiresAt: string; revokedAt: string | null; lastUsedAt: string | null; createdAt: string
+}
+
+interface ConsoleFeedbackItem {
+  id: string; source: string; guestLabel: string | null; module: string | null; rating: number | null
+  tried: string | null; worked: string | null; confusing: string | null; bugs: string | null
+  suggestions: string | null; contactEmail: string | null; status: string; createdAt: string
 }
 
 interface ConsoleAnalytics {
@@ -100,7 +111,7 @@ const fmtDateTime = (iso: string | null | undefined) => {
 
 /* ---------------- the console ---------------- */
 
-type Tab = 'learners' | 'assignments' | 'invites' | 'analytics' | 'system'
+type Tab = 'learners' | 'assignments' | 'invites' | 'guest-links' | 'feedback' | 'analytics' | 'system'
 
 export function AdminConsole() {
   const [tab, setTab] = useState<Tab>('learners')
@@ -114,6 +125,9 @@ export function AdminConsole() {
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteLink, setInviteLink] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [guestLinks, setGuestLinks] = useState<ConsoleGuestLink[] | null>(null)
+  const [feedbackItems, setFeedbackItems] = useState<ConsoleFeedbackItem[] | null>(null)
+  const [feedbackUnread, setFeedbackUnread] = useState(0)
   const [analytics, setAnalytics] = useState<ConsoleAnalytics | null>(null)
   const [system, setSystem] = useState<ConsoleSystem | null>(null)
   const [peopleReport, setPeopleReport] = useState<Record<string, unknown> | null>(null)
@@ -157,6 +171,24 @@ export function AdminConsole() {
     } catch { setInvites(null) }
   }, [api])
 
+  const loadGuestLinks = useCallback(async () => {
+    try {
+      const j = (await api('guest-links')) as { guestLinks?: ConsoleGuestLink[] }
+      setGuestLinks(j.guestLinks ?? [])
+    } catch { setGuestLinks(null) }
+  }, [api])
+
+  const loadFeedback = useCallback(async (filters?: { status?: string; source?: string }) => {
+    try {
+      const extra: Record<string, string> = {}
+      if (filters?.status) extra.status = filters.status
+      if (filters?.source) extra.source = filters.source
+      const j = (await api('feedback', extra)) as { items?: ConsoleFeedbackItem[]; unread?: number }
+      setFeedbackItems(j.items ?? [])
+      setFeedbackUnread(j.unread ?? 0)
+    } catch { setFeedbackItems(null) }
+  }, [api])
+
   const loadAnalytics = useCallback(async () => {
     try {
       const j = (await api('analytics')) as { analytics?: ConsoleAnalytics }
@@ -175,12 +207,14 @@ export function AdminConsole() {
     void loadLearners()
     void loadAssignments()
     void loadInvites()
-  }, [loadLearners, loadAssignments, loadInvites])
+    void loadFeedback()
+  }, [loadLearners, loadAssignments, loadInvites, loadFeedback])
 
   useEffect(() => {
+    if (tab === 'guest-links' && !guestLinks) void loadGuestLinks()
     if (tab === 'analytics' && !analytics) void loadAnalytics()
     if (tab === 'system' && !system) void loadSystem()
-  }, [tab, analytics, system, loadAnalytics, loadSystem])
+  }, [tab, guestLinks, analytics, system, loadGuestLinks, loadAnalytics, loadSystem])
 
   const openDrill = useCallback(async (u: ConsoleUser) => {
     setBusy(true); setDrill(null); setPeopleReport(null); setReportFor(null); setMsg(null)
@@ -208,6 +242,8 @@ export function AdminConsole() {
     ['learners', 'Learners & drill-down', Users],
     ['assignments', 'Assignments', ClipboardList],
     ['invites', 'Invites', UserPlus],
+    ['guest-links', 'Guest links', Link2],
+    ['feedback', feedbackUnread > 0 ? `Feedback (${feedbackUnread})` : 'Feedback', MessageSquare],
     ['analytics', 'Analytics', Activity],
     ['system', 'System & health', Server],
   ]
@@ -411,6 +447,12 @@ export function AdminConsole() {
           )}
         </div>
       ) : null}
+
+      {/* ---- guest links tab ---- */}
+      {tab === 'guest-links' ? <GuestLinksTab links={guestLinks} reload={loadGuestLinks} post={post} setMsg={setMsg} /> : null}
+
+      {/* ---- feedback inbox tab ---- */}
+      {tab === 'feedback' ? <FeedbackTab items={feedbackItems} unread={feedbackUnread} reload={loadFeedback} post={post} setMsg={setMsg} /> : null}
 
       {/* ---- analytics tab ---- */}
       {tab === 'analytics' ? (
@@ -677,3 +719,250 @@ function Drilldown({ record, onClose }: { record: LearnerRecord; onClose: () => 
     </div>
   )
 }
+
+/* ---------------- guest links tab (v230 admin-only shareable links) ---------------- */
+
+function GuestLinksTab({ links, reload, post, setMsg }: {
+  links: ConsoleGuestLink[] | null
+  reload: () => Promise<void>
+  post: (b: Record<string, unknown>) => Promise<{ ok: boolean; status: number; j: Record<string, unknown> }>
+  setMsg: (m: string | null) => void
+}) {
+  const [label, setLabel] = useState('')
+  const [note, setNote] = useState('')
+  const [maxUses, setMaxUses] = useState('1')
+  const [expiresHours, setExpiresHours] = useState('168')
+  const [creating, setCreating] = useState(false)
+  const [createdUrl, setCreatedUrl] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  const now = Date.now()
+
+  return (
+    <div>
+      <p className="mb-2 text-[11px] leading-relaxed text-sd-sec">
+        Shareable guest-access links (no public guest button exists anywhere). Tokens are 192-bit random, SHA-256 hashed at rest, and displayed ONCE at creation. Guest sessions stay strictly isolated as LEARNER-role sandboxes and expire or purge automatically when revoked.
+      </p>
+      <div className="mb-3 grid gap-2 rounded-lg border border-sd-line-soft bg-sd-surface p-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Label (required)</span>
+          <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Hiring panel demo" maxLength={80} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Note (optional)</span>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Internal reminder" maxLength={400} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Max uses (1–100)</span>
+          <input type="number" min={1} max={100} value={maxUses} onChange={(e) => setMaxUses(e.target.value)} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Expires in hours (168 = 7d)</span>
+          <input type="number" min={1} max={720} value={expiresHours} onChange={(e) => setExpiresHours(e.target.value)} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
+        </label>
+        <div className="sm:col-span-2">
+          <Button
+            size="sm"
+            disabled={creating || !label.trim()}
+            onClick={async () => {
+              setCreating(true); setMsg(null); setCreatedUrl(null)
+              const { ok, status, j } = await post({
+                action: 'guest-link-create',
+                label: label.trim(),
+                note: note.trim() || null,
+                maxUses: Number(maxUses) || 1,
+                expiresInHours: Number(expiresHours) || 168,
+              })
+              if (ok) {
+                setCreatedUrl(String(j.url ?? ''))
+                setLabel(''); setNote('')
+                await reload()
+              } else {
+                setMsg(String(j.message ?? `guest link failed (HTTP ${status})`))
+              }
+              setCreating(false)
+            }}
+          >
+            <Link2 className="h-3.5 w-3.5" aria-hidden /> Generate guest link
+          </Button>
+        </div>
+      </div>
+
+      {createdUrl ? (
+        <div className="mb-3 rounded-lg border border-sd-mint/40 bg-sd-mint/5 p-2.5">
+          <div className="mb-1 font-mono text-[9.5px] font-bold uppercase tracking-wider text-sd-mint-text">Copy now — shown once (hashed at rest)</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 truncate font-mono text-[11px]">{typeof window !== 'undefined' ? window.location.origin : ''}{createdUrl}</code>
+            <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}${createdUrl}`).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }) }}>
+              {copied ? <Check className="h-3 w-3" aria-hidden /> : <Copy className="h-3 w-3" aria-hidden />} {copied ? 'copied' : 'copy'}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {links === null ? (
+        <p className="text-[12px] text-sd-sec-mid">loading guest links…</p>
+      ) : links.length === 0 ? (
+        <p className="text-[12px] text-sd-sec-mid">no guest links yet</p>
+      ) : (
+        <ul className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
+          {links.map((gl) => {
+            const expired = new Date(gl.expiresAt).getTime() <= now
+            const exhausted = gl.usesLeft <= 0
+            const badge = gl.revokedAt ? 'revoked' : expired ? 'expired' : exhausted ? 'exhausted' : 'active'
+            return (
+              <li key={gl.id} className="rounded border border-sd-line-soft bg-sd-surface p-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-sd-ink-2">{gl.label}</span>
+                  <span className={`rounded px-1.5 font-mono text-[9px] font-bold uppercase ${badge === 'active' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-sevcrit-btn/15 text-sd-sevcrit'}`}>{badge}</span>
+                  <span className="font-mono text-[9.5px] text-sd-sec-mid">{gl.usesLeft}/{gl.maxUses} left ({gl.usedCount} used)</span>
+                  <span className="font-mono text-[9px] text-sd-sec-dim">expires {fmtDateTime(gl.expiresAt)}{gl.lastUsedAt ? ` · last used ${fmtDateTime(gl.lastUsedAt)}` : ''}</span>
+                </div>
+                {gl.note ? <p className="mt-1 text-[10.5px] text-sd-sec-mid">{gl.note}</p> : null}
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {badge === 'active' ? (
+                    <>
+                      <button
+                        onClick={async () => { await post({ action: 'guest-link-extend', id: gl.id, extraHours: 168 }); await reload() }}
+                        className="rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-strong hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text"
+                      >
+                        +7 days
+                      </button>
+                      <button
+                        onClick={async () => {
+                          if (!window.confirm(`Revoke "${gl.label}"? Live guest sessions on this link are purged immediately.`)) return
+                          await post({ action: 'guest-link-revoke', id: gl.id })
+                          await reload()
+                        }}
+                        className="rounded border border-sd-sevcrit-btn/30 px-1.5 py-0.5 text-[9px] font-semibold text-sd-sevcrit hover:border-sd-sevcrit-btn/60"
+                      >
+                        revoke
+                      </button>
+                    </>
+                  ) : null}
+                  <button
+                    onClick={async () => {
+                      if (!window.confirm(`Delete guest link "${gl.label}" and its audit events?`)) return
+                      await post({ action: 'guest-link-delete', id: gl.id })
+                      await reload()
+                    }}
+                    className="rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-mid hover:border-sd-sevcrit-btn/50 hover:text-sd-sevcrit"
+                  >
+                    delete
+                  </button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/* ---------------- feedback inbox tab (v230 admin-only) ---------------- */
+
+function FeedbackTab({ items, unread, reload, post, setMsg }: {
+  items: ConsoleFeedbackItem[] | null
+  unread: number
+  reload: (filters?: { status?: string; source?: string }) => Promise<void>
+  post: (b: Record<string, unknown>) => Promise<{ ok: boolean; status: number; j: Record<string, unknown> }>
+  setMsg: (m: string | null) => void
+}) {
+  const [statusFilter, setStatusFilter] = useState('')
+  const [sourceFilter, setSourceFilter] = useState('')
+
+  const exportParams = new URLSearchParams({ view: 'export-feedback' })
+  if (statusFilter) exportParams.set('status', statusFilter)
+  if (sourceFilter) exportParams.set('source', sourceFilter)
+
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="font-mono text-[10px] uppercase tracking-wider text-sd-sec-mid">{unread} unread</span>
+        <select
+          aria-label="Filter feedback by status"
+          value={statusFilter}
+          onChange={(e) => { const v = e.target.value; setStatusFilter(v); void reload({ status: v || undefined, source: sourceFilter || undefined }) }}
+          className="h-8 rounded-md border border-sd-line-soft bg-sd-surface px-2 text-[11px]"
+        >
+          <option value="">All statuses</option>
+          <option value="new">New</option>
+          <option value="read">Read</option>
+          <option value="actioned">Actioned</option>
+        </select>
+        <select
+          aria-label="Filter feedback by source"
+          value={sourceFilter}
+          onChange={(e) => { const v = e.target.value; setSourceFilter(v); void reload({ status: statusFilter || undefined, source: v || undefined }) }}
+          className="h-8 rounded-md border border-sd-line-soft bg-sd-surface px-2 text-[11px]"
+        >
+          <option value="">All sources</option>
+          <option value="guest">Guest</option>
+          <option value="learner">Learner</option>
+        </select>
+        <a
+          href={`/api/soc/admin/console?${exportParams.toString()}`}
+          className="press flex min-h-8 items-center gap-1.5 rounded-md border border-sd-line-soft bg-sd-surface px-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid hover:text-sd-ink"
+        >
+          <Download className="h-3 w-3" aria-hidden /> CSV
+        </a>
+      </div>
+
+      {items === null ? (
+        <p className="text-[12px] text-sd-sec-mid">loading feedback…</p>
+      ) : items.length === 0 ? (
+        <p className="text-[12px] text-sd-sec-mid">no feedback submissions match these filters</p>
+      ) : (
+        <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
+          {items.map((it) => (
+            <li key={it.id} className="rounded border border-sd-line-soft bg-sd-surface p-2.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-sd-cobalt/10 px-1.5 font-mono text-[9px] font-bold uppercase text-sd-cobalt-text">{it.source}</span>
+                {it.guestLabel ? <span className="font-semibold text-sd-ink-2">{it.guestLabel}</span> : null}
+                {it.module ? <span className="font-mono text-[9.5px] text-sd-sec-mid">module: {it.module}</span> : null}
+                {it.rating !== null ? <span className="font-mono text-[9.5px] font-bold text-sd-orange-ink">{it.rating}/5</span> : null}
+                <span className={`rounded px-1.5 font-mono text-[9px] uppercase ${it.status === 'new' ? 'bg-sd-orange-btn/15 text-sd-orange-ink' : 'bg-sd-base text-sd-sec-mid'}`}>{it.status}</span>
+                <span className="font-mono text-[9px] text-sd-sec-dim">{fmtDateTime(it.createdAt)}</span>
+              </div>
+              <div className="mt-1.5 space-y-0.5 text-[11px] leading-relaxed text-sd-sec">
+                {it.tried ? <p><strong>Tried:</strong> {it.tried}</p> : null}
+                {it.worked ? <p><strong>Worked:</strong> {it.worked}</p> : null}
+                {it.confusing ? <p><strong>Confusing:</strong> {it.confusing}</p> : null}
+                {it.bugs ? <p><strong>Bugs:</strong> {it.bugs}</p> : null}
+                {it.suggestions ? <p><strong>Suggestions:</strong> {it.suggestions}</p> : null}
+                {it.contactEmail ? <p className="font-mono text-[10px] text-sd-sec-mid">Contact: {it.contactEmail}</p> : null}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(['new', 'read', 'actioned'] as const).filter((s) => s !== it.status).map((s) => (
+                  <button
+                    key={s}
+                    onClick={async () => {
+                      const { ok, status } = await post({ action: 'feedback-status', id: it.id, status: s })
+                      if (!ok) setMsg(`feedback update failed (HTTP ${status})`)
+                      await reload({ status: statusFilter || undefined, source: sourceFilter || undefined })
+                    }}
+                    className="rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec-strong hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text"
+                  >
+                    mark {s}
+                  </button>
+                ))}
+                <button
+                  onClick={async () => {
+                    if (!window.confirm('Delete this feedback entry permanently?')) return
+                    await post({ action: 'feedback-delete', id: it.id })
+                    await reload({ status: statusFilter || undefined, source: sourceFilter || undefined })
+                  }}
+                  className="rounded border border-sd-sevcrit-btn/30 px-1.5 py-0.5 text-[9px] font-semibold text-sd-sevcrit hover:border-sd-sevcrit-btn/60"
+                >
+                  delete
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+

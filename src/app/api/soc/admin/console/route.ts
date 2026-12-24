@@ -8,6 +8,10 @@ import {
   learnerRecordFor, peopleReportOf, learnersCsv, systemStatus,
   createInvite, listInvites, revokeInvite, ASSIGNMENT_KINDS, type AssignmentKind,
 } from '@/lib/soc/admin-console'
+import {
+  createGuestLink, listGuestLinks, revokeGuestLink, extendGuestLink, deleteGuestLink,
+  listFeedback, updateFeedbackStatus, deleteFeedback, feedbackToCsv,
+} from '@/lib/soc/guest'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +26,9 @@ export const dynamic = 'force-dynamic'
  * GET ?view=assignments       → all assignments (overdue flagged client-side)
  * GET ?view=analytics         → engagement + content + pass-rate analytics
  * GET ?view=invites           → outstanding invites
+ * GET ?view=guest-links       → admin-only shareable guest links
+ * GET ?view=feedback          → guest/learner feedback inbox (+ unread count)
+ * GET ?view=export-feedback   → CSV download of feedback items
  * GET ?view=system            → system health + env status BY NAME ONLY
  * GET ?view=report&id=…       → per-learner people report (printable)
  * GET ?view=export-learners   → CSV download of the learner table
@@ -30,6 +37,12 @@ export const dynamic = 'force-dynamic'
  *   assignment-cancel { id }
  *   invite-create { email }  → copyable link (no email service configured)
  *   invite-revoke  { id }
+ *   guest-link-create { label, note?, expiresInHours?, maxUses? }
+ *   guest-link-revoke { id }
+ *   guest-link-extend { id, extraHours? }
+ *   guest-link-delete { id }
+ *   feedback-status   { id, status }
+ *   feedback-delete   { id }
  *   public-disable { userId } — admin abuse lever on a learner's public link
  *   force-reset     { userId } — proxied to the users route's reset flow
  */
@@ -54,7 +67,7 @@ export async function GET(req: NextRequest) {
         orderBy: [{ createdAt: 'desc' }],
         select: { id: true, username: true, email: true, displayName: true, role: true, disabled: true, createdAt: true, lastLoginAt: true },
       }),
-      db.authSession.findMany({ where: { expiresAt: { gt: now } }, select: { userId: true } }),
+      db.authSession.findMany({ where: { expiresAt: { gt: now }, refreshRotatedAt: null }, select: { userId: true } }),
       db.analystProfile.findMany({ where: { id: { startsWith: 'user:' } }, select: { id: true, xp: true } }),
       db.examAttempt.groupBy({ by: ['userId'], _count: { _all: true } }),
       db.profileMeta.findMany({ select: { id: true, publicEnabled: true, publicSlug: true } }),
@@ -96,6 +109,33 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: true, invites: await listInvites() })
   }
 
+  if (view === 'guest-links') {
+    return NextResponse.json({ ok: true, guestLinks: await listGuestLinks() }, { headers: { 'cache-control': 'no-store' } })
+  }
+
+  if (view === 'feedback') {
+    const status = url.searchParams.get('status')
+    const source = url.searchParams.get('source')
+    const data = await listFeedback({ status, source })
+    return NextResponse.json({ ok: true, ...data }, { headers: { 'cache-control': 'no-store' } })
+  }
+
+  if (view === 'export-feedback') {
+    const status = url.searchParams.get('status')
+    const source = url.searchParams.get('source')
+    const data = await listFeedback({ status, source })
+    await audit(g.actor!.id, 'export-feedback', null, `CSV export of ${data.items.length} feedback item(s)`)
+    const csv = feedbackToCsv(data.items as unknown as Array<Record<string, unknown>>)
+    return new NextResponse(csv, {
+      status: 200,
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': `attachment; filename="blueteamdeck-feedback-${new Date().toISOString().slice(0, 10)}.csv"`,
+        'cache-control': 'no-store',
+      },
+    })
+  }
+
   if (view === 'system') {
     let engineReachable = false
     try {
@@ -117,7 +157,7 @@ export async function GET(req: NextRequest) {
     const now = new Date()
     const [users, sessions, profiles, attempts] = await Promise.all([
       db.user.findMany({ orderBy: [{ createdAt: 'desc' }], select: { id: true, username: true, email: true, displayName: true, role: true, disabled: true, createdAt: true, lastLoginAt: true } }),
-      db.authSession.findMany({ where: { expiresAt: { gt: now } }, select: { userId: true } }),
+      db.authSession.findMany({ where: { expiresAt: { gt: now }, refreshRotatedAt: null }, select: { userId: true } }),
       db.analystProfile.findMany({ where: { id: { startsWith: 'user:' } }, select: { id: true, xp: true } }),
       db.examAttempt.groupBy({ by: ['userId'], _count: { _all: true } }),
     ])
@@ -181,6 +221,45 @@ export async function POST(req: NextRequest) {
     case 'invite-revoke': {
       await revokeInvite(admin.id, b.id as string)
       await audit(admin.id, 'invite-revoke', null, `invite ${b.id} revoked`)
+      return NextResponse.json({ ok: true })
+    }
+    case 'guest-link-create': {
+      const r = await createGuestLink(admin.id, {
+        label: b.label,
+        note: b.note,
+        expiresInHours: b.expiresInHours,
+        maxUses: b.maxUses,
+      })
+      if (!r.ok) return NextResponse.json({ ok: false, message: r.error }, { status: 400 })
+      await audit(admin.id, 'guest-link-create', null, `guest link created: ${r.label} (maxUses=${r.maxUses})`)
+      return NextResponse.json(r, { status: 201, headers: { 'cache-control': 'no-store' } })
+    }
+    case 'guest-link-revoke': {
+      const r = await revokeGuestLink(String(b.id ?? ''))
+      if (!r.ok) return NextResponse.json({ ok: false, message: r.error }, { status: 404 })
+      await audit(admin.id, 'guest-link-revoke', null, `guest link ${b.id} revoked`)
+      return NextResponse.json({ ok: true })
+    }
+    case 'guest-link-extend': {
+      const r = await extendGuestLink(String(b.id ?? ''), b.extraHours)
+      if (!r.ok) return NextResponse.json({ ok: false, message: r.error }, { status: 404 })
+      await audit(admin.id, 'guest-link-extend', null, `guest link ${b.id} extended to ${r.expiresAt}`)
+      return NextResponse.json({ ok: true, expiresAt: r.expiresAt })
+    }
+    case 'guest-link-delete': {
+      await deleteGuestLink(String(b.id ?? ''))
+      await audit(admin.id, 'guest-link-delete', null, `guest link ${b.id} deleted`)
+      return NextResponse.json({ ok: true })
+    }
+    case 'feedback-status': {
+      const r = await updateFeedbackStatus(String(b.id ?? ''), String(b.status ?? ''))
+      if (!r.ok) return NextResponse.json({ ok: false, message: r.error }, { status: 400 })
+      await audit(admin.id, 'feedback-status', null, `feedback ${b.id} -> ${b.status}`)
+      return NextResponse.json({ ok: true })
+    }
+    case 'feedback-delete': {
+      await deleteFeedback(String(b.id ?? ''))
+      await audit(admin.id, 'feedback-delete', null, `feedback ${b.id} deleted`)
       return NextResponse.json({ ok: true })
     }
     case 'public-disable': {

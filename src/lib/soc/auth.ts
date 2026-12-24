@@ -36,7 +36,9 @@ import { db } from '@/lib/db'
 import { clientIpFromHeaders } from './request-guard'
 
 export const SESSION_COOKIE = 'btd_session'
+export const REFRESH_COOKIE = 'btd_refresh'
 export const SESSION_DAYS = 30
+export const SESSION_SLIDING_DAYS = 14
 
 /** The shape every actor-needing route passes around. */
 export interface Actor {
@@ -45,6 +47,8 @@ export interface Actor {
   email?: string | null
   displayName?: string | null
   role: 'ADMIN' | 'LEARNER'
+  isGuest?: boolean
+  guestLinkId?: string | null
 }
 
 // ---------------- password hashing (scrypt) ----------------
@@ -105,23 +109,110 @@ export function validateNewPassword(password: unknown): string | null {
   return null
 }
 
-// ---------------- sessions (hashed at rest) ----------------
-export function sessionExpiry(): Date {
-  return new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
+// ---------------- sessions (hashed at rest + refresh rotation) ----------------
+export function sessionExpiry(days = SESSION_DAYS): Date {
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000)
 }
 
 const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex')
 
 /** Mint a fresh session row for a user; returns the RAW cookie token
  * (the row id is the sha256 of it — hashed at rest). */
-export async function mintSession(userId: string): Promise<string> {
+export async function mintSession(
+  userId: string,
+  opts?: { isGuest?: boolean; guestLinkId?: string | null; expiresAt?: Date },
+): Promise<string> {
+  const pair = await mintSessionPair(userId, opts)
+  return pair.token
+}
+
+/** Mint a session + rotating refresh token bound to a single familyId.
+ *  Both tokens are stored SHA-256 hashed at rest. */
+export async function mintSessionPair(
+  userId: string,
+  opts?: { isGuest?: boolean; guestLinkId?: string | null; expiresAt?: Date; familyId?: string },
+): Promise<{ token: string; refreshToken: string; expiresAt: Date; absoluteExpiresAt: Date }> {
   const raw = randomBytes(32).toString('hex')
-  await db.authSession.create({ data: { id: sha256Hex(raw), userId, expiresAt: sessionExpiry() } })
-  return raw
+  const refreshRaw = randomBytes(32).toString('hex')
+  const abs = opts?.expiresAt ?? sessionExpiry(SESSION_DAYS)
+  const slide = new Date(Math.min(abs.getTime(), sessionExpiry(SESSION_SLIDING_DAYS).getTime()))
+  await db.authSession.create({
+    data: {
+      id: sha256Hex(raw),
+      userId,
+      familyId: opts?.familyId ?? randomUUID(),
+      refreshHash: sha256Hex(refreshRaw),
+      expiresAt: slide,
+      absoluteExpiresAt: abs,
+      isGuest: !!opts?.isGuest,
+      guestLinkId: opts?.guestLinkId ?? null,
+    },
+  })
+  return { token: raw, refreshToken: refreshRaw, expiresAt: slide, absoluteExpiresAt: abs }
+}
+
+/** Rotate a refresh token atomically. If a previously-rotated session's
+ *  refresh token (reuse) is presented, the entire familyId is killed. */
+export async function rotateRefreshToken(
+  refreshToken: string,
+): Promise<{ ok: true; token: string; refreshToken: string; expiresAt: Date; absoluteExpiresAt: Date; userId: string } | { ok: false; reason: 'invalid' | 'expired' | 'reused' | 'disabled' }> {
+  if (!refreshToken || refreshToken.length < 32) return { ok: false, reason: 'invalid' }
+  const hash = sha256Hex(refreshToken)
+  const now = new Date()
+  const session = await db.authSession.findUnique({ where: { refreshHash: hash } })
+  if (!session) return { ok: false, reason: 'invalid' }
+
+  // Reuse detection: this refresh token was already rotated once!
+  if (session.refreshRotatedAt) {
+    if (session.familyId) {
+      await db.authSession.deleteMany({ where: { familyId: session.familyId } }).catch(() => {})
+    } else {
+      await db.authSession.deleteMany({ where: { id: session.id } }).catch(() => {})
+    }
+    await authEvent('session', { userId: session.userId, ok: false, detail: 'refresh token reuse detected — session family revoked' })
+    return { ok: false, reason: 'reused' }
+  }
+
+  const abs = session.absoluteExpiresAt ?? session.expiresAt
+  if (abs.getTime() <= now.getTime() || session.expiresAt.getTime() <= now.getTime()) {
+    await db.authSession.deleteMany({ where: { id: session.id } }).catch(() => {})
+    return { ok: false, reason: 'expired' }
+  }
+  const user = await db.user.findUnique({ where: { id: session.userId } })
+  if (!user || user.disabled) {
+    await db.authSession.deleteMany({ where: { userId: session.userId } }).catch(() => {})
+    return { ok: false, reason: 'disabled' }
+  }
+
+  // Mark old row rotated atomically (prevents concurrent double-use race)
+  const marked = await db.authSession.updateMany({
+    where: { id: session.id, refreshRotatedAt: null },
+    data: { refreshRotatedAt: now },
+  })
+  if (marked.count !== 1) {
+    if (session.familyId) {
+      await db.authSession.deleteMany({ where: { familyId: session.familyId } }).catch(() => {})
+    }
+    return { ok: false, reason: 'reused' }
+  }
+
+  const next = await mintSessionPair(session.userId, {
+    isGuest: session.isGuest,
+    guestLinkId: session.guestLinkId,
+    expiresAt: abs,
+    familyId: session.familyId ?? randomUUID(),
+  })
+  return { ok: true, token: next.token, refreshToken: next.refreshToken, expiresAt: next.expiresAt, absoluteExpiresAt: next.absoluteExpiresAt, userId: session.userId }
 }
 
 export async function destroySession(token: string): Promise<void> {
-  await db.authSession.deleteMany({ where: { id: sha256Hex(token) } })
+  const hash = sha256Hex(token)
+  const existing = await db.authSession.findUnique({ where: { id: hash }, select: { familyId: true } }).catch(() => null)
+  if (existing?.familyId) {
+    await db.authSession.deleteMany({ where: { familyId: existing.familyId } })
+  } else {
+    await db.authSession.deleteMany({ where: { id: hash } })
+  }
 }
 
 export async function revokeUserSessions(userId: string, exceptToken?: string | null): Promise<number> {
@@ -133,7 +224,7 @@ export async function revokeUserSessions(userId: string, exceptToken?: string | 
 
 export async function listSessions(userId: string) {
   const rows = await db.authSession.findMany({
-    where: { userId, expiresAt: { gt: new Date() } },
+    where: { userId, refreshRotatedAt: null, expiresAt: { gt: new Date() } },
     orderBy: { lastSeenAt: 'desc' },
     select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true },
   })
@@ -234,7 +325,9 @@ export async function userForRequest(req: Request): Promise<Actor | null> {
   if (!token || token.length < 32) return null
   const session = await db.authSession.findUnique({ where: { id: sha256Hex(token) } })
   if (!session) return null
-  if (session.expiresAt.getTime() < Date.now()) {
+  if (session.refreshRotatedAt) return null
+  const abs = session.absoluteExpiresAt ?? session.expiresAt
+  if (session.expiresAt.getTime() < Date.now() || abs.getTime() < Date.now()) {
     await db.authSession.deleteMany({ where: { id: sha256Hex(token) } }).catch(() => {})
     return null
   }
@@ -246,14 +339,20 @@ export async function userForRequest(req: Request): Promise<Actor | null> {
     return null
   }
   if (Date.now() - session.lastSeenAt.getTime() > 60_000) {
-    await db.authSession.update({ where: { id: sha256Hex(token) }, data: { lastSeenAt: new Date() } }).catch(() => {})
+    const nextSlide = new Date(Math.min(abs.getTime(), sessionExpiry(SESSION_SLIDING_DAYS).getTime()))
+    await db.authSession.update({
+      where: { id: sha256Hex(token) },
+      data: { lastSeenAt: new Date(), expiresAt: nextSlide },
+    }).catch(() => {})
   }
   return {
     id: user.id,
     username: user.username,
     email: user.email,
     displayName: user.displayName,
-    role: user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER',
+    role: session.isGuest ? 'LEARNER' : (user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER'),
+    isGuest: session.isGuest,
+    guestLinkId: session.guestLinkId,
   }
 }
 
