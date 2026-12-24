@@ -71,7 +71,7 @@ export function GuidePin() {
   return (
     <div
       data-testid="guide-mode-switch"
-      className="tip flex items-center gap-2 rounded-md border border-sd-line/60 bg-sd-surface/60 px-2.5 py-1.5"
+      className="tip flex shrink-0 items-center gap-1.5 rounded-md border border-sd-line/60 bg-sd-surface/60 px-1.5 py-1 sm:gap-2 sm:px-2.5 sm:py-1.5"
       data-tip={guided
         ? 'Guide mode ON — every module teaches: how it works + how to investigate. Click the switch for exam conditions.'
         : 'Guide mode OFF — exam conditions, no guides anywhere. Click the switch to turn teaching back on.'}

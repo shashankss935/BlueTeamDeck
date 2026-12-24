@@ -159,3 +159,26 @@ html:not(.dark) [class*="text-gray-4"],html:not(.dark) [class*="text-slate-4"]{c
 .dark [class*="text-gray-6"],.dark [class*="text-slate-6"]{color:#e2e8f0!important}
 /* Sticky headers/footers respect safe areas */
 header[class*="sticky"],header[class*="fixed"]{padding-top:env(safe-area-inset-top,0px)}
+
+/* === v238 marked-photo fixes ===
+   Root cause: v231 blanket coarse-pointer min-height inflated header
+   icon buttons, switches (green donut), segmented controls and selects.
+   Touch targets stay >=40px only for primary/nav actions. */
+@media (pointer:coarse){
+  header button,header a[href],[role="switch"],[role="radio"],[role="tab"]{min-height:36px!important}
+  [role="switch"]{width:38px!important;height:22px!important;min-height:22px!important;flex:none}
+  header select,select{font-size:14px!important;min-height:36px!important}
+  input,textarea{font-size:16px!important}
+}
+header svg{flex:none}
+h1{font-size:clamp(1.25rem,4.5vw,1.75rem)}
+@media(max-width:640px){body{font-size:15px}h1{font-size:clamp(1.2rem,6vw,1.5rem);line-height:1.2}}
+/* Dark guide/teal banners + raw logs + submit gate contrast */
+.dark [class*="bg-sd-mint"],.dark [class*="bg-emerald"],.dark [class*="bg-teal"]{color:#eafff5}
+.dark pre,.dark code{color:#ffd9c2}
+pre{white-space:pre-wrap;word-break:break-word}
+button:disabled{opacity:.75}
+html:not(.dark) button:disabled{color:#5c4633}
+/* Academy reading measure + exam/catalog cards, all sizes */
+article p,article li{max-width:72ch}
+@media(max-width:768px){article p,article li{font-size:15px;line-height:1.65}}

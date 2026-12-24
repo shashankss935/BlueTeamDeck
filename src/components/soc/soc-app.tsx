@@ -235,10 +235,10 @@ function XpRing({ xp, level, gain }: { xp: number; level: ReturnType<typeof leve
   const frac = level.next ? Math.min(1, Math.max(0, (xp - level.min) / (level.next.min - level.min))) : 1
   return (
     <div
-      className="tip relative hidden shrink-0 sm:block"
+      className="tip relative hidden shrink-0 lg:block"
       data-tip={level.next ? `${level.name} — ${level.next.min - xp} XP to ${level.next.name}` : `${level.name} — top rank reached`}
     >
-      <svg viewBox="0 0 40 40" width="40" height="40" className="-rotate-90" aria-hidden>
+      <svg viewBox="0 0 40 40" width="36" height="36" className="h-9 w-9 -rotate-90" aria-hidden>
         <circle cx="20" cy="20" r={R} fill="none" stroke="var(--soft)" strokeWidth="3" />
         <circle
           cx="20" cy="20" r={R} fill="none"
@@ -705,9 +705,9 @@ export function SocApp() {
 
       {/* ---------- shellhead: topbar + contextbar (Signal Desk) ---------- */}
       <div className="glass z-30 shrink-0 border-b">
-        <header className="flex h-[52px] items-center gap-3 px-3 sm:px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <RangeMark className="h-9 w-9 text-sd-ink" />
+        <header className="flex h-[52px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
+          <div className="flex shrink-0 items-center gap-2">
+            <RangeMark className="h-8 w-8 shrink-0 text-sd-ink sm:h-9 sm:w-9" />
             <div className="leading-tight">
               <div className="whitespace-nowrap text-[15px] font-extrabold tracking-tight text-sd-ink">BlueTeam<span className="text-sd-orange-btn">Deck</span></div>
               <div className="hidden font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-mid sm:block">Learn the desk. Work the signal.</div>
@@ -720,10 +720,10 @@ export function SocApp() {
           <button
             onClick={() => setPaletteOpen(true)}
             aria-label="Search modules, alerts, lessons… (Ctrl K)"
-            className="press glass-btn flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border px-3 text-left text-[12px] text-sd-sec-mid hover:text-sd-sec-strong md:max-w-[420px]"
+            className="press glass-btn ml-auto flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-md border px-0 text-left text-[12px] text-sd-sec-mid hover:text-sd-sec-strong md:ml-0 md:w-auto md:min-w-0 md:flex-1 md:justify-start md:px-3 md:max-w-[420px]"
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Search modules, alerts, lessons…</span>
+            <span className="hidden truncate md:inline">Search modules, alerts, lessons…</span>
             <kbd className="kbd-sd ml-auto hidden shrink-0 md:inline">Ctrl K</kbd>
           </button>
 
@@ -838,7 +838,7 @@ export function SocApp() {
               aria-label="Seat mode"
               value={seatMode}
               onChange={(e) => setSeatMode(e.target.value)}
-              className="h-8 cursor-pointer rounded border border-sd-line bg-sd-surface px-1.5 text-[11px] font-semibold text-sd-ink-2"
+              className="h-8 max-w-[112px] cursor-pointer rounded border border-sd-line bg-sd-surface px-1.5 text-[12px] font-semibold text-sd-ink-2 sm:max-w-none"
             >
               <option value="MIXED" title="Balanced legacy queue">Mixed</option>
               <option value="L1_60_40" title="L1 seat: 60% at-level + 40% adjacent (30% L2 + 10% L3·basic)">L1 · 60/40</option>
@@ -854,7 +854,7 @@ export function SocApp() {
               aria-label="Company estate"
               value={estateMode}
               onChange={(e) => setEstateMode(e.target.value as EstateMode)}
-              className="h-8 max-w-[180px] cursor-pointer rounded border border-sd-line bg-sd-surface px-1.5 text-[11px] font-semibold text-sd-ink-2"
+              className="h-8 max-w-[132px] cursor-pointer sm:max-w-[180px] rounded border border-sd-line bg-sd-surface px-1.5 text-[11px] font-semibold text-sd-ink-2"
             >
               <option value="all_rotating" title="Rotates across all six estates, every alert tagged with its company">all_rotating</option>
               {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key} title={`Pin the queue to the ${es.key} company estate`}>{es.key}</option>)}

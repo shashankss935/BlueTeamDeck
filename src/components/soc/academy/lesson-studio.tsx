@@ -442,7 +442,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
         {/* ============ center: the lesson canvas ============ */}
         <div className="min-w-0">
           {/* lesson hero */}
-          <header className={cn('relative overflow-hidden rounded-2xl border p-5 sm:p-7',
+          <header className={cn('relative overflow-hidden rounded-2xl border p-4 sm:p-6',
             isDone ? 'border-sd-mint/25 bg-gradient-to-br from-sd-mint/[0.07] via-sd-surface/40 to-sd-surface/20' : 'border-sd-line bg-gradient-to-br from-sd-cobalt/[0.07] via-sd-surface/40 to-sd-surface/20')}>
             <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-sd-cobalt-deep/60 via-sd-cobalt-deep/15 to-transparent" />
             <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-sd-sec-mid">
@@ -459,7 +459,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                 <span className="ml-1 flex items-center gap-1 rounded bg-sd-mint/15 px-1.5 py-px font-bold text-sd-mint-text"><CheckCircle2 className="h-3 w-3" /> completed</span>
               ) : null}
             </div>
-            <h1 className="mt-2 text-[22px] font-bold leading-tight tracking-tight text-sd-ink sm:text-[27px]">{lesson.title}</h1>
+            <h1 className="mt-2 max-w-[24ch] text-balance text-[20px] font-bold leading-[1.2] tracking-tight text-sd-ink sm:text-[26px]">{lesson.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-sd-sec-mid">
               <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /> {lesson.mins} min read</span>
               <span className="flex items-center gap-1.5"><ListChecks className="h-3.5 w-3.5" /> {LESSON_KC_QUESTIONS}-question checkpoint</span>
@@ -477,12 +477,12 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
 
           {/* the article: chapter timeline */}
           <article ref={articleRef} className="mt-6 pb-2">
-            <div className={cn('mx-auto w-full space-y-10', focusMode ? 'max-w-[1240px]' : 'max-w-[840px]')}>
+            <div className={cn('mx-auto w-full space-y-8 text-[15px] leading-[1.65]', focusMode ? 'max-w-[880px]' : 'max-w-[760px]')}>
               {sections.map((sec, si) => (
                 <section
                   key={sec.id}
                   id={sec.id}
-                  className="relative scroll-mt-24 pl-9 sm:pl-12"
+                  className="relative scroll-mt-24 pl-8 sm:pl-11"
                 >
                   {/* timeline rail + stop */}
                   <span aria-hidden className={cn(

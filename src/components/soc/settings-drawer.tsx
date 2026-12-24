@@ -51,7 +51,7 @@ export function notifyShellPrefsChanged(): void {
 
 function Row({ icon, label, children, hint }: { icon: React.ReactNode; label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-sd-line/60 py-3 last:border-b-0">
+    <div className="flex flex-col gap-2.5 border-b border-sd-line/60 py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface2 text-sd-sec">{icon}</span>
         <div className="min-w-0">
@@ -59,7 +59,7 @@ function Row({ icon, label, children, hint }: { icon: React.ReactNode; label: st
           {hint ? <div className="text-[10.5px] leading-snug text-sd-sec-mid">{hint}</div> : null}
         </div>
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="w-full shrink-0 sm:w-auto">{children}</div>
     </div>
   )
 }
@@ -71,7 +71,7 @@ function Seg<T extends string>({ value, options, onChange, ariaLabel }: {
   ariaLabel: string
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className="flex overflow-hidden rounded-md border border-sd-line bg-sd-surface">
+    <div role="radiogroup" aria-label={ariaLabel} className="flex w-full overflow-hidden rounded-md border border-sd-line bg-sd-surface sm:w-auto">
       {options.map((o) => (
         <button
           key={o.v}
@@ -80,7 +80,7 @@ function Seg<T extends string>({ value, options, onChange, ariaLabel }: {
           aria-label={`${ariaLabel}: ${o.label}`}
           onClick={() => onChange(o.v)}
           className={cn(
-            'min-h-[32px] px-2.5 text-[11px] font-semibold transition-colors',
+            'min-h-[36px] flex-1 px-2 text-[12px] font-semibold transition-colors sm:flex-none sm:px-2.5',
             value === o.v ? 'bg-sd-cobalt-btn text-white' : 'text-sd-sec-mid hover:bg-sd-surface2 hover:text-sd-ink',
           )}
         >
