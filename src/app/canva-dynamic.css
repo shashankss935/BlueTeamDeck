@@ -1,0 +1,106 @@
+/* BlueTeamDeck — Canva Signal Desk dynamic UI layer (v231)
+   Source: Canva DAHenuvGDV0 (21pp redesign) + DAHenyV_wRY (15pp dynamic).
+   UI/UX only: no engine, API, grading, data, auth or route changes.
+   Signal Desk locked: warm paper light / warm ink dark, cobalt evidence,
+   signal orange action, mint verified, amber only High severity. */
+
+/* --- Readability floor: kill sub-10px microtext found in audit --- */
+.text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\] { font-size: 10.5px !important; line-height: 1.35; }
+.text-\[10px\] { font-size: 11px !important; line-height: 1.4; }
+
+/* --- Focus visibility everywhere (keyboard / command palette) --- */
+:focus-visible {
+  outline: 2px solid var(--cobalt, #5b7cff);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
+
+/* --- Touch targets + iOS input zoom prevention (coarse pointers) --- */
+@media (pointer: coarse) {
+  button, [role="button"], a[href] { min-height: 40px; }
+  input, textarea, select { font-size: 16px !important; min-height: 44px; }
+  nav button, nav a { min-height: 44px; }
+}
+
+/* --- Clipping / overflow guards for dense SOC tables & chips --- */
+table { border-collapse: separate; }
+td, th { overflow-wrap: anywhere; }
+pre, code { overflow-wrap: anywhere; }
+img, svg, video, canvas { max-width: 100%; }
+* { scrollbar-width: thin; scrollbar-color: var(--border, #8884) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border, #8886); border-radius: 8px; }
+
+/* --- Toasts must never cover inputs: dock top-right, click-through shell --- */
+[data-sonner-toaster], [data-radix-toast-viewport] {
+  pointer-events: none !important;
+  top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
+  right: 12px !important;
+  left: auto !important;
+  bottom: auto !important;
+  max-width: min(360px, calc(100vw - 24px));
+}
+[data-sonner-toast], [data-radix-toast-viewport] > * { pointer-events: auto; }
+
+/* --- Dynamic Canva motion: live stream slide-in, card lift, gauge ease --- */
+@keyframes btd-slide-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes btd-skeleton {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.animate-pulse, [data-skeleton], .skeleton {
+  background-image: linear-gradient(100deg, transparent 30%, rgb(127 127 127 / 0.14) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: btd-skeleton 1.6s ease-in-out infinite;
+}
+.glass-card { transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+@media (hover: hover) {
+  .glass-card:hover { transform: translateY(-1px); }
+  button:not(:disabled) { transition: filter .15s ease, transform .12s ease, background-color .15s ease; }
+  button:not(:disabled):active { transform: translateY(1px); }
+}
+[role="progressbar"] > *, .gauge-fill, svg polyline, svg path {
+  transition: stroke-dashoffset .6s ease, width .6s ease;
+}
+
+/* --- Proof board semantics (FOR mint / AGAINST orange / UNKNOWN cobalt) --- */
+[data-proof="for"] { border-left: 3px solid #2ee6a8; }
+[data-proof="against"] { border-left: 3px solid #ff6b1a; }
+[data-proof="unknown"] { border-left: 3px solid #5b7cff; }
+
+/* --- Contrast residuals: guided banners / teal-on-dark class of defect --- */
+.dark [class*="bg-teal-9"], .dark [class*="bg-emerald-9"], .dark [class*="bg-cyan-9"] {
+  color: #eafff5 !important;
+}
+.dark [class*="text-teal-8"], .dark [class*="text-teal-9"] { color: #5ee9b5 !important; }
+html:not(.dark) [class*="text-yellow-3"], html:not(.dark) [class*="text-amber-3"] { color: #92400e !important; }
+
+/* --- Mobile: safe areas, bottom nav thumb zone, no horizontal scroll --- */
+body { overflow-x: clip; padding-bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-width: 768px) {
+  .glass-card { border-radius: 14px; }
+  h1 { text-wrap: balance; }
+  [data-mobile-nav], nav[class*="bottom"] {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+    backdrop-filter: blur(14px);
+  }
+}
+
+/* --- Selection + empty-state honesty --- */
+::selection { background: #ff6b1a; color: #12110f; }
+[data-empty-state] { text-align: center; padding: 2rem 1rem; opacity: .92; }
+
+/* --- Reduced motion: dynamic design must never force animation --- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+html { scroll-behavior: smooth; }
