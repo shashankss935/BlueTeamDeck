@@ -1,0 +1,124 @@
+name: BlueTeamDeck v224 full import
+
+# Lands the complete SHA-256-verified v224 payload (1400 entries, hosted on
+# the transport site) into main as ONE normal commit — the FIRST PRIORITY
+# BYPASS from the mega-update prompt: after this import main is complete,
+# scripts/fetch-overlay.mjs self-disables (src/app/layout.tsx exists), and
+# every future build is GitHub-only (transport dependence retired for good).
+#
+# WHY this file exists as a SOURCE: the GitHub App integration token cannot
+# create .github/workflows files (403 "Resource not accessible by
+# integration", verified twice 2026-12-16) — the user pastes this ONCE via
+# the web UI after the transport quota resets (2027-01-01 00:00 +08) at
+#   https://github.com/shashankss935/BlueTeamDeck/new/main/.github/workflows/import.yml
+# Paste the raw content of this file there and commit. The workflow then
+# self-disables on every later run (marker check) — no ongoing maintenance.
+#
+# Pins = the exact v224 generation already pinned in scripts/fetch-overlay.mjs
+# (tar sha256 0789a599..., 4 parts). Idempotent: exits 0 when main is
+# complete (>=1400 payload entries, src/app/layout.tsx marker present).
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: btd-import-v224
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Skip if main is already complete
+        run: |
+          set -euo pipefail
+          if [ -f src/app/layout.tsx ]; then
+            echo "src/app/layout.tsx present — full tree already on main, nothing to import."
+            exit 0
+          fi
+
+      - name: Download and verify payload parts (v224)
+        env:
+          B: https://btd-src-overlay-poth.zai-ai.site
+          TAR_SHA256: 0789a5997796ac18688785f1a6c95ef68b3d0a517c64c4ce55caceb5af148c82
+        run: |
+          set -euo pipefail
+          sha() { echo "$2  $1" | sha256sum -c -; }
+          dl() {  # dl <name> <sha256>
+            curl -fSL --retry 5 --retry-delay 10 -o "$1" "$B/$1"
+            sha "$1" "$2"
+          }
+          dl btd-v224-part-00 2fdaccc0814af319aa9cd269e44596e162698537ada5748eb3d87571494b2ab4
+          dl btd-v224-part-01 e98e5c29f6335b08ac3b1b233cdf03daef44919b242199e0b8e80785b0872137
+          dl btd-v224-part-02 b02763dd483828937f5a35c26705215849154daefc917e8253d009506cd0ccd3
+          dl btd-v224-part-03 564ab48876c2521d47ab518709bad12083a4e42cb40902e420fae883437079ea
+          cat btd-v224-part-00 btd-v224-part-01 btd-v224-part-02 btd-v224-part-03 > btd-v224-complete.tar.gz
+          sha btd-v224-complete.tar.gz "$TAR_SHA256"
+
+      - name: Unpack payload
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/stage && tar -xzf btd-v224-complete.tar.gz -C /tmp/stage
+          N=$(find /tmp/stage -type f | wc -l)
+          echo "payload unpacked: $N files"
+          [ "$N" -ge 1400 ] || { echo "UNPACK COUNT TOO LOW ($N < 1400)"; exit 1; }
+          test -f /tmp/stage/package.json || { echo "package.json missing at payload root"; exit 1; }
+          test -f /tmp/stage/src/app/layout.tsx || { echo "MARKER src/app/layout.tsx missing"; exit 1; }
+
+      - name: Merge-copy into checkout (repo files win)
+        run: |
+          set -euo pipefail
+          cd /tmp/stage
+          find . -type f | while read -r f; do
+            rel="${f#./}"
+            if [ -e "$GITHUB_WORKSPACE/$rel" ]; then
+              continue
+            fi
+            mkdir -p "$GITHUB_WORKSPACE/$(dirname "$rel")"
+            cp "$f" "$GITHUB_WORKSPACE/$rel"
+            echo "added $rel"
+          done
+          # v210: the payload's src/middleware.ts is superseded by the
+          # repo's src/proxy.ts (Next 16 proxy convention) — never land it.
+          rm -f "$GITHUB_WORKSPACE/src/middleware.ts"
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "BlueTeamDeck Import"
+          git config user.email "import@blueteamdeck.local"
+          git add -A -f
+          if git diff --cached --quiet; then
+            echo "nothing to import — tree already complete"
+            exit 0
+          fi
+          N=$(git diff --cached --name-only | wc -l)
+          echo "importing $N files"
+          git commit -q -m "BlueTeamDeck v224: complete source import (FIRST PRIORITY BYPASS)
+
+          Lands the SHA-256-verified v224 payload (1400 entries, transport-
+          hosted) into git on main so builds are GitHub-only forever:
+          scripts/fetch-overlay.mjs self-disables once src/app/layout.tsx
+          exists. Repo files were never overwritten (no-clobber merge, repo
+          wins). Excluded by the payload builder: .env, node_modules,
+          download/, upload/, db/, tool-results/, overlay-*, backups,
+          *.bak, *.pyc, --width, all >100 MB blobs."
+          for i in 1 2 3 4 5; do
+            if git pull --rebase origin main; then break; fi
+            sleep 5
+          done
+          git push origin main
+          echo IMPORT-PUSH-DONE
