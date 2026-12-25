@@ -326,6 +326,24 @@ export function SocApp() {
   const [mounted, setMounted] = useState(false)
   useEffect(() => { setMounted(true) }, [])
 
+  // v250: every page/module starts at the beginning. The <main>
+  // scroll container persists across view changes (only its inner
+  // content remounts via key={view}), so without this reset a new
+  // page opened at the previous page's end scroll position.
+  const mainRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const toTop = () => {
+      if (mainRef.current) {
+        mainRef.current.scrollTop = 0
+        mainRef.current.scrollLeft = 0
+      }
+      window.scrollTo(0, 0)
+    }
+    toTop()
+    const raf = requestAnimationFrame(toTop)
+    return () => cancelAnimationFrame(raf)
+  }, [view])
+
   useEffect(() => {
     init()
   }, [init])
@@ -988,7 +1006,7 @@ export function SocApp() {
         </aside>
 
         {/* ---------- Main content ---------- */}
-        <main id="main-content" className="min-w-0 flex-1 overflow-y-auto" role="main">
+        <main ref={mainRef} id="main-content" className="min-w-0 flex-1 overflow-y-auto" role="main">
           {!ready ? (
             <div className="flex h-full flex-col items-center justify-center gap-4">
               <BootSplash headline={bootLine} />
