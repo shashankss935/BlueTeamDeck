@@ -153,7 +153,7 @@ interface SocState {
   /** v213 (MULTIUSER): the signed-in learner, or null (anonymous — the
    *  shared singleton experience). Boot-fetched from GET /api/soc/auth;
    *  academy progress swaps to the learner's namespace server-side. */
-  user: { id: string; username: string; email?: string | null; displayName: string | null; role?: 'ADMIN' | 'LEARNER'; isGuest?: boolean; guestExpiresAt?: string | null } | null
+  user: { id: string; username: string; email?: string | null; displayName: string | null; role?: 'ADMIN' | 'LEARNER'; isGuest?: boolean; guestExpiresAt?: string | null; guestAllowedModules?: string[] | null } | null
   setUser: (u: { id: string; username: string; displayName: string | null } | null) => void
   authReady: boolean
 
@@ -579,7 +579,7 @@ export const useSoc = create<SocState>((set, get) => ({
     // very first /api/soc/state pull (the server swaps the fields).
     fetch('/api/soc/auth', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('auth boot failed'))))
-      .then((d: { user?: { id: string; username: string; email?: string | null; displayName: string | null; role?: 'ADMIN' | 'LEARNER'; isGuest?: boolean; guestExpiresAt?: string | null } | null }) => {
+      .then((d: { user?: { id: string; username: string; email?: string | null; displayName: string | null; role?: 'ADMIN' | 'LEARNER'; isGuest?: boolean; guestExpiresAt?: string | null; guestAllowedModules?: string[] | null } | null }) => {
         // Account switch in the same browser: clear previous-account
         // lab XP / assistant history / last view / seat+guide caches
         // and reload once so no mounted state from the old account
@@ -928,8 +928,8 @@ export const useSoc = create<SocState>((set, get) => ({
       })
       clearTimeout(abortTimer)
       // v223 (AUTH WALL): a 401 mid-work means the session ended — save
-      // the current view as the return target and hand the visitor to
-      // the login page with a clear message. The next successful login
+      // the current view as the return target and hand the visitor to the
+      // login page with a clear message. The next successful login
       // returns them to the exact view they were on.
       if (r.status === 401) {
         try {
