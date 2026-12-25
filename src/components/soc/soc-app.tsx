@@ -74,7 +74,7 @@ const ViewLoading = () => (
     <div className="w-full max-w-xl space-y-2 px-4" aria-hidden>
       <div className="h-4 w-1/3 rounded bg-sd-line-soft motion-safe:animate-pulse" />
       <div className="h-24 w-full rounded bg-sd-line-soft/70 motion-safe:animate-pulse" />
-      <div className="h-4 w-2/3 rounded bg-sd-line-soft motion-safe:animate-pulse" />
+      <div className="h-4 w-2/3 rounded bg-sd-line-soft/70 motion-safe:animate-pulse" />
     </div>
     <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-sd-sec-mid">loading module…</p>
   </div>
@@ -818,7 +818,7 @@ export function SocApp() {
         {user?.isGuest ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-sd-cobalt/30 bg-sd-cobalt/10 px-3 py-1.5 text-[11.5px] sm:px-4" role="status">
             <span className="font-bold">Guest profile</span>
-            <span className="text-sd-sec-mid">Full learner access to check all modules — temporary and isolated, not the admin account.{user.guestExpiresAt ? ` Expires ${new Date(user.guestExpiresAt).toLocaleString()}.` : ''}</span>
+            <span className="text-sd-sec-mid">{user.guestAllowedModules?.length ? `This link is limited to: ${user.guestAllowedModules.join(', ')}. Other modules answer "not available on this guest link".` : 'Full learner access to check all modules — temporary and isolated, not the admin account.'}{user.guestExpiresAt ? ` Expires ${new Date(user.guestExpiresAt).toLocaleString()}.` : ''}</span>
             <button
               className="ml-auto rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[10px] font-semibold hover:border-sd-cobalt-deep/50"
               onClick={async () => {
@@ -944,7 +944,7 @@ export function SocApp() {
                   onFocus={() => { if (n.id === 'training') prefetchTrainingLab() }}
                   data-view={n.id}
                   aria-current={view === n.id ? 'page' : undefined}
-                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-16px)]"
+                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-16px%)]"
                 >
                   <span className="min-w-0 truncate">{n.label}</span>
                   {/* v221 Live-Ops: hover swaps icon (or new-count badge)
