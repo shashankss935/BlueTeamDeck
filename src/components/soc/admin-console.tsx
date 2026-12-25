@@ -674,7 +674,7 @@ function Drilldown({ record, onClose }: { record: LearnerRecord; onClose: () => 
     <div className="mb-4 rounded-lg border border-sd-cobalt/50 bg-sd-cobalt/5 p-3" data-testid="learner-drilldown" role="dialog" aria-label={`Full record for ${id.username}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-${id.avatar.color} bg-${id.avatar.color}/15 text-[12px] font-extrabold text-${id.avatar.color}`} aria-hidden>{id.avatar.initials}</span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 bg-sd-cobalt/15 text-[12px] font-extrabold text-sd-cobalt-text" style={{ borderColor: `var(--color-${id.avatar.color})`, color: `var(--color-${id.avatar.color})` }} aria-hidden>{id.avatar.initials}</span>
           <div>
             <div className="flex items-center gap-1.5 text-[13px] font-bold">
               {id.displayName ?? id.username}

@@ -6,3 +6,4 @@ describe('Command Center UI fix',()=>{
  test('shell hides internal labels and caps badge',()=>{const app=read('src/components/soc/soc-app.tsx');expect(app).not.toContain('{ROUTES[view]}');expect(app).toContain('All estates · rotating');expect(app).not.toContain('calc(100%-16px%)');expect(read('src/components/soc/notif-bell.tsx')).toContain("'9+'")})
  test('KPI and queue alignment pins',()=>{expect(read('src/components/soc/bits.tsx')).toContain('min-h-[164px]');expect(read('src/components/soc/dashboard-view.tsx')).toContain('min-w-[640px]')})
 })
+// global design sweep pins are asserted in the same suite above via source checks

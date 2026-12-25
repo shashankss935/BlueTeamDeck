@@ -1484,3 +1484,20 @@ html[data-motion='reduced'] [data-shell][data-critedge='1']::before { animation:
     min-height: 24px;
   }
 }
+
+
+/* Global design safeguards: prevent shell/page overflow and clipped controls. */
+html, body { max-width: 100%; overflow-x: clip; }
+*, *::before, *::after { box-sizing: border-box; }
+main, section, article, aside, header, footer, nav, div { min-width: 0; }
+img, video, canvas, svg { max-width: 100%; }
+pre, code { overflow-wrap: anywhere; }
+pre { max-width: 100%; overflow-x: auto; }
+table { max-width: 100%; }
+button, select, input, textarea { max-width: 100%; }
+button { overflow-wrap: anywhere; }
+[role='dialog'] { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+@media (max-width: 768px) {
+  header button, header select { min-height: 32px; }
+  main { overflow-x: clip; }
+}

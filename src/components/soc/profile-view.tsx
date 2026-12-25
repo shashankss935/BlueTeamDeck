@@ -186,7 +186,7 @@ function IdentityHeader({ profile, msg, post, isGuest = false }: { profile: Prof
       }
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-${u.avatar.color} bg-${u.avatar.color}/15 text-lg font-extrabold text-${u.avatar.color}`} aria-hidden>
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 bg-sd-cobalt/15 text-lg font-extrabold text-sd-cobalt-text" style={{ borderColor: `var(--color-${u.avatar.color})`, color: `var(--color-${u.avatar.color})` }} aria-hidden>
           {u.avatar.initials}
         </div>
         <div className="min-w-0 flex-1">
@@ -231,7 +231,7 @@ function IdentityHeader({ profile, msg, post, isGuest = false }: { profile: Prof
               maxLength={3}
               className="h-10 w-full rounded-md border border-sd-line-soft bg-sd-base px-3 text-sm uppercase outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
             />
-            <span className="mt-1 block font-mono text-[9.5px] text-sd-sec-dim">up to 3 characters (avatar upload is DEFERRED)</span>
+            <span className="mt-1 block font-mono text-[9.5px] text-sd-sec-dim">up to 3 characters</span>
           </label>
           <label className="block">
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Ring colour</span>
@@ -247,7 +247,7 @@ function IdentityHeader({ profile, msg, post, isGuest = false }: { profile: Prof
               <option value="sd-amber">Amber</option>
               <option value="sd-cobalt-deep">Deep cobalt</option>
             </select>
-            <span className="mt-1 block font-mono text-[9.5px] text-sd-sec-dim">Signal Desk palette, readable in both themes</span>
+            <span className="mt-1 block font-mono text-[9.5px] text-sd-sec-dim">Readable in light and dark themes</span>
           </label>
           <div className="sm:col-span-3">
             <Button onClick={() => void save()}>Save identity</Button>
@@ -630,7 +630,7 @@ function ConnectedAccounts({ profile, post }: { profile: ProfileSlice; post: (b:
         })}
       </ul>
       <p className="mt-3 text-[12px] text-sd-sec-mid">
-        Linking and unlinking provider identities is built on the v223 OAuth flow. Until the operator sets the provider environment variables the buttons stay off on the login screen — an honest not-configured state, never a dead redirect.
+        Provider sign-in buttons stay hidden until that provider is configured.
       </p>
       {/* social links (public profile extras) */}
       <div className="mt-4 grid gap-2 sm:grid-cols-2">

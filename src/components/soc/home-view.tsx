@@ -234,7 +234,7 @@ export function HomeView() {
           <h1>Welcome back, {user ? accountDisplayName(user) : level.name}{user ? ` (${accountRoleLabel(user)})` : ''}</h1>
           <p>{PERSONAL_SCOPE_LABEL}: your progress below is only this account. The live queue is the shared simulation floor.</p>
         </div>
-        <Button className="press h-10 bg-sd-orange-btn text-xs font-bold text-black hover:opacity-90" onClick={() => setView('triage')}>
+        <Button className="press h-10 bg-sd-orange-btn text-xs font-bold text-sd-on-orange hover:opacity-90" onClick={() => setView('triage')}>
           <Radar className="mr-1.5 h-4 w-4" /> Open Alert Triage
         </Button>
       </section>
@@ -247,7 +247,7 @@ export function HomeView() {
             <p>{firstAction.why}</p>
           </div>
           <div className="btd-home-next-actions">
-            <Button className="press h-10 bg-sd-orange-btn text-xs font-bold text-black hover:opacity-90" onClick={() => setView(firstAction.view)}>
+            <Button className="press h-10 bg-sd-orange-btn text-xs font-bold text-sd-on-orange hover:opacity-90" onClick={() => setView(firstAction.view)}>
               Investigate this alert <ArrowRight className="ml-1 h-4 w-4" />
             </Button>
             <Button variant="outline" className="press h-10 border-sd-line-soft bg-sd-surface text-xs font-bold" onClick={() => setView('academy')}>

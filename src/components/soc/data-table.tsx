@@ -261,7 +261,7 @@ export function DataTable<T>(props: {
 
       {/* the table — sticky header, tabular numerals, hover rails */}
       <div className="overflow-hidden rounded-lg border border-sd-line">
-        <div className={cn('overflow-y-auto', viewportClass)}>
+        <div className={cn('overflow-auto', viewportClass)}>
           <table className={cn('w-full border-collapse text-left tabular-nums', minWidthClass)} aria-label={ariaLabel}>
             <thead className="sticky top-0 z-10 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
               <tr className="border-b border-sd-line">
