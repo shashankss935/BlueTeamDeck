@@ -613,6 +613,8 @@ export function applyWorldWatchToIncidents(findings: WorldWatchFinding[]): Array
 
 let snapshotTimer: ReturnType<typeof setTimeout> | null = null
 let snapshotWriting = false
+let snapshotFailures = 0
+let snapshotRetryAt = 0
 
 /** v75 — automatic shift lifecycle. The START/END SHIFT buttons are gone
  *  from the UI; the shift window survives as a pure background construct
@@ -719,6 +721,11 @@ function touchLiveState(): void {
   }
   markAnalystActivity(s)
   if (snapshotTimer) return
+  // Pool-pressure backoff: after a persist failure (e.g. Prisma P2024
+  // on the connection_limit=2 serverless pool) coalesce retries —
+  // one trailing write after the backoff window, never a write storm
+  // competing with auth/AI/stream requests for the same 2 connections.
+  const delay = Math.max(2500, snapshotRetryAt - Date.now())
   snapshotTimer = setTimeout(() => {
     snapshotTimer = null
     if (snapshotWriting) { touchLiveState(); return } // write in flight — re-arm for the trailing write
@@ -731,13 +738,20 @@ function touchLiveState(): void {
         create: { id: 'singleton', data, alerts: payload.alerts.length },
         update: { data, alerts: payload.alerts.length },
       })
-        .catch((e) => console.error('[soc-store] shift snapshot persist failed', e))
+        .then(() => { snapshotFailures = 0; snapshotRetryAt = 0 })
+        .catch((e) => {
+          snapshotFailures += 1
+          snapshotRetryAt = Date.now() + Math.min(120_000, 15_000 * 2 ** Math.min(snapshotFailures - 1, 3))
+          // warn once per backoff window, not an error per mutation
+          console.warn('[soc-store] shift snapshot persist deferred (pool pressure); coalesced retry scheduled', e instanceof Error ? e.message.split('\n')[0] : 'unknown')
+          snapshotTimer = setTimeout(() => { snapshotTimer = null; touchLiveState() }, Math.max(1000, snapshotRetryAt - Date.now()))
+        })
         .finally(() => { snapshotWriting = false })
     } catch (e) {
       console.error('[soc-store] shift snapshot serialize failed', e)
       snapshotWriting = false
     }
-  }, 2500)
+  }, delay)
 }
 
 // v202: exported — sigma-pool awaits hydration before slicing its window.

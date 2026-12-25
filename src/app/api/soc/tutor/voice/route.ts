@@ -73,7 +73,6 @@ export async function POST(req: NextRequest) {
     }
 
     const chunks = splitTtsChunks(text)
-    const zai = await getZai()
 
     // v159 PARALLEL TTS: the v129 loop synthesized chunks SERIALly — a
     // lecture paragraph (3-4 chunks × ~3 s each) took 10-12 s before the
@@ -84,6 +83,17 @@ export async function POST(req: NextRequest) {
     // pipeline already produced) and the retry ladder runs per chunk.
     // Same backoff ladder per chunk: 0s / 0.9s / 2.2s / 6s.
     const synthChunk = async (chunk: string): Promise<Buffer | null> => {
+      // NVIDIA Magpie FIRST when configured (bounded, no retries);
+      // ZAI ladder below is the fallback, browser speechSynthesis last.
+      const { nvidiaTtsSynthesize, nvidiaStatus } = await import('@/lib/soc/nvidia')
+      if (nvidiaStatus().features.tts.enabled) {
+        const nv = await nvidiaTtsSynthesize(
+          { text: chunk, speed },
+          { timeoutMs: 12_000, maxRetries: 0 },
+        ).catch(() => null)
+        if (nv?.ok) return nv.data.wav
+      }
+      const zai = await getZai()
       for (const delay of [0, 900, 2200, 6000]) {
         if (delay > 0) await new Promise((r) => setTimeout(r, delay))
         try {
@@ -102,14 +112,6 @@ export async function POST(req: NextRequest) {
           /* retry the ladder */
         }
       }
-      // v253: rung 2 — NVIDIA Magpie TTS after the ZAI chunk ladder
-      // failed (quota included: a different upstream bucket may still
-      // serve). Env-gated (NVIDIA_API_KEY + NVIDIA_ENABLE_TTS), honest
-      // no-op when unset — the client then falls to browser
-      // speechSynthesis exactly as before (v206 voice-fallback).
-      const { nvidiaTtsSynthesize } = await import('@/lib/soc/nvidia')
-      const nv = await nvidiaTtsSynthesize({ text: chunk, speed }).catch(() => null)
-      if (nv?.ok) return nv.data.wav
       return null
     }
     // bounded concurrency: 4 in flight — fast for a lecture (≈ one

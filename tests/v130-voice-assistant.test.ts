@@ -79,9 +79,11 @@ describe('v130 voice-intents router', () => {
 
   test('help, dismissal and bare "stop"', () => {
     expect(routeVoiceCommand('what can you do', LESSONS).intent).toBe('help')
-    expect(routeVoiceCommand('stop', LESSONS).intent).toBe('dismiss')
-    expect(routeVoiceCommand('never mind', LESSONS).intent).toBe('dismiss')
-    expect(routeVoiceCommand('thanks', LESSONS).intent).toBe('dismiss')
+    // conversational intents: stop/thanks no longer dismiss the assistant
+    expect(routeVoiceCommand('stop', LESSONS).intent).toBe('stop')
+    expect(routeVoiceCommand('never mind', LESSONS).intent).toBe('stop')
+    expect(routeVoiceCommand('thanks', LESSONS).intent).toBe('thanks')
+    expect(routeVoiceCommand('goodbye', LESSONS).intent).toBe('dismiss')
   })
 
   test('scenario start and question fallback', () => {

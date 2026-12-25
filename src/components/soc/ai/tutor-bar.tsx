@@ -135,7 +135,7 @@ export function TutorAskPanel({ qa, compact }: { qa: ReturnType<typeof useVoiceT
         <div className="space-y-2 rounded border border-sd-line-soft/70 bg-sd-surface/50 p-2.5">
           <div className="flex items-center gap-1.5">
             <Volume2 className={cn('h-3 w-3', state === 'speaking' ? 'animate-pulse text-sd-cobalt-text' : 'text-sd-sec-mid')} />
-            <span className="font-mono text-[9px] text-sd-sec-mid">{source === 'fallback' ? 'tutor fallback — AI unreachable' : 'tutor answer'}</span>
+            <span className="font-mono text-[9px] text-sd-sec-mid">{source === 'fallback' ? 'offline answer — AI unreachable' : 'AI tutor answer'}</span>
             {question ? <span className="ml-auto truncate font-mono text-[9px] text-sd-sec-dim" title={question}>Q: {question}</span> : null}
           </div>
           <p className="text-[11px] leading-relaxed text-sd-ink-2">{answer.answer}</p>

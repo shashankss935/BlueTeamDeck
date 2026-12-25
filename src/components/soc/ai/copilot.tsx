@@ -50,7 +50,7 @@ const SUGGESTIONS: Partial<Record<SocView, string[]>> = {
   frameworks: ['Explain lateral movement like an L1', 'How do Kill Chain and ATT&CK relate?'],
 }
 
-interface Msg { role: 'user' | 'assistant'; content: string }
+interface Msg { role: 'user' | 'assistant'; content: string; provider?: string }
 
 export function CopilotDrawer() {
   // v211 PERF: selective subscription — the drawer re-rendered on every
@@ -114,14 +114,14 @@ export function CopilotDrawer() {
     setMsgs((m) => [...m, { role: 'user', content: q }])
     setInput('')
     try {
-      const out = await callAi<{ reply: string }>('copilot', {
+      const out = await callAi<{ reply: string; provider?: string }>('copilot', {
         view,
         question: q,
         history,
         alertId: view === 'triage' || view === 'mail' ? selectedAlertId ?? undefined : undefined,
       })
       if (out.ok && out.data?.reply) {
-        setMsgs((m) => [...m, { role: 'assistant', content: out.data!.reply }])
+        setMsgs((m) => [...m, { role: 'assistant', content: out.data!.reply, provider: out.data!.provider }])
       } else {
         setError(out.error ?? 'The copilot could not answer — try again in a moment.')
       }
@@ -194,6 +194,11 @@ export function CopilotDrawer() {
                   : 'border border-sd-line bg-sd-surface/80 text-sd-ink-2',
               )}>
                 {m.content}
+                {m.role === 'assistant' && m.provider ? (
+                  <div className="mt-1 font-mono text-[9px] uppercase text-sd-sec-dim">
+                    {m.provider === 'nvidia' ? 'AI enrichment · Nemotron' : m.provider === 'deterministic' ? 'offline answer' : m.provider === 'guide-off' ? 'guide off' : 'AI enrichment'}
+                  </div>
+                ) : null}
               </div>
             </div>
           ))

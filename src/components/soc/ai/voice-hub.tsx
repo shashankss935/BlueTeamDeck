@@ -88,6 +88,7 @@ import {
 import { splitSpokenSentences, spokenLetterToIndex, stripSpokenFillers, repairAsrUtterance } from '@/lib/soc/voice-pipeline'
 import { readHubLayout, writeHubLayout, DEFAULT_HUB_LAYOUT, type HubLayout } from '@/lib/soc/hub-layout'
 import { isBargeIn, partialLooksEcho } from '@/lib/soc/barge-in'
+import { storedGuideMode, GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 
 /** v140: lesson title → the lesson's platform id (for startLecture). */
 function lessonIdForTitle(title: string): string | null {
@@ -1013,7 +1014,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     try {
       const res = await fetch('/api/soc/ai', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
         body: JSON.stringify({
           task: 'ask-question',
           payload: {
@@ -1782,6 +1783,20 @@ export function useVoiceAssistant(): VoiceAssistant {
       awaitingAnswer: !!lectureRef.current?.awaitingAnswer,
     })
 
+    // Conversational turns answer instantly — before walkthrough/KC/
+    // mentor/question routing, with no AI call. Repeat falls through
+    // so walkthrough/lecture repeat keeps its context.
+    if (['hearing-check', 'greeting', 'clarify', 'thanks', 'stop'].includes(cmd.intent)) {
+      if (cmd.intent === 'stop') {
+        speakSeqRef.current += 1
+        if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
+        stopBrowserTts()
+      }
+      setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: cmd.ack }])
+      await speak(cmd.ack)
+      return
+    }
+
     // 2. v138 STEP CONTROLS — a live walkthrough is paced by voice:
     //    next / previous / repeat / pause / resume. These are checked
     //    BEFORE the interrupt gate (they are commands, not questions).
@@ -1877,7 +1892,7 @@ export function useVoiceAssistant(): VoiceAssistant {
       try {
         const res = await fetch('/api/soc/ai', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
           body: JSON.stringify({ task: 'voice-command', payload: { utterance } }),
         })
         const j = (await res.json()) as { ok: boolean; data?: VoiceCommandData }
@@ -1930,6 +1945,31 @@ export function useVoiceAssistant(): VoiceAssistant {
           : cmd.ack
         setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: honest }])
         await speak(honest)
+        return
+      }
+      case 'hearing-check':
+      case 'greeting':
+      case 'clarify':
+      case 'thanks': {
+        setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: cmd.ack }])
+        await speak(cmd.ack)
+        return
+      }
+      case 'stop': {
+        speakSeqRef.current += 1
+        if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
+        stopBrowserTts()
+        setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: cmd.ack || 'Stopped.' }])
+        await speak(cmd.ack || 'Stopped.')
+        return
+      }
+      case 'repeat': {
+        const lec = lectureRef.current
+        if (lec && !lec.walkthrough) { await speakPart(lec); return }
+        const last = lastSpokenRef.current ?? lastAsk.current?.a
+        const text = last ?? 'I have not said anything yet. Ask me a SOC question.'
+        setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text }])
+        await speak(text, { kind: 'ack' })
         return
       }
       case 'help': {
@@ -2076,8 +2116,8 @@ export function useVoiceAssistant(): VoiceAssistant {
     try {
       const res = await fetch('/api/soc/ai', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task: 'ask-question', payload: { question, context } }),
+        headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
+        body: JSON.stringify({ task: 'ask-question', payload: { question, context, guideMode: storedGuideMode() } }),
       })
       const j = (await res.json()) as { ok: boolean; source?: string; data?: AskQuestionData; error?: string }
       if (!j.ok || !j.data) throw new Error(j.error ?? 'the tutor could not answer')
@@ -2085,7 +2125,7 @@ export function useVoiceAssistant(): VoiceAssistant {
       chimeAnswer()
       setTurns((ts) => [...ts.slice(-9), {
         role: 'assistant', text: j.data!.answer,
-        study: j.data!.study, terms: j.data!.terms, fallback: j.source === 'fallback',
+        study: j.data!.study, terms: j.data!.terms, fallback: j.source === 'fallback' && j.data!.provider === 'deterministic',
       }])
       await speak(j.data.answer, { kind: 'ack' })
     } catch (e) {
@@ -2974,7 +3014,7 @@ export function VoiceHub(): React.ReactElement | null {
                     ))}
                   </ul>
                 ) : null}
-                {t.fallback ? <p className="mt-1 font-mono text-[9px] uppercase text-sd-sevhigh/80">tutor fallback — AI unreachable</p> : null}
+                {t.fallback ? <p className="mt-1 font-mono text-[9px] uppercase text-sd-sevhigh/80">offline answer — AI unreachable</p> : null}
                 {t.options?.length ? (
                   <div className="mt-2 grid gap-1">
                     {t.options.map((o, k) => (

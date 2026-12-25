@@ -16,6 +16,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Loader2, RotateCcw, Sparkles, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { storedGuideMode, GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 
 export type AiTask =
   | 'briefing' | 'quiz-coach' | 'study-plan' | 'hunt-hypotheses'
@@ -38,7 +39,7 @@ export async function callAi<T>(task: AiTask, payload?: unknown, signal?: AbortS
   try {
     const res = await fetch('/api/soc/ai', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
       body: JSON.stringify({ task, payload: payload ?? {} }),
       signal,
     })

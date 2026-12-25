@@ -46,6 +46,10 @@ export interface NvidiaEnvStatus {
 
 const DEFAULT_MODELS = {
   reasoning: 'nvidia/nemotron-3-ultra-550b-a55b',
+  // Voice/Copilot conversational brain: same hosted Nemotron family,
+  // separately overridable (NVIDIA_VOICE_MODEL) so a faster hosted
+  // Nemotron can serve spoken turns without touching deep reasoning.
+  voice: 'nvidia/nemotron-3-ultra-550b-a55b',
   vision: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
   asr: 'nvidia/parakeet-ctc-1.1b-asr',
   tts: 'nvidia/magpie-tts-multilingual',
@@ -78,6 +82,7 @@ export function nvidiaStatus(): NvidiaEnvStatus {
     NVIDIA_ENABLE_VISION: process.env.NVIDIA_ENABLE_VISION?.trim() ? 'set' : 'unset',
     NVIDIA_ENABLE_ASR: process.env.NVIDIA_ENABLE_ASR?.trim() ? 'set' : 'unset',
     NVIDIA_ENABLE_TTS: process.env.NVIDIA_ENABLE_TTS?.trim() ? 'set' : 'unset',
+    NVIDIA_VOICE_MODEL: process.env.NVIDIA_VOICE_MODEL?.trim() ? 'set' : 'unset',
     NVIDIA_MAXINE_ENDPOINT: hasMaxine ? 'set' : 'unset',
     NVIDIA_PIPECAT_ENABLED: process.env.NVIDIA_PIPECAT_ENABLED?.trim() ? 'set' : 'unset',
   }
@@ -183,7 +188,7 @@ function checkGate(feature: NvidiaFeature, opts: CallOptions): NvidiaResult<neve
   // Hard Guide OFF rule: ZERO AI help before verdict in Solo / Certification mode.
   if (
     (feature === 'reasoning' || feature === 'vision') &&
-    opts.mode?.toLowerCase() === 'solo' &&
+    ['solo', 'off', 'guide-off', 'certification', 'exam', 'review'].includes(opts.mode?.toLowerCase() ?? '') &&
     !opts.postVerdict
   ) {
     return {
@@ -469,6 +474,59 @@ export async function nvidiaChatText(
       }),
     },
     { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 20_000, maxRetries: opts.maxRetries ?? 1, baseBackoffMs: opts.baseBackoffMs ?? 250 },
+  )
+  if (!resp.ok) {
+    recordUsage('reasoning', model, false)
+    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.reasoning }
+  }
+  const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
+  if (typeof text !== 'string' || !text.trim()) {
+    recordUsage('reasoning', model, false)
+    return { ok: false, code: 'malformed-response', message: 'Missing assistant text in NVIDIA response.', fallback: FALLBACKS.reasoning }
+  }
+  recordUsage('reasoning', model, true)
+  return { ok: true, data: { text: text.trim() }, model, feature: 'reasoning', simulated: false }
+}
+
+/** Voice/Copilot conversational chat — Nemotron FIRST for spoken turns.
+ *  Model: NVIDIA_VOICE_MODEL override, else the supported Nemotron
+ *  default above. Short caller timeout, no retries by default: a spoken
+ *  answer that arrives late is worse than an honest bounded fallback.
+ *  Vision (NVIDIA_VISION_MODEL) and deep reasoning
+ *  (NVIDIA_REASONING_MODEL) stay separate. */
+export function nvidiaVoiceModel(): string {
+  return process.env.NVIDIA_VOICE_MODEL?.trim() || DEFAULT_MODELS.voice
+}
+
+export async function nvidiaVoiceChat(
+  input: { system: string; user: string },
+  opts: CallOptions & { maxTokens?: number; temperature?: number } = {},
+): Promise<NvidiaResult<{ text: string }>> {
+  const gated = checkGate('reasoning', opts)
+  if (gated) return gated
+  const system = input.system.trim().slice(0, 4000)
+  const user = input.user.trim().slice(0, 8000)
+  if (!user) {
+    return { ok: false, code: 'invalid-input', message: 'Empty prompt.', fallback: FALLBACKS.reasoning }
+  }
+  const model = nvidiaVoiceModel()
+  const key = process.env.NVIDIA_API_KEY!.trim()
+  const resp = await fetchWithRetry(
+    `${baseUrl()}/chat/completions`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: system || 'You are a concise SOC training assistant. Answer in short spoken sentences.' },
+          { role: 'user', content: user },
+        ],
+        max_tokens: opts.maxTokens ?? 320,
+        temperature: opts.temperature ?? 0.3,
+      }),
+    },
+    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 12_000, maxRetries: opts.maxRetries ?? 0, baseBackoffMs: opts.baseBackoffMs ?? 250 },
   )
   if (!resp.ok) {
     recordUsage('reasoning', model, false)

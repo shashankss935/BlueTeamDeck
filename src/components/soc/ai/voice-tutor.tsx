@@ -29,6 +29,7 @@ import { readVoiceSettings } from '@/lib/soc/tutor-voice'
 // health flag — narration must keep SPEAKING when the paid TTS route is not
 // configured (503 on keyless hosts) or unreachable.
 import { speakSentenceQueueBrowser, pauseBrowserTts, resumeBrowserTts, stopBrowserTts, isServerTtsDown, markServerTtsDown } from '@/lib/soc/browser-tts'
+import { storedGuideMode, GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 // v206 VOICE-FALLBACK: a chapter speaks as SENTENCES in the browser engine —
 // speechSynthesis can die silently on very long single utterances (Chrome's
 // remote-voice cutoff) and pause/stop only land between chunks.
@@ -269,13 +270,13 @@ export function useVoiceTutor(): VoiceTutorQa {
     try {
       const res = await fetch('/api/soc/ai', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task: 'ask-question', payload: { question: q } }),
+        headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
+        body: JSON.stringify({ task: 'ask-question', payload: { question: q, guideMode: storedGuideMode() } }),
       })
       const j = (await res.json()) as { ok: boolean; source?: 'ai' | 'fallback' | 'error'; data?: AskQuestionData; error?: string }
       if (!j.ok || !j.data) throw new Error(j.error ?? 'the tutor could not answer')
       setAnswer(j.data)
-      setSource(j.source === 'fallback' ? 'fallback' : 'ai')
+      setSource(j.source === 'fallback' && j.data.provider === 'deterministic' ? 'fallback' : 'ai')
       await speakAnswer(j.data)
     } catch (e) {
       setState('error')

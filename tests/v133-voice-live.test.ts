@@ -75,9 +75,9 @@ describe('v133 conversation coverage (the dead-end fix)', () => {
   })
 
   test('dismiss stays a first-class exit from the free conversation', () => {
-    expect(routeVoiceCommand('stop', LESSONS).intent).toBe('dismiss')
+    expect(routeVoiceCommand('stop', LESSONS).intent).toBe('stop')
     expect(routeVoiceCommand('goodbye', LESSONS).intent).toBe('dismiss')
-    expect(routeVoiceCommand('thank you', LESSONS).intent).toBe('dismiss')
+    expect(routeVoiceCommand('thank you', LESSONS).intent).toBe('thanks')
   })
 
   test('narration control works without a wake word when a player is live', () => {

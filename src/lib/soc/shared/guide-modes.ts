@@ -51,6 +51,28 @@ export function resolveGuideMode(raw: string | undefined | null, fallback: Guide
   return (GUIDE_MODES as string[]).includes(k) ? (k as GuideMode) : fallback
 }
 
+/** Fail-closed guide signal for AI surfaces: explicit OFF values
+ *  (global OFF / certification / exam) must never default to guided.
+ *  Returns the normalised signal, or undefined when the client sent
+ *  nothing recognisable (callers then use their guided default). */
+export function guideSignal(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const k = raw.trim().toLowerCase()
+  if (!k) return undefined
+  if (['off', 'guide-off', 'global-off', 'disabled', 'none'].includes(k)) return 'off'
+  if (['certification', 'cert', 'exam'].includes(k)) return 'certification'
+  if ((GUIDE_MODES as string[]).includes(k)) return k
+  if (LEGACY_MAP[k]) return LEGACY_MAP[k]
+  return undefined
+}
+
+/** True when the signal means zero AI help before verdict submission. */
+export function guideIsOff(raw: unknown, postVerdict?: boolean): boolean {
+  if (postVerdict) return false
+  const k = guideSignal(raw)
+  return k === 'solo' || k === 'off' || k === 'certification' || k === 'review'
+}
+
 /** Read the stored mode (client only; SSR-safe). Learns from the legacy
  *  key when the new one was never written. */
 export function storedGuideMode(): GuideMode {

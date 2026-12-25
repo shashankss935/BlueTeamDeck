@@ -85,17 +85,24 @@ export async function POST(req: NextRequest) {
     }
 
     const chunks = splitTtsChunks(text)
-    const zai = await getZai()
     const bufs: Buffer[] = []
     for (const chunk of chunks) {
-      // the TTS API rate-limits in bursts (429) — retry with backoff so a
-      // transient throttle never kills the interviewer mid-interview
       let buf: Buffer | null = null
       let lastErr: unknown = null
-      for (const delay of [0, 900, 2200]) {
+      // NVIDIA Magpie FIRST when configured (bounded); ZAI fallback.
+      const { nvidiaTtsSynthesize, nvidiaStatus } = await import('@/lib/soc/nvidia')
+      if (nvidiaStatus().features.tts.enabled) {
+        const nv = await nvidiaTtsSynthesize(
+          { text: chunk, speed },
+          { timeoutMs: 12_000, maxRetries: 0 },
+        ).catch(() => null)
+        if (nv?.ok) buf = nv.data.wav
+      }
+      const zai = buf ? null : await getZai()
+      for (const delay of buf ? [] : [0, 900, 2200]) {
         if (delay > 0) await new Promise((r) => setTimeout(r, delay))
         try {
-          const resp = await zai.audio.tts.create({
+          const resp = await zai!.audio.tts.create({
             input: chunk,
             voice: persona.voice,
             speed,
@@ -107,15 +114,6 @@ export async function POST(req: NextRequest) {
         } catch (err) {
           lastErr = err
         }
-      }
-      if (!buf) {
-        // v253: rung 2 — NVIDIA Magpie TTS after the ZAI ladder failed
-        // on this line (quota included: different upstream bucket).
-        // Env-gated (NVIDIA_API_KEY + NVIDIA_ENABLE_TTS), honest no-op
-        // when unset — the client's browser-TTS fallback then stands.
-        const { nvidiaTtsSynthesize } = await import('@/lib/soc/nvidia')
-        const nv = await nvidiaTtsSynthesize({ text: chunk, speed }).catch(() => null)
-        if (nv?.ok) buf = nv.data.wav
       }
       if (!buf) throw lastErr ?? new Error('tts failed')
       bufs.push(buf)

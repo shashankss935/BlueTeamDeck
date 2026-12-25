@@ -63,6 +63,9 @@ export interface AskQuestionData {
   answer: string
   study?: Array<{ course: string; lesson: string }>
   terms?: Array<{ term: string; def: string }>
+  /** honest source label: 'nvidia' | 'zai' | 'cache' | 'deterministic' | 'guide-off' */
+  provider?: string
+  intent?: string
 }
 
 /** voice-command routing: what the utterance asked for (the full
@@ -71,6 +74,7 @@ export interface VoiceCommandData {
   intent: import('./voice-intents').VoiceIntent
   target?: string
   question?: string
+  ack?: string
 }
 
 /** professor lecture payload — the lesson taught in parts, each with a
@@ -102,11 +106,16 @@ export interface ProfessorGradeData {
 export function buildStudyGrounding(question: string): { courses: Array<{ code: string; title: string; lessons: Array<{ id: string; title: string }> }>; glossary: Array<{ term: string; def: string }> } {
   const q = question.toLowerCase()
   const courses = ACADEMY_TRACKS.map((t) => ({ code: t.code, title: t.name, lessons: t.lessons.map((l) => ({ id: l.id, title: l.title })) }))
+  // Relevance only: no first-12 glossary slice. An unrelated or
+  // conversational prompt gets NO terms rather than SOC/MTTD/MTTR noise.
   const glossary = (FIELD_GLOSSARY as Array<{ term: string; def: string }>)
-    .filter((g) => q.includes(g.term.toLowerCase().split(' ')[0] ?? ''))
+    .filter((g) => {
+      const term = g.term.toLowerCase()
+      const head = term.split(' ')[0] ?? ''
+      return q.includes(term) || (head.length >= 3 && /^[a-z0-9-]+$/.test(head) && new RegExp('\\b' + head + '\\b').test(q))
+    })
     .slice(0, 12)
-  const fallbackSlice = FIELD_GLOSSARY.slice(0, 12).map((g) => ({ term: g.term, def: g.def }))
-  return { courses, glossary: glossary.length ? glossary : fallbackSlice }
+  return { courses, glossary }
 }
 
 /** v129: lesson-content retrieval for the mentor prompt — the 2 most
@@ -147,7 +156,9 @@ export function retrieveLessonContent(question: string, max: number): Array<{ co
 }
 import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import { db } from '@/lib/db'
-import { aiJson, aiChat } from './ai'
+import { aiJson, aiJsonDetailed, aiChatDetailed } from './ai'
+import { guideSignal, guideIsOff } from './shared/guide-modes'
+import { conversationalCommand } from './voice-intents'
 import { buildGraphDigest, type GraphDigest } from '@/lib/soc/entity-graph-model'
 
 export type AiTask =
@@ -1143,7 +1154,7 @@ export interface CopilotPayload {
   alertId?: string
 }
 
-export interface CopilotData { reply: string }
+export interface CopilotData { reply: string; provider?: string; intent?: string }
 
 export const VIEW_LABELS: Record<string, string> = {
   home: 'Home', dashboard: 'Command Center', triage: 'Alert Triage', incidents: 'Incidents',
@@ -1687,7 +1698,22 @@ function MALWARE_FIRST(): { key: string; title: string; youLearn: string[] } {
   return MALWARE_ROADMAP[0] ?? { key: 'practical-malware-analysis', title: 'Practical Malware Analysis', youLearn: ['PE format'] }
 }
 
-export async function runAiTask(task: AiTask, payload: unknown): Promise<TaskOutcome> {
+export interface AiTaskContext {
+  actorId?: string
+  guideMode?: string
+  postVerdict?: boolean
+}
+
+function guideFor(payload: unknown, ctx?: AiTaskContext): { mode: string | undefined; postVerdict: boolean; off: boolean } {
+  const p = (payload ?? {}) as { guideMode?: unknown; guide?: unknown; postVerdict?: unknown; verdictSubmitted?: unknown }
+  const mode = guideSignal(ctx?.guideMode) ?? guideSignal(p.guideMode) ?? guideSignal(p.guide)
+  const postVerdict = ctx?.postVerdict === true || p.postVerdict === true || p.verdictSubmitted === true
+  return { mode, postVerdict, off: guideIsOff(mode, postVerdict) }
+}
+
+const GUIDE_OFF_REPLY = 'Guide is off, so I cannot give hints, suggested actions, or coaching before you submit your verdict. Work the evidence yourself; after submission I can debrief your reasoning.'
+
+export async function runAiTask(task: AiTask, payload: unknown, ctx?: AiTaskContext): Promise<TaskOutcome> {
   try {
     switch (task) {
       /* ---------- briefing ---------- */
@@ -2154,23 +2180,36 @@ ${JSON.stringify(d)}`,
           history: Array.isArray(p.history) ? p.history.slice(-6).filter((m) => m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant')).map((m) => ({ role: m.role, content: m.content.slice(0, 600) })) : [],
           alertId: typeof p.alertId === 'string' ? p.alertId.slice(0, 40) : undefined,
         }
+        // Conversational turns first: no provider, no DB context build.
+        const conv = conversationalCommand(clean.question)
+        if (conv) {
+          const lastAssistant = [...(clean.history ?? [])].reverse().find((m) => m.role === 'assistant')?.content
+          const reply = conv.intent === 'repeat'
+            ? (lastAssistant ?? 'I have not said anything yet in this conversation. Ask me a SOC question.')
+            : conv.ack
+          return { ok: true, source: 'fallback', data: { reply, provider: 'deterministic', intent: conv.intent } }
+        }
+        const guide = guideFor(payload, ctx)
+        if (guide.off) {
+          // Zero help, and no copilotContext()/getFullState() DB work.
+          return { ok: true, source: 'fallback', data: { reply: GUIDE_OFF_REPLY, provider: 'guide-off', intent: 'guide-off' } }
+        }
         const { system, user } = await copilotContext(clean)
-        const text = await aiChat({ system, user })
-        if (!text) {
-          // v211: wire the v153 offline-rules fallback (written + unit-tested
-          // in tests/ops-audit-v153.test.ts, never connected). On AI-less
-          // hosts the copilot was the ONLY AI surface on the platform with
-          // no graceful degradation — it returned a dead-end error string.
-          // Dynamic import avoids a static cycle (copilot-fallback reads
-          // buildOpsDigest/VIEW_LABELS from this module).
+        const guideSystem = `${system}\n- Guide Mode is ON (${guide.mode ?? 'guided'}): teach Socratically with concise evidence pivots and questions. You are AI enrichment only, never ground truth. NEVER reveal or imply a verdict/disposition before the learner submits it.`
+        const r = await aiChatDetailed({
+          system: guideSystem, user,
+          prefer: 'nvidia-voice', timeoutMs: 15_000,
+          guideMode: guide.mode, postVerdict: guide.postVerdict, userId: ctx?.actorId,
+        })
+        if (!r.text) {
           try {
             const { copilotFallback } = await import('./copilot-fallback')
-            return { ok: true, source: 'fallback', data: { reply: (await copilotFallback(clean)).slice(0, 4000) } }
+            return { ok: true, source: 'fallback', data: { reply: (await copilotFallback(clean)).slice(0, 4000), provider: 'deterministic' } }
           } catch {
             return { ok: false, source: 'error', data: null, error: 'AI copilot is unavailable right now — try again in a moment.' }
           }
         }
-        return { ok: true, source: 'ai', data: { reply: text.slice(0, 4000) } }
+        return { ok: true, source: 'ai', data: { reply: r.text.slice(0, 4000), provider: r.provider ?? undefined } }
       }
 
       /* ---------- v129: ask-question (voice tutor Q&A) ---------- */
@@ -2180,42 +2219,66 @@ ${JSON.stringify(d)}`,
         if (question.length < 3) {
           return { ok: false, source: 'error', data: null, error: 'ask-question payload: {question} required (3+ chars)' }
         }
-        const ctx = (p && typeof p.context === 'object' && p.context !== null ? p.context : undefined) as { q?: string; a?: string } | undefined
+        // Conversational turns first: hearing/greeting/repeat/stop/thanks
+        // never reach AI, lessons, or glossary.
+        const conv = conversationalCommand(question)
+        if (conv) {
+          const answer = conv.intent === 'repeat'
+            ? 'I have not said anything yet in this conversation. Ask me a SOC question.'
+            : conv.ack
+          return { ok: true, source: 'fallback', data: { answer, study: [], terms: [], provider: 'deterministic', intent: conv.intent } }
+        }
+        const guide = guideFor(payload, ctx)
+        if (guide.off) {
+          return { ok: true, source: 'fallback', data: { answer: GUIDE_OFF_REPLY, study: [], terms: [], provider: 'guide-off', intent: 'guide-off' } }
+        }
+        const qctx = (p && typeof p.context === 'object' && p.context !== null ? p.context : undefined) as { q?: string; a?: string } | undefined
         const study = buildStudyGrounding(question)
+        const rankedForPrompt = retrieveLessonContent(question, 2)
         const prompt = [
           `Learner question (transcribed speech, may be rough): "${question}"`,
-          ctx?.q ? `Context: ${String(ctx.q).slice(0, 400)}` : '',
-          `Study grounding (REAL courses — cite only these): ${JSON.stringify({ courses: study.courses.slice(0, 3).map((c) => ({ code: c.code, lessons: c.lessons.slice(0, 6).map((l) => l.title) })), glossary: study.glossary.slice(0, 6) })}`,
-          'Answer in 2-4 plain sentences (spoken aloud — no markdown, no lists). Then list study picks and glossary terms.',
+          qctx?.q ? `Context: ${String(qctx.q).slice(0, 400)}` : '',
+          `Study grounding (REAL courses — cite only these): ${JSON.stringify({ courses: study.courses.slice(0, 3).map((c) => ({ code: c.code, lessons: c.lessons.slice(0, 6).map((l) => l.title) })), glossary: study.glossary.slice(0, 6), relevantLessons: rankedForPrompt })}`,
+          'Answer in 2-4 plain spoken sentences (no markdown, no lists), Socratically where it helps. Only list study picks and glossary terms that are genuinely relevant to the question; use empty arrays otherwise.',
         ].filter(Boolean).join('\n')
-        const res = await aiJson<AskQuestionData>({ system: 'You are the voice tutor of a SOC training simulator. Answer the learner question briefly and concretely, grounded in the provided study material. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.', user: prompt })
+        const { data: res, provider } = await aiJsonDetailed<AskQuestionData>({
+          system: 'You are the voice tutor of a SOC training simulator. Guide Mode is ON: concise Socratic help, evidence pivots, never reveal or imply a verdict/disposition before submission. You are AI enrichment only, not ground truth. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.',
+          user: prompt,
+          prefer: 'nvidia-voice', timeoutMs: 15_000,
+          guideMode: guide.mode, postVerdict: guide.postVerdict, userId: ctx?.actorId,
+        })
         if (res && typeof res.answer === 'string' && res.answer.trim()) {
           const data: AskQuestionData = {
             answer: String(res.answer).slice(0, 600),
             study: Array.isArray(res.study)
-              ? (res.study as Array<{ course?: unknown; lesson?: unknown }>).filter((s) => typeof s?.course === 'string' && typeof s?.lesson === 'string').slice(0, 4)
-                  .map((s) => ({ course: String(s.course).slice(0, 12), lesson: String(s.lesson).slice(0, 80) }))
+              ? (res.study as Array<{ course?: unknown; lesson?: unknown }>).filter((x) => typeof x?.course === 'string' && typeof x?.lesson === 'string').slice(0, 4)
+                  .map((x) => ({ course: String(x.course).slice(0, 12), lesson: String(x.lesson).slice(0, 80) }))
               : undefined,
             terms: Array.isArray(res.terms)
               ? (res.terms as Array<{ term?: unknown; def?: unknown }>).filter((t) => typeof t?.term === 'string' && typeof t?.def === 'string').slice(0, 6)
                   .map((t) => ({ term: String(t.term).slice(0, 60), def: String(t.def).slice(0, 200) }))
               : undefined,
+            provider: provider ?? undefined,
           }
           return { ok: true, source: 'ai', data }
         }
-        // offline fallback: the grounding itself becomes the answer — and the
-        // study picks RANK by question keywords (retrieveLessonContent
-        // discipline), so a networking question routes to the networking
-        // lessons even when the model is offline.
-        const ranked = retrieveLessonContent(question, 2)
-        const first = study.courses[0]
-        const lesson = ranked[0]?.lesson ?? first?.lessons[0]?.title ?? 'the curriculum'
+        // Offline fallback — relevance only. Ranked lessons or an honest
+        // no-match; NEVER first-course lessons or unrelated glossary.
+        const ranked = rankedForPrompt
+        if (!ranked.length) {
+          return {
+            ok: true, source: 'fallback',
+            data: {
+              answer: 'I could not reach the AI tutor just now, and I do not have a matching lesson for that. Ask me a SOC topic — for example phishing, DNS, or alert investigation — or open the Academy.',
+              study: [], terms: [], provider: 'deterministic',
+            },
+          }
+        }
         const data: AskQuestionData = {
-          answer: `Here is how I would approach that: start from the lesson "${lesson}" in ${ranked[0]?.course ?? first?.code ?? 'the course'} — it walks the exact procedure step by step. The key terms are on your panel; open the Academy for the full lesson.`,
-          study: ranked.length
-            ? ranked.map((r) => ({ course: r.course, lesson: r.lesson }))
-            : study.courses.slice(0, 2).map((c) => ({ course: c.code, lesson: c.lessons[0]?.title ?? c.title })),
+          answer: `The AI tutor is unreachable just now. Start from the lesson "${ranked[0]!.lesson}" in ${ranked[0]!.course} — it walks the exact procedure step by step. Open the Academy for the full lesson.`,
+          study: ranked.map((r) => ({ course: r.course, lesson: r.lesson })),
           terms: study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def })),
+          provider: 'deterministic',
         }
         return { ok: true, source: 'fallback', data }
       }
@@ -2246,7 +2309,7 @@ ${JSON.stringify(d)}`,
         const LESSONS = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => ({ code: t.code, title: l.title })))
         const { routeVoiceCommand } = await import('./voice-intents')
         const r = routeVoiceCommand(utterance, LESSONS)
-        const data: VoiceCommandData = { intent: r.intent, target: r.target, question: r.question }
+        const data: VoiceCommandData = { intent: r.intent, target: r.target, question: r.question, ack: r.ack }
         return { ok: true, source: 'fallback', data }
       }
 

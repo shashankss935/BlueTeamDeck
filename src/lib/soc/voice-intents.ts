@@ -36,6 +36,13 @@ export type VoiceIntent =
   | 'lecture-harder'   // "go deeper" / "more advanced"
   | 'lecture-answer'   // a letter/number or freeform answer while quizzing
   | 'ask'
+  // conversational intents — answered instantly, never sent to AI/study fallback
+  | 'hearing-check'
+  | 'greeting'
+  | 'repeat'
+  | 'clarify'
+  | 'stop'
+  | 'thanks'
   | 'help'
   | 'dismiss'
   | 'unknown'
@@ -185,8 +192,40 @@ const LECTURE_CTRL_RE: Array<{ intent: VoiceIntent; re: RegExp; ack: string }> =
  *  caller flags `awaitingAnswer` when a check question is live. */
 const QUIZ_OPTION_RE = /^\s*(?:option\s+)?([a-d1-4])\s*[.!)\]]?\s*$/i
 const SPOKEN_NUMBER: Record<string, number> = { one: 0, first: 0, '1': 0, a: 0, two: 1, second: 1, '2': 1, b: 1, three: 2, third: 2, '3': 2, c: 2, four: 3, fourth: 3, '4': 3, d: 3 }
-const DISMISS_RE = /^(stop|cancel|dismiss|nevermind|never mind|goodbye|bye|thanks(?: you)?|thank you)[.!?]*$/i
+const DISMISS_RE = /^(dismiss|goodbye|bye)[.!?]*$/i
 const SCENARIO_RE = /\b(start|run|launch|give me|open)\b.*\b(scenario|simulation|drill|exercise|challenge|practice)\b/i
+
+/** Conversational turns that must NEVER reach the AI/study path:
+ *  hearing checks, greetings, repeat/clarify, stop and thanks are
+ *  answered deterministically and instantly (no provider call, no
+ *  lesson/glossary fallback). Pure — shared by the voice hub, the
+ *  ask-question task and the Copilot task so every surface behaves
+ *  the same. Returns null for anything study-shaped. */
+export function conversationalCommand(rawUtterance: string): VoiceCommand | null {
+  const cleaned = repairAsrUtterance(stripSpokenFillers(rawUtterance)) || rawUtterance
+  const u = stripWake(cleaned).toLowerCase().replace(/[.!?]+$/, '').trim()
+  if (!u) return null
+  if (/\b(can|could|do) you hear (me|my voice)\b/.test(u) || /\bare you (there|listening)\b/.test(u) || /\b(mic|microphone) (check|test)\b/.test(u) || /^testing( testing)?( one two( three)?)?$/.test(u)) {
+    const heard = cleaned.trim().replace(/[.!?]+$/, '')
+    return { intent: 'hearing-check', ack: `Yes, I can hear you. I heard: "${heard}". Ask me a SOC question, or say teach me, open academy, or help.` }
+  }
+  if (/^(hi|hello|hey|hiya|namaste|good (morning|afternoon|evening))( there| assistant)?$/.test(u)) {
+    return { intent: 'greeting', ack: 'Hello. I can hear you. Ask me a SOC question, or say teach me, open academy, or help.' }
+  }
+  if (/^(repeat( that| it| please)?|say that again|come again|once more|what was that|pardon)$/.test(u)) {
+    return { intent: 'repeat', ack: '' }
+  }
+  if (/^(what do you mean|i don'?t understand|i did not understand|clarify( that)?|explain that again)$/.test(u)) {
+    return { intent: 'clarify', ack: 'Tell me which part was unclear, or ask the question again in your own words and I will explain it more simply.' }
+  }
+  if (/^(stop|stop talking|stop speaking|cancel|nevermind|never mind|be quiet|shut up)$/.test(u)) {
+    return { intent: 'stop', ack: 'Stopped.' }
+  }
+  if (/^(thanks|thank you|thanks a lot|thank you so much|great thanks|ok(ay)? thanks|ok(ay)? thank you)$/.test(u)) {
+    return { intent: 'thanks', ack: "You're welcome. Ask me anything else, or say help." }
+  }
+  return null
+}
 
 /**
  * Route a spoken utterance to an intent. Deterministic — the AI hop
@@ -213,6 +252,13 @@ export function routeVoiceCommand(
   const cleanedUtterance = repairAsrUtterance(stripSpokenFillers(rawUtterance)) || rawUtterance
   const u = stripWake(cleanedUtterance).toLowerCase().replace(/[.!?]+$/, '')
   if (!u) return { intent: 'unknown', ack: "I didn't catch that." }
+
+  // Conversational turns first — before lecture/teach/lesson/question
+  // routing, so "can you hear my voice" can never become a study answer.
+  // While a quiz answer is being captured only the hearing check (and
+  // greeting/thanks/clarify) interrupts; repeat/stop stay answers there.
+  const conv = conversationalCommand(rawUtterance)
+  if (conv && !(opts?.awaitingAnswer && (conv.intent === 'repeat' || conv.intent === 'stop'))) return conv
 
   // 0. v131: the professor's lecture loop — while a lecture is live,
   //    control verbs and quiz answers belong to it, not to navigation

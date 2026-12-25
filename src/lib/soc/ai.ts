@@ -208,6 +208,20 @@ export interface AiCall {
   /** v147: chat model tier — 'teach' (glm-4.7) or 'fast' (glm-4.5-air);
    *  omitted = the SDK default model. */
   tier?: import('./ai-model').ModelTier
+  /** Voice/Copilot conversational turns: Nemotron FIRST (bounded),
+   *  ZAI only as a short bounded fallback — never the long ZAI
+   *  quota/retry wait before Nemotron. Omitted = existing ladder. */
+  prefer?: 'nvidia-voice'
+  /** Guide Mode signal for server-side zero-help enforcement. */
+  guideMode?: string
+  postVerdict?: boolean
+  userId?: string
+}
+
+export const GUIDE_OFF_MODES = ['solo', 'off', 'guide-off', 'certification', 'exam', 'review'] as const
+export function isGuideOff(mode: string | undefined | null, postVerdict?: boolean): boolean {
+  if (postVerdict) return false
+  return (GUIDE_OFF_MODES as readonly string[]).includes((mode ?? '').toLowerCase())
 }
 
 async function rawChat(call: AiCall): Promise<string | null> {
@@ -300,12 +314,12 @@ export function aiProviderStatus(): {
 }
 
 async function rawChatNvidia(call: AiCall): Promise<string | null> {
-  const { nvidiaChatText, nvidiaStatus } = await import('./nvidia')
+  const { nvidiaChatText, nvidiaVoiceChat, nvidiaStatus } = await import('./nvidia')
   if (!nvidiaStatus().features.reasoning.enabled) return null
-  const r = await nvidiaChatText(
-    { system: call.system, user: call.user },
-    { timeoutMs: call.timeoutMs ?? 45_000, maxRetries: 0 },
-  )
+  const opts = { timeoutMs: call.timeoutMs ?? 45_000, maxRetries: 0, userId: call.userId, mode: call.guideMode, postVerdict: call.postVerdict }
+  const r = call.prefer === 'nvidia-voice'
+    ? await nvidiaVoiceChat({ system: call.system, user: call.user }, opts)
+    : await nvidiaChatText({ system: call.system, user: call.user }, opts)
   return r.ok ? r.data.text : null
 }
 
@@ -324,8 +338,36 @@ export interface LadderDeps {
 export async function chatWithLadder(
   call: AiCall,
   deps: LadderDeps,
+  order: 'zai-first' | 'nvidia-first' | 'nvidia-only' = 'zai-first',
 ): Promise<{ text: string | null; provider: AiProvider | null; err: unknown | null }> {
   const st = providerState()
+  if ((order === 'nvidia-first' || order === 'nvidia-only') && deps.nvidiaConfigured()) {
+    try {
+      const t = await deps.nvidia(call)
+      st.calls.nvidia += 1
+      if (t !== null && t.trim()) {
+        st.ok.nvidia += 1
+        st.last = 'nvidia'
+        return { text: t, provider: 'nvidia', err: null }
+      }
+    } catch {
+      st.calls.nvidia += 1
+    }
+    if (order === 'nvidia-only') return { text: null, provider: null, err: new Error('nvidia unavailable') }
+    // fall through to the bounded ZAI leg below
+    try {
+      const t = await deps.zai(call)
+      st.calls.zai += 1
+      if (t !== null && t.trim()) {
+        st.ok.zai += 1
+        st.last = 'zai'
+        return { text: t, provider: 'zai', err: null }
+      }
+      return { text: null, provider: null, err: new Error('empty reply') }
+    } catch (e) {
+      return { text: null, provider: null, err: e }
+    }
+  }
   try {
     const t = await deps.zai(call)
     st.calls.zai += 1
@@ -374,19 +416,57 @@ function withTimeout<T>(p: Promise<T>, ms: number, clock: AiClock): Promise<T | 
  * Returns null on ANY failure (quota exhausted, timeout, provider
  * error, empty reply) — the caller falls back, the UI never breaks.
  */
-export async function aiChat(call: AiCall): Promise<string | null> {
-  if (AI_FORCED_OFF) return null
+export interface AiChatResult { text: string | null; provider: AiProvider | 'cache' | null }
+
+export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
+  if (AI_FORCED_OFF) return { text: null, provider: null }
+  // Guide OFF / Solo / Certification: zero AI coaching before verdict,
+  // enforced here too so no caller can accidentally spend a provider call.
+  if (isGuideOff(call.guideMode, call.postVerdict)) return { text: null, provider: null }
   const clock = call.clock ?? DEFAULT_CLOCK
   const timeoutMs = call.timeoutMs ?? 55_000
+  const voice = call.prefer === 'nvidia-voice'
 
-  // 1. cache hit → free
-  const key = cacheKey('chat', call.system, call.user)
+  // 1. cache hit → free (voice answers cached separately)
+  const key = cacheKey(voice ? 'chat-voice' : 'chat', call.system, call.user)
   const hit = cacheGet(key, clock)
-  if (hit !== null) return hit
+  if (hit !== null) return { text: hit, provider: 'cache' }
+
+  if (voice) {
+    // Nemotron first with a short spoken-turn budget; ZAI only as a
+    // bounded fallback. No 50s quota wait, no retry sleep.
+    const started = clock.now()
+    const nvBudget = Math.min(timeoutMs, 12_000)
+    const first = await withTimeout(
+      chatWithLadder({ ...call, timeoutMs: nvBudget }, realLadderDeps, 'nvidia-only'),
+      nvBudget, clock,
+    ).catch(() => null)
+    if (first?.text?.trim()) {
+      cachePut(key, first.text, clock)
+      return { text: first.text, provider: 'nvidia' }
+    }
+    const remaining = timeoutMs - (clock.now() - started)
+    if (remaining < 1_500) return { text: null, provider: null }
+    const gotSlot = await aiQuotaAcquire(Math.min(3_000, remaining), clock)
+    if (!gotSlot) return { text: null, provider: null }
+    try {
+      const r = await withTimeout(
+        chatWithLadder({ ...call, timeoutMs: remaining }, { ...realLadderDeps, nvidiaConfigured: () => false }),
+        remaining, clock,
+      )
+      if (r?.text?.trim()) {
+        aiQuotaReportOk(clock)
+        cachePut(key, r.text, clock)
+        return { text: r.text, provider: 'zai' }
+      }
+      if (r?.err && /429|rate/i.test(r.err instanceof Error ? r.err.message : String(r.err))) aiQuotaReportRateLimited(clock)
+    } catch { /* bounded fallback exhausted */ }
+    return { text: null, provider: null }
+  }
 
   // 2. quota slot — bail out fast if the bucket is cooling hard
   const got = await aiQuotaAcquire(Math.min(timeoutMs, AI_LLM_QUOTA.maxWaitMs), clock)
-  if (!got) return null
+  if (!got) return { text: null, provider: null }
 
   // 3. the call itself — one retry on transient failure
   //    v253: each attempt runs the dual-provider ladder (ZAI → NVIDIA
@@ -402,15 +482,19 @@ export async function aiChat(call: AiCall): Promise<string | null> {
       }
       aiQuotaReportOk(clock)
       cachePut(key, r.text, clock)
-      return r.text
+      return { text: r.text, provider: r.provider }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       if (/429|rate/i.test(msg)) aiQuotaReportRateLimited(clock)
-      if (attempt === 1) return null // give up → caller falls back
+      if (attempt === 1) return { text: null, provider: null } // give up → caller falls back
       await clock.sleep(1_500)
     }
   }
-  return null
+  return { text: null, provider: null }
+}
+
+export async function aiChat(call: AiCall): Promise<string | null> {
+  return (await aiChatDetailed(call)).text
 }
 
 /** Tolerant JSON extraction: models wrap JSON in prose or fences. */
@@ -435,4 +519,10 @@ export async function aiJson<T>(call: AiCall): Promise<T | null> {
   const text = await aiChat({ ...call, system: `${call.system}\nRespond with ONLY valid JSON — no prose, no markdown fences.` })
   if (!text) return null
   return extractJson<T>(text)
+}
+
+export async function aiJsonDetailed<T>(call: AiCall): Promise<{ data: T | null; provider: AiProvider | 'cache' | null }> {
+  const r = await aiChatDetailed({ ...call, system: `${call.system}\nRespond with ONLY valid JSON — no prose, no markdown fences.` })
+  if (!r.text) return { data: null, provider: r.provider }
+  return { data: extractJson<T>(r.text), provider: r.provider }
 }
