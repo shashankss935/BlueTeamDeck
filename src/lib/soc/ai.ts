@@ -302,7 +302,7 @@ export function aiProviderStatus(): {
   last: AiProvider | null
   calls: Record<AiProvider, number>
   ok: Record<AiProvider, number>
-  ladder: { primary: 'zai'; fallback: 'nvidia'; fallbackConfigured: boolean }
+  ladder: { primary: 'nvidia' | 'zai'; fallback: 'zai' | 'nvidia'; fallbackConfigured: boolean }
 } {
   const st = providerState()
   return {

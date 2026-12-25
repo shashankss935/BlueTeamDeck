@@ -23,7 +23,7 @@ export async function GET(req: Request) {
       configured: pp.configured,
       // Dial URL only when configured AND Guide Mode allows coaching.
       sessionUrl: session.url,
-      blockedReason: session.url ? null : session.reason,
+      blockedReason: 'reason' in session ? session.reason : null,
       voice: pp.voice,
       role: pp.role,
       model: pp.model,
