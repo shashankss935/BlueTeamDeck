@@ -21,6 +21,127 @@ import { RangeMark } from './logo'
 import { cn } from '@/lib/utils'
 
 
+/* ---------------- combined front home + login design ----------------
+   Approved combined demo (Gemini placement + ChatGPT honesty/spacing +
+   Muse minimal/trust direction) implemented full-stack: presentation
+   only — every auth handler, provider gate and return-path below is
+   unchanged. Palette: deep navy trust, cobalt evidence, mint verified,
+   warm paper reading, orange main action only. */
+
+const ROTATOR_LINES = ['Search the evidence', 'Challenge the story', 'Prove the verdict']
+
+function FrontLoader() {
+  const [pct, setPct] = useState(0)
+  const [done, setDone] = useState(true)
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('btd-front-loader')) return
+      sessionStorage.setItem('btd-front-loader', '1')
+    } catch { /* private mode: still show once */ }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    setDone(false)
+    const start = performance.now()
+    let raf = 0
+    const step = (ts: number) => {
+      const p = Math.min(100, Math.round((ts - start) / 5.2))
+      setPct(p)
+      if (p >= 100) setTimeout(() => setDone(true), 160)
+      else raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    const cap = setTimeout(() => setDone(true), 1600)
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setDone(true) }
+    window.addEventListener('keydown', esc)
+    return () => { cancelAnimationFrame(raf); clearTimeout(cap); window.removeEventListener('keydown', esc) }
+  }, [])
+  if (done) return null
+  return (
+    <div className="btd-front-loader" role="status" aria-label="Loading BlueTeamDeck" onClick={() => setDone(true)}>
+      <div className="btd-front-loader-inner">
+        <RangeMark className="btd-front-loader-seal" animated />
+        <div className="btd-front-loader-name">BlueTeamDeck</div>
+        <div className="btd-front-loader-bar" aria-hidden><i style={{ width: `${pct}%` }} /></div>
+        <div className="btd-front-loader-pct">{pct}%</div>
+        <button type="button" className="btd-front-loader-skip" onClick={() => setDone(true)}>Skip</button>
+      </div>
+    </div>
+  )
+}
+
+function Rotator() {
+  const [idx, setIdx] = useState(0)
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const t = setInterval(() => setIdx((v) => (v + 1) % ROTATOR_LINES.length), 2600)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <p className="btd-front-rotator" aria-live="polite">
+      <span key={idx} className="btd-front-rotator-line">{ROTATOR_LINES[idx]}<span className="btd-front-dot">.</span></span>
+    </p>
+  )
+}
+
+const PROOF_SAMPLE: { head: string; cls: string; items: [string, string][] }[] = [
+  { head: 'FOR', cls: 'for', items: [
+    ['Sign-in from a new country at 02:14', 'Identity log · first time seen for this account'],
+    ['Mailbox rule forwards mail externally', 'Created 9 minutes after the sign-in'],
+  ] },
+  { head: 'AGAINST', cls: 'against', items: [
+    ['MFA push was approved on the known phone', 'Same registered device as usual'],
+    ['Laptop is the managed company device', 'Device certificate checks out'],
+  ] },
+  { head: 'UNKNOWN', cls: 'unknown', items: [
+    ['Is the person actually travelling?', 'No travel record checked yet'],
+    ['Who created the mailbox rule?', 'Session details not opened yet'],
+  ] },
+]
+
+function ProofPreview() {
+  const [pinned, setPinned] = useState<Set<string>>(new Set())
+  const toggle = (id: string) => setPinned((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+  return (
+    <div className="btd-front-proof">
+      <div className="btd-front-proof-head">
+        <div>
+          <h3>Unusual sign-in, then a mailbox rule appears</h3>
+          <p>One account, two events, ten minutes apart. Is this an attack, or a person travelling?</p>
+        </div>
+        <span className="btd-front-sample">SAMPLE — NOT LIVE</span>
+      </div>
+      <div className="btd-front-board">
+        {PROOF_SAMPLE.map((col) => (
+          <div key={col.head} className={`btd-front-col ${col.cls}`}>
+            <h4>{col.head}</h4>
+            {col.items.map(([title, sub]) => {
+              const id = `${col.head}:${title}`
+              const on = pinned.has(id)
+              return (
+                <button key={id} type="button" className="btd-front-ev" aria-pressed={on} onClick={() => toggle(id)}>
+                  {on ? <span className="btd-front-pin">PINNED</span> : null}
+                  {title}
+                  <small>{sub}</small>
+                </button>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="btd-front-verdict">
+        <div>
+          <b>{pinned.size === 0 ? 'No evidence pinned yet' : `${pinned.size} piece${pinned.size === 1 ? '' : 's'} of evidence pinned`}</b>
+          <span>Pin evidence above. The verdict comes after the proof — never before.</span>
+        </div>
+        <span className="btd-front-lock">VERDICT · LOCKED</span>
+      </div>
+    </div>
+  )
+}
+
 export function LandingView() {
   const router = useRouter()
   const [providers, setProviders] = useState<{ google: boolean; apple: boolean }>({ google: false, apple: false })
@@ -40,34 +161,82 @@ export function LandingView() {
     } catch { /* private mode */ }
     router.push(path)
   }
+  const words = ['Learn', 'the', 'desk.', 'Work', 'the']
   return (
-    <div className="min-h-dvh bg-sd-base text-sd-ink">
-      {/* faint scope rings — brand watermark */}
-      <div className="pointer-events-none fixed -right-24 -top-28 h-96 w-96 rounded-full border border-sd-line opacity-40" aria-hidden />
-      <div className="pointer-events-none fixed -right-8 -top-12 h-52 w-52 rounded-full border border-sd-line opacity-30" aria-hidden />
-      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8 sm:py-12" style={{maxWidth:768}}>
-        <header className="flex items-center gap-3">
-          <RangeMark className="h-9 w-9" />
+    <div className="btd-front">
+      <FrontLoader />
+      <header className="btd-front-header">
+        <div className="btd-front-wrap btd-front-bar">
+          <div className="btd-front-brand">
+            <RangeMark className="btd-front-brand-seal" />
+            <span><b>BlueTeamDeck</b><small>SOC Training</small></span>
+          </div>
+          <button type="button" className="btd-front-ghost" onClick={() => go('/login')}>Log in</button>
+          <button type="button" className="btd-front-ghost" onClick={() => go('/signup')}>Create account</button>
+        </div>
+      </header>
+      <main className="btd-front-wrap">
+        <div className="btd-front-hero">
           <div>
-            <div className="text-lg font-extrabold tracking-tight">BlueTeamDeck</div>
-            <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-sd-sec-mid">SOC Training</div>
+            <p className="btd-front-eyebrow">Blue-team training, hands-on</p>
+            <h1 className="btd-front-h1">
+              {words.map((w, i) => (
+                <span key={w + i} className="btd-front-w" style={{ animationDelay: `${i * 0.11}s` }}>{w} </span>
+              ))}
+              <span className="btd-front-w btd-front-signal" style={{ animationDelay: '0.58s' }}>signal.</span>
+            </h1>
+            <p className="btd-front-lede">Practise real SOC investigations the way the job actually runs: search the evidence yourself, challenge the story, and only then prove your verdict.</p>
+            <ul className="btd-front-chips">
+              <li>Evidence first</li>
+              <li>Proof before verdict</li>
+              <li>Calm under pressure</li>
+            </ul>
+            <div className="btd-front-cta">
+              <button type="button" className="btd-front-btn-main" onClick={() => go('/login')}>Log in →</button>
+              <button type="button" className="btd-front-btn-alt" onClick={() => go('/signup')}>Create account</button>
+            </div>
+            <p className="btd-front-signin-note">{providers.google || providers.apple ? 'Email, Google or Apple sign-in.' : 'Email sign-in.'} Certificates verifiable at /verify.</p>
           </div>
-        </header>
+          <div className="btd-front-radar-box">
+            <div className="btd-front-radar" role="img" aria-label="Investigation radar sweeping for signals, with Search, Prove and Decide points lighting up">
+              <div className="btd-front-sweep" aria-hidden />
+              <div className="btd-front-node" style={{ left: '72%', top: '24%' }}><i /><span>Search</span></div>
+              <div className="btd-front-node" style={{ left: '24%', top: '62%' }}><i style={{ animationDelay: '.9s' }} /><span>Prove</span></div>
+              <div className="btd-front-node" style={{ left: '74%', top: '76%' }}><i style={{ animationDelay: '1.8s' }} /><span>Decide</span></div>
+              <div className="btd-front-radar-core"><RangeMark className="btd-front-radar-seal" /></div>
+            </div>
+            <p className="btd-front-radar-tag">Search → Prove → Decide · <b>signal found</b></p>
+          </div>
+        </div>
 
-        <section className="btd-hero mx-auto mt-16 max-w-xl text-center sm:mt-24">
-          <p className="eyebrow">Blue-team training range</p>
-          <h1 className="mt-3 text-balance text-3xl font-extrabold leading-tight tracking-[-0.02em] sm:text-4xl">Learn the desk.<br/>Work the signal.</h1>
-          <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-sd-sec">21 SOC workspaces. Live alerts, Academy, investigations — scored like the real floor.</p>
-          <div className="mt-7 flex flex-wrap justify-center gap-2.5">
-            <button onClick={() => go('/login')} className="press h-11 rounded-md bg-sd-cobalt-btn px-6 text-sm font-bold text-white transition-colors hover:bg-sd-cobalt-btn-deep">Log in</button>
-            <button onClick={() => go('/signup')} className="press h-11 rounded-md border border-sd-line-soft bg-sd-surface px-6 text-sm font-bold transition-colors hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text">Create account</button>
+        <section className="btd-front-section" aria-labelledby="btd-flow-title">
+          <h2 id="btd-flow-title" className="btd-front-h2">How every investigation flows</h2>
+          <p className="btd-front-sub">One calm loop, repeated until it becomes instinct. No answer is handed to you — you build the case.</p>
+          <div className="btd-front-steps">
+            <article className="btd-front-step"><span className="btd-front-k">Search</span><h3>Find the evidence</h3>
+              <p>Pivot through identity, sign-ins, mail, network and endpoint records yourself, the way an analyst on shift would.</p></article>
+            <article className="btd-front-step"><span className="btd-front-k">Prove</span><h3>Build the proof board</h3>
+              <p>Pin what supports the alert, what argues against it, and what is still unknown. Gaps stay visible, not hidden.</p></article>
+            <article className="btd-front-step"><span className="btd-front-k">Decide</span><h3>Earn the verdict</h3>
+              <p>The verdict unlocks only when the proof holds up — true or false positive, decided on evidence, not a guess.</p></article>
           </div>
-          <p className="mt-3 font-mono text-[10px] text-sd-sec-dim">{providers.google || providers.apple ? 'Email, Google or Apple sign-in.' : 'Email sign-in.'} Certificates verifiable at /verify.</p>
         </section>
+
+        <section className="btd-front-section" aria-labelledby="btd-proof-title">
+          <h2 id="btd-proof-title" className="btd-front-h2">Proof before verdict</h2>
+          <p className="btd-front-sub">A taste of the investigation board. Tap evidence to pin it to the board — notice the verdict stays locked until the proof is built.</p>
+          <ProofPreview />
+        </section>
+
+        <footer className="btd-front-footer">
+          <span>BlueTeamDeck — SOC Training</span>
+          <span>Search → Prove → Decide</span>
+        </footer>
       </main>
     </div>
   )
 }
+
 
 /* ---------------- shared auth card ---------------- */
 
@@ -141,20 +310,17 @@ export function LandingShell({ children }: { children: React.ReactNode }) {
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-sd-base px-4 py-10 text-sd-ink">
-      <main className="btd-hero w-full" style={{maxWidth:400}}>
-        <div className="mb-6 flex items-center gap-3">
-          <RangeMark className="h-8 w-8" />
-          <div>
-            <div className="text-base font-extrabold tracking-tight">BlueTeamDeck</div>
-            <div className="font-mono text-[8.5px] uppercase tracking-[0.3em] text-sd-sec-mid">SOC Training</div>
-          </div>
+    <div className="btd-front btd-front-auth">
+      <FrontLoader />
+      <main className="btd-front-auth-main">
+        <Rotator />
+        <div className="btd-front-login-card">
+          <RangeMark className="btd-front-login-seal" />
+          <h1 className="btd-front-login-title">{title}</h1>
+          <p className="btd-front-login-hint">{subtitle}</p>
+          {children}
         </div>
-        <div className="glass-card rounded-xl p-5 sm:p-6">
-          <h1 className="text-lg font-bold">{title}</h1>
-          <p className="mt-1 text-xs leading-relaxed text-sd-sec-mid">{subtitle}</p>
-          <div className="mt-5">{children}</div>
-        </div>
+        <p className="btd-front-back"><a href="/">← Back to front home</a></p>
       </main>
     </div>
   )
@@ -242,7 +408,7 @@ export function LoginView() {
             {msg.text}
           </p>
         ) : null}
-        <button type="submit" disabled={busy} className="press h-10 w-full rounded-md bg-sd-cobalt-btn text-sm font-bold text-sd-base transition-colors hover:bg-sd-cobalt-btn-deep disabled:opacity-50">
+        <button type="submit" disabled={busy} className="btd-front-btn-main btd-front-submit">
           {busy ? 'Signing in…' : 'Log in'}
         </button>
       </form>
@@ -347,7 +513,7 @@ export function SignupView() {
             {msg.text}
           </p>
         ) : null}
-        <button type="submit" disabled={busy} className="press h-10 w-full rounded-md bg-sd-cobalt-btn text-sm font-bold text-sd-base transition-colors hover:bg-sd-cobalt-btn-deep disabled:opacity-50">
+        <button type="submit" disabled={busy} className="btd-front-btn-main btd-front-submit">
           {busy ? 'Creating…' : 'Create account'}
         </button>
       </form>
