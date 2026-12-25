@@ -66,6 +66,68 @@ export interface GuardResult {
   actor: Actor | null
 }
 
+/**
+ * v256 (GUEST ALLOWLIST): guard-route → module id for the routes that
+ * belong to ONE limitable module. Routes NOT listed here are
+ * cross-module infrastructure (auth, state, search, AI/voice, profile,
+ * the live-floor streams) — every signed-in session needs them, so a
+ * module-limited guest keeps them. The default guest link has NO
+ * allowlist at all (full learner-level access to every module); this
+ * map only bites when an admin explicitly limited one link.
+ */
+export const GUEST_MODULE_OF_ROUTE: Record<string, string> = {
+  // Academy — lessons, quizzes, exams, attempts, certificate data
+  exam: 'academy', 'exam-post': 'academy', 'exam-attempt': 'academy',
+  quiz: 'academy', 'quiz-post': 'academy', 'lessons-index': 'academy',
+  taskroom: 'academy', certificate: 'academy', certificates: 'academy',
+  // Training Lab — scenarios, drills, module labs
+  training: 'training', 'training-post': 'training', 'lab-run': 'training',
+  // Interview Room
+  interview: 'interview', 'interview-post': 'interview',
+  'interview-transcribe': 'interview', 'interview-voice': 'interview',
+  // Threat Hunt
+  hunt: 'hunt',
+  // Cold Cases
+  coldcase: 'coldcase',
+  // Mail & Malware
+  mail: 'mail',
+  // Sigma
+  sigma: 'sigma',
+  // Network Monitor
+  net: 'network',
+  // Threat Intel watchlists + lookup
+  'intel-keys': 'intel', 'intel-keys-post': 'intel', 'intel-keys-put': 'intel', 'intel-lookup': 'intel',
+  // Vulnerabilities export
+  'vuln-export': 'vulns',
+  // After-Action Report
+  aar: 'aar',
+  // triage workbench investigation sessions
+  investigation: 'triage',
+}
+
+/** action-type → module for the shared /api/soc/action route (the
+ * floor's mutation surface spans several modules). */
+export function guestActionModule(action: string): string {
+  if (action.startsWith('incident') || action === 'campaign-incident' || action === 'contain') return 'incidents'
+  if (action.startsWith('playbook')) return 'playbooks'
+  if (action.startsWith('vm-')) return 'vulns'
+  if (action === 'mail-gw') return 'mail'
+  if (action === 'set-goal-track') return 'career'
+  if (action === 'lesson-complete' || action === 'module-lab' || action === 'check-item') return 'training'
+  // classify / investigate / note / escalate / resolve / shift /
+  // queue / guided-mode / pins / peer work — the alert floor
+  return 'triage'
+}
+
+/** True when the guest actor may use this module: no allowlist at
+ * all, or the module is named on it. Non-guests are never restricted. */
+export function guestModuleAllowed(actor: Actor | null, moduleId: string): boolean {
+  if (!actor?.isGuest) return true
+  const allowed = actor.guestAllowedModules
+  if (!allowed || !allowed.length) return true // default: full access
+  return allowed.includes(moduleId)
+}
+
 const respond = (status: number, error: string, extra?: Record<string, unknown>) =>
   Response.json({ ok: false, error, ...extra }, { status })
 
@@ -174,6 +236,18 @@ export async function guard(req: Request, opts: GuardOptions = {}): Promise<Guar
   if (auth === 'admin') {
     if (!actor) return { ok: false, response: respond(401, 'sign in required'), body: null, actor: null }
     if (actor.role !== 'ADMIN') return { ok: false, response: respond(403, 'admin only'), body: null, actor: null }
+  }
+
+  // ---- v256: guest module allowlist (only when the admin limited
+  // this specific link — the default guest checks ALL modules) ----
+  const limitTo = GUEST_MODULE_OF_ROUTE[route]
+  if (limitTo && actor?.isGuest && !guestModuleAllowed(actor, limitTo)) {
+    return {
+      ok: false,
+      response: respond(403, `this guest link is limited to: ${actor.guestAllowedModules!.join(', ')} — ask the admin who shared it to widen the limit`),
+      body: null,
+      actor: null,
+    }
   }
 
   const cookieHeader = req.headers.get('cookie') ?? ''
