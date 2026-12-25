@@ -95,6 +95,7 @@ const IntelView = dynView(() => import('./intel-view'), 'IntelView')
 const VulnsView = dynView(() => import('./vulns-view'), 'VulnsView')
 const PlaybooksView = dynView(() => import('./playbooks-view'), 'PlaybooksView')
 const TerminalView = dynView(() => import('./terminal-view'), 'TerminalView')
+const AnalystWorkbench = dynView(() => import('./analyst-workbench'), 'AnalystWorkbench')
 const AcademyView = dynView(() => import('./academy-view'), 'AcademyView')
 const CareerView = dynView(() => import('./career-view'), 'CareerView')
 const TrainingView = dynView(() => import('./training-view'), 'TrainingView')
@@ -1054,7 +1055,7 @@ export function SocApp() {
                 {view === 'sigma' ? <SigmaConsole /> : null}
                 {view === 'vulns' ? <VulnsView /> : null}
                 {view === 'playbooks' ? <PlaybooksView /> : null}
-                {view === 'terminal' ? <TerminalView /> : null}
+                {view === 'terminal' ? <><TerminalView /><AnalystWorkbench /></> : null}
                 {view === 'academy' ? <AcademyView /> : null}
                 {view === 'frameworks' ? <FrameworksView /> : null}
                 {view === 'career' ? <CareerView /> : null}
