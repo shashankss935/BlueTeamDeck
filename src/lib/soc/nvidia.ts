@@ -389,8 +389,16 @@ async function chatChainCall(
   opts: CallOptions & { maxTokens?: number; temperature?: number } = {},
 ): Promise<NvidiaResult<{ text: string }>> {
   const fallback = FALLBACKS[feature]
-  const totalBudgetMs = Math.max(1_000, opts.timeoutMs ?? 20_000)
-  const deadline = Date.now() + totalBudgetMs
+  // v256 repair — per-rung timeouts (the owner's DEPLOY-v255 chain-walking
+  // contract): EVERY rung gets the caller's timeoutMs, bounded per-rung
+  // by the model caps (the actual "bounded chain"), and the walk
+  // CONTINUES through timeout/malformed/5xx failures — a busy or slow
+  // rung is not a dead model. The previous budget-division (each rung
+  // capped at the REMAINING time, with a 1200ms first-rung floor) starved
+  // the walk inside short caller budgets: a 25ms timeout pin never tried
+  // a single rung, and a 1000ms budget could not fall through to rung 2 —
+  // both honest walk contracts (v230 pins: timeout walks all 3 rungs,
+  // 8 usage rows) regressed to a fake upstream "no rungs available".
   const attempts: NvidiaAttempt[] = []
   let lastCode: NvidiaErrorCode = 'upstream'
   let lastMessage = 'No model rungs available (all broken or unconfigured).'
@@ -398,8 +406,6 @@ async function chatChainCall(
   let lastModel = chain[chain.length - 1] ?? ''
   let forbiddenCount = 0
   for (const model of chain) {
-    const remainingMs = deadline - Date.now()
-    if (remainingMs < 1_200) break
     const modelCapMs = /lightning/i.test(model) ? 7_000
       : /decision/i.test(model) ? 5_000
       : /ultra/i.test(model) ? 12_000
@@ -407,7 +413,7 @@ async function chatChainCall(
       : 10_000
     const attempt = await chatCompletionsOnce(model, messages, {
       fetchImpl: opts.fetchImpl,
-      timeoutMs: Math.min(remainingMs, modelCapMs),
+      timeoutMs: Math.min(opts.timeoutMs ?? 20_000, modelCapMs),
       maxRetries: 0,
       baseBackoffMs: opts.baseBackoffMs ?? 250,
       maxTokens: opts.maxTokens,
@@ -451,7 +457,7 @@ async function chatChainCall(
   return {
     ok: false,
     code: lastCode,
-    message: `NVIDIA model chain failed within ${totalBudgetMs}ms budget — ${attemptSummary} ${nvidiaProviderAction(lastCode, lastStatus)}`,
+    message: `All ${chain.length} model rung${chain.length === 1 ? '' : 's'} failed — ${attemptSummary} ${nvidiaProviderAction(lastCode, lastStatus)}`,
     fallback,
     status: lastStatus,
     model: lastModel,
