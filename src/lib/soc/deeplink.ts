@@ -15,6 +15,9 @@ export const DEEPLINK_VIEWS = [
   'detections', 'frameworks', 'aar', 'hunt', 'mail', 'coldcase', 'interview',
   'sigma',  // v202: Sigma Console
   'profile', // v224 (PROFILE PAGE): deep links work like every other view
+  'admin',   // v256: Administration gets the same deep-link parity — the
+             // view is role-walled server-side and the nav entry only shows
+             // for ADMIN, but #/admin must work like every other module
 ] as const
 
 export type DeepView = (typeof DEEPLINK_VIEWS)[number]
@@ -27,7 +30,7 @@ export interface DeepLink {
   view: DeepView
   /** selected alert (triage workspace target) */
   alertId?: string
-  /** selected incident (incident room target) */
+  /** selected incident (triage workspace target) */
   incidentId?: string
 }
 

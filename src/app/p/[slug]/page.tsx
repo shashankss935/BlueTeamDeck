@@ -79,7 +79,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
             </div>
           </div>
           {actor ? (
-            <a href="/#/home" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Continue to my account</a>
+            <Link href="/#/home" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Continue to my account</Link>
           ) : (
             <span className="flex gap-2">
               <Link href="/login" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Log in</Link>
