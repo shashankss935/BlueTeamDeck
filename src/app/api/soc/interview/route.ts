@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getZai } from '@/lib/soc/zai'
-import { chatModelBody } from '@/lib/soc/ai-model'
+import { aiChatDetailed } from '@/lib/soc/ai'
 import { guard } from '@/lib/soc/request-guard'
 import { userForRequest } from '@/lib/soc/auth'
 import {
@@ -103,23 +102,20 @@ export async function POST(req: NextRequest) {
     let score = 0
     let feedback = ''
     let aiScored = false
+    let provider = 'deterministic'
     try {
-      const zai = await getZai()
       const system = `You are a SOC hiring manager on an interview panel for a tier-${q.kind === 'priority' ? '1' : '1-3'} analyst role, grading one written answer. Grade STRICTLY like a real panel: vague or evasive answers score low (under 40); concrete, evidence-based, self-aware answers score high (over 80).
 Respond with EXACTLY three lines and nothing else:
 SCORE: <integer 0-100>
 VERDICT: <one short sentence, hiring-manager voice>
 NOTE: <one sentence of the single most valuable coaching point>`
       const user = `Interview question (${q.kind}):\n${q.prompt}\n\nWhat a strong answer contains:\n${q.goodAnswer}\n\nCandidate answer:\n${body.answer.slice(0, 4000)}`
-      const completion = await zai.chat.completions.create({
-        ...chatModelBody(),
-        messages: [
-          { role: 'assistant', content: system },
-          { role: 'user', content: user },
-        ],
-        thinking: { type: 'disabled' },
-      })
-      const reply = completion.choices[0]?.message?.content ?? ''
+      // Nemotron-first grading (aiChat ladder); ZAI bounded fallback,
+      // deterministic rubric last. Post-answer grading, so Guide OFF
+      // zero-help does not block scoring/feedback.
+      const { text, provider: pvd } = await aiChatDetailed({ system, user, prefer: 'nvidia', postVerdict: true, timeoutMs: 45_000 })
+      provider = pvd ?? 'deterministic'
+      const reply = text ?? ''
       const m = /SCORE:\s*(\d{1,3})/i.exec(reply)
       const v = /VERDICT:\s*(.+)/i.exec(reply)
       const note = /NOTE:\s*(.+)/i.exec(reply)
@@ -145,6 +141,7 @@ NOTE: <one sentence of the single most valuable coaching point>`
       score,
       feedback,
       aiScored,
+      provider,
       goodAnswer: q.goodAnswer,
       progress: { answered, total: session.questions.length },
       ...(answered >= session.questions.length ? { verdict: interviewVerdict(avg, answered, session.questions.length) } : {}),

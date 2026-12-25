@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getZai } from '@/lib/soc/zai'
-import { chatModelBody } from '@/lib/soc/ai-model'
+import { aiChatDetailed, isGuideOff } from '@/lib/soc/ai'
+import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { getAlertById } from '@/lib/soc/store'
 // v211: the v153 offline-rules fallback for BOTH modes this route serves —
 // written + unit-tested, never connected (see ai-assist-fallback.ts).
@@ -90,18 +91,13 @@ Rules:
         ? `Trainee question: ${question}\n\nLive search results (fetched just now):\n\n${digest}`
         : `Trainee question: ${question}`
 
-      const completion = await zai.chat.completions.create({
-        ...chatModelBody(),
-        messages: [
-          { role: 'assistant', content: system },
-          { role: 'user', content: user },
-        ],
-        thinking: { type: 'disabled' },
-      })
-      const reply = completion.choices[0]?.message?.content
+      // Synthesis is Nemotron-first (aiChat ladder); ZAI remains only
+      // for the web_search function above + bounded fallback.
+      const { text: reply, provider } = await aiChatDetailed({ system, user, prefer: 'nvidia', timeoutMs: 45_000 })
       if (!reply) return NextResponse.json({ error: 'empty AI response' }, { status: 502 })
       return NextResponse.json({
         reply,
+        provider: provider ?? 'deterministic',
         webGrounded: grounded,
         sources: sources.slice(0, 8).map((s) => ({ title: s.title, url: s.url, host: s.host, date: s.date })),
       })
@@ -174,19 +170,16 @@ Rules:
       ? `Alert context:\n${JSON.stringify(ctx)}\n\nTrainee question: ${body.question.trim()}`
       : `Alert context:\n${JSON.stringify(ctx)}\n\nGive your triage coaching for this alert.`
 
-    const zai = await getZai()
-    const completion = await zai.chat.completions.create({
-      ...chatModelBody(),
-      messages: [
-        { role: 'assistant', content: system },
-        { role: 'user', content: user },
-      ],
-      thinking: { type: 'disabled' },
-    })
-
-    const reply = completion.choices[0]?.message?.content
+    const guideMode = req.headers.get(GUIDE_MODE_HEADER) ?? undefined
+    if (isGuideOff(guideMode)) {
+      return NextResponse.json({
+        reply: 'Guide is off, so I cannot give hints, suggested actions, or coaching before you submit your verdict. Work the evidence yourself; after submission I can debrief your reasoning.',
+        provider: 'guide-off',
+      })
+    }
+    const { text: reply, provider } = await aiChatDetailed({ system, user, prefer: 'nvidia', guideMode, timeoutMs: 45_000 })
     if (!reply) return NextResponse.json({ error: 'empty AI response' }, { status: 502 })
-    return NextResponse.json({ reply })
+    return NextResponse.json({ reply, provider: provider ?? 'deterministic' })
   } catch (e) {
     console.error('[api/soc/ai-assist]', e)
     // v211: graceful degradation. The alert AI Analyst tab (triage mode)
@@ -197,7 +190,7 @@ Rules:
     // labelled as the offline rules.
     try {
       const fb = await aiAssistFallback(body)
-      if (fb) return NextResponse.json({ reply: fb.reply, fallback: true })
+      if (fb) return NextResponse.json({ reply: fb.reply, fallback: true, provider: 'deterministic' })
     } catch { /* fall through to the honest 500 */ }
     return NextResponse.json({ error: 'AI assistant unavailable' }, { status: 500 })
   }
