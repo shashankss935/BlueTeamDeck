@@ -15,6 +15,7 @@
 // pure and unit-testable — no React, no fetch.
 // ============================================================
 import { spokenLetterToIndex, stripSpokenFillers, repairAsrUtterance } from '@/lib/soc/voice-pipeline'
+import { ASSISTANT_MODULES, findAssistantModule } from './assistant-router'
 
 export type VoiceIntent =
   | 'navigate'
@@ -60,29 +61,11 @@ export interface VoiceCommand {
   ack: string
 }
 
-/** The real view map — utterances → SocView. Kept in ONE place so
- *  spoken names and the store's views never drift. */
-export const VOICE_VIEW_ALIASES: Array<{ view: string; words: string[] }> = [
-  { view: 'home', words: ['home', 'main screen', 'start page', 'go home'] },
-  { view: 'dashboard', words: ['dashboard', 'status board', 'my status'] },
-  { view: 'triage', words: ['triage', 'the queue', 'alert queue', 'my alerts', 'open alerts', 'triage queue'] },
-  { view: 'academy', words: ['academy', 'courses', 'the academy', 'lessons', 'course mode', 'school'] },
-  { view: 'training', words: ['training', 'training lab', 'the lab', 'practice', 'scenarios', 'simulations'] },
-  { view: 'incidents', words: ['incidents', 'incident response', 'cases', 'case room'] },
-  { view: 'network', words: ['network', 'network view', 'network traffic', 'ndr'] },
-  { view: 'intel', words: ['intel', 'threat intel', 'threat intelligence'] },
-  { view: 'detections', words: ['detections', 'detection engineering', 'rules', 'sigma'] },
-  { view: 'vulns', words: ['vulns', 'vulnerabilities', 'vulnerability management'] },
-  { view: 'playbooks', words: ['playbooks', 'playbook'] },
-  { view: 'terminal', words: ['terminal', 'shell', 'console'] },
-  { view: 'career', words: ['career', 'career path', 'progress'] },
-  { view: 'frameworks', words: ['frameworks', 'framework', 'compliance'] },
-  { view: 'aar', words: ['aar', 'after action', 'debrief', 'review'] },
-  { view: 'hunt', words: ['hunt', 'threat hunt', 'hunting'] },
-  { view: 'mail', words: ['mail', 'email', 'mailbox', 'inbox'] },
-  { view: 'coldcase', words: ['cold case', 'cold cases', 'coldcase'] },
-  { view: 'interview', words: ['interview', 'mock interview', 'interview room'] },
-]
+/** The real view map — utterances → SocView. Derived from the ONE
+ *  assistant module map so voice, Copilot and navigation never drift
+ *  (Sigma, Admin, Profile, Command Center included). */
+export const VOICE_VIEW_ALIASES: Array<{ view: string; words: string[] }> =
+  ASSISTANT_MODULES.map((m) => ({ view: m.view, words: m.aliases }))
 
 /** Course spoken-name map — utterance fragments → REAL track codes.
  *  "teach me the academy course", "teach me l1", "teach me tier one",
@@ -412,24 +395,18 @@ export function routeVoiceCommand(
 
   // 6. navigate — a nav verb or a short bare mention; longest alias
   //    phrase wins ("threat intel" beats "intel")
-  if (/\b(open|go to|show|take me|switch to|jump to|navigate)\b/.test(u) || u.split(/\s+/).length <= 3) {
-    let best: { view: string; len: number } | null = null
-    for (const a of VOICE_VIEW_ALIASES) {
-      for (const w of a.words) {
-        if (u.includes(w) && (!best || w.length > best.len)) best = { view: a.view, len: w.length }
-      }
-    }
-    if (best) {
-      if (opts?.currentView === best.view) return { intent: 'ask', question: stripCommandWords(rawUtterance), ack: '' }
-      // v130: an INDEFINITE destination ('take me somewhere to practice
-      // containment') is a study request, not navigation — the panel only
-      // names a view when the utterance itself names one (a definite
-      // article or the alias IS the object). 'somewhere/anywhere' +
-      // a topic word degrades to a question, never a wrong screen.
-      if (/\b(somewhere|anywhere|something|anything)\b/.test(u)) {
+  const navVerb = /\b(open|go to|goto|show|take me|switch to|jump to|navigate|bring up|launch)\b/.test(u)
+  if (navVerb || u.split(/\s+/).length <= 3) {
+    const mod = findAssistantModule(u)
+    if (mod) {
+      if (/\b(somewhere|anywhere|something|anything)\b/.test(u) && !navVerb) {
         return { intent: 'ask', question: stripCommandWords(rawUtterance), ack: '' }
       }
-      return { intent: 'navigate', target: best.view, ack: `Opening ${best.view === 'training' ? 'the Training Lab' : best.view === 'academy' ? 'the Academy' : best.view}.` }
+      // Explicit "open X" always navigates + confirms, even if already
+      // there (page resets to top in the hub); bare mention of the
+      // current module stays a question.
+      if (!navVerb && opts?.currentView === mod.view) return { intent: 'ask', question: stripCommandWords(rawUtterance), ack: '' }
+      return { intent: 'navigate', target: mod.view, ack: `Opening ${mod.label} — ${mod.blurb}.` }
     }
   }
 

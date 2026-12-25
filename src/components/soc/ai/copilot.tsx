@@ -22,6 +22,9 @@ import { cn } from '@/lib/utils'
 import { useSoc, type SocView } from '@/store/soc-client'
 import { GLOBAL_KEYBINDS } from '@/lib/soc/shared/shortcuts'
 import { callAi } from './ai-kit'
+import { ASSISTANT_SUGGESTIONS, routeAssistant } from '@/lib/soc/assistant-router'
+import { readAssistantHistory, appendAssistantTurn } from '@/lib/soc/assistant-session'
+import { stopAllSpeech } from '@/lib/soc/speech-arbiter'
 
 const COPILOT_TOGGLE = 'soc:copilot-toggle'
 
@@ -55,16 +58,18 @@ interface Msg { role: 'user' | 'assistant'; content: string; provider?: string }
 export function CopilotDrawer() {
   // v211 PERF: selective subscription — the drawer re-rendered on every
   // telemetry tick; it renders only these four slices.
-  const { view, selectedAlertId, metrics, progress } = useSoc(
+  const { view, selectedAlertId, metrics, progress, seatMode, guideMode } = useSoc(
     useShallow((s) => ({
       view: s.view,
       selectedAlertId: s.selectedAlertId,
       metrics: s.metrics,
       progress: s.progress,
+      seatMode: s.seatMode,
+      guideMode: s.guideMode,
     })),
   )
   const [open, setOpen] = useState(false)
-  const [msgs, setMsgs] = useState<Msg[]>([])
+  const [msgs, setMsgs] = useState<Msg[]>(() => typeof window === 'undefined' ? [] : readAssistantHistory())
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -110,17 +115,32 @@ export function CopilotDrawer() {
     busyRef.current = true
     setBusy(true)
     setError(null)
-    const history = msgs.slice(-6)
+    const history = readAssistantHistory().slice(-8)
+    appendAssistantTurn({ role: 'user', content: q })
     setMsgs((m) => [...m, { role: 'user', content: q }])
     setInput('')
     try {
-      const out = await callAi<{ reply: string; provider?: string }>('copilot', {
+      // One assistant: local navigate intent opens any module instantly.
+      const route = routeAssistant(q, { view, guideMode, seat: seatMode, alertId: selectedAlertId ?? undefined })
+      if (route.intent === 'navigate' && route.module) {
+        stopAllSpeech()
+        useSoc.getState().setView(route.module.view as SocView)
+        window.scrollTo({ top: 0 })
+        appendAssistantTurn({ role: 'assistant', content: route.ack, provider: 'deterministic' })
+        setMsgs((m) => [...m, { role: 'assistant', content: route.ack, provider: 'deterministic' }])
+        return
+      }
+      const out = await callAi<{ reply: string; provider?: string; navigate?: string; model?: string }>('copilot', {
         view,
         question: q,
         history,
+        seat: seatMode,
+        guideMode,
         alertId: view === 'triage' || view === 'mail' ? selectedAlertId ?? undefined : undefined,
       })
       if (out.ok && out.data?.reply) {
+        if (out.data.navigate) { stopAllSpeech(); useSoc.getState().setView(out.data.navigate as SocView); window.scrollTo({ top: 0 }) }
+        appendAssistantTurn({ role: 'assistant', content: out.data.reply, provider: out.data.provider })
         setMsgs((m) => [...m, { role: 'assistant', content: out.data!.reply, provider: out.data!.provider }])
       } else {
         setError(out.error ?? 'The copilot could not answer — try again in a moment.')
@@ -130,7 +150,7 @@ export function CopilotDrawer() {
       setBusy(false)
       inputRef.current?.focus()
     }
-  }, [msgs, view, selectedAlertId])
+  }, [view, selectedAlertId, seatMode, guideMode])
 
   if (!open) {
     return (
@@ -153,7 +173,7 @@ export function CopilotDrawer() {
     )
   }
 
-  const chips = SUGGESTIONS[view] ?? ['Give me a status overview', 'What should I do next?']
+  const chips = [...ASSISTANT_SUGGESTIONS, ...(SUGGESTIONS[view] ?? ['What should I do next?'])]
 
   return (
     <aside
@@ -165,7 +185,7 @@ export function CopilotDrawer() {
       <div className="flex items-center gap-2 border-b border-sd-line px-4 py-3">
         <Sparkles className="h-4 w-4 text-sd-cobalt-text" />
         <div className="flex-1 leading-tight">
-          <div className="text-[13px] font-bold text-sd-ink">BlueTeamDeck Copilot</div>
+          <div className="text-[13px] font-bold text-sd-ink">BlueTeamDeck Assistant — one brain, voice + text</div>
           <div className="text-[10px] text-sd-sec-mid">context: {view} {view === 'triage' && selectedAlertId ? `· alert ${selectedAlertId}` : ''}</div>
         </div>
         <button onClick={() => setOpen(false)} className="press rounded p-1.5 text-sd-sec-mid hover:text-sd-ink-2" aria-label="Close copilot (Esc)">
@@ -181,7 +201,7 @@ export function CopilotDrawer() {
             <p className="mt-2 text-[13px] font-semibold text-sd-ink-2">Your SOC copilot is on shift</p>
             <p className="mx-auto mt-1 max-w-[300px] text-[11.5px] leading-relaxed text-sd-sec-mid">
               I can see the live queue ({metrics?.openAlerts ?? 0} open), your progress ({progress?.xp ?? 0} XP) and the alert you are triaging.
-              Ask anything — I teach, I never spoil a graded verdict.
+              Ask anything, or say open Academy / open Alert Triage — I answer and open every module. I teach, I never spoil a graded verdict.
             </p>
           </div>
         ) : (
@@ -271,7 +291,7 @@ export function CopilotDrawer() {
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask your copilot…"
+            placeholder="Ask anything, or type: open Academy…"
             className="h-9 flex-1 rounded-lg border border-sd-line bg-sd-surface/70 px-3 text-[12.5px] text-sd-ink outline-none placeholder:text-sd-sec-dim focus:border-sd-cobalt-deep/50"
             maxLength={1000}
           />

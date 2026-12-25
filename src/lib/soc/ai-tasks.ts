@@ -68,6 +68,8 @@ export interface AskQuestionData {
   intent?: string
   /** specific provider failure category, e.g. NVIDIA HTTP 401 — no secrets */
   providerError?: string
+  navigate?: string
+  model?: string
 }
 
 /** voice-command routing: what the utterance asked for (the full
@@ -126,12 +128,7 @@ export function buildStudyGrounding(question: string): { courses: Array<{ code: 
  *  SocView union) + the full course catalog, so the model can only ever
  *  name views and lessons that exist. */
 export function buildVoiceGrounding(): { views: string[]; courses: Array<{ code: string; title: string; lessons: Array<{ id: string; title: string }> }>; glossary: Array<{ term: string; def: string }> } {
-  const views = [
-    'home', 'dashboard', 'triage', 'incidents', 'network', 'intel',
-    'vulns', 'playbooks', 'terminal', 'academy', 'career', 'training',
-    'detections', 'frameworks', 'aar', 'hunt', 'mail',
-    'coldcase', 'interview', 'admin',
-  ]
+  const views = [...ASSISTANT_VIEWS]
   const courses = ACADEMY_TRACKS.map((t) => ({ code: t.code, title: t.name, lessons: t.lessons.map((l) => ({ id: l.id, title: l.title })) }))
   const glossary = (FIELD_GLOSSARY as Array<{ term: string; def: string }>).slice(0, 12).map((g) => ({ term: g.term, def: g.def }))
   return { views, courses, glossary }
@@ -161,6 +158,7 @@ import { db } from '@/lib/db'
 import { aiJson, aiJsonDetailed, aiChatDetailed, lastAiProvider } from './ai'
 import { guideSignal, guideIsOff } from './shared/guide-modes'
 import { conversationalCommand, voiceFlowCommand } from './voice-intents'
+import { ASSISTANT_MODULES, ASSISTANT_VIEWS, routeAssistant, assistantGuideDecision, deterministicAssistantAnswer } from './assistant-router'
 import { buildGraphDigest, type GraphDigest } from '@/lib/soc/entity-graph-model'
 
 export type AiTask =
@@ -1156,18 +1154,13 @@ export interface CopilotPayload {
   question: string
   history?: Array<{ role: 'user' | 'assistant'; content: string }>
   alertId?: string
+  seat?: string
+  guideMode?: string
 }
 
-export interface CopilotData { reply: string; provider?: string; intent?: string }
+export interface CopilotData { reply: string; provider?: string; intent?: string; navigate?: string; model?: string; providerError?: string }
 
-export const VIEW_LABELS: Record<string, string> = {
-  home: 'Home', dashboard: 'Command Center', triage: 'Alert Triage', incidents: 'Incidents',
-  coldcase: 'Cold Cases', network: 'Network Monitor', intel: 'Threat Intel', hunt: 'Threat Hunt',
-  mail: 'Mail & Malware', detections: 'IOA Detections', vulns: 'Vulnerabilities',
-  playbooks: 'Playbooks', terminal: 'SIEM Terminal', aar: 'After-Action Report',
-  frameworks: 'Frameworks', training: 'Training Lab', academy: 'Academy',
-  interview: 'Interview Room', career: 'Career Progress', admin: 'Administration',
-}
+export const VIEW_LABELS: Record<string, string> = Object.fromEntries(ASSISTANT_MODULES.map((m) => [m.view, m.label]))
 
 async function copilotContext(p: CopilotPayload): Promise<{ system: string; user: string }> {
   const state = await getFullState()
@@ -2198,6 +2191,7 @@ ${JSON.stringify(d)}`,
           question: p.question.slice(0, 1000),
           history: Array.isArray(p.history) ? p.history.slice(-6).filter((m) => m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant')).map((m) => ({ role: m.role, content: m.content.slice(0, 600) })) : [],
           alertId: typeof p.alertId === 'string' ? p.alertId.slice(0, 40) : undefined,
+          seat: typeof p.seat === 'string' ? p.seat.slice(0, 20) : undefined,
         }
         // Conversational turns first: no provider, no DB context build.
         const conv = conversationalCommand(clean.question)
@@ -2209,31 +2203,34 @@ ${JSON.stringify(d)}`,
           return { ok: true, source: 'fallback', data: { reply, provider: 'deterministic', intent: conv.intent } }
         }
         const guide = guideFor(payload, ctx)
-        if (guide.off) {
-          // Zero help, and no copilotContext()/getFullState() DB work.
+        const route = routeAssistant(clean.question, { view: clean.view, guideMode: guide.mode, seat: clean.seat, alertId: clean.alertId, postVerdict: guide.postVerdict })
+        if (route.intent === 'navigate' && route.module) {
+          return { ok: true, source: 'fallback', data: { reply: route.ack, provider: 'deterministic', intent: 'navigate', navigate: route.module.view, model: 'router' } }
+        }
+        const decision = assistantGuideDecision(clean.question, { view: clean.view, guideMode: guide.mode, alertId: clean.alertId, postVerdict: guide.postVerdict })
+        if (decision.refuse) {
+          // Zero coaching for the active graded case; no DB context build.
+          // General roadmap/method/topic/navigation above stays allowed.
           return { ok: true, source: 'fallback', data: { reply: GUIDE_OFF_REPLY, provider: 'guide-off', intent: 'guide-off' } }
         }
         const { system, user } = await copilotContext(clean)
-        const guideSystem = `${system}\n- Guide Mode is ON (${guide.mode ?? 'guided'}): teach Socratically with concise evidence pivots and questions. You are AI enrichment only, never ground truth. NEVER reveal or imply a verdict/disposition before the learner submits it.`
+        const guideSystem = `${system}\n- Unified assistant route: ${route.intent}${route.module ? ` (${route.module.label})` : ''}; seat ${clean.seat ?? 'mixed'}; modules you can open by name: ${ASSISTANT_MODULES.map((m) => m.label).join(', ')}. Answer anything asked within SOC/cyber/IT learning and this project; if outside scope, redirect kindly to a SOC learning angle.\n- Guide Mode ${guide.off ? 'is OFF for general learning only: teach method/roadmap/topic, give NO hint about any active alert/case/exam' : `is ON (${guide.mode ?? 'guided'}): teach Socratically with concise evidence pivots and questions`}. You are AI enrichment only, never ground truth. NEVER reveal or imply a verdict/disposition before the learner submits it.`
         const r = await aiChatDetailed({
           system: guideSystem, user,
           prefer: 'nvidia-voice', timeoutMs: 25_000,
           guideMode: guide.mode, postVerdict: guide.postVerdict, userId: ctx?.actorId,
         })
         if (!r.text) {
-          try {
-            const { copilotFallback } = await import('./copilot-fallback')
-            return { ok: true, source: 'fallback', data: { reply: (await copilotFallback(clean)).slice(0, 4000), provider: 'deterministic' } }
-          } catch {
-            return { ok: false, source: 'error', data: null, error: 'AI copilot is unavailable right now — try again in a moment.' }
-          }
+          // Answer-anything fallback: deterministic teaching answer,
+          // never a dead end, labelled with the real provider error.
+          return { ok: true, source: 'fallback', data: { reply: deterministicAssistantAnswer(clean.question, { view: clean.view, guideMode: guide.mode, seat: clean.seat }).slice(0, 4000), provider: 'deterministic', intent: route.intent, providerError: r.providerError?.message } }
         }
-        return { ok: true, source: 'ai', data: { reply: r.text.slice(0, 4000), provider: r.provider ?? undefined } }
+        return { ok: true, source: 'ai', data: { reply: r.text.slice(0, 4000), provider: r.provider ?? undefined, intent: route.intent, model: r.provider === 'nvidia' ? 'Nemotron' : undefined } }
       }
 
       /* ---------- v129: ask-question (voice tutor Q&A) ---------- */
       case 'ask-question': {
-        const p = payload as { question?: unknown; context?: unknown }
+        const p = payload as { question?: unknown; context?: unknown; view?: unknown; seat?: unknown; alertId?: unknown; history?: unknown }
         const question = typeof p?.question === 'string' ? p.question.trim().slice(0, 500) : ''
         if (question.length < 3) {
           return { ok: false, source: 'error', data: null, error: 'ask-question payload: {question} required (3+ chars)' }
@@ -2248,7 +2245,12 @@ ${JSON.stringify(d)}`,
           return { ok: true, source: 'fallback', data: { answer, study: [], terms: [], provider: 'deterministic', intent: conv.intent } }
         }
         const guide = guideFor(payload, ctx)
-        if (guide.off) {
+        const actx = { view: typeof p?.view === 'string' ? p.view : undefined, guideMode: guide.mode, seat: typeof p?.seat === 'string' ? p.seat : undefined, alertId: typeof p?.alertId === 'string' ? p.alertId : undefined, postVerdict: guide.postVerdict }
+        const route = routeAssistant(question, actx)
+        if (route.intent === 'navigate' && route.module) {
+          return { ok: true, source: 'fallback', data: { answer: route.ack, study: [], terms: [], provider: 'deterministic', intent: 'navigate', navigate: route.module.view, model: 'router' } }
+        }
+        if (assistantGuideDecision(question, actx).refuse) {
           return { ok: true, source: 'fallback', data: { answer: GUIDE_OFF_REPLY, study: [], terms: [], provider: 'guide-off', intent: 'guide-off' } }
         }
         const qctx = (p && typeof p.context === 'object' && p.context !== null ? p.context : undefined) as { q?: string; a?: string } | undefined
@@ -2257,11 +2259,12 @@ ${JSON.stringify(d)}`,
         const prompt = [
           `Learner question (transcribed speech, may be rough): "${question}"`,
           qctx?.q ? `Context: ${String(qctx.q).slice(0, 400)}` : '',
+          `Unified route: ${route.intent}${route.module ? ` (${route.module.label})` : ''}; current view ${actx.view ?? 'unknown'}; seat ${actx.seat ?? 'mixed'}; history ${JSON.stringify(Array.isArray(p?.history) ? p.history.slice(-6) : [])}`,
           `Study grounding (REAL courses — cite only these): ${JSON.stringify({ courses: study.courses.slice(0, 3).map((c) => ({ code: c.code, lessons: c.lessons.slice(0, 6).map((l) => l.title) })), glossary: study.glossary.slice(0, 6), relevantLessons: rankedForPrompt })}`,
           'Answer in 2-4 plain spoken sentences (no markdown, no lists), Socratically where it helps. Only list study picks and glossary terms that are genuinely relevant to the question; use empty arrays otherwise.',
         ].filter(Boolean).join('\n')
         const { data: res, provider, providerError } = await aiJsonDetailed<AskQuestionData>({
-          system: 'You are the voice tutor of a SOC training simulator. Guide Mode is ON: concise Socratic help, evidence pivots, never reveal or imply a verdict/disposition before submission. You are AI enrichment only, not ground truth. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.',
+          system: 'You are the ONE BlueTeamDeck assistant (voice + Copilot, same brain). Answer anything asked within SOC/cyber/IT learning and this project, and name the module to open when useful. Guide rules apply: concise Socratic help, evidence pivots, never reveal or imply a verdict/disposition before submission. You are AI enrichment only, not ground truth. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.',
           user: prompt,
           prefer: 'nvidia-voice', timeoutMs: 15_000,
           guideMode: guide.mode, postVerdict: guide.postVerdict, userId: ctx?.actorId,
@@ -2277,7 +2280,7 @@ ${JSON.stringify(d)}`,
               ? (res.terms as Array<{ term?: unknown; def?: unknown }>).filter((t) => typeof t?.term === 'string' && typeof t?.def === 'string').slice(0, 6)
                   .map((t) => ({ term: String(t.term).slice(0, 60), def: String(t.def).slice(0, 200) }))
               : undefined,
-            provider: provider ?? undefined,
+            provider: provider ?? undefined, intent: route.intent, model: provider === 'nvidia' ? 'Nemotron Lightning' : undefined,
           }
           return { ok: true, source: 'ai', data }
         }
@@ -2287,23 +2290,14 @@ ${JSON.stringify(d)}`,
         if (learnFlow?.intent === 'learn-topic') {
           return { ok: true, source: 'fallback', data: { answer: learnFlow.ack, study: rankedForPrompt.map((r) => ({ course: r.course, lesson: r.lesson })), terms: study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def })), provider: 'deterministic', intent: 'learn-topic', providerError: providerError?.message } }
         }
-        // Offline fallback — relevance only. Ranked lessons or an honest
-        // no-match; NEVER first-course lessons or unrelated glossary.
+        // Answer-anything deterministic fallback — a real teaching
+        // answer for every reasonable question, never a dead end.
         const ranked = rankedForPrompt
-        if (!ranked.length) {
-          return {
-            ok: true, source: 'fallback',
-            data: {
-              answer: `I can hear you, but the AI tutor failed just now${providerError ? ` (${providerError.message})` : ''}. Ask me a SOC topic — for example phishing, DNS, or alert investigation — or open the Academy.`,
-              study: [], terms: [], provider: 'deterministic', providerError: providerError?.message,
-            },
-          }
-        }
         const data: AskQuestionData = {
-          answer: `The AI tutor is unreachable just now. Start from the lesson "${ranked[0]!.lesson}" in ${ranked[0]!.course} — it walks the exact procedure step by step. Open the Academy for the full lesson.`,
+          answer: deterministicAssistantAnswer(question, actx).slice(0, 900),
           study: ranked.map((r) => ({ course: r.course, lesson: r.lesson })),
           terms: study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def })),
-          provider: 'deterministic', providerError: providerError?.message,
+          provider: 'deterministic', intent: route.intent, providerError: providerError?.message,
         }
         return { ok: true, source: 'fallback', data }
       }
