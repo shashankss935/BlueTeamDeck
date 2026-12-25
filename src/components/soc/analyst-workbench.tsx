@@ -30,7 +30,7 @@ export function AnalystWorkbench() {
     const noise: WorkbenchLog[] = Array.from({ length: 24 }, (_, i) => ({
       id: `NOISE-${i + 1}`, ts: new Date(Date.now() - i * 60000).toISOString(), source: ['Windows Security', 'DNSMonitor', 'WebProxy', 'ChangeMgmt'][i % 4],
       level: 'Info', host: `ws-${10 + i}`, user: ['a.sharma', 'm.patel', 'j.lee'][i % 3], src: `10.0.1.${20 + i}`, dst: '10.0.0.53',
-      eventId: ['4624', '4688', 'DNS-A', 'CHG-2025-114'][i % 4], message: 'Benign background activity — baseline noise', raw: `baseline event ${i + 1} result=success`, noise: true,
+      eventId: ['4624', '4688', 'DNS-A', 'CHG-DEMO-114'][i % 4], message: 'Benign background activity — baseline noise', raw: `baseline event ${i + 1} result=success`, noise: true,
     }))
     return [...live, ...noise]
   }, [alerts])

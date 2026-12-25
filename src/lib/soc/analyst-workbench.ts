@@ -1,4 +1,4 @@
-// Analyst Workbench utilities inspired by SOC-L1-SimLab useful ideas.
+// Analyst Workbench utilities: original BlueTeamDeck reimplementation of core SOC analyst ideas.
 // Pure, offline, no network, no spoilers: decoders, IOC handling,
 // log search, campaign linkage, escalation-note grading, Scenario Studio CSV.
 
@@ -75,8 +75,8 @@ export function searchLogs(logs: WorkbenchLog[], query: string): WorkbenchLog[] 
 }
 
 export const CAMPAIGNS = [
-  { id: 'CAMP-01', name: 'Operation Midnight Invoice', stages: ['Spoofed invoice email', 'Encoded PowerShell', 'LSASS credential access', 'SMB/WinRM lateral movement', 'HTTPS exfiltration'] },
-  { id: 'CAMP-02', name: 'Quiet Perimeter Probe', stages: ['External port scan', 'Authorized Nessus change window', 'Vulnerability finding', 'False-positive trap: verify change record before escalating'] },
+  { id: 'CAMP-01', name: 'Invoice Chain Exercise', stages: ['Invoice-themed email', 'Encoded command execution', 'Credential-access signal', 'Internal remote-service movement', 'Outbound transfer review'] },
+  { id: 'CAMP-02', name: 'Perimeter Scan Validation', stages: ['External scan signal', 'Approved scanner window check', 'Exposure finding', 'Verify change record before escalation'] },
 ] as const
 
 export function gradeEscalationNote(note: string, elapsedMinutes = 0) {
@@ -94,7 +94,7 @@ export function gradeEscalationNote(note: string, elapsedMinutes = 0) {
 }
 
 export const SCENARIO_SAMPLE_CSV = `timestamp,source_ip,destination_ip,username,event_type,severity,description,asset,location,detection_tool,raw_log,mitre_id,mitre_tactic,campaign_id,campaign_name,campaign_stage
-2026-12-25T10:00:00Z,203.0.113.44,10.0.4.21,m.patel,Encoded PowerShell,High,Neutral SIEM summary: encoded command observed after invoice email,fin-ws-14,Finance,EDR,"powershell -EncodedCommand aQBmAA==",T1059.001,Execution,CAMP-01,Operation Midnight Invoice,2`
+2026-12-25T10:00:00Z,203.0.113.44,10.0.4.21,m.patel,Encoded PowerShell,High,Neutral SIEM summary: encoded command observed after invoice email,fin-ws-14,Finance,EDR,"powershell -EncodedCommand aQBmAA==",T1059.001,Execution,CAMP-01,Invoice Chain Exercise,2`
 
 const ALIASES: Record<string, string> = { src_ip: 'source_ip', dst_ip: 'destination_ip', user: 'username', host: 'asset', hostname: 'asset', log: 'raw_log' }
 export function parseScenarioCsv(csv: string): Array<Record<string, string | string[]> & { id: string; correlatedLogs: string[] }> {
