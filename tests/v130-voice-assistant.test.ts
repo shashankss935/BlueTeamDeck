@@ -88,10 +88,14 @@ describe('v130 voice-intents router', () => {
 
   test('scenario start and question fallback', () => {
     expect(routeVoiceCommand('start a phishing scenario', LESSONS).intent).toBe('start-scenario')
-    // v131: how-do-i phrasing about a catalog topic now routes to the
-    // PROFESSOR (teach-topic) instead of the plain Q&A tutor
+    // v131/v255: how-do-i investigation phrasing routes to the
+    // PROFESSOR — since 383f93f as the teach-investigation spoken
+    // script (bare-request doctrine); topic-named requests still
+    // reach their lesson via teach-topic.
     const q = routeVoiceCommand('how do I investigate an alert in depth?', LESSONS)
-    expect(q.intent).toBe('teach-topic')
+    expect(q.intent).toBe('teach-investigation')
+    const lesson = routeVoiceCommand('teach me how to investigate efficient email analysis', LESSONS)
+    expect(lesson.intent).toBe('teach-topic')
     // plain questions without a teach verb still ask
     const plain = routeVoiceCommand('what is DNS tunneling', LESSONS)
     expect(plain.intent).toBe('ask')

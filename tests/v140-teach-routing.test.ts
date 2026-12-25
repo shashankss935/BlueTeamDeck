@@ -55,13 +55,18 @@ describe('v140 teach routing — the exact user failure', () => {
       ['teach me threat intelligence', 'Threat intelligence operations'],
       ['teach me incident response', 'Incident response basics: NIST 800-61'],
       ['teach me siem queries', 'SIEM fundamentals: from search to detection'],
-      ['teach me how to investigate an alert', 'The alert triage workflow end to end'],
+      // v255 repair: "teach me how to investigate an alert" is the
+      // BARE investigation request — since 383f93f it routes to the
+      // teach-investigation spoken script (pinned in voice-nemotron);
+      // the alert-triage LESSON is still reachable with topic words:
+      ['teach me the alert triage workflow', 'The alert triage workflow end to end'],
     ]
     for (const [u, title] of cases) {
       const r = routeVoiceCommand(u, LESSONS, {})
       expect(r.intent).toBe('teach-topic')
       expect(r.target).toBe(title)
     }
+    expect(routeVoiceCommand('teach me how to investigate an alert', LESSONS, {}).intent).toBe('teach-investigation')
   })
 
   test('narration verbs unaffected (play/read still narration-play)', () => {

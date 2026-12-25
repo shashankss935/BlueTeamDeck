@@ -36,17 +36,27 @@ const { POST } = await import('../src/app/api/soc/ai/route')
 /* ---------------- 1. teach intents ---------------- */
 
 describe('v131 teach intents', () => {
-  test('"teach me how to investigate an alert" → teach-topic on the alert lesson', () => {
+  test('"teach me how to investigate an alert" → the investigation script (383f93f doctrine)', () => {
+    // v255 repair: the 383f93f fresher-flows release deliberately
+    // routes BARE investigation requests to the teach-investigation
+    // spoken script (pinned by voice-nemotron.test.ts "fresher flows");
+    // a request naming a real topic object still reaches its lesson
+    // (see the phishing test below).
     const r = routeVoiceCommand('teach me how to investigate an alert', LESSONS)
-    expect(r.intent).toBe('teach-topic')
-    expect(r.target).toBeTruthy()
-    const t = ACADEMY_TRACKS.find((tr) => tr.lessons.some((l) => l.title === r.target))
+    expect(r.intent).toBe('teach-investigation')
+    // and the alert-triage lesson is still reachable with topic words
+    const lesson = routeVoiceCommand('teach me the alert triage workflow', LESSONS)
+    expect(lesson.intent).toBe('teach-topic')
+    expect(lesson.target).toBeTruthy()
+    const t = ACADEMY_TRACKS.find((tr) => tr.lessons.some((l) => l.title === lesson.target))
     expect(t).toBeTruthy() // always a REAL lesson
   })
 
-  test('"how do I investigate an alert in depth?" → teach-topic (how-do-i phrasing)', () => {
+  test('"how do I investigate an alert in depth?" → teach-investigation (how-do-i phrasing)', () => {
+    // v255 repair: same doctrine as above — the generic how-do-i
+    // investigation phrase belongs to the spoken script.
     const r = routeVoiceCommand('how do I investigate an alert in depth?', LESSONS)
-    expect(r.intent).toBe('teach-topic')
+    expect(r.intent).toBe('teach-investigation')
   })
 
   test('"teach me phishing analysis step by step" → the real email/phishing lesson', () => {

@@ -45,7 +45,12 @@ describe('v133 no-wake-word routing', () => {
     expect(t.intent).toBe('teach-course')
     expect(t.target).toBe('SOC-101')
     const topic = routeVoiceCommand('teach me how to investigate an alert', LESSONS)
-    expect(topic.intent).toBe('teach-topic')
+    // v255 repair: bare investigation request → the 383f93f spoken
+    // script doctrine; a topic-named teach request still reaches its
+    // lesson (both pinned in voice-nemotron / v140 tests).
+    expect(topic.intent).toBe('teach-investigation')
+    const lesson = routeVoiceCommand('teach me how to investigate efficient email analysis', LESSONS)
+    expect(lesson.intent).toBe('teach-topic')
     // lecture controls while teaching
     const next = routeVoiceCommand('next', LESSONS, { lectureLive: true })
     expect(next.intent).toBe('lecture-next')

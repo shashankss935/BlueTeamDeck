@@ -23,7 +23,7 @@ export async function GET(req: Request) {
       configured: pp.configured,
       // Dial URL only when configured AND Guide Mode allows coaching.
       sessionUrl: session.url,
-      blockedReason: session.url ? null : ((session as { reason?: string }).reason ?? null),
+      blockedReason: 'reason' in session ? session.reason : null,
       voice: pp.voice,
       role: pp.role,
       model: pp.model,
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
       vision: nv.features.vision,
       asr: nv.features.asr,
       tts: nv.features.tts,
-      voiceModel: process.env.NVIDIA_VOICE_MODEL?.trim() || 'nvidia/nemotron-3-ultra-550b-a55b',
+      voiceModel: process.env.NVIDIA_VOICE_MODEL?.trim() || 'nvidia/nemotron-3.5-lightning-30b-a3b',
     },
   })
 }

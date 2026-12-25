@@ -44,7 +44,7 @@ export type NvidiaErrorCode =
 
 export type NvidiaResult<T> =
   | { ok: true; data: T; model: string; feature: NvidiaFeature; simulated: false }
-  | { ok: false; code: NvidiaErrorCode; message: string; fallback: string; envVars?: string[] }
+  | { ok: false; code: NvidiaErrorCode; message: string; fallback: string; envVars?: string[]; status?: number; model?: string }
 
 export interface NvidiaEnvStatus {
   configured: boolean
@@ -57,7 +57,10 @@ const DEFAULT_MODELS = {
   // Voice/Copilot conversational brain: same hosted Nemotron family,
   // separately overridable (NVIDIA_VOICE_MODEL) so a faster hosted
   // Nemotron can serve spoken turns without touching deep reasoning.
-  voice: 'nvidia/nemotron-3-ultra-550b-a55b',
+  // 2026-12-25 screenshot fix: Ultra (55B active) timed out / failed
+  // silently on spoken turns. Lightning 30B-A3B is the fast hosted
+  // Nemotron listed on integrate.api.nvidia.com; Ultra stays reasoning.
+  voice: 'nvidia/nemotron-3.5-lightning-30b-a3b',
   vision: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
   asr: 'nvidia/parakeet-ctc-1.1b-asr',
   tts: 'nvidia/magpie-tts-multilingual',
@@ -248,7 +251,7 @@ async function fetchWithRetry(
   url: string,
   init: RequestInit,
   opts: { fetchImpl?: typeof fetch; timeoutMs: number; maxRetries: number; baseBackoffMs: number },
-): Promise<{ ok: true; status: number; json: unknown } | { ok: false; code: NvidiaErrorCode; message: string }> {
+): Promise<{ ok: true; status: number; json: unknown } | { ok: false; code: NvidiaErrorCode; message: string; status?: number }> {
   const doFetch = opts.fetchImpl ?? fetch
   for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
     const ac = new AbortController()
@@ -260,14 +263,17 @@ async function fetchWithRetry(
           await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
           continue
         }
-        return { ok: false, code: 'quota', message: 'NVIDIA API quota or rate limit reached.' }
+        return { ok: false, code: 'quota', status: 429, message: 'NVIDIA HTTP 429 — quota or rate limit reached.' }
       }
       if (res.status >= 500 && attempt < opts.maxRetries) {
         await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
         continue
       }
       if (!res.ok) {
-        return { ok: false, code: 'upstream', message: `NVIDIA API returned HTTP ${res.status}.` }
+        const cat = res.status === 401 || res.status === 403 ? 'key rejected / not authorised for this model'
+          : res.status === 404 ? 'model not found on hosted endpoint'
+          : res.status >= 500 ? 'NVIDIA upstream error' : 'request rejected'
+        return { ok: false, code: 'upstream', status: res.status, message: `NVIDIA HTTP ${res.status} — ${cat}.` }
       }
       let json: unknown
       try {
@@ -312,12 +318,13 @@ export function buildAntiSpoilerSystemPrompt(extra?: string, postVerdict?: boole
 // ---------------- v255: chain-walking chat core ----------------
 
 /** One chat-completions attempt against a single model id.
- *  Returns the assistant text, or a classified error. */
+ *  Returns the assistant text, or a classified error (carrying the
+ *  owner's 383f93f HTTP status + model for the voice status logs). */
 async function chatCompletionsOnce(
   model: string,
   messages: Array<{ role: string; content: unknown }>,
   opts: { fetchImpl?: typeof fetch; timeoutMs: number; maxRetries: number; baseBackoffMs: number; maxTokens?: number; temperature?: number },
-): Promise<{ ok: true; text: string } | { ok: false; code: NvidiaErrorCode; message: string }> {
+): Promise<{ ok: true; text: string } | { ok: false; code: NvidiaErrorCode; message: string; status?: number; model: string }> {
   const key = process.env.NVIDIA_API_KEY!.trim()
   const resp = await fetchWithRetry(
     `${baseUrl()}/chat/completions`,
@@ -328,10 +335,10 @@ async function chatCompletionsOnce(
     },
     opts,
   )
-  if (!resp.ok) return { ok: false, code: resp.code, message: resp.message }
+  if (!resp.ok) return { ok: false, code: resp.code, message: resp.message, status: resp.status, model }
   const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
   if (typeof text !== 'string' || !text.trim()) {
-    return { ok: false, code: 'malformed-response', message: 'Missing assistant text in NVIDIA response.' }
+    return { ok: false, code: 'malformed-response', message: 'Missing assistant text in NVIDIA response.', model }
   }
   return { ok: true, text: text.trim() }
 }
@@ -353,6 +360,8 @@ async function chatChainCall(
   const fallback = FALLBACKS[feature]
   let lastCode: NvidiaErrorCode = 'upstream'
   let lastMessage = 'No model rungs available (all broken or unconfigured).'
+  let lastStatus: number | undefined
+  let lastModel = chain[chain.length - 1] ?? ''
   for (const model of chain) {
     const attempt = await chatCompletionsOnce(model, messages, {
       fetchImpl: opts.fetchImpl,
@@ -374,20 +383,31 @@ async function chatChainCall(
     recordUsage(feature, model, false)
     lastCode = attempt.code
     lastMessage = attempt.message
+    lastStatus = attempt.status
+    lastModel = model
     if (attempt.code === 'rate-limited' || attempt.code === 'quota') {
       // quota is per-account, not per-model — walking the chain cannot
       // help; report immediately so the caller degrades honestly.
-      return { ok: false, code: attempt.code, message: attempt.message, fallback }
+      return { ok: false, code: attempt.code, message: attempt.message, fallback, status: attempt.status, model }
+    }
+    if (attempt.status === 401) {
+      // 401 is per-ACCOUNT (key rejected) — walking to other models with
+      // the same dead key is wasted spend; stop at the FIRST rung that
+      // reported it (the 383f93f voice status log surfaces this exactly).
+      return { ok: false, code: 'upstream', message: attempt.message, fallback, status: 401, model }
     }
   }
   return {
     ok: false,
     // the LAST rung's real error class is the honest report (timeout
     // stays timeout, malformed stays malformed) — the caller's degrade
-    // path branches on it.
+    // path branches on it. status/model carry the owner's 383f93f
+    // surface contract for the voice status logs.
     code: lastCode,
     message: `All ${chain.length} model rung${chain.length === 1 ? '' : 's'} failed (last: ${chain[chain.length - 1] ?? 'none'} — ${lastMessage})`,
     fallback,
+    status: lastStatus,
+    model: lastModel,
   }
 }
 
