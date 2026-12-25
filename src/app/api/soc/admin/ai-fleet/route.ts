@@ -11,7 +11,7 @@ import { NextResponse } from 'next/server'
 // vision + voice heads), hard route throttle 3/min per IP.
 import { guard } from '@/lib/soc/request-guard'
 import {
-  nvidiaStatus, getNvidiaUsageCounters,
+  nvidiaStatus, getNvidiaUsageCounters, nvidiaNetworkErrorMessage, nvidiaProviderAction,
 } from '@/lib/soc/nvidia'
 import {
   NVIDIA_FLEET_PROBE_IDS, nvidiaChainStatus,
@@ -68,7 +68,7 @@ export async function GET(req: Request) {
         })
         const ms = Date.now() - started
         if (!res.ok) {
-          return { id, ok: false, ms, status: res.status, note: res.status === 404 ? 'id not served by this key/gateway' : res.status === 403 ? 'no permission for this id' : `HTTP ${res.status}` }
+          return { id, ok: false, ms, status: res.status, note: `${res.status === 404 ? 'id not served by this key/gateway' : res.status === 403 ? 'no permission for this id' : `HTTP ${res.status}`}. ${nvidiaProviderAction(res.status === 429 ? 'quota' : 'upstream', res.status)}` }
         }
         const j = (await res.json().catch(() => null)) as { choices?: Array<{ message?: { content?: unknown } }> } | null
         const text = typeof j?.choices?.[0]?.message?.content === 'string' ? j.choices[0]!.message!.content : ''
@@ -78,7 +78,7 @@ export async function GET(req: Request) {
         clearTimeout(timer)
       }
     } catch (e) {
-      return { id, ok: false, ms: Date.now() - started, status: 0, note: e instanceof Error && e.name === 'AbortError' ? `timeout > ${PROBE_TIMEOUT_MS}ms` : 'network error' }
+      return { id, ok: false, ms: Date.now() - started, status: 0, note: e instanceof Error && e.name === 'AbortError' ? `timeout > ${PROBE_TIMEOUT_MS}ms. ${nvidiaProviderAction('timeout')}` : `${nvidiaNetworkErrorMessage(e)} ${nvidiaProviderAction('network')}` }
     }
   }))
 

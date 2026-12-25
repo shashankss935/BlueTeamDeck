@@ -51,23 +51,20 @@ describe('conversational intents', () => {
     expect(routeVoiceCommand('thank you', []).intent).toBe('thanks')
   })
   test('fresher roadmap / investigation / topic flows (exact phrases)', async () => {
-    for (const s of ["I'm a fresher", 'I want to start as a SOC analyst, how do I do and what do I learn', 'I want to start as a stock analyst', 'where do I start', 'hi I want to learn']) {
+    for (const s of ["I'm a fresher", 'I want to start as a SOC analyst, how do I do and what do I learn', 'I want to start as a stock analyst', 'where do I start']) {
       expect(routeVoiceCommand(s, []).intent).toBe('fresher-roadmap')
     }
+    // No topic mentioned yet: ask which topic instead of assuming roadmap.
+    expect(routeVoiceCommand('hi I want to learn', []).intent).toBe('clarify-topic')
     const road = await runAiTask('ask-question', { question: "I'm a fresher, I want to start as SOC analyst, what do I learn" })
     expect((road.data as { answer: string }).answer).toContain('fresher SOC analyst path')
     expect((road.data as { answer: string }).answer).toContain('SIEM')
     // general roadmap not blocked by Guide OFF; active-case help is
     const roadOff = await runAiTask('ask-question', { question: 'where do I start as a fresher', guideMode: 'solo' })
     expect((roadOff.data as { intent: string }).intent).toBe('fresher-roadmap')
-    // v255 repair: "any fresher L1 alerts" carries the word "fresher",
-    // which the 383f93f router deliberately maps to fresher-roadmap
-    // FIRST (roadmap detection precedes investigation) — the two
-    // fresher-free phrasings still route to the investigation script.
-    for (const s of ['teach me how to investigate', 'how to investigate L1 alerts']) {
+    for (const s of ['teach me how to investigate', 'how to investigate L1 alerts', 'teach me how to investigate any fresher L1 alerts']) {
       expect(routeVoiceCommand(s, []).intent).toBe('teach-investigation')
     }
-    expect(routeVoiceCommand('teach me how to investigate any fresher L1 alerts', []).intent).toBe('fresher-roadmap')
     const inv = await runAiTask('ask-question', { question: 'teach me how to investigate L1 alerts' })
     expect((inv.data as { answer: string }).answer).toContain('for, against, and unknown')
     expect((inv.data as { answer: string }).answer).toContain('Check question')

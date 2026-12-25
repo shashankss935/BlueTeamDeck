@@ -81,7 +81,7 @@ import {
 import { speakSentenceQueueBrowser, isServerTtsDown, markServerTtsDown, resetServerTtsHealth } from '@/lib/soc/browser-tts'
 import { claimSpeech, stopAllSpeech, shouldDiscardLateAudio, getSpeechSnapshot, subscribeSpeech } from '@/lib/soc/speech-arbiter'
 import { ASSISTANT_MODULES, ASSISTANT_SUGGESTIONS, ASSISTANT_VIEWS } from '@/lib/soc/assistant-router'
-import { readAssistantHistory, appendAssistantTurn } from '@/lib/soc/assistant-session'
+import { readAssistantHistory, appendAssistantTurn, readAssistantDialogueState, writeAssistantDialogueState } from '@/lib/soc/assistant-session'
 import {
   matchWalkthroughTopic, alertWalkthroughSteps, mailWalkthroughSteps, malwareWalkthroughSteps, intelWalkthroughSteps, WALKTHROUGH_TOPICS,
   parseStepCommand, midSpeechInterject, resumeFiller,
@@ -1795,16 +1795,21 @@ export function useVoiceAssistant(): VoiceAssistant {
       // belong to the lecture loop
       lectureLive: !!lectureRef.current,
       awaitingAnswer: !!lectureRef.current?.awaitingAnswer,
+      dialogueState: readAssistantDialogueState(),
+      history: readAssistantHistory().slice(-8),
     })
 
     // Conversational turns answer instantly — before walkthrough/KC/
     // mentor/question routing, with no AI call. Repeat falls through
     // so walkthrough/lecture repeat keeps its context.
-    if (['hearing-check', 'greeting', 'clarify', 'thanks', 'stop', 'fresher-roadmap', 'teach-investigation'].includes(cmd.intent)) {
+    if (['hearing-check', 'greeting', 'clarify', 'thanks', 'stop', 'fresher-roadmap', 'teach-investigation', 'clarify-topic', 'correction', 'clarify-asr', 'follow-up', 'learn-topic'].includes(cmd.intent)) {
       if (cmd.intent === 'stop') {
         speakSeqRef.current += 1
         stopAllSpeech()
       }
+      writeAssistantDialogueState(cmd.dialogueState)
+      appendAssistantTurn({ role: 'user', content: utterance })
+      appendAssistantTurn({ role: 'assistant', content: cmd.ack, provider: 'deterministic' })
       setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: cmd.ack }])
       await speak(cmd.ack)
       return
@@ -1906,11 +1911,11 @@ export function useVoiceAssistant(): VoiceAssistant {
         const res = await fetch('/api/soc/ai', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
-          body: JSON.stringify({ task: 'voice-command', payload: { utterance } }),
+          body: JSON.stringify({ task: 'voice-command', payload: { utterance, dialogueState: readAssistantDialogueState(), history: readAssistantHistory().slice(-8) } }),
         })
         const j = (await res.json()) as { ok: boolean; data?: VoiceCommandData }
         if (j.ok && j.data && j.data.intent !== 'ask') {
-          cmd = { intent: j.data.intent, target: j.data.target, question: j.data.question, ack: '' }
+          cmd = { intent: j.data.intent, target: j.data.target, question: j.data.question, ack: j.data.ack ?? '', dialogueState: j.data.dialogueState }
         }
       } catch { /* AI down — treat as question below */ }
     }
@@ -2133,13 +2138,14 @@ export function useVoiceAssistant(): VoiceAssistant {
       const res = await fetch('/api/soc/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
-        body: JSON.stringify({ task: 'ask-question', payload: { question, context, guideMode: storedGuideMode(), view: viewRef.current, seat: useSoc.getState().seatMode, alertId: useSoc.getState().selectedAlertId ?? undefined, history: readAssistantHistory().slice(-8) } }),
+        body: JSON.stringify({ task: 'ask-question', payload: { question, context, guideMode: storedGuideMode(), view: viewRef.current, seat: useSoc.getState().seatMode, alertId: useSoc.getState().selectedAlertId ?? undefined, history: readAssistantHistory().slice(-8), dialogueState: readAssistantDialogueState() } }),
       })
       const j = (await res.json()) as { ok: boolean; source?: string; data?: AskQuestionData; error?: string }
       if (!j.ok || !j.data) throw new Error(j.error ?? 'the tutor could not answer')
       lastAsk.current = { q: question, a: j.data.answer }
       appendAssistantTurn({ role: 'user', content: question })
       appendAssistantTurn({ role: 'assistant', content: j.data.answer, provider: j.data.provider })
+      writeAssistantDialogueState(j.data.dialogueState)
       if (j.data.navigate) { stopAllSpeech(); setView(j.data.navigate as SocView); window.scrollTo({ top: 0 }) }
       chimeAnswer()
       setTurns((ts) => [...ts.slice(-9), {

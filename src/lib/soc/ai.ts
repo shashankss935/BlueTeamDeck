@@ -276,7 +276,7 @@ import { nvidiaStatus } from './nvidia'
 
 export type AiProvider = 'zai' | 'nvidia'
 
-export interface AiProviderError { provider: AiProvider; code: string; status?: number; model?: string; message: string; at: number }
+export interface AiProviderError { provider: AiProvider; code: string; status?: number; model?: string; message: string; at: number; attempts?: Array<{ model: string; code: string; status?: number; message: string }> }
 interface AiProviderState {
   last: AiProvider | null
   lastError: AiProviderError | null
@@ -329,8 +329,8 @@ async function rawChatNvidia(call: AiCall): Promise<string | null> {
   if (!r.ok) {
     // Specific category for admin/status + voice label — never generic
     // "AI unreachable", never a secret. e.g. NVIDIA HTTP 401/404/429/timeout.
-    providerState().lastError = { provider: 'nvidia', code: r.code, status: r.status, model: r.model, message: r.message, at: Date.now() }
-    console.warn(`[ai nvidia] ${r.message} code=${r.code}${r.model ? ` model=${r.model}` : ''}`)
+    providerState().lastError = { provider: 'nvidia', code: r.code, status: r.status, model: r.model, message: r.message, at: Date.now(), attempts: r.attempts }
+    console.warn(`[ai nvidia] ${r.message} code=${r.code}${r.status ? ` status=${r.status}` : ''}${r.model ? ` model=${r.model}` : ''} attempts=${JSON.stringify(r.attempts ?? [])}`)
     return null
   }
   return r.data.text
@@ -449,7 +449,7 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
     // Nemotron first with a short spoken-turn budget; ZAI only as a
     // bounded fallback. No 50s quota wait, no retry sleep.
     const started = clock.now()
-    const nvBudget = Math.min(timeoutMs, 20_000)
+    const nvBudget = Math.min(timeoutMs, 12_000)
     const first = await withTimeout(
       chatWithLadder({ ...call, timeoutMs: nvBudget }, realLadderDeps, 'nvidia-only'),
       nvBudget, clock,
@@ -483,7 +483,7 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
   //    of it. ZAI below is fallback only; deterministic is last.
   if (nvidiaStatus().features.reasoning.enabled) {
     const started = clock.now()
-    const nvBudget = Math.min(timeoutMs, 30_000)
+    const nvBudget = Math.min(timeoutMs, 25_000)
     const first = await withTimeout(
       chatWithLadder({ ...call, timeoutMs: nvBudget }, realLadderDeps, 'nvidia-only'),
       nvBudget, clock,

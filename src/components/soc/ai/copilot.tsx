@@ -23,7 +23,8 @@ import { useSoc, type SocView } from '@/store/soc-client'
 import { GLOBAL_KEYBINDS } from '@/lib/soc/shared/shortcuts'
 import { callAi } from './ai-kit'
 import { ASSISTANT_SUGGESTIONS, routeAssistant } from '@/lib/soc/assistant-router'
-import { readAssistantHistory, appendAssistantTurn } from '@/lib/soc/assistant-session'
+import { readAssistantHistory, appendAssistantTurn, readAssistantDialogueState, writeAssistantDialogueState } from '@/lib/soc/assistant-session'
+import type { AssistantDialogueState } from '@/lib/soc/assistant-dialogue'
 import { stopAllSpeech } from '@/lib/soc/speech-arbiter'
 
 const COPILOT_TOGGLE = 'soc:copilot-toggle'
@@ -121,7 +122,7 @@ export function CopilotDrawer() {
     setInput('')
     try {
       // One assistant: local navigate intent opens any module instantly.
-      const route = routeAssistant(q, { view, guideMode, seat: seatMode, alertId: selectedAlertId ?? undefined })
+      const route = routeAssistant(q, { view, guideMode, seat: seatMode, alertId: selectedAlertId ?? undefined, dialogueState: readAssistantDialogueState(), history })
       if (route.intent === 'navigate' && route.module) {
         stopAllSpeech()
         useSoc.getState().setView(route.module.view as SocView)
@@ -130,17 +131,19 @@ export function CopilotDrawer() {
         setMsgs((m) => [...m, { role: 'assistant', content: route.ack, provider: 'deterministic' }])
         return
       }
-      const out = await callAi<{ reply: string; provider?: string; navigate?: string; model?: string }>('copilot', {
+      const out = await callAi<{ reply: string; provider?: string; navigate?: string; model?: string; dialogueState?: AssistantDialogueState }>('copilot', {
         view,
         question: q,
         history,
         seat: seatMode,
         guideMode,
         alertId: view === 'triage' || view === 'mail' ? selectedAlertId ?? undefined : undefined,
+        dialogueState: readAssistantDialogueState(),
       })
       if (out.ok && out.data?.reply) {
         if (out.data.navigate) { stopAllSpeech(); useSoc.getState().setView(out.data.navigate as SocView); window.scrollTo({ top: 0 }) }
         appendAssistantTurn({ role: 'assistant', content: out.data.reply, provider: out.data.provider })
+        writeAssistantDialogueState(out.data.dialogueState)
         setMsgs((m) => [...m, { role: 'assistant', content: out.data!.reply, provider: out.data!.provider }])
       } else {
         setError(out.error ?? 'The copilot could not answer — try again in a moment.')

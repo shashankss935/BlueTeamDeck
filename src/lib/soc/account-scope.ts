@@ -53,6 +53,7 @@ const SENSITIVE_EXACT_KEYS = new Set([
   'btd-guide-mode',
   'cr-soc-learning-mode',
   'btd-assistant-history-v1',
+  'btd-assistant-dialogue-state-v1',
   'soc-lab-lesson-progress-v1',
   'btd-auth-return',
   'btd-sla-clock',
@@ -61,6 +62,7 @@ const SENSITIVE_EXACT_KEYS = new Set([
 
 const SENSITIVE_PREFIXES = [
   'btd-assistant-history-v1:',
+  'btd-assistant-dialogue-state-v1:',
   'soc-lab-lesson-progress-v1:',
   'btd-last-view:',
   'btd-tour',

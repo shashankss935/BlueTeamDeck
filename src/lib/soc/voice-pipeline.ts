@@ -144,6 +144,13 @@ const ASR_REPAIRS: Array<[RegExp, string]> = [
   [/\bin\s+alex(?:i|is|ia|a)\b/gi, 'analysis'], // "in Alexis/alexia" ← "analysis"
   [/\balex(?:i|is|ia|a)\b/gi, 'analysis'],
   [/\banalysis?\s+in\b(?=\s+\w)/gi, 'analysis'], // trailing garbles like "analysis in depth" keep meaning
+  [/\bstock analyst\b/gi, 'SOC analyst'],
+  [/\bhow to investment\b/gi, 'how to investigate'],
+  [/\bteach me investment\b/gi, 'teach me investigation'],
+  [/\blearn investment\b/gi, 'learn investigation'],
+  [/\bs\s+o\s+c\s+l\s+m\b/gi, 'soclm'],
+  [/\bs\s+o\s+c\s+l\s+1\b/gi, 'SOC L1'],
+  [/\bsoc l one\b/gi, 'SOC L1'],
 ]
 
 /** Apply ASR repairs (accuracy pass). Returns the cleaned utterance. */

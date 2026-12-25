@@ -16,6 +16,7 @@
 // ============================================================
 import { spokenLetterToIndex, stripSpokenFillers, repairAsrUtterance } from '@/lib/soc/voice-pipeline'
 import { ASSISTANT_MODULES, findAssistantModule } from './assistant-router'
+import { analyzeAssistantDialogue, type AssistantDialogueState, type AssistantHistoryTurn } from './assistant-dialogue'
 
 export type VoiceIntent =
   | 'navigate'
@@ -47,6 +48,10 @@ export type VoiceIntent =
   | 'fresher-roadmap'
   | 'teach-investigation'
   | 'learn-topic'
+  | 'clarify-topic'
+  | 'correction'
+  | 'clarify-asr'
+  | 'follow-up'
   | 'help'
   | 'dismiss'
   | 'unknown'
@@ -59,6 +64,8 @@ export interface VoiceCommand {
   question?: string
   /** human-spoken confirmation of what will happen */
   ack: string
+  topic?: string
+  dialogueState?: AssistantDialogueState
 }
 
 /** The real view map — utterances → SocView. Derived from the ONE
@@ -185,7 +192,7 @@ const SCENARIO_RE = /\b(start|run|launch|give me|open)\b.*\b(scenario|simulation
  *  teach-me L1 investigation, and learn-about-a-topic. Deterministic
  *  stage-wise scripts so talk-back works even if Nemotron fails.
  *  General career/method teaching only — never active-case hints. */
-export interface VoiceFlow { intent: 'fresher-roadmap' | 'teach-investigation' | 'learn-topic'; topic?: string; ack: string }
+export interface VoiceFlow { intent: 'fresher-roadmap' | 'teach-investigation' | 'learn-topic' | 'clarify-topic' | 'correction' | 'clarify-asr' | 'follow-up'; topic?: string; ack: string; dialogueState?: AssistantDialogueState }
 const TOPIC_SCRIPTS: Record<string, string> = {
   phishing: 'Phishing is a fake message that tricks a person into clicking, logging in, or paying. Stage one: check sender, links, attachments, and urgency. Proof question: what three things will you check first in a suspicious email? Say next when ready.',
   dns: 'DNS turns names into IP addresses, and attackers abuse it for command-and-control and data theft. Stage one: who queried what, how often, and is it normal for that host? Proof question: why is one DNS lookup not enough to call it malicious? Say next when ready.',
@@ -193,15 +200,43 @@ const TOPIC_SCRIPTS: Record<string, string> = {
   malware: 'Malware analysis starts safely: do not run it. Stage one: file hash, where it came from, which host and user, and what it touched. Proof question: why do we check the hash before opening the file? Say next when ready.',
   siem: 'A SIEM collects logs so you can search evidence across hosts, users, and time. Stage one: pick the time window, then pivot by user, host, IP, and process. Proof question: what is your first pivot after an alert fires? Say next when ready.',
 }
-export function voiceFlowCommand(rawUtterance: string): VoiceFlow | null {
+export function voiceFlowCommand(
+  rawUtterance: string,
+  opts?: { dialogueState?: AssistantDialogueState; history?: AssistantHistoryTurn[] },
+): VoiceFlow | null {
   const cleaned = repairAsrUtterance(stripSpokenFillers(rawUtterance)) || rawUtterance
   const u = stripWake(cleaned).toLowerCase().replace(/[.!?]+$/, '').trim()
   if (!u) return null
+  // Dialogue state machine first: invalid/missing topics, corrections,
+  // ASR ambiguity, pending-topic answers and follow-ups are resolved
+  // deterministically and never taught as topics.
+  const dialogue = analyzeAssistantDialogue(rawUtterance, { state: opts?.dialogueState, history: opts?.history })
+  if (dialogue.kind === 'clarify-topic' || dialogue.kind === 'correction' || dialogue.kind === 'clarify-asr' || dialogue.kind === 'follow-up') {
+    return { intent: dialogue.kind, topic: dialogue.topic, ack: dialogue.ack, dialogueState: dialogue.state }
+  }
+  if (dialogue.kind === 'fresher-roadmap') {
+    return { intent: 'fresher-roadmap', ack: dialogue.ack, dialogueState: dialogue.state }
+  }
+  if (dialogue.kind === 'teach-investigation' && !/\b(email|mail|phishing|malware|dns|siem|network|identity|endpoint|sigma|ioc)\b/.test(u)) {
+    return { intent: 'teach-investigation', topic: 'investigation', ack: dialogue.ack, dialogueState: dialogue.state }
+  }
+  if (dialogue.kind === 'learn-topic' && dialogue.topic) {
+    const teachVerb = /\b(teach|tutor|lecture|educate)\b/.test(u)
+    const hasLessonNoun = /\b(lesson|chapter|section|course|module)\b/.test(u)
+    // Explicit teach requests still reach catalog lesson routing;
+    // pending-topic short answers and learn-about use dialogue script.
+    if (!teachVerb && !hasLessonNoun) {
+      return { intent: 'learn-topic', topic: dialogue.topic, ack: dialogue.ack, dialogueState: dialogue.state }
+    }
+    if (opts?.dialogueState?.pending) {
+      return { intent: 'learn-topic', topic: dialogue.topic, ack: dialogue.ack, dialogueState: dialogue.state }
+    }
+  }
   const roadmap = /\b(i'?m a fresher|i am a fresher|as a fresher|fresher)\b/.test(u)
     || /\b(start|become|work) as an? (soc|stock|security) analyst\b/.test(u)
     || /\b(where do i start|how do i start|what do i learn|what should i learn)\b/.test(u) || /\bi want to learn( about this)?$/.test(u) || /^hi i want to learn$/.test(u)
   if (roadmap && !/\b(this alert|this case)\b/.test(u)) {
-    return { intent: 'fresher-roadmap', ack: 'Yes, I can hear you. Here is your fresher SOC analyst path, stage by stage. One, computer and network basics. Two, security basics. Three, logs and SIEM searching. Four, alert triage. Five, investigation proof: for, against, unknown. Six, Academy and Training practice here in BlueTeamDeck. Seven, interview preparation. Start today with SOC-101 in the Academy, then one Training alert. Tell me: are you a complete fresher, and how many hours a day can you study? Say teach me how to investigate when you want stage four.' }
+    return { intent: 'fresher-roadmap', ack: 'Here is your fresher SOC analyst path, stage by stage. One, computer and network basics. Two, security basics. Three, logs and SIEM searching. Four, alert triage. Five, investigation proof: for, against, unknown. Six, Academy and Training practice here in BlueTeamDeck. Seven, interview preparation. Start today with SOC-101 in the Academy, then one Training alert. Tell me how many hours a day you can study, or say teach me investigation.' }
   }
   const investigate = /\b(teach me|show me|how do i|how to|learn)\b.*\binvestigat/.test(u)
     || /\binvestigat.*\b(l1|level one|tier one|fresher|alerts)\b/.test(u)
@@ -218,7 +253,7 @@ export function voiceFlowCommand(rawUtterance: string): VoiceFlow | null {
   const topicMatch = u.match(/\b(?:i want to learn about|learn about|teach me about|teach me|explain)\s+(.+)$/)
   if (topicMatch) {
     const topic = topicMatch[1]!.replace(/\b(please|today|now)\b/g, '').trim()
-    if (topic && topic.length > 2 && !/^(this|that|it)$/.test(topic)) {
+    if (topic && topic.length > 2 && !/^(this|that|it|something|anything|stuff|things)$/.test(topic) && topic.split(' ').length <= 5) {
       // v255 fix: an explicit TEACH verb ("teach me phishing analysis
       // step by step") belongs to the CATALOG matchers below (v131
       // teach-course / v140 teach-topic lesson routing) — the generic
@@ -242,7 +277,10 @@ export function voiceFlowCommand(rawUtterance: string): VoiceFlow | null {
  *  lesson/glossary fallback). Pure — shared by the voice hub, the
  *  ask-question task and the Copilot task so every surface behaves
  *  the same. Returns null for anything study-shaped. */
-export function conversationalCommand(rawUtterance: string): VoiceCommand | null {
+export function conversationalCommand(
+  rawUtterance: string,
+  opts?: { dialogueState?: AssistantDialogueState; history?: AssistantHistoryTurn[] },
+): VoiceCommand | null {
   const cleaned = repairAsrUtterance(stripSpokenFillers(rawUtterance)) || rawUtterance
   const u = stripWake(cleaned).toLowerCase().replace(/[.!?]+$/, '').trim()
   if (!u) return null
@@ -250,8 +288,10 @@ export function conversationalCommand(rawUtterance: string): VoiceCommand | null
     const heard = cleaned.trim().replace(/[.!?]+$/, '')
     return { intent: 'hearing-check', ack: `Yes, I can hear you. I heard: "${heard}". Ask me a SOC question, or say teach me, open academy, or help.` }
   }
-  const flow = voiceFlowCommand(rawUtterance)
-  if (flow && flow.intent !== 'learn-topic') return { intent: flow.intent, ack: flow.ack }
+  const flow = voiceFlowCommand(rawUtterance, opts)
+  if (flow && (flow.intent !== 'learn-topic' || opts?.dialogueState?.pending)) {
+    return { intent: flow.intent, ack: flow.ack, topic: flow.topic, dialogueState: flow.dialogueState }
+  }
   if (/^(hi|hello|hey|hiya|namaste|good (morning|afternoon|evening))( there| assistant)?$/.test(u)) {
     return { intent: 'greeting', ack: 'Hello. I can hear you. Ask me a SOC question, or say teach me, open academy, or help.' }
   }
@@ -287,7 +327,7 @@ export function conversationalCommand(rawUtterance: string): VoiceCommand | null
 export function routeVoiceCommand(
   rawUtterance: string,
   lessons: LessonRef[],
-  opts?: { hasActiveNarration?: boolean; currentView?: string; awaitingAnswer?: boolean; lectureLive?: boolean },
+  opts?: { hasActiveNarration?: boolean; currentView?: string; awaitingAnswer?: boolean; lectureLive?: boolean; dialogueState?: AssistantDialogueState; history?: AssistantHistoryTurn[] },
 ): VoiceCommand {
   // v139 ASR FIDELITY: strip spoken fillers ("um what is...") and repair
   // common mis-hearings BEFORE any pattern sees the text — cleaner input
@@ -300,7 +340,7 @@ export function routeVoiceCommand(
   // routing, so "can you hear my voice" can never become a study answer.
   // While a quiz answer is being captured only the hearing check (and
   // greeting/thanks/clarify) interrupts; repeat/stop stay answers there.
-  const conv = conversationalCommand(rawUtterance)
+  const conv = conversationalCommand(rawUtterance, opts)
   if (conv && !(opts?.awaitingAnswer && (conv.intent === 'repeat' || conv.intent === 'stop'))) return conv
 
   // 0. v131: the professor's lecture loop — while a lecture is live,

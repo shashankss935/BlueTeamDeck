@@ -7,6 +7,7 @@
 // layer on top; this module guarantees navigation and a useful
 // answer even when every provider is down — never a dead end.
 // ============================================================
+import { analyzeAssistantDialogue, extractValidTopic, type AssistantDialogueState, type AssistantHistoryTurn } from './assistant-dialogue'
 
 export interface AssistantModule {
   view: string
@@ -66,7 +67,8 @@ export const ASSISTANT_MODEL_ROUTING = [
 
 export type AssistantIntent =
   | 'navigate' | 'conversational' | 'fresher-roadmap' | 'teach-investigation'
-  | 'learn-topic' | 'module-question' | 'current-context' | 'career'
+  | 'learn-topic' | 'clarify-topic' | 'correction' | 'clarify-asr' | 'follow-up'
+  | 'module-question' | 'current-context' | 'career'
   | 'interview' | 'academy' | 'active-case' | 'general'
 
 export interface AssistantRoute {
@@ -76,6 +78,7 @@ export interface AssistantRoute {
   /** true when the ask is about the live graded case/alert/exam */
   activeCase: boolean
   ack: string
+  dialogueState?: AssistantDialogueState
 }
 
 export interface AssistantContext {
@@ -84,6 +87,8 @@ export interface AssistantContext {
   seat?: string
   alertId?: string
   postVerdict?: boolean
+  dialogueState?: AssistantDialogueState
+  history?: AssistantHistoryTurn[]
 }
 
 export function normalizeAssistantText(raw: string): string {
@@ -163,13 +168,23 @@ export function routeAssistant(raw: string, ctx?: AssistantContext): AssistantRo
   if (/^(hear me|can you hear me|hi|hello|hey|thanks|thank you|repeat|stop|what can you do|help)\b/.test(u)) {
     return { intent: 'conversational', activeCase: false, ack: '' }
   }
+  const dialogue = analyzeAssistantDialogue(raw, { state: ctx?.dialogueState, history: ctx?.history })
+  if (dialogue.kind !== 'none' && dialogue.kind !== 'level-set') {
+    return {
+      intent: dialogue.kind,
+      topic: dialogue.topic,
+      activeCase: false,
+      ack: dialogue.ack,
+      dialogueState: dialogue.state,
+    }
+  }
   if (/\b(fresher|where do i start|how do i start|what do i learn|what should i learn|start as an? (soc|stock|security) analyst|become an? (soc|security) analyst)\b/.test(u)) {
     return { intent: 'fresher-roadmap', activeCase: false, ack: '' }
   }
   if (/\b(teach me|show me|how do i|how to|learn)\b.*\binvestigat/.test(u) || /\binvestigat.*\b(l1|alerts|fresher)\b/.test(u)) {
     return { intent: activeCase ? 'active-case' : 'teach-investigation', module: mod ?? undefined, activeCase, ack: '' }
   }
-  const topic = u.match(/\b(?:learn about|teach me about|explain|what is|what are|how does|how do)\s+(.+)$/)?.[1]?.replace(/\b(please|today|now)\b/g, '').trim()
+  const topic = extractValidTopic(raw) ?? undefined
   if (/\b(interview|panel|hiring)\b/.test(u)) return { intent: 'interview', module: mod ?? undefined, topic, activeCase, ack: '' }
   if (/\b(career|promotion|job|resume|salary|certification path)\b/.test(u)) return { intent: 'career', module: mod ?? undefined, topic, activeCase, ack: '' }
   if (/\b(academy|lesson|course|exam|study|quiz)\b/.test(u)) return { intent: 'academy', module: mod ?? undefined, topic, activeCase, ack: '' }
@@ -204,6 +219,7 @@ export function deterministicAssistantAnswer(raw: string, ctx?: AssistantContext
   const route = routeAssistant(raw, ctx)
   const u = normalizeAssistantText(raw)
   if (route.intent === 'navigate' && route.module) return route.ack
+  if (route.ack && ['clarify-topic', 'correction', 'clarify-asr', 'follow-up', 'learn-topic'].includes(route.intent)) return route.ack
   if (route.intent === 'fresher-roadmap') {
     return 'Fresher SOC path, stage by stage: one, computer and network basics. Two, security basics. Three, logs and SIEM searching. Four, alert triage. Five, investigation proof — for, against, unknown. Six, Academy and Training practice here in BlueTeamDeck. Seven, interview preparation. Start today with SOC-101 in the Academy, then one Training alert. Tell me your hours per day and I will pace it.'
   }
@@ -214,6 +230,7 @@ export function deterministicAssistantAnswer(raw: string, ctx?: AssistantContext
   if (route.module) {
     return `${route.module.label} is where you ${route.module.blurb}. For your question, work it in this order: what fired or what you need, what is normal here, which evidence pivots prove it, then the smallest safe next action. Say "open ${route.module.label}" and I will take you there, or ask the specific part you are stuck on.`
   }
-  const topic = (route.topic || u).replace(/^(what is|what are|explain|tell me about|how does|how do i|how to)\s+/, '').trim() || 'that'
+  const topic = route.topic && extractValidTopic(route.topic) ? route.topic : null
+  if (!topic) return 'What topic do you want to learn: phishing, DNS, identity, SIEM, investigation, or the fresher roadmap?'
   return `Let us break down ${topic} like an analyst. First, what it is in one plain sentence and where it appears in a SOC. Second, what evidence would prove it — logs, identity, host, network or intel. Third, what normal looks like, so you can spot the abnormal. Fourth, the smallest safe next step. Tell me your level — fresher, L1, L2 or L3 — and I will teach ${topic} stage by stage, or say "open Academy" for the lesson path.`
 }

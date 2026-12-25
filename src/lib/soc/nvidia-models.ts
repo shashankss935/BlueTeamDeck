@@ -53,7 +53,7 @@ export type NvidiaChainKind = 'chat-deep' | 'voice' | 'vision'
  *  the fleet-check route's default-probe list. */
 export const NVIDIA_PINNED = {
   chatDeep: ['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3.5-decision-8b'],
-  voice: ['nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-decision-8b'],
+  voice: ['nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3.5-decision-8b', 'nvidia/nemotron-3-ultra-550b-a55b'],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b'],
   asr: 'nvidia/parakeet-ctc-1.1b-asr',
   tts: 'nvidia/magpie-tts-multilingual',

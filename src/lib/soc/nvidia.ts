@@ -38,13 +38,21 @@ export type NvidiaErrorCode =
   | 'rate-limited'
   | 'timeout'
   | 'quota'
+  | 'network'
   | 'upstream'
   | 'invalid-input'
   | 'malformed-response'
 
+export interface NvidiaAttempt {
+  model: string
+  code: NvidiaErrorCode
+  status?: number
+  message: string
+}
+
 export type NvidiaResult<T> =
   | { ok: true; data: T; model: string; feature: NvidiaFeature; simulated: false }
-  | { ok: false; code: NvidiaErrorCode; message: string; fallback: string; envVars?: string[]; status?: number; model?: string }
+  | { ok: false; code: NvidiaErrorCode; message: string; fallback: string; envVars?: string[]; status?: number; model?: string; attempts?: NvidiaAttempt[] }
 
 export interface NvidiaEnvStatus {
   configured: boolean
@@ -247,6 +255,29 @@ function baseUrl(): string {
   return NVIDIA_BASE_URL
 }
 
+const SAFE_NETWORK_CAUSES = new Set([
+  'ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'UND_ERR_HEADERS_TIMEOUT',
+  'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+])
+
+export function nvidiaNetworkErrorMessage(error: unknown, service = 'NVIDIA API'): string {
+  const cause = (error as { cause?: { code?: unknown; name?: unknown } } | null)?.cause
+  const rawCode = typeof cause?.code === 'string' ? cause.code : ''
+  const detail = SAFE_NETWORK_CAUSES.has(rawCode) ? `; cause ${rawCode}` : ''
+  return `${service} network error — no HTTP response received${detail}. This is connectivity/DNS/TLS or provider reachability, not proof the key or quota is invalid.`
+}
+
+export function nvidiaProviderAction(code: NvidiaErrorCode, status?: number): string {
+  if (status === 401) return 'Action: replace NVIDIA_API_KEY in Vercel with a fresh key, then redeploy.'
+  if (status === 403) return 'Action: check this NVIDIA account has permission for the model, or pin an allowed model in Vercel.'
+  if (status === 404) return 'Action: check the model id/access for this NVIDIA account, or pin a served model in Vercel.'
+  if (status === 429 || code === 'quota') return 'Action: wait for quota/rate-limit reset or raise NVIDIA quota; do not retry in a loop.'
+  if (code === 'network') return 'Action: retry later; if it persists, check NVIDIA provider status/connectivity. Changing the key will not fix a no-response network failure.'
+  if (code === 'timeout') return 'Action: retry once; if repeated, use the fast Lightning voice model or check NVIDIA latency/status.'
+  return 'Action: check the admin AI fleet probe for the exact model/status.'
+}
+
 async function fetchWithRetry(
   url: string,
   init: RequestInit,
@@ -295,7 +326,7 @@ async function fetchWithRetry(
         await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
         continue
       }
-      return { ok: false, code: 'upstream', message: 'NVIDIA API request failed.' }
+      return { ok: false, code: 'network', message: nvidiaNetworkErrorMessage(e) }
     } finally {
       clearTimeout(timer)
     }
@@ -358,15 +389,26 @@ async function chatChainCall(
   opts: CallOptions & { maxTokens?: number; temperature?: number } = {},
 ): Promise<NvidiaResult<{ text: string }>> {
   const fallback = FALLBACKS[feature]
+  const totalBudgetMs = Math.max(1_000, opts.timeoutMs ?? 20_000)
+  const deadline = Date.now() + totalBudgetMs
+  const attempts: NvidiaAttempt[] = []
   let lastCode: NvidiaErrorCode = 'upstream'
   let lastMessage = 'No model rungs available (all broken or unconfigured).'
   let lastStatus: number | undefined
   let lastModel = chain[chain.length - 1] ?? ''
+  let forbiddenCount = 0
   for (const model of chain) {
+    const remainingMs = deadline - Date.now()
+    if (remainingMs < 1_200) break
+    const modelCapMs = /lightning/i.test(model) ? 7_000
+      : /decision/i.test(model) ? 5_000
+      : /ultra/i.test(model) ? 12_000
+      : /super-vl/i.test(model) ? 20_000
+      : 10_000
     const attempt = await chatCompletionsOnce(model, messages, {
       fetchImpl: opts.fetchImpl,
-      timeoutMs: opts.timeoutMs ?? 20_000,
-      maxRetries: opts.maxRetries ?? 1,
+      timeoutMs: Math.min(remainingMs, modelCapMs),
+      maxRetries: 0,
       baseBackoffMs: opts.baseBackoffMs ?? 250,
       maxTokens: opts.maxTokens,
       temperature: opts.temperature,
@@ -385,29 +427,35 @@ async function chatChainCall(
     lastMessage = attempt.message
     lastStatus = attempt.status
     lastModel = model
-    if (attempt.code === 'rate-limited' || attempt.code === 'quota') {
-      // quota is per-account, not per-model — walking the chain cannot
-      // help; report immediately so the caller degrades honestly.
-      return { ok: false, code: attempt.code, message: attempt.message, fallback, status: attempt.status, model }
-    }
-    if (attempt.status === 401) {
-      // 401 is per-ACCOUNT (key rejected) — walking to other models with
-      // the same dead key is wasted spend; stop at the FIRST rung that
-      // reported it (the 383f93f voice status log surfaces this exactly).
-      return { ok: false, code: 'upstream', message: attempt.message, fallback, status: 401, model }
+    attempts.push({ model, code: attempt.code, status: attempt.status, message: attempt.message })
+    if (attempt.status === 403) forbiddenCount += 1
+    const accountWide = attempt.code === 'rate-limited' || attempt.code === 'quota'
+      || attempt.code === 'network' || attempt.status === 401 || forbiddenCount >= 2
+    if (accountWide) {
+      // Quota/key/network failures are account- or endpoint-wide:
+      // walking Ultra/Decision with the same key/endpoint cannot help.
+      return {
+        ok: false,
+        code: attempt.code,
+        message: `${model}: ${attempt.message} ${nvidiaProviderAction(attempt.code, attempt.status)}`,
+        fallback,
+        status: attempt.status,
+        model,
+        attempts,
+      }
     }
   }
+  const attemptSummary = attempts.length
+    ? attempts.map((a) => `${a.model}: ${a.message}`).join(' | ')
+    : lastMessage
   return {
     ok: false,
-    // the LAST rung's real error class is the honest report (timeout
-    // stays timeout, malformed stays malformed) — the caller's degrade
-    // path branches on it. status/model carry the owner's 383f93f
-    // surface contract for the voice status logs.
     code: lastCode,
-    message: `All ${chain.length} model rung${chain.length === 1 ? '' : 's'} failed (last: ${chain[chain.length - 1] ?? 'none'} — ${lastMessage})`,
+    message: `NVIDIA model chain failed within ${totalBudgetMs}ms budget — ${attemptSummary} ${nvidiaProviderAction(lastCode, lastStatus)}`,
     fallback,
     status: lastStatus,
     model: lastModel,
+    attempts,
   }
 }
 
@@ -651,7 +699,7 @@ async function fetchBinary(
   url: string,
   init: RequestInit,
   opts: { fetchImpl?: typeof fetch; timeoutMs: number; maxRetries: number; baseBackoffMs: number },
-): Promise<{ ok: true; buf: Buffer; status: number } | { ok: false; code: NvidiaErrorCode; message: string }> {
+): Promise<{ ok: true; buf: Buffer; status: number } | { ok: false; code: NvidiaErrorCode; message: string; status?: number }> {
   const doFetch = opts.fetchImpl ?? fetch
   for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
     const ac = new AbortController()
@@ -663,13 +711,18 @@ async function fetchBinary(
           await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
           continue
         }
-        return { ok: false, code: 'quota', message: 'NVIDIA API quota or rate limit reached.' }
+        return { ok: false, code: 'quota', status: 429, message: 'NVIDIA HTTP 429 — quota or rate limit reached.' }
       }
       if (res.status >= 500 && attempt < opts.maxRetries) {
         await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
         continue
       }
-      if (!res.ok) return { ok: false, code: 'upstream', message: `NVIDIA API returned HTTP ${res.status}.` }
+      if (!res.ok) {
+        const cat = res.status === 401 || res.status === 403 ? 'key rejected / not authorised for this model'
+          : res.status === 404 ? 'model not found on hosted endpoint'
+          : res.status >= 500 ? 'NVIDIA upstream error' : 'request rejected'
+        return { ok: false, code: 'upstream', status: res.status, message: `NVIDIA HTTP ${res.status} — ${cat}.` }
+      }
       const buf = Buffer.from(new Uint8Array(await res.arrayBuffer()))
       return { ok: true, buf, status: res.status }
     } catch (e) {
@@ -678,7 +731,9 @@ async function fetchBinary(
         await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
         continue
       }
-      return { ok: false, code: name === 'AbortError' ? 'timeout' : 'upstream', message: 'NVIDIA TTS request failed.' }
+      return name === 'AbortError'
+        ? { ok: false, code: 'timeout', message: `NVIDIA TTS timed out after ${opts.timeoutMs}ms.` }
+        : { ok: false, code: 'network', message: nvidiaNetworkErrorMessage(e, 'NVIDIA TTS') }
     } finally {
       clearTimeout(timer)
     }
@@ -718,7 +773,7 @@ export async function nvidiaTtsSynthesize(
   )
   if (!resp.ok) {
     recordUsage('tts', model, false)
-    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.tts }
+    return { ok: false, code: resp.code, message: `${model}: ${resp.message} ${nvidiaProviderAction(resp.code, resp.status)}`, fallback: FALLBACKS.tts, status: resp.status, model, attempts: [{ model, code: resp.code, status: resp.status, message: resp.message }] }
   }
   const wav = resp.buf
   if (wav.length < 44 || wav.toString('ascii', 0, 4) !== 'RIFF') {
