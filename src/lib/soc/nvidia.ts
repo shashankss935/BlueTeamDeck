@@ -83,21 +83,28 @@ export function nvidiaStatus(): NvidiaEnvStatus {
     NVIDIA_ENABLE_ASR: process.env.NVIDIA_ENABLE_ASR?.trim() ? 'set' : 'unset',
     NVIDIA_ENABLE_TTS: process.env.NVIDIA_ENABLE_TTS?.trim() ? 'set' : 'unset',
     NVIDIA_VOICE_MODEL: process.env.NVIDIA_VOICE_MODEL?.trim() ? 'set' : 'unset',
+    NVIDIA_REASON_MODEL: process.env.NVIDIA_REASON_MODEL?.trim() ? 'set' : 'unset',
+    NVIDIA_REASONING_MODEL: process.env.NVIDIA_REASONING_MODEL?.trim() ? 'set' : 'unset',
+    NVIDIA_VISION_MODEL: process.env.NVIDIA_VISION_MODEL?.trim() ? 'set' : 'unset',
     NVIDIA_MAXINE_ENDPOINT: hasMaxine ? 'set' : 'unset',
     NVIDIA_PIPECAT_ENABLED: process.env.NVIDIA_PIPECAT_ENABLED?.trim() ? 'set' : 'unset',
   }
 
+  const modelFor = (f: NvidiaFeature): string =>
+    f === 'reasoning' ? (process.env.NVIDIA_REASON_MODEL?.trim() || process.env.NVIDIA_REASONING_MODEL?.trim() || DEFAULT_MODELS.reasoning)
+    : f === 'vision' ? (process.env.NVIDIA_VISION_MODEL?.trim() || DEFAULT_MODELS.vision)
+    : DEFAULT_MODELS[f]
   const featureState = (f: NvidiaFeature, killVar?: string, requiresMaxine = false, defaultOn = true) => {
     if (requiresMaxine && !hasMaxine) {
-      return { enabled: false, reason: 'NVIDIA_MAXINE_ENDPOINT not configured (deferred: requires hosted NIM gRPC endpoint)', model: DEFAULT_MODELS[f], fallback: FALLBACKS[f] }
+      return { enabled: false, reason: 'NVIDIA_MAXINE_ENDPOINT not configured (deferred: requires hosted NIM gRPC endpoint)', model: modelFor(f), fallback: FALLBACKS[f] }
     }
     if (!hasKey) {
-      return { enabled: false, reason: 'NVIDIA_API_KEY not configured', model: DEFAULT_MODELS[f], fallback: FALLBACKS[f] }
+      return { enabled: false, reason: 'NVIDIA_API_KEY not configured', model: modelFor(f), fallback: FALLBACKS[f] }
     }
     if (killVar && !envFlagEnabled(killVar, defaultOn)) {
-      return { enabled: false, reason: `disabled via ${killVar}`, model: DEFAULT_MODELS[f], fallback: FALLBACKS[f] }
+      return { enabled: false, reason: `disabled via ${killVar}`, model: modelFor(f), fallback: FALLBACKS[f] }
     }
-    return { enabled: true, reason: 'configured', model: DEFAULT_MODELS[f], fallback: FALLBACKS[f] }
+    return { enabled: true, reason: 'configured', model: modelFor(f), fallback: FALLBACKS[f] }
   }
 
   return {
@@ -303,7 +310,7 @@ export async function nvidiaReason(
   if (!cleanPrompt) {
     return { ok: false, code: 'invalid-input', message: 'Empty prompt.', fallback: FALLBACKS.reasoning }
   }
-  const model = process.env.NVIDIA_REASONING_MODEL?.trim() || DEFAULT_MODELS.reasoning
+  const model = (process.env.NVIDIA_REASON_MODEL?.trim() || process.env.NVIDIA_REASONING_MODEL?.trim()) || DEFAULT_MODELS.reasoning
   const key = process.env.NVIDIA_API_KEY!.trim()
   const resp = await fetchWithRetry(
     `${baseUrl()}/chat/completions`,
@@ -456,7 +463,7 @@ export async function nvidiaChatText(
   if (!user) {
     return { ok: false, code: 'invalid-input', message: 'Empty prompt.', fallback: FALLBACKS.reasoning }
   }
-  const model = process.env.NVIDIA_REASONING_MODEL?.trim() || DEFAULT_MODELS.reasoning
+  const model = (process.env.NVIDIA_REASON_MODEL?.trim() || process.env.NVIDIA_REASONING_MODEL?.trim()) || DEFAULT_MODELS.reasoning
   const key = process.env.NVIDIA_API_KEY!.trim()
   const resp = await fetchWithRetry(
     `${baseUrl()}/chat/completions`,

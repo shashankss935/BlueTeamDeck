@@ -156,7 +156,7 @@ export function retrieveLessonContent(question: string, max: number): Array<{ co
 }
 import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import { db } from '@/lib/db'
-import { aiJson, aiJsonDetailed, aiChatDetailed } from './ai'
+import { aiJson, aiJsonDetailed, aiChatDetailed, lastAiProvider } from './ai'
 import { guideSignal, guideIsOff } from './shared/guide-modes'
 import { conversationalCommand } from './voice-intents'
 import { buildGraphDigest, type GraphDigest } from '@/lib/soc/entity-graph-model'
@@ -176,6 +176,8 @@ export const AI_TASKS: AiTask[] = ['briefing', 'quiz-coach', 'study-plan', 'hunt
 export interface TaskOutcome {
   ok: boolean
   source: 'ai' | 'fallback' | 'error'
+  /** honest provider label: 'nvidia' | 'zai' | 'cache' | 'deterministic' | 'guide-off' */
+  provider?: string
   data: unknown
   /** seconds the client should wait before offering retry (quota cooling) */
   retryInSec?: number
@@ -1714,6 +1716,21 @@ function guideFor(payload: unknown, ctx?: AiTaskContext): { mode: string | undef
 const GUIDE_OFF_REPLY = 'Guide is off, so I cannot give hints, suggested actions, or coaching before you submit your verdict. Work the evidence yourself; after submission I can debrief your reasoning.'
 
 export async function runAiTask(task: AiTask, payload: unknown, ctx?: AiTaskContext): Promise<TaskOutcome> {
+  const outcome = await runAiTaskInner(task, payload, ctx)
+  if (!outcome.provider) {
+    const dataProvider = (outcome.data as { provider?: unknown } | null)?.provider
+    outcome.provider = typeof dataProvider === 'string'
+      ? dataProvider
+      : outcome.source === 'ai'
+        ? (lastAiProvider() ?? 'nvidia')
+        : outcome.source === 'fallback'
+          ? 'deterministic'
+          : undefined
+  }
+  return outcome
+}
+
+async function runAiTaskInner(task: AiTask, payload: unknown, ctx?: AiTaskContext): Promise<TaskOutcome> {
   try {
     switch (task) {
       /* ---------- briefing ---------- */

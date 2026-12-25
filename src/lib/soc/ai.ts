@@ -211,7 +211,7 @@ export interface AiCall {
   /** Voice/Copilot conversational turns: Nemotron FIRST (bounded),
    *  ZAI only as a short bounded fallback — never the long ZAI
    *  quota/retry wait before Nemotron. Omitted = existing ladder. */
-  prefer?: 'nvidia-voice'
+  prefer?: 'nvidia-voice' | 'nvidia'
   /** Guide Mode signal for server-side zero-help enforcement. */
   guideMode?: string
   postVerdict?: boolean
@@ -309,7 +309,9 @@ export function aiProviderStatus(): {
     last: st.last,
     calls: { zai: st.calls.zai, nvidia: st.calls.nvidia },
     ok: { zai: st.ok.zai, nvidia: st.ok.nvidia },
-    ladder: { primary: 'zai', fallback: 'nvidia', fallbackConfigured: nvidiaStatus().features.reasoning.enabled },
+    ladder: nvidiaStatus().features.reasoning.enabled
+      ? { primary: 'nvidia', fallback: 'zai', fallbackConfigured: true }
+      : { primary: 'zai', fallback: 'nvidia', fallbackConfigured: false },
   }
 }
 
@@ -464,11 +466,29 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
     return { text: null, provider: null }
   }
 
-  // 2. quota slot — bail out fast if the bucket is cooling hard
+  // 2. Nemotron FIRST for every project AI task (Copilot, guide,
+  //    interview, academy, debrief, summarisation, AAR/career, …)
+  //    when NVIDIA is configured — bounded, no ZAI quota wait ahead
+  //    of it. ZAI below is fallback only; deterministic is last.
+  if (nvidiaStatus().features.reasoning.enabled) {
+    const started = clock.now()
+    const nvBudget = Math.min(timeoutMs, 30_000)
+    const first = await withTimeout(
+      chatWithLadder({ ...call, timeoutMs: nvBudget }, realLadderDeps, 'nvidia-only'),
+      nvBudget, clock,
+    ).catch(() => null)
+    if (first?.text?.trim()) {
+      cachePut(key, first.text, clock)
+      return { text: first.text, provider: 'nvidia' }
+    }
+    if (timeoutMs - (clock.now() - started) < 1_500) return { text: null, provider: null }
+  }
+
+  // 3. quota slot — bail out fast if the bucket is cooling hard
   const got = await aiQuotaAcquire(Math.min(timeoutMs, AI_LLM_QUOTA.maxWaitMs), clock)
   if (!got) return { text: null, provider: null }
 
-  // 3. the call itself — one retry on transient failure
+  // 4. ZAI fallback — one retry on transient failure
   //    v253: each attempt runs the dual-provider ladder (ZAI → NVIDIA
   //    fallback); the ZAI error still drives the 429 bucket exactly
   //    as before, and a NVIDIA success short-circuits the retry.
@@ -491,6 +511,11 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
     }
   }
   return { text: null, provider: null }
+}
+
+/** Which provider served the most recent ladder call (for labelling). */
+export function lastAiProvider(): AiProvider | null {
+  return providerState().last
 }
 
 export async function aiChat(call: AiCall): Promise<string | null> {

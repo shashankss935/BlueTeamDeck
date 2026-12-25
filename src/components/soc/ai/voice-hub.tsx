@@ -2478,6 +2478,30 @@ function PhoneFabChooser({
 export function VoiceHub(): React.ReactElement | null {
   const a = useVoiceAssistant()
   const mounted = useMounted()
+  // PersonaPlex (optional self-hosted full-duplex) + Nemotron status.
+  // Honest labelling: PersonaPlex mode is offered only when an
+  // external GPU server is configured; otherwise Nemotron voice is
+  // the live stack and PersonaPlex shows as not configured.
+  const [pp, setPp] = useState<{ configured: boolean; sessionUrl: string | null; blockedReason: string | null; voice: string } | null>(null)
+  const [ppState, setPpState] = useState<'idle' | 'connecting' | 'connected' | 'unreachable'>('idle')
+  useEffect(() => {
+    let live = true
+    fetch('/api/soc/voice/status', { headers: { [GUIDE_MODE_HEADER]: storedGuideMode() } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (live && j?.personaplex) setPp(j.personaplex) })
+      .catch(() => { /* status is advisory; Nemotron voice still works */ })
+    return () => { live = false }
+  }, [])
+  const tryPersonaPlex = () => {
+    if (!pp?.sessionUrl) return
+    setPpState('connecting')
+    try {
+      const ws = new WebSocket(pp.sessionUrl)
+      const timer = setTimeout(() => { try { ws.close() } catch { /* noop */ } setPpState('unreachable') }, 8000)
+      ws.onopen = () => { clearTimeout(timer); setPpState('connected') }
+      ws.onerror = () => { clearTimeout(timer); setPpState('unreachable') }
+    } catch { setPpState('unreachable') }
+  }
   // v144: the transcript is a chat — new turns (answers, partials,
   // step changes) arrive at the BOTTOM; the view follows instead of
   // waiting for a manual scroll. Stick-to-bottom: if the user scrolled
@@ -3048,7 +3072,17 @@ export function VoiceHub(): React.ReactElement | null {
             v137: the typed fallback is now ALWAYS rendered (not just
             no-SR browsers) — a quiet room, a shared office or a broken
             mic must never lock the learner out of the assistant. */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-sd-line/80 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 border-t border-sd-line/80 px-3.5 pt-2 text-[9px] font-mono uppercase tracking-wider text-sd-sec-dim">
+          <span>Voice: Nemotron{pp?.configured ? ' + PersonaPlex' : ''}</span>
+          {pp && !pp.configured ? <span>PersonaPlex not configured — using Nemotron voice</span> : null}
+          {pp?.blockedReason === 'guide-off' ? <span>PersonaPlex coaching off (Guide OFF)</span> : null}
+          {pp?.sessionUrl ? (
+            <button onClick={tryPersonaPlex} className="rounded border border-sd-cobalt/50 bg-sd-cobalt/10 px-2 py-0.5 font-bold text-sd-cobalt-text">
+              {ppState === 'connected' ? 'PersonaPlex connected' : ppState === 'connecting' ? 'Connecting…' : ppState === 'unreachable' ? 'PersonaPlex unreachable — Nemotron fallback' : `PersonaPlex full-duplex (${pp.voice})`}
+            </button>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
           {a.state === 'recording' ? (
             <button onClick={a.press} className="rounded-lg border border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sevcrit-soft">Send question</button>
           ) : (
