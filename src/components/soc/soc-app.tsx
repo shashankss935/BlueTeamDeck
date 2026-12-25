@@ -85,7 +85,6 @@ const dynView = <T, K extends keyof T>(load: () => Promise<T>, key: K) =>
 const VoiceHub = dynamic(() => import('./ai/voice-hub').then((m) => ({ default: m.VoiceHub })), { ssr: false })
 const GuidePin = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuidePin })), { ssr: false })
 const GuideOverlay = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuideOverlay })), { ssr: false })
-const GuideHint = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuideHint })), { ssr: false })
 
 const DashboardView = dynView(() => import('./dashboard-view'), 'DashboardView')
 const HomeView = dynView(() => import('./home-view'), 'HomeView')
@@ -137,17 +136,6 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
   { id: 'interview', label: 'Interview Room', icon: Mic, group: 'Learn' },
   { id: 'career', label: 'Career Progress', icon: TrendingUp, group: 'Learn' },
 ]
-
-/** hash route per view — the contextbar route chip + deep links */
-const ROUTES: Record<SocView, string> = {
-  home: '#/home', dashboard: '#/command', triage: '#/triage', incidents: '#/incidents',
-  coldcase: '#/cold-cases', network: '#/network', intel: '#/intel', hunt: '#/hunt',
-  mail: '#/mail', detections: '#/ioa', sigma: '#/sigma', vulns: '#/vuln',
-  playbooks: '#/playbooks', terminal: '#/terminal', aar: '#/aar', admin: '#/admin',
-  frameworks: '#/frameworks', training: '#/training', academy: '#/academy',
-  interview: '#/interview', career: '#/career', investigations: '#/training',
-  profile: '#/profile',
-}
 
 function Clock() {
   const [now, setNow] = useState<string>('')
@@ -739,14 +727,12 @@ export function SocApp() {
           <button
             onClick={() => setPaletteOpen(true)}
             aria-label="Search modules, alerts, lessons… (Ctrl K)"
-            className="press glass-btn ml-auto flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-md border px-0 text-left text-[12px] text-sd-sec-mid hover:text-sd-sec-strong md:ml-0 md:w-auto md:min-w-0 md:flex-1 md:justify-start md:px-3 md:max-w-[420px]"
+            className="press glass-btn ml-auto flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-md border px-0 text-left text-[12px] text-sd-sec-mid hover:text-sd-sec-strong md:ml-0 md:w-[min(360px,32vw)] md:min-w-[220px] md:justify-start md:px-3"
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden truncate md:inline">Search modules, alerts, lessons…</span>
+            <span className="hidden whitespace-nowrap md:inline">Search</span>
             <kbd className="kbd-sd ml-auto hidden shrink-0 md:inline">Ctrl K</kbd>
           </button>
-
-          <div className="flex-1" />
 
           {/* Engine pill — 6 honest states, click reconnects */}
           <div className="hidden md:block">
@@ -872,11 +858,10 @@ export function SocApp() {
               onChange={(e) => setEstateMode(e.target.value as EstateMode)}
               className="h-8 max-w-[132px] cursor-pointer sm:max-w-[180px] rounded border border-sd-line bg-sd-surface px-1.5 text-[11px] font-semibold text-sd-ink-2"
             >
-              <option value="all_rotating" title="Rotates across all six estates, every alert tagged with its company">all_rotating</option>
+              <option value="all_rotating" title="Rotates across all six estates, every alert tagged with its company">All estates · rotating</option>
               {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key} title={`Pin the queue to the ${es.key} company estate`}>{es.key}</option>)}
             </select>
           </label>
-          <span className="sev-chip wash hidden font-mono md:inline-flex">{ROUTES[view]}</span>
           {/* engine-generated count + estate context (honest, live) */}
           {autoFeed?.active && view !== 'profile' && view !== 'home' ? (
             <span className="sev-chip ok hidden lg:inline-flex" title={`${SHARED_FLOOR_LABEL}. ${metricsDenominator(canon)}`}>Shared floor · {canon.generated} generated</span>
@@ -944,7 +929,7 @@ export function SocApp() {
                   onFocus={() => { if (n.id === 'training') prefetchTrainingLab() }}
                   data-view={n.id}
                   aria-current={view === n.id ? 'page' : undefined}
-                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-16px%)]"
+                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)]"
                 >
                   <span className="min-w-0 truncate">{n.label}</span>
                   {/* v221 Live-Ops: hover swaps icon (or new-count badge)
@@ -969,7 +954,7 @@ export function SocApp() {
                   className={cn('h-3 w-3 shrink-0', (progress?.streak ?? 0) >= 3 ? 'flame-flicker text-sd-orange-btn' : 'text-sd-sec-dim')}
                   aria-hidden
                 />
-                Seat <strong className="text-sd-sec-strong">{seatSpec?.label ?? 'Mixed'}</strong> · Estate <strong className="text-sd-sec-strong">{estateSpec ? estateSpec.key : 'all_rotating'}</strong>
+                Seat <strong className="text-sd-sec-strong">{seatSpec?.label ?? 'Mixed'}</strong> · Estate <strong className="text-sd-sec-strong">{estateSpec ? estateSpec.key : 'All estates'}</strong>
               </p>
               <p>Streak <strong className="text-sd-sec-strong">{progress?.streak ?? 0}</strong> · XP <strong className="font-mono tabular-nums text-sd-sec-strong"><CountUp to={totalXp} /></strong></p>
             </div>
@@ -1059,7 +1044,6 @@ export function SocApp() {
             <div key={view} className="view-sweep mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
               {view !== 'investigations' ? <GuideOverlay view={view} /> : null}
               <div className="mt-3 space-y-3">
-                {view !== 'investigations' && view !== 'home' ? <GuideHint view={view} /> : null}
                 <ModuleBoundary view={view}>{view === 'home' ? <HomeView /> : null}
                 {view === 'dashboard' ? <DashboardView /> : null}
                 {view === 'triage' ? <TriageView /> : null}

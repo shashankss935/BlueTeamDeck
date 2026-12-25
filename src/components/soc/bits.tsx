@@ -157,7 +157,7 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
   const numeric = typeof value === 'number' ? value : null
   const counted = useCountUp(numeric ?? 0)
   return (
-    <div className="card-hover card-spotlight glass-card rounded-xl p-4">
+    <div className="card-hover card-spotlight glass-card flex h-full min-h-[164px] flex-col rounded-xl p-4">
       <div className="flex items-start justify-between">
         <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-sd-sec-mid">{label}</div>
         {icon ? (
@@ -184,10 +184,10 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
           </span>
         ) : null}
       </div>
-      {spark && spark.length > 1 ? <Spark points={spark} stroke={sparkColor ?? ACCENT_INK} /> : null}
-      {sub ? <div className={cn('text-[11px] text-sd-sec-mid', spark && spark.length > 1 ? 'mt-0.5' : 'mt-0.5')}>{sub}</div> : null}
+      <div className="mt-1 flex h-8 items-end">{spark && spark.length > 1 ? <Spark points={spark} stroke={sparkColor ?? ACCENT_INK} /> : <span className="mb-1 h-px w-full bg-sd-line/70" aria-hidden />}</div>
+      {sub ? <div className="mt-1 min-h-8 text-[11px] leading-snug text-sd-sec-mid">{sub}</div> : <div className="mt-1 min-h-8" />}
       {target ? (
-        <div className="mt-1 flex items-center gap-1 border-t border-sd-line/60 pt-1 text-[9px] uppercase tracking-wider text-sd-sec-dim">
+        <div className="mt-auto flex items-center gap-1 border-t border-sd-line/60 pt-1.5 text-[9px] uppercase tracking-wider text-sd-sec-dim">
           <Target className="h-2.5 w-2.5" aria-hidden /> {target}
         </div>
       ) : null}

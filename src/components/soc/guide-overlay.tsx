@@ -156,7 +156,7 @@ export function GuideOverlay({ view }: { view: SocView }) {
           — the teaching body (how this module works + the step walkthrough)
           unfolds in place. Every module keeps its guide; the desk stops
           paying 8+ lines of layout for it on every view. */}
-      <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5">
+      <div className="flex min-h-9 flex-nowrap items-center gap-1.5 px-2.5 py-1">
         <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-mint-text">
           <Compass className="h-3.5 w-3.5" /> Guide · {cur.title}
         </span>
@@ -164,10 +164,10 @@ export function GuideOverlay({ view }: { view: SocView }) {
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           title={open ? 'Fold the guide strip' : 'How this module works — the teaching walkthrough'}
-          className="flex min-h-[24px] w-full items-center gap-1.5 rounded text-left sm:w-auto"
+          className="flex min-h-[24px] min-w-0 flex-1 items-center gap-1.5 rounded text-left"
         >
           {open ? <ChevronDown className="h-3.5 w-3.5 text-sd-mint-text" /> : <ChevronRight className="h-3.5 w-3.5 text-sd-mint-text" />}
-          <span className="text-[11px] font-semibold text-sd-ink-2">How this module works{steps.length ? ` · ${steps.length}-step walkthrough` : ''}</span>
+          <span className="truncate text-[11px] font-semibold text-sd-ink-2">How this module works{steps.length ? ` · ${steps.length}-step walkthrough` : ''}</span>
         </button>
         {open && steps.length ? (
           <span className="font-mono text-[10px] text-sd-sec-mid">{stepIdx + 1}/{steps.length} steps</span>

@@ -1016,7 +1016,7 @@ html:not(.dark) .card-hover:hover {
   width: 100%;
   min-height: 44px;
   display: grid;
-  grid-template-columns: 34px 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   text-align: left;
@@ -1058,7 +1058,12 @@ html:not(.dark) .card-hover:hover {
   font-family: var(--font-jetbrains), monospace;
   font-size: 11px;
   color: var(--sec);
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.rail-btn > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-btn[aria-current='page'] .rn { color: inherit; }
 
 /* nav group label — mono eyebrow above each rail group */

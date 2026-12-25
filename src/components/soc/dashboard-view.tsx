@@ -400,7 +400,7 @@ export function DashboardView() {
           <span>2 · SLA watchlist — the clock decides urgency. <span tabIndex={0} className="cursor-help text-sd-sec-strong underline decoration-sd-line decoration-dotted underline-offset-2" title="SLA ≠ severity ≠ verdict — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.">SLA ≠ severity ≠ verdict</span></span>
           <span>3 · Severity &amp; source mix — what is hitting us, from where.</span>
           {seatMode !== 'off' || estateMode !== 'off' ? (
-            <span className="text-sd-cobalt-text">Your queue is seat/estate-shaped{seatMode !== 'off' ? ` (${seatMode})` : ''}{estateMode !== 'off' ? ` · ${estateMode} estate` : ''} — the mix you see is the lane you set in Triage.</span>
+            <span className="text-sd-cobalt-text">Your queue is seat/estate-shaped{seatMode !== 'off' ? ` (${seatMode === 'MIXED' ? 'Mixed seat' : seatMode.replaceAll('_', ' ')})` : ''}{estateMode !== 'off' ? ` · ${estateMode === 'all_rotating' ? 'All estates rotating' : `${estateMode} estate`}` : ''} — the mix you see is the lane you set in Triage.</span>
           ) : null}
         </div>
       ) : null}
@@ -483,15 +483,14 @@ export function DashboardView() {
         right={slaBreaches ? <span className="rounded bg-sd-sevcrit-btn-soft/15 px-2 py-0.5 text-[10px] font-bold uppercase text-sd-sevcrit">{slaBreaches} breached</span> : <span className="text-[10px] text-sd-mint">all within SLA</span>}
       >
         {slaRows.length ? (
-          <div>
+          <div className="overflow-x-auto">
             {/* column header */}
-            <div className="grid grid-cols-[84px_1fr_128px] items-center gap-x-3 border-b border-sd-line/80 px-3 pb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-sd-sec-dim md:grid-cols-[86px_1fr_110px_96px_150px]">
+            <div className="grid min-w-[640px] grid-cols-[86px_minmax(220px,1fr)_110px_96px_170px] items-center gap-x-3 border-b border-sd-line/80 px-3 pb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-sd-sec-dim">
               <span>Severity</span>
               <span>Detection</span>
-              <span className="text-right md:hidden">SLA</span>
-              <span className="hidden md:block">Asset</span>
-              <span className="hidden md:block">Owner</span>
-              <span className="hidden text-right md:block">Age · SLA</span>
+              <span >Asset</span>
+              <span >Owner</span>
+              <span className="text-right">Age · SLA</span>
             </div>
             {slaRows.map((r) => {
               const owner = ownerOf(r.alert)
@@ -500,7 +499,7 @@ export function DashboardView() {
                   key={r.alert.id}
                   onClick={() => { selectAlert(r.alert.id); setView('triage') }}
                   title={`Open ${r.alert.id} in the triage workspace`}
-                  className="group relative grid w-full grid-cols-[84px_1fr_128px] items-center gap-x-3 border-b border-sd-line/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-sd-line/30 md:grid-cols-[86px_1fr_110px_96px_150px]"
+                  className="group relative grid min-w-[640px] w-full grid-cols-[86px_minmax(220px,1fr)_110px_96px_170px] items-center gap-x-3 border-b border-sd-line/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-sd-line/30"
                 >
                   {/* severity rail */}
                   <span aria-hidden className={cn('absolute inset-y-0 left-0 w-0.5', RAIL[r.alert.severity] ?? 'bg-sd-sec-dim')} />
@@ -508,23 +507,11 @@ export function DashboardView() {
                   <span className="min-w-0">
                     <span className="block truncate text-xs font-medium text-sd-ink-2">{r.alert.title}</span>
                     {/* mobile: asset/sensor ride along under the detection name */}
-                    <span className="block truncate font-mono text-[10px] text-sd-sec-dim md:hidden">{r.alert.hostname} · {r.alert.source}</span>
+                    <span className="block truncate font-mono text-[10px] text-sd-sec-dim">{r.alert.hostname} · {r.alert.source}</span>
                   </span>
-                  {/* mobile SLA cell (compact) */}
-                  <span className="flex items-center justify-end gap-1.5 md:hidden">
-                    <span className="font-mono text-[10px] tabular-nums text-sd-sec-mid">{fmtMin(r.ageMin)}</span>
-                    {r.breached ? (
-                      <span className="rounded bg-sd-sevcrit-btn-soft/15 px-1 py-0.5 font-mono text-[9px] font-bold text-sd-sevcrit">BRCH</span>
-                    ) : (
-                      <span className={cn('rounded px-1 py-0.5 font-mono text-[9px] font-bold tabular-nums', r.pct > 60 ? 'bg-sd-orange-btn/10 text-sd-orange-ink' : 'bg-sd-mint/10 text-sd-mint')}>
-                        {fmtMin(r.slaMin - r.ageMin)}
-                      </span>
-                    )}
-                  </span>
-                  {/* desktop columns */}
-                  <span className="hidden truncate font-mono text-[11px] text-sd-sec md:block">{r.alert.hostname}</span>
-                  <span className={cn('hidden text-[11px] font-medium md:block', owner.tone)}>{owner.label}</span>
-                  <span className="hidden items-center justify-end gap-2 md:flex">
+                  <span className="truncate font-mono text-[11px] text-sd-sec">{r.alert.hostname}</span>
+                  <span className={cn('truncate text-[11px] font-medium', owner.tone)}>{owner.label}</span>
+                  <span className="flex items-center justify-end gap-2">
                     <span className="font-mono text-[10px] tabular-nums text-sd-sec-mid">{fmtMin(r.ageMin)}</span>
                     {r.breached ? (
                       <span className="rounded bg-sd-sevcrit-btn-soft/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-sevcrit">BREACHED +{fmtMin(r.ageMin - r.slaMin)}</span>
