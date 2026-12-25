@@ -211,7 +211,21 @@ export function voiceFlowCommand(
   // ASR ambiguity, pending-topic answers and follow-ups are resolved
   // deterministically and never taught as topics.
   const dialogue = analyzeAssistantDialogue(rawUtterance, { state: opts?.dialogueState, history: opts?.history })
-  if (dialogue.kind === 'clarify-topic' || dialogue.kind === 'correction' || dialogue.kind === 'clarify-asr' || dialogue.kind === 'follow-up') {
+  // v256 repair — the v255 round-2 yield doctrine extends to the new
+  // dialogue layer: an EXPLICIT teach request ("teach me how to analyze
+  // emails", "teach me the whole module", "teach me the lesson X")
+  // belongs to the catalog matchers (teach-course / open-lesson /
+  // teach-topic, the v140 user-failure contract); the pending-topic
+  // clarification may only claim requests with NO teach verb and NO
+  // lesson/course noun ("hi I want to learn"). ASR ambiguity ("teach me
+  // about s o c l m") stays a clarify-asr turn — that is a hearing
+  // problem, not a routing one.
+  const explicitTeachRequest = /\b(teach|tutor|lecture|educate)\b/.test(u) || /\b(lesson|chapter|section|course|module)\b/.test(u)
+  if (dialogue.kind === 'clarify-topic' && explicitTeachRequest) {
+    // fall through to the matchers below — the caller's catalog routing
+    // decides; the pending-topic state this clarify would have set is
+    // dropped on purpose (we are not clarifying anything).
+  } else if (dialogue.kind === 'clarify-topic' || dialogue.kind === 'correction' || dialogue.kind === 'clarify-asr' || dialogue.kind === 'follow-up') {
     return { intent: dialogue.kind, topic: dialogue.topic, ack: dialogue.ack, dialogueState: dialogue.state }
   }
   if (dialogue.kind === 'fresher-roadmap') {
