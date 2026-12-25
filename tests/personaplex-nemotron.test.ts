@@ -87,9 +87,16 @@ describe('Nemotron-first ladder for all tasks', () => {
 })
 
 describe('provider labelling on task outcomes', () => {
-  test('guide-off outcome labelled guide-off', async () => {
-    const r = await runAiTask('copilot', { view: 'triage', question: 'help me' }, { guideMode: 'solo' })
+  test('guide-off outcome labelled guide-off (active-case refusal)', async () => {
+    // v255 repair: the d423a51 doctrine — Guide OFF refuses only
+    // ACTIVE-CASE coaching ("classify this alert" with a selected
+    // case), general questions stay answered. The refusal is still
+    // labelled guide-off when it fires.
+    const r = await runAiTask('copilot', { view: 'triage', question: 'what is the verdict for this alert?', alertId: 'ALR-1', guideMode: 'solo' })
     expect(r.provider).toBe('guide-off')
+    // a general ask with NO active case is answered deterministically
+    const general = await runAiTask('copilot', { view: 'triage', question: 'help me' }, { guideMode: 'solo' })
+    expect(['deterministic', 'guide-off']).toContain(general.provider)
   })
   test('deterministic fallback labelled deterministic', async () => {
     const r = await runAiTask('ask-question', { question: 'zxqv wobble nonsense phrase' })

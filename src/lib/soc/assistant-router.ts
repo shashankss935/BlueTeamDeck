@@ -101,15 +101,22 @@ function editDistance(a: string, b: string): number {
 
 /** Find a module by exact alias, alias containment, or fuzzy typo
  *  (acadamy, triag, vulnrabilities…). Longest/best match wins so
- *  "sigma console" beats "sigma" and "alert triage" beats "alerts". */
-export function findAssistantModule(raw: string): AssistantModule | null {
+ *  "sigma console" beats "sigma" and "alert triage" beats "alerts".
+ *  v255 fix: the FUZZY leg (edit-distance typos) only fires when the
+ *  utterance carries an explicit navigation verb — chit-chat like
+ *  "tell me more" fuzzy-matched "terminal" (editDistance 2) and used
+ *  to navigate; a bare fuzzy typo without "open/go to/show" is a
+ *  question, never a screen flip. */
+export function findAssistantModule(raw: string, opts?: { allowFuzzy?: boolean }): AssistantModule | null {
+  const allowFuzzy = opts?.allowFuzzy ?? true
   const u = ` ${normalizeAssistantText(raw)} `
+  const navIntent = /\b(open|go to|goto|show|take me|switch to|jump to|navigate|bring up|launch)\b/.test(u)
   let best: { m: AssistantModule; score: number } | null = null
   for (const m of ASSISTANT_MODULES) {
     for (const alias of m.aliases) {
       let score = 0
       if (u.includes(` ${alias} `) || u.trim() === alias) score = 100 + alias.length
-      else {
+      else if (allowFuzzy && navIntent) {
         // fuzzy: every alias word close to some utterance word
         const words = u.trim().split(' ')
         const aliasWords = alias.split(' ')

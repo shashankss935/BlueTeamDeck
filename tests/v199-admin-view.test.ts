@@ -76,8 +76,15 @@ describe('v199 U3: the shell routes the admin view', () => {
 
 describe('v199 U3: label registries acknowledge the admin view', () => {
   test('VIEW_LABELS (copilot) names it', () => {
+    // v255 repair: the d423a51 unified assistant derives VIEW_LABELS
+    // from ASSISTANT_MODULES — the literal map is gone. Pin the real
+    // contract instead: the derived registry still names admin, and
+    // the module map carries the label.
     const ai = read('src/lib/soc/ai-tasks.ts')
-    expect(ai).toContain("admin: 'Administration'")
+    expect(ai).toContain('VIEW_LABELS: Record<string, string> = Object.fromEntries(ASSISTANT_MODULES')
+    const router = read('src/lib/soc/assistant-router.ts')
+    expect(router).toContain("view: 'admin'")
+    expect(router).toContain("'Administration'")
   })
 
   test('mentor navigate_module enum includes it', () => {

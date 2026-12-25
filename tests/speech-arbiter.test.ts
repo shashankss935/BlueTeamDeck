@@ -19,7 +19,7 @@ describe('speech arbiter', () => {
     const a = claimSpeech('first answer', { owner: 'voice-hub', now: 1000 })!
     const el = fakeAudio(); a.registerAudio(el)
     let aborted = false; a.registerAbort({ abort: () => { aborted = true } })
-    let superseded = false
+    const superseded = false
     const a2 = claimSpeech('second answer', { owner: 'narration', now: 2000 })!
     expect(el.paused).toBeTrue()
     expect(el.src).toBe('')

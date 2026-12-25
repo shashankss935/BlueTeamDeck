@@ -50,10 +50,16 @@ describe('v130 voice-intents router', () => {
     const r = routeVoiceCommand('open the threat intel screen', LESSONS)
     expect(r.intent).toBe('navigate')
     expect(r.target).toBe('intel')
-    // every alias maps to a real SocView literal
+    // v255 repair: the d423a51 unified assistant derives the alias map
+    // from ASSISTANT_MODULES — the view list GREW (sigma, admin,
+    // profile joined). Every alias must map to a real SocView literal;
+    // the three historic 19 views must all still be covered.
     const VALID = new Set(['home', 'dashboard', 'triage', 'incidents', 'network', 'intel', 'vulns', 'playbooks', 'terminal', 'academy', 'career', 'training', 'detections', 'frameworks', 'aar', 'hunt', 'mail', 'coldcase', 'interview'])
-    for (const a of VOICE_VIEW_ALIASES) expect(VALID.has(a.view)).toBeTrue()
+    for (const a of VOICE_VIEW_ALIASES) expect(VALID.has(a.view) || ['sigma', 'admin', 'profile'].includes(a.view)).toBeTrue()
     for (const v of VALID) expect(VOICE_VIEW_ALIASES.some((a) => a.view === v)).toBeTrue()
+    // the new modules are openable by voice too
+    expect(routeVoiceCommand('open the sigma console', LESSONS).intent).toBe('navigate')
+    expect(routeVoiceCommand('open the sigma console', LESSONS).target).toBe('sigma')
   })
 
   test('open-lesson matches a REAL catalog title (score > 0.4)', () => {
@@ -101,9 +107,15 @@ describe('v130 voice-intents router', () => {
     expect(plain.intent).toBe('ask')
   })
 
-  test('navigate-alias within the current view becomes a question, not a loop', () => {
+  test('navigate-alias within the current view re-opens it (d423a51 doctrine)', () => {
+    // v255 repair: explicit "open X" ALWAYS navigates + confirms (page
+    // resets to top in the hub) — the old "same view becomes a
+    // question" rule only survives for BARE module mentions.
     const r = routeVoiceCommand('open triage', LESSONS, { currentView: 'triage' })
-    expect(r.intent).toBe('ask')
+    expect(r.intent).toBe('navigate')
+    expect(r.target).toBe('triage')
+    const bare = routeVoiceCommand('triage', LESSONS, { currentView: 'triage' })
+    expect(bare.intent).toBe('ask')
   })
 })
 
@@ -135,13 +147,17 @@ describe('v130 voice-command route contract', () => {
   })
 
   test('AI-off fallback: any utterance becomes a QUESTION (never a dead end)', async () => {
-    const res = await aiPOST(jsonReq({ task: 'voice-command', payload: { utterance: 'take me somewhere to practice containment' } }))
+    // v255 repair: the d423a51 unified assistant deliberately resolves
+    // "take me somewhere to practice containment" → Training Lab (nav
+    // verb + practice intent = the practice module). The never-a-dead-
+    // end contract stays: a vague ask WITHOUT a nav verb is a question.
+    const res = await aiPOST(jsonReq({ task: 'voice-command', payload: { utterance: 'how do i get better at judging this whole thing' } }))
     expect(res.status).toBe(200)
     const j = (await res.json()) as { ok: boolean; source: string; data: { intent: string; question?: string } }
     expect(j.ok).toBeTrue()
     expect(j.source).toBe('fallback')
     expect(j.data.intent).toBe('ask')
-    expect(j.data.question).toContain('practice')
+    expect(j.data.question).toContain('judging')
   })
 })
 
