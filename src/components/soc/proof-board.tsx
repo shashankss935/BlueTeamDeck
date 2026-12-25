@@ -36,7 +36,12 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
     falsification: { statement: falsification, checkedPivot },
   }), [board, pivotsRun, confidence, falsification, checkedPivot])
   const gate = evaluateProofGate(sub, String(alert?.severity ?? 'Medium'))
-  const cb = useRef(onChange); cb.current = onChange
+  // v253 lint fix (react-hooks/refs): keep the latest onChange in a ref
+  // via an effect instead of assigning during render; effects run in
+  // declaration order, so cb.current is fresh before the subscriber
+  // effect below fires.
+  const cb = useRef(onChange)
+  useEffect(() => { cb.current = onChange }, [onChange])
   useEffect(() => { cb.current(sub) }, [sub])
 
   const run = (kind: PivotKind) => {

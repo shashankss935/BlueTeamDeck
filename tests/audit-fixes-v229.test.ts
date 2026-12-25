@@ -26,23 +26,49 @@ describe('audit fixes: db-ensure DDL idempotency & savepoints', () => {
   test('ensureSchema wraps DDL in SAVEPOINT and rolls back to savepoint on tolerated error', async () => {
     const log: string[] = []
     let threwOnce = false
+    // v253 repair: emulate a real Postgres closely enough for the v230
+    // batch-5 TRUST-BUT-VERIFY gate — applied migrations get recorded in
+    // _prisma_migrations, created tables become visible in pg_tables, and
+    // the FIRST CREATE TABLE answers 42P07 (the pooled-proxy case the
+    // savepoint ladder exists for) while the IF NOT EXISTS semantics
+    // still create the table. The pre-v230 mock never recorded applied
+    // rows, so the (correct, stricter) verification correctly failed it.
+    // State lives above the client so the post-provision confirmation
+    // queries see it too.
+    const recorded = new Set<string>()
+    const tables = new Set<string>()
+    const query = (q: string, ...args: unknown[]): unknown[] => {
+      if (q.includes('pg_try_advisory_xact_lock')) return [{ lock: 't' }]
+      if (q.includes('SELECT "migration_name"')) return [...recorded].map((migration_name) => ({ migration_name }))
+      if (q.includes('SELECT "tablename"')) return [...tables].map((tablename) => ({ tablename }))
+      if (q.includes('SELECT 1 FROM "_prisma_migrations"')) {
+        return recorded.has(String(args[0] ?? '')) ? [{ ok: 1 }] : []
+      }
+      return []
+    }
     const client = {
-      async $queryRawUnsafe(q: string) {
-        if (q.includes('COUNT(*)')) return [{ n: 0 }]
-        if (q.includes('pg_try_advisory_xact_lock')) return [{ lock: 't' }]
-        return []
+      async $queryRawUnsafe(q: string, ...args: unknown[]) {
+        return query(q, ...args)
       },
       async $transaction(fn: (tx: unknown) => Promise<void>) {
         await fn({
-          async $queryRawUnsafe(q: string) {
-            if (q.includes('pg_try_advisory_xact_lock')) return [{ lock: 't' }]
-            return []
+          async $queryRawUnsafe(q: string, ...args: unknown[]) {
+            return query(q, ...args)
           },
-          async $executeRawUnsafe(q: string) {
+          async $executeRawUnsafe(q: string, ...args: unknown[]) {
             log.push(q)
-            if (!threwOnce && q.includes('CREATE TABLE') && !q.includes('_prisma_migrations')) {
-              threwOnce = true
-              throw Object.assign(new Error('relation already exists'), { code: '42P07' })
+            if (/INSERT INTO "_prisma_migrations"/.test(q)) {
+              recorded.add(String(args[2] ?? ''))
+              return 1
+            }
+            if (q.includes('CREATE TABLE') && !q.includes('_prisma_migrations')) {
+              const m = /CREATE TABLE (?:IF NOT EXISTS )?"([^"]+)"/i.exec(q)
+              if (m) tables.add(m[1]!)
+              if (!threwOnce) {
+                threwOnce = true
+                throw Object.assign(new Error('relation already exists'), { code: '42P07' })
+              }
+              return 0
             }
             return 0
           },

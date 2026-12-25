@@ -211,6 +211,12 @@ export const BURST_FAMILIES: BurstFamily[] = [
   { key: 'reset-wave',   label: 'Password-reset wave after policy change', templateKeys: ['noise-reset-wave', 'batch-logins', 'noise-sso-outage'], count: [10, 26], windowSec: [60, 240], sharedInfrastructure: false },
   { key: 'phish-qr-wave', label: 'QR phishing wave',           templateKeys: ['qr-phishing', 'phishing-attachment', 'phishing-url-click'], count: [6, 16], windowSec: [40, 140], sharedInfrastructure: true },
   { key: 'portal-brute-storm', label: 'Login-portal brute storm', templateKeys: ['net-rdp-bruteforce', 'net-login-portal-stuffing', 'ssh-bruteforce'], count: [8, 22], windowSec: [30, 100], sharedInfrastructure: true },
+  // ---- v253: three more production-true storms (existing template keys
+  // only — every family remains seat-filtered and estate-filtered by the
+  // serverless feed, so an ineligible mix simply draws fewer members) ----
+  { key: 'identity-risk-wave', label: 'Risky-sign-in wave (IOC list published)', templateKeys: ['impossible-travel', 'cloud-suspicious-login', 'mfa-fatigue'], count: [6, 16], windowSec: [40, 160], sharedInfrastructure: true },
+  { key: 'c2-callback-cluster', label: 'C2 callback cluster (one infected host)', templateKeys: ['c2-beacon', 'dga-callback', 'nonstd-port'], count: [5, 14], windowSec: [30, 120], sharedInfrastructure: true },
+  { key: 'exfil-rush', label: 'Staged exfiltration rush', templateKeys: ['data-exfil', 'fw-exfil-volume', 'mass-download'], count: [4, 10], windowSec: [30, 100], sharedInfrastructure: true },
 ]
 
 export function pickBurstFamily(rng?: Rng): BurstFamily {

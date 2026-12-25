@@ -15,6 +15,7 @@
 // ============================================================
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff } from 'lucide-react'
 import { RangeMark } from './logo'
@@ -30,6 +31,56 @@ import { cn } from '@/lib/utils'
 
 const ROTATOR_LINES = ['Search the evidence', 'Challenge the story', 'Prove the verdict']
 
+/* v253 landing upgrade — honest, verified numbers only:
+ *  21 modules (README module index), 7 course tracks (L1/L2/L3/NET/
+ *  CLOUD/DET/CTI — the curriculum the app itself ships), 80+ lessons
+ *  (89 lesson entries across the seven curriculum files), 2,300+
+ *  automated tests (v226 ship gates: 2,345 passing). */
+const FRONT_STATS: [string, string][] = [
+  ['21', 'analyst modules'],
+  ['7', 'course tracks'],
+  ['80+', 'academy lessons'],
+  ['2,300+', 'automated tests'],
+]
+
+/* v253: the module grid — the real sidebar index, grouped the way the
+ * app groups them, so the landing teaser matches what you log into. */
+const FRONT_MODULES: Array<{ group: string; items: string[] }> = [
+  { group: 'Operations', items: ['Command Center', 'Alert Triage', 'Incidents', 'Cold Cases', 'Network Monitor'] },
+  { group: 'Intelligence', items: ['Threat Intel', 'Threat Hunt', 'Mail & Malware', 'IOA Detections', 'Sigma Console', 'Vulnerabilities'] },
+  { group: 'Process', items: ['Playbooks', 'SIEM Terminal', 'After-Action Report', 'Frameworks', 'Administration'] },
+  { group: 'Learn & Grow', items: ['Training Lab', 'Academy', 'Interview Room', 'Career Progress', 'My Profile'] },
+]
+
+/* v253: the AI mentor band — what the connected models actually do
+ * today, and the honest note that each needs its own key to switch on. */
+const AI_FEATURES: Array<{ head: string; title: string; body: string; tag: string }> = [
+  {
+    head: 'Speak',
+    title: 'Voice tutor narrates every lesson',
+    body: 'Lessons read aloud, spoken questions answered, interview practice with spoken panels — plus captions and push-to-talk everywhere.',
+    tag: 'GLM voice + browser fallback',
+  },
+  {
+    head: 'Ask',
+    title: 'AI analyst grounded in your queue',
+    body: 'Ask about any alert in plain words, or ask the landscape desk for today\u2019s real threat picture with live-searched citations.',
+    tag: 'GLM-5.3 talk-back + web search',
+  },
+  {
+    head: 'See',
+    title: 'Vision that reads evidence images',
+    body: 'Upload a log screenshot or a phish photo and get factual observations — never a verdict handed to you.',
+    tag: 'NVIDIA Nemotron vision',
+  },
+  {
+    head: 'Think',
+    title: 'Socratic coaching after you commit',
+    body: 'Reasoning walks your proof chain, challenges your falsification check, and debriefs misconceptions — zero help before the verdict.',
+    tag: 'NVIDIA Nemotron reasoning',
+  },
+]
+
 function FrontLoader() {
   const [pct, setPct] = useState(0)
   const [done, setDone] = useState(true)
@@ -39,7 +90,6 @@ function FrontLoader() {
       sessionStorage.setItem('btd-front-loader', '1')
     } catch { /* private mode: still show once */ }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    setDone(false)
     const start = performance.now()
     let raf = 0
     const step = (ts: number) => {
@@ -48,11 +98,17 @@ function FrontLoader() {
       if (p >= 100) setTimeout(() => setDone(true), 160)
       else raf = requestAnimationFrame(step)
     }
-    raf = requestAnimationFrame(step)
+    // v253 lint fix (react-hooks/set-state-in-effect): arm the loader
+    // asynchronously — setState inside the effect body cascades renders;
+    // one frame of arming is imperceptible for a 1.6 s loader.
+    const arm = requestAnimationFrame(() => {
+      setDone(false)
+      raf = requestAnimationFrame(step)
+    })
     const cap = setTimeout(() => setDone(true), 1600)
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setDone(true) }
     window.addEventListener('keydown', esc)
-    return () => { cancelAnimationFrame(raf); clearTimeout(cap); window.removeEventListener('keydown', esc) }
+    return () => { cancelAnimationFrame(arm); cancelAnimationFrame(raf); clearTimeout(cap); window.removeEventListener('keydown', esc) }
   }, [])
   if (done) return null
   return (
@@ -198,6 +254,16 @@ export function LandingView() {
           <ProofPreview />
         </div>
 
+        {/* v253: the stats band — honest, verified numbers */}
+        <section className="btd-front-stats" aria-label="Platform at a glance">
+          {FRONT_STATS.map(([n, label]) => (
+            <div key={label} className="btd-front-stat">
+              <strong>{n}</strong>
+              <span>{label}</span>
+            </div>
+          ))}
+        </section>
+
         <section className="btd-front-section" aria-labelledby="btd-flow-title">
           <h2 id="btd-flow-title" className="btd-front-h2">Evidence → Proof → Verdict</h2>
           <p className="btd-front-sub">One calm loop, repeated until it becomes instinct. No answer is handed to you — you build the case.</p>
@@ -213,19 +279,52 @@ export function LandingView() {
 
         <section className="btd-front-section" aria-labelledby="btd-workspaces-title">
           <h2 id="btd-workspaces-title" className="btd-front-h2">One workspace, every analyst skill</h2>
-          <p className="btd-front-sub">Alerts, identity, mail, network, detection rules, academy lessons and spoken interview practice — all built around the same evidence-first habit.</p>
-          <ul className="btd-front-workspaces">
-            {['Alert Triage','Identity & Entra ID','Mail & Malware','Network Monitor','Threat Hunt','Sigma Rules','Cold Cases','Link Analysis','SIEM Terminal','Academy','Interview Room','Career Progress'].map((w) => <li key={w}>{w}</li>)}
-          </ul>
+          <p className="btd-front-sub">The same 21 modules you will run on shift — grouped the way the deck groups them, not a marketing highlight reel.</p>
+          <div className="btd-front-modules">
+            {FRONT_MODULES.map((g) => (
+              <div key={g.group} className="btd-front-mod-group">
+                <h3 className="btd-front-mod-group-title">{g.group}</h3>
+                <ul>
+                  {g.items.map((m) => <li key={m}>{m}</li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
           <div className="btd-front-cta">
             <button type="button" className="btd-front-btn-main" onClick={() => go('/signup')}>Create free account</button>
             <button type="button" className="btd-front-btn-alt" onClick={() => go('/login')}>I already have an account</button>
           </div>
         </section>
 
+        <section className="btd-front-section" aria-labelledby="btd-ai-title">
+          <h2 id="btd-ai-title" className="btd-front-h2">An AI mentor that teaches, never spoils</h2>
+          <p className="btd-front-sub">Four connected model roles power the deck. Each switches on with its own API key and stays honestly off otherwise — the app never fakes AI output.</p>
+          <div className="btd-front-ai">
+            {AI_FEATURES.map((f) => (
+              <article key={f.head} className="btd-front-ai-card">
+                <span className="btd-front-ai-k">{f.head}</span>
+                <h3>{f.title}</h3>
+                <p>{f.body}</p>
+                <span className="btd-front-ai-tag">{f.tag}</span>
+              </article>
+            ))}
+          </div>
+          <p className="btd-front-ai-note">The talk-back and voice roles switch on with the ZAI AI configuration; vision and reasoning switch on with an NVIDIA API key — every surface degrades honestly without them.</p>
+        </section>
+
         <footer className="btd-front-footer">
-          <span>BlueTeamDeck — SOC Training</span>
-          <span>Evidence first. Verdict second.</span>
+          <div className="btd-front-footer-col">
+            <b>BlueTeamDeck</b>
+            <span>SOC analyst training — evidence first, verdict second.</span>
+          </div>
+          <div className="btd-front-footer-col">
+            <b>The method</b>
+            <span>Search the evidence. Pin the proof. Commit the verdict. Debrief.</span>
+          </div>
+          <div className="btd-front-footer-col">
+            <b>Honest by design</b>
+            <span>Proof-gated conclusions. Guide-off mode stays silent. Verifiable certificates.</span>
+          </div>
         </footer>
       </main>
     </div>
@@ -320,7 +419,7 @@ function AuthShell({ title, subtitle, mode, children }: { title: string; subtitl
             <li>✓ Progress saved across every module</li>
           </ul>
           <Rotator />
-          <p className="btd-front-back"><a href="/">← Back to front page</a></p>
+          <p className="btd-front-back"><Link href="/">← Back to front page</Link></p>
         </section>
         <div className="btd-front-login-card">
           <RangeMark className="btd-front-login-seal" />
@@ -331,7 +430,7 @@ function AuthShell({ title, subtitle, mode, children }: { title: string; subtitl
           <h1 className="btd-front-login-title">{title}</h1>
           <p className="btd-front-login-hint">{subtitle}</p>
           {children}
-          <p className="btd-front-guest-note">Guest access is by invite link only — there is no public guest button.</p>
+          <p className="btd-front-invite-note">Seats are invite-only — there is no public try-it button; ask the admin for an expiring link.</p>
         </div>
       </main>
     </div>

@@ -60,8 +60,16 @@ describe('v199 U8: the action route wires the gate before resetProgress', () => 
   })
 
   test('non-destructive actions are NOT gated (the training box stays usable)', () => {
-    // classify/shift/guided-mode keep their original one-line form
-    expect(src).toContain("case 'classify': return ship(await classifyAlert(")
+    // classify/shift/guided-mode stay non-admin actions. v233 wrapped
+    // 'classify' in a block for the server-side PROOF gate (not an
+    // admin gate) — the byte pattern changed, the invariant did not:
+    // classify must carry NO admin-only check, only the proof gate.
+    expect(src).toContain("case 'classify': {")
+    expect(src).toContain('return ship(await classifyAlert(')
+    expect(src).toContain('Proof gate: pin evidence on the proof board')
+    // no admin gate inside the classify case (the only admin gate is reset)
+    const classifyCase = src.slice(src.indexOf("case 'classify':"), src.indexOf("case 'investigate':"))
+    expect(classifyCase).not.toContain('ADMIN')
     expect(src).toContain("case 'shift': return ship(await shiftAction(")
   })
 })

@@ -343,7 +343,12 @@ export function familyLadderFor(type: string, category: string): FamilyLadder {
 /* ---------------- assembly ---------------- */
 
 function firstPivotLabel(p: InvestigationPacket): string {
-  const pv = p.pivots[0]
+  // v253 hardening: a packet can exist WITHOUT pivots (SIM identity
+  // packets, partially-built packets on legacy alerts) — the truthy
+  // guards at the call sites protect the packet, not its depth, and
+  // this crashed the whole classify/debrief flow with a TypeError.
+  // Same fallback text as before: the raw detection log.
+  const pv = p?.pivots?.[0]
   return pv ? `${pv.sensor} (${pv.summary})` : 'the raw detection log'
 }
 
@@ -410,16 +415,16 @@ export function buildGuideServer(a: EngineAlert): GuideServerScript {
   const revealReasoning = [
     `Ground truth: ${gt}.`,
     `Evidence chain: ${ticketLine}.`,
-    packet ? `The packet's ${firstPivotLabel(packet)} and the 30-day normal ("${packet.baseline.normal30d}") are the discriminating records.` : 'The raw log plus the estate baseline are the discriminating records.',
+    packet ? `The packet's ${firstPivotLabel(packet)} and the 30-day normal ("${packet?.baseline?.normal30d ?? 'unscoped'}") are the discriminating records.` : 'The raw log plus the estate baseline are the discriminating records.',
     `Action for this seat: ${a.actions?.[0] ?? 'proportionate containment or a clean escalation'}.`,
     `Why lookalikes were ruled out: ${a.why ?? 'the discriminating record did not support the benign read'}.`,
   ].join(' ')
 
   const expertPath = [
-    { stage: 1, note: `Intake: rule ${a.detectionRule ?? a.type}, ${a.source}, estate ${a.companyEstate ?? 'rotating'}, criticality ${packet?.intake.criticality ?? 'unknown'}.` },
-    { stage: 2, note: `Baseline: ${packet?.baseline.normal30d ?? 'the estate 30-day normal'}; change check: ${ticket ? `${ticket.id} — ${ticket.window}` : 'none on file'}.` },
-    { stage: 3, note: `Pivots: ${packet?.pivots.map((p) => p.sensor).join(' → ') ?? 'raw log only'} — ${packet ? 'adjacent-sensor records read in order' : 'the single record read'}.` },
-    { stage: 4, note: `Enrichment: ${packet?.enrichment[0] ?? 'intel consulted'}.` },
+    { stage: 1, note: `Intake: rule ${a.detectionRule ?? a.type}, ${a.source}, estate ${a.companyEstate ?? 'rotating'}, criticality ${packet?.intake?.criticality ?? 'unknown'}.` },
+    { stage: 2, note: `Baseline: ${packet?.baseline?.normal30d ?? 'the estate 30-day normal'}; change check: ${ticket ? `${ticket.id} — ${ticket.window}` : 'none on file'}.` },
+    { stage: 3, note: `Pivots: ${packet?.pivots?.map((p) => p.sensor).join(' → ') || 'raw log only'} — ${packet ? 'adjacent-sensor records read in order' : 'the single record read'}.` },
+    { stage: 4, note: `Enrichment: ${packet?.enrichment?.[0] ?? 'intel consulted'}.` },
     { stage: 5, note: `Scope: ${a.entities?.slice(0, 2).map((e) => `${e.type} ${e.value}`).join(', ') ?? 'the alert\'s own entities'} — no peers beyond the chain.` },
     { stage: 6, note: `Verdict: ${gt}${(a as { classification?: string }).classification ? `, stated as ${(a as { classification?: string }).classification}` : ''}; discriminating record: ${family.discriminator ?? 'the change-ticket check vs the event window'}.` },
     { stage: 7, note: `Action: ${a.actions?.[0] ?? 'contain reversibly first'} — seat-proportionate.` },

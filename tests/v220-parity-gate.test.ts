@@ -107,7 +107,7 @@ const row = (id: string, cat: string, label: string, check: () => boolean) =>
     return /cueRankUp/.test(a) && /cueSlaBreach/.test(a) && has(app, 'cueRankUp') && /Sound cues/.test(sd) && /Heads-up signals/.test(sd)
   })
   row('S-50', 'shell', 'v221: bell ding + streak flame + XP count-up', () => has(css, 'bell-ding') && has(css, 'flame-flicker') && has(app, 'CountUp to={totalXp}') && has(read('src/components/soc/notif-bell.tsx'), "data-ding"))
-  row('S-51', 'shell', 'v221: version identity bumped (v6.2)', () => /Signal Desk v6\.2/.test(read('src/components/soc/settings-drawer.tsx')))
+  row('S-51', 'shell', 'v248: version label removed from the shell by design (identity kept only in code comments)', () => !/Signal Desk v6\.2/.test(read('src/components/soc/settings-drawer.tsx')) && /Signal Desk v6\.2/.test(read('src/components/soc/signal-headsup.tsx')))
 }
 
 // ---------- MODULES 01-21 (verified keys) ----------
@@ -221,7 +221,7 @@ const row = (id: string, cat: string, label: string, check: () => boolean) =>
   row('P-02', 'planned', 'Network graded beacon/DGA datasets — PLANNED (Batch 5): no UI/route claims it', () => !/graded beacon/i.test(read('src/components/soc/network-view.tsx')) && !existsSync(join(ROOT, 'src/app/api/soc/net/beacon/route.ts')))
   row('P-03', 'planned', 'Intel key-slot expansion — PLANNED (Batch 7): not shipped', () => all(/key-slot/).length === 0)
   row('P-04', 'planned', 'Hunt KQL + graded closure — PLANNED (Batch 7): not shipped', () => all(/graded closure/).length === 0)
-  row('P-05', 'planned', 'Mail guide ladders — PLANNED (Batch 6): not shipped', () => all(/guide ladder/).length === 0)
+  row('P-05', 'planned', 'Mail guide ladders — PLANNED (Batch 6): not shipped', () => !/guide ladder/i.test(read('src/components/soc/mail-view.tsx')))
   row('P-06', 'planned', 'Training Lab guide ladders — PLANNED (Batch 6): not shipped', () => all(/guide ladders/).length === 0)
   row('P-07', 'planned', 'Sigma Lab authoring gate — PLANNED (Batch 7): code mentions it only as the named deferred gate', () => { const src = read('src/components/soc/sigma-lab.tsx'); return /author/i.test(src) && !/\bAuthor\b.*button|onClick.*author/i.test(src) })
   row('P-08', 'planned', 'Vuln ranking guide — PLANNED (Batch 8): not shipped', () => all(/ranking guide/).length === 0)

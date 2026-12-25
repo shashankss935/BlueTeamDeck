@@ -102,6 +102,14 @@ export async function POST(req: NextRequest) {
           /* retry the ladder */
         }
       }
+      // v253: rung 2 — NVIDIA Magpie TTS after the ZAI chunk ladder
+      // failed (quota included: a different upstream bucket may still
+      // serve). Env-gated (NVIDIA_API_KEY + NVIDIA_ENABLE_TTS), honest
+      // no-op when unset — the client then falls to browser
+      // speechSynthesis exactly as before (v206 voice-fallback).
+      const { nvidiaTtsSynthesize } = await import('@/lib/soc/nvidia')
+      const nv = await nvidiaTtsSynthesize({ text: chunk, speed }).catch(() => null)
+      if (nv?.ok) return nv.data.wav
       return null
     }
     // bounded concurrency: 4 in flight — fast for a lecture (≈ one

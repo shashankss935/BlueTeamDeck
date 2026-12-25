@@ -64,11 +64,11 @@ describe('v221 Live-Ops — heads-up signal cards', () => {
   test('L5. capped at 2, self-dismiss in 7s, settings-toggleable, focus-hidden', () => {
     expect(src).toContain('MAX_CARDS = 2')
     expect(src).toContain('DISMISS_MS = 7000')
-    // v222 P0-3: the pref defaults per GROUP when the user never chose —
-    // Learn-group views default OFF, everything else ON; explicit choice
-    // (any stored value) still rules.
+    // v242: popups are hidden by default and strictly opt-in — the
+    // stored value must say 'on' for the rail to arm (the v222 per-
+    // group default arming was retired by that deliberate change).
     expect(src).toContain("readStored(HEADSUP_KEY, '')")
-    expect(src).toContain('LEARN_VIEWS.has(view)')
+    expect(src).toContain("setEnabled(raw === 'on')")
     expect(src).toContain('focusMode || sessionLive || !cards.length')
   })
 

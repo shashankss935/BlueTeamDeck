@@ -4,6 +4,8 @@ import { chatModelSource, resolveChatModelId } from '@/lib/soc/ai-model'
 import { asrQuotaSnapshot } from '@/lib/soc/asr-quota'
 import { LOCAL_ASR_MODEL, sherpaConfigured } from '@/lib/soc/voice-engine'
 import { LEVEL_PERSONA } from '@/lib/soc/interview-bank'
+import { nvidiaStatus } from '@/lib/soc/nvidia'
+import { aiProviderStatus } from '@/lib/soc/ai'
 // v211.1: platform guard — throttle only (30/min): the check is free and
 // read-only, but a mount-storm from many tabs should not reach the store.
 import { guard } from '@/lib/soc/request-guard'
@@ -35,20 +37,39 @@ export async function GET(req: Request) {
 
   const model = resolveChatModelId()
   const asr = asrQuotaSnapshot()
+  // v253: the dual-provider truth — which chat providers exist, which
+  // served last, and the honest NVIDIA voice fallback states.
+  const nv = nvidiaStatus()
+  const ladder = aiProviderStatus()
 
   return NextResponse.json({
     ok: true,
-    voiceCheck: 'v203',
+    voiceCheck: 'v253',
     aiConfigured,
     chat: {
       model: model || 'sdk-default',
       source: chatModelSource(),
       registryDefault: 'glm-5.3',
       envOverride: 'SOC_AI_MODEL',
+      // v253: ZAI first, NVIDIA Nemotron reasoning when configured
+      ladder: {
+        primary: ladder.ladder.primary,
+        fallback: ladder.ladder.fallback,
+        fallbackConfigured: ladder.ladder.fallbackConfigured,
+        lastServed: ladder.last,
+        calls: ladder.calls,
+        ok: ladder.ok,
+      },
     },
     tts: {
       state: aiConfigured ? 'configured' : 'not-configured',
       voices: { L1: LEVEL_PERSONA.L1.voice, L2: LEVEL_PERSONA.L2.voice, L3: LEVEL_PERSONA.L3.voice },
+      // v253: NVIDIA Magpie is rung 2 of the chunk ladder
+      nvidiaFallback: {
+        enabled: nv.features.tts.enabled,
+        model: nv.features.tts.model,
+        reason: nv.features.tts.enabled ? 'configured' : nv.features.tts.reason,
+      },
     },
     asr: {
       state: !aiConfigured ? 'not-configured' : asr.cooling ? 'cooling-down' : asr.tokens > 0 ? 'ready' : 'refilling',
@@ -57,6 +78,12 @@ export async function GET(req: Request) {
       refillMs: asr.refillMs,
       waitMs: asr.waitMs,
       strikes: asr.strikes,
+      // v253: NVIDIA Parakeet is rung 2 of the segment ladder
+      nvidiaFallback: {
+        enabled: nv.features.asr.enabled,
+        model: nv.features.asr.model,
+        reason: nv.features.asr.enabled ? 'configured' : nv.features.asr.reason,
+      },
     },
     localAsr: {
       model: {

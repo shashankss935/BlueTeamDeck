@@ -415,3 +415,203 @@ export function nvidiaPipecatConfig() {
     fallback: FALLBACKS.pipecat,
   }
 }
+
+// ============================================================
+// v253 — the AI model fleet upgrade: the three wrappers the
+// provider ladder calls. Same discipline as reasoning/vision:
+// env-gated, honest { ok:false, code } instead of faked output,
+// per-user rate cap when a userId is supplied, timeout + backoff,
+// and NEVER a key in logs, errors, or responses.
+//
+//   • nvidiaChatText — plain chat-completions text WITHOUT the
+//     anti-spoiler prefix: the ai.ts ladder passes each task's
+//     own system prompt through verbatim (the task prompts
+//     already carry their discipline; the spoiler guard belongs
+//     to the reason/vision routes, not the generic gateway).
+//   • nvidiaAsrTranscribe — Parakeet CTC ASR via the OpenAI-
+//     compatible /audio/transcriptions endpoint: rung 2 for the
+//     tutor/ask + interview/transcribe segment ladders.
+//   • nvidiaTtsSynthesize — Magpie TTS via the OpenAI-compatible
+//     /audio/speech endpoint: rung 2 for the tutor/voice +
+//     interview/voice chunk ladders (browser speechSynthesis
+//     stays the final honest fallback).
+// ============================================================
+
+/** v253: plain reasoning-model text — the failover rung of the ai.ts
+ *  chat ladder. system passes through verbatim; content caps mirror
+ *  nvidiaReason. */
+export async function nvidiaChatText(
+  input: { system: string; user: string },
+  opts: CallOptions & { maxTokens?: number; temperature?: number } = {},
+): Promise<NvidiaResult<{ text: string }>> {
+  const gated = checkGate('reasoning', opts)
+  if (gated) return gated
+  const system = input.system.trim().slice(0, 4000)
+  const user = input.user.trim().slice(0, 8000)
+  if (!user) {
+    return { ok: false, code: 'invalid-input', message: 'Empty prompt.', fallback: FALLBACKS.reasoning }
+  }
+  const model = process.env.NVIDIA_REASONING_MODEL?.trim() || DEFAULT_MODELS.reasoning
+  const key = process.env.NVIDIA_API_KEY!.trim()
+  const resp = await fetchWithRetry(
+    `${baseUrl()}/chat/completions`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: system || 'You are a concise SOC training assistant.' },
+          { role: 'user', content: user },
+        ],
+        max_tokens: opts.maxTokens ?? 512,
+        temperature: opts.temperature ?? 0.3,
+      }),
+    },
+    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 20_000, maxRetries: opts.maxRetries ?? 1, baseBackoffMs: opts.baseBackoffMs ?? 250 },
+  )
+  if (!resp.ok) {
+    recordUsage('reasoning', model, false)
+    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.reasoning }
+  }
+  const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
+  if (typeof text !== 'string' || !text.trim()) {
+    recordUsage('reasoning', model, false)
+    return { ok: false, code: 'malformed-response', message: 'Missing assistant text in NVIDIA response.', fallback: FALLBACKS.reasoning }
+  }
+  recordUsage('reasoning', model, true)
+  return { ok: true, data: { text: text.trim() }, model, feature: 'reasoning', simulated: false }
+}
+
+const MAX_ASR_AUDIO_BYTES = 8 * 1024 * 1024
+
+/** v253: Parakeet CTC speech-to-text — rung 2 after the ZAI ASR segment
+ *  ladder fails (any failure, including quota: a DIFFERENT upstream
+ *  bucket may still have capacity). audioBase64 = raw audio bytes
+ *  (WAV/WebM/MP4); returns the plain transcript. */
+export async function nvidiaAsrTranscribe(
+  input: { audioBase64: string },
+  opts: CallOptions = {},
+): Promise<NvidiaResult<{ text: string }>> {
+  const gated = checkGate('asr', opts)
+  if (gated) return gated
+  if (!input.audioBase64) {
+    return { ok: false, code: 'invalid-input', message: 'Empty audio payload.', fallback: FALLBACKS.asr }
+  }
+  let bytes: Buffer
+  try {
+    bytes = Buffer.from(input.audioBase64, 'base64')
+  } catch {
+    return { ok: false, code: 'invalid-input', message: 'Audio payload is not valid base64.', fallback: FALLBACKS.asr }
+  }
+  if (!bytes.length || bytes.length > MAX_ASR_AUDIO_BYTES) {
+    return { ok: false, code: 'invalid-input', message: 'Audio exceeds 8 MB limit or is empty.', fallback: FALLBACKS.asr }
+  }
+  const model = process.env.NVIDIA_ASR_MODEL?.trim() || DEFAULT_MODELS.asr
+  const key = process.env.NVIDIA_API_KEY!.trim()
+  // OpenAI-compatible transcriptions: multipart form-data with the blob
+  const form = new FormData()
+  form.append('model', model)
+  form.append('file', new Blob([new Uint8Array(bytes)], { type: 'audio/wav' }), 'audio.wav')
+  const resp = await fetchWithRetry(
+    `${baseUrl()}/audio/transcriptions`,
+    { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form },
+    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 25_000, maxRetries: opts.maxRetries ?? 1, baseBackoffMs: opts.baseBackoffMs ?? 250 },
+  )
+  if (!resp.ok) {
+    recordUsage('asr', model, false)
+    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.asr }
+  }
+  const j = resp.json as { text?: unknown; segments?: Array<{ text?: unknown }> }
+  const text = typeof j?.text === 'string' ? j.text : typeof j?.segments?.[0]?.text === 'string' ? (j.segments[0]!.text as string) : ''
+  if (!text.trim()) {
+    recordUsage('asr', model, false)
+    return { ok: false, code: 'malformed-response', message: 'Missing transcript in NVIDIA response.', fallback: FALLBACKS.asr }
+  }
+  recordUsage('asr', model, true)
+  return { ok: true, data: { text: text.replace(/\s+/g, ' ').trim() }, model, feature: 'asr', simulated: false }
+}
+
+/** Binary fetch with timeout + one retry — /audio/speech answers WAV
+ *  bytes, so the JSON-parsing fetchWithRetry cannot serve it. */
+async function fetchBinary(
+  url: string,
+  init: RequestInit,
+  opts: { fetchImpl?: typeof fetch; timeoutMs: number; maxRetries: number; baseBackoffMs: number },
+): Promise<{ ok: true; buf: Buffer; status: number } | { ok: false; code: NvidiaErrorCode; message: string }> {
+  const doFetch = opts.fetchImpl ?? fetch
+  for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
+    const ac = new AbortController()
+    const timer = setTimeout(() => ac.abort(), opts.timeoutMs)
+    try {
+      const res = await doFetch(url, { ...init, signal: ac.signal })
+      if (res.status === 429) {
+        if (attempt < opts.maxRetries) {
+          await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
+          continue
+        }
+        return { ok: false, code: 'quota', message: 'NVIDIA API quota or rate limit reached.' }
+      }
+      if (res.status >= 500 && attempt < opts.maxRetries) {
+        await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
+        continue
+      }
+      if (!res.ok) return { ok: false, code: 'upstream', message: `NVIDIA API returned HTTP ${res.status}.` }
+      const buf = Buffer.from(new Uint8Array(await res.arrayBuffer()))
+      return { ok: true, buf, status: res.status }
+    } catch (e) {
+      const name = e instanceof Error ? e.name : ''
+      if (attempt < opts.maxRetries) {
+        await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
+        continue
+      }
+      return { ok: false, code: name === 'AbortError' ? 'timeout' : 'upstream', message: 'NVIDIA TTS request failed.' }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return { ok: false, code: 'upstream', message: 'NVIDIA TTS retries exhausted.' }
+}
+
+const MAX_TTS_CHARS = 1200
+
+/** v253: Magpie TTS — rung 2 after the ZAI TTS chunk ladder fails.
+ *  Returns a WAV buffer the existing concatWavs pipeline can join.
+ *  Voice ids are provider-specific: pin one with NVIDIA_TTS_VOICE;
+ *  an id the gateway rejects is a hard error → the caller's final
+ *  honest fallback (browser speechSynthesis) stands. */
+export async function nvidiaTtsSynthesize(
+  input: { text: string; voice?: string; speed?: number },
+  opts: CallOptions = {},
+): Promise<NvidiaResult<{ wav: Buffer }>> {
+  const gated = checkGate('tts', opts)
+  if (gated) return gated
+  const text = input.text.trim().slice(0, MAX_TTS_CHARS)
+  if (!text) {
+    return { ok: false, code: 'invalid-input', message: 'Empty text.', fallback: FALLBACKS.tts }
+  }
+  const model = process.env.NVIDIA_TTS_MODEL?.trim() || DEFAULT_MODELS.tts
+  const key = process.env.NVIDIA_API_KEY!.trim()
+  const voice = process.env.NVIDIA_TTS_VOICE?.trim() || input.voice?.trim() || 'default'
+  const speed = Math.min(1.6, Math.max(0.5, Number(input.speed) || 1))
+  const resp = await fetchBinary(
+    `${baseUrl()}/audio/speech`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, input: text, voice, speed, response_format: 'wav', stream: false }),
+    },
+    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 25_000, maxRetries: opts.maxRetries ?? 1, baseBackoffMs: opts.baseBackoffMs ?? 250 },
+  )
+  if (!resp.ok) {
+    recordUsage('tts', model, false)
+    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.tts }
+  }
+  const wav = resp.buf
+  if (wav.length < 44 || wav.toString('ascii', 0, 4) !== 'RIFF') {
+    recordUsage('tts', model, false)
+    return { ok: false, code: 'malformed-response', message: 'NVIDIA TTS did not return WAV audio.', fallback: FALLBACKS.tts }
+  }
+  recordUsage('tts', model, true)
+  return { ok: true, data: { wav }, model, feature: 'tts', simulated: false }
+}

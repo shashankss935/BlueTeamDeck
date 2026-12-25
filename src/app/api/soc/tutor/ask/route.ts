@@ -73,6 +73,17 @@ async function transcribeSegment(wav: Buffer, index: number, total: number): Pro
       if (attempt < SEGMENT_ATTEMPTS) await new Promise((r) => setTimeout(r, 900))
     }
   }
+  // v253: rung 2 — NVIDIA Parakeet ASR. The ZAI ladder failed on this
+  // segment (quota included: a different upstream bucket may still
+  // have capacity). Env-gated (NVIDIA_API_KEY + NVIDIA_ENABLE_ASR),
+  // honest no-op when not configured — the route then reports the
+  // failed part exactly as before.
+  const { nvidiaAsrTranscribe } = await import('@/lib/soc/nvidia')
+  const nv = await nvidiaAsrTranscribe({ audioBase64: wav.toString('base64') }).catch(() => null)
+  if (nv?.ok) {
+    const text = nv.data.text.replace(/\s+/g, ' ').trim()
+    return { text, ok: text.length > 0, empty: text.length === 0 }
+  }
   return { text: '', ok: false }
 }
 

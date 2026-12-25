@@ -108,6 +108,15 @@ export async function POST(req: NextRequest) {
           lastErr = err
         }
       }
+      if (!buf) {
+        // v253: rung 2 — NVIDIA Magpie TTS after the ZAI ladder failed
+        // on this line (quota included: different upstream bucket).
+        // Env-gated (NVIDIA_API_KEY + NVIDIA_ENABLE_TTS), honest no-op
+        // when unset — the client's browser-TTS fallback then stands.
+        const { nvidiaTtsSynthesize } = await import('@/lib/soc/nvidia')
+        const nv = await nvidiaTtsSynthesize({ text: chunk, speed }).catch(() => null)
+        if (nv?.ok) buf = nv.data.wav
+      }
       if (!buf) throw lastErr ?? new Error('tts failed')
       bufs.push(buf)
     }

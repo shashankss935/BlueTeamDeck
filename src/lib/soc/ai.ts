@@ -238,6 +238,128 @@ async function rawChat(call: AiCall): Promise<string | null> {
   }
 }
 
+/* ---------------- v253: the dual-provider talk-back ladder ----------------
+ *
+ * EVERY model feature in the platform (all 25 ai-tasks — briefing,
+ * copilot, professor, quiz-coach, alert narratives, … — plus the
+ * tutor's spoken answers) funnels through aiChat. When the primary
+ * provider (ZAI GLM) fails — quota, outage, hard model error — the
+ * call now falls through to NVIDIA Nemotron reasoning when
+ * NVIDIA_API_KEY is configured, BEFORE the deterministic task
+ * fallback fires. Not-configured stays a silent no-op: local and
+ * test runs behave exactly as before.
+ *
+ * Semantics preserved:
+ *   • the ZAI error still propagates to aiChat (429 → bucket
+ *     cooldown + one retry, exactly as v41);
+ *   • a NVIDIA success inside the failed attempt returns text and
+ *     cancels the retry — a different upstream bucket answered;
+ *   • provider stats are counts only (never prompt content). */
+
+// v253: nvidia.ts is dependency-free (pure env reads + fetch), so a
+// static import is cycle-safe. Kept sync for the status surfaces.
+import { nvidiaStatus } from './nvidia'
+
+export type AiProvider = 'zai' | 'nvidia'
+
+interface AiProviderState {
+  last: AiProvider | null
+  calls: Record<AiProvider, number>
+  ok: Record<AiProvider, number>
+}
+
+const gp = globalThis as unknown as { __socAiProviderState?: AiProviderState }
+
+function providerState(): AiProviderState {
+  if (!gp.__socAiProviderState) {
+    gp.__socAiProviderState = { last: null, calls: { zai: 0, nvidia: 0 }, ok: { zai: 0, nvidia: 0 } }
+  }
+  return gp.__socAiProviderState
+}
+
+/** Tests: wipe the provider counters. */
+export function resetAiProviderStateForTest(): void {
+  gp.__socAiProviderState = { last: null, calls: { zai: 0, nvidia: 0 }, ok: { zai: 0, nvidia: 0 } }
+}
+
+/** Which providers exist, which served last, and honest health
+ *  counts — surfaced by the admin/voice-check status routes. */
+export function aiProviderStatus(): {
+  last: AiProvider | null
+  calls: Record<AiProvider, number>
+  ok: Record<AiProvider, number>
+  ladder: { primary: 'zai'; fallback: 'nvidia'; fallbackConfigured: boolean }
+} {
+  const st = providerState()
+  return {
+    last: st.last,
+    calls: { zai: st.calls.zai, nvidia: st.calls.nvidia },
+    ok: { zai: st.ok.zai, nvidia: st.ok.nvidia },
+    ladder: { primary: 'zai', fallback: 'nvidia', fallbackConfigured: nvidiaStatus().features.reasoning.enabled },
+  }
+}
+
+async function rawChatNvidia(call: AiCall): Promise<string | null> {
+  const { nvidiaChatText, nvidiaStatus } = await import('./nvidia')
+  if (!nvidiaStatus().features.reasoning.enabled) return null
+  const r = await nvidiaChatText(
+    { system: call.system, user: call.user },
+    { timeoutMs: call.timeoutMs ?? 45_000, maxRetries: 0 },
+  )
+  return r.ok ? r.data.text : null
+}
+
+export interface LadderDeps {
+  /** primary provider leg — throws on failure (errors propagate) */
+  zai: (call: AiCall) => Promise<string | null>
+  /** failover leg — returns null on any failure (never throws) */
+  nvidia: (call: AiCall) => Promise<string | null>
+  /** when false the failover leg is skipped entirely */
+  nvidiaConfigured: () => boolean
+}
+
+/** One ladder pass: ZAI first, NVIDIA on ZAI failure. Returns the
+ *  text (null on total failure) and WHICH provider answered; the
+ *  original ZAI error travels out for aiChat's 429 handling. */
+export async function chatWithLadder(
+  call: AiCall,
+  deps: LadderDeps,
+): Promise<{ text: string | null; provider: AiProvider | null; err: unknown | null }> {
+  const st = providerState()
+  try {
+    const t = await deps.zai(call)
+    st.calls.zai += 1
+    if (t !== null && t.trim()) {
+      st.ok.zai += 1
+      st.last = 'zai'
+      return { text: t, provider: 'zai', err: null }
+    }
+    throw new Error('empty reply')
+  } catch (e) {
+    // rung 2 — only when the fallback is actually configured
+    if (deps.nvidiaConfigured()) {
+      try {
+        const t2 = await deps.nvidia(call)
+        st.calls.nvidia += 1
+        if (t2 !== null && t2.trim()) {
+          st.ok.nvidia += 1
+          st.last = 'nvidia'
+          return { text: t2, provider: 'nvidia', err: e }
+        }
+      } catch {
+        st.calls.nvidia += 1 // an exception in the leg is a failed call
+      }
+    }
+    return { text: null, provider: null, err: e }
+  }
+}
+
+const realLadderDeps: LadderDeps = {
+  zai: rawChat,
+  nvidia: rawChatNvidia,
+  nvidiaConfigured: () => nvidiaStatus().features.reasoning.enabled,
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number, clock: AiClock): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<null>((resolve) => {
@@ -267,14 +389,20 @@ export async function aiChat(call: AiCall): Promise<string | null> {
   if (!got) return null
 
   // 3. the call itself — one retry on transient failure
+  //    v253: each attempt runs the dual-provider ladder (ZAI → NVIDIA
+  //    fallback); the ZAI error still drives the 429 bucket exactly
+  //    as before, and a NVIDIA success short-circuits the retry.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const text = await withTimeout(rawChat(call), timeoutMs, clock)
-      if (text === null) throw new Error('timeout or empty')
-      if (!text.trim()) throw new Error('empty reply')
+      const r = await withTimeout(chatWithLadder(call, realLadderDeps), timeoutMs, clock)
+      if (r === null) throw new Error('timeout or empty')
+      if (r.text === null || !r.text.trim()) {
+        if (r.err) throw r.err
+        throw new Error('empty reply')
+      }
       aiQuotaReportOk(clock)
-      cachePut(key, text, clock)
-      return text
+      cachePut(key, r.text, clock)
+      return r.text
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       if (/429|rate/i.test(msg)) aiQuotaReportRateLimited(clock)
