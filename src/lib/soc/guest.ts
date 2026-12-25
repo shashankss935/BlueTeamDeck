@@ -73,11 +73,53 @@ export async function purgeExpiredOrRevokedGuests(): Promise<number> {
 
 // ---------------- admin guest link CRUD ----------------
 
+/**
+ * Modules an admin may LIMIT a guest link to. The DEFAULT is always
+ * full learner-level access to every module — an admin must explicitly
+ * name modules here to restrict a specific link. home/profile are
+ * always available (the guest needs them to navigate and read their
+ * own temporary record) and admin is never reachable by a guest at
+ * all (role wall), so none of the three is limitable.
+ */
+export const GUEST_LIMITABLE_MODULES = [
+  'dashboard', 'triage', 'incidents', 'network', 'intel', 'vulns', 'playbooks',
+  'terminal', 'academy', 'career', 'training', 'detections', 'sigma',
+  'frameworks', 'aar', 'hunt', 'mail', 'coldcase', 'interview',
+] as const
+export type GuestLimitableModule = (typeof GUEST_LIMITABLE_MODULES)[number]
+
+/** Normalize raw admin input into a stored allowlist (comma-joined).
+ * Unknown ids are dropped; empty result = null = full access. */
+export function normalizeGuestAllowedModules(raw: unknown): string | null {
+  let items: string[]
+  if (Array.isArray(raw)) {
+    items = raw.filter((x): x is string => typeof x === 'string')
+  } else if (typeof raw === 'string' && raw.trim()) {
+    items = raw.split(',')
+  } else {
+    return null
+  }
+  const wanted = new Set<string>()
+  for (const item of items) {
+    const id = item.trim().toLowerCase()
+    if ((GUEST_LIMITABLE_MODULES as readonly string[]).includes(id)) wanted.add(id)
+  }
+  if (!wanted.size) return null
+  return [...wanted].sort().join(',')
+}
+
+export function parseGuestAllowedModules(stored: string | null | undefined): string[] | null {
+  if (!stored) return null
+  const ids = stored.split(',').map((s) => s.trim()).filter(Boolean)
+  return ids.length ? ids : null
+}
+
 export interface CreateGuestLinkInput {
   label?: unknown
   note?: unknown
   expiresInHours?: unknown
   maxUses?: unknown
+  allowedModules?: unknown
 }
 
 export async function createGuestLink(adminId: string, input: CreateGuestLinkInput) {
@@ -92,6 +134,7 @@ export async function createGuestLink(adminId: string, input: CreateGuestLinkInp
   const token = randomBytes(24).toString('hex') // 192-bit entropy
   const expiresAt = new Date(Date.now() + hours * 3600 * 1000)
   const id = randomUUID()
+  const allowedModules = normalizeGuestAllowedModules(input.allowedModules) // null = full access
 
   await db.guestLink.create({
     data: {
@@ -102,9 +145,10 @@ export async function createGuestLink(adminId: string, input: CreateGuestLinkInp
       createdBy: adminId,
       expiresAt,
       maxUses,
+      ...(allowedModules ? { allowedModules } : {}),
     },
   })
-  await logGuestEvent('generated', { guestLinkId: id, detail: `maxUses=${maxUses} hours=${hours}` })
+  await logGuestEvent('generated', { guestLinkId: id, detail: `maxUses=${maxUses} hours=${hours}${allowedModules ? ` limited modules=${allowedModules}` : ''}` })
   return {
     ok: true as const,
     id,
@@ -112,6 +156,7 @@ export async function createGuestLink(adminId: string, input: CreateGuestLinkInp
     url: `/api/soc/guest?token=${encodeURIComponent(token)}`,
     expiresAt: expiresAt.toISOString(),
     maxUses,
+    allowedModules,
   }
 }
 
@@ -146,6 +191,7 @@ export async function listGuestLinks() {
       revokedAt: r.revokedAt?.toISOString() ?? null,
       lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
+      allowedModules: parseGuestAllowedModules(r.allowedModules),
       connectedSessions: mine.length,
       sessions: mine.map((s) => ({
         guestUserId: s.userId,
