@@ -316,7 +316,6 @@ function AuthShell({ title, subtitle, mode, children }: { title: string; subtitl
           <h2>Welcome back to the deck.</h2>
           <p>Your queue, your progress and your next lesson are exactly where you left them.</p>
           <ul>
-            <li>✓ Stay signed in for at least 10 days</li>
             <li>✓ Guide mode helps — solo mode stays silent</li>
             <li>✓ Progress saved across every module</li>
           </ul>
