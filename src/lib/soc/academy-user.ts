@@ -36,6 +36,8 @@ import { SOC_EXAMS, examById, examKey, passMark } from '@/lib/soc/academy-exams'
 import { examMetaById } from '@/lib/soc/academy-exam-meta'
 import { passPctForLevel, paperLevel } from '@/lib/soc/pbq/exam-shape'
 import type { Actor } from '@/lib/soc/auth'
+import { workspaceSliceOf } from '@/lib/soc/profile-shared'
+export { workspaceSliceOf }
 
 // ---------------- row-id conventions ----------------
 export const userProfileRowId = (userId: string) => `user:${userId}`
@@ -45,9 +47,24 @@ const userAchievementRowId = (userId: string, achievementId: string) => `user:${
 const userPrefix = (userId: string) => `user:${userId}:`
 
 /** The user's academy slice — the ProgressView every pure evaluator takes. */
+export interface UserWorkspaceSlice {
+  totalTriages: number
+  correctTriages: number
+  accuracy: number
+  escalations: number
+  incidentsClosed: number
+  playbooksUsed: number
+  shiftCount: number
+  streak: number
+  bestStreak: number
+  guidedMode: boolean
+  targetTrack: string | null
+}
+
 export interface UserAcademySlice extends ProgressView {
   xp: number
   achievements: Array<{ id: string; unlockedAt: string }>
+  workspace: UserWorkspaceSlice
 }
 
 // ---------------- reads ----------------
@@ -75,6 +92,7 @@ export async function academySliceOf(user: Actor): Promise<UserAcademySlice> {
     lessonsDone,
     quizScores,
     achievements: achievements.map((a) => ({ id: a.id.slice(prefix.length), unlockedAt: a.unlockedAt.toISOString() })),
+    workspace: workspaceSliceOf(profile),
   }
 }
 
@@ -185,6 +203,49 @@ export async function checkPathGraduateFor(user: Actor): Promise<void> {
     if (!status.complete) continue
     await unlockFor(user, certAch[track.code] ?? `cert-${track.code.toLowerCase()}`)
   }
+}
+
+// ---------------- personal workspace counters ----------------
+export type WorkspaceOutcomeKind = 'classify' | 'escalate' | 'incident-close' | 'playbook-step' | 'shift-end' | 'goal-track' | 'guided-mode'
+
+/**
+ * Bank one workspace outcome to THIS actor's AnalystProfile row
+ * (user:<userId>). The live alert/incident queue remains the shared
+ * simulation floor, but verdicts, accuracy, streak, incidents closed,
+ * playbooks, shifts and XP shown as personal progress are per-account.
+ * A new learner therefore starts at zero even when the shared floor
+ * already has generated alerts and history.
+ */
+export async function recordWorkspaceOutcomeFor(
+  user: Actor,
+  outcome: { kind: WorkspaceOutcomeKind; correct?: boolean; xpDelta?: number; targetTrack?: string | null; guidedMode?: boolean },
+): Promise<UserWorkspaceSlice> {
+  const id = userProfileRowId(user.id)
+  const existing = await db.analystProfile.findUnique({ where: { id } }).catch(() => null)
+  const before = workspaceSliceOf(existing)
+  const streak = outcome.kind === 'classify'
+    ? (outcome.correct ? before.streak + 1 : 0)
+    : before.streak
+  const bestStreak = Math.max(before.bestStreak, streak)
+  const xpDelta = Math.trunc(outcome.xpDelta ?? 0)
+  const data = {
+    xp: Math.max(0, (existing?.xp ?? 0) + xpDelta),
+    totalTriages: before.totalTriages + (outcome.kind === 'classify' ? 1 : 0),
+    correctTriages: before.correctTriages + (outcome.kind === 'classify' && outcome.correct ? 1 : 0),
+    escalations: before.escalations + (outcome.kind === 'escalate' ? 1 : 0),
+    incidentsClosed: before.incidentsClosed + (outcome.kind === 'incident-close' ? 1 : 0),
+    playbooksUsed: before.playbooksUsed + (outcome.kind === 'playbook-step' ? 1 : 0),
+    shiftCount: before.shiftCount + (outcome.kind === 'shift-end' ? 1 : 0),
+    guidedMode: outcome.kind === 'guided-mode' ? !!outcome.guidedMode : before.guidedMode,
+    targetTrack: outcome.kind === 'goal-track' ? (outcome.targetTrack ?? null) : before.targetTrack,
+    calibrationLog: JSON.stringify({ workspaceStreak: streak, workspaceBestStreak: bestStreak }),
+  }
+  const row = await db.analystProfile.upsert({
+    where: { id },
+    create: { id, ...data },
+    update: data,
+  })
+  return workspaceSliceOf(row)
 }
 
 // ---------------- exam pass checks (slice-driven) ----------------

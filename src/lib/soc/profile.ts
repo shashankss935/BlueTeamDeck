@@ -149,6 +149,7 @@ export async function profileSliceOf(userId: string, currentSessionHash: string 
       lastLoginAt: iso(user.lastLoginAt),
       avatar: avatarFor(user, meta),
     },
+    workspace: slice.workspace,
     academy: {
       xp: slice.xp,
       level: { title: level.name, role: level.role, min: level.min, next: level.next ? { title: level.next.name, min: level.next.min } : undefined },
@@ -191,7 +192,7 @@ export async function profileSliceOf(userId: string, currentSessionHash: string 
       publicSlug: meta?.publicSlug ?? null,
       sections: parsePrivacy(meta?.privacy),
     },
-    floor: { perUser: false, sharedSimulation: true },
+    floor: { perUser: false, sharedSimulation: true, label: 'Shared simulation floor — live queue, SLA and generated counts are not this account\'s personal record' },
   }
 }
 

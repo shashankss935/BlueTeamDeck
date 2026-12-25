@@ -54,22 +54,58 @@ export async function GET(req: NextRequest) {
       /* net feed is best-effort */
     }
     const state = await getFullState()
-    // v213 (MULTIUSER): a signed-in learner's ACADEMY fields (XP, lessons,
-    // quiz/exam scores, achievements) swap to their own namespace. The
-    // workspace counters (triage stats, streak, shift, guided mode) stay
-    // from the shared simulation floor — one live SOC, private academies.
+    // Account isolation: EVERY personal progress field swaps to the
+    // signed-in actor's namespace — Academy XP/lessons/quizzes/
+    // achievements AND workspace verdicts/accuracy/streak/incidents/
+    // playbooks/shifts/goal. Only the live alert queue, SLA pressure
+    // and generated counts remain the shared simulation floor, and
+    // they are labelled as such in accountScope.sharedFloor.
     const actor = await userForRequest(req)
+    let accountScope: Record<string, unknown> | null = null
     if (actor) {
       const slice = await academySliceOf(actor)
       state.progress = {
         ...state.progress,
         xp: slice.xp,
+        totalTriages: slice.workspace.totalTriages,
+        correctTriages: slice.workspace.correctTriages,
+        escalations: slice.workspace.escalations,
+        incidentsClosed: slice.workspace.incidentsClosed,
+        playbooksUsed: slice.workspace.playbooksUsed,
+        shiftCount: slice.workspace.shiftCount,
+        guidedMode: slice.workspace.guidedMode,
+        streak: slice.workspace.streak,
+        bestStreak: slice.workspace.bestStreak,
+        targetTrack: slice.workspace.targetTrack,
         lessonsDone: slice.lessonsDone,
         quizScores: slice.quizScores,
         achievements: slice.achievements,
       }
+      state.metrics = { ...state.metrics, accuracy: slice.workspace.accuracy }
+      accountScope = {
+        actor: {
+          id: actor.id,
+          username: actor.username,
+          displayName: actor.displayName ?? null,
+          role: actor.role,
+          isGuest: !!actor.isGuest,
+        },
+        personal: {
+          label: 'Personal — this account only',
+          xp: slice.xp,
+          lessonsDone: slice.lessonsDone.length,
+          workspace: slice.workspace,
+        },
+        sharedFloor: {
+          label: 'Shared simulation floor — not your personal record',
+          generated: (feed as { generated?: number } | undefined)?.generated ?? state.metrics.pool,
+          pool: state.metrics.pool,
+          openAlerts: state.metrics.openAlerts,
+          activeIncidents: state.metrics.activeIncidents,
+        },
+      }
     }
-    const payload = feed ? { ...state, feed } : { ...state }
+    const payload = { ...state, ...(feed ? { feed } : {}), ...(accountScope ? { accountScope } : {}) }
     const json = JSON.stringify(netFeed ? { ...payload, ...netFeed } : payload)
     // v211.1 gzip fix: manual gzip broke every Vercel deployment — the
     // platform proxy strips the manually-set Content-Encoding header but

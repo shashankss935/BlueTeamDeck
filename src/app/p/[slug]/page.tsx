@@ -10,7 +10,8 @@
 // are double-blocked: the API sends X-Robots-Tag, and metadata repeats it.
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { LandingShell } from '@/components/soc/auth-wall'
+import { LandingShell, SignedInAccountPanel } from '@/components/soc/auth-wall'
+import { actorFromCookies } from '@/lib/soc/actor-page'
 import { RangeMark } from '@/components/soc/logo'
 
 export const dynamic = 'force-dynamic'
@@ -60,6 +61,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
     else notFound()
   } catch { notFound() }
   if (!view || !view.enabled) notFound()
+  const actor = await actorFromCookies()
 
   const fmt = (iso: string) => {
     try { return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) } catch { return iso }
@@ -76,13 +78,22 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
               <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-sd-sec-mid">Public analyst profile</div>
             </div>
           </div>
-          <Link href="/login" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Log in or create learner account</Link>
+          {actor ? (
+            <a href="/#/home" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Continue to my account</a>
+          ) : (
+            <span className="flex gap-2">
+              <Link href="/login" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Log in</Link>
+              <Link href="/signup" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Create learner account</Link>
+            </span>
+          )}
         </header>
 
-        <p className="mt-6 rounded-lg border border-sd-line-soft bg-sd-surface px-3 py-2 text-[12px] text-sd-sec-mid">
-          Read-only public showcase — this link does not sign you in, create a guest session, or grant access to the analyst's account.
-          If you are already signed in on this browser, the login button returns you to your own account.
-        </p>
+        <div className="mt-6 space-y-3">
+          <p className="rounded-lg border border-sd-line-soft bg-sd-surface px-3 py-2 text-[12px] text-sd-sec-mid">
+            Read-only public showcase — this link does not sign you in, create a guest session, or grant access to the analyst's account.
+          </p>
+          {actor ? <SignedInAccountPanel user={actor} compact /> : null}
+        </div>
         <section className="mt-8">
           <div className="flex items-center gap-3">
             {view.avatar ? <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-full border border-sd-line-soft bg-sd-surface text-sm font-extrabold">{view.avatar.initials}</span> : null}

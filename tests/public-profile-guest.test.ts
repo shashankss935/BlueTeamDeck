@@ -25,9 +25,12 @@ describe('public profile privacy defaults', () => {
     expect(profile).toContain('displayName: on.identity ?')
     expect(profile).not.toContain('email: slice.identity.email')
   })
-  test('public page is read-only showcase and Visit goes to login', () => {
+  test('public page is read-only showcase; signed-in state is explicit', () => {
     const page = src('src/app/p/[slug]/page.tsx')
     expect(page).toContain('href="/login"')
+    expect(page).toContain('href="/signup"')
+    expect(page).toContain('SignedInAccountPanel')
+    expect(page).toContain('Continue to my account')
     expect(page).toContain('does not sign you in')
     expect(page).not.toContain('Visit the range')
   })

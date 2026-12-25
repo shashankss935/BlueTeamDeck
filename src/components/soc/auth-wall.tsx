@@ -20,6 +20,10 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff } from 'lucide-react'
 import { RangeMark } from './logo'
 import { cn } from '@/lib/utils'
+import {
+  bindAccountBrowserCache, clearAccountBrowserCache, signedInAsLabel,
+  type AccountIdentity,
+} from '@/lib/soc/account-scope'
 
 
 /* ---------------- combined front home + login design ----------------
@@ -236,6 +240,42 @@ export function LandingView() {
 }
 
 
+/* ---------------- already signed in ---------------- */
+
+export function SignedInAccountPanel({ user, compact = false }: { user: AccountIdentity; compact?: boolean }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const switchAccount = async (next: '/login' | '/signup') => {
+    setBusy(next)
+    try {
+      await fetch('/api/soc/auth', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      })
+    } catch { /* cookie clearing is best-effort; cache clear still runs */ }
+    clearAccountBrowserCache()
+    window.location.href = next
+  }
+  return (
+    <div className={compact ? 'rounded-lg border border-sd-line-soft bg-sd-surface px-3 py-3 text-[12px]' : 'space-y-3'} role="status" data-testid="signed-in-account-panel">
+      <p className="font-bold text-sd-ink">{signedInAsLabel(user)}</p>
+      <p className="mt-1 text-sd-sec-mid">
+        This browser already has an account session. Continuing opens <strong>that account only</strong> — a public profile link never signs you in as the profile owner.
+        To use a different account, switch first; creating a learner account happens only after logout/switch.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <a href="/#/home" className="rounded-md bg-sd-orange-btn px-4 py-2 text-[12px] font-bold text-black">Continue to my account</a>
+        <button type="button" disabled={!!busy} onClick={() => void switchAccount('/login')} className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">
+          {busy === '/login' ? 'Switching…' : 'Switch account'}
+        </button>
+        <button type="button" disabled={!!busy} onClick={() => void switchAccount('/signup')} className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">
+          {busy === '/signup' ? 'Switching…' : 'Log out, then create learner account'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /* ---------------- shared auth card ---------------- */
 
 function useProviders() {
@@ -343,7 +383,7 @@ function AuthShell({ title, subtitle, mode, children }: { title: string; subtitl
 
 /* ---------------- login ---------------- */
 
-export function LoginView() {
+export function LoginView({ currentUser = null }: { currentUser?: AccountIdentity | null } = {}) {
   const providers = useProviders()
   const router = useRouter()
   const params = useSearchParams()
@@ -369,8 +409,9 @@ export function LoginView() {
         body: JSON.stringify({ action: 'login', identifier, password }),
         signal: AbortSignal.timeout(20_000),
       })
-      const d = (await r.json()) as { ok?: boolean; message?: string }
+      const d = (await r.json()) as { ok?: boolean; message?: string; user?: AccountIdentity | null }
       if (r.ok && d.ok) {
+        bindAccountBrowserCache(d.user?.id ?? null)
         try { sessionStorage.removeItem('btd-auth-return') } catch { /* private mode */ }
         const ret = returnToPath()
         if (ret !== '/') window.location.href = ret
@@ -387,6 +428,7 @@ export function LoginView() {
 
   return (
     <AuthShell mode="login" title="Log in" subtitle="Continue your SOC training. You will stay signed in for at least 10 days.">
+      {currentUser ? <SignedInAccountPanel user={currentUser} /> : (<>
       <form onSubmit={submit} className="space-y-3" noValidate>
         <label className="block">
           <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Email</span>
@@ -433,13 +475,14 @@ export function LoginView() {
       <p className="mt-5 border-t border-sd-line pt-3 text-center text-[12px] text-sd-sec-mid">
         New to the range? <a href="/signup" className="font-semibold text-sd-cobalt-text underline decoration-sd-cobalt/40 underline-offset-2 hover:decoration-sd-cobalt-deep">Create an account</a>
       </p>
+      </>)}
     </AuthShell>
   )
 }
 
 /* ---------------- signup ---------------- */
 
-export function SignupView() {
+export function SignupView({ currentUser = null }: { currentUser?: AccountIdentity | null } = {}) {
   const providers = useProviders()
   const router = useRouter()
   const [email, setEmail] = useState('')
@@ -460,8 +503,9 @@ export function SignupView() {
         body: JSON.stringify({ action: 'register', identifier: email, password, displayName }),
         signal: AbortSignal.timeout(20_000),
       })
-      const d = (await r.json()) as { ok?: boolean; user?: unknown; message?: string }
+      const d = (await r.json()) as { ok?: boolean; user?: AccountIdentity | null; message?: string }
       if (r.ok && d.ok && d.user) {
+        bindAccountBrowserCache(d.user.id)
         const ret = returnToPath()
         window.location.href = ret
         return
@@ -482,6 +526,7 @@ export function SignupView() {
 
   return (
     <AuthShell mode="signup" title="Create account" subtitle="Email + password (10+ characters). Your Academy progress, exam attempts and certificates save to your account.">
+      {currentUser ? <SignedInAccountPanel user={currentUser} /> : (<>
       <form onSubmit={submit} className="space-y-3" noValidate>
         <label className="block">
           <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Email</span>
@@ -538,6 +583,7 @@ export function SignupView() {
       <p className="mt-5 border-t border-sd-line pt-3 text-center text-[12px] text-sd-sec-mid">
         Already registered? <a href="/login" className="font-semibold text-sd-cobalt-text underline decoration-sd-cobalt/40 underline-offset-2 hover:decoration-sd-cobalt-deep">Log in</a>
       </p>
+      </>)}
     </AuthShell>
   )
 }

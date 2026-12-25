@@ -11,7 +11,9 @@
 // (Training components included) is unchanged.
 // ============================================================
 
-const LAB_KEY = 'soc-lab-lesson-progress-v1'
+import { accountScopedKey } from '../account-scope'
+const LAB_BASE_KEY = 'soc-lab-lesson-progress-v1'
+const LAB_KEY = () => accountScopedKey(LAB_BASE_KEY)
 
 export interface LabProgress {
   /** Day-0 primer cards marked read, key = primer id */
@@ -46,12 +48,12 @@ export function emptyLabProgress(): LabProgress {
 export function loadLabProgress(): LabProgress {
   if (typeof window === 'undefined') return emptyLabProgress()
   try {
-    return { ...emptyLabProgress(), ...(JSON.parse(window.localStorage.getItem(LAB_KEY) ?? '{}') as Partial<LabProgress>) }
+    return { ...emptyLabProgress(), ...(JSON.parse(window.localStorage.getItem(LAB_KEY()) ?? '{}') as Partial<LabProgress>) }
   } catch {
     return emptyLabProgress()
   }
 }
 
 export function saveLabProgress(p: LabProgress): void {
-  try { window.localStorage.setItem(LAB_KEY, JSON.stringify(p)) } catch { /* private mode */ }
+  try { window.localStorage.setItem(LAB_KEY(), JSON.stringify(p)) } catch { /* private mode */ }
 }

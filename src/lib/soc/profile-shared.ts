@@ -126,6 +126,49 @@ export interface AcademyRecord {
   achievements: Array<{ id: string; title: string; desc: string; icon: string; xp: number; unlockedAt: string }>
 }
 
+export interface WorkspaceRecord {
+  /** Personal counters for THIS account only — never shared-floor totals. */
+  totalTriages: number
+  correctTriages: number
+  accuracy: number
+  escalations: number
+  incidentsClosed: number
+  playbooksUsed: number
+  shiftCount: number
+  streak: number
+  bestStreak: number
+  targetTrack: string | null
+}
+
+export function workspaceSliceOf(profile: {
+  totalTriages?: number; correctTriages?: number; escalations?: number; incidentsClosed?: number
+  playbooksUsed?: number; shiftCount?: number; guidedMode?: boolean; targetTrack?: string | null
+  calibrationLog?: string | null
+} | null): WorkspaceRecord & { guidedMode: boolean } {
+  const totalTriages = profile?.totalTriages ?? 0
+  const correctTriages = profile?.correctTriages ?? 0
+  let streak = 0
+  let bestStreak = 0
+  try {
+    const parsed = JSON.parse(profile?.calibrationLog ?? '{}') as { workspaceStreak?: unknown; workspaceBestStreak?: unknown }
+    streak = typeof parsed.workspaceStreak === 'number' ? Math.max(0, Math.floor(parsed.workspaceStreak)) : 0
+    bestStreak = typeof parsed.workspaceBestStreak === 'number' ? Math.max(streak, Math.floor(parsed.workspaceBestStreak)) : streak
+  } catch { /* corrupt blob -> zero streak */ }
+  return {
+    totalTriages,
+    correctTriages,
+    accuracy: totalTriages ? Math.round((correctTriages / totalTriages) * 100) : 0,
+    escalations: profile?.escalations ?? 0,
+    incidentsClosed: profile?.incidentsClosed ?? 0,
+    playbooksUsed: profile?.playbooksUsed ?? 0,
+    shiftCount: profile?.shiftCount ?? 0,
+    streak,
+    bestStreak,
+    guidedMode: profile?.guidedMode ?? true,
+    targetTrack: profile?.targetTrack ?? null,
+  }
+}
+
 export interface SecurityRecord {
   sessions: Array<{ id: string; createdAt: string; lastSeenAt: string; expiresAt: string; current: boolean }>
   hasPassword: boolean
@@ -136,12 +179,13 @@ export interface SecurityRecord {
 
 export interface ProfileSlice {
   identity: ProfileIdentity
+  workspace: WorkspaceRecord
   academy: AcademyRecord
   security: SecurityRecord
   extCerts: Array<{ id: string; name: string; issuer: string; obtainedAt: string; verifyUrl: string | null }>
   social: Array<{ provider: string; url: string }>
   assignments: Array<{ id: string; kind: string; refId: string; title: string; note: string | null; dueAt: string | null; completedAt: string | null; cancelledAt: boolean; createdAt: string }>
   privacy: { publicEnabled: boolean; publicSlug: string | null; sections: Record<PublicSection, 0 | 1> }
-  /** honest flags: floor-side stats are shared simulation state */
-  floor: { perUser: false; sharedSimulation: true }
+  /** honest flags: live queue/SLA/generated counts are shared simulation state */
+  floor: { perUser: false; sharedSimulation: true; label: string }
 }

@@ -42,6 +42,7 @@ import {
 import { cn } from '@/lib/utils'
 import { fmtDur, Spark } from './bits'
 import { alertMetrics, metricsDenominator } from '@/lib/soc/shared/floor-counts'
+import { clearAccountBrowserCache, SHARED_FLOOR_LABEL } from '@/lib/soc/account-scope'
 import { RangeMark } from './logo'
 import { BootSplash } from './boot-splash'
 import { ModuleBoundary } from './module-boundary'
@@ -357,8 +358,8 @@ export function SocApp() {
   // key is UI state only — no progress data, safe to clear with prefs).
   useEffect(() => {
     if (view === 'home' || view === 'investigations') return
-    try { localStorage.setItem('btd-last-view', view) } catch { /* private mode */ }
-  }, [view])
+    try { if (user?.id) localStorage.setItem(`btd-last-view:${user.id}`, view) } catch { /* private mode */ }
+  }, [view, user?.id])
 
   // ---- BATCH 12 desk-level controls: focus mode + shell density ----
   const [focusMode, setFocusMode] = useState(false)
@@ -776,7 +777,7 @@ export function SocApp() {
             >
               <UserRound className="h-3 w-3" aria-hidden />
               <span className="max-w-[130px] truncate">{user.displayName ?? user.email ?? user.username}</span>
-              {user?.isGuest ? <span className="rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">guest</span> : user?.role === 'ADMIN' ? <span className="rounded bg-sd-orange-btn/15 px-1 text-sd-orange-ink">admin</span> : null}
+              {user?.isGuest ? <span className="rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">guest</span> : user?.role === 'ADMIN' ? <span className="rounded bg-sd-orange-btn/15 px-1 text-sd-orange-ink">admin</span> : <span className="rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">learner</span>}
             </button>
           ) : null}
           <NotifBell />
@@ -800,7 +801,7 @@ export function SocApp() {
                   method: 'POST',
                   headers: { 'content-type': 'application/json' },
                   body: JSON.stringify({ action: 'logout' }),
-                }).finally(() => { window.location.href = '/login' })
+                }).finally(() => { clearAccountBrowserCache(); window.location.href = '/login' })
               }}
               aria-label="Log out"
               data-tip="Log out"
@@ -877,12 +878,12 @@ export function SocApp() {
           </label>
           <span className="sev-chip wash hidden font-mono md:inline-flex">{ROUTES[view]}</span>
           {/* engine-generated count + estate context (honest, live) */}
-          {autoFeed?.active ? (
-            <span className="sev-chip ok hidden lg:inline-flex" title={metricsDenominator(canon)}>✓ {canon.generated} generated · lifetime</span>
+          {autoFeed?.active && view !== 'profile' && view !== 'home' ? (
+            <span className="sev-chip ok hidden lg:inline-flex" title={`${SHARED_FLOOR_LABEL}. ${metricsDenominator(canon)}`}>Shared floor · {canon.generated} generated</span>
           ) : null}
           {/* shift window + estate context (honest, live) */}
-          {shift?.active ? (
-            <span className="sev-chip high hidden lg:inline-flex">◆ shift window open</span>
+          {shift?.active && view !== 'profile' ? (
+            <span className="sev-chip high hidden lg:inline-flex">◆ shared shift window open</span>
           ) : null}
           <span className="ml-auto hidden items-center gap-2 text-sd-sec-mid md:flex">
             {estateSpec ? <span className="font-mono text-[10.5px]">{estateSpec.domain}</span> : null}
@@ -911,7 +912,7 @@ export function SocApp() {
           >
             {n.label}
             {n.id === 'triage' && newCount > 0 ? (
-              <span className="rounded-full bg-sd-sevcrit-btn px-1.5 text-[9px] font-bold text-white">{newCount}</span>
+              <span className="rounded-full bg-sd-sevcrit-btn px-1.5 text-[9px] font-bold text-white" title={SHARED_FLOOR_LABEL} aria-label={`${newCount} shared new alerts`}>{newCount} shared</span>
             ) : null}
           </button>
         ))}
@@ -920,8 +921,18 @@ export function SocApp() {
       <div className="z-10 flex min-h-0 flex-1">
         {/* ---------- Desktop rail — numbered 01–21 (BlueTeamDeck) ---------- */}
         <aside className="sd-focus-hide glass rail-wrap hidden w-60 shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation">
-          {ready ? <RateSpark alerts={alerts} /> : null}
-          {ready ? <SlaGauge /> : null}
+          {view === 'profile' ? (
+            <div className="mx-3 mb-2 rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2 text-[10px] leading-relaxed text-sd-sec-mid">
+              <span className="eyebrow !text-[9px]">Personal profile</span>
+              <p className="mt-1">This page shows only your account. Live queue, SLA and generated counts live on the shared simulation floor (Command Center / Alert Triage), not in your record.</p>
+            </div>
+          ) : ready ? (
+            <>
+              <div className="mx-3 mb-1 font-mono text-[9px] uppercase tracking-wider text-sd-sec-dim" title={SHARED_FLOOR_LABEL}>Shared simulation floor</div>
+              <RateSpark alerts={alerts} />
+              <SlaGauge />
+            </>
+          ) : null}
           {groups.map((grp) => (
             <div key={grp} className="mb-0.5">
               <div className="navgroup">{grp}</div>
@@ -940,7 +951,7 @@ export function SocApp() {
                       for the module's REAL live numbers — the rail becomes
                       a live ops board, not just navigation */}
                   {n.id === 'triage' && newCount > 0 ? (
-                    <span className="rm rm-badge !text-[10px] font-bold text-sd-sevcrit">{newCount} new</span>
+                    <span className="rm rm-badge !text-[10px] font-bold text-sd-sevcrit" title={SHARED_FLOOR_LABEL}>{newCount} shared new</span>
                   ) : (
                     <n.icon className="rm rm-ico h-3.5 w-3.5 shrink-0 text-sd-sec-mid" aria-hidden />
                   )}
@@ -962,6 +973,7 @@ export function SocApp() {
               </p>
               <p>Streak <strong className="text-sd-sec-strong">{progress?.streak ?? 0}</strong> · XP <strong className="font-mono tabular-nums text-sd-sec-strong"><CountUp to={totalXp} /></strong></p>
             </div>
+            {view !== 'profile' ? (<>
             <button
               onClick={() => setEngineBoxOpen((v) => !v)}
               aria-expanded={engineBoxOpen}
@@ -1020,6 +1032,7 @@ export function SocApp() {
                 ) : null}
               </div>
             ) : null}
+            </>) : null}
           </div>
         </aside>
 

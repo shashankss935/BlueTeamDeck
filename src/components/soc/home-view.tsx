@@ -12,6 +12,7 @@
 // engine the rest of the console runs on, no extra polling.
 // ============================================================
 
+import { accountDisplayName, accountRoleLabel, PERSONAL_SCOPE_LABEL } from '@/lib/soc/account-scope'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Panel } from './bits'
@@ -130,12 +131,12 @@ export function HomeView() {
   useEffect(() => {
     const t = setTimeout(() => {
       try {
-        const v = localStorage.getItem('btd-last-view') as SocView | null
+        const v = (user?.id ? localStorage.getItem(`btd-last-view:${user.id}`) : null) as SocView | null
         if (v && QUICK_GROUPS.some((g) => g.items.some((it) => it.view === v))) setLastView(v)
       } catch { /* private mode */ }
     }, 0)
     return () => clearTimeout(t)
-  }, [])
+  }, [user?.id])
   // v216 BATCH 3: today's daily-scenario state for the do-now ranking —
   // the light object route, `today` truthiness only. On a failed fetch we
   // do NOT recommend the daily (never recommend what we cannot verify).
@@ -230,8 +231,8 @@ export function HomeView() {
           progress at a glance, live queue — real data only. */}
       <section className="btd-home-welcome">
         <div>
-          <h1>Welcome back, {user?.displayName ?? level.name}</h1>
-          <p>One clear next action, your progress at a glance, and the live queue — nothing competing for attention.</p>
+          <h1>Welcome back, {user ? accountDisplayName(user) : level.name}{user ? ` (${accountRoleLabel(user)})` : ''}</h1>
+          <p>{PERSONAL_SCOPE_LABEL}: your progress below is only this account. The live queue is the shared simulation floor.</p>
         </div>
         <Button className="press h-10 bg-sd-orange-btn text-xs font-bold text-black hover:opacity-90" onClick={() => setView('triage')}>
           <Radar className="mr-1.5 h-4 w-4" /> Open Alert Triage
@@ -256,7 +257,7 @@ export function HomeView() {
         </section>
       ) : null}
 
-      <section className="btd-home-stats" aria-label="Your progress">
+      <section className="btd-home-stats" aria-label="Your personal progress">
         <article><span>Level progress</span><b>{xpPct}%</b><p>{level.name} · {level.role}</p><i><em style={{ width: `${xpPct}%` }} /></i></article>
         <article><span>Day streak</span><b>{progress?.streak ?? 0}</b><p>Short daily reps beat weekend marathons.</p></article>
         <article><span>Verdict accuracy</span><b>{progress?.totalTriages ? `${metrics?.accuracy ?? 0}%` : '—'}</b><p>{progress?.totalTriages ?? 0} verdicts committed.</p></article>
@@ -264,8 +265,8 @@ export function HomeView() {
       </section>
 
       <div className="btd-home-grid">
-        <section className="btd-home-card" aria-label="Live queue summary">
-          <header><h2>Live queue summary</h2><span>{engine.connected || streamOnline || autoFeed?.active ? 'Feed active' : 'Queue loaded'}</span></header>
+        <section className="btd-home-card" aria-label="Shared simulation floor queue summary">
+          <header><h2>Shared simulation floor queue</h2><span>{engine.connected || streamOnline || autoFeed?.active ? 'Feed active' : 'Queue loaded'}</span></header>
           {queueTop.length ? queueTop.map((a) => (
             <button key={a.id} type="button" className="btd-home-queue-row" onClick={() => { selectAlert(a.id); setView('triage') }}>
               <span className={cn('btd-home-sev', a.severity.toLowerCase())}>{a.severity}</span>
@@ -275,8 +276,8 @@ export function HomeView() {
           )) : <p className="btd-home-empty">Queue is clear. New alerts will appear here as the feed runs.</p>}
         </section>
 
-        <section className="btd-home-card" aria-label="Recent activity">
-          <header><h2>Recent activity</h2><button type="button" onClick={() => setView('profile')}>View full profile</button></header>
+        <section className="btd-home-card" aria-label="Your personal recent activity">
+          <header><h2>Your personal activity</h2><button type="button" onClick={() => setView('profile')}>View full profile</button></header>
           {recentRows.map((r) => (
             <div key={r.title} className="btd-home-recent"><Check className="h-4 w-4 shrink-0" /><div><b>{r.title}</b><p>{r.sub}</p></div></div>
           ))}
@@ -312,7 +313,7 @@ export function HomeView() {
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="text-balance text-xl font-extrabold leading-tight tracking-[-0.02em] text-sd-ink sm:text-2xl">
-              {firstVisit ? 'Learn the desk. Work the signal.' : `Welcome back, ${level.name}`}
+              {firstVisit ? 'Learn the desk. Work the signal.' : `Welcome back, ${user ? accountDisplayName(user) : level.name}`}
             </h1>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-sd-sec-mid sm:text-[13px]">
               {firstVisit
@@ -342,7 +343,7 @@ export function HomeView() {
                     : engine.everConnected ? '◆ Engine reconnecting' : '▲ Engine offline'}
               </span>
               <span className="sev-chip med !normal-case">
-                <Radar className="h-3 w-3" /> {canon.open} open · {canon.activeInWindow} active in window
+                <Radar className="h-3 w-3" /> Shared floor: {canon.open} open · {canon.activeInWindow} active in window
               </span>
               {openCriticals > 0 ? (
                 <span className="sev-chip crit !normal-case">

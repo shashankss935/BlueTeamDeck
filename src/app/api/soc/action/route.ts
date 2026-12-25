@@ -19,6 +19,7 @@ import { gateLesson } from '@/lib/soc/academy-prereq-gate'
 import type { ActionOutcome } from '@/lib/soc/store'
 import type { ProofSubmission } from '@/lib/soc/proof-board'
 import { gradeModuleLab } from '@/lib/soc/module-labs-server'
+import { recordWorkspaceOutcomeFor, type WorkspaceOutcomeKind } from '@/lib/soc/academy-user'
 
 export const dynamic = 'force-dynamic'
 
@@ -83,18 +84,27 @@ export async function POST(req: NextRequest) {
       if (r && typeof r === 'object' && r.alert) r.alert = redactAlert(r.alert as never)
       return NextResponse.json(r)
     }
+    // Personal workspace counters bank to the actor's own profile row.
+    // The alert/incident queue itself is the shared simulation floor;
+    // verdicts/accuracy/streak/XP shown as personal progress are not.
+    const bank = async (kind: WorkspaceOutcomeKind, r: ActionOutcome, extra: { correct?: boolean; targetTrack?: string | null; guidedMode?: boolean } = {}) => {
+      if (actor && r?.ok) {
+        await recordWorkspaceOutcomeFor(actor, { kind, xpDelta: r.xpDelta ?? 0, ...extra }).catch(() => null)
+      }
+      return ship(r)
+    }
     switch (body.type) {
       case 'classify': {
         // v233: verdicts through the API are proof-gated server-side.
         // Missing proof is rejected here; insufficient proof is rejected
         // in classifyAlert against the severity-scaled minimum.
         if (!body.proof) return NextResponse.json({ ok: false, kind: 'bad', message: 'Proof gate: pin evidence on the proof board (FOR/AGAINST/UNKNOWN), complete the falsification check, and state confidence before submitting a verdict.' }, { status: 400 })
-        return ship(await classifyAlert(body.alertId, body.classification, body.confidence, { mode: body.guideMode, discriminatingEvidence: body.discriminatingEvidence, proof: body.proof }))
+        { const r = await classifyAlert(body.alertId, body.classification, body.confidence, { mode: body.guideMode, discriminatingEvidence: body.discriminatingEvidence, proof: body.proof }); return bank('classify', r, { correct: !!(r.alert as { classificationCorrect?: boolean } | undefined)?.classificationCorrect }) }
       }
       case 'investigate': return ship(await startInvestigation(body.alertId))
       case 'note': return ship(await addNote(body.alertId, body.text))
       case 'alert-delete': return ship(deleteAlert(body.alertId))
-      case 'escalate': return ship(await escalateAlert(body.alertId, body.tier))
+      case 'escalate': return bank('escalate', await escalateAlert(body.alertId, body.tier))
       case 'resolve': return ship(await resolveAlert(body.alertId))
       case 'track-view': return ship(trackView(body.alertId, body.tab))
       case 'open-peer': return ship(openPeerAlert(body.alertId))
@@ -104,14 +114,14 @@ export async function POST(req: NextRequest) {
       case 'closure-summary': return ship(await saveClosureSummary(body.alertId, body.summary))
       case 'report-phish': return ship(await reportPhishAlert(body.alertId))
       case 'mail-gw': return ship(await mailGatewayAction(body.alertId, body.action))
-      case 'set-goal-track': return ship(await setTargetTrack(body.trackId))
+      case 'set-goal-track': return bank('goal-track', await setTargetTrack(body.trackId), { targetTrack: body.trackId })
       case 'campaign-incident': return ship(await createCampaignIncident(body.chainId))
       case 'incident-create': return ship(await createManualIncident(body.title, body.severity as Severity, body.alertIds ?? []))
       case 'incident-step': return ship(await incidentStep(body.incidentId, body.stepId))
       case 'incident-lessons': return ship(await incidentLessons(body.incidentId, body.lessons))
       case 'incident-comment': return ship(incidentComment(body.incidentId, body.text))
-      case 'incident-close': return ship(await incidentClose(body.incidentId))
-      case 'playbook-step': return ship(await playbookStepDone(body.playbookId, body.stepId))
+      case 'incident-close': return bank('incident-close', await incidentClose(body.incidentId))
+      case 'playbook-step': return bank('playbook-step', await playbookStepDone(body.playbookId, body.stepId))
       case 'playbook-add-step': return ship(await playbookAddStep(body.playbookId, body.title, body.description))
       case 'playbook-remove-step': return ship(await playbookRemoveStep(body.stepId))
       case 'playbook-create': return ship(await playbookCreate({ title: body.title, description: body.description, severity: body.severity, appliesTo: body.appliesTo, steps: body.steps }))
@@ -134,10 +144,10 @@ export async function POST(req: NextRequest) {
       // paid XP on it (a perfect certification exam for free). Quizzes and
       // exams are graded server-side by /api/soc/academy/quiz and
       // /api/soc/academy/exam, which call the same completeQuiz internally.
-      case 'shift': return ship(await shiftAction(body.action))
+      case 'shift': { const r = await shiftAction(body.action); return body.action === 'end' ? bank('shift-end', r) : ship(r) }
       // v215 (A6): the Triage control bar's fresh-queue button
       case 'new-shift-queue': return ship(newShiftQueue())
-      case 'guided-mode': return ship(await setGuidedMode(body.enabled))
+      case 'guided-mode': return bank('guided-mode', await setGuidedMode(body.enabled), { guidedMode: body.enabled })
       // v223 (AUTH WALL): reset wipes the learner profile — the one
       // truly destructive debug action. It now requires the acting
       // session to hold the ADMIN ROLE (server-enforced, fresh from the

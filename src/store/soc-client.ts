@@ -16,6 +16,7 @@ import type { PublicAlert } from '@/lib/soc/shared/ids'
 import { cueCriticalAlert } from '@/lib/soc/audio-cue'
 import type { PlaybookStep, PlaybookSlice } from '@/lib/soc/playbooks'
 import type { TrainingSelection } from '@/lib/soc/training/types'
+import { bindAccountBrowserCache } from '@/lib/soc/account-scope'
 
 export interface NetTick { t: number; inMbps: number; outMbps: number; pps: number; conns: number; anomaly: boolean }
 export type MetricSample = import('@/lib/soc/store').MetricSample
@@ -112,6 +113,7 @@ interface FullStateResponse {
   /** v204: present when the serverless auto feed is generating the queue
    *  (engineless hosts) — drives the green "Auto Feed · Live" badge. */
   feed?: { active: boolean; generated: number; sinceBoot: string; intensity: string }
+  accountScope?: { actor: { id: string; username: string; displayName: string | null; role: string; isGuest: boolean }; personal: { label: string }; sharedFloor: { label: string; generated: number; pool: number; openAlerts: number; activeIncidents: number } }
   /** v205: present when the serverless net feed serves telemetry over
    *  HTTP polling (engineless hosts) — merged into the rings ONLY while
    *  the engine socket is not delivering (socket stays authoritative). */
@@ -578,7 +580,20 @@ export const useSoc = create<SocState>((set, get) => ({
     fetch('/api/soc/auth', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('auth boot failed'))))
       .then((d: { user?: { id: string; username: string; email?: string | null; displayName: string | null; role?: 'ADMIN' | 'LEARNER'; isGuest?: boolean; guestExpiresAt?: string | null } | null }) => {
+        // Account switch in the same browser: clear previous-account
+        // lab XP / assistant history / last view / seat+guide caches
+        // and reload once so no mounted state from the old account
+        // (admin included) can hydrate into this account.
+        const switched = bindAccountBrowserCache(d?.user?.id ?? null)
         set({ user: d?.user ?? null, authReady: true })
+        if (switched && typeof window !== 'undefined') {
+          try {
+            if (!sessionStorage.getItem('btd-account-switch-reloaded')) {
+              sessionStorage.setItem('btd-account-switch-reloaded', '1')
+              window.location.reload()
+            }
+          } catch { window.location.reload() }
+        }
       })
       .catch(() => set({ user: null, authReady: true }))
 

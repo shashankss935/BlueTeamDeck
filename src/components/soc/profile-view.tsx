@@ -11,8 +11,9 @@
 // (public sharing off by default, per-section switches).
 //
 // Honest-zero rules: 0 attempts reads "no attempts yet", never 0%.
-// Floor-side work (triage/incidents/hunts) is a SHARED simulation —
-// the profile says so plainly instead of inventing per-user numbers.
+// Personal workspace counters (verdicts/accuracy/streak/incidents)
+// bank per account; only the live queue/SLA/generated totals remain
+// the shared simulation floor and are labelled as such.
 // Zero spoilers: nothing here can render ground truth or rubrics —
 // the slice never carries them.
 // ============================================================
@@ -29,6 +30,7 @@ import {
 
 import type { ProfileSlice, PublicSection } from '@/lib/soc/profile-shared'
 import { PUBLIC_SECTIONS } from '@/lib/soc/profile-shared'
+import { clearAccountBrowserCache, profileBelongsToAccount, PERSONAL_SCOPE_LABEL, SHARED_FLOOR_LABEL } from '@/lib/soc/account-scope'
 
 /* ---------------- types ---------------- */
 
@@ -55,6 +57,7 @@ export function ProfileView() {
   const load = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
+    setProfile(null)
     try {
       const r = await fetch('/api/soc/profile', { cache: 'no-store', signal: AbortSignal.timeout(15000) })
       if (!r.ok) {
@@ -63,14 +66,19 @@ export function ProfileView() {
         setProfile(null)
       } else {
         const j = (await r.json()) as { profile: ProfileSlice }
-        setProfile(j.profile)
+        if (user?.id && !profileBelongsToAccount(j.profile?.identity?.id, user.id)) {
+          setLoadError('Profile identity did not match the signed-in account — reload to fetch your own record.')
+          setProfile(null)
+        } else {
+          setProfile(j.profile)
+        }
       }
     } catch {
       setLoadError('the profile service did not answer — check your connection and retry')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [user?.id])
 
   useEffect(() => { void load() }, [load])
 
@@ -114,7 +122,15 @@ export function ProfileView() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6" data-testid="profile-view">
-      <IdentityHeader profile={profile} msg={msg} post={post} />
+      <div className="mb-4 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/10 px-4 py-3 text-[12px]" role="status">
+        <p className="font-bold">{PERSONAL_SCOPE_LABEL}</p>
+        <p className="mt-1 text-sd-sec-mid">
+          Everything on this page belongs to {profile.identity.displayName ?? profile.identity.username} ({user?.isGuest ? 'Guest' : profile.identity.role === 'ADMIN' ? 'Admin' : 'Learner'}) only.
+          Live queue counts, SLA pressure and generated-alert totals are the {SHARED_FLOOR_LABEL.toLowerCase()} and are not shown as your progress here.
+        </p>
+      </div>
+      <IdentityHeader profile={profile} msg={msg} post={post} isGuest={!!user?.isGuest} />
+      <WorkspaceProgress profile={profile} />
       <AcademyProgress profile={profile} />
       <AssignmentsPanel profile={profile} />
       <SecurityPanel profile={profile} post={post} setMsg={setMsg} reload={load} />
@@ -135,7 +151,7 @@ export function ProfileView() {
 
 /* ---------------- identity header ---------------- */
 
-function IdentityHeader({ profile, msg, post }: { profile: ProfileSlice; msg: Msg; post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean> }) {
+function IdentityHeader({ profile, msg, post, isGuest = false }: { profile: ProfileSlice; msg: Msg; isGuest?: boolean; post: (b: Record<string, unknown>, onOk?: (j: Record<string, unknown>) => void) => Promise<boolean> }) {
   const u = profile.identity
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(u.displayName ?? '')
@@ -153,7 +169,7 @@ function IdentityHeader({ profile, msg, post }: { profile: ProfileSlice; msg: Ms
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ action: 'logout' }),
-    }).finally(() => { window.location.href = '/login' })
+    }).finally(() => { clearAccountBrowserCache(); window.location.href = '/login' })
   }
 
   return (
@@ -177,7 +193,7 @@ function IdentityHeader({ profile, msg, post }: { profile: ProfileSlice; msg: Ms
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-extrabold tracking-tight">{u.displayName ?? u.username}</h2>
             <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${u.role === 'ADMIN' ? 'bg-sd-orange-btn/15 text-sd-orange-ink' : 'bg-sd-cobalt/15 text-sd-cobalt-text'}`}>
-              {u.role === 'ADMIN' ? 'Admin' : 'Learner'}
+              {isGuest ? 'Guest' : u.role === 'ADMIN' ? 'Admin' : 'Learner'}
             </span>
             {u.disabled ? <span className="rounded bg-sd-sevcrit-btn/15 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-sd-sevcrit">disabled</span> : null}
           </div>
@@ -254,7 +270,7 @@ function AcademyProgress({ profile }: { profile: ProfileSlice }) {
   const next = a.level.next
   const pct = next ? Math.min(100, Math.round(100 * (a.xp - a.level.min) / Math.max(1, next.min - a.level.min))) : 100
   return (
-    <Panel title="Academy record" right={<span className="font-mono text-[10px] text-sd-sec-mid">same numbers as the Academy floor</span>}>
+    <Panel title="Personal Academy record" right={<span className="font-mono text-[10px] text-sd-sec-mid">this account only</span>}>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded border border-sd-line-soft bg-sd-surface p-3">
           <div className="font-mono text-[10px] uppercase tracking-wider text-sd-sec-mid">XP · Level</div>
@@ -375,7 +391,38 @@ function AcademyProgress({ profile }: { profile: ProfileSlice }) {
 
       <p className="mt-5 border-t border-sd-line pt-3 text-[12px] text-sd-sec-mid">
         <Shield className="mr-1 inline h-3.5 w-3.5" aria-hidden />
-        Floor work — alert triage, incidents, hunts, Training Lab, Interview Room — runs on the shared simulation floor, so per-analyst floor stats are not tracked individually. Your graded Academy record above is the per-user truth.
+        Your verdicts, accuracy, streak, incidents closed and Academy record above are personal to this account. The live alert queue, SLA pressure and generated totals remain the shared simulation floor for everyone on the range.
+      </p>
+    </Panel>
+  )
+}
+
+/* ---------------- personal workspace ---------------- */
+
+function WorkspaceProgress({ profile }: { profile: ProfileSlice }) {
+  const w = profile.workspace
+  const cells: Array<[string, string, string]> = [
+    ['Verdicts proved', String(w.totalTriages), w.totalTriages ? `${w.correctTriages} correct · ${w.accuracy}% accuracy` : 'no verdicts yet on this account'],
+    ['Current streak', String(w.streak), `best ${w.bestStreak}`],
+    ['Incidents closed', String(w.incidentsClosed), 'personal closures only'],
+    ['Escalations', String(w.escalations), 'personal escalations only'],
+    ['Playbook steps', String(w.playbooksUsed), 'personal playbook work'],
+    ['Shifts completed', String(w.shiftCount), w.targetTrack ? `goal track ${w.targetTrack}` : 'no goal track set'],
+  ]
+  return (
+    <Panel title="Personal workspace record" right={<span className="font-mono text-[10px] text-sd-sec-mid">this account only — starts at zero for a new learner</span>}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {cells.map(([label, value, sub]) => (
+          <div key={label} className="rounded border border-sd-line-soft bg-sd-surface p-3">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-sd-sec-mid">{label}</div>
+            <div className="mt-1 text-xl font-extrabold">{value}</div>
+            <div className="text-[12px] text-sd-sec">{sub}</div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-4 border-t border-sd-line pt-3 text-[12px] text-sd-sec-mid">
+        <Shield className="mr-1 inline h-3.5 w-3.5" aria-hidden />
+        {SHARED_FLOOR_LABEL}: the live queue may already contain alerts and history from the range simulation. That shared floor does not add to this account's verdicts, XP, streak or profile.
       </p>
     </Panel>
   )
