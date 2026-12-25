@@ -50,6 +50,10 @@ export interface Actor {
   isGuest?: boolean
   guestLinkId?: string | null
   guestExpiresAt?: string | null
+  /** GuestLink module allowlist (null/absent = full learner access).
+   * Kept in sync with the link row on EVERY request — an admin
+   * editing a link applies to connected guests immediately. */
+  guestAllowedModules?: string[] | null
 }
 
 // ---------------- password hashing (scrypt) ----------------
@@ -333,18 +337,22 @@ export async function userForRequest(req: Request): Promise<Actor | null> {
     return null
   }
   let guestExpiresAt: string | null = null
+  let guestAllowedModules: string[] | null = null
   if (session.isGuest) {
     // Guest access ends with its link — re-check on EVERY request, not
     // only at redemption/purge time. Revoked/expired/missing link
     // disconnects the browser session immediately.
     const link = session.guestLinkId
-      ? await db.guestLink.findUnique({ where: { id: session.guestLinkId }, select: { revokedAt: true, expiresAt: true } }).catch(() => null)
+      ? await db.guestLink.findUnique({ where: { id: session.guestLinkId }, select: { revokedAt: true, expiresAt: true, allowedModules: true } }).catch(() => null)
       : null
     if (!link || link.revokedAt || link.expiresAt.getTime() <= Date.now()) {
       await db.authSession.deleteMany({ where: { id: sha256Hex(token) } }).catch(() => {})
       return null
     }
     guestExpiresAt = link.expiresAt.toISOString()
+    // comma-joined in the row (null = unrestricted); same parse as
+    // parseGuestAllowedModules in guest.ts (pinned by test)
+    guestAllowedModules = link.allowedModules ? link.allowedModules.split(',').map((s) => s.trim()).filter(Boolean) : null
   }
   const user = await db.user.findUnique({ where: { id: session.userId } })
   if (!user) return null
@@ -369,6 +377,7 @@ export async function userForRequest(req: Request): Promise<Actor | null> {
     isGuest: session.isGuest,
     guestLinkId: session.guestLinkId,
     guestExpiresAt,
+    guestAllowedModules,
   }
 }
 
