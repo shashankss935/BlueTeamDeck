@@ -770,13 +770,13 @@ export function SocApp() {
             <button
               onClick={() => setView('profile')}
               aria-label="Open my profile"
-              data-tip={`${user.displayName ?? user.email ?? user.username} · ${user.role === 'ADMIN' ? 'Admin' : 'Learner'} · click for your full record`}
+              data-tip={`${user.displayName ?? user.email ?? user.username} · ${user.isGuest ? 'Guest' : user.role === 'ADMIN' ? 'Admin' : 'Learner'} · click for your full record`}
               data-testid="topbar-account-chip"
               className="press tip glass-inset hidden h-8 items-center gap-1.5 rounded-md border border-sd-line/60 px-2 font-mono text-[9px] uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2 sm:flex"
             >
               <UserRound className="h-3 w-3" aria-hidden />
               <span className="max-w-[130px] truncate">{user.displayName ?? user.email ?? user.username}</span>
-              {user?.role === 'ADMIN' ? <span className="rounded bg-sd-orange-btn/15 px-1 text-sd-orange-ink">admin</span> : null}
+              {user?.isGuest ? <span className="rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">guest</span> : user?.role === 'ADMIN' ? <span className="rounded bg-sd-orange-btn/15 px-1 text-sd-orange-ink">admin</span> : null}
             </button>
           ) : null}
           <NotifBell />
@@ -813,6 +813,24 @@ export function SocApp() {
           ) : null}
           <Clock />
         </header>
+
+        {user?.isGuest ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-sd-cobalt/30 bg-sd-cobalt/10 px-3 py-1.5 text-[11.5px] sm:px-4" role="status">
+            <span className="font-bold">Guest profile</span>
+            <span className="text-sd-sec-mid">Full learner access to check all modules — temporary and isolated, not the admin account.{user.guestExpiresAt ? ` Expires ${new Date(user.guestExpiresAt).toLocaleString()}.` : ''}</span>
+            <button
+              className="ml-auto rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[10px] font-semibold hover:border-sd-cobalt-deep/50"
+              onClick={async () => {
+                const note = window.prompt('Feedback for the admin — what did you try, what worked, what was confusing?')
+                if (!note?.trim()) return
+                const r = await fetch('/api/soc/guest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'feedback', tried: note.trim() }) })
+                window.alert(r.ok ? 'Feedback sent to the admin. Thank you.' : 'Feedback could not be sent — please try again.')
+              }}
+            >
+              Send feedback to admin
+            </button>
+          </div>
+        ) : null}
 
         <SettingsDrawer
           open={settingsOpen}

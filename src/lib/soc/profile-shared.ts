@@ -34,6 +34,21 @@ export function parsePrivacy(raw: string | null | undefined): Record<PublicSecti
   return out
 }
 
+export type PublicLinkStatus = 'Active' | 'Off'
+export function publicLinkStatus(publicEnabled: boolean, publicSlug: string | null): PublicLinkStatus {
+  return publicEnabled && publicSlug ? 'Active' : 'Off'
+}
+export type GuestLinkStatus = 'Active' | 'Expired' | 'Revoked' | 'Used'
+export function guestLinkStatus(r: { revokedAt: Date | string | null; expiresAt: Date | string; usedCount: number; maxUses: number }, now = new Date()): GuestLinkStatus {
+  if (r.revokedAt) return 'Revoked'
+  if (new Date(r.expiresAt).getTime() <= now.getTime()) return 'Expired'
+  if (r.usedCount >= r.maxUses) return 'Used'
+  return 'Active'
+}
+export function sharedSectionCount(sections: Record<PublicSection, 0 | 1>): number {
+  return PUBLIC_SECTIONS.filter((k) => sections[k] === 1).length
+}
+
 /** deterministic Signal Desk palette ring per user, readable both themes */
 export const AVATAR_COLORS = [
   'sd-cobalt', 'sd-mint', 'sd-orange', 'sd-sevcrit', 'sd-amber', 'sd-cobalt-deep',

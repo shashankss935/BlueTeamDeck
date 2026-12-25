@@ -64,6 +64,9 @@ export async function POST(req: NextRequest) {
   const b = (g.body ?? {}) as Record<string, unknown>
   const action = typeof b.action === 'string' ? b.action : ''
   const ip = ipHashFor(req)
+  if (actor.isGuest && ['sharing', 'sharing-regenerate', 'privacy', 'export', 'delete', 'change-password'].includes(action)) {
+    return NextResponse.json({ ok: false, message: 'Guest profile is temporary and isolated — public profile, export and account actions need a full learner account.' }, { status: 403 })
+  }
 
   switch (action) {
     case 'rename': {

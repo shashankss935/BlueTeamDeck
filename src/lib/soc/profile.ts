@@ -206,23 +206,26 @@ export function publicProjectionOf(slice: ProfileSlice): Record<string, unknown>
   const on = slice.privacy.sections
   const out: Record<string, unknown> = {
     enabled: true,
-    displayName: on.identity ? slice.identity.displayName : null,
+    // Identity is opt-in. When shared, show the chosen name (username
+    // fallback), avatar and headline — never email/role/session data.
+    displayName: on.identity ? (slice.identity.displayName ?? slice.identity.username) : null,
     memberSince: on.identity ? slice.identity.createdAt : null,
+    avatar: on.identity ? slice.identity.avatar : null,
+    headline: on.identity ? slice.academy.level.title : null,
+    sharedSections: PUBLIC_SECTIONS.filter((k) => on[k] === 1),
   }
   if (on.rank) out.rank = { title: slice.academy.level.title, xp: slice.academy.xp }
-  if (on.badges) out.badges = slice.academy.achievements
-  if (on.skills) out.skills = [] // skills section is honest-empty until per-skill evidence exists
-  if (on.completions) out.completions = {
+  if (on.badges && slice.academy.achievements.length) out.badges = slice.academy.achievements
+  // skills/activity/streak have no per-user evidence yet — omit empty sections entirely
+  if (on.completions && (slice.academy.lessonsDone > 0 || slice.academy.bestPerExam.some((e) => e.passed))) out.completions = {
     lessonsDone: slice.academy.lessonsDone,
     lessonsTotal: slice.academy.lessonsTotal,
     perTrack: slice.academy.perTrack.map((t) => ({ code: t.code, title: t.title, lessonsDone: t.lessonsDone, lessonsTotal: t.lessonsTotal, complete: t.complete })),
     bestPerExam: slice.academy.bestPerExam.map((e) => ({ examId: e.examId, title: e.title, passed: e.passed, bestScaled: e.bestScaled })),
   }
-  if (on.certificates) out.certificates = slice.academy.certificates
-  if (on.extCerts) out.extCerts = slice.extCerts
-  if (on.social) out.social = slice.social
-  if (on.streak) out.streak = null // not tracked per-user; honest absent
-  if (on.activity) out.activity = { note: 'per-user activity tracking is not implemented' }
+  if (on.certificates && slice.academy.certificates.length) out.certificates = slice.academy.certificates
+  if (on.extCerts && slice.extCerts.length) out.extCerts = slice.extCerts
+  if (on.social && slice.social.length) out.social = slice.social
   if (on.recruiter) out.recruiter = {
     title: slice.academy.level.title,
     lessonsDone: slice.academy.lessonsDone,
@@ -256,6 +259,11 @@ export async function ensureProfileMeta(userId: string) {
 
 export async function setPublicSharing(userId: string, enabled: boolean): Promise<{ slug: string | null }> {
   const meta = await ensureProfileMeta(userId)
+  if (enabled && PUBLIC_SECTIONS.every((k) => parsePrivacy(meta.privacy)[k] === 0)) {
+    // Avoid a blank "An analyst" page: first enable shares identity only;
+    // every other section stays private until explicitly switched on.
+    await db.profileMeta.update({ where: { id: userId }, data: { privacy: JSON.stringify({ ...parsePrivacy(meta.privacy), identity: 1 }) } })
+  }
   if (enabled && !meta.publicSlug) {
     const slug = newPublicSlug()
     await db.profileMeta.update({ where: { id: userId }, data: { publicSlug: slug, publicEnabled: true } })

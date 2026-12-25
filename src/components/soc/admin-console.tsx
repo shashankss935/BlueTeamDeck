@@ -38,7 +38,7 @@ interface ConsoleUser {
   id: string; username: string; email: string | null; displayName: string | null
   role: string; disabled: boolean; createdAt: string; lastLoginAt: string | null
   activeSessions: number; xp: number; examAttempts: number
-  publicProfile: { publicEnabled: boolean; publicSlug: string | null }
+  publicProfile: { publicEnabled: boolean; publicSlug: string | null; status?: string; sharedSections?: number; updatedAt?: string | null }
 }
 
 interface ConsoleAssignment {
@@ -54,6 +54,8 @@ interface ConsoleInvite {
 interface ConsoleGuestLink {
   id: string; label: string; note: string | null; maxUses: number; usedCount: number; usesLeft: number
   expiresAt: string; revokedAt: string | null; lastUsedAt: string | null; createdAt: string
+  status?: string; connectedSessions?: number
+  sessions?: Array<{ guestUserId: string; guestName: string; connectedAt: string; lastSeenAt: string; expiresAt: string }>
 }
 
 interface ConsoleFeedbackItem {
@@ -320,7 +322,7 @@ export function AdminConsole() {
                     <span className="font-mono text-[9.5px] text-sd-sec-mid">{u.email ?? u.username}</span>
                     {u.role === 'ADMIN' ? <span className="rounded bg-sd-orange-btn/15 px-1 text-[9px] font-bold uppercase text-sd-orange-ink">admin</span> : null}
                     {u.disabled ? <span className="rounded bg-sd-sevcrit-btn/15 px-1 text-[9px] font-bold uppercase text-sd-sevcrit">disabled</span> : null}
-                    {u.publicProfile?.publicEnabled ? <span className="rounded bg-sd-cobalt/10 px-1 text-[9px] font-bold uppercase text-sd-cobalt-text">public link on</span> : null}
+                    <span className="rounded bg-sd-cobalt/10 px-1 text-[9px] font-bold uppercase text-sd-cobalt-text">public link {u.publicProfile?.status ?? (u.publicProfile?.publicEnabled ? 'Active' : 'Off')}{u.publicProfile?.publicEnabled ? ` · ${u.publicProfile.sharedSections ?? 0} sections shared` : ''}</span>
                     <span className="font-mono text-[9px] text-sd-sec-mid">{u.xp.toLocaleString()} XP · {u.examAttempts} attempts · {u.activeSessions} session{u.activeSessions === 1 ? '' : 's'}</span>
                     <span className="text-[9px] text-sd-sec-mid">joined {fmtDate(u.createdAt)} · last login {fmtDate(u.lastLoginAt)}</span>
                   </div>
@@ -355,14 +357,14 @@ export function AdminConsole() {
                     {u.publicProfile?.publicEnabled ? (
                       <button
                         onClick={async () => {
-                          if (!window.confirm(`Force-disable the public profile link for "${u.username}"? The link dies immediately (404 for visitors). Audited.`)) return
+                          if (!window.confirm(`End the public profile link for "${u.username}"? The link dies immediately (404 for visitors). Audited.`)) return
                           const { ok, status } = await post({ action: 'public-disable', userId: u.id })
-                          if (ok) { setMsg(`Public link for ${u.username} force-disabled.`); await loadLearners() }
+                          if (ok) { setMsg(`Public link for ${u.username} ended.`); await loadLearners() }
                           else setMsg(`force-disable failed (HTTP ${status})`)
                         }}
                         className="flex items-center gap-1 rounded border border-sd-sevcrit-btn/30 px-1.5 py-0.5 text-[9px] font-semibold text-sd-sevcrit hover:border-sd-sevcrit-btn/60"
                       >
-                        <XCircle className="h-2.5 w-2.5" aria-hidden /> Kill public link
+                        <XCircle className="h-2.5 w-2.5" aria-hidden /> End public link
                       </button>
                     ) : null}
                   </div>
@@ -741,7 +743,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
   return (
     <div>
       <p className="mb-2 text-[11px] leading-relaxed text-sd-sec">
-        Shareable guest-access links (no public guest button exists anywhere). Tokens are 192-bit random, SHA-256 hashed at rest, and displayed ONCE at creation. Guest sessions stay strictly isolated as LEARNER-role sandboxes and expire or purge automatically when revoked.
+        Guest profile links are separate from public profile links. Each guest gets full learner-level access to check all modules/features as an isolated temporary Guest profile/session (never admin; no admin console, certificates, export or public profile), 7-day default expiry, limited uses. End link disconnects connected guest browsers immediately.
       </p>
       <div className="mb-3 grid gap-2 rounded-lg border border-sd-line-soft bg-sd-surface p-3 sm:grid-cols-2">
         <label className="block">
@@ -809,16 +811,36 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
           {links.map((gl) => {
             const expired = new Date(gl.expiresAt).getTime() <= now
             const exhausted = gl.usesLeft <= 0
-            const badge = gl.revokedAt ? 'revoked' : expired ? 'expired' : exhausted ? 'exhausted' : 'active'
+            const badge = (gl.status ?? (gl.revokedAt ? 'Revoked' : expired ? 'Expired' : exhausted ? 'Used' : 'Active')).toLowerCase()
             return (
               <li key={gl.id} className="rounded border border-sd-line-soft bg-sd-surface p-2 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-sd-ink-2">{gl.label}</span>
                   <span className={`rounded px-1.5 font-mono text-[9px] font-bold uppercase ${badge === 'active' ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-sevcrit-btn/15 text-sd-sevcrit'}`}>{badge}</span>
                   <span className="font-mono text-[9.5px] text-sd-sec-mid">{gl.usesLeft}/{gl.maxUses} left ({gl.usedCount} used)</span>
-                  <span className="font-mono text-[9px] text-sd-sec-dim">expires {fmtDateTime(gl.expiresAt)}{gl.lastUsedAt ? ` · last used ${fmtDateTime(gl.lastUsedAt)}` : ''}</span>
+                  <span className="font-mono text-[9px] text-sd-sec-dim">created {fmtDateTime(gl.createdAt)} · expires {fmtDateTime(gl.expiresAt)}{gl.lastUsedAt ? ` · last used ${fmtDateTime(gl.lastUsedAt)}` : ''} · {gl.connectedSessions ?? 0} connected browser/session{(gl.connectedSessions ?? 0) === 1 ? '' : 's'}</span>
                 </div>
                 {gl.note ? <p className="mt-1 text-[10.5px] text-sd-sec-mid">{gl.note}</p> : null}
+                {gl.sessions?.length ? (
+                  <ul className="mt-1.5 space-y-1">
+                    {gl.sessions.map((s) => (
+                      <li key={s.guestUserId} className="flex flex-wrap items-center gap-2 rounded border border-sd-line-soft px-2 py-1 text-[10px]">
+                        <span className="font-semibold">{s.guestName}</span>
+                        <span className="font-mono text-sd-sec-dim">connected {fmtDateTime(s.connectedAt)} · last seen {fmtDateTime(s.lastSeenAt)}</span>
+                        <button
+                          onClick={async () => {
+                            if (!window.confirm(`Disconnect ${s.guestName}'s browser/session now?`)) return
+                            await post({ action: 'guest-session-end', guestUserId: s.guestUserId })
+                            await reload()
+                          }}
+                          className="rounded border border-sd-sevcrit-btn/30 px-1.5 py-0.5 text-[9px] font-semibold text-sd-sevcrit hover:border-sd-sevcrit-btn/60"
+                        >
+                          disconnect browser/session
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {badge === 'active' ? (
                     <>
@@ -830,13 +852,13 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
                       </button>
                       <button
                         onClick={async () => {
-                          if (!window.confirm(`Revoke "${gl.label}"? Live guest sessions on this link are purged immediately.`)) return
+                          if (!window.confirm(`End guest link "${gl.label}"? New joins stop and connected guest browsers are disconnected immediately.`)) return
                           await post({ action: 'guest-link-revoke', id: gl.id })
                           await reload()
                         }}
                         className="rounded border border-sd-sevcrit-btn/30 px-1.5 py-0.5 text-[9px] font-semibold text-sd-sevcrit hover:border-sd-sevcrit-btn/60"
                       >
-                        revoke
+                        End link
                       </button>
                     </>
                   ) : null}

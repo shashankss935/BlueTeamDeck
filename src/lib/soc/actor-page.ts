@@ -21,6 +21,12 @@ export async function actorFromCookies(): Promise<Actor | null> {
   if (!token || token.length < 32) return null
   const session = await db.authSession.findUnique({ where: { id: sha256Hex(token) } })
   if (!session || session.expiresAt.getTime() < Date.now()) return null
+  if (session.isGuest) {
+    const link = session.guestLinkId
+      ? await db.guestLink.findUnique({ where: { id: session.guestLinkId }, select: { revokedAt: true, expiresAt: true } }).catch(() => null)
+      : null
+    if (!link || link.revokedAt || link.expiresAt.getTime() <= Date.now()) return null
+  }
   const user = await db.user.findUnique({ where: { id: session.userId } })
   if (!user || user.disabled) return null
   return {
@@ -28,6 +34,8 @@ export async function actorFromCookies(): Promise<Actor | null> {
     username: user.username,
     email: user.email,
     displayName: user.displayName,
-    role: user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER',
+    role: session.isGuest ? 'LEARNER' : (user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER'),
+    isGuest: session.isGuest,
+    guestLinkId: session.guestLinkId,
   }
 }

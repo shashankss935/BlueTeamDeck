@@ -323,12 +323,14 @@ export async function POST(req: NextRequest) {
   // honestly reported as pending sign-in.
   const baseExamId = parseExamRef(exam.id).examId
   let credential: { id: string; issuedAt: string; isNew: boolean } | null = null
-  let certificatePending: { reason: 'signin' | 'course'; coursePct?: number } | null = null
+  let certificatePending: { reason: 'signin' | 'course' | 'guest'; coursePct?: number } | null = null
   if (passed) {
     const meta = examMetaById(baseExamId as never)
     const track = meta ? ACADEMY_TRACKS.find((t) => t.code === meta.certifies) : undefined
     if (!actor) {
       certificatePending = { reason: 'signin' }
+    } else if (actor.isGuest) {
+      certificatePending = { reason: 'guest' }
     } else if (meta && track) {
       const slice = await academySliceOf(actor)
       const status = courseStatus(track, slice)

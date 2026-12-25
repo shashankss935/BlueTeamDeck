@@ -9,7 +9,7 @@ import {
   createInvite, listInvites, revokeInvite, ASSIGNMENT_KINDS, type AssignmentKind,
 } from '@/lib/soc/admin-console'
 import {
-  createGuestLink, listGuestLinks, revokeGuestLink, extendGuestLink, deleteGuestLink,
+  createGuestLink, listGuestLinks, revokeGuestLink, extendGuestLink, deleteGuestLink, endGuestSession,
   listFeedback, updateFeedbackStatus, deleteFeedback, feedbackToCsv,
 } from '@/lib/soc/guest'
 
@@ -70,13 +70,23 @@ export async function GET(req: NextRequest) {
       db.authSession.findMany({ where: { expiresAt: { gt: now }, refreshRotatedAt: null }, select: { userId: true } }),
       db.analystProfile.findMany({ where: { id: { startsWith: 'user:' } }, select: { id: true, xp: true } }),
       db.examAttempt.groupBy({ by: ['userId'], _count: { _all: true } }),
-      db.profileMeta.findMany({ select: { id: true, publicEnabled: true, publicSlug: true } }),
+      db.profileMeta.findMany({ select: { id: true, publicEnabled: true, publicSlug: true, privacy: true, updatedAt: true } }),
     ])
     const sess = new Map<string, number>()
     for (const s of sessions) sess.set(s.userId, (sess.get(s.userId) ?? 0) + 1)
     const xp = new Map(profiles.map((p) => [p.id.slice(5), p.xp]))
     const att = new Map(attempts.map((a) => [a.userId, a._count._all]))
-    const pub = new Map(metas.map((m) => [m.id, { publicEnabled: m.publicEnabled, publicSlug: m.publicSlug }]))
+    const pub = new Map(metas.map((m) => {
+      let shared = 0
+      try { shared = Object.values(JSON.parse(m.privacy || '{}') as Record<string, unknown>).filter((v) => v === 1 || v === true).length } catch { shared = 0 }
+      return [m.id, {
+        publicEnabled: m.publicEnabled,
+        publicSlug: m.publicSlug,
+        status: m.publicEnabled && m.publicSlug ? 'Active' : 'Off',
+        sharedSections: shared,
+        updatedAt: m.updatedAt.toISOString(),
+      }]
+    }))
     return NextResponse.json({
       ok: true,
       users: users.map((u) => ({
@@ -84,7 +94,7 @@ export async function GET(req: NextRequest) {
         activeSessions: sess.get(u.id) ?? 0,
         xp: xp.get(u.id) ?? 0,
         examAttempts: att.get(u.id) ?? 0,
-        publicProfile: pub.get(u.id) ?? { publicEnabled: false, publicSlug: null },
+        publicProfile: pub.get(u.id) ?? { publicEnabled: false, publicSlug: null, status: 'Off', sharedSections: 0, updatedAt: null },
       })),
     }, { headers: { 'cache-control': 'no-store' } })
   }
@@ -261,6 +271,12 @@ export async function POST(req: NextRequest) {
       await deleteFeedback(String(b.id ?? ''))
       await audit(admin.id, 'feedback-delete', null, `feedback ${b.id} deleted`)
       return NextResponse.json({ ok: true })
+    }
+    case 'guest-session-end': {
+      const r = await endGuestSession(String(b.guestUserId ?? ''))
+      if (!r.ok) return NextResponse.json({ ok: false, message: r.error }, { status: 404 })
+      await audit(admin.id, 'guest-session-end', String(b.guestUserId), 'admin disconnected a guest browser/session')
+      return NextResponse.json({ ok: true, disconnected: r.disconnected })
     }
     case 'public-disable': {
       const userId = b.userId as string

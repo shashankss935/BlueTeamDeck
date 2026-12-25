@@ -65,6 +65,7 @@ export async function GET(req: NextRequest) {
     // worlds, and a signed-in learner no longer sees "not earned" for
     // an exam they passed on their account.
     const actor = await userForRequest(req)
+    if (actor?.isGuest) return NextResponse.json({ ok: false, message: 'Certificates need a full learner account — guest progress is temporary.' }, { status: 403 })
     // the variant's score lives under its own key; the base paper's
     // best also honors the certificate (the certification is earned
     // once at the exam's own pitch or any level paper)

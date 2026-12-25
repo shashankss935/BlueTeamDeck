@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
 
   const actor = await userForRequest(req)
   if (!actor) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
+  if (actor.isGuest) return NextResponse.json({ ok: true, certificates: [], guest: true, message: 'Certificates need a full learner account — guest progress is temporary.' })
   const rows = await certificatesFor(actor)
   return NextResponse.json({
     ok: true,

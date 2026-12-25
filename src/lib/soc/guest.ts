@@ -16,6 +16,7 @@
 // ============================================================
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
+import { guestLinkStatus } from '@/lib/soc/profile-shared'
 import {
   hashPassword, mintSessionPair, normalizeEmail, validateNewPassword,
   bootstrapAdminIfNeeded, authEvent,
@@ -108,36 +109,73 @@ export async function createGuestLink(adminId: string, input: CreateGuestLinkInp
     ok: true as const,
     id,
     label,
-    url: `/api/soc/guest?token=${token}`,
+    url: `/api/soc/guest?token=${encodeURIComponent(token)}`,
     expiresAt: expiresAt.toISOString(),
     maxUses,
   }
 }
 
+export { guestLinkStatus }
+
 export async function listGuestLinks() {
   await purgeExpiredOrRevokedGuests().catch(() => {})
-  const rows = await db.guestLink.findMany({ orderBy: { createdAt: 'desc' }, take: 100 })
-  return rows.map((r) => ({
-    id: r.id,
-    label: r.label,
-    note: r.note,
-    maxUses: r.maxUses,
-    usedCount: r.usedCount,
-    usesLeft: Math.max(0, r.maxUses - r.usedCount),
-    expiresAt: r.expiresAt.toISOString(),
-    revokedAt: r.revokedAt?.toISOString() ?? null,
-    lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
-    createdAt: r.createdAt.toISOString(),
-  }))
+  const now = new Date()
+  const [rows, sessions] = await Promise.all([
+    db.guestLink.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
+    db.authSession.findMany({
+      where: { isGuest: true, expiresAt: { gt: now }, refreshRotatedAt: null },
+      select: { userId: true, guestLinkId: true, createdAt: true, lastSeenAt: true, expiresAt: true },
+      orderBy: { lastSeenAt: 'desc' },
+    }),
+  ])
+  const guestUsers = sessions.length
+    ? await db.user.findMany({ where: { id: { in: [...new Set(sessions.map((s) => s.userId))] } }, select: { id: true, username: true, displayName: true } })
+    : []
+  const nameOf = new Map(guestUsers.map((u) => [u.id, u.displayName ?? u.username]))
+  return rows.map((r) => {
+    const mine = sessions.filter((s) => s.guestLinkId === r.id)
+    return {
+      id: r.id,
+      label: r.label,
+      note: r.note,
+      status: guestLinkStatus(r, now),
+      maxUses: r.maxUses,
+      usedCount: r.usedCount,
+      usesLeft: Math.max(0, r.maxUses - r.usedCount),
+      expiresAt: r.expiresAt.toISOString(),
+      revokedAt: r.revokedAt?.toISOString() ?? null,
+      lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
+      createdAt: r.createdAt.toISOString(),
+      connectedSessions: mine.length,
+      sessions: mine.map((s) => ({
+        guestUserId: s.userId,
+        guestName: nameOf.get(s.userId) ?? 'Guest',
+        connectedAt: s.createdAt.toISOString(),
+        lastSeenAt: s.lastSeenAt.toISOString(),
+        expiresAt: s.expiresAt.toISOString(),
+      })),
+    }
+  })
+}
+
+/** Admin disconnect: end one guest browser/session immediately. */
+export async function endGuestSession(guestUserId: string) {
+  if (!guestUserId) return { ok: false as const, error: 'guest user id required' }
+  const sessions = await db.authSession.findMany({ where: { userId: guestUserId, isGuest: true }, select: { guestLinkId: true } })
+  if (!sessions.length) return { ok: false as const, error: 'no active guest session for that guest' }
+  await db.authSession.deleteMany({ where: { userId: guestUserId, isGuest: true } })
+  await logGuestEvent('revoked', { guestLinkId: sessions[0]?.guestLinkId ?? null, detail: 'guest browser/session disconnected by admin' })
+  return { ok: true as const, disconnected: sessions.length }
 }
 
 export async function revokeGuestLink(id: string) {
   const row = await db.guestLink.findUnique({ where: { id } })
   if (!row) return { ok: false as const, error: 'guest link not found' }
+  const live = await db.authSession.count({ where: { isGuest: true, guestLinkId: id } }).catch(() => 0)
   await db.guestLink.update({ where: { id }, data: { revokedAt: new Date() } })
   await purgeExpiredOrRevokedGuests().catch(() => {})
-  await logGuestEvent('revoked', { guestLinkId: id, detail: 'revoked by admin — live guest sessions purged' })
-  return { ok: true as const }
+  await logGuestEvent('revoked', { guestLinkId: id, detail: 'link ended by admin — live guest sessions disconnected' })
+  return { ok: true as const, disconnected: live }
 }
 
 export async function extendGuestLink(id: string, extraHoursRaw: unknown) {

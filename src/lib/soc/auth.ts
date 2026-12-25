@@ -49,6 +49,7 @@ export interface Actor {
   role: 'ADMIN' | 'LEARNER'
   isGuest?: boolean
   guestLinkId?: string | null
+  guestExpiresAt?: string | null
 }
 
 // ---------------- password hashing (scrypt) ----------------
@@ -331,6 +332,20 @@ export async function userForRequest(req: Request): Promise<Actor | null> {
     await db.authSession.deleteMany({ where: { id: sha256Hex(token) } }).catch(() => {})
     return null
   }
+  let guestExpiresAt: string | null = null
+  if (session.isGuest) {
+    // Guest access ends with its link — re-check on EVERY request, not
+    // only at redemption/purge time. Revoked/expired/missing link
+    // disconnects the browser session immediately.
+    const link = session.guestLinkId
+      ? await db.guestLink.findUnique({ where: { id: session.guestLinkId }, select: { revokedAt: true, expiresAt: true } }).catch(() => null)
+      : null
+    if (!link || link.revokedAt || link.expiresAt.getTime() <= Date.now()) {
+      await db.authSession.deleteMany({ where: { id: sha256Hex(token) } }).catch(() => {})
+      return null
+    }
+    guestExpiresAt = link.expiresAt.toISOString()
+  }
   const user = await db.user.findUnique({ where: { id: session.userId } })
   if (!user) return null
   if (user.disabled) {
@@ -353,6 +368,7 @@ export async function userForRequest(req: Request): Promise<Actor | null> {
     role: session.isGuest ? 'LEARNER' : (user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER'),
     isGuest: session.isGuest,
     guestLinkId: session.guestLinkId,
+    guestExpiresAt,
   }
 }
 

@@ -23,6 +23,9 @@ interface PublicView {
   enabled: boolean
   displayName?: string | null
   memberSince?: string | null
+  avatar?: { initials: string; color: string } | null
+  headline?: string | null
+  sharedSections?: string[]
   rank?: { title: string; xp: number }
   badges?: Array<{ title: string; desc: string; unlockedAt: string }>
   completions?: { lessonsDone: number; lessonsTotal: number; perTrack: Array<{ code: string; title: string; lessonsDone: number; lessonsTotal: number; complete: boolean }>; bestPerExam: Array<{ examId: string; title: string; passed: boolean; bestScaled: number | null }> }
@@ -73,11 +76,21 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
               <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-sd-sec-mid">Public analyst profile</div>
             </div>
           </div>
-          <Link href="/" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Visit the range</Link>
+          <Link href="/login" className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">Log in or create learner account</Link>
         </header>
 
+        <p className="mt-6 rounded-lg border border-sd-line-soft bg-sd-surface px-3 py-2 text-[12px] text-sd-sec-mid">
+          Read-only public showcase — this link does not sign you in, create a guest session, or grant access to the analyst's account.
+          If you are already signed in on this browser, the login button returns you to your own account.
+        </p>
         <section className="mt-8">
-          <h1 className="text-2xl font-extrabold tracking-tight">{view.displayName ?? 'An analyst'}</h1>
+          <div className="flex items-center gap-3">
+            {view.avatar ? <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-full border border-sd-line-soft bg-sd-surface text-sm font-extrabold">{view.avatar.initials}</span> : null}
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight">{view.displayName ?? 'An analyst'}</h1>
+              {view.headline ? <p className="text-[12px] text-sd-sec-mid">{view.headline}</p> : null}
+            </div>
+          </div>
           {view.memberSince ? <p className="mt-1 text-[12px] text-sd-sec-mid">training since {fmt(view.memberSince)}</p> : null}
           {view.rank ? (
             <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-sd-line-soft bg-sd-surface px-3 py-1 text-[12px] font-semibold">
@@ -167,6 +180,12 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
                 </li>
               ))}
             </ul>
+          </section>
+        ) : null}
+
+        {!view.sharedSections?.length ? (
+          <section className="mt-8 rounded-lg border border-sd-line-soft bg-sd-surface p-4 text-[13px] text-sd-sec-mid">
+            This analyst has not shared any profile sections yet.
           </section>
         ) : null}
 

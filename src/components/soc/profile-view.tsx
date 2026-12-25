@@ -659,7 +659,7 @@ function BenchmarkPanel({ profile, post }: { profile: ProfileSlice; post: (b: Re
               className="h-6 w-6 accent-sd-cobalt-btn"
               aria-label="enable the public profile link"
             />
-            {p.publicEnabled ? 'Link live' : 'Link off'}
+            {p.publicEnabled ? 'Status: Active' : 'Status: Off'}
           </label>
         </div>
         {p.publicEnabled && p.publicSlug ? (
@@ -675,7 +675,10 @@ function BenchmarkPanel({ profile, post }: { profile: ProfileSlice; post: (b: Re
               {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />} {copied ? 'copied' : 'copy link'}
             </Button>
             <Button variant="outline" className="h-8" onClick={() => void post({ action: 'sharing-regenerate' })}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden /> new link
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden /> new link (ends old)
+            </Button>
+            <Button variant="outline" className="h-8" onClick={() => { if (window.confirm('End this public profile link now? Visitors will get 404 immediately.')) void toggleSharing(false) }}>
+              End link
             </Button>
             <a href={`/p/${p.publicSlug}`} target="_blank" rel="noopener noreferrer" className="text-[12px] font-semibold text-sd-cobalt-text underline decoration-sd-cobalt/40 underline-offset-2 hover:decoration-sd-cobalt-deep">
               preview as a visitor
@@ -684,6 +687,12 @@ function BenchmarkPanel({ profile, post }: { profile: ProfileSlice; post: (b: Re
         ) : null}
       </div>
 
+      {p.publicEnabled && PUBLIC_SECTIONS.every((k) => p.sections[k] === 0) ? (
+        <p className="mt-3 rounded border border-sd-amber/40 bg-sd-amber/10 px-3 py-2 text-[12px]">
+          Link is Active but no sections are shared, so visitors see an empty “An analyst” page. Switch on Identity header (and any progress sections) below.
+        </p>
+      ) : null}
+      <p className="mt-2 text-[12px] text-sd-sec-mid">This is a read-only showcase, not a login or guest invite. It never signs a visitor in or gives access to your account. Guest access is separate and admin-generated.</p>
       <h3 className="mt-4 text-[12px] font-bold uppercase tracking-[0.14em] text-sd-sec">Sections a visitor could see</h3>
       <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
         {PUBLIC_SECTIONS.map((key) => (
