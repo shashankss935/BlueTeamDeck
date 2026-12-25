@@ -97,7 +97,7 @@ export const SCENARIO_SAMPLE_CSV = `timestamp,source_ip,destination_ip,username,
 2026-12-25T10:00:00Z,203.0.113.44,10.0.4.21,m.patel,Encoded PowerShell,High,Neutral SIEM summary: encoded command observed after invoice email,fin-ws-14,Finance,EDR,"powershell -EncodedCommand aQBmAA==",T1059.001,Execution,CAMP-01,Operation Midnight Invoice,2`
 
 const ALIASES: Record<string, string> = { src_ip: 'source_ip', dst_ip: 'destination_ip', user: 'username', host: 'asset', hostname: 'asset', log: 'raw_log' }
-export function parseScenarioCsv(csv: string): Array<Record<string, string> & { id: string; correlatedLogs: string[] }> {
+export function parseScenarioCsv(csv: string): Array<Record<string, string | string[]> & { id: string; correlatedLogs: string[] }> {
   const rows: string[][] = []; let row: string[] = []; let cell = ''; let quoted = false
   for (let i = 0; i < csv.length; i++) { const c = csv[i]
     if (quoted) { if (c === '"' && csv[i + 1] === '"') { cell += '"'; i++ } else if (c === '"') quoted = false; else cell += c }
