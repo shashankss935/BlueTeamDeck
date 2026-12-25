@@ -119,7 +119,11 @@ describe('v129 narration builders', () => {
 
 describe('v129 buildStudyGrounding', () => {
   test('carries the real catalog and a relevant glossary slice', () => {
-    const g = buildStudyGrounding('how do I investigate an alert in depth?')
+    // v255 repair: relevance-only grounding (the 1e06784 doctrine) means
+    // a question containing NO glossary term grounds ZERO terms — the
+    // old probe phrase ("…in depth?") matched nothing. A question that
+    // actually names a term ("false positive triage") grounds the slice.
+    const g = buildStudyGrounding('how do I triage a false positive alert?')
     expect(g.courses.length).toBe(ACADEMY_TRACKS.length)
     for (const c of g.courses) expect(c.lessons.length).toBeGreaterThan(0)
     expect(g.glossary.length).toBeGreaterThan(0)

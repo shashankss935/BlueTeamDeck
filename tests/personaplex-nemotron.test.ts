@@ -46,7 +46,11 @@ describe('PersonaPlex configured shaping (no secrets)', () => {
     const s = personaPlexSessionUrl({ env, role: 'interviewer' })
     expect(s.url).toContain('wss://gpu.example.com/personaplex')
     expect(s.url).toContain('voice=NATM1')
-    expect(decodeURIComponent(s.url!)).toContain('never reveal a verdict')
+    // URLSearchParams encodes spaces as '+': decode with searchParams
+    // semantics (the v255 repair — plain decodeURIComponent leaves the
+    // '+' literals in and the persona assertion never matches).
+    const decoded = (s.url ?? '').replace(/\+/g, ' ')
+    expect(decoded).toContain('never reveal a verdict')
     expect(s.url).not.toContain('dummy-secret-value')
   })
   test('persona always carries anti-spoiler + Guide OFF rules', () => {

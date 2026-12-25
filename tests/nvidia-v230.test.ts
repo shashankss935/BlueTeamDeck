@@ -146,10 +146,15 @@ describe('v230 batch-4 NVIDIA AI env-gating, guardrails & mock paths', () => {
     expect(m.ok).toBe(false)
     if (!m.ok) expect(m.code).toBe('malformed-response')
 
+    // v255 chain semantics: the pinned 3-rung chat chain WALKS on
+    // timeout/malformed (only quota is per-account and stops the walk),
+    // so each failing scenario records ONE usage row PER RUNG tried
+    // (429: 1; timeout: 3; bad-json: 3) + the one success (1) = 8 calls,
+    // 7 errors. Deliberate owner decision — see DEPLOY-v255.md.
     const counters = getNvidiaUsageCounters()
-    expect(counters.calls).toBe(4)
-    expect(counters.errors).toBe(3)
-    expect(counters.byFeature.reasoning.calls).toBe(4)
+    expect(counters.calls).toBe(8)
+    expect(counters.errors).toBe(7)
+    expect(counters.byFeature.reasoning.calls).toBe(8)
   })
 
   test('vision validates MIME/size, Maxine stays honestly unconfigured/deferred, Pipecat defaults to push-to-talk', async () => {

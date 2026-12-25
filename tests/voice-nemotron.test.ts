@@ -25,7 +25,9 @@ describe('conversational intents', () => {
     const r = routeVoiceCommand('Can you hear my voice?', [])
     expect(r.intent).toBe('hearing-check')
     expect(r.ack).toContain('I can hear you')
-    expect(r.ack).toContain('Can you hear my voice')
+    // v255 repair: the intent engine normalizes ASR casing, so the
+    // echoed transcript is lowercased — assert case-insensitively.
+    expect(r.ack.toLowerCase()).toContain('can you hear my voice')
     expect(r.ack).not.toContain('SOC-101')
   })
   test('greeting / repeat / clarify / stop / thanks', () => {

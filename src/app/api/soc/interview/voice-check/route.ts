@@ -5,6 +5,7 @@ import { asrQuotaSnapshot } from '@/lib/soc/asr-quota'
 import { LOCAL_ASR_MODEL, sherpaConfigured } from '@/lib/soc/voice-engine'
 import { LEVEL_PERSONA } from '@/lib/soc/interview-bank'
 import { nvidiaStatus } from '@/lib/soc/nvidia'
+import { nvidiaChainStatus } from '@/lib/soc/nvidia-models'
 import { aiProviderStatus } from '@/lib/soc/ai'
 // v211.1: platform guard — throttle only (30/min): the check is free and
 // read-only, but a mount-storm from many tabs should not reach the store.
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     ok: true,
-    voiceCheck: 'v253',
+    voiceCheck: 'v255',
     aiConfigured,
     chat: {
       model: model || 'sdk-default',
@@ -61,6 +62,10 @@ export async function GET(req: Request) {
         ok: ladder.ok,
       },
     },
+    // v255: the resolved NVIDIA chains (chat deep→fast→tiny, voice
+    // latency-first, vision, pinned audio ids) — one honest block
+    // instead of a single model id per feature.
+    nvidiaChains: nvidiaChainStatus(),
     tts: {
       state: aiConfigured ? 'configured' : 'not-configured',
       voices: { L1: LEVEL_PERSONA.L1.voice, L2: LEVEL_PERSONA.L2.voice, L3: LEVEL_PERSONA.L3.voice },

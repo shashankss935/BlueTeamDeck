@@ -21,6 +21,14 @@
 
 export const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1'
 
+// v255: the model registry — every capability resolves to an ORDERED
+// CHAIN of live-catalog ids (env-overridable, broken-rung skipping).
+// See nvidia-models.ts for the probed-catalog rationale.
+import {
+  resolveChatChain, resolveVoiceChain, resolveVisionChain,
+  resolveAsrModel, resolveTtsModel, noteNvidiaModelResult, nvidiaChainStatus,
+} from './nvidia-models'
+
 export type NvidiaFeature = 'reasoning' | 'vision' | 'asr' | 'tts' | 'maxine' | 'pipecat'
 
 export type NvidiaErrorCode =
@@ -91,8 +99,10 @@ export function nvidiaStatus(): NvidiaEnvStatus {
   }
 
   const modelFor = (f: NvidiaFeature): string =>
-    f === 'reasoning' ? (process.env.NVIDIA_REASON_MODEL?.trim() || process.env.NVIDIA_REASONING_MODEL?.trim() || DEFAULT_MODELS.reasoning)
-    : f === 'vision' ? (process.env.NVIDIA_VISION_MODEL?.trim() || DEFAULT_MODELS.vision)
+    f === 'reasoning' ? resolveChatChain()[0] ?? ''
+    : f === 'vision' ? resolveVisionChain()[0] ?? ''
+    : f === 'asr' ? resolveAsrModel()
+    : f === 'tts' ? resolveTtsModel()
     : DEFAULT_MODELS[f]
   const featureState = (f: NvidiaFeature, killVar?: string, requiresMaxine = false, defaultOn = true) => {
     if (requiresMaxine && !hasMaxine) {
@@ -299,6 +309,88 @@ export function buildAntiSpoilerSystemPrompt(extra?: string, postVerdict?: boole
   return `${ANTI_SPOILER_SYSTEM_GUARD}${extra ? ' ' + extra : ''}`
 }
 
+// ---------------- v255: chain-walking chat core ----------------
+
+/** One chat-completions attempt against a single model id.
+ *  Returns the assistant text, or a classified error. */
+async function chatCompletionsOnce(
+  model: string,
+  messages: Array<{ role: string; content: unknown }>,
+  opts: { fetchImpl?: typeof fetch; timeoutMs: number; maxRetries: number; baseBackoffMs: number; maxTokens?: number; temperature?: number },
+): Promise<{ ok: true; text: string } | { ok: false; code: NvidiaErrorCode; message: string }> {
+  const key = process.env.NVIDIA_API_KEY!.trim()
+  const resp = await fetchWithRetry(
+    `${baseUrl()}/chat/completions`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens ?? 512, temperature: opts.temperature ?? 0.3 }),
+    },
+    opts,
+  )
+  if (!resp.ok) return { ok: false, code: resp.code, message: resp.message }
+  const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
+  if (typeof text !== 'string' || !text.trim()) {
+    return { ok: false, code: 'malformed-response', message: 'Missing assistant text in NVIDIA response.' }
+  }
+  return { ok: true, text: text.trim() }
+}
+
+/** Walk an ordered model chain: try each rung once (no per-rung retry
+ *  — a dead first rung must fall through FAST to the next, and the
+ *  outer fetchWithRetry already handled transient 429/5xx per rung).
+ *  A HARD error (upstream 404/403 = unknown id / no permission)
+ *  marks the rung broken for the hour (v203 pattern); quota and
+ *  timeout errors do NOT — a busy model is not a dead model.
+ *  Usage is recorded per MODEL so the fleet-check surface shows
+ *  which rungs actually served. */
+async function chatChainCall(
+  feature: NvidiaFeature,
+  chain: string[],
+  messages: Array<{ role: string; content: unknown }>,
+  opts: CallOptions & { maxTokens?: number; temperature?: number } = {},
+): Promise<NvidiaResult<{ text: string }>> {
+  const fallback = FALLBACKS[feature]
+  let lastCode: NvidiaErrorCode = 'upstream'
+  let lastMessage = 'No model rungs available (all broken or unconfigured).'
+  for (const model of chain) {
+    const attempt = await chatCompletionsOnce(model, messages, {
+      fetchImpl: opts.fetchImpl,
+      timeoutMs: opts.timeoutMs ?? 20_000,
+      maxRetries: opts.maxRetries ?? 1,
+      baseBackoffMs: opts.baseBackoffMs ?? 250,
+      maxTokens: opts.maxTokens,
+      temperature: opts.temperature,
+    })
+    if (attempt.ok) {
+      noteNvidiaModelResult(model, true)
+      recordUsage(feature, model, true)
+      return { ok: true, data: { text: attempt.text }, model, feature, simulated: false }
+    }
+    // hard-error classification feeds the broken-rung registry
+    const hardError = attempt.code === 'upstream'
+      && /HTTP 40[43]|no permission|not found|unknown/i.test(attempt.message)
+    noteNvidiaModelResult(model, false, hardError ? attempt.message : attempt.code === 'upstream' ? '' : attempt.message)
+    recordUsage(feature, model, false)
+    lastCode = attempt.code
+    lastMessage = attempt.message
+    if (attempt.code === 'rate-limited' || attempt.code === 'quota') {
+      // quota is per-account, not per-model — walking the chain cannot
+      // help; report immediately so the caller degrades honestly.
+      return { ok: false, code: attempt.code, message: attempt.message, fallback }
+    }
+  }
+  return {
+    ok: false,
+    // the LAST rung's real error class is the honest report (timeout
+    // stays timeout, malformed stays malformed) — the caller's degrade
+    // path branches on it.
+    code: lastCode,
+    message: `All ${chain.length} model rung${chain.length === 1 ? '' : 's'} failed (last: ${chain[chain.length - 1] ?? 'none'} — ${lastMessage})`,
+    fallback,
+  }
+}
+
 /** Nemotron Ultra reasoning: Socratic hints, interview questions, post-verdict debrief. */
 export async function nvidiaReason(
   prompt: string,
@@ -310,36 +402,10 @@ export async function nvidiaReason(
   if (!cleanPrompt) {
     return { ok: false, code: 'invalid-input', message: 'Empty prompt.', fallback: FALLBACKS.reasoning }
   }
-  const model = (process.env.NVIDIA_REASON_MODEL?.trim() || process.env.NVIDIA_REASONING_MODEL?.trim()) || DEFAULT_MODELS.reasoning
-  const key = process.env.NVIDIA_API_KEY!.trim()
-  const resp = await fetchWithRetry(
-    `${baseUrl()}/chat/completions`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: buildAntiSpoilerSystemPrompt(opts.systemPrompt, opts.postVerdict) },
-          { role: 'user', content: cleanPrompt },
-        ],
-        max_tokens: opts.maxTokens ?? 512,
-        temperature: opts.temperature ?? 0.3,
-      }),
-    },
-    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 20_000, maxRetries: opts.maxRetries ?? 1, baseBackoffMs: opts.baseBackoffMs ?? 250 },
-  )
-  if (!resp.ok) {
-    recordUsage('reasoning', model, false)
-    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.reasoning }
-  }
-  const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
-  if (typeof text !== 'string' || !text.trim()) {
-    recordUsage('reasoning', model, false)
-    return { ok: false, code: 'malformed-response', message: 'Missing assistant text in NVIDIA response.', fallback: FALLBACKS.reasoning }
-  }
-  recordUsage('reasoning', model, true)
-  return { ok: true, data: { text: text.trim() }, model, feature: 'reasoning', simulated: false }
+  return chatChainCall('reasoning', resolveChatChain(), [
+    { role: 'system', content: buildAntiSpoilerSystemPrompt(opts.systemPrompt, opts.postVerdict) },
+    { role: 'user', content: cleanPrompt },
+  ], opts)
 }
 
 const ALLOWED_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp'])
@@ -359,41 +425,56 @@ export async function nvidiaVisionAnalyze(
   if (!input.imageBase64 || approxBytes > MAX_IMAGE_BYTES) {
     return { ok: false, code: 'invalid-input', message: 'Image exceeds 4 MB limit or is empty.', fallback: FALLBACKS.vision }
   }
-  const model = process.env.NVIDIA_VISION_MODEL?.trim() || DEFAULT_MODELS.vision
+  const model = resolveVisionChain()[0] ?? ''
   const key = process.env.NVIDIA_API_KEY!.trim()
-  const resp = await fetchWithRetry(
-    `${baseUrl()}/chat/completions`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: buildAntiSpoilerSystemPrompt('Describe visible evidence factually. Do not declare the alert malicious or benign.') },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: input.question.trim().slice(0, 1000) || 'List factual observations visible in this image.' },
-              { type: 'image_url', image_url: { url: `data:${input.mimeType};base64,${input.imageBase64}` } },
-            ],
-          },
-        ],
-        max_tokens: 512,
-      }),
-    },
-    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 25_000, maxRetries: opts.maxRetries ?? 1, baseBackoffMs: opts.baseBackoffMs ?? 250 },
-  )
-  if (!resp.ok) {
-    recordUsage('vision', model, false)
-    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.vision }
+  const attemptVision = async (m: string): Promise<NvidiaResult<{ text: string }>> => {
+    const resp = await fetchWithRetry(
+      `${baseUrl()}/chat/completions`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+          model: m,
+          messages: [
+            { role: 'system', content: buildAntiSpoilerSystemPrompt('Describe visible evidence factually. Do not declare the alert malicious or benign.') },
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: input.question.trim().slice(0, 1000) || 'List factual observations visible in this image.' },
+                { type: 'image_url', image_url: { url: `data:${input.mimeType};base64,${input.imageBase64}` } },
+              ],
+            },
+          ],
+          max_tokens: 512,
+        }),
+      },
+      { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 25_000, maxRetries: opts.maxRetries ?? 1, baseBackoffMs: opts.baseBackoffMs ?? 250 },
+    )
+    if (!resp.ok) {
+      const hardError = resp.code === 'upstream' && /HTTP 40[43]|no permission|not found|unknown/i.test(resp.message)
+      noteNvidiaModelResult(m, false, hardError ? resp.message : resp.code === 'upstream' ? '' : resp.message)
+      recordUsage('vision', m, false)
+      if (resp.code === 'quota') return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.vision }
+      return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.vision }
+    }
+    const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
+    if (typeof text !== 'string' || !text.trim()) {
+      noteNvidiaModelResult(m, false, 'malformed-response')
+      recordUsage('vision', m, false)
+      return { ok: false, code: 'malformed-response', message: 'Missing vision text in NVIDIA response.', fallback: FALLBACKS.vision }
+    }
+    noteNvidiaModelResult(m, true)
+    recordUsage('vision', m, true)
+    return { ok: true, data: { text: text.trim() }, model: m, feature: 'vision', simulated: false }
   }
-  const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
-  if (typeof text !== 'string' || !text.trim()) {
-    recordUsage('vision', model, false)
-    return { ok: false, code: 'malformed-response', message: 'Missing vision text in NVIDIA response.', fallback: FALLBACKS.vision }
+  // v255: vision chain walk (one hosted VL id today; the chain still
+  // exists so an env-pinned second id can take over on hard failure)
+  for (const m of resolveVisionChain()) {
+    const r = await attemptVision(m)
+    if (r.ok) return r
+    if (r.code === 'quota') return r
   }
-  recordUsage('vision', model, true)
-  return { ok: true, data: { text: text.trim() }, model, feature: 'vision', simulated: false }
+  return { ok: false, code: 'upstream', message: `Vision chain exhausted (${model || 'no model'}).`, fallback: FALLBACKS.vision }
 }
 
 /** Maxine Studio Voice NIM gRPC boundary — strictly deferred until hosted NIM endpoint is supplied. */
@@ -451,7 +532,7 @@ export function nvidiaPipecatConfig() {
 
 /** v253: plain reasoning-model text — the failover rung of the ai.ts
  *  chat ladder. system passes through verbatim; content caps mirror
- *  nvidiaReason. */
+ *  nvidiaReason. v255: walks the full chat chain (deep → fast → tiny). */
 export async function nvidiaChatText(
   input: { system: string; user: string },
   opts: CallOptions & { maxTokens?: number; temperature?: number } = {},
@@ -463,46 +544,19 @@ export async function nvidiaChatText(
   if (!user) {
     return { ok: false, code: 'invalid-input', message: 'Empty prompt.', fallback: FALLBACKS.reasoning }
   }
-  const model = (process.env.NVIDIA_REASON_MODEL?.trim() || process.env.NVIDIA_REASONING_MODEL?.trim()) || DEFAULT_MODELS.reasoning
-  const key = process.env.NVIDIA_API_KEY!.trim()
-  const resp = await fetchWithRetry(
-    `${baseUrl()}/chat/completions`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: system || 'You are a concise SOC training assistant.' },
-          { role: 'user', content: user },
-        ],
-        max_tokens: opts.maxTokens ?? 512,
-        temperature: opts.temperature ?? 0.3,
-      }),
-    },
-    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 20_000, maxRetries: opts.maxRetries ?? 1, baseBackoffMs: opts.baseBackoffMs ?? 250 },
-  )
-  if (!resp.ok) {
-    recordUsage('reasoning', model, false)
-    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.reasoning }
-  }
-  const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
-  if (typeof text !== 'string' || !text.trim()) {
-    recordUsage('reasoning', model, false)
-    return { ok: false, code: 'malformed-response', message: 'Missing assistant text in NVIDIA response.', fallback: FALLBACKS.reasoning }
-  }
-  recordUsage('reasoning', model, true)
-  return { ok: true, data: { text: text.trim() }, model, feature: 'reasoning', simulated: false }
+  return chatChainCall('reasoning', resolveChatChain(), [
+    { role: 'system', content: system || 'You are a concise SOC training assistant.' },
+    { role: 'user', content: user },
+  ], opts)
 }
 
 /** Voice/Copilot conversational chat — Nemotron FIRST for spoken turns.
- *  Model: NVIDIA_VOICE_MODEL override, else the supported Nemotron
- *  default above. Short caller timeout, no retries by default: a spoken
- *  answer that arrives late is worse than an honest bounded fallback.
- *  Vision (NVIDIA_VISION_MODEL) and deep reasoning
- *  (NVIDIA_REASONING_MODEL) stay separate. */
+ *  v255: walks the VOICE chain (lightning first for the 12 s spoken
+ *  budget → ultra → decision-8b); NVIDIA_VOICE_MODEL pins the head.
+ *  Short caller timeout, no retries by default: a spoken answer
+ *  that arrives late is worse than an honest bounded fallback. */
 export function nvidiaVoiceModel(): string {
-  return process.env.NVIDIA_VOICE_MODEL?.trim() || DEFAULT_MODELS.voice
+  return resolveVoiceChain()[0] ?? DEFAULT_MODELS.voice
 }
 
 export async function nvidiaVoiceChat(
@@ -516,36 +570,10 @@ export async function nvidiaVoiceChat(
   if (!user) {
     return { ok: false, code: 'invalid-input', message: 'Empty prompt.', fallback: FALLBACKS.reasoning }
   }
-  const model = nvidiaVoiceModel()
-  const key = process.env.NVIDIA_API_KEY!.trim()
-  const resp = await fetchWithRetry(
-    `${baseUrl()}/chat/completions`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: system || 'You are a concise SOC training assistant. Answer in short spoken sentences.' },
-          { role: 'user', content: user },
-        ],
-        max_tokens: opts.maxTokens ?? 320,
-        temperature: opts.temperature ?? 0.3,
-      }),
-    },
-    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 12_000, maxRetries: opts.maxRetries ?? 0, baseBackoffMs: opts.baseBackoffMs ?? 250 },
-  )
-  if (!resp.ok) {
-    recordUsage('reasoning', model, false)
-    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.reasoning }
-  }
-  const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
-  if (typeof text !== 'string' || !text.trim()) {
-    recordUsage('reasoning', model, false)
-    return { ok: false, code: 'malformed-response', message: 'Missing assistant text in NVIDIA response.', fallback: FALLBACKS.reasoning }
-  }
-  recordUsage('reasoning', model, true)
-  return { ok: true, data: { text: text.trim() }, model, feature: 'reasoning', simulated: false }
+  return chatChainCall('reasoning', resolveVoiceChain(), [
+    { role: 'system', content: system || 'You are a concise SOC training assistant. Answer in short spoken sentences.' },
+    { role: 'user', content: user },
+  ], { ...opts, maxTokens: opts.maxTokens ?? 320, timeoutMs: opts.timeoutMs ?? 12_000, maxRetries: opts.maxRetries ?? 0 })
 }
 
 const MAX_ASR_AUDIO_BYTES = 8 * 1024 * 1024
@@ -572,7 +600,7 @@ export async function nvidiaAsrTranscribe(
   if (!bytes.length || bytes.length > MAX_ASR_AUDIO_BYTES) {
     return { ok: false, code: 'invalid-input', message: 'Audio exceeds 8 MB limit or is empty.', fallback: FALLBACKS.asr }
   }
-  const model = process.env.NVIDIA_ASR_MODEL?.trim() || DEFAULT_MODELS.asr
+  const model = resolveAsrModel()
   const key = process.env.NVIDIA_API_KEY!.trim()
   // OpenAI-compatible transcriptions: multipart form-data with the blob
   const form = new FormData()
@@ -655,7 +683,7 @@ export async function nvidiaTtsSynthesize(
   if (!text) {
     return { ok: false, code: 'invalid-input', message: 'Empty text.', fallback: FALLBACKS.tts }
   }
-  const model = process.env.NVIDIA_TTS_MODEL?.trim() || DEFAULT_MODELS.tts
+  const model = resolveTtsModel()
   const key = process.env.NVIDIA_API_KEY!.trim()
   const voice = process.env.NVIDIA_TTS_VOICE?.trim() || input.voice?.trim() || 'default'
   const speed = Math.min(1.6, Math.max(0.5, Number(input.speed) || 1))
