@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { analyzeAssistantDialogue, extractValidTopic, lessonRelevanceScore, normalizeAssistantDialogue } from '../src/lib/soc/assistant-dialogue'
 import { conversationalCommand, routeVoiceCommand } from '../src/lib/soc/voice-intents'
 import { retrieveLessonContent, runAiTask } from '../src/lib/soc/ai-tasks'
@@ -101,6 +101,16 @@ describe('advanced voice dialogue NLU — exact reported transcripts', () => {
 })
 
 describe('NVIDIA provider error taxonomy and chain stopping', () => {
+  // v256 test isolation: this block sets NVIDIA_API_KEY and marks rungs
+  // broken (the 404-walk pin). Both MUST be restored afterwards — the
+  // suite runs in one process, and a leaked key or a lightning rung
+  // left broken-for-an-hour silently shortens OTHER files' chain walks
+  // (the v230 8-usage-row pin lost two rungs to exactly this leak).
+  const savedEnv = { ...process.env }
+  afterEach(() => {
+    process.env = { ...savedEnv }
+    __resetNvidiaModelStateForTests()
+  })
   test('network failure stops after first rung with cause and action', async () => {
     process.env.NVIDIA_API_KEY = 'test-key-not-real'
     __resetNvidiaModelStateForTests()
