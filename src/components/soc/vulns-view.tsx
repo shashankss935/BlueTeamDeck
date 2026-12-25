@@ -885,7 +885,7 @@ function AssetsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
 
   return (
     <div className="overflow-hidden rounded-lg border border-sd-line">
-      <div className="max-h-[70vh] overflow-y-auto">
+      <div className="max-h-[70vh] overflow-auto">
         <table className="w-full min-w-[900px] border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
             <tr className="border-b border-sd-line">
@@ -1097,7 +1097,7 @@ function ScansTab({ nowMs }: { nowMs: number }) {
 
       {/* history */}
       <Panel title="Scan history" right={<span className="text-[10px] text-sd-sec-dim">{history.length} runs</span>}>
-        <div className="max-h-[40vh] overflow-y-auto">
+        <div className="max-h-[40vh] overflow-auto">
           <table className="w-full min-w-[720px] border-collapse text-left">
             <thead className="sticky top-0 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
               <tr className="border-b border-sd-line">

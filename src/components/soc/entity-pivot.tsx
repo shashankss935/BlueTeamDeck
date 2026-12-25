@@ -191,16 +191,16 @@ export function EntityPivotDrawer() {
   const section = (
     title: ReactNode, count: number, icon: ReactNode, rows: ReactNode[], empty: string,
   ) => (
-    <section className="border-t border-line-subtle px-4 py-3">
+    <section className="border-t border-sd-line px-4 py-3">
       <div className="mb-2 flex items-center gap-1.5">
         {icon}
-        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink-3">{title}</span>
-        <span className="ml-auto font-mono text-[10px] tabular-nums text-ink-3">{count}</span>
+        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-sd-sec-mid">{title}</span>
+        <span className="ml-auto font-mono text-[10px] tabular-nums text-sd-sec-mid">{count}</span>
       </div>
       {rows.length ? (
         <div className="space-y-1.5">{rows}</div>
       ) : (
-        <p className="text-[10px] leading-relaxed text-ink-3">{empty}</p>
+        <p className="text-[10px] leading-relaxed text-sd-sec-mid">{empty}</p>
       )}
     </section>
   )
@@ -211,39 +211,39 @@ export function EntityPivotDrawer() {
       <div className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-[2px]" onClick={close} aria-hidden />
       <aside
         role="dialog" aria-label={`Entity pivot — ${value}`}
-        className="fixed bottom-0 right-0 top-0 z-[71] flex w-[min(400px,92vw)] flex-col border-l border-line-strong bg-surface shadow-[var(--shadow-elevated)]"
+        className="fixed bottom-0 right-0 top-0 z-[71] flex w-[min(400px,92vw)] flex-col border-l border-sd-line bg-sd-surface shadow-[var(--shadow-elevated)]"
       >
         {/* header — identity */}
-        <div className="flex items-start gap-2.5 border-b border-line-subtle px-4 py-3.5">
-          <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-md border border-line-subtle bg-inset text-accent">
+        <div className="flex items-start gap-2.5 border-b border-sd-line px-4 py-3.5">
+          <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-md border border-sd-line bg-sd-base text-sd-cobalt-text">
             <meta.icon className="h-4.5 w-4.5" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-ink-3">
+            <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-sd-sec-mid">
               <Lens k="entity-pivot">{meta.label} · entity pivot</Lens>
             </div>
-            <div className="truncate font-mono text-[13px] font-bold text-ink" title={value}>{value}</div>
+            <div className="truncate font-mono text-[13px] font-bold text-sd-ink" title={value}>{value}</div>
           </div>
-          <button onClick={copy} title="Copy value" className="rounded p-1.5 text-ink-3 hover:bg-inset hover:text-ink">
-            <Copy className={cn('h-3.5 w-3.5', copied && 'text-sev-low')} />
+          <button onClick={copy} title="Copy value" className="rounded p-1.5 text-sd-sec-mid hover:bg-sd-base hover:text-sd-ink">
+            <Copy className={cn('h-3.5 w-3.5', copied && 'text-sd-sevlow-deep')} />
           </button>
-          <button onClick={close} aria-label="Close entity pivot" className="rounded p-1.5 text-ink-3 hover:bg-inset hover:text-ink">
+          <button onClick={close} aria-label="Close entity pivot" className="rounded p-1.5 text-sd-sec-mid hover:bg-sd-base hover:text-sd-ink">
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* cross-module actions */}
-        <div className="flex flex-wrap gap-1.5 border-b border-line-subtle px-4 py-2.5">
-          <button onClick={filterQueue} className="inline-flex items-center gap-1 rounded border border-line-subtle bg-inset px-2 py-1 text-[10px] font-semibold text-ink-2 hover:border-accent hover:text-accent">
+        <div className="flex flex-wrap gap-1.5 border-b border-sd-line px-4 py-2.5">
+          <button onClick={filterQueue} className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-base px-2 py-1 text-[10px] font-semibold text-sd-ink-2 hover:border-sd-cobalt-deep hover:text-sd-cobalt-text">
             <Filter className="h-3 w-3" /> Filter queue
           </button>
-          <button onClick={viewOnWire} className="inline-flex items-center gap-1 rounded border border-line-subtle bg-inset px-2 py-1 text-[10px] font-semibold text-ink-2 hover:border-accent hover:text-accent">
+          <button onClick={viewOnWire} className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-base px-2 py-1 text-[10px] font-semibold text-sd-ink-2 hover:border-sd-cobalt-deep hover:text-sd-cobalt-text">
             <Network className="h-3 w-3" /> View on wire
           </button>
-          <button onClick={runIntel} className="inline-flex items-center gap-1 rounded border border-line-subtle bg-inset px-2 py-1 text-[10px] font-semibold text-ink-2 hover:border-accent hover:text-accent">
+          <button onClick={runIntel} className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-base px-2 py-1 text-[10px] font-semibold text-sd-ink-2 hover:border-sd-cobalt-deep hover:text-sd-cobalt-text">
             <Globe className="h-3 w-3" /> Run in Intel
           </button>
-          <button onClick={openHunt} title="Open the hunt board — its hypothesis generator works this same live pool" className="inline-flex items-center gap-1 rounded border border-line-subtle bg-inset px-2 py-1 text-[10px] font-semibold text-ink-2 hover:border-accent hover:text-accent">
+          <button onClick={openHunt} title="Open the hunt board — its hypothesis generator works this same live pool" className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-base px-2 py-1 text-[10px] font-semibold text-sd-ink-2 hover:border-sd-cobalt-deep hover:text-sd-cobalt-text">
             <Target className="h-3 w-3" /> Open in Hunt
           </button>
         </div>
@@ -253,37 +253,37 @@ export function EntityPivotDrawer() {
           {/* v113 — XDR merged timeline: every domain's sightings for this
               entity in one time-ordered narrative (XDR correlation view) */}
           {section(
-            'XDR merged timeline', xdrTimeline.timeline.length, <Boxes className="h-3.5 w-3.5 text-ink-3" />,
+            'XDR merged timeline', xdrTimeline.timeline.length, <Boxes className="h-3.5 w-3.5 text-sd-sec-mid" />,
             xdrTimeline.timeline.map((r, i) => (
-              <div key={`${r.t}-${i}`} className="flex items-start gap-1.5 rounded border border-line-subtle bg-inset px-2 py-1.5 text-[10px] leading-snug">
+              <div key={`${r.t}-${i}`} className="flex items-start gap-1.5 rounded border border-sd-line bg-sd-base px-2 py-1.5 text-[10px] leading-snug">
                 <span className={`shrink-0 bevel-tag px-1 py-0.5 text-[9px] font-bold uppercase ${DOMAIN_TONE[r.domain] ?? 'bg-sd-line text-sd-sec-strong'}`}>{r.domain}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="font-mono text-[9px] text-ink-3">{new Date(r.t).toISOString().replace('T', ' ').substring(0, 19)}Z</span>
-                  <span className="mt-0.5 block truncate text-ink-2" title={r.detail}>{r.detail}</span>
+                  <span className="font-mono text-[9px] text-sd-sec-mid">{new Date(r.t).toISOString().replace('T', ' ').substring(0, 19)}Z</span>
+                  <span className="mt-0.5 block truncate text-sd-ink-2" title={r.detail}>{r.detail}</span>
                 </span>
               </div>
             )),
             'No cross-domain sightings to merge yet.',
           )}
           {section(
-            'Live alerts', alertRows.length, <Database className="h-3.5 w-3.5 text-ink-3" />,
+            'Live alerts', alertRows.length, <Database className="h-3.5 w-3.5 text-sd-sec-mid" />,
             alertRows.map((a) => (
               <button
                 key={a.id} onClick={() => openTriage(a.id)}
-                className="block w-full rounded border border-line-subtle bg-inset px-2 py-1.5 text-left hover:border-accent"
+                className="block w-full rounded border border-sd-line bg-sd-base px-2 py-1.5 text-left hover:border-sd-cobalt-deep"
               >
                 <span className="flex items-center gap-1.5">
                   <SeverityBadge s={a.severity} />
-                  <span className="font-mono text-[9px] text-ink-3">{a.id}</span>
-                  <span className="ml-auto text-[9px] text-ink-3">{timeAgo(a.createdAt)}</span>
+                  <span className="font-mono text-[9px] text-sd-sec-mid">{a.id}</span>
+                  <span className="ml-auto text-[9px] text-sd-sec-mid">{timeAgo(a.createdAt)}</span>
                 </span>
-                <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-ink-2">{a.title}</span>
+                <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-sd-ink-2">{a.title}</span>
               </button>
             )),
             isIp ? 'No live alert carries this IP right now (rolling retention applies).' : 'No live alert mentions this value right now (rolling retention applies).',
           )}
           {section(
-            <><Lens k="mitre">MITRE ATT&CK</Lens> coverage</>, mitreHeat.rows.length, <Flame className="h-3.5 w-3.5 text-ink-3" />,
+            <><Lens k="mitre">MITRE ATT&CK</Lens> coverage</>, mitreHeat.rows.length, <Flame className="h-3.5 w-3.5 text-sd-sec-mid" />,
             mitreHeat.rows.map(([tactic, cell]) => (
               <div
                 key={tactic}
@@ -294,8 +294,8 @@ export function EntityPivotDrawer() {
                   background: `rgba(244, 63, 94, ${0.04 + 0.16 * (mitreHeat.max ? cell.count / mitreHeat.max : 0)})`,
                 }}
               >
-                <span className="truncate text-[10px] font-semibold text-ink-2">{tactic}</span>
-                <span className="shrink-0 font-mono text-[9px] text-ink-3">
+                <span className="truncate text-[10px] font-semibold text-sd-ink-2">{tactic}</span>
+                <span className="shrink-0 font-mono text-[9px] text-sd-sec-mid">
                   {cell.count}× {cell.techniques.size ? `· ${[...cell.techniques].slice(0, 3).join(' ')}` : ''}
                 </span>
               </div>
@@ -303,18 +303,18 @@ export function EntityPivotDrawer() {
             'No ATT&CK-mapped activity for this entity yet.',
           )}
           {section(
-            'Hunt-grade signals', huntRows.length, <Target className="h-3.5 w-3.5 text-ink-3" />,
+            'Hunt-grade signals', huntRows.length, <Target className="h-3.5 w-3.5 text-sd-sec-mid" />,
             huntRows.map(({ a, queries }) => (
               <button
                 key={a.id} onClick={() => openTriage(a.id)}
-                className="block w-full rounded border border-line-subtle bg-inset px-2 py-1.5 text-left hover:border-accent"
+                className="block w-full rounded border border-sd-line bg-sd-base px-2 py-1.5 text-left hover:border-sd-cobalt-deep"
               >
                 <span className="flex items-center gap-1.5">
                   <SeverityBadge s={a.severity} />
-                  <span className="truncate text-[11px] leading-snug text-ink-2">{a.title}</span>
+                  <span className="truncate text-[11px] leading-snug text-sd-ink-2">{a.title}</span>
                 </span>
                 {queries.length ? (
-                  <span className="mt-1 block truncate font-mono text-[9px] text-ink-3" title={`${queries[0].engine} — ${queries[0].finds}`}>
+                  <span className="mt-1 block truncate font-mono text-[9px] text-sd-sec-mid" title={`${queries[0].engine} — ${queries[0].finds}`}>
                     {queries[0].label}: {queries[0].query}
                   </span>
                 ) : null}
@@ -323,35 +323,35 @@ export function EntityPivotDrawer() {
             'Nothing hunt-grade (L3-suitable) references this entity right now.',
           )}
           {section(
-            'Incidents', incidentRows.length, <Building2 className="h-3.5 w-3.5 text-ink-3" />,
+            'Incidents', incidentRows.length, <Building2 className="h-3.5 w-3.5 text-sd-sec-mid" />,
             incidentRows.map((i) => (
               <button
                 key={i.id} onClick={() => openIncident(i.id)}
-                className="block w-full rounded border border-line-subtle bg-inset px-2 py-1.5 text-left hover:border-accent"
+                className="block w-full rounded border border-sd-line bg-sd-base px-2 py-1.5 text-left hover:border-sd-cobalt-deep"
               >
                 <span className="flex items-center gap-1.5">
                   <SeverityBadge s={i.severity} />
-                  <span className="truncate text-[11px] font-semibold text-ink-2">{i.title}</span>
-                  <span className="ml-auto shrink-0 text-[9px] text-ink-3">{i.status}</span>
+                  <span className="truncate text-[11px] font-semibold text-sd-ink-2">{i.title}</span>
+                  <span className="ml-auto shrink-0 text-[9px] text-sd-sec-mid">{i.status}</span>
                 </span>
               </button>
             )),
             'No incident case links to this entity yet.',
           )}
           {section(
-            'Wire packets', packetRows.length, <Box className="h-3.5 w-3.5 text-ink-3" />,
+            'Wire packets', packetRows.length, <Box className="h-3.5 w-3.5 text-sd-sec-mid" />,
             packetRows.map((p) => (
               <button
                 key={`${p.no}-${p.t}`} onClick={() => { setView('network'); close(); }}
-                className="block w-full rounded border border-line-subtle bg-inset px-2 py-1.5 text-left font-mono text-[10px] text-ink-2 hover:border-accent"
+                className="block w-full rounded border border-sd-line bg-sd-base px-2 py-1.5 text-left font-mono text-[10px] text-sd-ink-2 hover:border-sd-cobalt-deep"
               >
                 <span className="flex items-center gap-1.5">
-                  <span className="shrink-0 text-ink-3">#{p.no}</span>
-                  <span className="shrink-0 font-bold uppercase text-accent">{p.proto}</span>
-                  <span className="truncate">{p.src}:{p.sport} <ArrowRight className="inline h-2.5 w-2.5 text-ink-3" /> {p.dst}:{p.dport}</span>
+                  <span className="shrink-0 text-sd-sec-mid">#{p.no}</span>
+                  <span className="shrink-0 font-bold uppercase text-sd-cobalt-text">{p.proto}</span>
+                  <span className="truncate">{p.src}:{p.sport} <ArrowRight className="inline h-2.5 w-2.5 text-sd-sec-mid" /> {p.dst}:{p.dport}</span>
                   {p.ioc ? <span className="ml-auto shrink-0 rounded bg-sev-critical/15 px-1 text-[9px] font-bold uppercase text-sev-critical">ioc</span> : null}
                 </span>
-                <span className="mt-0.5 block truncate text-[9px] text-ink-3">{p.info}</span>
+                <span className="mt-0.5 block truncate text-[9px] text-sd-sec-mid">{p.info}</span>
               </button>
             )),
             isIp ? 'No captured frame to/from this IP in the current ring.' : 'No captured frame mentions this value in the current ring.',
@@ -359,7 +359,7 @@ export function EntityPivotDrawer() {
         </div>
 
         {/* footer — coverage line */}
-        <div className="border-t border-line-subtle px-4 py-2 text-[9px] text-ink-3">
+        <div className="border-t border-sd-line px-4 py-2 text-[9px] text-sd-sec-mid">
           {alertRows.length + incidentRows.length + packetRows.length > 0
             ? `${alertRows.length} alert${alertRows.length === 1 ? '' : 's'} · ${incidentRows.length} incident${incidentRows.length === 1 ? '' : 's'} · ${packetRows.length} packet${packetRows.length === 1 ? '' : 's'} across modules — newest first`
             : 'No cross-module hits — a clean indicator so far. Intel lookup adds external context.'}
@@ -376,5 +376,5 @@ export function EntityPivotDrawer() {
 
 /** small helper for click-affordance styling on entity cells */
 export function entityCellClass(extra?: string): string {
-  return cn('cursor-pointer hover:text-accent hover:underline decoration-dotted underline-offset-2', extra)
+  return cn('cursor-pointer hover:text-sd-cobalt-text hover:underline decoration-dotted underline-offset-2', extra)
 }

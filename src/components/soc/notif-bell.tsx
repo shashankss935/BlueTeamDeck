@@ -113,7 +113,7 @@ export function NotifBell() {
 
       {open ? (
         <div
-          className="glass-pop absolute right-0 top-9 z-50 w-80 overflow-hidden rounded-xl border border-sd-line sm:w-96"
+          className="glass-pop absolute right-0 top-9 z-50 max-h-[min(32rem,calc(100dvh-5rem))] w-[min(20rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-sd-line sm:w-96"
           role="dialog"
           aria-label="Notification Center"
         >

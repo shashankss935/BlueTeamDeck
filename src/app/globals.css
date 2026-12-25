@@ -1501,3 +1501,5 @@ button { overflow-wrap: anywhere; }
   header button, header select { min-height: 32px; }
   main { overflow-x: clip; }
 }
+
+.rail-btn .rm, .rail-btn .rm-hint { grid-column: 2; grid-row: 1; }

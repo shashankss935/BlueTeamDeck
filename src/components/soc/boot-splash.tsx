@@ -24,7 +24,7 @@ export function BootSplash({ headline }: { headline: string }) {
       <div className="eyebrow">{headline}</div>
 
       {/* skeleton rule — shimmer belongs to real loading only */}
-      <div className="h-1 w-80 overflow-hidden rounded-full border border-line bg-surface2">
+      <div className="h-1 w-80 overflow-hidden rounded-full border border-sd-line bg-sd-surface">
         <div className="xp-shimmer h-full rounded-full bg-cobalt" />
       </div>
     </div>

@@ -674,7 +674,7 @@ export function SocApp() {
       data-density={shellDensity}
       data-critedge={critEdge ? '1' : undefined}
       data-engine-live={engineLive ? '1' : undefined}
-      className="relative flex h-screen flex-col overflow-hidden bg-transparent font-sans text-sd-ink"
+      className="relative flex h-dvh flex-col overflow-hidden bg-transparent font-sans text-sd-ink"
     >
       {/* v221 Live-Ops: the ambient desk layer — drifting glows + faint
           grid + engine scanline + critical-edge pulse. CSS-owned motion,
@@ -804,7 +804,7 @@ export function SocApp() {
         {user?.isGuest ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-sd-cobalt/30 bg-sd-cobalt/10 px-3 py-1.5 text-[11.5px] sm:px-4" role="status">
             <span className="font-bold">Guest profile</span>
-            <span className="text-sd-sec-mid">{user.guestAllowedModules?.length ? `This link is limited to: ${user.guestAllowedModules.join(', ')}. Other modules answer "not available on this guest link".` : 'Full learner access to check all modules — temporary and isolated, not the admin account.'}{user.guestExpiresAt ? ` Expires ${new Date(user.guestExpiresAt).toLocaleString()}.` : ''}</span>
+            <span className="text-sd-sec-mid">{user.guestAllowedModules?.length ? `This link is limited to: ${user.guestAllowedModules.map((id) => navItems.find((n) => n.id === id)?.label ?? id).join(', ')}.` : 'Full learner access to check all modules — temporary and isolated, not the admin account.'}{user.guestExpiresAt ? ` Expires ${new Date(user.guestExpiresAt).toLocaleString()}.` : ''}</span>
             <button
               className="ml-auto rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[10px] font-semibold hover:border-sd-cobalt-deep/50"
               onClick={async () => {
@@ -954,7 +954,7 @@ export function SocApp() {
                   className={cn('h-3 w-3 shrink-0', (progress?.streak ?? 0) >= 3 ? 'flame-flicker text-sd-orange-btn' : 'text-sd-sec-dim')}
                   aria-hidden
                 />
-                Seat <strong className="text-sd-sec-strong">{seatSpec?.label ?? 'Mixed'}</strong> · Estate <strong className="text-sd-sec-strong">{estateSpec ? estateSpec.key : 'All estates'}</strong>
+                Seat <strong className="text-sd-sec-strong">{seatSpec?.label ?? 'Mixed'}</strong> · Estate <strong className="text-sd-sec-strong">{estateSpec ? estateSpec.key.replaceAll('_', ' ') : 'All estates'}</strong>
               </p>
               <p>Streak <strong className="text-sd-sec-strong">{progress?.streak ?? 0}</strong> · XP <strong className="font-mono tabular-nums text-sd-sec-strong"><CountUp to={totalXp} /></strong></p>
             </div>
@@ -996,7 +996,7 @@ export function SocApp() {
                   ) : autoFeed?.active ? (
                     <div className="mb-1.5 rounded border border-sd-mint-deep bg-sd-mint-wash/30 px-1.5 py-1 leading-snug text-sd-mint-text">Built-in auto feed is live — the platform generates this queue itself over HTTP polling (no companion engine process needed). The live push stream is connecting…</div>
                   ) : (
-                    <div className="mb-1.5 rounded border border-sd-sevhigh-text bg-sd-sevhigh-ink/30 px-1.5 py-1 leading-snug text-sd-sevhigh">No companion engine on this host (serverless) — the platform streams live state over HTTP. Attach a remote engine via SOC_ENGINE_URL for the realtime feed.</div>
+                    <div className="mb-1.5 rounded border border-sd-sevhigh-text bg-sd-sevhigh-ink/30 px-1.5 py-1 leading-snug text-sd-sevhigh">No companion engine on this host (serverless) — the platform streams live state over HTTP. The live feed reconnects automatically when available.</div>
                   )
                 ) : null}
                 <div>generated <span className="font-mono text-sd-cobalt">{engine.generated}</span> alerts</div>

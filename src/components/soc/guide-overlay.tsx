@@ -214,7 +214,7 @@ export function GuideOverlay({ view }: { view: SocView }) {
                       onClick={() => takeMeThere(step.anchor)}
                       className="flex items-center gap-1 rounded border border-sd-mint/40 bg-sd-mint/10 px-2 py-0.5 text-[10px] font-semibold text-sd-mint-text hover:bg-sd-mint/20"
                     >
-                      Take me there → <span className="font-mono text-[9px] text-sd-mint/60">{step.anchor}</span>
+                      Take me there →
                     </button>
                   ) : null}
                 </div>

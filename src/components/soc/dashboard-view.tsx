@@ -381,7 +381,7 @@ export function DashboardView() {
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => setView('triage')}>
-            <Radar className="mr-1.5 h-3.5 w-3.5" /> Go triage
+            <Radar className="mr-1.5 h-3.5 w-3.5" /> Open Alert Triage
           </Button>
         </div>
       </div>
@@ -400,7 +400,7 @@ export function DashboardView() {
           <span>2 · SLA watchlist — the clock decides urgency. <span tabIndex={0} className="cursor-help text-sd-sec-strong underline decoration-sd-line decoration-dotted underline-offset-2" title="SLA ≠ severity ≠ verdict — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.">SLA ≠ severity ≠ verdict</span></span>
           <span>3 · Severity &amp; source mix — what is hitting us, from where.</span>
           {seatMode !== 'off' || estateMode !== 'off' ? (
-            <span className="text-sd-cobalt-text">Your queue is seat/estate-shaped{seatMode !== 'off' ? ` (${seatMode === 'MIXED' ? 'Mixed seat' : seatMode.replaceAll('_', ' ')})` : ''}{estateMode !== 'off' ? ` · ${estateMode === 'all_rotating' ? 'All estates rotating' : `${estateMode} estate`}` : ''} — the mix you see is the lane you set in Triage.</span>
+            <span className="text-sd-cobalt-text">Your queue is seat/estate-shaped{seatMode !== 'off' ? ` (${seatMode === 'MIXED' ? 'Mixed seat' : seatMode === 'L1_60_40' ? 'L1 seat' : seatMode === 'L2_50_50' ? 'L2 seat' : seatMode === 'L3_20_80' ? 'L3 seat' : 'Mixed seat'})` : ''}{estateMode !== 'off' ? ` · ${estateMode === 'all_rotating' ? 'All estates rotating' : `${estateMode} estate`}` : ''} — the mix you see is the lane you set in Triage.</span>
           ) : null}
         </div>
       ) : null}
@@ -485,7 +485,7 @@ export function DashboardView() {
         {slaRows.length ? (
           <div className="overflow-x-auto">
             {/* column header */}
-            <div className="grid min-w-[640px] grid-cols-[86px_minmax(220px,1fr)_110px_96px_170px] items-center gap-x-3 border-b border-sd-line/80 px-3 pb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-sd-sec-dim">
+            <div className="grid min-w-[640px] grid-cols-[96px_minmax(220px,1fr)_110px_96px_150px] items-center gap-x-3 border-b border-sd-line/80 px-3 pb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-sd-sec-dim">
               <span>Severity</span>
               <span>Detection</span>
               <span >Asset</span>
@@ -499,7 +499,7 @@ export function DashboardView() {
                   key={r.alert.id}
                   onClick={() => { selectAlert(r.alert.id); setView('triage') }}
                   title={`Open ${r.alert.id} in the triage workspace`}
-                  className="group relative grid min-w-[640px] w-full grid-cols-[86px_minmax(220px,1fr)_110px_96px_170px] items-center gap-x-3 border-b border-sd-line/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-sd-line/30"
+                  className="group relative grid min-w-[640px] w-full grid-cols-[96px_minmax(220px,1fr)_110px_96px_150px] items-center gap-x-3 border-b border-sd-line/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-sd-line/30"
                 >
                   {/* severity rail */}
                   <span aria-hidden className={cn('absolute inset-y-0 left-0 w-0.5', RAIL[r.alert.severity] ?? 'bg-sd-sec-dim')} />

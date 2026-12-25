@@ -157,7 +157,7 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
   const numeric = typeof value === 'number' ? value : null
   const counted = useCountUp(numeric ?? 0)
   return (
-    <div className="card-hover card-spotlight glass-card flex h-full min-h-[164px] flex-col rounded-xl p-4">
+    <div className="card-hover card-spotlight glass-card flex h-full min-h-[128px] flex-col rounded-xl p-3 sm:min-h-[164px] sm:p-4">
       <div className="flex items-start justify-between">
         <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-sd-sec-mid">{label}</div>
         {icon ? (
@@ -209,8 +209,8 @@ export function Panel({ title, right, children, className }: {
   return (
     <div className={cn('panel-hover card-spotlight glass-card overflow-hidden rounded-xl', className)}>
       {title ? (
-        <div className="relative flex items-center justify-between border-b border-sd-line px-4 py-3">
-          <h3 className="text-[13px] font-semibold tracking-wide text-sd-ink">{title}</h3>
+        <div className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-sd-line px-4 py-3">
+          <h3 className="min-w-0 flex-1 text-[13px] font-semibold tracking-wide text-sd-ink">{title}</h3>
           {right}
         </div>
       ) : null}
@@ -221,7 +221,7 @@ export function Panel({ title, right, children, className }: {
 
 export function EmptyState({ icon, title, hint }: { icon?: ReactNode; title: string; hint?: string }) {
   return (
-    <div className="animate-fade-up flex flex-col items-center justify-center gap-2 p-8 text-center">
+    <div className="animate-fade-up flex flex-col items-center justify-center gap-2 p-6 text-center sm:p-8">
       {icon ? <div className="text-sd-sec-mid">{icon}</div> : null}
       <div className="text-sm font-medium text-sd-sec">{title}</div>
       {hint ? <div className="max-w-sm text-xs text-sd-sec-mid">{hint}</div> : null}

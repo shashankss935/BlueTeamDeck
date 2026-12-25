@@ -185,8 +185,7 @@ export function AcademyView() {
             <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-sd-cobalt/30 bg-sd-cobalt/10">
               <GraduationCap className="h-5 w-5 text-sd-cobalt-text" />
             </span>
-            SOC Academy
-            <span className="rounded-md border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.14em] text-sd-cobalt-text">6.0</span>
+            Academy
           </h1>
           <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-sd-sec-mid">
             {CAREER_PATHS.length} career paths · {ACADEMY_TRACKS.length} courses — {TOTAL_LESSONS} lessons in {totalModules} modules (~{TOTAL_MINUTES} min) with worked

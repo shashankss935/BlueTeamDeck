@@ -125,7 +125,7 @@ export function DataTable<T>(props: {
   const {
     rows, columns, getRowId, ariaLabel, search, facets = [], baseSort, defaultSort = null,
     expanded, onRowClick, rowTone, loading, emptyIcon, emptyTitle, emptyHint, footer,
-    viewportClass = 'max-h-[64vh]', minWidthClass = 'min-w-[880px]',
+    viewportClass = 'md:max-h-[64vh]', minWidthClass = 'min-w-[720px] md:min-w-[880px]',
   } = props
 
   const [query, setQuery] = useState('')
