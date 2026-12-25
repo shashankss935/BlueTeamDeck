@@ -28,12 +28,13 @@ import { readVoiceSettings } from '@/lib/soc/tutor-voice'
 // v206 VOICE-FALLBACK: browser-native speechSynthesis TTS + the server-route
 // health flag — narration must keep SPEAKING when the paid TTS route is not
 // configured (503 on keyless hosts) or unreachable.
-import { speakSentenceQueueBrowser, pauseBrowserTts, resumeBrowserTts, stopBrowserTts, isServerTtsDown, markServerTtsDown } from '@/lib/soc/browser-tts'
+import { speakSentenceQueueBrowser, isServerTtsDown, markServerTtsDown } from '@/lib/soc/browser-tts'
 import { storedGuideMode, GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 // v206 VOICE-FALLBACK: a chapter speaks as SENTENCES in the browser engine —
 // speechSynthesis can die silently on very long single utterances (Chrome's
 // remote-voice cutoff) and pause/stop only land between chunks.
 import { splitSpokenSentences } from '@/lib/soc/voice-pipeline'
+import { claimSpeech, stopAllSpeech, pauseSpeech, resumeSpeech, shouldDiscardLateAudio } from '@/lib/soc/speech-arbiter'
 
 /* ---------------- TTS fetch + playback ---------------- */
 
@@ -91,8 +92,7 @@ export function useNarrationPlayer(chapters: NarrationChapter[], opts?: { onChap
     chapterRef.current = 0
     setChapter(0)
     setState('idle')
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
-    stopBrowserTts() // v206 VOICE-FALLBACK: a trailing browser sentence from the OLD lesson dies with it
+    stopAllSpeech() // two-voices fix: old lesson voice dies app-wide
     browserTtsRef.current = false
   }, [chapters])
 
@@ -110,12 +110,17 @@ export function useNarrationPlayer(chapters: NarrationChapter[], opts?: { onChap
     // advance, stop and the lesson-view sync behave identically whichever
     // engine spoke.
     const mySeq = ++chapterSeqRef.current
+    // Two-voices fix: narration claims the one app-wide voice;
+    // claiming silences hub/Q&A/browser speech, and being
+    // superseded parks this player instead of overlapping.
+    const claim = claimSpeech(ch.text, { owner: 'narration', onSuperseded: () => { if (chapterSeqRef.current === mySeq) { playingRef.current = false; setState('idle') } } })
+    if (!claim) return
     const speakChapterInBrowser = async (): Promise<void> => {
       browserTtsRef.current = true
       setState('playing')
       // rate stays at the helper's default 1 — speechSynthesis pacing already
       // lands close to the tutor's lecture register.
-      const r = await speakSentenceQueueBrowser(splitSpokenSentences(ch.text), { isAlive: () => playingRef.current && chapterSeqRef.current === mySeq })
+      const r = await speakSentenceQueueBrowser(splitSpokenSentences(ch.text), { isAlive: () => playingRef.current && chapterSeqRef.current === mySeq, claim })
       if (r === 'halted') return // stop()/skip()/new lesson retired it — that path owns the state
       if (!playingRef.current) { setState('idle'); return }
       const next = chapterRef.current + 1
@@ -131,20 +136,24 @@ export function useNarrationPlayer(chapters: NarrationChapter[], opts?: { onChap
       // v137: the learner's persona + speed ride on narration requests
       // too — course mode speaks in the chosen voice at the chosen pace.
       const vs = readVoiceSettings()
+      const ctrl = new AbortController(); claim.registerAbort(ctrl)
       const res = await fetch('/api/soc/tutor/voice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: ch.text, kind: 'lecture', voice: vs.voice, speed: vs.speed }),
+        signal: ctrl.signal,
       })
       if (!res.ok) throw new Error(`voice route ${res.status}`)
       const blob = await res.blob()
+      if (shouldDiscardLateAudio(claim.id)) return // superseded while synthesizing
       const url = URL.createObjectURL(blob)
       const el = audioRef.current ?? audioEl()
       if (!el) throw new Error('audio unavailable in this browser')
       audioRef.current = el
+      claim.registerAudio(el); claim.setSource('magpie')
       el.src = url
       el.onended = () => {
-        URL.revokeObjectURL(url)
+        URL.revokeObjectURL(url); claim.finish()
         if (!playingRef.current) return
         const next = chapterRef.current + 1
         if (next < chapters.length) void speakChapter(next)
@@ -153,6 +162,7 @@ export function useNarrationPlayer(chapters: NarrationChapter[], opts?: { onChap
       await el.play()
       setState('playing')
     } catch {
+      if (!claim.isCurrent()) return // superseded — never splice browser voice over the new claim
       // v206 VOICE-FALLBACK: the route failed (the keyless 503, a network
       // drop, a decode/play refusal) → mark it down and speak the chapter
       // through the BROWSER engine — the lesson keeps talking instead of
@@ -171,18 +181,16 @@ export function useNarrationPlayer(chapters: NarrationChapter[], opts?: { onChap
   // v206 VOICE-FALLBACK: the buttons drive BOTH engines — a browser-TTS
   // chapter (server route down) pauses/resumes/stops through
   // speechSynthesis, an audio chapter through the element.
-  const pause = useCallback(() => { audioRef.current?.pause(); pauseBrowserTts(); setState('paused') }, [])
+  const pause = useCallback(() => { pauseSpeech(); setState('paused') }, [])
   const resume = useCallback(() => {
     // browser-mode chapter → resume the synth; NEVER el.play() there: the
     // element holds the last server chapter's blob and would double-speak.
-    if (browserTtsRef.current) resumeBrowserTts()
-    else void audioRef.current?.play()
+    resumeSpeech() // resumes the one active voice, whichever engine
     setState('playing')
   }, [])
   const stop = useCallback(() => {
     playingRef.current = false
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
-    stopBrowserTts() // v206 VOICE-FALLBACK: STOP silences the browser engine too
+    stopAllSpeech() // STOP silences every voice app-wide
     setState('idle')
     setChapter(0)
     chapterRef.current = 0
@@ -232,25 +240,32 @@ export function useVoiceTutor(): VoiceTutorQa {
   const rec = useVoiceRecorder()
 
   const speakAnswer = useCallback(async (data: AskQuestionData) => {
+    const claim = claimSpeech(data.answer, { owner: 'voice-qa' })
+    if (!claim) { setState('idle'); return } // duplicate utterance dropped
     setState('speaking')
     try {
       // v137: Q&A answers speak in the learner's chosen voice + speed
       const vs = readVoiceSettings()
+      const ctrl = new AbortController(); claim.registerAbort(ctrl)
       const res = await fetch('/api/soc/tutor/voice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: data.answer, kind: 'ack', voice: vs.voice, speed: vs.speed }),
+        signal: ctrl.signal,
       })
       if (!res.ok) throw new Error('voice route failed')
       const blob = await res.blob()
+      if (shouldDiscardLateAudio(claim.id)) return
       const url = URL.createObjectURL(blob)
       const el = answerAudioRef.current ?? audioEl()
       if (!el) throw new Error('audio unavailable')
       answerAudioRef.current = el
+      claim.registerAudio(el); claim.setSource('magpie')
       el.src = url
-      el.onended = () => { URL.revokeObjectURL(url); setState('idle') }
+      el.onended = () => { URL.revokeObjectURL(url); claim.finish(); setState('idle') }
       await el.play()
     } catch {
+      claim.finish()
       // the answer text is already on screen — voice failing is
       // a downgrade, not a failure
       // v206 VOICE-FALLBACK: mark the route down so the narration player
@@ -263,6 +278,7 @@ export function useVoiceTutor(): VoiceTutorQa {
 
   const runAnswer = useCallback(async (q: string) => {
     if (!q.trim()) return
+    stopAllSpeech() // new question takes the floor
     setQuestion(q)
     setAnswer(null)
     setError(null)
@@ -302,6 +318,7 @@ export function useVoiceTutor(): VoiceTutorQa {
   }, [runAnswer])
 
   const startRecording = useCallback(() => {
+    stopAllSpeech() // mic live: assistant voice stops
     setError(null); setQuestion(''); setAnswer(null)
     setState('recording')
     rec.start({ autoStop: true, onFinish: (info) => {
@@ -314,7 +331,7 @@ export function useVoiceTutor(): VoiceTutorQa {
   const finishRecording = useCallback(() => { void rec.stop() }, [rec])
   const askTyped = useCallback((q: string) => { void runAnswer(q) }, [runAnswer])
   const clear = useCallback(() => {
-    if (answerAudioRef.current) { answerAudioRef.current.pause(); answerAudioRef.current.src = '' }
+    stopAllSpeech()
     setState('idle'); setQuestion(''); setAnswer(null); setError(null); setSource(null)
   }, [])
 

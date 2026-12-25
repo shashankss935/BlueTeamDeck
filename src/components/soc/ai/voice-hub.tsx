@@ -78,7 +78,10 @@ import {
 // health flag — the assistant must keep SPEAKING when the paid TTS route is
 // not configured (503 on keyless hosts) or unreachable: fall back to the
 // browser engine instead of parking every teaching chain on silence.
-import { speakSentenceQueueBrowser, stopBrowserTts, isServerTtsDown, markServerTtsDown, resetServerTtsHealth } from '@/lib/soc/browser-tts'
+import { speakSentenceQueueBrowser, isServerTtsDown, markServerTtsDown, resetServerTtsHealth } from '@/lib/soc/browser-tts'
+import { claimSpeech, stopAllSpeech, shouldDiscardLateAudio, getSpeechSnapshot, subscribeSpeech } from '@/lib/soc/speech-arbiter'
+import { ASSISTANT_MODULES, ASSISTANT_SUGGESTIONS, ASSISTANT_VIEWS } from '@/lib/soc/assistant-router'
+import { readAssistantHistory, appendAssistantTurn } from '@/lib/soc/assistant-session'
 import {
   matchWalkthroughTopic, alertWalkthroughSteps, mailWalkthroughSteps, malwareWalkthroughSteps, intelWalkthroughSteps, WALKTHROUGH_TOPICS,
   parseStepCommand, midSpeechInterject, resumeFiller,
@@ -437,7 +440,12 @@ export function useVoiceAssistant(): VoiceAssistant {
   // v141: the last speak() outcome was a user HALT — walk/lecture chains
   // read this to break their auto-advance loop; any new speak() clears it.
   const haltRef = useRef(false)
-  const speak = useCallback(async (text: string, opts?: { kind?: 'ack' | 'question' | 'lecture' | 'bridge' }): Promise<boolean> => {
+  const speak = useCallback(async (text: string, opts?: { kind?: 'ack' | 'question' | 'lecture' | 'bridge'; force?: boolean }): Promise<boolean> => {
+    // Two-voices fix: claim the ONE app-wide voice first. Claiming
+    // silences narration/Q&A/browser speech and aborts pending TTS;
+    // a duplicate utterance (same text, two callers) is dropped.
+    const claim = claimSpeech(text, { owner: 'voice-hub', force: opts?.force, onSuperseded: () => { speakSeqRef.current += 1; if (stateRef.current === 'speaking') setState(micLiveRef.current ? 'open' : 'idle') } })
+    if (!claim) return true
     haltRef.current = false // v141: a fresh speak retires any prior halt
     echoStreakRef.current = 0 // v142: fresh sentence, fresh barge-in bar
     setState('speaking')
@@ -450,11 +458,12 @@ export function useVoiceAssistant(): VoiceAssistant {
     const mySeq = ++speakSeqRef.current
     const ctrl = new AbortController()
     speakAbortRef.current = ctrl // a stop() aborts the in-flight fetch too
+    claim.registerAbort(ctrl)
 
-    const alive = () => speakSeqRef.current === mySeq
+    const alive = () => speakSeqRef.current === mySeq && claim.isCurrent()
     // v206 VOICE-FALLBACK: retiring the sequence must ALSO kill the browser
     // engine — a fallback utterance dies with the pipeline, not after it.
-    const halt = () => { speakSeqRef.current += 1; stopBrowserTts() } // retire THIS sequence
+    const halt = () => { speakSeqRef.current += 1; if (claim.isCurrent()) stopAllSpeech() } // retire THIS sequence only — never kill a newer claim
 
     // v139: sentence chunks — first audio fast, each next chunk prefetches
     const chunks = splitSpokenSentences(text)
@@ -489,9 +498,14 @@ export function useVoiceAssistant(): VoiceAssistant {
       }
     }
     const playBlob = (blob: Blob): Promise<'ended' | 'halted'> => new Promise((resolve) => {
+      // Late Magpie audio for a superseded utterance (browser
+      // fallback or a newer answer already spoke) is discarded.
+      if (shouldDiscardLateAudio(claim.id)) { resolve('halted'); return }
+      claim.setSource('magpie')
       const url = URL.createObjectURL(blob)
       const el = audioRef.current ?? new Audio()
       audioRef.current = el
+      claim.registerAudio(el)
       el.src = url
       const done = () => { URL.revokeObjectURL(url); el.onended = null; el.onerror = null }
       el.onended = () => { done(); resolve(alive() ? 'ended' : 'halted') }
@@ -520,7 +534,7 @@ export function useVoiceAssistant(): VoiceAssistant {
         if (!anyPlayed) {
           // rate: vs.speed is already clamped to [SPEED_FLOOR, SPEED_CAP] by
           // the settings layer; the browser helper clamps again to 0.5–1.6.
-          const r = await speakSentenceQueueBrowser(chunks.slice(i), { rate: vs.speed, isAlive: alive, onStart: () => undefined })
+          const r = await speakSentenceQueueBrowser(chunks.slice(i), { rate: vs.speed, isAlive: alive, onStart: () => undefined, claim })
           outcome = r === 'halted' ? 'halted' : 'spoken'
           if (r === 'spoken') anyPlayed = true
           break
@@ -553,6 +567,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     // ends sessions at its own pace), re-arm it NOW: the conversation
     // must never dead-end just because an answer was playing.
     if (micLiveRef.current && !srRef.current) startLiveRef.current()
+    claim.finish()
     if (stateRef.current === 'speaking') setState(micLiveRef.current ? 'open' : 'idle')
     return true
   }, [])
@@ -610,7 +625,7 @@ export function useVoiceAssistant(): VoiceAssistant {
 
   /** Speak the current part, then ask its check question and arm the
    *  answer gate — the college teacher's part-by-part loop. */
-  const speakPart = useCallback(async (lec: LectureSession): Promise<void> => {
+  const speakPart = useCallback(async (lec: LectureSession, force = false): Promise<void> => {
     // v138: a parked session (panel closed mid-teach) speaks nothing —
     // open() resumes the chain from exactly this part.
     if (lec.interrupted) return
@@ -626,7 +641,7 @@ export function useVoiceAssistant(): VoiceAssistant {
       // transcript carries the options for reading
       options: part.quizOptions,
     }])
-    await speak(`${intro}${part.title}. ${part.lecture}${exBlock}`, { kind: 'lecture' })
+    await speak(`${intro}${part.title}. ${part.lecture}${exBlock}`, { kind: 'lecture', force })
     // v141 STOP FIX: STOP mid-lecture → the part stays open, the quiz is
     // NOT fired, and the session parks itself (say resume to re-ask it)
     if (haltRef.current) {
@@ -1097,8 +1112,8 @@ export function useVoiceAssistant(): VoiceAssistant {
       }
       if (tool === 'navigate_module') {
         const v = String(args.view ?? '')
-        const VALID_VIEWS = ['home', 'dashboard', 'triage', 'incidents', 'network', 'intel', 'vulns', 'playbooks', 'terminal', 'academy', 'career', 'training', 'detections', 'frameworks', 'aar', 'hunt', 'mail', 'coldcase', 'interview']
-        if (VALID_VIEWS.includes(v)) { setView(v as SocView); return `opened ${v}` }
+        const VALID_VIEWS = ASSISTANT_VIEWS
+        if (VALID_VIEWS.includes(v)) { stopAllSpeech(); setView(v as SocView); window.scrollTo({ top: 0 }); return `opened ${ASSISTANT_MODULES.find((m) => m.view === v)?.label ?? v}` }
         return `refused navigation to ${v || '(none)'} — not a real view`
       }
       if (tool === 'prefill_siem_query') {
@@ -1582,8 +1597,7 @@ export function useVoiceAssistant(): VoiceAssistant {
           bargedRef.current = true
           // floor to the user: kill playback + retire the sentence pipeline
           speakSeqRef.current += 1
-          if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
-          stopBrowserTts() // v206 VOICE-FALLBACK: barge-in kills browser speech too
+          stopAllSpeech() // barge-in: one voice only — kill audio + browser + pending TTS
           chimeListen()
           setState('listening')
           // the partial lands visibly; the final below replaces it
@@ -1618,8 +1632,7 @@ export function useVoiceAssistant(): VoiceAssistant {
           // sentence pipeline retires too; queued chunks never play)
           echoStreakRef.current = 0
           speakSeqRef.current += 1
-          if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
-          stopBrowserTts() // v206 VOICE-FALLBACK: barge-in kills browser speech too
+          stopAllSpeech() // barge-in: one voice only — kill audio + browser + pending TTS
           chimeListen()
           setTurns((ts) => [...ts.slice(-9), { role: 'you', text: clean }])
           void handleUtteranceRef.current?.(clean)
@@ -1790,8 +1803,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     if (['hearing-check', 'greeting', 'clarify', 'thanks', 'stop', 'fresher-roadmap', 'teach-investigation'].includes(cmd.intent)) {
       if (cmd.intent === 'stop') {
         speakSeqRef.current += 1
-        if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
-        stopBrowserTts()
+        stopAllSpeech()
       }
       setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: cmd.ack }])
       await speak(cmd.ack)
@@ -1810,7 +1822,7 @@ export function useVoiceAssistant(): VoiceAssistant {
         // FIRST (they also bump stepIdx; racing them double-skipped steps)
         walkGenRef.current += 1
         if (stepCmd === 'repeat') {
-          await speak(lastSpokenRef.current ?? w.steps[w.stepIdx] ?? '', { kind: 'lecture' })
+          await speak(lastSpokenRef.current ?? w.steps[w.stepIdx] ?? '', { kind: 'lecture', force: true })
         } else if (stepCmd === 'next') {
           if (w.stepIdx < w.steps.length - 1) {
             // v153 P1-B: a manual next while parked carries the walk
@@ -1906,7 +1918,11 @@ export function useVoiceAssistant(): VoiceAssistant {
     // 4. execute
     switch (cmd.intent) {
       case 'navigate': {
+        stopAllSpeech()
         setView(cmd.target as SocView)
+        window.scrollTo({ top: 0 })
+        appendAssistantTurn({ role: 'user', content: utterance })
+        appendAssistantTurn({ role: 'assistant', content: cmd.ack, provider: 'deterministic' })
         setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: cmd.ack }])
         await speak(cmd.ack)
         return
@@ -1958,19 +1974,18 @@ export function useVoiceAssistant(): VoiceAssistant {
       }
       case 'stop': {
         speakSeqRef.current += 1
-        if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
-        stopBrowserTts()
+        stopAllSpeech()
         setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: cmd.ack || 'Stopped.' }])
         await speak(cmd.ack || 'Stopped.')
         return
       }
       case 'repeat': {
         const lec = lectureRef.current
-        if (lec && !lec.walkthrough) { await speakPart(lec); return }
+        if (lec && !lec.walkthrough) { await speakPart(lec, true); return }
         const last = lastSpokenRef.current ?? lastAsk.current?.a
         const text = last ?? 'I have not said anything yet. Ask me a SOC question.'
         setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text }])
-        await speak(text, { kind: 'ack' })
+        await speak(text, { kind: 'ack', force: true }) // repeat once only
         return
       }
       case 'help': {
@@ -2049,7 +2064,7 @@ export function useVoiceAssistant(): VoiceAssistant {
       }
       case 'lecture-repeat': {
         const lec = lectureRef.current
-        if (lec) { await speakPart(lec); return }
+        if (lec) { await speakPart(lec, true); return }
         break
       }
       case 'lecture-easier':
@@ -2118,11 +2133,14 @@ export function useVoiceAssistant(): VoiceAssistant {
       const res = await fetch('/api/soc/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: storedGuideMode() },
-        body: JSON.stringify({ task: 'ask-question', payload: { question, context, guideMode: storedGuideMode() } }),
+        body: JSON.stringify({ task: 'ask-question', payload: { question, context, guideMode: storedGuideMode(), view: viewRef.current, seat: useSoc.getState().seatMode, alertId: useSoc.getState().selectedAlertId ?? undefined, history: readAssistantHistory().slice(-8) } }),
       })
       const j = (await res.json()) as { ok: boolean; source?: string; data?: AskQuestionData; error?: string }
       if (!j.ok || !j.data) throw new Error(j.error ?? 'the tutor could not answer')
       lastAsk.current = { q: question, a: j.data.answer }
+      appendAssistantTurn({ role: 'user', content: question })
+      appendAssistantTurn({ role: 'assistant', content: j.data.answer, provider: j.data.provider })
+      if (j.data.navigate) { stopAllSpeech(); setView(j.data.navigate as SocView); window.scrollTo({ top: 0 }) }
       chimeAnswer()
       setTurns((ts) => [...ts.slice(-9), {
         role: 'assistant', text: j.data!.answer,
@@ -2141,6 +2159,7 @@ export function useVoiceAssistant(): VoiceAssistant {
   const handleUtterance = useCallback(async (raw: string): Promise<void> => {
     const utterance = raw.trim()
     if (!utterance) return
+    stopAllSpeech() // a new question takes the floor — old voice stops now
     busyRef.current = true // one turn at a time — live results hold off
     // the final text replaces any live partial for this turn
     setTurns((ts) => {
@@ -2212,8 +2231,7 @@ export function useVoiceAssistant(): VoiceAssistant {
       // barge-in: pressing while speaking stops the audio immediately
       // (v139: and retires the sentence pipeline — no queued chunks)
       speakSeqRef.current += 1
-      if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
-      stopBrowserTts() // v206 VOICE-FALLBACK: press barge-in kills browser speech too
+      stopAllSpeech() // press barge-in kills every voice
     }
     if (srAvailable) {
       // v133: the orb IS the mic toggle — press arms the live engine
@@ -2258,9 +2276,8 @@ export function useVoiceAssistant(): VoiceAssistant {
     setMicLiveS(false)
     micLiveRef.current = false
     stopLive()
-    speakSeqRef.current += 1 // v139: retire any in-flight sentence pipeline
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
-    stopBrowserTts() // v206 VOICE-FALLBACK: closing the hub kills browser speech too
+    speakSeqRef.current += 1 // retire any in-flight sentence pipeline
+    stopAllSpeech() // closing the hub kills every voice
     // v138: closing mid-teach PARKS the session (does not discard it):
     // the parked chain checks this flag before each next step, and open()
     // resumes it. 'Continue teaching' = open the panel again.
@@ -2277,8 +2294,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     speakSeqRef.current += 1
     speakAbortRef.current?.abort()
     speakAbortRef.current = null
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
-    stopBrowserTts() // v206 VOICE-FALLBACK: STOP means silence for the browser engine too
+    stopAllSpeech() // STOP means silence: audio + browser + pending TTS, app-wide
     const lec = lectureRef.current
     if (lec) {
       lec.awaitingAnswer = false
@@ -2478,6 +2494,7 @@ function PhoneFabChooser({
 
 export function VoiceHub(): React.ReactElement | null {
   const a = useVoiceAssistant()
+  const speech = useSyncExternalStore(subscribeSpeech, getSpeechSnapshot, getSpeechSnapshot)
   const mounted = useMounted()
   // PersonaPlex (optional self-hosted full-duplex) + Nemotron status.
   // Honest labelling: PersonaPlex mode is offered only when an
@@ -3014,7 +3031,8 @@ export function VoiceHub(): React.ReactElement | null {
         >
           {a.turns.length === 0 ? (
             <div className="space-y-1.5 text-[11px] leading-relaxed text-sd-sec-mid">
-              <p className="text-sd-sec-strong">Ask me anything about security, or tell me where to go:</p>
+              <p className="text-sd-sec-strong">One assistant — ask anything, or tell me where to go. I open every module:</p>
+              <div className="flex flex-wrap gap-1.5 py-1">{ASSISTANT_SUGGESTIONS.map((sug) => <button key={sug} onClick={() => a.say(sug)} className="rounded-md border border-sd-line bg-sd-surface/70 px-2 py-1 text-[10.5px] font-semibold text-sd-sec-strong hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text">{sug}</button>)}</div>
               <p>&ldquo;Teach me how to investigate an alert&rdquo; &middot; &ldquo;Teach me phishing analysis&rdquo; &middot; &ldquo;Teach me malware&rdquo; &middot; &ldquo;Teach me threat intel&rdquo; — guided walkthroughs on your live queue &middot; &ldquo;Teach me the tier one course&rdquo; &middot; &ldquo;Play the course&rdquo; &middot; &ldquo;What can you do?&rdquo;</p>
               <p>While I teach, ask questions mid-explanation — I answer, then continue where I stopped.</p>
               {/* v133: no wake word — the mic is live while the panel is open.
@@ -3074,7 +3092,7 @@ export function VoiceHub(): React.ReactElement | null {
             no-SR browsers) — a quiet room, a shared office or a broken
             mic must never lock the learner out of the assistant. */}
         <div className="flex flex-wrap items-center gap-2 border-t border-sd-line/80 px-3.5 pt-2 text-[9px] font-mono uppercase tracking-wider text-sd-sec-dim">
-          <span>Voice: Nemotron{pp?.configured ? ' + PersonaPlex' : ''}</span>
+          <span>Assistant: Nemotron Lightning · Ultra reasoning · Super VL vision · Voice{speech.source ? ` · ${speech.source === 'magpie' ? 'Magpie' : speech.source === 'browser' ? 'Browser' : '…'}` : ''}{pp?.configured ? ' + PersonaPlex' : ''}</span>
           {pp && !pp.configured ? <span>PersonaPlex not configured — using Nemotron voice</span> : null}
           {pp?.blockedReason === 'guide-off' ? <span>PersonaPlex coaching off (Guide OFF)</span> : null}
           {pp?.sessionUrl ? (

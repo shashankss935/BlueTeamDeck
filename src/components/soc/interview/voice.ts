@@ -41,6 +41,7 @@ import { isSpeechKind, type SpeechKind } from '@/lib/soc/interview-speech'
 // level switch even after the TTS route had answered 503 not-configured,
 // paying one doomed request each time on AI-less hosts.
 import { isServerTtsDown, markServerTtsDown } from '@/lib/soc/browser-tts'
+import { claimSpeech, stopAllSpeech, shouldDiscardLateAudio, type SpeechClaim } from '@/lib/soc/speech-arbiter'
 
 export interface InterviewVoiceState {
   speaking: boolean
@@ -84,6 +85,7 @@ export function useInterviewVoice(): InterviewVoiceState {
   }, [])
 
   const stop = useCallback(() => {
+    stopAllSpeech() // interrupt kills every voice app-wide
     cleanup()
     setSpeaking(false)
     setLoading(false)
@@ -95,12 +97,15 @@ export function useInterviewVoice(): InterviewVoiceState {
   /** Play a blob URL through the shared audio element. `cacheKey` is the
    *  prefetch-map key to consume when this audio came from the cache. */
   const playBlob = useCallback(
-    (url: string, consumePrefetch: boolean, cacheKey?: string) => {
+    (url: string, consumePrefetch: boolean, cacheKey?: string, claim?: SpeechClaim) => {
+      if (claim && shouldDiscardLateAudio(claim.id)) return
       cleanup()
+      claim?.setSource('magpie')
       urlRef.current = url
       const audio = new Audio(url)
       audioRef.current = audio
-      audio.onended = () => {
+      claim?.registerAudio(audio)
+      audio.onended = () => { claim?.finish()
         setSpeaking(false)
         if (consumePrefetch && cacheKey) {
           prefetchRef.current.delete(cacheKey)
@@ -139,6 +144,8 @@ export function useInterviewVoice(): InterviewVoiceState {
     (text: string, level: string, onDone?: () => void, kind?: SpeechKind) => {
       const k: SpeechKind = isSpeechKind(kind) ? kind : 'question'
       const cacheKey = `${k}|${text}`
+      const claim = claimSpeech(text, { owner: 'interview', dedupeMs: 800, onSuperseded: () => { setSpeaking(false); setLoading(false); onDoneRef.current = null } })
+      if (!claim) return // duplicate line dropped — one voice only
       onDoneRef.current = onDone ?? null
       // once the voice route has failed repeatedly, run subtitle-only without
       // re-paying a network round-trip on every line — but a single failure
@@ -154,9 +161,9 @@ export function useInterviewVoice(): InterviewVoiceState {
         // exactly as before.
         setSpeaking(true)
         void import('@/lib/soc/browser-tts')
-          .then((m) => m.speakViaBrowser(text, { rate: k === 'bridge' ? 0.9 : 1 }))
+          .then((m) => m.speakViaBrowser(text, { rate: k === 'bridge' ? 0.9 : 1, claim }))
           .catch(() => { /* subtitles still carry the line */ })
-          .finally(() => { setSpeaking(false); if (cb) cb() })
+          .finally(() => { if (claim.isCurrent()) { claim.finish(); setSpeaking(false); if (cb) cb() } })
         return
       }
       setError(null)
@@ -164,15 +171,17 @@ export function useInterviewVoice(): InterviewVoiceState {
       // prefetched? play instantly — zero network, zero gap
       const cached = prefetchRef.current.get(cacheKey)
       if (cached) {
-        playBlob(cached, true, cacheKey)
+        playBlob(cached, true, cacheKey, claim)
         return
       }
       setLoading(true)
+      const ctrl = new AbortController(); claim.registerAbort(ctrl)
       const fetchVoice = (): Promise<Blob> =>
         fetch('/api/soc/interview/voice', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ text, level, kind: k }),
+          signal: ctrl.signal,
         }).then(async (r) => {
           if (!r.ok) {
             // v57: surface the server's setup guidance (AI config
@@ -193,17 +202,19 @@ export function useInterviewVoice(): InterviewVoiceState {
       // setup problem (v57: retrying "not configured" is pure waste)
       fetchVoice()
         .catch((firstErr: Error) => {
-          if (/not configured|\.z-ai-config/i.test(firstErr.message)) throw firstErr
+          if (!claim.isCurrent() || /not configured|\.z-ai-config/i.test(firstErr.message)) throw firstErr
           return new Promise<Blob>((resolve, reject) =>
             setTimeout(() => fetchVoice().then(resolve, reject), 1100),
           )
         })
         .then((blob) => {
+          if (shouldDiscardLateAudio(claim.id)) return // superseded — discard late audio
           unavailableRef.current = false
           setUnavailable(false)
-          playBlob(URL.createObjectURL(blob), false)
+          playBlob(URL.createObjectURL(blob), false, undefined, claim)
         })
         .catch((err: Error) => {
+          if (!claim.isCurrent()) return // superseded/aborted — no browser splice-over
           setLoading(false)
           unavailableRef.current = true
           setUnavailable(true)
@@ -213,9 +224,11 @@ export function useInterviewVoice(): InterviewVoiceState {
           // promise resolves instantly and subtitles carry the line.
           setSpeaking(true)
           void import('@/lib/soc/browser-tts')
-            .then((m) => m.speakViaBrowser(text, { rate: k === 'bridge' ? 0.9 : 1 }))
+            .then((m) => m.speakViaBrowser(text, { rate: k === 'bridge' ? 0.9 : 1, claim }))
             .catch(() => { /* best-effort */ })
             .finally(() => {
+              if (!claim.isCurrent()) return
+              claim.finish()
               setSpeaking(false)
               const cb = onDoneRef.current
               onDoneRef.current = null
