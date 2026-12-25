@@ -264,7 +264,7 @@ export function SignedInAccountPanel({ user, compact = false }: { user: AccountI
         To use a different account, switch first; creating a learner account happens only after logout/switch.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <a href="/#/home" className="rounded-md bg-sd-orange-btn px-4 py-2 text-[12px] font-bold text-black">Continue to my account</a>
+        <Link href="/#/home" className="rounded-md bg-sd-orange-btn px-4 py-2 text-[12px] font-bold text-black">Continue to my account</Link>
         <button type="button" disabled={!!busy} onClick={() => void switchAccount('/login')} className="rounded-md border border-sd-line-soft bg-sd-surface px-4 py-2 text-[12px] font-bold hover:border-sd-cobalt-deep/50">
           {busy === '/login' ? 'Switching…' : 'Switch account'}
         </button>
@@ -587,4 +587,3 @@ export function SignupView({ currentUser = null }: { currentUser?: AccountIdenti
     </AuthShell>
   )
 }
-

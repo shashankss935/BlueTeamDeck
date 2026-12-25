@@ -30,7 +30,7 @@ export interface DeepLink {
   view: DeepView
   /** selected alert (triage workspace target) */
   alertId?: string
-  /** selected incident (triage workspace target) */
+  /** selected incident (incident room target) */
   incidentId?: string
 }
 
