@@ -169,7 +169,12 @@ export function routeAssistant(raw: string, ctx?: AssistantContext): AssistantRo
     return { intent: 'conversational', activeCase: false, ack: '' }
   }
   const dialogue = analyzeAssistantDialogue(raw, { state: ctx?.dialogueState, history: ctx?.history })
-  if (dialogue.kind !== 'none' && dialogue.kind !== 'level-set') {
+  // v256 repair — same yield as the voice surface: an explicit teach
+  // request ("teach me how to analyze emails") is catalog material, not
+  // a pending-topic clarification; the dialogue gate may only claim
+  // it when no teach verb and no lesson/course noun opens the request.
+  const explicitTeachRequest = /\b(teach|tutor|lecture|educate)\b/.test(u) || /\b(lesson|chapter|section|course|module)\b/.test(u)
+  if (dialogue.kind !== 'none' && dialogue.kind !== 'level-set' && !(dialogue.kind === 'clarify-topic' && explicitTeachRequest)) {
     return {
       intent: dialogue.kind,
       topic: dialogue.topic,
