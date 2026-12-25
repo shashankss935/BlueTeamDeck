@@ -33,7 +33,7 @@ function actorView(u: Actor) {
     email: u.email ?? null,
     displayName: u.displayName ?? null,
     role: u.role,
-    ...(u.isGuest ? { isGuest: true, guestExpiresAt: u.guestExpiresAt ?? null } : {}),
+    ...(u.isGuest ? { isGuest: true, guestExpiresAt: u.guestExpiresAt ?? null, guestAllowedModules: u.guestAllowedModules ?? null } : {}),
   }
 }
 

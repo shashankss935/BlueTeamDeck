@@ -20,6 +20,7 @@ import type { ActionOutcome } from '@/lib/soc/store'
 import type { ProofSubmission } from '@/lib/soc/proof-board'
 import { gradeModuleLab } from '@/lib/soc/module-labs-server'
 import { recordWorkspaceOutcomeFor, type WorkspaceOutcomeKind } from '@/lib/soc/academy-user'
+import { guestModuleAllowed, guestActionModule } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -77,6 +78,13 @@ export async function POST(req: NextRequest) {
   // signed-in learner's namespace; everything else is the shared
   // simulation floor either way.
   const actor = await userForRequest(req)
+  // v256 (GUEST ALLOWLIST): the shared action surface spans several
+  // modules — a module-limited guest only runs the allowed ones.
+  // The default guest link has no allowlist (full access); this only
+  // bites when the admin explicitly limited the specific link.
+  if (actor?.isGuest && !guestModuleAllowed(actor, guestActionModule(String((body as { type?: unknown }).type ?? '')))) {
+    return NextResponse.json({ ok: false, kind: 'bad', message: `This guest link is limited to: ${actor.guestAllowedModules!.join(', ')} — that action belongs to a module outside the limit. Ask the admin who shared it to widen the limit.` }, { status: 403 })
+  }
   try {
     // v13: every action result that carries an alert goes through redactAlert —
     // hidden grading truth never leaves the server pre-classification.

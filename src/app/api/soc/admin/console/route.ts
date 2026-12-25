@@ -62,15 +62,22 @@ export async function GET(req: NextRequest) {
 
   if (view === 'learners') {
     const now = new Date()
-    const [users, sessions, profiles, attempts, metas] = await Promise.all([
+    // v256 (A7): test fixture accounts (@example.test — the authed-test
+    // harness, never a real operator) are hidden from learner
+    // management, and the count is disclosed honestly to the admin.
+    // Null-email accounts (guests) always stay listed.
+    const FIXTURE_WHERE = { OR: [{ email: null }, { NOT: [{ email: { endsWith: '@example.test' } }] }] }
+    const [users, sessions, profiles, attempts, metas, fixturesHidden] = await Promise.all([
       db.user.findMany({
         orderBy: [{ createdAt: 'desc' }],
+        where: FIXTURE_WHERE,
         select: { id: true, username: true, email: true, displayName: true, role: true, disabled: true, createdAt: true, lastLoginAt: true },
       }),
       db.authSession.findMany({ where: { expiresAt: { gt: now }, refreshRotatedAt: null }, select: { userId: true } }),
       db.analystProfile.findMany({ where: { id: { startsWith: 'user:' } }, select: { id: true, xp: true } }),
       db.examAttempt.groupBy({ by: ['userId'], _count: { _all: true } }),
       db.profileMeta.findMany({ select: { id: true, publicEnabled: true, publicSlug: true, privacy: true, updatedAt: true } }),
+      db.user.count({ where: { email: { endsWith: '@example.test' } } }),
     ])
     const sess = new Map<string, number>()
     for (const s of sessions) sess.set(s.userId, (sess.get(s.userId) ?? 0) + 1)
@@ -89,6 +96,7 @@ export async function GET(req: NextRequest) {
     }))
     return NextResponse.json({
       ok: true,
+      fixturesHidden,
       users: users.map((u) => ({
         ...u,
         activeSessions: sess.get(u.id) ?? 0,
@@ -165,8 +173,10 @@ export async function GET(req: NextRequest) {
 
   if (view === 'export-learners') {
     const now = new Date()
+    // fixtures stay out of the CSV too (v256 A7) — they are test
+    // scaffolding, not managed learners; the UI states the hidden count.
     const [users, sessions, profiles, attempts] = await Promise.all([
-      db.user.findMany({ orderBy: [{ createdAt: 'desc' }], select: { id: true, username: true, email: true, displayName: true, role: true, disabled: true, createdAt: true, lastLoginAt: true } }),
+      db.user.findMany({ where: { OR: [{ email: null }, { NOT: [{ email: { endsWith: '@example.test' } }] }] }, orderBy: [{ createdAt: 'desc' }], select: { id: true, username: true, email: true, displayName: true, role: true, disabled: true, createdAt: true, lastLoginAt: true } }),
       db.authSession.findMany({ where: { expiresAt: { gt: now }, refreshRotatedAt: null }, select: { userId: true } }),
       db.analystProfile.findMany({ where: { id: { startsWith: 'user:' } }, select: { id: true, xp: true } }),
       db.examAttempt.groupBy({ by: ['userId'], _count: { _all: true } }),
@@ -239,6 +249,7 @@ export async function POST(req: NextRequest) {
         note: b.note,
         expiresInHours: b.expiresInHours,
         maxUses: b.maxUses,
+        allowedModules: b.allowedModules,
       })
       if (!r.ok) return NextResponse.json({ ok: false, message: r.error }, { status: 400 })
       await audit(admin.id, 'guest-link-create', null, `guest link created: ${r.label} (maxUses=${r.maxUses})`)
