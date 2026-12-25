@@ -12,6 +12,7 @@ import { useSoc } from '@/store/soc-client'
 import type { VmFindingWire, VmFindingDetail } from '@/lib/soc/store'
 import type { VmStatus } from '@/lib/soc/vuln-mgmt'
 import { Panel, KpiCard, EmptyState } from './bits'
+import { DataTable, type DtColumn, type DtFacet } from './data-table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -61,6 +62,16 @@ function statusClass(s: string): string {
     case 'False-Positive': return 'bg-sd-sec-mid/15 text-sd-sec-mid'
     default: return 'bg-sd-sec-mid/15 text-sd-sec'
   }
+}
+
+/** v254: one label/value pair inside the inspection drawer. */
+function DrawerField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[9px] font-semibold uppercase tracking-wider text-sd-sec-dim">{label}</div>
+      <div className={cn('break-words text-[10px] text-sd-sec-strong', mono && 'font-mono tabular-nums')}>{value}</div>
+    </div>
+  )
 }
 
 function vprTone(v: number): string {
@@ -657,38 +668,138 @@ function OverviewTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
 
 function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void }) {
   const { vm } = useSoc()
-  const [q, setQ] = useState('')
-  const [sev, setSev] = useState('all')
+  // v254: the three semantic selects stay (status / exposure / owner).
+  // Search, severity + KEV facet chips, column sort and the inline
+  // inspection drawer now live inside the DataTable primitive.
   const [status, setStatus] = useState('active')
-  const [kevOnly, setKevOnly] = useState(false)
   const [exposure, setExposure] = useState('all')
   const [team, setTeam] = useState('all')
-  const [sort, setSort] = useState('vpr')
 
   const rows = useMemo(() => {
     if (!vm) return []
     let arr = [...vm.findings]
     if (status === 'active') arr = arr.filter((f) => !isTerminal(f.status))
     else if (status !== 'all') arr = arr.filter((f) => f.status === status)
-    if (sev !== 'all') arr = arr.filter((f) => f.severity === sev)
-    if (kevOnly) arr = arr.filter((f) => f.kev)
     if (exposure !== 'all') arr = arr.filter((f) => (exposure === 'internet' ? f.internetFacing : !f.internetFacing))
     if (team !== 'all') arr = arr.filter((f) => f.assignedTo === team || (!f.assignedTo && team === 'Unassigned'))
-    if (q.trim()) {
-      const s = q.trim().toLowerCase()
-      arr = arr.filter((f) =>
-        (f.cve ?? '').toLowerCase().includes(s) || f.title.toLowerCase().includes(s) ||
-        f.hostname.toLowerCase().includes(s) || f.family.toLowerCase().includes(s) || f.id.toLowerCase().includes(s))
-    }
-    switch (sort) {
-      case 'cvss': arr.sort((a, b) => b.cvss - a.cvss); break
-      case 'epss': arr.sort((a, b) => (b.epss ?? -1) - (a.epss ?? -1)); break
-      case 'age': arr.sort((a, b) => b.ageDays - a.ageDays); break
-      case 'sla': arr.sort((a, b) => a.dueInDays - b.dueInDays); break
-      default: arr.sort((a, b) => b.vpr - a.vpr)
-    }
     return arr
-  }, [vm, q, sev, status, kevOnly, exposure, team, sort])
+  }, [vm, status, exposure, team])
+
+  const SEV_RANK: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3, Info: 4 }
+
+  const columns: DtColumn<VmFindingWire>[] = [
+    {
+      key: 'finding', header: 'Finding', th: 'px-3',
+      sort: (f) => f.cve ?? f.checkId,
+      render: (f) => (
+        <div className="max-w-[320px]">
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-[10px] font-bold text-sd-sec-strong">{f.cve ?? f.checkId}</span>
+            {f.credentialedOnly ? <span title="Local / credentialed check — invisible to uncredentialed scans" className="rounded bg-sd-mint/15 px-1 text-[8px] font-bold text-sd-mint-text">local</span> : null}
+          </div>
+          <div className="truncate text-[10px] text-sd-sec-mid">{f.title}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'asset', header: 'Asset',
+      sort: (f) => f.hostname,
+      render: (f) => (
+        <div>
+          <div className="text-[10px] font-medium text-sd-sec-strong">{f.hostname}</div>
+          <div className="font-mono text-[9px] text-sd-sec-dim">{f.port}/{f.proto}{f.internetFacing ? ' · ext' : ''}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'severity', header: 'Sev',
+      sort: (f) => SEV_RANK[f.severity] ?? 9,
+      render: (f) => <Badge variant="outline" className={cn('border px-1.5 text-[9px] font-bold uppercase', sevClass(f.severity))}>{f.severity}</Badge>,
+    },
+    {
+      key: 'cvss', header: 'CVSS', align: 'right',
+      td: 'text-right font-mono text-[11px] font-bold text-sd-ink-2',
+      sort: (f) => f.cvss,
+      render: (f) => f.cvss.toFixed(1),
+    },
+    {
+      key: 'epss', header: 'EPSS', align: 'right',
+      td: 'text-right font-mono text-[11px] text-sd-cobalt-fixed-text',
+      sort: (f) => f.epss ?? -1,
+      render: (f) => (f.epss != null ? `${f.epss}%` : '—'),
+    },
+    {
+      key: 'threat', header: 'Threat', align: 'center', td: 'text-center',
+      render: (f) => (
+        <div className="flex items-center justify-center gap-1">
+          {f.kev ? <span title="CISA KEV — exploited in the wild"><Flame className="h-3.5 w-3.5 text-sd-sevcrit" /></span> : null}
+          {f.campaign ? <span title={`Abused by ${f.campaign} — see Threat Intel`}><Zap className="h-3.5 w-3.5 text-sd-sevhigh" /></span> : null}
+          {!f.kev && !f.campaign ? <span className="text-[9px] text-sd-sec-dim">—</span> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'status', header: 'Status',
+      sort: (f) => f.status,
+      render: (f) => (
+        <div>
+          <span className={cn('rounded px-1.5 py-px text-[9px] font-bold', statusClass(f.status))}>{f.status}</span>
+          {f.assignedTo ? <div className="mt-0.5 truncate text-[9px] text-sd-sec-mid">{f.assignedTo}</div> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'sla', header: 'SLA', td: 'font-mono text-[10px]',
+      sort: (f) => f.dueInDays,
+      render: (f) => {
+        if (isTerminal(f.status)) return <span className="text-[9px] text-sd-sec-dim">closed</span>
+        if (f.status === 'Risk-Accepted') return <span className="text-[9px] text-sd-sec-mid">parked</span>
+        const overdue = f.dueInDays < 0
+        return (
+          <span className={cn(overdue ? 'font-bold text-sd-sevcrit' : f.dueInDays < f.slaDays * 0.2 ? 'text-sd-orange-ink' : 'text-sd-sec-mid')}>
+            {f.ageDays.toFixed(0)}/{f.slaDays}d{overdue ? ` · ${Math.abs(Math.round(f.dueInDays))}d over` : ''}
+          </span>
+        )
+      },
+    },
+    {
+      key: 'vpr', header: 'VPR', align: 'right',
+      td: 'text-right font-mono text-[12px] font-bold',
+      sort: (f) => f.vpr,
+      render: (f) => <span className={vprTone(f.vpr)}>{f.vpr}</span>,
+    },
+  ]
+
+  const facets: DtFacet<VmFindingWire>[] = [
+    { key: 'severity', label: 'Severity', values: ['Critical', 'High', 'Medium', 'Low', 'Info'], get: (f) => f.severity },
+    { key: 'threat', label: 'Exploited in the wild', values: ['KEV'], get: (f) => (f.kev ? 'KEV' : null) },
+  ]
+
+  /** v254: the inline inspection drawer — deep detail without leaving the screen */
+  const inspectDrawer = (f: VmFindingWire) => (
+    <div className="rounded-md border border-sd-line bg-sd-surface/60 p-3">
+      <div className="grid gap-x-6 gap-y-2 text-[10px] sm:grid-cols-2 lg:grid-cols-3">
+        <DrawerField label="CVSS vector" value={f.vector ?? '—'} mono />
+        <DrawerField label="CWE" value={f.cwe ?? '—'} mono />
+        <DrawerField label="EPSS" value={f.epss != null ? `${f.epss}%${f.epssTrend ? ` · ${f.epssTrend}` : ''}` : '—'} mono />
+        <DrawerField label="Exploit maturity" value={f.exploitMaturity ?? '—'} />
+        <DrawerField label="KEV since" value={f.kevSince ? fmtDay(f.kevSince) : '—'} />
+        <DrawerField label="Campaign" value={f.campaign ?? '—'} />
+        <DrawerField label="Family" value={`${f.family}${f.isPolicy ? ' · policy' : ''}`} />
+        <DrawerField label="Asset" value={`${f.hostname} · ${f.ip}`} mono />
+        <DrawerField label="OS / kind" value={`${f.os} · ${f.kind}`} />
+        <DrawerField label="Zone / tier" value={`${f.zone} · ${f.tier}`} />
+        <DrawerField label="Owner team" value={f.ownerTeam} />
+        <DrawerField label="First / last seen" value={`${fmtDay(f.firstSeen)} → ${fmtDay(f.lastSeen)}`} mono />
+        <DrawerField label="SLA clock" value={`${f.ageDays.toFixed(0)}/${f.slaDays}d · due in ${Math.round(f.dueInDays)}d`} mono />
+        <DrawerField label="VPR" value={String(f.vpr)} mono />
+      </div>
+      <div className="mt-2 flex items-center gap-2 border-t border-sd-line/60 pt-2 text-[9px] text-sd-sec-dim">
+        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
+        Click the row (or focus it and press Enter) for the full evidence sheet, workflow and verification rescan.
+      </div>
+    </div>
+  )
 
   if (!vm) return null
 
@@ -696,15 +807,6 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
     <div className="space-y-3">
       {/* filter bar */}
       <div className="flex flex-wrap items-center gap-2">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search CVE, title, asset, family…"
-          className="h-8 w-full border-sd-line-soft bg-sd-surface text-[11px] sm:w-56" />
-        <Select value={sev} onValueChange={setSev}>
-          <SelectTrigger className="h-8 w-[120px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-sd-line-soft bg-sd-surface">
-            <SelectItem value="all" className="text-[11px]">All severities</SelectItem>
-            {['Critical', 'High', 'Medium', 'Low', 'Info'].map((s) => <SelectItem key={s} value={s} className="text-[11px]">{s}</SelectItem>)}
-          </SelectContent>
-        </Select>
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger className="h-8 w-[160px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
           <SelectContent className="border-sd-line-soft bg-sd-surface">
@@ -731,20 +833,6 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
             {vm.teams.map((t) => <SelectItem key={t} value={t} className="text-[11px]">{t}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Select value={sort} onValueChange={setSort}>
-          <SelectTrigger className="h-8 w-[150px] border-sd-line-soft bg-sd-surface text-[11px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-sd-line-soft bg-sd-surface">
-            <SelectItem value="vpr" className="text-[11px]">Sort: VPR risk</SelectItem>
-            <SelectItem value="cvss" className="text-[11px]">Sort: CVSS</SelectItem>
-            <SelectItem value="epss" className="text-[11px]">Sort: EPSS</SelectItem>
-            <SelectItem value="age" className="text-[11px]">Sort: Age</SelectItem>
-            <SelectItem value="sla" className="text-[11px]">Sort: SLA due</SelectItem>
-          </SelectContent>
-        </Select>
-        <Button size="sm" variant={kevOnly ? 'default' : 'outline'} onClick={() => setKevOnly(!kevOnly)}
-          className={cn('h-8 text-[11px]', kevOnly ? 'bg-sd-sevcrit-btn-soft text-sd-base hover:bg-sd-sevcrit hover:text-white' : 'border-sd-line-soft bg-sd-surface hover:border-sd-sevcrit-btn-soft/50 hover:text-sd-sevcrit')}>
-          <Flame className="mr-1 h-3 w-3" /> KEV only
-        </Button>
         <a href="/api/soc/vuln/export" download className="ml-auto">
           <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-mint/50 hover:text-sd-mint-text">
             <Download className="mr-1 h-3 w-3" /> Export CSV
@@ -752,81 +840,30 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
         </a>
       </div>
 
-      {/* table */}
-      <div className="overflow-hidden rounded-lg border border-sd-line">
-        <div className="max-h-[64vh] overflow-y-auto">
-          <table className="w-full min-w-[900px] border-collapse text-left">
-            <thead className="sticky top-0 z-10 bg-sd-base text-[10px] uppercase tracking-wider text-sd-sec-mid">
-              <tr className="border-b border-sd-line">
-                <th className="px-3 py-2 font-semibold">Finding</th>
-                <th className="px-2 py-2 font-semibold">Asset</th>
-                <th className="px-2 py-2 font-semibold">Sev</th>
-                <th className="px-2 py-2 text-right font-semibold">CVSS</th>
-                <th className="px-2 py-2 text-right font-semibold">EPSS</th>
-                <th className="px-2 py-2 text-center font-semibold">Threat</th>
-                <th className="px-2 py-2 font-semibold">Status</th>
-                <th className="px-2 py-2 font-semibold">SLA</th>
-                <th className="px-2 py-2 text-right font-semibold">VPR</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((f) => {
-                const overdue = f.dueInDays < 0 && !isTerminal(f.status) && f.status !== 'Risk-Accepted'
-                return (
-                  <tr key={f.id} onClick={() => onOpenFinding(f.id)}
-                    className={cn('cursor-pointer border-b border-sd-line/60 transition-colors hover:bg-sd-line/40', overdue && 'bg-sd-sevcrit-btn-soft/5')}>
-                    <td className="max-w-[320px] px-3 py-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] font-bold text-sd-sec-strong">{f.cve ?? f.checkId}</span>
-                        {f.credentialedOnly ? <span title="Local / credentialed check — invisible to uncredentialed scans" className="rounded bg-sd-mint/15 px-1 text-[8px] font-bold text-sd-mint-text">local</span> : null}
-                      </div>
-                      <div className="truncate text-[10px] text-sd-sec-mid">{f.title}</div>
-                    </td>
-                    <td className="px-2 py-1.5">
-                      <div className="text-[10px] font-medium text-sd-sec-strong">{f.hostname}</div>
-                      <div className="font-mono text-[9px] text-sd-sec-dim">{f.port}/{f.proto}{f.internetFacing ? ' · ext' : ''}</div>
-                    </td>
-                    <td className="px-2 py-1.5">
-                      <Badge variant="outline" className={cn('border px-1.5 text-[9px] font-bold uppercase', sevClass(f.severity))}>{f.severity}</Badge>
-                    </td>
-                    <td className="px-2 py-1.5 text-right font-mono text-[11px] font-bold text-sd-ink-2">{f.cvss.toFixed(1)}</td>
-                    <td className="px-2 py-1.5 text-right font-mono text-[11px] text-sd-cobalt-fixed-text">{f.epss != null ? `${f.epss}%` : '—'}</td>
-                    <td className="px-2 py-1.5 text-center">
-                      <div className="flex items-center justify-center gap-1">
-                        {f.kev ? <span title="CISA KEV — exploited in the wild"><Flame className="h-3.5 w-3.5 text-sd-sevcrit" /></span> : null}
-                        {f.campaign ? <span title={`Abused by ${f.campaign} — see Threat Intel`}><Zap className="h-3.5 w-3.5 text-sd-sevhigh" /></span> : null}
-                        {!f.kev && !f.campaign ? <span className="text-[9px] text-sd-sec-dim">—</span> : null}
-                      </div>
-                    </td>
-                    <td className="px-2 py-1.5">
-                      <span className={cn('rounded px-1.5 py-px text-[9px] font-bold', statusClass(f.status))}>{f.status}</span>
-                      {f.assignedTo ? <div className="mt-0.5 truncate text-[9px] text-sd-sec-mid">{f.assignedTo}</div> : null}
-                    </td>
-                    <td className="px-2 py-1.5">
-                      {isTerminal(f.status) ? (
-                        <span className="text-[9px] text-sd-sec-dim">closed</span>
-                      ) : f.status === 'Risk-Accepted' ? (
-                        <span className="text-[9px] text-sd-sec-mid">parked</span>
-                      ) : (
-                        <span className={cn('font-mono text-[10px]', overdue ? 'font-bold text-sd-sevcrit' : f.dueInDays < f.slaDays * 0.2 ? 'text-sd-orange-ink' : 'text-sd-sec-mid')}>
-                          {f.ageDays.toFixed(0)}/{f.slaDays}d{overdue ? ` · ${Math.abs(Math.round(f.dueInDays))}d over` : ''}
-                        </span>
-                      )}
-                    </td>
-                    <td className={cn('px-2 py-1.5 text-right font-mono text-[12px] font-bold', vprTone(f.vpr))}>{f.vpr}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          {!rows.length ? (
-            <EmptyState icon={<Bug className="h-8 w-8" />} title="No findings match these filters" hint="Loosen the severity/status filters, or run a zone scan — dormant findings only surface when a scan looks." />
-          ) : null}
-        </div>
-      </div>
-      <div className="text-[10px] text-sd-sec-dim">
-        {rows.length} of {vm.findings.length} findings · SLA policy: Critical 7d · High 30d · Medium 90d · Low 180d · Info 365d · click a row for evidence and workflow
-      </div>
+      {/* v254: the unified DataTable — sticky header, deferred search,
+          severity + KEV facet chips with live counts, click-to-sort
+          columns, expandable inspection drawers, 44px touch rows */}
+      <DataTable
+        rows={rows}
+        columns={columns}
+        facets={facets}
+        getRowId={(f) => f.id}
+        ariaLabel="Vulnerability findings"
+        search={{ placeholder: 'Search CVE, title, asset, family…', text: (f) => `${f.cve ?? ''} ${f.title} ${f.hostname} ${f.family} ${f.id}` }}
+        baseSort={(a, b) => b.vpr - a.vpr}
+        defaultSort={{ key: 'vpr', dir: 'desc' }}
+        expanded={inspectDrawer}
+        onRowClick={(f) => onOpenFinding(f.id)}
+        rowTone={(f) => (f.dueInDays < 0 && !isTerminal(f.status) && f.status !== 'Risk-Accepted' ? 'bg-sd-sevcrit-btn-soft/5' : '')}
+        emptyIcon={<Bug className="h-8 w-8" />}
+        emptyTitle="No findings match these filters"
+        emptyHint="Loosen the severity/status filters, or run a zone scan — dormant findings only surface when a scan looks."
+        footer={(shown) => (
+          <div className="text-[10px] text-sd-sec-dim">
+            {shown} of {vm.findings.length} findings · SLA policy: Critical 7d · High 30d · Medium 90d · Low 180d · Info 365d · click a row for evidence and workflow
+          </div>
+        )}
+      />
     </div>
   )
 }

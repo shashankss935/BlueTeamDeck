@@ -353,6 +353,15 @@ html.dark {
   --bg: #F6F1E7;
   --ease: cubic-bezier(.22, .9, .28, 1);
   --dur: 0.28s;
+  /* v254 motion scale — one doctrine, two curves, four durations.
+     The Signal Desk curve stays the base for everything; the spring
+     curve is reserved for enter/expand moments (drawers, panels). */
+  --sd-dur-fast: 120ms;        /* press feedback, chip toggles */
+  --sd-dur-base: 200ms;        /* row enter, search, facet chips */
+  --sd-dur-slow: 320ms;        /* drawers, panels, tab sweeps */
+  --sd-dur-deliberate: 480ms;  /* bento tiles, hero moments */
+  --sd-ease: cubic-bezier(.22, .9, .28, 1);            /* the house curve, aliased */
+  --sd-ease-spring: cubic-bezier(.34, 1.56, .64, 1);   /* enter/expand only */
   --grain: radial-gradient(rgba(22, 19, 14, 0.055) 1px, transparent 1.4px),
     radial-gradient(rgba(22, 19, 14, 0.035) 1px, transparent 1.4px);
 }
@@ -776,6 +785,47 @@ html:not(.dark) .card-hover:hover {
 @media (prefers-reduced-motion: reduce) {
   .spark-draw, .pill-live-dot, .view-sweep { animation: none !important; }
 }
+
+/* ============================================================
+   v254 INTERACTION LAYER — panel spring entrance, live-row
+   enter, stream heartbeat, coarse-pointer touch floor, and
+   the DataTable inspection-drawer accordion. Every keyframe
+   here sits inside the tree-wide reduced-motion guards further
+   down, so a motion-sensitive user sees final states only.
+   ============================================================ */
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+.animate-panel-in { animation: panel-in var(--sd-dur-slow) var(--sd-ease-spring) both; }
+
+/* fresh rows entering a live queue — the data pulse */
+@keyframes row-enter {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+.row-enter { animation: row-enter var(--sd-dur-base) var(--sd-ease) both; }
+
+/* live-stream heartbeat — decorative pulse ring; freezes under reduced motion */
+@keyframes live-pulse {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mint) 45%, transparent); }
+  100% { box-shadow: 0 0 0 6px transparent; }
+}
+.live-pulse { animation: live-pulse 1.8s ease-out infinite; }
+
+/* touch floor — coarse pointers get the 44px minimum on any control
+   carrying .touch-target; fine pointers keep the compact chrome */
+@media (pointer: coarse) {
+  .touch-target { min-height: 44px; min-width: 44px; }
+}
+
+/* expandable inspection drawer — pure-CSS grid-rows accordion */
+.dt-drawer { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--sd-dur-slow) var(--sd-ease-spring); }
+.dt-drawer[data-open='true'] { grid-template-rows: 1fr; }
+.dt-drawer > div { overflow: hidden; }
+
+/* the shell's density control composes with DataTable rows */
+[data-density='compact'] .dt-td { padding-top: 6px; padding-bottom: 6px; }
 
 
 /* confetti burst (rank-up) — retained */
