@@ -33,6 +33,10 @@
 // window access below is guarded so a stray SSR import cannot throw.
 // ============================================================
 
+import { claimSpeech, stopAllSpeech, type SpeechClaim } from './speech-arbiter'
+
+export { stopAllSpeech }
+
 /* ---------------- server-TTS health flag ---------------- */
 
 /** true while the flag says down AND inside the cooldown window. */
@@ -130,7 +134,7 @@ export function resumeBrowserTts(): void {
  * a wedged onend — see the safety timeout), 'cancelled' when the
  * utterance was cancelled mid-flight (stop/barge-in).
  */
-export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: number; onStart?: () => void }): Promise<'spoken' | 'cancelled'> {
+export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: number; onStart?: () => void; claim?: SpeechClaim }): Promise<'spoken' | 'cancelled'> {
   return new Promise<'spoken' | 'cancelled'>((resolve) => {
     // FAIL-OPEN: no window (SSR import), no engine (Firefox Android),
     // nothing to say → 'spoken'. Callers treat the turn as served;
@@ -139,6 +143,9 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
       resolve('spoken')
       return
     }
+    const claim = opts?.claim ?? claimSpeech(text, { owner: 'browser-tts' })
+    if (!claim) { resolve('cancelled'); return }
+    claim.setSource('browser')
     const engine = window.speechSynthesis
     let settled = false
     let safety = 0 // 0 = no timer armed; clearTimeout(0) is a safe no-op
@@ -183,6 +190,7 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
     // hang a chapter/answer forever.
     safety = window.setTimeout(() => settle('spoken'), text.length * 120 + 3000)
     try { opts?.onStart?.() } catch { /* a broken UI hook must never kill speech */ }
+    if (!claim.isCurrent()) { settle('cancelled'); return }
     try { engine.speak(u) } catch { settle('spoken') } // synchronous engine refusal → fail-open
   })
 }
@@ -203,9 +211,18 @@ export function speakViaBrowser(text: string, opts?: { rate?: number; pitch?: nu
  */
 export async function speakSentenceQueueBrowser(
   chunks: string[],
-  opts: { rate?: number; isAlive?: () => boolean; onStart?: () => void },
+  opts: { rate?: number; isAlive?: () => boolean; onStart?: () => void; claim?: SpeechClaim },
 ): Promise<'spoken' | 'halted'> {
-  stopBrowserTts() // v206 VOICE-FALLBACK: this queue owns the engine now
+  // Two-voices fix: browser speech runs under the single speech
+  // arbiter. Callers that already claimed (voice hub / narration)
+  // pass their claim; otherwise claim here, which silences any
+  // Magpie audio still playing. Duplicate text is dropped.
+  const claim = opts.claim ?? claimSpeech(chunks.join(' '), { owner: 'browser-tts' })
+  if (!claim) return 'halted'
+  claim.setSource('browser')
+  const alive0 = opts.isAlive
+  opts = { ...opts, isAlive: () => claim.isCurrent() && (alive0?.() ?? true) }
+  stopBrowserTts() // this queue owns the engine now
   for (const c of chunks) {
     const wanted = opts.isAlive?.() ?? true
     if (!wanted) { stopBrowserTts(); return 'halted' } // retired → kill the engine + drop the rest
@@ -217,5 +234,6 @@ export async function speakSentenceQueueBrowser(
     const stillWanted = opts.isAlive?.() ?? true
     if (!stillWanted) { stopBrowserTts(); return 'halted' }
   }
+  if (!opts.claim) claim.finish()
   return 'spoken'
 }
