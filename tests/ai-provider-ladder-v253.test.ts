@@ -104,6 +104,11 @@ describe('v253 chatWithLadder (dual-provider talk-back)', () => {
 
   test('status reports the honest ladder shape and counters', async () => {
     resetAiProviderStateForTest()
+    // isolation guard: another test file in the suite may have set
+    // NVIDIA_API_KEY without cleanup — the honest-unconfigured shape
+    // is only assertable when the env is actually unset here
+    const savedNvKey = process.env.NVIDIA_API_KEY
+    delete process.env.NVIDIA_API_KEY
     const s0 = aiProviderStatus()
     expect(s0.last).toBeNull()
     expect(s0.calls.zai).toBe(0)
@@ -111,6 +116,7 @@ describe('v253 chatWithLadder (dual-provider talk-back)', () => {
     expect(s0.ladder.fallback).toBe('nvidia')
     // without env the fallback is honestly reported unconfigured
     expect(s0.ladder.fallbackConfigured).toBe(false)
+    if (savedNvKey) process.env.NVIDIA_API_KEY = savedNvKey
   })
 })
 
