@@ -85,7 +85,6 @@ const QUICK_GROUPS: Array<{
 const STEPS = [
   {
     key: 'tour',
-    n: '01',
     title: 'Learn the console',
     desc: 'Take the 60-second guided tour of the platform.',
     cta: 'Replay tour',
@@ -94,7 +93,6 @@ const STEPS = [
   },
   {
     key: 'triage',
-    n: '02',
     title: 'Clear your first alerts',
     desc: 'Work the live triage queue — classify, comment, escalate.',
     cta: 'Open triage',
@@ -103,7 +101,6 @@ const STEPS = [
   },
   {
     key: 'lab',
-    n: '03',
     title: 'Train hands-on',
     desc: 'Run a scored scenario in the Training Lab.',
     cta: 'Enter the lab',
@@ -112,7 +109,6 @@ const STEPS = [
   },
   {
     key: 'hunt',
-    n: '04',
     title: 'Hunt the estate',
     desc: 'Run a TaHiTI hunt session — form hypotheses, query, prove or kill them.',
     cta: 'Open hunting',
@@ -122,7 +118,7 @@ const STEPS = [
 ]
 
 export function HomeView() {
-  const { ready, alerts, metrics, progress, shift, engine, autoFeed, streamOnline, incidents, setView, act } = useSoc()
+  const { ready, alerts, metrics, progress, shift, engine, autoFeed, streamOnline, incidents, setView, act, user, selectAlert } = useSoc()
   const labXp = useLabXp()
   const totalXp = (progress?.xp ?? 0) + labXp
   const level = levelFor(totalXp)
@@ -199,14 +195,102 @@ export function HomeView() {
   const xpSpan = next ? next.min - level.min : 1
   const xpPct = next ? Math.min(100, Math.round((xpInto / xpSpan) * 100)) : 100
 
+  // Approved front/login/home demo, full-stack: every number below is
+  // real store data (progress/metrics/live queue), never sample data.
+  const sevRank: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3 }
+  const queueTop = alerts
+    .filter((a) => a.status !== 'Resolved')
+    .slice()
+    .sort((a, b) => (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9))
+    .slice(0, 3)
+  const firstAction = nextActions[0]
+  const calibration = (progress?.totalTriages ?? 0) < 5
+    ? 'Building'
+    : (metrics?.accuracy ?? 0) >= 80 ? 'Good' : (metrics?.accuracy ?? 0) >= 60 ? 'Fair' : 'Review'
+  const skillRows = [
+    { label: 'Triage accuracy', pct: progress?.totalTriages ? (metrics?.accuracy ?? 0) : 0 },
+    { label: 'Academy lessons', pct: Math.min(100, Math.round(((progress?.lessonsDone.length ?? 0) / 175) * 100)) },
+    { label: 'Level progress', pct: xpPct },
+    { label: 'Achievements', pct: Math.min(100, (progress?.achievements.length ?? 0) * 10) },
+  ]
+  const recentRows = [
+    { title: `${progress?.totalTriages ?? 0} verdicts proved`, sub: progress?.totalTriages ? `${metrics?.accuracy ?? 0}% accuracy · falsification checked in triage` : 'Your first proved verdict will appear here' },
+    { title: `${progress?.lessonsDone.length ?? 0} Academy lessons completed`, sub: 'Checkpoint progress saved to your profile' },
+    { title: `${progress?.incidentsClosed ?? 0} incidents closed`, sub: `${progress?.achievements.length ?? 0} achievements unlocked` },
+  ]
+
   const runStep = (run: 'tour' | 'triage' | 'training' | 'hunt') => {
     if (run === 'tour') startOnboardingTour()
     else setView(run)
   }
 
   return (
-    <div className="space-y-4">
-      {/* ---------------- hero · Signal Desk morning edition ---------------- */}
+    <div className="space-y-4 btd-home">
+      {/* Approved home-after-login demo: welcome, one next action,
+          progress at a glance, live queue — real data only. */}
+      <section className="btd-home-welcome">
+        <div>
+          <h1>Welcome back, {user?.displayName ?? level.name}</h1>
+          <p>One clear next action, your progress at a glance, and the live queue — nothing competing for attention.</p>
+        </div>
+        <Button className="press h-10 bg-sd-orange-btn text-xs font-bold text-black hover:opacity-90" onClick={() => setView('triage')}>
+          <Radar className="mr-1.5 h-4 w-4" /> Open Alert Triage
+        </Button>
+      </section>
+
+      {firstAction ? (
+        <section className="btd-home-next" aria-label="Start here">
+          <div className="min-w-0">
+            <p className="btd-home-kicker">Start here</p>
+            <h2>{firstAction.title}</h2>
+            <p>{firstAction.why}</p>
+          </div>
+          <div className="btd-home-next-actions">
+            <Button className="press h-10 bg-sd-orange-btn text-xs font-bold text-black hover:opacity-90" onClick={() => setView(firstAction.view)}>
+              Investigate this alert <ArrowRight className="ml-1 h-4 w-4" />
+            </Button>
+            <Button variant="outline" className="press h-10 border-sd-line-soft bg-sd-surface text-xs font-bold" onClick={() => setView('academy')}>
+              Continue Academy lesson
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
+      <section className="btd-home-stats" aria-label="Your progress">
+        <article><span>Level progress</span><b>{xpPct}%</b><p>{level.name} · {level.role}</p><i><em style={{ width: `${xpPct}%` }} /></i></article>
+        <article><span>Day streak</span><b>{progress?.streak ?? 0}</b><p>Short daily reps beat weekend marathons.</p></article>
+        <article><span>Verdict accuracy</span><b>{progress?.totalTriages ? `${metrics?.accuracy ?? 0}%` : '—'}</b><p>{progress?.totalTriages ?? 0} verdicts committed.</p></article>
+        <article><span>Confidence calibration</span><b>{calibration}</b><p>When you say 80% sure, you should be right about 8 times in 10.</p></article>
+      </section>
+
+      <div className="btd-home-grid">
+        <section className="btd-home-card" aria-label="Live queue summary">
+          <header><h2>Live queue summary</h2><span>{engine.connected || streamOnline || autoFeed?.active ? 'Feed active' : 'Queue loaded'}</span></header>
+          {queueTop.length ? queueTop.map((a) => (
+            <button key={a.id} type="button" className="btd-home-queue-row" onClick={() => { selectAlert(a.id); setView('triage') }}>
+              <span className={cn('btd-home-sev', a.severity.toLowerCase())}>{a.severity}</span>
+              <span className="min-w-0 flex-1 truncate text-left">{a.title}</span>
+              <span>Investigate →</span>
+            </button>
+          )) : <p className="btd-home-empty">Queue is clear. New alerts will appear here as the feed runs.</p>}
+        </section>
+
+        <section className="btd-home-card" aria-label="Recent activity">
+          <header><h2>Recent activity</h2><button type="button" onClick={() => setView('profile')}>View full profile</button></header>
+          {recentRows.map((r) => (
+            <div key={r.title} className="btd-home-recent"><Check className="h-4 w-4 shrink-0" /><div><b>{r.title}</b><p>{r.sub}</p></div></div>
+          ))}
+        </section>
+
+        <section className="btd-home-card" aria-label="Skills snapshot">
+          <header><h2>Skills snapshot</h2><button type="button" onClick={() => setView('academy')}>Open Academy</button></header>
+          {skillRows.map((r) => (
+            <div key={r.label} className="btd-home-skill"><div><span>{r.label}</span><b>{r.pct}%</b></div><i><em style={{ width: `${r.pct}%` }} /></i></div>
+          ))}
+        </section>
+      </div>
+
+      {/* ---------------- hero · morning edition ---------------- */}
       <section
         className="glass-card relative overflow-hidden rounded-md p-5 sm:p-6"
         style={{ backgroundImage: 'var(--grain)', backgroundSize: '22px 22px, 34px 34px' }}
@@ -219,7 +303,7 @@ export function HomeView() {
           <path d="M100 4v22M100 174v22M4 100h22M174 100h22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
 
-        <p className="eyebrow">The Signal Desk · {firstVisit ? 'First edition' : 'Morning edition'}</p>
+        <p className="eyebrow">{firstVisit ? 'First shift' : 'Your shift'} · Evidence first</p>
         <div className="relative flex flex-wrap items-center gap-5">
           <div className="ring-conic rounded-md">
             <div className="glass-inset flex h-14 w-14 items-center justify-center rounded-md border border-sd-line">
@@ -235,7 +319,7 @@ export function HomeView() {
                 ? 'A live training security operations center: a detection engine streams real alerts, every workspace works the same estate, and everything you do is scored against how real SOC analysts are judged.'
                 : `${level.role} — the floor is live and the queue is yours. Pick up where you left off or jump straight into the work.`}
             </p>
-            {/* live floor status chips — Signal Desk sev-chips */}
+            {/* live floor status chips */}
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider">
               <span
                 title={engine.unavailable ? (streamOnline
@@ -398,7 +482,7 @@ export function HomeView() {
                     done ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint' : 'border-sd-line bg-sd-surface/60 text-sd-cobalt-text')}>
                     {done ? <Check className="h-4 w-4" /> : <s.icon className="h-4 w-4" />}
                   </div>
-                  <span className="font-mono text-[10px] font-bold text-sd-sec-dim">{s.n}</span>
+                  <span className="font-mono text-[10px] font-bold text-sd-sec-dim">{done ? 'done' : 'next'}</span>
                 </div>
                 <div className="mt-2.5 text-[13px] font-bold text-sd-ink">{s.title}</div>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-sd-sec-mid">{s.desc}</p>

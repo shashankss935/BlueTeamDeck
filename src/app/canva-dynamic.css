@@ -452,3 +452,59 @@ input:focus,textarea:focus,select:focus{border-color:#2450c8!important;box-shado
 .btd-front main.btd-front-wrap{padding:0 22px!important}
 .btd-front main.btd-front-auth-main{padding:52px 22px 40px!important}
 @media(max-width:640px){.btd-front main.btd-front-wrap{padding:0 16px!important}.btd-front main.btd-front-auth-main{padding:36px 16px 32px!important}}
+
+/* v252 approved front/login/home-after-login demo (full-stack).
+   Front/login additions scoped .btd-front; home scoped .btd-home.
+   Trust palette: navy #0a1f4d, cobalt #2f55d4, mint #2ee6a8,
+   warm paper #f6f3ec, orange main action only. */
+.btd-front-proof-kicker{font-family:var(--font-jetbrains),monospace;font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--bf-cobalt);font-weight:700;margin:0 0 6px}
+.btd-front-workspaces{list-style:none;display:flex;flex-wrap:wrap;gap:10px;padding:0;margin:0 0 30px}
+.btd-front-workspaces li{background:var(--bf-chip);border:1px solid var(--bf-line);border-radius:99px;padding:9px 16px;font-weight:700;font-size:14.5px;color:var(--bf-ink)}
+.btd-front-auth-grid{display:grid;grid-template-columns:1fr minmax(340px,400px);gap:56px;align-items:center;min-height:calc(100dvh - 92px)}
+.btd-front-welcome h2{font-size:clamp(34px,4.6vw,54px);line-height:1.05;letter-spacing:-.025em;margin:34px 0 14px;font-weight:800}
+.btd-front-welcome>p{font-size:18px;color:var(--bf-muted);max-width:32em;margin:0 0 24px}
+.btd-front-welcome ul{list-style:none;padding:0;margin:0 0 30px;display:grid;gap:12px;font-weight:700;font-size:16px;color:var(--bf-ink)}
+.btd-front-welcome .btd-front-rotator{text-align:left;margin:0 0 8px}
+.btd-front-welcome .btd-front-back{text-align:left;margin-top:14px}
+.btd-front-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:rgba(10,31,77,.08);border-radius:14px;padding:6px;margin:0 0 20px}
+.btd-front-tabs a{text-align:center;padding:11px 8px;border-radius:10px;font-weight:800;text-decoration:none;color:var(--bf-card-muted)!important;min-height:44px;display:grid;place-items:center}
+.btd-front-tabs a.on{background:var(--bf-navy);color:var(--bf-paper)!important}
+.btd-front-guest-note{margin:18px 0 0;text-align:center;font-size:13.5px}
+@media(max-width:900px){.btd-front-auth-grid{grid-template-columns:1fr;gap:30px;min-height:0}.btd-front-welcome h2{margin-top:22px}.btd-front-login-card{width:min(400px,100%)}}
+
+/* Home after login */
+.btd-home-welcome{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.btd-home-welcome h1{font-size:clamp(26px,3.4vw,38px);line-height:1.08;letter-spacing:-.025em;font-weight:800;margin:0}
+.btd-home-welcome p{margin:7px 0 0;color:var(--muted-foreground,#667);font-size:15px;max-width:46em}
+.btd-home-next{display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;border-radius:22px;padding:24px;background:#0a1f4d;color:#f6f3ec;box-shadow:0 18px 42px rgba(10,31,77,.24)}
+.btd-home-next h2{font-size:clamp(21px,2.6vw,29px);line-height:1.15;letter-spacing:-.02em;margin:5px 0 8px;font-weight:800;color:#f6f3ec}
+.btd-home-next p{margin:0;color:#b9c4e2;font-size:15px;max-width:44em}
+.btd-home-kicker{font-family:var(--font-jetbrains),monospace;font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;color:#2ee6a8!important;font-weight:700}
+.btd-home-next-actions{display:flex;flex-wrap:wrap;gap:10px}
+.btd-home-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.btd-home-stats article,.btd-home-card{border:1px solid var(--border,rgba(120,130,160,.28));border-radius:18px;padding:18px;background:var(--card,transparent)}
+.btd-home-stats span{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.72}
+.btd-home-stats b{display:block;font-size:32px;line-height:1.1;margin:7px 0 5px;letter-spacing:-.02em}
+.btd-home-stats p{margin:0;font-size:13.5px;opacity:.78}
+.btd-home-stats i,.btd-home-skill i{display:block;height:7px;border-radius:99px;background:rgba(120,130,160,.22);overflow:hidden;margin-top:12px}
+.btd-home-stats em,.btd-home-skill em{display:block;height:100%;border-radius:99px;background:#2ee6a8;transition:width .6s ease}
+.btd-home-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.btd-home-card header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+.btd-home-card h2{font-size:17px;font-weight:800;letter-spacing:-.01em;margin:0}
+.btd-home-card header span,.btd-home-card header button{font-size:12.5px;font-weight:700;color:#2f55d4;background:none;border:0;cursor:pointer;padding:4px}
+.dark .btd-home-card header span,.dark .btd-home-card header button{color:#8fa8f5}
+.btd-home-queue-row{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px 8px;border:0;border-top:1px solid var(--border,rgba(120,130,160,.24));background:transparent;color:inherit;font-weight:650;cursor:pointer;text-align:left}
+.btd-home-queue-row:hover{background:rgba(47,85,212,.07)}
+.btd-home-sev{flex:none;border-radius:99px;padding:4px 9px;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;background:rgba(120,130,160,.18)}
+.btd-home-sev.critical{background:rgba(220,38,38,.16);color:#dc2626}.btd-home-sev.high{background:rgba(255,122,41,.18);color:#c24e02}.btd-home-sev.medium{background:rgba(217,164,0,.18);color:#8a6500}.btd-home-sev.low{background:rgba(46,230,168,.16);color:#0b7a55}
+.dark .btd-home-sev.critical{color:#fca5a5}.dark .btd-home-sev.high{color:#fdba74}.dark .btd-home-sev.medium{color:#fcd34d}.dark .btd-home-sev.low{color:#6ee7b7}
+.btd-home-recent{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--border,rgba(120,130,160,.24));color:#0b7a55}
+.dark .btd-home-recent{color:#2ee6a8}
+.btd-home-recent b{color:var(--foreground,#111);font-size:14.5px}
+.btd-home-recent p,.btd-home-empty{margin:2px 0 0;font-size:13px;opacity:.78;color:var(--foreground,#111)}
+.btd-home-skill{padding:8px 0;border-top:1px solid var(--border,rgba(120,130,160,.24))}
+.btd-home-skill>div{display:flex;justify-content:space-between;font-size:14px}
+.btd-home-skill i{margin-top:7px}.btd-home-skill em{background:#2f55d4}
+@media(max-width:1100px){.btd-home-stats{grid-template-columns:repeat(2,1fr)}.btd-home-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.btd-home-stats{grid-template-columns:1fr}.btd-home-next{padding:20px}.btd-home-next-actions,.btd-home-next-actions button{width:100%}}
+@media(prefers-reduced-motion:reduce){.btd-home *{transition:none!important;animation:none!important}}

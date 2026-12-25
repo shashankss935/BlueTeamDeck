@@ -84,16 +84,13 @@ function Rotator() {
 
 const PROOF_SAMPLE: { head: string; cls: string; items: [string, string][] }[] = [
   { head: 'FOR', cls: 'for', items: [
-    ['Sign-in from a new country at 02:14', 'Identity log · first time seen for this account'],
-    ['Mailbox rule forwards mail externally', 'Created 9 minutes after the sign-in'],
+    ['Second sign-in: unmanaged device, MFA not satisfied.', 'Identity log · minutes after the first sign-in'],
   ] },
   { head: 'AGAINST', cls: 'against', items: [
-    ['MFA push was approved on the known phone', 'Same registered device as usual'],
-    ['Laptop is the managed company device', 'Device certificate checks out'],
+    ['No travel record and no VPN exit explains the location.', 'Checked before any verdict is allowed'],
   ] },
   { head: 'UNKNOWN', cls: 'unknown', items: [
-    ['Is the person actually travelling?', 'No travel record checked yet'],
-    ['Who created the mailbox rule?', 'Session details not opened yet'],
+    ['What the second session opened is not yet scoped.', 'Session activity still to search'],
   ] },
 ]
 
@@ -108,8 +105,9 @@ function ProofPreview() {
     <div className="btd-front-proof">
       <div className="btd-front-proof-head">
         <div>
-          <h3>Unusual sign-in, then a mailbox rule appears</h3>
-          <p>One account, two events, ten minutes apart. Is this an attack, or a person travelling?</p>
+          <p className="btd-front-proof-kicker">Alert Triage · Live queue · Critical</p>
+          <h3>Impossible travel sign-in</h3>
+          <p>Two successful sign-ins, far apart, minutes apart. Prove what happened.</p>
         </div>
         <span className="btd-front-sample">SAMPLE — NOT LIVE</span>
       </div>
@@ -134,9 +132,9 @@ function ProofPreview() {
       <div className="btd-front-verdict">
         <div>
           <b>{pinned.size === 0 ? 'No evidence pinned yet' : `${pinned.size} piece${pinned.size === 1 ? '' : 's'} of evidence pinned`}</b>
-          <span>Pin evidence above. The verdict comes after the proof — never before.</span>
+          <span>Verdict unlocks after proof is pinned — never before.</span>
         </div>
-        <span className="btd-front-lock">VERDICT · LOCKED</span>
+        <span className="btd-front-lock">Prove your verdict · LOCKED</span>
       </div>
     </div>
   )
@@ -161,7 +159,7 @@ export function LandingView() {
     } catch { /* private mode */ }
     router.push(path)
   }
-  const words = ['Learn', 'the', 'desk.', 'Work', 'the']
+  const words = ['Learn', 'investigation', 'by', 'proving', 'verdicts,']
   return (
     <div className="btd-front">
       <FrontLoader />
@@ -169,7 +167,7 @@ export function LandingView() {
         <div className="btd-front-wrap btd-front-bar">
           <div className="btd-front-brand">
             <RangeMark className="btd-front-brand-seal" />
-            <span><b>BlueTeamDeck</b><small>SOC Training</small></span>
+            <span><b>BlueTeamDeck</b><small>SOC analyst training</small></span>
           </div>
           <button type="button" className="btd-front-ghost" onClick={() => go('/login')}>Log in</button>
           <button type="button" className="btd-front-ghost" onClick={() => go('/signup')}>Create account</button>
@@ -178,59 +176,56 @@ export function LandingView() {
       <main className="btd-front-wrap">
         <div className="btd-front-hero">
           <div>
-            <p className="btd-front-eyebrow">Blue-team training, hands-on</p>
+            <p className="btd-front-eyebrow">Hands-on SOC training</p>
             <h1 className="btd-front-h1">
               {words.map((w, i) => (
                 <span key={w + i} className="btd-front-w" style={{ animationDelay: `${i * 0.11}s` }}>{w} </span>
               ))}
-              <span className="btd-front-w btd-front-signal" style={{ animationDelay: '0.58s' }}>signal.</span>
+              <span className="btd-front-w btd-front-signal" style={{ animationDelay: '0.58s' }}>not guessing them.</span>
             </h1>
-            <p className="btd-front-lede">Practise real SOC investigations the way the job actually runs: search the evidence yourself, challenge the story, and only then prove your verdict.</p>
+            <p className="btd-front-lede">Work real-style alerts the way a SOC analyst does: search the evidence yourself, pin the proof for and against, then commit your verdict.</p>
             <ul className="btd-front-chips">
-              <li>Evidence first</li>
-              <li>Proof before verdict</li>
-              <li>Calm under pressure</li>
+              <li>✓ Guided or solo mode</li>
+              <li>✓ Academy + exams</li>
+              <li>✓ Interview practice</li>
             </ul>
             <div className="btd-front-cta">
-              <button type="button" className="btd-front-btn-main" onClick={() => go('/login')}>Log in →</button>
-              <button type="button" className="btd-front-btn-alt" onClick={() => go('/signup')}>Create account</button>
+              <button type="button" className="btd-front-btn-main" onClick={() => go('/signup')}>Start learning →</button>
+              <button type="button" className="btd-front-btn-alt" onClick={() => go('/login')}>Log in</button>
             </div>
             <p className="btd-front-signin-note">{providers.google || providers.apple ? 'Email, Google or Apple sign-in.' : 'Email sign-in.'} Certificates verifiable at /verify.</p>
           </div>
-          <div className="btd-front-radar-box">
-            <div className="btd-front-radar" role="img" aria-label="Investigation radar sweeping for signals, with Search, Prove and Decide points lighting up">
-              <div className="btd-front-sweep" aria-hidden />
-              <div className="btd-front-node" style={{ left: '72%', top: '24%' }}><i /><span>Search</span></div>
-              <div className="btd-front-node" style={{ left: '24%', top: '62%' }}><i style={{ animationDelay: '.9s' }} /><span>Prove</span></div>
-              <div className="btd-front-node" style={{ left: '74%', top: '76%' }}><i style={{ animationDelay: '1.8s' }} /><span>Decide</span></div>
-              <div className="btd-front-radar-core"><RangeMark className="btd-front-radar-seal" /></div>
-            </div>
-            <p className="btd-front-radar-tag">Search → Prove → Decide · <b>signal found</b></p>
-          </div>
+          <ProofPreview />
         </div>
 
         <section className="btd-front-section" aria-labelledby="btd-flow-title">
-          <h2 id="btd-flow-title" className="btd-front-h2">How every investigation flows</h2>
+          <h2 id="btd-flow-title" className="btd-front-h2">Evidence → Proof → Verdict</h2>
           <p className="btd-front-sub">One calm loop, repeated until it becomes instinct. No answer is handed to you — you build the case.</p>
           <div className="btd-front-steps">
-            <article className="btd-front-step"><span className="btd-front-k">Search</span><h3>Find the evidence</h3>
-              <p>Pivot through identity, sign-ins, mail, network and endpoint records yourself, the way an analyst on shift would.</p></article>
-            <article className="btd-front-step"><span className="btd-front-k">Prove</span><h3>Build the proof board</h3>
-              <p>Pin what supports the alert, what argues against it, and what is still unknown. Gaps stay visible, not hidden.</p></article>
-            <article className="btd-front-step"><span className="btd-front-k">Decide</span><h3>Earn the verdict</h3>
-              <p>The verdict unlocks only when the proof holds up — true or false positive, decided on evidence, not a guess.</p></article>
+            <article className="btd-front-step"><span className="btd-front-k">Evidence</span><h3>Search it yourself</h3>
+              <p>Search identity, mail, network and logs yourself — like a real shift, not a quiz.</p></article>
+            <article className="btd-front-step"><span className="btd-front-k">Proof</span><h3>Pin for and against</h3>
+              <p>Pin what supports the alert, what argues against it, and what is still unknown.</p></article>
+            <article className="btd-front-step"><span className="btd-front-k">Verdict</span><h3>Commit with confidence</h3>
+              <p>Run the falsification check, set your confidence, then commit. Debrief follows.</p></article>
           </div>
         </section>
 
-        <section className="btd-front-section" aria-labelledby="btd-proof-title">
-          <h2 id="btd-proof-title" className="btd-front-h2">Proof before verdict</h2>
-          <p className="btd-front-sub">A taste of the investigation board. Tap evidence to pin it to the board — notice the verdict stays locked until the proof is built.</p>
-          <ProofPreview />
+        <section className="btd-front-section" aria-labelledby="btd-workspaces-title">
+          <h2 id="btd-workspaces-title" className="btd-front-h2">One workspace, every analyst skill</h2>
+          <p className="btd-front-sub">Alerts, identity, mail, network, detection rules, academy lessons and spoken interview practice — all built around the same evidence-first habit.</p>
+          <ul className="btd-front-workspaces">
+            {['Alert Triage','Identity & Entra ID','Mail & Malware','Network Monitor','Threat Hunt','Sigma Rules','Cold Cases','Link Analysis','SIEM Terminal','Academy','Interview Room','Career Progress'].map((w) => <li key={w}>{w}</li>)}
+          </ul>
+          <div className="btd-front-cta">
+            <button type="button" className="btd-front-btn-main" onClick={() => go('/signup')}>Create free account</button>
+            <button type="button" className="btd-front-btn-alt" onClick={() => go('/login')}>I already have an account</button>
+          </div>
         </section>
 
         <footer className="btd-front-footer">
           <span>BlueTeamDeck — SOC Training</span>
-          <span>Search → Prove → Decide</span>
+          <span>Evidence first. Verdict second.</span>
         </footer>
       </main>
     </div>
@@ -308,19 +303,37 @@ export function LandingShell({ children }: { children: React.ReactNode }) {
   )
 }
 
-function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+function AuthShell({ title, subtitle, mode, children }: { title: string; subtitle: string; mode: 'login' | 'signup'; children: React.ReactNode }) {
   return (
     <div className="btd-front btd-front-auth">
       <FrontLoader />
-      <main className="btd-front-auth-main">
-        <Rotator />
+      <main className="btd-front-auth-main btd-front-auth-grid">
+        <section className="btd-front-welcome">
+          <div className="btd-front-brand">
+            <RangeMark className="btd-front-brand-seal" />
+            <span><b>BlueTeamDeck</b><small>SOC analyst training</small></span>
+          </div>
+          <h2>Welcome back to the deck.</h2>
+          <p>Your queue, your progress and your next lesson are exactly where you left them.</p>
+          <ul>
+            <li>✓ Stay signed in for at least 10 days</li>
+            <li>✓ Guide mode helps — solo mode stays silent</li>
+            <li>✓ Progress saved across every module</li>
+          </ul>
+          <Rotator />
+          <p className="btd-front-back"><a href="/">← Back to front page</a></p>
+        </section>
         <div className="btd-front-login-card">
           <RangeMark className="btd-front-login-seal" />
+          <div className="btd-front-tabs" role="tablist" aria-label="Account">
+            <a role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'on' : ''} href="/login">Log in</a>
+            <a role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'on' : ''} href="/signup">Create account</a>
+          </div>
           <h1 className="btd-front-login-title">{title}</h1>
           <p className="btd-front-login-hint">{subtitle}</p>
           {children}
+          <p className="btd-front-guest-note">Guest access is by invite link only — there is no public guest button.</p>
         </div>
-        <p className="btd-front-back"><a href="/">← Back to front home</a></p>
       </main>
     </div>
   )
@@ -371,10 +384,10 @@ export function LoginView() {
   }
 
   return (
-    <AuthShell title="Log in" subtitle="Your email and password open the floor. Sessions are httpOnly and revocable.">
+    <AuthShell mode="login" title="Log in" subtitle="Continue your SOC training. You will stay signed in for at least 10 days.">
       <form onSubmit={submit} className="space-y-3" noValidate>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Email or username</span>
+          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Email</span>
           <input
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
@@ -466,7 +479,7 @@ export function SignupView() {
   }
 
   return (
-    <AuthShell title="Create your account" subtitle="Email + password (10+ characters). Your Academy progress, exam attempts and certificates save to your account.">
+    <AuthShell mode="signup" title="Create account" subtitle="Email + password (10+ characters). Your Academy progress, exam attempts and certificates save to your account.">
       <form onSubmit={submit} className="space-y-3" noValidate>
         <label className="block">
           <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Email</span>
