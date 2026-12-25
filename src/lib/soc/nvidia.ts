@@ -36,7 +36,7 @@ export type NvidiaErrorCode =
 
 export type NvidiaResult<T> =
   | { ok: true; data: T; model: string; feature: NvidiaFeature; simulated: false }
-  | { ok: false; code: NvidiaErrorCode; message: string; fallback: string; envVars?: string[] }
+  | { ok: false; code: NvidiaErrorCode; message: string; fallback: string; envVars?: string[]; status?: number; model?: string }
 
 export interface NvidiaEnvStatus {
   configured: boolean
@@ -49,7 +49,10 @@ const DEFAULT_MODELS = {
   // Voice/Copilot conversational brain: same hosted Nemotron family,
   // separately overridable (NVIDIA_VOICE_MODEL) so a faster hosted
   // Nemotron can serve spoken turns without touching deep reasoning.
-  voice: 'nvidia/nemotron-3-ultra-550b-a55b',
+  // 2026-12-25 screenshot fix: Ultra (55B active) timed out / failed
+  // silently on spoken turns. Lightning 30B-A3B is the fast hosted
+  // Nemotron listed on integrate.api.nvidia.com; Ultra stays reasoning.
+  voice: 'nvidia/nemotron-3.5-lightning-30b-a3b',
   vision: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
   asr: 'nvidia/parakeet-ctc-1.1b-asr',
   tts: 'nvidia/magpie-tts-multilingual',
@@ -238,7 +241,7 @@ async function fetchWithRetry(
   url: string,
   init: RequestInit,
   opts: { fetchImpl?: typeof fetch; timeoutMs: number; maxRetries: number; baseBackoffMs: number },
-): Promise<{ ok: true; status: number; json: unknown } | { ok: false; code: NvidiaErrorCode; message: string }> {
+): Promise<{ ok: true; status: number; json: unknown } | { ok: false; code: NvidiaErrorCode; message: string; status?: number }> {
   const doFetch = opts.fetchImpl ?? fetch
   for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
     const ac = new AbortController()
@@ -250,14 +253,17 @@ async function fetchWithRetry(
           await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
           continue
         }
-        return { ok: false, code: 'quota', message: 'NVIDIA API quota or rate limit reached.' }
+        return { ok: false, code: 'quota', status: 429, message: 'NVIDIA HTTP 429 — quota or rate limit reached.' }
       }
       if (res.status >= 500 && attempt < opts.maxRetries) {
         await new Promise((r) => setTimeout(r, opts.baseBackoffMs * 2 ** attempt))
         continue
       }
       if (!res.ok) {
-        return { ok: false, code: 'upstream', message: `NVIDIA API returned HTTP ${res.status}.` }
+        const cat = res.status === 401 || res.status === 403 ? 'key rejected / not authorised for this model'
+          : res.status === 404 ? 'model not found on hosted endpoint'
+          : res.status >= 500 ? 'NVIDIA upstream error' : 'request rejected'
+        return { ok: false, code: 'upstream', status: res.status, message: `NVIDIA HTTP ${res.status} — ${cat}.` }
       }
       let json: unknown
       try {
@@ -331,7 +337,7 @@ export async function nvidiaReason(
   )
   if (!resp.ok) {
     recordUsage('reasoning', model, false)
-    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.reasoning }
+    return { ok: false, code: resp.code, status: resp.status, model, message: resp.message, fallback: FALLBACKS.reasoning }
   }
   const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
   if (typeof text !== 'string' || !text.trim()) {
@@ -484,7 +490,7 @@ export async function nvidiaChatText(
   )
   if (!resp.ok) {
     recordUsage('reasoning', model, false)
-    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.reasoning }
+    return { ok: false, code: resp.code, status: resp.status, model, message: resp.message, fallback: FALLBACKS.reasoning }
   }
   const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
   if (typeof text !== 'string' || !text.trim()) {
@@ -533,16 +539,17 @@ export async function nvidiaVoiceChat(
         temperature: opts.temperature ?? 0.3,
       }),
     },
-    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 12_000, maxRetries: opts.maxRetries ?? 0, baseBackoffMs: opts.baseBackoffMs ?? 250 },
+    { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs ?? 18_000, maxRetries: opts.maxRetries ?? 1, baseBackoffMs: opts.baseBackoffMs ?? 250 },
   )
   if (!resp.ok) {
     recordUsage('reasoning', model, false)
-    return { ok: false, code: resp.code, message: resp.message, fallback: FALLBACKS.reasoning }
+    console.warn(`[nvidia voice] ${resp.message} model=${model}`)
+    return { ok: false, code: resp.code, status: resp.status, model, message: resp.message, fallback: FALLBACKS.reasoning }
   }
   const text = (resp.json as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content
   if (typeof text !== 'string' || !text.trim()) {
     recordUsage('reasoning', model, false)
-    return { ok: false, code: 'malformed-response', message: 'Missing assistant text in NVIDIA response.', fallback: FALLBACKS.reasoning }
+    return { ok: false, code: 'malformed-response', model, message: 'Missing assistant text in NVIDIA response.', fallback: FALLBACKS.reasoning }
   }
   recordUsage('reasoning', model, true)
   return { ok: true, data: { text: text.trim() }, model, feature: 'reasoning', simulated: false }

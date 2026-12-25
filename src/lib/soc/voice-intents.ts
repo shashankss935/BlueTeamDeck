@@ -43,6 +43,9 @@ export type VoiceIntent =
   | 'clarify'
   | 'stop'
   | 'thanks'
+  | 'fresher-roadmap'
+  | 'teach-investigation'
+  | 'learn-topic'
   | 'help'
   | 'dismiss'
   | 'unknown'
@@ -195,6 +198,44 @@ const SPOKEN_NUMBER: Record<string, number> = { one: 0, first: 0, '1': 0, a: 0, 
 const DISMISS_RE = /^(dismiss|goodbye|bye)[.!?]*$/i
 const SCENARIO_RE = /\b(start|run|launch|give me|open)\b.*\b(scenario|simulation|drill|exercise|challenge|practice)\b/i
 
+/** Shashank's exact starting flows (2026-12-25): fresher SOC roadmap,
+ *  teach-me L1 investigation, and learn-about-a-topic. Deterministic
+ *  stage-wise scripts so talk-back works even if Nemotron fails.
+ *  General career/method teaching only — never active-case hints. */
+export interface VoiceFlow { intent: 'fresher-roadmap' | 'teach-investigation' | 'learn-topic'; topic?: string; ack: string }
+const TOPIC_SCRIPTS: Record<string, string> = {
+  phishing: 'Phishing is a fake message that tricks a person into clicking, logging in, or paying. Stage one: check sender, links, attachments, and urgency. Proof question: what three things will you check first in a suspicious email? Say next when ready.',
+  dns: 'DNS turns names into IP addresses, and attackers abuse it for command-and-control and data theft. Stage one: who queried what, how often, and is it normal for that host? Proof question: why is one DNS lookup not enough to call it malicious? Say next when ready.',
+  identity: 'Identity investigation asks: who signed in, from where, on what device, with MFA or not, and is that normal for them? Stage one: person, location, sign-in history, roles. Proof question: what makes a login suspicious besides a wrong password? Say next when ready.',
+  malware: 'Malware analysis starts safely: do not run it. Stage one: file hash, where it came from, which host and user, and what it touched. Proof question: why do we check the hash before opening the file? Say next when ready.',
+  siem: 'A SIEM collects logs so you can search evidence across hosts, users, and time. Stage one: pick the time window, then pivot by user, host, IP, and process. Proof question: what is your first pivot after an alert fires? Say next when ready.',
+}
+export function voiceFlowCommand(rawUtterance: string): VoiceFlow | null {
+  const cleaned = repairAsrUtterance(stripSpokenFillers(rawUtterance)) || rawUtterance
+  const u = stripWake(cleaned).toLowerCase().replace(/[.!?]+$/, '').trim()
+  if (!u) return null
+  const roadmap = /\b(i'?m a fresher|i am a fresher|as a fresher|fresher)\b/.test(u)
+    || /\b(start|become|work) as an? (soc|stock|security) analyst\b/.test(u)
+    || /\b(where do i start|how do i start|what do i learn|what should i learn)\b/.test(u) || /\bi want to learn( about this)?$/.test(u) || /^hi i want to learn$/.test(u)
+  if (roadmap && !/\b(this alert|this case)\b/.test(u)) {
+    return { intent: 'fresher-roadmap', ack: 'Yes, I can hear you. Here is your fresher SOC analyst path, stage by stage. One, computer and network basics. Two, security basics. Three, logs and SIEM searching. Four, alert triage. Five, investigation proof: for, against, unknown. Six, Academy and Training practice here in BlueTeamDeck. Seven, interview preparation. Start today with SOC-101 in the Academy, then one Training alert. Tell me: are you a complete fresher, and how many hours a day can you study? Say teach me how to investigate when you want stage four.' }
+  }
+  const investigate = /\b(teach me|show me|how do i|how to|learn)\b.*\binvestigat/.test(u)
+    || /\binvestigat.*\b(l1|level one|tier one|fresher|alerts)\b/.test(u)
+  if (investigate && !/\b(this alert|this case|this incident)\b/.test(u)) {
+    return { intent: 'teach-investigation', ack: 'Good. Investigate every L1 alert with this loop. One intake: what fired and when. Two baseline: is this normal for the user, host, and business. Three evidence pivots: identity, host, IP, file, email, network. Four enrichment: intel and asset context. Five scope: who else is affected. Six verdict with confidence, using for, against, and unknown proof. Seven containment or escalation. Eight closure notes. Stage one now: intake. Check question: before judging an alert, what three facts do you write down first? Answer me, or say next.' }
+  }
+  const topicMatch = u.match(/\b(?:i want to learn about|learn about|teach me about|teach me|explain)\s+(.+)$/)
+  if (topicMatch) {
+    const topic = topicMatch[1]!.replace(/\b(please|today|now)\b/g, '').trim()
+    if (topic && topic.length > 2 && !/^(this|that|it)$/.test(topic)) {
+      const key = Object.keys(TOPIC_SCRIPTS).find((k) => topic.includes(k))
+      return { intent: 'learn-topic', topic, ack: key ? TOPIC_SCRIPTS[key]! : `Good, let us learn ${topic} stage by stage. Stage one: what it is, where you see it in a SOC, and what evidence proves it. Tell me what you already know about ${topic}, or say next and I will start from zero.` }
+    }
+  }
+  return null
+}
+
 /** Conversational turns that must NEVER reach the AI/study path:
  *  hearing checks, greetings, repeat/clarify, stop and thanks are
  *  answered deterministically and instantly (no provider call, no
@@ -205,10 +246,12 @@ export function conversationalCommand(rawUtterance: string): VoiceCommand | null
   const cleaned = repairAsrUtterance(stripSpokenFillers(rawUtterance)) || rawUtterance
   const u = stripWake(cleaned).toLowerCase().replace(/[.!?]+$/, '').trim()
   if (!u) return null
-  if (/\b(can|could|do) you hear (me|my voice)\b/.test(u) || /\bare you (there|listening)\b/.test(u) || /\b(mic|microphone) (check|test)\b/.test(u) || /^testing( testing)?( one two( three)?)?$/.test(u)) {
+  if (/^(hear me|can you hear me|hello can you hear( me)?|hi can you hear( me)?)$/.test(u) || /\b(can|could|do) you hear (me|my voice)\b/.test(u) || /\bare you hearing (me|my voice)\b/.test(u) || /\bare you (there|listening)\b/.test(u) || /\b(mic|microphone) (check|test)\b/.test(u) || /^(mic|microphone) check( please)?$/.test(u) || /^testing( testing)?( one two( three)?| mic| microphone)?$/.test(u)) {
     const heard = cleaned.trim().replace(/[.!?]+$/, '')
     return { intent: 'hearing-check', ack: `Yes, I can hear you. I heard: "${heard}". Ask me a SOC question, or say teach me, open academy, or help.` }
   }
+  const flow = voiceFlowCommand(rawUtterance)
+  if (flow && flow.intent !== 'learn-topic') return { intent: flow.intent, ack: flow.ack }
   if (/^(hi|hello|hey|hiya|namaste|good (morning|afternoon|evening))( there| assistant)?$/.test(u)) {
     return { intent: 'greeting', ack: 'Hello. I can hear you. Ask me a SOC question, or say teach me, open academy, or help.' }
   }
@@ -282,6 +325,11 @@ export function routeVoiceCommand(
     // while lecturing, a teach request switches topic; everything else
     // falls through to the teacher as a spoken question
   }
+
+  // Learn-about-a-topic goes to ask-question: Nemotron first,
+  // deterministic topic script fallback if the provider fails.
+  const learnFlow = voiceFlowCommand(rawUtterance)
+  if (learnFlow?.intent === 'learn-topic') return { intent: 'ask', question: stripCommandWords(rawUtterance), ack: '' }
 
   // 0b. v131: teach-course ("teach me the tier one course") — a teach verb
   //     + a course alias beats topic matching

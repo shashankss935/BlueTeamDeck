@@ -92,6 +92,7 @@ export async function POST(req: NextRequest) {
           { timeoutMs: 12_000, maxRetries: 0 },
         ).catch(() => null)
         if (nv?.ok) return nv.data.wav
+        if (nv && !nv.ok) console.warn(`[tutor/voice magpie] ${nv.message} code=${nv.code}`)
       }
       const zai = await getZai()
       for (const delay of [0, 900, 2200, 6000]) {

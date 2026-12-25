@@ -66,6 +66,8 @@ export interface AskQuestionData {
   /** honest source label: 'nvidia' | 'zai' | 'cache' | 'deterministic' | 'guide-off' */
   provider?: string
   intent?: string
+  /** specific provider failure category, e.g. NVIDIA HTTP 401 — no secrets */
+  providerError?: string
 }
 
 /** voice-command routing: what the utterance asked for (the full
@@ -158,7 +160,7 @@ import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import { db } from '@/lib/db'
 import { aiJson, aiJsonDetailed, aiChatDetailed, lastAiProvider } from './ai'
 import { guideSignal, guideIsOff } from './shared/guide-modes'
-import { conversationalCommand } from './voice-intents'
+import { conversationalCommand, voiceFlowCommand } from './voice-intents'
 import { buildGraphDigest, type GraphDigest } from '@/lib/soc/entity-graph-model'
 
 export type AiTask =
@@ -2215,7 +2217,7 @@ ${JSON.stringify(d)}`,
         const guideSystem = `${system}\n- Guide Mode is ON (${guide.mode ?? 'guided'}): teach Socratically with concise evidence pivots and questions. You are AI enrichment only, never ground truth. NEVER reveal or imply a verdict/disposition before the learner submits it.`
         const r = await aiChatDetailed({
           system: guideSystem, user,
-          prefer: 'nvidia-voice', timeoutMs: 15_000,
+          prefer: 'nvidia-voice', timeoutMs: 25_000,
           guideMode: guide.mode, postVerdict: guide.postVerdict, userId: ctx?.actorId,
         })
         if (!r.text) {
@@ -2258,7 +2260,7 @@ ${JSON.stringify(d)}`,
           `Study grounding (REAL courses — cite only these): ${JSON.stringify({ courses: study.courses.slice(0, 3).map((c) => ({ code: c.code, lessons: c.lessons.slice(0, 6).map((l) => l.title) })), glossary: study.glossary.slice(0, 6), relevantLessons: rankedForPrompt })}`,
           'Answer in 2-4 plain spoken sentences (no markdown, no lists), Socratically where it helps. Only list study picks and glossary terms that are genuinely relevant to the question; use empty arrays otherwise.',
         ].filter(Boolean).join('\n')
-        const { data: res, provider } = await aiJsonDetailed<AskQuestionData>({
+        const { data: res, provider, providerError } = await aiJsonDetailed<AskQuestionData>({
           system: 'You are the voice tutor of a SOC training simulator. Guide Mode is ON: concise Socratic help, evidence pivots, never reveal or imply a verdict/disposition before submission. You are AI enrichment only, not ground truth. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.',
           user: prompt,
           prefer: 'nvidia-voice', timeoutMs: 15_000,
@@ -2279,6 +2281,12 @@ ${JSON.stringify(d)}`,
           }
           return { ok: true, source: 'ai', data }
         }
+        // Learn-topic deterministic script fallback (provider failed):
+        // conversational lesson start, labelled with the real error.
+        const learnFlow = voiceFlowCommand(question)
+        if (learnFlow?.intent === 'learn-topic') {
+          return { ok: true, source: 'fallback', data: { answer: learnFlow.ack, study: rankedForPrompt.map((r) => ({ course: r.course, lesson: r.lesson })), terms: study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def })), provider: 'deterministic', intent: 'learn-topic', providerError: providerError?.message } }
+        }
         // Offline fallback — relevance only. Ranked lessons or an honest
         // no-match; NEVER first-course lessons or unrelated glossary.
         const ranked = rankedForPrompt
@@ -2286,8 +2294,8 @@ ${JSON.stringify(d)}`,
           return {
             ok: true, source: 'fallback',
             data: {
-              answer: 'I could not reach the AI tutor just now, and I do not have a matching lesson for that. Ask me a SOC topic — for example phishing, DNS, or alert investigation — or open the Academy.',
-              study: [], terms: [], provider: 'deterministic',
+              answer: `I can hear you, but the AI tutor failed just now${providerError ? ` (${providerError.message})` : ''}. Ask me a SOC topic — for example phishing, DNS, or alert investigation — or open the Academy.`,
+              study: [], terms: [], provider: 'deterministic', providerError: providerError?.message,
             },
           }
         }
@@ -2295,7 +2303,7 @@ ${JSON.stringify(d)}`,
           answer: `The AI tutor is unreachable just now. Start from the lesson "${ranked[0]!.lesson}" in ${ranked[0]!.course} — it walks the exact procedure step by step. Open the Academy for the full lesson.`,
           study: ranked.map((r) => ({ course: r.course, lesson: r.lesson })),
           terms: study.glossary.slice(0, 4).map((g) => ({ term: g.term, def: g.def })),
-          provider: 'deterministic',
+          provider: 'deterministic', providerError: providerError?.message,
         }
         return { ok: true, source: 'fallback', data }
       }

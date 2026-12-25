@@ -222,6 +222,7 @@ export interface Turn {
   study?: Array<{ course: string; lesson: string }>
   terms?: Array<{ term: string; def: string }>
   fallback?: boolean
+  providerError?: string
   /** v131: quiz options for a check question, or a grade score */
   options?: string[]
   score?: number
@@ -1786,7 +1787,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     // Conversational turns answer instantly — before walkthrough/KC/
     // mentor/question routing, with no AI call. Repeat falls through
     // so walkthrough/lecture repeat keeps its context.
-    if (['hearing-check', 'greeting', 'clarify', 'thanks', 'stop'].includes(cmd.intent)) {
+    if (['hearing-check', 'greeting', 'clarify', 'thanks', 'stop', 'fresher-roadmap', 'teach-investigation'].includes(cmd.intent)) {
       if (cmd.intent === 'stop') {
         speakSeqRef.current += 1
         if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = '' }
@@ -2125,7 +2126,7 @@ export function useVoiceAssistant(): VoiceAssistant {
       chimeAnswer()
       setTurns((ts) => [...ts.slice(-9), {
         role: 'assistant', text: j.data!.answer,
-        study: j.data!.study, terms: j.data!.terms, fallback: j.source === 'fallback' && j.data!.provider === 'deterministic',
+        study: j.data!.study, terms: j.data!.terms, fallback: j.source === 'fallback' && j.data!.provider === 'deterministic' && Boolean(j.data!.providerError), providerError: j.data!.providerError,
       }])
       await speak(j.data.answer, { kind: 'ack' })
     } catch (e) {
@@ -3038,7 +3039,7 @@ export function VoiceHub(): React.ReactElement | null {
                     ))}
                   </ul>
                 ) : null}
-                {t.fallback ? <p className="mt-1 font-mono text-[9px] uppercase text-sd-sevhigh/80">offline answer — AI unreachable</p> : null}
+                {t.fallback ? <p className="mt-1 font-mono text-[9px] uppercase text-sd-sevhigh/80">offline answer — {t.providerError ?? 'AI unreachable'}</p> : null}
                 {t.options?.length ? (
                   <div className="mt-2 grid gap-1">
                     {t.options.map((o, k) => (

@@ -276,8 +276,10 @@ import { nvidiaStatus } from './nvidia'
 
 export type AiProvider = 'zai' | 'nvidia'
 
+export interface AiProviderError { provider: AiProvider; code: string; status?: number; model?: string; message: string; at: number }
 interface AiProviderState {
   last: AiProvider | null
+  lastError: AiProviderError | null
   calls: Record<AiProvider, number>
   ok: Record<AiProvider, number>
 }
@@ -286,20 +288,21 @@ const gp = globalThis as unknown as { __socAiProviderState?: AiProviderState }
 
 function providerState(): AiProviderState {
   if (!gp.__socAiProviderState) {
-    gp.__socAiProviderState = { last: null, calls: { zai: 0, nvidia: 0 }, ok: { zai: 0, nvidia: 0 } }
+    gp.__socAiProviderState = { last: null, lastError: null, calls: { zai: 0, nvidia: 0 }, ok: { zai: 0, nvidia: 0 } }
   }
   return gp.__socAiProviderState
 }
 
 /** Tests: wipe the provider counters. */
 export function resetAiProviderStateForTest(): void {
-  gp.__socAiProviderState = { last: null, calls: { zai: 0, nvidia: 0 }, ok: { zai: 0, nvidia: 0 } }
+  gp.__socAiProviderState = { last: null, lastError: null, calls: { zai: 0, nvidia: 0 }, ok: { zai: 0, nvidia: 0 } }
 }
 
 /** Which providers exist, which served last, and honest health
  *  counts — surfaced by the admin/voice-check status routes. */
 export function aiProviderStatus(): {
   last: AiProvider | null
+  lastError: AiProviderError | null
   calls: Record<AiProvider, number>
   ok: Record<AiProvider, number>
   ladder: { primary: 'nvidia' | 'zai'; fallback: 'zai' | 'nvidia'; fallbackConfigured: boolean }
@@ -307,6 +310,7 @@ export function aiProviderStatus(): {
   const st = providerState()
   return {
     last: st.last,
+    lastError: st.lastError,
     calls: { zai: st.calls.zai, nvidia: st.calls.nvidia },
     ok: { zai: st.ok.zai, nvidia: st.ok.nvidia },
     ladder: nvidiaStatus().features.reasoning.enabled
@@ -322,7 +326,14 @@ async function rawChatNvidia(call: AiCall): Promise<string | null> {
   const r = call.prefer === 'nvidia-voice'
     ? await nvidiaVoiceChat({ system: call.system, user: call.user }, opts)
     : await nvidiaChatText({ system: call.system, user: call.user }, opts)
-  return r.ok ? r.data.text : null
+  if (!r.ok) {
+    // Specific category for admin/status + voice label — never generic
+    // "AI unreachable", never a secret. e.g. NVIDIA HTTP 401/404/429/timeout.
+    providerState().lastError = { provider: 'nvidia', code: r.code, status: r.status, model: r.model, message: r.message, at: Date.now() }
+    console.warn(`[ai nvidia] ${r.message} code=${r.code}${r.model ? ` model=${r.model}` : ''}`)
+    return null
+  }
+  return r.data.text
 }
 
 export interface LadderDeps {
@@ -418,7 +429,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, clock: AiClock): Promise<T | 
  * Returns null on ANY failure (quota exhausted, timeout, provider
  * error, empty reply) — the caller falls back, the UI never breaks.
  */
-export interface AiChatResult { text: string | null; provider: AiProvider | 'cache' | null }
+export interface AiChatResult { text: string | null; provider: AiProvider | 'cache' | null; providerError?: AiProviderError | null }
 
 export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
   if (AI_FORCED_OFF) return { text: null, provider: null }
@@ -438,7 +449,7 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
     // Nemotron first with a short spoken-turn budget; ZAI only as a
     // bounded fallback. No 50s quota wait, no retry sleep.
     const started = clock.now()
-    const nvBudget = Math.min(timeoutMs, 12_000)
+    const nvBudget = Math.min(timeoutMs, 20_000)
     const first = await withTimeout(
       chatWithLadder({ ...call, timeoutMs: nvBudget }, realLadderDeps, 'nvidia-only'),
       nvBudget, clock,
@@ -448,9 +459,9 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
       return { text: first.text, provider: 'nvidia' }
     }
     const remaining = timeoutMs - (clock.now() - started)
-    if (remaining < 1_500) return { text: null, provider: null }
+    if (remaining < 1_500) return { text: null, provider: null, providerError: providerState().lastError }
     const gotSlot = await aiQuotaAcquire(Math.min(3_000, remaining), clock)
-    if (!gotSlot) return { text: null, provider: null }
+    if (!gotSlot) return { text: null, provider: null, providerError: providerState().lastError }
     try {
       const r = await withTimeout(
         chatWithLadder({ ...call, timeoutMs: remaining }, { ...realLadderDeps, nvidiaConfigured: () => false }),
@@ -463,7 +474,7 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
       }
       if (r?.err && /429|rate/i.test(r.err instanceof Error ? r.err.message : String(r.err))) aiQuotaReportRateLimited(clock)
     } catch { /* bounded fallback exhausted */ }
-    return { text: null, provider: null }
+    return { text: null, provider: null, providerError: providerState().lastError }
   }
 
   // 2. Nemotron FIRST for every project AI task (Copilot, guide,
@@ -546,8 +557,8 @@ export async function aiJson<T>(call: AiCall): Promise<T | null> {
   return extractJson<T>(text)
 }
 
-export async function aiJsonDetailed<T>(call: AiCall): Promise<{ data: T | null; provider: AiProvider | 'cache' | null }> {
+export async function aiJsonDetailed<T>(call: AiCall): Promise<{ data: T | null; provider: AiProvider | 'cache' | null; providerError?: AiProviderError | null }> {
   const r = await aiChatDetailed({ ...call, system: `${call.system}\nRespond with ONLY valid JSON — no prose, no markdown fences.` })
-  if (!r.text) return { data: null, provider: r.provider }
-  return { data: extractJson<T>(r.text), provider: r.provider }
+  if (!r.text) return { data: null, provider: r.provider, providerError: r.providerError ?? providerState().lastError }
+  return { data: extractJson<T>(r.text), provider: r.provider, providerError: r.providerError }
 }

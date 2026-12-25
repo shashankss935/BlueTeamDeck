@@ -5,7 +5,7 @@
 // (never a real key).
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
 import { NextRequest } from 'next/server'
-import { routeVoiceCommand, conversationalCommand } from '../src/lib/soc/voice-intents'
+import { routeVoiceCommand, conversationalCommand, voiceFlowCommand } from '../src/lib/soc/voice-intents'
 import { chatWithLadder, resetAiProviderStateForTest, isGuideOff, type AiCall, type LadderDeps } from '../src/lib/soc/ai'
 import { nvidiaVoiceChat, nvidiaVoiceModel, __resetNvidiaStateForTests } from '../src/lib/soc/nvidia'
 import { guideIsOff, guideSignal } from '../src/lib/soc/shared/guide-modes'
@@ -28,6 +28,18 @@ describe('conversational intents', () => {
     expect(r.ack).toContain('Can you hear my voice')
     expect(r.ack).not.toContain('SOC-101')
   })
+  test('bare hear-me variants are hearing-check, never study/offline', async () => {
+    for (const s of ['hear me', 'can you hear me', 'do you hear me', 'are you hearing me', 'mic check', 'testing mic', 'hello can you hear', 'hello can you hear me']) {
+      expect(routeVoiceCommand(s, []).intent).toBe('hearing-check')
+      expect(conversationalCommand(s)?.intent).toBe('hearing-check')
+    }
+    const r = await runAiTask('ask-question', { question: 'hear me' })
+    const d = r.data as { answer: string; study: unknown[]; terms: unknown[]; intent: string }
+    expect(d.intent).toBe('hearing-check')
+    expect(d.answer).toContain('I can hear you')
+    expect(d.answer).not.toContain('could not reach')
+    expect(d.study).toEqual([]); expect(d.terms).toEqual([])
+  })
   test('greeting / repeat / clarify / stop / thanks', () => {
     expect(routeVoiceCommand('hello', []).intent).toBe('greeting')
     expect(routeVoiceCommand('repeat that', []).intent).toBe('repeat')
@@ -35,6 +47,27 @@ describe('conversational intents', () => {
     expect(routeVoiceCommand('what do you mean', []).intent).toBe('clarify')
     expect(routeVoiceCommand('stop', []).intent).toBe('stop')
     expect(routeVoiceCommand('thank you', []).intent).toBe('thanks')
+  })
+  test('fresher roadmap / investigation / topic flows (exact phrases)', async () => {
+    for (const s of ["I'm a fresher", 'I want to start as a SOC analyst, how do I do and what do I learn', 'I want to start as a stock analyst', 'where do I start', 'hi I want to learn']) {
+      expect(routeVoiceCommand(s, []).intent).toBe('fresher-roadmap')
+    }
+    const road = await runAiTask('ask-question', { question: "I'm a fresher, I want to start as SOC analyst, what do I learn" })
+    expect((road.data as { answer: string }).answer).toContain('fresher SOC analyst path')
+    expect((road.data as { answer: string }).answer).toContain('SIEM')
+    // general roadmap not blocked by Guide OFF; active-case help is
+    const roadOff = await runAiTask('ask-question', { question: 'where do I start as a fresher', guideMode: 'solo' })
+    expect((roadOff.data as { intent: string }).intent).toBe('fresher-roadmap')
+    for (const s of ['teach me how to investigate', 'how to investigate L1 alerts', 'teach me how to investigate any fresher L1 alerts']) {
+      expect(routeVoiceCommand(s, []).intent).toBe('teach-investigation')
+    }
+    const inv = await runAiTask('ask-question', { question: 'teach me how to investigate L1 alerts' })
+    expect((inv.data as { answer: string }).answer).toContain('for, against, and unknown')
+    expect((inv.data as { answer: string }).answer).toContain('Check question')
+    expect(voiceFlowCommand('hi I want to learn about phishing')?.intent).toBe('learn-topic')
+    expect(routeVoiceCommand('hi I want to learn about phishing', []).intent).toBe('ask')
+    const topic = await runAiTask('ask-question', { question: 'hi I want to learn about phishing' })
+    expect((topic.data as { answer: string }).answer.toLowerCase()).toContain('phishing')
   })
   test('study questions are not conversational', () => {
     expect(conversationalCommand('what is DNS tunneling')).toBeNull()
@@ -147,6 +180,15 @@ describe('nvidiaVoiceChat request shaping', () => {
 })
 
 describe('ai route fast 401 + task list sync', () => {
+  test('provider HTTP error is specific (401 key rejected, model surfaced)', async () => {
+    process.env.NVIDIA_API_KEY = 'dummy-test-value'
+    delete process.env.NVIDIA_VOICE_MODEL
+    const fetchImpl = (async () => new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 })) as unknown as typeof fetch
+    const r = await nvidiaVoiceChat({ system: 's', user: 'what is phishing' }, { fetchImpl, timeoutMs: 1000, maxRetries: 0 })
+    expect(r.ok).toBeFalse()
+    if (!r.ok) { expect(r.status).toBe(401); expect(r.message).toContain('HTTP 401'); expect(r.message).toContain('key rejected'); expect(r.model).toBe('nvidia/nemotron-3.5-lightning-30b-a3b') }
+    expect(nvidiaVoiceModel()).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+  })
   test('unauthenticated ask-question is a fast 401', async () => {
     const started = Date.now()
     const res = await aiPOST(new NextRequest('http://localhost:3000/api/soc/ai', {

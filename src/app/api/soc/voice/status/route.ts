@@ -38,7 +38,7 @@ export async function GET(req: Request) {
       vision: nv.features.vision,
       asr: nv.features.asr,
       tts: nv.features.tts,
-      voiceModel: process.env.NVIDIA_VOICE_MODEL?.trim() || 'nvidia/nemotron-3-ultra-550b-a55b',
+      voiceModel: process.env.NVIDIA_VOICE_MODEL?.trim() || 'nvidia/nemotron-3.5-lightning-30b-a3b',
     },
   })
 }
