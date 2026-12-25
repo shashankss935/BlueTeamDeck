@@ -343,16 +343,46 @@ const DISTINCTIVE_STUDY_TOKENS = new Set([
   'mfa', 'ioc', 'edr', 'cve', 'ransomware', 'beaconing', 'tunneling', 'investigation',
   'vulnerability', 'vulnerabilities', 'hunting', 'network', 'email', 'cloud', 'endpoint',
 ])
+// Topic-family expansion: a validated topic also credits its closest
+// evidence family — phishing is mail-borne (so the 'Email analysis
+// fundamentals' lesson belongs to a 'phishing' pick), DNS rides the
+// network, identity pivots through sign-in/MFA. Without this, any lesson
+// that merely MENTIONS the topic in a section heading ties with the
+// on-topic family lesson and can steal the study slot.
+const TOPIC_RELATED: Array<[RegExp, string[]]> = [
+  [/phish/, ['email', 'mail', 'bec']],
+  [/\bdns\b/, ['network', 'tunneling']],
+  [/malware|ransom/, ['edr', 'endpoint', 'dropper']],
+  [/siem/, ['log', 'logs', 'sigma']],
+  [/identity|entra/, ['mfa', 'sign-in']],
+  [/investigat/, ['triage', 'evidence']],
+  [/network/, ['traffic', 'pcap', 'dns']],
+]
 
-export function studyQueryTokens(question: string, topic?: string): string[] {
+/** Core tokens = the validated topic (or the question's distinctive
+ *  fallback tokens); related tokens = the topic's evidence FAMILY
+ *  (expansion). Related tokens boost the score but never dilute the
+ *  core-match quality ratio below. */
+export function studyQueryTokens(question: string, topic?: string): { core: string[]; related: string[] } {
   const source = (topic || extractValidTopic(question) || '').toLowerCase()
-  if (!source) return []
-  return [...new Set(source.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STUDY_STOPWORDS.has(w)))]
+  if (source) {
+    const core = source.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STUDY_STOPWORDS.has(w))
+    const related = TOPIC_RELATED.filter(([re]) => re.test(source)).flatMap(([, words]) => words)
+    return { core, related }
+  }
+  // v256 repair — no validated topic, but the question still carries its
+  // OWN distinctive security tokens ("basics of network traffic and DNS
+  // logs?" grounds the network lesson — the v129 contract). Only
+  // distinctive tokens count in this fallback, so generic chatter words
+  // (ask/you/not/have/yet) and corrections keep scoring zero.
+  const core = question.toLowerCase().split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !STUDY_STOPWORDS.has(w) && DISTINCTIVE_STUDY_TOKENS.has(w))
+  return { core, related: [] }
 }
 
 export function lessonRelevanceScore(question: string, lessonTitle: string, sectionHeadings: string[], topic?: string): number {
-  const tokens = studyQueryTokens(question, topic)
-  if (!tokens.length) return 0
+  const { core, related } = studyQueryTokens(question, topic)
+  if (!core.length) return 0
   const title = lessonTitle.toLowerCase()
   const headings = sectionHeadings.join(' ').toLowerCase()
   const phrase = (topic || extractValidTopic(question) || '').toLowerCase()
@@ -360,14 +390,21 @@ export function lessonRelevanceScore(question: string, lessonTitle: string, sect
   let matched = 0
   if (phrase.length >= 4 && title.includes(phrase)) score += 10
   else if (phrase.length >= 4 && headings.includes(phrase)) score += 6
-  for (const token of tokens) {
+  for (const token of core) {
     const inTitle = new RegExp(`\\b${token}`).test(title)
     const inHeadings = new RegExp(`\\b${token}`).test(headings)
     if (inTitle || inHeadings) matched += 1
     if (inTitle) score += DISTINCTIVE_STUDY_TOKENS.has(token) ? 8 : 4
     else if (inHeadings) score += DISTINCTIVE_STUDY_TOKENS.has(token) ? 5 : 2
   }
-  if (matched / tokens.length < 0.5) return 0
-  if (tokens.length === 1 && !DISTINCTIVE_STUDY_TOKENS.has(tokens[0]!) && score < 10) return 0
+  // family tokens are score boosts ONLY — an 'email'-family lesson is
+  // closer to a 'phishing' topic than any lesson that merely mentions
+  // phishing in a heading, but family words never dilute the core ratio
+  for (const token of related) {
+    if (new RegExp(`\\b${token}`).test(title)) score += DISTINCTIVE_STUDY_TOKENS.has(token) ? 8 : 4
+    else if (new RegExp(`\\b${token}`).test(headings)) score += DISTINCTIVE_STUDY_TOKENS.has(token) ? 5 : 2
+  }
+  if (matched / core.length < 0.5) return 0
+  if (core.length === 1 && !DISTINCTIVE_STUDY_TOKENS.has(core[0]!) && score < 10) return 0
   return score >= 5 ? score : 0
 }
