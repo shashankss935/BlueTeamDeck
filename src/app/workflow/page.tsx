@@ -21,17 +21,17 @@ export default async function WorkflowPage() {
   const actor = await actorFromCookies()
   if (!actor) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-sd-ink px-6 text-center text-slate-200">
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-sd-ink px-6 text-center text-sd-sec">
         <h1 className="text-lg font-semibold tracking-tight">L1 → L2 Workflow Desk</h1>
-        <p className="max-w-md text-sm text-slate-400">
+        <p className="max-w-md text-sm text-sd-sec-dim">
           The desk is session-walled — sign in to work the queue: intake, baseline, evidence pivots,
           verdict, the raise packet, then the L2 validation desk.
         </p>
         <div className="flex gap-3 text-sm">
-          <Link href="/login" className="rounded-md border border-sd-cobalt-deep/60 px-4 py-2 hover:border-sd-cobalt hover:text-white">
+          <Link href="/login" className="rounded-md border border-sd-cobalt-deep/60 px-4 py-2 hover:border-sd-cobalt hover:text-sd-on-cobalt">
             Log in
           </Link>
-          <Link href="/" className="rounded-md border border-slate-500/40 px-4 py-2 text-slate-300 hover:text-white">
+          <Link href="/" className="rounded-md border border-sd-line px-4 py-2 text-sd-sec-mid hover:text-sd-sec">
             Back to the landing page
           </Link>
         </div>
