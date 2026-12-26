@@ -193,7 +193,7 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
                   {s.linkTo ? (
                     <Button
                       size="sm" variant="outline"
-                      className="mt-1.5 h-6 gap-1 border-sd-mint/40 px-2 text-[10px] font-semibold text-sd-mint-text hover:bg-sd-mint/10 hover:text-sd-mint-wash"
+                      className="mt-1.5 h-6 gap-1 border-sd-mint/40 px-2 text-[10px] font-semibold text-sd-mint-text hover:bg-sd-mint/10 hover:text-sd-mint-text"
                       onClick={() => setView(s.linkTo!)}
                     >
                       <ExternalLink className="h-3 w-3" /> Open {MODULE_LESSONS.find((m) => m.viewId === s.linkTo)?.name ?? s.linkTo} →
@@ -433,29 +433,29 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
           <Compass className="h-4 w-4 text-sd-cobalt-text" />
           <h2 className="text-sm font-black tracking-tight text-sd-ink">Your training path</h2>
           <span className="flex items-center gap-1.5 rounded-full border border-sd-cobalt/40 bg-sd-cobalt-btn px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-sd-on-cobalt">start here</span>
-          <span className="ml-auto text-[10px] text-sd-sec-mid">five stations, in order — jump anywhere, the green card always knows your next move</span>
+          <span className="ml-auto text-[11px] text-sd-sec-mid">six stations, in order — jump anywhere, the green card always knows your next move</span>
         </div>
 
         {/* DO THIS NEXT — the single recommended action */}
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-sd-mint/40 bg-sd-mint/[0.07] p-3 shadow-sm">
-          <span className="flex items-center gap-1.5 rounded bg-sd-mint px-2 py-1 text-[9px] font-black uppercase tracking-wider text-sd-on-mint">
+        <div className="mt-3 flex flex-col items-start gap-2.5 rounded-lg border border-sd-mint/40 bg-sd-mint-wash/50 p-3 sm:flex-row sm:items-center sm:gap-3">
+          <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded bg-sd-mint px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-sd-on-mint">
             <Play className="h-3 w-3" /> Do this next
           </span>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] font-bold text-sd-ink" title={nextTitle}>{nextTitle}</div>
-            <div className="mt-0.5 line-clamp-1 text-[10px] text-sd-sec-mid" title={nextWhy}>{nextWhy}</div>
+          <div className="min-w-0 w-full flex-1 sm:w-auto">
+            <div className="text-[13px] font-bold leading-snug text-sd-ink sm:truncate" title={nextTitle}>{nextTitle}</div>
+            <div className="mt-0.5 text-[11.5px] leading-snug text-sd-sec-mid sm:line-clamp-1" title={nextWhy}>{nextWhy}</div>
           </div>
           <Button
             size="sm"
-            className="press h-8 shrink-0 bg-sd-cobalt px-4 text-[11px] font-bold text-sd-base hover:bg-sd-cobalt-deep"
+            className="h-9 w-full shrink-0 bg-sd-orange-btn px-4 text-[12px] font-bold text-sd-on-orange hover:opacity-90 sm:h-8 sm:w-auto sm:text-[11.5px]"
             onClick={() => nextGo()}
           >
             {nextCta} <ChevronRight className="ml-1 h-3.5 w-3.5" />
           </Button>
         </div>
 
-        {/* the five stations */}
-        <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {/* the six stations */}
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {stations.map((st) => {
             const finished = st.total != null && st.done >= st.total
             const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : null

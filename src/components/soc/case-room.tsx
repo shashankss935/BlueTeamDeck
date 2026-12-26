@@ -495,7 +495,7 @@ export function CaseRoom() {
               <FileCheck2 className="h-4 w-4" /> Collect
             </Button>
           </div>
-          {kqlError ? <div className="border-t border-sd-line bg-sd-sevcrit-ink/40 px-4 py-2 font-mono text-[11px] text-sd-sevcrit">{kqlError}</div> : null}
+          {kqlError ? <div className="border-t border-sd-line bg-sd-sevcrit/12 px-4 py-2 font-mono text-[11px] text-sd-sevcrit">{kqlError}</div> : null}
           {kqlResult ? (
             <div className="border-t border-sd-line">
               <div className="flex items-center justify-between px-4 py-1.5 text-[11px] text-sd-sec-mid">

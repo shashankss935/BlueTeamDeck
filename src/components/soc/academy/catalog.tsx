@@ -317,72 +317,75 @@ export function CourseCard({ track, done, scores, onOpen }: {
   const mins = track.lessons.reduce((s, l) => s + l.mins, 0)
   const modulesN = extras?.modules.length ?? 0
   const exam = track.examId ? EXAM_CATALOG.find((e) => e.id === track.examId) : undefined
-  const certified = exam ? isExamPassedById(exam.id, scores[examKeyById(exam.id)]) : false
+  const certified = exam ? examPassedFromProgress(exam.id, scores) : false
   const nextLesson = track.lessons.find((l) => !done.includes(l.id))
-  const tierBar = track.tier === 'L1' ? 'bg-sd-mint/70' : track.tier === 'L2' ? 'bg-sd-sevhigh/70' : track.tier === 'L3' ? 'bg-sd-sevcrit/70' : 'bg-sd-cobalt-text/70'
+  const tierBar = track.tier === 'L1' ? 'bg-sd-mint' : track.tier === 'L2' ? 'bg-sd-sevhigh' : track.tier === 'L3' ? 'bg-sd-sevcrit' : 'bg-sd-cobalt'
+  const readPct = Math.round((lessonsDone / track.lessons.length) * 100)
 
   return (
     <button
+      type="button"
       onClick={onOpen}
       className={cn(
-        'card-hover group relative flex flex-col overflow-hidden rounded-2xl border p-5 pl-6 text-left',
-        st.complete ? 'border-sd-mint/30 bg-sd-mint/5' : 'border-sd-line bg-sd-surface/50 hover:border-sd-cobalt/40',
+        'card-hover group relative flex flex-col overflow-hidden rounded-lg border bg-sd-surface p-5 pl-6 text-left',
+        st.complete ? 'border-sd-mint/45' : 'border-sd-line hover:border-sd-cobalt',
       )}
     >
-      <span aria-hidden className={cn('absolute inset-y-0 left-0 w-[3px]', st.complete ? 'bg-sd-mint/70' : tierBar)} />
+      <span aria-hidden className={cn('absolute inset-y-0 left-0 w-[3px]', st.complete ? 'bg-sd-mint' : tierBar)} />
 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-md border border-sd-line-soft bg-sd-line/80 px-1.5 py-px font-mono text-[10px] font-bold text-sd-cobalt-text">{track.code}</span>
-            <Badge variant="outline" className={cn('border text-[9px] uppercase', TIER_STYLES[track.tier])}>{track.tier}</Badge>
-            {st.complete ? <Badge variant="outline" className="border border-sd-mint/40 bg-sd-mint/10 text-[9px] uppercase text-sd-mint-text">COMPLETE</Badge> : null}
-            {certified ? <Badge variant="outline" className="border border-sd-mint/40 bg-sd-mint/10 text-[9px] uppercase text-sd-mint-text">CERTIFIED</Badge> : null}
+            <span className="rounded bg-sd-cobalt-wash px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-sd-cobalt-text">{track.code}</span>
+            <Badge variant="outline" className={cn('border text-[10px] uppercase', TIER_STYLES[track.tier])}>{track.tier}</Badge>
+            {st.complete ? <Badge variant="outline" className="border border-sd-mint/45 bg-sd-mint-wash text-[10px] uppercase text-sd-mint-text">COMPLETE</Badge> : null}
+            {certified ? <Badge variant="outline" className="border border-sd-mint/45 bg-sd-mint-wash text-[10px] uppercase text-sd-mint-text">CERTIFIED</Badge> : null}
           </div>
-          <h3 className="mt-2 text-[16px] font-bold leading-snug text-sd-ink group-hover:text-sd-cobalt-pale">{track.name}</h3>
+          <h3 className="mt-2.5 text-[16.5px] font-bold leading-snug tracking-[-0.015em] text-sd-ink group-hover:text-sd-cobalt-text">{track.name}</h3>
           <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-relaxed text-sd-sec-mid">{track.blurb}</p>
         </div>
-        <Ring value={(lessonsDone / track.lessons.length) * 100} size={60} stroke={5.5} label="read" />
+        <Ring value={readPct} size={58} stroke={5} label="read" />
       </div>
 
-      {/* course facts */}
-      <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] leading-relaxed text-sd-sec-mid sm:grid-cols-3">
-        <div className="flex items-center gap-1.5">
-          <Target className="h-3 w-3 shrink-0 text-sd-sec-dim" />
-          <span className="truncate font-semibold text-sd-sec" title={track.meta.difficulty}>{track.meta.difficulty}</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Milestone className="h-3 w-3 shrink-0 text-sd-sec-dim" />
-          <span className="truncate" title={track.meta.prerequisites}>{modulesN} modules · {track.lessons.length} lessons</span>
-        </div>
-        <div className="hidden items-center gap-1.5 sm:flex">
-          <Medal className="h-3 w-3 shrink-0 text-sd-sec-dim" />
-          <span className="truncate" title={track.meta.certificate}>~{mins} min · {track.meta.certificate}</span>
-        </div>
+      <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-sd-sec-mid">
+        <span className="inline-flex items-center gap-1.5 font-medium text-sd-ink-2">
+          <Target className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim" />
+          {track.meta.difficulty}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Milestone className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim" />
+          {modulesN} modules · {track.lessons.length} lessons
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Medal className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim" />
+          ~{mins} min
+        </span>
       </div>
 
       <div className="flex-1" />
 
-      {/* progress block */}
-      <div className="mt-4 rounded-xl border border-sd-line/80 bg-sd-base/40 p-3">
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-sd-sec-mid">
-          <span>lesson → check → rewind → lab → capstone → cert</span>
-          <span className="font-mono">{lessonsDone}/{track.lessons.length} read</span>
+      <div className="mt-4 rounded-md border border-sd-line/80 bg-sd-surface2/70 p-3">
+        <div className="mb-1.5 flex items-center justify-between gap-2 font-mono text-[10.5px] text-sd-sec-mid">
+          <span>Checks {st.kcsPassed}/{track.lessons.length} · Rewinds {st.rewindsPassed}/{modulesN}</span>
+          <span className="font-bold text-sd-ink">{lessonsDone}/{track.lessons.length}</span>
         </div>
-        <Progress value={(lessonsDone / track.lessons.length) * 100} className="h-1.5 bg-sd-line" />
-        <div className="mt-1.5 flex flex-wrap justify-between gap-1 text-[9.5px] text-sd-sec-dim">
-          <span>checks {st.kcsPassed}/{track.lessons.length} · rewinds {st.rewindsPassed}/{modulesN}</span>
-          <span>{exam ? `certifies via the ${exam.name}` : 'final assessment pending'}</span>
-        </div>
+        <Progress value={readPct} className="h-1.5 bg-sd-surface3" />
+        <p className="mt-1.5 text-[10.5px] text-sd-sec-dim">
+          {exam ? `Certifies via ${exam.name}` : 'Final assessment pending'}
+        </p>
       </div>
 
-      {/* CTA */}
-      <div className="mt-3.5 flex items-center justify-between">
-        <span className="truncate text-[11px] text-sd-sec-dim">
-          {nextLesson ? <>next: <span className="text-sd-sec">{nextLesson.title}</span></> : 'every lesson read'}
+      <div className="mt-3.5 flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-[11.5px] text-sd-sec-dim">
+          {nextLesson ? <>Next: <span className="font-medium text-sd-ink-2">{nextLesson.title}</span></> : 'Every lesson read'}
         </span>
-        <span className="flex shrink-0 items-center gap-1.5 rounded-lg bg-sd-cobalt px-3 py-1.5 text-[11.5px] font-bold text-sd-base transition-transform group-hover:translate-x-0.5">
-          {st.complete ? 'Review course' : lessonsDone > 0 ? 'Continue' : 'Start course'}
+        <span className={cn(
+          'inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-bold transition-transform group-hover:translate-x-0.5',
+          lessonsDone > 0 && !st.complete
+            ? 'bg-sd-orange-btn text-sd-on-orange'
+            : 'bg-sd-cobalt-btn text-sd-on-cobalt',
+        )}>
+          {st.complete ? 'Review' : lessonsDone > 0 ? 'Continue' : 'Start course'}
           <ArrowRight className="h-3.5 w-3.5" />
         </span>
       </div>
@@ -488,7 +491,7 @@ function MyCertificates() {
             <Medal className="h-5 w-5 text-sd-sevhigh" />
             <span className="rounded-md bg-sd-sevhigh-btn/15 px-1.5 py-px text-[9px] font-bold uppercase text-sd-sevhigh">issued</span>
           </div>
-          <div className="mt-2.5 text-[12.5px] font-bold leading-snug text-sd-sevhigh-ink">{c.name}</div>
+          <div className="mt-2.5 text-[12.5px] font-bold leading-snug text-sd-sevhigh">{c.name}</div>
           <div className="mt-1 text-[10.5px] text-sd-sec">{c.courseCode} · {c.scorePct}% · scaled {c.scaledScore ?? '—'}/900 · {c.issuedAt.slice(0, 10)}</div>
           <div className="mt-1.5 flex items-center justify-between gap-2">
             <code className="font-mono text-[10.5px] font-bold tracking-wider text-sd-cobalt-text">{c.id}</code>
@@ -525,7 +528,7 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
                   <Medal className="h-5 w-5 text-sd-sevhigh" />
                   <span className="rounded-md bg-sd-sevhigh-btn/15 px-1.5 py-px text-[9px] font-bold uppercase text-sd-sevhigh">certified</span>
                 </div>
-                <div className="mt-2.5 text-[12.5px] font-bold leading-snug text-sd-sevhigh-ink">{e.certificate}</div>
+                <div className="mt-2.5 text-[12.5px] font-bold leading-snug text-sd-sevhigh">{e.certificate}</div>
                 <div className="mt-1 text-[10.5px] text-sd-sec-mid">{e.certifies} · best {scores[examKeyV2ById(e.id)] != null ? `${scores[examKeyV2ById(e.id)]}%` : `${scores[examKeyById(e.id)] ?? 0}/${e.count}`}</div>
                 <div className="text-[9.5px] text-sd-sec-dim">{e.name}</div>
               </div>

@@ -107,7 +107,7 @@ function L1ArtifactChips({ primary }: { primary: PlatformAlert }) {
       <div className="text-[9px] font-bold uppercase tracking-wider text-sd-mint/70">Artifacts on this alert — cite these in your disposition</div>
       <div className="mt-1 flex flex-wrap gap-1">
         {chips.slice(0, 6).map((c) => (
-          <span key={c} className="rounded border border-sd-mint/25 bg-sd-mint/5 px-1.5 py-0.5 font-mono text-[9px] text-sd-mint-wash/90">{c}</span>
+          <span key={c} className="rounded border border-sd-mint/25 bg-sd-mint/5 px-1.5 py-0.5 font-mono text-[9px] text-sd-mint-text/90">{c}</span>
         ))}
       </div>
     </div>
@@ -172,7 +172,7 @@ function L3HuntBench({ primary }: { primary: PlatformAlert }) {
     <div className="mt-2 space-y-1.5">
       <div className="text-[9px] font-bold uppercase tracking-wider text-sd-cobalt/80">Hunter bench</div>
       <div className="flex flex-wrap gap-1">
-        <span className="rounded border border-sd-cobalt/25 bg-sd-cobalt/5 px-1.5 py-0.5 font-mono text-[9px] text-sd-cobalt-fixed/90">technique {primary.mitreId} · {primary.mitreTactic}</span>
+        <span className="rounded border border-sd-cobalt/25 bg-sd-cobalt/5 px-1.5 py-0.5 font-mono text-[9px] text-sd-cobalt-text/90">technique {primary.mitreId} · {primary.mitreTactic}</span>
         <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[9px] text-sd-sec">{primary.huntQueries?.length ?? 0} staged queries in Hunt tab</span>
         {primary.detectionRule ? <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[9px] text-sd-sec">rule under review: {primary.detectionRule} — bench in Detection tab</span> : null}
       </div>
@@ -423,7 +423,7 @@ function FeedbackCard({ d }: { d: DecisionDTO }) {
         <div className={cn(
           'mt-1.5 rounded border px-2 py-1.5 text-[10px] leading-snug',
           f.calibrationNote.startsWith('Calibrated')
-            ? 'border-sd-mint/25 bg-sd-mint/5 text-sd-mint-wash/90'
+            ? 'border-sd-mint/25 bg-sd-mint/5 text-sd-mint-text/90'
             : f.calibrationNote.startsWith('Overconfident')
               ? 'border-sd-sevcrit-btn-soft/25 bg-sd-sevcrit-btn-soft/5 text-sd-sevcrit-soft/90'
               : 'border-sd-sevhigh-btn-yellow/25 bg-sd-sevhigh-btn-yellow/5 text-sd-sevhigh-text/90',
@@ -869,8 +869,8 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
                       <Cell k="Host" v={focus.hostname} />
                       <Cell k="User" v={focus.username} />
                     </div>
-                    <p className="rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2.5 text-xs leading-relaxed text-sd-sec-strong">{focus.description}</p>
-                    <pre className="max-h-44 overflow-auto whitespace-pre-wrap rounded-md border border-[#20304E] bg-[#0A1120]/85 px-3 py-2 font-mono text-[10px] leading-relaxed text-[#9DAAC6]">{focus.rawLog}</pre>
+                    <p className="rounded-md border border-sd-line bg-sd-surface2/60 px-3 py-2.5 text-[12.5px] leading-relaxed text-sd-ink">{focus.description}</p>
+                    <pre className="terminal-sd max-h-48 overflow-auto whitespace-pre-wrap p-3 text-[11px] leading-relaxed">{focus.rawLog}</pre>
                   </div>
                 </TabsContent>
                 <TabsContent value="entities"><EntitiesTab a={focus} all={Object.values(alerts)} onPivot={(v) => setFocusId(focusId)} /></TabsContent>
@@ -896,10 +896,10 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
 
         {/* RIGHT: decision rail */}
         <div className="space-y-3">
-          <ScrollArea className="max-h-[calc(100vh-220px)] pr-2">
+          <div className="xl:max-h-[calc(100vh-200px)] xl:overflow-y-auto xl:pr-1">
             {/* progress */}
-            <div className="mb-3 h-1.5 overflow-hidden rounded bg-sd-line">
-              <div className="h-full bg-sd-mint transition-all" style={{ width: `${(answered.length / Math.max(1, decisions.length)) * 100}%` }} />
+            <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-sd-surface3">
+              <div className="h-full rounded-full bg-sd-mint transition-[width] duration-300" style={{ width: `${(answered.length / Math.max(1, decisions.length)) * 100}%` }} />
             </div>
 
             {/* answered history */}
@@ -965,9 +965,9 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
             )}
 
             {allAnswered && !current ? null : (
-              <p className="mt-2 text-center text-[9px] text-sd-sec-dim">Grading is server-side — investigate the evidence before you decide.</p>
+              <p className="mt-2 text-center text-[10px] text-sd-sec-dim">Grading is server-side — investigate the evidence before you decide.</p>
             )}
-          </ScrollArea>
+          </div>
         </div>
       </div>
     </div>

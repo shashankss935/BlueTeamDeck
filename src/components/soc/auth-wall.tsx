@@ -165,9 +165,14 @@ export function LandingView() {
             <RangeMark className="btd-front-brand-seal" />
             <span><b>BlueTeamDeck</b><small>SOC analyst training</small></span>
           </Link>
-          <FrontThemeToggle />
-          <button type="button" className="btd-front-ghost" onClick={() => go('/login')}>Log in</button>
-          <button type="button" className="btd-front-ghost" onClick={() => go('/signup')}>Create account</button>
+          <div className="btd-front-nav-links">
+            <FrontThemeToggle />
+            <button type="button" className="btd-front-ghost" onClick={() => go('/login')}>Log in</button>
+            <button type="button" className="btd-front-ghost" onClick={() => go('/signup')}>
+              <span className="hidden sm:inline">Create account</span>
+              <span className="sm:hidden">Sign up</span>
+            </button>
+          </div>
         </div>
       </header>
       <main className="btd-front-wrap">
@@ -176,9 +181,11 @@ export function LandingView() {
             <p className="btd-front-eyebrow">Hands-on SOC training</p>
             <h1 className="btd-front-h1">
               {words.map((w, i) => (
-                <span key={w + i} className="btd-front-w" style={{ animationDelay: `${i * 0.08}s` }}>{w}</span>
+                <span key={w + i}>
+                  <span className="btd-front-w" style={{ animationDelay: `${i * 0.07}s` }}>{w}</span>{' '}
+                </span>
               ))}
-              <span className="btd-front-w btd-front-signal" style={{ animationDelay: '0.44s' }}>not guessing them.</span>
+              <span className="btd-front-w btd-front-signal" style={{ animationDelay: '0.38s' }}>not guessing them.</span>
             </h1>
             <p className="btd-front-lede">Work real-style alerts the way a SOC analyst does: search the evidence yourself, pin the proof for and against, then commit your verdict.</p>
             <ul className="btd-front-chips">

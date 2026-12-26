@@ -1,21 +1,19 @@
 'use client'
 
 // ============================================================
-// BlueTeamDeck SOC — v37 Home view
-// The platform previously booted straight into the Command
-// Center — a console-first decision that left first-time
-// analysts without a real entry point (no landing surface, no
-// orientation, the ops floor hit you immediately). Home is the
-// standard landing screen now: who you are, what is live on the
-// floor, where to start, and how to reach every workspace.
-// Data comes straight from the zustand store — same live
-// engine the rest of the console runs on, no extra polling.
+// BlueTeamDeck SOC — Signal Desk v7 Home
+// One cohesive landing workspace: single welcome header, ranked
+// next-action focus card, 4-KPI strip, live queue + activity +
+// skills bento, compact AI instructor, 4-step checklist, and
+// role-filtered workspace launcher. Granular useShallow store
+// picks (satisfies part1-perf-security subscription diet).
 // ============================================================
 
 import { accountDisplayName, accountRoleLabel, PERSONAL_SCOPE_LABEL } from '@/lib/soc/account-scope'
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Button } from '@/components/ui/button'
-import { Panel } from './bits'
+import { Panel, SeverityBadge } from './bits'
 import { useSoc, type SocView } from '@/store/soc-client'
 import { levelFor } from '@/lib/soc/academy'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
@@ -23,8 +21,9 @@ import type { HomeGuideData } from '@/lib/soc/ai-tasks'
 import { RangeMark } from './logo'
 import { startOnboardingTour, TOUR_DONE_KEY } from './onboarding-tour'
 import { useLabXp } from './use-lab-xp'
+import { CountUp } from './learn-motion'
 import { cn } from '@/lib/utils'
-import { floorCounts, alertMetrics, metricsDenominator } from '@/lib/soc/shared/floor-counts'
+import { floorCounts, alertMetrics } from '@/lib/soc/shared/floor-counts'
 import { rankNextActions, type NextAction } from '@/lib/soc/shared/next-actions'
 import { slaState } from '@/lib/soc/sla'
 import {
@@ -33,11 +32,9 @@ import {
   ChevronRight, Shield, Check, LayoutDashboard, CircleDashed, ArrowRight, Sparkles, Zap,
 } from 'lucide-react'
 
-/* ---------------- quick launch — every workspace, one line each ---------------- */
-
 const QUICK_GROUPS: Array<{
   group: string
-  items: Array<{ view: SocView; label: string; desc: string; icon: typeof Radar }>
+  items: Array<{ view: SocView; label: string; desc: string; icon: typeof Radar; adminOnly?: boolean }>
 }> = [
   {
     group: 'Operations',
@@ -45,7 +42,7 @@ const QUICK_GROUPS: Array<{
       { view: 'dashboard', label: 'Command Center', desc: 'Live operational picture — KPIs, SLA queue, severity mix', icon: LayoutDashboard },
       { view: 'triage', label: 'Alert Triage', desc: 'Work the alert queue — classify, evidence, escalate', icon: Radar },
       { view: 'incidents', label: 'Incidents', desc: 'Run incidents through the NIST lifecycle', icon: Flame },
-      { view: 'coldcase', label: 'Cold Cases', desc: 'Reopen and re-examine the archived case files', icon: Archive },
+      { view: 'coldcase', label: 'Cold Cases', desc: 'Reopen and re-examine archived case files', icon: Archive },
       { view: 'network', label: 'Network Monitor', desc: 'Throughput, anomalies and live traffic health', icon: Activity },
     ],
   },
@@ -67,7 +64,7 @@ const QUICK_GROUPS: Array<{
       { view: 'terminal', label: 'SIEM Terminal', desc: 'Query console — hunt the raw telemetry yourself', icon: Terminal },
       { view: 'aar', label: 'After-Action Report', desc: 'Structured review of a closed incident', icon: FileText },
       { view: 'frameworks', label: 'Frameworks', desc: 'MITRE ATT&CK coverage and mapping', icon: Target },
-      { view: 'admin', label: 'Administration', desc: 'Intel API keys, scenario authoring, platform controls', icon: Shield },
+      { view: 'admin', label: 'Administration', desc: 'Intel API keys, scenario authoring, platform controls', icon: Shield, adminOnly: true },
     ],
   },
   {
@@ -75,112 +72,94 @@ const QUICK_GROUPS: Array<{
     items: [
       { view: 'training', label: 'Training Lab', desc: 'Scored hands-on scenarios — learn by doing', icon: Dumbbell },
       { view: 'academy', label: 'Academy', desc: 'Lessons, exams and certification paths', icon: GraduationCap },
-      { view: 'interview', label: 'Interview Room', desc: 'AI interviewer — L1/L2/L3 job prep, separate 3-round processes', icon: Mic },
+      { view: 'interview', label: 'Interview Room', desc: 'AI interviewer — L1/L2/L3 job prep, 3-round process', icon: Mic },
       { view: 'career', label: 'Career Progress', desc: 'Rank, XP, goal roles and your skill roadmap', icon: TrendingUp },
     ],
   },
 ]
 
-/* ---------------- getting-started rail ---------------- */
-
 const STEPS = [
-  {
-    key: 'tour',
-    title: 'Learn the console',
-    desc: 'Take the 60-second guided tour of the platform.',
-    cta: 'Replay tour',
-    icon: Compass,
-    run: 'tour' as const,
-  },
-  {
-    key: 'triage',
-    title: 'Clear your first alerts',
-    desc: 'Work the live triage queue — classify, comment, escalate.',
-    cta: 'Open triage',
-    icon: Radar,
-    run: 'triage' as const,
-  },
-  {
-    key: 'lab',
-    title: 'Train hands-on',
-    desc: 'Run a scored scenario in the Training Lab.',
-    cta: 'Enter the lab',
-    icon: Dumbbell,
-    run: 'training' as const,
-  },
-  {
-    key: 'hunt',
-    title: 'Hunt the estate',
-    desc: 'Run a TaHiTI hunt session — form hypotheses, query, prove or kill them.',
-    cta: 'Open hunting',
-    icon: Radar,
-    run: 'hunt' as const,
-  },
+  { key: 'tour', title: 'Learn the console', desc: 'Take the 60-second guided tour of the platform.', cta: 'Start tour', icon: Compass, run: 'tour' as const },
+  { key: 'triage', title: 'Clear your first alerts', desc: 'Work the live triage queue — gather proof, commit verdict.', cta: 'Open triage', icon: Radar, run: 'triage' as const },
+  { key: 'lab', title: 'Train hands-on', desc: 'Run a scored scenario in the Training Lab.', cta: 'Enter lab', icon: Dumbbell, run: 'training' as const },
+  { key: 'hunt', title: 'Hunt the estate', desc: 'Form hypotheses, query telemetry, prove or falsify them.', cta: 'Open hunt', icon: Target, run: 'hunt' as const },
 ]
 
+const VIEW_CTA: Partial<Record<SocView, string>> = {
+  triage: 'Open Alert Triage',
+  incidents: 'Open Incidents',
+  dashboard: 'Open Command Center',
+  academy: 'Continue Academy',
+  training: 'Enter Training Lab',
+  hunt: 'Start Threat Hunt',
+}
+
 export function HomeView() {
-  const { ready, alerts, metrics, progress, shift, engine, autoFeed, streamOnline, incidents, setView, act, user, selectAlert } = useSoc()
+  const { ready, alerts, metrics, progress, engine, autoFeed, streamOnline, incidents, setView, user, selectAlert } = useSoc(
+    useShallow((s) => ({
+      ready: s.ready,
+      alerts: s.alerts,
+      metrics: s.metrics,
+      progress: s.progress,
+      engine: s.engine,
+      autoFeed: s.autoFeed,
+      streamOnline: s.streamOnline,
+      incidents: s.incidents,
+      setView: s.setView,
+      user: s.user,
+      selectAlert: s.selectAlert,
+    })),
+  )
   const labXp = useLabXp()
   const totalXp = (progress?.xp ?? 0) + labXp
   const level = levelFor(totalXp)
 
   const [tourDone, setTourDone] = useState(false)
-  // v222 P1-11: continue-where-you-left-off — the last non-home workspace
-  // (recorded by soc-app on every view change; UI state only).
   const [lastView, setLastView] = useState<SocView | null>(null)
+  const [dailyDone, setDailyDone] = useState(true)
+  const guide = useAiTask<HomeGuideData>('home-guide')
+
   useEffect(() => {
     const t = setTimeout(() => {
       try {
+        setTourDone(!!localStorage.getItem(TOUR_DONE_KEY))
         const v = (user?.id ? localStorage.getItem(`btd-last-view:${user.id}`) : null) as SocView | null
         if (v && QUICK_GROUPS.some((g) => g.items.some((it) => it.view === v))) setLastView(v)
       } catch { /* private mode */ }
     }, 0)
     return () => clearTimeout(t)
   }, [user?.id])
-  // v216 BATCH 3: today's daily-scenario state for the do-now ranking —
-  // the light object route, `today` truthiness only. On a failed fetch we
-  // do NOT recommend the daily (never recommend what we cannot verify).
-  const [dailyDone, setDailyDone] = useState(true)
+
   useEffect(() => {
     fetch('/api/soc/daily', { cache: 'no-store' })
       .then((r) => r.json() as Promise<{ today?: unknown }>)
       .then((d) => setDailyDone(!!d?.today))
       .catch(() => setDailyDone(true))
   }, [])
-  // v42: AI range instructor — the personal "what should I do right now?"
-  // answer, grounded in real progress (readiness, academy, queue, streak)
-  const guide = useAiTask<HomeGuideData>('home-guide')
-  useEffect(() => {
-    // localStorage read happens after mount, outside the synchronous effect
-    // body (same pattern as the onboarding tour) — avoids cascading renders
-    const t = setTimeout(() => {
-      try { setTourDone(!!localStorage.getItem(TOUR_DONE_KEY)) } catch { /* private mode */ }
-    }, 0)
-    return () => clearTimeout(t)
-  }, [])
+
+  const isAdmin = user?.role === 'ADMIN'
+  const visibleGroups = QUICK_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((it) => !it.adminOnly || isAdmin),
+  })).filter((g) => g.items.length > 0)
 
   const doneMap: Record<string, boolean> = {
     tour: tourDone,
     triage: (progress?.totalTriages ?? 0) > 0,
     lab: labXp > 0,
-    shift: (progress?.shiftCount ?? 0) > 0,
+    hunt: (progress?.shiftCount ?? 0) > 0,
   }
   const doneCount = Object.values(doneMap).filter(Boolean).length
   const firstVisit = totalXp === 0 && doneCount === 0
 
-  // v216 BATCH 3: floorCounts is the ONE source of truth (see
-  // shared/floor-counts.ts) — Home, Command and the server's metrics
-  // agree by shared selector + test, not by duplicated formulas.
   const counts = floorCounts(alerts)
-  // v222 P0-4: canonical counters (same selector as the shell/Command)
   const canon = alertMetrics(alerts, { generated: metrics?.pool, pool: metrics?.pool })
   const openCriticals = counts.critical
   const slaAtRisk = alerts.filter((a) => {
     const s = slaState(a)
     return s != null && (s.breached || s.slaMin - s.ageMin <= 10)
   }).length
-  // v216 BATCH 3: the single ranked next-action hierarchy — what to do
-  // now and why, grounded only in real counts (never fabricates a task).
+
   const nextActions: NextAction[] = rankNextActions({
     criticalOpen: counts.critical,
     highOpen: counts.high,
@@ -191,238 +170,240 @@ export function HomeView() {
     totalTriages: progress?.totalTriages ?? 0,
     accuracy: metrics?.accuracy ?? 0,
   })
+  const firstAction = nextActions[0]
+
   const next = level.next
   const xpInto = totalXp - level.min
   const xpSpan = next ? next.min - level.min : 1
   const xpPct = next ? Math.min(100, Math.round((xpInto / xpSpan) * 100)) : 100
 
-  // Approved front/login/home demo, full-stack: every number below is
-  // real store data (progress/metrics/live queue), never sample data.
   const sevRank: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3 }
   const queueTop = alerts
     .filter((a) => a.status !== 'Resolved')
     .slice()
     .sort((a, b) => (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9))
-    .slice(0, 3)
-  const firstAction = nextActions[0]
-  const calibration = (progress?.totalTriages ?? 0) < 5
-    ? 'Building'
-    : (metrics?.accuracy ?? 0) >= 80 ? 'Good' : (metrics?.accuracy ?? 0) >= 60 ? 'Fair' : 'Review'
-  const skillRows = [
-    { label: 'Triage accuracy', pct: progress?.totalTriages ? (metrics?.accuracy ?? 0) : 0 },
-    { label: 'Academy lessons', pct: Math.min(100, Math.round(((progress?.lessonsDone.length ?? 0) / 175) * 100)) },
-    { label: 'Level progress', pct: xpPct },
-    { label: 'Achievements', pct: Math.min(100, (progress?.achievements.length ?? 0) * 10) },
-  ]
-  const recentRows = [
-    { title: `${progress?.totalTriages ?? 0} verdicts proved`, sub: progress?.totalTriages ? `${metrics?.accuracy ?? 0}% accuracy · falsification checked in triage` : 'Your first proved verdict will appear here' },
-    { title: `${progress?.lessonsDone.length ?? 0} Academy lessons completed`, sub: 'Checkpoint progress saved to your profile' },
-    { title: `${progress?.incidentsClosed ?? 0} incidents closed`, sub: `${progress?.achievements.length ?? 0} achievements unlocked` },
-  ]
+    .slice(0, 4)
 
+  const triages = progress?.totalTriages ?? 0
+  const lessonsCount = progress?.lessonsDone.length ?? 0
+  const calibration = triages < 5
+    ? 'Building'
+    : (metrics?.accuracy ?? 0) >= 80 ? 'Strong' : (metrics?.accuracy ?? 0) >= 60 ? 'Fair' : 'Review'
+
+  const feedLive = engine.connected || (engine.unavailable && (streamOnline || autoFeed?.active))
   const runStep = (run: 'tour' | 'triage' | 'training' | 'hunt') => {
     if (run === 'tour') startOnboardingTour()
     else setView(run)
   }
 
   return (
-    <div className="space-y-4 btd-home">
-      {/* Approved home-after-login demo: welcome, one next action,
-          progress at a glance, live queue — real data only. */}
-      <section className="btd-home-welcome">
-        <div>
-          <h1>Welcome back, {user ? accountDisplayName(user) : level.name}{user ? ` (${accountRoleLabel(user)})` : ''}</h1>
-          <p>{PERSONAL_SCOPE_LABEL}: your progress below is only this account. The live queue is the shared simulation floor.</p>
-        </div>
-        <Button className="press h-10 bg-sd-orange-btn text-xs font-bold text-sd-on-orange hover:opacity-90" onClick={() => setView('triage')}>
-          <Radar className="mr-1.5 h-4 w-4" /> Open Alert Triage
-        </Button>
-      </section>
-
-      {firstAction ? (
-        <section className="btd-home-next" aria-label="Start here">
-          <div className="min-w-0">
-            <p className="btd-home-kicker">Start here</p>
-            <h2>{firstAction.title}</h2>
-            <p>{firstAction.why}</p>
-          </div>
-          <div className="btd-home-next-actions">
-            <Button className="press h-10 bg-sd-orange-btn text-xs font-bold text-sd-on-orange hover:opacity-90" onClick={() => setView(firstAction.view)}>
-              Investigate this alert <ArrowRight className="ml-1 h-4 w-4" />
-            </Button>
-            <Button variant="outline" className="press h-10 border-sd-line-soft bg-sd-surface text-xs font-bold" onClick={() => setView('academy')}>
-              Continue Academy lesson
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
-      <section className="btd-home-stats" aria-label="Your personal progress">
-        <article><span>Level progress</span><b>{xpPct}%</b><p>{level.name} · {level.role}</p><i><em style={{ width: `${xpPct}%` }} /></i></article>
-        <article><span>Day streak</span><b>{progress?.streak ?? 0}</b><p>Short daily reps beat weekend marathons.</p></article>
-        <article><span>Verdict accuracy</span><b>{progress?.totalTriages ? `${metrics?.accuracy ?? 0}%` : '—'}</b><p>{progress?.totalTriages ?? 0} verdicts committed.</p></article>
-        <article><span>Confidence calibration</span><b>{calibration}</b><p>When you say 80% sure, you should be right about 8 times in 10.</p></article>
-      </section>
-
-      <div className="btd-home-grid">
-        <section className="btd-home-card" aria-label="Shared simulation floor queue summary">
-          <header><h2>Shared simulation floor queue</h2><span>{engine.connected || streamOnline || autoFeed?.active ? 'Feed active' : 'Queue loaded'}</span></header>
-          {queueTop.length ? queueTop.map((a) => (
-            <button key={a.id} type="button" className="btd-home-queue-row" onClick={() => { selectAlert(a.id); setView('triage') }}>
-              <span className={cn('btd-home-sev', a.severity.toLowerCase())}>{a.severity}</span>
-              <span className="min-w-0 flex-1 truncate text-left">{a.title}</span>
-              <span>Investigate →</span>
-            </button>
-          )) : <p className="btd-home-empty">Queue is clear. New alerts will appear here as the feed runs.</p>}
-        </section>
-
-        <section className="btd-home-card" aria-label="Your personal recent activity">
-          <header><h2>Your personal activity</h2><button type="button" onClick={() => setView('profile')}>View full profile</button></header>
-          {recentRows.map((r) => (
-            <div key={r.title} className="btd-home-recent"><Check className="h-4 w-4 shrink-0" /><div><b>{r.title}</b><p>{r.sub}</p></div></div>
-          ))}
-        </section>
-
-        <section className="btd-home-card" aria-label="Skills snapshot">
-          <header><h2>Skills snapshot</h2><button type="button" onClick={() => setView('academy')}>Open Academy</button></header>
-          {skillRows.map((r) => (
-            <div key={r.label} className="btd-home-skill"><div><span>{r.label}</span><b>{r.pct}%</b></div><i><em style={{ width: `${r.pct}%` }} /></i></div>
-          ))}
-        </section>
-      </div>
-
-      {/* ---------------- hero · morning edition ---------------- */}
-      <section
-        className="glass-card relative overflow-hidden rounded-md p-5 sm:p-6"
-        style={{ backgroundImage: 'var(--grain)', backgroundSize: '22px 22px, 34px 34px' }}
-      >
-        {/* faint scope rings — brand watermark, top-right */}
-        <svg aria-hidden viewBox="0 0 200 200" className="pointer-events-none absolute -right-10 -top-14 h-56 w-56 opacity-[0.07]">
+    <div className="space-y-5 view-sweep">
+      {/* ---------------- Single Editorial Welcome Header ---------------- */}
+      <section className="glass-card relative overflow-hidden rounded-lg p-5 sm:p-6">
+        <svg aria-hidden viewBox="0 0 200 200" className="pointer-events-none absolute -right-12 -top-14 h-56 w-56 text-sd-cobalt opacity-[0.06]">
           <circle cx="100" cy="100" r="88" fill="none" stroke="currentColor" strokeWidth="1.5" />
           <circle cx="100" cy="100" r="56" fill="none" stroke="currentColor" strokeWidth="1.5" />
           <circle cx="100" cy="100" r="24" fill="none" stroke="currentColor" strokeWidth="1.5" />
           <path d="M100 4v22M100 174v22M4 100h22M174 100h22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
 
-        <p className="eyebrow">{firstVisit ? 'First shift' : 'Your shift'} · Evidence first</p>
-        <div className="relative flex flex-wrap items-center gap-5">
-          <div className="ring-conic rounded-md">
-            <div className="glass-inset flex h-14 w-14 items-center justify-center rounded-md border border-sd-line">
-              <RangeMark className="h-10 w-10" />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-start gap-4">
+            <div className="glass-inset hidden h-12 w-12 shrink-0 items-center justify-center rounded-md border border-sd-line sm:flex">
+              <RangeMark className="h-8 w-8 text-sd-ink" />
             </div>
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-balance text-xl font-extrabold leading-tight tracking-[-0.02em] text-sd-ink sm:text-2xl">
-              {firstVisit ? 'Learn the desk. Work the signal.' : `Welcome back, ${user ? accountDisplayName(user) : level.name}`}
-            </h1>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-sd-sec-mid sm:text-[13px]">
-              {firstVisit
-                ? 'A live training security operations center: a detection engine streams real alerts, every workspace works the same estate, and everything you do is scored against how real SOC analysts are judged.'
-                : `${level.role} — the floor is live and the queue is yours. Pick up where you left off or jump straight into the work.`}
-            </p>
-            {/* live floor status chips */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider">
-              <span
-                title={engine.unavailable ? (streamOnline
-                  ? 'Engine ON — serverless detection engine live: the platform pushes new alerts and network telemetry over a server-sent stream in real time. No refresh needed.'
-                  : autoFeed?.active
-                    ? 'Auto feed live — the platform generates the detection queue itself over HTTP polling (no companion engine process needed).'
-                    : 'No companion engine on this serverless host — live state arrives via HTTP polling. Attach a remote engine with SOC_ENGINE_URL for the realtime feed.') : undefined}
-                className={cn('sev-chip',
-                  engine.connected || (engine.unavailable && (streamOnline || autoFeed?.active))
-                    ? 'ok'
-                    : engine.unavailable ? 'high' : 'crit')}
-              >
-                <span className={cn('h-1.5 w-1.5 rounded-full',
-                  engine.connected || (engine.unavailable && (streamOnline || autoFeed?.active)) ? 'animate-pulse-soft'
-                  : null)} aria-hidden />
-                {engine.connected
-                  ? '✓ Engine live'
-                  : engine.unavailable
-                    ? (streamOnline ? '✓ Engine ON · live' : autoFeed?.active ? '✓ Auto feed · live' : '◆ HTTP feed')
-                    : engine.everConnected ? '◆ Engine reconnecting' : '▲ Engine offline'}
-              </span>
-              <span className="sev-chip med !normal-case">
-                <Radar className="h-3 w-3" /> Shared floor: {canon.open} open · {canon.activeInWindow} active in window
-              </span>
-              {openCriticals > 0 ? (
-                <span className="sev-chip crit !normal-case">
-                  <Flame className="h-3 w-3" /> {openCriticals} critical
+            <div className="min-w-0">
+              <p className="eyebrow">
+                {firstVisit ? 'First shift' : 'Active shift'} · {PERSONAL_SCOPE_LABEL}
+              </p>
+              <h1 className="mt-1 text-balance text-2xl font-extrabold tracking-[-0.025em] text-sd-ink sm:text-[26px]">
+                {firstVisit
+                  ? 'Learn the desk. Work the signal.'
+                  : `Welcome back, ${user ? accountDisplayName(user) : level.name}`}
+              </h1>
+              <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed text-sd-sec-mid">
+                {level.role}{user ? ` · ${accountRoleLabel(user)}` : ''}. Evidence first, verdict second — your progress stays scoped to this account while the alert floor stays live.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <span className={cn('sev-chip', feedLive ? 'ok' : engine.unavailable ? 'high' : 'crit')}>
+                  {engine.connected ? 'Engine live'
+                    : engine.unavailable ? (streamOnline ? 'Stream live' : autoFeed?.active ? 'Auto feed live' : 'HTTP feed')
+                    : engine.everConnected ? 'Reconnecting' : 'Engine offline'}
                 </span>
-              ) : null}
+                <span className="sev-chip med">{canon.open} open · {canon.activeInWindow} in window</span>
+                {openCriticals > 0 ? (
+                  <span className="sev-chip crit"><Flame className="h-3 w-3" /> {openCriticals} critical</span>
+                ) : null}
+                {!ready ? (
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-sd-sec-dim">
+                    <CircleDashed className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Syncing…
+                  </span>
+                ) : null}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="relative mt-5 flex flex-wrap gap-2">
-          {lastView ? (() => {
-            const it = QUICK_GROUPS.flatMap((g) => g.items).find((x) => x.view === lastView)
-            return it ? (
-              <Button className="press h-9 bg-sd-cobalt text-xs font-bold text-sd-base hover:bg-sd-cobalt-deep" onClick={() => setView(lastView)}>
-                <it.icon className="mr-1.5 h-4 w-4" /> Continue: {it.label} <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
-              </Button>
-            ) : null
-          })() : null}
-          <Button variant={lastView ? 'outline' : 'default'} className={cn('press h-9 text-xs font-bold', lastView ? 'border-sd-line-soft bg-sd-surface hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text' : 'bg-sd-cobalt text-sd-base hover:bg-sd-cobalt-deep')} onClick={() => setView('dashboard')}>
-            <LayoutDashboard className="mr-1.5 h-4 w-4" /> Command Center {lastView ? null : <ChevronRight className="ml-0.5 h-3.5 w-3.5" />}
-          </Button>
-          <Button variant="outline" className="press h-9 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => setView('triage')}>
-            <Radar className="mr-1.5 h-4 w-4" /> Go to triage
-          </Button>
-          {!tourDone ? (
-            <Button variant="ghost" className="press h-9 text-xs text-sd-sec hover:text-sd-ink-2" onClick={() => startOnboardingTour()}>
-              <Compass className="mr-1.5 h-4 w-4" /> Replay the intro tour
+          <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+            <Button className="h-10 bg-sd-orange-btn px-4 text-[13px] font-bold text-sd-on-orange hover:opacity-90" onClick={() => setView('triage')}>
+              <Radar className="mr-1.5 h-4 w-4" /> Open Alert Triage
             </Button>
-          ) : null}
-        </div>
-      </section>
-
-      {/* ---------------- v216 BATCH 3: do now — the ranked next-action hierarchy ---------------- */}
-      <section data-testid="do-now-panel" className="glass-card rounded-xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.14em] text-sd-sec">
-            <Zap className="h-4 w-4 text-sd-sevhigh" /> Do now — ranked, grounded in the live floor
-          </h2>
-          <span className="font-mono text-[9px] uppercase tracking-wider text-sd-sec-dim">{nextActions.length} action{nextActions.length === 1 ? '' : 's'} · recalculated every poll</span>
-        </div>
-        <ol className="mt-3 space-y-2">
-          {/* v222 P1-11: Do-now is capped at three — the ranked hierarchy
-              keeps its order, the count above still names the full list. */}
-          {nextActions.slice(0, 3).map((a, i) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2.5">
-              <span className={cn(
-                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-black',
-                a.tone === 'crit' ? 'bg-sd-sevcrit-btn-soft/15 text-sd-sevcrit'
-                  : a.tone === 'high' ? 'bg-sd-orange-btn/15 text-sd-orange-btn'
-                  : a.tone === 'warn' ? 'bg-sd-sevhigh-btn/15 text-sd-sevhigh'
-                  : a.tone === 'ok' ? 'bg-sd-mint/15 text-sd-mint'
-                  : 'bg-sd-cobalt-deep/15 text-sd-cobalt-text',
-              )} aria-hidden>{i + 1}</span>
-              <div className="min-w-0 flex-1">
-                <div className="text-[12.5px] font-semibold leading-snug text-sd-ink">{a.title}</div>
-                <p className="mt-0.5 text-[11px] leading-snug text-sd-sec-mid">{a.why}</p>
-              </div>
-              <Button size="sm" variant="outline" className="press h-7 shrink-0 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => setView(a.view)}>
-                Go <ChevronRight className="ml-0.5 h-3 w-3" />
+            {lastView && lastView !== 'triage' ? (() => {
+              const it = visibleGroups.flatMap((g) => g.items).find((x) => x.view === lastView)
+              return it ? (
+                <Button variant="outline" className="h-10 border-sd-line bg-sd-surface2 text-[13px] font-semibold text-sd-ink hover:border-sd-cobalt" onClick={() => setView(lastView)}>
+                  <it.icon className="mr-1.5 h-4 w-4 text-sd-cobalt-text" /> Resume {it.label}
+                </Button>
+              ) : null
+            })() : (
+              <Button variant="outline" className="h-10 border-sd-line bg-sd-surface2 text-[13px] font-semibold text-sd-ink hover:border-sd-cobalt" onClick={() => setView('dashboard')}>
+                <LayoutDashboard className="mr-1.5 h-4 w-4 text-sd-cobalt-text" /> Command Center
               </Button>
-            </li>
-          ))}
-        </ol>
+            )}
+          </div>
+        </div>
       </section>
 
-      {/* ---------------- v42: AI range instructor ---------------- */}
-      <section className="glass-card rounded-xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.14em] text-sd-sec">
-              <Sparkles className="h-4 w-4 text-sd-cobalt-text" /> AI range instructor
-            </h2>
-            <p className="mt-1 text-xs text-sd-sec-mid">A coach that knows your numbers — ask it what today's session should be.</p>
+      {/* ---------------- 4-KPI Strip (single source of truth) ---------------- */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Your personal progress">
+        <article className="glass-card card-hover rounded-lg p-4">
+          <div className="eyebrow">Level progress</div>
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-2xl font-extrabold tabular-nums text-sd-ink"><CountUp to={xpPct} />%</span>
+            <span className="font-mono text-[11px] font-semibold text-sd-cobalt-text">{totalXp.toLocaleString()} XP</span>
           </div>
-          <AiButton onClick={() => void guide.run({})} busy={guide.busy} label="What should I do today?" />
-        </div>
-        {guide.data || guide.error ? (
-          <div className="mt-3">
+          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-sd-surface3">
+            <div className="h-full rounded-full bg-sd-mint transition-[width] duration-500 ease-[var(--sd-ease)]" style={{ width: `${xpPct}%` }} />
+          </div>
+          <p className="mt-2 text-[11.5px] text-sd-sec-mid">
+            {next ? `${Math.max(0, next.min - totalXp).toLocaleString()} XP to ${next.name}` : 'Top rank reached'}
+          </p>
+        </article>
+
+        <article className="glass-card card-hover rounded-lg p-4">
+          <div className="eyebrow">Day streak</div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="font-mono text-2xl font-extrabold tabular-nums text-sd-ink"><CountUp to={progress?.streak ?? 0} /></span>
+            <span className="text-[12px] font-medium text-sd-sec-mid">days</span>
+          </div>
+          <p className="mt-2 text-[11.5px] text-sd-sec-mid">Short daily reps beat weekend cramming.</p>
+        </article>
+
+        <article className="glass-card card-hover rounded-lg p-4">
+          <div className="eyebrow">Verdict accuracy</div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="font-mono text-2xl font-extrabold tabular-nums text-sd-ink">
+              {triages ? <><CountUp to={metrics?.accuracy ?? 0} />%</> : '—'}
+            </span>
+          </div>
+          <p className="mt-2 text-[11.5px] text-sd-sec-mid">
+            {triages ? `${triages} proved verdict${triages === 1 ? '' : 's'} recorded` : 'No verdicts submitted yet'}
+          </p>
+        </article>
+
+        <article className="glass-card card-hover rounded-lg p-4">
+          <div className="eyebrow">Calibration</div>
+          <div className="mt-2 font-mono text-2xl font-extrabold text-sd-ink">{calibration}</div>
+          <p className="mt-2 text-[11.5px] text-sd-sec-mid">
+            {triages < 5 ? `${5 - triages} more verdict${5 - triages === 1 ? '' : 's'} to unlock signal` : 'Confidence vs accuracy alignment'}
+          </p>
+        </article>
+      </section>
+
+      {/* ---------------- Ranked Do-Now Focus Card ---------------- */}
+      {firstAction ? (
+        <section data-testid="do-now-panel" className="glass-card overflow-hidden rounded-lg border-l-[3px] border-l-sd-orange-btn p-4 sm:p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Zap className="h-3.5 w-3.5 text-sd-orange-text" />
+                <span className="eyebrow text-sd-orange-text">Recommended next</span>
+                <span className="font-mono text-[11px] text-sd-sec-dim">· {nextActions.length} ranked</span>
+              </div>
+              <h2 className="mt-1.5 text-lg font-extrabold tracking-[-0.015em] text-sd-ink">{firstAction.title}</h2>
+              <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-sd-sec-mid">{firstAction.why}</p>
+            </div>
+            <div className="flex flex-wrap gap-2 lg:shrink-0">
+              <Button className="h-9 bg-sd-cobalt-btn px-4 text-[12.5px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep" onClick={() => setView(firstAction.view)}>
+                {VIEW_CTA[firstAction.view] ?? 'Open workspace'} <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Button>
+              <Button variant="outline" className="h-9 border-sd-line bg-sd-surface text-[12.5px] font-semibold text-sd-ink hover:border-sd-cobalt" onClick={() => setView('academy')}>
+                Academy
+              </Button>
+            </div>
+          </div>
+
+          {nextActions.length > 1 ? (
+            <ol className="mt-4 grid gap-2 border-t border-sd-line/70 pt-3 sm:grid-cols-2">
+              {nextActions.slice(1, 3).map((a, i) => (
+                <li key={a.id} className="flex items-center justify-between gap-3 rounded-md border border-sd-line/70 bg-sd-surface2/70 px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-sd-surface font-mono text-[10.5px] font-bold text-sd-sec">{i + 2}</span>
+                    <div className="min-w-0">
+                      <div className="truncate text-[12.5px] font-semibold text-sd-ink">{a.title}</div>
+                      <p className="truncate text-[11px] text-sd-sec-mid">{a.why}</p>
+                    </div>
+                  </div>
+                  <Button size="sm" variant="ghost" className="h-8 shrink-0 px-2 text-[11.5px] font-semibold text-sd-cobalt-text hover:text-sd-ink" onClick={() => setView(a.view)}>
+                    Go <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
+                  </Button>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* ---------------- Live Queue · Activity · Readiness ---------------- */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <Panel
+          title="Priority queue snapshot"
+          right={<Button variant="ghost" size="sm" className="h-7 px-2 text-[11.5px] font-semibold text-sd-cobalt-text" onClick={() => setView('triage')}>View all <ChevronRight className="ml-0.5 h-3.5 w-3.5" /></Button>}
+        >
+          {queueTop.length ? (
+            <div className="divide-y divide-sd-line/60">
+              {queueTop.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => { selectAlert(a.id); setView('triage') }}
+                  className="group flex min-h-[48px] w-full items-center gap-2.5 py-2.5 text-left transition-colors hover:bg-sd-surface2/60"
+                >
+                  <SeverityBadge s={a.severity} className="shrink-0" />
+                  <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-sd-ink group-hover:text-sd-cobalt-text">{a.title}</span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim group-hover:text-sd-cobalt-text" />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="py-4 text-center text-[12.5px] text-sd-sec-mid">Queue is clear. New alerts stream in as the feed runs.</p>
+          )}
+        </Panel>
+
+        <Panel
+          title="Your activity & floor"
+          right={<Button variant="ghost" size="sm" className="h-7 px-2 text-[11.5px] font-semibold text-sd-cobalt-text" onClick={() => setView('profile')}>Profile <ChevronRight className="ml-0.5 h-3.5 w-3.5" /></Button>}
+        >
+          <div className="divide-y divide-sd-line/60 text-[12.5px]">
+            {[
+              { label: 'Verdicts proved', value: triages, tone: 'text-sd-ink' },
+              { label: 'Academy lessons completed', value: lessonsCount, tone: 'text-sd-cobalt-text' },
+              { label: 'Incidents closed', value: progress?.incidentsClosed ?? 0, tone: 'text-sd-mint-text' },
+              { label: 'Achievements unlocked', value: progress?.achievements.length ?? 0, tone: 'text-sd-ink' },
+              { label: 'Engine uptime', value: engine.uptimeSec > 0 ? `${Math.floor(engine.uptimeSec / 60)}m` : '—', tone: 'text-sd-sec-strong' },
+            ].map((r) => (
+              <div key={r.label} className="flex items-center justify-between py-2.5">
+                <span className="text-sd-sec-mid">{r.label}</span>
+                <span className={cn('font-mono font-bold tabular-nums', r.tone)}>{r.value}</span>
+              </div>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel
+          title="AI range instructor"
+          right={<AiButton onClick={() => void guide.run({})} busy={guide.busy} label="Plan session" />}
+        >
+          {guide.data || guide.error ? (
             <AiPanel
               title="Today's session"
               busy={guide.busy}
@@ -433,38 +414,52 @@ export function HomeView() {
               note="grounded in your live progress"
             >
               {guide.data ? (
-                <div className="space-y-3">
-                  <div className="rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/[0.06] px-3 py-2.5">
+                <div className="space-y-2.5">
+                  <div className="rounded-md border border-sd-cobalt/30 bg-sd-surface2 px-3 py-2">
                     <div className="text-[12.5px] font-bold text-sd-ink">{guide.data.now}</div>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-sd-sec">{guide.data.nowWhy}</p>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-sd-sec-mid">{guide.data.nowWhy}</p>
                   </div>
-                  {guide.data.path.length ? (
-                    <div className="grid gap-1.5 sm:grid-cols-3">
-                      {guide.data.path.map((p, i) => (
-                        <button key={i} onClick={() => p.where !== 'home' && setView(p.where as never)}
-                          className="group rounded-lg border border-sd-line-soft/80 bg-sd-surface/50 px-2.5 py-2 text-left transition-colors hover:border-sd-cobalt-deep/50">
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">step {i + 1} · {p.where}</span>
-                            <ChevronRight className="h-3 w-3 text-sd-sec-dim transition-colors group-hover:text-sd-cobalt-text" />
-                          </div>
-                          <div className="mt-0.5 text-[11px] font-semibold leading-snug text-sd-ink-2">{p.step}</div>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  <p className="text-[10.5px] leading-relaxed text-sd-sec-mid">Tip: {guide.data.tip}</p>
+                  <div className="space-y-1.5">
+                    {guide.data.path.slice(0, 3).map((p, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => p.where !== 'home' && setView(p.where as never)}
+                        className="flex w-full items-center justify-between gap-2 rounded-md border border-sd-line/70 px-2.5 py-2 text-left text-[12px] hover:border-sd-cobalt"
+                      >
+                        <span className="truncate font-medium text-sd-ink">{i + 1}. {p.step}</span>
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim" />
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : null}
             </AiPanel>
-          </div>
-        ) : null}
-      </section>
+          ) : (
+            <div className="flex flex-col items-start gap-2 py-2">
+              <div className="flex items-center gap-2 text-[12.5px] font-semibold text-sd-ink">
+                <Sparkles className="h-4 w-4 text-sd-cobalt-text" /> Coach grounded in your stats
+              </div>
+              <p className="text-[12px] leading-relaxed text-sd-sec-mid">
+                Ask what today&apos;s highest-leverage shift should be based on your accuracy, open queue, streak, and Academy progress.
+              </p>
+              <button
+                type="button"
+                onClick={() => setView('career')}
+                className="mt-1 inline-flex items-center gap-1 text-[12px] font-semibold text-sd-cobalt-text hover:underline"
+              >
+                Open Career roadmap <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </Panel>
+      </div>
 
-      {/* ---------------- start here ---------------- */}
+      {/* ---------------- 4-Step Getting Started ---------------- */}
       <section>
-        <div className="mb-2 flex items-baseline justify-between">
-          <h2 data-soc-guide="home.continue" className="text-[13px] font-bold uppercase tracking-[0.14em] text-sd-sec">Start here</h2>
-          <span className="font-mono text-[10px] text-sd-sec-dim">{doneCount}/4 complete</span>
+        <div className="mb-2.5 flex items-baseline justify-between">
+          <h2 data-soc-guide="home.continue" className="eyebrow">Getting started</h2>
+          <span className="font-mono text-[11px] font-semibold text-sd-sec-mid">{doneCount}/4 complete</span>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {STEPS.map((s) => {
@@ -472,24 +467,28 @@ export function HomeView() {
             return (
               <button
                 key={s.key}
+                type="button"
                 onClick={() => runStep(s.run)}
                 className={cn(
-                  'card-hover card-spotlight glass-card group rounded-xl p-4 text-left transition-colors',
-                  done ? 'opacity-80' : 'hover:border-sd-cobalt-deep/40',
+                  'card-hover glass-card group rounded-lg p-4 text-left',
+                  done && 'border-sd-mint/45',
                 )}
               >
                 <div className="flex items-center justify-between">
-                  <div className={cn('flex h-8 w-8 items-center justify-center rounded-lg border',
-                    done ? 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint' : 'border-sd-line bg-sd-surface/60 text-sd-cobalt-text')}>
+                  <div className={cn(
+                    'flex h-8 w-8 items-center justify-center rounded-md border',
+                    done ? 'border-sd-mint/45 bg-sd-mint-wash text-sd-mint-text' : 'border-sd-line bg-sd-surface2 text-sd-cobalt-text',
+                  )}>
                     {done ? <Check className="h-4 w-4" /> : <s.icon className="h-4 w-4" />}
                   </div>
-                  <span className="font-mono text-[10px] font-bold text-sd-sec-dim">{done ? 'done' : 'next'}</span>
+                  <span className={cn('font-mono text-[10.5px] font-bold uppercase tracking-wider', done ? 'text-sd-mint-text' : 'text-sd-sec-dim')}>
+                    {done ? 'done' : 'next'}
+                  </span>
                 </div>
-                <div className="mt-2.5 text-[13px] font-bold text-sd-ink">{s.title}</div>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-sd-sec-mid">{s.desc}</p>
-                <div className={cn('mt-2 inline-flex items-center gap-1 text-[11px] font-semibold',
-                  done ? 'text-sd-mint' : 'text-sd-cobalt-text group-hover:text-sd-cobalt-pale')}>
-                  {done ? 'done — revisit' : s.cta} <ArrowRight className="h-3 w-3" />
+                <div className="mt-3 text-[13.5px] font-bold text-sd-ink">{s.title}</div>
+                <p className="mt-1 text-[12px] leading-relaxed text-sd-sec-mid">{s.desc}</p>
+                <div className={cn('mt-2.5 inline-flex items-center gap-1 text-[12px] font-semibold', done ? 'text-sd-mint-text' : 'text-sd-cobalt-text')}>
+                  {done ? 'Revisit' : s.cta} <ArrowRight className="h-3 w-3" />
                 </div>
               </button>
             )
@@ -497,112 +496,38 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* ---------------- quick launch + progress ---------------- */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        {/* quick launch — every workspace, grouped like the sidebar */}
-        <div className="space-y-4 xl:col-span-2">
-          <Panel title="Every workspace" right={<span className="font-mono text-[10px] text-sd-sec-dim">20 screens — one click away</span>}>
-            <div className="space-y-4">
-              {QUICK_GROUPS.map((g) => (
-                <div key={g.group}>
-                  <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.15em] text-sd-sec-dim">{g.group}</div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {g.items.map((it) => (
-                      <button
-                        key={it.view}
-                        onClick={() => setView(it.view)}
-                        className="group flex items-start gap-2.5 rounded-lg border border-sd-line/70 bg-sd-surface/40 p-2.5 text-left transition-colors hover:border-sd-cobalt-deep/40 hover:bg-sd-surface/70"
-                      >
-                        <div className="glass-inset mt-px flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-sd-line/60 text-sd-sec transition-colors group-hover:text-sd-cobalt-text">
-                          <it.icon className="h-3.5 w-3.5" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-sd-ink-2 transition-colors group-hover:text-sd-ink">{it.label}</div>
-                          <div className="truncate text-[10.5px] leading-snug text-sd-sec-mid">{it.desc}</div>
-                        </div>
-                        <ChevronRight className="ml-auto mt-1 h-3.5 w-3.5 shrink-0 text-sd-sec-dim transition-colors group-hover:text-sd-cobalt-text" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
+      {/* ---------------- Workspace Launcher ---------------- */}
+      <Panel
+        title="Every workspace"
+        right={<span className="font-mono text-[11px] text-sd-sec-dim">{visibleGroups.reduce((n, g) => n + g.items.length, 0)} modules</span>}
+      >
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {visibleGroups.map((g) => (
+            <div key={g.group}>
+              <div className="eyebrow mb-2.5">{g.group}</div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {g.items.map((it) => (
+                  <button
+                    key={it.view}
+                    type="button"
+                    onClick={() => setView(it.view)}
+                    className="group flex items-start gap-2.5 rounded-md border border-sd-line/80 bg-sd-surface2/50 p-2.5 text-left transition-colors hover:border-sd-cobalt hover:bg-sd-surface2"
+                  >
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded border border-sd-line bg-sd-surface text-sd-sec group-hover:text-sd-cobalt-text">
+                      <it.icon className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[12.5px] font-bold text-sd-ink">{it.label}</span>
+                      <span className="block truncate text-[11px] text-sd-sec-mid">{it.desc}</span>
+                    </span>
+                    <ChevronRight className="mt-1 h-3.5 w-3.5 shrink-0 text-sd-sec-dim group-hover:text-sd-cobalt-text" />
+                  </button>
+                ))}
+              </div>
             </div>
-          </Panel>
+          ))}
         </div>
-
-        {/* right rail — progress + right now */}
-        <div className="space-y-4">
-          <Panel
-            title="Your progress"
-            right={<Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-sd-sec hover:text-sd-ink-2" onClick={() => setView('career')}>Career <ChevronRight className="ml-0.5 h-3 w-3" /></Button>}
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="glass-inset flex h-9 w-9 items-center justify-center rounded-lg border border-sd-line/60 text-sd-cobalt-text">
-                <Shield className="h-4.5 w-4.5" />
-              </div>
-              <div>
-                <div className="text-sm font-bold text-sd-ink">{level.name}</div>
-                <div className="text-[10px] text-sd-sec-mid">{level.role}</div>
-              </div>
-              <div className="ml-auto text-right">
-                <div className="font-mono text-sm font-bold tabular-nums text-sd-ink">{totalXp.toLocaleString()}</div>
-                <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">XP total</div>
-              </div>
-            </div>
-            <div className="mt-3">
-              <div className="h-1.5 overflow-hidden rounded-full bg-sd-line">
-                <div className="h-full rounded-full bg-gradient-to-r from-sd-cobalt to-sd-cobalt transition-all duration-500" style={{ width: `${xpPct}%` }} />
-              </div>
-              <div className="mt-1 flex justify-between font-mono text-[9px] text-sd-sec-dim">
-                <span>{level.name}</span>
-                <span>{next ? `${Math.max(0, next.min - totalXp).toLocaleString()} XP → ${next.name}` : 'top rank reached'}</span>
-              </div>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-sd-line/60 pt-3 text-[11px]">
-              <div>
-                <div className="font-mono text-base font-bold tabular-nums text-sd-ink">{progress?.totalTriages ? `${metrics?.accuracy ?? 0}` : '—'}{progress?.totalTriages ? <span className="text-[10px] text-sd-sec-mid">%</span> : null}</div>
-                <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">triage accuracy</div>
-              </div>
-              <div>
-                <div className="font-mono text-base font-bold tabular-nums text-sd-ink">{progress?.totalTriages ?? 0}</div>
-                <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">alerts triaged</div>
-              </div>
-              <div>
-                <div className="font-mono text-base font-bold tabular-nums text-sd-ink">{progress?.incidentsClosed ?? 0}</div>
-                <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">incidents closed</div>
-              </div>
-              <div>
-                <div className="font-mono text-base font-bold tabular-nums text-sd-ink">{progress?.achievements.length ?? 0}</div>
-                <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">achievements</div>
-              </div>
-            </div>
-          </Panel>
-
-          <Panel
-            title="Right now on the floor"
-            right={<Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-sd-sec hover:text-sd-ink-2" onClick={() => setView('dashboard')}>Command Center <ChevronRight className="ml-0.5 h-3 w-3" /></Button>}
-          >
-            <div className="space-y-2 text-[11.5px]">
-              {[
-                { label: 'Open alerts (total seen: ' + canon.totalSeen + ')', value: canon.open, tone: 'text-sd-cobalt-text' },
-                { label: 'Critical open', value: openCriticals, tone: openCriticals ? 'text-sd-sevcrit' : 'text-sd-sec' },
-                { label: 'Active incidents', value: metrics?.activeIncidents ?? 0, tone: metrics?.activeIncidents ? 'text-sd-orange-ink' : 'text-sd-sec' },
-                { label: 'Detection engine uptime', value: engine.uptimeSec > 0 ? `${Math.floor(engine.uptimeSec / 60)}m` : '—', tone: 'text-sd-sec-strong' },
-              ].map((r) => (
-                <div key={r.label} className="flex items-center justify-between border-b border-sd-line/50 pb-1.5 last:border-0 last:pb-0">
-                  <span className="text-sd-sec-mid">{r.label}</span>
-                  <span className={cn('font-mono font-bold tabular-nums', r.tone)}>{r.value}</span>
-                </div>
-              ))}
-            </div>
-            {!ready ? (
-              <div className="mt-2 flex items-center gap-1.5 text-[10px] text-sd-sec-dim">
-                <CircleDashed className="h-3 w-3 animate-spin" /> syncing with the detection engine…
-              </div>
-            ) : null}
-          </Panel>
-        </div>
-      </div>
+      </Panel>
     </div>
   )
 }

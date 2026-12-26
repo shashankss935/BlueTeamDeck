@@ -1351,7 +1351,7 @@ export function WorldWatchPanel({ onOpenAlert }: { onOpenAlert: (id: string) => 
                 <div className="mt-1.5 space-y-1">
                   {selected.incidentsTouched.map((t) => (
                     <div key={t.id} className="text-[11px] leading-relaxed text-sd-sec">
-                      <span className="font-mono font-bold text-sd-cobalt-fixed">{t.id}</span> <span className="text-sd-sec-strong">{t.title}</span> — {t.note}
+                      <span className="font-mono font-bold text-sd-cobalt-text">{t.id}</span> <span className="text-sd-sec-strong">{t.title}</span> — {t.note}
                     </div>
                   ))}
                 </div>

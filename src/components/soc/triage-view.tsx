@@ -211,16 +211,16 @@ function ScenarioCard({ a }: { a: AlertView }) {
               ))}
             </ol>
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div>
-              <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Splunk SPL</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sd-sevhigh/90">{sc.spl}</pre>
+              <div className="mb-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-sd-sec-mid">Splunk SPL</div>
+              <pre className="terminal-sd max-h-36 overflow-auto p-2.5 text-[11.5px] leading-relaxed">{sc.spl}</pre>
             </div>
             <div>
-              <div className="mb-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Microsoft Sentinel KQL</div>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#20304E] bg-black/60 p-2 font-mono text-[10.5px] leading-relaxed text-sd-cobalt-text/90">{sc.kql}</pre>
+              <div className="mb-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-sd-sec-mid">Microsoft Sentinel KQL</div>
+              <pre className="terminal-sd max-h-36 overflow-auto p-2.5 text-[11.5px] leading-relaxed">{sc.kql}</pre>
             </div>
-            <p className="text-[10px] leading-relaxed text-sd-sec-mid"><span className="font-semibold text-sd-sec">What it reveals:</span> {sc.explains}</p>
+            <p className="text-[11px] leading-relaxed text-sd-sec-mid"><span className="font-semibold text-sd-ink">What it reveals:</span> {sc.explains}</p>
           </div>
         </div>
       ) : null}
@@ -910,7 +910,7 @@ function LevelCoach({ level, guided, a, all, onOpenPeer }: { level: LevelFocus; 
         <div className="mt-1.5 border-t border-sd-mint/15 pt-1.5">
           <div className="text-[9px] font-bold uppercase tracking-wider text-sd-cobalt/80">Hunter bench</div>
           <div className="mt-1 flex flex-wrap gap-1">
-            <span className="rounded border border-sd-cobalt/25 bg-sd-cobalt/5 px-1.5 py-0.5 font-mono text-[9px] text-sd-cobalt-fixed/90">technique {a.mitreId} · {a.mitreTactic}</span>
+            <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sd-cobalt-text">technique {a.mitreId} · {a.mitreTactic}</span>
             <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[9px] text-sd-sec">{a.huntQueries?.length ?? 0} staged queries</span>
             {a.detectionRule ? <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[9px] text-sd-sec">validate: {a.detectionRule}</span> : null}
           </div>
@@ -1426,83 +1426,81 @@ export function TriageView() {
       {/* v65: operational seat — queue composition + method + boundaries */}
       <TierSwitcher seat={seat} onChange={changeSeat} />
 
-      {/* Desktop 3-pane */}
-      <div className="hidden gap-3 xl:grid xl:grid-cols-[310px_minmax(0,1fr)_290px]">
-        <div className="flex max-h-[calc(100vh-190px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface/40">
-          <div className="space-y-2 border-b border-sd-line p-2.5">{filterBar}</div>
+      {/* Desktop 3-pane — widened center pane + container query context */}
+      <div className="hidden gap-3 xl:grid xl:grid-cols-[270px_minmax(0,1fr)_310px] 2xl:grid-cols-[300px_minmax(0,1fr)_340px]">
+        <div className="flex max-h-[calc(100vh-170px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface">
+          <div className="space-y-2 border-b border-sd-line bg-sd-surface2/60 p-2.5">{filterBar}</div>
           <ScrollArea className="min-h-0 flex-1">{queueList}</ScrollArea>
-          <div className="border-t border-sd-line px-3 py-1.5 text-[10px] text-sd-sec-dim">{filtered.length} shown · {alerts.length} active in window</div>
+          <div className="border-t border-sd-line bg-sd-surface2/50 px-3 py-1.5 font-mono text-[10.5px] text-sd-sec-mid">{filtered.length} shown · {alerts.length} active</div>
         </div>
 
-        <div className="max-h-[calc(100vh-190px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+        <div className="@container max-h-[calc(100vh-170px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface p-4 sm:p-5">
           {selected ? (
-            <>
+            <div key={selected.id} className="animate-panel-in">
               {/* headline + breadcrumb for peer navigation */}
-              <div className="mb-3 space-y-2">
+              <div className="mb-4 space-y-2 border-b border-sd-line/80 pb-3.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[10px] text-sd-sec-mid">{selected.id}</span>
+                  <span className="rounded bg-sd-surface2 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-sd-sec">{selected.id}</span>
                   <SeverityBadge s={selected.severity} />
                   <StatusBadge s={selected.status} />
-                  <span className={cn('rounded border px-1 font-mono text-[10px] font-bold', riskTone(riskOf(selected)))} title="Risk score (Splunk RBA-style)">risk {riskOf(selected)}</span>
-                  <span className={cn('font-mono text-[10px]', sourceColor(selected.source))}>{selected.productVendor ?? ''}{selected.productVendor ? ' · ' : ''}{selected.source} · {selected.type}</span>
+                  <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-bold tabular-nums', riskTone(riskOf(selected)))} title="Risk score (Splunk RBA-style)">risk {riskOf(selected)}</span>
+                  <span className={cn('font-mono text-[11px] font-medium', sourceColor(selected.source))}>{selected.productVendor ?? ''}{selected.productVendor ? ' · ' : ''}{selected.source} · {selected.type}</span>
                   {selected.chainId ? (
-                    <span className="inline-flex items-center gap-0.5 rounded border border-sd-cobalt/30 bg-sd-cobalt/10 px-1.5 text-[9px] font-semibold text-sd-cobalt-fixed-text">
-                      <Link2 className="h-2.5 w-2.5" /> {selected.chainLabel}
+                    <span className="inline-flex items-center gap-1 rounded border border-sd-cobalt/35 bg-sd-cobalt-wash px-1.5 py-0.5 text-[10.5px] font-semibold text-sd-cobalt-text">
+                      <Link2 className="h-3 w-3" /> {selected.chainLabel}
                     </span>
                   ) : null}
-                  <span className="ml-auto font-mono text-[10px] text-sd-sec-mid">{fmtClock(selected.createdAt)}</span>
+                  <span className="ml-auto font-mono text-[10.5px] tabular-nums text-sd-sec-mid">{fmtClock(selected.createdAt)}</span>
                 </div>
-                <h2 className="text-base font-bold leading-snug text-sd-ink">{selected.title}</h2>
-                <div className="flex flex-wrap items-center gap-1 text-[10px] text-sd-sec-mid">
-                  <span className="font-semibold">{selected.productName ?? 'Detection product unavailable'}</span>
+                <h2 className="text-[17px] font-extrabold leading-snug tracking-[-0.015em] text-sd-ink">{selected.title}</h2>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-sd-sec-mid">
+                  <span className="font-semibold text-sd-ink-2">{selected.productName ?? 'Detection product unavailable'}</span>
                   {selected.detectionRule ? <><span className="text-sd-sec-dim">·</span><span className="font-mono">rule {selected.detectionRule}</span></> : null}
                 </div>
-                {/* v215 (A3): the estate context strip — company estate, asset
-                    role, criticality tier and network zone straight from the
-                    packet's intake block (day-to-day SOC header facts). */}
-                <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
                   {selected.companyEstate ? (
-                    <span className="rounded border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/5 px-1.5 py-0.5 font-semibold text-sd-sevhigh/90" title="Company estate this alert was generated against">
+                    <span className="rounded border border-sd-sevhigh/30 bg-sd-sevhigh/10 px-1.5 py-0.5 font-semibold text-sd-sevhigh" title="Company estate this alert was generated against">
                       {selected.packet?.intake.estate ?? selected.companyEstate}
                     </span>
                   ) : null}
                   {selected.packet?.intake.criticality ? (
-                    <span className="rounded border border-sd-line-soft bg-sd-surface/70 px-1.5 py-0.5 font-mono text-sd-sec" title="Asset criticality tier (CMDB)">
+                    <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-sd-sec" title="Asset criticality tier (CMDB)">
                       {selected.packet.intake.criticality}
                     </span>
                   ) : null}
                   {selected.assetRole ? (
-                    <span className="rounded border border-sd-line-soft bg-sd-surface/70 px-1.5 py-0.5 text-sd-sec" title="CMDB asset role">
+                    <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 text-sd-sec" title="CMDB asset role">
                       {selected.assetRole}
                     </span>
                   ) : null}
                   {selected.networkZone ? (
-                    <span className="rounded border border-sd-line-soft bg-sd-surface/70 px-1.5 py-0.5 text-sd-sec" title="Network zone">
+                    <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 text-sd-sec" title="Network zone">
                       {selected.networkZone}
                     </span>
                   ) : null}
                   {selected.tierBand ? (
-                    <span className="rounded border border-sd-cobalt/25 bg-sd-cobalt/5 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-cobalt-text/90" title="The seat-sampling band this alert's template belongs to (difficulty, never a verdict)">
+                    <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt-wash px-1.5 py-0.5 font-mono font-bold text-sd-cobalt-text" title="Seat-sampling difficulty band (never a verdict)">
                       band {selected.tierBand}
                     </span>
                   ) : null}
                 </div>
                 {selectedEntities.length ? (
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-dim">Entities:</span>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Pivot:</span>
                     {selectedEntities.slice(0, 6).map((e) => (
                       <button
                         key={`${e.type}:${e.value}`}
+                        type="button"
                         onClick={() => pivot(e.value)}
-                        className="rounded border border-sd-line bg-sd-surface/70 px-1.5 py-0.5 font-mono text-[10px] text-sd-sec-strong hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
+                        className="rounded border border-sd-line bg-sd-surface2 px-2 py-0.5 font-mono text-[10.5px] font-medium text-sd-ink transition-colors hover:border-sd-cobalt hover:text-sd-cobalt-text"
                         title={`Pivot the queue on this ${e.type}`}
                       >{e.type === 'account' ? 'user:' : e.type === 'host' ? 'host:' : `${e.type.slice(0, 3)}:`} {e.value}</button>
                     ))}
                   </div>
                 ) : null}
                 {triageNavStack.length ? (
-                  <button onClick={back} className="inline-flex items-center gap-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1 text-[10px] text-sd-sec hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh">
-                    <ChevronLeft className="h-3 w-3" /> Back to investigation of {triageNavStack[triageNavStack.length - 1]}
+                  <button type="button" onClick={back} className="inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface2 px-2.5 py-1 text-[11px] font-medium text-sd-sec hover:border-sd-cobalt hover:text-sd-cobalt-text">
+                    <ChevronLeft className="h-3.5 w-3.5" /> Back to investigation of {triageNavStack[triageNavStack.length - 1]}
                   </button>
                 ) : null}
               </div>
@@ -1511,13 +1509,13 @@ export function TriageView() {
                 alert={selected} guided={guided} level={level} all={alerts}
                 onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot}
               />
-            </>
+            </div>
           ) : (
             <EmptyState icon={<Radar className="h-10 w-10" />} title="Select an alert from the queue" hint="Work top-down: Critical and ongoing first. Use the priority sort and filters to manage the flow." />
           )}
         </div>
 
-        <div className="max-h-[calc(100vh-190px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40 p-3.5">
+        <div className="max-h-[calc(100vh-170px)] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface p-3.5">
           {selected ? <ActionsPane key={selected.id} alert={selected} /> : <EmptyState title="Actions appear here" hint="Investigate → classify → contain → escalate/resolve." />}
         </div>
       </div>
@@ -1525,33 +1523,50 @@ export function TriageView() {
       {/* Mobile / tablet tabs */}
       <div className="xl:hidden">
         <Tabs defaultValue="queue">
-          <TabsList className="grid h-9 w-full grid-cols-3 bg-sd-surface">
-            <TabsTrigger value="queue" className="text-xs">Queue ({filtered.length})</TabsTrigger>
-            <TabsTrigger value="detail" className="text-xs">Detail</TabsTrigger>
-            <TabsTrigger value="actions" className="text-xs">Actions</TabsTrigger>
+          <TabsList className="grid h-10 w-full grid-cols-3 border border-sd-line bg-sd-surface2 p-1">
+            <TabsTrigger value="queue" className="text-xs font-semibold">Queue ({filtered.length})</TabsTrigger>
+            <TabsTrigger value="detail" className="text-xs font-semibold">Detail</TabsTrigger>
+            <TabsTrigger value="actions" className="text-xs font-semibold">Actions</TabsTrigger>
           </TabsList>
-          <TabsContent value="queue" className="mt-2">
+          <TabsContent value="queue" className="mt-2.5">
             <div className="space-y-2 pb-2">{filterBar}</div>
-            <div className="max-h-[60vh] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface/40">{queueList}</div>
+            <div className="max-h-[64vh] overflow-y-auto rounded-lg border border-sd-line bg-sd-surface">{queueList}</div>
           </TabsContent>
-          <TabsContent value="detail" className="mt-2">
-            <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
+          <TabsContent value="detail" className="mt-2.5">
+            <div className="@container rounded-lg border border-sd-line bg-sd-surface p-4">
               {selected ? (
-                <>
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[10px] text-sd-sec-mid">{selected.id}</span>
-                    <SeverityBadge s={selected.severity} />
-                    <StatusBadge s={selected.status} />
+                <div key={selected.id} className="animate-panel-in">
+                  <div className="mb-3 space-y-2 border-b border-sd-line/80 pb-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-sd-surface2 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-sd-sec">{selected.id}</span>
+                      <SeverityBadge s={selected.severity} />
+                      <StatusBadge s={selected.status} />
+                      <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums', riskTone(riskOf(selected)))}>risk {riskOf(selected)}</span>
+                    </div>
+                    <h2 className="text-[15.5px] font-extrabold leading-snug text-sd-ink">{selected.title}</h2>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-sd-sec-mid">
+                      <span className={cn('font-mono font-medium', sourceColor(selected.source))}>{selected.source} · {selected.type}</span>
+                      {selected.companyEstate ? <span className="rounded border border-sd-sevhigh/30 bg-sd-sevhigh/10 px-1.5 py-0.5 text-[10px] font-semibold text-sd-sevhigh">{selected.packet?.intake.estate ?? selected.companyEstate}</span> : null}
+                      {selected.assetRole ? <span className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 text-[10px] text-sd-sec">{selected.assetRole}</span> : null}
+                    </div>
+                    {selectedEntities.length ? (
+                      <div className="flex flex-wrap gap-1">
+                        {selectedEntities.slice(0, 4).map((e) => (
+                          <button key={`${e.type}:${e.value}`} type="button" onClick={() => pivot(e.value)} className="rounded border border-sd-line bg-sd-surface2 px-1.5 py-0.5 font-mono text-[10px] text-sd-ink">
+                            {e.value}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
-                  <h2 className="mb-2 text-sm font-bold text-sd-ink">{selected.title}</h2>
-                  {seat !== 'off' ? <div className="mb-2"><TierWorkbench seat={seat} alert={selected} /></div> : null}
+                  {seat !== 'off' ? <div className="mb-3"><TierWorkbench seat={seat} alert={selected} /></div> : null}
                   <DetailPane alert={selected} guided={guided} level={level} all={alerts} onOpenPeer={openPeer} onCreateIncident={createIncident} onPivot={pivot} />
-                </>
+                </div>
               ) : <EmptyState title="Pick an alert from the Queue tab first" />}
             </div>
           </TabsContent>
-          <TabsContent value="actions" className="mt-2">
-            <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-3.5">
+          <TabsContent value="actions" className="mt-2.5">
+            <div className="rounded-lg border border-sd-line bg-sd-surface p-3.5">
               {selected ? <ActionsPane key={selected.id} alert={selected} /> : <EmptyState title="Pick an alert first" />}
             </div>
           </TabsContent>

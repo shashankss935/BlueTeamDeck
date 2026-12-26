@@ -869,7 +869,7 @@ function DangerZone({ profile, post }: { profile: ProfileSlice; post: (b: Record
                 <div className="flex gap-2">
                   <Button
                     disabled={confirm.trim().toUpperCase() !== 'DELETE MY ACCOUNT' || !pw}
-                    className="bg-sd-sevcrit-btn text-white hover:bg-sd-sevcrit-btn-deep"
+                    className="bg-sd-sevcrit-btn text-sd-on-sevcrit hover:bg-sd-sevcrit-btn-deep"
                     onClick={async () => {
                       const ok = await post({ action: 'delete', password: pw, confirm })
                       if (ok) window.location.href = '/'

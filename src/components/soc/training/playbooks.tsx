@@ -298,7 +298,7 @@ export function InvestigationPlaybooks() {
                             ))}
                           </ul>
                         </div>
-                        <p className="mt-2 rounded border border-sd-mint/20 bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-mint-wash/90">
+                        <p className="mt-2 rounded border border-sd-mint/20 bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-mint-text/90">
                           <span className="font-semibold">Why it matters: </span>{step.teach}
                         </p>
                         {step.pitfalls.length ? (

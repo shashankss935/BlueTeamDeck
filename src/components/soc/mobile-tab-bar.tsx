@@ -85,7 +85,7 @@ export function MobileTabBar({
     <>
       {/* the sheet backdrop — below the bar, above content */}
       {moreOpen ? (
-        <div className="fixed inset-0 z-[97] bg-black/60 backdrop-blur-[2px] sm:hidden" onClick={() => setMoreOpen(false)} aria-hidden />
+        <div className="animate-fade-in fixed inset-0 z-[97] bg-sd-base/65 backdrop-blur-[2px] lg:hidden" onClick={() => setMoreOpen(false)} aria-hidden />
       ) : null}
 
       {/* the More bottom sheet — grouped, icons, big rows (thumb-first) */}
@@ -93,24 +93,25 @@ export function MobileTabBar({
         <div
           ref={sheetRef}
           role="dialog"
+          aria-modal="true"
           aria-label="All sections"
-          className="fixed inset-x-0 bottom-0 z-[98] max-h-[70vh] overflow-y-auto rounded-t-2xl border-t border-sd-line-soft/80 bg-sd-surface/95 pb-[max(env(safe-area-inset-bottom),12px)] shadow-2xl sm:hidden"
+          className="animate-sheet-up fixed inset-x-0 bottom-0 z-[98] max-h-[76vh] overflow-y-auto rounded-t-xl border-t border-sd-line bg-sd-surface pb-[max(env(safe-area-inset-bottom),14px)] shadow-[var(--glass-shadow-pop)] lg:hidden"
         >
-          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-sd-line bg-sd-surface/95 px-4 py-3">
-            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-sd-sec">All sections</span>
+          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-sd-line bg-sd-surface2 px-4 py-3">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-sd-sec">All modules</span>
             <button
               type="button"
               onClick={() => setMoreOpen(false)}
               aria-label="Close"
-              className="press flex h-8 w-8 items-center justify-center rounded-lg text-sd-sec-mid hover:bg-sd-line hover:text-sd-ink-2"
+              className="flex h-10 w-10 items-center justify-center rounded-md border border-sd-line bg-sd-surface text-sd-sec hover:text-sd-ink"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
           {groups.map((g) => (
             <div key={g} className="border-b border-sd-line/60 last:border-0">
-              <p className="px-4 pb-1 pt-3 text-[10px] font-bold uppercase tracking-[0.16em] text-sd-sec-dim">{g}</p>
-              <div className="grid grid-cols-2 gap-1 px-2 pb-2">
+              <p className="px-4 pb-1 pt-3 font-mono text-[10.5px] font-bold uppercase tracking-[0.16em] text-sd-sec-dim">{g}</p>
+              <div className="grid grid-cols-2 gap-1.5 px-2.5 pb-2.5">
                 {moreItems.filter((m) => m.group === g).map((m) => (
                   <button
                     key={m.id}
@@ -118,8 +119,10 @@ export function MobileTabBar({
                     onClick={() => go(m.id)}
                     aria-current={current === m.id ? 'page' : undefined}
                     className={cn(
-                      'press flex min-h-[48px] items-center gap-2.5 rounded-xl px-3 text-left text-[13px] font-medium',
-                      current === m.id ? 'bg-sd-cobalt/12 text-sd-cobalt-pale ring-1 ring-inset ring-sd-cobalt-deep/30' : 'text-sd-sec-strong active:bg-sd-line',
+                      'flex min-h-[46px] items-center gap-2 rounded-md border px-3 text-left text-[12.5px] font-semibold transition-colors',
+                      current === m.id
+                        ? 'border-sd-cobalt/45 bg-sd-surface2 text-sd-cobalt-text'
+                        : 'border-transparent text-sd-sec-strong hover:bg-sd-surface2/70',
                     )}
                   >
                     <m.icon className="h-4 w-4 shrink-0" aria-hidden />
@@ -134,8 +137,9 @@ export function MobileTabBar({
 
       {/* the bar itself */}
       <nav
+        data-mobile-nav
         aria-label="Primary"
-        className="glass fixed inset-x-0 bottom-0 z-[110] flex h-14 shrink-0 items-stretch border-t pb-[max(env(safe-area-inset-bottom),0px)] sm:hidden"
+        className="glass fixed inset-x-0 bottom-0 z-[90] flex h-14 shrink-0 items-stretch border-t border-sd-line pb-[max(env(safe-area-inset-bottom),0px)] lg:hidden"
       >
         {items.map((t) => {
           const active = current === t.id
@@ -147,21 +151,15 @@ export function MobileTabBar({
               aria-current={active ? 'page' : undefined}
               aria-label={t.label}
               className={cn(
-                'press relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5',
-                active ? 'text-sd-cobalt-text' : 'text-sd-sec-mid active:text-sd-sec-strong',
+                'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition-colors',
+                active ? 'text-sd-cobalt-text' : 'text-sd-sec-mid active:text-sd-ink',
               )}
             >
-              {active ? <span aria-hidden className="absolute top-0 h-[2px] w-8 rounded-full bg-sd-cobalt-deep" /> : null}
+              {active ? <span aria-hidden className="absolute top-0 h-[2px] w-8 rounded-full bg-sd-orange-btn" /> : null}
               <t.icon className="h-5 w-5" aria-hidden />
-              {/* v135: SHORT phone labels (2–4 chars) — the full names
-                  ("Alert Triage", "SIEM Terminal") truncated mid-word at
-                  69px/tab on iPhones; short labels never wrap or clip. */}
-              <span className="max-w-full truncate text-[10px] font-semibold tracking-wide">{t.short ?? t.label}</span>
+              <span className="max-w-full truncate text-[10.5px] font-semibold tracking-wide">{t.short ?? t.label}</span>
               {t.id === 'triage' && triageCount > 0 ? (
-                // v192 light pass: solid rose block → deep brick pill with
-                // white text (outlined twin of the desktop badge, sized for
-                // the tab bar) so it doesn't shout on the cream chrome.
-                <span className="absolute right-2 top-1.5 min-w-[16px] rounded-full bg-sd-sevcrit-btn px-1 text-center text-[9px] font-bold leading-4 text-white dark:bg-sd-sevcrit-btn">{triageCount > 99 ? '99+' : triageCount}</span>
+                <span className="absolute right-2 top-1 min-w-[17px] rounded-full bg-sd-sevcrit-btn px-1 text-center font-mono text-[10px] font-bold leading-[17px] text-sd-on-sevcrit">{triageCount > 99 ? '99+' : triageCount}</span>
               ) : null}
             </button>
           )
@@ -172,11 +170,11 @@ export function MobileTabBar({
           onClick={() => setMoreOpen((v) => !v)}
           aria-expanded={moreOpen}
           aria-current={onMore ? 'page' : undefined}
-          className={cn('press relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5', onMore || moreOpen ? 'text-sd-cobalt-text' : 'text-sd-sec-mid active:text-sd-sec-strong')}
+          className={cn('relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition-colors', onMore || moreOpen ? 'text-sd-cobalt-text' : 'text-sd-sec-mid active:text-sd-ink')}
         >
-          {moreOpen ? <span aria-hidden className="absolute top-0 h-[2px] w-8 rounded-full bg-sd-cobalt-deep" /> : null}
+          {onMore || moreOpen ? <span aria-hidden className="absolute top-0 h-[2px] w-8 rounded-full bg-sd-orange-btn" /> : null}
           <Grid3x3 className="h-5 w-5" aria-hidden />
-          <span className="text-[9px] font-semibold tracking-wide">More</span>
+          <span className="text-[10.5px] font-semibold tracking-wide">More</span>
         </button>
       </nav>
     </>,

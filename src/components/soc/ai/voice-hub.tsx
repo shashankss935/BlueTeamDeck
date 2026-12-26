@@ -2891,7 +2891,7 @@ export function VoiceHub(): React.ReactElement | null {
                     className={cn(
                       'rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors',
                       a.voiceSettings.recognitionLang === ac.lang
-                        ? 'border-sd-mint/60 bg-sd-mint/10 text-sd-mint-wash'
+                        ? 'border-sd-mint/60 bg-sd-mint/10 text-sd-mint-text'
                         : 'border-sd-line bg-sd-base/60 text-sd-sec hover:border-sd-line-soft hover:text-sd-ink-2',
                     )}
                   >
@@ -2948,7 +2948,7 @@ export function VoiceHub(): React.ReactElement | null {
             aria-pressed={a.mentorMode === 'hands-on'}
             title={a.mentorMode === 'guided' ? 'Guided: I lead the investigation' : 'Hands-on: you lead, I coach with hints'}
             className={cn('rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors',
-              a.mentorMode === 'hands-on' ? 'border-sd-mint/60 bg-sd-mint/10 text-sd-mint-wash' : 'border-sd-cobalt/50 bg-sd-cobalt/10 text-sd-cobalt-pale')}
+              a.mentorMode === 'hands-on' ? 'border-sd-mint/60 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-cobalt/50 bg-sd-cobalt/10 text-sd-cobalt-pale')}
           >
             {a.mentorMode === 'guided' ? 'Guided' : 'Hands-on'}
           </button>
@@ -3047,7 +3047,7 @@ export function VoiceHub(): React.ReactElement | null {
             </div>
           ) : (
             a.turns.map((t, i) => (
-              <div key={i} className={cn('max-w-[92%] rounded-xl px-3 py-2 text-[11px] leading-relaxed', t.role === 'you' ? 'ml-auto bg-sd-cobalt/15 text-sd-cobalt-wash' : 'bg-sd-line/70 text-sd-ink-2', t.partial && 'border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/10 text-sd-sevcrit-soft/90')}>
+              <div key={i} className={cn('max-w-[92%] rounded-xl px-3 py-2 text-[11px] leading-relaxed', t.role === 'you' ? 'ml-auto bg-sd-cobalt/15 text-sd-cobalt-text' : 'bg-sd-line/70 text-sd-ink-2', t.partial && 'border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/10 text-sd-sevcrit-soft/90')}>
                 {t.text}{t.partial ? <span className="ml-0.5 inline-block h-3 w-1.5 animate-pulse bg-sd-sevcrit-soft align-middle" /> : null}
                 {t.study?.length ? (
                   <div className="mt-1.5 flex flex-wrap gap-1">

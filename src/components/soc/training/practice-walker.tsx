@@ -409,7 +409,7 @@ export function PracticeWalker({
             ) : (
               <div className="flex items-start gap-1.5 rounded-md border border-sd-mint/25 bg-sd-mint/5 p-2">
                 <Lightbulb className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint-text" />
-                <p className="text-[10px] leading-snug text-sd-mint-wash/90">{cur.why}</p>
+                <p className="text-[10px] leading-snug text-sd-mint-text/90">{cur.why}</p>
               </div>
             )}
 
@@ -479,7 +479,7 @@ export function PracticeWalker({
                   <div key={i} data-order-row={i} className={cn('flex items-center gap-2 rounded-md border p-1.5 transition-colors',
                     state.checked ? (inPlace ? 'border-sd-mint/50 bg-sd-mint/10' : 'border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/5') : 'border-sd-line')}>
                     <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-sd-line font-mono text-[9px] font-bold text-sd-sec-mid">{i + 1}</span>
-                    <span className={cn('min-w-0 flex-1 text-[10px] leading-snug', inPlace ? 'text-sd-mint-wash' : 'text-sd-sec-strong')}>{label}</span>
+                    <span className={cn('min-w-0 flex-1 text-[10px] leading-snug', inPlace ? 'text-sd-mint-text' : 'text-sd-sec-strong')}>{label}</span>
                     <span className="flex shrink-0 gap-0.5">
                       <button onClick={() => moveOrder(i, -1)} disabled={state.checked || i === 0} aria-label="Move earlier" className="press grid h-5 w-5 place-items-center rounded bg-sd-line text-sd-sec transition-colors hover:text-sd-ink disabled:opacity-40"><ArrowUp className="h-3 w-3" /></button>
                       <button onClick={() => moveOrder(i, 1)} disabled={state.checked || i === (task.orderItems ?? []).length - 1} aria-label="Move later" className="press grid h-5 w-5 place-items-center rounded bg-sd-line text-sd-sec transition-colors hover:text-sd-ink disabled:opacity-40"><ArrowDown className="h-3 w-3" /></button>

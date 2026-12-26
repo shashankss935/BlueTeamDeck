@@ -157,7 +157,7 @@ export function InterviewRoomAssistant({ compact = false }: { compact?: boolean 
                 onClick={() => a.setVoiceSettings({ ...a.voiceSettings, voice: p.id })}
                 className={cn(
                   'press bevel-tag border px-2 py-1 text-[10px] font-semibold transition-colors',
-                  a.voiceSettings.voice === p.id ? 'border-sd-cobalt-mid/50 bg-sd-cobalt/10 text-sd-cobalt-fixed' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong',
+                  a.voiceSettings.voice === p.id ? 'border-sd-cobalt-mid/50 bg-sd-cobalt/10 text-sd-cobalt-text' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong',
                 )}
               >
                 {p.label}
@@ -190,7 +190,7 @@ export function InterviewRoomAssistant({ compact = false }: { compact?: boolean 
                 onClick={() => a.setVoiceSettings({ ...a.voiceSettings, recognitionLang: ac.lang })}
                 className={cn(
                   'press bevel-tag border px-2 py-1 text-[10px] font-semibold transition-colors',
-                  a.voiceSettings.recognitionLang === ac.lang ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-wash' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong',
+                  a.voiceSettings.recognitionLang === ac.lang ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong',
                 )}
               >
                 {ac.label}

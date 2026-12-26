@@ -71,18 +71,18 @@ export function GuidePin() {
   return (
     <div
       data-testid="guide-mode-switch"
-      className="tip flex shrink-0 items-center gap-1.5 rounded-md border border-sd-line/60 bg-sd-surface/60 px-1.5 py-1 sm:gap-2 sm:px-2.5 sm:py-1.5"
+      className="tip flex shrink-0 items-center gap-1 rounded-md border border-sd-line/60 bg-sd-surface/60 px-1 py-0.5 sm:gap-1.5 sm:px-2 sm:py-1"
       data-tip={guided
         ? 'Guide mode ON — every module teaches: how it works + how to investigate. Click the switch for exam conditions.'
         : 'Guide mode OFF — exam conditions, no guides anywhere. Click the switch to turn teaching back on.'}
     >
-      <BookOpen className={cn('h-3.5 w-3.5', guided ? 'text-sd-mint' : 'text-sd-sec-dim')} />
-      <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-sd-sec sm:inline">Guide mode</span>
+      <BookOpen className={cn('hidden h-3.5 w-3.5 shrink-0 sm:block', guided ? 'text-sd-mint' : 'text-sd-sec-dim')} />
+      <span className="hidden whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-sd-sec xl:inline">Guide mode</span>
       <Switch
         checked={guided}
         onCheckedChange={toggle}
         aria-label={guided ? 'Turn guide mode off (exam conditions)' : 'Turn guide mode on (teaching)'}
-        className="h-6 w-10 data-[state=checked]:bg-sd-mint"
+        className="h-5 w-9 data-[state=checked]:bg-sd-mint sm:h-6 sm:w-10"
       />
     </div>
   )

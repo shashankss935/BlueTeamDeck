@@ -43,7 +43,7 @@ export function AnalystWorkbench() {
 
   const btn = (id: typeof tab, label: string) => <button key={id} onClick={() => setTab(id)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === id ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'border border-sd-line text-sd-sec-strong'}`}>{label}</button>
 
-  return <section className="rounded-xl border border-sd-line bg-sd-panel p-4" aria-label="Analyst Workbench">
+  return <section className="rounded-xl border border-sd-line bg-sd-surface p-4" aria-label="Analyst Workbench">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-base font-bold text-sd-ink">Analyst Workbench</h2><p className="text-xs text-sd-sec-mid">Log explorer · decoders · campaigns · graded escalation notes · Scenario Studio. Drafts autosave on this device.</p></div>
       <div className="flex flex-wrap gap-2">{btn('logs', 'SIEM Log Explorer')}{btn('tools', 'Artifact Tools')}{btn('campaigns', 'Campaigns')}{btn('notes', 'Escalation Notes')}{btn('studio', 'Scenario Studio')}</div>

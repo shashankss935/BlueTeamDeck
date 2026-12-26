@@ -223,6 +223,16 @@
   --color-sd-sevlow: var(--color-sd-sevlow);
   --color-sd-sevlow-deep: var(--color-sd-sevlow-deep);
   --color-sd-surface: var(--color-sd-surface);
+  --color-sd-surface2: var(--color-sd-surface2);
+  --color-sd-surface3: var(--color-sd-surface3);
+  --color-sd-panel: var(--color-sd-surface);
+  --color-sd-elevated: var(--color-sd-elevated);
+  --color-sd-amber: var(--color-sd-sevhigh);
+  --color-sd-orange: var(--color-sd-orange-ink);
+  --color-sd-sevcrit-ink: var(--color-sd-sevcrit-ink);
+  --color-sd-sevcrit-btn-deep: var(--color-sd-sevcrit-btn-deep);
+  --color-sd-on-sevcrit: var(--color-sd-on-sevcrit);
+  --color-sev-critical: var(--sev-critical);
 }
 :root {
   --color-sd-base: #F6F1E7;
@@ -272,6 +282,21 @@
   --color-sd-sevlow: #475569;
   --color-sd-sevlow-deep: #3E4A5C;
   --color-sd-surface: #FBF7EE;
+  --color-sd-surface2: #F1E9D8;
+  --color-sd-surface3: #E9DFC9;
+  --color-sd-elevated: #FFFDF7;
+  --color-sd-sevcrit-ink: #9F1239;
+  --color-sd-sevcrit-btn-deep: #881337;
+  --color-sd-on-sevcrit: #FFFFFF;
+  --shadow-elevated: var(--glass-shadow-pop);
+  --la-bg: #F6F1E7;
+  --la-dot: #C4B797;
+  --la-edge: #9A8E74;
+  --la-ring: #16130E;
+  --la-stroke: #FBF7EE;
+  --la-label: #16130E;
+  --la-tag: #0047AB;
+  --la-expand: #0047AB;
 }
 html.dark {
   --color-sd-base: #12110F;
@@ -293,6 +318,7 @@ html.dark {
   --color-sd-on-cobalt: #FFFFFF;
   --color-sd-on-mint: #12110F;
   --color-sd-on-orange: #12110F;
+  --color-sd-on-sevcrit: #12110F;
   --color-sd-ink: #F5EFE3;
   --color-sd-ink-2: #EDE6D6;
   --color-sd-line: #383229;
@@ -311,7 +337,9 @@ html.dark {
   --color-sd-sec-strong: #E3DCCB;
   --color-sd-sevcrit: #F43F5E;
   --color-sd-sevcrit-btn: #F43F5E;
+  --color-sd-sevcrit-btn-deep: #E11D48;
   --color-sd-sevcrit-btn-soft: #FDA4AF;
+  --color-sd-sevcrit-ink: #FDA4AF;
   --color-sd-sevcrit-soft: #FDA4AF;
   --color-sd-sevhigh: #F59E0B;
   --color-sd-sevhigh-btn: #FF8A3D;
@@ -321,6 +349,18 @@ html.dark {
   --color-sd-sevlow: #A8B3C2;
   --color-sd-sevlow-deep: #A8B3C2;
   --color-sd-surface: #1B1815;
+  --color-sd-surface2: #24201B;
+  --color-sd-surface3: #2D2821;
+  --color-sd-elevated: #2D2821;
+  --shadow-elevated: var(--glass-shadow-pop);
+  --la-bg: #12110F;
+  --la-dot: #383229;
+  --la-edge: #5C5346;
+  --la-ring: #F5EFE3;
+  --la-stroke: #12110F;
+  --la-label: #F5EFE3;
+  --la-tag: #9DB8FF;
+  --la-expand: #9DB8FF;
 }
 
 /* ---- raw ink variables (hand-written component classes below) -- */
@@ -520,7 +560,6 @@ html.dark {
   box-shadow: var(--glass-shadow);
 }
 .glass-pop {
-  position: relative;
   background-color: var(--glass-pop);
   -webkit-backdrop-filter: blur(22px) saturate(150%);
   backdrop-filter: blur(22px) saturate(150%);
@@ -627,15 +666,20 @@ html.dark {
 }
 .animate-palette-in { animation: palette-in 0.22s var(--ease) both; }
 
-/* card hover: border brighten; light keeps a whisper of lift */
+/* card hover: crisp border brighten + whisper of editorial lift */
 .card-hover {
-  transition: border-color var(--dur) var(--ease), background-color 0.45s ease, box-shadow var(--dur) var(--ease);
+  transition: border-color var(--dur) var(--ease), background-color 0.35s ease, box-shadow var(--dur) var(--ease), transform 0.18s var(--ease);
 }
 .card-hover:hover {
-  border-color: var(--sec);
+  border-color: color-mix(in srgb, var(--cobalt) 55%, var(--line));
+}
+@media (hover: hover) {
+  .card-hover:hover {
+    transform: translateY(-1px);
+  }
 }
 html:not(.dark) .card-hover:hover {
-  box-shadow: 0 6px 18px rgba(22, 19, 14, 0.10);
+  box-shadow: 0 6px 18px rgba(22, 19, 14, 0.09);
 }
 
 .panel-hover { transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
@@ -1491,11 +1535,10 @@ html, body { max-width: 100%; overflow-x: clip; }
 *, *::before, *::after { box-sizing: border-box; }
 main, section, article, aside, header, footer, nav, div { min-width: 0; }
 img, video, canvas, svg { max-width: 100%; }
-pre, code { overflow-wrap: anywhere; }
+:not(pre) > code { overflow-wrap: anywhere; }
 pre { max-width: 100%; overflow-x: auto; }
 table { max-width: 100%; }
 button, select, input, textarea { max-width: 100%; }
-button { overflow-wrap: anywhere; }
 [role='dialog'] { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
 @media (max-width: 768px) {
   header button, header select { min-height: 32px; }

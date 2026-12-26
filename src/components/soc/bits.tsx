@@ -14,14 +14,22 @@ import { Target } from 'lucide-react'
 // panel glow. Pure client JS, no dependencies.
 // ============================================================
 
-/** Animates a number from its previous value to the new one (eased, rAF). */
-export function useCountUp(target: number, duration = 550): number {
+export function useCountUp(target: number, duration = 500): number {
   const [value, setValue] = useState(target)
   const prevRef = useRef(target)
   useEffect(() => {
     const from = prevRef.current
     prevRef.current = target
     if (from === target) return
+    const reduced =
+      typeof window === 'undefined' ||
+      document.documentElement.dataset.motion === 'off' ||
+      document.documentElement.dataset.motion === 'reduced' ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduced) {
+      const raf = requestAnimationFrame(() => setValue(target))
+      return () => cancelAnimationFrame(raf)
+    }
     let raf = 0
     const t0 = performance.now()
     const tick = (t: number) => {
@@ -139,8 +147,8 @@ export function Spark({ points, stroke, className }: { points: number[]; stroke:
   )
 }
 
-/** v35 → v6.1: the cobalt evidence ink — sparklines/streams default */
-export const ACCENT_INK = '#9DB8FF'
+/** v35 → v7: the cobalt evidence ink — sparklines/streams default (theme-adaptive) */
+export const ACCENT_INK = 'var(--cobalt)'
 
 export interface KpiDelta {
   text: string

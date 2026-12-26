@@ -153,7 +153,7 @@ export function InvestigationCoach({ roleScope }: { roleScope?: { l1: string; l2
               <p className="rounded border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/5 px-1.5 py-1 text-sd-sevhigh-text/90"><span className="font-semibold">Micro-check:</span> {step.microCheck}</p>
             </div>
             <div className="space-y-1">
-              <p className="rounded border border-sd-mint/25 bg-sd-mint/5 px-1.5 py-1 text-sd-mint-wash/90"><span className="font-semibold">Normal:</span> {step.normalVs.normal}</p>
+              <p className="rounded border border-sd-mint/25 bg-sd-mint/5 px-1.5 py-1 text-sd-mint-text/90"><span className="font-semibold">Normal:</span> {step.normalVs.normal}</p>
               <p className="rounded border border-sd-sevcrit-btn/25 bg-sd-sevcrit-btn/5 px-1.5 py-1 text-sd-sevcrit-soft/90"><span className="font-semibold">Suspicious:</span> {step.normalVs.suspicious}</p>
               <button
                 onClick={() => {
@@ -171,7 +171,7 @@ export function InvestigationCoach({ roleScope }: { roleScope?: { l1: string; l2
           </div>
           <div className="mt-1.5 flex items-center gap-1.5">
             <button disabled={stepIdx === 0} onClick={() => goStep(stepIdx - 1)} className="rounded border border-sd-line-soft px-2 py-0.5 text-[10px] text-sd-sec disabled:opacity-40 hover:border-sd-sec-mid hover:text-sd-ink-2">Back</button>
-            <button disabled={stepIdx === INVESTIGATION_STEPS.length - 1} onClick={() => goStep(stepIdx + 1)} className="rounded border border-sd-mint/40 bg-sd-mint/15 px-2 py-0.5 text-[10px] font-semibold text-sd-mint-wash disabled:opacity-40 hover:bg-sd-mint/25">Done — next step</button>
+            <button disabled={stepIdx === INVESTIGATION_STEPS.length - 1} onClick={() => goStep(stepIdx + 1)} className="rounded border border-sd-mint/40 bg-sd-mint/15 px-2 py-0.5 text-[10px] font-semibold text-sd-mint-text disabled:opacity-40 hover:bg-sd-mint/25">Done — next step</button>
             <button onClick={() => goStep(0)} title="Restart the walkthrough" className="ml-auto flex items-center gap-1 bevel-tag px-1.5 py-0.5 text-[10px] text-sd-sec-mid hover:text-sd-sec-strong"><RotateCcw className="h-3 w-3" /> restart</button>
           </div>
         </div>

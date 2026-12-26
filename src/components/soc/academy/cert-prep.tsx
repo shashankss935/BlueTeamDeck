@@ -261,7 +261,7 @@ export function CertPrep({
                             </div>
                             <Button
                               size="sm"
-                              className="mt-2.5 h-8 w-full border border-sd-cobalt/40 bg-sd-cobalt/15 px-3 text-[11px] font-bold text-sd-cobalt-fixed hover:bg-sd-cobalt/25"
+                              className="mt-2.5 h-8 w-full border border-sd-cobalt/40 bg-sd-cobalt/15 px-3 text-[11px] font-bold text-sd-cobalt-text hover:bg-sd-cobalt/25"
                               onClick={() => onOpenCourse(cp.track, cp.next)}
                             >
                               <Layers className="mr-1.5 h-3.5 w-3.5" /> {cp.read > 0 ? 'Continue the course' : 'Open the course'}

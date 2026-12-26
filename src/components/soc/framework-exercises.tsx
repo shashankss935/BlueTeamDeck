@@ -146,7 +146,7 @@ export function TollConsole() {
           return (
             <button key={p} onClick={() => setPhase(p)}
               className={cn('press flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[10px] font-bold transition-all',
-                active ? 'border-sd-cobalt-mid/50 bg-sd-cobalt-mid/10 text-sd-cobalt-fixed' : 'border-sd-line bg-sd-surface/60 text-sd-sec-mid hover:text-sd-sec-strong')}>
+                active ? 'border-sd-cobalt-mid/50 bg-sd-cobalt-mid/10 text-sd-cobalt-text' : 'border-sd-line bg-sd-surface/60 text-sd-sec-mid hover:text-sd-sec-strong')}>
               <span className={cn('font-mono', phaseDone[p] ? 'text-sd-mint' : 'text-sd-sec-dim')}>{i + 1}</span> {p}
               {phaseDone[p] ? <Check className="h-2.5 w-2.5 text-sd-mint" /> : null}
             </button>

@@ -304,22 +304,25 @@ export function TrainingView() {
                 : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
           </p>
         </div>
-        <div className="flex gap-1 rounded-lg border border-sd-line bg-sd-surface/60 p-1">
+        <div className="flex flex-wrap gap-1 rounded-md border border-sd-line bg-sd-surface2 p-1">
           <button
+            type="button"
             onClick={() => setTab('school')}
-            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'school' ? 'bg-sd-cobalt text-sd-base shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink-2')}
+            className={cn('flex items-center gap-1.5 rounded px-3 py-1.5 text-[11.5px] font-semibold transition-colors', tab === 'school' ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink')}
           >
             <BookOpen className="h-3.5 w-3.5" /> Investigation School
           </button>
           <button
+            type="button"
             onClick={() => setTab('cases')}
-            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'cases' ? 'bg-sd-cobalt text-sd-base shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink-2')}
+            className={cn('flex items-center gap-1.5 rounded px-3 py-1.5 text-[11.5px] font-semibold transition-colors', tab === 'cases' ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink')}
           >
             <BriefcaseIcon className="h-3.5 w-3.5" /> Case Room
           </button>
           <button
+            type="button"
             onClick={() => setTab('lab')}
-            className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-all', tab === 'lab' ? 'bg-sd-cobalt text-sd-base shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink-2')}
+            className={cn('flex items-center gap-1.5 rounded px-3 py-1.5 text-[11.5px] font-semibold transition-colors', tab === 'lab' ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink')}
           >
             <Play className="h-3.5 w-3.5" /> Scenario Lab
           </button>
@@ -632,8 +635,8 @@ export function TrainingView() {
 
       {/* scenario library browser */}
       <section>
-        <button onClick={() => setShowLib((v) => !v)} className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid hover:text-sd-sec-strong">
-          <Search className="h-3 w-3" /> {showLib ? 'Hide' : 'Browse'} scenario library ({'{'}server-generated from 90 detection templates and 7 campaign chains{'}'})
+        <button type="button" onClick={() => setShowLib((v) => !v)} className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-sd-sec-mid hover:text-sd-ink">
+          <Search className="h-3.5 w-3.5" /> {showLib ? 'Hide' : 'Browse'} scenario library (server-generated from 90 detection templates and 7 campaign chains)
         </button>
         {showLib ? <LibraryBrowser search={libSearch} setSearch={setLibSearch} onPick={(sel) => void start(sel)} /> : null}
       </section>

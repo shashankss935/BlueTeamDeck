@@ -200,10 +200,10 @@ export function KnowledgeCheck({ kind, id }: { kind: 'lesson' | 'rewind'; id: st
                         className={cn(
                           'flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left text-[13px] leading-snug transition-all',
                           result
-                            ? isAnswer ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-wash'
+                            ? isAnswer ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text'
                               : isWrongPick ? 'border-sd-sevcrit-btn-soft/50 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit'
                               : 'border-sd-line text-sd-sec-mid opacity-70'
-                            : chosen ? 'border-sd-cobalt/60 bg-sd-cobalt/10 text-sd-cobalt-wash shadow-[0_0_0_3px_rgba(99,102,241,0.08)]'
+                            : chosen ? 'border-sd-cobalt/60 bg-sd-cobalt/10 text-sd-cobalt-text shadow-[0_0_0_3px_rgba(99,102,241,0.08)]'
                               : 'border-sd-line text-sd-sec hover:border-sd-sec-dim hover:bg-sd-surface/60 hover:text-sd-ink-2',
                         )}
                       >

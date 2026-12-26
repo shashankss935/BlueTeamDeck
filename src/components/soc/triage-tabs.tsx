@@ -15,6 +15,7 @@ import type {
   AlertEntity, HuntQuery, CorpContext,
 } from '@/lib/soc/shared/ids'
 import { huntQueriesFor } from '@/lib/soc/shared/siem'
+import { parseRawLogFields } from './training/siem-alert-record'
 import { SeverityBadge, StatusBadge, GroundTruthBadge, EmptyState } from './bits'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -25,17 +26,39 @@ import {
   KeyRound, Smartphone, ShieldCheck, Link2, AlertTriangle, CircleCheck, CircleX,
   Mail, Network, FileWarning, Trophy, Scale, ExternalLink, Layers, Crosshair, Bot,
   Cloud, Search, ChevronLeft, ChevronRight, SlidersHorizontal,
-  Briefcase, TicketCheck, History, Users, Lock, ClipboardList,
+  Briefcase, TicketCheck, History, Users, Lock, ClipboardList, Copy, Check, WrapText,
 } from 'lucide-react'
 
 // ---------- primitives ----------
 
 export function Cell({ k, v, tone, mono = true }: { k: string; v?: string | number | null; tone?: string; mono?: boolean }) {
+  const [copied, setCopied] = useState(false)
+  const text = v == null || v === '' ? '' : String(v)
+  const copy = () => {
+    if (!text) return
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1200)
+    }).catch(() => {})
+  }
   return (
-    <div className="rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2">
-      <div className="text-[9px] font-semibold uppercase tracking-wider text-sd-sec-dim">{k}</div>
-      <div className={cn('mt-0.5 truncate text-xs font-semibold', mono && 'font-mono', tone ?? 'text-sd-ink-2')} title={v != null ? String(v) : undefined}>
-        {v == null || v === '' ? '—' : String(v)}
+    <div className="group relative rounded-md border border-sd-line/85 bg-sd-surface px-2.5 py-2 transition-colors hover:border-sd-cobalt/45">
+      <div className="flex items-center justify-between gap-1">
+        <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-sd-sec-dim">{k}</div>
+        {text ? (
+          <button
+            type="button"
+            onClick={copy}
+            aria-label={`Copy ${k}`}
+            title={`Copy ${k}`}
+            className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 text-sd-sec-dim hover:text-sd-cobalt-text"
+          >
+            {copied ? <Check className="h-3 w-3 text-sd-mint-text" /> : <Copy className="h-3 w-3" />}
+          </button>
+        ) : null}
+      </div>
+      <div className={cn('mt-0.5 break-words text-[12.5px] font-semibold leading-snug', mono && 'font-mono text-[12px]', tone ?? 'text-sd-ink')} title={text || undefined}>
+        {text || '—'}
       </div>
     </div>
   )
@@ -131,34 +154,99 @@ export function EvidenceTabStrip({ children }: { children: React.ReactNode }) {
 export function LogsTab({ a }: { a: AlertView }) {
   const logs: LogEntry[] = a.evidence?.logs ?? [{ source: a.source, ts: a.createdAt, text: a.rawLog }]
   const events: EventEntry[] = a.evidence?.events ?? []
+  const [filter, setFilter] = useState('')
+  const [wrap, setWrap] = useState(true)
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
+  const q = filter.trim().toLowerCase()
+  const filteredLogs = q ? logs.filter((l) => `${l.source} ${l.text}`.toLowerCase().includes(q)) : logs
+  const copyLog = (idx: number, text: string) => {
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopiedIdx(idx)
+      setTimeout(() => setCopiedIdx(null), 1200)
+    }).catch(() => {})
+  }
   return (
     <div className="space-y-4">
       <div>
-        <SectionTitle icon={<FolderOpen className="h-3 w-3" />}>Raw detection logs ({logs.length})</SectionTitle>
-        <div className="mt-1.5 space-y-2">
-          {logs.map((l, i) => (
-            <div key={i} className="overflow-hidden rounded-md border border-sd-line">
-              <div className="flex items-center gap-2 border-b border-sd-line bg-sd-surface px-2.5 py-1">
-                <span className="font-mono text-[10px] font-bold text-sd-sevhigh/90">{l.source}</span>
-                <span className="font-mono text-[9px] text-sd-sec-dim">{fmtTs(l.ts)}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <SectionTitle icon={<FolderOpen className="h-3.5 w-3.5" />}>Raw detection logs ({filteredLogs.length}/{logs.length})</SectionTitle>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            <label className="relative flex items-center">
+              <Search className="pointer-events-none absolute left-2 h-3 w-3 text-sd-sec-dim" aria-hidden />
+              <input
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Filter logs…"
+                aria-label="Filter raw detection logs"
+                className="h-7 w-36 rounded-md border border-sd-line bg-sd-surface pl-6 pr-2 font-mono text-[11px] text-sd-ink placeholder:text-sd-sec-dim sm:w-44"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setWrap((w) => !w)}
+              aria-pressed={wrap}
+              title={wrap ? 'Switch to horizontal scroll' : 'Wrap long log lines'}
+              className={cn(
+                'inline-flex h-7 items-center gap-1 rounded-md border px-2 font-mono text-[10.5px] font-semibold transition-colors',
+                wrap ? 'border-sd-cobalt/45 bg-sd-cobalt-wash text-sd-cobalt-text' : 'border-sd-line bg-sd-surface text-sd-sec-mid hover:text-sd-ink',
+              )}
+            >
+              <WrapText className="h-3 w-3" aria-hidden /> Wrap
+            </button>
+          </div>
+        </div>
+        <div className="mt-2 space-y-2.5">
+          {filteredLogs.length === 0 ? (
+            <p className="rounded-md border border-sd-line bg-sd-surface2/60 px-3 py-4 text-center text-[12px] text-sd-sec-mid">No log lines match &ldquo;{filter}&rdquo;.</p>
+          ) : filteredLogs.map((l, i) => {
+            const fields = parseRawLogFields(l.text, 10)
+            return (
+              <div key={i} className="animate-panel-in overflow-hidden rounded-md border border-sd-line bg-sd-surface">
+                <div className="flex flex-wrap items-center gap-2 border-b border-sd-line bg-sd-surface2 px-3 py-1.5">
+                  <span className="font-mono text-[10px] font-bold text-sd-sec-dim">#{String(i + 1).padStart(2, '0')}</span>
+                  <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt-wash px-1.5 py-0.5 font-mono text-[10px] font-bold text-sd-cobalt-text">{l.source}</span>
+                  <span className="font-mono text-[10.5px] tabular-nums text-sd-sec-mid">{fmtTs(l.ts)}</span>
+                  <button
+                    type="button"
+                    onClick={() => copyLog(i, l.text)}
+                    aria-label="Copy raw log"
+                    className="ml-auto inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface px-2 py-0.5 font-mono text-[10px] font-semibold text-sd-sec hover:border-sd-cobalt hover:text-sd-cobalt-text"
+                  >
+                    {copiedIdx === i ? <><Check className="h-3 w-3 text-sd-mint-text" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
+                  </button>
+                </div>
+                <pre className={cn(
+                  'terminal-sd max-h-64 rounded-none border-0 p-3 text-[11.5px] leading-relaxed',
+                  wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre overflow-x-auto',
+                )}>{l.text}</pre>
+                {fields.length ? (
+                  <div className="flex flex-wrap gap-1.5 border-t border-sd-line bg-sd-surface2/55 px-3 py-2">
+                    <span className="self-center font-mono text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Parsed:</span>
+                    {fields.map((f) => (
+                      <span key={f.key} className="inline-flex max-w-full items-center gap-1 rounded border border-sd-line/80 bg-sd-surface px-1.5 py-0.5 font-mono text-[10.5px]">
+                        <span className="text-sd-cobalt-text font-semibold">{f.key}=</span>
+                        <span className="truncate text-sd-ink" title={f.value}>{f.value}</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-              <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all bg-black/60 p-2.5 font-mono text-[11px] leading-relaxed text-sd-sevhigh-text/90">{l.text}</pre>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
       {events.length ? (
         <div>
-          <SectionTitle icon={<Layers className="h-3 w-3" />}>Related events ({events.length})</SectionTitle>
-          <div className="mt-1.5 space-y-1.5">
+          <SectionTitle icon={<Layers className="h-3.5 w-3.5" />}>Related events ({events.length})</SectionTitle>
+          <div className="mt-2 space-y-1.5">
             {events.map((e, i) => (
-              <div key={i} className="rounded-md border border-sd-line bg-sd-surface/60 px-3 py-2">
+              <div key={i} className="rounded-md border border-sd-line bg-sd-surface px-3 py-2.5 transition-colors hover:border-sd-cobalt/45">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[10px] font-bold text-sd-cobalt-fixed-text">{e.id}</span>
-                  <span className="text-xs font-semibold text-sd-ink-2">{e.name}</span>
-                  <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{fmtTs(e.ts)}</span>
+                  <span className="rounded bg-sd-cobalt-wash px-1.5 py-0.5 font-mono text-[10px] font-bold text-sd-cobalt-text">{e.id}</span>
+                  <span className="text-[12.5px] font-semibold text-sd-ink">{e.name}</span>
+                  <span className="ml-auto font-mono text-[10.5px] tabular-nums text-sd-sec-dim">{fmtTs(e.ts)}</span>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{e.details}</p>
+                <p className="mt-1 text-[12px] leading-relaxed text-sd-sec">{e.details}</p>
               </div>
             ))}
           </div>
@@ -1050,9 +1138,9 @@ export function HuntTab({ a }: { a: AlertView }) {
               className="ml-auto rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[9px] font-semibold text-sd-sec hover:border-sd-sevhigh-btn/50 hover:text-sd-sevhigh"
             >{copied === q.label ? 'copied ✓' : 'copy'}</button>
           </div>
-          <pre className="overflow-x-auto whitespace-pre bg-black/60 p-2.5 font-mono text-[10.5px] leading-relaxed text-sd-mint-text/90">{q.query}</pre>
-          <div className="border-t border-sd-line bg-sd-surface/60 px-2.5 py-1.5 text-[10px] leading-relaxed text-sd-sec-mid">
-            <span className="font-semibold text-sd-sec">What this finds:</span> {q.finds}
+          <pre className="terminal-sd overflow-x-auto whitespace-pre rounded-none border-0 p-3 text-[11px] leading-relaxed">{q.query}</pre>
+          <div className="border-t border-sd-line bg-sd-surface2/55 px-3 py-1.5 text-[11px] leading-relaxed text-sd-sec-mid">
+            <span className="font-semibold text-sd-ink">What this finds:</span> {q.finds}
           </div>
         </div>
       ))}
@@ -1125,7 +1213,7 @@ export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?:
           size="sm"
           disabled={busy}
           onClick={() => void ask()}
-          className="h-8 bg-sd-cobalt-btn-deep px-3 text-[11px] hover:bg-sd-cobalt"
+          className="h-8 bg-sd-cobalt-btn px-3 text-[11px] font-semibold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep"
         >
           {busy ? 'Thinking…' : reply ? 'Re-analyze alert' : 'Ask the AI Analyst'}
         </Button>

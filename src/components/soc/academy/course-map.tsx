@@ -218,7 +218,7 @@ function EntryRow({ e, lessonIndexOf, onOpenLesson, onOpenLab }: {
       ) : null}
       <EntryKindBadge kind={e.kind} />
       <span className={cn('min-w-0 flex-1 truncate text-[13px] font-medium leading-snug',
-        e.done ? 'text-sd-cobalt-fixed/90' : 'text-sd-cobalt-fixed/90')}>
+        e.done ? 'text-sd-cobalt-text/90' : 'text-sd-cobalt-text/90')}>
         {e.title}
       </span>
       {e.done ? (

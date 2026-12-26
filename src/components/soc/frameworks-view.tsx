@@ -657,16 +657,25 @@ function PyramidTab() {
           <span className="text-[10px] font-black uppercase tracking-wider text-sd-cobalt-fixed-text">▲ more pain for the adversary · more durable for you</span>
           <span className="text-[10px] text-sd-sec-mid">click a level</span>
         </div>
-        <div className="mt-2 flex flex-col items-center gap-1">
+        <div className="mt-2 flex flex-col items-center gap-1.5">
           {[...PYRAMID_LEVELS].reverse().map((l) => {
             const width = PYRAMID_WIDTHS[l.n - 1]
             const active = sel === l.n - 1
+            const lightBar = l.n === 1
             return (
-              <button key={l.n} onClick={() => setSel(l.n - 1)} style={{ width: `${width}%` }}
-                className={cn('press flex items-center justify-center gap-2 rounded-md border px-2 py-2 transition-all',
-                  l.tone, active ? 'border-white/40 ring-2 ring-sd-cobalt-deep/50' : 'border-white/10 hover:border-white/30')}>
-                <span className="text-[11px] font-black text-white">{l.label}</span>
-                <span className="rounded bg-black/30 px-1.5 py-0.5 text-[9px] font-bold text-white/90">{l.pain}</span>
+              <button
+                key={l.n}
+                type="button"
+                onClick={() => setSel(l.n - 1)}
+                style={{ width: `${width}%` }}
+                className={cn(
+                  'min-w-[210px] max-w-full flex items-center justify-center gap-2 rounded-md border px-2.5 py-2 transition-all',
+                  l.tone,
+                  active ? 'border-sd-orange-btn ring-2 ring-sd-orange-btn/40' : 'border-sd-line/50 hover:border-sd-ink/40',
+                )}
+              >
+                <span className={cn('text-[11.5px] font-bold', lightBar ? 'text-sd-ink' : 'text-white')}>{l.label}</span>
+                <span className={cn('rounded px-1.5 py-0.5 font-mono text-[10px] font-bold', lightBar ? 'bg-sd-surface text-sd-sec' : 'bg-black/35 text-white/95')}>{l.pain}</span>
               </button>
             )
           })}

@@ -51,12 +51,12 @@ export function notifyShellPrefsChanged(): void {
 
 function Row({ icon, label, children, hint }: { icon: React.ReactNode; label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <div className="flex flex-col gap-2.5 border-b border-sd-line/60 py-3 last:border-b-0 flex-col sm:justify-between sm:gap-3">
+    <div className="flex flex-col gap-2.5 border-b border-sd-line/60 py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface2 text-sd-sec">{icon}</span>
         <div className="min-w-0">
-          <div className="text-[12px] font-semibold text-sd-ink">{label}</div>
-          {hint ? <div className="text-[10.5px] leading-snug text-sd-sec-mid">{hint}</div> : null}
+          <div className="text-[12.5px] font-semibold text-sd-ink">{label}</div>
+          {hint ? <div className="text-[11px] leading-snug text-sd-sec-mid">{hint}</div> : null}
         </div>
       </div>
       <div className="w-full shrink-0 sm:w-auto">{children}</div>
@@ -75,13 +75,14 @@ function Seg<T extends string>({ value, options, onChange, ariaLabel }: {
       {options.map((o) => (
         <button
           key={o.v}
+          type="button"
           role="radio"
           aria-checked={value === o.v}
           aria-label={`${ariaLabel}: ${o.label}`}
           onClick={() => onChange(o.v)}
           className={cn(
-            'min-h-[36px] flex-1 px-2 text-[12px] font-semibold transition-colors sm:flex-none sm:px-2.5',
-            value === o.v ? 'bg-sd-cobalt-btn text-white' : 'text-sd-sec-mid hover:bg-sd-surface2 hover:text-sd-ink',
+            'min-h-[34px] flex-1 px-2.5 text-[11.5px] font-semibold transition-colors sm:flex-none',
+            value === o.v ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:bg-sd-surface2 hover:text-sd-ink',
           )}
         >
           {o.label}
@@ -168,7 +169,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
   // stay honest: [timerOn] is the only reactive input the effect reads)
   const elapsedRef = useRef(0)
   useEffect(() => {
-    if (!timerOn) return
+    if (!open || !timerOn) return
     startRef.current = Date.now() - elapsedRef.current * 1000
     const t = setInterval(() => {
       const e = Math.floor((Date.now() - startRef.current) / 1000)
@@ -176,7 +177,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
       setElapsed(e)
     }, 1000)
     return () => clearInterval(t)
-  }, [timerOn])
+  }, [open, timerOn])
 
   const changeMotion = useCallback((m: MotionMode) => {
     setMotion(m)
@@ -391,7 +392,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
                 }
                 setAudioCues(false)
                 applyMotion('on'); applyTextSize('md')
-                setMotion('on'); setTextSize('md'); setTimerOn(true); setSoundOn(false); setHeadsupOn(true)
+                setMotion('on'); setTextSize('md'); setTimerOn(true); setSoundOn(false); setHeadsupOn(false)
                 notifyShellPrefsChanged()
                 onDensityChange('comfort')
               }}

@@ -1195,12 +1195,12 @@ export function VulnsView() {
             Asset-based scanning · CVSS 3.1 + EPSS + KEV prioritization · SLA-driven remediation lifecycle with verification re-scans
           </p>
         </div>
-        <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5" role="group" aria-label="VM sections">
+        <div className="flex flex-wrap items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5" role="group" aria-label="VM sections">
           {tabs.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)}
+            <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-label={t.label} title={t.label}
               className={cn(
                 'flex min-h-[34px] items-center gap-1.5 rounded px-2.5 text-[11px] font-bold uppercase tracking-wide transition-colors',
-                tab === t.id ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2',
+                tab === t.id ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink',
               )}>
               <t.icon className="h-3.5 w-3.5" aria-hidden />
               <span className="hidden sm:inline">{t.label}</span>
@@ -1210,7 +1210,7 @@ export function VulnsView() {
       </div>
 
       {running ? (
-        <div className="flex items-center gap-2 rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/5 px-3 py-1.5 text-[11px] text-sd-cobalt-fixed">
+        <div className="flex items-center gap-2 rounded-lg border border-sd-cobalt/25 bg-sd-cobalt/5 px-3 py-1.5 text-[11px] text-sd-cobalt-text">
           <ScanLine className="h-3.5 w-3.5 animate-pulse" />
           Scan in progress — live results land in the queue when the scan completes. Watch the Scans tab.
         </div>

@@ -63,6 +63,7 @@ import { FOCUS_KEY, DENSITY_KEY, readStored, type ShellDensity } from './shell-p
 import { SettingsDrawer, useShellPrefsSync } from './settings-drawer'
 import { SignalHeadsUp } from './signal-headsup'
 import { SlaGauge } from './sla-gauge'
+import { MobileTabBar } from './mobile-tab-bar'
 import { CountUp } from './learn-motion'
 
 // ============================================================
@@ -146,7 +147,7 @@ function Clock() {
     const t = setInterval(f, 1000)
     return () => clearInterval(t)
   }, [])
-  return <span className="hidden font-mono text-xs tabular-nums text-sd-sec-mid sm:inline">{now}</span>
+  return <span className="hidden shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-sd-sec-mid xl:inline">{now}</span>
 }
 
 // v20: floating "+N XP" toast — reward juice every time XP moves.
@@ -205,7 +206,7 @@ function EnginePill({ connected, unavailable, everConnected, autoFeed, streamOnl
       type="button"
       onClick={onClick}
       title="Engine status — click to reconnect engine + stream"
-      className="press inline-flex min-h-[36px] items-center gap-2 rounded-full border px-3 text-[11px] font-bold tracking-wide transition-colors"
+      className="press inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-bold tracking-wide transition-colors"
       style={{ borderColor: live ? 'var(--mint)' : unavailable ? 'var(--sev-high)' : 'var(--sev-critical)', color: live ? 'var(--mint)' : unavailable ? 'var(--sev-high)' : 'var(--sev-critical)' }}
     >
       <span
@@ -213,7 +214,7 @@ function EnginePill({ connected, unavailable, everConnected, autoFeed, streamOnl
         style={{ background: live ? 'var(--mint)' : unavailable ? 'var(--sev-high)' : 'var(--sev-critical)' }}
         aria-hidden
       />
-      ● {state}
+      {state}
     </button>
   )
 }
@@ -713,22 +714,22 @@ export function SocApp() {
 
       {/* ---------- shellhead: topbar + contextbar (BlueTeamDeck) ---------- */}
       <div className="glass z-30 shrink-0 border-b">
-        <header className="flex h-[52px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
-          <div className="flex shrink-0 items-center gap-2">
-            <RangeMark className="h-8 w-8 shrink-0 text-sd-ink sm:h-9 sm:w-9" />
+        <header className="flex h-[52px] items-center gap-1 px-2 sm:gap-2 sm:px-4">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <RangeMark className="h-7 w-7 shrink-0 text-sd-ink sm:h-9 sm:w-9" />
             <div className="leading-tight">
-              <div className="whitespace-nowrap text-[15px] font-extrabold tracking-tight text-sd-ink">BlueTeam<span className="text-sd-orange-btn">Deck</span></div>
-              <div className="hidden font-mono text-[9px] uppercase tracking-[0.2em] text-sd-sec-mid sm:block">Learn the desk. Work the signal.</div>
+              <div className="whitespace-nowrap text-[13px] font-extrabold tracking-tight text-sd-ink sm:text-[15px]">BlueTeam<span className="text-sd-orange-btn">Deck</span></div>
+              <div className="hidden font-mono text-[9px] uppercase tracking-[0.13em] text-sd-sec-mid sm:block">Learn the desk. Work the signal.</div>
             </div>
           </div>
 
-          <div className="mx-1 hidden h-6 w-px bg-sd-line md:block" />
+          <div className="mx-0.5 hidden h-6 w-px bg-sd-line md:block" />
 
           {/* global search trigger → the palette */}
           <button
             onClick={() => setPaletteOpen(true)}
             aria-label="Search modules, alerts, lessons… (Ctrl K)"
-            className="press glass-btn ml-auto flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-md border px-0 text-left text-[12px] text-sd-sec-mid hover:text-sd-sec-strong md:ml-0 md:w-[min(360px,32vw)] md:min-w-[220px] md:justify-start md:px-3"
+            className="press glass-btn ml-auto flex h-8 w-7 shrink-0 items-center justify-center gap-2 rounded-md border px-0 text-left text-[12px] text-sd-sec-mid hover:text-sd-sec-strong sm:h-9 sm:w-9 md:ml-0 md:w-[140px] md:justify-start md:px-2.5 lg:w-[160px] xl:w-[175px] 2xl:w-[240px]"
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden whitespace-nowrap md:inline">Search</span>
@@ -736,7 +737,7 @@ export function SocApp() {
           </button>
 
           {/* Engine pill — 6 honest states, click reconnects */}
-          <div className="hidden md:block">
+          <div className="hidden shrink-0 md:block">
             <EnginePill
               connected={engine.connected}
               unavailable={engine.unavailable}
@@ -760,11 +761,11 @@ export function SocApp() {
               aria-label="Open my profile"
               data-tip={`${user.displayName ?? user.email ?? user.username} · ${user.isGuest ? 'Guest' : user.role === 'ADMIN' ? 'Admin' : 'Learner'} · click for your full record`}
               data-testid="topbar-account-chip"
-              className="press tip glass-inset hidden h-8 items-center gap-1.5 rounded-md border border-sd-line/60 px-2 font-mono text-[9px] uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2 sm:flex"
+              className="press tip glass-inset hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-sd-line/60 px-2 font-mono text-[9px] uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2 sm:flex"
             >
-              <UserRound className="h-3 w-3" aria-hidden />
-              <span className="max-w-[130px] truncate">{user.displayName ?? user.email ?? user.username}</span>
-              {user?.isGuest ? <span className="rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">guest</span> : user?.role === 'ADMIN' ? <span className="rounded bg-sd-orange-btn/15 px-1 text-sd-orange-ink">admin</span> : <span className="rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">learner</span>}
+              <UserRound className="h-3 w-3 shrink-0" aria-hidden />
+              <span className="hidden max-w-[130px] truncate 2xl:inline">{user.displayName ?? user.email ?? user.username}</span>
+              {user?.isGuest ? <span className="shrink-0 whitespace-nowrap rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">guest</span> : user?.role === 'ADMIN' ? <span className="shrink-0 whitespace-nowrap rounded bg-sd-orange-btn/15 px-1 text-sd-orange-ink">admin</span> : <span className="shrink-0 whitespace-nowrap rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">learner</span>}
             </button>
           ) : null}
           <NotifBell />
@@ -777,7 +778,7 @@ export function SocApp() {
             aria-haspopup="dialog"
             aria-expanded={settingsOpen}
             data-tip="Settings"
-            className="press tip glass-inset flex h-8 w-8 items-center justify-center rounded-md border border-sd-line/60 text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2"
+            className="press tip glass-inset flex h-8 w-7 shrink-0 items-center justify-center rounded-md border border-sd-line/60 text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2 sm:w-8"
           >
             <Settings2 className="h-3.5 w-3.5" aria-hidden />
           </button>
@@ -793,10 +794,10 @@ export function SocApp() {
               aria-label="Log out"
               data-tip="Log out"
               data-testid="topbar-logout"
-              className="press tip glass-inset flex h-8 items-center gap-1 rounded-md border border-sd-line/60 px-2 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-sevcrit-btn/50 hover:text-sd-sevcrit"
+              className="press tip glass-inset flex h-8 w-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-sd-line/60 px-0 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-sevcrit-btn/50 hover:text-sd-sevcrit sm:w-8 xl:w-auto xl:px-2"
             >
-              <LogOut className="h-3.5 w-3.5" aria-hidden />
-              <span className="hidden lg:inline">Logout</span>
+              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="hidden whitespace-nowrap xl:inline">Logout</span>
             </button>
           ) : null}
           <Clock />
@@ -879,42 +880,33 @@ export function SocApp() {
       </div>
 
 
-      {/* ---------- Mobile nav strip ---------- */}
-      <nav className="sd-focus-hide glass z-10 flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1.5 lg:hidden" aria-label="Sections">
-        {navItems.map((n, i) => (
-          <button
-            key={n.id}
-            onClick={() => setView(n.id)}
-            onMouseEnter={() => { if (n.id === 'training') prefetchTrainingLab() }}
-            onFocus={() => { if (n.id === 'training') prefetchTrainingLab() }}
-            data-view={n.id}
-            aria-current={view === n.id ? 'page' : undefined}
-            className={cn(
-              'press flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors',
-              view === n.id
-                ? 'border-sd-cobalt-btn bg-sd-surface text-sd-cobalt-text'
-                : 'border-transparent text-sd-sec hover:bg-sd-line/60 hover:text-sd-ink-2',
-            )}
-          >
-            {n.label}
-            {n.id === 'triage' && newCount > 0 ? (
-              <span className="rounded-full bg-sd-sevcrit-btn px-1.5 text-[9px] font-bold text-white" title={SHARED_FLOOR_LABEL} aria-label={`${newCount} shared new alerts`}>{newCount} shared</span>
-            ) : null}
-          </button>
-        ))}
-      </nav>
+      {/* ---------- Mobile bottom tab bar + More sheet ---------- */}
+      <MobileTabBar
+        current={view}
+        items={[
+          { id: 'home', label: 'Home', short: 'Home', icon: Home },
+          { id: 'triage', label: 'Alert Triage', short: 'Triage', icon: Radar },
+          { id: 'academy', label: 'Academy', short: 'Learn', icon: GraduationCap },
+          { id: 'training', label: 'Training Lab', short: 'Lab', icon: Dumbbell },
+        ]}
+        moreItems={navItems
+          .filter((n) => !['home', 'triage', 'academy', 'training'].includes(n.id))
+          .map((n) => ({ id: n.id, label: n.label, icon: n.icon, group: n.group }))}
+        onNavigate={(v) => setView(v)}
+        triageCount={newCount}
+      />
 
       <div className="z-10 flex min-h-0 flex-1">
-        {/* ---------- Desktop rail — numbered 01–21 (BlueTeamDeck) ---------- */}
-        <aside className="sd-focus-hide glass rail-wrap hidden w-60 shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation">
+        {/* ---------- Desktop rail — numbered 01–21 (Signal Desk) ---------- */}
+        <aside className="sd-focus-hide glass rail-wrap hidden shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation">
           {view === 'profile' ? (
-            <div className="mx-3 mb-2 rounded-md border border-sd-line bg-sd-surface/60 px-2.5 py-2 text-[10px] leading-relaxed text-sd-sec-mid">
-              <span className="eyebrow !text-[9px]">Personal profile</span>
-              <p className="mt-1">This page shows only your account. Live queue, SLA and generated counts live on the shared simulation floor (Command Center / Alert Triage), not in your record.</p>
+            <div className="mx-3 mb-2 rounded-md border border-sd-line bg-sd-surface2/70 px-2.5 py-2 text-[11px] leading-relaxed text-sd-sec-mid">
+              <span className="eyebrow !text-[10px]">Personal profile</span>
+              <p className="mt-1">This page shows only your account. Live queue, SLA and generated counts live on the shared simulation floor.</p>
             </div>
           ) : ready ? (
             <>
-              <div className="mx-3 mb-1 font-mono text-[9px] uppercase tracking-wider text-sd-sec-dim" title={SHARED_FLOOR_LABEL}>Shared simulation floor</div>
+              <div className="mx-3 mb-1 font-mono text-[10.5px] uppercase tracking-wider text-sd-sec-dim" title={SHARED_FLOOR_LABEL}>Simulation floor</div>
               <RateSpark alerts={alerts} />
               <SlaGauge />
             </>
@@ -932,12 +924,10 @@ export function SocApp() {
                   aria-current={view === n.id ? 'page' : undefined}
                   className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)]"
                 >
-                  <span className="min-w-0 truncate">{n.label}</span>
-                  {/* v221 Live-Ops: hover swaps icon (or new-count badge)
-                      for the module's REAL live numbers — the rail becomes
-                      a live ops board, not just navigation */}
+                  <span className="rn" aria-hidden>{String(n.n0 + 1).padStart(2, '0')}</span>
+                  <span className="rail-label">{n.label}</span>
                   {n.id === 'triage' && newCount > 0 ? (
-                    <span className="rm rm-badge !text-[10px] font-bold text-sd-sevcrit" title={SHARED_FLOOR_LABEL}>{newCount} shared new</span>
+                    <span className="rm rm-badge rounded-full bg-sd-sevcrit-btn px-1.5 font-mono text-[10px] font-bold leading-[17px] text-sd-on-sevcrit" title={SHARED_FLOOR_LABEL}>{newCount}</span>
                   ) : (
                     <n.icon className="rm rm-ico h-3.5 w-3.5 shrink-0 text-sd-sec-mid" aria-hidden />
                   )}
@@ -947,11 +937,12 @@ export function SocApp() {
               {grp === 'Operations' ? (
                 <a
                   href="/workflow"
-                  className="rail-btn mx-2 mb-0.5 flex w-[calc(100%-1rem)] items-center justify-between text-sd-sec-mid no-underline hover:text-sd-ink"
+                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)] text-sd-sec-mid no-underline hover:text-sd-ink"
                   title="Open the L1 → L2 → L3 enforced Workflow Desk"
                 >
-                  <span className="min-w-0 truncate">Workflow Desk</span>
-                  <span className="font-mono text-[9px] uppercase tracking-wider text-sd-cobalt-text">L1→L3</span>
+                  <span className="rn" aria-hidden>WF</span>
+                  <span className="rail-label">Workflow Desk</span>
+                  <span className="rm font-mono text-[10px] uppercase tracking-wider text-sd-cobalt-text">L1→L3</span>
                 </a>
               ) : null}
             </div>
@@ -1052,7 +1043,7 @@ export function SocApp() {
               ) : null}
             </div>
           ) : (
-            <div key={view} className="view-sweep mx-auto max-w-[1600px] p-3 sm:p-4 lg:p-5">
+            <div key={view} className="view-sweep mx-auto max-w-[1600px] p-3 pb-20 sm:p-4 sm:pb-20 lg:p-5 lg:pb-5">
               {view !== 'investigations' ? <GuideOverlay view={view} /> : null}
               <div className="mt-3 space-y-3">
                 <ModuleBoundary view={view}>{view === 'home' ? <HomeView /> : null}

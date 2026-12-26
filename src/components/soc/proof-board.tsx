@@ -73,53 +73,63 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
   }
 
   return (
-    <div data-proof-board className="space-y-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/[0.04] px-2.5 py-2">
+    <div data-proof-board className="@container space-y-2.5 rounded-lg border border-sd-cobalt/35 bg-sd-surface2/70 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec">Proof board — search, pin, prove</span>
-        <span className="rounded border border-sd-line-soft px-1.5 py-0.5 font-mono text-[9px] text-sd-sec-mid">SIM data labelled</span>
-        <span className={cn('ml-auto rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold', gate.ok ? 'border-sd-mint/50 text-sd-mint-text' : 'border-sd-sevhigh-btn/50 text-sd-sevhigh-text')}>
-          {gate.ok ? 'proof gate met' : `${gate.items}/${gate.standard.minItems} proof · ${gate.sources}/${gate.standard.minSources} sources`}
+        <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-sd-ink">Proof board</span>
+        <span className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[10px] text-sd-sec-mid">SIM</span>
+        <span className={cn(
+          'ml-auto rounded border px-2 py-0.5 font-mono text-[10px] font-bold transition-colors',
+          gate.ok ? 'border-sd-mint/50 bg-sd-mint-wash text-sd-mint-text' : 'border-sd-sevhigh/45 bg-sd-sevhigh/10 text-sd-sevhigh',
+        )}>
+          {gate.ok ? 'Proof gate met' : `${gate.items}/${gate.standard.minItems} proof · ${gate.sources}/${gate.standard.minSources} sources`}
         </span>
       </div>
-      <p className="text-[10px] leading-snug text-sd-sec-dim">{gate.standard.label}. Verdict is proof-gated server-side.</p>
+      <p className="text-[11px] leading-snug text-sd-sec-mid">{gate.standard.label}. Verdict is proof-gated server-side.</p>
 
       {guideOn ? (
-        <div data-guide-help className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[10px] text-sd-sec-mid">Socratic hint (never the verdict):</span>
+        <div data-guide-help className="flex flex-wrap items-center gap-1.5 rounded-md border border-sd-cobalt/25 bg-sd-surface px-2 py-1.5">
+          <span className="text-[11px] font-medium text-sd-sec">Hint:</span>
           {([1, 2, 3] as const).map((r) => (
-            <button key={r} disabled={disabled} onClick={() => void buyHint(r)}
-              className="rounded border border-sd-line-soft bg-sd-surface px-1.5 py-0.5 text-[10px] font-semibold text-sd-sec hover:border-sd-cobalt/50 disabled:opacity-50">
+            <button key={r} type="button" disabled={disabled} onClick={() => void buyHint(r)}
+              className="rounded border border-sd-line bg-sd-surface2 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-sd-ink transition-colors hover:border-sd-cobalt disabled:opacity-50">
               H{r}{guideMode === 'guided' ? ` −${[2, 5, 10][r - 1]} XP` : ' free'}
             </button>
           ))}
-          {hint ? <p className="w-full text-[10px] leading-snug text-sd-cobalt-text">{hint}</p> : null}
+          {hint ? <p className="animate-panel-in w-full pt-1 text-[11.5px] leading-relaxed text-sd-cobalt-text">{hint}</p> : null}
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-1" aria-label="Pivot catalogue">
+      <div className="flex flex-wrap gap-1.5" aria-label="Pivot catalogue">
         {PIVOT_CATALOGUE.map((p) => (
-          <button key={p.kind} disabled={disabled} title={p.searches} onClick={() => run(p.kind)}
-            className={cn('rounded border px-1.5 py-0.5 text-[9.5px] font-semibold disabled:opacity-50',
-              pivotsRun.includes(p.kind) ? 'border-sd-mint/50 text-sd-mint-text' : 'border-sd-line-soft bg-sd-surface text-sd-sec hover:border-sd-cobalt/50')}>
+          <button key={p.kind} type="button" disabled={disabled} title={p.searches} onClick={() => run(p.kind)}
+            className={cn(
+              'rounded border px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50',
+              pivotsRun.includes(p.kind)
+                ? 'border-sd-mint/50 bg-sd-mint-wash text-sd-mint-text'
+                : 'border-sd-line bg-sd-surface text-sd-sec-strong hover:border-sd-cobalt hover:text-sd-cobalt-text',
+            )}>
             {p.label}{pivotsRun.filter((x) => x === p.kind).length > 1 ? ` ×${pivotsRun.filter((x) => x === p.kind).length}` : ''}
           </button>
         ))}
       </div>
 
       {result ? (
-        <div className="rounded border border-sd-line bg-sd-surface/50 px-2 py-1.5">
-          <div className="text-[10px] font-bold text-sd-sec-strong">{result.label} <span className="font-mono text-[9px] text-sd-sec-dim">SIM</span></div>
-          <p className="text-[10px] text-sd-sec-dim">{result.note}</p>
-          <div className="mt-1 space-y-1">
+        <div className="animate-panel-in rounded-md border border-sd-line bg-sd-surface p-2.5">
+          <div className="flex items-center justify-between gap-2 text-[11.5px] font-bold text-sd-ink">
+            <span>{result.label}</span>
+            <span className="font-mono text-[10px] font-normal text-sd-sec-dim">SIM</span>
+          </div>
+          <p className="mt-0.5 text-[11px] text-sd-sec-mid">{result.note}</p>
+          <div className="mt-2 space-y-1.5">
             {result.items.map((it) => (
-              <div key={it.id} className="rounded border border-sd-line-soft bg-sd-base/40 px-1.5 py-1">
-                <p className="text-[10.5px] leading-snug text-sd-sec-strong">{it.claim}</p>
-                <p className="font-mono text-[9px] text-sd-sec-dim">{it.source} · {it.timestamp} · reliability {it.reliability} · SIM</p>
-                <div className="mt-0.5 flex gap-1">
+              <div key={it.id} className="rounded border border-sd-line/80 bg-sd-surface2/70 p-2">
+                <p className="text-[11.5px] leading-snug text-sd-ink">{it.claim}</p>
+                <p className="mt-0.5 font-mono text-[10px] text-sd-sec-dim">{it.source} · {it.timestamp} · {it.reliability} · SIM</p>
+                <div className="mt-1.5 flex flex-wrap gap-1">
                   {COLS.map((c) => (
-                    <button key={c.id} disabled={disabled} onClick={() => pin(it, c.id)}
-                      className={cn('rounded border bg-sd-surface px-1.5 py-0.5 text-[9px] font-bold uppercase disabled:opacity-50', c.tone)}>
-                      Pin {c.id}
+                    <button key={c.id} type="button" disabled={disabled} onClick={() => pin(it, c.id)}
+                      className={cn('rounded border bg-sd-surface px-2 py-0.5 font-mono text-[10px] font-bold uppercase transition-colors hover:bg-sd-surface2 disabled:opacity-50', c.tone)}>
+                      + {c.id}
                     </button>
                   ))}
                 </div>
@@ -129,22 +139,27 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
         </div>
       ) : null}
 
-      <div className="grid gap-1.5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 @xl:grid-cols-3">
         {COLS.map((c) => (
-          <div key={c.id} className={cn('rounded border bg-sd-surface/40 px-1.5 py-1', c.tone)}>
-            <div className="text-[9.5px] font-bold uppercase tracking-wide">{c.label} ({board.filter((x) => x.column === c.id).length})</div>
+          <div key={c.id} data-proof={c.id} className="rounded-md border border-sd-line bg-sd-surface p-2">
+            <div className={cn('font-mono text-[10.5px] font-bold uppercase tracking-wider', c.id === 'for' ? 'text-sd-sevcrit' : c.id === 'against' ? 'text-sd-mint-text' : 'text-sd-cobalt-text')}>
+              {c.label} ({board.filter((x) => x.column === c.id).length})
+            </div>
+            {board.filter((x) => x.column === c.id).length === 0 ? (
+              <p className="mt-1.5 text-[11px] italic text-sd-sec-dim">No items pinned.</p>
+            ) : null}
             {board.filter((x) => x.column === c.id).map((x) => (
-              <div key={x.id} className="mt-1 rounded border border-sd-line-soft bg-sd-base/40 px-1.5 py-1">
-                <p className="text-[10px] leading-snug text-sd-sec-strong">{x.claim}</p>
-                <p className="font-mono text-[8.5px] text-sd-sec-dim">{x.source} · {x.timestamp} · {x.reliability} · SIM</p>
+              <div key={x.id} className="animate-panel-in mt-2 rounded border border-sd-line/80 bg-sd-surface2/70 p-2">
+                <p className="text-[11.5px] leading-snug text-sd-ink">{x.claim}</p>
+                <p className="mt-0.5 font-mono text-[10px] text-sd-sec-dim">{x.source} · {x.timestamp} · {x.reliability} · SIM</p>
                 <input value={x.why} disabled={disabled} onChange={(e) => setWhy(x.id, e.target.value)}
                   placeholder="Why this matters (one line)" aria-label="Why this proof matters"
-                  className="mt-0.5 w-full rounded border border-sd-line-soft bg-sd-surface px-1 py-0.5 text-[10px] text-sd-ink placeholder:text-sd-sec-dim" />
-                <div className="mt-0.5 flex flex-wrap gap-1">
+                  className="mt-1.5 h-8 w-full rounded border border-sd-line bg-sd-surface px-2 text-[11.5px] text-sd-ink placeholder:text-sd-sec-dim" />
+                <div className="mt-1.5 flex flex-wrap gap-1">
                   {COLS.filter((o) => o.id !== c.id).map((o) => (
-                    <button key={o.id} disabled={disabled} onClick={() => move(x.id, o.id)} className="rounded border border-sd-line-soft px-1 py-0.5 text-[8.5px] font-bold uppercase text-sd-sec disabled:opacity-50">→ {o.id}</button>
+                    <button key={o.id} type="button" disabled={disabled} onClick={() => move(x.id, o.id)} className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-sd-sec hover:border-sd-cobalt disabled:opacity-50">→ {o.id}</button>
                   ))}
-                  <button disabled={disabled} onClick={() => remove(x.id)} className="rounded border border-sd-line-soft px-1 py-0.5 text-[8.5px] font-bold uppercase text-sd-sec disabled:opacity-50">Remove</button>
+                  <button type="button" disabled={disabled} onClick={() => remove(x.id)} className="rounded border border-sd-line bg-sd-surface px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-sd-sevcrit hover:border-sd-sevcrit disabled:opacity-50">Remove</button>
                 </div>
               </div>
             ))}
@@ -152,28 +167,30 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
         ))}
       </div>
 
-      <div className="space-y-1">
-        <label className="block text-[10px] font-semibold text-sd-sec" htmlFor={`falsify-${alert?.id ?? 'x'}`}>
-          Falsification check — what would prove you wrong, and did you check it?
+      <div className="space-y-1.5 border-t border-sd-line/70 pt-2.5">
+        <label className="block text-[11.5px] font-semibold text-sd-ink" htmlFor={`falsify-${alert?.id ?? 'x'}`}>
+          Falsification check — what would prove you wrong?
         </label>
         <textarea id={`falsify-${alert?.id ?? 'x'}`} value={falsification} disabled={disabled} rows={2}
           onChange={(e) => setFalsification(e.target.value)}
           placeholder="Strongest opposite explanation, e.g. 'approved scanner in window — checked change pivot, window does not cover this host'"
-          className="w-full rounded border border-sd-line-soft bg-sd-surface px-1.5 py-1 text-[11px] text-sd-ink placeholder:text-sd-sec-dim" />
+          className="w-full rounded border border-sd-line bg-sd-surface px-2 py-1.5 text-[12px] text-sd-ink placeholder:text-sd-sec-dim" />
         <select value={checkedPivot} disabled={disabled} aria-label="Pivot used for falsification check"
           onChange={(e) => setCheckedPivot(e.target.value as PivotKind | '')}
-          className="h-7 w-full rounded border border-sd-line-soft bg-sd-surface px-1 text-[11px] text-sd-ink">
+          className="h-8 w-full rounded border border-sd-line bg-sd-surface px-2 text-[12px] text-sd-ink">
           <option value="">Pivot I ran to check it…</option>
           {PIVOT_CATALOGUE.map((p) => <option key={p.kind} value={p.kind}>{p.label}</option>)}
         </select>
       </div>
 
       {!gate.ok ? (
-        <ul className="list-disc pl-4 text-[10px] leading-snug text-sd-sevhigh-text">
+        <ul className="list-disc space-y-0.5 pl-4 text-[11px] leading-snug text-sd-sevhigh">
           {gate.missing.map((m) => <li key={m}>{m}</li>)}
         </ul>
       ) : (
-        <p className="text-[10px] font-semibold text-sd-mint-text">Minimum proof met — choose your disposition. FP = rule matched wrongly; Benign TP = detection right, activity authorised.</p>
+        <p className="rounded border border-sd-mint/40 bg-sd-mint-wash px-2 py-1.5 text-[11px] font-semibold text-sd-mint-text">
+          Minimum proof met — choose your disposition. FP = rule matched wrongly; Benign TP = detection right, activity authorised.
+        </p>
       )}
     </div>
   )

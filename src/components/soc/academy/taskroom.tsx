@@ -297,7 +297,7 @@ export function TaskRoom({ track, lessonId, onExit, onLessonChange }: {
                     <PartyPopper className="h-5 w-5 text-sd-mint-text" />
                   </span>
                   <div>
-                    <div className="text-[15px] font-bold text-sd-mint-wash">Room complete{isDone ? ' — lesson banked' : ' — checkpoint passed'}</div>
+                    <div className="text-[15px] font-bold text-sd-mint-text">Room complete{isDone ? ' — lesson banked' : ' — checkpoint passed'}</div>
                     <div className="text-[12px] text-sd-mint-text/70">
                       {creditedCount}/{LESSON_KC_QUESTIONS} questions credited · {readSet.size}/{tasks.length} tasks read
                     </div>
@@ -468,7 +468,7 @@ export function TaskRoom({ track, lessonId, onExit, onLessonChange }: {
                     <Circle className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim dark:text-sd-sec-strong" />
                   )}
                   <span className={cn('min-w-0 flex-1 truncate font-medium',
-                    i === taskIdx ? 'text-sd-cobalt-wash' : read ? 'text-sd-sec-mid' : 'text-sd-sec-strong')}>
+                    i === taskIdx ? 'text-sd-cobalt-text' : read ? 'text-sd-sec-mid' : 'text-sd-sec-strong')}>
                     {t.title}
                   </span>
                   {t.qs.length > 0 ? (
@@ -629,10 +629,10 @@ function InlineQuestion({
                   onClick={() => onPick(oi)}
                   className={cn(
                     'flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left text-[13px] leading-snug transition-all',
-                    credited && isAnswer ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-wash'
-                      : isAnswer ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-wash'
+                    credited && isAnswer ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text'
+                      : isAnswer ? 'border-sd-mint/50 bg-sd-mint/10 text-sd-mint-text'
                         : isWrongPick ? 'border-sd-sevcrit-btn-soft/50 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit'
-                          : chosen ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-wash'
+                          : chosen ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-text'
                             : 'border-sd-line text-sd-sec-strong hover:border-sd-sec-dim hover:bg-sd-surface/60',
                   )}
                 >
@@ -671,7 +671,7 @@ function InlineQuestion({
                   correct, anti-spoiler contract): the feedback nudges a
                   re-read instead of rendering an empty explain block */}
               {result!.correct ? (
-                <p className="flex items-start gap-2 rounded-lg border border-sd-mint/30 bg-sd-mint/5 p-3 text-[12px] leading-relaxed text-sd-mint-wash">
+                <p className="flex items-start gap-2 rounded-lg border border-sd-mint/30 bg-sd-mint/5 p-3 text-[12px] leading-relaxed text-sd-mint-text">
                   <CheckCircle2 className="mt-px h-4 w-4 shrink-0" />
                   <span>
                     <span className="font-bold">Correct — </span>

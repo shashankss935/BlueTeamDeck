@@ -371,7 +371,7 @@ export function MailView() {
         {([['mail', 'Mailbox queue', Mail], ['malware', 'Malware bench', Bug]] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)}
             className={cn('inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide transition-colors',
-              tab === id ? 'border-sd-cobalt bg-sd-cobalt-btn-deep text-white shadow-sm' : 'border-sd-line-soft text-sd-sec-mid hover:border-sd-sec-mid')}>
+              tab === id ? 'border-sd-cobalt bg-sd-cobalt-btn-deep text-sd-on-cobalt shadow-sm' : 'border-sd-line-soft text-sd-sec-mid hover:border-sd-sec-mid')}>
             <Icon className="h-3.5 w-3.5" /> {label}
           </button>
         ))}
@@ -818,7 +818,7 @@ export function MailView() {
                     <div className="mt-2 space-y-1">
                       {sel.peers.map((p) => (
                         <button key={p.id} onClick={() => openInTriage(p.id)} className="flex w-full items-center justify-between gap-2 rounded border border-sd-cobalt/30 bg-sd-cobalt/5 px-2.5 py-1.5 text-left transition-colors hover:bg-sd-cobalt/15">
-                          <span className="truncate text-[11px] text-sd-cobalt-dim dark:text-sd-cobalt-fixed">{p.title}</span>
+                          <span className="truncate text-[11px] text-sd-cobalt-dim dark:text-sd-cobalt-text">{p.title}</span>
                           <span className={cn('shrink-0 rounded border px-1 py-0.5 font-mono text-[8px] font-bold uppercase', sevTone(p.severity))}>{p.severity}</span>
                         </button>
                       ))}
@@ -965,7 +965,7 @@ export function MailView() {
                   <h3 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Extracted IOCs — click to pivot in Threat Intel</h3>
                   <div className="space-y-1.5">
                     {selCase.iocs.hashes.map((h) => (
-                      <button key={h} className="block w-full truncate rounded border border-sd-line bg-sd-base/50 px-2 py-1 text-left font-mono text-[9.5px] text-sd-cobalt-dim transition-colors hover:border-sd-cobalt/50 dark:border-sd-line dark:text-sd-cobalt-fixed/80" onClick={() => pivotIntel(h)}>
+                      <button key={h} className="block w-full truncate rounded border border-sd-line bg-sd-base/50 px-2 py-1 text-left font-mono text-[9.5px] text-sd-cobalt-dim transition-colors hover:border-sd-cobalt/50 dark:border-sd-line dark:text-sd-cobalt-text/80" onClick={() => pivotIntel(h)}>
                         sha256 · {h}
                       </button>
                     ))}

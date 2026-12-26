@@ -78,7 +78,7 @@ export function NotifBell() {
   const filtered = sevFilter === 'all' ? notifs : notifs.filter((n) => n.sev === sevFilter)
 
   return (
-    <div className="relative" ref={wrap}>
+    <div className="relative shrink-0" ref={wrap}>
       <button
         ref={btnRef}
         onClick={() => {
@@ -97,7 +97,7 @@ export function NotifBell() {
         aria-label={`Notification center — ${notifUnread} unread events`}
         title="Notification Center — every event is logged here silently"
         className={cn(
-          'relative flex h-7 w-7 items-center justify-center rounded-md border transition-colors',
+          'relative flex h-8 w-7 shrink-0 items-center justify-center rounded-md border transition-colors sm:w-8',
           open
             ? 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh'
             : 'glass-inset border-sd-line/60 text-sd-sec hover:text-sd-ink-2',

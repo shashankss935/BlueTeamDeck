@@ -459,7 +459,7 @@ export function GraphCanvas({
       >
         <defs>
           <pattern id="la-dots" width="22" height="22" patternUnits="userSpaceOnUse">
-            <circle cx="1.2" cy="1.2" r="1" fill="#18181B" />
+            <circle cx="1.2" cy="1.2" r="1" fill="var(--la-dot)" />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#la-dots)" />
@@ -471,18 +471,18 @@ export function GraphCanvas({
             const bothPath = pathMode && pathKeys!.has(a.id) && pathKeys!.has(b.id)
             const bothHood = !!hood && hood.has(e.a) && hood.has(e.b)
             const ent = a.kind === 'entity' ? a : b
-            let stroke = '#3F3F46'
+            let stroke = 'var(--la-edge)'
             let width = 1
-            let opacity = 0.32
+            let opacity = 0.42
             let dash: string | undefined
             if (bothPath) {
               stroke = PATH_COLOR; width = 2.4; opacity = 0.95; dash = '7 5'
             } else if (bothHood) {
-              stroke = entityColor(ent.etype); width = 1.5; opacity = 0.85
+              stroke = entityColor(ent.etype); width = 1.6; opacity = 0.88
             } else if (pathMode) {
-              opacity = 0.05
+              opacity = 0.08
             } else if (hood) {
-              opacity = 0.06
+              opacity = 0.1
             }
             return (
               <line
@@ -507,22 +507,20 @@ export function GraphCanvas({
                 <g key={n.id} transform={`translate(${n.x} ${n.y})`} opacity={dim ? 0.14 : 1} data-node={n.id} className="cursor-pointer">
                   <circle r={Math.max(r, 11)} fill="transparent" />
                   <circle r={r + (isHover ? 9 : 5)} fill={col} opacity={isHover ? 0.3 : 0.15} />
-                  {/* v216 BATCH 4: the glyph itself carries the entity type —
-                      shape + colour + label, one grammar shared with the legend */}
                   <g style={{ color: col }} fill={col}>{shapeGlyph(entityShape(n.etype), r)}</g>
-                  {isSel ? <circle r={r + 3.5} fill="none" stroke="#FFFFFF" strokeWidth={1.6} /> : null}
+                  {isSel ? <circle r={r + 3.5} fill="none" stroke="var(--la-ring)" strokeWidth={1.7} /> : null}
                   {nodeInPath(i) ? <circle r={r + 3.5} fill="none" stroke={PATH_COLOR} strokeWidth={1.4} strokeDasharray="3 2" /> : null}
                   {labelOn[i] ? (
                     <text
                       x={labelLeft[i] ? -(r + 5) : r + 5} y={0}
                       textAnchor={labelLeft[i] ? 'end' : 'start'}
                       className="font-mono"
-                      fontSize={ENTITY_FONT * invK} fontWeight={600}
-                      fill={lit ? '#FFFFFF' : '#E4E4E7'}
-                      stroke="#09090B" strokeWidth={3 * invK} paintOrder="stroke" strokeLinejoin="round"
+                      fontSize={ENTITY_FONT * invK} fontWeight={lit ? 700 : 600}
+                      fill="var(--la-label)"
+                      stroke="var(--la-stroke)" strokeWidth={3 * invK} paintOrder="stroke" strokeLinejoin="round"
                     >
                       <tspan>{label}</tspan>
-                      {n.degree >= 2 ? <tspan fill="#67E8F9" fontWeight={700}>{` ×${n.degree}`}</tspan> : null}
+                      {n.degree >= 2 ? <tspan fill="var(--la-tag)" fontWeight={700}>{` ×${n.degree}`}</tspan> : null}
                     </text>
                   ) : null}
                   {mode === 'investigate' && (n.expandable || n.expanded) ? (
@@ -541,15 +539,15 @@ export function GraphCanvas({
                 {n.inIncident ? (
                   <circle r={r + 3.5} fill="none" stroke={IN_INCIDENT} strokeWidth={1.3} strokeDasharray="3 2" />
                 ) : null}
-                <circle r={r} fill="rgba(24,24,27,0.95)" stroke={col} strokeWidth={isHover || isSel ? 2.4 : 1.7} />
-                {isSel ? <circle r={r + 6.5} fill="none" stroke="#FFFFFF" strokeWidth={1.4} /> : null}
+                <circle r={r} fill="var(--la-bg)" stroke={col} strokeWidth={isHover || isSel ? 2.4 : 1.7} />
+                {isSel ? <circle r={r + 6.5} fill="none" stroke="var(--la-ring)" strokeWidth={1.5} /> : null}
                 {labelOn[i] ? (
                   <text
                     x={labelLeft[i] ? -(r + 5) : r + 5} y={0}
                     textAnchor={labelLeft[i] ? 'end' : 'start'}
                     className="font-mono"
                     fontSize={ALERT_FONT * invK} fontWeight={600} fill={col}
-                    stroke="#09090B" strokeWidth={3 * invK} paintOrder="stroke" strokeLinejoin="round"
+                    stroke="var(--la-stroke)" strokeWidth={3 * invK} paintOrder="stroke" strokeLinejoin="round"
                   >
                     {short}
                   </text>

@@ -148,7 +148,7 @@ export function InvestigationMethod() {
                   <div className="text-[9px] font-bold uppercase tracking-wider text-sd-sec-mid">Pro technique</div>
                   <p className="mt-1 rounded-md border border-sd-mint/20 bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-sec-strong">{step.technique}</p>
                   <Button size="sm" variant="outline"
-                    className="mt-2 h-6 w-full gap-1 border-sd-mint/40 px-2 text-[10px] font-semibold text-sd-mint-text hover:bg-sd-mint/10 hover:text-sd-mint-wash"
+                    className="mt-2 h-6 w-full gap-1 border-sd-mint/40 px-2 text-[10px] font-semibold text-sd-mint-text hover:bg-sd-mint/10 hover:text-sd-mint-text"
                     onClick={() => setView(step.practice.viewId)}>
                     <ExternalLink className="h-3 w-3" /> Practice in {step.practice.label} →
                   </Button>
@@ -253,7 +253,7 @@ export function InvestigationMethod() {
                 <p className="rounded border border-sd-mint/25 bg-sd-mint/[0.06] p-2 text-[10px] leading-relaxed text-sd-mint-text/90">
                   {stage.choices.find((c) => c.ok)?.feedback}
                 </p>
-                <p className="rounded border border-sd-mint/20 bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-mint-wash/90">
+                <p className="rounded border border-sd-mint/20 bg-sd-mint/5 p-2 text-[10px] leading-relaxed text-sd-mint-text/90">
                   <span className="font-semibold">What a real analyst adds: </span>{stage.teach}
                 </p>
                 {curIdx < CASE_SIM.length - 1 ? (

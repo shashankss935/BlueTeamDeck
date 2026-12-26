@@ -368,68 +368,77 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
 
             {/* complete CTA */}
             {isDone ? (
-              <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-sd-mint/30 bg-sd-mint/10 px-2.5 text-[11px] font-bold text-sd-mint-text">
+              <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-sd-mint/35 bg-sd-mint-wash px-2.5 text-[11px] font-bold text-sd-mint-text">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Completed</span>
               </span>
             ) : (
               <Button
                 size="sm"
-                className="h-8 shrink-0 bg-sd-cobalt-btn px-3 text-[11px] font-bold text-sd-on-cobalt hover:opacity-90 disabled:opacity-100"
+                className="h-8 shrink-0 bg-sd-orange-btn px-2.5 text-[11px] font-bold text-sd-on-orange hover:opacity-90 disabled:opacity-55 sm:px-3"
                 onClick={() => void completeLesson()}
                 disabled={!kcPassed}
                 title={kcPassed ? 'Mark this lesson complete' : `Pass the knowledge check (${KC_PASS}/${LESSON_KC_QUESTIONS}) to complete`}
               >
-                <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                <span>{kcPassed ? 'Complete lesson' : 'Pass checkpoint to complete'}</span>
-                <Lock className="h-3 w-3 opacity-70 sm:ml-1" />
+                {kcPassed ? (
+                  <>
+                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Complete lesson</span>
+                    <span className="sm:hidden">Complete</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="mr-1 h-3 w-3 opacity-80" />
+                    <span className="hidden sm:inline">Pass checkpoint</span>
+                    <span className="sm:hidden">Locked</span>
+                  </>
+                )}
               </Button>
             )}
           </div>
           {/* mobile reading progress */}
-          <div className="h-0.5 w-full overflow-hidden rounded-b-xl bg-sd-line/60 sm:hidden">
-            <div className="h-full bg-sd-cobalt-deep transition-[width] duration-150" style={{ width: `${readPct}%` }} />
+          <div className="h-0.5 w-full overflow-hidden rounded-b-lg bg-sd-line/60 sm:hidden">
+            <div className="h-full bg-sd-mint transition-[width] duration-150" style={{ width: `${readPct}%` }} />
           </div>
         </div>
       </div>
 
       {/* ============ status strip ============ */}
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-[10px]">
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-[11px]">
         {status.complete ? (
-          <span className="flex items-center gap-1 rounded-md bg-sd-mint/15 px-2 py-1 font-bold uppercase tracking-wider text-sd-mint-text"><Route className="h-3 w-3" /> path complete</span>
+          <span className="flex items-center gap-1 rounded border border-sd-mint/40 bg-sd-mint-wash px-2 py-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-sd-mint-text"><Route className="h-3 w-3" /> path complete</span>
         ) : null}
         {certified ? (
-          <span className="flex items-center gap-1 rounded-md bg-sd-mint/15 px-2 py-1 font-bold uppercase tracking-wider text-sd-mint-text"><Award className="h-3 w-3" /> certified</span>
+          <span className="flex items-center gap-1 rounded border border-sd-mint/40 bg-sd-mint-wash px-2 py-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-sd-mint-text"><Award className="h-3 w-3" /> certified</span>
         ) : null}
         <div className="ml-auto flex items-center gap-2">
-          {/* layout toggle (desktop) — full-page reading is the default;
-              this restores the classic left sidebar (or re-enters full-page) */}
           <button
+            type="button"
             onClick={toggleFocus}
             aria-pressed={focusMode}
             title={focusMode ? 'Show the course sidebar (F)' : 'Full-page reading (F) — hide the side rails and widen the canvas'}
-            className="hidden items-center gap-1.5 rounded-lg border border-sd-line bg-sd-surface/60 px-2.5 py-1.5 font-semibold text-sd-sec-mid transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text lg:flex"
+            className="hidden items-center gap-1.5 rounded-md border border-sd-line bg-sd-surface px-2.5 py-1.5 font-semibold text-sd-sec-mid transition-colors hover:border-sd-cobalt hover:text-sd-cobalt-text lg:flex"
           >
-            {focusMode ? <PanelLeft className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
-            {focusMode ? 'Show sidebar' : 'Full-page'}
-            <span className="rounded border border-sd-line-soft/70 bg-sd-line/70 px-1 py-px font-mono text-[8.5px] font-bold text-sd-sec-mid">F</span>
+            {focusMode ? <PanelLeft className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            {focusMode ? 'Show sidebar' : 'Focus reading'}
+            <kbd className="kbd-sd text-[10px]">F</kbd>
           </button>
           <a
             href={`/courses/${COURSE_BOOK.file}`}
             download={COURSE_BOOK.file}
-            className="flex items-center gap-1.5 rounded-lg border border-sd-line bg-sd-surface/60 px-2.5 py-1.5 font-semibold text-sd-sec-mid transition-colors hover:border-sd-cobalt/40 hover:text-sd-cobalt-text"
+            className="flex items-center gap-1.5 rounded-md border border-sd-line bg-sd-surface px-2.5 py-1.5 font-semibold text-sd-sec-mid transition-colors hover:border-sd-cobalt hover:text-sd-cobalt-text"
           >
-            <Download className="h-3 w-3" /> Course book PDF
+            <Download className="h-3.5 w-3.5" /> Course book PDF
           </a>
         </div>
       </div>
 
       <div
         className={cn(
-          'grid items-start gap-5',
+          'grid items-start gap-6',
           focusMode
             ? 'grid-cols-1'
-            : 'lg:grid-cols-[290px_minmax(0,1fr)] 2xl:grid-cols-[290px_minmax(0,1fr)_212px]',
+            : 'lg:grid-cols-[270px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)_200px]',
         )}
       >
         {/* ============ left: course navigator (desktop, regular mode) ============ */}
@@ -440,13 +449,14 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
         ) : null}
 
         {/* ============ center: the lesson canvas ============ */}
-        <div className="min-w-0">
-          {/* lesson hero */}
-          <header className={cn('relative overflow-hidden rounded-2xl border p-4 sm:p-6',
-            isDone ? 'border-sd-mint/25 bg-gradient-to-br from-sd-mint/[0.07] via-sd-surface/40 to-sd-surface/20' : 'border-sd-line bg-gradient-to-br from-sd-cobalt/[0.07] via-sd-surface/40 to-sd-surface/20')}>
-            <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-sd-cobalt-deep/60 via-sd-cobalt-deep/15 to-transparent" />
-            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-sd-sec-mid">
-              <span className="font-mono font-bold text-sd-cobalt-text/90">{track.code}</span>
+        <div key={lesson.id} className="animate-fade-up min-w-0">
+          {/* lesson hero — clean editorial hairline card */}
+          <header className={cn(
+            'relative overflow-hidden rounded-lg border border-sd-line border-t-[3px] bg-sd-surface p-5 sm:p-6',
+            isDone ? 'border-t-sd-mint' : 'border-t-sd-cobalt',
+          )}>
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-sd-sec-mid">
+              <span className="rounded bg-sd-cobalt-wash px-1.5 py-0.5 font-bold text-sd-cobalt-text">{track.code}</span>
               <span aria-hidden>·</span>
               {modInfo ? (
                 <>
@@ -456,28 +466,24 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
               ) : null}
               <span>Lesson {lessonIdx + 1} of {track.lessons.length}</span>
               {isDone ? (
-                <span className="ml-1 flex items-center gap-1 rounded bg-sd-mint/15 px-1.5 py-px font-bold text-sd-mint-text"><CheckCircle2 className="h-3 w-3" /> completed</span>
+                <span className="ml-1 flex items-center gap-1 rounded bg-sd-mint-wash px-1.5 py-0.5 font-bold text-sd-mint-text"><CheckCircle2 className="h-3 w-3" /> completed</span>
               ) : null}
             </div>
-            <h1 className="mt-2 max-w-[24ch] text-balance text-[20px] font-bold leading-[1.3] tracking-tight text-sd-ink sm:text-[24px]">{lesson.title}</h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-sd-sec-mid">
-              <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /> {lesson.mins} min read</span>
-              <span className="flex items-center gap-1.5"><ListChecks className="h-3.5 w-3.5" /> {LESSON_KC_QUESTIONS}-question checkpoint</span>
-              <span className={cn('flex items-center gap-1.5 rounded px-1.5 py-px font-semibold',
-                kcPassed ? 'bg-sd-mint/15 text-sd-mint-text' : 'bg-sd-line/70 text-sd-sec-mid')}>
-                <CheckCircle2 className="h-3 w-3" /> {kcPassed ? 'checkpoint passed' : 'checkpoint not passed yet'}
+            <h1 className="mt-2.5 max-w-[42ch] text-balance text-[22px] font-extrabold leading-[1.2] tracking-[-0.02em] text-sd-ink sm:text-[26px]">{lesson.title}</h1>
+            <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11.5px] text-sd-sec-mid">
+              <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5 text-sd-cobalt-text" /> {lesson.mins} min read</span>
+              <span className="flex items-center gap-1.5"><ListChecks className="h-3.5 w-3.5 text-sd-cobalt-text" /> {LESSON_KC_QUESTIONS}-question checkpoint</span>
+              <span className={cn('flex items-center gap-1.5 rounded px-2 py-0.5 font-semibold',
+                kcPassed ? 'bg-sd-mint-wash text-sd-mint-text' : 'bg-sd-surface2 text-sd-sec-mid')}>
+                <CheckCircle2 className="h-3 w-3" /> {kcPassed ? 'Checkpoint passed' : 'Checkpoint pending'}
               </span>
-              <span className="hidden items-center gap-1.5 text-sd-sec-dim sm:flex"><BookOpen className="h-3.5 w-3.5" /> use ← / → to change lessons</span>
-              <span className="hidden items-center gap-1.5 text-sd-sec-dim lg:flex">
-                {focusMode ? <PanelLeft className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                {focusMode ? 'press F to show the course sidebar' : 'press F for full-page reading'}
-              </span>
+              <span className="hidden items-center gap-1.5 text-sd-sec-dim sm:flex"><BookOpen className="h-3.5 w-3.5" /> ← / → between lessons</span>
             </div>
           </header>
 
-          {/* the article: chapter timeline */}
+          {/* the article: generous editorial reading column */}
           <article ref={articleRef} className="mt-6 pb-2">
-            <div className={cn('mx-auto w-full space-y-6 text-[15px] leading-[1.6] sm:space-y-8', focusMode ? 'max-w-[760px]' : 'max-w-[680px]')}>
+            <div className={cn('mx-auto w-full space-y-6 text-[15px] leading-[1.65] sm:space-y-8', focusMode ? 'max-w-[820px]' : 'max-w-[740px]')}>
               {sections.map((sec, si) => (
                 <section
                   key={sec.id}
@@ -596,7 +602,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                                   {lessonGate.testOutAvailable && blockingLastIdx >= 0 ? (
                                     <Button
                                       variant="outline"
-                                      className="h-9 border-sd-sevhigh-btn/40 bg-transparent px-4 text-[12px] font-bold text-sd-sevhigh-text hover:bg-sd-sevhigh-btn/10 hover:text-sd-sevhigh-ink"
+                                      className="h-9 border-sd-sevhigh-btn/40 bg-transparent px-4 text-[12px] font-bold text-sd-sevhigh-text hover:bg-sd-sevhigh-btn/10 hover:text-sd-sevhigh"
                                       onClick={() => jump(blockingLastIdx)}
                                     >
                                       <Route className="mr-2 h-3.5 w-3.5" /> Test out — take its assessment

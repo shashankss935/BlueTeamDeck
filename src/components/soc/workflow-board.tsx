@@ -72,16 +72,16 @@ async function wfPost(body: Record<string, unknown>) {
 }
 
 const SEV_TONE: Record<string, string> = {
-  Critical: 'text-sd-sevcrit border-sd-sevcrit-btn-soft bg-sd-sevcrit-soft',
-  High: 'text-sd-sevhigh-text border-sd-sevhigh-btn bg-sd-sevhigh-btn-yellow',
-  Medium: 'text-sd-orange-text border-sd-orange-btn bg-sd-surface',
-  Low: 'text-sd-sevlow border-sd-sevlow-deep bg-sd-surface',
+  Critical: 'text-sd-sevcrit border-sd-sevcrit/45 bg-sd-sevcrit/12',
+  High: 'text-sd-sevhigh border-sd-sevhigh/45 bg-sd-sevhigh/12',
+  Medium: 'text-sd-orange-text border-sd-orange-btn/45 bg-sd-orange-btn/10',
+  Low: 'text-sd-sevlow border-sd-sevlow/40 bg-sd-surface2',
 }
 const statusTone = (s: string) =>
-  s === 'PENDING_L2' || s === 'TRIAGING_L2' ? 'text-sd-cobalt-text border-sd-cobalt-dim bg-sd-cobalt-wash'
+  s === 'PENDING_L2' || s === 'TRIAGING_L2' ? 'text-sd-cobalt-text border-sd-cobalt-dim/50 bg-sd-cobalt-wash'
   : s === 'CLOSED' || s === 'L1_CLOSED_FP' || s === 'L1_CLOSED_BTP' || s === 'REJECTED' || s === 'DOWNGRADED' || s === 'ACCEPTED'
-    ? 'text-sd-mint-text border-sd-mint-deep bg-sd-mint-wash'
-  : 'text-sd-sec-mid border-sd-line-soft bg-sd-surface'
+    ? 'text-sd-mint-text border-sd-mint/45 bg-sd-mint-wash'
+  : 'text-sd-sec-mid border-sd-line-soft bg-sd-surface2'
 
 const btn = 'rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed min-h-[34px]'
 const btnGhost = `${btn} border-sd-line-soft bg-sd-surface text-sd-sec-strong hover:border-sd-line hover:text-sd-ink`

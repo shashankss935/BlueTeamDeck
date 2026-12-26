@@ -245,7 +245,7 @@ export function SigmaLab() {
             {SIGMA_SCENARIOS.map((s) => (
               <button key={s.id} onClick={() => pickScenario(s.id)}
                 className={cn('rounded border px-2.5 py-1 text-[10px] font-bold transition-colors',
-                  scenarioId === s.id ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-dim dark:text-sd-cobalt-fixed' : 'border-sd-line text-sd-sec-mid hover:border-sd-sec-dim hover:text-sd-sec-strong')}>
+                  scenarioId === s.id ? 'border-sd-cobalt/60 bg-sd-cobalt/15 text-sd-cobalt-dim dark:text-sd-cobalt-text' : 'border-sd-line text-sd-sec-mid hover:border-sd-sec-dim hover:text-sd-sec-strong')}>
                 {s.name}
               </button>
             ))}
@@ -288,7 +288,7 @@ export function SigmaLab() {
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">test run — {scenario.events.length} events</span>
                 <div className="flex items-center gap-1.5">
-                  <AiButton onClick={askCoach} busy={coach.busy} label="AI rule coach" className="h-7 border-sd-cobalt/40 text-sd-cobalt-fixed-text hover:border-sd-cobalt-mid/70 hover:text-sd-cobalt-fixed" />
+                  <AiButton onClick={askCoach} busy={coach.busy} label="AI rule coach" className="h-7 border-sd-cobalt/40 text-sd-cobalt-fixed-text hover:border-sd-cobalt-mid/70 hover:text-sd-cobalt-text" />
                   <button onClick={run}
                     className="inline-flex items-center gap-1.5 rounded bg-sd-cobalt-btn-deep px-3 py-1.5 text-[11px] font-bold text-sd-on-cobalt transition-colors hover:bg-sd-cobalt-btn">
                     <Play className="h-3 w-3" /> Validate &amp; run
@@ -362,7 +362,7 @@ export function SigmaLab() {
                           ))}
                         </ul>
                       ) : null}
-                      <div className="rounded border border-sd-cobalt/30 bg-sd-cobalt/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-sd-cobalt-dim dark:text-sd-cobalt-fixed">
+                      <div className="rounded border border-sd-cobalt/30 bg-sd-cobalt/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-sd-cobalt-dim dark:text-sd-cobalt-text">
                         Next: {coach.data.next}
                       </div>
                       {coach.data.concepts.length ? (

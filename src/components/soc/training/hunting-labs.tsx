@@ -118,7 +118,7 @@ function HuntingLabCard({
         <span
           className={cn(
             "text-[12px] font-semibold",
-            done ? "text-sd-mint-wash/80" : "text-sd-ink",
+            done ? "text-sd-mint-text/80" : "text-sd-ink",
           )}
         >
           {lab.title}
@@ -203,7 +203,7 @@ function HuntingLabCard({
               &ldquo;{lab.resumeLine}&rdquo;
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 rounded border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/10 px-2 py-1.5 text-[10px] leading-snug text-sd-cobalt-wash-2/90">
+          <div className="flex flex-wrap items-center gap-2 rounded border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/10 px-2 py-1.5 text-[10px] leading-snug text-sd-cobalt-text/90">
             <Play className="h-3 w-3 shrink-0 fill-current text-sd-sevhigh" />
             <span>
               <span className="font-bold">Start with:</span> {lab.firstCase}
@@ -396,7 +396,7 @@ export function HuntingLabsPanel() {
         ))}
       </div>
       {pathComplete ? (
-        <div className="flex items-center gap-2 rounded border border-sd-mint/30 bg-sd-mint/10 px-2.5 py-2 text-[10px] leading-snug text-sd-mint-wash">
+        <div className="flex items-center gap-2 rounded border border-sd-mint/30 bg-sd-mint/10 px-2.5 py-2 text-[10px] leading-snug text-sd-mint-text">
           <Award className="h-3.5 w-3.5 shrink-0 text-sd-mint" />
           <span>
             <span className="font-bold">

@@ -100,9 +100,9 @@ export function AarView() {
           <h1 className="flex items-center gap-2 text-xl font-bold text-sd-ink"><FileText className="h-5 w-5 text-sd-cobalt-mid" /> After-Action Report</h1>
           <p className="text-xs text-sd-sec-mid">Post-shift review in the NIST SP 800-61 lessons-learned structure — export it as PDF for the record.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 motion-reduce:animate-none ${loading ? 'animate-spin' : ''}`} /> Refresh
           </Button>
           <AiButton
             busy={ai.busy}

@@ -31,56 +31,42 @@ export function ModuleHeader({ kicker, icon, title, sub, actions, badge, classNa
   className?: string
 }) {
   return (
-    <header className={cn('mod-head frame-rule mb-4 pl-3', className)}>
+    <header className={cn('mod-head mb-4 pl-3 border-l-2 border-sd-cobalt/60', className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          {icon ? <span aria-hidden className="icon-chip bevel bevel-sm flex h-8 w-8 shrink-0 items-center justify-center">{icon}</span> : null}
+          {icon ? <span aria-hidden className="icon-chip bevel bevel-sm flex h-9 w-9 shrink-0 items-center justify-center">{icon}</span> : null}
           <div className="min-w-0">
             <div className="plate reader-kicker text-sd-sec-mid">{kicker}</div>
-            <h1 className="mt-0.5 flex flex-wrap items-center text-balance text-[17px] font-bold leading-tight tracking-[-0.01em] text-sd-ink">
+            <h1 className="mt-0.5 flex flex-wrap items-center text-balance text-[19px] font-bold leading-tight tracking-[-0.02em] text-sd-ink">
               {title}
               {badge ? <span className="ml-2 align-middle">{badge}</span> : null}
             </h1>
           </div>
         </div>
-        {/* v132: on phones the actions drop BELOW the title and wrap —
-            shrink-0 forced the row wider than 375px and clipped the
-            export buttons off-screen (now unreachable = broken). Below
-            sm the actions are full-width so each control keeps its tap
-            target; desktop keeps the single right-aligned row. */}
         {actions ? <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0">{actions}</div> : null}
       </div>
-      {sub ? <p className="mt-2 max-w-[80ch] text-[12px] leading-relaxed text-sd-sec-mid max-lg:text-[13px] max-lg:leading-[1.65]">{sub}</p> : null}
-      {/* v190: the frame closes with a teal rule + amber tick (the
-          SENTINEL bracket) instead of a plain hairline */}
+      {sub ? <p className="mt-2 max-w-[76ch] text-[13px] leading-relaxed text-sd-sec-mid">{sub}</p> : null}
       <div aria-hidden className="mt-3 flex h-px w-full items-center">
-        <span className="h-px w-[calc(100%-14px)] bg-sd-line/70" />
-        <span className="ml-auto h-[3px] w-[9px] bg-sd-sevhigh-btn/80" />
+        <span className="h-px w-[calc(100%-14px)] bg-sd-line/80" />
+        <span className="ml-auto h-[3px] w-[10px] rounded-[1px] bg-sd-orange-btn" />
       </div>
     </header>
   )
 }
 
-/* v100 stat band — one row of hairline-divided stat blocks.
-   Wrap in a .pane / .g-card and slot real values from the view.
-   items: { label, value, tone?, hint? }
-   v103: label truncation fix — the forced one-row `grid-flow-col`
-   squeezed 8 cells until labels clipped ("INCIDENTS CLOS…").
-   `wrap` lets the grid break rows naturally (2×4 on career,
-   one row when few cells), and labels clamp to 2 lines. */
 export function ModuleStats({ items, className, cellClassName }: {
   items: Array<{ label: string; value: ReactNode; tone?: string; hint?: string }>
   className?: string
   cellClassName?: string
 }) {
   return (
-    <div className={cn('grid grid-cols-2 sm:grid-cols-4 lg:grid-flow-col lg:grid-cols-none lg:grid-rows-[repeat(auto-fill,minmax(0,64px))] lg:auto-cols-fr', className)}>
+    <div className={cn('grid grid-cols-2 sm:grid-cols-4 lg:grid-flow-col lg:grid-cols-none lg:auto-cols-fr', className)}>
       {items.map((s) => (
-        <div key={s.label} className={cn('statcell', cellClassName)} title={s.hint}>
-          <div className={cn('font-mono text-[19px] font-bold leading-none tabular-nums text-sd-ink', s.tone)}>
+        <div key={s.label} className={cn('statcell flex flex-col justify-between gap-1', cellClassName)} title={s.hint}>
+          <div className={cn('font-mono text-[20px] font-bold leading-none tabular-nums text-sd-ink', s.tone)}>
             {s.value}
           </div>
-          <div className="line-clamp-2 text-[9px] font-semibold uppercase leading-tight tracking-[0.1em] text-sd-sec-mid">{s.label}</div>
+          <div className="line-clamp-2 font-mono text-[10.5px] font-semibold uppercase leading-tight tracking-[0.08em] text-sd-sec-mid">{s.label}</div>
         </div>
       ))}
     </div>

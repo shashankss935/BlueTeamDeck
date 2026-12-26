@@ -298,16 +298,16 @@ export function DetectionsView() {
 
       {/* one-shot banner: a closed hunt handed its detection gap over */}
       {gapFocus ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/10 px-3.5 py-2.5 text-xs text-sd-cobalt-ink dark:text-sd-cobalt-fixed">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/10 px-3.5 py-2.5 text-xs text-sd-cobalt-ink dark:text-sd-cobalt-text">
           <Crosshair className="h-4 w-4 shrink-0" />
           <span className="font-bold">Detection gap handed over from {gapFocus.fromHunt}</span>
-          <span className="min-w-0 flex-1 text-sd-cobalt-ink/90 dark:text-sd-cobalt-fixed/85">
+          <span className="min-w-0 flex-1 text-sd-cobalt-ink/90 dark:text-sd-cobalt-text/85">
             “{gapFocus.huntTitle}”{gapFocus.technique ? <> — technique <span className="font-mono">{gapFocus.technique}</span>.</> : '.'}
             {' '}{gapCovered.length > 0
               ? <>{gapCovered.length} {gapCovered.length > 1 ? 'rules' : 'rule'} in the pack already {gapCovered.length > 1 ? 'touch' : 'touches'} this behavior — highlighted below. The hunt question: do their windows and telemetry match what the hunt found, or is the gap in what they <em>don't</em> sequence?</>
               : <>No rule in this pack covers it yet — this gap is exactly what the detection-engineering backlog is for.</>}
           </span>
-          <button aria-label="Dismiss hand-off note" className="shrink-0 text-sd-cobalt-dim-2/70 transition-colors hover:text-sd-cobalt-ink dark:text-sd-cobalt-fixed-text/60 dark:hover:text-sd-cobalt-fixed" onClick={() => setGapFocus(null)}><X className="h-3.5 w-3.5" /></button>
+          <button aria-label="Dismiss hand-off note" className="shrink-0 text-sd-cobalt-dim-2/70 transition-colors hover:text-sd-cobalt-ink dark:text-sd-cobalt-fixed-text/60 dark:hover:text-sd-cobalt-text" onClick={() => setGapFocus(null)}><X className="h-3.5 w-3.5" /></button>
         </div>
       ) : null}
 
@@ -434,7 +434,7 @@ export function DetectionsView() {
 
                           {/* verdict actions */}
                           <div className="flex flex-wrap items-center gap-2">
-                            <Button size="sm" className={cn('h-7 gap-1.5 text-xs font-bold', st === 'confirmed' ? 'bg-sd-mint/15 text-sd-mint-text dark:bg-sd-mint/40 dark:text-sd-mint-text' : 'bg-sd-mint text-white hover:bg-sd-mint')} onClick={() => verdict(m, st === 'confirmed' ? 'open' : 'confirmed')}>
+                            <Button size="sm" className={cn('h-7 gap-1.5 text-xs font-bold', st === 'confirmed' ? 'bg-sd-mint/15 text-sd-mint-text dark:bg-sd-mint/40 dark:text-sd-mint-text' : 'bg-sd-mint text-sd-on-mint hover:bg-sd-mint')} onClick={() => verdict(m, st === 'confirmed' ? 'open' : 'confirmed')}>
                               <ShieldCheck className="h-3.5 w-3.5" /> {st === 'confirmed' ? 'Confirmed' : 'Confirm behavior'}
                             </Button>
                             <Button size="sm" variant="outline" className={cn('h-7 gap-1.5 border-sd-line-soft bg-sd-surface text-xs', st === 'dismissed' && 'opacity-60')} onClick={() => verdict(m, st === 'dismissed' ? 'open' : 'dismissed')}>

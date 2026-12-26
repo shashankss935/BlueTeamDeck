@@ -439,7 +439,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                 <div className="flex items-center gap-3">
                   <Award className="h-7 w-7 text-sd-sevhigh" />
                   <div>
-                    <div className="text-[13px] font-bold text-sd-sevhigh-ink">{result.credential.isNew ? 'Certificate issued — course, capstone and exam all complete' : 'Certificate already on your record'}</div>
+                    <div className="text-[13px] font-bold text-sd-sevhigh">{result.credential.isNew ? 'Certificate issued — course, capstone and exam all complete' : 'Certificate already on your record'}</div>
                     <div className="mt-0.5 font-mono text-[12px] font-bold tracking-wider text-sd-cobalt-pale">{result.credential.id}</div>
                   </div>
                 </div>
@@ -630,53 +630,54 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
 
   return (
     <div className="space-y-4">
-      {/* header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink"
-          onClick={() => { if (exam.attemptId) persistDraft(); onBack() }}>
-          <ChevronLeft className="mr-1.5 h-3.5 w-3.5" /> Leave
-        </Button>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {exam.mode === 'cert' && exam.attemptId ? (
-            <Badge className="border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text">
-              <ShieldCheck className="mr-1 h-3 w-3" /> autosave {savedAt ? `· ${mmssLong(Math.max(0, Math.floor((Date.now() - savedAt) / 1000)))} ago` : 'armed'}
+      {/* sticky exam HUD — timer and section nav stay reachable while scrolling PBQs/MCQs */}
+      <div className="glass sticky top-0 z-20 -mx-2 space-y-2 rounded-lg border border-sd-line px-3 py-2.5 shadow-[var(--glass-shadow)] sm:mx-0">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <Button size="sm" variant="outline" className="h-8 border-sd-line bg-sd-surface text-xs hover:text-sd-ink"
+            onClick={() => { if (exam.attemptId) persistDraft(); onBack() }}>
+            <ChevronLeft className="mr-1 h-3.5 w-3.5" /> Leave
+          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {exam.mode === 'cert' && exam.attemptId ? (
+              <Badge className="border-sd-mint/40 bg-sd-mint-wash text-sd-mint-text">
+                <ShieldCheck className="mr-1 h-3 w-3" /> autosave {savedAt ? `· ${mmssLong(Math.max(0, Math.floor((Date.now() - savedAt) / 1000)))} ago` : 'armed'}
+              </Badge>
+            ) : null}
+            <Badge className={cn(DIFFICULTY_STYLES[exam.difficulty], 'gap-1')}>
+              {exam.mode === 'cert' ? 'Official' : 'Practice'} · {exam.name}
             </Badge>
-          ) : null}
-          <Badge className={cn(DIFFICULTY_STYLES[exam.difficulty], 'gap-1')}>
-            {exam.mode === 'cert' ? 'Official' : 'Practice'} · {exam.name}
-          </Badge>
-          <span className={cn('flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[12.5px] font-bold',
-            timeLeft != null && timeLeft < 300 ? 'border-sd-sevcrit-btn-soft/50 bg-sd-sevcrit-btn-soft/10 text-sd-sevcrit' : 'border-sd-line-soft bg-sd-surface text-sd-cobalt-text')}>
-            <Timer className="h-3.5 w-3.5" />
-            {timeLeft != null ? mmss(timeLeft) : mmss(elapsed)}
-          </span>
+            <span className={cn('flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[13px] font-bold tabular-nums',
+              timeLeft != null && timeLeft < 300 ? 'border-sd-sevcrit/50 bg-sd-sevcrit/12 text-sd-sevcrit' : 'border-sd-line bg-sd-surface2 text-sd-cobalt-text')}>
+              <Timer className="h-3.5 w-3.5" />
+              {timeLeft != null ? mmss(timeLeft) : mmss(elapsed)}
+            </span>
+          </div>
         </div>
-      </div>
 
-      {/* progress strip */}
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sd-line bg-sd-surface/40 px-3.5 py-2.5">
-        <span className={cn('flex items-center gap-1.5 text-[11px] font-bold', section === 'pbq' ? 'text-sd-cobalt-fixed-text' : 'text-sd-sec-mid')}>
-          <ClipboardCheck className="h-3.5 w-3.5" /> Performance {pbqAnswered}/{exam.pbq.length}
-        </span>
-        <span className={cn('flex items-center gap-1.5 text-[11px] font-bold', section === 'mcq' ? 'text-sd-cobalt-text' : 'text-sd-sec-mid')}>
-          <ListChecks className="h-3.5 w-3.5" /> Scenario MCQs {answeredCount}/{exam.questions.length}
-        </span>
-        <span className="flex items-center gap-1.5 text-[11px] font-bold text-sd-sevhigh/90"><Flag className="h-3.5 w-3.5" /> {flaggedCount}</span>
-        <div className="ml-auto flex gap-1.5">
-          <button onClick={() => setSection('pbq')}
-            className={cn('rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors',
-              section === 'pbq' ? 'border-sd-cobalt/50 bg-sd-cobalt/15 text-sd-cobalt-fixed' : 'border-sd-line-soft bg-sd-surface text-sd-sec hover:text-sd-ink-2')}>
-            Tasks
-          </button>
-          <button onClick={() => setSection('mcq')}
-            className={cn('rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors',
-              section === 'mcq' ? 'border-sd-cobalt/50 bg-sd-cobalt/15 text-sd-cobalt-pale' : 'border-sd-line-soft bg-sd-surface text-sd-sec hover:text-sd-ink-2')}>
-            MCQs
-          </button>
-          <button onClick={() => { persistDraft(); setPhase('review') }}
-            className="rounded-lg border border-sd-cobalt/50 bg-sd-cobalt/15 px-2.5 py-1 text-[11px] font-bold text-sd-cobalt-pale hover:bg-sd-cobalt/25">
-            Review
-          </button>
+        <div className="flex flex-wrap items-center gap-3 border-t border-sd-line/70 pt-2">
+          <span className={cn('flex items-center gap-1.5 text-[11px] font-bold', section === 'pbq' ? 'text-sd-cobalt-text' : 'text-sd-sec-mid')}>
+            <ClipboardCheck className="h-3.5 w-3.5" /> Performance {pbqAnswered}/{exam.pbq.length}
+          </span>
+          <span className={cn('flex items-center gap-1.5 text-[11px] font-bold', section === 'mcq' ? 'text-sd-cobalt-text' : 'text-sd-sec-mid')}>
+            <ListChecks className="h-3.5 w-3.5" /> Scenario MCQs {answeredCount}/{exam.questions.length}
+          </span>
+          <span className="flex items-center gap-1.5 text-[11px] font-bold text-sd-sevhigh"><Flag className="h-3.5 w-3.5" /> {flaggedCount}</span>
+          <div className="ml-auto flex gap-1.5">
+            <button type="button" onClick={() => setSection('pbq')}
+              className={cn('rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors',
+                section === 'pbq' ? 'border-sd-cobalt/50 bg-sd-cobalt-wash text-sd-cobalt-text' : 'border-sd-line bg-sd-surface text-sd-sec hover:text-sd-ink')}>
+              Tasks
+            </button>
+            <button type="button" onClick={() => setSection('mcq')}
+              className={cn('rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors',
+                section === 'mcq' ? 'border-sd-cobalt/50 bg-sd-cobalt-wash text-sd-cobalt-text' : 'border-sd-line bg-sd-surface text-sd-sec hover:text-sd-ink')}>
+              MCQs
+            </button>
+            <button type="button" onClick={() => { persistDraft(); setPhase('review') }}
+              className="rounded-md bg-sd-orange-btn px-2.5 py-1 text-[11px] font-bold text-sd-on-orange hover:opacity-90">
+              Review
+            </button>
+          </div>
         </div>
       </div>
 

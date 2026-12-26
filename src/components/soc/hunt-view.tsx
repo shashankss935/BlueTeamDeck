@@ -311,20 +311,20 @@ export function HuntView() {
         <div className={cn('rounded-lg border px-3.5 py-2.5 text-xs',
           status.ok
             ? 'border-sd-mint/30 bg-sd-mint/10 text-sd-mint-deep dark:border-sd-mint/25 dark:bg-sd-mint/10 dark:text-sd-mint-text'
-            : 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh-ink dark:border-sd-cobalt/30 dark:bg-sd-cobalt/10 dark:text-sd-cobalt-fixed')}>{status.text}</div>
+            : 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh dark:border-sd-cobalt/30 dark:bg-sd-cobalt/10 dark:text-sd-cobalt-text')}>{status.text}</div>
       ) : null}
 
       {/* one-shot banner: seeded from the IOA rule pack */}
       {seeded ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/10 px-3.5 py-2.5 text-xs text-sd-cobalt-ink dark:text-sd-cobalt-fixed">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-cobalt/30 bg-sd-cobalt/10 px-3.5 py-2.5 text-xs text-sd-cobalt-ink dark:text-sd-cobalt-text">
           <Crosshair className="h-4 w-4 shrink-0" />
           <span className="font-bold">Hunt seeded from IOA rule:</span>
-          <span className="min-w-0 flex-1 text-sd-cobalt-ink/90 dark:text-sd-cobalt-fixed/85">
+          <span className="min-w-0 flex-1 text-sd-cobalt-ink/90 dark:text-sd-cobalt-text/85">
             {seeded.fromRule}{active
               ? ' — close the active hunt first; the matching hypothesis stays highlighted in the catalog below.'
               : ' — the matching hypothesis is highlighted below. Rules sequence what they know; hunting finds what no rule catches yet.'}
           </span>
-          <button aria-label="Dismiss seed note" className="shrink-0 text-sd-cobalt-dim-2/70 transition-colors hover:text-sd-cobalt-ink dark:text-sd-cobalt-fixed-text/60 dark:hover:text-sd-cobalt-fixed" onClick={() => setSeeded(null)}><X className="h-3.5 w-3.5" /></button>
+          <button aria-label="Dismiss seed note" className="shrink-0 text-sd-cobalt-dim-2/70 transition-colors hover:text-sd-cobalt-ink dark:text-sd-cobalt-fixed-text/60 dark:hover:text-sd-cobalt-text" onClick={() => setSeeded(null)}><X className="h-3.5 w-3.5" /></button>
         </div>
       ) : null}
 
@@ -343,7 +343,7 @@ export function HuntView() {
               {TAHITI_STEPS.map((s, i) => (
                 <span key={s} className={cn(
                   'rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider',
-                  stepDone[i] ? 'bg-sd-cobalt/20 text-sd-cobalt-dim-3 ring-1 ring-sd-cobalt/50 dark:text-sd-cobalt-fixed' : 'bg-sd-line/60 text-sd-sec-mid',
+                  stepDone[i] ? 'bg-sd-cobalt/20 text-sd-cobalt-dim-3 ring-1 ring-sd-cobalt/50 dark:text-sd-cobalt-text' : 'bg-sd-line/60 text-sd-sec-mid',
                 )}>{stepDone[i] ? '✓ ' : ''}{s}</span>
               ))}
             </div>
@@ -706,7 +706,7 @@ export function HuntView() {
                   ))}
                 </div>
                 {hyp ? (
-                  <p className="mt-2 rounded border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/5 px-2 py-1.5 text-[10px] leading-relaxed text-sd-sevhigh-ink dark:text-sd-sevhigh-text/90"><span className="font-bold uppercase">benign baseline:</span> {hyp.baseline}</p>
+                  <p className="mt-2 rounded border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/5 px-2 py-1.5 text-[10px] leading-relaxed text-sd-sevhigh dark:text-sd-sevhigh-text/90"><span className="font-bold uppercase">benign baseline:</span> {hyp.baseline}</p>
                 ) : null}
               </div>
 
@@ -730,7 +730,7 @@ export function HuntView() {
                             weighed ? 'border-sd-cobalt/50 bg-sd-cobalt/10' : 'border-sd-line bg-sd-surface/60 hover:border-sd-cobalt-deep/40')}>
                           {weighed ? <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-sd-cobalt-mid" /> : <HelpCircle className="mt-0.5 h-3 w-3 shrink-0 text-sd-sec-dim" />}
                           <span className="min-w-0 flex-1">
-                            <span className={cn('block truncate text-[10px] font-semibold', weighed ? 'text-sd-cobalt-fixed' : 'text-sd-sec')}>{h.title}</span>
+                            <span className={cn('block truncate text-[10px] font-semibold', weighed ? 'text-sd-cobalt-text' : 'text-sd-sec')}>{h.title}</span>
                             <span className="font-mono text-[8px] text-sd-sec-dim">{h.attackId ?? h.kind} · {weighed ? 'weighed — noted in journal' : 'click to record consideration'}</span>
                           </span>
                         </button>
@@ -783,7 +783,7 @@ export function HuntView() {
                 </div>
                 {outcome === 'gap' ? (
                   <div className="mt-2 rounded-md border border-sd-sevhigh-btn/25 bg-sd-sevhigh-btn/5 px-2.5 py-2">
-                    <div className="text-[10px] leading-relaxed text-sd-sevhigh-ink dark:text-sd-sevhigh-text/90">
+                    <div className="text-[10px] leading-relaxed text-sd-sevhigh dark:text-sd-sevhigh-text/90">
                       <span className="font-bold uppercase tracking-wider">the loop:</span> a documented gap becomes tomorrow&apos;s detection — hand it to the IOA rule pack
                       {hyp?.attackId ? <> and check which rules already cover <span className="font-mono">{hyp.attackId}</span></> : null}.
                     </div>
@@ -829,7 +829,7 @@ export function HuntView() {
               busy={aiHyp.busy}
               label={aiHyp.data ? 'Hide AI hypotheses' : 'Generate AI hypotheses'}
               onClick={() => void (aiHyp.data ? aiHyp.clear() : aiHyp.run())}
-              className="border-sd-cobalt/40 text-sd-cobalt-fixed-text hover:border-sd-cobalt-mid/70 hover:text-sd-cobalt-fixed"
+              className="border-sd-cobalt/40 text-sd-cobalt-fixed-text hover:border-sd-cobalt-mid/70 hover:text-sd-cobalt-text"
             />
           </div>
           {/* v41: AI hunting hypotheses — tailored to what is actually in the pool */}
@@ -929,7 +929,7 @@ export function HuntView() {
                       {h.queryPlan.map((q, i) => (
                         <pre key={i} className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[9.5px] leading-relaxed text-sd-cobalt-deep dark:text-sd-cobalt-pale/90">{q}</pre>
                       ))}
-                      <p className="border-t border-sd-line pt-1.5 text-[10px] leading-relaxed text-sd-sevhigh-ink dark:border-sd-line dark:text-sd-sevhigh-text/80"><span className="font-bold uppercase">benign baseline:</span> {h.baseline}</p>
+                      <p className="border-t border-sd-line pt-1.5 text-[10px] leading-relaxed text-sd-sevhigh dark:border-sd-line dark:text-sd-sevhigh-text/80"><span className="font-bold uppercase">benign baseline:</span> {h.baseline}</p>
                     </div>
                   ) : null}
                   <div className="mt-3 flex items-center justify-between">

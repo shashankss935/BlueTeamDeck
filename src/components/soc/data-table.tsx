@@ -337,7 +337,7 @@ export function DataTable<T>(props: {
                             <td className="dt-td px-2 py-2.5">
                               <button
                                 type="button"
-                                onClick={() => setOpenId(open ? null : id)}
+                                onClick={(e) => { e.stopPropagation(); setOpenId(open ? null : id) }}
                                 aria-expanded={open}
                                 aria-controls={`dt-drawer-${id}`}
                                 aria-label={open ? 'Collapse row details' : 'Expand row details'}
