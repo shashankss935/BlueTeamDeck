@@ -7,7 +7,7 @@ import { describe, test, expect } from 'bun:test'
 import { ALERT_TEMPLATES, buildAlert } from '../src/lib/soc/shared/templates'
 import { TIERED_PATTERN_TEMPLATES } from '../src/lib/soc/shared/patterns-index'
 // v120 (v89 correction): the resolver's catalog IS ALERT_TEMPLATES — the
-// v104 merge dedupes first-listing-wins over the tiered corpus (675 unique since v215
+// v104 merge dedupes first-listing-wins over the tiered corpus (701 unique since the v50x wave
 // keys; unioning the tiered corpus back in double-counts its 358 keys).
 const ALL_TEMPLATES = ALERT_TEMPLATES
 import { TYPE_BY_KEY, TYPE_BY_LABEL, CATEGORY_DEFAULT, typeIdFor, typeIdsForKey, isTypeId } from '../src/lib/soc/training/type-map'
@@ -24,8 +24,8 @@ import { toPublicAlert, visibilityPolicy, type EngineAlert } from '../src/lib/so
 // ---------- helpers ----------
 
 describe('v120 resolver: full catalog coverage', () => {
-  test('every one of the 675 template keys resolves to a REGISTERED type', () => {
-    expect(ALL_TEMPLATES.length).toBe(675)
+  test('every one of the 701 template keys resolves to a REGISTERED type', () => {
+    expect(ALL_TEMPLATES.length).toBe(701)
     const unresolved: string[] = []
     for (const t of ALL_TEMPLATES) {
       const ty = typeIdFor(t.key, t.type, undefined)
