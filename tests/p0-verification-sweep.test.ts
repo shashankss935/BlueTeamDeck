@@ -28,6 +28,11 @@
 // ============================================================
 
 import { describe, test, expect, beforeAll } from 'bun:test'
+// the pass module is SELF-BOOTING: importing it runs templates assembly
+// + the severity normalization exactly once (the [test] preload in
+// bunfig covers every suite file, this import pins the dependency
+// explicitly and yields LEGACY_TWINS_NORMALIZED)
+import { LEGACY_TWINS_NORMALIZED } from '@/lib/soc/shared/severity-normalize'
 import { ALERT_TEMPLATES } from '@/lib/soc/shared/templates'
 import { L1L2_WAVE1_PATTERNS } from '@/lib/soc/shared/patterns-l1l2-wave1'
 import { metaForKey } from '@/lib/soc/shared/evidence'
@@ -69,22 +74,37 @@ describe('v50x P0 — the L2 queue benign share ≥ 35% (draw level)', () => {
 })
 
 // ---------------- 2. severity-truth independence (structural) ----------------
+// v50x Part G: the structural half is now BANK-WIDE — every
+// rule-paired story (one TP + one benign twin under the same
+// KEY_META rule) fires its twin within ONE step of the TP, never
+// Low against a High/Critical story. Part E equalized the wave's
+// 13 pairs; the self-booting severity-normalize module
+// (LEGACY_TWINS_NORMALIZED, wired via instrumentation + bunfig
+// preload + the engine outbox) cleared the legacy 20. The remaining
+// draw-level Cramér's V (0.469 post-fix) is the bank's honest
+// base-rate realism — pure-TP stories with no benign twin; the
+// events pool is independently pinned at V ≤ 0.02 in
+// part2-events-stats.
 
-describe('v50x P0 — severity must not predict truth (the structural half)', () => {
-  test('every wave story pair shares ONE severity (TP twin === benign twin)', () => {
-    const byRule = new Map<string, Array<{ key: string; sev: string; cls: string }>>()
-    for (const t of ALERT_TEMPLATES.filter((t) => WAVE_KEYS.includes(t.key))) {
-      const rule = metaForKey(t.key)?.rule ?? '(none)'
-      const a = t.gen(undefined)
-      byRule.set(rule, [...(byRule.get(rule) ?? []), { key: t.key, sev: a.severity, cls: cls(a.groundTruth) }])
-    }
-    const ORDER: Record<string, number> = { Low: 0, Medium: 1, High: 2, Critical: 3 }
-    expect(byRule.size).toBe(13)
-    for (const [rule, pair] of byRule) {
-      expect(pair.length, `${rule} is a pair`).toBe(2)
-      expect(pair.some((p) => p.cls === 'TP') && pair.some((p) => p.cls !== 'TP'), `${rule}: one TP + one benign`).toBe(true)
-      const tp = pair.find((p) => p.cls === 'TP')!
-      const twin = pair.find((p) => p.cls !== 'TP')!
+describe('v50x P0 — severity must not predict truth (the structural half, bank-wide)', () => {
+  const ORDER: Record<string, number> = { Low: 0, Medium: 1, High: 2, Critical: 3 }
+  const byRuleAll = new Map<string, Array<{ key: string; sev: string; cls: string }>>()
+  for (const t of ALERT_TEMPLATES) {
+    const rule = metaForKey(t.key)?.rule
+    if (!rule) continue
+    const a = t.gen(undefined)
+    byRuleAll.set(rule, [...(byRuleAll.get(rule) ?? []), { key: t.key, sev: a.severity, cls: cls(a.groundTruth) }])
+  }
+
+  test('every rule-paired story (bank-wide) fires its twin within one step of the TP', () => {
+    let pairs = 0
+    for (const [rule, pair] of byRuleAll) {
+      const tps = pair.filter((p) => p.cls === 'TP')
+      const twins = pair.filter((p) => p.cls !== 'TP')
+      if (tps.length !== 1 || twins.length !== 1) continue // not a story pair
+      pairs++
+      const tp = tps[0]!
+      const twin = twins[0]!
       const gap = ORDER[tp.sev]! - ORDER[twin.sev]!
       // the twin fires within ONE step of its story's TP severity — the
       // chip alone can never decide the verdict (a Low twin against a
@@ -92,15 +112,13 @@ describe('v50x P0 — severity must not predict truth (the structural half)', ()
       expect(gap, `${rule}: twin ${twin.sev} vs TP ${tp.sev} — at most one step`).toBeLessThanOrEqual(1)
       if (ORDER[tp.sev]! >= 2) expect(twin.sev, `${rule}: a High/Critical story can never carry a Low twin`).not.toBe('Low')
     }
+    // the 42 measured story pairs — legacy 29 + wave 13 — all enforced
+    expect(pairs).toBeGreaterThanOrEqual(42)
   })
 
-  test('the honest measurement is recorded: legacy pairs are the next fix', () => {
-    // The legacy bank carries 41 severity-mismatched story pairs
-    // (measured draw-level Cramér's V ≈ 0.45 over the template bank).
-    // This pin is the CONTRACT that the wave does not add to that
-    // debt: every NEW pair (the wave) is equalized. The legacy
-    // normalization is a single templates.ts assembly-time pass —
-    // documented in the fingerprint report + RESUME-PUSH-50x.
+  test('the legacy normalization is stamped at assembly (measured 20 twins)', () => {
+    expect(LEGACY_TWINS_NORMALIZED).toBe(20)
+    // and the wave half stays equalized
     const waveTwins = ALERT_TEMPLATES.filter((t) => WAVE_KEYS.includes(t.key))
     expect(waveTwins.length).toBe(26)
   })

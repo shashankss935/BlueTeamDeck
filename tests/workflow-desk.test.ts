@@ -17,6 +17,8 @@
 // ============================================================
 
 import { describe, test, expect, beforeAll } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { GET, POST } from '@/app/api/soc/workflow/route'
 import { db } from '@/lib/db'
 import { TEST_COOKIE, fixtureUserId } from './authed'
@@ -168,5 +170,60 @@ describe('v50x Part C — the full L1→L2 loop through the ROUTE (tier-fair rai
     expect(row?.raisePacket).toBeTruthy()
     expect(String(row!.raisePacket!.whySuspicious)).toContain('baseline')
     expect(JSON.stringify(q)).not.toMatch(/groundTruth|truthLabel|fullChain/)
+  })
+})
+
+// ============================================================
+// v50x Part G — the L2-pickup UI wiring + the evidence contrast.
+//
+// The engine has always defined the 'l2-pickup' hop and the loop
+// test above exercises it through the route — but the component
+// never FIRED it: openL2 loaded the bundle while the row stayed
+// PENDING_L2, and the L2 decision buttons render only for
+// TRIAGING_L2, so a learner using the board could never reach an
+// L2 decision at all. These pins hold the wiring in place:
+//   1. the pickup fires the real transition BEFORE the bundle load
+//      (PENDING_L2 gate + via 'l2-pickup' + fresh version adopted)
+//   2. the raise bounce adopts the incremented version (no
+//      STALE_VERSION retry loop)
+//   3. the evidence contrast block renders pins-vs-slice counts
+//   4. the return action + the shell link stay on the board
+// ============================================================
+describe('v50x Part G — the WorkflowBoard l2-pickup wiring (component source pins)', () => {
+  const src = readFileSync(join(process.cwd(), 'src/components/soc/workflow-board.tsx'), 'utf-8')
+
+  test("the pickup fires the engine's l2-pickup hop before the bundle load, adopting the fresh version", () => {
+    // the PENDING_L2 gate + the transition + version adoption all inside openL2
+    const openL2Body = src.slice(src.indexOf('const openL2'), src.indexOf("const [oob, setOob]"))
+    expect(openL2Body).toContain(`via: 'l2-pickup'`)
+    expect(openL2Body).toContain("row.status === 'PENDING_L2'")
+    expect(openL2Body).toContain('version: data.version ?? row.version')
+    // the transition must run BEFORE the bundle fetch inside that body
+    expect(openL2Body.indexOf(`via: 'l2-pickup'`)).toBeLessThan(openL2Body.indexOf("wfGet('bundle'"))
+    // the pickup button on a PENDING_L2 row opens the panel through openL2
+    expect(src).toContain('Pick up for validation')
+  })
+
+  test('a returned raise adopts the bounced version before the retry', () => {
+    const raiseBody = src.slice(src.indexOf('const submitRaise'), src.indexOf('// ---------- the L2 desk'))
+    expect(raiseBody).toContain('RETURNED_BY_L2')
+    expect(raiseBody).toContain('typeof data.version')
+    // the engine response carries the bounced version (engine contract)
+    const engine = readFileSync(join(process.cwd(), 'src/lib/soc/workflow/engine.ts'), 'utf-8')
+    expect(engine).toMatch(/RETURNED_BY_L2', returnCodes: v\.deficiencies, validationSummary: v\.summary, status: bounced\.status as WfStatus, version: bounced\.version/)
+  })
+
+  test('the evidence contrast block renders pins-vs-slice counts with test ids', () => {
+    expect(src).toContain('data-testid="l2-evidence-contrast"')
+    expect(src).toContain('data-testid="l2-contrast-holds"')
+    expect(src).toContain('data-testid="l2-contrast-absent"')
+    expect(src).toContain('data-testid="l2-contrast-unpinned"')
+    expect(src).toContain('deeper-slice events the packet did not pin')
+  })
+
+  test('the return action and the shell link stay on the board', () => {
+    expect(src).toContain(`hop(active, 'return-to-l1'`)
+    expect(src).toContain('Return to L1')
+    expect(src).toContain('← back to the workspace')
   })
 })

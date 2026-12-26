@@ -260,7 +260,7 @@ export async function executeTransition(opts: {
         const v = validateRaisePacket(packet, bundle)
         if (!v.accepted) {
           // returned packet: bounce the transition, record deficiency codes
-          await tx.workflowAlert.update({
+          const bounced = await tx.workflowAlert.update({
             where: { alertId },
             data: {
               returnCount: { increment: 1 },
@@ -269,7 +269,9 @@ export async function executeTransition(opts: {
               version: { increment: 1 },
             },
           })
-          return { ok: false, code: 'RETURNED_BY_L2', returnCodes: v.deficiencies, validationSummary: v.summary } as TransitionResult
+          // the version incremented on the bounce — the caller needs it or
+          // the retry hops with a stale expectedVersion (STALE_VERSION loop)
+          return { ok: false, code: 'RETURNED_BY_L2', returnCodes: v.deficiencies, validationSummary: v.summary, status: bounced.status as WfStatus, version: bounced.version } as TransitionResult
         }
       }
 
