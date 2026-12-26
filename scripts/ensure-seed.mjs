@@ -125,8 +125,7 @@ if (runtimeKind === 'postgres') {
 // v214: Vercel builds SKIP the seed entirely. Production lambdas run
 // Postgres (DATABASE_URL set at runtime — the fallback copy flow never
 // runs there), and Turbopack's conservative whole-project output
-// tracing pulled the seed into EVERY /api function bundle (measured
-// 2026-12-22:
+// tracing pulled the seed into EVERY /api bundle (measured 2026-12-22:
 // the 2.86 MB file rode every cold start, including the Training Lab
 // lambda the cold-start fix targets). With no seed on the builder the
 // traced db/custom.db + prisma/db/custom.db paths resolve to nothing.
