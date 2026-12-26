@@ -181,7 +181,7 @@ export const ACADEMY_EXAM_META: AcademyExamMeta[] = [
     name: 'DET-401 Detection Engineering Certification',
     difficulty: 'Hard',
     tier: 'L3',
-    blurb: 'The DET-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — the detection lifecycle, telemetry and coverage, SPL/KQL authoring, ETW and eBPF internals, Sigma, detection-as-code, design patterns, normalization, performance and cost, YARA, purple-team efficacy testing, tuning and exclusions, intel-driven content, ATT&CK v18, lifecycle governance and AI-era detections — plus 10 hands-on detection-review cases (rule logic, FP tuning calls, efficacy results). Pass line by paper level: 70% at L1, 60% at L2, 50% at L3 — plus 60% of the performance tasks. Grading is server-side; answers are never sent to the browser before you submit.',
+    blurb: 'The DET-401 certification exam, in two parts: 100 knowledge questions covering the actual curriculum — the detection lifecycle, telemetry and coverage, SPL/KQL authoring, ETW and eBPF internals, Sigma, detection-as-code, design patterns, normalization, performance and cost, YARA, purple-team efficacy testing, tuning and exclusions, intel-driven content, ATT&CK v20, lifecycle governance and AI-era detections — plus 10 hands-on detection-review cases (rule logic, FP tuning calls, efficacy results). Pass line by paper level: 70% at L1, 60% at L2, 50% at L3 — plus 60% of the performance tasks. Grading is server-side; answers are never sent to the browser before you submit.',
     passPct: 0.7,
     xpPerCorrect: 8,
     count: 110,
