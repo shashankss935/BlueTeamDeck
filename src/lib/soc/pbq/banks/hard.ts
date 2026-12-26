@@ -15,7 +15,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-01',
     type: 'triage-matrix',
     topic: 'Tuning & Coverage',
-    points: 8,
+    points: 15,
     stem: 'Triage the rule-tuning queue: for each candidate decide tune-worthy signal (tp), clean noise to exclude (fp), or correct-behavior to leave alone (benign) — and whether it needs engineering this sprint.',
     exhibit: {
       scenario: 'Weekly detection-tuning review. Five rules from the noisy-rules report:',
@@ -55,7 +55,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-02',
     type: 'order-steps',
     topic: 'Hunting Methodology',
-    points: 6,
+    points: 15,
     stem: 'Order the threat-hunting loop (TAWAKAL-style): from question to operationalized detection.',
     steps: [
       { id: 's1', text: 'Form the hypothesis: what behavior, on which telemetry, driven by a threat model or intel' },
@@ -74,7 +74,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-03',
     type: 'ioc-extract',
     topic: 'Detection Engineering',
-    points: 6,
+    points: 15,
     stem: 'Extract the detection-relevant facts from this Sigma rule header.',
     exhibit: {
       scenario: 'A rule submitted to the content pipeline for review.',
@@ -118,7 +118,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-04',
     type: 'email-headers',
     topic: 'Hunting Methodology',
-    points: 6,
+    points: 15,
     stem: 'Validate whether the exec-email case is spoof or a REAL compromised mailbox. Answer the four fields.',
     exhibit: {
       scenario: 'A wire-instruction email from the CFO\'s address. Authentication PASSED. You must decide: spoof or takeover?',
@@ -157,7 +157,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-05',
     type: 'siem-query',
     topic: 'SPL & KQL',
-    points: 6,
+    points: 15,
     stem: 'Complete the SPL that finds host-periodic DNS beacons: group by subdomain, flag near-constant counts.',
     exhibit: {
       scenario: 'DNS logs with high-entropy subdomain tunneling suspicion.',
@@ -193,7 +193,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-06',
     type: 'packet-read',
     topic: 'Network Hunting',
-    points: 6,
+    points: 15,
     stem: 'Read the proxy + flow evidence for the suspected exfil host and answer the four fields.',
     exhibit: {
       scenario: 'WEB-PRD-02 egressing to a fresh domain over UDP 443. Proxy sees no HTTP metadata.',
@@ -232,7 +232,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-07',
     type: 'timeline-build',
     topic: 'Tuning & Coverage',
-    points: 6,
+    points: 15,
     stem: 'Order the detection-engineering incident: from missed telemetry to the coverage fix.',
     steps: [
       { id: 't1', text: 'Rule "scheduled task creation" ships — 4688 only, misses PowerShell creation' },
@@ -251,7 +251,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-08',
     type: 'severity-assign',
     topic: 'Detection Engineering',
-    points: 8,
+    points: 15,
     stem: 'Prioritize the change board: severity + handling for each detection-engineering item.',
     exhibit: {
       scenario: 'This week\'s queue: live rules, coverage asks, and incidents.',
@@ -290,7 +290,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-09',
     type: 'contain-decide',
     topic: 'Detection Engineering',
-    points: 8,
+    points: 15,
     stem: 'The persistence-detection hotfix: select EVERY change that belongs in THIS release — no scope creep.',
     exhibit: {
       scenario: 'B-1 bypass fix + B-2 coverage ask landed in the same sprint. What ships?',
@@ -329,7 +329,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-10',
     type: 'rule-match',
     topic: 'Purple Teaming',
-    points: 6,
+    points: 15,
     stem: 'Rule v2 must fire on these efficacy-test cases. Pick the cases that SHOULD alert.',
     exhibit: {
       scenario: 'Purple-team test matrix for the scheduled-task detection v2 (4688 + 4698 + PS module logging).',
@@ -363,7 +363,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-11',
     type: 'config-hardening',
     topic: 'Telemetry & Coverage',
-    points: 6,
+    points: 15,
     stem: 'Fix the telemetry gaps behind the missed detections. Pick the correct setting for each.',
     picks: [
       { key: 's1', label: 'Sysmon Task Creation (EventID 4698/4699)', options: [{ id: 'a', label: 'Enable + forward to the SIEM' }, { id: 'b', label: 'Off — schtasks 4688 covers it' }] },
@@ -382,7 +382,7 @@ export const HARD_PBQ: PbqBank = [
     id: 'hard-pbq-12',
     type: 'report-fields',
     topic: 'Detection Engineering',
-    points: 8,
+    points: 15,
     stem: 'Write the coverage-gap AAR for the missed persistence. One line per field.',
     exhibit: {
       scenario: 'Known: rule was 4688-only; actor used PowerShell + WMI; hunt proved 3/3 bypass; v2 closes it; efficacy green.',

@@ -15,7 +15,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-01',
     type: 'triage-matrix',
     topic: 'Detection & Visibility',
-    points: 8,
+    points: 15,
     stem: 'Classify each NSM alert: attack-signal (tp), known-benign noise (fp), or benign-true-positive (benign) — and whether it needs escalation.',
     exhibit: {
       scenario: 'Monday-morning NSM queue. Alerts from the overnight monitoring:',
@@ -54,7 +54,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-02',
     type: 'order-steps',
     topic: 'Incident Reconstruction',
-    points: 6,
+    points: 15,
     stem: 'Order the wire-side investigation: from alert to reconstructed incident.',
     steps: [
       { id: 's1', text: 'Anchor the anchor host: full flow history for the alerting conversation' },
@@ -73,7 +73,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-03',
     type: 'ioc-extract',
     topic: 'Packet Analysis',
-    points: 6,
+    points: 15,
     stem: 'Extract the C2-relevant facts from the pcap summary line.',
     exhibit: {
       scenario: 'The capture from server-web-01\'s egress, filtered to the suspicious conversation.',
@@ -112,7 +112,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-04',
     type: 'email-headers',
     topic: 'Protocol Behavior',
-    points: 6,
+    points: 15,
     stem: 'Read the HTTP request headers and answer the four fields.',
     exhibit: {
       scenario: 'A captured HTTP request from the DMZ host to an odd destination.',
@@ -153,7 +153,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-05',
     type: 'siem-query',
     topic: 'Flow Analytics',
-    points: 6,
+    points: 15,
     stem: 'Complete the flow query for long-duration egress candidates.',
     exhibit: {
       scenario: 'Finding exfil-shaped flows: sustained, large, one-destination.',
@@ -189,7 +189,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-06',
     type: 'packet-read',
     topic: 'Packet Analysis',
-    points: 6,
+    points: 15,
     stem: 'Read the dual-stack evidence and answer the four fields.',
     exhibit: {
       scenario: 'An IPv6 flow seen crossing the DMZ — many shops forget IPv6 visibility.',
@@ -226,7 +226,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-07',
     type: 'timeline-build',
     topic: 'Incident Reconstruction',
-    points: 6,
+    points: 15,
     stem: 'Reconstruct the wire-side chronology of the web-server compromise.',
     steps: [
       { id: 't1', text: 'Web server contacts a known-bad exploit broker domain (research stage)' },
@@ -245,7 +245,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-08',
     type: 'severity-assign',
     topic: 'Response Decisions',
-    points: 8,
+    points: 15,
     stem: 'Severity + handling for each finding of the wire-incident case.',
     exhibit: {
       scenario: 'Case NET-2201: the compromised web server.',
@@ -284,7 +284,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-09',
     type: 'contain-decide',
     topic: 'Response Decisions',
-    points: 8,
+    points: 15,
     stem: 'Select EVERY right-sized network containment action for NET-2201.',
     exhibit: {
       scenario: 'Compromised web server, live C2, confirmed exfil, IPv6 side channel.',
@@ -323,7 +323,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-10',
     type: 'rule-match',
     topic: 'IDS/IPS Rule Craft',
-    points: 6,
+    points: 15,
     stem: 'Your Suricata rule alerts on SSH from external ranges. Pick the flows that SHOULD fire it.',
     exhibit: {
       scenario: 'Rule: alert tcp $EXTERNAL_NET any -> $HOME_NET 22 (msg: "EXT SSH attempt"; sid:2000001; threshold: type both, track by_src, count 5, seconds 60;) — 5+ attempts per minute per source.',
@@ -357,7 +357,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-11',
     type: 'config-hardening',
     topic: 'Detection & Visibility',
-    points: 6,
+    points: 15,
     stem: 'Close the network-visibility gaps. Pick the correct setting for each.',
     picks: [
       { key: 's1', label: 'IPv6 egress policy', options: [{ id: 'a', label: 'Explicit allow-list + default deny + alerts on violations' }, { id: 'b', label: 'Leave IPv6 ungoverned — nothing uses it' }] },
@@ -376,7 +376,7 @@ export const WIRE_PBQ: PbqBank = [
     id: 'wire-pbq-12',
     type: 'report-fields',
     topic: 'Incident Reconstruction',
-    points: 8,
+    points: 15,
     stem: 'Write the NET-2201 network incident summary. One line per field.',
     exhibit: {
       scenario: 'Known: web server compromised, C2 198.51.100.77:8443 via cmd-srv456.info, 1 GB exfil, IPv6 side channel, contained.',
