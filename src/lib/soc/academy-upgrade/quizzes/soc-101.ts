@@ -43,7 +43,7 @@ export const SOC101_NEW_QUIZ: QuizBankEntry[] = [
           hint: 'The lesson says a stated coverage gap is what makes the close defensible — find the exact wording.',
         },
         {
-          q: 'Which pairing correctly matches the ATT&CK v19 additions to what they cover?',
+          q: 'Which pairing correctly matches the ATT&CK v20 additions to what they cover?',
           options: [
             'T1682 Web Session Cookie, T1683 Spearphishing Voice, and T1684 Poisoned Pipeline Execution',
             'T1682 and T1683 were v18 additions, and v19 added no AI techniques at all',
@@ -51,7 +51,7 @@ export const SOC101_NEW_QUIZ: QuizBankEntry[] = [
             'T1682 Query Public AI Services, T1683 Generate Content, and T1684 for AI-assisted social engineering, impersonation and email spoofing',
           ],
           answer: 3,
-          explain: 'ATT&CK v19 (April 28, 2026) added the AI social-engineering vocabulary: T1682 (attackers querying public AI services for reconnaissance), T1683 (generating content) and T1684 (AI-assisted social engineering, impersonation and email spoofing). T1550.004 and T1566.004 are separate, pre-existing technique pages; T1677 is a v18 addition.',
+          explain: 'ATT&CK v20 (April 28, 2026) added the AI social-engineering vocabulary: T1682 (attackers querying public AI services for reconnaissance), T1683 (generating content) and T1684 (AI-assisted social engineering, impersonation and email spoofing). T1550.004 and T1566.004 are separate, pre-existing technique pages; T1677 is a v18 addition.',
           hint: 'The lesson labels lure reconnaissance and generated content with three technique numbers from one ATT&CK release.',
         },
         {

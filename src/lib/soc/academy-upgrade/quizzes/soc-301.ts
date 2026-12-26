@@ -84,7 +84,7 @@ export const SOC301_NEW_QUIZ: QuizBankEntry[] = [
       id: 'l3u-02',
       questions: [
         {
-          q: 'What changed structurally in ATT&CK v18 (October 28, 2025)?',
+          q: 'What changed structurally in ATT&CK v20 (October 28, 2025)?',
           options: [
             'Technique pages gained longer prose detection sections and a new Matrix column',
             'Detection content became first-class objects — 898 Detection Strategies and 2,032 Analytics — with Data Components reworked to v2.0 and Data Sources deprecated',
@@ -146,6 +146,7 @@ export const SOC301_NEW_QUIZ: QuizBankEntry[] = [
       ],
     },
 ]
+
 
   // --------------------------------------------------------
   // Module assessment (rewind) for soc301-m15 — spans both lessons

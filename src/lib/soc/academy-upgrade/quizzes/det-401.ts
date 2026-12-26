@@ -19,7 +19,7 @@ export const DET401_NEW_QUIZ: QuizBankEntry[] = [
       id: 'detu-01',
       questions: [
         {
-          q: 'What did ATT&CK v18 (October 28, 2025) do to per-technique detection content?',
+          q: 'What did ATT&CK v20 (October 28, 2025) do to per-technique detection content?',
           options: [
             'Removed all detection content pending a future release',
             'Replaced it with two object types — Detection Strategies and Analytics — each with its own stable id',
@@ -156,7 +156,7 @@ export const DET401_NEW_REWIND: QuizBankEntry = {
     id: 'det401-m9',
     questions: [
       {
-        q: 'Which pair of new object types did ATT&CK v18 introduce to carry detection content, and what happened to Data Sources?',
+        q: 'Which pair of new object types did ATT&CK v20 introduce to carry detection content, and what happened to Data Sources?',
         options: [
           'Detection Strategies and Analytics; Data Sources deprecated with log sources re-keyed to Data Components v2.0',
           'Detection Rules and Analytics; Data Sources renamed to Log Sources',
@@ -207,7 +207,7 @@ export const DET401_NEW_REWIND: QuizBankEntry = {
         q: 'What is the 2026 program posture this module teaches, in one sentence?',
         options: [
           'Author more rules per sprint to match the AI threat pace',
-          'Migrate content onto ATT&CK v18\'s structured objects, detect the credential-theft wave where it re-enters monitored space, and document telemetry gaps honestly',
+          'Migrate content onto ATT&CK v20\'s structured objects, detect the credential-theft wave where it re-enters monitored space, and document telemetry gaps honestly',
           'Replace the SIEM with an XDR platform and re-baseline',
           'Prioritize deepfake video detection over all phishing content',
         ],
