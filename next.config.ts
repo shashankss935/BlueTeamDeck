@@ -2,12 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // v211: pin the turbopack workspace root to the app directory. With
-  // both bun.lock and package-lock.json present turbopack walks up
-  // looking for a workspace parent — in the build sandbox that made
-  // .next/standalone nest under <parent>/<dirname>/ and broke the
-  // postbuild step; on any host it also emits the "two lockfiles"
-  // warning. cwd is the app root for `next build` everywhere.
+  // v211: pin the turbopack workspace root to the app directory, so
+  // turbopack never walks up looking for a workspace parent (in the
+  // build sandbox that made .next/standalone nest under
+  // <parent>/<dirname>/ and broke the postbuild step). cwd is the app
+  // root for `next build` everywhere. (50x Part 4C: package-lock.json
+  // removed — bun.lock is the single lockfile; this pin stays as the
+  // guard that keeps the root stable on every host.)
   turbopack: { root: process.cwd() },
   // TypeScript errors now FAIL the build (quality gate — was ignoreBuildErrors: true).
   // Keep `npx tsc --noEmit` clean before committing.
@@ -46,6 +47,20 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api": ["./prisma/migrations/**/*"],
     "/api/**/*": ["./prisma/migrations/**/*"],
+  },
+  // 50x-upgrade: the agent resume state must never ride a server trace.
+  // Same for local scratch, legacy overlays, and generated artifacts the
+  // turbopack tracer would otherwise sweep into every /api bundle.
+  outputFileTracingExcludes: {
+    "/api/**/*": [
+      "./.agent-state/**",
+      "./overlay-v222/**",
+      "./overlay-v223/**",
+      "./overlay-v224/**",
+      "./v210-out/**",
+      "./upload/**",
+      "./skills/**",
+    ],
   },
 };
 

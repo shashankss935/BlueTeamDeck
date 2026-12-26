@@ -125,7 +125,8 @@ if (runtimeKind === 'postgres') {
 // v214: Vercel builds SKIP the seed entirely. Production lambdas run
 // Postgres (DATABASE_URL set at runtime — the fallback copy flow never
 // runs there), and Turbopack's conservative whole-project output
-// tracing pulled the seed into EVERY /api bundle (measured 2026-12-22:
+// tracing pulled the seed into EVERY /api function bundle (measured
+// 2026-12-22:
 // the 2.86 MB file rode every cold start, including the Training Lab
 // lambda the cold-start fix targets). With no seed on the builder the
 // traced db/custom.db + prisma/db/custom.db paths resolve to nothing.
@@ -146,7 +147,7 @@ if (existsSync(SEED)) {
   try {
     execFileSync(
       npx,
-      ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss', '--schema', 'prisma/schema.sqlite.prisma'],
+      ['prisma', 'db', 'push', '--skip-generate', '--schema', 'prisma/schema.sqlite.prisma'],
       { cwd: REPO, stdio: 'inherit', env: { ...process.env, DATABASE_URL: 'file:../db/custom.db' } }
     )
   } catch (e) {
@@ -161,7 +162,7 @@ console.log('[ensure-seed] db/custom.db missing — creating empty seed from pri
 // prisma/db/custom.db with the full 21-table schema, zero rows.
 execFileSync(
   npx,
-  ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss', '--schema', 'prisma/schema.sqlite.prisma'],
+  ['prisma', 'db', 'push', '--skip-generate', '--schema', 'prisma/schema.sqlite.prisma'],
   { cwd: REPO, stdio: 'inherit', env: { ...process.env, DATABASE_URL: 'file:./db/custom.db' } }
 )
 

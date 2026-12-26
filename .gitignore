@@ -132,3 +132,6 @@ scripts/**/cover.pdf
 transport-stage*/
 overlay-v223/
 overlay-v224/
+
+# 50x-upgrade: agent resume state — never committed, never traced
+.agent-state/
