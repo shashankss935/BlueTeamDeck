@@ -36,43 +36,13 @@ import {
 const ROTATOR_LINES = ['Search the evidence', 'Challenge the story', 'Prove the verdict']
 
 function FrontLoader() {
-  const [pct, setPct] = useState(0)
-  const [done, setDone] = useState(true)
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem('btd-front-loader')) return
-      sessionStorage.setItem('btd-front-loader', '1')
-    } catch { /* private mode: still show once */ }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const start = performance.now()
-    let raf = 0
-    const step = (ts: number) => {
-      const p = Math.min(100, Math.round((ts - start) / 5.2))
-      setPct(p)
-      if (p >= 100) setTimeout(() => setDone(true), 160)
-      else raf = requestAnimationFrame(step)
-    }
-    const arm = requestAnimationFrame(() => {
-      setDone(false)
-      raf = requestAnimationFrame(step)
-    })
-    const cap = setTimeout(() => setDone(true), 1600)
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setDone(true) }
-    window.addEventListener('keydown', esc)
-    return () => { cancelAnimationFrame(arm); cancelAnimationFrame(raf); clearTimeout(cap); window.removeEventListener('keydown', esc) }
-  }, [])
-  if (done) return null
-  return (
-    <div className="btd-front-loader" role="status" aria-label="Loading BlueTeamDeck" onClick={() => setDone(true)}>
-      <div className="btd-front-loader-inner">
-        <RangeMark className="btd-front-loader-seal" animated />
-        <div className="btd-front-loader-name">BlueTeamDeck</div>
-        <div className="btd-front-loader-bar" aria-hidden><i style={{ width: `${pct}%` }} /></div>
-        <div className="btd-front-loader-pct">{pct}%</div>
-        <button type="button" className="btd-front-loader-skip" onClick={() => setDone(true)}>Skip</button>
-      </div>
-    </div>
-  )
+  // 50x-upgrade (Part 1.2): the fake progress overlay is retired. It
+  // intercepted the very first tap for up to 1.6 s (full-screen fixed
+  // z-60 over the landing buttons) while pretending to "load" a page
+  // that now paints instantly. Nothing is loading here — the landing is
+  // server-rendered and the split keeps its JS tiny — so an honest
+  // product ships no progress theatre at all.
+  return null
 }
 
 function Rotator() {
