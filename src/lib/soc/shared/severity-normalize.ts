@@ -87,3 +87,9 @@ export function normalizePairedTwinSeverities(): number {
  * verification sweep; measured value at fix time: 20. Importing this
  * module runs the pass exactly once (module init). */
 export const LEGACY_TWINS_NORMALIZED: number = normalizePairedTwinSeverities()
+
+// v50x §2.6 — the confidence-decorrelation pass boots in the SAME
+// chain (severity first: the confidence pass reads the drawn
+// severity; running it here means every process that boots the
+// severity pass boots this one too). Self-booting, idempotent.
+import './confidence-decorrelate'
