@@ -109,7 +109,8 @@ share ≥35%, v60 queue shape, distinctness gate).
   apply this one file via the GitHub web editor or a local git push, or
   grant the App workflow permissions. Remote CI stays red at install until
   then; every source gate is green locally.
-- **`VERIFICATION-REPORT-v256.md`** — push when convenient; zero code impact.
+- **`RESUME-PUSH-50x.md`** (this file) + `VERIFICATION-REPORT-v256.md` —
+  push when convenient; zero code impact.
 
 ## Push mechanics (the transcription-channel lessons, all learned twice)
 
