@@ -375,7 +375,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
             ) : (
               <Button
                 size="sm"
-                className="h-8 shrink-0 bg-sd-cobalt-deep px-3 text-[11px] font-bold text-white hover:opacity-90 disabled:opacity-100"
+                className="h-8 shrink-0 bg-sd-cobalt-btn px-3 text-[11px] font-bold text-sd-on-cobalt hover:opacity-90 disabled:opacity-100"
                 onClick={() => void completeLesson()}
                 disabled={!kcPassed}
                 title={kcPassed ? 'Mark this lesson complete' : `Pass the knowledge check (${KC_PASS}/${LESSON_KC_QUESTIONS}) to complete`}
@@ -675,7 +675,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                   </div>
                 </div>
                 <Button
-                  className="h-10 bg-sd-cobalt-deep px-5 text-[12.5px] font-bold text-white hover:opacity-90"
+                  className="h-10 bg-sd-cobalt-btn px-5 text-[12.5px] font-bold text-sd-on-cobalt hover:opacity-90"
                   onClick={() => void completeLesson()}
                   disabled={!kcPassed}
                 >
@@ -711,7 +711,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                   <ArrowRight className="h-4 w-4 shrink-0 text-sd-sec-dim transition-colors group-hover:text-sd-cobalt-text" />
                 </button>
               ) : exam ? (
-                <Button className="h-auto justify-end bg-sd-cobalt-deep p-4 text-[12.5px] font-bold text-white hover:opacity-90" onClick={() => onOpenExam(exam.id)}>
+                <Button className="h-auto justify-end bg-sd-cobalt-btn p-4 text-[12.5px] font-bold text-sd-on-cobalt hover:opacity-90" onClick={() => onOpenExam(exam.id)}>
                   <span className="flex items-center gap-2">
                     <FileSignature className="h-4 w-4" /> Take the {track.code} certification exam
                   </span>

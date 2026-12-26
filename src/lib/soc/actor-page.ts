@@ -20,7 +20,9 @@ export async function actorFromCookies(): Promise<Actor | null> {
   const token = jar.get(SESSION_COOKIE)?.value
   if (!token || token.length < 32) return null
   const session = await db.authSession.findUnique({ where: { id: sha256Hex(token) } })
-  if (!session || session.expiresAt.getTime() < Date.now()) return null
+  if (!session || session.refreshRotatedAt) return null
+  const abs = session.absoluteExpiresAt ?? session.expiresAt
+  if (session.expiresAt.getTime() < Date.now() || abs.getTime() < Date.now()) return null
   let guestAllowedModules: string[] | null = null
   if (session.isGuest) {
     const link = session.guestLinkId

@@ -21,17 +21,17 @@ export default async function WorkflowPage() {
   const actor = await actorFromCookies()
   if (!actor) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-sd-ink px-6 text-center text-sd-sec">
-        <h1 className="text-lg font-semibold tracking-tight">L1 → L2 Workflow Desk</h1>
-        <p className="max-w-md text-sm text-sd-sec-dim">
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-sd-base px-6 text-center text-sd-ink">
+        <h1 className="text-xl font-bold tracking-tight text-sd-ink">L1 → L2 Workflow Desk</h1>
+        <p className="max-w-md text-sm text-sd-sec-mid">
           The desk is session-walled — sign in to work the queue: intake, baseline, evidence pivots,
           verdict, the raise packet, then the L2 validation desk.
         </p>
-        <div className="flex gap-3 text-sm">
-          <Link href="/login" className="rounded-md border border-sd-cobalt-deep/60 px-4 py-2 hover:border-sd-cobalt hover:text-sd-on-cobalt">
+        <div className="flex flex-wrap justify-center gap-3 text-sm">
+          <Link href="/login" className="inline-flex min-h-[44px] items-center rounded-md bg-sd-cobalt-btn px-5 py-2 font-semibold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep">
             Log in
           </Link>
-          <Link href="/" className="rounded-md border border-sd-line px-4 py-2 text-sd-sec-mid hover:text-sd-sec">
+          <Link href="/" className="inline-flex min-h-[44px] items-center rounded-md border border-sd-line-soft bg-sd-surface px-5 py-2 font-medium text-sd-sec-strong hover:border-sd-cobalt/50 hover:text-sd-ink">
             Back to the landing page
           </Link>
         </div>

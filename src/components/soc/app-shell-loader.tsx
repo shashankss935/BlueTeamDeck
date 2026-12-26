@@ -33,7 +33,7 @@ const SocAppShell = dynamic(
     ssr: false,
     loading: () => (
       <div
-        className="flex min-h-screen items-center justify-center bg-sd-ink"
+        className="flex min-h-screen items-center justify-center bg-sd-base"
         role="status"
         aria-label="Loading BlueTeamDeck workspace"
       >

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { listAlertsNewestFirst } from '@/lib/soc/store'
+import { listAlertsNewestFirst, redactAlert } from '@/lib/soc/store'
 import { maybeAutoFeedTick } from '@/lib/soc/serverless-feed'
 import { guard } from '@/lib/soc/request-guard'
 
@@ -16,20 +16,9 @@ export async function GET(req: Request) {
   if (!g.ok) return g.response!
 
   try {
-    // v211: cold-boot parity with every other pool-derived route
-    // (/api/soc/state, alert/[id], search, intel/lookup all tick the
-    // deterministic feed first — v209). This route never did, so a cold
-    // isolate answered from the stale bundled snapshot only.
     maybeAutoFeedTick()
 
-    // v211 PERF: single-pass full-fidelity pool read. The old path built
-    // the ENTIRE platform state (the ~750 KB /api/soc/state payload —
-    // metrics, VM, catalogue, playbooks — all discarded) and then ran
-    // 100 individual getAlertById lookups on top. Strictly heavier than
-    // the state route itself, on a fresh cold isolate: a guaranteed
-    // timeout, and the #1 cause of the forever "Pulling mailbox…"
-    // spinner on the deployed site.
-    const full = listAlertsNewestFirst(100)
+    const full = listAlertsNewestFirst(100).map((a) => redactAlert(a))
 
     const mail = full
       .filter((a) => a.evidence?.email)
@@ -47,7 +36,6 @@ export async function GET(req: Request) {
           severity: a.severity,
           status: a.status,
           classification: a.classification,
-          // v24: server truth for the "reported" chip — read from the timeline
           phishReported: a.timeline.some((t) => t.text.startsWith('Phish report submitted')),
           receivedAt: a.createdAt,
           from: e.from,
@@ -59,23 +47,17 @@ export async function GET(req: Request) {
           dkim: e.dkim,
           dmarc: e.dmarc,
           deliveryStatus: e.deliveryStatus,
-          // v25: real sender telemetry for the RFC 5322 header view — the raw
-          // headers used to fabricate "gateway-logged" placeholders.
           senderIp: a.srcIP,
           senderGeo: a.enrichment?.srcGeo,
           senderAsn: a.enrichment?.srcASN,
-          // v211: guarded — a hydrated-from-seed record missing the field
-          // used to 500 the whole route.
           attachments: e.attachments ?? [],
           urls: e.urls,
           peers,
-          // v18: inline detonation cross-link — phishing alerts that also carry
-          // endpoint evidence expose their payload process tree right here.
           detonation: a.evidence?.endpoint
             ? {
                 deviceId: a.evidence.endpoint.deviceId,
                 os: a.evidence.endpoint.os,
-                sandboxVerdict: a.evidence.endpoint.sandboxVerdict,
+                sandboxVerdict: a.classification ? a.evidence.endpoint.sandboxVerdict : 'pending analyst disposition',
                 processTree: a.evidence.endpoint.processTree,
               }
             : undefined,
@@ -87,11 +69,7 @@ export async function GET(req: Request) {
       .slice(0, 24)
       .map((a) => {
         const ep = a.evidence!.endpoint!
-        // v211: every collection access guarded — one malformed hydrated
-        // record used to take the whole route down with a TypeError.
         const hashSet = new Set<string>([...(a.rawLog.match(/[a-f0-9]{64}/g) ?? []), ...(ep.files ?? []).map((f) => String(f.sha256))])
-        // v18 fix: template placeholders ("—") used to leak into the IOC list —
-        // only well-formed sha256 values are indicators.
         const hashes = Array.from(hashSet).filter((h) => /^[a-f0-9]{64}$/i.test(h))
         const domains = Array.from(
           new Set(
@@ -106,16 +84,23 @@ export async function GET(req: Request) {
             ),
           ),
         )
-        // v18: C2 / network indicators from the sandbox network evidence —
-        // the malware bench previously showed only file/registry artifacts.
+        // Neutral network indicators pre-verdict; verdicts revealed only after classification.
         const c2: string[] = []
         const net = a.evidence?.network
         if (net) {
-          for (const c of net.connections ?? []) {
-            if (/malicious|c2/i.test(c.verdict ?? '')) c2.push(`${c.proto} ${c.src} → ${c.dst}:${c.dstPort} — ${c.info} (${c.verdict ?? 'unverified'})`)
+          for (const c of (net.connections ?? []).slice(0, 6)) {
+            if (a.classification) {
+              if (/malicious|c2/i.test(c.verdict ?? '')) c2.push(`${c.proto} ${c.src} → ${c.dst}:${c.dstPort} — ${c.info} (${c.verdict ?? 'unverified'})`)
+            } else {
+              c2.push(`${c.proto} ${c.src} → ${c.dst}:${c.dstPort} — ${c.info}`)
+            }
           }
-          for (const d of net.dns ?? []) {
-            if (/malicious/i.test(d.verdict ?? '')) c2.push(`DNS ${d.query} → ${d.answer} (${d.verdict ?? 'unverified'})`)
+          for (const d of (net.dns ?? []).slice(0, 6)) {
+            if (a.classification) {
+              if (/malicious/i.test(d.verdict ?? '')) c2.push(`DNS ${d.query} → ${d.answer} (${d.verdict ?? 'unverified'})`)
+            } else {
+              c2.push(`DNS ${d.query} → ${d.answer}`)
+            }
           }
         }
         return {
@@ -124,9 +109,6 @@ export async function GET(req: Request) {
           title: a.title,
           type: a.type,
           status: a.status,
-          // v25: the bench disposition gate reads this — status alone flips to
-          // Escalated/Resolved after hand-off, which used to resurrect the
-          // disposition buttons on an already-classified case (API rejection).
           classification: a.classification,
           hostname: a.hostname,
           user: a.username,
@@ -134,7 +116,7 @@ export async function GET(req: Request) {
           deviceId: ep.deviceId,
           os: ep.os,
           loggedInUser: ep.loggedInUser,
-          sandboxVerdict: ep.sandboxVerdict,
+          sandboxVerdict: a.classification ? ep.sandboxVerdict : 'pending analyst disposition',
           attackId: a.mitreId,
           attackName: a.mitreName,
           processTree: ep.processTree,
@@ -147,8 +129,7 @@ export async function GET(req: Request) {
       })
 
     const authFails = mail.filter((m) => /fail/i.test(m.dmarc)).length
-    const detonated = mail.reduce((n, m) => n + (m.attachments ?? []).filter((x) => /malicious|ransom|crypto/i.test(x.sandboxVerdict)).length, 0)
-    // v22: newest mail first — the queue reads like a live mailbox
+    const detonated = mail.reduce((n, m) => n + (m.attachments ?? []).length, 0)
     mail.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
     malware.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 

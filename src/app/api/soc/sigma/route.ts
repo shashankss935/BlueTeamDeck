@@ -95,8 +95,10 @@ export async function PUT(req: NextRequest) {
   if (!g.ok) return g.response ?? new Response('guard rejected', { status: 400 })
   try {
     const body = (g.body ?? {}) as { rules?: Array<{ title?: string; tags?: string[] }> }
-    const rules = (body.rules ?? [])
+    const rawRules = Array.isArray(body.rules) ? body.rules : []
+    const rules = rawRules
       .slice(0, 100)
+      .filter((r): r is { title?: string; tags?: string[] } => !!r && typeof r === 'object')
       .map((r) => ({ title: String(r.title ?? 'saved rule').slice(0, 120), tags: Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string').slice(0, 40) : [] }))
     const coverage = sigmaCoverage(rules)
     return NextResponse.json({

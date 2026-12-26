@@ -534,7 +534,7 @@ export function AdminConsole() {
                 ))}
               </ul>
               <p className="mt-1.5 text-[10px] text-sd-sec-mid">
-                Google sign-in lights up when GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are set; Apple needs its four values. ADMIN_EMAIL is the one-time sole-admin bootstrap claim. Set them in your deploy platform&apos;s environment and redeploy — the login screen updates itself, honestly.
+                Google sign-in lights up when GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are set; Apple needs its four values. ADMIN_EMAIL is the one-time sole-admin bootstrap claim (promoted only via verified OAuth sign-in, or password signup if ADMIN_ALLOW_PASSWORD_BOOTSTRAP=1 is temporarily set). Set them in your deploy platform&apos;s environment and redeploy — the login screen updates itself, honestly.
               </p>
             </div>
             <p className="font-mono text-[9px] text-sd-sec-dim">runtime-error summaries and the audit ledger live in the panels below / the admin ledger surface — the counts here come from the same canonical rows.</p>

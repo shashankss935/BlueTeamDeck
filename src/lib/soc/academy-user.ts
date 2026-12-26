@@ -22,7 +22,7 @@
 // Anonymous requests never enter this module (callers pass null and
 // keep the singleton store behavior exactly as before).
 // ============================================================
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
 import { ACHIEVEMENTS } from '@/lib/soc/academy'
 import { ACADEMY_TRACKS } from '@/lib/soc/academy-curriculum'
@@ -282,10 +282,15 @@ export async function createExamAttempt(user: Actor, examId: string, mode: 'prac
 }
 
 /** Autosave — ownership-checked (id AND userId) so one user can never touch another's draft. */
-export async function saveExamDraft(user: Actor, attemptId: string, answers: unknown, flags: unknown, elapsedSec: number): Promise<boolean> {
+export async function saveExamDraft(user: Actor, attemptId: string, answers: unknown, flags: unknown, elapsedSec: number, pbqDraft?: unknown): Promise<boolean> {
   const r = await db.examAttempt.updateMany({
     where: { id: attemptId, userId: user.id, status: 'open' },
-    data: { answers: JSON.stringify(answers), flags: JSON.stringify(flags), elapsedSec },
+    data: {
+      answers: JSON.stringify(answers),
+      flags: JSON.stringify(flags),
+      elapsedSec,
+      ...(pbqDraft !== undefined ? { pbqDraft: JSON.stringify(pbqDraft) } : {}),
+    },
   })
   return r.count > 0
 }
@@ -323,9 +328,9 @@ export async function openExamAttemptFor(user: Actor, attemptId: string) {
 }
 
 // ---------------- certificates ----------------
-/** CRED-XXXXXXXXXX — public credential id (uppercase hex, collision-safe by PK). */
+/** CRED-XXXXXXXXXX — public credential id (CSPRNG uppercase hex, collision-safe by PK). */
 function newCredentialId(): string {
-  return `CRED-${Array.from({ length: 10 }, () => '0123456789ABCDEF'[Math.floor(Math.random() * 16)]).join('')}`
+  return `CRED-${randomBytes(5).toString('hex').toUpperCase()}`
 }
 
 export async function issueCertificateFor(

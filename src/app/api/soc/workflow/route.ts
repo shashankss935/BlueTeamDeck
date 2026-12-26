@@ -206,6 +206,18 @@ export async function POST(req: NextRequest) {
     }
 
     if (op === 'expert-diff') {
+      const alertId = typeof body.alertId === 'string' ? body.alertId : ''
+      if (!alertId) {
+        return NextResponse.json({ ok: false, message: 'alertId required — expert diff is available after closure' }, { status: 400 })
+      }
+      const wfRow = await db.workflowAlert.findUnique({ where: { alertId }, select: { userId: true, status: true } })
+      if (!wfRow || wfRow.userId !== who.id) {
+        return NextResponse.json({ ok: false, message: 'alert not found' }, { status: 404 })
+      }
+      const revealAllowed = ['CLOSED', 'POST_INCIDENT_REVIEW', 'L1_CLOSED_FP', 'L1_CLOSED_BTP', 'REJECTED', 'DOWNGRADED'].includes(wfRow.status)
+      if (!revealAllowed) {
+        return NextResponse.json({ ok: false, message: 'expert diff is locked until this case is closed' }, { status: 403 })
+      }
       const via_ = Array.isArray(body.via) ? body.via as string[] : []
       const pinned = Array.isArray(body.pinnedEventIds) ? body.pinnedEventIds as string[] : []
       const bundle = drawBundle(typeof body.family === 'string' ? body.family : 'session-token-replay',
@@ -214,7 +226,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         diff: buildExpertDiff({ via: via_, pinnedEventIds: pinned }, { events: bundle.fullChain }),
-      })
+      }, { headers: { 'Cache-Control': 'no-store' } })
     }
 
     return NextResponse.json({ ok: false, message: 'unknown op' }, { status: 400 })

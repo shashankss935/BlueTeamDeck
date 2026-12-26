@@ -995,7 +995,7 @@ export function TriageView() {
   // v33: bulk-selection set (alert ids)
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
-  const guided = progress?.guidedMode ?? true
+  const guided = guideMode !== 'solo' && (progress?.guidedMode ?? true)
   // v13: analyst-level focus — persisted locally, changes queue filtering + coaching
   // (lazy initializer reads localStorage — safe on client components)
   const [level, setLevel] = useState<LevelFocus>(() => {

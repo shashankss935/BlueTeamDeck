@@ -68,7 +68,7 @@ export async function GET(req: NextRequest) {
         disabled: true, createdAt: true, lastLoginAt: true,
       },
     }),
-    db.authSession.findMany({ where: { expiresAt: { gt: now } }, select: { userId: true } }),
+    db.authSession.findMany({ where: { expiresAt: { gt: now }, refreshRotatedAt: null }, select: { userId: true } }),
     // per-user profiles are AnalystProfile rows keyed `user:<userId>` (academy-user.ts)
     db.analystProfile.findMany({ where: { id: { startsWith: 'user:' } }, select: { id: true, xp: true } }),
     db.examAttempt.groupBy({ by: ['userId'], _count: { _all: true } }),
@@ -156,7 +156,10 @@ export async function POST(req: NextRequest) {
     })
     await revokeUserSessions(target.id)
     await audit(actor.id, 'reset-password', target.id, 'temporary password issued, sessions revoked')
-    return NextResponse.json({ ok: true, temporaryPassword: temp, mustChange: false })
+    return NextResponse.json(
+      { ok: true, temporaryPassword: temp, mustChange: false },
+      { headers: { 'cache-control': 'no-store' } },
+    )
   }
 
   if (b.action === 'promote' || b.action === 'demote') {
@@ -165,8 +168,12 @@ export async function POST(req: NextRequest) {
     if (!target) return NextResponse.json({ error: 'user not found' }, { status: 404 })
     if (b.action === 'promote') {
       // the exactly-one-bootstrap is over: promotion is an explicit
-      // admin action now. Guard: promoting an already-admin is a no-op.
+      // admin action now. Guard: promoting an already-admin is a no-op;
+      // disabled or email-less (guest) accounts cannot be promoted.
       if (target.role === 'ADMIN') return NextResponse.json({ ok: true, role: 'ADMIN' })
+      if (target.disabled || !target.email) {
+        return NextResponse.json({ error: 'cannot promote a disabled or guest/email-less account' }, { status: 409 })
+      }
       await db.user.update({ where: { id: target.id }, data: { role: 'ADMIN' } })
       await audit(actor.id, 'promote', target.id, 'promoted to ADMIN')
       return NextResponse.json({ ok: true, role: 'ADMIN' })

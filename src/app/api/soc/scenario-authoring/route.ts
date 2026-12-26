@@ -39,7 +39,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  void req
+  const g = await guard(req, { route: 'scenario-authoring', auth: 'user' })
+  if (!g.ok) return g.response!
   return NextResponse.json({
     accepts: ['yaml-subset', 'json'],
     shape: { key: 'string', label: 'string', stages: 'array of { key, sources, expectedFinding, verdict }' },

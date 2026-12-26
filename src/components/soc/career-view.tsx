@@ -548,7 +548,7 @@ export function CareerView() {
                               <p className="min-w-0 flex-1 text-[11px] leading-relaxed text-sd-sec"><span className="font-bold uppercase tracking-wider text-sd-sec-mid">Day to day: </span>{t.reality}</p>
                               {/* v26: persisted goal role — drives the next-action engine */}
                               <Button size="sm" variant={goalTrack === t.id ? 'default' : 'outline'}
-                                className={cn('h-7 shrink-0 px-2.5 text-[10px] font-bold', goalTrack === t.id ? 'bg-sd-cobalt-btn-deep text-white hover:bg-sd-cobalt' : 'border-sd-cobalt/50 text-sd-cobalt-dim hover:bg-sd-cobalt/10 dark:text-sd-cobalt-fixed-text')}
+                                className={cn('h-7 shrink-0 px-2.5 text-[10px] font-bold', goalTrack === t.id ? 'bg-sd-cobalt-btn-deep text-sd-on-cobalt hover:bg-sd-cobalt-btn' : 'border-sd-cobalt/50 text-sd-cobalt-dim hover:bg-sd-cobalt/10 dark:text-sd-cobalt-fixed-text')}
                                 onClick={() => void setGoal(goalTrack === t.id ? null : t.id)}
                                 title={goalTrack === t.id ? 'Clear this goal role' : 'Make this my goal role — "Do this next" then serves this track (persisted)'}>
                                 <Target className="mr-1 h-3 w-3" /> {goalTrack === t.id ? 'Goal set — clear' : 'Set as my goal'}

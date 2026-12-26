@@ -193,8 +193,8 @@ describe('#11 Cold Cases', () => {
     expect(fresh.title).toBe(`Cold case reopened: ${snap.title}`)
     const retro = fresh.enrichment.intelHits.find((h) => h.source.includes('retro'))
     expect(retro).toBeTruthy()
-    expect(retro!.verdict).toContain('flagged')
-    expect(retro!.confidence).toBe('High')
+    expect(retro!.verdict).toContain('retrospective')
+    expect(retro!.confidence).toBe('Medium')
   })
 
   test('archive is capped', () => {

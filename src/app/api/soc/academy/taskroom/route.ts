@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const gate = await guard(req, { route: 'taskroom', limit: 60, windowMs: 60_000 })
+  const gate = await guard(req, { route: 'taskroom', limit: 30, windowMs: 60_000 })
   if (!gate.ok) return gate.response!
   const body = (gate.body ?? {}) as { lesson?: string; qIndex?: number; answer?: number }
   const lessonId = body.lesson ?? ''
@@ -62,19 +62,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, message: 'invalid question/answer' }, { status: 400 })
   }
 
+  // Enforce module unlock chain BEFORE answering (prevents pre-unlock answer probing).
+  const actor = gate.actor ?? await userForRequest(req)
+  const prereq = await gateLesson(lessonId, actor)
+  if (!prereq.ok) return NextResponse.json({ ok: false, locked: true, message: prereq.message }, { status: 403 })
+
   const q = entry.questions[qIndex]!
   if (answer !== q.answer) {
     // wrong answers stay retryable; the canonical answer only ships
     // with a correct attempt's graded result
     return NextResponse.json({ ok: true, credited: false, result: { correct: false } })
   }
-
-  // v213 (G6): the module unlock chain is enforced server-side BEFORE any
-  // credit banks. Wrong answers stay free to submit (retryable) — only the
-  // EARNING path is gated.
-  const actor = await userForRequest(req)
-  const prereq = await gateLesson(lessonId, actor)
-  if (!prereq.ok) return NextResponse.json({ ok: false, locked: true, message: prereq.message }, { status: 403 })
 
   const result: QuizGradeResult = {
     correct: true,

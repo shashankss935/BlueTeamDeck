@@ -23,7 +23,9 @@ export const dynamic = 'force-dynamic'
  *      flags, elapsed seconds).
  */
 export async function GET(req: NextRequest) {
-  const actor = await userForRequest(req)
+  const gate = await guard(req, { route: 'exam-attempt', limit: 60, windowMs: 60_000 })
+  if (!gate.ok) return gate.response!
+  const actor = gate.actor ?? await userForRequest(req)
   if (!actor) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
   const p = new URL(req.url).searchParams
   const openId = p.get('open')
@@ -35,6 +37,7 @@ export async function GET(req: NextRequest) {
       attempt: {
         id: row.id, examId: row.examId, mode: row.mode, seed: row.seed, elapsedSec: row.elapsedSec,
         answers: row.answers ? JSON.parse(row.answers) : null,
+        pbq: row.pbqDraft ? JSON.parse(row.pbqDraft) : null,
         flags: row.flags ? JSON.parse(row.flags) : null,
       },
     })
@@ -55,14 +58,14 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const gate = await guard(req, { route: 'exam-attempt', limit: 12, windowMs: 60_000, maxBodyBytes: 131_072 })
   if (!gate.ok) return gate.response!
-  const actor = await userForRequest(req)
+  const actor = gate.actor ?? await userForRequest(req)
   if (!actor) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
   const b = (gate.body ?? {}) as Record<string, unknown>
   if (b.action !== 'save' || typeof b.attemptId !== 'string') {
     return NextResponse.json({ ok: false, message: 'invalid save request' }, { status: 400 })
   }
   const ok = await saveExamDraft(actor, b.attemptId, b.answers ?? null, b.flags ?? null,
-    Number.isInteger(b.elapsedSec) ? (b.elapsedSec as number) : 0)
+    Number.isInteger(b.elapsedSec) ? (b.elapsedSec as number) : 0, b.pbq ?? undefined)
   if (!ok) return NextResponse.json({ ok: false, message: 'attempt not found, closed or not yours' }, { status: 404 })
   return NextResponse.json({ ok: true })
 }

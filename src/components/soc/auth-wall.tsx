@@ -14,10 +14,11 @@
 //   • Continue with Apple  (only when configured — honest hidden state)
 // ============================================================
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, Moon, Sun } from 'lucide-react'
+import { useTheme } from 'next-themes'
 import { RangeMark } from './logo'
 import { cn } from '@/lib/utils'
 import {
@@ -25,6 +26,24 @@ import {
   type AccountIdentity,
 } from '@/lib/soc/account-scope'
 
+const emptySubscribe = () => () => {}
+
+function FrontThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme()
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
+  const isDark = mounted ? resolvedTheme === 'dark' : true
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(isDark ? 'light' : 'dark')}
+      className="btd-front-ghost btd-front-theme-btn"
+      aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+      title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+    >
+      {isDark ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
+    </button>
+  )
+}
 
 /* ---------------- combined front home + login design ----------------
    Approved combined demo (Gemini placement + ChatGPT honesty/spacing +
@@ -98,7 +117,7 @@ function ProofPreview() {
               return (
                 <button key={id} type="button" className="btd-front-ev" aria-pressed={on} onClick={() => toggle(id)}>
                   {on ? <span className="btd-front-pin">PINNED</span> : null}
-                  {title}
+                  <span>{title}</span>
                   <small>{sub}</small>
                 </button>
               )
@@ -111,7 +130,7 @@ function ProofPreview() {
           <b>{pinned.size === 0 ? 'No evidence pinned yet' : `${pinned.size} piece${pinned.size === 1 ? '' : 's'} of evidence pinned`}</b>
           <span>Verdict unlocks after proof is pinned — never before.</span>
         </div>
-        <span className="btd-front-lock">Prove your verdict · LOCKED</span>
+        <span className="btd-front-lock">{pinned.size === 0 ? 'Prove your verdict · LOCKED' : 'Ready to falsify'}</span>
       </div>
     </div>
   )
@@ -142,10 +161,11 @@ export function LandingView() {
       <FrontLoader />
       <header className="btd-front-header">
         <div className="btd-front-wrap btd-front-bar">
-          <div className="btd-front-brand">
+          <Link href="/" className="btd-front-brand">
             <RangeMark className="btd-front-brand-seal" />
             <span><b>BlueTeamDeck</b><small>SOC analyst training</small></span>
-          </div>
+          </Link>
+          <FrontThemeToggle />
           <button type="button" className="btd-front-ghost" onClick={() => go('/login')}>Log in</button>
           <button type="button" className="btd-front-ghost" onClick={() => go('/signup')}>Create account</button>
         </div>
@@ -156,9 +176,9 @@ export function LandingView() {
             <p className="btd-front-eyebrow">Hands-on SOC training</p>
             <h1 className="btd-front-h1">
               {words.map((w, i) => (
-                <span key={w + i} className="btd-front-w" style={{ animationDelay: `${i * 0.11}s` }}>{w} </span>
+                <span key={w + i} className="btd-front-w" style={{ animationDelay: `${i * 0.08}s` }}>{w}</span>
               ))}
-              <span className="btd-front-w btd-front-signal" style={{ animationDelay: '0.58s' }}>not guessing them.</span>
+              <span className="btd-front-w btd-front-signal" style={{ animationDelay: '0.44s' }}>not guessing them.</span>
             </h1>
             <p className="btd-front-lede">Work real-style alerts the way a SOC analyst does: search the evidence yourself, pin the proof for and against, then commit your verdict.</p>
             <ul className="btd-front-chips">
@@ -170,7 +190,10 @@ export function LandingView() {
               <button type="button" className="btd-front-btn-main" onClick={() => go('/signup')}>Start learning →</button>
               <button type="button" className="btd-front-btn-alt" onClick={() => go('/login')}>Log in</button>
             </div>
-            <p className="btd-front-signin-note">{providers.google || providers.apple ? 'Email, Google or Apple sign-in.' : 'Email sign-in.'} Certificates verifiable at /verify.</p>
+            <p className="btd-front-signin-note">
+              {providers.google || providers.apple ? 'Email, Google or Apple sign-in.' : 'Email sign-in.'}{' '}
+              Certificates verifiable at <Link href="/verify">/verify</Link>.
+            </p>
           </div>
           <ProofPreview />
         </div>
@@ -179,11 +202,11 @@ export function LandingView() {
           <h2 id="btd-flow-title" className="btd-front-h2">Evidence → Proof → Verdict</h2>
           <p className="btd-front-sub">One calm loop, repeated until it becomes instinct. No answer is handed to you — you build the case.</p>
           <div className="btd-front-steps">
-            <article className="btd-front-step"><span className="btd-front-k">Evidence</span><h3>Search it yourself</h3>
+            <article className="btd-front-step"><span className="btd-front-k">01 · Evidence</span><h3>Search it yourself</h3>
               <p>Search identity, mail, network and logs yourself — like a real shift, not a quiz.</p></article>
-            <article className="btd-front-step"><span className="btd-front-k">Proof</span><h3>Pin for and against</h3>
+            <article className="btd-front-step"><span className="btd-front-k">02 · Proof</span><h3>Pin for and against</h3>
               <p>Pin what supports the alert, what argues against it, and what is still unknown.</p></article>
-            <article className="btd-front-step"><span className="btd-front-k">Verdict</span><h3>Commit with confidence</h3>
+            <article className="btd-front-step"><span className="btd-front-k">03 · Verdict</span><h3>Commit with confidence</h3>
               <p>Run the falsification check, set your confidence, then commit. Debrief follows.</p></article>
           </div>
         </section>
@@ -192,17 +215,22 @@ export function LandingView() {
           <h2 id="btd-workspaces-title" className="btd-front-h2">One workspace, every analyst skill</h2>
           <p className="btd-front-sub">Alerts, identity, mail, network, detection rules, academy lessons and spoken interview practice — all built around the same evidence-first habit.</p>
           <ul className="btd-front-workspaces">
-            {['Alert Triage','Identity & Entra ID','Mail & Malware','Network Monitor','Threat Hunt','Sigma Rules','Cold Cases','Link Analysis','SIEM Terminal','Academy','Interview Room','Career Progress'].map((w) => <li key={w}>{w}</li>)}
+            {['Alert Triage','Identity & Entra ID','Mail & Malware','Network Monitor','Threat Hunt','Sigma Rules','Cold Cases','Link Analysis','SIEM Terminal','Academy','Interview Room','Career Progress'].map((w, i) => (
+              <li key={w}>
+                <span className="btd-front-ws-num">{String(i + 1).padStart(2, '0')}</span>
+                <span>{w}</span>
+              </li>
+            ))}
           </ul>
           <div className="btd-front-cta">
-            <button type="button" className="btd-front-btn-main" onClick={() => go('/signup')}>Create free account</button>
+            <button type="button" className="btd-front-btn-main" onClick={() => go('/signup')}>Create account</button>
             <button type="button" className="btd-front-btn-alt" onClick={() => go('/login')}>I already have an account</button>
           </div>
         </section>
 
         <footer className="btd-front-footer">
           <span>BlueTeamDeck — SOC Training</span>
-          <span>Evidence first. Verdict second.</span>
+          <span><Link href="/verify">Verify certificate</Link> · Evidence first. Verdict second.</span>
         </footer>
       </main>
     </div>
@@ -319,12 +347,14 @@ export function LandingShell({ children }: { children: React.ReactNode }) {
 function AuthShell({ title, subtitle, mode, children }: { title: string; subtitle: string; mode: 'login' | 'signup'; children: React.ReactNode }) {
   return (
     <div className="btd-front btd-front-auth">
-      <FrontLoader />
       <main className="btd-front-auth-main btd-front-auth-grid">
         <section className="btd-front-welcome">
-          <div className="btd-front-brand">
-            <RangeMark className="btd-front-brand-seal" />
-            <span><b>BlueTeamDeck</b><small>SOC analyst training</small></span>
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/" className="btd-front-brand">
+              <RangeMark className="btd-front-brand-seal" />
+              <span><b>BlueTeamDeck</b><small>SOC analyst training</small></span>
+            </Link>
+            <FrontThemeToggle />
           </div>
           <h2>Welcome back to the deck.</h2>
           <p>Your queue, your progress and your next lesson are exactly where you left them.</p>
@@ -399,20 +429,20 @@ export function LoginView({ currentUser = null }: { currentUser?: AccountIdentit
   return (
     <AuthShell mode="login" title="Log in" subtitle="Continue your SOC training. You will stay signed in for at least 10 days.">
       {currentUser ? <SignedInAccountPanel user={currentUser} /> : (<>
-      <form onSubmit={submit} className="space-y-3" noValidate>
+      <form onSubmit={submit} className="space-y-3.5" noValidate>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Email</span>
+          <span className="mb-1.5 block font-semibold">Email</span>
           <input
+            type="email"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             autoComplete="username"
             autoFocus
             required
-            className="h-10 w-full rounded-md border border-sd-line-soft bg-sd-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Password</span>
+          <span className="mb-1.5 block font-semibold">Password</span>
           <div className="relative">
             <input
               type={showPw ? 'text' : 'password'}
@@ -422,16 +452,16 @@ export function LoginView({ currentUser = null }: { currentUser?: AccountIdentit
               onBlur={() => setCapsOn(false)}
               autoComplete="current-password"
               required
-              className="h-10 w-full rounded-md border border-sd-line-soft bg-sd-surface px-3 pr-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
+              className="pr-12"
             />
-            <button type="button" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'hide password' : 'show password'} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-sd-sec-mid hover:text-sd-ink">
+            <button type="button" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'hide password' : 'show password'} className="btd-front-pw-toggle">
               {showPw ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
             </button>
           </div>
-          {capsOn ? <span role="status" className="mt-1 block font-mono text-[9.5px] text-sd-orange-ink">caps lock is on</span> : null}
+          {capsOn ? <span role="status" className="mt-1 block font-mono text-[11px] font-semibold btd-front-pw-hint">Caps Lock is on</span> : null}
         </label>
         {msg ? (
-          <p role="alert" className={cn('rounded border px-3 py-2 text-[12px]', msg.kind === 'error' ? 'border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 text-sd-sevcrit' : 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text')}>
+          <p role="alert" className={cn('rounded-lg border px-3 py-2 text-[13px] font-medium', msg.kind === 'ok' && 'btd-front-msg-ok')}>
             {msg.text}
           </p>
         ) : null}
@@ -442,8 +472,8 @@ export function LoginView({ currentUser = null }: { currentUser?: AccountIdentit
       <div className="mt-5">
         <ProviderButtons providers={providers} />
       </div>
-      <p className="mt-5 border-t border-sd-line pt-3 text-center text-[12px] text-sd-sec-mid">
-        New to the range? <a href="/signup" className="font-semibold text-sd-cobalt-text underline decoration-sd-cobalt/40 underline-offset-2 hover:decoration-sd-cobalt-deep">Create an account</a>
+      <p className="mt-5 border-t border-sd-line/40 pt-3 text-center text-[13px]">
+        New to the range? <a href="/signup">Create an account</a>
       </p>
       </>)}
     </AuthShell>
@@ -454,7 +484,6 @@ export function LoginView({ currentUser = null }: { currentUser?: AccountIdentit
 
 export function SignupView({ currentUser = null }: { currentUser?: AccountIdentity | null } = {}) {
   const providers = useProviders()
-  const router = useRouter()
   const [email, setEmail] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
@@ -497,9 +526,9 @@ export function SignupView({ currentUser = null }: { currentUser?: AccountIdenti
   return (
     <AuthShell mode="signup" title="Create account" subtitle="Email + password (10+ characters). Your Academy progress, exam attempts and certificates save to your account.">
       {currentUser ? <SignedInAccountPanel user={currentUser} /> : (<>
-      <form onSubmit={submit} className="space-y-3" noValidate>
+      <form onSubmit={submit} className="space-y-3.5" noValidate>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Email</span>
+          <span className="mb-1.5 block font-semibold">Email</span>
           <input
             type="email"
             value={email}
@@ -507,21 +536,19 @@ export function SignupView({ currentUser = null }: { currentUser?: AccountIdenti
             autoComplete="email"
             autoFocus
             required
-            className="h-10 w-full rounded-md border border-sd-line-soft bg-sd-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Display name <span className="text-sd-sec-dim">(optional)</span></span>
+          <span className="mb-1.5 block font-semibold">Display name <span className="btd-front-opt">(optional)</span></span>
           <input
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             autoComplete="nickname"
             maxLength={60}
-            className="h-10 w-full rounded-md border border-sd-line-soft bg-sd-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-sd-sec-mid">Password</span>
+          <span className="mb-1.5 block font-semibold">Password</span>
           <div className="relative">
             <input
               type={showPw ? 'text' : 'password'}
@@ -530,16 +557,16 @@ export function SignupView({ currentUser = null }: { currentUser?: AccountIdenti
               autoComplete="new-password"
               required
               minLength={10}
-              className="h-10 w-full rounded-md border border-sd-line-soft bg-sd-surface px-3 pr-10 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70"
+              className="pr-12"
             />
-            <button type="button" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'hide password' : 'show password'} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-sd-sec-mid hover:text-sd-ink">
+            <button type="button" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'hide password' : 'show password'} className="btd-front-pw-toggle">
               {showPw ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
             </button>
           </div>
-          <span className="mt-1 block font-mono text-[9.5px] text-sd-sec-dim">at least 10 characters — long passphrases welcome</span>
+          <span className="mt-1.5 block font-mono btd-front-pw-hint">At least 10 characters — long passphrases welcome.</span>
         </label>
         {msg ? (
-          <p role="alert" className={cn('rounded border px-3 py-2 text-[12px]', msg.kind === 'error' ? 'border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/10 text-sd-sevcrit' : 'border-sd-mint/40 bg-sd-mint/10 text-sd-mint-text')}>
+          <p role="alert" className={cn('rounded-lg border px-3 py-2 text-[13px] font-medium', msg.kind === 'ok' && 'btd-front-msg-ok')}>
             {msg.text}
           </p>
         ) : null}
@@ -550,8 +577,8 @@ export function SignupView({ currentUser = null }: { currentUser?: AccountIdenti
       <div className="mt-5">
         <ProviderButtons providers={providers} />
       </div>
-      <p className="mt-5 border-t border-sd-line pt-3 text-center text-[12px] text-sd-sec-mid">
-        Already registered? <a href="/login" className="font-semibold text-sd-cobalt-text underline decoration-sd-cobalt/40 underline-offset-2 hover:decoration-sd-cobalt-deep">Log in</a>
+      <p className="mt-5 border-t border-sd-line/40 pt-3 text-center text-[13px]">
+        Already registered? <a href="/login">Log in</a>
       </p>
       </>)}
     </AuthShell>

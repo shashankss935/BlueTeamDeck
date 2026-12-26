@@ -442,7 +442,11 @@ export function TerminalView() {
           // v13: verdict-neutral pre-classification — multi-engine consensus is
           // only revealed once the analyst has committed a disposition.
           const detections = a.classification
-            ? (a.classificationCorrect ? '42/72 — MALICIOUS' : '0/72 — no consensus on this sample')
+            ? (a.groundTruth === 'True Positive'
+              ? '42/72 — MALICIOUS'
+              : a.groundTruth === 'Benign True Positive'
+                ? '0/72 — benign / dual-use tool (authorized context)'
+                : '0/72 — no consensus on this sample')
             : 'analysis queued across 72 engines — consensus pending (re-run after disposition)'
           out(`${rest} (from ${a.id})\n  detections: ${detections}\n  family: ${a.type}\n  first seen: today (this session)\n  related alert: ${a.id} — ${a.title}`)
         } else {

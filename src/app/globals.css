@@ -1200,8 +1200,8 @@ html[data-textsize='lg'] { font-size: 17.5px; }
 @media print {
   body { background: #ffffff !important; }
   body::before { display: none !important; }
-  body * { visibility: hidden; }
-  .aar-print, .aar-print * { visibility: visible; }
+  body:has(.aar-print) * { visibility: hidden; }
+  body:has(.aar-print) .aar-print, body:has(.aar-print) .aar-print * { visibility: visible; }
   .aar-print { position: absolute; left: 0; top: 0; width: 100%; border-radius: 0 !important; border: 0 !important; box-shadow: none !important; background: #ffffff !important; }
   .no-print { display: none !important; }
   .aar-avoid-break { break-inside: avoid; page-break-inside: avoid; }

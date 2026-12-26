@@ -248,6 +248,45 @@ function drawIps(ctx?: ChainContext): { extIP: string; intIP: string } {
 // local handles (imported lazily to avoid cycles in tree-shaken builds)
 import { EXTERNAL_IPS as EXTERNAL_IPS_SAFE, INTERNAL_IPS as INTERNAL_IPS_SAFE, MALICIOUS_DOMAINS as DOMS_SAFE, enrichmentFor } from './ids'
 
+/** Clean legacy pattern rawLog quirks at compile time: real ISO ts, real
+ *  non-hash artifact names, zero disposition= spoilers, ASCII arrows. */
+function normalizePatternRawLog(raw: string, d: PatternDraw, spec: PatternSpec, tsIso: string, tsPrevIso: string): string {
+  const procName = pick(['rundll32.exe', 'powershell.exe', 'updater.exe', 'svchost.exe', 'curl', 'python3'])
+  const docName = pick(['Q4_Forecast.docm', 'Invoice_8821.xlsm', 'Vendor_Terms.docm', 'HR_Policy.lnk'])
+  const runkeyVal = pick(['OneDriveSyncSvc', 'TeamsUpdateHelper', 'AudioDriverHost', 'EdgeUpdaterTask'])
+  const cleaned = raw
+    .replace(/\bts=\{sha8\}/g, `ts="${tsIso}"`)
+    .replace(/\bwriter=\{sha8\}/g, `writer="${procName}"`)
+    .replace(/\breader=\{sha8\}/g, `reader="${procName}"`)
+    .replace(/\bprocess=\{sha8\}/g, `process="${procName}"`)
+    .replace(/\bbinary=\{sha8\}/g, `binary="${procName}"`)
+    .replace(/\binjector=\{sha8\}/g, `injector="${procName}"`)
+    .replace(/\bdoc=\{sha8\}/g, `doc="${docName}"`)
+    .replace(/\bmacro_ran=\{sha8\}/g, `macro_ran="${docName}"`)
+    .replace(/\bclsid="\{sha12\}"/g, `clsid="8F4A2C1D-9B3E-4E7A-A1D2-5C6B7E8F9A0B"`)
+    .replace(/\bserial=\{sha12\}/g, `serial="SN-${d.sha.slice(0, 8).toUpperCase()}"`)
+    .replace(/\bpayload=\{sha8\}/g, `payload="stage2_${d.sha.slice(0, 6)}.bin"`)
+    .replace(/\bfetched=\{sha8\}/g, `fetched="https://${d.domain}/assets/${d.sha.slice(0, 6)}.bin"`)
+    .replace(/\bartifact=\{sha8\}/g, `artifact="pkg_${d.sha.slice(0, 6)}.tar.gz"`)
+    .replace(/\brunkey="\{sha8\}"/g, `runkey="${runkeyVal}"`)
+    .replace(/\bredirected_to="\{sha8\}"/g, `redirected_to="HKCU\\\\Software\\\\Classes\\\\${runkeyVal}"`)
+    .replace(/\bpoisoned_layer="\{sha8\}"/g, `poisoned_layer="sha256:${d.sha.slice(0, 16)}"`)
+    .replace(/\s*\bdisposition=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\bverdict=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/→/g, '->')
+    .replace(/−/g, '-')
+    .replace(/  +/g, ' ')
+    .trim()
+  const rendered = subst(cleaned, d)
+    // Ensure blocked= never renders negative arithmetic (e.g. n1 - n2 - n3)
+    .replace(/\bblocked=-\d+/g, 'blocked=0')
+  // Upgrade single-line telemetry to a correlated 2-line sensor record (preserve JSON rawLogs)
+  if (rendered.includes('\n') || rendered.trimStart().startsWith('{')) return rendered
+  const sensor = spec.source.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const contextLine = `ts="${tsPrevIso}" ${sensor} host="${d.host}" user="${d.user}" src_ip="${d.extIP}" dst_ip="${d.intIP}" rule="${spec.meta?.rule ?? spec.type}" phase="context" count=${d.count2}`
+  return `${contextLine}\n${rendered}`
+}
+
 /** compile one PatternSpec into an AlertTemplate */
 export function compilePattern(spec: PatternSpec): AlertTemplate {
   // register side-tables once per key (idempotent)
@@ -271,7 +310,14 @@ export function compilePattern(spec: PatternSpec): AlertTemplate {
       sha: hex(64),
       domain: ctx?.domain ?? pick(DOMS_SAFE),
     }
+    const tsIso = logTs(rr(1, 10))
+    const tsPrevIso = logTs(rr(12, 90))
     const title = spec.titles[Math.floor(rand() * spec.titles.length)]
+    // Avoid same-host lateral bugs (src={host} dst={host}) by swapping peer host in rawLog
+    const peerHost = company.hosts.find((x) => x !== d.host) ?? 'srv-app-02'
+    const rawPre = spec.rawLog.replace(/src=\{host\}\s+dst=\{host\}/g, `src=${d.host} dst=${peerHost}`)
+      .replace(/\{host\}\s*→\s*\{host\}\s*→\s*\{host\}/g, `${d.host} -> jump-01 -> ${peerHost}`)
+      .replace(/\{host\}\s*→\s*\{host\}/g, `${d.host} -> ${peerHost}`)
     return {
       type: spec.type,
       source: spec.source,
@@ -285,32 +331,30 @@ export function compilePattern(spec: PatternSpec): AlertTemplate {
       protocol: spec.protocol ?? defaultProto(spec.source),
       hostname: d.host,
       username: d.user,
-      rawLog: subst(spec.rawLog, d),
+      rawLog: normalizePatternRawLog(rawPre, d, spec, tsIso, tsPrevIso),
       mitreId: spec.mitreId,
       mitreName: spec.mitreName,
       mitreTactic: spec.mitreTactic,
       groundTruth: spec.truth,
-      triageGuide: spec.triageGuide,
+      triageGuide: subst(spec.triageGuide, d),
       why: subst(spec.why, d),
-      actions: spec.actions,
+      actions: spec.actions.map((act) => subst(act, d)),
       enrichment: enrichmentFor(spec.intel ?? (spec.truth === 'True Positive' ? 'malicious' : 'clean')),
     }
   }
-  // v121: every compiled pattern carries its public difficulty stamp —
-  // the p1-/p2-/p3- prefix ladder resolves through difficultyFor.
   return { key: spec.key, type: spec.type, source: spec.source, severity: spec.severity, weight: spec.weight, difficulty: difficultyFor(spec.key, 'tiered', { category: spec.meta?.category }), gen }
 }
 
 function isEgress(spec: PatternSpec): boolean {
-  // web-ish / dns / cloud sources fire on outbound traffic
-  return ['Web Proxy', 'DNS Security', 'CloudTrail', 'SaaS Security', 'DLP'].includes(spec.source)
+  return ['Web Proxy', 'DNS Security', 'CloudTrail', 'SaaS Security', 'DLP', 'AI Gateway', 'Firewall'].includes(spec.source)
 }
 function defaultPort(source: string): number {
   switch (source) {
     case 'Email Gateway': return 25
     case 'DNS Security': return 53
-    case 'Web Proxy': case 'SaaS Security': case 'CloudTrail': return 443
-    case 'IAM': return 443
+    case 'Web Proxy': case 'SaaS Security': case 'CloudTrail': case 'IAM': case 'WAF': case 'API Gateway': case 'AI Gateway': case 'Core Banking': return 443
+    case 'K8s Audit': return 6443
+    case 'NDR': case 'Firewall': case 'IDS/IPS': return 443
     default: return 445
   }
 }
@@ -318,7 +362,7 @@ function defaultProto(source: string): string {
   switch (source) {
     case 'Email Gateway': return 'SMTP'
     case 'DNS Security': return 'UDP'
-    case 'Web Proxy': case 'SaaS Security': case 'CloudTrail': case 'IAM': return 'HTTPS'
+    case 'Web Proxy': case 'SaaS Security': case 'CloudTrail': case 'IAM': case 'WAF': case 'API Gateway': case 'AI Gateway': case 'Core Banking': case 'K8s Audit': return 'HTTPS'
     default: return 'TCP'
   }
 }

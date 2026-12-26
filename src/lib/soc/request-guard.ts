@@ -107,6 +107,13 @@ export const GUEST_MODULE_OF_ROUTE: Record<string, string> = {
   aar: 'aar',
   // triage workbench investigation sessions
   investigation: 'triage',
+  'learner-session': 'triage',
+  alert: 'triage',
+  'mail-id': 'mail',
+  'voice-check': 'interview',
+  'world-watch': 'intel',
+  daily: 'training',
+  'vm-tick': 'vulns',
 }
 
 /** action-type → module for the shared /api/soc/action route (the
@@ -183,7 +190,7 @@ export function fieldError(name: string, spec: FieldSpec, value: unknown): strin
  * ingest path uses its own token, not cookies. */
 function originOk(req: Request, hasSessionCookie: boolean): boolean {
   const method = req.method.toUpperCase()
-  if (method !== 'POST' && method !== 'PUT' && method !== 'PATCH') return true
+  if (method !== 'POST' && method !== 'PUT' && method !== 'PATCH' && method !== 'DELETE') return true
   if (!hasSessionCookie) return true
   const origin = req.headers.get('origin')
   const referer = req.headers.get('referer')

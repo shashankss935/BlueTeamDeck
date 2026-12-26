@@ -202,20 +202,26 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   }, [timeLeft])
 
   // ---------------- autosave (signed-in attempts) ----------------
+  const draftRef = useRef({ exam, mcqAnswers, pbqAnswers, flags, elapsed })
+  draftRef.current = { exam, mcqAnswers, pbqAnswers, flags, elapsed }
   const persistDraft = useCallback(() => {
-    if (!exam?.attemptId || exam.mode !== 'cert') return
-    const answers = exam.questions.map((_, i) => mcqAnswers[i] ?? -1)
+    const cur = draftRef.current
+    if (!cur.exam?.attemptId || cur.exam.mode !== 'cert') return
+    const answers = cur.exam.questions.map((_, i) => cur.mcqAnswers[i] ?? -1)
     fetch('/api/soc/academy/exam-attempt', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ action: 'save', attemptId: exam.attemptId, answers, flags, elapsedSec: elapsed }),
+      body: JSON.stringify({
+        action: 'save', attemptId: cur.exam.attemptId,
+        answers, pbq: cur.pbqAnswers, flags: cur.flags, elapsedSec: cur.elapsed,
+      }),
     }).then((r) => { if (r.ok) setSavedAt(Date.now()) }).catch(() => {})
-  }, [exam, mcqAnswers, flags, elapsed])
+  }, [])
 
   useEffect(() => {
-    if (phase !== 'running' || !exam?.attemptId) return
+    if (phase !== 'running' || !exam?.attemptId || exam.mode !== 'cert') return
     const t = setInterval(persistDraft, 15_000)
     return () => clearInterval(t)
-  }, [phase, exam?.attemptId, persistDraft])
+  }, [phase, exam?.attemptId, exam?.mode, persistDraft])
 
   // ---------------- grading ----------------
   const submit = useCallback(async () => {
@@ -542,8 +548,8 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                   items: reviewList.slice(0, 12).map(({ r, i }) => ({
                     i,
                     q: exam.questions[i]?.q ?? '',
-                    picked: exam.questions[i]?.options[mcqAnswers[i] ?? 0] ?? '(unanswered)',
-                    correct: exam.questions[i]?.options[0] ?? '',
+                    picked: mcqAnswers[i] != null && mcqAnswers[i] >= 0 ? (exam.questions[i]?.options[mcqAnswers[i]] ?? '(unanswered)') : '(unanswered)',
+                    correct: exam.questions[i]?.options[r.answerIndex] ?? '',
                     explain: r.explain,
                   })),
                 })}
@@ -574,7 +580,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
         )}
 
         <div className="flex flex-wrap gap-2.5">
-          <Button onClick={retake} className="h-9 bg-sd-cobalt px-4 text-[12.5px] font-bold text-sd-base hover:bg-sd-cobalt-deep">
+          <Button onClick={retake} className="h-9 bg-sd-cobalt-btn px-4 text-[12.5px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep">
             <RotateCcw className="mr-1.5 h-4 w-4" /> {exam.mode === 'cert' ? 'New attempt' : 'Practice again'}
           </Button>
           <Button onClick={onBack} variant="outline" className="h-9 border-sd-line-soft bg-sd-surface px-4 text-[12.5px] hover:text-sd-ink">Back to the Exam Center</Button>

@@ -243,26 +243,30 @@ function IncidentDetail({ inc }: { inc: Incident }) {
             {new Date(firstSeen).toISOString().replace('T', ' ').substring(0, 19)}Z → {new Date(lastSeen).toISOString().replace('T', ' ').substring(0, 19)}Z
           </span>
         </div>
-        {/* v41: AI case narrative — written from the live case record */}
-        <Button
-          size="sm" variant="ghost"
-          onClick={() => void (ai.data ? ai.clear() : ai.run({ incidentId: inc.id }))}
-          className="absolute right-28 top-0 h-7 gap-1.5 px-2 text-[10px] text-sd-cobalt-deep hover:text-sd-cobalt-text"
-          title="Draft an AI case narrative from the live incident record"
-        >
-          <Sparkles className={cn('h-3 w-3', ai.busy ? 'animate-pulse' : '')} />
-          {ai.busy ? 'Writing…' : ai.data ? 'Hide narrative' : 'AI narrative'}
-        </Button>
-        <h2 className="text-base font-bold text-sd-ink">{inc.title}</h2>
-        {/* v33: take the case away with you — Markdown closure report */}
-        <Button
-          size="sm" variant="ghost"
-          onClick={exportReport}
-          className="absolute right-0 top-0 h-7 gap-1.5 px-2 text-[10px] text-sd-sec-mid hover:text-sd-cobalt-text"
-          title="Download the incident report (Markdown) — open cases export as interim reports"
-        >
-          <Download className="h-3 w-3" /> Export report
-        </Button>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <h2 className="min-w-0 flex-1 text-base font-bold text-sd-ink">{inc.title}</h2>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {/* v41: AI case narrative — written from the live case record */}
+            <Button
+              size="sm" variant="ghost"
+              onClick={() => void (ai.data ? ai.clear() : ai.run({ incidentId: inc.id }))}
+              className="h-7 gap-1.5 px-2 text-[10px] text-sd-cobalt-deep hover:text-sd-cobalt-text dark:text-sd-cobalt-text"
+              title="Draft an AI case narrative from the live incident record"
+            >
+              <Sparkles className={cn('h-3 w-3', ai.busy ? 'animate-pulse' : '')} />
+              {ai.busy ? 'Writing…' : ai.data ? 'Hide narrative' : 'AI narrative'}
+            </Button>
+            {/* v33: take the case away with you — Markdown closure report */}
+            <Button
+              size="sm" variant="ghost"
+              onClick={exportReport}
+              className="h-7 gap-1.5 px-2 text-[10px] text-sd-sec-mid hover:text-sd-cobalt-text"
+              title="Download the incident report (Markdown) — open cases export as interim reports"
+            >
+              <Download className="h-3 w-3" /> Export report
+            </Button>
+          </div>
+        </div>
         {/* auto tags — Sentinel derives tactics/categories from member alerts */}
         {(categories.length || tactics.length) ? (
           <div className="flex flex-wrap items-center gap-1">

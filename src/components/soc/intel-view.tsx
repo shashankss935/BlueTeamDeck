@@ -1285,7 +1285,7 @@ export function WorldWatchPanel({ onOpenAlert }: { onOpenAlert: (id: string) => 
           >
             {mode} scan
           </button>
-          <Button size="sm" onClick={() => void scan()} disabled={scanning} className="gap-1.5 bg-sd-cobalt-btn text-white hover:bg-sd-cobalt-deep">
+          <Button size="sm" onClick={() => void scan()} disabled={scanning} className="gap-1.5 bg-sd-cobalt-btn text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep">
             {scanning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             {scanning ? 'Scanning…' : 'Scan the live web'}
           </Button>

@@ -116,7 +116,7 @@ export function AarView() {
           <Button variant="outline" size="sm" onClick={() => downloadText(`after-action-report.json`, JSON.stringify(report, null, 2), 'application/json')} title="Download the raw report data as JSON">
             <Braces className="mr-1.5 h-3.5 w-3.5" /> .json
           </Button>
-          <Button size="sm" className="bg-sd-cobalt-btn-deep text-white hover:bg-sd-cobalt" onClick={() => window.print()}>
+          <Button size="sm" className="bg-sd-cobalt-btn-deep text-sd-on-cobalt hover:bg-sd-cobalt-btn" onClick={() => window.print()}>
             <Printer className="mr-1.5 h-3.5 w-3.5" /> Export PDF
           </Button>
         </div>

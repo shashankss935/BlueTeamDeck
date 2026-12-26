@@ -144,7 +144,7 @@ export function OnboardingTour() {
             {step > 0 ? (
               <Button size="sm" variant="outline" className="h-7 px-2.5 text-[10px]" onClick={() => setStep(step - 1)}>Back</Button>
             ) : null}
-            <Button size="sm" className="h-7 bg-sd-cobalt-btn-deep px-3 text-[10px] font-bold text-white hover:bg-sd-cobalt" onClick={() => (last ? finish() : setStep(step + 1))}>
+            <Button size="sm" className="h-7 bg-sd-cobalt-btn-deep px-3 text-[10px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn" onClick={() => (last ? finish() : setStep(step + 1))}>
               {last ? 'Start working' : 'Next'}
             </Button>
           </div>

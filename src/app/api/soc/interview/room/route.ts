@@ -69,6 +69,7 @@ interface AnswerRecord {
 
 interface RoomSession {
   id: string
+  ownerId: string
   createdAt: number
   level: InterviewLevel
   length: string
@@ -386,7 +387,13 @@ export async function GET(req: NextRequest) {
       })
     }
     if (view === 'history') {
-      const rows = await db.interviewRun.findMany({ orderBy: { completedAt: 'desc' }, take: 12 }).catch(() => [])
+      const who = await userForRequest(req)
+      if (!who) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
+      const rows = await db.interviewRun.findMany({
+        where: { userId: who.id },
+        orderBy: { completedAt: 'desc' },
+        take: 12,
+      }).catch(() => [])
       return NextResponse.json({
         ok: true,
         runs: rows.map((r) => ({
@@ -394,7 +401,7 @@ export async function GET(req: NextRequest) {
           voiceUsed: r.voiceUsed, completedAt: r.completedAt,
           questionCount: (() => { try { return (JSON.parse(r.questionIds) as string[]).length } catch { return 0 } })(),
         })),
-      })
+      }, { headers: { 'cache-control': 'no-store' } })
     }
     return NextResponse.json({ ok: false, message: 'use ?view=stats or ?view=history' }, { status: 400 })
   } catch (e) {
@@ -445,6 +452,17 @@ export async function POST(req: NextRequest) {
   // the session check runs directly, the custom throttle stays.
   const wall = await userForRequest(req)
   if (!wall) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
+  const origin = req.headers.get('origin')
+  if (origin) {
+    try {
+      const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? new URL(req.url).host
+      if (new URL(origin).host.toLowerCase() !== host.toLowerCase()) {
+        return NextResponse.json({ ok: false, message: 'cross-origin request rejected' }, { status: 403 })
+      }
+    } catch {
+      return NextResponse.json({ ok: false, message: 'cross-origin request rejected' }, { status: 403 })
+    }
+  }
   // v211.1: throttle + size cap BEFORE any multipart/JSON parsing.
   if (!throttleOk('interview-room', clientIp(req), 40, 60_000)) return tooMany('interview-room', 40, 60)
   const declared = Number(req.headers.get('content-length') ?? '0')
@@ -533,6 +551,7 @@ export async function POST(req: NextRequest) {
       if (!process.questions.length) return NextResponse.json({ ok: false, message: 'bank empty for this level' }, { status: 500 })
       const session: RoomSession = {
         id: newId(),
+        ownerId: wall.id,
         createdAt: Date.now(),
         level,
         length,
@@ -554,6 +573,9 @@ export async function POST(req: NextRequest) {
     const sessionId = typeof body.sessionId === 'string' ? body.sessionId : ''
     const session = map.get(sessionId)
     if (!session) return NextResponse.json({ ok: false, message: 'Session expired — start a new panel.' }, { status: 404 })
+    if (session.ownerId !== wall.id) {
+      return NextResponse.json({ ok: false, message: 'session belongs to another account' }, { status: 403 })
+    }
 
     if (type === 'answer' || type === 'followup') {
       const questionId = typeof body.questionId === 'string' ? body.questionId : ''
@@ -718,6 +740,7 @@ export async function POST(req: NextRequest) {
       try {
         const row = await db.interviewRun.create({
           data: {
+            userId: wall.id, // Part 1.6
             level: session.level,
             mode: 'process', // v38: the merged 3-round interview process
             band: session.band, // v124: the experience band persisted with the run
@@ -764,7 +787,25 @@ export async function DELETE(req: NextRequest) {
   // v223 AUTH WALL: session required even for teardown.
   const wall = await userForRequest(req)
   if (!wall) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
+  const origin = req.headers.get('origin')
+  if (origin) {
+    try {
+      const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? new URL(req.url).host
+      if (new URL(origin).host.toLowerCase() !== host.toLowerCase()) {
+        return NextResponse.json({ ok: false, message: 'cross-origin request rejected' }, { status: 403 })
+      }
+    } catch {
+      return NextResponse.json({ ok: false, message: 'cross-origin request rejected' }, { status: 403 })
+    }
+  }
   const id = req.nextUrl.searchParams.get('session')
-  if (id) rooms().delete(id)
+  if (id) {
+    const map = rooms()
+    const existing = map.get(id)
+    if (existing && existing.ownerId !== wall.id) {
+      return NextResponse.json({ ok: false, message: 'forbidden' }, { status: 403 })
+    }
+    map.delete(id)
+  }
   return NextResponse.json({ ok: true })
 }

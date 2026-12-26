@@ -216,7 +216,7 @@ function EscalationSummaryBuilder({ alert }: { alert: AlertView }) {
       `Assessment + requested action: [state your disposition and the tier-2 action you need — e.g. revoke sessions, isolate host, disable the integration token]`,
     ].join('\n')
     : null
-  if (!summary || built) return null
+  if (!summary) return null
   return (
     <div className="rounded-md border border-sd-orange-btn/25 bg-sd-orange-btn/[0.04] px-2.5 py-2">
       <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-orange-ink">

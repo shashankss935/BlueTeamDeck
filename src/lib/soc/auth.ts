@@ -389,8 +389,12 @@ export async function userForRequest(req: Request): Promise<Actor | null> {
  * nobody is promoted, the app keeps working, no default admin.
  * The env VALUE is never logged or returned.
  */
-export async function bootstrapAdminIfNeeded(normalisedEmail: string | null): Promise<void> {
+export async function bootstrapAdminIfNeeded(
+  normalisedEmail: string | null,
+  opts?: { emailVerified?: boolean },
+): Promise<void> {
   if (!normalisedEmail) return
+  if (!opts?.emailVerified && process.env.ADMIN_ALLOW_PASSWORD_BOOTSTRAP !== '1') return
   const want = normalizeEmail(process.env.ADMIN_EMAIL)
   if (!want || want !== normalisedEmail) return
   const adminCount = await db.user.count({ where: { role: 'ADMIN' } })

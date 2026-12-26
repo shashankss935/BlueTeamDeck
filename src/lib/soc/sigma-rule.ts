@@ -182,7 +182,10 @@ export function matchFieldValue(actual: string | number | undefined | null, expe
     if (mod === 'contains') { if (!a.includes(e)) return false }
     else if (mod === 'startswith') { if (!a.startsWith(e)) return false }
     else if (mod === 'endswith') { if (!a.endsWith(e)) return false }
-    else if (mod === 're') { try { if (!(new RegExp(expected, 'i')).test(String(actual ?? ''))) return false } catch { return false } }
+    else if (mod === 're') {
+      if (expected.length > 200 || /(\([^)]*[+*][^)]*\))[+*]|\(\?<=|\(\?<!|\.\*\.\*/.test(expected)) return false
+      try { if (!(new RegExp(expected, 'i')).test(String(actual ?? '').slice(0, 4000))) return false } catch { return false }
+    }
     else if (mod === 'lt' || mod === 'gt' || mod === 'lte' || mod === 'gte') {
       const av = Number(actual ?? NaN)
       const ev = Number(expected)

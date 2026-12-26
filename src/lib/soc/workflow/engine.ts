@@ -39,7 +39,7 @@ export interface Transition {
 /** The transition matrix — the ONLY legal hops. */
 export const TRANSITIONS: Transition[] = [
   { from: ['NEW'], to: 'CLAIMED', via: 'claim' },
-  { from: ['CLAIMED'], to: 'TRIAGING_L1', via: 'start-triage' },
+  { from: ['CLAIMED', 'RETURN_TO_L1', 'REQUEST_EVIDENCE'], to: 'TRIAGING_L1', via: 'start-triage' },
   { from: ['TRIAGING_L1'], to: 'L1_CLOSED_FP', via: 'classify-fp' },
   { from: ['TRIAGING_L1'], to: 'L1_CLOSED_BTP', via: 'classify-btp' },
   { from: ['TRIAGING_L1'], to: 'PENDING_L2', via: 'raise', requires: { raisePacket: true } },
@@ -49,13 +49,13 @@ export const TRANSITIONS: Transition[] = [
   { from: ['TRIAGING_L2'], to: 'REJECTED', via: 'reject' },
   { from: ['TRIAGING_L2'], to: 'DOWNGRADED', via: 'downgrade' },
   { from: ['TRIAGING_L2'], to: 'REQUEST_EVIDENCE', via: 'request-evidence' },
-  { from: ['TRIAGING_L2'], to: 'INCIDENT_L3', via: 'confirm-incident' },
+  { from: ['TRIAGING_L2', 'ACCEPTED'], to: 'INCIDENT_L3', via: 'confirm-incident' },
   { from: ['INCIDENT_L3'], to: 'RESPONSE_ACTIVE', via: 'response-start' },
   { from: ['RESPONSE_ACTIVE'], to: 'CONTAINED', via: 'contain', requires: { artefact: 'containment-proof' } },
   { from: ['CONTAINED'], to: 'ERADICATION', via: 'eradicate', requires: { artefact: 'eradication-proof' } },
   { from: ['ERADICATION'], to: 'RECOVERY_VALIDATION', via: 'validate-recovery', requires: { artefact: 'recovery-proof' } },
   { from: ['RECOVERY_VALIDATION'], to: 'POST_INCIDENT_REVIEW', via: 'pir' },
-  { from: ['POST_INCIDENT_REVIEW'], to: 'CLOSED', via: 'close' },
+  { from: ['POST_INCIDENT_REVIEW', 'ACCEPTED'], to: 'CLOSED', via: 'close' },
   // v50x P0: the L1→L3 break-glass row is REMOVED — the learner
   // workflow forbids the L1→L3 jump. L3 enters only via L2
   // confirm-incident. canTransition keeps the reason machinery
@@ -278,7 +278,7 @@ export async function executeTransition(opts: {
       const t = TRANSITIONS.find((x) => x.via === via)!
       const data: Record<string, unknown> = { status: t.to, version: { increment: 1 } }
       if (via === 'raise') data.raisePacket = JSON.stringify(payload?.raisePacket ?? payload ?? null)
-      if (payload?.reason) data.closedReason = String(payload.reason).slice(0, 500)
+      if (payload?.reason || payload?.note) data.closedReason = String(payload.reason ?? payload.note).slice(0, 500)
       const updated = await tx.workflowAlert.update({ where: { alertId }, data })
       await tx.workflowTransition.create({
         data: { alertId, userId, from, to: t.to, via, note: payload?.note ? String(payload.note).slice(0, 500) : null },

@@ -6,7 +6,7 @@
 
 import { db } from '@/lib/db'
 import { gzipSync, gunzipSync } from 'node:zlib'
-import type { EngineAlert, GroundTruth, GradingRecord, Severity, AlertStatus } from '@/lib/soc/shared/ids'
+import { scrubPreVerdictAlert, scrubRawLogSpoilersShared, type EngineAlert, type GroundTruth, type GradingRecord, type Severity, type AlertStatus } from '@/lib/soc/shared/ids'
 import { workedIncidentSeed, WORKED_INCIDENT_ID } from '@/lib/soc/shared/case-seeds'
 import type { AlertScenario } from '@/lib/soc/shared/scenario-questions'
 import { scenarioFor } from '@/lib/soc/shared/scenario-questions'
@@ -126,46 +126,18 @@ export function listAlertsNewestFirst(cap: number): PlatformAlert[] {
 /** Strip grading-truth / verdict markers from raw telemetry strings so no
  *  pre-classification alert payload or log line leaks the expected call. */
 export function scrubRawLogSpoilers(text: string): string {
-  return text
-    .replace(/\s*\b(?:sandbox_verdict|feed_verdict|verdict)=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
-    .replace(/\s*\bdisposition=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
-    .replace(/\s*\bbenign=(?:true|false)\b/gi, '')
-    .replace(/\s*\bgroundTruth=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
-    .replace(/\s*\bconfidence=feed_stale\b/gi, '')
-    .replace(/\s*\|\s*\|/g, ' |')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/ ?\n ?/g, '\n')
-    .trim()
+  return scrubRawLogSpoilersShared(text)
 }
 
 export function redactAlert<T extends PlatformAlert>(a: T): T {
   const classified = !!a.classification
-  const rawLog = !classified && typeof a.rawLog === 'string' ? scrubRawLogSpoilers(a.rawLog) : a.rawLog
-  const evidence = a.evidence
-    ? {
-        ...a.evidence,
-        corp: a.evidence.corp ? stripCorpCovers(a.evidence.corp) : undefined,
-        logs: !classified && Array.isArray(a.evidence.logs)
-          ? a.evidence.logs.map((l) => (l && typeof l.text === 'string' ? { ...l, text: scrubRawLogSpoilers(l.text) } : l))
-          : a.evidence.logs,
-      }
-    : a.evidence
   const base = {
-    ...a,
-    rawLog,
+    ...scrubPreVerdictAlert(a as unknown as Record<string, unknown>, classified),
     templateKey: undefined as unknown as T['templateKey'],
-    // v120 leak fix: variant material embeds the hidden templateKey
-    // (variantKey = '<key>#<axis>') — both fields never reach the client,
-    // classified or not.
     variantKey: undefined as unknown as T['variantKey'],
     variantTell: undefined as unknown as T['variantTell'],
-    // v215 (A6): eventKind names the queue lane ('noise' answers
-    // "this is an FP") — it stays server-side until classification.
+    // v215 (A6): eventKind names the queue lane — never reaches the client.
     eventKind: undefined as unknown as T['eventKind'],
-    // v215 (A6): the corp change-ticket COVERS boolean is near-verdict
-    // truth (the analyst must read the ticket text and decide); the
-    // ticket itself ships, the boolean never does.
-    evidence,
     scenario: a.templateKey ? scenarioFor(a.templateKey) : undefined,
   }
   if (classified) return base as T
@@ -173,13 +145,7 @@ export function redactAlert<T extends PlatformAlert>(a: T): T {
     ...base,
     groundTruth: undefined as unknown as T['groundTruth'],
     why: undefined as unknown as T['why'],
-  }
-}
-
-/** v215 (A6): drop the ChangeRecord.covers boolean (text stays). */
-function stripCorpCovers(corp: NonNullable<PlatformAlert['evidence']>['corp']): NonNullable<PlatformAlert['evidence']>['corp'] {
-  if (!corp?.changes?.length) return corp
-  return { ...corp, changes: corp.changes.map((ch) => ({ ...ch, covers: undefined as unknown as boolean })) }
+  } as T
 }
 
 export interface IncidentStep { id: string; title: string; description: string; done: boolean }
@@ -1422,33 +1388,40 @@ export async function escalateAlert(alertId: string, tier: number): Promise<Acti
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
   const now = new Date().toISOString()
+  const wasEscalated = a.status === 'Escalated'
   const tierName = tier === 1 ? 'Tier 2 (Senior Analyst)' : tier === 2 ? 'Tier 3 (IR Team)' : 'CSIRT (Emergency)'
   a.status = 'Escalated'
   a.escalationTier = tier
   a.escalatedAt = now
   a.timeline.push({ at: now, by: 'you', text: `Escalated to ${tierName}` })
-  s.progress.escalations += 1
+  if (!wasEscalated) s.progress.escalations += 1
 
-  let xp = 5
-  let message = `Escalated to ${tierName}. +5 XP`
+  let xp = wasEscalated ? 0 : 5
+  let message = wasEscalated ? `Re-escalated to ${tierName} (no extra XP).` : `Escalated to ${tierName}. +5 XP`
   let kind: ActionOutcome['kind'] = 'info'
 
   // v13: escalation judgment scoring — never discloses the hidden verdict while
   // the alert is unclassified (the old copy leaked TP/FP in the message).
   if (!a.classification) {
-    message = `Escalated to ${tierName} (unclassified). Tip: classify first so Tier 2 inherits your documented conclusion. +5 XP`
+    message = wasEscalated
+      ? `Re-escalated to ${tierName} (unclassified).`
+      : `Escalated to ${tierName} (unclassified). Tip: classify first so Tier 2 inherits your documented conclusion. +5 XP`
   } else if (a.classification !== a.groundTruth) {
-    xp -= 5; kind = 'bad'
+    if (!wasEscalated) xp -= 5
+    kind = 'bad'
     message = `Escalation was based on a wrong classification (${a.classification} vs ${a.groundTruth}). Re-verify before escalating next time. ${a.why}`
   } else if (a.groundTruth === 'True Positive' && a.severity === 'Critical' && tier >= 2) {
-    xp += 20; kind = 'good'
-    message = `Right call — a Critical true positive belongs with ${tierName}. +25 XP`
+    if (!wasEscalated) xp += 20
+    kind = 'good'
+    message = `Right call — a Critical true positive belongs with ${tierName}.${wasEscalated ? '' : ' +25 XP'}`
   } else if (a.groundTruth === 'True Positive' && a.severity === 'High' && tier >= 1) {
-    xp += 10; kind = 'good'
-    message = `Good escalation — High true positive handled by ${tierName}. +15 XP`
+    if (!wasEscalated) xp += 10
+    kind = 'good'
+    message = `Good escalation — High true positive handled by ${tierName}.${wasEscalated ? '' : ' +15 XP'}`
   } else if ((a.groundTruth === 'False Positive' || a.groundTruth === 'Benign True Positive') && tier >= 3) {
-    xp -= 10; kind = 'bad'
-    message = `Over-escalation — a ${a.groundTruth} does not need the CSIRT. This burns emergency capacity. -5 XP. ${a.why}`
+    if (!wasEscalated) xp -= 10
+    kind = 'bad'
+    message = `Over-escalation — a ${a.groundTruth} does not need the CSIRT. This burns emergency capacity.${wasEscalated ? '' : ' -5 XP.'} ${a.why}`
   }
   s.progress.xp = Math.max(0, s.progress.xp + xp)
 
@@ -3455,9 +3428,9 @@ export async function resetProgress(): Promise<ActionResult> {
   const s = store()
   try {
     await Promise.all([
-      db.analystProfile.deleteMany(),
-      db.achievement.deleteMany(),
-      db.lessonProgress.deleteMany(),
+      db.analystProfile.deleteMany({ where: { id: 'singleton' } }),
+      db.achievement.deleteMany({ where: { NOT: { id: { startsWith: 'user:' } } } }),
+      db.lessonProgress.deleteMany({ where: { NOT: { id: { startsWith: 'user:' } } } }),
       db.playbookStep.deleteMany(),
       db.vulnAssignment.deleteMany(),
       db.scanRun.deleteMany(),

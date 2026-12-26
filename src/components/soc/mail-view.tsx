@@ -332,7 +332,7 @@ export function MailView() {
       `X-Originating-IP: [${ip}]`,
       `Return-Path: <${m.from.replace(/^.*</, '').replace(/>.*$/, '')}>`,
       `From: ${m.from}`,
-      m.replyTo ? `Reply-To: ${m.replyTo}${domainOf(m.replyTo).toLowerCase() !== dom.toLowerCase() ? '  // WARNING: Reply-To domain differs from From — reply-to swap' : ''}` : null,
+      m.replyTo ? `Reply-To: ${m.replyTo}` : null,
       `To: ${m.recipients.slice(0, 3).join(', ')}${m.recipients.length > 3 ? `, +${m.recipients.length - 3} more` : ''}`,
       `Subject: ${m.subject}`,
       `Message-ID: ${m.messageId}`,
@@ -355,7 +355,7 @@ export function MailView() {
           <div className="flex gap-2 font-mono text-[10px]">
             <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-1 text-sd-cobalt-btn-deep dark:text-sd-cobalt-text">{wire.stats.messages} messages</span>
             <span className="rounded border border-sd-line-soft bg-sd-line/40 px-2 py-1 text-sd-sec-mid">{wire.stats.authFails} auth anomalies</span>
-            <span className="rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-2 py-1 text-sd-sevhigh-text dark:text-sd-sevhigh">{wire.stats.detonated} malicious attachments</span>
+            <span className="rounded border border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 px-2 py-1 text-sd-sevhigh-text dark:text-sd-sevhigh">{wire.stats.detonated} attachments queued</span>
             <span className="rounded border border-sd-cobalt/40 bg-sd-cobalt/10 px-2 py-1 text-sd-cobalt-dim dark:text-sd-cobalt-fixed-text">{wire.stats.malwareCases} malware cases</span>
           </div>
           {/* v25: live queue — auto-polls every 20s; manual refresh + last-read stamp */}
@@ -894,7 +894,7 @@ export function MailView() {
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {([['True Positive', 'border-sd-sevcrit-btn/50 text-sd-sevcrit-btn hover:bg-sd-sevcrit-btn/15 dark:text-sd-sevcrit-soft'], ['False Positive', 'border-sd-mint/50 text-sd-mint-text hover:bg-sd-mint/15 dark:text-sd-mint-text'], ['Benign True Positive', 'border-sd-sevhigh-btn/50 text-sd-sevhigh-text hover:bg-sd-sevhigh-btn/15 dark:text-sd-sevhigh']] as const).map(([label, tone]) => (
-                          <button key={label} disabled={dispoBusy || !evaluateProofGate(proof ? { ...proof, confidence: proofConf } : null, sel?.severity ?? selCase?.severity ?? 'Medium').ok}
+                          <button key={label} disabled={dispoBusy || !evaluateProofGate(proof ? { ...proof, confidence: proofConf } : null, selCase.severity ?? 'Medium').ok}
                             className={cn('rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-50', tone)}
                             onClick={() => void classify(selCase.alertId, label)}>
                             {label}
@@ -925,7 +925,7 @@ export function MailView() {
                 {/* C2 / network indicators */}
                 {selCase.c2.length > 0 && (
                   <div>
-                    <h3 data-soc-guide="malware.network" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Globe className="h-3 w-3" /> C2 & network indicators (sandbox traffic)</h3>
+                    <h3 data-soc-guide="malware.network" className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Globe className="h-3 w-3" /> Network indicators (sandbox traffic)</h3>
                     <div className="space-y-1">
                       {selCase.c2.map((c, i) => <div key={i} className="rounded border border-sd-sevcrit-btn/30 bg-sd-sevcrit-btn/5 px-2 py-1 font-mono text-[9.5px] text-sd-sevcrit-btn dark:text-sd-sevcrit-soft/90">{c}</div>)}
                     </div>
@@ -940,9 +940,9 @@ export function MailView() {
                       {selCase.files.map((f, i) => (
                         <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded border border-sd-line bg-sd-base/50 px-2.5 py-1.5 dark:border-sd-line">
                           <span className="truncate font-mono text-[10px] text-sd-sec-strong">{f.path}</span>
-                          <span className="flex shrink-0 items-center gap-1.5">
-                            <span className="font-mono text-[9px] text-sd-sec-mid">{/^[a-f0-9]{64}$/i.test(f.sha256) ? `${f.sha256.slice(0, 16)}…` : f.sha256}</span>
-                            <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase', isBadVerdict(f.verdict) ? 'border-sd-sevcrit-btn/40 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'border-sd-line-soft text-sd-sec-mid')}>{f.verdict}</span>
+                          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <span className="break-all font-mono text-[9px] text-sd-sec-mid">{f.sha256}</span>
+                            {f.verdict ? <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase', isBadVerdict(f.verdict) ? 'border-sd-sevcrit-btn/40 text-sd-sevcrit-btn dark:text-sd-sevcrit-soft' : 'border-sd-line-soft text-sd-sec-mid')}>{f.verdict}</span> : null}
                             <span className="rounded bg-sd-line px-1.5 py-0.5 font-mono text-[8px] text-sd-sec">{f.action}</span>
                           </span>
                         </div>

@@ -288,7 +288,7 @@ function DecisionInput({ d, onSubmit, busy }: { d: DecisionDTO; onSubmit: (answe
           <Button
             size="sm" disabled={!verdict || confidence == null || busy}
             onClick={() => onSubmit({ verdict, confidence })}
-            className="h-8 w-full bg-sd-mint-btn text-xs font-bold text-white hover:bg-sd-mint"
+            className="h-8 w-full bg-sd-mint-btn text-xs font-bold text-sd-on-mint hover:bg-sd-mint"
           >
             <Send className="mr-1 h-3 w-3" /> Submit disposition{verdict ? ` · ${verdict.split(' ')[0]} ${verdict.split(' ')[1] ?? ''}` : ''}{confidence != null ? ` · ${confidence}%` : ''}
           </Button>
@@ -312,7 +312,7 @@ function DecisionInput({ d, onSubmit, busy }: { d: DecisionDTO; onSubmit: (answe
         <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder={d.placeholder ?? 'Write your conclusion…'} className="border-sd-line-soft bg-sd-surface text-xs" />
         <div className="flex items-center justify-between">
           <span className={cn('font-mono text-[10px]', ok ? 'text-sd-mint' : 'text-sd-sec-dim')}>{text.trim().length}/{d.minLength ?? 60} chars</span>
-          <Button size="sm" disabled={!ok || busy} onClick={() => onSubmit(text.trim())} className="h-7 bg-sd-mint-btn text-xs text-white hover:bg-sd-mint">
+          <Button size="sm" disabled={!ok || busy} onClick={() => onSubmit(text.trim())} className="h-7 bg-sd-mint-btn text-xs text-sd-on-mint hover:bg-sd-mint">
             <Send className="mr-1 h-3 w-3" /> Submit report
           </Button>
         </div>
@@ -342,7 +342,7 @@ function DecisionInput({ d, onSubmit, busy }: { d: DecisionDTO; onSubmit: (answe
             </div>
           ))}
         </div>
-        <Button size="sm" disabled={busy} onClick={() => onSubmit(order)} className="h-7 w-full bg-sd-mint-btn text-xs text-white hover:bg-sd-mint">
+        <Button size="sm" disabled={busy} onClick={() => onSubmit(order)} className="h-7 w-full bg-sd-mint-btn text-xs text-sd-on-mint hover:bg-sd-mint">
           <Send className="mr-1 h-3 w-3" /> Submit timeline
         </Button>
       </div>
@@ -362,7 +362,7 @@ function DecisionInput({ d, onSubmit, busy }: { d: DecisionDTO; onSubmit: (answe
         <Button
           size="sm" disabled={multi.length < (d.minSelections ?? 1) || busy}
           onClick={() => onSubmit(multi)}
-          className="h-7 w-full bg-sd-mint-btn text-xs text-white hover:bg-sd-mint"
+          className="h-7 w-full bg-sd-mint-btn text-xs text-sd-on-mint hover:bg-sd-mint"
         >
           <Send className="mr-1 h-3 w-3" /> Submit {multi.length} selection{multi.length === 1 ? '' : 's'}
         </Button>
@@ -958,7 +958,7 @@ export function ScenarioWorkspace({ instance, onAbandon, onBack }: {
               <div className="rounded-lg border border-sd-mint/30 bg-sd-mint/5 p-3">
                 <div className="flex items-center gap-2 text-xs font-semibold text-sd-mint-text"><BookMarked className="h-4 w-4" /> All decisions complete</div>
                 <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-mid">Submit to score the investigation, see the skill breakdown and get your next recommendation.</p>
-                <Button size="sm" disabled={busy} onClick={() => void complete()} className="mt-2 h-8 w-full bg-sd-mint-btn text-xs font-bold text-white hover:bg-sd-mint">
+                <Button size="sm" disabled={busy} onClick={() => void complete()} className="mt-2 h-8 w-full bg-sd-mint-btn text-xs font-bold text-sd-on-mint hover:bg-sd-mint">
                   <TrendingUp className="mr-1 h-3.5 w-3.5" /> Submit investigation & grade
                 </Button>
               </div>

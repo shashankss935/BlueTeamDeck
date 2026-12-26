@@ -83,10 +83,10 @@ const statusTone = (s: string) =>
     ? 'text-sd-mint-text border-sd-mint-deep bg-sd-mint-wash'
   : 'text-sd-sec-mid border-sd-line-soft bg-sd-surface'
 
-const btn = 'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
-const btnGhost = `${btn} border-sd-line-soft text-sd-sec hover:border-sd-line hover:text-white`
-const btnAct = `${btn} border-sd-cobalt-deep/60 text-sd-sec hover:border-sd-cobalt hover:text-white`
-const card = 'rounded-lg border border-sd-line-soft bg-sd-surface p-3'
+const btn = 'rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed min-h-[34px]'
+const btnGhost = `${btn} border-sd-line-soft bg-sd-surface text-sd-sec-strong hover:border-sd-line hover:text-sd-ink`
+const btnAct = `${btn} border-sd-cobalt-deep/60 bg-sd-cobalt/10 text-sd-cobalt-btn-deep dark:text-sd-cobalt-text hover:bg-sd-cobalt-btn hover:text-sd-on-cobalt`
+const card = 'rounded-lg border border-sd-line-soft bg-sd-surface p-3.5'
 
 // ---------------- the component ----------------
 
@@ -218,10 +218,7 @@ export function WorkflowBoard() {
   // ---------- the L2 desk ----------
   const openL2 = async (row: QueueRow) => {
     setActive(row)
-    // the pickup is a REAL engine hop (PENDING_L2 -> TRIAGING_L2 via
-    // 'l2-pickup') — the decision buttons below render only for a row the
-    // desk has formally picked up, so the transition must fire BEFORE the
-    // bundle load, and the panel keeps the fresh version for the next hop
+    setOob(''); setL2note(''); setImpactOut(null); setContainOut(null); setContainSteps('')
     let cur = row
     if (row.status === 'PENDING_L2') {
       setBusy(`l2-pickup:${row.alertId}`)
@@ -297,18 +294,18 @@ export function WorkflowBoard() {
     if (data?.ok) { setHandover(data.handover) } else say('err', 'handover resolve failed')
   }
 
-  const l1Rows = useMemo(() => queue.filter((r) => ['NEW', 'CLAIMED', 'TRIAGING_L1', 'REQUEST_EVIDENCE'].includes(r.status) || (r.status === 'TRIAGING_L1')), [queue])
-  const l2Rows = useMemo(() => queue.filter((r) => ['PENDING_L2', 'TRIAGING_L2', 'INCIDENT_L3', 'RESPONSE_ACTIVE', 'CONTAINED', 'ERADICATION', 'RECOVERY_VALIDATION', 'POST_INCIDENT_REVIEW'].includes(r.status)), [queue])
+  const l1Rows = useMemo(() => queue.filter((r) => ['NEW', 'CLAIMED', 'TRIAGING_L1', 'RETURN_TO_L1', 'REQUEST_EVIDENCE'].includes(r.status)), [queue])
+  const l2Rows = useMemo(() => queue.filter((r) => ['PENDING_L2', 'TRIAGING_L2', 'ACCEPTED', 'INCIDENT_L3', 'RESPONSE_ACTIVE', 'CONTAINED', 'ERADICATION', 'RECOVERY_VALIDATION', 'POST_INCIDENT_REVIEW'].includes(r.status)), [queue])
 
   return (
-    <div className="min-h-screen bg-sd-ink text-sd-sec">
-      <div className="mx-auto max-w-5xl px-4 py-6">
+    <div className="min-h-screen bg-sd-base text-sd-ink">
+      <div className="mx-auto max-w-6xl px-4 py-6">
         <header className="mb-4 flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-semibold tracking-tight">L1 → L2 Workflow Desk</h1>
-          <nav className="flex gap-1 rounded-lg border border-sd-line-soft bg-sd-surface p-1" aria-label="workflow desks">
-            {([['l1', 'L1 Desk · Triage & Raise'], ['l2', 'L2 Desk · Validation'], ['flow', 'Handover & QA']] as Array<[Tab, string]>).map(([id, label]) => (
+          <h1 className="text-lg font-bold tracking-tight text-sd-ink">L1 → L2 → L3 Workflow Desk</h1>
+          <nav className="flex flex-wrap gap-1 rounded-lg border border-sd-line-soft bg-sd-surface p-1" aria-label="workflow desks">
+            {([['l1', 'L1 Desk · Triage & Raise'], ['l2', 'L2/L3 Desk · Validate & Respond'], ['flow', 'Handover & QA']] as Array<[Tab, string]>).map(([id, label]) => (
               <button key={id} onClick={() => { setTab(id); setActive(null); setBundle(null) }}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium ${tab === id ? 'bg-sd-cobalt text-white' : 'text-sd-sec-mid hover:text-white'}`}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${tab === id ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:bg-sd-line/40 hover:text-sd-ink'}`}
                 aria-current={tab === id ? 'page' : undefined}>{label}</button>
             ))}
           </nav>
@@ -365,9 +362,16 @@ export function WorkflowBoard() {
                     {r.returnCount > 0 && (
                       <p className="mt-1 text-[11px] text-sd-orange-text">Returned {r.returnCount}× — deficiencies: {r.returnCodes.join(', ') || 'see L2 note'}</p>
                     )}
+                    {(r.status === 'RETURN_TO_L1' || r.status === 'REQUEST_EVIDENCE') && r.closedReason && (
+                      <p className="mt-1 text-[11px] text-sd-orange-text">L2 note: {r.closedReason}</p>
+                    )}
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {r.status === 'NEW' && <button className={btnAct} onClick={() => void hop(r, 'claim')} disabled={busy === `claim:${r.alertId}`}>Claim</button>}
-                      {r.status === 'CLAIMED' && <button className={btnAct} onClick={() => void hop(r, 'start-triage')} disabled={busy === `start-triage:${r.alertId}`}>Start triage</button>}
+                      {(r.status === 'CLAIMED' || r.status === 'RETURN_TO_L1' || r.status === 'REQUEST_EVIDENCE') && (
+                        <button className={btnAct} onClick={() => void hop(r, 'start-triage')} disabled={busy === `start-triage:${r.alertId}`}>
+                          {r.status === 'CLAIMED' ? 'Start triage' : 'Resume triage'}
+                        </button>
+                      )}
                       {r.status === 'TRIAGING_L1' && (
                         <>
                           <button className={btnAct} onClick={() => void openRaiseForm(r)} disabled={busy === 'raise'}>Raise to L2…</button>
@@ -462,10 +466,18 @@ export function WorkflowBoard() {
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {r.status === 'PENDING_L2' && <button className={btnAct} onClick={() => void openL2(r)}>Pick up for validation</button>}
                       {r.status === 'TRIAGING_L2' && <button className={btnAct} onClick={() => void openL2(r)}>Open validation panel</button>}
-                      {r.status === 'INCIDENT_L3' && <span className="text-[10px] text-sd-sec-dim">confirmed incident — the L3 desk owns the response chain from here</span>}
-                      {['RESPONSE_ACTIVE', 'CONTAINED', 'ERADICATION', 'RECOVERY_VALIDATION', 'POST_INCIDENT_REVIEW'].includes(r.status) && (
-                        <span className="text-[10px] text-sd-sec-dim">L3 response chain in progress: {r.status}</span>
+                      {r.status === 'ACCEPTED' && (
+                        <>
+                          <button className={btnAct} onClick={() => void hop(r, 'confirm-incident', { payload: { note: 'confirmed — promoting to L3 incident' } })}>Confirm incident → L3</button>
+                          <button className={btnGhost} onClick={() => void hop(r, 'close', { payload: { note: 'resolved at L2' } })}>Close</button>
+                        </>
                       )}
+                      {r.status === 'INCIDENT_L3' && <button className={btnAct} onClick={() => void hop(r, 'response-start', { payload: { note: 'L3 IR commander started active response' } })}>Start L3 response</button>}
+                      {r.status === 'RESPONSE_ACTIVE' && <button className={btnAct} onClick={() => void hop(r, 'contain', { payload: { artefact: { kind: 'containment-proof', summary: 'Surgical containment verified' }, note: 'containment proof recorded' } })}>Record containment</button>}
+                      {r.status === 'CONTAINED' && <button className={btnAct} onClick={() => void hop(r, 'eradicate', { payload: { artefact: { kind: 'eradication-proof', summary: 'Persistence removed and verified' }, note: 'eradication proof recorded' } })}>Record eradication</button>}
+                      {r.status === 'ERADICATION' && <button className={btnAct} onClick={() => void hop(r, 'validate-recovery', { payload: { artefact: { kind: 'recovery-proof', summary: 'Host/service telemetry clean' }, note: 'recovery validated' } })}>Validate recovery</button>}
+                      {r.status === 'RECOVERY_VALIDATION' && <button className={btnAct} onClick={() => void hop(r, 'pir', { payload: { note: 'entering post-incident review' } })}>Open PIR</button>}
+                      {r.status === 'POST_INCIDENT_REVIEW' && <button className={btnAct} onClick={() => void hop(r, 'close', { payload: { note: 'PIR complete — closed' } })}>Close incident</button>}
                     </div>
                   </li>
                 ))}

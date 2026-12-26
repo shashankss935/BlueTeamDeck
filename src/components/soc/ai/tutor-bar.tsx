@@ -112,7 +112,7 @@ export function TutorAskPanel({ qa, compact }: { qa: ReturnType<typeof useVoiceT
             placeholder="…or type it: how do I investigate an alert in depth?"
             className="h-7 min-w-0 flex-1 rounded border border-sd-line-soft bg-sd-surface px-2 text-[11px] text-sd-ink-2 placeholder:text-sd-sec-dim focus:border-sd-cobalt/60 focus:outline-none"
           />
-          <Button size="sm" type="submit" className="h-7 bg-sd-cobalt-btn text-white text-[10px] hover:bg-sd-cobalt" disabled={busy || !typed.trim()}>
+          <Button size="sm" type="submit" className="h-7 bg-sd-cobalt-btn text-sd-on-cobalt text-[10px] hover:bg-sd-cobalt-btn-deep" disabled={busy || !typed.trim()}>
             {state === 'thinking' ? 'thinking…' : 'Ask'}
           </Button>
         </form>

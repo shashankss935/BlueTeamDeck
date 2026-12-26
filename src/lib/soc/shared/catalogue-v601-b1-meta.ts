@@ -174,11 +174,11 @@ const TECHNIQUE_AXES = [
   { suffix: 'recurring', tellPrefix: 'recurring presentation, same indicator seen before' },
   { suffix: 'clustered', tellPrefix: 'clustered with related events in the same window' },
 ]
-/** axis C — presentation deltas (detection source wording) */
+/** axis C — presentation deltas (preserve authentic template source; vary rule cadence/telemetry posture) */
 const PRESENTATION_AXES: Array<{ detection: import('./variants').VariantSpec['detection']; confidence: import('./variants').VariantSpec['confidence'] }> = [
-  { detection: { source: 'SIEM' }, confidence: 'Medium' },
-  { detection: { source: 'EDR' }, confidence: 'High' },
-  { detection: { source: 'NDR' }, confidence: 'Low' },
+  { detection: {}, confidence: 'Medium' },
+  { detection: {}, confidence: 'High' },
+  { detection: {}, confidence: 'Low' },
 ]
 
 /** Expand one anchor variant into its axis combinations. */
@@ -194,18 +194,12 @@ function combinationsOf(anchor: import('./variants').VariantSpec, i: number): im
         technique: `${anchor.technique} [${tech.suffix}]`,
         subtlety: entity.subtlety,
         groundTruth: anchor.groundTruth,
-        // v63.2 grounding fix: the TELL stays the anchor's evidence-grounded
-        // tell verbatim (the 1B.1 contract: tells name visible evidence).
-        // The axis flavor lives in the TECHNIQUE narrative only — a
-        // generic prefix on the tell produced "hidden-fact" tokens.
         tell: anchor.tell,
         ...(anchor.severity ? { severity: anchor.severity } : {}),
         ...(anchor.entity || entity.entity ? { entity: { ...(anchor.entity ?? {}), ...entity.entity } } : {}),
-        ...(p.detection ? { detection: p.detection } : {}),
+        ...(anchor.detection ? { detection: anchor.detection } : p.detection ? { detection: p.detection } : {}),
         ...(p.confidence ? { confidence: p.confidence } : {}),
         ...(anchor.looksLike ? { looksLike: anchor.looksLike } : {}),
-        // v63.2: the anchor's patch (its variant-specific narrative) carries
-        // into its combinations — same story, different entity/presentation
         ...(anchor.patch ? { patch: anchor.patch } : {}),
       })
     }
@@ -226,15 +220,11 @@ export function registerExpandedVariants(): void {
 
 // ============================================================
 // v60.1.1 — BASE VARIANTS FOR EVERY TEMPLATE (spec: 3+/template avg)
-// Templates without an anchored family get 3 data-derived variants:
-// the template's own groundTruth (inherited — coherent by construction)
-// with differing entity context, detection wording, and subtlety. The
-// tells are template-specific facts drawn from the authored template
-// fields (severity/source/type), not invented.
+// Preserve each template's authentic source and drawn entities while
+// varying presentation subtlety and cadence framing (no SIEM/EDR/NDR
+// collapse and no hardcoded fin-ws-14 / m.patel / eng-ws-22 overwrite).
 // ============================================================
 function baseVariantsFor(key: string): import('./variants').VariantSpec[] {
-  // derived lazily from the catalogue itself (no import cycle: templates
-  // imports this module, so resolve through a registration callback)
   return BASE_PENDING[key] ?? []
 }
 const BASE_PENDING: Record<string, import('./variants').VariantSpec[]> = {}
@@ -246,21 +236,10 @@ export function registerBaseVariantsForAll(templates: Array<{ key: string }>): v
   const anchored = new Set(Object.keys(VARIANTS).filter((k) => VARIANTS[k]!.length > 0))
   for (const t of templates) {
     if (anchored.has(t.key)) continue
-    // truth: 'inherit' — resolved from the template's OWN authored
-    // groundTruth at pick time (pickVariant resolves it), so an FP
-    // template gets FP variants and a TP template TP variants. The
-    // combinator expansion above inherits the anchor truth the same way.
-    // v63.2 (review item 7): base variants must be REAL presentations —
-    // each carries a distinct entity context AND detection-source wording
-    // (three visibly different ways the same detection can land), not just
-    // an inherited truth. Tells stay grounded in evidence surfaces.
     BASE_PENDING[t.key] = [
-      { key: 'ctx-a', technique: 'same detection firing from a different asset context', subtlety: 'moderate', groundTruth: 'inherit', tell: 'the raw-log entity fields and the detection rule agree on the same indicator',
-        entity: { hostname: 'fin-ws-14' }, detection: { source: 'SIEM' } },
-      { key: 'ctx-b', technique: 'recurring presentation with alternate detection source', subtlety: 'subtle', groundTruth: 'inherit', tell: 'the same indicator recurs across two telemetry sources in the evidence tab',
-        entity: { username: 'm.patel' }, detection: { source: 'EDR', detectionRule: undefined } },
-      { key: 'ctx-c', technique: 'high-volume presentation of the same technique', subtlety: 'obvious', groundTruth: 'inherit', tell: 'event volume in the raw log exceeds the documented baseline for this rule',
-        entity: { hostname: 'eng-ws-22' }, detection: { source: 'NDR' } },
+      { key: 'ctx-a', technique: 'isolated detection firing from the original asset and source', subtlety: 'moderate', groundTruth: 'inherit', tell: 'the raw-log entity fields and the detection rule agree on the same indicator' },
+      { key: 'ctx-b', technique: 'recurring presentation on the same authentic telemetry source', subtlety: 'subtle', groundTruth: 'inherit', tell: 'the same indicator recurs across adjacent telemetry records in the evidence tab' },
+      { key: 'ctx-c', technique: 'higher-volume burst presentation of the same detection rule', subtlety: 'obvious', groundTruth: 'inherit', tell: 'event volume in the raw log exceeds the documented baseline for this rule' },
     ]
     registerVariants(t.key, BASE_PENDING[t.key]!)
   }

@@ -71,7 +71,7 @@ if (!existsSync(SCHEMA_SQLITE)) {
 function dbKindFor(url) {
   if (!url) return 'sqlite'
   if (url.startsWith('file:')) return 'sqlite'
-  if (/^postgres(ql)?:\//.test(url)) return 'postgres'
+  if (/^postgres(ql)?:\/\//.test(url)) return 'postgres'
   return null
 }
 

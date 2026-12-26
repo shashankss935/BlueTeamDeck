@@ -98,10 +98,10 @@ export async function sealColdCases(evicted: PlatformAlert[]): Promise<number> {
           title: a.title,
           severity: a.severity,
           category: a.category ?? 'Uncategorized',
-          // the story the analyst sees: how this one got away
+          // Neutral story — never leak ground truth before triage
           reason: a.severity === 'Critical'
-            ? 'Critical true positive — left unclassified when it aged out of the live queue.'
-            : 'True positive — never dispositioned before it slid out of the rolling window.',
+            ? 'Critical alert — aged out of the live queue before final disposition.'
+            : 'Unresolved alert — aged out of the rolling window before final disposition.',
           snapshot: JSON.stringify(alertToSnapshot(a)),
         },
       })
@@ -132,21 +132,24 @@ export function alertToSnapshot(a: PlatformAlert): EngineAlert {
 }
 
 /** Pure transform: the reopened copy — fresh id, fresh creation time, a NEW
- *  intel hit (the "flagged after the fact" twist), and a title prefix so the
- *  analyst recognizes the inheritance in the queue. */
+ *  retrospective intel note (neutral — never spoils ground truth), and a
+ *  title prefix so the analyst recognizes the inheritance in the queue. */
 export function reopenTransform(snap: EngineAlert, now = new Date()): EngineAlert {
   const fresh: EngineAlert = JSON.parse(JSON.stringify(snap))
   fresh.id = `COLD-${hex(6).toUpperCase()}`
   fresh.createdAt = now.toISOString()
   fresh.title = `Cold case reopened: ${snap.title}`
+  const isMal = snap.groundTruth === 'True Positive'
   fresh.enrichment = {
     ...fresh.enrichment,
     intelHits: [
       ...(fresh.enrichment?.intelHits ?? []),
       {
         source: 'community-feed (retro)',
-        verdict: 'malicious — flagged by the feed days after the original detection; this IOC now has public attribution',
-        confidence: 'High',
+        verdict: isMal
+          ? 'retrospective telemetry match — review indicators and corroborating logs before disposition'
+          : 'retrospective telemetry note — verify ownership and authorization before disposition',
+        confidence: 'Medium',
       },
     ],
   }
@@ -201,11 +204,11 @@ export async function listColdCases(): Promise<ColdCaseDTO[]> {
     } catch { /* corrupt snapshot — the chips simply stay hidden */ }
     return {
       id: r.id,
-      templateKey: r.templateKey,
+      templateKey: r.status === 'resolved' ? r.templateKey : '',
       title: r.title,
       severity: r.severity,
       category: r.category,
-      reason: r.reason,
+      reason: r.reason.replace(/\b(true positive|false positive|benign true positive)\b/gi, 'unresolved alert'),
       sealedAt: r.sealedAt.toISOString(),
       status: r.status as ColdCaseDTO['status'],
       reopenedAt: r.reopenedAt?.toISOString() ?? null,
@@ -213,8 +216,7 @@ export async function listColdCases(): Promise<ColdCaseDTO[]> {
       ageDays: Math.max(0, Math.floor((now - r.sealedAt.getTime()) / 86_400_000)),
       tierBand,
       estate,
-      // data JSON holds { status, reopenedAt, reopenedAlertId } for reopened cases
-      reopenedAlertId: (() => { try { return ((JSON.parse(r.data) as { reopenedAlertId?: string })?.reopenedAlertId) ?? null } catch { return null } })(),
+      reopenedAlertId: r.reopenedAlertId ?? null,
     }
   })
 }

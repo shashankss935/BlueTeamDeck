@@ -4,6 +4,9 @@
 // the request to the engine. Polling transport only — works through any
 // proxy/tunnel because it is plain HTTP on the same origin.
 
+import { userForRequest } from '@/lib/soc/auth'
+import { throttleOk, tooMany, clientIp } from '@/lib/soc/shared/rate-limit'
+
 export const dynamic = 'force-dynamic'
 
 const UPSTREAM = process.env.SOC_ENGINE_URL || 'http://127.0.0.1:3004'
@@ -35,6 +38,35 @@ const g = globalThis as unknown as { __engineProxyWarned?: boolean }
 const ENGINE_UNAVAILABLE_BODY = JSON.stringify({ error: 'engine unavailable' })
 
 async function proxy(req: Request): Promise<Response> {
+  if (!throttleOk('engine-proxy', clientIp(req), 180, 60_000)) {
+    return tooMany('engine-proxy', 180, 60)
+  }
+  const actor = await userForRequest(req)
+  if (!actor) {
+    return Response.json({ ok: false, error: 'sign in required' }, { status: 401, headers: { 'cache-control': 'no-store' } })
+  }
+  const origin = req.headers.get('origin')
+  if (origin) {
+    try {
+      const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? new URL(req.url).host
+      if (new URL(origin).host.toLowerCase() !== host.toLowerCase()) {
+        return Response.json({ ok: false, error: 'cross-origin request rejected' }, { status: 403 })
+      }
+    } catch {
+      return Response.json({ ok: false, error: 'cross-origin request rejected' }, { status: 403 })
+    }
+  }
+  const contentLen = Number(req.headers.get('content-length') ?? '0')
+  if (Number.isFinite(contentLen) && contentLen > 262_144) {
+    return Response.json({ ok: false, error: 'body too large' }, { status: 413 })
+  }
+
+  const reqUrl = new URL(req.url)
+  const rawUpstreamPath = reqUrl.pathname.replace(/^\/engine\/?/, '/')
+  if (rawUpstreamPath !== '/' && rawUpstreamPath !== '/socket.io' && !rawUpstreamPath.startsWith('/socket.io/')) {
+    return Response.json({ ok: false, error: 'engine path not allowed' }, { status: 404 })
+  }
+
   if (ENGINE_IMPOSSIBLE) {
     if (!g.__engineProxyWarned) {
       g.__engineProxyWarned = true
@@ -53,22 +85,18 @@ async function proxy(req: Request): Promise<Response> {
   }
 
   try {
-    const url = new URL(req.url)
-    const upstreamPath = url.pathname.replace(/^\/engine\/?/, '/')
-    const target = `${UPSTREAM}${upstreamPath}${url.search}`
+    const target = `${UPSTREAM}${rawUpstreamPath}${reqUrl.search}`
 
     const headers = new Headers(req.headers)
     headers.delete('host')
     headers.delete('connection')
     headers.delete('accept-encoding')
     headers.delete('content-length')
-    // v202 security: the engine's CORS allowlist is origin-based and
-    // defaults to localhost:3000 — on a hosted subdomain the browser's
-    // Origin would be rejected and the socket handshake would die. The
-    // proxy is the engine's ONLY client and runs on the same box: strip
-    // Origin so the engine sees a same-box server call (its "absent
-    // Origin header passes" rule), never a cross-origin one. The public
-    // origin never reaches the engine at all.
+    // Never leak user session cookies or Authorization tokens to the companion engine
+    headers.delete('cookie')
+    headers.delete('authorization')
+    // v202 security: strip Origin/Referer after our same-origin check above
+    // so the engine sees a same-box server call.
     headers.delete('origin')
     headers.delete('referer')
 

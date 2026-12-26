@@ -531,7 +531,7 @@ export function HuntView() {
                     placeholder='type:c2-beacon host:WEB-01 sev:high,critical beacon'
                     className="flex-1 rounded border border-sd-line-soft bg-sd-surface px-2 py-1.5 font-mono text-[10.5px] text-sd-ink-2 placeholder:text-sd-sec-dim focus:border-sd-cobalt/60 focus:outline-none dark:border-sd-line-soft"
                   />
-                  <Button size="sm" className="h-7 bg-sd-cobalt-btn px-2.5 text-[10px] font-bold text-white hover:bg-sd-cobalt" disabled={busy || customQ.trim().length < 3} onClick={() => void runCustomQuery()}>
+                  <Button size="sm" className="h-7 bg-sd-cobalt-btn px-2.5 text-[10px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep" disabled={busy || customQ.trim().length < 3} onClick={() => void runCustomQuery()}>
                     Execute
                   </Button>
                 </div>
@@ -776,7 +776,7 @@ export function HuntView() {
                     onClick={() => void act({ type: 'abandon', huntId: active.id }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null); setCustomRes(null); setJournalDraft(''); setCustomQ('') })}>
                     <Ban className="mr-1 h-3 w-3" /> Abandon
                   </Button>
-                  <Button size="sm" className="bg-sd-cobalt-dim-2 text-white hover:bg-sd-cobalt" disabled={busy || conclusion.trim().length < 30}
+                  <Button size="sm" className="bg-sd-cobalt-btn text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep" disabled={busy || conclusion.trim().length < 30}
                     onClick={() => void act({ type: 'close', huntId: active.id, conclusion, outcome }).then(() => { setConclusion(''); setQueryResults({}); setPivot(null); setCustomRes(null); setJournalDraft(''); setCustomQ('') })}>
                     Close hunt & file report
                   </Button>

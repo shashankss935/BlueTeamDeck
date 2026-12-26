@@ -257,6 +257,9 @@ export async function POST(req: NextRequest) {
     const rows = await examAttemptsFor(actor, exam.id)
     attemptRow = rows.find((r) => r.id === body.attemptId && r.status === 'open') ?? null
     if (!attemptRow) return NextResponse.json({ ok: false, message: 'attempt not found or already submitted' }, { status: 404 })
+    if (attemptRow.mode !== mode || attemptRow.seed !== seed) {
+      return NextResponse.json({ ok: false, message: 'attempt mode or seed mismatch' }, { status: 400 })
+    }
     try { served = JSON.parse(attemptRow.served) as ServedPaper } catch { served = null }
   }
   const pbqPool = pbqBankFor(parseExamRef(exam.id).examId) ?? []
@@ -277,9 +280,10 @@ export async function POST(req: NextRequest) {
   const wire = mcqWire(exam.questions, served, seed)
   const mcqResults: QuizGradeResult[] = wire.map(({ bankIdx }) => {
     const q = exam.questions[bankIdx]!
+    const optOrder = attemptOptionOrder(q.options.length, seed, bankIdx)
     return {
       correct: canonical.get(bankIdx) === q.answer,
-      answerIndex: q.answer,
+      answerIndex: optOrder.indexOf(q.answer),
       explain: q.explain,
     }
   })
@@ -316,15 +320,12 @@ export async function POST(req: NextRequest) {
     topics.set(q.topic, t)
   })
 
-  // C6 + G3: a PASSED attempt completes the certificate when the certifying
-  // COURSE is complete — courseStatus grades modules (lessons + KC +
-  // assessment + lab) AND the capstone (≥70) AND this exam as one program.
-  // Per-user by design: a certificate needs a holder. Anonymous passes are
-  // honestly reported as pending sign-in.
+  // C6 + G3: ONLY certification-mode (mode === 'cert') passed attempts issue
+  // certificates — practice runs never mint credentials.
   const baseExamId = parseExamRef(exam.id).examId
   let credential: { id: string; issuedAt: string; isNew: boolean } | null = null
   let certificatePending: { reason: 'signin' | 'course' | 'guest'; coursePct?: number } | null = null
-  if (passed) {
+  if (passed && mode === 'cert') {
     const meta = examMetaById(baseExamId as never)
     const track = meta ? ACADEMY_TRACKS.find((t) => t.code === meta.certifies) : undefined
     if (!actor) {
@@ -352,7 +353,7 @@ export async function POST(req: NextRequest) {
       sections: { mcq: { got: mcqGot, total: served.mcq.length }, pbq: { got: pbqEarned, total: pbqPoints } },
       topicBreakdown: [...topics.entries()].map(([topic, v]) => ({ topic, ...v })),
       durationSec,
-    }).catch(() => {})
+    }).catch((err) => { console.error('[api/soc/academy/exam] finishExamAttempt failed:', err) })
   }
 
   return NextResponse.json({

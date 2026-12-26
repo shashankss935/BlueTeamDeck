@@ -41,7 +41,7 @@ export function AnalystWorkbench() {
   const grade = useMemo(() => gradeEscalationNote(note, Math.round((Date.now() - started) / 60000)), [note, started])
   const scenarios = useMemo(() => { try { return parseScenarioCsv(csv) } catch { return [] } }, [csv])
 
-  const btn = (id: typeof tab, label: string) => <button key={id} onClick={() => setTab(id)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === id ? 'bg-sd-cobalt-deep text-white' : 'border border-sd-line text-sd-sec-strong'}`}>{label}</button>
+  const btn = (id: typeof tab, label: string) => <button key={id} onClick={() => setTab(id)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${tab === id ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'border border-sd-line text-sd-sec-strong'}`}>{label}</button>
 
   return <section className="rounded-xl border border-sd-line bg-sd-panel p-4" aria-label="Analyst Workbench">
     <div className="flex flex-wrap items-center justify-between gap-3">

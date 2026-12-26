@@ -1138,7 +1138,7 @@ export function AiAnalystTab({ a, initialLevel }: { a: AlertView; initialLevel?:
               title={LEVEL_LABEL[l]}
               className={cn(
                 'rounded px-2 py-1 text-[10px] font-bold transition-colors',
-                level === l ? 'bg-sd-cobalt text-white' : 'text-sd-sec-mid hover:text-sd-ink-2',
+                level === l ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink-2',
               )}
             >
               {l}

@@ -37,6 +37,8 @@ function scopeOf(b: Record<string, unknown>): SessionScope | null {
 }
 
 export async function GET(req: NextRequest) {
+  const gate = await guard(req, { route: 'learner-session', auth: 'user', limit: 60, windowMs: 60_000 })
+  if (!gate.ok) return gate.response!
   // searchParams via the raw URL — tests pass a plain Request without nextUrl
   const p = new URL(req.url).searchParams.get('action')
   if (p === 'authority') return NextResponse.json({ matrix: AUTHORITY_MATRIX })

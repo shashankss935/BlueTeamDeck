@@ -700,26 +700,151 @@ export interface GradingRecord {
   variantKey?: string
 }
 
+/** Shared pre-verdict scrubber: strips verdict/confidence fields across
+ *  rawLog, structured evidence, enrichment, and packet without mutating input. */
+export function scrubRawLogSpoilersShared(text: string): string {
+  return text
+    .replace(/\s*\b(?:sandbox_verdict|feed_verdict|verdict)=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\bdisposition=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\bbenign=(?:true|false)\b/gi, '')
+    .replace(/\s*\bgroundTruth=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\btool_hint=(?:"[^"]*"|'[^']*'|\S+)/gi, '')
+    .replace(/\s*\bconfidence=feed_stale\b/gi, '')
+    .replace(/\s*\|\s*\|/g, ' |')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .trim()
+}
+
+export function scrubPreVerdictAlert<T extends Record<string, unknown>>(a: T, classified: boolean): T {
+  const out = { ...a } as Record<string, unknown>
+  if (!classified && typeof out.rawLog === 'string') {
+    out.rawLog = scrubRawLogSpoilersShared(out.rawLog)
+  }
+  const evIn = out.evidence as Record<string, unknown> | undefined
+  if (evIn) {
+    const ev = { ...evIn }
+    if (ev.corp && typeof ev.corp === 'object') {
+      const corp = { ...(ev.corp as Record<string, unknown>) }
+      if (Array.isArray(corp.changes)) {
+        corp.changes = corp.changes.map((ch) => ({ ...(ch as Record<string, unknown>), covers: undefined }))
+      }
+      if (!classified && corp.hr && typeof corp.hr === 'object') {
+        const hr = { ...(corp.hr as Record<string, unknown>) }
+        if (typeof hr.travelNote === 'string') {
+          hr.travelNote = hr.travelNote
+            .replace(/NO approved travel/gi, 'no travel entry')
+            .replace(/approved travel:/gi, 'travel record:')
+            .replace(/— filed and approved/gi, '— filed')
+        }
+        corp.hr = hr
+      }
+      if (!classified && Array.isArray(corp.priors)) {
+        corp.priors = corp.priors.map((pr) => {
+          const p = { ...(pr as Record<string, unknown>) }
+          if (typeof p.sameEntity === 'string') p.sameEntity = p.sameEntity.replace(/attacker infra/gi, 'external IP')
+          return p
+        })
+      }
+      ev.corp = corp
+    }
+    if (!classified) {
+      if (Array.isArray(ev.logs)) {
+        ev.logs = ev.logs.map((l) => {
+          if (l && typeof l === 'object' && typeof (l as Record<string, unknown>).text === 'string') {
+            return { ...(l as Record<string, unknown>), text: scrubRawLogSpoilersShared(String((l as Record<string, unknown>).text)) }
+          }
+          return l
+        })
+      }
+      if (Array.isArray(ev.attackTimeline)) {
+        ev.attackTimeline = ev.attackTimeline.map((step) => {
+          const st = { ...(step as Record<string, unknown>) }
+          if (typeof st.actor === 'string' && /\b(attacker|insider|adversary|threat actor)\b/i.test(st.actor)) {
+            st.actor = 'unattributed'
+          }
+          return st
+        })
+      }
+      if (ev.network && typeof ev.network === 'object') {
+        const net = { ...(ev.network as Record<string, unknown>) }
+        if (Array.isArray(net.connections)) net.connections = net.connections.map((c) => ({ ...(c as Record<string, unknown>), verdict: undefined }))
+        if (Array.isArray(net.dns)) net.dns = net.dns.map((d) => ({ ...(d as Record<string, unknown>), verdict: undefined }))
+        ev.network = net
+      }
+      if (ev.email && typeof ev.email === 'object') {
+        const em = { ...(ev.email as Record<string, unknown>) }
+        if (Array.isArray(em.urls)) em.urls = em.urls.map((u) => ({ ...(u as Record<string, unknown>), verdict: undefined }))
+        if (Array.isArray(em.attachments)) em.attachments = em.attachments.map((at) => ({ ...(at as Record<string, unknown>), sandboxVerdict: undefined }))
+        ev.email = em
+      }
+      if (ev.endpoint && typeof ev.endpoint === 'object') {
+        const ep = { ...(ev.endpoint as Record<string, unknown>) }
+        delete ep.sandboxVerdict
+        if (Array.isArray(ep.files)) ep.files = ep.files.map((f) => ({ ...(f as Record<string, unknown>), verdict: undefined }))
+        if (Array.isArray(ep.registry)) ep.registry = ep.registry.map((r) => ({ ...(r as Record<string, unknown>), verdict: undefined }))
+        ev.endpoint = ep
+      }
+      if (ev.cloud && typeof ev.cloud === 'object') {
+        const cl = { ...(ev.cloud as Record<string, unknown>) }
+        if (Array.isArray(cl.apiCalls)) cl.apiCalls = cl.apiCalls.map((c) => ({ ...(c as Record<string, unknown>), verdict: undefined }))
+        ev.cloud = cl
+      }
+      if (ev.identity && typeof ev.identity === 'object') {
+        const id = { ...(ev.identity as Record<string, unknown>) }
+        if (Array.isArray(id.oauthGrants)) id.oauthGrants = id.oauthGrants.map((g) => ({ ...(g as Record<string, unknown>), verdict: undefined }))
+        ev.identity = id
+      }
+      if (ev.file && typeof ev.file === 'object') {
+        const fl = { ...(ev.file as Record<string, unknown>) }
+        delete fl.verdict
+        ev.file = fl
+      }
+    }
+    out.evidence = ev
+  }
+  if (!classified) {
+    delete out.detectionConfidence
+    if (out.enrichment && typeof out.enrichment === 'object') {
+      const en = { ...(out.enrichment as Record<string, unknown>) }
+      delete en.detectionConfidence
+      if (Array.isArray(en.intelHits)) {
+        en.intelHits = en.intelHits.map((h) => ({
+          ...(h as Record<string, unknown>),
+          verdict: undefined,
+          confidence: undefined,
+          feedConfidence: undefined,
+        }))
+      }
+      if (Array.isArray(en.passiveDns)) {
+        en.passiveDns = en.passiveDns.map((p) => ({ ...(p as Record<string, unknown>), verdict: undefined }))
+      }
+      out.enrichment = en
+    }
+    if (out.packet && typeof out.packet === 'object') {
+      const pk = { ...(out.packet as Record<string, unknown>) }
+      if (Array.isArray(pk.pivots)) {
+        pk.pivots = pk.pivots.map((pv) => {
+          const p = { ...(pv as Record<string, unknown>) }
+          if (typeof p.log === 'string') p.log = scrubRawLogSpoilersShared(p.log)
+          return p
+        })
+      }
+      out.packet = pk
+    }
+  }
+  return out as T
+}
+
 /** Strip the always-hidden grading keys, then apply the visibility policy
  *  to the controlled material. Returns a NEW object; the input is untouched. */
 export function toPublicAlert(a: EngineAlert, policy?: VisibilityPolicy): PublicAlert {
   const p = policy ?? visibilityPolicy('training')
   const { groundTruth: _g, templateKey: _t, variantKey: _vk, variantTell: _vt, eventKind: _ek, ...rest } = a
-  // v215 (A6): eventKind names the queue lane ('noise' answers "this is
-  // an FP") — never rides the socket push. The corp change-ticket covers
-  // boolean is near-verdict truth — strip it, the ticket text ships.
-  if (rest.evidence?.corp?.changes?.length) {
-    rest.evidence = {
-      ...rest.evidence,
-      corp: {
-        ...rest.evidence.corp,
-        changes: rest.evidence.corp.changes.map((ch) => ({ ...ch, covers: undefined as unknown as boolean })),
-      },
-    }
-  }
+  const scrubbed = scrubPreVerdictAlert(rest as unknown as Record<string, unknown>, false)
   // mutate through a record view: several EngineAlert fields are required,
   // so `delete` is not expressible on the PublicAlert type directly
-  const out = rest as PublicAlert
+  const out = scrubbed as unknown as PublicAlert
   const mut = out as unknown as Record<string, unknown>
   if (!p.showGuidance) {
     delete mut.triageGuide
@@ -765,16 +890,16 @@ export function isoMinus(iso: string, sec: number): string {
   return new Date(new Date(iso).getTime() - sec * 1000).toISOString()
 }
 
-// ---------- realistic address pools (RFC 5737 documentation ranges) ----------
+// ---------- realistic address pools (strictly RFC 5737 documentation ranges) ----------
 export const INTERNAL_IPS = [
   '10.0.1.15', '10.0.1.22', '10.0.2.10', '10.0.2.55', '10.0.3.100',
   '192.168.1.10', '192.168.1.50', '192.168.2.25', '172.16.0.10', '172.16.0.55',
 ] as const
 
 export const EXTERNAL_IPS = [
-  '203.0.113.45', '198.51.100.22', '185.220.101.34', '45.155.205.99', '91.243.44.17',
-  '104.248.12.66', '159.89.40.15', '68.183.22.91', '162.247.74.201', '198.96.155.3',
-  '203.0.113.88', '192.0.2.77', '45.83.66.201', '185.156.73.54', '91.219.238.7',
+  '203.0.113.45', '198.51.100.22', '192.0.2.34', '203.0.113.99', '198.51.100.17',
+  '192.0.2.66', '203.0.113.15', '198.51.100.91', '192.0.2.201', '203.0.113.103',
+  '203.0.113.88', '192.0.2.77', '198.51.100.201', '203.0.113.54', '192.0.2.107',
 ] as const
 
 export const HOSTNAMES = [
@@ -1017,6 +1142,7 @@ export function buildIocExport(en: Enrichment): Record<string, unknown> {
 
 // Utility to build a raw log timestamp
 export function logTs(offsetSec = 0): string {
-  const d = new Date(Date.now() - offsetSec * 1000)
+  const safeOffset = Number.isFinite(offsetSec) ? Math.max(0, offsetSec) : 0
+  const d = new Date(Date.now() - safeOffset * 1000)
   return d.toISOString().replace('T', ' ').substring(0, 19)
 }

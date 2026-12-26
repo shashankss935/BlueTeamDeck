@@ -490,12 +490,13 @@ model ExamAttempt {
   seed           String
   served         String    @default("[]")  // JSON served ids in attempt order
   answers        String?   // JSON autosaved draft answers
+  pbqDraft       String?   // JSON autosaved draft PBQ answers
   flags          String?   // JSON autosaved flag state
   elapsedSec     Int       @default(0)
   status         String    @default("open") // open | submitted
-  score          Int?
+  score          Float?
   total          Int?
-  pbqScore       Int?
+  pbqScore       Float?
   pbqTotal       Int?
   passed         Boolean?
   scaledScore    Int?

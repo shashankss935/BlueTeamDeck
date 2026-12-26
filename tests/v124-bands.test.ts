@@ -282,7 +282,7 @@ describe('v124 room route — band plumbing', () => {
     expect(fin.run.band.label).toBe('Fresher / Intern')
     expect(fin.run.avg).toBeGreaterThan(0)
 
-    const hist = (await (await GET(getReq('?view=history'))).json()) as {
+    const hist = (await (await GET(new NextRequest(BASE + '?view=history', { method: 'GET', headers: { cookie: TEST_COOKIE } }))).json()) as {
       ok: boolean; runs: Array<{ id: string; band?: string | null }>
     }
     // history rows carry the band (new rows; the column default '' = legacy)

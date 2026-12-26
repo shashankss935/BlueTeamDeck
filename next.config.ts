@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
   // TypeScript errors now FAIL the build (quality gate — was ignoreBuildErrors: true).
   // Keep `npx tsc --noEmit` clean before committing.
   reactStrictMode: false,
+  poweredByHeader: false,
   // The socket.io engine proxy lives at /engine/[[...path]] — the engine.io
   // client always requests "/engine/" (with trailing slash), which Next would
   // otherwise 308-redirect on every poll. Keep the URL as-is.

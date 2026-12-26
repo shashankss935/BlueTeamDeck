@@ -209,7 +209,7 @@ export function SigmaConsole() {
           <div className="mb-2 flex items-center justify-between">
             <span data-soc-guide="ioa.sigma-run" className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">run result</span>
             <button onClick={fire} disabled={running || !parsedPreview.ok}
-              className="inline-flex items-center gap-1.5 rounded bg-sd-cobalt-btn-deep px-3 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-sd-cobalt disabled:opacity-50">
+              className="inline-flex items-center gap-1.5 rounded bg-sd-cobalt-btn-deep px-3 py-1.5 text-[11px] font-bold text-sd-on-cobalt transition-colors hover:bg-sd-cobalt-btn disabled:opacity-50">
               <Play className="h-3 w-3" /> {running ? 'firing…' : 'Fire on live board'}
             </button>
           </div>

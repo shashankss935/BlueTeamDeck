@@ -27,7 +27,7 @@ describe('v155 P0-3: every corpus token interpolates', () => {
     for (const s of [a.description, a.rawLog]) {
       expect(s.includes('{')).toBe(false) // zero literal placeholders
     }
-    expect(a.rawLog).toMatch(/^ts=[0-9a-f]{8} /) // sha8 is 8 hex chars
+    expect(a.rawLog).toMatch(/^ts="\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}" /) // real ISO timestamp, no hex ts bug
     expect(a.description).toMatch(/ns corp\.internal/)
   })
   test('expression tokens share the underlying draw (mins*4 in desc == rawLog)', () => {

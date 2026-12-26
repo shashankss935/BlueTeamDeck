@@ -15,7 +15,7 @@
 // ============================================================
 
 import { useMemo, useState } from 'react'
-import { FlaskConical, Play, CheckCircle2, XCircle, RotateCcw, ChevronDown, ChevronUp, FileCode2 } from 'lucide-react'
+import { AlertTriangle, FlaskConical, Play, CheckCircle2, XCircle, RotateCcw, ChevronDown, ChevronUp, FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
 import type { SigmaReviewData } from '@/lib/soc/ai-tasks'
@@ -290,7 +290,7 @@ export function SigmaLab() {
                 <div className="flex items-center gap-1.5">
                   <AiButton onClick={askCoach} busy={coach.busy} label="AI rule coach" className="h-7 border-sd-cobalt/40 text-sd-cobalt-fixed-text hover:border-sd-cobalt-mid/70 hover:text-sd-cobalt-fixed" />
                   <button onClick={run}
-                    className="inline-flex items-center gap-1.5 rounded bg-sd-cobalt-btn-deep px-3 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-sd-cobalt">
+                    className="inline-flex items-center gap-1.5 rounded bg-sd-cobalt-btn-deep px-3 py-1.5 text-[11px] font-bold text-sd-on-cobalt transition-colors hover:bg-sd-cobalt-btn">
                     <Play className="h-3 w-3" /> Validate &amp; run
                   </button>
                 </div>
@@ -312,7 +312,7 @@ export function SigmaLab() {
                         return (
                           <div key={ev._id} className={cn('rounded border px-2.5 py-1.5 font-mono text-[10px]', f ? 'border-sd-sevcrit-btn/40 bg-sd-sevcrit-btn/[0.07]' : 'border-sd-line bg-sd-base/50')}>
                             <div className="flex items-center gap-1.5">
-                              <span title={f ? 'rule fired' : 'silent'} className="inline-flex">{f ? <XCircle className="h-3 w-3 shrink-0 text-sd-sevcrit" /> : <CheckCircle2 className="h-3 w-3 shrink-0 text-sd-mint/70" />}</span>
+                              <span title={f ? 'rule fired' : 'silent'} className="inline-flex">{f ? <AlertTriangle className="h-3 w-3 shrink-0 text-sd-sevhigh" /> : <CheckCircle2 className="h-3 w-3 shrink-0 text-sd-sec-dim" />}</span>
                               <span className="font-bold text-sd-sec-strong">{ev._id}</span>
                               <span className="min-w-0 flex-1 truncate text-sd-sec">{ev._label}</span>
                               <span className={cn('shrink-0 text-[8.5px] font-bold uppercase', f ? 'text-sd-sevcrit' : 'text-sd-sec-dim')}>{f ? 'FIRED' : 'silent'}</span>

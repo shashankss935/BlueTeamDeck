@@ -388,12 +388,18 @@ export async function linkOrCreate(provider: 'google' | 'apple', claims: IdToken
       await db.userIdentity.create({
         data: { id: randomUUID(), userId: user.id, provider, subject: claims.sub, email },
       })
+      // Defeat pre-account takeover: if someone registered this email with a
+      // password before the real owner signed in via verified OAuth, revoke
+      // every existing session on the account immediately.
+      await revokeUserSessions(user.id).catch(() => {})
     }
     await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }).catch(() => {})
-    await bootstrapAdminIfNeeded(user.email)
+    await bootstrapAdminIfNeeded(user.email, { emailVerified: true })
+    const freshUser = await db.user.findUnique({ where: { id: user.id }, select: { role: true } })
+    const finalRole = freshUser?.role === 'ADMIN' ? 'ADMIN' : 'LEARNER'
     await authEvent('oauth', { identifier: email, userId: user.id, ipHash, ok: true, detail: `${provider} sign-in` })
     const token = await mintSession(user.id)
-    return { ok: true, user: { id: user.id, username: user.username, email: user.email, displayName: user.displayName, role: user.role === 'ADMIN' ? 'ADMIN' : 'LEARNER' }, token }
+    return { ok: true, user: { id: user.id, username: user.username, email: user.email, displayName: user.displayName, role: finalRole }, token }
   } catch {
     // unique-constraint race (same subject linked concurrently) → refuse
     await authEvent('oauth', { identifier: email, ipHash, ok: false, detail: 'refused: subject already linked' })

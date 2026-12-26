@@ -33,7 +33,7 @@ import { useSoc, type SocView } from '@/store/soc-client'
 import { levelFor } from '@/lib/soc/academy'
 import { GLOBAL_KEYBINDS, GOTO_KEYS } from '@/lib/soc/shared/shortcuts'
 import { cueRankUp } from '@/lib/soc/audio-cue'
-import { SEATS } from '@/lib/soc/shared/seats'
+import { SEATS } from '@/lib/soc/shared/seat-modes'
 import { ESTATES, type EstateMode } from '@/lib/soc/shared/estates'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
@@ -944,6 +944,16 @@ export function SocApp() {
                   {railHints[n.id] ? <span className="rm rm-hint">{railHints[n.id]}</span> : null}
                 </button>
               ))}
+              {grp === 'Operations' ? (
+                <a
+                  href="/workflow"
+                  className="rail-btn mx-2 mb-0.5 flex w-[calc(100%-1rem)] items-center justify-between text-sd-sec-mid no-underline hover:text-sd-ink"
+                  title="Open the L1 → L2 → L3 enforced Workflow Desk"
+                >
+                  <span className="min-w-0 truncate">Workflow Desk</span>
+                  <span className="font-mono text-[9px] uppercase tracking-wider text-sd-cobalt-text">L1→L3</span>
+                </a>
+              ) : null}
             </div>
           ))}
 

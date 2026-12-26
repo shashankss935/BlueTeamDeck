@@ -572,7 +572,7 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
               Next step <ChevronRight className="h-3 w-3" />
             </Button>
           ) : (
-            <Button size="sm" className="h-7 gap-1 bg-sd-mint-btn px-2.5 text-[10px] font-bold text-white hover:bg-sd-mint"
+            <Button size="sm" className="h-7 gap-1 bg-sd-mint-btn px-2.5 text-[10px] font-bold text-sd-on-mint hover:bg-sd-mint"
               onClick={() => setOpenLesson('command-center')}>
               <Compass className="h-3 w-3" /> Day 0 done — open Command Center lesson
             </Button>
