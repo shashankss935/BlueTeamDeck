@@ -25,7 +25,7 @@ export interface ForensicGateResult {
  *  classic evidence-destruction failure — on insider/ransomware cases
  *  it is a CRITICAL error (legal hold), elsewhere a heavy penalty. */
 export function forensicGate(opts: {
-  caseType: 'ransomware'' | 'insider' | 'malware' | 'phishing' | 'other'
+  caseType: 'ransomware' | 'insider' | 'malware' | 'phishing' | 'other'
   steps: ForensicStepLog[]
 }): ForensicGateResult {
   const { caseType, steps } = opts
