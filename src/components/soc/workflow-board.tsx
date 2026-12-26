@@ -150,6 +150,11 @@ export function WorkflowBoard() {
       say('ok', `${via} → ${data?.status ?? ''}`)
     }
     await refresh()
+    // keep the open panel in lockstep with the row's new state + version —
+    // a stale active would bounce the next hop with STALE_VERSION
+    if (data?.ok && active && active.alertId === row.alertId) {
+      setActive({ ...active, status: data.status ?? active.status, version: data.version ?? active.version })
+    }
   }
 
   // ---------- the L1 raise packet form ----------
@@ -200,7 +205,12 @@ export function WorkflowBoard() {
     })
     setBusy('')
     if (data?.ok) { say('ok', 'Raised to L2 — the validator accepted your packet. The L2 desk picks it up next.') ; setActive(null); setBundle(null) }
-    else if (data?.code === 'RETURNED_BY_L2') say('err', `Returned by the L2 validator: ${(data.returnCodes ?? []).join(', ')}. Fix the packet and re-raise.`)
+    else if (data?.code === 'RETURNED_BY_L2') {
+      say('err', `Returned by the L2 validator: ${(data.returnCodes ?? []).join(', ')}. Fix the packet and re-raise.`)
+      // the bounce incremented the row's version — adopt it or the retry
+      // hops with a stale expectedVersion (STALE_VERSION loop)
+      if (typeof data.version === 'number') setActive((a) => (a && a.alertId === active.alertId ? { ...a, version: data.version as number } : a))
+    }
     else say('err', `Raise failed: ${data?.code ?? 'unknown error'}`)
     await refresh()
   }
@@ -208,8 +218,25 @@ export function WorkflowBoard() {
   // ---------- the L2 desk ----------
   const openL2 = async (row: QueueRow) => {
     setActive(row)
-    const fam = guessFamily(row.alertId)
-    const seed = guessSeed(row.alertId)
+    // the pickup is a REAL engine hop (PENDING_L2 -> TRIAGING_L2 via
+    // 'l2-pickup') — the decision buttons below render only for a row the
+    // desk has formally picked up, so the transition must fire BEFORE the
+    // bundle load, and the panel keeps the fresh version for the next hop
+    let cur = row
+    if (row.status === 'PENDING_L2') {
+      setBusy(`l2-pickup:${row.alertId}`)
+      const { data } = await wfPost({ op: 'transition', alertId: row.alertId, via: 'l2-pickup', expectedVersion: row.version })
+      setBusy('')
+      if (data?.ok) {
+        cur = { ...row, status: data.status ?? 'TRIAGING_L2', version: data.version ?? row.version }
+        setActive(cur)
+        say('ok', `l2-pickup → ${data.status ?? 'TRIAGING_L2'}`)
+      } else {
+        return say('err', `Pickup failed: ${data?.code ?? 'unknown error'}`)
+      }
+    }
+    const fam = guessFamily(cur.alertId)
+    const seed = guessSeed(cur.alertId)
     const b = await wfGet('bundle', { family: fam, seed: String(seed), band: 'L2' })
     if (b?.ok) setBundle(b); else setBundle(null)
   }
@@ -463,6 +490,24 @@ export function WorkflowBoard() {
                     </dl>
                   </details>
                 ) : <p className="mb-2 text-[11px] text-sd-sec-dim">No raise packet stored.</p>}
+
+                {active.raisePacket && bundle && (() => {
+                  const pinned = (active.raisePacket!.pinnedEventIds as string[] | undefined) ?? []
+                  const sliceIds = new Set((bundle.events ?? []).map((e) => e.event_id))
+                  const holds = pinned.filter((id) => sliceIds.has(id))
+                  const absent = pinned.filter((id) => !sliceIds.has(id))
+                  const unpinned = (bundle.events ?? []).filter((e) => !pinned.includes(e.event_id))
+                  return (
+                    <div className="mb-2 rounded-md border border-sd-line-soft bg-sd-surface p-2 text-[11px]" data-testid="l2-evidence-contrast">
+                      <h4 className="text-xs font-semibold text-sd-sec-mid">Evidence contrast — the L1&rsquo;s pins vs this deeper slice</h4>
+                      <ul className="mt-1 space-y-0.5 text-sd-sec-dim">
+                        <li data-testid="l2-contrast-holds">{holds.length} of {pinned.length} pinned events hold at L2 depth{pinned.length > 0 && holds.length === 0 ? ' — none of the L1&rsquo;s evidence survives this depth; weigh a return' : ''}</li>
+                        {absent.length > 0 && <li className="text-sd-orange-text" data-testid="l2-contrast-absent">pinned but not in this slice: {absent.join(', ')}</li>}
+                        <li data-testid="l2-contrast-unpinned">{unpinned.length} deeper-slice events the packet did not pin{unpinned.length > 0 ? ` — first: ${unpinned.slice(0, 3).map((e) => e.event_id).join(', ')}` : ''}</li>
+                      </ul>
+                    </div>
+                  )
+                })()}
 
                 <h3 className="mb-1 text-xs font-semibold text-sd-sec-mid">Deeper pivots — the L2-visible slice</h3>
                 <ul className="mb-2 max-h-36 space-y-1 overflow-auto rounded-md border border-sd-line-soft bg-sd-surface p-2 text-[11px] text-sd-sec-dim">
