@@ -147,7 +147,6 @@ export const SOC301_NEW_QUIZ: QuizBankEntry[] = [
     },
 ]
 
-
   // --------------------------------------------------------
   // Module assessment (rewind) for soc301-m15 — spans both lessons
   // --------------------------------------------------------
