@@ -39,7 +39,7 @@ export const CTI401_NEW_QUIZ: QuizBankEntry[] = [
             'Attribution failure — the seizure targeted the wrong infrastructure entirely',
           ],
           answer: 2,
-          explain: 'Trend Micro\'s Lumma follow-up (Selectel pivot, Cloudflare reduction, ClickFix fileless delivery, closed channels) fits displaced-with-adjustments: tooling and affiliate demand survived while the observable surface moved. Degraded would require sustained capability loss, and the evidence shows migration, not loss.',
+          explain: 'Trend Micro\'s Lumma follow-up (Selectel pivot, Cloudflare reduction, ClickFX fileless delivery, closed channels) fits displaced-with-adjustments: tooling and affiliate demand survived while the observable surface moved. Degraded would require sustained capability loss, and the evidence shows migration, not loss.',
           hint: 'The tooling returned within weeks — what changed was where and how.',
         },
         {
@@ -123,7 +123,7 @@ export const CTI401_NEW_QUIZ: QuizBankEntry[] = [
           q: 'Why does the IOA-over-IOC shift matter more after AI entered the collection floor?',
           options: [
             'IOCs are legally restricted while IOAs are not',
-            'AI-generated content churns domains, hashes and infrastructure faster than IOC lists can age them, while behavior and TTP patterns survive the churn — and ATT&CK v18\'s Detection Strategies and Analytics provide the vocabulary',
+            'AI-generated content churns domains, hashes and infrastructure faster than IOC lists can age them, while behavior and TTP patterns survive the churn — and ATT&CK v20\'s Detection Strategies and Analytics provide the vocabulary',
             'IOAs require no tooling investment while IOCs need pipelines',
             'Vendors stopped publishing IOCs entirely in 2025',
           ],
@@ -204,7 +204,7 @@ export const CTI401_NEW_REWIND: QuizBankEntry = {
         hint: 'Plan for speed, not autonomy.',
       },
       {
-        q: 'An intel-to-detection handoff must be re-anchored after ATT&CK v18. What is the correct 2026 mapping practice?',
+        q: 'An intel-to-detection handoff must be re-anchored after ATT&CK v20. What is the correct 2026 mapping practice?',
         options: [
           'Keep parsing technique detections and data-source fields — v18 is additive',
           'Map to Detection Strategies and Analytics objects, treat Data Sources as deprecated, and prefer behavioral indicators over IOC-only products churned by AI-generated infrastructure',

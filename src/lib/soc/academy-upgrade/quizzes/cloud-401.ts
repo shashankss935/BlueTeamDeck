@@ -58,7 +58,7 @@ export const CLOUD401_NEW_QUIZ: QuizBankEntry[] = [
             'T1557 Adversary-in-the-Middle',
           ],
           answer: 1,
-          explain: 'T1528.004 does not exist — device-code phishing is captured under T1566.002 Spearphishing Link. Coverage matrices showing a dedicated device-code technique are wrong; author detections against ATT&CK v18 Detection Strategies and Analytics for the behavior instead.',
+          explain: 'T1528.004 does not exist — device-code phishing is captured under T1566.002 Spearphishing Link. Coverage matrices showing a dedicated device-code technique are wrong; author detections against ATT&CK v20 Detection Strategies and Analytics for the behavior instead.',
           hint: 'One of these technique IDs was verified as nonexistent.',
         },
         {
@@ -192,10 +192,10 @@ export const CLOUD401_NEW_REWIND: QuizBankEntry = {
           'It has a dedicated sub-technique, T1528.004',
           'It is captured under T1566.002 Spearphishing Link, and no T1528.004 sub-technique exists',
           'It is only mapped in ATT&CK for Cloud, not Enterprise',
-          'ATT&CK v18 removed it from coverage entirely',
+          'ATT&CK v20 removed it from coverage entirely',
         ],
         answer: 1,
-        explain: 'Device-code phishing maps to T1566.002 Spearphishing Link; T1528.004 does not exist. ATT&CK v18 (October 28, 2025) replaced technique detections with Detection Strategies (DETxxxx) and Analytics (ANxxxx) — author your coverage against those objects and document the mapping decision.',
+        explain: 'Device-code phishing maps to T1566.002 Spearphishing Link; T1528.004 does not exist. ATT&CK v20 (October 28, 2025) replaced technique detections with Detection Strategies (DETxxxx) and Analytics (ANxxxx) — author your coverage against those objects and document the mapping decision.',
         hint: 'One claimed technique ID was 404-verified as nonexistent.',
       },
       {
