@@ -13,11 +13,11 @@ only), `BLOCKED` (exact external dependency documented).
 | Item | Value |
 | --- | --- |
 | Branch | `main` (local `/home/z/my-project`) |
-| Latest remote SHA | `00d34732537a4e8bcd09a04d26f8937c4342751d` (origin/main, after session-5 batches 1-3) |
-| Latest local SHA | `84731f43385b4f5b396de878ab598fde952a2b33` (push-hygiene commit; Part J = `cd5c126`) |
+| Latest remote SHA | `50c953aaba9e6ffd9b34c263c523c071b0016ac3` (origin/main, after session-5 batches 1-5) |
+| Latest local SHA | `231da0a` (session-5 docs: the addendum registration; hygiene = `84731f4`, Part J = `cd5c126`) |
 | Local commits ahead of origin | 39 (blob-parity is the ground truth — plugin commits are remote-only) |
-| Files still to push | 61 modified + 5 new = 66 (see §4 push queue) |
-| Push channel | **ACTIVE** (session 5: 3 batches, 8 files, all PARITY OK); `.github/workflows/ci.yml` remains App-403 — see §3 |
+| Files still to push | 61 modified + 2 new = 63 (see §4 push queue) |
+| Push channel | **ACTIVE** (session 5: 5 batches, 11 files, all PARITY OK); `.github/workflows/ci.yml` remains App-403 — see §3 |
 
 Local gates (run after Part J): **all 6 green** — eslint 0/0 (43.6 s),
 tsc 0 (4.8 s), bun test **2714/0 across 213 files** (51.1 s, 625k expect
@@ -77,6 +77,12 @@ Session 5 (this session — plugin RECONNECTED, all batches blob-verified):
   landing/login/signup boundary) — PARITY OK
 - ci.yml probe — **403 reproduced on the `.github/workflows/` path
   only** (every other write succeeds) — see §3
+- Batch 4 `db3cdd1` — this resume doc (the Advanced Addendum §8
+  registration) — PARITY OK
+- Batch 5 `50c953a` — the two verified-independent Gate suites:
+  tests/part2-events-stats (20k-draw statistical acceptance) +
+  tests/part4a-siem-core (AST safety, correlation, RBA, blind-spot
+  trap) — both pin only already-synced modules — PARITY OK
 
 ## 2. Statistical evidence (raw, regenerated this session)
 
@@ -126,10 +132,11 @@ grant the App workflow-file write permission. Do NOT re-push it through
 the plugin with the same parameters (the API error explicitly says not
 to retry).
 
-## 4. Remaining push queue (66 files, dependency-ordered)
+## 4. Remaining push queue (63 files, dependency-ordered)
 
-True content delta (`scripts/push-true-delta.sh`): 61 modified + 5 new.
-Batches in order (one commit per batch; parity-check each):
+True content delta (`scripts/push-true-delta.sh`): 61 modified + 2 new
+(part2/part4a tests shipped early — verified independent). Batches in
+order (one commit per batch; parity-check each):
 
 1. **This resume doc** (new, 12KB) — ships the Advanced Addendum
    registration (§8) so the requirement set is durable on GitHub.
@@ -156,16 +163,18 @@ Batches in order (one commit per batch; parity-check each):
    incidents, case-room, career, mail, vulns, hunt, intel,
    frameworks-view, dashboard, triage, admin-console,
    interview/interview-room (100KB), ai/voice-hub (168KB), soc-app
-8. **Tests** (6, ~100KB): v124-bands, pbq-engine-v213 (modified);
-   part2-events-stats, part4a-siem-core, part4b-modules,
-   guest-allowed-modules-v256 (new — run AFTER the sync set + banks so
-   their pins match the pushed content)
+8. **Tests** (4, ~72KB): v124-bands, pbq-engine-v213 (modified);
+   part4b-modules (new — AFTER the sync set: it imports
+   academy-exam-det/medium + the PBQ barrel), guest-allowed-modules-v256
+   (new — WITH the views wave: its source pins assert the un-pushed
+   admin-console Limit-modules input + soc-app guest banner)
 9. **Blocked** (1): `.github/workflows/ci.yml` — see §3
 
 Session-5 progress vs this queue: state route + VERIFICATION-REPORT
 (batch 4 item 4 state route ✓, tests/docs item ✓ partially),
 auth-wall.tsx (views item ✓), Part J core (the post-queue item ✓),
-the inert-drift trio + 2 exec bits (item 9 hygiene ✓).
+the inert-drift trio + 2 exec bits (item 9 hygiene ✓), part2/part4a
+tests (item 8, shipped early as verified-independent ✓).
 
 ## 5. Remaining programme work after the queue
 
