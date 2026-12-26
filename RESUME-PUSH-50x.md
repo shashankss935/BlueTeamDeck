@@ -9,9 +9,9 @@ CLEAN over 80 chunks, tier-map 701/701). Bank: **701 alert templates**,
 ## Shipped to GitHub main this session (22 plugin commits, all blob-verified)
 
 **Part A — backlog batches 1+2 (the small libs + scripts):**
-app-shell-loader.tsx, view-warmer.ts, seat-modes.ts, gen-ai-task-types.mjs,
-ai-task-types.ts, incidents-depth.ts, spoiler-lint.mjs, ci-50x.mjs,
-batch13-matrix.mjs, verify-split-etag.mjs.
+`3081ec1-ish` batch: app-shell-loader.tsx, view-warmer.ts, seat-modes.ts,
+gen-ai-task-types.mjs, ai-task-types.ts, incidents-depth.ts,
+spoiler-lint.mjs, ci-50x.mjs, batch13-matrix.mjs, verify-split-etag.mjs.
 
 **Part B — P0 fixes:** Sigma PUT guarded (was a bare `req.json()` — session
 wall 401 / 30-per-min throttle / 64KiB cap 413 / JSON-shape 400, 6 new tests
@@ -114,7 +114,7 @@ share ≥35%, v60 queue shape, distinctness gate).
 ## Push mechanics (the transcription-channel lessons, all learned twice)
 
 - Blob-SHA verification after EVERY push: `git fetch origin && git diff
-  --name-only origin/main HEAD` — the verification loop caught 4
+  --name-only origin/main HEAD` — the runbook's verification loop caught 4
   transcription drifts this session (a doubled apostrophe breaking a TS
   type, dropped '•' bullets, comment re-wraps, and header rephrasings),
   each repaired in a follow-up commit. The channel rephrases long
