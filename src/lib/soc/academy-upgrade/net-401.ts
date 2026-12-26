@@ -267,7 +267,7 @@ export const NET401_UPGRADE: TrackUpgrade = {
   newModule: {
     id: 'net401-m15',
     title: 'The 2026 Wire',
-    blurb: 'The wire moved in 2025-2026: QUIC/HTTP3 carries 40.8 percent of all websites past TCP-era tooling, encrypted DNS rides inside 443, domain fronting is still alive on the ATT&CK pages, and 45 percent of intrusions now exfiltrate silently over legitimate channels — OAuth-token abuse, sanctioned SaaS exports, even full C2 stacks on the Telegram Bot API. Two lessons on what the evidence still shows — QUIC Initial metadata, connection IDs, session shape, estate rarity, grant freshness — and how to hunt the 2026 wire before it hunts you. Closes with an advanced hunting lab over QUIC-era C2 and sanctioned-channel exfiltration telemetry.',
+    blurb: 'The wire moved in 2025-2026: QUIC/HTTP3 carries 40.8 percent of all websites past TCP-era tooling, encrypted DNS rides inside 443, domain fronting is still live on the ATT&CK pages, and 45 percent of intrusions now exfiltrate silently over legitimate channels — OAuth-token abuse, sanctioned SaaS exports, even full C2 stacks on the Telegram Bot API. Two lessons on what the evidence still shows — QUIC Initial metadata, connection IDs, session shape, estate rarity, grant freshness — and how to hunt the 2026 wire before it hunts you. Closes with an advanced hunting lab over QUIC-era C2 and sanctioned-channel exfiltration telemetry.',
     lessonIds: ['netu-01', 'netu-02'],
     lab: lab('L3', 'hunt', ['c2', 'dns-network'], 'advanced', 'standard', 'academy-lab:net401-m15'),
     labTitle: 'Hunt QUIC-era C2 and sanctioned-channel exfiltration across a mixed transport telemetry set',
