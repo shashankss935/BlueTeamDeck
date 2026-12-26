@@ -46,17 +46,17 @@ export const SOC101_WAVE_ENRICH: TrackEnrichment = {
       label: 'A parse script and its provenance-header output', source: 'Analyst workstation (synthetic training data)',
       kind: 'query',
       content: `# get_failed_logons.ps1 — SYNTHETIC TRAINING DATA
-param([string]$Log = ".\\\\auth.csv", [string]$Out = ".\\\\failed.csv")
+param([string]$Log = ".\\\\\\\\auth.csv", [string]$Out = ".\\\\\\\\failed.csv")
 $in = Import-Csv $Log
 $failed = $in | Where-Object { $_.outcome -eq "failure" }
 $failed | Export-Csv $Out -NoTypeInformation
 "input=$Log rows=$($in.Count) failed=$($failed.Count) utc=$(Get-Date -AsUTC -Format s)" |
-  Add-Content .\\\\run.log
+  Add-Content .\\\\\\\\run.log
 
 # run.log after three runs:
-input=.\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:02:11Z
-input=.\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:05:48Z
-input=.\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:09:02Z`,
+input=.\\\\\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:02:11Z
+input=.\\\\\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:05:48Z
+input=.\\\\\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:09:02Z`,
       fields: [
         { name: "rows= / failed= counters", meaning: `the parse's own audit trail — reproducible by anyone who re-runs it` },
         { name: "utc= run timestamp", meaning: "provenance: when this output was produced, against which input" },
@@ -118,7 +118,7 @@ Recipient count on this sender: 37`,
     ],
     refs: [
       R('Microsoft Digital Defense Report 2025-2026 — 145M+ QR-phishing attempts', 'the scale and the pattern of the quishing wave'),
-      R('MITRE ATT&CK v19 — T1566.004 Spearphishing Voice; T1682/T1683/T1684 AI-era techniques', 'the technique identifiers the objectives cite'),
+      R('MITRE ATT&CK v20 — T1566.004 Spearphishing Voice; T1682/T1683/T1684 AI-era techniques', 'the technique identifiers the objectives cite'),
       R('Resemble AI 2025 deepfake incident report — 1,567 verified incidents', 'the voice-clone case counts behind the vishing material'),
     ],
     summary: SUM([
@@ -161,7 +161,7 @@ Recipient count on this sender: 37`,
     ],
     refs: [
       R('Microsoft DCU / DOJ / Europol — the May 21 2025 Lumma Stealer disruption', 'the takedown case the timeline material cites'),
-      R('MITRE ATT&CK v19 — T1550.004 Web Session Cookie (Valid Accounts: Session Cookies)', 'the technique identifier for token replay'),
+      R('MITRE ATT&CK v20 — T1550.004 Web Session Cookie (Valid Accounts: Session Cookies)', 'the technique identifier for token replay'),
       R('Microsoft Digital Defense Report 2025-2026 — StealC/Amadey 48-72h intrusion-window finding', 'the sale-to-intrusion interval'),
     ],
     summary: SUM([
@@ -211,7 +211,7 @@ export const SOC201_WAVE_ENRICH: TrackEnrichment = {
     ],
     refs: [
       R('Microsoft Digital Defense Report 2025-2026 — AiTM kit evolution and MFA-fatigue telemetry', 'the pattern counts'),
-      R('MITRE ATT&CK v19 — T1550.004 Web Session Cookie; T1114 Mailbox Access', 'the replay and mailbox techniques'),
+      R('MITRE ATT&CK v20 — T1550.004 Web Session Cookie; T1114 Mailbox Access', 'the replay and mailbox techniques'),
     ],
     summary: SUM([
       'AiTM kits harvest the authenticated session, not the password — replay reads as valid login with no device history.',
@@ -268,7 +268,7 @@ export const SOC201_WAVE_ENRICH: TrackEnrichment = {
   },
 }
 
-/** SOC-301 wave: Python hunting + stealer pipeline + ATT&CK v18. */
+/** SOC-301 wave: Python hunting + stealer pipeline + ATT&CK v20. */
 export const SOC301_WAVE_ENRICH: TrackEnrichment = {
   'l3x-script': {
     intro: `Hunting at L3 volume is programming: the questions are joins across weeks of telemetry that no console search expresses well, and the hunt is only real if it is re-runnable, reviewable and cached. This lesson exists because the gap between "I ran a query" and "I maintain a hunt" is exactly the gap between L2 and L3 — and the tool for closing it is Python. The on-shift problem: turn a hypothesis into a parameterized script with caching and honest denominators, so the hunt is an artifact, not an evening.`,
@@ -351,26 +351,26 @@ D+9   04:19Z  egress resumes: 9 MB outbound to fresh domain in 4 minutes
     ],
     refs: [
       R('Microsoft DCU — the May 2025 Lumma disruption and its weeks-later resurgence (Trend Micro)', 'the case the pipeline stages are modeled on'),
-      R('MITRE ATT&CK v18/v19 — T1555 credential stores; T1078 valid accounts; T1486 encryption', 'the stage identifiers'),
+      R('MITRE ATT&CK v20 — T1555 credential stores; T1078 valid accounts; T1486 encryption', 'the stage identifiers'),
     ],
     summary: SUM([
       'The pipeline: stealer log, broker monetization, replayed entry, then pre-positioning and encryption weeks later.',
       'The broker signature is geometry-plus-token: right device ID on the wrong ASN, days after harvest.',
       'Pre-encryption precursors (shadow-copy deletion, backup kills) are page-now indicators.',
       'Hunting = joining the stages: each one is visible days before the next begins.',
-    ], 'Next: running those hunts against ATT&CK v18 behaviors and turning the coverage review into detection strategy.'),
+    ], 'Next: running those hunts against ATT&CK v20 behaviors and turning the coverage review into detection strategy.'),
   },
 
   'l3u-02': {
-    intro: `ATT&CK v18 gave the trade its 2026 vocabulary — new techniques for the AI-era behaviors this course has been teaching, and the coverage question becomes sharp: which of the adversary behaviors your estate actually faces have a detection, a partial, or a silent nothing? This lesson exists to run that review as an engineering exercise: score coverage from rule inventory, rank gaps by threat weight and feasibility, and convert the ranked top into costed fixes — the hunt-side mirror of DET-401\'s authoring discipline.`,
+    intro: `ATT&CK v20 gave the trade its 2026 vocabulary — new techniques for the AI-era behaviors this course has been teaching, and the coverage question becomes sharp: which of the adversary behaviors your estate actually faces have a detection, a partial, or a silent nothing? This lesson exists to run that review as an engineering exercise: score coverage from rule inventory, rank gaps by threat weight and feasibility, and convert the ranked top into costed fixes — the hunt-side mirror of DET-401\'s authoring discipline.`,
     prereqs: ['l3-17', 'l3-22'],
     baseline: [
       B(`Coverage-map honesty`, `Every technique cell scored detection/partial/none from what rules actually fire on`, `Cells filled by optimism, by vendor marketing, or by "we could see it if we looked"`, `The map is only as good as its harshest none-cells — optimism here is a false inventory`),
       B(`Gap ranking discipline`, `Gaps ranked by threat weight × feasibility, costed in engineer-days`, `Gaps ranked by loudness in meetings or by ease of the first fix`, `The rank order is the quarter\'s detection budget; anything else is mood-driven engineering`),
-      B(`Behavior-first detection strategy`, `Detections stated as behaviors (process, sequence, effect) not signatures`, `Signature-only coverage for techniques whose implementation churns monthly`, `Behavior-first survives adversary tooling churn — the v18 lesson in one line`),
+      B(`Behavior-first detection strategy`, `Detections stated as behaviors (process, sequence, effect) not signatures`, `Signature-only coverage for techniques whose implementation churns monthly`, `Behavior-first survives adversary tooling churn — the v20 lesson in one line`),
     ],
     evidence: [{
-      label: 'A scored coverage layer for one adversary profile', source: 'Rule inventory × ATT&CK v18 layer (synthetic training data)',
+      label: 'A scored coverage layer for one adversary profile', source: 'Rule inventory × ATT&CK v20 layer (synthetic training data)',
       kind: 'other',
       content: `# SYNTHETIC TRAINING DATA — coverage snapshot, one profile (top rows):
 Technique                          Weight   Coverage   Evidence
@@ -396,7 +396,7 @@ Ranked gaps -> fix proposals (costed):
       'Why does behavior-first detection survive tooling churn better than signatures?',
     ],
     refs: [
-      R('MITRE ATT&CK v18 (Oct 28 2025) and v19 (Apr 28 2026) release notes', 'the vocabulary this coverage review runs on'),
+      R('MITRE ATT&CK v20 release notes (current)', 'the vocabulary this coverage review runs on'),
       R('MITRE ATT&CK Navigator — layer format and scoring conventions', 'the artifact the coverage map produces'),
     ],
     summary: SUM([
@@ -491,7 +491,7 @@ C) Social beacon: dest=social-platform CDN, interval 45s CoV 0.19, asymmetric 2.
       'Which signals survive infrastructure rental (fresh domains, household names), and why exactly those?',
     ],
     refs: [
-      R('MITRE ATT&CK v19 — T1090.003 internal proxy, T1071.001 Web Protocols, T1132.001 data-encoding', 'the technique identifiers for these transports'),
+      R('MITRE ATT&CK v20 — T1090.003 internal proxy, T1071.001 Web Protocols, T1132.001 data-encoding', 'the technique identifiers for these transports'),
     ],
     summary: SUM([
       '2026 C2 rides trusted names: DoH endpoints, CDN fronts, social-platform shapes.',
@@ -597,7 +597,7 @@ activity: 02:00-04:00 nightly, 4.1 GB external egress, sessions from 2 ASNs
   },
 }
 
-/** DET-401 wave: bridge + ATT&CK v18 authoring + AI-attack detection. */
+/** DET-401 wave: bridge + ATT&CK v20 authoring + AI-attack detection. */
 export const DET401_WAVE_ENRICH: TrackEnrichment = {
   'det-bridge-01': {
     intro: `This bridge exists because the jump from SOC-201 investigator to DET-401 detection engineer used to be a cliff: two vocabularies, no shared artifact, no on-ramp. It carries exactly four things across the gap — the behavioral spec (what to detect, stated as adversary behavior), the query-shaping budget (what your data can answer at what cost), the tuning loop (false-positive budget as an engineering number), and the content lifecycle (rules are living artifacts under review). The on-shift problem it solves: an L2 with a strong hypothesis and no idea how it becomes a rule.`,
@@ -644,11 +644,11 @@ LIFECYCLE:
       'A rule without a spec is superstition that fires; a rule without a budget is a queue killer.',
       'Exceptions accreting is the slow death of a detection — schedule the loop back into the rule.',
       'Crossing disciplines means carrying vocabulary, not talent — the four artifacts ARE the carry.',
-    ], 'Next: authoring for ATT&CK v18 — structured content that makes coverage reviewable.'),
+    ], 'Next: authoring for ATT&CK v20 — structured content that makes coverage reviewable.'),
   },
 
   'detu-01': {
-    intro: `ATT&CK v18 gave detection authors a new vocabulary and a higher bar: content must state its technique, its data source and its confidence, and be reviewable as structured content rather than as tribal lore in a query file. This lesson exists because authoring for v18 is the difference between a rule collection and a coverage asset — and because the AI-era techniques landed in v18/v19 with no mature detection corpus, so early, honest authoring is high-value. The on-shift problem: write a rule that a reviewer can score against its technique, and a corpus that a coverage review can read.`,
+    intro: `ATT&CK v20 gave detection authors a new vocabulary and a higher bar: content must state its technique, its data source and its confidence, and be reviewable as structured content rather than as tribal lore in a query file. This lesson exists because authoring for v20 is the difference between a rule collection and a coverage asset — and because the AI-era techniques landed in v20 with no mature detection corpus, so early, honest authoring is high-value. The on-shift problem: write a rule that a reviewer can score against its technique, and a corpus that a coverage review can read.`,
     prereqs: ['det-bridge-01', 'l3u-02'],
     baseline: [
       B(`Content structure`, `Rules carry technique, data source, confidence, FP notes, author and version`, `Query files with no metadata — the corpus is unreadable by any review process`, `Structured content is what makes coverage REVIEWABLE — the metadata is the product`),
@@ -656,9 +656,9 @@ LIFECYCLE:
       B(`Confidence and FP statements`, `Confidence from measurement (validated fires, FP counts)`, `Confidence from author reputation or optimism`, `The measured number is the only one the next maintainer can build on`),
     ],
     evidence: [{
-      label: 'One rule, structured for v18 review', source: 'Detection content repository (synthetic training data)',
+      label: 'One rule, structured for v20 review', source: 'Detection content repository (synthetic training data)',
       kind: 'rule',
-      content: `# SYNTHETIC TRAINING DATA — one content unit, v18-structured:
+      content: `# SYNTHETIC TRAINING DATA — one content unit, v20-structured:
 id: DET-2026-118
 technique: T1550.004 (Valid Accounts: Session Cookies)
 data_source: entra_signin, device_registry
@@ -669,7 +669,7 @@ author/version: dtanaka v3 (2026-11-30)   review: quarterly
 query: [the shaped query body]
 coverage-links: T1550.004, T1078.004, session-replay campaign`,
       fields: [
-        { name: "technique + data_source", meaning: "the v18 join: what behavior, from what telemetry — reviewable by construction" },
+        { name: "technique + data_source", meaning: "the v20 join: what behavior, from what telemetry — reviewable by construction" },
         { name: "confidence 0.87 (14 replays, 2 FPs)", meaning: "measured, not felt — the number a maintainer can extend" },
         { name: "exceptions ledger link", meaning: "the FP history lives WITH the rule — accretion becomes visible" },
       ],
@@ -683,11 +683,11 @@ coverage-links: T1550.004, T1078.004, session-replay campaign`,
       'Where do confidence numbers come from when they are honest, and what happens when they are not?',
     ],
     refs: [
-      R('MITRE ATT&CK v18/v19 detection guidance and data-source schema', 'the structured-content contract'),
+      R('MITRE ATT&CK v20 detection guidance and data-source schema', 'the structured-content contract'),
       R('Detection content lifecycle practices — authoring for review (DET-401 corpus)', 'the authoring discipline'),
     ],
     summary: SUM([
-      'v18 authoring = structured content: technique, data source, measured confidence, FP ledger, version.',
+      'v20 authoring = structured content: technique, data source, measured confidence, FP ledger, version.',
       'Mis-tagged rules corrupt coverage maps — worse than gaps, because they hide the gap.',
       'Confidence is measured (validated fires / FP counts), never reputational.',
       'The corpus a coverage review can read is the asset; the query collection is not.',
@@ -729,7 +729,7 @@ R3 variant-stable: browser-cred-store read by unsigned binary (family behavior)
       'Why do family-stable behaviors outlive AI-written variant churn where signatures do not?',
     ],
     refs: [
-      R('MITRE ATT&CK v19 — T1682/T1683/T1684 AI-era techniques and detection notes', 'the wave\'s technique identifiers'),
+      R('MITRE ATT&CK v20 — T1682/T1683/T1684 AI-era techniques and detection notes', 'the wave\'s technique identifiers'),
       R('Microsoft Digital Defense Report 2025-2026 — AI-assisted attack telemetry', 'the pattern counts'),
     ],
     summary: SUM([
