@@ -87,6 +87,10 @@ export const GUEST_MODULE_OF_ROUTE: Record<string, string> = {
   'interview-transcribe': 'interview', 'interview-voice': 'interview',
   // Threat Hunt
   hunt: 'hunt',
+  // 50x Part 2: normalized-event SIEM surface (terminal/hunt read-only)
+  events: 'terminal',
+  // 50x Part 3: enforced workflow (triage/incidents)
+  workflow: 'triage',
   // Cold Cases
   coldcase: 'coldcase',
   // Mail & Malware
