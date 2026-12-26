@@ -25,7 +25,7 @@
 //     engineering findings and the hunt program's own
 //     findings.
 //
-//   Every pattern compiles through ONE shared template system
+//   • Every pattern compiles through ONE shared template system
 //   (compilePattern) — the "same alert system across L1/L2/L3"
 //   requirement — with per-draw title/description variation,
 //   company-archetype flavoring (startup → FAANG → MNC → bank)
@@ -44,6 +44,10 @@ import { L2_PATTERNS_A } from './patterns-l2a'
 import { L2_PATTERNS_B } from './patterns-l2b'
 import { L3_PATTERNS_A } from './patterns-l3a'
 import { L3_PATTERNS_B } from './patterns-l3b'
+// v50x Part D — the L1/L2 distinctness wave: 26 new patterns (13 stories
+// with TP + benign twins), chosen against the full bank to occupy genuinely
+// empty detection space (see the wave file header for the 13 stories).
+import { L1L2_WAVE1_PATTERNS } from './patterns-l1l2-wave1'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -54,6 +58,7 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L1_FINAL_PATTERNS,
   ...L2_PATTERNS_A,
   ...L2_PATTERNS_B,
+  ...L1L2_WAVE1_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]

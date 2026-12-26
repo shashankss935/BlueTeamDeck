@@ -6,7 +6,7 @@ import { ALERT_TEMPLATES, buildAlert } from '../src/lib/soc/shared/templates'
 // v121 (v89 correction): the full catalog IS ALERT_TEMPLATES — the v104
 // merge dedupes first-listing-wins over the tiered corpus, so unioning
 // TIERED_PATTERN_TEMPLATES back in double-counts the 358 tiered keys the
-// merge already absorbed (675 unique since v215).
+// merge already absorbed (701 unique since the v50x wave).
 import { TIERED_PATTERN_TEMPLATES } from '../src/lib/soc/shared/patterns-index'
 const ALL_TEMPLATES = ALERT_TEMPLATES
 import { difficultyFor, difficultyOfAlert, DIFFICULTY_ORDER } from '../src/lib/soc/shared/template-difficulty'
@@ -16,13 +16,13 @@ import { toPublicAlert, visibilityPolicy } from '../src/lib/soc/shared/ids'
 const tpl = (key: string) => ALERT_TEMPLATES.find((t) => t.key === key)!
 
 describe('v121 difficulty ladder: full catalog coverage', () => {
-  test('all 675 templates carry a valid difficulty', () => {
+  test('all 701 templates carry a valid difficulty', () => {
     const bad: string[] = []
     for (const t of ALL_TEMPLATES) {
       if (!DIFFICULTY_ORDER.includes(t.difficulty as never)) bad.push(`${t.key} → ${String(t.difficulty)}`)
     }
     expect(bad).toEqual([])
-    expect(ALL_TEMPLATES.length).toBe(675)
+    expect(ALL_TEMPLATES.length).toBe(701)
   })
 
   test('the distribution makes every button meaningful', () => {
@@ -30,7 +30,7 @@ describe('v121 difficulty ladder: full catalog coverage', () => {
     for (const t of ALL_TEMPLATES) counts[t.difficulty as keyof typeof counts] += 1
     // each bucket must be a real chunk of the catalogue, not a stub
     for (const n of Object.values(counts)) expect(n).toBeGreaterThanOrEqual(20)
-    expect(counts.easy + counts.medium + counts.hard).toBe(675)
+    expect(counts.easy + counts.medium + counts.hard).toBe(701)
     // and the ladder narrows sensibly: easy is the biggest teaching ramp
     expect(counts.easy).toBeGreaterThan(80)
   })
