@@ -15,7 +15,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-01',
     type: 'triage-matrix',
     topic: 'Timeline & Scoping',
-    points: 8,
+    points: 15,
     stem: 'Scope the escalated incident: for each finding decide scope-relevant (tp), out-of-scope noise (fp) or benign-true (benign) — and whether it must join the incident now.',
     exhibit: {
       scenario: 'Incident IR-2081: a service account compromise on FIN-LEG-01. You are scoping how far it reached. Findings from the sweep:',
@@ -55,7 +55,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-02',
     type: 'order-steps',
     topic: 'Investigation Method',
-    points: 6,
+    points: 15,
     stem: 'Order the L2 investigation method for the escalated compromise case.',
     steps: [
       { id: 's1', text: 'Freeze the known state: collect the escalation package and confirm the initial evidence' },
@@ -74,7 +74,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-03',
     type: 'ioc-extract',
     topic: 'Persistence & Malware',
-    points: 6,
+    points: 15,
     stem: 'Pull the persistence artifacts from this registry + autoruns excerpt.',
     exhibit: {
       scenario: 'Collected from APP-SRV-04 during the IR-2081 sweep.',
@@ -111,7 +111,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-04',
     type: 'email-headers',
     topic: 'Identity Attacks',
-    points: 6,
+    points: 15,
     stem: 'An adversary-in-the-middle phishing kit captured a session. Read the sign-in evidence and answer the four fields.',
     exhibit: {
       scenario: 'The AiTM kit relayed the login to the real tenant — so authentication PASSED. What gives it away is the session, not the auth.',
@@ -152,7 +152,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-05',
     type: 'siem-query',
     topic: 'Endpoint-Network Correlation',
-    points: 6,
+    points: 15,
     stem: 'Finish the KQL to list every process the compromised account spawned on FIN-LEG-01, newest first.',
     exhibit: {
       scenario: 'Hunting the process tree behind the brute-force success.',
@@ -187,7 +187,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-06',
     type: 'packet-read',
     topic: 'Malware Triage',
-    points: 6,
+    points: 15,
     stem: 'Extract the C2 beacon facts from the netflow excerpt.',
     exhibit: {
       scenario: 'Egress flows from APP-SRV-04 after the persistence landed.',
@@ -226,7 +226,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-07',
     type: 'timeline-build',
     topic: 'Timeline & Scoping',
-    points: 6,
+    points: 15,
     stem: 'Assemble the IR-2081 chronology: order the six confirmed events.',
     steps: [
       { id: 't1', text: '03:14 — Brute-force SUCCESS on svc_backup (FIN-LEG-01)' },
@@ -245,7 +245,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-08',
     type: 'severity-assign',
     topic: 'Response Decisions',
-    points: 8,
+    points: 15,
     stem: 'Assign severity + handling to the four scoped items of IR-2081.',
     exhibit: {
       scenario: 'Your scoped incident board. Domain-controllers are Tier-0.',
@@ -284,7 +284,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-09',
     type: 'contain-decide',
     topic: 'Response Decisions',
-    points: 8,
+    points: 15,
     stem: 'IR-2081 containment: select EVERY right-sized action — nothing that destroys evidence or halts the business unnecessarily.',
     exhibit: {
       scenario: 'Active C2, two servers involved, one compromised service account. You are the on-shift L2 with authority to execute.',
@@ -323,7 +323,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-10',
     type: 'rule-match',
     topic: 'Detection & Visibility',
-    points: 6,
+    points: 15,
     stem: 'A Sigma rule detects suspicious scheduled-task creation. Pick the event lines that MATCH.',
     exhibit: {
       scenario: 'Rule (abridged): EventID 4688 schtasks.exe /create AND (binary path contains \\Users\\Public\\ OR user is a service account).',
@@ -357,7 +357,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-11',
     type: 'config-hardening',
     topic: 'Identity Attacks',
-    points: 6,
+    points: 15,
     stem: 'After an AiTM session-theft incident, harden identity. Pick the correct setting for each decision.',
     picks: [
       { key: 's1', label: 'Session lifetime for risky sign-ins', options: [{ id: 'a', label: 'Re-authenticate + shorten session when risk is high' }, { id: 'b', label: 'Longer sessions reduce complaints' }] },
@@ -376,7 +376,7 @@ export const MEDIUM_PBQ: PbqBank = [
     id: 'med-pbq-12',
     type: 'report-fields',
     topic: 'Investigation Method',
-    points: 8,
+    points: 15,
     stem: 'Write the IR-2081 closeout case summary. One line per field.',
     exhibit: {
       scenario: 'Known: brute-force success on svc_backup, hop to APP-SRV-04, persistence + C2, contained by account disable + isolation + egress block.',
