@@ -25,7 +25,7 @@
 //     engineering findings and the hunt program's own
 //     findings.
 //
-//   • Every pattern compiles through ONE shared template system
+//   Every pattern compiles through ONE shared template system
 //   (compilePattern) — the "same alert system across L1/L2/L3"
 //   requirement — with per-draw title/description variation,
 //   company-archetype flavoring (startup → FAANG → MNC → bank)
