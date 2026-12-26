@@ -172,7 +172,7 @@ export const DET_PBQ: PbqBank = [
             '| where ProcessCommandLine contains "-enc"',
             '| where not(ProcessCommandLine contains "{{r1}}")',
             '| where {{r2}} length(ProcessCommandLine) > 200',
-            '| where InitiatingProcessFolderPath {{r3}} in ("C:\\\\\\Program Files", "C:\\\\\\Windows")',
+            '| where InitiatingProcessFolderPath {{r3}} in ("C:\\\\Program Files", "C:\\\\Windows")',
             '| summarize count() by {{r4}}, bin(Timestamp, 1h)',
           ].join('\n'),
         },
