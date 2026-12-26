@@ -48,6 +48,10 @@ import { L3_PATTERNS_B } from './patterns-l3b'
 // with TP + benign twins), chosen against the full bank to occupy genuinely
 // empty detection space (see the wave file header for the 13 stories).
 import { L1L2_WAVE1_PATTERNS } from './patterns-l1l2-wave1'
+// v50x Part H — the thinnest-lane wave: 28 new patterns (14 stories with
+// TP + benign twins), weighted toward the fingerprint report's thinnest
+// lanes (helpdesk/RMM, finance/AML, AI/LLM, supply chain).
+import { L1L2_WAVE2_PATTERNS } from './patterns-l1l2-wave2'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -59,6 +63,7 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L2_PATTERNS_A,
   ...L2_PATTERNS_B,
   ...L1L2_WAVE1_PATTERNS,
+  ...L1L2_WAVE2_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]
