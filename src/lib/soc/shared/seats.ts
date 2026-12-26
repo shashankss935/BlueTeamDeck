@@ -120,7 +120,7 @@ export function freshSamplerState(): SamplerState {
 }
 
 /** Weight of a template for a seat draw: base weight × estate
- *  multiplier (0.4–2.5). Verdict-blind: groundTruth never enters. */
+ * multiplier (0.4–2.5). Verdict-blind: groundTruth never enters. */
 function seatWeight(t: AlertTemplate, estate: EstateKey | null): number {
   const band = tierBandForKey(t.key, (t as { tierBand?: TierBand }).tierBand)
   let w = t.weight * estateWeightFor(estate, (t as { category?: string }).category, t.type)
@@ -131,8 +131,8 @@ function seatWeight(t: AlertTemplate, estate: EstateKey | null): number {
 }
 
 /** Estate eligibility: estate-specific templates (estates[] authored)
- *  serve ONLY in their listed estates — inside all_rotating each slot
- *  has ONE concrete estate, so the filter stays deterministic. */
+ * serve ONLY in their listed estates — inside all_rotating each slot
+ * has ONE concrete estate, so the filter stays deterministic. */
 export function templateEligibleForEstate(t: AlertTemplate, estate: EstateKey | null): boolean {
   if (!t.estates) return true
   if (!estate) return true // no estate context (tests, engine defaults) → available
@@ -222,8 +222,8 @@ function weightedPick(pool: readonly AlertTemplate[], estate: EstateKey | null, 
 // ---------------- campaign budgeting ----------------
 
 /** Chain eligibility per seat — authored band on the chain def
- *  (computed fallback = deepest step band). L1 seats NEVER draw
- *  L3-only chains. */
+ * (computed fallback = deepest step band). L1 seats NEVER draw
+ * L3-only chains. */
 export function chainEligibleForSeat(chainBand: 'L1' | 'L2' | 'L3', seat: SeatMode): boolean {
   switch (seat) {
     case 'L1_60_40': return chainBand === 'L1'
@@ -234,7 +234,7 @@ export function chainEligibleForSeat(chainBand: 'L1' | 'L2' | 'L3', seat: SeatMo
 }
 
 /** Burst families are seat-filtered: drop member keys outside the
- *  seat's allowed bands before scheduling (zero L3_DEEP in L1). */
+ * seat's allowed bands before scheduling (zero L3_DEEP in L1). */
 export function seatFilterBurstKeys(templateKeys: readonly string[], seat: SeatMode): string[] {
   if (seat === 'L3_20_80' || seat === 'MIXED') return templateKeys.slice()
   const allowed = bandsForSeat(seat)
