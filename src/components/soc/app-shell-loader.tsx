@@ -6,17 +6,17 @@
 // `/` is BOTH the anonymous landing and the signed-in workspace:
 // the old page statically imported SocApp, so every anonymous
 // visitor downloaded the full 1.3 MB app-shell chunk (plus its
-// dependency chunks — 2.14 MB raw of JS in 15 chunks) just to see the
-// landing page. This loader keeps ONE route but TWO bundles:
+// dependency chunks — 2.14 MB raw of JS in 15 chunks) just to see
+// the landing page. This loader keeps ONE route but TWO bundles:
 //
 //   anonymous  →  LandingView (tiny — no store, no socket, no banks)
 //   signed-in  →  next/dynamic(SocApp) — loaded on demand, after the
 //                  server component already proved a session exists.
 //
 // The gate stays SERVER-side (actorFromCookies in page.tsx): the
-// deep-link hash routes (#/triage…) still cannot reach the app
-// without a valid session cookie, and SocApp is only fetched when the
-// server rendered the signed-in branch. The anonymous HTML
+// deep-link hash routes (#/triage/…) still cannot reach the app
+// without a valid session cookie, and SocApp is only fetched when
+// the server rendered the signed-in branch. The anonymous HTML
 // never references the shell chunk at all.
 //
 // Boot UX contract preserved: while the shell downloads, the

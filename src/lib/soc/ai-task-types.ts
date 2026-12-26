@@ -4,8 +4,8 @@
 // hunt-view/terminal-view (and 12+ other client components) import
 // TYPES from ai-tasks.ts; its runtime `import { ALERT_TEMPLATES }`
 // dragged the whole server-side alert bank (1.3 MB, with
-// groundTruth/triageGuide verdict fields) into the client chunk — a
-// REAL spoiler leak caught by scripts/spoiler-lint.mjs. This shard
+// groundTruth/triageGuide verdict fields) into the client chunk —
+// a REAL spoiler leak caught by scripts/spoiler-lint.mjs. This shard
 // re-exports ONLY the type surface; the runtime task engine stays in
 // ai-tasks.ts (server).
 //
