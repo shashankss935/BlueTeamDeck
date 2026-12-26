@@ -113,7 +113,7 @@ The documented picture is productivity multiplication — tran
 v18 replaced technique-page detections with Detection Strate
 The claim first: title, severity and type say what fired and
 A DMARC fail breaks the alignment chain between the visible 
-The classic shape is document software (a word processor, a
+The classic shape is document software (a word processor, a 
 One source flagging is a lead, not a verdict: corroborate. S
 One address across MANY ports is a scan. Beaconing is the ot
 Zero results is a FINDING — the thing you searched for did n
@@ -927,7 +927,7 @@ A complete escalation names the account (svc_backup), the ev
 "cls":"tp","escalate":true},"r3":{"cls":"fp","escalate":fals
 F-1 (psexec lateral movement) and F-2 (public-folder persist
 L2 works the case: confirm the handoff, find the entry point
-\\\\users\\\\public\\\\svc_public\\\\onesync.exe"],"sha256":["9f2a7c
+\\users\\public\\svc_public\\onesync.exe"],"sha256":["9f2a7c
 The "OneDriveSync" Run key points to a public-folder binary 
 ","python-requests","requests"],"device":["no","unregistered
 IP 185.199.108.153 on hosting infrastructure, a python-reque
@@ -937,8 +937,8 @@ Filter to svc_backup on fin-leg-01, match the psexec command
 10.20.4.20 (APP-SRV-04) beacons 203.0.113.90:443 every 60 se
 ","t2","t3","t4","t5","t6"]}
 Compromise → lateral movement → persistence → C2 → detection
-":{"sev":"critical","act":"escalate"},"i3":{"sev":"medium",
-I-1 and I-2 are critical + escalate (active compromise with
+":{"sev":"critical","act":"escalate"},"i3":{"sev":"medium"," 
+I-1 and I-2 are critical + escalate (active compromise with 
 tions":["A1","A2","A3","A6"]}}
 Disable the account + isolate (not wipe — forensics needs me
 ng":["e1","e3"]}
@@ -997,7 +997,7 @@ ResultType 0 = success; include both known hosting IPs; MFA
 "assumed-role/deployrole","deploy"],"source_ip":["203.0.113.
 CreateAccessKey for backup-ops, executed by the assumed Depl
 AiTM harvest → token replay sign-in → MFA-fatigue approval u
-":{"sev":"critical","act":"escalate"},"k3":{"sev":"medium",
+":{"sev":"critical","act":"escalate"},"k3":{"sev":"medium","
 K-1 critical (revoke immediately — it is the live exfil chan
 ions":["A1","A2","A3","A4","A6"]}}
 Kill sessions, revoke the grant, clean rules + mail, reset c
@@ -1029,7 +1029,7 @@ Symptom: 4,000 alerts/day burying real work. Root: keyword-o
 cls":"fp","escalate":false},"r3":{"cls":"benign","escalate":
 FD-1 enters ops (validated, sector-relevant, timely). FD-3 i
 F3EAD: Find (PIRs) → Finish (collection plan) → Exploit → An
-tex":["{4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011","4f5b2a10-9c3
+tex":["{4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011","4f5b2a10-9c3 
 Campaign silent-trident-26, primary C2 cdn-metrics456.info, 
 "link_type":["technical"],"coverage":["2"],"red_flag":["serv
 Moderate confidence (their own words — respect it), the link
@@ -1037,7 +1037,7 @@ Moderate confidence (their own words — respect it), the link
 "64512","as64512"],"registrar":["cheapreg-456","cheapreg456"
 Both domains share 198.51.100.77 on AS64512 (bulletproof hos
 Infrastructure first (prep), then delivery, then execution, 
-2":{"sev":"high","act":"escalate"},"q3":{"sev":"low","act":
+2":{"sev":"high","act":"escalate"},"q3":{"sev":"low","act":" 
 Q-1 high + escalate (a real decision with a deadline — the P
 Pivot, coverage-map the TTPs, check exposure factors, write 
 g":["f1","f2","f4"]}
