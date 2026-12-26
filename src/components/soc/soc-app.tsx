@@ -541,7 +541,7 @@ export function SocApp() {
       if (metrics) h.dashboard = `${canon.open} open · ${metrics.activeIncidents} active · ${canon.totalSeen} pool`
       const openNew = alerts.filter((a) => a.status === 'New')
       const oldestSec = openNew.length
-        ? Math.max(0, Math.round((Date.now() - Math.min(...openNew.map((a) => new Date(a.createdAt).getTime())) / 1000))
+        ? Math.max(0, Math.round((Date.now() - Math.min(...openNew.map((a) => new Date(a.createdAt).getTime()))) / 1000))
         : 0
       h.triage = openNew.length ? `${canon.newCount} new · oldest ${fmtDur(oldestSec)}` : 'queue clear'
       const openInc = incidents.filter((i) => i.status !== 'Closed').length
