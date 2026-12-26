@@ -6,16 +6,16 @@
 //      queue the learner works — noiseShare 0.52 by design;
 //      measured 49.3% on the L2 seat, 47.5% L1, 67.3% MIXED)
 //   2. Severity-truth independence, structural half: every
-//      REGISTERED story pair (the wave's 13) fires within ONE
-//      severity step of its TP twin — the chip is never a
+//      REGISTERED story pair (the wave's 13) shares ONE severity
+//      between the TP and its benign twin — the chip is never a
 //      verdict shortcut. The legacy-bank half (41 mismatched pairs
 //      found by measurement, draw-level Cramér's V ≈ 0.45) is the
 //      documented next-templates.ts-push item; the events pool is
 //      independently pinned at V ≤ 0.02 in part2-events-stats.
-//   3. Title neutrality BOTH ways (all 40-drawn variants): no TP
-//      title carries verdict words; no FP/BTP title carries attack
-//      words (reverse spoilers). The shipped chunks are covered by
-//      the spoiler-lint CI gate.
+//   3. Title neutrality BOTH ways: no TP title carries verdict
+//      words; no FP/BTP title carries attack words (reverse
+//      spoilers). The bundle/title spoiler-lint gate covers the
+//      shipped chunks (CI gate 5).
 //   4. FN/TN lanes: the FN families exist, are excluded from L1
 //      intake, and the hunt lane describes observable gaps only.
 //   5. Real timestamps: every bundle event carries a parseable ISO
@@ -23,8 +23,8 @@
 //   6. Mode isolation: training vs interview visibility policies
 //      differ on every hidden field; seat quotas are per-mode.
 //   7. Exam practice NEVER certifies: a practice attempt serves a
-//      paper but mints zero cert-mode rows, and the certificate
-//      pass-mark check cannot succeed without a stored cert pass.
+//      paper but mints NO attempt row, and the certificate route
+//      refuses an account with no stored pass.
 // ============================================================
 
 import { describe, test, expect, beforeAll } from 'bun:test'
@@ -71,7 +71,7 @@ describe('v50x P0 — the L2 queue benign share ≥ 35% (draw level)', () => {
 // ---------------- 2. severity-truth independence (structural) ----------------
 
 describe('v50x P0 — severity must not predict truth (the structural half)', () => {
-  test('every wave story pair fires within ONE severity step of its TP twin', () => {
+  test('every wave story pair shares ONE severity (TP twin === benign twin)', () => {
     const byRule = new Map<string, Array<{ key: string; sev: string; cls: string }>>()
     for (const t of ALERT_TEMPLATES.filter((t) => WAVE_KEYS.includes(t.key))) {
       const rule = metaForKey(t.key)?.rule ?? '(none)'
