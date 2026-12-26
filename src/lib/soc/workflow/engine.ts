@@ -13,8 +13,10 @@ import '../events/server-boundary'
 //                    DOWNGRADE | REQUEST_EVIDENCE | CONFIRM_INCIDENT → INCIDENT_L3)
 //   INCIDENT_L3 → RESPONSE_ACTIVE → CONTAINED → ERADICATION →
 //                 RECOVERY_VALIDATION → POST_INCIDENT_REVIEW → CLOSED
-//   Break-glass L1 → L3: only with mandatory reason + containment
-//   status + retrospective QA.
+//   v50x P0: the learner path has NO L1→L3 break-glass — L3 is
+//   reachable ONLY through L2 validation (confirm-incident). The
+//   learner L1 analyst recognizes-and-escalates; the L2 analyst
+//   confirms. (L3 states themselves unchanged — preserved.)
 // ============================================================
 
 import { db } from '@/lib/db'
@@ -54,8 +56,11 @@ export const TRANSITIONS: Transition[] = [
   { from: ['ERADICATION'], to: 'RECOVERY_VALIDATION', via: 'validate-recovery', requires: { artefact: 'recovery-proof' } },
   { from: ['RECOVERY_VALIDATION'], to: 'POST_INCIDENT_REVIEW', via: 'pir' },
   { from: ['POST_INCIDENT_REVIEW'], to: 'CLOSED', via: 'close' },
-  // break-glass: L1 straight to L3 — mandatory reason + containment + QA
-  { from: ['NEW', 'CLAIMED', 'TRIAGING_L1'], to: 'INCIDENT_L3', via: 'break-glass', requires: { reason: true } },
+  // v50x P0: the L1→L3 break-glass row is REMOVED — the learner
+  // workflow forbids the L1→L3 jump. L3 enters only via L2
+  // confirm-incident. canTransition keeps the reason machinery
+  // (defensive depth for future admin-only hops) but no matrix row
+  // drives it, so every direct L1→L3 attempt bounces ILLEGAL_TRANSITION.
 ]
 
 export interface CanTransition { ok: boolean; code: string }
@@ -270,7 +275,7 @@ export async function executeTransition(opts: {
 
       const t = TRANSITIONS.find((x) => x.via === via)!
       const data: Record<string, unknown> = { status: t.to, version: { increment: 1 } }
-      if (via === 'raise' || via === 'break-glass') data.raisePacket = JSON.stringify(payload?.raisePacket ?? payload ?? null)
+      if (via === 'raise') data.raisePacket = JSON.stringify(payload?.raisePacket ?? payload ?? null)
       if (payload?.reason) data.closedReason = String(payload.reason).slice(0, 500)
       const updated = await tx.workflowAlert.update({ where: { alertId }, data })
       await tx.workflowTransition.create({
