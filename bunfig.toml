@@ -6,6 +6,12 @@
 # tests/ and only tests/ is the suite.
 # v221.1: the seed-guard preload repairs the recycled-stale local
 # db/custom.db before the suite boots (see tests/seed-guard.mjs).
+# v50x Part G: the severity-decorrelation pass is preloaded into EVERY
+# bun process — root preload covers `bun run` (scripts, the engine),
+# the [test] preload covers the suite. The pass is self-booting: it
+# imports templates.ts (full 701-bank assembly), then re-stamps every
+# verdict-tipping benign twin one step below its story's TP.
+preload = ["./src/lib/soc/shared/severity-normalize.ts"]
 [test]
 root = "tests"
-preload = ["./tests/seed-guard.mjs"]
+preload = ["./tests/seed-guard.mjs", "./src/lib/soc/shared/severity-normalize.ts"]
