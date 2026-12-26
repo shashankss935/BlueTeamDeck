@@ -15,7 +15,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-01',
     type: 'triage-matrix',
     topic: 'Cloud SOC Model',
-    points: 8,
+    points: 15,
     stem: 'Classify each cloud-detection alert: attack-signal (tp), benign-expected (benign), or noise to tune (fp) — and whether it escalates.',
     exhibit: {
       scenario: 'The Cloud SOC queue from the overnight shift.',
@@ -54,7 +54,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-02',
     type: 'order-steps',
     topic: 'Investigation — Tenant Compromise',
-    points: 6,
+    points: 15,
     stem: 'Order the tenant-compromise response: from first alert to hardened close.',
     steps: [
       { id: 's1', text: 'Freeze the session: revoke tokens + force re-auth for the affected identity' },
@@ -73,7 +73,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-03',
     type: 'ioc-extract',
     topic: 'OAuth & Consent Abuse',
-    points: 6,
+    points: 15,
     stem: 'Extract the consent-abuse IOCs from the tenant evidence.',
     exhibit: {
       scenario: 'The user clicked the "DocuSign review" link at 09:41. By 09:44 the app held Mail.ReadWrite.',
@@ -113,7 +113,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-04',
     type: 'email-headers',
     topic: 'M365 Audit & BEC',
-    points: 6,
+    points: 15,
     stem: 'Audit the CFO-mailbox takeover. Answer the four fields from the evidence.',
     exhibit: {
       scenario: 'Mail left the CFO mailbox asking finance to wire €240k. You have the audit trail.',
@@ -153,7 +153,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-05',
     type: 'siem-query',
     topic: 'Entra ID Sign-in Evidence',
-    points: 6,
+    points: 15,
     stem: 'Complete the KQL that surfaces hosting-ASN sign-ins with fresh MFA approvals.',
     exhibit: {
       scenario: 'Hunting the session-theft wave before it becomes a BEC wave.',
@@ -189,7 +189,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-06',
     type: 'packet-read',
     topic: 'AWS CloudTrail',
-    points: 6,
+    points: 15,
     stem: 'Read the CloudTrail event and answer the four fields.',
     exhibit: {
       scenario: 'One CloudTrail management event from the suspicious IAM session.',
@@ -232,7 +232,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-07',
     type: 'timeline-build',
     topic: 'Investigation — Tenant Compromise',
-    points: 6,
+    points: 15,
     stem: 'Order the CFO-mailbox compromise chronology.',
     steps: [
       { id: 't1', text: 'AiTM phishing page harvests the CFO\'s credentials + session token' },
@@ -251,7 +251,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-08',
     type: 'severity-assign',
     topic: 'Response Decisions',
-    points: 8,
+    points: 15,
     stem: 'Severity + handling for the tenant-compromise findings.',
     exhibit: {
       scenario: 'Case CLOUD-2140: CFO mailbox takeover via consent app.',
@@ -290,7 +290,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-09',
     type: 'contain-decide',
     topic: 'Response Decisions',
-    points: 8,
+    points: 15,
     stem: 'Select EVERY right-sized containment action for CLOUD-2140.',
     exhibit: {
       scenario: 'CFO mailbox takeover; app grant live; two lure-clickers; CA gap.',
@@ -329,7 +329,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-10',
     type: 'rule-match',
     topic: 'Entra ID Sign-in Evidence',
-    points: 6,
+    points: 15,
     stem: 'A CA policy blocks risky/hosting-ASN sign-ins for privileged roles. Pick the sign-ins that should be BLOCKED.',
     exhibit: {
       scenario: 'Policy: for privileged roles — block when risk-level ≥ medium OR ASN-type is hosting (unless device compliant + registered).',
@@ -363,7 +363,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-11',
     type: 'config-hardening',
     topic: 'Hybrid Attack Paths',
-    points: 6,
+    points: 15,
     stem: 'Close the identity gaps that made CLOUD-2140 possible. Pick the correct setting for each.',
     picks: [
       { key: 's1', label: 'OAuth consent for users', options: [{ id: 'a', label: 'Restrict user consent to verified publishers, low-impact scopes only' }, { id: 'b', label: 'Users may consent to anything — productivity first' }] },
@@ -382,7 +382,7 @@ export const CLOUD_PBQ: PbqBank = [
     id: 'cloud-pbq-12',
     type: 'report-fields',
     topic: 'Investigation — Tenant Compromise',
-    points: 8,
+    points: 15,
     stem: 'Write the CLOUD-2140 closeout. One line per field.',
     exhibit: {
       scenario: 'Known: AiTM harvest → token replay → MFA-fatigue approval → consent grant → inbox rules + wire mail; contained.',

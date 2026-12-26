@@ -15,7 +15,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-01',
     type: 'triage-matrix',
     topic: 'Collection & Sources',
-    points: 8,
+    points: 15,
     stem: 'Grade the incoming feed items: operationally valuable (tp), duplicated/low-value (fp), or good-but-verify-first (benign) — and whether it enters the ops workflow this cycle.',
     exhibit: {
       scenario: 'Weekly feed-intake review. Sources:',
@@ -54,7 +54,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-02',
     type: 'order-steps',
     topic: 'F3EAD & Analysis',
-    points: 6,
+    points: 15,
     stem: 'Order the F3EAD intelligence cycle: from priority to dissemination.',
     steps: [
       { id: 's1', text: 'Find the PIRs: what decisions must intelligence inform, for whom' },
@@ -73,7 +73,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-03',
     type: 'ioc-extract',
     topic: 'Malware & Infrastructure',
-    points: 6,
+    points: 15,
     stem: 'Extract the operational IOCs from the malware config extraction.',
     exhibit: {
       scenario: 'A sample from the campaign against your sector, detonated in the lab. The config dump:',
@@ -114,7 +114,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-04',
     type: 'email-headers',
     topic: 'Collection & Sources',
-    points: 6,
+    points: 15,
     stem: 'Evaluate the vendor report for reliability. Answer the four fields.',
     exhibit: {
       scenario: 'Admiralty-style grading of a source making a strong attribution claim.',
@@ -154,7 +154,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-05',
     type: 'siem-query',
     topic: 'Operationalization',
-    points: 6,
+    points: 15,
     stem: 'Complete the pivot: which of OUR assets touched the campaign infrastructure?',
     exhibit: {
       scenario: 'The campaign IOCs are loaded into the hunting table campaign_iocs. Find internal exposure.',
@@ -192,7 +192,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-06',
     type: 'packet-read',
     topic: 'Infrastructure',
-    points: 6,
+    points: 15,
     stem: 'Read the C2 infrastructure fingerprint and answer the four fields.',
     exhibit: {
       scenario: 'Passive infrastructure data for the campaign domains.',
@@ -231,7 +231,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-07',
     type: 'timeline-build',
     topic: 'Campaign Analysis',
-    points: 6,
+    points: 15,
     stem: 'Order the campaign chronology the intel team must report.',
     steps: [
       { id: 't1', text: 'Domains + hosting procured under privacy-proxy (D-14)' },
@@ -250,7 +250,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-08',
     type: 'severity-assign',
     topic: 'PIRs & Intelligence Cycle',
-    points: 8,
+    points: 15,
     stem: 'Priority + handling for each intel task on the board.',
     exhibit: {
       scenario: 'Stakeholder asks on the week\'s board:',
@@ -289,7 +289,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-09',
     type: 'contain-decide',
     topic: 'Products & Stakeholders',
-    points: 8,
+    points: 15,
     stem: 'The estate-assessment product is due Friday. Select EVERY action that belongs in producing + acting on it.',
     exhibit: {
       scenario: 'Q-1 in flight: the CISO needs a defensible relevance assessment.',
@@ -328,7 +328,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-10',
     type: 'rule-match',
     topic: 'STIX/TAXII/MISP',
-    points: 6,
+    points: 15,
     stem: 'Which of these belong in a STIX 2.1 Indicator object? Pick the valid indicator fields.',
     exhibit: {
       scenario: 'Authoring the campaign bundle for TAXII sharing.',
@@ -362,7 +362,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-11',
     type: 'config-hardening',
     topic: 'Operationalization',
-    points: 6,
+    points: 15,
     stem: 'Wire the campaign into the defense stack. Pick the correct setting for each.',
     picks: [
       { key: 's1', label: 'IOC freshness handling', options: [{ id: 'a', label: 'Auto-expire blocks after the campaign window + review' }, { id: 'b', label: 'Blocks stay forever — safety first' }] },
@@ -381,7 +381,7 @@ export const CTI_PBQ: PbqBank = [
     id: 'cti-pbq-12',
     type: 'report-fields',
     topic: 'Products & Stakeholders',
-    points: 8,
+    points: 15,
     stem: 'Write the executive campaign brief. One line per field.',
     exhibit: {
       scenario: 'Known: silent-trident-26 targets our vertical; one internal host touched the C2; blocked; detections shipped; confidence moderate on attribution.',
