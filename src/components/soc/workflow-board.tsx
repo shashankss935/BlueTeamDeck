@@ -1,0 +1,580 @@
+'use client'
+
+// ============================================================
+// v50x Part C — the L1→L2 Workflow Desk.
+//
+// The missing UI for the Part 3 workflow engine: the learner works a
+// real SOC queue end to end —
+//   L1: intake → baseline/business context → evidence pivots →
+//       enrichment → scope → verdict + confidence → raise to L2 with
+//       the full evidence packet
+//   L2: validate the L1 packet → deeper pivots (band-visible bundle) →
+//       falsification (out-of-band verification) → containment
+//       recommendation (impact + completeness checks) → accept /
+//       return-with-deficiencies / reject / downgrade / request
+//       evidence / confirm incident
+//   shift end: handover save/resolve + QA feedback panel
+//
+// Contract notes:
+//   * self-contained: talks ONLY to /api/soc/workflow (session cookie
+//     does the auth). No store, no module registry — it can mount
+//     inside the shell or standalone at /workflow.
+//   * no L1→L3 jump exists: the engine forbids it (v50x P0), and this
+//     desk simply offers no such button.
+//   * Guide OFF safe: every text here is workflow chrome or the
+//     learner's OWN work product — never verdict coaching.
+// ============================================================
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+
+// ---------------- shared types (server payload shapes) ----------------
+
+interface IntakeRow { family: string; label: string; familyBand: string; seed: number; severity: string }
+interface QueueRow {
+  alertId: string; status: string; version: number; severity: string
+  returnCount: number; returnCodes: string[]; raisePacket: Record<string, unknown> | null; closedReason: string | null
+}
+interface BundleEvent {
+  event_id: string; event_ts: string; source_index?: string; action?: string
+  user?: string | null; host?: string | null; domain?: string | null
+  src_ip?: string | null; dst_ip?: string | null; cmd_line?: string | null
+  mail_oauth?: string | null; process?: string | null; outcome?: string | null
+}
+interface BundleCtx {
+  cmdb: Array<{ asset: string; role: string; tier: string; zone: string }>
+  hr: Array<{ user: string; role: string; status: string }>
+  changeTickets: Array<{ id: string; text: string; coversEntities: string[] }>
+  baseline30d: string[]
+  approvedTools: string[]
+}
+interface BundleView {
+  family: string; seed: number; band: string; events: BundleEvent[]; context: BundleCtx
+  hypotheses: Array<{ id: string; text: string; discriminating: string }> | null
+  scopeCandidates: Array<{ entity: string; kind: string; note: string }> | null
+}
+interface QA { alertId: string; verdict: string; feedback: string | null }
+interface Handover { fromSeat: string; toSeat: string; items: Array<{ alertId: string; state: string; note: string; accepted: null | string }>; open?: boolean }
+
+// ---------------- fetch helpers ----------------
+
+async function wfGet(view: string, params: Record<string, string> = {}) {
+  const qs = new URLSearchParams({ view, ...params })
+  const r = await fetch(`/api/soc/workflow?${qs}`, { headers: { 'cache-control': 'no-cache' } })
+  return r.json().catch(() => null)
+}
+async function wfPost(body: Record<string, unknown>) {
+  const r = await fetch('/api/soc/workflow', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return { status: r.status, data: await r.json().catch(() => null) }
+}
+
+const SEV_TONE: Record<string, string> = {
+  Critical: 'text-rose-300 border-rose-400/40 bg-rose-400/10',
+  High: 'text-orange-300 border-orange-400/40 bg-orange-400/10',
+  Medium: 'text-amber-300 border-amber-400/40 bg-amber-400/10',
+  Low: 'text-sky-300 border-sky-400/40 bg-sky-400/10',
+}
+const statusTone = (s: string) =>
+  s === 'PENDING_L2' || s === 'TRIAGING_L2' ? 'text-violet-300 border-violet-400/40 bg-violet-400/10'
+  : s === 'CLOSED' || s === 'L1_CLOSED_FP' || s === 'L1_CLOSED_BTP' || s === 'REJECTED' || s === 'DOWNGRADED' || s === 'ACCEPTED'
+    ? 'text-emerald-300 border-emerald-400/40 bg-emerald-400/10'
+  : 'text-slate-300 border-slate-400/30 bg-slate-400/10'
+
+const btn = 'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
+const btnGhost = `${btn} border-slate-500/40 text-slate-200 hover:border-slate-300/70 hover:text-white`
+const btnAct = `${btn} border-sd-cobalt-deep/60 text-slate-100 hover:border-sd-cobalt hover:text-white`
+const card = 'rounded-lg border border-slate-500/25 bg-slate-900/60 p-3'
+
+// ---------------- the component ----------------
+
+type Tab = 'l1' | 'l2' | 'flow'
+
+export function WorkflowBoard() {
+  const [tab, setTab] = useState<Tab>('l1')
+  const [intake, setIntake] = useState<IntakeRow[]>([])
+  const [queue, setQueue] = useState<QueueRow[]>([])
+  const [qa, setQa] = useState<QA[]>([])
+  const [handover, setHandover] = useState<Handover | null>(null)
+  const [busy, setBusy] = useState('')
+  const [flash, setFlash] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
+
+  // the alert currently being worked (L1 raise form / L2 validation).
+  // family + seed travel IN the minted alert id (`WF-<family>-s<seed>-<nonce>`)
+  // so both desks regenerate the same bundle instance without any schema change.
+  const [active, setActive] = useState<QueueRow | null>(null)
+  const [bundle, setBundle] = useState<BundleView | null>(null)
+
+  const say = (tone: 'ok' | 'err', text: string) => { setFlash({ tone, text }); setTimeout(() => setFlash(null), 9000) }
+
+  const refresh = useCallback(async () => {
+    setBusy('refresh')
+    const [q, i] = await Promise.all([wfGet('queue'), wfGet('intake', { band: 'L1' })])
+    if (q?.ok) { setQueue(q.queue); setQa(q.qa ?? []); setHandover(q.handover) }
+    if (i?.ok) setIntake(i.intake)
+    setBusy('')
+  }, [])
+
+  useEffect(() => { void refresh() }, [refresh])
+
+  const mintAlertId = (row: IntakeRow) =>
+    `WF-${row.family}-s${row.seed}-${Date.now().toString(36)}${Math.floor(Math.random() * 997).toString(36)}`
+
+  /** claim straight from intake: mints a per-instance alert id */
+  const claimIntake = async (row: IntakeRow) => {
+    setBusy(`claim:${row.family}`)
+    const alertId = mintAlertId(row)
+    const { data } = await wfPost({ op: 'transition', alertId, via: 'claim', severity: row.severity })
+    setBusy('')
+    if (!data?.ok) return say('err', `Claim failed: ${data?.code ?? 'unknown error'}`)
+    say('ok', `Claimed “${row.label}”. Start triage from your queue.`)
+    await refresh()
+  }
+
+  /** generic transition on a queue row */
+  const hop = async (row: QueueRow, via: string, extra: Record<string, unknown> = {}) => {
+    setBusy(`${via}:${row.alertId}`)
+    const { data } = await wfPost({ op: 'transition', alertId: row.alertId, via, expectedVersion: row.version, ...extra })
+    setBusy('')
+    if (!data?.ok && data?.code !== 'QA_RETURNED') {
+      if (data?.code === 'RETURNED_BY_L2' || data?.code === 'QA_RETURNED') {
+        say('err', data.validationSummary ?? `${data.code}: ${(data.returnCodes ?? []).join(', ')}`)
+      } else {
+        return say('err', `${via} failed: ${data?.code ?? 'unknown error'}`)
+      }
+    } else if (data?.code === 'QA_RETURNED') {
+      say('err', data.validationSummary ?? 'QA returned this closure — add the discriminating evidence and re-classify.')
+    } else {
+      say('ok', `${via} → ${data?.status ?? ''}`)
+    }
+    await refresh()
+  }
+
+  // ---------- the L1 raise packet form ----------
+  const [why, setWhy] = useState('')
+  const [scope, setScope] = useState('')
+  const [contra, setContra] = useState('')
+  const [falsif, setFalsif] = useState('')
+  const [containment, setContainment] = useState('none — monitoring only, no containment action taken yet')
+  const [confidence, setConfidence] = useState(70)
+  const [requested, setRequested] = useState('L2 validation + containment decision')
+  const [pins, setPins] = useState<string[]>([])
+  const [timeline, setTimeline] = useState<Array<{ at: string; text: string }>>([])
+
+  const openRaiseForm = async (row: QueueRow) => {
+    setActive(row)
+    setPins([]); setTimeline([]); setWhy(''); setScope(''); setContra(''); setFalsif('')
+    setConfidence(70); setRequested('L2 validation + containment decision')
+    const fam = guessFamily(row.alertId)
+    const seed = guessSeed(row.alertId)
+    const b = await wfGet('bundle', { family: fam, seed: String(seed), band: 'L1' })
+    if (b?.ok) {
+      setBundle(b)
+      const evs = b.events as BundleEvent[]
+      if (evs.length >= 2) setTimeline([
+        { at: evs[0]!.event_ts, text: 'first observed event in the visible window' },
+        { at: evs[evs.length - 1]!.event_ts, text: 'last observed event in the visible window' },
+      ])
+    } else { setBundle(null); say('err', 'Could not load the alert bundle.') }
+  }
+
+  const submitRaise = async () => {
+    if (!active) return
+    if (why.trim().length < 30) return say('err', '“Why suspicious” needs at least 30 characters — the L2 needs your reasoning, not a hunch.')
+    if (scope.trim().length < 20) return say('err', '“Scope conclusion” needs at least 20 characters — name the entities you believe are affected.')
+    const packet = {
+      iocs: [], affectedUsers: [], affectedAssets: [], pinnedEventIds: pins,
+      actionsTaken: ['viewed the band-visible bundle', 'checked baseline + change tickets'],
+      containmentState: containment,
+      timeline, scopeCandidates: bundle?.scopeCandidates?.map((s) => s.entity) ?? [],
+      whySuspicious: why, scopeConclusion: scope, contradictingEvidence: contra,
+      falsification: falsif, confidence, unknowns: [], requestedAction: requested,
+    }
+    setBusy('raise')
+    const { data } = await wfPost({
+      op: 'transition', alertId: active.alertId, via: 'raise', expectedVersion: active.version,
+      family: guessFamily(active.alertId), seed: guessSeed(active.alertId), band: 'L1',
+      payload: { raisePacket: packet },
+    })
+    setBusy('')
+    if (data?.ok) { say('ok', 'Raised to L2 — the validator accepted your packet. The L2 desk picks it up next.') ; setActive(null); setBundle(null) }
+    else if (data?.code === 'RETURNED_BY_L2') say('err', `Returned by the L2 validator: ${(data.returnCodes ?? []).join(', ')}. Fix the packet and re-raise.`)
+    else say('err', `Raise failed: ${data?.code ?? 'unknown error'}`)
+    await refresh()
+  }
+
+  // ---------- the L2 desk ----------
+  const openL2 = async (row: QueueRow) => {
+    setActive(row)
+    const fam = guessFamily(row.alertId)
+    const seed = guessSeed(row.alertId)
+    const b = await wfGet('bundle', { family: fam, seed: String(seed), band: 'L2' })
+    if (b?.ok) setBundle(b); else setBundle(null)
+  }
+  const [oob, setOob] = useState('')
+  const [l2note, setL2note] = useState('')
+  const [impactTarget, setImpactTarget] = useState('host')
+  const [impactId, setImpactId] = useState('')
+  const [impactOut, setImpactOut] = useState<string | null>(null)
+  const [containSteps, setContainSteps] = useState('')
+  const [containOut, setContainOut] = useState<string | null>(null)
+
+  const runOob = async (channel: 'user' | 'manager' | 'it') => {
+    if (!active) return
+    setBusy(`oob:${channel}`)
+    const { data } = await wfPost({ op: 'oob-verify', alertId: active.alertId, channel, subject: 'verify the activity in this alert' })
+    setBusy('')
+    if (data?.ok) { setOob(data.outcome.response); if (data.outcome.contradicts) say('ok', 'This channel CONTRADICTS the alert story — weigh it in your falsification notes.') }
+    else say('err', 'out-of-band check failed')
+  }
+  const runImpact = async () => {
+    setBusy('impact')
+    const tier = impactTarget === 'host' ? 'Tier-0' : undefined
+    const shared = impactTarget === 'ip' ? true : undefined
+    const { data } = await wfPost({ op: 'impact-check', target: { kind: impactTarget, id: impactId || 'the proposed target', tier, shared } })
+    setBusy('')
+    if (data?.ok) setImpactOut(data.impact.penalty ? `⚠ ${data.impact.opsAlert}` : `No business-disruption penalty for ${impactTarget} “${impactId}”.`)
+  }
+  const runContainment = async () => {
+    setBusy('containment')
+    const steps = containSteps.split('\n').map((s) => s.trim()).filter(Boolean).map((action) => ({ action }))
+    const { data } = await wfPost({ op: 'containment-check', steps })
+    setBusy('')
+    if (data?.ok) {
+      const r = data.result
+      setContainOut(r.complete ? '✓ Containment plan is complete.' : `⚠ Gap: ${r.gap} — the activity re-ignites.`)
+    }
+  }
+
+  // ---------- handover & QA ----------
+  const [fromSeat, setFromSeat] = useState('L1')
+  const [toSeat, setToSeat] = useState('L2')
+  const buildHandover = () => {
+    const open = queue.filter((r) => !['CLOSED', 'L1_CLOSED_FP', 'L1_CLOSED_BTP', 'REJECTED', 'DOWNGRADED', 'ACCEPTED'].includes(r.status))
+    return open.map((r) => ({ alertId: r.alertId, state: r.status, note: r.closedReason ?? `severity ${r.severity}, in ${r.status}`, accepted: null }))
+  }
+  const saveHandoverNow = async () => {
+    setBusy('handover-save')
+    const { data } = await wfPost({ op: 'handover-save', payload: { fromSeat, toSeat, items: buildHandover() } })
+    setBusy('')
+    if (data?.ok) say('ok', `Handover saved: ${buildHandover().length} item(s) handed to the ${toSeat} desk.`)
+    else say('err', 'handover save failed')
+    await refresh()
+  }
+  const resolveHandoverItem = async (alertId: string, resolution: 'accept' | 'question' | 'return') => {
+    setBusy(`handover:${alertId}`)
+    const { data } = await wfPost({ op: 'handover-resolve', alertId, resolution })
+    setBusy('')
+    if (data?.ok) { setHandover(data.handover) } else say('err', 'handover resolve failed')
+  }
+
+  const l1Rows = useMemo(() => queue.filter((r) => ['NEW', 'CLAIMED', 'TRIAGING_L1', 'REQUEST_EVIDENCE'].includes(r.status) || (r.status === 'TRIAGING_L1')), [queue])
+  const l2Rows = useMemo(() => queue.filter((r) => ['PENDING_L2', 'TRIAGING_L2', 'INCIDENT_L3', 'RESPONSE_ACTIVE', 'CONTAINED', 'ERADICATION', 'RECOVERY_VALIDATION', 'POST_INCIDENT_REVIEW'].includes(r.status)), [queue])
+
+  return (
+    <div className="min-h-screen bg-sd-ink text-slate-100">
+      <div className="mx-auto max-w-5xl px-4 py-6">
+        <header className="mb-4 flex flex-wrap items-center gap-3">
+          <h1 className="text-lg font-semibold tracking-tight">L1 → L2 Workflow Desk</h1>
+          <nav className="flex gap-1 rounded-lg border border-slate-500/25 bg-slate-900/60 p-1" aria-label="workflow desks">
+            {([['l1', 'L1 Desk · Triage & Raise'], ['l2', 'L2 Desk · Validation'], ['flow', 'Handover & QA']] as Array<[Tab, string]>).map(([id, label]) => (
+              <button key={id} onClick={() => { setTab(id); setActive(null); setBundle(null) }}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium ${tab === id ? 'bg-sd-cobalt text-white' : 'text-slate-300 hover:text-white'}`}
+                aria-current={tab === id ? 'page' : undefined}>{label}</button>
+            ))}
+          </nav>
+          <button onClick={() => void refresh()} className={btnGhost} disabled={busy === 'refresh'}>
+            {busy === 'refresh' ? 'refreshing…' : 'Refresh queue'}
+          </button>
+          <Link href="/" className="ml-auto text-xs text-slate-400 underline decoration-dotted hover:text-slate-200">← back to the workspace</Link>
+        </header>
+
+        {/* the 8-stage loop — the workflow contract, always visible */}
+        <ol className="mb-4 flex flex-wrap gap-1.5 text-[10px] text-slate-400" aria-label="the 8-stage workflow loop">
+          {['1 Intake', '2 Baseline & business', '3 Evidence pivots', '4 Enrichment', '5 Scope', '6 Verdict + confidence', '7 Raise incident (packet)', '8 Handover'].map((s, i) => (
+            <li key={s} className={`rounded border px-1.5 py-0.5 ${tab === 'l1' && i <= 6 ? 'border-sd-cobalt-deep/50 text-slate-200' : tab === 'l2' && i >= 2 ? 'border-violet-400/40 text-violet-200' : 'border-slate-600/40'}`}>{s}</li>
+          ))}
+        </ol>
+
+        {flash && (
+          <p role="status" className={`mb-3 rounded-lg border px-3 py-2 text-xs ${flash.tone === 'ok' ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200' : 'border-amber-400/40 bg-amber-400/10 text-amber-200'}`}>
+            {flash.text}
+          </p>
+        )}
+
+        {/* ---------------- L1 DESK ---------------- */}
+        {tab === 'l1' && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className={card} aria-label="intake queue">
+              <h2 className="mb-2 text-sm font-semibold text-slate-200">Intake — the shared queue</h2>
+              <p className="mb-2 text-[11px] text-slate-400">Deterministic per detection family. Claiming mints your instance; your queue is your own.</p>
+              <ul className="max-h-72 space-y-1.5 overflow-auto pr-1">
+                {intake.map((r) => (
+                  <li key={r.family} className="flex items-center gap-2 rounded-md border border-slate-500/20 bg-slate-800/40 px-2.5 py-1.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs text-slate-200">{r.label}</span>
+                      <span className="text-[10px] text-slate-500">{r.family} · band {r.familyBand}</span>
+                    </span>
+                    <span className={`rounded border px-1.5 py-0.5 text-[10px] ${SEV_TONE[r.severity] ?? ''}`}>{r.severity}</span>
+                    <button className={btnAct} onClick={() => void claimIntake(r)} disabled={busy === `claim:${r.family}`}>Claim</button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className={card} aria-label="my queue">
+              <h2 className="mb-2 text-sm font-semibold text-slate-200">My queue — L1 lifecycle</h2>
+              {l1Rows.length === 0 && <p className="text-xs text-slate-500">Nothing claimed yet. Claim an intake alert to start the 8-stage loop.</p>}
+              <ul className="max-h-72 space-y-2 overflow-auto pr-1">
+                {l1Rows.map((r) => (
+                  <li key={r.alertId} className="rounded-md border border-slate-500/20 bg-slate-800/40 px-2.5 py-2">
+                    <div className="flex items-center gap-2">
+                      <code className="text-[10px] text-slate-400">{r.alertId}</code>
+                      <span className={`rounded border px-1.5 py-0.5 text-[10px] ${statusTone(r.status)}`}>{r.status}</span>
+                      <span className={`rounded border px-1.5 py-0.5 text-[10px] ${SEV_TONE[r.severity] ?? ''}`}>{r.severity}</span>
+                    </div>
+                    {r.returnCount > 0 && (
+                      <p className="mt-1 text-[11px] text-amber-300">Returned {r.returnCount}× — deficiencies: {r.returnCodes.join(', ') || 'see L2 note'}</p>
+                    )}
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {r.status === 'NEW' && <button className={btnAct} onClick={() => void hop(r, 'claim')} disabled={busy === `claim:${r.alertId}`}>Claim</button>}
+                      {r.status === 'CLAIMED' && <button className={btnAct} onClick={() => void hop(r, 'start-triage')} disabled={busy === `start-triage:${r.alertId}`}>Start triage</button>}
+                      {r.status === 'TRIAGING_L1' && (
+                        <>
+                          <button className={btnAct} onClick={() => void openRaiseForm(r)} disabled={busy === 'raise'}>Raise to L2…</button>
+                          <button className={btnGhost} onClick={() => void hop(r, 'classify-fp', { payload: { note: 'closed as false positive from L1' } })} disabled={busy === `classify-fp:${r.alertId}`}>Classify FP</button>
+                          <button className={btnGhost} onClick={() => void hop(r, 'classify-btp', { payload: { note: 'closed as benign true positive from L1' } })} disabled={busy === `classify-btp:${r.alertId}`}>Classify BTP</button>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {/* the raise packet drawer — stages 2..7 in one panel */}
+            {active && bundle && (
+              <section className={`${card} lg:col-span-2 border-sd-cobalt-deep/40`} aria-label="raise packet">
+                <h2 className="mb-1 text-sm font-semibold text-slate-200">Raise packet — {active.alertId}</h2>
+                <p className="mb-2 text-[11px] text-slate-400">The L2 validator checks your packet against THIS bundle: pins must be real event ids, the timeline must cover the window, the scope must name a real chain entity, and the baseline (change tickets / HR) must be considered.</p>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div>
+                    <h3 className="mb-1 text-xs font-semibold text-slate-300">Evidence — pin what you pivoted on</h3>
+                    <ul className="max-h-40 space-y-1 overflow-auto rounded-md border border-slate-500/20 bg-slate-800/40 p-2">
+                      {bundle.events.map((e) => (
+                        <li key={e.event_id}>
+                          <label className="flex cursor-pointer items-start gap-2 text-[11px]">
+                            <input type="checkbox" checked={pins.includes(e.event_id)} onChange={(ev) => setPins(ev.target.checked ? [...pins, e.event_id] : pins.filter((p) => p !== e.event_id))} className="mt-0.5" />
+                            <span>
+                              <code className="text-slate-300">{e.event_ts.replace('T', ' ').slice(0, 19)}</code>{' '}
+                              <span className="text-slate-400">{e.action ?? 'event'}</span>{' '}
+                              {e.user && <span className="text-slate-500">user={e.user}</span>}{' '}
+                              {e.host && <span className="text-slate-500">host={e.host}</span>}{' '}
+                              {e.domain && <span className="text-slate-500">domain={e.domain}</span>}
+                              {e.cmd_line && <code className="block truncate text-[10px] text-slate-500">{e.cmd_line}</code>}
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                    <h3 className="mt-2 mb-1 text-xs font-semibold text-slate-300">Baseline & business context (stage 2)</h3>
+                    <ul className="max-h-28 space-y-1 overflow-auto rounded-md border border-slate-500/20 bg-slate-800/40 p-2 text-[11px] text-slate-400">
+                      {bundle.context.changeTickets.map((t) => <li key={t.id}>🎫 {t.id}: {t.text}</li>)}
+                      {bundle.context.hr.map((h) => <li key={h.user}>👤 {h.user} — {h.role}, {h.status}</li>)}
+                      {bundle.context.baseline30d.map((b) => <li key={b}>📈 {b}</li>)}
+                      {bundle.context.approvedTools.length > 0 && <li>🛠 approved tooling: {bundle.context.approvedTools.join(', ')}</li>}
+                    </ul>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px]"><span className="text-slate-300">Why suspicious (≥30 chars — stage 6 reasoning):</span>
+                      <textarea value={why} onChange={(e) => setWhy(e.target.value)} rows={3} className="mt-1 w-full rounded-md border border-slate-500/30 bg-slate-800/60 px-2 py-1.5 text-xs text-slate-100" placeholder="What in the evidence contradicts the baseline?" /></label>
+                    <label className="block text-[11px]"><span className="text-slate-300">Scope conclusion (≥20 chars — stage 5):</span>
+                      <textarea value={scope} onChange={(e) => setScope(e.target.value)} rows={2} className="mt-1 w-full rounded-md border border-slate-500/30 bg-slate-800/60 px-2 py-1.5 text-xs text-slate-100" placeholder="Name the users/hosts/domains you believe are in scope." /></label>
+                    <label className="block text-[11px]"><span className="text-slate-300">Contradicting evidence you checked:</span>
+                      <input value={contra} onChange={(e) => setContra(e.target.value)} className="mt-1 w-full rounded-md border border-slate-500/30 bg-slate-800/60 px-2 py-1.5 text-xs text-slate-100" placeholder="tickets / HR / manager checks — or 'none found'" /></label>
+                    <label className="block text-[11px]"><span className="text-slate-300">Falsification — what would disprove your read:</span>
+                      <input value={falsif} onChange={(e) => setFalsif(e.target.value)} className="mt-1 w-full rounded-md border border-slate-500/30 bg-slate-800/60 px-2 py-1.5 text-xs text-slate-100" placeholder="e.g. 'if this were the corporate VPN egress it would appear in the VPN log'" /></label>
+                    <label className="block text-[11px]"><span className="text-slate-300">Containment state (stage 7):</span>
+                      <input value={containment} onChange={(e) => setContainment(e.target.value)} className="mt-1 w-full rounded-md border border-slate-500/30 bg-slate-800/60 px-2 py-1.5 text-xs text-slate-100" /></label>
+                    <label className="flex items-center gap-2 text-[11px]"><span className="text-slate-300">Confidence:</span>
+                      <input type="range" min={0} max={100} value={confidence} onChange={(e) => setConfidence(Number(e.target.value))} className="flex-1" />
+                      <span className="w-8 text-right text-slate-200">{confidence}</span></label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {timeline.map((t, i) => (
+                        <input key={i} value={t.text} onChange={(e) => setTimeline(timeline.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
+                          className="rounded-md border border-slate-500/30 bg-slate-800/60 px-2 py-1 text-[10px] text-slate-100" aria-label={`timeline entry ${i + 1}`} />
+                      ))}
+                    </div>
+                    <div className="flex gap-1.5 pt-1">
+                      <button className={btnAct} onClick={() => void submitRaise()} disabled={busy === 'raise'}>{busy === 'raise' ? 'raising…' : `Raise to L2 (pins: ${pins.length})`}</button>
+                      <button className={btnGhost} onClick={() => { setActive(null); setBundle(null) }}>Cancel</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* ---------------- L2 DESK ---------------- */}
+        {tab === 'l2' && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className={card} aria-label="L2 queue">
+              <h2 className="mb-2 text-sm font-semibold text-slate-200">L2 queue — escalations awaiting validation</h2>
+              {l2Rows.length === 0 && <p className="text-xs text-slate-500">Nothing pending. Raise an alert from the L1 desk first.</p>}
+              <ul className="space-y-2">
+                {l2Rows.map((r) => (
+                  <li key={r.alertId} className="rounded-md border border-slate-500/20 bg-slate-800/40 px-2.5 py-2">
+                    <div className="flex items-center gap-2">
+                      <code className="text-[10px] text-slate-400">{r.alertId}</code>
+                      <span className={`rounded border px-1.5 py-0.5 text-[10px] ${statusTone(r.status)}`}>{r.status}</span>
+                      {r.returnCount > 0 && <span className="text-[10px] text-amber-300">returned {r.returnCount}×</span>}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {r.status === 'PENDING_L2' && <button className={btnAct} onClick={() => void openL2(r)}>Pick up for validation</button>}
+                      {r.status === 'TRIAGING_L2' && <button className={btnAct} onClick={() => void openL2(r)}>Open validation panel</button>}
+                      {r.status === 'INCIDENT_L3' && <span className="text-[10px] text-slate-500">confirmed incident — the L3 desk owns the response chain from here</span>}
+                      {['RESPONSE_ACTIVE', 'CONTAINED', 'ERADICATION', 'RECOVERY_VALIDATION', 'POST_INCIDENT_REVIEW'].includes(r.status) && (
+                        <span className="text-[10px] text-slate-500">L3 response chain in progress: {r.status}</span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {active && (
+              <section className={`${card} border-violet-400/30`} aria-label="L2 validation panel">
+                <h2 className="mb-1 text-sm font-semibold text-slate-200">Validating {active.alertId}</h2>
+                {active.raisePacket ? (
+                  <details open className="mb-2 rounded-md border border-slate-500/20 bg-slate-800/40 p-2 text-[11px] text-slate-300">
+                    <summary className="cursor-pointer text-xs font-semibold">The L1's raise packet</summary>
+                    <dl className="mt-1.5 space-y-1">
+                      <dt className="text-slate-400">Why suspicious</dt><dd className="text-slate-200">{String(active.raisePacket.whySuspicious ?? '')}</dd>
+                      <dt className="text-slate-400">Scope</dt><dd className="text-slate-200">{String(active.raisePacket.scopeConclusion ?? '')}</dd>
+                      <dt className="text-slate-400">Contradicting evidence</dt><dd className="text-slate-200">{String(active.raisePacket.contradictingEvidence ?? '')}</dd>
+                      <dt className="text-slate-400">Falsification</dt><dd className="text-slate-200">{String(active.raisePacket.falsification ?? '')}</dd>
+                      <dt className="text-slate-400">Containment state</dt><dd className="text-slate-200">{String(active.raisePacket.containmentState ?? '')}</dd>
+                      <dt className="text-slate-400">Confidence</dt><dd className="text-slate-200">{String(active.raisePacket.confidence ?? '')}</dd>
+                      <dt className="text-slate-400">Requested action</dt><dd className="text-slate-200">{String(active.raisePacket.requestedAction ?? '')}</dd>
+                      <dt className="text-slate-400">Pinned events</dt><dd className="font-mono text-[10px] text-slate-400">{(active.raisePacket.pinnedEventIds as string[] | undefined)?.join(', ')}</dd>
+                    </dl>
+                  </details>
+                ) : <p className="mb-2 text-[11px] text-slate-500">No raise packet stored.</p>}
+
+                <h3 className="mb-1 text-xs font-semibold text-slate-300">Deeper pivots — the L2-visible slice</h3>
+                <ul className="mb-2 max-h-36 space-y-1 overflow-auto rounded-md border border-slate-500/20 bg-slate-800/40 p-2 text-[11px] text-slate-400">
+                  {(bundle?.events ?? []).map((e) => (
+                    <li key={e.event_id}><code>{e.event_ts.slice(0, 19)}</code> {e.action} {e.user ? `user=${e.user}` : ''} {e.host ? `host=${e.host}` : ''} {e.domain ?? ''}</li>
+                  ))}
+                  {bundle?.hypotheses?.map((h) => <li key={h.id} className="text-violet-300">hypothesis: {h.text} — discriminate via: {h.discriminating}</li>)}
+                </ul>
+
+                <h3 className="mb-1 text-xs font-semibold text-slate-300">Falsification — out-of-band checks</h3>
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  <button className={btnGhost} onClick={() => void runOob('user')} disabled={busy.startsWith('oob:')}>Ask the user</button>
+                  <button className={btnGhost} onClick={() => void runOob('manager')} disabled={busy.startsWith('oob:')}>Ask the manager</button>
+                  <button className={btnGhost} onClick={() => void runOob('it')} disabled={busy.startsWith('oob:')}>Ask IT / helpdesk</button>
+                </div>
+                {oob && <p className="mb-2 rounded-md border border-slate-500/20 bg-slate-800/40 p-2 text-[11px] text-slate-300">📨 {oob}</p>}
+
+                <h3 className="mb-1 text-xs font-semibold text-slate-300">Containment recommendation</h3>
+                <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <select value={impactTarget} onChange={(e) => setImpactTarget(e.target.value)} className="rounded-md border border-slate-500/30 bg-slate-800/60 px-1.5 py-1 text-xs" aria-label="target kind">
+                    <option value="host">host</option><option value="ip">ip</option><option value="account">account</option><option value="service-account">service-account</option>
+                  </select>
+                  <input value={impactId} onChange={(e) => setImpactId(e.target.value)} placeholder="target id" className="w-32 rounded-md border border-slate-500/30 bg-slate-800/60 px-2 py-1 text-xs" />
+                  <button className={btnGhost} onClick={() => void runImpact()} disabled={busy === 'impact'}>Impact check</button>
+                  <button className={btnGhost} onClick={() => void runContainment()} disabled={busy === 'containment'}>Check plan completeness</button>
+                </div>
+                <textarea value={containSteps} onChange={(e) => setContainSteps(e.target.value)} rows={2} placeholder={'one containment step per line, e.g.\nreset-password for the affected account\nrevoke all sessions and refresh tokens'} className="mb-2 w-full rounded-md border border-slate-500/30 bg-slate-800/60 px-2 py-1.5 text-[11px] text-slate-100" />
+                {impactOut && <p className="mb-1 text-[11px] text-amber-200">{impactOut}</p>}
+                {containOut && <p className="mb-2 text-[11px] text-amber-200">{containOut}</p>}
+
+                <h3 className="mb-1 text-xs font-semibold text-slate-300">The L2 decision</h3>
+                <input value={l2note} onChange={(e) => setL2note(e.target.value)} placeholder="decision note (returned packets must say what's missing)" className="mb-1.5 w-full rounded-md border border-slate-500/30 bg-slate-800/60 px-2 py-1.5 text-[11px] text-slate-100" />
+                {active.status === 'TRIAGING_L2' && (
+                  <div className="flex flex-wrap gap-1.5">
+                    <button className={btnAct} onClick={() => void hop(active, 'accept', { payload: { note: l2note || 'packet validated by L2' } })} disabled={busy === `accept:${active.alertId}`}>Accept</button>
+                    <button className={btnGhost} onClick={() => void hop(active, 'return-to-l1', { payload: { reason: l2note || 'insufficient discriminating evidence', note: l2note || 'insufficient discriminating evidence' } })} disabled={busy === `return-to-l1:${active.alertId}`}>Return to L1</button>
+                    <button className={btnGhost} onClick={() => void hop(active, 'reject', { payload: { note: l2note || 'not a real detection' } })} disabled={busy === `reject:${active.alertId}`}>Reject</button>
+                    <button className={btnGhost} onClick={() => void hop(active, 'downgrade', { payload: { note: l2note || 'downgraded after validation' } })} disabled={busy === `downgrade:${active.alertId}`}>Downgrade</button>
+                    <button className={btnGhost} onClick={() => void hop(active, 'request-evidence', { payload: { note: l2note || 'need additional pivots from L1' } })} disabled={busy === `request-evidence:${active.alertId}`}>Request evidence</button>
+                    <button className={btnAct} onClick={() => void hop(active, 'confirm-incident', { payload: { note: l2note || 'confirmed — opening the incident' } })} disabled={busy === `confirm-incident:${active.alertId}`}>Confirm incident → L3</button>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* ---------------- HANDOVER & QA ---------------- */}
+        {tab === 'flow' && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className={card} aria-label="handover">
+              <h2 className="mb-2 text-sm font-semibold text-slate-200">Shift handover</h2>
+              <div className="mb-2 flex items-center gap-1.5 text-[11px]">
+                <span className="text-slate-400">hand</span>
+                <select value={fromSeat} onChange={(e) => setFromSeat(e.target.value)} className="rounded-md border border-slate-500/30 bg-slate-800/60 px-1.5 py-1 text-xs" aria-label="from seat">
+                  <option value="L1">L1</option><option value="L2">L2</option><option value="L3">L3</option>
+                </select>
+                <span className="text-slate-400">to</span>
+                <select value={toSeat} onChange={(e) => setToSeat(e.target.value)} className="rounded-md border border-slate-500/30 bg-slate-800/60 px-1.5 py-1 text-xs" aria-label="to seat">
+                  <option value="L1">L1</option><option value="L2">L2</option><option value="L3">L3</option>
+                </select>
+                <button className={btnAct} onClick={() => void saveHandoverNow()} disabled={busy === 'handover-save'}>Save handover ({buildHandover().length} open)</button>
+              </div>
+              {handover?.open ? (
+                <ul className="space-y-1.5">
+                  <li className="text-[11px] text-slate-400">Incoming {handover.fromSeat} → {handover.toSeat}: {handover.items.length} item(s)</li>
+                  {handover.items.map((i) => (
+                    <li key={i.alertId} className="rounded-md border border-slate-500/20 bg-slate-800/40 px-2.5 py-1.5 text-[11px]">
+                      <code className="text-slate-400">{i.alertId}</code> <span className="text-slate-500">{i.state}</span>
+                      <span className="block text-slate-300">{i.note}</span>
+                      <span className="mt-1 flex gap-1.5">
+                        <button className={btnGhost} onClick={() => void resolveHandoverItem(i.alertId, 'accept')} disabled={busy === `handover:${i.alertId}`}>Accept</button>
+                        <button className={btnGhost} onClick={() => void resolveHandoverItem(i.alertId, 'question')} disabled={busy === `handover:${i.alertId}`}>Question</button>
+                        <button className={btnGhost} onClick={() => void resolveHandoverItem(i.alertId, 'return')} disabled={busy === `handover:${i.alertId}`}>Return</button>
+                        {i.accepted && <span className="self-center text-[10px] text-emerald-300">resolved: {i.accepted}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-xs text-slate-500">No open handover.</p>}
+            </section>
+
+            <section className={card} aria-label="QA feedback">
+              <h2 className="mb-2 text-sm font-semibold text-slate-200">QA feedback on my closures</h2>
+              {qa.length === 0 && <p className="text-xs text-slate-500">No QA samples yet — QA samples 10% of FP/BTP closures (all Critical FPs) and returns weak ones with feedback.</p>}
+              <ul className="space-y-1.5">
+                {qa.map((q, i) => (
+                  <li key={`${q.alertId}-${i}`} className={`rounded-md border px-2.5 py-1.5 text-[11px] ${q.verdict === 'pass' ? 'border-emerald-400/30 bg-emerald-400/5' : 'border-amber-400/30 bg-amber-400/5'}`}>
+                    <code className="text-slate-400">{q.alertId}</code> — QA {q.verdict}
+                    {q.feedback && <span className="block text-slate-300">{q.feedback}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** `WF-<family>-s<seed>-<nonce>` → the family the row was minted from.
+ *  Family ids contain hyphens; the seed is always `s<digits>` and the
+ *  nonce is base36, so the parse is unambiguous. */
+function guessFamily(alertId: string): string {
+  const m = /^WF-(.+)-s\d+-[0-9a-z]{6,}$/.exec(alertId)
+  return m?.[1] ?? 'session-token-replay'
+}
+
+/** the instance seed minted at claim — both desks must regenerate the
+ *  SAME bundle (the L2 sees a wider slice of the same chain). */
+function guessSeed(alertId: string): number {
+  const m = /-s(\d+)-[0-9a-z]{6,}$/.exec(alertId)
+  return m ? Number(m[1]) : 7
+}
