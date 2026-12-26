@@ -39,7 +39,7 @@ export const CTI401_NEW_QUIZ: QuizBankEntry[] = [
             'Attribution failure — the seizure targeted the wrong infrastructure entirely',
           ],
           answer: 2,
-          explain: 'Trend Micro\'s Lumma follow-up (Selectel pivot, Cloudflare reduction, ClickFX fileless delivery, closed channels) fits displaced-with-adjustments: tooling and affiliate demand survived while the observable surface moved. Degraded would require sustained capability loss, and the evidence shows migration, not loss.',
+          explain: 'Trend Micro\'s Lumma follow-up (Selectel pivot, Cloudflare reduction, ClickFix fileless delivery, closed channels) fits displaced-with-adjustments: tooling and affiliate demand survived while the observable surface moved. Degraded would require sustained capability loss, and the evidence shows migration, not loss.',
           hint: 'The tooling returned within weeks — what changed was where and how.',
         },
         {
