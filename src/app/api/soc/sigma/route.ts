@@ -83,9 +83,18 @@ export async function GET(req: Request) {
 // into client JS. The console now PUTs its saved-rule tags here (POST
 // runs rules) and renders the returned matrix — nothing from the
 // catalogue reaches the browser.
-export async function PUT(req: Request) {
+export async function PUT(req: NextRequest) {
+  // v50x P0 fix: this handler used to read req.json() directly with NO
+  // guard — no throttle, no body cap, no session wall (while POST/GET
+  // were fully guarded). Same route, same protections: throttle 30/min,
+  // 64 KiB cap, JSON-object shape, session wall (auth 'user' default).
+  const g = await guard(req, {
+    route: 'sigma',
+    limit: 30, windowMs: 60_000, maxBodyBytes: 64 * 1024,
+  })
+  if (!g.ok) return g.response ?? new Response('guard rejected', { status: 400 })
   try {
-    const body = (await req.json().catch(() => ({}))) as { rules?: Array<{ title?: string; tags?: string[] }> }
+    const body = (g.body ?? {}) as { rules?: Array<{ title?: string; tags?: string[] }> }
     const rules = (body.rules ?? [])
       .slice(0, 100)
       .map((r) => ({ title: String(r.title ?? 'saved rule').slice(0, 120), tags: Array.isArray(r.tags) ? r.tags.filter((t) => typeof t === 'string').slice(0, 40) : [] }))
