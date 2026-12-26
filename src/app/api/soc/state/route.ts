@@ -1,4 +1,5 @@
 import { gzipSync } from 'node:zlib'
+import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { getFullState } from '@/lib/soc/store'
 import { userForRequest } from '@/lib/soc/auth'
@@ -107,6 +108,20 @@ export async function GET(req: NextRequest) {
     }
     const payload = { ...state, ...(feed ? { feed } : {}), ...(accountScope ? { accountScope } : {}) }
     const json = JSON.stringify(netFeed ? { ...payload, ...netFeed } : payload)
+    // 50x-upgrade (Part 1.5) — conditional delta sync, serverless-safe:
+    // a stable content-hash ETag lets an unchanged snapshot answer 304 so
+    // the 10-second poll costs ~0 bytes instead of re-shipping the full
+    // ~171 KB JSON every tick. `Vary` keeps proxies from caching across
+    // actors; no-store still governs (this is live state, never a shared
+    // cache entry) — the ETag is purely a client-conditional token.
+    const etag = `"s-${createHash('sha256').update(json).digest('base64url').slice(0, 22)}"`
+    const inm = req.headers.get('if-none-match')
+    if (inm && inm === etag) {
+      return new NextResponse(null, {
+        status: 304,
+        headers: { ETag: etag, 'Cache-Control': 'no-store', Vary: 'Cookie' },
+      })
+    }
     // v211.1 gzip fix: manual gzip broke every Vercel deployment — the
     // platform proxy strips the manually-set Content-Encoding header but
     // passes the gzipped body through untouched, so fetch() clients got
@@ -122,14 +137,18 @@ export async function GET(req: NextRequest) {
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
           'Content-Encoding': 'gzip',
+          ETag: etag,
           'Cache-Control': 'no-store',
+          Vary: 'Cookie',
         },
       })
     }
     return new NextResponse(json, {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
+        ETag: etag,
         'Cache-Control': 'no-store',
+        Vary: 'Cookie',
       },
     })
   } catch (e) {
