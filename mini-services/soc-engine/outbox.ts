@@ -10,10 +10,20 @@
 //
 // Idempotency: the platform dedupes by alert id (store.ingestAlert),
 // so a retried POST can never create a duplicate alert.
+//
+// v50x Part G: this module also carries the engine's severity-
+// decorrelation wiring. index.ts imports outbox AFTER templates, so
+// by the time this import evaluates the 701-bank is fully assembled
+// and the pass (self-booting: imports templates first, then
+// re-stamps every verdict-tipping benign twin one step below its
+// story's TP) runs exactly once — every alert the engine generates
+// and delivers through this outbox carries the normalized severity.
+// The severity chip must never decide the verdict.
 // ============================================================
 import { appendFileSync, writeFileSync, renameSync, readFileSync, existsSync, mkdirSync } from 'fs'
 import { dirname } from 'path'
 import type { EngineAlert, GradingRecord } from '../../src/lib/soc/shared/ids'
+import '../../src/lib/soc/shared/severity-normalize'
 
 export interface OutboxItem {
   alertId: string
