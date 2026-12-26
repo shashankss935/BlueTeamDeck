@@ -9,7 +9,7 @@
 // reporting (Aug 2025), MSRC's ToolShell SharePoint guidance
 // (Jul 19 2025) with ATT&CK campaign C0058, the Lumma Stealer
 // disruption-and-resurgence cycle (Mar-Jul 2025), Trend Micro's
-// AMOS Atomic Stealer reporting (Sep 4 2025), ATT&CK v18
+// AMOS Atomic Stealer reporting (Sep 4 2025), ATT&CK v20
 // (Oct 28 2025), Chainalysis 2026 ransomware data, FBI IC3 2025
 // losses and the deepfake fraud record (Arup via CNN; Resemble
 // AI 2025). Sources listed at the bottom — all actually opened.
@@ -37,7 +37,7 @@ export const SOC201_UPGRADE: TrackUpgrade = {
   currency: {
     'l2-01': {
       h: '2026 reality check',
-      md: `The ToolShell SharePoint wave (CVE-2025-53770/53771, MSRC guidance July 19 2025, tracked as ATT&CK campaign C0058) is your Sysmon discipline on a server: the exploit runs inside **w3wp.exe**, so the parent-child baseline must accept a web worker spawning \`cmd\`, \`powershell\` or certutil-shaped processes, and the payload lands as **spinstall0.aspx** in SharePoint layout paths, not a user profile. With machine keys stolen, forged ViewState is live traffic — so post-patch you verify key rotation actually happened before you clear a host. Sysmon coverage on internet-facing IIS servers is now a standard L2 ask-for-evidence line, not an enhancement request.`,
+      md: `The ToolShell SharePoint wave (CVE-2025-53770/53771, MSRC guidance July 19 2025, tracked as ATT&CK campaign C0058) is your Sysmon discipline on a server: the exploit runs inside **w3wp.exe**, so the parent-child baseline must accept a web worker spawning \\`cmd\\`, \\`powershell\\` or certutil-shaped processes, and the payload lands as **spinstall0.aspx** in SharePoint layout paths, not a user profile. With machine keys stolen, forged ViewState is live traffic — so post-patch you verify key rotation actually happened before you clear a host. Sysmon coverage on internet-facing IIS servers is now a standard L2 ask-for-evidence line, not an enhancement request.`,
     },
     'l2-02': {
       h: '2026 reality check',
@@ -49,7 +49,7 @@ export const SOC201_UPGRADE: TrackUpgrade = {
     },
     'l2-04': {
       h: '2026 reality check',
-      md: `ATT&CK v18 (October 28 2025) restructured the standard: technique-level detections were replaced by **Detection Strategies (691 in Enterprise) and Analytics (1,739)**, and **Data Sources were deprecated** — any coverage map or Navigator layer parsing those fields silently lost its feed. The identity wave re-tested mapping discipline in the same year: MFA push bombing is **T1621**, session-cookie replay **T1550.004**, cookie theft **T1539**, and device-code phishing rides **T1566.002 Spearphishing Link** — there is no dedicated device-code technique id, so map the behavior honestly. Version churn should change your dashboards, never your conclusions; that is the lesson the migration sprint teaches.`,
+      md: `ATT&CK v20 (October 28 2025) restructured the standard: technique-level detections were replaced by **Detection Strategies (691 in Enterprise) and Analytics (1,739)**, and **Data Sources were deprecated** — any coverage map or Navigator layer parsing those fields silently lost its feed. The identity wave re-tested mapping discipline in the same year: MFA push bombing is **T1621**, session-cookie replay **T1550.004**, cookie theft **T1539**, and device-code phishing rides **T1566.002 Spearphishing Link** — there is no dedicated device-code technique id, so map the behavior honestly. Version churn should change your dashboards, never your conclusions; that is the lesson the migration sprint teaches.`,
     },
     'l2-05': {
       h: '2026 reality check',
@@ -172,7 +172,7 @@ export const SOC201_UPGRADE: TrackUpgrade = {
         },
         {
           h: 'Eviction: the revocation sequence that actually works',
-          md: `Token-abuse eviction is an ordered sequence, and every step has a failure mode. **First, revoke sessions and refresh tokens** — \`revokeSignInSessions\` for the user, plus per-grant token revocation where grants exist; a password reset alone leaves the live token working. **Second**, reset credentials and re-enroll MFA where token theft is suspected. **Third**, delete the Entra-registered device — the **Authentication Broker** device and its **PRT** are persistence, and skipping this is the 2026 version of leaving a Run key behind. **Fourth**, purge OAuth grants the compromise created and review forwarding and inbox rules. **Fifth**, close the door: a Conditional Access policy blocking the **device code flow** — one of the two mitigations Microsoft names for Storm-2372 — plus number matching or passkeys for the targeted population and sign-in risk policies tuned to page on the next replay. Then verify: no sign-ins matching the attacker fingerprint after revocation. If one appears, the sequence missed something and you rerun it.`,
+          md: `Token-abuse eviction is an ordered sequence, and every step has a failure mode. **First, revoke sessions and refresh tokens** — \\`revokeSignInSessions\\` for the user, plus per-grant token revocation where grants exist; a password reset alone leaves the live token working. **Second**, reset credentials and re-enroll MFA where token theft is suspected. **Third**, delete the Entra-registered device — the **Authentication Broker** device and its **PRT** are persistence, and skipping this is the 2026 version of leaving a Run key behind. **Fourth**, purge OAuth grants the compromise created and review forwarding and inbox rules. **Fifth**, close the door: a Conditional Access policy blocking the **device code flow** — one of the two mitigations Microsoft names for Storm-2372 — plus number matching or passkeys for the targeted population and sign-in risk policies tuned to page on the next replay. Then verify: no sign-ins matching the attacker fingerprint after revocation. If one appears, the sequence missed something and you rerun it.`,
         },
       ],
       tips: [
