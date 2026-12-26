@@ -228,7 +228,7 @@ A password-protected archive whose password is supplied in t
 412 failures for ONE account from one external IP in 9 minut
 Logon Type 3 = network logon: someone presented the credenti
 Word documents never need to spawn interpreters; when they d
-Two independent red flags: the binary path (C:\\Users\\alice\\A
+Two independent red flags: the binary path (C:\Users\alice\A
 Beaconing is a timing pattern, not a volume pattern: machine
 Encoding data into subdomain labels (base32/base16 blobs lik
 The scanner really did write and execute that payload file —
@@ -937,7 +937,7 @@ Filter to svc_backup on fin-leg-01, match the psexec command
 10.20.4.20 (APP-SRV-04) beacons 203.0.113.90:443 every 60 se
 ","t2","t3","t4","t5","t6"]}
 Compromise → lateral movement → persistence → C2 → detection
-":{"sev":"critical","act":"escalate"},"i3":{"sev":"medium"," 
+":{"sev":"critical","act":"escalate"},"i3":{"sev":"medium",
 I-1 and I-2 are critical + escalate (active compromise with 
 tions":["A1","A2","A3","A6"]}}
 Disable the account + isolate (not wipe — forensics needs me
@@ -997,7 +997,7 @@ ResultType 0 = success; include both known hosting IPs; MFA
 "assumed-role/deployrole","deploy"],"source_ip":["203.0.113.
 CreateAccessKey for backup-ops, executed by the assumed Depl
 AiTM harvest → token replay sign-in → MFA-fatigue approval u
-":{"sev":"critical","act":"escalate"},"k3":{"sev":"medium","
+":{"sev":"critical","act":"escalate"},"k3":{"sev":"medium",
 K-1 critical (revoke immediately — it is the live exfil chan
 ions":["A1","A2","A3","A4","A6"]}}
 Kill sessions, revoke the grant, clean rules + mail, reset c
@@ -1029,7 +1029,7 @@ Symptom: 4,000 alerts/day burying real work. Root: keyword-o
 cls":"fp","escalate":false},"r3":{"cls":"benign","escalate":
 FD-1 enters ops (validated, sector-relevant, timely). FD-3 i
 F3EAD: Find (PIRs) → Finish (collection plan) → Exploit → An
-tex":["{4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011","4f5b2a10-9c3 
+tex":["{4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011","4f5b2a10-9c3
 Campaign silent-trident-26, primary C2 cdn-metrics456.info, 
 "link_type":["technical"],"coverage":["2"],"red_flag":["serv
 Moderate confidence (their own words — respect it), the link
@@ -1037,7 +1037,7 @@ Moderate confidence (their own words — respect it), the link
 "64512","as64512"],"registrar":["cheapreg-456","cheapreg456"
 Both domains share 198.51.100.77 on AS64512 (bulletproof hos
 Infrastructure first (prep), then delivery, then execution, 
-2":{"sev":"high","act":"escalate"},"q3":{"sev":"low","act":" 
+2":{"sev":"high","act":"escalate"},"q3":{"sev":"low","act":
 Q-1 high + escalate (a real decision with a deadline — the P
 Pivot, coverage-map the TTPs, check exposure factors, write 
 g":["f1","f2","f4"]}
