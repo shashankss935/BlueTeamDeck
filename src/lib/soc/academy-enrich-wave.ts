@@ -46,17 +46,17 @@ export const SOC101_WAVE_ENRICH: TrackEnrichment = {
       label: 'A parse script and its provenance-header output', source: 'Analyst workstation (synthetic training data)',
       kind: 'query',
       content: `# get_failed_logons.ps1 — SYNTHETIC TRAINING DATA
-param([string]$Log = ".\\\\\\\\auth.csv", [string]$Out = ".\\\\\\\\failed.csv")
+param([string]$Log = ".\\\\auth.csv", [string]$Out = ".\\\\failed.csv")
 $in = Import-Csv $Log
 $failed = $in | Where-Object { $_.outcome -eq "failure" }
 $failed | Export-Csv $Out -NoTypeInformation
 "input=$Log rows=$($in.Count) failed=$($failed.Count) utc=$(Get-Date -AsUTC -Format s)" |
-  Add-Content .\\\\\\\\run.log
+  Add-Content .\\\\run.log
 
 # run.log after three runs:
-input=.\\\\\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:02:11Z
-input=.\\\\\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:05:48Z
-input=.\\\\\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:09:02Z`,
+input=.\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:02:11Z
+input=.\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:05:48Z
+input=.\\\\auth.csv rows=4103 failed=297 utc=2026-11-30T14:09:02Z`,
       fields: [
         { name: "rows= / failed= counters", meaning: `the parse's own audit trail — reproducible by anyone who re-runs it` },
         { name: "utc= run timestamp", meaning: "provenance: when this output was produced, against which input" },
