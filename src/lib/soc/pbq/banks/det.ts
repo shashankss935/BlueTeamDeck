@@ -14,7 +14,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-01',
     type: 'triage-matrix',
     topic: 'Detection Lifecycle',
-    points: 8,
+    points: 15,
     stem: 'Triage the detection backlog: for each item decide ship-worthy signal (tp), stale/duplicate content (fp), or already-covered-but-valid (benign) — and whether it makes this sprint.',
     exhibit: {
       scenario: 'Backlog intake review. Items from last week\'s collection:',
@@ -53,7 +53,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-02',
     type: 'order-steps',
     topic: 'Detection-as-Code',
-    points: 6,
+    points: 15,
     stem: 'Order the detection-as-code pipeline: from idea to enforced production rule.',
     steps: [
       { id: 's1', text: 'Author the rule in Sigma with ATT&CK mapping + tests in the same commit' },
@@ -72,7 +72,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-03',
     type: 'ioc-extract',
     topic: 'Sigma Authoring',
-    points: 6,
+    points: 15,
     stem: 'Extract the repair-relevant facts from this buggy Sigma draft.',
     exhibit: {
       scenario: 'A community rule submitted to the pipeline. CI flagged issues; you extract the facts for the fix ticket.',
@@ -118,7 +118,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-04',
     type: 'email-headers',
     topic: 'Telemetry & Coverage',
-    points: 6,
+    points: 15,
     stem: 'Read the coverage-map entry and answer the four fields.',
     exhibit: {
       scenario: 'A coverage-map row for the Kerberoasting technique, from the gap analysis.',
@@ -159,7 +159,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-05',
     type: 'siem-query',
     topic: 'Tuning & Exclusions',
-    points: 6,
+    points: 15,
     stem: 'Fix the FP-flood query for encoded PowerShell: keep the signal, cut the noise.',
     exhibit: {
       scenario: 'The current rule fires 4,000/day; 95% are a software updater. Repair it.',
@@ -172,7 +172,7 @@ export const DET_PBQ: PbqBank = [
             '| where ProcessCommandLine contains "-enc"',
             '| where not(ProcessCommandLine contains "{{r1}}")',
             '| where {{r2}} length(ProcessCommandLine) > 200',
-            '| where InitiatingProcessFolderPath {{r3}} in ("C:\\\\Program Files", "C:\\\\Windows")',
+            '| where InitiatingProcessFolderPath {{r3}} in ("C:\\Program Files", "C:\\Windows")',
             '| summarize count() by {{r4}}, bin(Timestamp, 1h)',
           ].join('\n'),
         },
@@ -195,7 +195,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-06',
     type: 'packet-read',
     topic: 'Performance & Cost',
-    points: 6,
+    points: 15,
     stem: 'Read the rule performance profile and answer the four fields.',
     exhibit: {
       scenario: 'Two candidate implementations of the same detection. Pick apart the profiles.',
@@ -234,7 +234,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-07',
     type: 'timeline-build',
     topic: 'Detection Lifecycle',
-    points: 6,
+    points: 15,
     stem: 'Order the FP-flood incident: from promotion to the governance fix.',
     steps: [
       { id: 't1', text: 'Rule promoted straight to enforced (no shadow cycle — sprint pressure)' },
@@ -253,7 +253,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-08',
     type: 'severity-assign',
     topic: 'Investigation — Tuning Decisions',
-    points: 8,
+    points: 15,
     stem: 'Rule-review decisions: severity of each issue + the right handling.',
     exhibit: {
       scenario: 'This week\'s detection review findings:',
@@ -292,7 +292,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-09',
     type: 'contain-decide',
     topic: 'Detection Lifecycle',
-    points: 8,
+    points: 15,
     stem: 'The bypass-fix release: select EVERY change that belongs — no scope creep.',
     exhibit: {
       scenario: 'RV-1 bypass fix + the FP-flood tuning land together. What ships in the release?',
@@ -331,7 +331,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-10',
     type: 'rule-match',
     topic: 'Purple Teaming',
-    points: 6,
+    points: 15,
     stem: 'The tuned encoded-PowerShell rule must fire on these test cases. Pick the cases that SHOULD alert.',
     exhibit: {
       scenario: 'Post-tuning efficacy matrix (after the length floor + exclusions).',
@@ -365,7 +365,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-11',
     type: 'config-hardening',
     topic: 'Detection-as-Code',
-    points: 6,
+    points: 15,
     stem: 'Enforce the pipeline governance that would have prevented the flood. Pick the correct setting for each.',
     picks: [
       { key: 's1', label: 'Promotion to enforced', options: [{ id: 'a', label: 'Requires a completed shadow cycle with measured FP rate' }, { id: 'b', label: 'Any merged rule may enforce immediately' }] },
@@ -384,7 +384,7 @@ export const DET_PBQ: PbqBank = [
     id: 'det-pbq-12',
     type: 'report-fields',
     topic: 'Tuning & Exclusions',
-    points: 8,
+    points: 15,
     stem: 'Write the FP-flood tuning case. One line per field.',
     exhibit: {
       scenario: 'Known: 4k/day on an updater keyword; fixed by exclusion + length floor + trusted-path filter; shadow re-run green.',

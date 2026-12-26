@@ -20,7 +20,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-01',
     type: 'triage-matrix',
     topic: 'Triage Workflow',
-    points: 8,
+    points: 15,
     stem: 'Your shift starts with four fresh alerts. Classify each one — true positive (tp), false positive (fp) or benign true positive (benign) — and mark whether it must be escalated now.',
     exhibit: {
       scenario: 'The overnight queue. Alert IDs reference the SOC handover note.',
@@ -59,7 +59,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-02',
     type: 'order-steps',
     topic: 'Triage Workflow',
-    points: 6,
+    points: 15,
     stem: 'Order the L1 triage workflow from first action to last for a NEW alert.',
     steps: [
       { id: 's1', text: 'Read the alert: what fired, on which asset, for which user' },
@@ -78,7 +78,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-03',
     type: 'ioc-extract',
     topic: 'Phishing & Attacks',
-    points: 6,
+    points: 15,
     stem: 'Extract the indicators from this reported phishing email so they can be blocked at the gateway.',
     exhibit: {
       scenario: 'A user reported this message from their quarantine. Pull the blocking-relevant IOCs.',
@@ -117,7 +117,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-04',
     type: 'email-headers',
     topic: 'Phishing & Attacks',
-    points: 6,
+    points: 15,
     stem: 'Read the authentication results and answer the four verdict fields.',
     exhibit: {
       scenario: 'The gateway authentication block for the SAME reported email as AL-1002\'s campaign.',
@@ -158,7 +158,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-05',
     type: 'siem-query',
     topic: 'OS & Logs',
-    points: 6,
+    points: 15,
     stem: 'Complete the SIEM search for all SUCCESSFUL sign-ins of the user under attack. Pick the right term for each blank.',
     exhibit: {
       scenario: 'You are hunting sign-in events in the identity log stream. Field names follow the platform schema.',
@@ -192,7 +192,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-06',
     type: 'packet-read',
     topic: 'Networking',
-    points: 6,
+    points: 15,
     stem: 'Read the firewall deny log and answer the four fields.',
     exhibit: {
       scenario: 'One line of the perimeter firewall log during a reported scanning wave.',
@@ -226,7 +226,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-07',
     type: 'timeline-build',
     topic: 'Incident Response',
-    points: 6,
+    points: 15,
     stem: 'Rebuild the attack timeline: arrange the five events in the order they happened.',
     exhibit: {
       scenario: 'The known-good sequence of a phishing-to-credential compromise, from the alert writeup.',
@@ -260,7 +260,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-08',
     type: 'severity-assign',
     topic: 'Incident Response',
-    points: 8,
+    points: 15,
     stem: 'Assign each open case a severity (critical / high / medium / low) and a handling decision (escalate / monitor / close).',
     exhibit: {
       scenario: 'Your four open cases at 09:00, from the shift board.',
@@ -299,7 +299,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-09',
     type: 'contain-decide',
     topic: 'Incident Response',
-    points: 8,
+    points: 15,
     stem: 'The phishing case is confirmed active. From the proposed actions, select EVERY action that is correct L1/L2 containment for THIS case — and none that overreach.',
     exhibit: {
       scenario: 'Wire-fraud email campaign, two finance users submitted credentials, attacker already signed in once from a new country.',
@@ -338,7 +338,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-10',
     type: 'rule-match',
     topic: 'OS & Logs',
-    points: 6,
+    points: 15,
     stem: 'A detection rule looks for failed-then-successful logins in 10 minutes. Pick the event windows that MATCH the rule.',
     exhibit: {
       scenario: 'Rule: ≥3 failed authentications followed by a SUCCESS for the same user within 10 minutes.',
@@ -372,7 +372,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-11',
     type: 'config-hardening',
     topic: 'SOC Operations',
-    points: 6,
+    points: 15,
     stem: 'Harden the phishing-prone mail flow. Pick the correct setting for each decision.',
     picks: [
       { key: 's1', label: 'External sender banner', options: [{ id: 'a', label: 'Show a visible banner on external mail' }, { id: 'b', label: 'Never banner anything' }] },
@@ -391,7 +391,7 @@ export const EASY_PBQ: PbqBank = [
     id: 'easy-pbq-12',
     type: 'report-fields',
     topic: 'Triage Workflow',
-    points: 8,
+    points: 15,
     stem: 'Write the escalation ticket for the brute-force success case (AL-1004). One line per field — the keywords graders need must appear.',
     exhibit: {
       scenario: 'AL-1004: 41 failed logons then SUCCESS at 03:14 for svc_backup on FIN-LEG-01. L1 already confirmed the failures came from inside the finance VLAN.',
