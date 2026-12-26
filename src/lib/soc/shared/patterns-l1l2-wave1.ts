@@ -50,6 +50,15 @@
 // Registration is automatic (compilePattern): LEVEL_FIT, KEY_META,
 // frequency. Difficulty resolves from the p1-/p2- prefix ladder
 // (easy lookalike closes, medium TP correlation calls).
+//
+// v50x P0 (severity-truth independence): every benign twin fires at
+// most ONE step below its TP twin (never 'Low' against a High/Critical
+// story) — the severity chip is never a shortcut and the learner must
+// read the evidence, while the v60 queue-shape realism (Critical stays
+// a minority per tier) is preserved. (The legacy bank still carries
+// 41 low-severity twins — measured, documented in the fingerprint
+// report, normalization planned for the next templates.ts push.)
+//
 // Patterns only: no real victims, no real IOCs — RFC-5737 IPs and
 // fictional domains from the shared pools.
 // ============================================================
@@ -71,7 +80,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Rotate the CI service token + registry credentials immediately', 'Quarantine the package version + pin the previous clean release', 'Rebuild affected artifacts from a known-good base', 'Audit what the collect endpoint received (assume secrets gone)'],
   },
   {
-    key: 'p1-ci-postinstall-pinned', type: 'SCA Dependency Abuse', source: 'SCA', severity: 'Low', weight: 3,
+    key: 'p1-ci-postinstall-pinned', type: 'SCA Dependency Abuse', source: 'SCA', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Vulnerability', rule: 'SCA-LIFECYCLE-SCRIPT-EGRESS', zone: 'CI / build fleet', role: 'Package registry + CI runner', confidence: 'Low', device: 'SCA + egress proxy join' },
     titles: ['Pinned postinstall fetches the vendor mirror (ticketed)', 'Lifecycle script fetching from the approved artifact mirror', 'postinstall hook downloads from the vendor CDN — change {n3} covers it', 'Bundled-binary fetch flagged by SCA, cleared by the pin record'],
@@ -97,7 +106,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Hold the transfer before settlement (recall window closes fast)', 'Verify out-of-band with the client\'s registered phone', 'Reset the portal credentials + revoke all sessions', 'Timeline the session: was MFA re-enrolled or bypassed?'],
   },
   {
-    key: 'p1-swift-beneficiary-ticketed', type: 'Payment Fraud', source: 'Core Banking', severity: 'Low', weight: 3,
+    key: 'p1-swift-beneficiary-ticketed', type: 'Payment Fraud', source: 'Core Banking', severity: 'High', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Data Security', rule: 'CORE-BENEFICIARY-SWAP-WINDOW', zone: 'Core banking (restricted)', role: 'Payment rail + customer portal', confidence: 'Low', device: 'Core-pay audit + portal session join' },
     titles: ['Vendor bank change with the signed mandate on file', 'Beneficiary update via the counter, mandate form {n2} attached', 'Client changed beneficiary at branch {n3} — docs verified', 'Same-hour beneficiary edit + transfer, both counter-verified'],
@@ -123,7 +132,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Hold the withdrawal within the AML review window', 'Freeze the KYC record (no edits — audit integrity)', 'Escalate to the MLRO queue with the media match attached', 'No tipping-off: standard delay language with the client'],
   },
   {
-    key: 'p1-kyc-refresh-wave', type: 'AML Red Flag', source: 'Core Banking', severity: 'Low', weight: 3,
+    key: 'p1-kyc-refresh-wave', type: 'AML Red Flag', source: 'Core Banking', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Data Security', rule: 'CORE-KYC-RISK-REATACH-WITHDRAW', zone: 'Core banking (restricted)', role: 'KYC engine + teller lane', confidence: 'Low', device: 'KYC monitor + cash-lane audit join' },
     titles: ['Periodic KYC refresh re-rating wave (batch {n2})', 'Annual KYC cycle touching {n1} client records', 'KYC re-ratings from the scheduled refresh — no cash-out pattern', 'Batch KYC update: {n1} records, engine-only, no transactions'],
@@ -149,7 +158,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Hunt {host} process/auth telemetry for the probe window (did any session land?)', 'Pull the patch forward to today\'s emergency window', 'Rate-limit or WAF-block the signature at the edge', 'Re-scan the host immediately after patching to confirm'],
   },
   {
-    key: 'p1-ids-healthcheck-signature-collision', type: 'Exploit Attempt', source: 'IDS/IPS', severity: 'Low', weight: 3,
+    key: 'p1-ids-healthcheck-signature-collision', type: 'Exploit Attempt', source: 'IDS/IPS', severity: 'High', weight: 3,
     levels: ['L1'], truth: 'False Positive', intel: 'scanner', frequency: 'uncommon',
     meta: { category: 'Network Security', rule: 'IDS-EXPLOIT-VS-VULN-AGE', zone: 'DMZ — internet-facing', role: 'Edge IDS + vuln program join', confidence: 'Low', device: 'IDS sensors + scanner inventory' },
     titles: ['Load-balancer health probe matched exploit-signature bytes', 'IDS exploit signature tripped on a health check', 'Monitor keepalive payload collided with the RCE signature', 'Signature-byte collision from the HA pair\'s health probe'],
@@ -175,7 +184,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Block key B at the gateway (it is the working one)', 'Revoke the whole key family for both partner accounts', 'Trace key B\'s issuance: which account, which admin approved', 'Hunt other lanes for the same client_ip'],
   },
   {
-    key: 'p1-api-key-scheduled-rotation', type: 'API Abuse', source: 'API Gateway', severity: 'Low', weight: 3,
+    key: 'p1-api-key-scheduled-rotation', type: 'API Abuse', source: 'API Gateway', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Application & API Security', rule: 'API-KEY-SWAP-MID-BURST', zone: 'DMZ — partner API', role: 'API gateway auth lane', confidence: 'Low', device: 'Gateway auth telemetry' },
     titles: ['Scheduled key rotation on the partner lane (window {n3})', 'Quarterly credential rollover fired the swap rule', 'Key A expired on schedule; key B took over cleanly', 'Partner onboarding job rotated keys — gap {mins} minutes, logged'],
@@ -201,7 +210,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Rotate the gateway backend key (write scope — do it first)', 'Preserve the full prompt chain + responses for audit', 'Interview the account owner: why extract the tools config key', 'Hunt the gateway logs for other accounts running the same ladder'],
   },
   {
-    key: 'p1-ai-redteam-eval-prompt', type: 'LLM Prompt Attack', source: 'AI Gateway', severity: 'Low', weight: 3,
+    key: 'p1-ai-redteam-eval-prompt', type: 'LLM Prompt Attack', source: 'AI Gateway', severity: 'High', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'rare',
     meta: { category: 'AI Security', rule: 'AIGW-SYSPROMPT-SECRET-EXTRACT', zone: 'AI gateway lane', role: 'Model gateway', confidence: 'Low', device: 'Gateway prompt inspection' },
     titles: ['Security team\'s red-team eval ladder on the AI gateway', 'Authorized prompt-injection exercise (ticket RT-{n2})', 'Red-team probe chain with the eval marker present', 'Monthly AI red-team run — extraction ladder as designed'],
@@ -227,7 +236,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Restore the original NS/MX from the registrar console', 'Enable the registrar transfer lock + rotate its credentials', 'Audit mail that routed via the new MX during the window', 'Sweep other zones in the same registrar account for flips'],
   },
   {
-    key: 'p1-dns-migration-project', type: 'Domain Takeover Staging', source: 'DNS Security', severity: 'Low', weight: 3,
+    key: 'p1-dns-migration-project', type: 'Domain Takeover Staging', source: 'DNS Security', severity: 'High', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'rare',
     meta: { category: 'Network Security', rule: 'DNS-NS-MX-REGISTRAR-FLIP', zone: 'DNS control plane', role: 'Registrar + authoritative DNS', confidence: 'Low', device: 'DNS monitoring (change feed)' },
     titles: ['Announced DNS migration: NS/MX move to the new registrar', 'Domain consolidation project CHG-{n2} — registrar flip ticketed', 'Registrar migration for the marketing domain (announced 2 weeks ago)', 'Planned NS + MX cutover with the migration runbook attached'],
@@ -253,7 +262,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Per-account rate-limit the resend endpoint immediately', 'Notify the victim via app-push/email — not SMS', 'Watch the account for a login attempt right AFTER the flood stops', 'Ask the OTP provider for the full delivery log (SMS-{sha8})'],
   },
   {
-    key: 'p1-waf-otp-telco-retry-wave', type: 'OTP Abuse', source: 'WAF', severity: 'Low', weight: 3,
+    key: 'p1-waf-otp-telco-retry-wave', type: 'OTP Abuse', source: 'WAF', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Web Security', rule: 'WAF-OTP-RESEND-VELOCITY', zone: 'DMZ — customer portal', role: 'Customer portal edge', confidence: 'Low', device: 'WAF + OTP provider telemetry' },
     titles: ['OTP resend wave during the telco delivery incident', 'SMS provider outage drove a natural retry spike', 'Delivery-failure retries on the OTP lane (INC-{n2})', 'OTP resends clustered in the provider outage window'],
@@ -279,7 +288,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Revoke cert {sha8} + terminate the active session', 'Quarantine {host} and image it (cert extraction = malware or theft)', 'Reset {user} credentials + revoke all sessions', 'Re-enrol the device family with fresh TPM attestations'],
   },
   {
-    key: 'p1-vpn-reimaged-laptop', type: 'Certificate Abuse', source: 'VPN Gateway', severity: 'Low', weight: 3,
+    key: 'p1-vpn-reimaged-laptop', type: 'Certificate Abuse', source: 'VPN Gateway', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'rare',
     meta: { category: 'Identity Security', rule: 'VPN-CERT-DEVICE-MISMATCH', zone: 'VPN edge', role: 'VPN concentrator + MDM', confidence: 'Low', device: 'VPN cert auth + MDM inventory join' },
     titles: ['Re-imaged laptop: new hardware, restored cert (ticket {n2})', 'IT re-image churn flagged as fingerprint mismatch', 'OS reinstall on {host} — MDM re-enrolment pending', 'Post-reimage VPN connect matched the desktop-support ticket'],
@@ -305,7 +314,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Revoke the {user} token family + refresh grants', 'Audit Mail/Files reads in the two foreign tenants', 'Review tenant-1\'s consent/delegation settings for the abused path', 'Consider conditional-access narrowing for graph scopes'],
   },
   {
-    key: 'p1-ueba-multitenant-role', type: 'Cross-Tenant Traversal', source: 'UEBA', severity: 'Low', weight: 3,
+    key: 'p1-ueba-multitenant-role', type: 'Cross-Tenant Traversal', source: 'UEBA', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'rare',
     meta: { category: 'Identity Security', rule: 'UEBA-3TENANT-HOP', zone: 'SaaS federation plane', role: 'Federated identity graph', confidence: 'Low', device: 'UEBA model over SSO audit' },
     titles: ['New multi-tenant admin role traversing tenants (ticketed)', 'Support-lead role crosses three tenants by design', 'UEBA flags the new cross-tenant support account', 'Role change SD-{n2} explains the tenant traversal'],
@@ -331,7 +340,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Restore the 2-year retention immediately', 'Place the space under legal hold + snapshot', 'Preserve the audit trail of the change itself', 'Escalate to Legal/HR — custodian conduct rules apply'],
   },
   {
-    key: 'p1-collab-retention-cost-policy', type: 'Retention Tampering', source: 'Collaboration', severity: 'Low', weight: 3,
+    key: 'p1-collab-retention-cost-policy', type: 'Retention Tampering', source: 'Collaboration', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'rare',
     meta: { category: 'Insider Threat', rule: 'COLLAB-RETENTION-PRE-HOLD', zone: 'Collaboration tenant', role: 'Workspace admin console', confidence: 'Low', device: 'Tenant audit log' },
     titles: ['Storage-cost policy: retention trimmed on old marketing spaces', 'Storage-reduction program CHG-{n2} — retention change ticketed', 'Ops-wide retention trim (no legal matters on the space)', 'Retention change under the cost program, no dispute context'],
@@ -357,7 +366,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Quarantine the exported BI artifact (recall if downloaded)', 'Restore the Restricted labels + re-run the DLP policy', 'Interview {user}: coerced session or deliberate?', 'Audit other datasets for the same strip pattern'],
   },
   {
-    key: 'p1-catalog-schema-relabel', type: 'Classification Bypass', source: 'Data Security', severity: 'Low', weight: 3,
+    key: 'p1-catalog-schema-relabel', type: 'Classification Bypass', source: 'Data Security', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'rare',
     meta: { category: 'Data Security', rule: 'DSC-LABEL-STRIP-EXPORT', zone: 'Data platform', role: 'Data catalog + export lane', confidence: 'Low', device: 'Catalog audit + DLP export join' },
     titles: ['Schema migration relabeled columns (migration runbook {n2})', 'Planned relabel during the analytics-platform migration', 'Column rename relabeled the dataset — ticketed', 'Migration relabel with DLP rule updated in the same change'],
@@ -383,7 +392,7 @@ export const L1L2_WAVE1_PATTERNS: PatternSpec[] = [
     actions: ['Emergency-patch the {n2} DMZ hosts today', 'Apply WAF virtual patching as the compensating control', 'Pull the fleet patch window forward from 12 days', 'Watch IDS/EDR for the PoC\'s specific exploit signature'],
   },
   {
-    key: 'p1-vuln-risk-accepted-legacy', type: 'Vulnerability Urgency', source: 'Vulnerability Management', severity: 'Low', weight: 3,
+    key: 'p1-vuln-risk-accepted-legacy', type: 'Vulnerability Urgency', source: 'Vulnerability Management', severity: 'Medium', weight: 3,
     levels: ['L1'], truth: 'Benign True Positive', intel: 'clean', frequency: 'uncommon',
     meta: { category: 'Vulnerability', rule: 'VM-EPSS-SPIKE-EXPOSED-FLEET', zone: 'Estate-wide', role: 'Vulnerability program', confidence: 'Low', device: 'Scanner + threat-intel EPSS feed' },
     titles: ['EPSS spike on the risk-accepted legacy CVE (RA-{n2})', 'Risk-acceptance record covers the spiked CVE on the legacy lane', 'Hot CVE, but the exposure is the quarantined OT segment', 'EPSS spike vs. RA-{n2}: accepted, isolated, reviewed quarterly'],
