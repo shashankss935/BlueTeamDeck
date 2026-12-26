@@ -393,7 +393,7 @@ export const DRILL_ATTACK: DrillSpec = {
     'T1204.002 — User Execution: Malicious File',
     'T1003 — OS Credential Dumping',
   ],
-  takeaway: 'Technique ≠ outcome. The observable can be innocent or hostile; you tag the BEHAVIOR you can defend, then let correlation add the story. Tags are the currency of coverage measurement.',
+  takeaway: 'Technique ≠ outcome. The same observable can be innocent or hostile; you tag the BEHAVIOR you can defend, then let correlation add the story. Tags are the currency of coverage measurement.',
   rounds: [
     {
       prompt: 'EXCEL.EXE spawns powershell.exe with an encoded command; the parent document arrived as an email attachment 4 minutes earlier.',
