@@ -98,7 +98,7 @@ model VulnAssignment {
   verifiedAt       DateTime?
   attempts         Int       @default(0)
   discoveredAt     DateTime?
-  updatedAt        DateTime  @updatedAt
+  updatedAt         DateTime  @updatedAt
 }
 
 // v2 vulnerability management — simulated zone / verification scan runs
@@ -111,7 +111,7 @@ model ScanRun {
   targetFindingId String?
   startedAt       DateTime
   durationMs      Int       @default(20000)
-  completedAt     DateTime?
+  completedAt      DateTime?
   newFindings     String    @default("[]")  // JSON finding ids
   newResolved     String    @default("[]")  // JSON finding ids
 }
@@ -166,6 +166,8 @@ model ColdCase {
 // stores the sanitized outcome (ids, transcripts, scores) for history.
 model InterviewRun {
   id          String   @id @default(cuid())
+  // 50x-upgrade (Part 1.6): per-account isolation (mirrors schema.prisma)
+  userId      String   @default("")
   level       String   // L1 | L2 | L3
   band        String   @default("") // v124: experience band at run time ('' = legacy rows)
   mode        String   @default("knowledge") // v32: knowledge | hands-on
@@ -175,11 +177,13 @@ model InterviewRun {
   voiceUsed   Boolean  @default(true) // voice I/O actually exercised
   durationSec Int      @default(0)
   completedAt DateTime @default(now())
+
+  @@index([userId, completedAt])
 }
 
 // v13 — completed training-lab scenario attempts (skill-based assessment)
 model TrainingAttempt {
-  id              String   @id
+  id              String    @id
   scenarioKey     String
   templateVersion String?  // v48 R7: TEMPLATE_VERSION at generation time (null on pre-v48 rows)
   level           String   // L1 | L2 | L3
@@ -348,7 +352,7 @@ model TutorSession {
   mode        String?
   level       String?
   stepsDone   Int       @default(1)
-  hintsUsed   Int       @default(0)
+  hintsUsed    Int      @default(0)
   tier2Actions Int      @default(0)
   turns       String    @default("[]")
   startedAt   DateTime  @default(now())
@@ -412,7 +416,7 @@ model User {
 /// live sessions). The legacy raw-token rows were deleted by the
 /// v223 migration (forced re-login, one time).
 model AuthSession {
-  id                String    @id
+  id                String   @id
   userId            String
   familyId          String?
   refreshHash       String?   @unique
@@ -544,8 +548,8 @@ model ProfileMeta {
 model Assignment {
   id          String    @id
   learnerId   String?   // null = all current learners (broadcast)
-  kind        String    // 'academy-lesson' | 'academy-course' | 'exam' | 'training' | 'hunt' | 'coldcase' | 'alert-set'
-  refId       String    // lesson/course/exam/scenario id
+  kind        String   // 'academy-lesson' | 'academy-course' | 'exam' | 'training' | 'hunt' | 'coldcase' | 'alert-set'
+  refId       String   // lesson/course/exam/scenario id
   title       String
   note        String?
   dueAt       DateTime?
@@ -561,13 +565,13 @@ model Assignment {
 /// always LEARNER — never any other value). Consumed or expired rows are
 /// refused at claim time.
 model Invite {
-  id          String    @id
-  email       String    // normalised target email (display-only for the admin)
-  tokenHash   String    @unique // SHA-256 of the opaque invite token
+  id          String   @id
+  email       String   // normalised target email (display-only for the admin)
+  tokenHash   String   @unique // SHA-256 of the opaque invite token
   createdBy   String
   expiresAt   DateTime
   consumedAt  DateTime?
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime @default(now())
 }
 
 /// v224 (BENCHMARK PROFILE): self-reported external certification
@@ -642,4 +646,102 @@ model FeedbackItem {
   createdAt    DateTime @default(now())
   @@index([status, createdAt])
   @@index([guestLinkId])
+}
+
+// ============================================================
+// 50x-upgrade (Part 3) — ENFORCED WORKFLOW: single write authority
+// for queue-alert lifecycle transitions. Additive-only: the legacy
+// ShiftSnapshot JSON stays read-only fallback for unmigrated alerts.
+// $transaction + optimistic version locking everywhere (see
+// src/lib/soc/workflow/).
+// ============================================================
+
+/// A queue alert migrated into the enforced workflow. One row per
+/// alert id; `status` is the workflow state machine position.
+model WorkflowAlert {
+  id            String   @id @default(cuid())
+  alertId       String   @unique // the store's alert id (ALR-...)
+  userId        String   // owner account (account-scoped queue)
+  status        String   @default("NEW") // the state machine below
+  severity      String
+  assignedTo    String?
+  version       Int      @default(1)   // optimistic lock
+  raisePacket   String?  // JSON: the L1 raise packet (auto + judgment)
+  returnCount   Int      @default(0)   // L2 validator returns
+  returnCodes   String?  // JSON string[] — deficiency codes from last return
+  closedReason  String?  // FP | BTP | resolved | ...
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@index([userId, status])
+  @@index([status, severity])
+}
+
+/// An incident raised from an accepted L2 confirmation.
+model WorkflowIncident {
+  id            String   @id @default(cuid())
+  alertId       String   @unique
+  userId        String
+  status        String   @default("INCIDENT_L3") // the L3 chain
+  commander     String?
+  scribe        String?
+  commsLead     String?
+  artefacts     String   @default("[]") // JSON string[] — gated step proofs
+  version       Int      @default(1)
+  pirActions   String   @default("[]") // JSON [{id,text,owner,dueAt,done}]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@index([userId, status])
+}
+
+/// Every allowed state-machine hop, one row per transition (audit
+/// trail + transition-matrix tests).
+model WorkflowTransition {
+  id          String   @id @default(cuid())
+  alertId     String
+  userId      String
+  from        String
+  to          String
+  via         String   // the act type that drove it (claim/classify/...)
+  note        String?
+  at          DateTime @default(now())
+  @@index([alertId, at])
+  @@index([userId])
+}
+
+/// QA review of a closed FP/BTP work item — deterministic 10% sample
+/// + all Critical FPs; failed closures RETURN with feedback.
+model QAReview {
+  id          String   @id @default(cuid())
+  alertId     String
+  userId      String
+  sampled     Boolean  @default(true)
+  verdict     String   // pass | returned
+  feedback    String?
+  reviewedAt  DateTime @default(now())
+  @@index([userId, reviewedAt])
+}
+
+/// SLA record per alert — computed-on-read clocks, persisted breaches.
+model WorkflowSla {
+  id          String   @id @default(cuid())
+  alertId     String   @unique
+  userId      String
+  dueAt       DateTime
+  breachedAt  DateTime?
+  ackAt       DateTime?
+  @@index([userId, dueAt])
+}
+
+/// Shift handover between seats — per-item state that the incoming
+/// analyst accepts/questions/returns. Persisted across refresh and
+/// seat switch.
+model ShiftHandover {
+  id          String   @id @default(cuid())
+  userId      String   @unique // one live handover per analyst
+  items       String   @default("[]") // JSON [{alertId,state,note,accepted}]
+  fromSeat    String
+  toSeat      String
+  open       Boolean   @default(true)
+  updatedAt   DateTime @updatedAt
+  @@index([userId])
 }
