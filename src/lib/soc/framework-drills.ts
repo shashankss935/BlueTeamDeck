@@ -47,7 +47,7 @@ import type { KillChainStage } from './academy-types'
            02:19Z        RDP (4624 Type 10) → FRT-APP-02
            02:19–03:02Z  exploratory logons ×3 servers
            02:31Z        Run key "TollHelper" (Sysmon 13)
-           02:33Z        scheduled task \\Updates\\TollHelper
+           02:33Z        scheduled task \Updates\TollHelper
            02:40Z        th.exe fetched from the same VPS
            02:41Z+       beacons to updates-cdn[.]example,
                          60s ±12s (187 by 05:40Z day one)
@@ -393,7 +393,7 @@ export const DRILL_ATTACK: DrillSpec = {
     'T1204.002 — User Execution: Malicious File',
     'T1003 — OS Credential Dumping',
   ],
-  takeaway: 'Technique ≠ outcome. The same observable can be innocent or hostile; you tag the BEHAVIOR you can defend, then let correlation add the story. Tags are the currency of coverage measurement.',
+  takeaway: 'Technique ≠ outcome. The observable can be innocent or hostile; you tag the BEHAVIOR you can defend, then let correlation add the story. Tags are the currency of coverage measurement.',
   rounds: [
     {
       prompt: 'EXCEL.EXE spawns powershell.exe with an encoded command; the parent document arrived as an email attachment 4 minutes earlier.',
