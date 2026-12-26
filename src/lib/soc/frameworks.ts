@@ -138,7 +138,7 @@ export const ATTACK_TACTICS: AttackTactic[] = [
   {
     id: 'TA0005', name: 'Stealth',
     goal: 'Hide and conceal hostile actions so they look like normal behavior.',
-    blurb: 'Masquerading as legitimate binaries, obfuscated payloads, hidden files and accounts, selective indicator cleanup — concealment WITHOUT touching security controls: defenses stay up, they just never notice. (Renamed from “Defense Evasion” when ATT&CK v19 split it in two.)',
+    blurb: 'Masquerading as legitimate binaries, obfuscated payloads, hidden files and accounts, selective indicator cleanup — concealment WITHOUT touching security controls: defenses stay up, they just never notice. (Renamed from “Defense Evasion” when ATT&CK v20 split it in two.)',
     killChain: ['Exploitation', 'Installation', 'Command and Control'],
     tier: {
       l1: 'Masquerading and obfuscation alerts are context plays: an unsigned binary named svchost.exe in Temp is a flag — check name vs path vs signer before dismissing.',
@@ -149,7 +149,7 @@ export const ATTACK_TACTICS: AttackTactic[] = [
   {
     id: 'TA0112', name: 'Defense Impairment',
     goal: 'Break security mechanisms, pipelines and tooling so defenders cannot see or trust what is happening.',
-    blurb: 'AV/EDR disabled or uninstalled, event and cloud logs stopped or cleared, trust controls subverted, registry and policy tampered — the attacker edits the DEFENSE layer itself. Log-gap and tamper alerts are the classic near-zero-noise escalation signals. (Born in ATT&CK v19 when Defense Evasion split.)',
+    blurb: 'AV/EDR disabled or uninstalled, event and cloud logs stopped or cleared, trust controls subverted, registry and policy tampered — the attacker edits the DEFENSE layer itself. Log-gap and tamper alerts are the classic near-zero-noise escalation signals. (Born in ATT&CK v20 when Defense Evasion split.)',
     killChain: ['Exploitation', 'Installation', 'Command and Control'],
     tier: {
       l1: 'Treat AV-disable, log-stop and log-clear alerts as HIGH-priority: they usually mean the attacker is already inside.',
@@ -486,7 +486,7 @@ export const ATTACK_TECHNIQUES: AttackTechnique[] = [
   },
   {
     id: 'T1070', name: 'Indicator Removal', tactic: 'Stealth',
-    what: 'SELECTIVE cleanup: delete the dropped tools, clear command history, timestomp files, remove network-share connections — remove the crumbs while keeping the system looking normal. Since ATT&CK v19, clearing Windows event logs is no longer here: log clearing breaks the defense pipeline and lives in Defense Impairment (T1685.005).',
+    what: 'SELECTIVE cleanup: delete the dropped tools, clear command history, timestomp files, remove network-share connections — remove the crumbs while keeping the system looking normal. Since ATT&CK v20, clearing Windows event logs is no longer here: log clearing breaks the defense pipeline and lives in Defense Impairment (T1685.005).',
     sources: ['EDR file-delete telemetry', 'Shell history files', 'Sysmon EID 2', 'File timestamp analytics'],
     detection: ['Correlate deletion bursts with earlier alerts on the same host', 'Timestamp anomalies: future-dated files or identical timestamps across ranges', 'History-file truncation and rapid deletions around escalation events'],
     lookalikes: ['Cleanup scripts, uninstalls and log rotation done by policy'],
@@ -512,7 +512,7 @@ export const ATTACK_TECHNIQUES: AttackTechnique[] = [
   },
   {
     id: 'T1685.005', name: 'Clear Windows Event Logs', tactic: 'Defense Impairment',
-    what: 'wevtutil cl / Clear-EventLog wipes the trail. Event 1102 fires on clearing the Security log — treat it as a hostile act on servers unless a change window explains it, then reconstruct from OTHER telemetry. (Was T1070.001 Indicator Removal until ATT&CK v19 moved log-clearing into Defense Impairment.)',
+    what: 'wevtutil cl / Clear-EventLog wipes the trail. Event 1102 fires on clearing the Security log — treat it as a hostile act on servers unless a change window explains it, then reconstruct from OTHER telemetry. (Was T1070.001 Indicator Removal until ATT&CK v20 moved log-clearing into Defense Impairment.)',
     sources: ['Windows 1102', 'SIEM ingestion (compare retained vs local)', 'EDR process telemetry'],
     detection: ['1102 on servers is near-zero-noise: alert directly', 'Detect wevtutil/Clear-EventLog process invocations'],
     lookalikes: ['Log maintenance scripts during decommissioning — verify the host and window'],
