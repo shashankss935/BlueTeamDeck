@@ -1029,7 +1029,7 @@ Symptom: 4,000 alerts/day burying real work. Root: keyword-o
 cls":"fp","escalate":false},"r3":{"cls":"benign","escalate":
 FD-1 enters ops (validated, sector-relevant, timely). FD-3 i
 F3EAD: Find (PIRs) → Finish (collection plan) → Exploit → An
-tex":["{4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011","4f5b2a10-9c3
+tex":["{4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011}","4f5b2a10-9c3
 Campaign silent-trident-26, primary C2 cdn-metrics456.info, 
 "link_type":["technical"],"coverage":["2"],"red_flag":["serv
 Moderate confidence (their own words — respect it), the link
