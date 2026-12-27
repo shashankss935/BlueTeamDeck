@@ -8,23 +8,40 @@ Status words used below: `VERIFIED COMPLETE` (implemented + tested + gates
 green + pushed + remote blob-SHA parity), `IMPLEMENTED` (local commit
 only), `BLOCKED` (exact external dependency documented).
 
-## 0. Current position (2026-12-26, session 5)
+## 0. Current position (2026-12-27, session 5 — MERGE SESSION)
 
 | Item | Value |
 | --- | --- |
 | Branch | `main` (local `/home/z/my-project`) |
-| Latest remote SHA | `50c953aaba9e6ffd9b34c263c523c071b0016ac3` (origin/main, after session-5 batches 1-5) |
-| Latest local SHA | `231da0a` (session-5 docs: the addendum registration; hygiene = `84731f4`, Part J = `cd5c126`) |
-| Local commits ahead of origin | 39 (blob-parity is the ground truth — plugin commits are remote-only) |
-| Files still to push | 61 modified + 2 new = 63 (see §4 push queue) |
-| Push channel | **ACTIVE** (session 5: 5 batches, 11 files, all PARITY OK); `.github/workflows/ci.yml` remains App-403 — see §3 |
+| Latest remote SHA | `e61040e` (origin/main: Carbon Slate v8 + the upstream merge of waves B4-D1) |
+| Latest local SHA | `c49266b` (double merge + B3.5 repin; merges: `5f7f7b7` v7, `72f7a11` v8) |
+| Files still to push | **33 modified + 5 new = 38** (see §4 push queue) |
+| Push channel | **DISCONNECTED again at session end** — see §3 |
 
-Local gates (run after Part J): **all 6 green** — eslint 0/0 (43.6 s),
-tsc 0 (4.8 s), bun test **2714/0 across 213 files** (51.1 s, 625k expect
-calls), production build OK (61.5 s), spoiler-lint CLEAN (80 chunks),
-tier-map 729/729. (The Part J commit message cites 2710/212 — that was
-the count before the new confidence-decorrelation gate file added its 4
-tests; the post-fix suite is 2714/213, verified by a fresh full run.)
+Session-5 events, in order (all blob-verified where pushed):
+1. Batches 1-5 shipped (Part J core, state route + v256 report, auth-wall,
+   resume doc, part2/part4a tests) — `bb172b3` → `50c953a`.
+2. U3 atomic set 16/16 + lessons wave B 7/7 + frameworks wave C 4/4 +
+   soc-app wave D1 — remote tip reached `3d06b73` (28/64 pushed).
+3. **Two foreign work streams landed on origin/main mid-session** (the
+   user's parallel session): `0ba77a8` (auth/DB hardening + spoiler purge,
+   2 prisma migrations + verify page) and `db9073f` (Signal Desk v7) —
+   then `3386579` (Carbon Slate v8) + `e61040e` (their merge integrating
+   my pushed waves B4-D1).
+4. Local absorbed BOTH via merges `5f7f7b7` (8 conflicts resolved:
+   theirs for workflow logic/v8 styling, ours for v50x perf comments)
+   and `72f7a11` (clean). The B3.5 board-guide test pins were repinned
+   to the v8 wording (`c49266b`) — same pedagogy, v8 phrasing.
+5. **The plugin `push_files` tool vanished from the toolset mid-session**
+   (z-ai CLI probe: "Unknown function: push_files"; no git credentials,
+   no SSH keys, no credential helper — verified exhaustively). The
+   remaining 38-file queue is committed locally, gates all green.
+
+Local gates (fresh full run on the doubly-merged tree, after `c49266b`):
+**all green** — tsc 0, bun test **2714/0 across 213 files** (634,879
+expect calls), eslint 0/0, production build OK, spoiler-lint CLEAN
+(80 chunks). The merged tree carries v50x + v7 + v8 together and
+passes every gate.
 
 ## 1. Parts completed and pushed (VERIFIED COMPLETE on origin/main)
 
@@ -116,65 +133,58 @@ pinned ≥ 35% in the P0 sweep (part2-events-stats pins the events pool).
 
 ## 3. The push channel (current state)
 
-**The plugin is RECONNECTED and writing** — session 5 shipped 8 files
-across 3 blob-verified commits (`bb172b3`, `d81affa`, `00d3473`). The
-session-4 disconnect is closed.
+**DISCONNECTED at session end.** The plugin `push_files` tool was
+mounted for session-5 batches 1-5 and waves A-D (11 + 30 commits,
+every one blob-verified), then **vanished from the toolset** during
+wave E. Exhaustive re-check: the z-ai CLI answers "Unknown function:
+push_files"; `git push` has no credentials (fatal: could not read
+Username); no `~/.ssh`; no credential helper at any config level.
+The next session must first verify the plugin is mounted (probe with
+the smallest queue file) before planning any push work.
 
-**The one remaining blocked path: `.github/workflows/ci.yml`.** The
-GitHub App returns `403 Resource not accessible by integration` on
-the `.github/workflows/` path — re-probed this session with a
-ci.yml-only probe; every non-workflow write to the same repo succeeds,
-so it is the workflows permission specifically. The fixed file is
-committed locally (`5c6cbed`): `bun install --frozen-lockfile` instead
-of the hard-failing `npm ci`. Remote CI stays red at install until
-this lands. Apply it via the GitHub web editor, a local git push, or
-grant the App workflow-file write permission. Do NOT re-push it through
-the plugin with the same parameters (the API error explicitly says not
-to retry).
+**The one permission-blocked path even while the plugin is up:
+`.github/workflows/ci.yml`.** The GitHub App returns
+`403 Resource not accessible by integration` on the
+`.github/workflows/` path specifically (probed twice, sessions 4+5).
+The fixed file is committed locally: `bun install --frozen-lockfile`
+replacing the hard-failing `npm ci` (remote still runs `npm ci`,
+which fails without package-lock.json — remote CI stays red at
+install until this lands). Apply it via the GitHub web editor, a
+local git push, or by granting the App workflow-file write
+permission.
 
-## 4. Remaining push queue (63 files, dependency-ordered)
+**Do not re-push the workflows path through the plugin** — the API
+403 error explicitly says not to retry with the same parameters.
 
-True content delta (`scripts/push-true-delta.sh`): 61 modified + 2 new
-(part2/part4a tests shipped early — verified independent). Batches in
-order (one commit per batch; parity-check each):
+## 4. Remaining push queue (38 files, dependency-ordered)
 
-1. **This resume doc** (new, 12KB) — ships the Advanced Addendum
-   registration (§8) so the requirement set is durable on GitHub.
-2. **U3 sync set** (16, ONE atomic series — the needle-sync test pins
-   EXACT-SET equality between `scripts/u3-answer-needles.txt` and the
-   live answer data; needles.txt LAST): `scripts/gen-u3-needles.ts`,
-   the 7 `pbq/banks/*.ts` (~156KB), the 5 `academy-upgrade/quizzes/
-   {cloud-401,cti-401,det-401,soc-101,soc-301}.ts` (~92KB),
-   `academy-exam-det.ts` (84KB), `academy-exam-medium.ts` (44KB),
-   `scripts/u3-answer-needles.txt` (64KB, LAST). Remote CI cannot
-   observe intermediate states while ci.yml stays red-at-install, but
-   keep the series tight anyway.
-3. **Academy course content** (7, ~356KB): `academy-upgrade/{soc-101,
-   soc-201,soc-301,net-401,cti-401,cloud-401,det-401}.ts`
-4. **Frameworks + enrich wave** (4, ~256KB): `frameworks.ts`,
-   `frameworks-extra.ts`, `framework-drills.ts`, `academy-enrich-wave.ts`
-5. **Route** (1, 40KB): `api/soc/interview/room/route.ts`
-6. **Store + client** (2, ~220KB): `src/store/soc-client.ts`,
-   `src/lib/soc/store.ts` (one call fits it)
-7. **Views** (28, ~1.3MB, order free within the wave; `soc-app.tsx`
-   LAST — it mounts everything): data-table, coldcase, academy/quiz,
-   voice-tutor, sigma-lab, aar-view, link-analysis/index, academy-view,
-   network, home, playbooks, detections, terminal, academy/exam-runner,
-   incidents, case-room, career, mail, vulns, hunt, intel,
-   frameworks-view, dashboard, triage, admin-console,
-   interview/interview-room (100KB), ai/voice-hub (168KB), soc-app
-8. **Tests** (4, ~72KB): v124-bands, pbq-engine-v213 (modified);
-   part4b-modules (new — AFTER the sync set: it imports
-   academy-exam-det/medium + the PBQ barrel), guest-allowed-modules-v256
-   (new — WITH the views wave: its source pins assert the un-pushed
-   admin-console Limit-modules input + soc-app guest banner)
-9. **Blocked** (1): `.github/workflows/ci.yml` — see §3
+Recomputed against `e61040e` (post-v8 merge) with
+`scripts/push-true-delta.sh`: **33 modified + 5 new**. The v7/v8
+absorption already carried several queue files to remote
+(academy-exam-medium, soc-client, quiz, academy-view, sigma banks —
+now SYNCED). Batches in order (one commit per batch; parity-check
+each; probe with the smallest file first):
 
-Session-5 progress vs this queue: state route + VERIFICATION-REPORT
-(batch 4 item 4 state route ✓, tests/docs item ✓ partially),
-auth-wall.tsx (views item ✓), Part J core (the post-queue item ✓),
-the inert-drift trio + 2 exec bits (item 9 hygiene ✓), part2/part4a
-tests (item 8, shipped early as verified-independent ✓).
+1. **Small probes** (5 new): `scripts/push-true-delta.sh`,
+   `scripts/push-risk-profile.sh`, `scripts/merge-conflict-compare.sh`,
+   `tests/part4b-modules.test.ts`, `tests/guest-allowed-modules-v256.test.ts`
+2. **Route** (1, 38KB): `src/app/api/soc/interview/room/route.ts`
+3. **Tests** (3): `tests/batch3-home-command.test.ts` (the v8 repin),
+   `tests/v124-bands.test.ts`, `tests/pbq-engine-v213.test.ts`
+4. **Small views** (7): data-table, coldcase, aar-view, link-analysis,
+   voice-tutor, academy/quiz, academy-view
+5. **Mid views** (9): network, home, playbooks, detections, terminal,
+   exam-runner, incidents, case-room, admin-console
+6. **Large views** (8, biggest first): hunt, vulns, mail, frameworks-view,
+   career, intel, triage (91KB), interview/interview-room (100KB)
+7. **Giants** (3, one per call): `ai/voice-hub.tsx` (168KB),
+   `src/lib/soc/store.ts` (168KB), `src/components/soc/soc-app.tsx` LAST
+8. **Blocked** (1): `.github/workflows/ci.yml` — see §3
+
+Backslashes: sigma-lab (96 bytes), terminal-view (64), voice-hub (33),
+store.ts (10), interview-room route (15) — the 2-glyphs-per-byte
+calibration rule (verified via the bs-calibration probe, session 5)
+applies; trailing whitespace exists in voice-hub (1 line).
 
 ## 5. Remaining programme work after the queue
 
@@ -209,16 +219,29 @@ tests (item 8, shipped early as verified-independent ✓).
 
 ## 7. Precise next action
 
-Run the §4 push queue in order (the plugin writes fine outside
-`.github/workflows/`): this resume doc first, then the 16-file U3 sync
-set (needles.txt LAST), then batches 3-8. Verify each batch with
-`bash scripts/push-parity-check.sh <files...>`. ci.yml stays the one
-web-editor/manual item.
+0. **Re-fetch first** (`git fetch origin`) — the user's parallel
+   session is ACTIVE and may have landed more work (v8 + upstream
+   merges appeared mid-session twice). If origin/main moved, merge it
+   in (backup branch first: `git branch pre-merge-backup main`), re-run
+   the gates (tsc + bun test at minimum), re-pin any UI test that the
+   redesign rephrased, then recompute the queue with
+   `bash scripts/push-true-delta.sh`.
+1. **Verify the push channel is mounted** — probe with
+   `scripts/push-true-delta.sh` (the smallest queue file). If the
+   plugin is absent again, STOP: do not burn effort composing push
+   payloads; document and end the session.
+2. Run the §4 push queue in order (small probes → route → tests →
+   small views → mid views → large views → giants → soc-app LAST).
+   Verify each batch with `bash scripts/push-parity-check.sh <files...>`.
+   Backslash-heavy files (sigma-lab 96, terminal 64, voice-hub 33):
+   2 glyphs per byte, and re-verify trailing whitespace (voice-hub has
+   1 trailing-space line).
+3. ci.yml stays the one web-editor/manual item (§3).
 
 ## 8. ADVANCED ADDENDUM — registered requirements (2026-12-26)
 
 The user extended the master prompt with an Advanced Addendum (A-I),
-accepted this session as a cross-cutting engineering + quality
+ccepted this session as a cross-cutting engineering + quality
 extension. It sharpens the master prompt; it does not replace it. All
 locked decisions stand: L1/L2 first with L3 preserved; Guide OFF
 default (zero proactive hints); server-side scoring with raw evidence;
