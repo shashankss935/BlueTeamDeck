@@ -81,6 +81,7 @@ import {
 import { speakSentenceQueueBrowser, isServerTtsDown, markServerTtsDown, resetServerTtsHealth } from '@/lib/soc/browser-tts'
 import { claimSpeech, stopAllSpeech, shouldDiscardLateAudio, getSpeechSnapshot, subscribeSpeech } from '@/lib/soc/speech-arbiter'
 import { ASSISTANT_MODULES, ASSISTANT_VIEWS } from '@/lib/soc/assistant-router'
+import { voiceFollowupAnswer, socTeachingAnswer } from '@/lib/soc/voice-teaching'
 import { readAssistantHistory, appendAssistantTurn, readAssistantDialogueState, writeAssistantDialogueState } from '@/lib/soc/assistant-session'
 import {
   matchWalkthroughTopic, alertWalkthroughSteps, mailWalkthroughSteps, malwareWalkthroughSteps, intelWalkthroughSteps, WALKTHROUGH_TOPICS,
@@ -1794,6 +1795,14 @@ export function useVoiceAssistant(): VoiceAssistant {
     const utterance = raw.trim()
     if (!utterance) return
     setState('thinking')
+    const followupAnswer = voiceFollowupAnswer(utterance, { guideMode: storedGuideMode(), alertId: useSoc.getState().selectedAlertId ?? undefined, view: viewRef.current, stage: mentorStep, last: lastSpokenRef.current ?? undefined })
+    if (followupAnswer) {
+      appendAssistantTurn({ role: 'user', content: utterance })
+      appendAssistantTurn({ role: 'assistant', content: followupAnswer, provider: 'deterministic' })
+      setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: followupAnswer }])
+      await speak(followupAnswer, { kind: 'lecture' })
+      return
+    }
 
     // 1. deterministic hop — instant, network-free
     const lessons: LessonRef[] = ACADEMY_TRACKS.flatMap((t) => t.lessons.map((l) => ({ code: t.code, title: l.title })))
@@ -1911,6 +1920,7 @@ export function useVoiceAssistant(): VoiceAssistant {
 
     // 2d. v161: the MENTOR path — an investigation-shaped question about
     //     the live selection runs the dual-channel SSE mentor turn.
+    if (!lec && /\b(this alert|this incident|teach me about this)\b/i.test(utterance)) { const a = voiceFollowupAnswer(utterance, { guideMode: storedGuideMode(), alertId: useSoc.getState().selectedAlertId ?? undefined, view: viewRef.current, stage: mentorStep }); if (a) { setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: a }]); await speak(a, { kind: 'lecture' }); return } }
     if (!lec && await tryMentorTurn(utterance)) return
 
     // 3. fuzzy hop — short command-like utterances the router read as
@@ -2164,10 +2174,10 @@ export function useVoiceAssistant(): VoiceAssistant {
       }])
       await speak(j.data.answer, { kind: 'ack' })
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'the tutor could not answer'
-      setLastError(msg)
-      setState('error')
-      setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: msg }])
+      const fallback = socTeachingAnswer(question, { guideMode: storedGuideMode(), alertId: useSoc.getState().selectedAlertId ?? undefined, view: viewRef.current, stage: mentorStep, last: lastSpokenRef.current ?? undefined })
+      setLastError(e instanceof Error ? e.message : 'the tutor could not answer')
+      setTurns((ts) => [...ts.slice(-9), { role: 'assistant', text: fallback }])
+      await speak(fallback, { kind: 'lecture' })
     }
      
   }, [speak, setView, startLecture, speakPart, gradeAnswer, restartLecture, finishLecture, submitKcAnswer, runKnowledgeCheck, tryMentorTurn, settlePendingConfirm, pendingConfirm])

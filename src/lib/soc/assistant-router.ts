@@ -7,7 +7,7 @@
 // layer on top; this module guarantees navigation and a useful
 // answer even when every provider is down — never a dead end.
 // ============================================================
-import { teachModule, readLessonWordForWord, guideOffVoiceRefusal } from './voice-teaching'
+import { teachModule, readLessonWordForWord, guideOffVoiceRefusal, voiceFollowupAnswer, socTeachingAnswer } from './voice-teaching'
 import { analyzeAssistantDialogue, extractValidTopic, type AssistantDialogueState, type AssistantHistoryTurn } from './assistant-dialogue'
 
 export interface AssistantModule {
@@ -87,6 +87,8 @@ export interface AssistantContext {
   guideMode?: string
   seat?: string
   alertId?: string
+  alertLabel?: string
+  stage?: number
   postVerdict?: boolean
   dialogueState?: AssistantDialogueState
   history?: AssistantHistoryTurn[]
@@ -224,6 +226,8 @@ const TOPIC_ANSWERS: Array<[RegExp, string]> = [
 export function deterministicAssistantAnswer(raw: string, ctx?: AssistantContext): string {
   const route = routeAssistant(raw, ctx)
   const u = normalizeAssistantText(raw)
+  const followup = voiceFollowupAnswer(raw, { guideMode: ctx?.guideMode, alertId: ctx?.alertId, alertLabel: ctx?.alertLabel, view: ctx?.view, stage: ctx?.stage, last: ctx?.history?.filter(h=>h.role==='assistant').at(-1)?.content })
+  if (followup) return followup
   const refusal = guideOffVoiceRefusal(ctx?.guideMode ?? '', route.activeCase)
   if (refusal) return refusal
   const lesson = readLessonWordForWord(raw)
@@ -242,6 +246,6 @@ export function deterministicAssistantAnswer(raw: string, ctx?: AssistantContext
     return `${route.module.label} is where you ${route.module.blurb}. For your question, work it in this order: what fired or what you need, what is normal here, which evidence pivots prove it, then the smallest safe next action. Say "open ${route.module.label}" and I will take you there, or ask the specific part you are stuck on.`
   }
   const topic = route.topic && extractValidTopic(route.topic) ? route.topic : null
-  if (!topic) return 'What topic do you want to learn: phishing, DNS, identity, SIEM, investigation, or the fresher roadmap?'
+  if (!topic) return socTeachingAnswer(raw, { guideMode: ctx?.guideMode, alertId: ctx?.alertId, alertLabel: ctx?.alertLabel, view: ctx?.view, stage: ctx?.stage })
   return `Let us break down ${topic} like an analyst. First, what it is in one plain sentence and where it appears in a SOC. Second, what evidence would prove it — logs, identity, host, network or intel. Third, what normal looks like, so you can spot the abnormal. Fourth, the smallest safe next step. Tell me your level — fresher, L1, L2 or L3 — and I will teach ${topic} stage by stage, or say "open Academy" for the lesson path.`
 }
