@@ -121,11 +121,15 @@ export function DataTable<T>(props: {
   viewportClass?: string
   /** min width of the table (tailwind class) */
   minWidthClass?: string
+  /** 50x Part 4C: bounded rendering — initial rows kept + Show-more
+   *  pagination (keyboard + SR accessible). Omitted = all rows (the
+   *  historical behaviour, for bounded-at-source lists). */
+  pageSize?: number
 }) {
   const {
     rows, columns, getRowId, ariaLabel, search, facets = [], baseSort, defaultSort = null,
     expanded, onRowClick, rowTone, loading, emptyIcon, emptyTitle, emptyHint, footer,
-    viewportClass = 'md:max-h-[64vh]', minWidthClass = 'min-w-[720px] md:min-w-[880px]',
+    viewportClass = 'md:max-h-[64vh]', minWidthClass = 'min-w-[720px] md:min-w-[880px]', pageSize,
   } = props
 
   const [query, setQuery] = useState('')
@@ -133,6 +137,8 @@ export function DataTable<T>(props: {
   const [active, setActive] = useState<Record<string, string[]>>({})
   const [sort, setSort] = useState<DtSortState | null>(defaultSort)
   const [openId, setOpenId] = useState<string | null>(null)
+  // 50x Part 4C: bounded rendering — the page grows by pageSize on demand
+  const [pageLimit, setPageLimit] = useState(pageSize ?? Number.POSITIVE_INFINITY)
 
   const toggleFacet = (key: string, v: string) => {
     setActive((prev) => {
@@ -316,7 +322,7 @@ export function DataTable<T>(props: {
                       ))}
                     </tr>
                   ))
-                : visible.map((r) => {
+                : visible.slice(0, pageLimit).map((r) => {
                     const id = getRowId(r)
                     const open = openId === id
                     return (
@@ -378,7 +384,16 @@ export function DataTable<T>(props: {
       <span className="sr-only" aria-live="polite">
         {filtering ? `${visible.length} of ${rows.length} rows shown` : ''}
       </span>
-      {footer ? footer(visible.length, rows.length) : null}
+      {pageSize && Number.isFinite(pageLimit) && visible.length > pageLimit ? (
+        <button
+          type="button"
+          onClick={() => setPageLimit((l) => l + pageSize!)}
+          className="press w-full border-t border-sd-line py-2 text-[11px] font-semibold text-sd-cobalt-text hover:bg-sd-line/40"
+        >
+          Show {Math.min(pageSize, visible.length - pageLimit)} more — {visible.length - pageLimit} row{visible.length - pageLimit === 1 ? '' : 's'} below
+        </button>
+      ) : null}
+      {footer ? footer(Math.min(visible.length, pageLimit), rows.length) : null}
     </div>
   )
 }
