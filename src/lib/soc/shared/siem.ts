@@ -47,6 +47,29 @@ export const SOURCE_PRODUCT: Record<string, SourceProduct> = {
   'Data Security': { vendor: 'Microsoft', product: 'Purview Data Map', short: 'Data Map', siem: 'sentinel' },
   'Threat Intel': { vendor: 'MISP', product: 'Threat-intel platform matches', short: 'TI', siem: 'vendor' },
   'VPN': { vendor: 'Palo Alto', product: 'GlobalProtect VPN', short: 'VPN', siem: 'splunk' },
+  // ---- v603 wave 3 (the 1000-distinct-types mandate): the enterprise
+  // sensing surfaces that had no template lane at all. Unknown sources
+  // fall back to vendor:Internal, so these entries give the queue
+  // honest product attribution, not gate satisfaction.
+  'VoIP/PSTN': { vendor: 'Cisco', product: 'Cisco Unified CM CDR + toll-fraud monitor', short: 'UC CDR', siem: 'splunk' },
+  'OT/Historian': { vendor: 'AVEVA', product: 'PI Historian + OT gateway anomaly watch', short: 'OT Hist', siem: 'vendor' },
+  'Database Audit': { vendor: 'Imperva', product: 'Database activity monitoring (DAM)', short: 'DAM', siem: 'splunk' },
+  'Secrets Vault': { vendor: 'HashiCorp', product: 'Vault audit log (secrets engine)', short: 'Vault', siem: 'splunk' },
+  'Backup Platform': { vendor: 'Veeam', product: 'Backup audit + immutability watch', short: 'Backup', siem: 'splunk' },
+  'Internal PKI': { vendor: 'EJBCA', product: 'Internal certificate authority (PKI)', short: 'PKI', siem: 'vendor' },
+  'Print Server': { vendor: 'PaperCut', product: 'Print management audit log', short: 'Print', siem: 'splunk' },
+  'ITSM/Ticketing': { vendor: 'ServiceNow', product: 'ITSM change + incident audit', short: 'ITSM', siem: 'vendor' },
+  'SCIM/Directory Sync': { vendor: 'Okta', product: 'SCIM provisioning sync log', short: 'SCIM', siem: 'sentinel' },
+  'Feature Flags': { vendor: 'LaunchDarkly', product: 'Feature-flag platform audit', short: 'Flags', siem: 'vendor' },
+  'PAM Vault': { vendor: 'CyberArk', product: 'PAM session + safe audit log', short: 'PAM', siem: 'splunk' },
+  'Code Hosting': { vendor: 'GitHub', product: 'Repository protection + audit log', short: 'Repo', siem: 'vendor' },
+  'E-Signature': { vendor: 'DocuSign', product: 'E-signature envelope audit', short: 'eSign', siem: 'vendor' },
+  'E-Discovery': { vendor: 'Relativity', product: 'Legal hold + e-discovery audit', short: 'eDisc', siem: 'vendor' },
+  'Time Sync': { vendor: 'Chrony', product: 'NTP/PTP time-sync integrity monitor', short: 'NTP', siem: 'vendor' },
+  'Mail Transport': { vendor: 'Postfix', product: 'Internal mail transport rules audit', short: 'Transport', siem: 'splunk' },
+  'IoT Telemetry': { vendor: 'IoT hub', product: 'Device management + anomaly watch', short: 'IoT', siem: 'vendor' },
+  'DR/Replication': { vendor: 'Zerto', product: 'DR replication + failover monitor', short: 'DR', siem: 'vendor' },
+  'Audit Board': { vendor: 'GRC', product: 'Governance/risk/compliance workflow audit', short: 'GRC', siem: 'vendor' },
 }
 
 export function productFor(source: string): SourceProduct {
@@ -231,13 +254,19 @@ export function huntQueriesFor(a: EntityInput & { source: string; category?: str
   const splPivot: HuntQuery = {
     engine: 'Splunk SPL',
     label: `Pivot on ${kind} across the estate`,
-    query: `(index=edr OR index=wineventlog OR index=network OR index=proxy OR index=dns OR index=o365 OR index=email) "${v}"\n| stats count by index, sourcetype, host, user\n| sort - count`,
+    query: `(index=edr OR index=wineventlog OR index=network OR index=proxy OR index=dns OR index=o365 OR index=email) "${v}"
+| stats count by index, sourcetype, host, user
+| sort - count`,
     finds: `Every telemetry source that has seen this ${kind} in the retention window — the first pivot any SOC analyst runs to scope an indicator.`,
   }
   const kqlPivot: HuntQuery = {
     engine: 'Sentinel KQL',
     label: `Cross-table pivot for ${kind}`,
-    query: `// Advanced Hunting — run per table, then union the results\nDeviceProcessEvents | where TimeGenerated > ago(24h) and ProcessCommandLine has "${v}"\nDeviceNetworkEvents | where TimeGenerated > ago(24h) and (RemoteUrl has "${v}" or RemoteIP == "${v}")\nEmailUrlInfo   | where TimeGenerated > ago(24h) and Url has "${v}"\nSigninLogs     | where TimeGenerated > ago(24h) and IPAddress == "${v}"`,
+    query: `// Advanced Hunting — run per table, then union the results
+DeviceProcessEvents | where TimeGenerated > ago(24h) and ProcessCommandLine has "${v}"
+DeviceNetworkEvents | where TimeGenerated > ago(24h) and (RemoteUrl has "${v}" or RemoteIP == "${v}")
+EmailUrlInfo   | where TimeGenerated > ago(24h) and Url has "${v}"
+SigninLogs     | where TimeGenerated > ago(24h) and IPAddress == "${v}"`,
     finds: `Which Defender/Entra telemetry tables contain this ${kind} — Sentinel hunting works per-table, so scoping starts with the right tables.`,
   }
 
@@ -246,12 +275,17 @@ export function huntQueriesFor(a: EntityInput & { source: string; category?: str
       out.push({
         engine: 'Splunk SPL',
         label: 'Failed logon pattern for the account',
-        query: `index=o365 sourcetype=o365:management:activity workloads=AzureActiveDirectory UserId="${u}@corp.example" (Operation=UserLoginFailed OR Operation=UserLoggedIn)\n| stats count by IpAddress, City, _time\n| sort - count`,
+        query: `index=o365 sourcetype=o365:management:activity workloads=AzureActiveDirectory UserId="${u}@corp.example" (Operation=UserLoginFailed OR Operation=UserLoggedIn)
+| stats count by IpAddress, City, _time
+| sort - count`,
         finds: 'Where and how often this identity has authenticated from — every source IP and geo, the classic impossible-travel check.',
       }, {
         engine: 'Sentinel KQL',
         label: 'Sign-in anomaly sweep',
-        query: `SigninLogs\n| where UserPrincipalName =~ "${u}@corp.example"\n| summarize attempts=count(), failures=countif(ResultType != 0), apps=dcount(AppDisplayName), locations=dcount(Location) by IPAddress, bin(TimeGenerated, 1h)\n| where failures > 5 or locations > 2`,
+        query: `SigninLogs
+| where UserPrincipalName =~ "${u}@corp.example"
+| summarize attempts=count(), failures=countif(ResultType != 0), apps=dcount(AppDisplayName), locations=dcount(Location) by IPAddress, bin(TimeGenerated, 1h)
+| where failures > 5 or locations > 2`,
         finds: 'Bursty or multi-location authentication — the pattern behind password spray, MFA fatigue and token theft.',
       })
       break
@@ -260,12 +294,19 @@ export function huntQueriesFor(a: EntityInput & { source: string; category?: str
       out.push({
         engine: 'Splunk SPL',
         label: 'Process lineage on the endpoint',
-        query: `index=edr sourcetype=ms:defender:endpoint host="${h}"\n| table _time, user, parent_process, process_name, process_command_line\n| sort - _time`,
+        query: `index=edr sourcetype=ms:defender:endpoint host="${h}"
+| table _time, user, parent_process, process_name, process_command_line
+| sort - _time`,
         finds: 'What executed on this host and under which parent — read it bottom-up like a Defender process tree to spot the odd child.',
       }, {
         engine: 'Sentinel KQL',
         label: 'Suspicious process + persistence sweep',
-        query: `DeviceProcessEvents\n| where DeviceName =~ "${h}" and FileName in~ ("powershell.exe","cmd.exe","wscript.exe","rundll32.exe")\n| project TimeGenerated, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName\n| order by TimeGenerated desc\n// persistence:\nDeviceRegistryEvents | where DeviceName =~ "${h}" and RegistryKey has "\\\\Run"`,
+        query: `DeviceProcessEvents
+| where DeviceName =~ "${h}" and FileName in~ ("powershell.exe","cmd.exe","wscript.exe","rundll32.exe")
+| project TimeGenerated, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName
+| order by TimeGenerated desc
+// persistence:
+DeviceRegistryEvents | where DeviceName =~ "${h}" and RegistryKey has "\\\\Run"`,
         finds: 'Execution plus Run-key persistence on the same host — the duo that proves interactive hands-on-keyboard activity.',
       })
       break
@@ -273,12 +314,18 @@ export function huntQueriesFor(a: EntityInput & { source: string; category?: str
       out.push({
         engine: 'Splunk SPL',
         label: 'Campaign recipient sweep',
-        query: `index=email sourcetype=o365:message_trace sender_address="${from}"\n| stats count by recipient_address, subject, action\n| sort - count`,
+        query: `index=email sourcetype=o365:message_trace sender_address="${from}"
+| stats count by recipient_address, subject, action
+| sort - count`,
         finds: 'Every mailbox that received this sender’s mail — the blast radius of a phishing or BEC wave.',
       }, {
         engine: 'Sentinel KQL',
         label: 'Who clicked / who got the mail',
-        query: `EmailEvents\n| where SenderFromAddress =~ "${from}"\n| project TimeGenerated, RecipientEmailAddress, Subject, DeliveryAction, DeliveryLocation, NetworkMessageId\n// who interacted:\nEmailPostDeliveryEvents | where NetworkMessageId in ((EmailEvents | where SenderFromAddress =~ "${from}" | project NetworkMessageId))`,
+        query: `EmailEvents
+| where SenderFromAddress =~ "${from}"
+| project TimeGenerated, RecipientEmailAddress, Subject, DeliveryAction, DeliveryLocation, NetworkMessageId
+// who interacted:
+EmailPostDeliveryEvents | where NetworkMessageId in ((EmailEvents | where SenderFromAddress =~ "${from}" | project NetworkMessageId))`,
         finds: 'Delivery vs post-delivery actions — quarantine/remediation state and any user who opened or clicked.',
       })
       break
@@ -286,12 +333,17 @@ export function huntQueriesFor(a: EntityInput & { source: string; category?: str
       out.push({
         engine: 'Splunk SPL',
         label: 'Cloud API activity review',
-        query: `index=cloud sourcetype=aws:cloudtrail userIdentity.userName="${u}"\n| stats count by eventName, sourceIPAddress, awsRegion, useragent\n| sort - count`,
+        query: `index=cloud sourcetype=aws:cloudtrail userIdentity.userName="${u}"
+| stats count by eventName, sourceIPAddress, awsRegion, useragent
+| sort - count`,
         finds: 'Which control-plane API calls this identity made and from where — bulk listing or unusual user-agents betray stolen keys.',
       }, {
         engine: 'Sentinel KQL',
         label: 'Cloud control-plane hunt',
-        query: `AWSCloudTrail\n| where UserIdentityUserName =~ "${u}" and TimeGenerated > ago(24h)\n| summarize calls=count() by EventName, SourceIPAddress, UserAgentTypeName, bin(TimeGenerated, 1h)\n| order by calls desc`,
+        query: `AWSCloudTrail
+| where UserIdentityUserName =~ "${u}" and TimeGenerated > ago(24h)
+| summarize calls=count() by EventName, SourceIPAddress, UserAgentTypeName, bin(TimeGenerated, 1h)
+| order by calls desc`,
         finds: 'API-call clustering by hour — privilege-escalation sequences show up as rare EventNames from one source IP.',
       })
       break
@@ -300,12 +352,18 @@ export function huntQueriesFor(a: EntityInput & { source: string; category?: str
       out.push({
         engine: 'Splunk SPL',
         label: 'Egress volume by user & destination',
-        query: `index=dlp sourcetype=purview:dlp user="${u}"\n| stats sum(bytes_out) as total_bytes, dc(destination) as destinations by user, destination\n| sort - total_bytes`,
+        query: `index=dlp sourcetype=purview:dlp user="${u}"
+| stats sum(bytes_out) as total_bytes, dc(destination) as destinations by user, destination
+| sort - total_bytes`,
         finds: 'Where this identity is moving data to and how much — volume outliers frame the exfiltration story.',
       }, {
         engine: 'Sentinel KQL',
         label: 'Bulk-download activity',
-        query: `OfficeActivity\n| where UserId =~ "${u}@corp.example" and TimeGenerated > ago(7d)\n| where Operation in~ ("FileDownloaded","DownloadItemCount","SyncDownloaded","FileCopiedToUSB")\n| summarize items=count(), bytes=sum(SourceFileSize) by bin(TimeGenerated, 1h), ClientIP\n| order by TimeGenerated desc`,
+        query: `OfficeActivity
+| where UserId =~ "${u}@corp.example" and TimeGenerated > ago(7d)
+| where Operation in~ ("FileDownloaded","DownloadItemCount","SyncDownloaded","FileCopiedToUSB")
+| summarize items=count(), bytes=sum(SourceFileSize) by bin(TimeGenerated, 1h), ClientIP
+| order by TimeGenerated desc`,
         finds: 'Download/sync bursts by hour — the behavioral baseline breach that UEBA alerts on.',
       })
       break
@@ -313,12 +371,17 @@ export function huntQueriesFor(a: EntityInput & { source: string; category?: str
       out.push({
         engine: 'Splunk SPL',
         label: 'Web attack payload review',
-        query: `index=web sourcetype=cloudflare:waf client_ip="${src}"\n| stats count by uri_path, uri_query, http_method, action\n| sort - count`,
+        query: `index=web sourcetype=cloudflare:waf client_ip="${src}"
+| stats count by uri_path, uri_query, http_method, action
+| sort - count`,
         finds: 'Which endpoints this client probed and what the WAF did — repeat 401/403s indicate enumeration in progress.',
       }, {
         engine: 'Sentinel KQL',
         label: 'WAF block/allow review',
-        query: `AzureDiagnostics\n| where Category == "ApplicationGatewayFirewallLog" and clientIp_s == "${src}"\n| summarize hits=count() by ruleId_s, action_s, details_message_s, bin(TimeGenerated, 10m)\n| order by hits desc`,
+        query: `AzureDiagnostics
+| where Category == "ApplicationGatewayFirewallLog" and clientIp_s == "${src}"
+| summarize hits=count() by ruleId_s, action_s, details_message_s, bin(TimeGenerated, 10m)
+| order by hits desc`,
         finds: 'WAF rule hits per client — matched rule families reveal the attack toolkit (SQLi, XSS, scanners).',
       })
       break
@@ -326,12 +389,17 @@ export function huntQueriesFor(a: EntityInput & { source: string; category?: str
       out.push({
         engine: 'Splunk SPL',
         label: 'Exposure review for the asset',
-        query: `index=vuln sourcetype=tenable:sc:vuln host="${h}"\n| stats count by plugin_name, severity, exploit_available\n| sort - severity, - exploit_available`,
+        query: `index=vuln sourcetype=tenable:sc:vuln host="${h}"
+| stats count by plugin_name, severity, exploit_available
+| sort - severity, - exploit_available`,
         finds: 'All findings on this host ranked by severity and exploit availability — exposure context for the alert.',
       }, {
         engine: 'Sentinel KQL',
         label: 'Threat & vulnerability management',
-        query: `DeviceTvmSoftwareVulnerabilities\n| where DeviceName =~ "${h}"\n| project DeviceName, CveId, VulnerabilitySeverityLevel, RecommendedSecurityUpdate, RecommendedSecurityUpdateId\n| order by VulnerabilitySeverityLevel asc`,
+        query: `DeviceTvmSoftwareVulnerabilities
+| where DeviceName =~ "${h}"
+| project DeviceName, CveId, VulnerabilitySeverityLevel, RecommendedSecurityUpdate, RecommendedSecurityUpdateId
+| order by VulnerabilitySeverityLevel asc`,
         finds: 'CVEs with recommended patches from Defender TVM — turn the alert into a concrete remediation ticket.',
       })
       break
@@ -339,12 +407,17 @@ export function huntQueriesFor(a: EntityInput & { source: string; category?: str
       out.push({
         engine: 'Splunk SPL',
         label: 'Connection pattern to/from the indicator',
-        query: `index=network sourcetype=pan:threat (src_ip="${src}" OR dest_ip="${src}")\n| stats count by src_ip, dest_ip, dest_port, action, _time\n| sort - count`,
+        query: `index=network sourcetype=pan:threat (src_ip="${src}" OR dest_ip="${src}")
+| stats count by src_ip, dest_ip, dest_port, action, _time
+| sort - count`,
         finds: 'Direction, port spread and frequency of the traffic — beaconing shows as regular _time intervals to one dest.',
       }, {
         engine: 'Sentinel KQL',
         label: 'Beaconing detection',
-        query: `CommonSecurityLog\n| where SourceIP == "${src}" or DestinationIP == "${src}"\n| summarize conns=count(), mins=dcount(TimeGenerated) by DestinationIP, DestinationPort, bin(TimeGenerated, 1h)\n| where conns > 20`,
+        query: `CommonSecurityLog
+| where SourceIP == "${src}" or DestinationIP == "${src}"
+| summarize conns=count(), mins=dcount(TimeGenerated) by DestinationIP, DestinationPort, bin(TimeGenerated, 1h)
+| where conns > 20`,
         finds: 'Hourly connection clustering — low-jitter repeat counts are the statistical fingerprint of C2.',
       })
       break
