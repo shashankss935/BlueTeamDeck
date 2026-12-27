@@ -710,6 +710,8 @@ export const EMAIL_V79_KEYS = new Set([
   'p1-mail-delayed-backlog', 'p1-holiday-card-vendor', 'p1-smtp-open-relay-test',
   'p1-mail-relay-internal-open', 'p2-bec-deepfake-call', 'p2-bec-vendor-bank-change',
   'p2-bec-tenant-email-spoof', 'p2-mail-endpoint-clickchain',
+  // v602: the LLM-polished reply-chain hijack (2025-2026 BEC quality shift)
+  'mail-llm-thread-hijack',
 ])
 
 const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
@@ -1600,7 +1602,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
       )
       attackTimeline.push(
         stageOffsetSec != null
-          ? { ts: anchor, actor: 'attacker', event: 'Implant beaconing started (post-exploitation)', details: `Follows dropper execution on ${h} — campaign stage ${ctx?.campaignStep}/${ctx?.campaignSteps}` }
+          ? { ts: anchor, actor: 'attacker', event: 'Implant beaconing started (post-exploitation)', details: `Follows dropper execution on ${h} — campaign stage ${ctx?.campaignStep}/${ctx.campaignSteps}` }
           : tl(5400, createdAt, 'attacker', 'Implant beaconing started (post-exploitation)', 'Follows earlier dropper execution on ' + h),
         tl(300, createdAt, 'system', 'NDR beacon model fired', 'Low-jitter periodic pattern'),
         tl(0, createdAt, 'system', 'Alert raised', meta?.rule ?? 'NDR rule'),
