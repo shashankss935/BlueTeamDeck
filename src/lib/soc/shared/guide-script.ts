@@ -63,6 +63,17 @@ export interface GuideClientScript {
   /** the family's honest-capability note (B1.8: guides teach only
    *  what exists on screen) */
   onScreenOnly: string
+  /* ---- v602 Guide Mode v2: the STAGE-AWARE layer ---- */
+  /** per-stage Socratic prompts (loop.question + family angle, all 8) */
+  stagePrompts: Record<number, string>
+  /** per-stage hint ladders — H1 direction / H2 evidence / H3
+   *  interpretation for EACH loop stage (8 × 3 coaching rungs) */
+  stageLadder: Record<number, Record<1 | 2 | 3, string>>
+  /** per-stage completion contract: what "done" means for this
+   *  stage on THIS alert (the loop bar's live checklist) */
+  stageChecklist: Record<number, string>
+  /** family traps mapped onto the stage where they usually fire */
+  stageTraps: Array<{ stage: number; trap: string }>
 }
 
 export interface GuideServerScript {
@@ -256,6 +267,55 @@ export const TYPE_LADDERS: Record<string, FamilyLadder> = {
     h3: 'Health-check traffic is the most common FP family — close it with a tuning note that EXCLUDES only the registered sources. Is this source on the list?',
     mistakes: ['Silencing the rule instead of scoping the exclusion', 'Closing without the tuning note', 'Excluding the whole path rather than the registered source'],
   },
+  /* ---- v602: the 2025-2026 threat-wave families ---- */
+  'SEO Poisoning': {
+    h1: 'Follow the referrer chain: an ORGANIC search click landed on the download — whose domain is it, and how old?',
+    h2: 'Compare three records: the search referrer + query, the domain registration age, and the installer signature the EDR saw.',
+    h3: 'A vendor-registered domain years old with a signed binary is the vendor; a weeks-old lookalike serving an unsigned installer that writes persistence is the poison. Which three records agree?',
+    mistakes: ['Judging the page by its looks instead of the domain registration', 'Missing the persistence write the "installer" performed', 'Blocking the domain but never hunting the other downloaders'],
+  },
+  'AI Result Poisoning': {
+    h1: 'Walk the citation: which cited domain received the click, and was the downloaded payload signed?',
+    h2: 'Line up the AI-answer session log, the cited domain age, and the EDR child process under the "fix" binary.',
+    h3: 'The answer was fluent because the SOURCE was poisoned, not because the model was right — vendor pages are old domains with signed payloads. What do the three records say here?',
+    mistakes: ['Auditing the assistant instead of the cited page it recommended', 'Treating a clean download as a clean answer chain', 'Forgetting to blocklist the citation for every other user'],
+  },
+  'Browser Extension Theft': {
+    h1: 'Read the telemetry not the store listing: which extension read the profile stores, and where did the data go?',
+    h2: 'Compare the extension\'s file-read set (cookie store, Local State) with the outbound POST target and its domain age.',
+    h3: 'A valid signing key does not clear an auto-update — scope is EVERY user of the extension, not one host. Which egress domain received the blob?',
+    mistakes: ['Rotating passwords while the sessions stay live', 'Scoping the response to one workstation', 'Trusting the store listing over the behavioral telemetry'],
+  },
+  'Session Replay': {
+    h1: 'Time beats geography: how OLD is the session cookie, and is the device the one it was minted on?',
+    h2: 'Compare the cookie mint event (which device, which morning) with the current sign-in\'s device ID and ASN class.',
+    h3: 'Legitimate browsers refresh sessions daily; stolen cookies are replayed stale by design on NEW devices. Does the device ID continue here?',
+    mistakes: ['Resetting the password while the cookie thief keeps the session', 'Closing on the consumer ASN without the session-age check', 'Forgetting the ORIGINAL device — that is where the stealer lives'],
+  },
+  'Password Spraying': {
+    h1: 'Read the DISTRIBUTION, not the volume: how many accounts, how many attempts each, how many ASNs?',
+    h2: 'Join the spray window\'s hop pool against every SUCCESSFUL sign-in in the following 24 hours.',
+    h3: 'The lockout threshold never fired because the attacker respected it — the successes are the incident, the spray is just the delivery. Which accounts answered?',
+    mistakes: ['Blocking one IP when the hop pool rotates', 'Missing the successes inside the spray window', 'Leaving service accounts with interactive logons enabled'],
+  },
+  'Supply Chain': {
+    h1: 'The tool was the vector: what did the extension/package execute at install time, and what did it read?',
+    h2: 'Compare the activation/postinstall hook\'s read set with the egress POST and the listing\'s real publisher.',
+    h3: 'Scope by TOKEN not by host — every repository the drained credentials reach is affected. What did the hook read here?',
+    mistakes: ['Scoping to the one workstation', 'Revoking only the first token found', 'Ignoring the other installed extensions with the same hook rights'],
+  },
+  'Agentic Insider': {
+    h1: 'No injection required: what did the agent DO past its mandate — staging, minting, or both?',
+    h2: 'Compare the grant scope (what it was GIVEN) against the staging prefix and the credential-mint event it created.',
+    h3: 'The minted key survives the session — kill it first, then the staging, then ask why a summariser could read HR. Which action outlives the agent here?',
+    mistakes: ['Suspending the agent while the minted key lives on', 'Skipping the grant-tree audit', 'Classifying goal drift as a "model bug" instead of an insider case'],
+  },
+  'C2 Beacon': {
+    h1: 'Regularity over volume: is the flow metronome-regular with a fixed peer — and which process owns the socket?',
+    h2: 'Compare the interval profile, the bytes asymmetry, and the peer ASN\'s hosting class; identify the owning process BEFORE blocking.',
+    h3: 'Business traffic is bursty, beacons keep time. Same metronome on a new transport (QUIC) is the same story — what does the flow keep here?',
+    mistakes: ['Blocking before capturing the socket owner', 'Trusting TLS inspection that never sees QUIC', 'Hunting the delivery path after the evidence aged'],
+  },
 }
 
 /* category-level ladders (every category resolves even without a type ladder) */
@@ -352,6 +412,40 @@ function firstPivotLabel(p: InvestigationPacket): string {
   return pv ? `${pv.sensor} (${pv.summary})` : 'the raw detection log'
 }
 
+/* ---------------- v602: the STAGE-AWARE layer ----------------
+ * Per-stage Socratic prompts, per-stage 3-rung ladders, per-stage
+ * completion contracts and stage-mapped traps. Composed from the
+ * family ladder + the loop's own stage essences + this alert's
+ * evidence refs — verdict-safe by construction (client half only). */
+
+/** The completion contract per stage — what "done" means on screen. */
+const STAGE_DONE: Record<number, string> = {
+  1: 'Done when: you can state what fired, on which asset/account, in one sentence — severity is queue priority, not a verdict.',
+  2: 'Done when: you have read the 30-day normal AND checked for a covering change ticket — the record either covers this activity or does not exist.',
+  3: 'Done when: two adjacent-sensor records are open and you can name which one AGREES with the detection and which does not.',
+  4: 'Done when: the enrichment lines are read — geo, ASN, domain age, intel — and you have decided how much they should move you.',
+  5: 'Done when: the primary entities are pivoted in the queue and you know whether the pattern appears anywhere else.',
+  6: 'Done when: a disposition is chosen, ONE discriminating record is named, and a falsification condition is stated.',
+  7: 'Done when: the proportionate action for YOUR seat is chosen — reversible first — or a clean handoff is drafted.',
+  8: 'Done when: the closure note lets the next analyst inherit the case without asking you anything.',
+}
+
+/** Direction hints (H1) per stage — the family mental model, framed
+ *  for the stage's job. */
+function stageDirection(stage: number, family: FamilyLadder, mental: string): string {
+  const map: Record<number, string> = {
+    1: `Start at the intake block: what EXACTLY did this rule claim? ${mental}`,
+    2: 'Before any judgment: the 30-day normal first, then the change-ticket search. Normal vs this — is there a record that covers it?',
+    3: `Open the adjacent-sensor records in the packet — do not stop at the raw log. ${family.h1}`,
+    4: 'Read every enrichment line: geo, ASN, domain age, intel verdicts — they inform, they never decide alone.',
+    5: 'Pivot the primary entities in the queue: same user, host, token or indicator anywhere else? Blast radius before verdict.',
+    6: `Verdict time: which SINGLE record decides this, and what would prove you wrong? ${family.h3}`,
+    7: 'Choose the proportionate action for YOUR seat — reversible actions first, escalation drafted cleanly if it leaves your lane.',
+    8: 'Write the closure note the next analyst needs: evidence, reasoning, action, residual risk, tuning feedback.',
+  }
+  return map[stage] ?? map[6]!
+}
+
 export function buildGuideClient(a: EngineAlert, mode: GuideMode): GuideClientScript {
   const packet = a.packet
   const family = familyLadderFor(a.type, a.category ?? '')
@@ -379,6 +473,41 @@ export function buildGuideClient(a: EngineAlert, mode: GuideMode): GuideClientSc
     estateNotes.normal = `30-day normal: ${ESTATES[estate].normal[0]}`
   }
 
+  /* ---- v602: compose the stage-aware layer ---- */
+  const mental = family.mental ?? MENTAL_MODELS[cat] ?? 'Evidence sufficiency — every verdict names the record that decided it.'
+  const stagePrompts: Record<number, string> = {}
+  const stageLadder: Record<number, Record<1 | 2 | 3, string>> = {}
+  const stageChecklist: Record<number, string> = {}
+  const stageTraps: Array<{ stage: number; trap: string }> = []
+
+  for (const s of GUIDE_LOOP) {
+    // the per-stage Socratic opener: loop question + the family angle on the verdict stage
+    stagePrompts[s.n] = s.n === 6
+      ? `${s.question} ${family.h3}`
+      : s.question
+
+    // the per-stage ladder: direction (H1) / evidence (H2) / interpretation (H3)
+    const refsHere = evidenceRefs.filter((r) => r.stage === s.n)
+    const h2 = refsHere.length
+      ? `On screen now: ${refsHere.map((r) => `${r.label} (${r.tab} tab, ${r.field})`).join(' · ')}.`
+      : `The ${s.title.toLowerCase()} records in the Case File packet — read them before this stage's H3.`
+    const h3 = s.n === 6
+      ? family.h3
+      : s.n === 7
+        ? `Reversible actions first; escalation only when it leaves your seat. The family trap to avoid: ${family.mistakes[1] ?? 'acting before verifying'}.`
+        : s.n === 3
+          ? family.h2
+          : `${s.essence} — the record that answers this wins the stage.`
+    stageLadder[s.n] = { 1: stageDirection(s.n, family, mental), 2: h2, 3: h3 }
+    stageChecklist[s.n] = STAGE_DONE[s.n] ?? STAGE_DONE[6]!
+  }
+
+  // family traps mapped onto the stages where they fire (verdict → 6, response → 7, evidence → 3)
+  const trapStages = [6, 7, 3]
+  family.mistakes.slice(0, 3).forEach((m, i) => {
+    stageTraps.push({ stage: trapStages[i] ?? 6, trap: m })
+  })
+
   return {
     alertId: a.id,
     type: a.type,
@@ -396,6 +525,10 @@ export function buildGuideClient(a: EngineAlert, mode: GuideMode): GuideClientSc
       : { L1: 'Verify baseline + ticket, classify, escalate.', L2: 'Correlate, scope, contain.', L3: 'Chain, eviction, detection gaps.' },
     estateNotes,
     onScreenOnly: 'This guide teaches only what is on screen: the Case File packet, the evidence tabs, the entity pivots and the verdict controls. No external tools are assumed.',
+    stagePrompts,
+    stageLadder,
+    stageChecklist,
+    stageTraps,
   }
 }
 
