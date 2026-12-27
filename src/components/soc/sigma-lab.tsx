@@ -18,7 +18,7 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, FlaskConical, Play, CheckCircle2, XCircle, RotateCcw, ChevronDown, ChevronUp, FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { SigmaReviewData } from '@/lib/soc/ai-tasks'
+import type {  SigmaReviewData  } from '@/lib/soc/ai-task-types'
 
 /* ---------------- parser + matchers ----------------
  * v202: the parser/evaluator moved to lib/soc/sigma-rule.ts so the
