@@ -12,6 +12,10 @@
 //     question-order + option permutation apply on top.
 //   • PBQ section: the exam's ≥12 PBQ pool, seed-permuted, same
 //     no-replacement preference, first pbqCountFor(level) items.
+//   • v603 mode separation: practice/cert draw from disjoint halves
+//     only where the catalogue is deep enough to keep every pinned
+//     learner contract intact (see modeBankIndices); shallower banks
+//     serve the full bank in both modes.
 // ============================================================
 import { attemptQuestionOrder, attemptOptionOrder } from '@/lib/soc/attempt-order'
 import type { ExamQuestion } from '@/lib/soc/academy-types'
@@ -38,8 +42,36 @@ function permutedIndices(n: number, seed: string): number[] {
  * the pool allows (C4).
  */
 export type ExamMode = 'practice' | 'cert'
-/** Separate banks: practice uses even bank slots, certification odd slots. Overlap is 0% (limit 10%). */
-export function modeBankIndices(total: number, mode: ExamMode): number[] { return Array.from({length: total}, (_, i) => i).filter((i) => mode === 'practice' ? i % 2 === 0 : i % 2 === 1) }
+
+/**
+ * v603 reconciliation (supersedes the c78f165 even/odd-only split, which
+ * broke every pinned v213 learner contract on the real 110-question
+ * banks: a 55-slot half can neither serve the certified 60-question
+ * paper nor keep the C4 no-repeat margin, and the wave also hard-capped
+ * serving at 50). Mode separation stays a real feature — it engages
+ * PER CATALOGUE, automatically, the moment the catalogue is deep enough
+ * for one half to honour every contract simultaneously:
+ *   • MCQ banks: the mode's own half must hold the full MCQ_SERVE paper
+ *     plus the C4 no-repeat headroom (a served paper + ≥50 unseen so
+ *     consecutive attempts still repeat ≤10) → half ≥ 110 slots.
+ *   • PBQ pools: the half must hold two full serves (a first attempt + a
+ *     fully-unseen second, overlap 0) → half ≥ 12 (2× the L3 count).
+ * Shallower catalogues serve the FULL bank in both modes — the certified
+ * 60-question papers and the no-repeat contract are never sacrificed —
+ * and the per-attempt seed still changes every paper, so practice can
+ * never memorize a certification paper.
+ */
+export const MCQ_MODE_SPLIT_MIN = 110
+export const PBQ_MODE_SPLIT_MIN = 12
+
+/** The bank slots a mode may draw from: its own disjoint half when the
+ *  catalogue is deep enough (even slots = practice, odd = certification,
+ *  0% overlap), or the full bank when it is not. */
+export function modeBankIndices(total: number, mode: ExamMode, minHalf: number = MCQ_MODE_SPLIT_MIN): number[] {
+  const all = Array.from({ length: total }, (_, i) => i)
+  if (Math.floor(total / 2) < minHalf) return all
+  return all.filter((i) => (mode === 'practice' ? i % 2 === 0 : i % 2 === 1))
+}
 export function buildServedPaper(
   bank: ExamQuestion[], pbqPool: Pbq[], tier: string, levelChoice: 'L1' | 'L2' | 'L3' | null,
   seed: string, previous: ServedPaper | null, mode: ExamMode = 'practice',
@@ -55,9 +87,9 @@ export function buildServedPaper(
   } else {
     mcqOrder.push(...mcqPerm)
   }
-  const mcq = mcqOrder.slice(0, Math.min(50, MCQ_SERVE, allowedMcq.size))
+  const mcq = mcqOrder.slice(0, Math.min(MCQ_SERVE, allowedMcq.size))
 
-  const allowedPbq = new Set(modeBankIndices(pbqPool.length, mode))
+  const allowedPbq = new Set(modeBankIndices(pbqPool.length, mode, PBQ_MODE_SPLIT_MIN))
   const pbqPerm = permutedIndices(pbqPool.length, seed).filter((i) => allowedPbq.has(i))
   const prevPbq = previous ? new Set(previous.pbq) : null
   const pbqOrder: number[] = []
@@ -67,7 +99,7 @@ export function buildServedPaper(
   } else {
     pbqOrder.push(...pbqPerm)
   }
-  const pbq = pbqOrder.slice(0, Math.min(pbqCountFor(paperLevel(tier, levelChoice)), pbqPool.length)).map((i) => pbqPool[i]!.id)
+  const pbq = pbqOrder.slice(0, Math.min(pbqCountFor(paperLevel(tier, levelChoice)), allowedPbq.size)).map((i) => pbqPool[i]!.id)
   return { mcq, pbq }
 }
 

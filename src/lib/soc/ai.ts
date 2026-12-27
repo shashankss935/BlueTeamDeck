@@ -540,7 +540,12 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
     ).catch(() => null)
     if (first?.text?.trim()) {
       cachePut(key, first.text, clock)
-      return { text: first.text, provider: 'nvidia', model: providerState().lastModel }
+      // v603 honesty fix (mandate §3): the nvidia-only ladder falls through
+      // to the ZAI leg when NVIDIA is unconfigured — label the answer with
+      // the provider that ACTUALLY served (first.provider), never a
+      // hard-coded 'nvidia'. The ladder only reports 'nvidia' when its
+      // nvidia leg genuinely answered.
+      return { text: first.text, provider: first.provider ?? null, model: providerState().lastModel }
     }
     const remaining = timeoutMs - (clock.now() - started)
     if (remaining < 1_500) return { text: null, provider: null, model: null, providerError: providerState().lastError }
@@ -571,7 +576,10 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
     ).catch(() => null)
     if (first?.text?.trim()) {
       cachePut(key, first.text, clock)
-      return { text: first.text, provider: 'nvidia', model: providerState().lastModel }
+      // v603 honesty parity: label with the ladder's own verdict (inside this
+      // gate the nvidia leg is configured, so this is 'nvidia' in practice —
+      // but the label now comes from the serving leg, not a hard-code).
+      return { text: first.text, provider: first.provider ?? 'nvidia', model: providerState().lastModel }
     }
     if (timeoutMs - (clock.now() - started) < 1_500) return { text: null, provider: null, model: null }
   }

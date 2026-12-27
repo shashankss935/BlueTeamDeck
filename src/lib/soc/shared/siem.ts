@@ -47,6 +47,29 @@ export const SOURCE_PRODUCT: Record<string, SourceProduct> = {
   'Data Security': { vendor: 'Microsoft', product: 'Purview Data Map', short: 'Data Map', siem: 'sentinel' },
   'Threat Intel': { vendor: 'MISP', product: 'Threat-intel platform matches', short: 'TI', siem: 'vendor' },
   'VPN': { vendor: 'Palo Alto', product: 'GlobalProtect VPN', short: 'VPN', siem: 'splunk' },
+  // ---- v603 wave 3 (the 1000-distinct-types mandate): the enterprise
+  // sensing surfaces that had no template lane at all. Unknown sources
+  // fall back to vendor:Internal, so these entries give the queue
+  // honest product attribution, not gate satisfaction.
+  'VoIP/PSTN': { vendor: 'Cisco', product: 'Cisco Unified CM CDR + toll-fraud monitor', short: 'UC CDR', siem: 'splunk' },
+  'OT/Historian': { vendor: 'AVEVA', product: 'PI Historian + OT gateway anomaly watch', short: 'OT Hist', siem: 'vendor' },
+  'Database Audit': { vendor: 'Imperva', product: 'Database activity monitoring (DAM)', short: 'DAM', siem: 'splunk' },
+  'Secrets Vault': { vendor: 'HashiCorp', product: 'Vault audit log (secrets engine)', short: 'Vault', siem: 'splunk' },
+  'Backup Platform': { vendor: 'Veeam', product: 'Backup audit + immutability watch', short: 'Backup', siem: 'splunk' },
+  'Internal PKI': { vendor: 'EJBCA', product: 'Internal certificate authority (PKI)', short: 'PKI', siem: 'vendor' },
+  'Print Server': { vendor: 'PaperCut', product: 'Print management audit log', short: 'Print', siem: 'splunk' },
+  'ITSM/Ticketing': { vendor: 'ServiceNow', product: 'ITSM change + incident audit', short: 'ITSM', siem: 'vendor' },
+  'SCIM/Directory Sync': { vendor: 'Okta', product: 'SCIM provisioning sync log', short: 'SCIM', siem: 'sentinel' },
+  'Feature Flags': { vendor: 'LaunchDarkly', product: 'Feature-flag platform audit', short: 'Flags', siem: 'vendor' },
+  'PAM Vault': { vendor: 'CyberArk', product: 'PAM session + safe audit log', short: 'PAM', siem: 'splunk' },
+  'Code Hosting': { vendor: 'GitHub', product: 'Repository protection + audit log', short: 'Repo', siem: 'vendor' },
+  'E-Signature': { vendor: 'DocuSign', product: 'E-signature envelope audit', short: 'eSign', siem: 'vendor' },
+  'E-Discovery': { vendor: 'Relativity', product: 'Legal hold + e-discovery audit', short: 'eDisc', siem: 'vendor' },
+  'Time Sync': { vendor: 'Chrony', product: 'NTP/PTP time-sync integrity monitor', short: 'NTP', siem: 'vendor' },
+  'Mail Transport': { vendor: 'Postfix', product: 'Internal mail transport rules audit', short: 'Transport', siem: 'splunk' },
+  'IoT Telemetry': { vendor: 'IoT hub', product: 'Device management + anomaly watch', short: 'IoT', siem: 'vendor' },
+  'DR/Replication': { vendor: 'Zerto', product: 'DR replication + failover monitor', short: 'DR', siem: 'vendor' },
+  'Audit Board': { vendor: 'GRC', product: 'Governance/risk/compliance workflow audit', short: 'GRC', siem: 'vendor' },
 }
 
 export function productFor(source: string): SourceProduct {

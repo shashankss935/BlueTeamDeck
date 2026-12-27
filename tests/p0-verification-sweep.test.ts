@@ -116,8 +116,11 @@ describe('v50x P0 — severity must not predict truth (the structural half, bank
     expect(pairs).toBeGreaterThanOrEqual(42)
   })
 
-  test('the legacy normalization is stamped at assembly (measured 20 twins)', () => {
-    expect(LEGACY_TWINS_NORMALIZED).toBe(20)
+  test('the normalization is stamped at assembly (20 legacy + 9 wave-3 twins)', () => {
+    // v603 wave 3 adds 9 Critical stories; their Medium benign twins are
+    // re-stamped High by the same pass (twin one step below TP — the P0
+    // rule). Measured: 20 legacy + 9 wave-3 = 29.
+    expect(LEGACY_TWINS_NORMALIZED).toBe(29)
     // and the wave half stays equalized
     const waveTwins = ALERT_TEMPLATES.filter((t) => WAVE_KEYS.includes(t.key))
     expect(waveTwins.length).toBe(26)

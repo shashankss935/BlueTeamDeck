@@ -1,0 +1,1 @@
+v603 push wave E1: evidence.ts byte-exact — restore the EMAIL_V79_KEYS 'mail-llm-thread-hijack' registration (the v9 PR merge had dropped the Set entry; the profile exists but EMAIL_V79_KEYS.has(key) gates the V79 mail archive render)

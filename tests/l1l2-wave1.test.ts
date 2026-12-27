@@ -2,7 +2,7 @@
 // v50x Part D — the L1/L2 distinctness wave pins.
 //
 // 26 new pattern templates (13 stories × TP + benign twin):
-//   1. bank integrity: exactly 743 templates (701 + the 28 wave-2 additions), the 26 wave keys present
+//   1. bank integrity: exactly 779 templates (743 + the 36 wave-3 additions), the 26 wave keys present
 //      exactly once, every wave key tier-stamped easy|medium (this is
 //      an L1/L2 wave — no hard L3 content) and level-fit inside L1/L2
 //      (never L3-only)
@@ -39,8 +39,8 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 }
 
 describe('v50x Part D — wave-1 bank integrity', () => {
-  test('the bank is exactly 743 templates and the 26 wave-1 keys are unique', () => {
-    expect(ALERT_TEMPLATES.length).toBe(743) // v602: 729 + the 14-template internet threat wave
+  test('the bank is exactly 779 templates and the 26 wave-1 keys are unique', () => {
+    expect(ALERT_TEMPLATES.length).toBe(779) // v603: 743 + the 36-template wave 3 (1000-distinct-types mandate)
     expect(WAVE_KEYS.length).toBe(26)
     expect(new Set(WAVE_KEYS).size).toBe(26)
     expect(waveTemplates.length).toBe(26)
@@ -97,7 +97,7 @@ describe('v50x Part D — wave-1 bank integrity', () => {
 })
 
 describe('v50x Part D — THE DISTINCTNESS GATE (whole bank)', () => {
-  test('no two of the 743 templates share a fingerprint AND ≥0.50 narrative overlap', () => {
+  test('no two of the 779 templates share a fingerprint AND ≥0.50 narrative overlap', () => {
     const rows = ALERT_TEMPLATES.map((t) => {
       const a = t.gen(undefined)
       const category = metaForKey(t.key)?.category ?? '(unregistered)'

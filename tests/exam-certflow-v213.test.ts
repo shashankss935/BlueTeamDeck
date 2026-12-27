@@ -4,7 +4,7 @@
 // open, and the G4 attempt history. Cookie-jar driven against
 // the real route handlers.
 // ============================================================
-import { describe, expect, test, beforeAll, afterAll } from 'bun:test'
+import { describe, expect, test, beforeAll, afterAll, beforeEach } from 'bun:test'
 import { GET as authGET, POST as authPOST } from '../src/app/api/soc/auth/route'
 import { GET as examGET, POST as examPOST } from '../src/app/api/soc/academy/exam/route'
 import { GET as attemptGET, POST as attemptPOST } from '../src/app/api/soc/academy/exam-attempt/route'
@@ -14,6 +14,7 @@ import { attemptOptionOrder } from '../src/lib/soc/attempt-order'
 import { CERT_TIME_LIMIT_SEC } from '../src/lib/soc/pbq/exam-shape'
 import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
 import { db } from '../src/lib/db'
+import { resetThrottlesForTests } from '@/lib/soc/shared/rate-limit'
 import { TEST_COOKIE } from './authed'
 
 const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`
@@ -52,6 +53,14 @@ afterAll(async () => {
 })
 
 describe('v213 certification flow', () => {
+  // test isolation: the exam GET throttle is per (route, ip) in-process state
+  // and every suite file shares the 'local' IP — the files that run earlier
+  // in the full-suite order (training-v53, pbq-engine-v213, exam-levels-v156,
+  // p0-verification-sweep, exam-attempt-shuffle-u2 — 23 GETs total) would
+  // otherwise exhaust the 30-per-60s budget and this file's 8th GET would
+  // 429 (the c78f165-era suite hit exactly this). Same convention as
+  // v202-security.test.ts / profile-benchmark-v224.test.ts.
+  beforeEach(() => { resetThrottlesForTests() })
   test('cert GET serves a timed, attempt-backed paper (C1 + C2)', async () => {
     const r = await examGET(withCookie('http://localhost/api/soc/academy/exam?id=easy&mode=cert'))
     expect(r.status).toBe(200)

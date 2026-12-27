@@ -321,7 +321,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `WMI event-subscription execution detected from ${wkst(ctx)} targeting ${victimHost} — a workstation initiating management traffic to a production server. The source host has no change ticket and does not belong to any admin jump-host group.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: eport(), dstPort: 135, protocol: 'TCP',
       hostname: victimHost, username: victimUser,
-      rawLog: `${logTs(5)} WMI src=${srcIntIp} dst=${dstIntIp}:135 user=${victimUser} method="Win32_Process.Create" cmdline="cmd.exe /c whoami && net group \"Domain Admins\" /domain" lateral=true src_asset_class=workstation dst_asset_class=server ticket=none`,
+      rawLog: `${logTs(5)} WMI src=${srcIntIp} dst=${dstIntIp}:135 user=${victimUser} method="Win32_Process.Create" cmdline="cmd.exe /c whoami && net group \\"Domain Admins\\" /domain" lateral=true src_asset_class=workstation dst_asset_class=server ticket=none`,
       mitreId: 'T1047', mitreName: 'Windows Management Instrumentation', mitreTactic: 'Execution',
       groundTruth: 'True Positive',
       triageGuide: 'Workstation→server WMI with discovery commands (whoami, net group) is attacker reconnaissance. Check whether the SOURCE workstation is compromised — this alert is usually the second act, not the first.',
@@ -344,7 +344,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `A remote service named PSEXESVC was installed on ${victimHost} by ${victimUser} from ${srcIntIp}, followed by execution of an unsigned binary from an ADMIN$ share drop.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: eport(), dstPort: 445, protocol: 'SMB',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(3)}","host":"${victimHost}","event":"service_install","service":"PSEXESVC","installed_by":"${victimUser}","remote_src":"${srcIntIp}","image":"\\\\\\\\${srcIntIp}\\\\\\\\ADMIN$\\\\\\\\${hex(6)}.exe","signed":false,"cmdline":"${hex(6)}.exe -i","logon_type":3}`,
+      rawLog: `{"ts":"${logTs(3)}","host":"${victimHost}","event":"service_install","service":"PSEXESVC","installed_by":"${victimUser}","remote_src":"${srcIntIp}","image":"\\\\\\\\${srcIntIp}\\\\ADMIN$\\\\${hex(6)}.exe","signed":false,"cmdline":"${hex(6)}.exe -i","logon_type":3}`,
       mitreId: 'T1021.002', mitreName: 'Remote Services: SMB/Windows Admin Shares', mitreTactic: 'Lateral Movement',
       groundTruth: 'True Positive',
       triageGuide: 'Admin-share binary drop + remote service creation is PsExec-style tooling (used by admins AND attackers). Distinguish by context: asset classes, ticket, timing, and what the dropped binary does next.',
@@ -2582,8 +2582,8 @@ CHAINS.push(
 CHAINS.push(...(BATCH602_CHAINS as unknown as ChainDef[]))
 
 /** v215 BATCH 1 (A2): the chain's seat-eligibility band (authored band
- * wins; fallback = the deepest step tierBand — an L3_DEEP step makes a
- * chain L3, an L2 step makes it L2). */
+ *  wins; fallback = the deepest step tierBand — an L3_DEEP step makes a
+ *  chain L3, an L2 step makes it L2). */
 export function chainBandOf(chain: ChainDef): 'L1' | 'L2' | 'L3' {
   if (chain.band) return chain.band
   let sawL2 = false
@@ -2598,12 +2598,12 @@ export function chainBandOf(chain: ChainDef): 'L1' | 'L2' | 'L3' {
 }
 
 /** v60 P1.3 (revised): weighted catalogue pick with anti-repeat
- * sampling. `recent` is the caller's recent-history window (last K
- * template keys): items inside it are down-weighted to 1/8 so the
- * learner meets the whole catalogue, and when every candidate is in
- * the window the pick falls back to plain weights (never throws).
- * `rng` optional (module stream when omitted — legacy callers).
- * Pure + deterministic given the rng and the window contents. */
+ *  sampling. `recent` is the caller's recent-history window (last K
+ *  template keys): items inside it are down-weighted to 1/8 so the
+ *  learner meets the whole catalogue, and when every candidate is in
+ *  the window the pick falls back to plain weights (never throws).
+ *  `rng` optional (module stream when omitted — legacy callers).
+ *  Pure + deterministic given the rng and the window contents. */
 export function weightedTemplate(rng?: Rng | (() => number), recent?: readonly string[]): AlertTemplate {
   const next = typeof rng === 'function' ? rng : rng ? () => rng.next() : rand
   const inWindow = recent?.length ? new Set(recent) : null

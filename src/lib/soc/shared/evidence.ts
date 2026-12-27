@@ -710,6 +710,8 @@ export const EMAIL_V79_KEYS = new Set([
   'p1-mail-delayed-backlog', 'p1-holiday-card-vendor', 'p1-smtp-open-relay-test',
   'p1-mail-relay-internal-open', 'p2-bec-deepfake-call', 'p2-bec-vendor-bank-change',
   'p2-bec-tenant-email-spoof', 'p2-mail-endpoint-clickchain',
+  // v602: the LLM-polished reply-chain hijack (2025-2026 BEC quality shift)
+  'mail-llm-thread-hijack',
 ])
 
 const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
