@@ -23,3 +23,19 @@ describe('practice/certification separation', () => {
     expect(ui).toContain('separate question banks')
   })
 })
+
+describe('certification entry opens', () => {
+  test('cert-entry phase is reachable and fullscreen cannot block start', () => {
+    const ui = readFileSync('src/components/soc/academy/exam-runner.tsx', 'utf8')
+    // regression: start screen must not swallow cert-entry while exam is null
+    expect(ui).not.toContain("phase === 'start' || !exam")
+    expect(ui).toContain("if (phase === 'start')")
+    expect(ui).toContain("if (phase === 'cert-entry')")
+    // fullscreen denial/undefined return must not throw before startExam
+    expect(ui).toContain('fullscreen denied — exam still opens')
+    expect(ui).not.toContain('requestFullscreen?.().catch')
+    // short cert card, no long bullet list
+    expect(ui).not.toContain('the official record your certificate draws from')
+    expect(ui).toContain('90 minutes · separate questions · no help')
+  })
+})

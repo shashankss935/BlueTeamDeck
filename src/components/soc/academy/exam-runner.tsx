@@ -270,7 +270,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   const flaggedCount = Object.values(flags).filter(Boolean).length
 
   // ================= START SCREEN =================
-  if (phase === 'start' || !exam) {
+  if (phase === 'start') {
     return (
       <div className="space-y-3">
         <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink" onClick={onBack}>
@@ -322,14 +322,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                 <ShieldCheck className="h-4 w-4 text-sd-sevhigh" /> Certification attempt
                 {!user ? <span className="rounded-md bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">sign in required</span> : null}
               </div>
-              <ul className="mt-2 space-y-1 text-[11.5px] leading-relaxed text-sd-sec-mid">
-                <li>· 90-minute countdown — autosaves and survives a refresh</li>
-                <li>· two failed attempts in a row → 24-hour cooldown</li>
-                <li>· attempt history + scaled score recorded to your account</li>
-                <li>· separate certification bank — not the practice questions</li>
-                <li>· locked exam window, no guide, hints or AI help</li>
-                <li>· the official record your certificate draws from</li>
-              </ul>
+              <p className="mt-2 text-[11.5px] leading-relaxed text-sd-sec-mid">90 minutes · separate questions · no help. Official attempt for your certificate.</p>
             </button>
           </div>
 
@@ -375,15 +368,15 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
       <div className="fixed inset-0 z-50 overflow-y-auto bg-sd-base p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Certification exam entry check">
         <div className="mx-auto max-w-2xl rounded-2xl border border-sd-sevhigh-btn/40 bg-sd-surface p-6 shadow-2xl">
           <h2 className="flex items-center gap-2 text-lg font-bold text-sd-ink"><ShieldCheck className="h-5 w-5 text-sd-sevhigh" /> Certification exam — secure entry</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">This opens a separate locked exam window with its own certification question bank. Practice questions are not reused. Timer starts when you begin; answers autosave; two failed attempts in a row cause a 24-hour cooldown.</p>
+          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">Timed 90 minutes. Separate questions. No help. Answers autosave.</p>
           <div className="mt-4 space-y-3 text-[13px] text-sd-sec-strong">
-            <label className="flex gap-2"><input type="checkbox" checked={certChecks.identity} onChange={(e) => setCertChecks((c) => ({ ...c, identity: e.target.checked }))} /> I confirm I am signed in on my own account and this attempt is mine.</label>
-            <label className="flex gap-2"><input type="checkbox" checked={certChecks.rules} onChange={(e) => setCertChecks((c) => ({ ...c, rules: e.target.checked }))} /> I understand: 90-minute timer, performance tasks first, leave warning, autosave, cooldown after two fails.</label>
-            <label className="flex gap-2"><input type="checkbox" checked={certChecks.noHelp} onChange={(e) => setCertChecks((c) => ({ ...c, noHelp: e.target.checked }))} /> No guide, hints, AI coaching or outside help during this attempt.</label>
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.identity} onChange={(e) => setCertChecks((c) => ({ ...c, identity: e.target.checked }))} /> This is my account and my attempt.</label>
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.rules} onChange={(e) => setCertChecks((c) => ({ ...c, rules: e.target.checked }))} /> I understand the timer and rules.</label>
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.noHelp} onChange={(e) => setCertChecks((c) => ({ ...c, noHelp: e.target.checked }))} /> No guide, hints or AI help.</label>
           </div>
-          {loadError ? <p className="mt-3 text-[12px] text-sd-sevcrit">{loadError}</p> : null}
+          {cooldownUntil ? <p className="mt-3 text-[12px] text-sd-sevcrit">On cooldown until {new Date(cooldownUntil).toLocaleString()}. Practice stays open.</p> : loadError ? <p className="mt-3 text-[12px] text-sd-sevcrit">{loadError}</p> : null}
           <div className="mt-6 flex flex-wrap gap-2.5">
-            <Button disabled={!ready || busy} onClick={() => { document.documentElement.requestFullscreen?.().catch(() => {}); startExam('cert') }} className="h-10 bg-sd-sevhigh-btn px-5 text-[13px] font-bold text-white hover:opacity-90"><Lock className="mr-1.5 h-4 w-4" /> Begin certification</Button>
+            <Button disabled={!ready || busy} onClick={() => { try { const fs = document.documentElement.requestFullscreen?.() as Promise<void> | undefined; fs?.catch?.(() => {}) } catch { /* fullscreen denied — exam still opens */ } startExam('cert') }} className="h-10 bg-sd-sevhigh-btn px-5 text-[13px] font-bold text-white hover:opacity-90"><Lock className="mr-1.5 h-4 w-4" /> Begin certification</Button>
             <Button variant="outline" onClick={() => setPhase('start')} className="h-10 border-sd-line-soft bg-sd-surface px-4 text-[13px]">Cancel</Button>
           </div>
         </div>
