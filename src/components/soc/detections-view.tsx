@@ -354,7 +354,7 @@ export function DetectionsView() {
               <EmptyState icon={<Radar className="h-8 w-8" />} title="Connecting to the correlation engine…" />
             ) : visible.length === 0 ? (
               <EmptyState
-                icon={<ScanSearch className="h-10 w-10" />} 
+                icon={<ScanSearch className="h-10 w-10" />}
                 title="No behavioral detections in the current window"
                 hint="IOA rules need SEQUENCES — a failure burst then a login, a lure then a click. Work a shift at a higher engine intensity (BUSY/STORM) to feed the correlator faster."
               />
