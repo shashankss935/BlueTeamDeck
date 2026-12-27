@@ -7,6 +7,7 @@
 // layer on top; this module guarantees navigation and a useful
 // answer even when every provider is down — never a dead end.
 // ============================================================
+import { teachModule, readLessonWordForWord, guideOffVoiceRefusal } from './voice-teaching'
 import { analyzeAssistantDialogue, extractValidTopic, type AssistantDialogueState, type AssistantHistoryTurn } from './assistant-dialogue'
 
 export interface AssistantModule {
@@ -223,6 +224,11 @@ const TOPIC_ANSWERS: Array<[RegExp, string]> = [
 export function deterministicAssistantAnswer(raw: string, ctx?: AssistantContext): string {
   const route = routeAssistant(raw, ctx)
   const u = normalizeAssistantText(raw)
+  const refusal = guideOffVoiceRefusal(ctx?.guideMode ?? '', route.activeCase)
+  if (refusal) return refusal
+  const lesson = readLessonWordForWord(raw)
+  if (lesson && /\b(read|teach|lesson|word for word|explain)\b/.test(u)) return lesson
+  if (route.module && /\b(teach|explain|what is|how|why|where|when)\b/.test(u)) return teachModule(route.module)
   if (route.intent === 'navigate' && route.module) return route.ack
   if (route.ack && ['clarify-topic', 'correction', 'clarify-asr', 'follow-up', 'learn-topic'].includes(route.intent)) return route.ack
   if (route.intent === 'fresher-roadmap') {
