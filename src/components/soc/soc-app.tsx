@@ -34,7 +34,7 @@ import { levelFor } from '@/lib/soc/academy'
 import { GLOBAL_KEYBINDS, GOTO_KEYS } from '@/lib/soc/shared/shortcuts'
 import { cueRankUp } from '@/lib/soc/audio-cue'
 import { SEATS } from '@/lib/soc/shared/seat-modes'
-import { ESTATES, type EstateMode } from '@/lib/soc/shared/estates'
+import { ESTATES } from '@/lib/soc/shared/estates'
 import {
   LayoutDashboard, Radar, Flame, Activity, Crosshair, Bug, BookOpen,
   Terminal, GraduationCap, TrendingUp, Wifi, WifiOff, Dumbbell, ScanSearch, Search, Zap, Target, Sun, Moon, FileText, Compass, Gamepad2, Archive, Mic, Shield, Keyboard, Home, Sparkles, ChevronDown, Loader2, Maximize2, Minimize2, Rows3, Rows4, Settings2, UserRound, LogOut,
@@ -326,7 +326,7 @@ export function SocApp() {
   const {
     ready, view, setView, init, refresh, progress, shift, engine, autoFeed,
     act, setIntensity, alerts, reconnectEngine, reconnectStream, streamOnline,
-    seatMode, setSeatMode, estateMode, setEstateMode, guideMode, setGuideMode,
+    seatMode, estateMode, guideMode, setGuideMode,
     selectAlert, setAcademySeed,
     metrics, incidents, user, setUser } = useSoc(
     useShallow((s) => ({
@@ -335,8 +335,8 @@ export function SocApp() {
       act: s.act, setIntensity: s.setIntensity, alerts: s.alerts,
       reconnectEngine: s.reconnectEngine, reconnectStream: s.reconnectStream,
       streamOnline: s.streamOnline,
-      seatMode: s.seatMode, setSeatMode: s.setSeatMode,
-      estateMode: s.estateMode, setEstateMode: s.setEstateMode,
+      seatMode: s.seatMode,
+      estateMode: s.estateMode,
       guideMode: s.guideMode, setGuideMode: s.setGuideMode,
       selectAlert: s.selectAlert, setAcademySeed: s.setAcademySeed,
       metrics: s.metrics, incidents: s.incidents,
@@ -763,31 +763,6 @@ export function SocApp() {
             {currentNav ? currentNav.label : 'Home'}
           </span>
           <span className="sr-only">Current route {routeHash}</span>
-
-          {/* Contextual seat/estate selectors inline — eliminates the bloated 2nd global bar */}
-          <div className="sd-focus-hide hidden items-center gap-1.5 xl:flex">
-            <span className="mx-1 h-4 w-px bg-sd-line" aria-hidden />
-            <select
-              aria-label="Seat mode"
-              value={seatMode}
-              onChange={(e) => setSeatMode(e.target.value)}
-              className="h-7 cursor-pointer rounded-md border border-sd-line bg-sd-surface2 px-2 text-[11.5px] font-medium text-sd-ink-2 transition-colors hover:border-sd-sec-dim"
-            >
-              <option value="MIXED">Mixed seat</option>
-              <option value="L1_60_40">L1 · 60/40</option>
-              <option value="L2_50_50">L2 · 50/50</option>
-              <option value="L3_20_80">L3 · 20/80</option>
-            </select>
-            <select
-              aria-label="Company estate"
-              value={estateMode}
-              onChange={(e) => setEstateMode(e.target.value as EstateMode)}
-              className="h-7 max-w-[168px] cursor-pointer rounded-md border border-sd-line bg-sd-surface2 px-2 text-[11.5px] font-medium text-sd-ink-2 transition-colors hover:border-sd-sec-dim"
-            >
-              <option value="all_rotating">All estates · rotating</option>
-              {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key}>{es.key}</option>)}
-            </select>
-          </div>
 
           {/* global search trigger → command palette */}
           <button
