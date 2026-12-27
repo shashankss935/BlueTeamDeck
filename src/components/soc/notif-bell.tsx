@@ -100,7 +100,7 @@ export function NotifBell() {
           'relative flex h-8 w-7 shrink-0 items-center justify-center rounded-md border transition-colors sm:w-8',
           open
             ? 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/10 text-sd-sevhigh'
-            : 'glass-inset border-sd-line/60 text-sd-sec hover:text-sd-ink-2',
+            : 'bg-sd-surface2 border-sd-line/60 text-sd-sec hover:text-sd-ink-2',
         )}
       >
         <Bell className="h-3.5 w-3.5" aria-hidden />

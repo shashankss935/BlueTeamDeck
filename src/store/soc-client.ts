@@ -963,7 +963,10 @@ export const useSoc = create<SocState>((set, get) => ({
         window.location.assign('/login?error=' + encodeURIComponent('your session ended — sign in to return to the desk'))
         return
       }
+      if (r.status === 304) return
       if (!r.ok) return
+      const nextEtag = r.headers.get('etag')
+      if (nextEtag) lastStateEtag = nextEtag
       const data = (await r.json()) as FullStateResponse
       // zero-popup: alerts discovered by polling (no live websocket) are logged too —
       // first refresh seeds the seen-set silently so the opening queue never floods the bell

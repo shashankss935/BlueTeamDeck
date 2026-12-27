@@ -151,7 +151,7 @@ describe('Nemotron-first voice ladder', () => {
 
 describe('nvidiaVoiceChat request shaping', () => {
   const saved = { ...process.env }
-  beforeEach(() => { __resetNvidiaStateForTests() })
+  beforeEach(() => { delete process.env.NVIDIA_API_KEY; delete process.env.GLM_API_KEY; delete process.env.KIMI_API_KEY; delete process.env.MINIMAX_API_KEY;  __resetNvidiaStateForTests() })
   afterEach(() => { process.env = { ...saved } })
   test('not configured is honest', async () => {
     delete process.env.NVIDIA_API_KEY
@@ -190,6 +190,9 @@ describe('nvidiaVoiceChat request shaping', () => {
 describe('ai route fast 401 + task list sync', () => {
   test('provider HTTP error is specific (401 key rejected, model surfaced)', async () => {
     process.env.NVIDIA_API_KEY = 'dummy-test-value'
+    delete process.env.GLM_API_KEY
+    delete process.env.KIMI_API_KEY
+    delete process.env.MINIMAX_API_KEY
     delete process.env.NVIDIA_VOICE_MODEL
     const fetchImpl = (async () => new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 })) as unknown as typeof fetch
     const r = await nvidiaVoiceChat({ system: 's', user: 'what is phishing' }, { fetchImpl, timeoutMs: 1000, maxRetries: 0 })

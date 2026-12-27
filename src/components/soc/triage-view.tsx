@@ -1420,39 +1420,39 @@ export function TriageView() {
           <button
             key={f.id} onClick={() => setTriageFilter(f.id)}
             className={cn(
-              'rounded px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
-              triageFilter === f.id ? 'bg-sd-cobalt text-sd-base' : 'bg-sd-line/70 text-sd-sec hover:text-sd-ink-2',
+              'rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+              triageFilter === f.id ? 'bg-sd-ink text-sd-base' : 'text-sd-sec-mid hover:bg-sd-surface2 hover:text-sd-ink',
             )}
           >
             {f.label} <span className="font-mono tabular-nums opacity-70">{canonCounts[f.id] ?? 0}</span>
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-2 gap-1">
         <Select value={sevFilter} onValueChange={setSevFilter}>
-          <SelectTrigger className="h-7 border-sd-line bg-sd-surface text-[10px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-sd-line-soft bg-sd-surface">
+          <SelectTrigger className="h-7 border-sd-line bg-sd-base text-[10.5px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line bg-sd-surface">
             <SelectItem value="all" className="text-[11px]">All severities</SelectItem>
             {SEV_ORDER.map((s) => <SelectItem key={s} value={s} className="text-[11px]">{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={sourceFilter} onValueChange={setSourceFilter}>
-          <SelectTrigger className="h-7 border-sd-line bg-sd-surface text-[10px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-sd-line-soft bg-sd-surface">
+          <SelectTrigger className="h-7 border-sd-line bg-sd-base text-[10.5px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line bg-sd-surface">
             <SelectItem value="all" className="text-[11px]">All sources</SelectItem>
             {sources.map((s) => <SelectItem key={s} value={s} className="text-[11px]">{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={catFilter} onValueChange={setCatFilter}>
-          <SelectTrigger className="h-7 border-sd-line bg-sd-surface text-[10px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-sd-line-soft bg-sd-surface">
+          <SelectTrigger className="h-7 border-sd-line bg-sd-base text-[10.5px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line bg-sd-surface">
             <SelectItem value="all" className="text-[11px]">All categories</SelectItem>
             {categories.map((c) => <SelectItem key={c} value={c} className="text-[11px]">{c}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={sort} onValueChange={setSort}>
-          <SelectTrigger className="h-7 border-sd-line bg-sd-surface text-[10px]"><SelectValue /></SelectTrigger>
-          <SelectContent className="border-sd-line-soft bg-sd-surface">
+          <SelectTrigger className="h-7 border-sd-line bg-sd-base text-[10.5px]"><SelectValue /></SelectTrigger>
+          <SelectContent className="border-sd-line bg-sd-surface">
             <SelectItem value="priority" className="text-[11px]">Sort: priority</SelectItem>
             <SelectItem value="newest" className="text-[11px]">Sort: newest</SelectItem>
             <SelectItem value="oldest" className="text-[11px]">Sort: oldest</SelectItem>
@@ -1465,14 +1465,8 @@ export function TriageView() {
 
   const queueList = (
     <>
-      {/* v33: bulk-actions bar (appears when rows are checked) */}
       {bulkBar}
       {filtered.length ? (
-        /* R19 (shipped v84): the queue virtualizes via CSS — each row is
-           content-visibility:auto with a reserved intrinsic box, so the
-           browser skips layout/paint for rows scrolled out of the 60vh
-           window. No JS windowing, no scroll jank, selection and anchors
-           keep working (QueueItem already has its own key/id wiring). */
         <div className="cv-list">
           {filtered.map((a) => <QueueItem key={a.id} a={a} level={level} selected={a.id === selectedAlertId} checked={checked.has(a.id)} onToggleCheck={() => toggleCheck(a.id)} onClick={() => selectAlert(a.id)} />)}
         </div>
@@ -1484,58 +1478,56 @@ export function TriageView() {
 
   return (
     <div className="space-y-2.5">
-      {/* Unified compact workspace bar — frees ~200px vertically over the old 8-bar stack */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-sd-line bg-sd-surface/80 px-3.5 py-2.5 shadow-[var(--glass-shadow)]">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[17px] font-bold tracking-tight text-sd-ink">Alert Triage</h1>
-            <span className="rounded-full border border-sd-line bg-sd-surface2 px-2 py-0.5 font-mono text-[10px] font-semibold text-sd-cobalt-text" title="Active lane — change Seat or Estate in the bar above">
-              {(seatMode ?? 'MIXED') === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 · 60/40' : seatMode === 'L2_50_50' ? 'L2 · 50/50' : 'L3 · 20/80'}
-              {' · '}
-              {(estateMode ?? 'all_rotating') === 'all_rotating' ? 'all estates' : estateMode}
-            </span>
-          </div>
+      {/* Compact single workspace bar */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-sd-line pb-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <h1 className="text-[18px] font-semibold tracking-tight text-sd-ink">Alert Triage</h1>
+          <span className="font-mono text-[10.5px] text-sd-sec-dim" title="Active lane — change Seat or Estate in the bar above">
+            {(seatMode ?? 'MIXED') === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 · 60/40' : seatMode === 'L2_50_50' ? 'L2 · 50/50' : 'L3 · 20/80'}
+            {' · '}
+            {(estateMode ?? 'all_rotating') === 'all_rotating' ? 'all estates' : estateMode}
+          </span>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <GuideModeSwitcher compact />
           <Button
             variant="outline" size="sm"
             onClick={() => { void act({ type: 'new-shift-queue' }).then(() => refresh()) }}
-            className="h-8 rounded-lg border-sd-line bg-sd-surface2 text-[11.5px] font-semibold hover:border-sd-cobalt/60 hover:text-sd-cobalt-text"
+            className="h-7 rounded-md border-sd-line bg-sd-surface text-[11px] font-medium text-sd-ink hover:bg-sd-surface2"
             title="Clear every unclassified alert and start a fresh queue (classified history, incidents and XP are kept)"
           >
-            <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> New Shift
+            <RotateCcw className="mr-1.5 h-3 w-3" /> New Shift
           </Button>
         </div>
       </div>
 
       {autoFeed && ((autoFeed.seat && autoFeed.seat !== (seatMode || 'MIXED')) || (autoFeed.estate && autoFeed.estate !== (estateMode || 'all_rotating'))) ? (
-        <p className="rounded-lg border border-sd-line bg-sd-surface/60 px-3 py-1.5 text-[11px] text-sd-sec-mid">
+        <p className="rounded border border-sd-line bg-sd-surface px-3 py-1.5 text-[11px] text-sd-sec-mid">
           Lane switching… serving <span className="font-mono text-sd-ink-2">{autoFeed.seat ?? 'MIXED'}</span> / <span className="font-mono text-sd-ink-2">{autoFeed.estate ?? 'all_rotating'}</span> until the next tick.
         </p>
       ) : null}
 
-      {/* Single combined scope bar: Train-at-level filter + Operational Seat switcher */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sd-line/80 bg-sd-surface/55 px-3 py-1.5">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-sec-mid">
-          <GraduationCap className="h-3.5 w-3.5 text-sd-mint" />
-          <span className="text-[10.5px] uppercase tracking-wider">Level</span>
+      {/* Flat level + operational seat bar */}
+      <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-sd-line bg-sd-surface px-3 py-1.5">
+        <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-sd-sec-dim">
+          <GraduationCap className="h-3.5 w-3.5 text-sd-sec-mid" />
+          <span>Level</span>
         </div>
-        <div className="flex items-center gap-0.5 rounded-lg border border-sd-line bg-sd-surface2/70 p-0.5" role="group" aria-label="Analyst level">
+        <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-base p-0.5" role="group" aria-label="Analyst level">
           {LEVEL_FOCUS.map((l) => (
             <button
               key={l}
               onClick={() => changeLevel(l)}
               title={l === 'all' ? 'Show the full live queue' : LEVEL_HINTS[l]}
               className={cn(
-                'rounded-md px-2 min-h-[24px] text-[10.5px] font-semibold uppercase tracking-wide transition-colors',
-                level === l ? 'bg-sd-mint text-sd-on-mint shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink',
+                'min-h-[22px] rounded px-2 text-[10.5px] font-medium uppercase tracking-wide transition-colors',
+                level === l ? 'bg-sd-ink text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink',
               )}
             >
               {l === 'all' ? 'All' : (
                 <>
                   {l}
-                  <span className="ml-1 font-mono opacity-75" aria-label={`${levelCounts[l] ?? 0} alerts fit ${l}`}>{levelCounts[l] ?? 0}</span>
+                  <span className="ml-1 font-mono opacity-70" aria-label={`${levelCounts[l] ?? 0} alerts fit ${l}`}>{levelCounts[l] ?? 0}</span>
                 </>
               )}
             </button>

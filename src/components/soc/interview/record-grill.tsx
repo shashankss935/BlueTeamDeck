@@ -167,7 +167,7 @@ export function RecordGrill() {
       ) : (
         <>
           {/* progress + running average */}
-          <div className="glass-card flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
+          <div className="border border-sd-line bg-sd-surface flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
             <div className="flex items-center gap-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-sd-cobalt-deep/25 bg-sd-cobalt-deep/10">
                 <MessageSquareText className="h-4 w-4 text-sd-cobalt-text" />
@@ -235,7 +235,7 @@ export function RecordGrill() {
 
           {/* final verdict */}
           {finished && last?.verdict ? (
-            <div className="glass-card rounded-xl p-5 text-center">
+            <div className="border border-sd-line bg-sd-surface rounded-xl p-5 text-center">
               <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-sd-cobalt-text">
                 {verdictIcon} Panel verdict
               </div>

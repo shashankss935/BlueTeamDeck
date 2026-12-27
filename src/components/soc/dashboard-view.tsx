@@ -124,10 +124,10 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
   // the training programme, not an arcade banner. Same feature, enterprise
   // framing: quiet ink, no emoji, no cyan blast competing with the queue.
   return (
-    <div className="glass-card card-spotlight relative overflow-hidden rounded-lg border-l-2 border-l-sd-cobalt/40 p-4">
+    <div className="rounded-lg border border-sd-line bg-sd-surface p-4">
       <div className="relative flex flex-wrap items-center gap-3">
-        <div className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sd-line/60">
-          <ClipboardList className="h-5 w-5 text-sd-sec" />
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface2">
+          <ClipboardList className="h-4 w-4 text-sd-sec" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -400,12 +400,12 @@ export function DashboardView() {
 
       {/* Slim single-line board guide (hidden in solo mode) */}
       {guideMode !== 'solo' ? (
-        <div data-testid="board-guide" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-sd-line/80 bg-sd-surface/60 px-3.5 py-2 text-[11px] text-sd-sec-mid">
+        <div data-testid="board-guide" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-sd-line bg-sd-surface px-3.5 py-2 text-[11px] text-sd-sec-mid">
           <BookOpen className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" aria-hidden />
-          <span className="font-semibold text-sd-ink-2">Quick read</span>
+          <span className="font-semibold text-sd-ink">Quick read</span>
           <span>1 · KPI row</span>
           <span className="text-sd-sec-dim">·</span>
-          <span>2 · SLA clock <span tabIndex={0} className="cursor-help text-sd-sec-strong underline decoration-sd-line decoration-dotted underline-offset-2" title="SLA ≠ severity ≠ verdict — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.">≠ severity ≠ verdict</span></span>
+          <span>2 · SLA clock — SLA ≠ severity ≠ verdict — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.</span>
           <span className="text-sd-sec-dim">·</span>
           <span>3 · Severity &amp; source mix</span>
           {seatMode !== 'off' || estateMode !== 'off' ? (
@@ -494,8 +494,8 @@ export function DashboardView() {
       >
         {slaRows.length ? (
           <div className="overflow-x-auto">
-            {/* column header */}
-            <div className="grid min-w-[640px] grid-cols-[96px_minmax(220px,1fr)_110px_96px_150px] items-center gap-x-3 border-b border-sd-line/80 px-3 pb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-sd-sec-dim">
+          <div className="divide-y divide-sd-line/50 md:min-w-[640px]">
+            <div className="hidden md:grid md:grid-cols-[96px_minmax(0,1fr)_120px_96px_204px] items-center gap-x-3 border-b border-sd-line/80 px-3 pb-2 font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-sd-sec-dim">
               <span>Severity</span>
               <span>Detection</span>
               <span >Asset</span>
@@ -509,7 +509,7 @@ export function DashboardView() {
                   key={r.alert.id}
                   onClick={() => { selectAlert(r.alert.id); setView('triage') }}
                   title={`Open ${r.alert.id} in the triage workspace`}
-                  className="group relative grid min-w-[640px] w-full grid-cols-[96px_minmax(220px,1fr)_110px_96px_150px] items-center gap-x-3 border-b border-sd-line/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-sd-line/30"
+                  className="row-enter group relative flex w-full flex-col gap-2 px-3 py-2.5 text-left transition-colors hover:bg-sd-surface2/70 md:grid md:grid-cols-[96px_minmax(0,1fr)_120px_96px_204px] md:items-center md:gap-x-3"
                 >
                   {/* severity rail */}
                   <span aria-hidden className={cn('absolute inset-y-0 left-0 w-0.5', RAIL[r.alert.severity] ?? 'bg-sd-sec-dim')} />
@@ -519,28 +519,32 @@ export function DashboardView() {
                     {/* mobile: asset/sensor ride along under the detection name */}
                     <span className="block truncate font-mono text-[10px] text-sd-sec-dim">{r.alert.hostname} · {r.alert.source}</span>
                   </span>
-                  <span className="truncate font-mono text-[11px] text-sd-sec">{r.alert.hostname}</span>
-                  <span className={cn('truncate text-[11px] font-medium', owner.tone)}>{owner.label}</span>
-                  <span className="flex items-center justify-end gap-2">
-                    <span className="font-mono text-[10px] tabular-nums text-sd-sec-mid">{fmtMin(r.ageMin)}</span>
-                    {r.breached ? (
-                      <span className="rounded bg-sd-sevcrit-btn-soft/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sd-sevcrit">BREACHED +{fmtMin(r.ageMin - r.slaMin)}</span>
-                    ) : (
-                      <span className={cn('rounded px-1.5 py-0.5 font-mono text-[9px] font-bold tabular-nums', r.pct > 60 ? 'bg-sd-orange-btn/10 text-sd-orange-ink' : 'bg-sd-mint/10 text-sd-mint')}>
-                        {fmtMin(r.slaMin - r.ageMin)} left
+                  <span className="hidden truncate font-mono text-[11px] text-sd-sec md:block">{r.alert.hostname}</span>
+                  <span className={cn('hidden truncate text-[11.5px] font-medium md:block', owner.tone)}>{owner.label}</span>
+                  <span className="flex items-center justify-between gap-2 md:justify-end">
+                    <span className={cn('text-[11px] font-medium md:hidden', owner.tone)}>{owner.label}</span>
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      <span className="font-mono text-[10.5px] tabular-nums text-sd-sec-mid">{fmtMin(r.ageMin)}</span>
+                      {r.breached ? (
+                        <span className="whitespace-nowrap rounded bg-sd-sevcrit-btn-soft/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sd-sevcrit">BREACHED +{fmtMin(r.ageMin - r.slaMin)}</span>
+                      ) : (
+                        <span className={cn('whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums', r.pct > 60 ? 'bg-sd-orange-btn/12 text-sd-orange-ink' : 'bg-sd-mint-wash text-sd-mint-text')}>
+                          {fmtMin(r.slaMin - r.ageMin)} left
+                        </span>
+                      )}
+                      <span className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-sd-surface3 lg:block">
+                        <span
+                          className={cn('block h-full rounded-full transition-[width] duration-500', r.breached ? 'bg-sd-sevcrit-btn' : r.pct > 60 ? 'bg-sd-orange-btn' : 'bg-sd-mint')}
+                          style={{ width: `${r.pct}%` }}
+                        />
                       </span>
-                    )}
-                    <span className="hidden h-1 w-12 overflow-hidden rounded-full bg-sd-line lg:block">
-                      <span
-                        className={cn('block h-full rounded-full', r.breached ? 'bg-sd-sevcrit-btn-soft' : r.pct > 60 ? 'bg-sd-orange-btn' : 'bg-sd-mint')}
-                        style={{ width: `${r.pct}%` }}
-                      />
+                      <ChevronRight className="h-3.5 w-3.5 text-sd-cobalt-text opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
                     </span>
-                    <ChevronRight className="h-3.5 w-3.5 text-sd-cobalt-text opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
                   </span>
                 </button>
               )
             })}
+          </div>
           </div>
         ) : (
           <EmptyState icon={<ShieldCheck className="h-7 w-7" />} title="No time-sensitive alerts open" hint="Critical and High alerts land here with live SLA countdowns." />

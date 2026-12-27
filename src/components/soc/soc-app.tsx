@@ -527,15 +527,12 @@ export function SocApp() {
   const railHints = useMemo(() => {
     const h: Partial<Record<SocView, string>> = {}
     if (ready) {
-      if (progress) h.home = `streak ${progress.streak ?? 0} · ${totalXp} xp`
-      if (metrics) h.dashboard = `${canon.open} open · ${metrics.activeIncidents} active · ${canon.totalSeen} pool`
+      if (progress) h.home = `${progress.streak ?? 0}d`
+      if (metrics) h.dashboard = `${canon.open}`
       const openNew = alerts.filter((a) => a.status === 'New')
-      const oldestSec = openNew.length
-        ? Math.max(0, Math.round((Date.now() - Math.min(...openNew.map((a) => new Date(a.createdAt).getTime()))) / 1000))
-        : 0
-      h.triage = openNew.length ? `${canon.newCount} new · oldest ${fmtDur(oldestSec)}` : 'queue clear'
+      h.triage = openNew.length ? `${canon.newCount}` : '0'
       const openInc = incidents.filter((i) => i.status !== 'Closed').length
-      h.incidents = openInc ? `${openInc} open` : 'no open incidents'
+      h.incidents = `${openInc}`
     }
     return h
   }, [ready, progress, metrics, alerts, newCount, incidents, totalXp, canon])
@@ -717,10 +714,7 @@ export function SocApp() {
       data-engine-live={engineLive ? '1' : undefined}
       className="relative flex h-dvh flex-col overflow-hidden bg-transparent font-sans text-sd-ink"
     >
-      {/* v221 Live-Ops: the ambient desk layer — drifting glows + faint
-          grid + engine scanline + critical-edge pulse. CSS-owned motion,
-          aria-hidden, gone under data-motion=off and reduced-motion. */}
-      <div aria-hidden className="desk-ambient" />
+      <div aria-hidden className="hidden" />
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} items={paletteItems} />
       <ShortcutsOverlay />
       {ready ? <CopilotDrawer /> : null}
@@ -751,31 +745,57 @@ export function SocApp() {
         />
       ) : null}
 
-      {/* ---------- shellhead: topbar + contextbar (BlueTeamDeck) ---------- */}
-      <div className="glass z-30 shrink-0 border-b">
-        <header className="flex h-[52px] items-center gap-1 px-2 sm:gap-2 sm:px-4">
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <RangeMark className="h-7 w-7 shrink-0 text-sd-ink sm:h-9 sm:w-9" />
-            <div className="leading-tight">
-              <div className="whitespace-nowrap text-[13px] font-extrabold tracking-tight text-sd-ink sm:text-[15px]">BlueTeam<span className="text-sd-orange-btn">Deck</span></div>
-              <div className="hidden font-mono text-[9px] uppercase tracking-[0.13em] text-sd-sec-mid sm:block">Learn the desk. Work the signal.</div>
-            </div>
+      {/* ---------- Single compact top bar (Graphite & Paper v9 — no double header) ---------- */}
+      <div className="z-30 shrink-0 border-b border-sd-line bg-sd-surface">
+        <header className="flex h-12 items-center gap-2 px-3 sm:px-4">
+          <div className="flex shrink-0 items-center gap-2">
+            <RangeMark className="h-6 w-6 shrink-0 text-sd-ink" />
+            <span className="whitespace-nowrap text-[14px] font-semibold tracking-tight text-sd-ink">BlueTeamDeck</span>
           </div>
 
-          <div className="mx-0.5 hidden h-6 w-px bg-sd-line md:block" />
+          <div className="mx-1 hidden h-4 w-px bg-sd-line md:block" aria-hidden />
 
-          {/* global search trigger → the palette */}
+          <span className="hidden truncate text-[12.5px] font-medium text-sd-sec md:inline" title={routeHash} data-route-hash={routeHash}>
+            {currentNav ? currentNav.label : 'Home'}
+          </span>
+          <span className="sr-only">Current route {routeHash}</span>
+
+          {/* Contextual seat/estate selectors inline — eliminates the bloated 2nd global bar */}
+          <div className="sd-focus-hide hidden items-center gap-1.5 xl:flex">
+            <span className="mx-1 h-4 w-px bg-sd-line" aria-hidden />
+            <select
+              aria-label="Seat mode"
+              value={seatMode}
+              onChange={(e) => setSeatMode(e.target.value)}
+              className="h-7 cursor-pointer rounded-md border border-sd-line bg-sd-surface2 px-2 text-[11.5px] font-medium text-sd-ink-2 transition-colors hover:border-sd-sec-dim"
+            >
+              <option value="MIXED">Mixed seat</option>
+              <option value="L1_60_40">L1 · 60/40</option>
+              <option value="L2_50_50">L2 · 50/50</option>
+              <option value="L3_20_80">L3 · 20/80</option>
+            </select>
+            <select
+              aria-label="Company estate"
+              value={estateMode}
+              onChange={(e) => setEstateMode(e.target.value as EstateMode)}
+              className="h-7 max-w-[168px] cursor-pointer rounded-md border border-sd-line bg-sd-surface2 px-2 text-[11.5px] font-medium text-sd-ink-2 transition-colors hover:border-sd-sec-dim"
+            >
+              <option value="all_rotating">All estates · rotating</option>
+              {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key}>{es.key}</option>)}
+            </select>
+          </div>
+
+          {/* global search trigger → command palette */}
           <button
             onClick={() => setPaletteOpen(true)}
             aria-label="Search modules, alerts, lessons… (Ctrl K)"
-            className="press glass-btn ml-auto flex h-8 w-7 shrink-0 items-center justify-center gap-2 rounded-md border px-0 text-left text-[12px] text-sd-sec-mid hover:text-sd-sec-strong sm:h-9 sm:w-9 md:ml-0 md:w-[140px] md:justify-start md:px-2.5 lg:w-[160px] xl:w-[175px] 2xl:w-[240px]"
+            className="press ml-auto flex h-8 w-8 shrink-0 items-center justify-center gap-2 rounded-md border border-sd-line bg-sd-surface2 text-left text-[12px] text-sd-sec-mid transition-colors hover:border-sd-sec-dim hover:text-sd-ink md:w-[190px] md:justify-start md:px-2.5 lg:w-[220px]"
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden whitespace-nowrap md:inline">Search</span>
-            <kbd className="kbd-sd ml-auto hidden shrink-0 md:inline">Ctrl K</kbd>
+            <span className="hidden whitespace-nowrap md:inline">Search…</span>
+            <kbd className="ml-auto hidden rounded border border-sd-line bg-sd-surface px-1 py-px font-mono text-[10px] text-sd-sec-dim md:inline">⌘K</kbd>
           </button>
 
-          {/* Engine pill — 6 honest states, click reconnects */}
           <div className="hidden shrink-0 md:block">
             <EnginePill
               connected={engine.connected}
@@ -787,37 +807,31 @@ export function SocApp() {
             />
           </div>
 
-          {/* analyst identity — animated rank ring (BlueTeamDeck) */}
-          {totalLevel ? <XpRing xp={totalXp} level={totalLevel} gain={xpGain} /> : null}
-
-          {/* v223 account chip — the signed-in identity + role; click opens
-              Profile (v224), the full own-record surface. The chip never
-              renders for an unauthenticated visitor (the server wall has
-              already redirected those to the landing page). */}
           {user ? (
             <button
               onClick={() => setView('profile')}
               aria-label="Open my profile"
-              data-tip={`${user.displayName ?? user.email ?? user.username} · ${user.isGuest ? 'Guest' : user.role === 'ADMIN' ? 'Admin' : 'Learner'} · click for your full record`}
+              data-tip={`${user.displayName ?? user.email ?? user.username} · ${user.isGuest ? 'Guest' : user.role === 'ADMIN' ? 'Admin' : 'Learner'}`}
               data-testid="topbar-account-chip"
-              className="press tip glass-inset hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-sd-line/60 px-2 font-mono text-[9px] uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2 sm:flex"
+              className="press tip hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-sd-line bg-sd-surface px-2.5 text-[11.5px] font-medium text-sd-ink-2 transition-colors hover:bg-sd-surface2 sm:flex"
             >
-              <UserRound className="h-3 w-3 shrink-0" aria-hidden />
-              <span className="hidden max-w-[130px] truncate 2xl:inline">{user.displayName ?? user.email ?? user.username}</span>
-              {user?.isGuest ? <span className="shrink-0 whitespace-nowrap rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">guest</span> : user?.role === 'ADMIN' ? <span className="shrink-0 whitespace-nowrap rounded bg-sd-orange-btn/15 px-1 text-sd-orange-ink">admin</span> : <span className="shrink-0 whitespace-nowrap rounded bg-sd-cobalt/15 px-1 text-sd-cobalt-text">learner</span>}
+              <UserRound className="h-3.5 w-3.5 shrink-0 text-sd-sec-mid" aria-hidden />
+              <span className="hidden max-w-[110px] truncate 2xl:inline">{user.displayName ?? user.email ?? user.username}</span>
+              <span className="font-mono text-[10px] uppercase tracking-wider text-sd-sec-mid">
+                {user.isGuest ? 'guest' : user.role === 'ADMIN' ? 'admin' : 'learner'}
+              </span>
             </button>
           ) : null}
           <NotifBell />
           <GuidePin />
           <ThemeToggle />
-          {/* Settings — the Section 4 settings surface (drawer) */}
           <button
             onClick={() => setSettingsOpen(true)}
             aria-label="Open desk settings"
             aria-haspopup="dialog"
             aria-expanded={settingsOpen}
             data-tip="Settings"
-            className="press tip glass-inset flex h-8 w-7 shrink-0 items-center justify-center rounded-md border border-sd-line/60 text-sd-sec transition-colors hover:border-sd-cobalt-deep/40 hover:text-sd-ink-2 sm:w-8"
+            className="press tip flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface text-sd-sec transition-colors hover:bg-sd-surface2 hover:text-sd-ink"
           >
             <Settings2 className="h-3.5 w-3.5" aria-hidden />
           </button>
@@ -833,21 +847,19 @@ export function SocApp() {
               aria-label="Log out"
               data-tip="Log out"
               data-testid="topbar-logout"
-              className="press tip glass-inset flex h-8 w-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-sd-line/60 px-0 font-mono text-[9px] font-bold uppercase tracking-wider text-sd-sec transition-colors hover:border-sd-sevcrit-btn/50 hover:text-sd-sevcrit sm:w-8 xl:w-auto xl:px-2"
+              className="press tip flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface text-sd-sec transition-colors hover:border-sd-sevcrit/40 hover:text-sd-sevcrit"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="hidden whitespace-nowrap xl:inline">Logout</span>
             </button>
           ) : null}
-          <Clock />
         </header>
 
         {user?.isGuest ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-sd-cobalt/30 bg-sd-cobalt/10 px-3 py-1.5 text-[11.5px] sm:px-4" role="status">
-            <span className="font-bold">Guest profile</span>
+          <div className="flex flex-wrap items-center gap-2 border-t border-sd-line bg-sd-cobalt-wash px-3 py-1.5 text-[11.5px] sm:px-4" role="status">
+            <span className="font-semibold text-sd-ink">Guest profile</span>
             <span className="text-sd-sec-mid">{user.guestAllowedModules?.length ? `This link is limited to: ${user.guestAllowedModules.map((id) => navItems.find((n) => n.id === id)?.label ?? id).join(', ')}.` : 'Full learner access to check all modules — temporary and isolated, not the admin account.'}{user.guestExpiresAt ? ` Expires ${new Date(user.guestExpiresAt).toLocaleString()}.` : ''}</span>
             <button
-              className="ml-auto rounded border border-sd-line-soft bg-sd-surface px-2 py-0.5 text-[10px] font-semibold hover:border-sd-cobalt-deep/50"
+              className="ml-auto rounded-md border border-sd-line bg-sd-surface px-2.5 py-0.5 text-[11px] font-medium text-sd-ink hover:bg-sd-surface2"
               onClick={async () => {
                 const note = window.prompt('Feedback for the admin — what did you try, what worked, what was confusing?')
                 if (!note?.trim()) return
@@ -855,7 +867,7 @@ export function SocApp() {
                 window.alert(r.ok ? 'Feedback sent to the admin. Thank you.' : 'Feedback could not be sent — please try again.')
               }}
             >
-              Send feedback to admin
+              Send feedback
             </button>
           </div>
         ) : null}
@@ -866,53 +878,7 @@ export function SocApp() {
           density={shellDensity}
           onDensityChange={setDensity}
         />
-
-        {/* contextbar — slim desk address bar: crumb · seat/estate · live status */}
-        <div className="sd-focus-hide flex flex-wrap items-center gap-2 border-t border-sd-line/70 bg-sd-surface2/45 px-3 py-1 text-[11.5px] sm:px-4" aria-label="Case context bar">
-          <span className="font-bold tracking-tight text-sd-ink" title={routeHash} data-route-hash={routeHash}>{currentNav ? currentNav.label : 'Home'}</span>
-          <span className="sr-only">Current route {routeHash}</span>
-          <span className="hidden h-3.5 w-px bg-sd-line sm:inline-block" aria-hidden />
-          <label className="flex items-center gap-1.5 text-sd-sec-mid" title="Seat mix — the at-level/adjacent training ratio the queue serves">
-            <span className="hidden text-[11px] sm:inline">Seat</span>
-            <span className="font-mono text-sd-sec-dim sm:hidden">S</span>
-            <select
-              aria-label="Seat mode"
-              value={seatMode}
-              onChange={(e) => setSeatMode(e.target.value)}
-              className="h-7 max-w-[112px] cursor-pointer rounded-md border border-sd-line bg-sd-surface px-2 text-[11.5px] font-semibold text-sd-ink-2 sm:max-w-none"
-            >
-              <option value="MIXED" title="Balanced legacy queue">Mixed</option>
-              <option value="L1_60_40" title="L1 seat: 60% at-level + 40% adjacent (30% L2 + 10% L3·basic)">L1 · 60/40</option>
-              <option value="L2_50_50" title="L2 seat: 50% at-level + 50% adjacent">L2 · 50/50</option>
-              <option value="L3_20_80" title="L3 seat: 20% escalations + 80% deep/stealth + chains">L3 · 20/80</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-1.5 text-sd-sec-mid" title="Company estate — pin the queue to one estate, or rotate across all six">
-            <span className="hidden text-[11px] sm:inline">Estate</span>
-            <span className="font-mono text-sd-sec-dim sm:hidden">E</span>
-            <select
-              aria-label="Company estate"
-              value={estateMode}
-              onChange={(e) => setEstateMode(e.target.value as EstateMode)}
-              className="h-7 max-w-[132px] cursor-pointer rounded-md border border-sd-line bg-sd-surface px-2 text-[11.5px] font-semibold text-sd-ink-2 sm:max-w-[180px]"
-            >
-              <option value="all_rotating" title="Rotates across all six estates, every alert tagged with its company">All estates · rotating</option>
-              {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key} title={`Pin the queue to the ${es.key} company estate`}>{es.key}</option>)}
-            </select>
-          </label>
-          {autoFeed?.active && view !== 'profile' && view !== 'home' ? (
-            <span className="sev-chip ok hidden lg:inline-flex" title={`${SHARED_FLOOR_LABEL}. ${metricsDenominator(canon)}`}>Shared floor · {canon.generated} generated</span>
-          ) : null}
-          {shift?.active && view !== 'profile' ? (
-            <span className="sev-chip high hidden lg:inline-flex">◆ shared shift window open</span>
-          ) : null}
-          <span className="ml-auto hidden items-center gap-2 text-sd-sec-dim md:flex">
-            {estateSpec ? <span className="font-mono text-[10.5px]">{estateSpec.domain}</span> : null}
-            {seatSpec ? <span className="font-mono text-[10.5px]">{seatSpec.label}</span> : null}
-          </span>
-        </div>
       </div>
-
 
       {/* ---------- Mobile bottom tab bar + More sheet ---------- */}
       <MobileTabBar
@@ -931,14 +897,18 @@ export function SocApp() {
       />
 
       <div className="z-10 flex min-h-0 flex-1">
-        {/* ---------- Desktop rail — primary nav at top, clean 01–20 + WF/AD/ME ---------- */}
-        <aside className="sd-focus-hide glass rail-wrap hidden shrink-0 flex-col overflow-y-auto border-r py-2 lg:flex" aria-label="Navigation">
+        {/* ---------- Calm editorial sidebar rail (all 21+ modules clean & scannable) ---------- */}
+        <aside className="sd-focus-hide rail-wrap hidden shrink-0 flex-col overflow-y-auto border-r border-sd-line bg-[var(--sidebar)] py-2 lg:flex" aria-label="Navigation">
           {view === 'profile' ? (
-            <div className="mx-3 mb-2 rounded-lg border border-sd-line bg-sd-surface2/70 px-2.5 py-2 text-[11px] leading-relaxed text-sd-sec-mid">
-              <span className="eyebrow !text-[10px]">Personal profile</span>
-              <p className="mt-1">Scoped strictly to your account. Shared queue metrics live on the simulation floor.</p>
+            <div className="mx-3 mb-2 rounded-md border border-sd-line bg-sd-surface2 px-2.5 py-2 text-[11px] leading-snug text-sd-sec-mid">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-sd-ink">Personal profile</span>
+              <p className="mt-0.5">Scoped strictly to your account.</p>
             </div>
-          ) : null}
+          ) : (
+            <div className="mx-3 mb-1.5 px-1 font-mono text-[10px] text-sd-sec-dim" title={SHARED_FLOOR_LABEL}>
+              Shared floor · personal progress isolated
+            </div>
+          )}
           {groups.map((grp) => (
             <div key={grp} className="mb-0.5">
               <div className="navgroup">{grp}</div>
@@ -950,83 +920,63 @@ export function SocApp() {
                   onFocus={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
                   data-view={n.id}
                   aria-current={view === n.id ? 'page' : undefined}
-                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)]"
+                  className="rail-btn mx-2 mb-px w-[calc(100%-1rem)]"
                 >
-                  <span className="rail-label">{n.label}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <n.icon className={cn('h-3.5 w-3.5 shrink-0', view === n.id ? 'text-sd-cobalt' : 'text-sd-sec-dim')} aria-hidden />
+                    <span className="truncate">{n.label}</span>
+                  </span>
                   {n.id === 'triage' && newCount > 0 ? (
-                    <span className="rm rm-badge rounded-full bg-sd-sevcrit-btn px-1.5 font-mono text-[10px] font-bold leading-[17px] text-white" title={SHARED_FLOOR_LABEL}>{newCount}</span>
-                  ) : (
-                    <n.icon className="rm rm-ico h-3.5 w-3.5 shrink-0 text-sd-sec-dim" aria-hidden />
-                  )}
-                  {railHints[n.id] ? <span className="rm rm-hint">{railHints[n.id]}</span> : null}
+                    <span className="rounded bg-sd-sevcrit-btn/15 px-1.5 font-mono text-[10px] font-semibold tabular-nums text-sd-sevcrit" title={SHARED_FLOOR_LABEL}>{newCount}</span>
+                  ) : railHints[n.id] ? (
+                    <span className="rm rm-hint">{railHints[n.id]}</span>
+                  ) : null}
                 </button>
               ))}
               {grp === 'Operations' ? (
                 <a
                   href="/workflow"
-                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)] text-sd-sec-mid no-underline hover:text-sd-ink"
+                  className="rail-btn mx-2 mb-px w-[calc(100%-1rem)] text-sd-sec no-underline hover:text-sd-ink"
                   title="Open the L1 → L2 → L3 enforced Workflow Desk"
                 >
-                  <span className="rail-label">Workflow Desk</span>
-                  <span className="rm font-mono text-[10px] uppercase tracking-wider text-sd-cobalt-text">L1→L3</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Activity className="h-3.5 w-3.5 shrink-0 text-sd-sec-dim" aria-hidden />
+                    <span className="truncate">Workflow Desk</span>
+                  </span>
+                  <span className="font-mono text-[10px] text-sd-sec-dim">L1–L3</span>
                 </a>
               ) : null}
             </div>
           ))}
 
-          {/* sidefoot — compact telemetry spark/SLA moved below nav so 01 Home sits above the fold */}
-          <div className="mt-auto px-3 pb-2.5 pt-3">
-            {view !== 'profile' && ready ? (
-              <div className="mb-2.5 space-y-1.5 border-t border-sd-line/70 pt-2.5">
-                <div className="px-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-sd-sec-dim" title={SHARED_FLOOR_LABEL}>Simulation floor</div>
-                <RateSpark alerts={alerts} />
-                <SlaGauge />
-              </div>
-            ) : null}
-            <div className="mb-2 rounded-lg border border-sd-line/70 bg-sd-surface2/55 px-2.5 py-2 text-[11px] text-sd-sec-mid">
-              <div className="flex items-center gap-1.5">
-                <Flame
-                  className={cn('h-3.5 w-3.5 shrink-0', (progress?.streak ?? 0) >= 3 ? 'flame-flicker text-sd-orange-btn' : 'text-sd-sec-dim')}
-                  aria-hidden
-                />
-                <span className="truncate font-semibold text-sd-ink-2">{seatSpec?.label ?? 'Mixed'} · {estateSpec ? estateSpec.key.replaceAll('_', ' ') : 'All estates'}</span>
-              </div>
-              <div className="mt-1 flex items-center justify-between font-mono text-[10.5px] tabular-nums">
-                <span>Streak <strong className="text-sd-ink">{progress?.streak ?? 0}</strong></span>
-                <span>XP <strong className="text-sd-cobalt-text"><CountUp to={totalXp} /></strong></span>
-              </div>
+          {/* Compact calm status footer (no clutter sparkline charts in nav rail) */}
+          <div className="mt-auto border-t border-sd-line px-3 pb-2.5 pt-2.5">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] text-sd-sec-mid">
+              <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                <Flame className={cn('h-3 w-3', (progress?.streak ?? 0) >= 3 ? 'text-sd-sevhigh' : 'text-sd-sec-dim')} aria-hidden />
+                <strong className="text-sd-ink">{progress?.streak ?? 0}</strong> streak
+              </span>
+              <span className="font-mono tabular-nums">
+                <strong className="text-sd-ink"><CountUp to={totalXp} /></strong> XP
+              </span>
             </div>
             {view !== 'profile' ? (<>
             <button
               onClick={() => setEngineBoxOpen((v) => !v)}
               aria-expanded={engineBoxOpen}
-              title={engineBoxOpen ? 'Hide engine telemetry' : 'Detection engine telemetry — generated alerts, uptime, clients, queue mix, alert volume'}
-              className="glass-inset flex w-full items-center gap-2 rounded-md border border-sd-line px-2.5 py-1.5 text-left text-[10px] leading-relaxed text-sd-sec-mid transition-colors hover:border-sd-sec-dim hover:text-sd-sec-strong"
+              title={engineBoxOpen ? 'Hide engine telemetry' : 'Detection engine telemetry'}
+              className="flex w-full items-center gap-2 rounded-md border border-sd-line bg-sd-surface2 px-2 py-1 text-left text-[10.5px] text-sd-sec-mid transition-colors hover:text-sd-ink"
             >
-              <Activity className="h-3 w-3 shrink-0 text-sd-sec-mid" aria-hidden />
-              <span className="font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">Engine</span>
-              <span className="min-w-0 flex-1 truncate">
-                {engine.unavailable ? (
-                  streamOnline && autoFeed?.active ? (
-                    <span className="text-sd-mint/90">on · live · <span className="font-mono">{autoFeed.generated}</span> alerts</span>
-                  ) : autoFeed?.active ? (
-                    <span className="text-sd-mint/90">auto feed · <span className="font-mono">{autoFeed.generated}</span> alerts</span>
-                  ) : (
-                    <span className="text-sd-sevhigh/90">no companion engine · HTTP feed</span>
-                  )
-                ) : (
-                  <>
-                    <span className="font-mono text-sd-cobalt">{engine.generated}</span> alerts · <span className="font-mono text-sd-cobalt">{fmtDur(engine.uptimeSec)}</span>
-                  </>
-                )}
-                {engine.mix && engine.mix.noise + engine.mix.attack + engine.mix.campaign > 0 ? (
-                  <span className="text-sd-sec-dim"> · {engine.mix.noise}N/{engine.mix.attack}A/{engine.mix.campaign}C</span>
-                ) : null}
+              <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', engineLive ? 'bg-sd-mint' : 'bg-sd-sevhigh')} aria-hidden />
+              <span className="min-w-0 flex-1 truncate font-mono">
+                {engine.unavailable
+                  ? (autoFeed?.active ? `Feed · ${autoFeed.generated} alerts` : 'HTTP feed')
+                  : `${engine.generated} alerts · ${fmtDur(engine.uptimeSec)}`}
               </span>
-              <ChevronDown className={cn('h-3 w-3 shrink-0 text-sd-sec-mid transition-transform', engineBoxOpen && 'rotate-180')} aria-hidden />
+              <ChevronDown className={cn('h-3 w-3 shrink-0 transition-transform', engineBoxOpen && 'rotate-180')} aria-hidden />
             </button>
             {engineBoxOpen ? (
-              <div className="glass-inset mt-1 rounded-md border border-sd-line p-2.5 text-[10px] leading-relaxed text-sd-sec-mid">
+              <div className="bg-sd-surface2 mt-1 rounded-md border border-sd-line p-2.5 text-[10px] leading-relaxed text-sd-sec-mid">
                 <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-sd-sec-mid">Detection Engine</div>
                 {engine.unavailable ? (
                   streamOnline && autoFeed?.active ? (
@@ -1065,7 +1015,7 @@ export function SocApp() {
             <div className="flex h-full flex-col items-center justify-center gap-4">
               <BootSplash headline={bootLine} />
               {bootSlow ? (
-                <div className="glass-inset flex max-w-md flex-col items-center gap-2 rounded-md border border-sd-line px-5 py-4 text-center">
+                <div className="bg-sd-surface2 flex max-w-md flex-col items-center gap-2 rounded-md border border-sd-line px-5 py-4 text-center">
                   <p className="text-xs leading-relaxed text-sd-sec">
                     Still connecting — the serverless platform is waking a fresh instance. This can take a few seconds after a new deployment or a quiet period.
                   </p>

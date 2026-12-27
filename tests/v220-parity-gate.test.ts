@@ -24,13 +24,13 @@ const row = (id: string, cat: string, label: string, check: () => boolean) =>
 {
   const app = read('src/components/soc/soc-app.tsx')
   const css = read('src/app/globals.css')
-  row('S-01', 'shell', '52px top bar, one row (no wrap/overflow clip)', () => has(app, 'h-[52px]'))
+  row('S-01', 'shell', '48px top bar, one row (no wrap/overflow clip)', () => has(app, 'h-12'))
   row('S-02', 'shell', 'Merged sticky header — no top:65px magic offset', () => !/top:\s*65px/.test(css))
   row('S-03', 'shell', 'Ctrl/Cmd+K command palette', () => has(app, 'GLOBAL_KEYBINDS.palette') && has(app, 'CommandPalette'))
   row('S-04', 'shell', 'Ctrl/Cmd+J Copilot drawer', () => has(app, 'toggleCopilot') && has(app, 'CopilotDrawer'))
   row('S-05', 'shell', 'Engine pill (states + intensity + reconnect)', () => has(app, 'EnginePill'))
   row('S-06', 'shell', 'Seat + Estate dropdowns wired to store', () => has(app, 'SEATS') && has(app, 'ESTATES'))
-  row('S-07', 'shell', 'Context bar: crumb, route chip, engine + shift chips', () => has(app, 'Case context bar') && has(app, 'ROUTES[view]'))
+  row('S-07', 'shell', 'Single compact top bar: crumb, inline lane selects, route hash', () => has(app, 'Single compact top bar') && has(app, 'ROUTES[view]'))
   row('S-08', 'shell', 'XP ring in topbar', () => has(app, 'XpRing'))
   row('S-09', 'shell', 'Live alert-rate sparkline', () => has(app, 'RateSpark'))
   row('S-10', 'shell', 'NO ticker marquee (component + CSS + animation)', () => !/LiveTicker/.test(app) && !/ticker/.test(css))
@@ -76,7 +76,7 @@ const row = (id: string, cat: string, label: string, check: () => boolean) =>
   row('S-37', 'shell', 'Palette-remap @theme hack deleted', () => !/--color-zinc-950:|--color-cyan-500:/.test(css))
   row('S-38', 'shell', 'sd-* semantic token vocabulary registered (light+dark)', () => cnt(css, /--color-sd-/g) >= 88)
   row('S-39', 'shell', 'tabular-nums on numeric surfaces', () => has(css, 'tabular-nums') || cnt(css, /font-variant-numeric:\s*tabular-nums/g) >= 3)
-  row('S-40', 'shell', 'Focus ring sky cyan (CSS ring token)', () => has(css, '--ring') && /#0284C7|#38BDF8/.test(css))
+  row('S-40', 'shell', 'Focus ring Signal Cobalt (CSS ring token)', () => has(css, '--ring') && /#1D4ED8|#60A5FA/.test(css))
 }
 
 // ---------- v221 LIVE-OPS LAYER (BATCH 13 — verified keys) ----------
@@ -97,8 +97,8 @@ const row = (id: string, cat: string, label: string, check: () => boolean) =>
     const s = read('src/components/soc/sla-gauge.tsx')
     return has(app, 'SlaGauge') && /slaState/.test(s) && /slaTone/.test(s) && /ranked\.length\) return null/.test(s) && /cued\.current/.test(s)
   })
-  row('S-45', 'shell', 'v221: ambient desk layer (glows + grid + scanline) motion-gated', () => has(css, '.desk-ambient') && has(css, 'ambient-drift') && has(css, 'desk-scan') && /data-motion='off'\] \.desk-ambient::before/.test(css))
-  row('S-46', 'shell', 'v221: crit-edge pulse + engine-live attrs honest (store-derived)', () => has(app, 'data-critedge') && has(app, 'data-engine-live') && has(app, "a.status === 'New' && a.severity === 'Critical'") && has(css, 'crit-edge-pulse'))
+  row('S-45', 'shell', 'v221/v9: ambient glow/grid/scanline layer disabled for matte Graphite & Paper desk', () => has(css, '.desk-ambient') && /display:\s*none/.test(css) && /prefers-reduced-motion/.test(css))
+  row('S-46', 'shell', 'v221/v9: crit-edge + engine-live attrs honest (store-derived)', () => has(app, 'data-critedge') && has(app, 'data-engine-live') && has(app, "a.status === 'New' && a.severity === 'Critical'"))
   row('S-47', 'shell', 'v221: rail live hints — hover swaps icon for real module numbers (v222: the canonical canon selector replaced raw metrics.openAlerts)', () => has(app, 'railHints') && has(app, 'rm-hint') && has(css, '.rm-hint') && has(app, 'canon.open') && has(app, 'canon.newCount'))
   row('S-48', 'shell', 'v221: two-key goto (g+letter) with the shared GOTO map + armed chip', () => has(app, 'GOTO_KEYS') && has(app, 'gotoArmed') && has(read('src/lib/soc/shared/shortcuts.ts'), 'GOTO_KEYS') && has(read('src/components/soc/shortcuts-overlay.tsx'), 'GOTO_SHORTCUTS'))
   row('S-49', 'shell', 'v221: desk sound cues — rank-up + SLA breach + Settings row', () => {

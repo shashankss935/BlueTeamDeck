@@ -250,7 +250,7 @@ export function InvestigationPlaybooks() {
               {/* the pace bar — fills over the current step's reading time */}
               <div className="h-1.5 min-w-[80px] flex-1 overflow-hidden rounded-full bg-sd-line">
                 {autoTeach && curStep ? (
-                  <div key={`pace-${openStep}`} className="pace-fill h-full rounded-full bg-gradient-to-r from-sd-cobalt to-sd-mint" style={{ animationDuration: `${curDur}ms` }} />
+                  <div key={`pace-${openStep}`} className="pace-fill h-full rounded-full bg-sd-cobalt" style={{ animationDuration: `${curDur}ms` }} />
                 ) : <div className="h-full w-0 rounded-full bg-sd-line-soft" />}
               </div>
               <span className="shrink-0 font-mono text-[9px] tabular-nums text-sd-sec-mid">

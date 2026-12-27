@@ -245,7 +245,7 @@ export function PracticeWalker({
             </div>
           </div>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-sd-line">
-            <div className="h-full rounded-full bg-gradient-to-r from-sd-cobalt to-sd-mint" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-sd-cobalt" style={{ width: `${pct}%` }} />
           </div>
           {canStudy ? (
             <button onClick={() => onStudyType?.(lens.id)} className="press mt-3 flex h-7 items-center gap-1.5 rounded border border-sd-sevhigh-btn/50 bg-sd-sevhigh-btn/10 px-3 text-[9px] font-bold uppercase tracking-wider text-sd-sevhigh transition-colors hover:bg-sd-sevhigh-btn/20">

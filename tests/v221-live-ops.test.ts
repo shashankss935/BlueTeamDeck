@@ -126,11 +126,11 @@ describe('v221 Live-Ops — motion gates + settings surfaces', () => {
   const css = read('src/app/globals.css')
   const drawer = read('src/components/soc/settings-drawer.tsx')
 
-  test('L13. every new animation layer carries both motion gates', () => {
-    const pieces = ['.desk-ambient', 'hs-card', 'hs-timer', 'gauge-breach', 'flame-flicker', 'bell-ding', 'crit-edge-pulse']
+  test('L13. every active animation layer carries both motion gates', () => {
+    const pieces = ['.desk-ambient', 'hs-card', 'hs-timer', 'gauge-breach', 'flame-flicker', 'bell-ding']
     for (const p of pieces) expect(css).toContain(p)
     expect(css).toMatch(/prefers-reduced-motion: reduce\)[\s\S]*desk-ambient/)
-    expect(css).toMatch(/data-motion='off'\] \.desk-ambient::before/)
+    expect(css).toMatch(/\.desk-ambient[\s\S]*display:\s*none/)
   })
 
   test('L14. the settings drawer grew the two v221 rows and keeps the v220 seven', () => {

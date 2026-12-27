@@ -1110,7 +1110,7 @@ export function InterviewRoom() {
               key={c.level}
               onClick={() => setLevel(c.level)}
               className={cn(
-                'glass-card card-hover rounded-xl border p-4 text-left transition-all',
+                'border border-sd-line bg-sd-surface transition-colors hover:border-sd-sec-dim rounded-xl border p-4 text-left transition-all',
                 level === c.level ? cn(c.ring, 'ring-1 ring-sd-cobalt-deep/30') : 'border-sd-line/60 hover:border-sd-line-soft',
               )}
             >
@@ -1164,7 +1164,7 @@ export function InterviewRoom() {
                     ? `the hiring round — ${bands.advanced} advanced ${level} questions × ${hoBands.advanced} advanced cases, interleaved`
                     : 'the hiring round — advanced questions interleaved with advanced cases'
             return (
-              <div key={r.key} className={cn('glass-card relative rounded-xl border p-4', i === 0 ? 'border-sd-line/60' : 'border-sd-line/60')}>
+              <div key={r.key} className={cn('border border-sd-line bg-sd-surface relative rounded-xl border p-4', i === 0 ? 'border-sd-line/60' : 'border-sd-line/60')}>
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2">
                     <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg border', km.chip)}>
@@ -1186,7 +1186,7 @@ export function InterviewRoom() {
         {/* v78: resume desk — upload before the panel; questions derived from
             it are merged into the rounds (claim deep-dive in the screen,
             tool question in the lab, record reconciliation in the capstone) */}
-        <div className="glass-card rounded-xl p-4">
+        <div className="border border-sd-line bg-sd-surface rounded-xl p-4">
           <div className="flex flex-wrap items-center gap-2">
             <FileText className="h-4 w-4 text-sd-sevhigh" />
             <span className="text-xs font-semibold text-sd-ink-2">Resume desk</span>
@@ -1263,7 +1263,7 @@ export function InterviewRoom() {
         </div>
 
         {/* length + begin */}
-        <div className="glass-card flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
+        <div className="border border-sd-line bg-sd-surface flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-sd-cobalt-text" />
             <span className="text-xs font-semibold text-sd-sec-strong">Process length</span>
@@ -1278,7 +1278,7 @@ export function InterviewRoom() {
                   title={`${om.r1} screen · ${om.r2} lab cases · ${om.r3k}+${om.r3h} capstone · ${o.minutes}`}
                   className={cn(
                     'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
-                    lengthKey === o.key ? 'bg-sd-cobalt-deep text-sd-base' : 'glass-inset border border-sd-line/60 text-sd-sec hover:text-sd-ink-2',
+                    lengthKey === o.key ? 'bg-sd-cobalt-deep text-sd-base' : 'bg-sd-surface2 border border-sd-line/60 text-sd-sec hover:text-sd-ink-2',
                   )}
                 >
                   {o.label}
@@ -1340,7 +1340,7 @@ export function InterviewRoom() {
     return (
       <div className="space-y-4">
         <Confetti fire={confetti} />
-        <div className="glass-card rounded-xl p-6 text-center">
+        <div className="border border-sd-line bg-sd-surface rounded-xl p-6 text-center">
           <div className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-sd-cobalt-text">
             {vIcon} Hiring verdict — {report.level} interview · {report.count} items across 3 rounds
           </div>
@@ -1527,7 +1527,7 @@ export function InterviewRoom() {
       <Confetti fire={confetti} />
 
       {/* room header */}
-      <div className="glass-card flex flex-wrap items-center gap-3 rounded-xl px-4 py-2.5">
+      <div className="border border-sd-line bg-sd-surface flex flex-wrap items-center gap-3 rounded-xl px-4 py-2.5">
         <span className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider', card.chipBg)}>{session?.level} interview</span>
         {curRoundPub ? (
           <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider', KIND_META[curRoundPub.kind].chip)}>
@@ -1607,12 +1607,12 @@ export function InterviewRoom() {
       ) : null}
 
       {/* the stage */}
-      <div className="glass-card overflow-hidden rounded-xl">
+      <div className="border border-sd-line bg-sd-surface overflow-hidden rounded-xl">
         <div className="grid gap-0 md:grid-cols-[1fr_auto]">
           {/* interviewer side */}
           <div className="border-b border-sd-line/60 p-5 md:border-b-0 md:border-r">
             <div className="flex items-start gap-4">
-              <div className={cn('glass-inset relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border', card.ring, voice.speaking && 'animate-pulse')}>
+              <div className={cn('bg-sd-surface2 relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border', card.ring, voice.speaking && 'animate-pulse')}>
                 <span className={cn('font-mono text-lg font-black', card.text)}>{(session?.persona.name ?? 'P').split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
                 {voice.speaking ? (
                   <span className="absolute -bottom-1 left-1/2 flex -translate-x-1/2 items-end gap-0.5">

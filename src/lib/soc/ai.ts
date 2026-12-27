@@ -637,6 +637,6 @@ export async function aiJson<T>(call: AiCall): Promise<T | null> {
 
 export async function aiJsonDetailed<T>(call: AiCall): Promise<{ data: T | null; provider: AiProvider | 'cache' | null; model?: string | null; providerError?: AiProviderError | null }> {
   const r = await aiChatDetailed({ ...call, system: `${call.system}\nRespond with ONLY valid JSON — no prose, no markdown fences.` })
-  if (!r.text) return { data: null, provider: r.provider, model: r.model, providerError: r.providerError ?? providerState().lastError }
-  return { data: extractJson<T>(r.text), provider: r.provider, model: r.model, providerError: r.providerError }
+  if (!r.text) return { data: null, provider: r.provider, model: r.model ?? null, providerError: r.providerError ?? providerState().lastError }
+  return { data: extractJson<T>(r.text), provider: r.provider, model: r.model ?? null, providerError: r.providerError }
 }

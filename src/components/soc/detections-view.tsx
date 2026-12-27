@@ -314,35 +314,43 @@ export function DetectionsView() {
         </div>
       ) : null}
 
-      {/* KPI row */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCard label="Active detections" value={openCount} tone={openCount ? 'text-sd-sevcrit' : 'text-sd-ink'} sub="behaviors in window" icon={<Zap className="h-4 w-4 text-sd-sevcrit-btn-soft/40" />} />
-        <KpiCard label="Confirmed" value={confirmedCount} tone="text-sd-mint" sub={`${dismissedCount} dismissed`} icon={<CircleCheck className="h-4 w-4 text-sd-mint/40" />} />
-        <KpiCard label="Rules armed" value={`${armedRules}/${IOA_RULES.length}`} sub="tunable below" icon={<ListChecks className="h-4 w-4 text-sd-sec-dim" />} />
-        <KpiCard label="Events correlated" value={correlatedEvents} sub={`${alerts.length} in wire window`} icon={<Layers className="h-4 w-4 text-sd-sec-dim" />} />
-        <KpiCard label="Top tactic" value={<span className="text-sm">{tacticChipLabel(topTactic)}</span>} sub="most active ATT&CK tactic" icon={<Target className="h-4 w-4 text-sd-sec-dim" />} />
-        <KpiCard label="Peak score" value={peakScore} tone={peakScore >= 70 ? 'text-sd-sevhigh' : 'text-sd-ink'} sub="highest-confidence match" icon={<Crosshair className="h-4 w-4 text-sd-sevhigh-btn/40" />} />
+      {/* Unified hairline KPI strip (replaces 6 bulky wireframe boxes) */}
+      <div className="grid grid-cols-2 divide-y divide-sd-line overflow-hidden rounded-lg border border-sd-line bg-sd-surface sm:grid-cols-3 xl:grid-cols-6 xl:divide-x xl:divide-y-0">
+        {[
+          { label: 'Active detections', val: openCount, sub: 'in current window', tone: openCount ? 'text-sd-sevcrit' : 'text-sd-ink' },
+          { label: 'Confirmed', val: confirmedCount, sub: `${dismissedCount} dismissed`, tone: 'text-sd-mint' },
+          { label: 'Rules armed', val: `${armedRules}/${IOA_RULES.length}`, sub: 'tunable below', tone: 'text-sd-ink' },
+          { label: 'Events correlated', val: correlatedEvents, sub: `${alerts.length} in window`, tone: 'text-sd-ink' },
+          { label: 'Top tactic', val: tacticChipLabel(topTactic), sub: 'most active', tone: 'text-sd-ink', small: true },
+          { label: 'Peak score', val: peakScore, sub: 'highest match', tone: peakScore >= 70 ? 'text-sd-sevhigh' : 'text-sd-ink' },
+        ].map((k) => (
+          <div key={k.label} className="px-4 py-3">
+            <div className="font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] text-sd-sec-dim">{k.label}</div>
+            <div className={cn('mt-1 font-mono font-semibold tabular-nums', k.small ? 'truncate text-[15px] leading-7' : 'text-[22px] leading-7', k.tone)}>{k.val}</div>
+            <div className="text-[11px] text-sd-sec-dim">{k.sub}</div>
+          </div>
+        ))}
       </div>
 
+      {/* Live detection feed (2/3) + activity & coverage sidebar (1/3) */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        {/* -------- left: live feed -------- */}
         <div className="space-y-4 xl:col-span-2">
           <Panel
-            title={<span className="flex items-center gap-2"><Zap className="h-4 w-4 text-sd-sevhigh" /> Live detection feed</span>}
+            title={<span className="flex items-center gap-2"><Zap className="h-4 w-4 text-sd-sec-mid" /> Live detection feed</span>}
             right={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => setShowDismissed((v) => !v)}
-                  className={cn('flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors',
-                    showDismissed ? 'border-sd-sec-dim bg-sd-line text-sd-sec-strong' : 'border-sd-line text-sd-sec-mid hover:text-sd-sec-strong')}
+                  className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                    showDismissed ? 'border-sd-sec-dim bg-sd-surface2 text-sd-ink' : 'border-sd-line text-sd-sec-mid hover:text-sd-ink')}
                 >
-                  {showDismissed ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />} dismissed
+                  {showDismissed ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />} Dismissed
                 </button>
-                <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5">
+                <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5">
                   {SEV_FILTERS.map((f) => (
                     <button key={f} onClick={() => setSevFilter(f)}
-                      className={cn('rounded min-h-[24px] px-2 text-[10px] font-bold uppercase tracking-wide transition-colors',
-                        sevFilter === f ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
+                      className={cn('rounded min-h-[24px] px-2 text-[11px] font-medium transition-colors',
+                        sevFilter === f ? 'bg-sd-ink text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink')}>
                       {f}
                     </button>
                   ))}
@@ -351,121 +359,106 @@ export function DetectionsView() {
             }
           >
             {!ready ? (
-              <EmptyState icon={<Radar className="h-8 w-8" />} title="Connecting to the correlation engine…" />
+              <EmptyState icon={<Radar className="h-7 w-7" />} title="Connecting to correlation engine…" />
             ) : visible.length === 0 ? (
               <EmptyState
-                icon={<ScanSearch className="h-10 w-10" />}
-                title="No behavioral detections in the current window"
-                hint="IOA rules need SEQUENCES — a failure burst then a login, a lure then a click. Work a shift at a higher engine intensity (BUSY/STORM) to feed the correlator faster."
+                icon={<ScanSearch className="h-8 w-8" />}
+                title="No behavioral detections in this window"
+                hint="IOA rules fire on multi-event sequences across the alert stream."
               />
             ) : (
-              <div className="space-y-2.5">
+              <div className="-m-4 divide-y divide-sd-line">
                 {visible.map((m) => {
                   const id = matchId(m.ruleId, m.entityKey)
                   const st: MatchState = states[id]?.state ?? 'open'
                   const isOpen = expanded === id
                   const rule = IOA_RULES.find((r) => r.id === m.ruleId)
                   return (
-                    <div key={id} className={cn(
-                      'rounded-lg border bg-sd-surface/60 transition-colors',
-                      st === 'confirmed' ? 'border-sd-mint/30'
-                        : st === 'dismissed' ? 'border-sd-line opacity-50'
-                        : m.severity === 'Critical' ? 'border-sd-sevcrit-btn-soft/40' : 'border-sd-line',
-                    )}>
-                      <button className="flex w-full items-center gap-3 px-3.5 py-3 text-left" onClick={() => setExpanded(isOpen ? null : id)}>
-                        {isOpen ? <ChevronDown className="h-4 w-4 shrink-0 text-sd-sec-mid" /> : <ChevronRight className="h-4 w-4 shrink-0 text-sd-sec-mid" />}
+                    <div key={id} className={cn(st === 'dismissed' && 'opacity-55')}>
+                      <button className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-sd-surface2/50" onClick={() => setExpanded(isOpen ? null : id)}>
+                        {isOpen ? <ChevronDown className="h-4 w-4 shrink-0 text-sd-sec-dim" /> : <ChevronRight className="h-4 w-4 shrink-0 text-sd-sec-dim" />}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-sm font-semibold text-sd-ink">{m.ruleName}</span>
+                            <span className="text-[13.5px] font-semibold text-sd-ink">{m.ruleName}</span>
                             <SeverityBadge s={m.severity} />
-                            <span className="rounded border border-sd-line-soft px-1.5 py-0.5 font-mono text-[10px] text-sd-sec">{m.mitre.id}</span>
-                            {m.intelHostile > 0 ? <span className="rounded border border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/10 px-1.5 py-0.5 text-[10px] font-semibold text-sd-sevcrit">{m.intelHostile} intel hit{m.intelHostile > 1 ? 's' : ''}</span> : null}
+                            <span className="font-mono text-[10.5px] text-sd-sec-dim">{m.mitre.id}</span>
+                            {m.intelHostile > 0 ? <span className="rounded bg-sd-sevcrit-btn/10 px-1.5 py-px font-mono text-[10px] font-medium text-sd-sevcrit">{m.intelHostile} intel hit{m.intelHostile > 1 ? 's' : ''}</span> : null}
                             {st !== 'open' ? (
-                              <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-bold uppercase', st === 'confirmed' ? 'bg-sd-mint/15 text-sd-mint' : 'bg-sd-line-soft/40 text-sd-sec')}>
+                              <span className={cn('rounded px-1.5 py-px text-[10.5px] font-medium capitalize', st === 'confirmed' ? 'bg-sd-mint/10 text-sd-mint' : 'bg-sd-surface2 text-sd-sec')}>
                                 {st}
                               </span>
                             ) : null}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-sd-sec-mid">
-                            <span className="text-sd-sec-strong">{m.entity}</span>
-                            <span>{m.detail}</span>
-                            <span>{m.events.length} events · window {m.windowMin}m · last {timeAgo(m.lastSeen)}</span>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-sd-sec-mid">
+                            <span className="font-mono text-sd-ink-2">{m.entity}</span>
+                            <span>·</span>
+                            <span>{m.events.length} events in {m.windowMin}m</span>
+                            <span>·</span>
+                            <span>{timeAgo(m.lastSeen)}</span>
                           </div>
                         </div>
-                        <div className="w-14 shrink-0 text-right">
-                          <div className={cn('font-mono text-lg font-bold tabular-nums', m.score >= 70 ? 'text-sd-sevcrit' : m.score >= 45 ? 'text-sd-sevhigh' : 'text-sd-sec-strong')}>{m.score}</div>
-                          <div className="text-[9px] uppercase tracking-wider text-sd-sec-dim">score</div>
+                        <div className="w-12 shrink-0 text-right">
+                          <div className={cn('font-mono text-[17px] font-semibold tabular-nums', m.score >= 70 ? 'text-sd-sevcrit' : m.score >= 45 ? 'text-sd-sevhigh' : 'text-sd-ink')}>{m.score}</div>
+                          <div className="font-mono text-[9.5px] uppercase tracking-wider text-sd-sec-dim">score</div>
                         </div>
                       </button>
 
                       {isOpen ? (
-                        <div className="border-t border-sd-line px-3.5 py-3">
-                          {/* score bar */}
-                          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-sd-line">
-                            <div className={cn('h-full rounded-full', m.score >= 70 ? 'bg-sd-sevcrit-btn-soft' : m.score >= 45 ? 'bg-sd-sevhigh-btn' : 'bg-sd-sec-mid')} style={{ width: `${m.score}%` }} />
+                        <div className="space-y-3 border-t border-sd-line-soft bg-sd-surface2/40 px-4 py-3.5 pl-11">
+                          <div className="h-1 overflow-hidden rounded-full bg-sd-line">
+                            <div className={cn('h-full rounded-full', m.score >= 70 ? 'bg-sd-sevcrit-btn' : m.score >= 45 ? 'bg-sd-sevhigh-btn' : 'bg-sd-cobalt')} style={{ width: `${m.score}%` }} />
                           </div>
 
-                          {/* contributing event timeline */}
-                          <div className="mb-3 space-y-1.5">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Correlated events (oldest → newest)</div>
-                            {m.events.map(({ alert: a }) => (
-                              <div key={a.id} className="flex items-center gap-2.5 rounded border border-sd-line/80 bg-sd-base/40 px-2.5 py-1.5">
-                                <span className="font-mono text-[10px] text-sd-sec-mid">{fmtClock(a.createdAt)}</span>
-                                <span className={cn('text-[10px] font-bold uppercase', a.severity === 'Critical' ? 'text-sd-sevcrit' : a.severity === 'High' ? 'text-sd-orange-btn' : a.severity === 'Medium' ? 'text-sd-sevhigh' : 'text-sd-sec')}>{a.severity}</span>
-                                <span className="min-w-0 flex-1 truncate text-xs text-sd-sec-strong">{a.title}</span>
-                                <span className="hidden font-mono text-[10px] text-sd-sec-dim sm:inline">{a.mitreId}</span>
-                                <button className="text-sd-sec-mid transition-colors hover:text-sd-sevhigh" title="Open in Alert Triage" onClick={(e) => { e.stopPropagation(); openInTriage(a.id) }}>
-                                  <ExternalLink className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            ))}
+                          <div className="space-y-1">
+                            <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-sd-sec-dim">Correlated events (oldest → newest)</div>
+                            <div className="divide-y divide-sd-line-soft rounded-md border border-sd-line bg-sd-surface">
+                              {m.events.map(({ alert: a }) => (
+                                <div key={a.id} className="flex items-center gap-2.5 px-3 py-1.5 text-[12px]">
+                                  <span className="shrink-0 font-mono text-[10.5px] text-sd-sec-dim">{fmtClock(a.createdAt)}</span>
+                                  <span className={cn('shrink-0 font-mono text-[10px] font-semibold uppercase', a.severity === 'Critical' ? 'text-sd-sevcrit' : a.severity === 'High' ? 'text-sd-sevhigh' : 'text-sd-sec')}>{a.severity}</span>
+                                  <span className="min-w-0 flex-1 truncate text-sd-ink-2">{a.title}</span>
+                                  <span className="hidden font-mono text-[10.5px] text-sd-sec-dim sm:inline">{a.mitreId}</span>
+                                  <button className="text-sd-sec-dim transition-colors hover:text-sd-ink" title="Open in Alert Triage" onClick={(e) => { e.stopPropagation(); openInTriage(a.id) }}>
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
                           </div>
 
-                          {/* teaching: how to confirm */}
                           {rule ? (
-                            <div className="mb-3 rounded-md border border-sd-sevhigh-btn/20 bg-sd-sevhigh-btn/5 px-3 py-2.5">
-                              <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sevhigh/90">
-                                <Wrench className="h-3 w-3" /> How to confirm — {rule.mitre.technique} ({rule.mitre.id} · {tacticChipLabel(rule.mitre.tactic)})
+                            <div className="rounded-md border border-sd-line bg-sd-surface px-3 py-2.5">
+                              <div className="mb-1 flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-sd-sec-dim">
+                                <Wrench className="h-3 w-3" /> How to confirm — {rule.mitre.technique} ({rule.mitre.id})
                               </div>
-                              <ul className="space-y-1">
+                              <ol className="space-y-1 text-[12px] text-sd-sec">
                                 {rule.howToConfirm.map((h, i) => (
-                                  <li key={i} className="flex gap-2 text-xs text-sd-sec"><span className="text-sd-sevhigh-btn/60">{i + 1}.</span>{h}</li>
+                                  <li key={i} className="flex gap-2"><span className="font-mono text-sd-sec-dim">{i + 1}.</span><span>{h}</span></li>
                                 ))}
-                              </ul>
+                              </ol>
                             </div>
                           ) : null}
 
-                          {/* verdict actions */}
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button size="sm" className={cn('h-7 gap-1.5 text-xs font-bold', st === 'confirmed' ? 'bg-sd-mint/15 text-sd-mint-text dark:bg-sd-mint/40 dark:text-sd-mint-text' : 'bg-sd-mint text-sd-on-mint hover:bg-sd-mint')} onClick={() => verdict(m, st === 'confirmed' ? 'open' : 'confirmed')}>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <Button size="sm" className={cn('h-7 gap-1.5 text-xs font-medium', st === 'confirmed' ? 'bg-sd-mint/15 text-sd-mint-text hover:bg-sd-mint/20' : 'bg-sd-mint-btn text-white hover:opacity-90')} onClick={() => verdict(m, st === 'confirmed' ? 'open' : 'confirmed')}>
                               <ShieldCheck className="h-3.5 w-3.5" /> {st === 'confirmed' ? 'Confirmed' : 'Confirm behavior'}
                             </Button>
-                            <Button size="sm" variant="outline" className={cn('h-7 gap-1.5 border-sd-line-soft bg-sd-surface text-xs', st === 'dismissed' && 'opacity-60')} onClick={() => verdict(m, st === 'dismissed' ? 'open' : 'dismissed')}>
-                              <CircleX className="h-3.5 w-3.5" /> {st === 'dismissed' ? 'Dismissed' : 'Dismiss as noise'}
+                            <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-line bg-sd-surface text-xs" onClick={() => verdict(m, st === 'dismissed' ? 'open' : 'dismissed')}>
+                              <CircleX className="h-3.5 w-3.5" /> {st === 'dismissed' ? 'Undo dismiss' : 'Dismiss'}
                             </Button>
                             {st === 'confirmed' ? (
-                              <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-cobalt/50 bg-sd-surface text-xs text-sd-cobalt-text hover:bg-sd-cobalt/15"
-                                title="Open a real incident from this confirmed behavior — member alerts are linked automatically"
-                                onClick={() => void promoteToIncident(m)}>
+                              <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-line bg-sd-surface text-xs text-sd-cobalt-text" onClick={() => void promoteToIncident(m)}>
                                 <Flame className="h-3.5 w-3.5" /> Promote to incident
                               </Button>
                             ) : null}
                             {(() => {
                               const hyp = rule ? huntForRule(rule) : null
                               return hyp ? (
-                                <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-cobalt/50 bg-sd-surface text-xs text-sd-cobalt-fixed-text hover:bg-sd-cobalt/15"
-                                  title={`Hunt what this rule can't fully sequence — matching hypothesis: ${hyp.title}`}
-                                  onClick={() => { setHuntSeed({ hypothesisId: hyp.id, fromRule: m.ruleName }); setView('hunt') }}>
+                                <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-line bg-sd-surface text-xs" onClick={() => { setHuntSeed({ hypothesisId: hyp.id, fromRule: m.ruleName }); setView('hunt') }}>
                                   <Crosshair className="h-3.5 w-3.5" /> Hunt this behavior
                                 </Button>
-                              ) : (
-                                <span className="rounded border border-sd-line px-2 py-1.5 text-[10px] leading-tight text-sd-sec-dim"
-                                  title="No targeted hunt hypothesis covers this technique yet — a real program would backfill one from this rule's blind spots.">
-                                  No hunt hypothesis covers {m.mitre.id} yet
-                                </span>
-                              )
+                              ) : null
                             })()}
-                            <span className="text-[10px] text-sd-sec-dim">Verdicts persist locally — like tuning a SIEM rule pack.</span>
                           </div>
                         </div>
                       ) : null}
@@ -475,41 +468,12 @@ export function DetectionsView() {
               </div>
             )}
           </Panel>
-
-          {/* activity chart */}
-          <Panel title={<span className="flex items-center gap-2"><Activity className="h-4 w-4 text-sd-sevhigh" /> Detection activity (per 10 min)</span>}>
-            <div className="h-44">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={activity} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="ioaOpen" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.45} />
-                      <stop offset="100%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="ioaConf" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--sev-verified)" stopOpacity={0.4} />
-                      <stop offset="100%" stopColor="var(--sev-verified)" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} axisLine={{ stroke: 'var(--chart-grid)' }} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }}
-                    labelStyle={{ color: 'var(--chart-tip-text)' }}
-                  />
-                  <Area type="monotone" dataKey="open" name="Open" stroke="var(--color-sd-cobalt-deep)" strokeWidth={2} fill="url(#ioaOpen)" />
-                  <Area type="monotone" dataKey="confirmed" name="Confirmed" stroke="var(--sev-verified)" strokeWidth={2} fill="url(#ioaConf)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </Panel>
         </div>
 
-        {/* -------- right: coverage + rule pack -------- */}
+        {/* right column: activity chart + tactic coverage (no clipped rule pack!) */}
         <div className="space-y-4">
-          <Panel title={<span className="flex items-center gap-2"><Target className="h-4 w-4 text-sd-sevhigh" /> ATT&CK tactic coverage</span>}
-            right={<span className="text-[10px] text-sd-sec-mid">{coverage.length} tactics · {armedRules} rules</span>}>
+          <Panel title={<span className="flex items-center gap-2"><Target className="h-4 w-4 text-sd-sec-mid" /> ATT&CK tactic coverage</span>}
+            right={<span className="font-mono text-[10.5px] text-sd-sec-dim">{coverage.length} tactics · {armedRules} rules</span>}>
             {coverage.length === 0 ? (
               <div className="text-xs text-sd-sec-mid">All rules disabled — arm some below.</div>
             ) : (
@@ -518,12 +482,12 @@ export function DetectionsView() {
                   const firing = visible.filter((m) => m.mitre.tactic === tactic).length
                   return (
                     <div key={tactic} className="flex items-center gap-2">
-                      <span className="w-40 shrink-0 truncate text-xs text-sd-sec" title={tactic}>{tacticChipLabel(tactic)}</span>
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-sd-line">
-                        <div className={cn('h-full rounded-full', firing ? 'bg-sd-sevhigh-btn' : 'bg-sd-sec-dim')} style={{ width: `${(n / IOA_RULES.length) * 100 * 3}%` }} />
+                      <span className="w-32 shrink-0 truncate text-[11.5px] text-sd-sec" title={tactic}>{tacticChipLabel(tactic)}</span>
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sd-surface2">
+                        <div className={cn('h-full rounded-full', firing ? 'bg-sd-cobalt' : 'bg-sd-sec-dim/50')} style={{ width: `${Math.min(100, (n / IOA_RULES.length) * 100 * 3)}%` }} />
                       </div>
-                      <span className={cn('w-6 text-right font-mono text-xs tabular-nums', firing ? 'text-sd-sevhigh' : 'text-sd-sec-mid')}>{n}</span>
-                      {firing ? <span className="rounded bg-sd-sevcrit-btn-soft/15 px-1.5 py-0.5 text-[9px] font-bold text-sd-sevcrit">{firing} live</span> : <span className="w-8" />}
+                      <span className="w-5 text-right font-mono text-[11px] tabular-nums text-sd-sec-mid">{n}</span>
+                      {firing ? <span className="rounded bg-sd-sevcrit-btn/10 px-1.5 py-px font-mono text-[10px] font-medium text-sd-sevcrit">{firing} live</span> : <span className="w-10" />}
                     </div>
                   )
                 })}
@@ -531,98 +495,117 @@ export function DetectionsView() {
             )}
           </Panel>
 
-          <Panel title={<span data-soc-guide="ioa.rules" className="flex items-center gap-2"><ListChecks className="h-4 w-4 text-sd-sevhigh" /> Detection rule pack</span>}
-            right={<span className="text-[10px] text-sd-sec-mid">toggle · mode · teach</span>}>
-            <div className="space-y-2">
-              {IOA_RULES.map((r) => {
-                const cfg = configs[r.id] ?? {}
-                const enabled = cfg.enabled !== false
-                const mode = cfg.mode ?? 'balanced'
-                const firing = matches.filter((m) => m.ruleId === r.id).length
-                return (
-                  <div key={r.id} id={`rule-${r.id}`} className={cn('rounded-lg border transition-colors', enabled ? 'border-sd-line bg-sd-surface/60' : 'border-sd-line/60 bg-sd-base/40 opacity-60', gapCovered.some((c) => c.id === r.id) && 'border-sd-cobalt/50 ring-1 ring-sd-cobalt/40')}>
-                    <div className="flex items-center gap-2 px-3 py-2.5">
-                      <button
-                        role="switch" aria-checked={enabled} aria-label={`Toggle rule ${r.name}`}
-                        onClick={() => setRuleConfig(r.id, { enabled: !enabled })}
-                        className={cn('relative h-6 w-10 shrink-0 rounded-full transition-colors', enabled ? 'bg-sd-cobalt' : 'bg-sd-line-soft')}
-                      >
-                        <span className={cn('absolute top-[3px] h-4.5 w-4.5 rounded-full bg-sd-base transition-all', enabled ? 'left-5' : 'left-[3px]')} />
-                      </button>
-                      <button className="min-w-0 flex-1 text-left" onClick={() => setExpanded(expanded === `rule:${r.id}` ? null : `rule:${r.id}`)}>
-                        <div className="flex items-center gap-2">
-                          <SeverityBadge s={r.severity} />
-                          <span className="truncate text-xs font-semibold text-sd-ink-2">{r.name}</span>
-                          {firing > 0 ? <span className="shrink-0 rounded bg-sd-sevcrit-btn-soft/15 px-1.5 py-0.5 text-[9px] font-bold text-sd-sevcrit">{firing}</span> : null}
-                        </div>
-                        <div className="truncate text-[11px] text-sd-sec-mid">{r.intent}</div>
-                        {/* v33: rule performance telemetry — fires + confirm rate */}
-                        <RuleTelemetryChips t={telemetry[r.id]} />
-                      </button>
-                      <span className="shrink-0 font-mono text-[10px] text-sd-sec-dim">{r.mitre.id}</span>
-                    </div>
-
-                    {expanded === `rule:${r.id}` ? (
-                      <div className="border-t border-sd-line px-3 py-3">
-                        {/* mode segmented control */}
-                        <div className="mb-3 flex items-center gap-2">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Sensitivity</span>
-                          <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5">
-                            {MODES.map((md) => (
-                              <button key={md.key} title={md.hint} onClick={() => setRuleConfig(r.id, { mode: md.key })}
-                                className={cn('rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide transition-colors',
-                                  mode === md.key ? 'bg-sd-cobalt text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink-2')}>
-                                {md.label}
-                              </button>
-                            ))}
-                          </div>
-                          <span className="ml-auto font-mono text-[10px] text-sd-sec-dim">window {Math.round(ruleWindowMs(r, mode) / 60_000)}m · floor {ruleMinEvents(r, mode)}</span>
-                        </div>
-
-                        <div className="space-y-2.5 text-xs">
-                          <div>
-                            <div data-soc-guide="ioa.behavior" className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Radar className="h-3 w-3" /> The behavior</div>
-                            <p className="text-sd-sec">{r.behavior}</p>
-                          </div>
-                          <div>
-                            <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><BookOpen className="h-3 w-3" /> Why it matters</div>
-                            <p className="text-sd-sec">{r.whyItMatters}</p>
-                          </div>
-                          <div>
-                            <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid"><Crosshair className="h-3 w-3" /> What to detect next — detection engineering ideas</div>
-                            <ul className="space-y-1">
-                              {r.detectNext.map((d, i) => (
-                                <li key={i} className="flex gap-2 text-sd-sec"><Zap className="mt-0.5 h-3 w-3 shrink-0 text-sd-sevhigh-btn/50" />{d}</li>
-                              ))}
-                            </ul>
-                          </div>
-                          {/* the detection ↔ hunt loop: every rule gets a hunt hand-off */}
-                          <div className="flex items-center gap-2 border-t border-sd-line pt-2.5">
-                            {(() => {
-                              const hyp = huntForRule(r)
-                              return hyp ? (
-                                <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-cobalt/50 bg-sd-surface text-[11px] text-sd-cobalt-fixed-text hover:bg-sd-cobalt/15"
-                                  title={`Open Threat Hunt with the matching hypothesis pre-selected: ${hyp.title}`}
-                                  onClick={() => { setHuntSeed({ hypothesisId: hyp.id, fromRule: r.name }); setView('hunt') }}>
-                                  <Crosshair className="h-3 w-3" /> Hunt this technique → {hyp.id}
-                                </Button>
-                              ) : (
-                                <span className="text-[10px] text-sd-sec-dim" title="A real hunt program would backfill a hypothesis from this rule's blind spots.">
-                                  No targeted hunt hypothesis covers {r.mitre.id} yet
-                                </span>
-                              )
-                            })()}
-                          </div>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                )
-              })}
+          <Panel title={<span className="flex items-center gap-2"><Activity className="h-4 w-4 text-sd-sec-mid" /> Activity (10 min bins)</span>}>
+            <div className="h-40">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={activity} margin={{ top: 4, right: 6, left: -22, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="ioaOpen" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--color-sd-cobalt)" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="var(--color-sd-cobalt)" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="ioaConf" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--sev-verified)" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="var(--sev-verified)" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 3" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} axisLine={{ stroke: 'var(--chart-grid)' }} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 6, fontSize: 12 }}
+                    labelStyle={{ color: 'var(--chart-tip-text)' }}
+                  />
+                  <Area type="monotone" dataKey="open" name="Open" stroke="var(--color-sd-cobalt)" strokeWidth={1.75} fill="url(#ioaOpen)" />
+                  <Area type="monotone" dataKey="confirmed" name="Confirmed" stroke="var(--sev-verified)" strokeWidth={1.75} fill="url(#ioaConf)" />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
           </Panel>
         </div>
       </div>
+
+      {/* Full-width Detection Rule Pack — spacious 2-col grid so ZERO titles or toggles clip */}
+      <Panel title={<span data-soc-guide="ioa.rules" className="flex items-center gap-2"><ListChecks className="h-4 w-4 text-sd-sec-mid" /> Detection rule pack</span>}
+        right={<span className="font-mono text-[10.5px] text-sd-sec-dim">{armedRules} of {IOA_RULES.length} armed · click any rule to tune</span>}>
+        <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+          {IOA_RULES.map((r) => {
+            const cfg = configs[r.id] ?? {}
+            const enabled = cfg.enabled !== false
+            const mode = cfg.mode ?? 'balanced'
+            const firing = matches.filter((m) => m.ruleId === r.id).length
+            return (
+              <div key={r.id} id={`rule-${r.id}`} className={cn('rounded-md border transition-colors', enabled ? 'border-sd-line bg-sd-surface' : 'border-sd-line-soft bg-sd-surface2/40 opacity-60', gapCovered.some((c) => c.id === r.id) && 'border-sd-cobalt ring-1 ring-sd-cobalt/30')}>
+                <div className="flex items-start gap-3 px-3.5 py-3">
+                  <button
+                    role="switch" aria-checked={enabled} aria-label={`Toggle rule ${r.name}`}
+                    onClick={() => setRuleConfig(r.id, { enabled: !enabled })}
+                    className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors', enabled ? 'bg-sd-cobalt-btn' : 'bg-sd-line')}
+                  >
+                    <span className={cn('absolute top-[2px] h-4 w-4 rounded-full bg-white transition-all', enabled ? 'left-[18px]' : 'left-[2px]')} />
+                  </button>
+                  <button className="min-w-0 flex-1 text-left" onClick={() => setExpanded(expanded === `rule:${r.id}` ? null : `rule:${r.id}`)}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13px] font-semibold text-sd-ink">{r.name}</span>
+                      <SeverityBadge s={r.severity} />
+                      {firing > 0 ? <span className="rounded bg-sd-sevcrit-btn/10 px-1.5 py-px font-mono text-[10px] font-medium text-sd-sevcrit">{firing} live</span> : null}
+                    </div>
+                    <p className="mt-0.5 text-[11.5px] leading-snug text-sd-sec-mid">{r.intent}</p>
+                    <RuleTelemetryChips t={telemetry[r.id]} />
+                  </button>
+                  <span className="shrink-0 font-mono text-[10.5px] text-sd-sec-dim">{r.mitre.id}</span>
+                </div>
+
+                {expanded === `rule:${r.id}` ? (
+                  <div className="space-y-2.5 border-t border-sd-line-soft bg-sd-surface2/40 px-3.5 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-sd-sec-dim">Sensitivity</span>
+                      <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5">
+                        {MODES.map((md) => (
+                          <button key={md.key} title={md.hint} onClick={() => setRuleConfig(r.id, { mode: md.key })}
+                            className={cn('rounded px-2 py-0.5 text-[10.5px] font-medium transition-colors',
+                              mode === md.key ? 'bg-sd-ink text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink')}>
+                            {md.label}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="ml-auto font-mono text-[10px] text-sd-sec-dim">window {Math.round(ruleWindowMs(r, mode) / 60_000)}m · min {ruleMinEvents(r, mode)}</span>
+                    </div>
+
+                    <div className="space-y-2 text-[12px]">
+                      <div>
+                        <div data-soc-guide="ioa.behavior" className="mb-0.5 font-mono text-[10px] uppercase tracking-wider text-sd-sec-dim">Behavior</div>
+                        <p className="text-sd-sec">{r.behavior}</p>
+                      </div>
+                      <div>
+                        <div className="mb-0.5 font-mono text-[10px] uppercase tracking-wider text-sd-sec-dim">Why it matters</div>
+                        <p className="text-sd-sec">{r.whyItMatters}</p>
+                      </div>
+                      <div>
+                        <div className="mb-0.5 font-mono text-[10px] uppercase tracking-wider text-sd-sec-dim">Next detections to build</div>
+                        <ul className="space-y-1 text-sd-sec">
+                          {r.detectNext.map((d, i) => <li key={i}>— {d}</li>)}
+                        </ul>
+                      </div>
+                      {(() => {
+                        const hyp = huntForRule(r)
+                        return hyp ? (
+                          <div className="border-t border-sd-line-soft pt-2">
+                            <Button size="sm" variant="outline" className="h-7 gap-1.5 border-sd-line bg-sd-surface text-[11px]"
+                              onClick={() => { setHuntSeed({ hypothesisId: hyp.id, fromRule: r.name }); setView('hunt') }}>
+                              <Crosshair className="h-3 w-3" /> Hunt this technique ({hyp.id})
+                            </Button>
+                          </div>
+                        ) : null
+                      })()}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            )
+          })}
+        </div>
+      </Panel>
 
       {/* v25 — Sigma Lab: the interactive rule-writing bench (DET-401 companion) */}
       <SigmaLab />

@@ -380,19 +380,22 @@ export function DataTable<T>(props: {
           ) : null}
         </div>
       </div>
+      {pageSize && Number.isFinite(pageLimit) && visible.length > pageLimit ? (
+        <div className="flex items-center justify-between gap-2 border-t border-sd-line pt-2 text-xs text-sd-sec-mid">
+          <span className="font-mono tabular-nums">Showing {Math.min(pageLimit, visible.length)} of {visible.length}</span>
+          <button
+            type="button"
+            onClick={() => setPageLimit((l) => l + pageSize!)}
+            className="press rounded-md border border-sd-line bg-sd-surface px-3 py-1.5 text-xs font-medium text-sd-ink hover:bg-sd-surface2"
+          >
+            Show {Math.min(pageSize, visible.length - pageLimit)} more — {visible.length - pageLimit} row{visible.length - pageLimit === 1 ? '' : 's'} below
+          </button>
+        </div>
+      ) : null}
       {/* polite count + footer */}
       <span className="sr-only" aria-live="polite">
         {filtering ? `${visible.length} of ${rows.length} rows shown` : ''}
       </span>
-      {pageSize && Number.isFinite(pageLimit) && visible.length > pageLimit ? (
-        <button
-          type="button"
-          onClick={() => setPageLimit((l) => l + pageSize!)}
-          className="press w-full border-t border-sd-line py-2 text-[11px] font-semibold text-sd-cobalt-text hover:bg-sd-line/40"
-        >
-          Show {Math.min(pageSize, visible.length - pageLimit)} more — {visible.length - pageLimit} row{visible.length - pageLimit === 1 ? '' : 's'} below
-        </button>
-      ) : null}
       {footer ? footer(Math.min(visible.length, pageLimit), rows.length) : null}
     </div>
   )

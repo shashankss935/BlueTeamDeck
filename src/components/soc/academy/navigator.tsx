@@ -58,9 +58,9 @@ export function CourseNavigator({ track, extras, lessonIdx, done, scores, onJump
   }
 
   return (
-    <div className="flex max-h-[calc(100vh-108px)] flex-col overflow-hidden rounded-2xl border border-sd-line bg-sd-surface/50">
+    <div className="flex max-h-[calc(100vh-108px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface/50">
       {/* identity + progress */}
-      <div className="shrink-0 border-b border-sd-line bg-gradient-to-br from-sd-cobalt/[0.08] to-transparent p-4">
+      <div className="shrink-0 border-b border-sd-line bg-sd-surface2/60 p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">

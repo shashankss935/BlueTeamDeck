@@ -2476,39 +2476,35 @@ function PhoneFabChooser({
         <div
           role="dialog"
           aria-label="Choose an assistant"
-          className="fixed inset-x-3 bottom-[calc(max(env(safe-area-inset-bottom),4.75rem)+3.25rem)] z-[71] overflow-hidden rounded-2xl border border-sd-line-soft/80 bg-sd-surface/95 shadow-2xl backdrop-blur sm:hidden"
+          className="fixed inset-x-3 bottom-[calc(max(env(safe-area-inset-bottom),4.75rem)+3.75rem)] z-[71] overflow-hidden rounded-lg border border-sd-line bg-sd-surface shadow-[var(--shadow-elevated)] sm:hidden"
         >
-          <p className="border-b border-sd-line px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-sd-sec-mid">Choose an assistant</p>
-          <div className="grid grid-cols-2 gap-1 p-2">
+          <p className="border-b border-sd-line px-4 py-2 font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-sd-sec-dim">Choose an assistant</p>
+          <div className="grid grid-cols-2 gap-1.5 p-2">
             <button
               type="button"
               onClick={() => { setOpen(false); openVoice() }}
               aria-label={voiceLabel}
-              className="press flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-center"
+              className="press flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-md border border-sd-line bg-sd-surface2 px-2 py-2.5 text-center"
             >
-              <span className={cn('flex h-10 w-10 items-center justify-center rounded-full border', voiceBusy ? 'border-sd-sevcrit bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft' : 'border-sd-cobalt/40 bg-sd-surface/90 text-sd-cobalt-text')}>
-                <Mic className="h-5 w-5" aria-hidden />
-              </span>
-              <span className="text-[11px] font-semibold leading-tight text-sd-ink-2">Voice assistant</span>
-              <span className="text-[9px] leading-tight text-sd-sec-mid">{voiceBusy ? 'live — tap to return' : 'talk, teach, command'}</span>
+              <Mic className={cn('h-4 w-4', voiceBusy ? 'text-sd-sevcrit' : 'text-sd-cobalt')} aria-hidden />
+              <span className="text-[11.5px] font-medium leading-tight text-sd-ink">Voice assistant</span>
+              <span className="text-[10px] leading-tight text-sd-sec-mid">{voiceBusy ? 'live — tap to return' : 'talk, teach, command'}</span>
             </button>
             <button
               type="button"
               onClick={() => { setOpen(false); toggleCopilot() }}
               aria-label="Open AI copilot"
-              className="press flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-center"
+              className="press flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-md border border-sd-line bg-sd-surface2 px-2 py-2.5 text-center"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-sd-line-soft bg-sd-surface/90 text-sd-sec">
-                <Sparkles className="h-5 w-5" aria-hidden />
-              </span>
-              <span className="text-[11px] font-semibold leading-tight text-sd-ink-2">AI copilot</span>
-              <span className="text-[9px] leading-tight text-sd-sec-mid">ask, analyze, advise</span>
+              <Sparkles className="h-4 w-4 text-sd-sec" aria-hidden />
+              <span className="text-[11.5px] font-medium leading-tight text-sd-ink">AI copilot</span>
+              <span className="text-[10px] leading-tight text-sd-sec-mid">ask, analyze, advise</span>
             </button>
           </div>
         </div>
       ) : null}
 
-      {/* the single combined FAB — voice shows its live state on it */}
+      {/* single combined FAB — restrained matte graphite/paper button */}
       <button
         type="button"
         data-testid="phone-assistant-fab"
@@ -2516,16 +2512,13 @@ function PhoneFabChooser({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'press relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg transition-all duration-300',
+          'press relative flex h-11 w-11 items-center justify-center rounded-full border shadow-[var(--shadow-elevated)] transition-colors',
           voiceBusy
-            ? 'border-sd-sevcrit bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft'
-            : 'border-sd-cobalt/40 bg-sd-surface/90 text-sd-cobalt-text hover:border-sd-cobalt-deep',
+            ? 'border-sd-sevcrit bg-sd-sevcrit-btn text-white'
+            : 'border-sd-line bg-sd-surface text-sd-ink hover:bg-sd-surface2',
         )}
       >
-        {voiceBusy ? <AudioLines className="h-5 w-5 animate-pulse" aria-hidden /> : <Sparkles className="h-5 w-5" aria-hidden />}
-        {voiceBusy ? <span className="absolute inset-0 animate-ping rounded-full border-2 border-sd-sevcrit/60" aria-hidden /> : null}
-        {onLectureLive ? <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-sd-cobalt-mid shadow shadow-sd-cobalt-mid/60" aria-hidden /> : null}
-        {!voiceBusy && !onLectureLive ? <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-sd-cobalt-deep shadow shadow-sd-cobalt-deep/60" aria-hidden /> : null}
+        {voiceBusy ? <AudioLines className="h-4 w-4" aria-hidden /> : <Sparkles className="h-4 w-4 text-sd-cobalt" aria-hidden />}
       </button>
     </div>
   )
@@ -2572,7 +2565,13 @@ export function VoiceHub(): React.ReactElement | null {
     pinnedRef.current = true; setPinned(true)
     requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }))
   }, [])
-  useEffect(() => { if (pinnedRef.current) scrollToLatest() }, [a.turns, a.mentorDisplay, a.state, a.nowSpeaking?.sentence, scrollToLatest])
+  useEffect(() => {
+    if (!pinnedRef.current) return
+    const el = scrollRef.current
+    if (!el) return
+    const id = requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }))
+    return () => cancelAnimationFrame(id)
+  }, [a.turns, a.mentorDisplay, a.state, a.nowSpeaking?.sentence])
   // v146 DRAGGABLE + MINIMIZABLE — the hub window is a floating panel,
   // not a corner fixture: pointer-drag it anywhere (position persisted
   // per-browser), and minimize it to a mini-pill while the session keeps
@@ -2772,7 +2771,7 @@ export function VoiceHub(): React.ReactElement | null {
       data-testid="voice-hub"
     >
       {/* transcript panel — v191: phone sheet width 94vw + 55vh cap */}
-      <div className="flex max-h-[82vh] w-[min(94vw,440px)] flex-col overflow-hidden rounded-2xl border border-sd-cobalt/30 bg-sd-base/95 shadow-2xl shadow-sd-cobalt-wash/40 backdrop-blur max-[639px]:max-h-[78vh]">
+      <div className="flex max-h-[82vh] w-[min(94vw,440px)] flex-col overflow-hidden rounded-lg border border-sd-line bg-sd-surface shadow-lg max-[639px]:max-h-[78vh]">
         <div
           className="flex items-center gap-1.5 border-b border-sd-line/80 px-2.5 py-2 sm:gap-2 sm:px-3.5"
           onPointerDown={onDragStart}

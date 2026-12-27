@@ -827,6 +827,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
             const expired = new Date(gl.expiresAt).getTime() <= now
             const exhausted = gl.usesLeft <= 0
             const badge = (gl.status ?? (gl.revokedAt ? 'Revoked' : expired ? 'Expired' : exhausted ? 'Used' : 'Active')).toLowerCase()
+            const allowedMods = (gl as ConsoleGuestLink & { allowedModules?: string[] | null }).allowedModules
             return (
               <li key={gl.id} className="rounded border border-sd-line-soft bg-sd-surface p-2 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">
@@ -835,6 +836,9 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
                   <span className="font-mono text-[9.5px] text-sd-sec-mid">{gl.usesLeft}/{gl.maxUses} left ({gl.usedCount} used)</span>
                   <span className="font-mono text-[9px] text-sd-sec-dim">created {fmtDateTime(gl.createdAt)} · expires {fmtDateTime(gl.expiresAt)}{gl.lastUsedAt ? ` · last used ${fmtDateTime(gl.lastUsedAt)}` : ''} · {gl.connectedSessions ?? 0} connected browser/session{(gl.connectedSessions ?? 0) === 1 ? '' : 's'}</span>
                 </div>
+                {allowedMods?.length ? (
+                  <p className="mt-1 font-mono text-[10px] text-sd-cobalt-text">Limited modules: {allowedMods.join(', ')}</p>
+                ) : null}
                 {gl.note ? <p className="mt-1 text-[10.5px] text-sd-sec-mid">{gl.note}</p> : null}
                 {gl.allowedModules?.length
                   ? <p className="mt-1 font-mono text-[10px] text-sd-orange-ink" data-testid="guest-link-limits">Limited modules: {gl.allowedModules.join(', ')}</p>

@@ -300,25 +300,26 @@ export function WorkflowBoard() {
   return (
     <div className="min-h-screen bg-sd-base text-sd-ink">
       <div className="mx-auto max-w-6xl px-4 py-6">
-        <header className="mb-4 flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-bold tracking-tight text-sd-ink">L1 → L2 → L3 Workflow Desk</h1>
-          <nav className="flex flex-wrap gap-1 rounded-lg border border-sd-line-soft bg-sd-surface p-1" aria-label="workflow desks">
-            {([['l1', 'L1 Desk · Triage & Raise'], ['l2', 'L2/L3 Desk · Validate & Respond'], ['flow', 'Handover & QA']] as Array<[Tab, string]>).map(([id, label]) => (
+        <header className="mb-4 flex flex-wrap items-center gap-3 border-b border-sd-line pb-3">
+          <Link href="/" className="text-xs font-medium text-sd-sec-mid hover:text-sd-ink">← back to the workspace</Link>
+          <span className="h-4 w-px bg-sd-line" aria-hidden />
+          <h1 className="text-[16px] font-semibold tracking-tight text-sd-ink">L1 → L2 → L3 Workflow Desk</h1>
+          <nav className="ml-auto flex flex-wrap gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5" aria-label="workflow desks">
+            {([['l1', 'L1 Desk'], ['l2', 'L2/L3 Desk'], ['flow', 'Handover & QA']] as Array<[Tab, string]>).map(([id, label]) => (
               <button key={id} onClick={() => { setTab(id); setActive(null); setBundle(null) }}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${tab === id ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:bg-sd-line/40 hover:text-sd-ink'}`}
+                className={`rounded px-3 py-1 text-xs font-medium transition-colors ${tab === id ? 'bg-sd-ink text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink'}`}
                 aria-current={tab === id ? 'page' : undefined}>{label}</button>
             ))}
           </nav>
           <button onClick={() => void refresh()} className={btnGhost} disabled={busy === 'refresh'}>
-            {busy === 'refresh' ? 'refreshing…' : 'Refresh queue'}
+            {busy === 'refresh' ? 'Refreshing…' : 'Refresh'}
           </button>
-          <Link href="/" className="ml-auto text-xs text-sd-sec-dim underline decoration-dotted hover:text-sd-sec">← back to the workspace</Link>
         </header>
 
-        {/* the 8-stage loop — the workflow contract, always visible */}
-        <ol className="mb-4 flex flex-wrap gap-1.5 text-[10px] text-sd-sec-dim" aria-label="the 8-stage workflow loop">
-          {['1 Intake', '2 Baseline & business', '3 Evidence pivots', '4 Enrichment', '5 Scope', '6 Verdict + confidence', '7 Raise incident (packet)', '8 Handover'].map((s, i) => (
-            <li key={s} className={`rounded border px-1.5 py-0.5 ${tab === 'l1' && i <= 6 ? 'border-sd-cobalt-deep/50 text-sd-sec' : tab === 'l2' && i >= 2 ? 'border-sd-cobalt-dim text-sd-cobalt-text' : 'border-sd-line-soft'}`}>{s}</li>
+        {/* the 8-stage loop — calm hairline strip */}
+        <ol className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-sd-line-soft pb-3 text-[11px] text-sd-sec-dim" aria-label="the 8-stage workflow loop">
+          {['1 Intake', '2 Baseline', '3 Pivots', '4 Enrichment', '5 Scope', '6 Verdict', '7 Raise incident', '8 Handover'].map((s, i) => (
+            <li key={s} className={`font-mono ${tab === 'l1' && i <= 6 ? 'font-medium text-sd-ink' : tab === 'l2' && i >= 2 ? 'font-medium text-sd-ink' : ''}`}>{s}</li>
           ))}
         </ol>
 

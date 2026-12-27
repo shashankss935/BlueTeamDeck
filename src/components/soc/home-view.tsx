@@ -199,43 +199,37 @@ export function HomeView() {
   return (
     <div className="space-y-5 view-sweep">
       {/* ---------------- Single Editorial Welcome Header ---------------- */}
-      <section className="glass-card relative overflow-hidden rounded-lg p-5 sm:p-6">
-        <svg aria-hidden viewBox="0 0 200 200" className="pointer-events-none absolute -right-12 -top-14 h-56 w-56 text-sd-cobalt opacity-[0.06]">
-          <circle cx="100" cy="100" r="88" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <circle cx="100" cy="100" r="56" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <circle cx="100" cy="100" r="24" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M100 4v22M100 174v22M4 100h22M174 100h22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-
-        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <section className="rounded-lg border border-sd-line bg-sd-surface p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-start gap-4">
-            <div className="glass-inset hidden h-12 w-12 shrink-0 items-center justify-center rounded-md border border-sd-line sm:flex">
-              <RangeMark className="h-8 w-8 text-sd-ink" />
+            <div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface2 sm:flex">
+              <RangeMark className="h-7 w-7 text-sd-ink" />
             </div>
             <div className="min-w-0">
-              <p className="eyebrow">
+              <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-sd-sec-dim">
                 {firstVisit ? 'First shift' : 'Active shift'} · {PERSONAL_SCOPE_LABEL}
               </p>
-              <h1 className="mt-1 text-balance text-2xl font-extrabold tracking-[-0.025em] text-sd-ink sm:text-[26px]">
+              <h1 className="mt-1 text-balance text-2xl font-semibold tracking-tight text-sd-ink sm:text-[26px]">
                 {firstVisit
                   ? 'Learn the desk. Work the signal.'
                   : `Welcome back, ${user ? accountDisplayName(user) : level.name}`}
               </h1>
-              <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed text-sd-sec-mid">
-                {level.role}{user ? ` · ${accountRoleLabel(user)}` : ''}. Evidence first, verdict second — your progress stays scoped to this account while the alert floor stays live.
+              <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-sd-sec-mid">
+                {level.role}{user ? ` · ${accountRoleLabel(user)}` : ''}. Evidence first, verdict second — progress is scoped to this account while the alert floor stays live.
               </p>
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className={cn('sev-chip', feedLive ? 'ok' : engine.unavailable ? 'high' : 'crit')}>
+              <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                <span className={cn('inline-flex items-center gap-1.5 rounded border border-sd-line bg-sd-surface2 px-2 py-0.5', feedLive ? 'text-sd-mint-text' : engine.unavailable ? 'text-sd-sevhigh' : 'text-sd-sevcrit')}>
+                  <span className={cn('h-1.5 w-1.5 rounded-full', feedLive ? 'bg-sd-mint' : engine.unavailable ? 'bg-sd-sevhigh' : 'bg-sd-sevcrit')} />
                   {engine.connected ? 'Engine live'
                     : engine.unavailable ? (streamOnline ? 'Stream live' : autoFeed?.active ? 'Auto feed live' : 'HTTP feed')
                     : engine.everConnected ? 'Reconnecting' : 'Engine offline'}
                 </span>
-                <span className="sev-chip med">{canon.open} open · {canon.activeInWindow} in window</span>
+                <span className="text-sd-sec-mid">{canon.open} open · {canon.activeInWindow} in window</span>
                 {openCriticals > 0 ? (
-                  <span className="sev-chip crit"><Flame className="h-3 w-3" /> {openCriticals} critical</span>
+                  <span className="inline-flex items-center gap-1 font-medium text-sd-sevcrit"><Flame className="h-3 w-3" /> {openCriticals} critical</span>
                 ) : null}
                 {!ready ? (
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-sd-sec-dim">
+                  <span className="inline-flex items-center gap-1 text-sd-sec-dim">
                     <CircleDashed className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Syncing…
                   </span>
                 ) : null}
@@ -244,66 +238,64 @@ export function HomeView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
-            <Button className="h-10 bg-sd-orange-btn px-4 text-[13px] font-bold text-sd-on-orange hover:opacity-90" onClick={() => setView('triage')}>
+            <Button className="h-9 bg-sd-cobalt-btn px-4 text-[12.5px] font-semibold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep" onClick={() => setView('triage')}>
               <Radar className="mr-1.5 h-4 w-4" /> Open Alert Triage
             </Button>
             {lastView && lastView !== 'triage' ? (() => {
               const it = visibleGroups.flatMap((g) => g.items).find((x) => x.view === lastView)
               return it ? (
-                <Button variant="outline" className="h-10 border-sd-line bg-sd-surface2 text-[13px] font-semibold text-sd-ink hover:border-sd-cobalt" onClick={() => setView(lastView)}>
-                  <it.icon className="mr-1.5 h-4 w-4 text-sd-cobalt-text" /> Resume {it.label}
+                <Button variant="outline" className="h-9 border-sd-line bg-sd-surface text-[12.5px] font-medium text-sd-ink hover:bg-sd-surface2" onClick={() => setView(lastView)}>
+                  <it.icon className="mr-1.5 h-4 w-4 text-sd-sec-mid" /> Resume {it.label}
                 </Button>
               ) : null
             })() : (
-              <Button variant="outline" className="h-10 border-sd-line bg-sd-surface2 text-[13px] font-semibold text-sd-ink hover:border-sd-cobalt" onClick={() => setView('dashboard')}>
-                <LayoutDashboard className="mr-1.5 h-4 w-4 text-sd-cobalt-text" /> Command Center
+              <Button variant="outline" className="h-9 border-sd-line bg-sd-surface text-[12.5px] font-medium text-sd-ink hover:bg-sd-surface2" onClick={() => setView('dashboard')}>
+                <LayoutDashboard className="mr-1.5 h-4 w-4 text-sd-sec-mid" /> Command Center
               </Button>
             )}
           </div>
         </div>
       </section>
 
-      {/* ---------------- 4-KPI Strip (single source of truth) ---------------- */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Your personal progress">
-        <article className="glass-card card-hover rounded-lg p-4">
-          <div className="eyebrow">Level progress</div>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-2xl font-extrabold tabular-nums text-sd-ink"><CountUp to={xpPct} />%</span>
-            <span className="font-mono text-[11px] font-semibold text-sd-cobalt-text">{totalXp.toLocaleString()} XP</span>
+      {/* ---------------- 4-KPI Strip (unified hairline bar) ---------------- */}
+      <section className="grid grid-cols-2 divide-y divide-sd-line overflow-hidden rounded-lg border border-sd-line bg-sd-surface lg:grid-cols-4 lg:divide-x lg:divide-y-0" aria-label="Your personal progress">
+        <article className="p-4">
+          <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-sd-sec-dim">Level progress</div>
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-2xl font-semibold tabular-nums text-sd-ink"><CountUp to={xpPct} />%</span>
+            <span className="font-mono text-[11px] text-sd-cobalt-text">{totalXp.toLocaleString()} XP</span>
           </div>
-          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-sd-surface3">
-            <div className="h-full rounded-full bg-sd-mint transition-[width] duration-500 ease-[var(--sd-ease)]" style={{ width: `${xpPct}%` }} />
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-sd-surface2">
+            <div className="h-full rounded-full bg-sd-cobalt transition-[width] duration-500 ease-[var(--sd-ease)]" style={{ width: `${xpPct}%` }} />
           </div>
-          <p className="mt-2 text-[11.5px] text-sd-sec-mid">
+          <p className="mt-1.5 text-[11px] text-sd-sec-mid">
             {next ? `${Math.max(0, next.min - totalXp).toLocaleString()} XP to ${next.name}` : 'Top rank reached'}
           </p>
         </article>
 
-        <article className="glass-card card-hover rounded-lg p-4">
-          <div className="eyebrow">Day streak</div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-extrabold tabular-nums text-sd-ink"><CountUp to={progress?.streak ?? 0} /></span>
-            <span className="text-[12px] font-medium text-sd-sec-mid">days</span>
+        <article className="p-4">
+          <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-sd-sec-dim">Day streak</div>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="font-mono text-2xl font-semibold tabular-nums text-sd-ink"><CountUp to={progress?.streak ?? 0} /></span>
+            <span className="text-[12px] text-sd-sec-mid">days</span>
           </div>
-          <p className="mt-2 text-[11.5px] text-sd-sec-mid">Short daily reps beat weekend cramming.</p>
+          <p className="mt-2 text-[11px] text-sd-sec-mid">Short daily reps beat weekend cramming.</p>
         </article>
 
-        <article className="glass-card card-hover rounded-lg p-4">
-          <div className="eyebrow">Verdict accuracy</div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-extrabold tabular-nums text-sd-ink">
-              {triages ? <><CountUp to={metrics?.accuracy ?? 0} />%</> : '—'}
-            </span>
+        <article className="p-4">
+          <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-sd-sec-dim">Verdict accuracy</div>
+          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-sd-ink">
+            {triages ? <><CountUp to={metrics?.accuracy ?? 0} />%</> : '—'}
           </div>
-          <p className="mt-2 text-[11.5px] text-sd-sec-mid">
+          <p className="mt-2 text-[11px] text-sd-sec-mid">
             {triages ? `${triages} proved verdict${triages === 1 ? '' : 's'} recorded` : 'No verdicts submitted yet'}
           </p>
         </article>
 
-        <article className="glass-card card-hover rounded-lg p-4">
-          <div className="eyebrow">Calibration</div>
-          <div className="mt-2 font-mono text-2xl font-extrabold text-sd-ink">{calibration}</div>
-          <p className="mt-2 text-[11.5px] text-sd-sec-mid">
+        <article className="p-4">
+          <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-sd-sec-dim">Calibration</div>
+          <div className="mt-1.5 font-mono text-2xl font-semibold text-sd-ink">{calibration}</div>
+          <p className="mt-2 text-[11px] text-sd-sec-mid">
             {triages < 5 ? `${5 - triages} more verdict${5 - triages === 1 ? '' : 's'} to unlock signal` : 'Confidence vs accuracy alignment'}
           </p>
         </article>
@@ -311,39 +303,39 @@ export function HomeView() {
 
       {/* ---------------- Ranked Do-Now Focus Card ---------------- */}
       {firstAction ? (
-        <section data-testid="do-now-panel" className="glass-card overflow-hidden rounded-lg border-l-[3px] border-l-sd-orange-btn p-4 sm:p-5">
+        <section data-testid="do-now-panel" className="rounded-lg border border-sd-line bg-sd-surface p-4 sm:p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Zap className="h-3.5 w-3.5 text-sd-orange-text" />
-                <span className="eyebrow text-sd-orange-text">Recommended next</span>
-                <span className="font-mono text-[11px] text-sd-sec-dim">· {nextActions.length} ranked</span>
+              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
+                <Zap className="h-3.5 w-3.5 text-sd-cobalt-text" />
+                <span className="font-medium text-sd-cobalt-text">Recommended next</span>
+                <span className="text-sd-sec-dim">· {nextActions.length} ranked</span>
               </div>
-              <h2 className="mt-1.5 text-lg font-extrabold tracking-[-0.015em] text-sd-ink">{firstAction.title}</h2>
+              <h2 className="mt-1.5 text-[17px] font-semibold tracking-tight text-sd-ink">{firstAction.title}</h2>
               <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-sd-sec-mid">{firstAction.why}</p>
             </div>
             <div className="flex flex-wrap gap-2 lg:shrink-0">
-              <Button className="h-9 bg-sd-cobalt-btn px-4 text-[12.5px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep" onClick={() => setView(firstAction.view)}>
+              <Button className="h-9 bg-sd-cobalt-btn px-4 text-[12.5px] font-semibold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep" onClick={() => setView(firstAction.view)}>
                 {VIEW_CTA[firstAction.view] ?? 'Open workspace'} <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Button>
-              <Button variant="outline" className="h-9 border-sd-line bg-sd-surface text-[12.5px] font-semibold text-sd-ink hover:border-sd-cobalt" onClick={() => setView('academy')}>
+              <Button variant="outline" className="h-9 border-sd-line bg-sd-surface text-[12.5px] font-medium text-sd-ink hover:bg-sd-surface2" onClick={() => setView('academy')}>
                 Academy
               </Button>
             </div>
           </div>
 
           {nextActions.length > 1 ? (
-            <ol className="mt-4 grid gap-2 border-t border-sd-line/70 pt-3 sm:grid-cols-2">
+            <ol className="mt-4 divide-y divide-sd-line-soft border-t border-sd-line pt-1 sm:grid sm:grid-cols-2 sm:gap-4 sm:divide-y-0 sm:pt-3">
               {nextActions.slice(1, 3).map((a, i) => (
-                <li key={a.id} className="flex items-center justify-between gap-3 rounded-md border border-sd-line/70 bg-sd-surface2/70 px-3 py-2">
+                <li key={a.id} className="flex items-center justify-between gap-3 py-2 sm:rounded-md sm:border sm:border-sd-line-soft sm:bg-sd-surface2/50 sm:px-3">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-sd-surface font-mono text-[10.5px] font-bold text-sd-sec">{i + 2}</span>
+                    <span className="font-mono text-[11px] font-semibold text-sd-sec-dim">{i + 2}</span>
                     <div className="min-w-0">
-                      <div className="truncate text-[12.5px] font-semibold text-sd-ink">{a.title}</div>
+                      <div className="truncate text-[12.5px] font-medium text-sd-ink">{a.title}</div>
                       <p className="truncate text-[11px] text-sd-sec-mid">{a.why}</p>
                     </div>
                   </div>
-                  <Button size="sm" variant="ghost" className="h-8 shrink-0 px-2 text-[11.5px] font-semibold text-sd-cobalt-text hover:text-sd-ink" onClick={() => setView(a.view)}>
+                  <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-[11.5px] font-medium text-sd-cobalt-text hover:text-sd-ink" onClick={() => setView(a.view)}>
                     Go <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
                   </Button>
                 </li>
@@ -470,8 +462,8 @@ export function HomeView() {
                 type="button"
                 onClick={() => runStep(s.run)}
                 className={cn(
-                  'card-hover glass-card group rounded-lg p-4 text-left',
-                  done && 'border-sd-mint/45',
+                  'group rounded-lg border bg-sd-surface p-4 text-left transition-colors hover:border-sd-sec-dim',
+                  done ? 'border-sd-mint/45' : 'border-sd-line',
                 )}
               >
                 <div className="flex items-center justify-between">

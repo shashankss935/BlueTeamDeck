@@ -124,7 +124,15 @@ const ACTOR_TEXT: Record<string, string> = {
 
 function IncidentDetail({ inc }: { inc: Incident }) {
   const { act, alerts, selectAlert, setView, setQueueSearch, setTriageFilter, loadAlertDetail } = useSoc(
-    useShallow((s) => ({ act: s.act, alerts: s.alerts, selectAlert: s.selectAlert, setView: s.setView, setQueueSearch: s.setQueueSearch, setTriageFilter: s.setTriageFilter, loadAlertDetail: s.loadAlertDetail })),
+    useShallow((s) => ({
+      act: s.act,
+      alerts: s.alerts,
+      selectAlert: s.selectAlert,
+      setView: s.setView,
+      setQueueSearch: s.setQueueSearch,
+      setTriageFilter: s.setTriageFilter,
+      loadAlertDetail: s.loadAlertDetail,
+    })),
   )
   const [lessons, setLessons] = useState(inc.lessons)
   const [comment, setComment] = useState('')
@@ -598,7 +606,9 @@ function IncidentListItem({ inc, selected, onClick, related }: { inc: Incident; 
 /* ---------------- v33: manual incident creation ---------------- */
 
 function NewIncidentForm({ onDone }: { onDone: () => void }) {
-  const { act, alerts, selectIncident } = useSoc(useShallow((s) => ({ act: s.act, alerts: s.alerts, selectIncident: s.selectIncident })))
+  const { act, alerts, selectIncident } = useSoc(
+    useShallow((s) => ({ act: s.act, alerts: s.alerts, selectIncident: s.selectIncident })),
+  )
   const [title, setTitle] = useState('')
   const [severity, setSeverity] = useState<string>('High')
   const [linkSearch, setLinkSearch] = useState('')
@@ -723,7 +733,16 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
 
 export function IncidentsView() {
   const { incidents, selectedIncidentId, selectIncident, alerts, selectAlert, setView, setQueueSearch, setTriageFilter } = useSoc(
-    useShallow((s) => ({ incidents: s.incidents, selectedIncidentId: s.selectedIncidentId, selectIncident: s.selectIncident, alerts: s.alerts, selectAlert: s.selectAlert, setView: s.setView, setQueueSearch: s.setQueueSearch, setTriageFilter: s.setTriageFilter })),
+    useShallow((s) => ({
+      incidents: s.incidents,
+      selectedIncidentId: s.selectedIncidentId,
+      selectIncident: s.selectIncident,
+      alerts: s.alerts,
+      selectAlert: s.selectAlert,
+      setView: s.setView,
+      setQueueSearch: s.setQueueSearch,
+      setTriageFilter: s.setTriageFilter,
+    })),
   )
   const [creating, setCreating] = useState(false)
   const selected = incidents.find((i) => i.id === selectedIncidentId) ?? null

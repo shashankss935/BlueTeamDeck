@@ -184,7 +184,7 @@ export function ColdcaseView() {
             <div
               key={c.id}
               className={cn(
-                'glass-card card-hover relative overflow-hidden rounded-xl p-3.5',
+                'border border-sd-line bg-sd-surface transition-colors hover:border-sd-sec-dim relative overflow-hidden rounded-xl p-3.5',
                 c.status === 'reopened' && 'border-sd-cobalt-deep/30',
                 c.status === 'resolved' && 'opacity-70',
               )}

@@ -54,7 +54,7 @@ const SUGGESTIONS: Partial<Record<SocView, string[]>> = {
   frameworks: ['Explain lateral movement like an L1', 'How do Kill Chain and ATT&CK relate?'],
 }
 
-interface Msg { role: 'user' | 'assistant'; content: string; provider?: string }
+interface Msg { role: 'user' | 'assistant'; content: string; provider?: string; model?: string }
 
 export function CopilotDrawer() {
   // v211 PERF: selective subscription — the drawer re-rendered on every
@@ -144,7 +144,7 @@ export function CopilotDrawer() {
         if (out.data.navigate) { stopAllSpeech(); useSoc.getState().setView(out.data.navigate as SocView); window.scrollTo({ top: 0 }) }
         appendAssistantTurn({ role: 'assistant', content: out.data.reply, provider: out.data.provider })
         writeAssistantDialogueState(out.data.dialogueState)
-        setMsgs((m) => [...m, { role: 'assistant', content: out.data!.reply, provider: out.data!.provider }])
+        setMsgs((m) => [...m, { role: 'assistant', content: out.data!.reply, provider: out.data!.provider, model: out.data!.model }])
       } else {
         setError(out.error ?? 'The copilot could not answer — try again in a moment.')
       }
@@ -160,16 +160,11 @@ export function CopilotDrawer() {
       <button
         onClick={() => setOpen(true)}
         aria-label="Open AI copilot (Ctrl+J)"
-        // NOTE: no .tip here — .tip's unlayered `position: relative` would
-        // override .fixed and pin the orb at the top-left corner.
-        // v82: docked, not floating — a small muted spark in the corner at
-        // 60% opacity; brightens and names itself on hover so it stays
-        // discoverable without competing with the workspace. ⌘J still works.
-        className="group press fixed bottom-4 right-4 z-40 flex h-8 w-8 items-center justify-center rounded-full border border-sd-line bg-sd-base/70 text-sd-sec-mid opacity-60 shadow-none transition-all hover:scale-110 hover:border-sd-cobalt-deep/40 hover:bg-sd-base/90 hover:text-sd-cobalt-text hover:opacity-100"
+        className="group press fixed bottom-[calc(max(env(safe-area-inset-bottom),4.75rem)+0.25rem)] right-4 z-40 flex h-9 w-9 items-center justify-center rounded-full border border-sd-line bg-sd-surface text-sd-sec-mid shadow-sm transition-colors hover:border-sd-sec-dim hover:text-sd-ink sm:bottom-[4.75rem] sm:right-5"
         title="AI Copilot — ⌘J"
       >
-        <Sparkles className="h-3.5 w-3.5" />
-        <span className="pointer-events-none absolute right-9 hidden whitespace-nowrap rounded border border-sd-line bg-sd-surface/95 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-sd-sec-strong shadow-sm group-hover:block">
+        <Sparkles className="h-4 w-4" />
+        <span className="pointer-events-none absolute right-11 hidden whitespace-nowrap rounded border border-sd-line bg-sd-surface px-2 py-0.5 text-[10px] font-medium text-sd-ink group-hover:block">
           AI Copilot ⌘J
         </span>
       </button>
@@ -180,7 +175,7 @@ export function CopilotDrawer() {
 
   return (
     <aside
-      className="glass fixed bottom-0 right-0 top-0 z-40 flex w-full max-w-[420px] flex-col border-l"
+      className="fixed bottom-0 right-0 top-0 z-[60] flex w-full max-w-[420px] flex-col border-l border-sd-line bg-sd-surface"
       role="dialog"
       aria-label="AI Copilot"
     >
@@ -188,10 +183,10 @@ export function CopilotDrawer() {
       <div className="flex items-center gap-2 border-b border-sd-line px-4 py-3">
         <Sparkles className="h-4 w-4 text-sd-cobalt-text" />
         <div className="flex-1 leading-tight">
-          <div className="text-[13px] font-bold text-sd-ink">BlueTeamDeck Assistant — one brain, voice + text</div>
-          <div className="text-[10px] text-sd-sec-mid">context: {view} {view === 'triage' && selectedAlertId ? `· alert ${selectedAlertId}` : ''}</div>
+          <div className="text-[13px] font-semibold text-sd-ink">BlueTeamDeck Assistant</div>
+          <div className="font-mono text-[10px] text-sd-sec-dim">context: {view} {view === 'triage' && selectedAlertId ? `· ${selectedAlertId}` : ''}</div>
         </div>
-        <button onClick={() => setOpen(false)} className="press rounded p-1.5 text-sd-sec-mid hover:text-sd-ink-2" aria-label="Close copilot (Esc)">
+        <button onClick={() => setOpen(false)} className="press rounded p-1.5 text-sd-sec-mid hover:bg-sd-surface2 hover:text-sd-ink" aria-label="Close copilot (Esc)">
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -200,8 +195,8 @@ export function CopilotDrawer() {
       <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {msgs.length === 0 ? (
           <div className="pt-6 text-center">
-            <Sparkles className="mx-auto h-7 w-7 text-sd-cobalt-text/60" />
-            <p className="mt-2 text-[13px] font-semibold text-sd-ink-2">Your SOC copilot is on shift</p>
+            <Sparkles className="mx-auto h-6 w-6 text-sd-sec-dim" />
+            <p className="mt-2 text-[13px] font-semibold text-sd-ink">Your SOC copilot is on shift</p>
             <p className="mx-auto mt-1 max-w-[300px] text-[11.5px] leading-relaxed text-sd-sec-mid">
               I can see the live queue ({metrics?.openAlerts ?? 0} open), your progress ({progress?.xp ?? 0} XP) and the alert you are triaging.
               Ask anything, or say open Academy / open Alert Triage — I answer and open every module. I teach, I never spoil a graded verdict.
@@ -211,15 +206,15 @@ export function CopilotDrawer() {
           msgs.map((m, i) => (
             <div key={i} className={cn('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
               <div className={cn(
-                'max-w-[92%] whitespace-pre-wrap rounded-xl px-3 py-2 text-[12.5px] leading-relaxed',
+                'max-w-[92%] whitespace-pre-wrap rounded-lg px-3 py-2 text-[12.5px] leading-relaxed',
                 m.role === 'user'
-                  ? 'bg-sd-cobalt/15 text-sd-ink-2'
-                  : 'border border-sd-line bg-sd-surface/80 text-sd-ink-2',
+                  ? 'bg-sd-surface2 text-sd-ink'
+                  : 'border border-sd-line bg-sd-base text-sd-ink-2',
               )}>
                 {m.content}
                 {m.role === 'assistant' && m.provider ? (
-                  <div className="mt-1 font-mono text-[9px] uppercase text-sd-sec-dim">
-                    {m.provider === 'nvidia' ? 'AI enrichment · Nemotron' : m.provider === 'deterministic' ? 'offline answer' : m.provider === 'guide-off' ? 'guide off' : 'AI enrichment'}
+                  <div className="mt-1 font-mono text-[9.5px] text-sd-sec-dim">
+                    {m.provider === 'deterministic' ? 'offline answer' : m.provider === 'guide-off' ? 'guide off' : m.model ? `${m.provider} · ${m.model}` : m.provider}
                   </div>
                 ) : null}
               </div>

@@ -6,7 +6,7 @@
 // entries, and the dedup provenance (each NEAR_DUPLICATE carries
 // its differentiator in the template's `why`).
 // ============================================================
-import { type KeyMeta, mergeKeyMeta } from './evidence'
+import { type KeyMeta, mergeKeyMeta, EMAIL_V79_KEYS } from './evidence'
 import { registerPatternFit } from './level-fit'
 import { BATCH602_TEMPLATES } from './catalogue-v602-intelwave'
 
@@ -35,6 +35,7 @@ export const BATCH602_META: Record<string, KeyMeta> = {
 }
 
 mergeKeyMeta(BATCH602_META)
+EMAIL_V79_KEYS.add('mail-llm-thread-hijack')
 
 // level-fit registration — band-consistent (same contract as v215):
 // L1 band → L1, L2 → L2, L3_BASIC/L3_DEEP → L3.

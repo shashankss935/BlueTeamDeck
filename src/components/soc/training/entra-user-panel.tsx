@@ -118,7 +118,7 @@ export function EntraUserPanel({ username, entity, identity, hr, onClose }: Entr
         {/* ============ directory header ============ */}
         <div className="sticky top-0 z-10 border-b border-sd-sevlow/25 bg-sd-base/95 px-4 py-3 backdrop-blur">
           <div className="flex items-start gap-3">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-sd-sevlow-deep/30 bg-gradient-to-br from-sd-sevlow/25 to-sd-cobalt/15 font-mono text-sm font-black text-sd-sevlow">{me.initials}</div>
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-sd-sevlow-deep/30 bg-sd-surface2 font-mono text-sm font-black text-sd-sevlow">{me.initials}</div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-sm font-bold text-sd-ink">{me.display}</span>

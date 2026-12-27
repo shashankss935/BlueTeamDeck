@@ -26,6 +26,7 @@ import {
   resolveAsrModel, resolveTtsModel, NVIDIA_FLEET_PROBE_IDS,
   noteNvidiaModelResult, isNvidiaModelBroken, nvidiaChainStatus,
   resolveKimiConfig, resolveMinimaxConfig, resolveGlmAliasStatus,
+  resolveNvidiaKeyPool, resolveActiveNvidiaKey,
   __resetNvidiaModelStateForTests,
 } from '../src/lib/soc/nvidia-models'
 import {
@@ -36,7 +37,15 @@ import { GET as fleetGET } from '../src/app/api/soc/admin/ai-fleet/route'
 import { GET as voiceCheckGET } from '../src/app/api/soc/interview/voice-check/route'
 
 const saved = { ...process.env }
-beforeEach(() => { __resetNvidiaModelStateForTests(); __resetNvidiaStateForTests(); resetAiProviderStateForTest() })
+beforeEach(() => {
+  __resetNvidiaModelStateForTests()
+  __resetNvidiaStateForTests()
+  resetAiProviderStateForTest()
+  delete process.env.NVIDIA_API_KEY
+  delete process.env.GLM_API_KEY
+  delete process.env.KIMI_API_KEY
+  delete process.env.MINIMAX_API_KEY
+})
 afterEach(() => { process.env = { ...saved } })
 
 // ------------------------------------------------------------
@@ -297,7 +306,7 @@ describe('v255 fleet-check route: admin wall + honest shapes', () => {
     expect(res.status).toBe(200)
     const j = (await res.json()) as { configured: boolean; reason?: string; chains: { chatDeep: string[] }; partners?: Record<string, unknown> }
     expect(j.configured).toBeFalse()
-    expect(j.reason).toContain('NVIDIA_API_KEY not set')
+    expect(j.reason).toMatch(/NVIDIA_API_KEY.*not set/)
     expect(j.chains.chatDeep.length).toBeGreaterThan(0)
     expect(j.partners).toBeDefined()
   })
@@ -349,5 +358,33 @@ describe('v255 nvidiaChainStatus & UI hygiene', () => {
       if (/NVIDIA_API_KEY|GLM_API_KEY|KIMI_API_KEY|MINIMAX_API_KEY|integrate\.api\.nvidia\.com/.test(c)) hits.push(f)
     }
     expect(hits).toEqual([])
+  })
+})
+
+describe('v255 key pool: GLM/KIMI nvapi- fallback & rotation', () => {
+  const k1 = ['nvapi', 'glm-test-111'].join('-')
+  const k2 = ['nvapi', 'kimi-test-222'].join('-')
+  test('prefers NVIDIA_API_KEY, falls back to deduplicated nvapi- keys in GLM/KIMI/MINIMAX', () => {
+    process.env.GLM_API_KEY = k1
+    process.env.KIMI_API_KEY = k2
+    process.env.MINIMAX_API_KEY = k1 // duplicate value skipped
+    const pool = resolveNvidiaKeyPool()
+    expect(pool.map((p) => p.envName)).toEqual(['GLM_API_KEY', 'KIMI_API_KEY'])
+    expect(resolveActiveNvidiaKey()?.envName).toBe('GLM_API_KEY')
+  })
+
+  test('rotates to next distinct key on HTTP 429 quota without losing the request', async () => {
+    process.env.GLM_API_KEY = k1
+    process.env.KIMI_API_KEY = k2
+    const auths: string[] = []
+    const fetchImpl = (async (_u: string, init: RequestInit) => {
+      const h = (init.headers ?? {}) as Record<string, string>
+      auths.push(h.Authorization ?? h.authorization ?? '')
+      if (auths.length === 1) return new Response(JSON.stringify({ error: 'rate limit' }), { status: 429 })
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'rotated ok' } }] }), { status: 200 })
+    }) as typeof fetch
+    const r = await nvidiaChatText({ system: 's', user: 'u' }, { fetchImpl })
+    expect(r.ok).toBeTrue()
+    expect(auths).toEqual([`Bearer ${k1}`, `Bearer ${k2}`])
   })
 })
