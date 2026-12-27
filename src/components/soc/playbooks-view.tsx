@@ -14,10 +14,11 @@
 // ============================================================
 
 import { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { PLAYBOOKS, type CustomPlaybookMeta } from '@/lib/soc/playbooks'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { PlaybookAdvisorData } from '@/lib/soc/ai-tasks'
+import type {  PlaybookAdvisorData  } from '@/lib/soc/ai-task-types'
 import { Panel, EmptyState, SeverityBadge, timeAgo } from './bits'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -55,7 +56,7 @@ function saveRuns(r: Record<string, RunRecord>) {
 interface DraftStep { title: string; description: string }
 
 export function PlaybooksView() {
-  const { playbooks, act, alerts, setView, setQueueSearch } = useSoc()
+  const { playbooks, act, alerts, setView, setQueueSearch } = useSoc(useShallow((s) => ({ playbooks: s.playbooks, act: s.act, alerts: s.alerts, setView: s.setView, setQueueSearch: s.setQueueSearch })))
   // v42: AI SOAR coverage advisor — server matches the catalog against
   // the live open queue and coaches coverage gaps
   const advisor = useAiTask<PlaybookAdvisorData>('playbook-advisor')
