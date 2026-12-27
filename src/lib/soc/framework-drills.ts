@@ -539,7 +539,7 @@ export const DRILL_UKC: DrillSpec = {
     {
       prompt: 'Mar 06: the loader resets the local audit policy and clears PowerShell operational logs before staging.',
       answer: 1,
-      why: 'Defense Evasion (In, phase 7) — and in ATT&CK v19 terms: Defense Impairment (TA0112). Log tampering is both concealment and deniability; treat it as an escalation trigger, never tuning noise.',
+      why: 'Defense Evasion (In, phase 7) — and in ATT&CK v20 terms: Defense Impairment (TA0112). Log tampering is both concealment and deniability; treat it as an escalation trigger, never tuning noise.',
     },
     {
       prompt: 'Mar 06: net view /all, nltest /domain_trusts, and BloodHound-style enumeration of share permissions.',

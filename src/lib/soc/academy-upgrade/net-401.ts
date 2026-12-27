@@ -2,7 +2,7 @@
 // CyberRange SOC — Academy 2026 currency upgrade · NET-401
 // (Networking Mastery for SOC Analysts)
 //
-// Researched Nov 2026 against primary reporting: ATT&CK v18
+// Researched Nov 2026 against primary reporting: ATT&CK v20
 // (Oct 28 2025; major line now v20.1, Oct 13 2026) and its
 // technique pages (T1562.013, T1090.004, T1572, the T1048
 // family), w3techs' November 2026 HTTP/3 adoption count (40.8%
@@ -48,7 +48,7 @@ export const NET401_UPGRADE: TrackUpgrade = {
     },
     'net-03': {
       h: '2026 reality check',
-      md: `The NAT timestamp-plus-port join still attributes wire sightings to machines, but the 2026 channels add a second join: Threat Horizons' OAuth-token cases mean the "which machine" answer no longer implies "whose credentials." A stolen token exfiltrates Salesforce data from a workstation's sanctioned TLS session, so pair the NAT table with SaaS audit logs before naming an actor. And ATT&CK v18 (Oct 2025) added T1562.013 — Disable/Modify Network Device Firewall — so device config changes now carry a technique number: "the firewall saw nothing" deserves a config-diff and change-ticket check before it becomes an alibi.`,
+      md: `The NAT timestamp-plus-port join still attributes wire sightings to machines, but the 2026 channels add a second join: Threat Horizons' OAuth-token cases mean the "which machine" answer no longer implies "whose credentials." A stolen token exfiltrates Salesforce data from a workstation's sanctioned TLS session, so pair the NAT table with SaaS audit logs before naming an actor. And ATT&CK v20 (Oct 2025) added T1562.013 — Disable/Modify Network Device Firewall — so device config changes now carry a technique number: "the firewall saw nothing" deserves a config-diff and change-ticket check before it becomes an alibi.`,
     },
     'net-04': {
       h: '2026 reality check',
@@ -56,7 +56,7 @@ export const NET401_UPGRADE: TrackUpgrade = {
     },
     'net-05': {
       h: '2026 reality check',
-      md: `ATT&CK v18 (Oct 2025) added twelve Enterprise techniques and touched none of the DNS ones — T1071.004 (DNS) and the T1568 family (fast flux, DGA, DNS calculation) remain the standing anchors, which is the catalog telling you this lesson did not age out. What did move: T1572 (Protocol Tunneling) now cites DNS-over-HTTPS tunneling on its page, and DigiCert/Vercara's July 2025 analysis put DoH at roughly 13.7 percent of global DNS traffic and growing. So extend the tunneling hunt: the tunnel may ride HTTPS toward a sanctioned-looking resolver instead of TXT toward a strange nameserver — same label-length, entropy and per-host-volume math, new wrapper.`,
+      md: `ATT&CK v20 (Oct 2025) added twelve Enterprise techniques and touched none of the DNS ones — T1071.004 (DNS) and the T1568 family (fast flux, DGA, DNS calculation) remain the standing anchors, which is the catalog telling you this lesson did not age out. What did move: T1572 (Protocol Tunneling) now cites DNS-over-HTTPS tunneling on its page, and DigiCert/Vercara's July 2025 analysis put DoH at roughly 13.7 percent of global DNS traffic and growing. So extend the tunneling hunt: the tunnel may ride HTTPS toward a sanctioned-looking resolver instead of TXT toward a strange nameserver — same label-length, entropy and per-host-volume math, new wrapper.`,
     },
     'net-06': {
       h: '2026 reality check',
@@ -64,7 +64,7 @@ export const NET401_UPGRADE: TrackUpgrade = {
     },
     'net-07': {
       h: '2026 reality check',
-      md: `The network device itself got a technique number. ATT&CK v18 (Oct 2025) added T1562.013 — Disable/Modify Network Device Firewall — formalizing what incident reports kept showing: attackers now play for the referee, and the catalog's current major line has moved on to v20.1 (Oct 2026). Architectural consequence: the management plane (SSH and console access to firewalls, switches, routers) is a zone of its own — restrict it, log it, diff configs, and alert on ACL or logging changes like rule changes. Segmentation math is unchanged; "the firewall didn't log it" now needs a tamper check before it becomes a conclusion.`,
+      md: `The network device itself got a technique number. ATT&CK v20 (Oct 2025) added T1562.013 — Disable/Modify Network Device Firewall — formalizing what incident reports kept showing: attackers now play for the referee, and the catalog's current major line has moved on to v20.1 (Oct 2026). Architectural consequence: the management plane (SSH and console access to firewalls, switches, routers) is a zone of its own — restrict it, log it, diff configs, and alert on ACL or logging changes like rule changes. Segmentation math is unchanged; "the firewall didn't log it" now needs a tamper check before it becomes a conclusion.`,
     },
     'net-08': {
       h: '2026 reality check',
@@ -108,7 +108,7 @@ export const NET401_UPGRADE: TrackUpgrade = {
     },
     'net-18': {
       h: '2026 reality check',
-      md: `Routing-layer trust got a technique number. ATT&CK v18 (Oct 2025) added T1562.013 — Disable/Modify Network Device Firewall — putting attacks on the filtering and routing layer itself into the Enterprise catalog, and the major line has since advanced to v20.1 (Oct 2026): review technique-coverage mappings each release, not yearly. Fast flux (T1568.001) stays anchored for the resolve-churn you already hunt. Differently: BGP/OSPF anomalies and device config changes now triage like endpoint tampering — pull change tickets, routing diffs and management-plane auth logs before declaring "the path is fine, the host is lying."`,
+      md: `Routing-layer trust got a technique number. ATT&CK v20 (Oct 2025) added T1562.013 — Disable/Modify Network Device Firewall — putting attacks on the filtering and routing layer itself into the Enterprise catalog, and the major line has since advanced to v20.1 (Oct 2026): review technique-coverage mappings each release, not yearly. Fast flux (T1568.001) stays anchored for the resolve-churn you already hunt. Differently: BGP/OSPF anomalies and device config changes now triage like endpoint tampering — pull change tickets, routing diffs and management-plane auth logs before declaring "the path is fine, the host is lying."`,
     },
     'net-19': {
       h: '2026 reality check',
@@ -136,15 +136,15 @@ export const NET401_UPGRADE: TrackUpgrade = {
     },
     'net-25': {
       h: '2026 reality check',
-      md: `Deception extended to the channels 2026 attackers actually use: identity and sanctioned services. DDDR's 78 percent cloud-identity figure makes fake OAuth grants, decoy service principals and honeytokened SaaS accounts the cloud-era canaries — any touch is signal, the same near-zero false-positive math as a wire tripwire. Keep the network layer: canary DNS records and tripwire subnets still catch the recon that precedes cloud-identity abuse, and neither ATT&CK v18 nor v20.1 retired a single deception-relevant technique. The design rule survives intact — place canaries where only an intruder's next step touches them, on the wire and in the grant list alike.`,
+      md: `Deception extended to the channels 2026 attackers actually use: identity and sanctioned services. DDDR's 78 percent cloud-identity figure makes fake OAuth grants, decoy service principals and honeytokened SaaS accounts the cloud-era canaries — any touch is signal, the same near-zero false-positive math as a wire tripwire. Keep the network layer: canary DNS records and tripwire subnets still catch the recon that precedes cloud-identity abuse, and neither ATT&CK v20 nor v20.1 retired a single deception-relevant technique. The design rule survives intact — place canaries where only an intruder's next step touches them, on the wire and in the grant list alike.`,
     },
     'net-26': {
       h: '2026 reality check',
-      md: `An honest 2026 update: neither ATT&CK v18 nor the current v20.1 line added wireless-specific techniques, and the rogue-AP/evil-twin playbook is unchanged — the threat matured on other wires. What crosses the air changed: QUIC/HTTP3 sits on 40.8 percent of all websites (w3techs, Nov 2026), so traffic mirrored at the controller or captured at the wireless edge is increasingly UDP/443 whose SNI shows only inside the QUIC Initial (server_name in Zeek's quic.log). Differently: wireless sensor health now includes QUIC-capable dissection, and "no TLS observed" on the wireless edge needs the same UDP/443 check the wired lessons teach before it means anything.`,
+      md: `An honest 2026 update: neither ATT&CK v20 nor the current v20.1 line added wireless-specific techniques, and the rogue-AP/evil-twin playbook is unchanged — the threat matured on other wires. What crosses the air changed: QUIC/HTTP3 sits on 40.8 percent of all websites (w3techs, Nov 2026), so traffic mirrored at the controller or captured at the wireless edge is increasingly UDP/443 whose SNI shows only inside the QUIC Initial (server_name in Zeek's quic.log). Differently: wireless sensor health now includes QUIC-capable dissection, and "no TLS observed" on the wireless edge needs the same UDP/443 check the wired lessons teach before it means anything.`,
     },
     'net-27': {
       h: '2026 reality check',
-      md: `Validation targets grew. Craft UDP/443 sessions whose Initial carries a real ClientHello and prove your sensors populate quic.log — version, server_name, client_protocol — rather than bare conn.log UDP rows; replay TLS ClientHellos with shuffled cipher orders and confirm the pipeline matches JA4's a_b_c partial format instead of breaking, because fingerprints churn roughly yearly as TLS libraries update. And ATT&CK v18's T1562.013 (Disable/Modify Network Device Firewall) is scriptable validation: exercise the config-diff alert and the management-plane alert, not just the sensor. Control: change windows, isolated ranges, never production — the etiquette is unchanged.`,
+      md: `Validation targets grew. Craft UDP/443 sessions whose Initial carries a real ClientHello and prove your sensors populate quic.log — version, server_name, client_protocol — rather than bare conn.log UDP rows; replay TLS ClientHellos with shuffled cipher orders and confirm the pipeline matches JA4's a_b_c partial format instead of breaking, because fingerprints churn roughly yearly as TLS libraries update. And ATT&CK v20's T1562.013 (Disable/Modify Network Device Firewall) is scriptable validation: exercise the config-diff alert and the management-plane alert, not just the sensor. Control: change windows, isolated ranges, never production — the etiquette is unchanged.`,
     },
     'net-28': {
       h: '2026 reality check',

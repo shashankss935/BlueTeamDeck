@@ -10,7 +10,7 @@
 // business-email impersonation attempts, 89-95% of phishing
 // attachments ending in credential theft), the Resemble AI 2025
 // deepfake incident report (1,567 incidents, $1.28B losses),
-// MITRE ATT&CK v18 (Oct 28 2025) and v19 (Apr 28 2026) including
+// MITRE ATT&CK v20 (Oct 28 2025) and v19 (Apr 28 2026) including
 // T1566.004 Spearphishing Voice and T1550.004 Web Session Cookie,
 // NIST SP 800-61r3 (Apr 2025), CISA AA24-109A, Verizon DBIR 2025
 // and the Microsoft StealC/Amadey 48-72h intrusion-window finding.
@@ -76,7 +76,7 @@ export const SOC101_UPGRADE: TrackUpgrade = {
     },
     'l1-08': {
       h: '2026 reality check',
-      md: `ATT&CK v18 (October 28, 2025) rebuilt the detection layer your rules map to: technique pages now carry structured Detection Strategies (691 in Enterprise) and Analytics (1,739) instead of prose detections, and Data Sources were deprecated. Nothing in the filter-aggregate-threshold-enrich mantra changes — the queries run the same way — but the vocabulary detection engineering uses to describe what a rule detects moved. When your false-positive reason codes feed a tune-up, expect to reference strategy and analytics objects rather than a data source; the analyst who speaks the new schema is the one whose tuning requests get implemented first.`,
+      md: `ATT&CK v20 (October 28, 2025) rebuilt the detection layer your rules map to: technique pages now carry structured Detection Strategies (691 in Enterprise) and Analytics (1,739) instead of prose detections, and Data Sources were deprecated. Nothing in the filter-aggregate-threshold-enrich mantra changes — the queries run the same way — but the vocabulary detection engineering uses to describe what a rule detects moved. When your false-positive reason codes feed a tune-up, expect to reference strategy and analytics objects rather than a data source; the analyst who speaks the new schema is the one whose tuning requests get implemented first.`,
     },
     'l1-09': {
       h: '2026 reality check',
@@ -104,7 +104,7 @@ export const SOC101_UPGRADE: TrackUpgrade = {
     },
     'l1-15': {
       h: '2026 reality check',
-      md: `ATT&CK v19 (April 28, 2026) named the AI stages: T1682 Query Public AI Services, T1683 Generate Content, and T1684 Social Engineering (sub-techniques .001 Impersonation, .002 Email Spoofing). T1566.004 Spearphishing Voice is a pre-existing page v19 refreshed — it stays under Phishing (Initial Access); ATT&CK has no Delivery tactic, the phone call fills the KILL CHAIN's Delivery stage, and v19's real tactic change split Defense Evasion into Stealth + Defense Impairment. The model's lesson aged well: credential intrusions still skip Exploitation and Installation. Your label-plus-evidence habit is unchanged — which stage, which artifact — but expect kill-chain Delivery evidence as an Entra sign-in or help-desk ticket, not just a mailbox event.`,
+      md: `ATT&CK v20 (April 28, 2026) named the AI stages: T1682 Query Public AI Services, T1683 Generate Content, and T1684 Social Engineering (sub-techniques .001 Impersonation, .002 Email Spoofing). T1566.004 Spearphishing Voice is a pre-existing page v19 refreshed — it stays under Phishing (Initial Access); ATT&CK has no Delivery tactic, the phone call fills the KILL CHAIN's Delivery stage, and v19's real tactic change split Defense Evasion into Stealth + Defense Impairment. The model's lesson aged well: credential intrusions still skip Exploitation and Installation. Your label-plus-evidence habit is unchanged — which stage, which artifact — but expect kill-chain Delivery evidence as an Entra sign-in or help-desk ticket, not just a mailbox event.`,
     },
     'l1-16': {
       h: '2026 reality check',
@@ -128,7 +128,7 @@ export const SOC101_UPGRADE: TrackUpgrade = {
     },
     'l1-21': {
       h: '2026 reality check',
-      md: `OWASP's 2025 Top 10 release candidate promotes what your queue already shows: A03 Software Supply Chain Failures joins the list as fake-but-polished packages and AI-generated repositories — Lumma's distribution trick of choice — hunt developers through their dependencies. Your triage depth is unchanged: decode URLs, read response codes as testimony, refuse to close IDOR-shaped alerts as user error. Add the supply-chain shape: a build system pulling an unexpected new package is T1677 Poisoned Pipeline Execution territory, ATT&CK v18's headline addition. A WAF block still proves interest rather than safety, and a fresh dependency still proves nothing at all.`,
+      md: `OWASP's 2025 Top 10 release candidate promotes what your queue already shows: A03 Software Supply Chain Failures joins the list as fake-but-polished packages and AI-generated repositories — Lumma's distribution trick of choice — hunt developers through their dependencies. Your triage depth is unchanged: decode URLs, read response codes as testimony, refuse to close IDOR-shaped alerts as user error. Add the supply-chain shape: a build system pulling an unexpected new package is T1677 Poisoned Pipeline Execution territory, ATT&CK v20's headline addition. A WAF block still proves interest rather than safety, and a fresh dependency still proves nothing at all.`,
     },
     'l1-22': {
       h: '2026 reality check',
@@ -136,11 +136,11 @@ export const SOC101_UPGRADE: TrackUpgrade = {
     },
     'l1-23': {
       h: '2026 reality check',
-      md: `The prioritization hierarchy aged well: KEV held roughly 1,739 exploited-vulnerability entries by October 2026, and Verizon's 2025 DBIR puts exploitation at 20% of breaches, behind credential abuse at 22% — together explaining why your patch queue and your identity queue are the same war. Read the CVSS vector, chase KEV over raw score, and keep the honest-limits rule: a patch closes the vulnerability and evicts nobody. ATT&CK v18 added T1677 Poisoned Pipeline Execution, a reminder that CI/CD is now attack surface — vulnerability management expands from servers to build systems, and your alert questions follow it there.`,
+      md: `The prioritization hierarchy aged well: KEV held roughly 1,739 exploited-vulnerability entries by October 2026, and Verizon's 2025 DBIR puts exploitation at 20% of breaches, behind credential abuse at 22% — together explaining why your patch queue and your identity queue are the same war. Read the CVSS vector, chase KEV over raw score, and keep the honest-limits rule: a patch closes the vulnerability and evicts nobody. ATT&CK v20 added T1677 Poisoned Pipeline Execution, a reminder that CI/CD is now attack surface — vulnerability management expands from servers to build systems, and your alert questions follow it there.`,
     },
     'l1-24': {
       h: '2026 reality check',
-      md: `This lesson became the front page. ATT&CK v19 gave voice phishing its own technique (T1566.004), Microsoft's 2025-2026 reporting found 93% of vishing calls kept victims on the line until compromise, and Resemble AI documented 1,567 verified deepfake incidents with $1.28B in documented losses across 2025 — the cloned-executive call is no longer hypothetical. The MFA-fatigue and SIM-swap log signatures you learned are unchanged, and the help desk remains the prime target: Scattered Spider's UK retail campaign was vishing plus MFA resets, ending in four arrests. Your report ritual — thank, capture, reset, revoke sessions, check inbox rules — is the whole defense.`,
+      md: `This lesson became the front page. ATT&CK v20 gave voice phishing its own technique (T1566.004), Microsoft's 2025-2026 reporting found 93% of vishing calls kept victims on the line until compromise, and Resemble AI documented 1,567 verified deepfake incidents with $1.28B in documented losses across 2025 — the cloned-executive call is no longer hypothetical. The MFA-fatigue and SIM-swap log signatures you learned are unchanged, and the help desk remains the prime target: Scattered Spider's UK retail campaign was vishing plus MFA resets, ending in four arrests. Your report ritual — thank, capture, reset, revoke sessions, check inbox rules — is the whole defense.`,
     },
     'l1-25': {
       h: '2026 reality check',
@@ -163,13 +163,13 @@ export const SOC101_UPGRADE: TrackUpgrade = {
         'Explain how generative AI changed lure volume, polish and delivery while leaving the grammar of social engineering unchanged.',
         'Triage a QR-code phishing (quishing) campaign: decode the QR safely, hunt the decoded domain and name the personal-device visibility gap.',
         'Recognize deepfake vishing and voice-phishing patterns, including help-desk MFA-reset pretexts, and the identity checks they demand.',
-        'Use MITRE ATT&CK v19 AI techniques (T1682 Query Public AI Services, T1683 Generate Content, T1684 AI social engineering) as labels for observed activity.',
+        'Use MITRE ATT&CK v20 AI techniques (T1682 Query Public AI Services, T1683 Generate Content, T1684 AI social engineering) as labels for observed activity.',
         'Identify the lure tells that survive AI polish: urgency without specifics, fresh lookalike domains and synthetic provenance.',
       ],
       sections: [
         {
           h: 'What actually changed — and what did not',
-          md: `The grammar of social engineering is old — authority, urgency, secrecy, channel switching. What changed is the factory. Microsoft's Digital Defense Report for the 2025-2026 period counts **145M+ QR-code phishing (quishing) attempts**, finds **93% of vishing attackers kept at least one target on the line for 20+ seconds — long enough to run the social-engineering script**, and logs **46M+ business-email impersonation attacks**; Resemble AI's 2025 report documents **1,567 verified deepfake incidents with $1.28B in documented losses**. MITRE ATT&CK v19 (April 28, 2026) added the technique vocabulary: **T1682 Query Public AI Services**, **T1683 Generate Content** and **T1684** for AI-assisted social engineering, impersonation and email spoofing. What did not change: the triage loop, the chain habit, header analysis and evidence discipline. The lures are cheaper, faster and better written — which moves detection away from typos and tone, and toward behavior, geometry and provenance.`,
+          md: `The grammar of social engineering is old — authority, urgency, secrecy, channel switching. What changed is the factory. Microsoft's Digital Defense Report for the 2025-2026 period counts **145M+ QR-code phishing (quishing) attempts**, finds **93% of vishing attackers kept at least one target on the line for 20+ seconds — long enough to run the social-engineering script**, and logs **46M+ business-email impersonation attacks**; Resemble AI's 2025 report documents **1,567 verified deepfake incidents with $1.28B in documented losses**. MITRE ATT&CK v20 (April 28, 2026) added the technique vocabulary: **T1682 Query Public AI Services**, **T1683 Generate Content** and **T1684** for AI-assisted social engineering, impersonation and email spoofing. What did not change: the triage loop, the chain habit, header analysis and evidence discipline. The lures are cheaper, faster and better written — which moves detection away from typos and tone, and toward behavior, geometry and provenance.`,
         },
         {
           h: 'Quishing: the QR-code lure',
@@ -193,7 +193,7 @@ export const SOC101_UPGRADE: TrackUpgrade = {
         'Grammar is dead as a tell. Perfectly written urgency is the 2026 default; verify requests out of band through a known channel, never through the contact details inside the message or the call.',
         'Treat every help-desk reset request as an attack-surface decision: callback verification and manager confirmation are the only identity proof a phone call cannot fake.',
         'When a QR was scanned on a personal phone, write the coverage gap into the ticket — corporate telemetry cannot see that credential page, and the gap changes the response.',
-        'Label what you observe with ATT&CK v19 — T1682 for AI-service reconnaissance, T1683 for generated content, T1684 for impersonation — so your escalation speaks the current standard.',
+        'Label what you observe with ATT&CK v20 — T1682 for AI-service reconnaissance, T1683 for generated content, T1684 for impersonation — so your escalation speaks the current standard.',
       ],
       worked: {
         scenario: 'A finance user reports an email from "the payroll platform" containing a PDF with a QR code and no links; the gateway passed it clean. Gateway campaign view shows 14 recipients and 3 PDF opens. One colleague admits scanning the code with a personal phone before reporting. You have the mail gateway, proxy, DNS and Entra sign-in logs.',
