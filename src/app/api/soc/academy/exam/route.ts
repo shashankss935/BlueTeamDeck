@@ -140,7 +140,7 @@ export async function GET(req: NextRequest) {
   }
 
   const seed = newAttemptSeed()
-  const served = buildServedPaper(exam.questions, pbqPool, exam.tier, lvl, seed, previous)
+  const served = buildServedPaper(exam.questions, pbqPool, exam.tier, lvl, seed, previous, mode)
   const questions = mcqWire(exam.questions, served, seed)
   const servedPbqs = served.pbq.map((pid) => pbqPool.find((p) => p.id === pid)!).filter(Boolean)
   const pbqPoints = servedPbqs.reduce((s, p) => s + p.points, 0)
@@ -266,7 +266,7 @@ export async function POST(req: NextRequest) {
   if (!served) {
     // anonymous practice (stateless): the previous set is null and the
     // seed alone rebuilds the paper
-    served = buildServedPaper(exam.questions, pbqPool, exam.tier, level, seed, null)
+    served = buildServedPaper(exam.questions, pbqPool, exam.tier, level, seed, null, mode)
   }
   const servedPbqs = served.pbq.map((pid) => pbqPool.find((p) => p.id === pid)!).filter(Boolean)
   const pbqPoints = servedPbqs.reduce((s, p) => s + p.points, 0)

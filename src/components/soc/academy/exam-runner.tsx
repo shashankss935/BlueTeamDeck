@@ -113,7 +113,7 @@ interface ExamPostResponse {
   message: string
 }
 
-type Phase = 'start' | 'running' | 'review' | 'result'
+type Phase = 'start' | 'cert-entry' | 'running' | 'review' | 'result'
 
 export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => void }) {
   const { progress, user, authReady, refresh, setAcademySeed } = useSoc()
@@ -132,6 +132,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   const [busy, setBusy] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [savedAt, setSavedAt] = useState<number | null>(null)
+  const [certChecks, setCertChecks] = useState({ identity: false, rules: false, noHelp: false })
   const [history, setHistory] = useState<Array<{ id: string; mode: string; status: string; score: number | null; total: number | null; passed: boolean | null; scaledScore: number | null; startedAt: string; durationSec: number | null }> | null>(null)
   const savedRef = useRef<string>('')
   // v47: AI exam debrief on the graded result
@@ -186,6 +187,13 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
     document.documentElement.setAttribute('data-session-live', 'exam')
     return () => document.documentElement.removeAttribute('data-session-live')
   }, [phase])
+
+  useEffect(() => {
+    if (exam?.mode !== 'cert' || (phase !== 'running' && phase !== 'review')) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = 'Certification attempt in progress — leaving may lose time. Answers autosave.' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [exam?.mode, phase])
 
   // ---------------- timers ----------------
   useEffect(() => {
@@ -276,8 +284,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             {best != null ? <Badge className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">best {best}%</Badge> : null}
           </div>
           <p className="mt-2 max-w-3xl text-[12px] leading-relaxed text-sd-sec-mid">
-            Both modes serve the same paper: a performance section first ({examId === 'easy' ? 'four' : 'five–six'} hands-on tasks from a 12-question pool),
-            then 60 scenario MCQs drawn from the full bank. Question order, option order and the served set change every attempt.
+            Practice and certification use separate question banks (0% overlap, limit 10%): performance tasks first ({examId === 'easy' ? 'four' : 'five–six'} hands-on tasks), then 50 scenario MCQs from that mode's own bank. Question and option order change every attempt.
             Pass = the paper-level line (L1 70% · L2 60% · L3 50%) AND ≥60% of the performance points. Scaled score 100–900, pass line 750.
           </p>
 
@@ -308,7 +315,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                 <li>· banks your best score and XP{user ? ' to your account' : ' (sign in to keep it private)'}</li>
               </ul>
             </button>
-            <button onClick={() => startExam('cert')} disabled={busy || !user}
+            <button onClick={() => { setCertChecks({ identity: false, rules: false, noHelp: false }); setPhase('cert-entry') }} disabled={busy || !user}
               className={cn('group rounded-lg border p-4 text-left transition-colors',
                 !user ? 'border-sd-line bg-sd-surface/30 opacity-60' : 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/[0.06] hover:border-sd-sevhigh')}>
               <div className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
@@ -319,6 +326,8 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                 <li>· 90-minute countdown — autosaves and survives a refresh</li>
                 <li>· two failed attempts in a row → 24-hour cooldown</li>
                 <li>· attempt history + scaled score recorded to your account</li>
+                <li>· separate certification bank — not the practice questions</li>
+                <li>· locked exam window, no guide, hints or AI help</li>
                 <li>· the official record your certificate draws from</li>
               </ul>
             </button>
@@ -355,6 +364,29 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             </div>
           ) : null}
         </Panel>
+      </div>
+    )
+  }
+
+
+  if (phase === 'cert-entry') {
+    const ready = certChecks.identity && certChecks.rules && certChecks.noHelp && !!user
+    return (
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-sd-base p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Certification exam entry check">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-sd-sevhigh-btn/40 bg-sd-surface p-6 shadow-2xl">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-sd-ink"><ShieldCheck className="h-5 w-5 text-sd-sevhigh" /> Certification exam — secure entry</h2>
+          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">This opens a separate locked exam window with its own certification question bank. Practice questions are not reused. Timer starts when you begin; answers autosave; two failed attempts in a row cause a 24-hour cooldown.</p>
+          <div className="mt-4 space-y-3 text-[13px] text-sd-sec-strong">
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.identity} onChange={(e) => setCertChecks((c) => ({ ...c, identity: e.target.checked }))} /> I confirm I am signed in on my own account and this attempt is mine.</label>
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.rules} onChange={(e) => setCertChecks((c) => ({ ...c, rules: e.target.checked }))} /> I understand: 90-minute timer, performance tasks first, leave warning, autosave, cooldown after two fails.</label>
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.noHelp} onChange={(e) => setCertChecks((c) => ({ ...c, noHelp: e.target.checked }))} /> No guide, hints, AI coaching or outside help during this attempt.</label>
+          </div>
+          {loadError ? <p className="mt-3 text-[12px] text-sd-sevcrit">{loadError}</p> : null}
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            <Button disabled={!ready || busy} onClick={() => { document.documentElement.requestFullscreen?.().catch(() => {}); startExam('cert') }} className="h-10 bg-sd-sevhigh-btn px-5 text-[13px] font-bold text-white hover:opacity-90"><Lock className="mr-1.5 h-4 w-4" /> Begin certification</Button>
+            <Button variant="outline" onClick={() => setPhase('start')} className="h-10 border-sd-line-soft bg-sd-surface px-4 text-[13px]">Cancel</Button>
+          </div>
+        </div>
       </div>
     )
   }
@@ -629,12 +661,13 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   const pageQs = exam.questions.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
 
   return (
-    <div className="space-y-4">
+    <div className={exam.mode === 'cert' ? 'fixed inset-0 z-50 overflow-y-auto bg-sd-base p-3 sm:p-5' : ''}>
+    <div className="mx-auto max-w-6xl space-y-4">
       {/* sticky exam HUD — timer and section nav stay reachable while scrolling PBQs/MCQs */}
       <div className="glass sticky top-0 z-20 -mx-2 space-y-2 rounded-lg border border-sd-line px-3 py-2.5 shadow-[var(--glass-shadow)] sm:mx-0">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <Button size="sm" variant="outline" className="h-8 border-sd-line bg-sd-surface text-xs hover:text-sd-ink"
-            onClick={() => { if (exam.attemptId) persistDraft(); onBack() }}>
+            onClick={() => { if (exam.mode === 'cert' && !window.confirm('Leave certification attempt? Timer keeps running and answers are autosaved.')) return; if (exam.attemptId) persistDraft(); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); onBack() }}>
             <ChevronLeft className="mr-1 h-3.5 w-3.5" /> Leave
           </Button>
           <div className="flex flex-wrap items-center gap-2">
@@ -753,6 +786,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
           </div>
         </div>
       ) : null}
+    </div>
     </div>
   )
 }

@@ -37,11 +37,15 @@ function permutedIndices(n: number, seed: string): number[] {
  * back of the queue so consecutive attempts overlap as little as
  * the pool allows (C4).
  */
+export type ExamMode = 'practice' | 'cert'
+/** Separate banks: practice uses even bank slots, certification odd slots. Overlap is 0% (limit 10%). */
+export function modeBankIndices(total: number, mode: ExamMode): number[] { return Array.from({length: total}, (_, i) => i).filter((i) => mode === 'practice' ? i % 2 === 0 : i % 2 === 1) }
 export function buildServedPaper(
   bank: ExamQuestion[], pbqPool: Pbq[], tier: string, levelChoice: 'L1' | 'L2' | 'L3' | null,
-  seed: string, previous: ServedPaper | null,
+  seed: string, previous: ServedPaper | null, mode: ExamMode = 'practice',
 ): ServedPaper {
-  const mcqPerm = permutedIndices(bank.length, seed)
+  const allowedMcq = new Set(modeBankIndices(bank.length, mode))
+  const mcqPerm = permutedIndices(bank.length, seed).filter((i) => allowedMcq.has(i))
   const prevMcq = previous ? new Set(previous.mcq) : null
   const mcqOrder: number[] = []
   if (prevMcq) {
@@ -51,9 +55,10 @@ export function buildServedPaper(
   } else {
     mcqOrder.push(...mcqPerm)
   }
-  const mcq = mcqOrder.slice(0, Math.min(MCQ_SERVE, bank.length))
+  const mcq = mcqOrder.slice(0, Math.min(50, MCQ_SERVE, allowedMcq.size))
 
-  const pbqPerm = permutedIndices(pbqPool.length, seed)
+  const allowedPbq = new Set(modeBankIndices(pbqPool.length, mode))
+  const pbqPerm = permutedIndices(pbqPool.length, seed).filter((i) => allowedPbq.has(i))
   const prevPbq = previous ? new Set(previous.pbq) : null
   const pbqOrder: number[] = []
   if (prevPbq) {
