@@ -124,6 +124,9 @@ function profileKeyOf(inp: {
   if (has('newsletter') || has('tech weekly') || has('digest')) return /go\.corp\.example/.test(inp.urls[0]?.url ?? '') ? 'marketing-blast' : 'noise-newsletter-trackers'
   // BEC family — wire thread first (most specific), then the CEO pressure mail
   if (has('wire') || has('urgent: process this wire') || (has('confidential') && /ceo|frasier/.test(from))) return 'bec'
+  // v602: the LLM-polished reply-chain hijack — a RE: reply that asks for a
+  // remittance change with zero links/attachments (before the generic bank rule)
+  if ((has('re: vendor onboarding') && has('remittance')) || (has('re:') && has('remittance account update'))) return 'llm-thread-hijack'
   if (has('bank') || has('remittance') || has('invoice_q4')) return 'bec-bank-detail'
   // exec impersonation: executive display name + settlement/urgency, no links
   if (/(ceo|cfo|frasier|director)/.test(from) && /settle|urgent|today|supplier|payment|confidential|board|time-sensitive/.test(subj)) return 'exec-impersonation'
@@ -238,6 +241,15 @@ function profileFor(key: string, d: string, first: string, rand: () => number, c
         P('Hi — following up on the thread below: our bank details have changed as of this month. Please update remittance details before processing INV-4471 (attached) and confirm once done — the old account is being decommissioned this week.'),
         P('The new account letter is attached. Kindly treat the details as confidential and do not circulate the PDF outside AP.'),
         S('Anna K. — Accounts Receivable, Meridian Logistics'),
+      ] }
+    case 'llm-thread-hijack':
+      return { blocks: [
+        Q('From: Dana Whitfield — Vendor Management <dana.whitfield@yourco.example>\nSent: Monday, 16:42\nSubject: Vendor onboarding — Meridian Logistics (W-9 and banking forms attached)'),
+        P('Thanks for circling back on the onboarding — everything on our side is in order for Friday\'s payment run.'),
+        P('One last item: our treasury team moved the remittance account for new vendors at quarter close. Before Friday, please route Meridian\'s payment to the updated account details below and confirm once the change is in the system, so the first run does not bounce.'),
+        P('Account: 4421-88XX-9012 · Beneficiary: Meridian Logistics (Updated) · Reference: VND-ONB-2026'),
+        NOTE('Confidentiality: banking changes should be confirmed by phone with the vendor\'s registered contact before any payment run — standard AP control.'),
+        S('Dana Whitfield — Vendor Management · internal extension 4410'),
       ] }
     case 'vendor-impersonation':
       return { blocks: [
