@@ -347,6 +347,10 @@ export async function systemStatus(engineReachable: boolean): Promise<SystemStat
     DATABASE_URL: process.env.DATABASE_URL ? 'set' : 'unset',
     ZAI_BASE_URL: process.env.ZAI_BASE_URL ? 'set' : 'unset',
     ZAI_API_KEY: process.env.ZAI_API_KEY ? 'set' : 'unset',
+    GLM_BASE_URL: process.env.GLM_BASE_URL ? 'set' : 'unset',
+    GLM_API_KEY: process.env.GLM_API_KEY ? 'set' : 'unset',
+    KIMI_API_KEY: process.env.KIMI_API_KEY ? 'set' : 'unset',
+    MINIMAX_API_KEY: process.env.MINIMAX_API_KEY ? 'set' : 'unset',
     ...nv.env,
   }
   let dbOk = true

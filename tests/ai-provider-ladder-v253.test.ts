@@ -104,19 +104,25 @@ describe('v253 chatWithLadder (dual-provider talk-back)', () => {
 
   test('status reports the honest ladder shape and counters', async () => {
     resetAiProviderStateForTest()
-    // isolation guard: another test file in the suite may have set
-    // NVIDIA_API_KEY without cleanup — the honest-unconfigured shape
-    // is only assertable when the env is actually unset here
-    const savedNvKey = process.env.NVIDIA_API_KEY
-    delete process.env.NVIDIA_API_KEY
-    const s0 = aiProviderStatus()
-    expect(s0.last).toBeNull()
-    expect(s0.calls.zai).toBe(0)
-    expect(s0.ladder.primary).toBe('zai')
-    expect(s0.ladder.fallback).toBe('nvidia')
-    // without env the fallback is honestly reported unconfigured
-    expect(s0.ladder.fallbackConfigured).toBe(false)
-    if (savedNvKey) process.env.NVIDIA_API_KEY = savedNvKey
+    // isolation guard: clear all provider env keys so host env or
+    // prior tests cannot satisfy the honest-unconfigured assertion
+    const keys = ['NVIDIA_API_KEY', 'KIMI_API_KEY', 'MINIMAX_API_KEY', 'GLM_API_KEY', 'ZAI_API_KEY', 'ZAI_BASE_URL', 'GLM_BASE_URL'] as const
+    const prev = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+    for (const k of keys) delete process.env[k]
+    try {
+      const s0 = aiProviderStatus()
+      expect(s0.last).toBeNull()
+      expect(s0.calls.zai).toBe(0)
+      expect(s0.ladder.primary).toBe('zai')
+      expect(s0.ladder.fallback).toBe('nvidia')
+      // without env the fallback is honestly reported unconfigured
+      expect(s0.ladder.fallbackConfigured).toBe(false)
+    } finally {
+      for (const k of keys) {
+        if (prev[k] === undefined) delete process.env[k]
+        else process.env[k] = prev[k]
+      }
+    }
   })
 })
 

@@ -152,7 +152,7 @@ describe('NVIDIA provider error taxonomy and chain stopping', () => {
     }
   })
 
-  test('HTTP 404 model failure walks to Decision before Ultra', async () => {
+  test('HTTP 404 model failure walks to nano-omni reasoning model', async () => {
     process.env.NVIDIA_API_KEY = 'test-key-not-real'
     __resetNvidiaModelStateForTests()
     const models: string[] = []
@@ -166,7 +166,7 @@ describe('NVIDIA provider error taxonomy and chain stopping', () => {
     expect(r.ok).toBe(true)
     expect(models).toEqual([
       'nvidia/nemotron-3.5-lightning-30b-a3b',
-      'nvidia/nemotron-3.5-decision-8b',
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
     ])
   })
 })

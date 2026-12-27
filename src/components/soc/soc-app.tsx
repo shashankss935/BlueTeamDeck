@@ -939,51 +939,40 @@ export function SocApp() {
               <p className="mt-1">Scoped strictly to your account. Shared queue metrics live on the simulation floor.</p>
             </div>
           ) : null}
-          {(() => {
-            let coreIdx = 0
-            return groups.map((grp) => (
-              <div key={grp} className="mb-0.5">
-                <div className="navgroup">{grp}</div>
-                {navItems.filter((n) => n.group === grp).map((n) => {
-                  const badge =
-                    n.id === 'admin' ? 'AD'
-                    : n.id === 'profile' ? 'ME'
-                    : String(++coreIdx).padStart(2, '0')
-                  return (
-                    <button
-                      key={n.id}
-                      onClick={() => setView(n.id)}
-                      onMouseEnter={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
-                      onFocus={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
-                      data-view={n.id}
-                      aria-current={view === n.id ? 'page' : undefined}
-                      className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)]"
-                    >
-                      <span className="rn" aria-hidden>{badge}</span>
-                      <span className="rail-label">{n.label}</span>
-                      {n.id === 'triage' && newCount > 0 ? (
-                        <span className="rm rm-badge rounded-full bg-sd-sevcrit-btn px-1.5 font-mono text-[10px] font-bold leading-[17px] text-white" title={SHARED_FLOOR_LABEL}>{newCount}</span>
-                      ) : (
-                        <n.icon className="rm rm-ico h-3.5 w-3.5 shrink-0 text-sd-sec-dim" aria-hidden />
-                      )}
-                      {railHints[n.id] ? <span className="rm rm-hint">{railHints[n.id]}</span> : null}
-                    </button>
-                  )
-                })}
-                {grp === 'Operations' ? (
-                  <a
-                    href="/workflow"
-                    className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)] text-sd-sec-mid no-underline hover:text-sd-ink"
-                    title="Open the L1 → L2 → L3 enforced Workflow Desk"
-                  >
-                    <span className="rn" aria-hidden>WF</span>
-                    <span className="rail-label">Workflow Desk</span>
-                    <span className="rm font-mono text-[10px] uppercase tracking-wider text-sd-cobalt-text">L1→L3</span>
-                  </a>
-                ) : null}
-              </div>
-            ))
-          })()}
+          {groups.map((grp) => (
+            <div key={grp} className="mb-0.5">
+              <div className="navgroup">{grp}</div>
+              {navItems.filter((n) => n.group === grp).map((n) => (
+                <button
+                  key={n.id}
+                  onClick={() => setView(n.id)}
+                  onMouseEnter={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
+                  onFocus={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
+                  data-view={n.id}
+                  aria-current={view === n.id ? 'page' : undefined}
+                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)]"
+                >
+                  <span className="rail-label">{n.label}</span>
+                  {n.id === 'triage' && newCount > 0 ? (
+                    <span className="rm rm-badge rounded-full bg-sd-sevcrit-btn px-1.5 font-mono text-[10px] font-bold leading-[17px] text-white" title={SHARED_FLOOR_LABEL}>{newCount}</span>
+                  ) : (
+                    <n.icon className="rm rm-ico h-3.5 w-3.5 shrink-0 text-sd-sec-dim" aria-hidden />
+                  )}
+                  {railHints[n.id] ? <span className="rm rm-hint">{railHints[n.id]}</span> : null}
+                </button>
+              ))}
+              {grp === 'Operations' ? (
+                <a
+                  href="/workflow"
+                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)] text-sd-sec-mid no-underline hover:text-sd-ink"
+                  title="Open the L1 → L2 → L3 enforced Workflow Desk"
+                >
+                  <span className="rail-label">Workflow Desk</span>
+                  <span className="rm font-mono text-[10px] uppercase tracking-wider text-sd-cobalt-text">L1→L3</span>
+                </a>
+              ) : null}
+            </div>
+          ))}
 
           {/* sidefoot — compact telemetry spark/SLA moved below nav so 01 Home sits above the fold */}
           <div className="mt-auto px-3 pb-2.5 pt-3">

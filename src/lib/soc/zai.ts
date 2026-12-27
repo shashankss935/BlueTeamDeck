@@ -91,12 +91,19 @@ const g = globalThis as unknown as {
   __socZaiConfigError?: unknown
 }
 
-/** Try env vars first, then the SDK's file conventions.
+/** Return which env var name currently supplies the ZAI/GLM key (never the value). */
+export function resolveGlmKeySource(): 'ZAI_API_KEY' | 'GLM_API_KEY' | null {
+  if (process.env.ZAI_API_KEY?.trim()) return 'ZAI_API_KEY'
+  if (process.env.GLM_API_KEY?.trim()) return 'GLM_API_KEY'
+  return null
+}
+
+/** Try env vars first (ZAI_API_KEY, aliased by GLM_API_KEY), then file conventions.
  *  Returns null when neither yields a usable configuration. */
 async function loadZaiConfig(): Promise<ZaiConfig | null> {
-  // 1. environment variables (ZAI_API_KEY + ZAI_BASE_URL)
-  const envKey = process.env.ZAI_API_KEY?.trim()
-  const envUrl = process.env.ZAI_BASE_URL?.trim()
+  // 1. environment variables (ZAI_API_KEY or alias GLM_API_KEY + ZAI_BASE_URL or alias GLM_BASE_URL)
+  const envKey = process.env.ZAI_API_KEY?.trim() || process.env.GLM_API_KEY?.trim()
+  const envUrl = process.env.ZAI_BASE_URL?.trim() || process.env.GLM_BASE_URL?.trim()
   if (envKey && envUrl) {
     return {
       baseUrl: envUrl,

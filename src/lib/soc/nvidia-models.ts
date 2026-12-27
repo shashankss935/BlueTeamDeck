@@ -1,70 +1,54 @@
 // ============================================================
-// src/lib/soc/nvidia-models.ts — v255 the NVIDIA model registry.
+// src/lib/soc/nvidia-models.ts — NVIDIA & partner model registry.
 //
-// WHY THIS EXISTS: through v253 the fleet was ONE model id per
-// capability (NVIDIA_REASON_MODEL → one Nemotron). If that single
-// upstream id 404s, rate-limits, or degrades, EVERY model feature
-// fails together — the ladder can cross providers (Nemotron → ZAI)
-// but never crosses MODELS within NVIDIA. The live gateway catalog
-// (https://integrate.api.nvidia.com/v1/models — 33 ids, probed
-// 2026-12-25) hosts FIVE Nemotron chat generations plus the
-// Super-VL vision model; this registry turns each capability into
-// an ORDERED CHAIN so a dead first rung falls to a live second.
+// LIVE-PROBE VERIFIED DEFAULTS (integrate.api.nvidia.com, 2026-12-27):
+//   • HTTP 200 (1007ms): nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+//   • HTTP 200 ( 375ms w/ enable_thinking:false; 1477ms w/ 512 tok):
+//                        nvidia/nemotron-3.5-lightning-30b-a3b
+//   • HTTP 200 (1120ms): nvidia/nemotron-3.5-super-vl-120b-a12b
 //
-// CHAIN RULES (probed from the live catalog, not guessed):
-//   • chat deep   — nemotron-3-ultra-550b-a55b (best reasoning)
-//   • chat fast   — nemotron-3.5-lightning-30b-a3b (spoken turns)
-//   • chat tiny   — nemotron-3.5-decision-8b (last-ditch answers)
-//   • voice chat  — lightning-30b first (spoken-turn latency budget
-//                   is 12 s in ai.ts; ultra-550b can blow it),
-//                   ultra second, decision-8b third
-//   • vision      — nemotron-3.5-super-vl-120b-a12b (the only
-//                   hosted VL model in the catalog)
-//   • asr / tts   — Parakeet CTC / Magpie multilingual stay PINNED:
-//                   audio endpoints do not list in /v1/models and
-//                   no alternative hosted ids are probed live.
+// REMOVED FROM DEFAULT CHAINS (returned HTTP 404 on live probe):
+//   • nvidia/nemotron-3-ultra-550b-a55b  (HTTP 404, 633ms)
+//   • nvidia/nemotron-3.5-decision-8b    (HTTP 404, 322ms)
 //
-// ENV CONTRACT (all optional; precedence per rung):
-//   NVIDIA_REASON_MODEL / NVIDIA_REASONING_MODEL — single id: the
-//       CHAIN HEAD for chat-deep (legacy vars kept first so an
-//       existing Vercel config keeps working unchanged).
-//   NVIDIA_VOICE_MODEL — chain head for voice chat.
-//   NVIDIA_VISION_MODEL — chain head for vision.
-//   NVIDIA_ASR_MODEL / NVIDIA_TTS_MODEL — pinned single ids
-//       (audio has no chain — see above).
-//   NEW v255: NVIDIA_CHAT_CHAIN / NVIDIA_VOICE_CHAIN — full chain
-//       override as a comma-separated list ("a,b,c"); replaces the
-//       built-in tail when set. Blank entries are skipped.
+// PARTNER / REVIEW FALLBACK MODELS (not in primary chatDeep/voice
+// chains; routed through NVIDIA_API_KEY when the partner env var holds
+// an NVIDIA build key, never duplicating secret values):
+//   • moonshotai/kimi-k3.1-pro      (HTTP 429 / >15s on live probe)
+//   • minimaxai/minimax-m3.1-flash  (timeout >45s on live probe)
+//   • z-ai/glm-5.3-flash            (timeout >45s on live probe)
 //
-// BROKEN-RUNG MARKING (the ai-model.ts v203 pattern, ported):
-//   a HARD model error (404/403/unknown-id — the gateway's "model
-//   not found or no permission" class) marks the id broken
-//   in-process for one hour; resolveXxxChain() drops broken ids
-//   from the tail. Quota/timeout/network errors NEVER mark broken
-//   (a busy model is not a dead model). Tests reset via
-//   __resetNvidiaModelStateForTests().
-//
-// Pure module: env reads + maps only, no fetch, no client code.
+// Pure module: env reads + maps only, no fetch, no client code,
+// never returns or logs secret values.
 // ============================================================
 
 export type NvidiaChainKind = 'chat-deep' | 'voice' | 'vision'
+export type PartnerProviderId = 'glm' | 'kimi' | 'minimax'
 
-/** The live-gateway pinned ids (see header). Exported for tests and
- *  the fleet-check route's default-probe list. */
+/** The live-probe HTTP 200 default ids plus partner fallback ids. */
 export const NVIDIA_PINNED = {
-  chatDeep: ['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3.5-decision-8b'],
-  voice: ['nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3.5-decision-8b', 'nvidia/nemotron-3-ultra-550b-a55b'],
+  chatDeep: [
+    'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+    'nvidia/nemotron-3.5-lightning-30b-a3b',
+    'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  ],
+  voice: [
+    'nvidia/nemotron-3.5-lightning-30b-a3b',
+    'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+  ],
   vision: ['nvidia/nemotron-3.5-super-vl-120b-a12b'],
   asr: 'nvidia/parakeet-ctc-1.1b-asr',
   tts: 'nvidia/magpie-tts-multilingual',
+  kimi: 'moonshotai/kimi-k3.1-pro',
+  minimax: 'minimaxai/minimax-m3.1-flash',
+  glm: 'z-ai/glm-5.3-flash',
 } as const
 
-/** A catalog listing — what /v1/models returns, filtered to ids this
- *  registry actually uses (fleet-check default probe set). */
+/** Default live-verified fleet probe list (each unique across chat+voice+vision). */
 export const NVIDIA_FLEET_PROBE_IDS = [
   ...NVIDIA_PINNED.chatDeep,
   ...NVIDIA_PINNED.voice.filter((id) => !NVIDIA_PINNED.chatDeep.includes(id as never)),
-  ...NVIDIA_PINNED.vision,
+  ...NVIDIA_PINNED.vision.filter((id) => !NVIDIA_PINNED.chatDeep.includes(id as never)),
 ] as string[]
 
 // ---------------- broken-rung state ----------------
@@ -92,9 +76,6 @@ export function noteNvidiaModelResult(id: string, ok: boolean, errorMessage?: st
     rt.brokenUntil.delete(id)
     return
   }
-  // The gateway's hard-failure vocabulary: unknown/unavailable id,
-  // no permission, not found. A quota/timeout/parse failure must
-  // NOT retire a model — those are transient by definition.
   const msg = (errorMessage ?? '').toLowerCase()
   const hard = /not found|unknown|no permission|unavailable|does not exist|invalid model|404|403/.test(msg)
   if (hard) rt.brokenUntil.set(id, Date.now() + BROKEN_TTL_MS)
@@ -124,25 +105,31 @@ const parseList = (raw: string | undefined): string[] =>
     .map((s) => s.trim())
     .filter(Boolean)
 
-/** Resolve the chat-deep chain: legacy single-id env heads first,
- *  then the pinned tail, env-chain override when set, broken rungs
- *  dropped, de-duplicated in order. */
+/** Resolve the chat-deep chain (HTTP 200 verified defaults, env-overridable). */
 export function resolveChatChain(): string[] {
   const head = process.env.NVIDIA_REASON_MODEL?.trim() || process.env.NVIDIA_REASONING_MODEL?.trim() || ''
   const override = parseList(process.env.NVIDIA_CHAT_CHAIN)
-  const raw = override.length ? override : head ? [head, ...NVIDIA_PINNED.chatDeep.slice(1)] : [...NVIDIA_PINNED.chatDeep]
+  const raw = override.length
+    ? override
+    : head
+      ? [head, ...NVIDIA_PINNED.chatDeep.filter((id) => id !== head)]
+      : [...NVIDIA_PINNED.chatDeep]
   return dedupeLive(raw)
 }
 
-/** Resolve the voice-chat chain (spoken-turn latency tier first). */
+/** Resolve the voice-chat chain (lightning fast non-thinking first). */
 export function resolveVoiceChain(): string[] {
   const head = process.env.NVIDIA_VOICE_MODEL?.trim() || ''
   const override = parseList(process.env.NVIDIA_VOICE_CHAIN)
-  const raw = override.length ? override : head ? [head, ...NVIDIA_PINNED.voice.filter((id) => id !== head)] : [...NVIDIA_PINNED.voice]
+  const raw = override.length
+    ? override
+    : head
+      ? [head, ...NVIDIA_PINNED.voice.filter((id) => id !== head)]
+      : [...NVIDIA_PINNED.voice]
   return dedupeLive(raw)
 }
 
-/** Resolve the vision chain (single hosted VL id today). */
+/** Resolve the vision chain (HTTP 200 verified Super-VL). */
 export function resolveVisionChain(): string[] {
   const head = process.env.NVIDIA_VISION_MODEL?.trim() || ''
   const raw = head ? [head, ...NVIDIA_PINNED.vision.filter((id) => id !== head)] : [...NVIDIA_PINNED.vision]
@@ -171,9 +158,164 @@ function dedupeLive(raw: string[]): string[] {
   return out
 }
 
-/** One-line fleet summary for status surfaces (voice-check,
- *  admin console): the resolved chains with the broken state
- *  annotated, WITHOUT spending any upstream call. */
+// ---------------- partner provider routing (names/modes only — no values) ----------------
+
+/** Boolean classifier for NVIDIA build API keys (never exposes key text). */
+export function isNvidiaBuildKey(raw: string | undefined): boolean {
+  return Boolean(raw?.trim().startsWith('nvapi-'))
+}
+
+export interface PartnerRouteConfig {
+  provider: PartnerProviderId
+  configured: boolean
+  route: 'nvidia' | 'native' | 'unset'
+  model: string
+  baseUrl: string
+  /** Env var name holding the active credential (never the value). */
+  authEnv: string | null
+  /** Whether the partner key itself is an NVIDIA build key. */
+  partnerKeyIsNvidiaBuild: boolean
+  /** Honest note on routing/live reachability. */
+  note: string
+}
+
+const trimSlash = (u: string): string => u.replace(/\/+$/, '')
+
+/** Resolve Kimi fallback/review routing: if KIMI_API_KEY is an NVIDIA
+ *  build key, route `moonshotai/kimi-k3.1-pro` through NVIDIA_API_KEY
+ *  (single secret path, never duplicating credentials). */
+export function resolveKimiConfig(): PartnerRouteConfig {
+  const nvidiaUrl = trimSlash(process.env.NVIDIA_BASE_URL?.trim() || 'https://integrate.api.nvidia.com/v1')
+  const hasNvidia = Boolean(process.env.NVIDIA_API_KEY?.trim())
+  const kimiVal = process.env.KIMI_API_KEY?.trim()
+  const kimiIsNvidia = isNvidiaBuildKey(kimiVal)
+  if (!kimiVal) {
+    return {
+      provider: 'kimi', configured: false, route: 'unset',
+      model: process.env.KIMI_MODEL?.trim() || NVIDIA_PINNED.kimi,
+      baseUrl: nvidiaUrl, authEnv: null, partnerKeyIsNvidiaBuild: false,
+      note: 'KIMI_API_KEY not set',
+    }
+  }
+  if (kimiIsNvidia) {
+    return {
+      provider: 'kimi',
+      configured: hasNvidia || Boolean(kimiVal),
+      route: 'nvidia',
+      model: process.env.KIMI_MODEL?.trim() || NVIDIA_PINNED.kimi,
+      baseUrl: nvidiaUrl,
+      authEnv: hasNvidia ? 'NVIDIA_API_KEY' : 'KIMI_API_KEY',
+      partnerKeyIsNvidiaBuild: true,
+      note: hasNvidia
+        ? 'Routed via NVIDIA_API_KEY (build key detected — no duplicate secret)'
+        : 'Routed via NVIDIA gateway using KIMI_API_KEY',
+    }
+  }
+  return {
+    provider: 'kimi',
+    configured: true,
+    route: 'native',
+    model: process.env.KIMI_MODEL?.trim() || 'kimi-k2',
+    baseUrl: trimSlash(process.env.KIMI_BASE_URL?.trim() || 'https://api.moonshot.ai/v1'),
+    authEnv: 'KIMI_API_KEY',
+    partnerKeyIsNvidiaBuild: false,
+    note: 'Native Moonshot endpoint',
+  }
+}
+
+/** Resolve MiniMax fallback/review routing: if MINIMAX_API_KEY is an NVIDIA
+ *  build key, route `minimaxai/minimax-m3.1-flash` through NVIDIA_API_KEY. */
+export function resolveMinimaxConfig(): PartnerRouteConfig {
+  const nvidiaUrl = trimSlash(process.env.NVIDIA_BASE_URL?.trim() || 'https://integrate.api.nvidia.com/v1')
+  const hasNvidia = Boolean(process.env.NVIDIA_API_KEY?.trim())
+  const mmVal = process.env.MINIMAX_API_KEY?.trim()
+  const mmIsNvidia = isNvidiaBuildKey(mmVal)
+  if (!mmVal) {
+    return {
+      provider: 'minimax', configured: false, route: 'unset',
+      model: process.env.MINIMAX_MODEL?.trim() || NVIDIA_PINNED.minimax,
+      baseUrl: nvidiaUrl, authEnv: null, partnerKeyIsNvidiaBuild: false,
+      note: 'MINIMAX_API_KEY not set',
+    }
+  }
+  if (mmIsNvidia) {
+    return {
+      provider: 'minimax',
+      configured: hasNvidia || Boolean(mmVal),
+      route: 'nvidia',
+      model: process.env.MINIMAX_MODEL?.trim() || NVIDIA_PINNED.minimax,
+      baseUrl: nvidiaUrl,
+      authEnv: hasNvidia ? 'NVIDIA_API_KEY' : 'MINIMAX_API_KEY',
+      partnerKeyIsNvidiaBuild: true,
+      note: hasNvidia
+        ? 'Routed via NVIDIA_API_KEY (build key detected — no duplicate secret)'
+        : 'Routed via NVIDIA gateway using MINIMAX_API_KEY',
+    }
+  }
+  return {
+    provider: 'minimax',
+    configured: true,
+    route: 'native',
+    model: process.env.MINIMAX_MODEL?.trim() || 'MiniMax-M1',
+    baseUrl: trimSlash(process.env.MINIMAX_BASE_URL?.trim() || 'https://api.minimax.io/v1'),
+    authEnv: 'MINIMAX_API_KEY',
+    partnerKeyIsNvidiaBuild: false,
+    note: 'Native MiniMax endpoint',
+  }
+}
+
+/** Resolve GLM alias status (GLM_API_KEY aliases app ZAI_API_KEY). */
+export function resolveGlmAliasStatus(): PartnerRouteConfig {
+  const zaiKey = process.env.ZAI_API_KEY?.trim()
+  const glmKey = process.env.GLM_API_KEY?.trim()
+  const baseUrl = trimSlash(process.env.ZAI_BASE_URL?.trim() || process.env.GLM_BASE_URL?.trim() || '')
+  const activeEnv = zaiKey ? 'ZAI_API_KEY' : glmKey ? 'GLM_API_KEY' : null
+  const activeVal = zaiKey || glmKey
+  const glmIsNvidia = isNvidiaBuildKey(activeVal)
+  if (!activeVal) {
+    return {
+      provider: 'glm', configured: false, route: 'unset',
+      model: process.env.GLM_MODEL?.trim() || NVIDIA_PINNED.glm,
+      baseUrl: '', authEnv: null, partnerKeyIsNvidiaBuild: false,
+      note: 'Neither ZAI_API_KEY nor GLM_API_KEY is set',
+    }
+  }
+  if (glmIsNvidia && !baseUrl) {
+    const hasNvidia = Boolean(process.env.NVIDIA_API_KEY?.trim())
+    return {
+      provider: 'glm',
+      configured: hasNvidia || Boolean(activeVal),
+      route: 'nvidia',
+      model: process.env.GLM_MODEL?.trim() || NVIDIA_PINNED.glm,
+      baseUrl: trimSlash(process.env.NVIDIA_BASE_URL?.trim() || 'https://integrate.api.nvidia.com/v1'),
+      authEnv: hasNvidia ? 'NVIDIA_API_KEY' : activeEnv,
+      partnerKeyIsNvidiaBuild: true,
+      note: 'GLM_API_KEY aliases ZAI_API_KEY (NVIDIA build key detected; ZAI SDK still requires ZAI_BASE_URL)',
+    }
+  }
+  return {
+    provider: 'glm',
+    configured: Boolean(baseUrl),
+    route: baseUrl ? 'native' : 'unset',
+    model: process.env.GLM_MODEL?.trim() || 'glm-4.7',
+    baseUrl,
+    authEnv: activeEnv,
+    partnerKeyIsNvidiaBuild: glmIsNvidia,
+    note: baseUrl
+      ? `${activeEnv} active with configured base URL`
+      : `${activeEnv} set, but ZAI_BASE_URL/GLM_BASE_URL is missing for ZAI SDK`,
+  }
+}
+
+export function partnerProvidersStatus(): Record<PartnerProviderId, PartnerRouteConfig> {
+  return {
+    glm: resolveGlmAliasStatus(),
+    kimi: resolveKimiConfig(),
+    minimax: resolveMinimaxConfig(),
+  }
+}
+
+/** One-line fleet summary for status surfaces (voice-check, admin console). */
 export function nvidiaChainStatus(): {
   chatDeep: string[]
   voice: string[]

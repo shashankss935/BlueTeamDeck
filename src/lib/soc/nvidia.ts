@@ -27,6 +27,7 @@ export const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1'
 import {
   resolveChatChain, resolveVoiceChain, resolveVisionChain,
   resolveAsrModel, resolveTtsModel, noteNvidiaModelResult, nvidiaChainStatus,
+  resolveKimiConfig, resolveMinimaxConfig,
 } from './nvidia-models'
 
 export type NvidiaFeature = 'reasoning' | 'vision' | 'asr' | 'tts' | 'maxine' | 'pipecat'
@@ -61,13 +62,7 @@ export interface NvidiaEnvStatus {
 }
 
 const DEFAULT_MODELS = {
-  reasoning: 'nvidia/nemotron-3-ultra-550b-a55b',
-  // Voice/Copilot conversational brain: same hosted Nemotron family,
-  // separately overridable (NVIDIA_VOICE_MODEL) so a faster hosted
-  // Nemotron can serve spoken turns without touching deep reasoning.
-  // 2026-12-25 screenshot fix: Ultra (55B active) timed out / failed
-  // silently on spoken turns. Lightning 30B-A3B is the fast hosted
-  // Nemotron listed on integrate.api.nvidia.com; Ultra stays reasoning.
+  reasoning: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
   voice: 'nvidia/nemotron-3.5-lightning-30b-a3b',
   vision: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
   asr: 'nvidia/parakeet-ctc-1.1b-asr',
@@ -107,6 +102,9 @@ export function nvidiaStatus(): NvidiaEnvStatus {
     NVIDIA_VISION_MODEL: process.env.NVIDIA_VISION_MODEL?.trim() ? 'set' : 'unset',
     NVIDIA_MAXINE_ENDPOINT: hasMaxine ? 'set' : 'unset',
     NVIDIA_PIPECAT_ENABLED: process.env.NVIDIA_PIPECAT_ENABLED?.trim() ? 'set' : 'unset',
+    GLM_API_KEY: process.env.GLM_API_KEY?.trim() ? 'set' : 'unset',
+    KIMI_API_KEY: process.env.KIMI_API_KEY?.trim() ? 'set' : 'unset',
+    MINIMAX_API_KEY: process.env.MINIMAX_API_KEY?.trim() ? 'set' : 'unset',
   }
 
   const modelFor = (f: NvidiaFeature): string =>
@@ -212,11 +210,14 @@ export interface CallOptions {
   postVerdict?: boolean
 }
 
+const isGuideOffMode = (mode?: string): boolean =>
+  ['solo', 'off', 'guide-off', 'certification', 'exam', 'review'].includes(mode?.toLowerCase() ?? '')
+
 function checkGate(feature: NvidiaFeature, opts: CallOptions): NvidiaResult<never> | null {
   // Hard Guide OFF rule: ZERO AI help before verdict in Solo / Certification mode.
   if (
     (feature === 'reasoning' || feature === 'vision') &&
-    ['solo', 'off', 'guide-off', 'certification', 'exam', 'review'].includes(opts.mode?.toLowerCase() ?? '') &&
+    isGuideOffMode(opts.mode) &&
     !opts.postVerdict
   ) {
     return {
@@ -354,15 +355,35 @@ export function buildAntiSpoilerSystemPrompt(extra?: string, postVerdict?: boole
 async function chatCompletionsOnce(
   model: string,
   messages: Array<{ role: string; content: unknown }>,
-  opts: { fetchImpl?: typeof fetch; timeoutMs: number; maxRetries: number; baseBackoffMs: number; maxTokens?: number; temperature?: number },
+  opts: {
+    fetchImpl?: typeof fetch
+    timeoutMs: number
+    maxRetries: number
+    baseBackoffMs: number
+    maxTokens?: number
+    temperature?: number
+    disableThinking?: boolean
+    apiKey?: string
+    endpointBase?: string
+  },
 ): Promise<{ ok: true; text: string } | { ok: false; code: NvidiaErrorCode; message: string; status?: number; model: string }> {
-  const key = process.env.NVIDIA_API_KEY!.trim()
+  const key = (opts.apiKey ?? process.env.NVIDIA_API_KEY)?.trim()
+  if (!key) return { ok: false, code: 'not-configured', message: 'API key not configured.', model }
+  const payload: Record<string, unknown> = {
+    model,
+    messages,
+    max_tokens: opts.maxTokens ?? 768,
+    temperature: opts.temperature ?? 0.3,
+  }
+  if (opts.disableThinking && /lightning/i.test(model)) {
+    payload.chat_template_kwargs = { enable_thinking: false }
+  }
   const resp = await fetchWithRetry(
-    `${baseUrl()}/chat/completions`,
+    `${(opts.endpointBase ?? baseUrl()).replace(/\/+$/, '')}/chat/completions`,
     {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model, messages, max_tokens: opts.maxTokens ?? 512, temperature: opts.temperature ?? 0.3 }),
+      body: JSON.stringify(payload),
     },
     opts,
   )
@@ -376,29 +397,14 @@ async function chatCompletionsOnce(
 
 /** Walk an ordered model chain: try each rung once (no per-rung retry
  *  — a dead first rung must fall through FAST to the next, and the
- *  outer fetchWithRetry already handled transient 429/5xx per rung).
- *  A HARD error (upstream 404/403 = unknown id / no permission)
- *  marks the rung broken for the hour (v203 pattern); quota and
- *  timeout errors do NOT — a busy model is not a dead model.
- *  Usage is recorded per MODEL so the fleet-check surface shows
- *  which rungs actually served. */
+ *  outer fetchWithRetry already handled transient 429/5xx per rung). */
 async function chatChainCall(
   feature: NvidiaFeature,
   chain: string[],
   messages: Array<{ role: string; content: unknown }>,
-  opts: CallOptions & { maxTokens?: number; temperature?: number } = {},
+  opts: CallOptions & { maxTokens?: number; temperature?: number; disableThinking?: boolean } = {},
 ): Promise<NvidiaResult<{ text: string }>> {
   const fallback = FALLBACKS[feature]
-  // v256 repair — per-rung timeouts (the owner's DEPLOY-v255 chain-walking
-  // contract): EVERY rung gets the caller's timeoutMs, bounded per-rung
-  // by the model caps (the actual "bounded chain"), and the walk
-  // CONTINUES through timeout/malformed/5xx failures — a busy or slow
-  // rung is not a dead model. The previous budget-division (each rung
-  // capped at the REMAINING time, with a 1200ms first-rung floor) starved
-  // the walk inside short caller budgets: a 25ms timeout pin never tried
-  // a single rung, and a 1000ms budget could not fall through to rung 2 —
-  // both honest walk contracts (v230 pins: timeout walks all 3 rungs,
-  // 8 usage rows) regressed to a fake upstream "no rungs available".
   const attempts: NvidiaAttempt[] = []
   let lastCode: NvidiaErrorCode = 'upstream'
   let lastMessage = 'No model rungs available (all broken or unconfigured).'
@@ -407,9 +413,9 @@ async function chatChainCall(
   let forbiddenCount = 0
   for (const model of chain) {
     const modelCapMs = /lightning/i.test(model) ? 7_000
-      : /decision/i.test(model) ? 5_000
-      : /ultra/i.test(model) ? 12_000
-      : /super-vl/i.test(model) ? 20_000
+      : /nano-omni/i.test(model) ? 10_000
+      : /super-vl/i.test(model) ? 15_000
+      : /kimi|minimax|glm/i.test(model) ? 12_000
       : 10_000
     const attempt = await chatCompletionsOnce(model, messages, {
       fetchImpl: opts.fetchImpl,
@@ -418,6 +424,7 @@ async function chatChainCall(
       baseBackoffMs: opts.baseBackoffMs ?? 250,
       maxTokens: opts.maxTokens,
       temperature: opts.temperature,
+      disableThinking: opts.disableThinking,
     })
     if (attempt.ok) {
       noteNvidiaModelResult(model, true)
@@ -624,11 +631,8 @@ export async function nvidiaChatText(
   ], opts)
 }
 
-/** Voice/Copilot conversational chat — Nemotron FIRST for spoken turns.
- *  v255: walks the VOICE chain (lightning first for the 12 s spoken
- *  budget → ultra → decision-8b); NVIDIA_VOICE_MODEL pins the head.
- *  Short caller timeout, no retries by default: a spoken answer
- *  that arrives late is worse than an honest bounded fallback. */
+/** Voice/Copilot conversational chat — walks live HTTP 200 voice chain
+ *  (lightning w/ enable_thinking:false → nano-omni). */
 export function nvidiaVoiceModel(): string {
   return resolveVoiceChain()[0] ?? DEFAULT_MODELS.voice
 }
@@ -647,7 +651,109 @@ export async function nvidiaVoiceChat(
   return chatChainCall('reasoning', resolveVoiceChain(), [
     { role: 'system', content: system || 'You are a concise SOC training assistant. Answer in short spoken sentences.' },
     { role: 'user', content: user },
-  ], { ...opts, maxTokens: opts.maxTokens ?? 320, timeoutMs: opts.timeoutMs ?? 12_000, maxRetries: opts.maxRetries ?? 0 })
+  ], { ...opts, maxTokens: opts.maxTokens ?? 320, timeoutMs: opts.timeoutMs ?? 12_000, maxRetries: opts.maxRetries ?? 0, disableThinking: true })
+}
+
+export type PartnerChatResult =
+  | { ok: true; data: { text: string }; provider: 'kimi' | 'minimax'; model: string; via: 'nvidia' | 'native'; authEnv: string; simulated: false }
+  | { ok: false; provider: 'kimi' | 'minimax'; code: NvidiaErrorCode; message: string; fallback: string; status?: number; model?: string }
+
+/** Server-only Kimi / MiniMax fallback & review caller.
+ *  - Guide OFF / Solo / Certification refuses BEFORE reading env or fetching.
+ *  - If KIMI_API_KEY / MINIMAX_API_KEY is an NVIDIA build key, routes
+ *    `moonshotai/kimi-k3.1-pro` / `minimaxai/minimax-m3.1-flash` through
+ *    NVIDIA_API_KEY (without duplicating secrets). */
+export async function nvidiaPartnerChat(
+  provider: 'kimi' | 'minimax',
+  input: { system: string; user: string },
+  opts: CallOptions & { maxTokens?: number; temperature?: number } = {},
+): Promise<PartnerChatResult> {
+  // Guide OFF hard rule — enforced before env reads or network calls
+  if (!opts.postVerdict && isGuideOffMode(opts.mode)) {
+    return {
+      ok: false,
+      provider,
+      code: 'guide-off',
+      message: 'Guide mode is OFF (exam/solo conditions) — AI assistance is disabled prior to verdict submission.',
+      fallback: 'No hints available in Solo/Certification mode.',
+    }
+  }
+  const cfg = provider === 'kimi' ? resolveKimiConfig() : resolveMinimaxConfig()
+  if (!cfg.configured || cfg.route === 'unset' || !cfg.authEnv) {
+    return {
+      ok: false,
+      provider,
+      code: 'not-configured',
+      message: cfg.note,
+      fallback: FALLBACKS.reasoning,
+      model: cfg.model,
+    }
+  }
+  const key = process.env[cfg.authEnv]?.trim()
+  if (!key) {
+    return {
+      ok: false,
+      provider,
+      code: 'not-configured',
+      message: `${cfg.authEnv} not configured.`,
+      fallback: FALLBACKS.reasoning,
+      model: cfg.model,
+    }
+  }
+  const userId = opts.userId ?? 'anon'
+  if (!allowUserCall(userId)) {
+    return {
+      ok: false,
+      provider,
+      code: 'rate-limited',
+      message: `AI rate limit exceeded (${RATE_MAX_PER_MIN} calls/min). Try again shortly.`,
+      fallback: FALLBACKS.reasoning,
+      model: cfg.model,
+    }
+  }
+  const user = input.user.trim().slice(0, 8000)
+  if (!user) {
+    return { ok: false, provider, code: 'invalid-input', message: 'Empty prompt.', fallback: FALLBACKS.reasoning, model: cfg.model }
+  }
+  const system = buildAntiSpoilerSystemPrompt(input.system.trim().slice(0, 4000), opts.postVerdict)
+  const attempt = await chatCompletionsOnce(
+    cfg.model,
+    [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    {
+      fetchImpl: opts.fetchImpl,
+      timeoutMs: opts.timeoutMs ?? 12_000,
+      maxRetries: opts.maxRetries ?? 0,
+      baseBackoffMs: opts.baseBackoffMs ?? 250,
+      maxTokens: opts.maxTokens ?? 768,
+      temperature: opts.temperature ?? 0.3,
+      apiKey: key,
+      endpointBase: cfg.baseUrl,
+    },
+  )
+  recordUsage('reasoning', `${provider}:${cfg.model}`, attempt.ok)
+  if (!attempt.ok) {
+    return {
+      ok: false,
+      provider,
+      code: attempt.code,
+      message: `${provider}/${cfg.model}: ${attempt.message}`,
+      fallback: FALLBACKS.reasoning,
+      status: attempt.status,
+      model: cfg.model,
+    }
+  }
+  return {
+    ok: true,
+    data: { text: attempt.text },
+    provider,
+    model: cfg.model,
+    via: cfg.route,
+    authEnv: cfg.authEnv,
+    simulated: false,
+  }
 }
 
 const MAX_ASR_AUDIO_BYTES = 8 * 1024 * 1024

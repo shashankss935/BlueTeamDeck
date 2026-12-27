@@ -24,6 +24,7 @@ import {
   getZai,
   isZaiConfigured,
   isZaiConfigError,
+  resolveGlmKeySource,
   ZaiNotConfiguredError,
   setZaiConfigPathsForTest,
   resetZaiForTest,
@@ -33,7 +34,7 @@ let workDir: string
 /** config-file candidates for the current test (inside workDir only) */
 const candidates = (): string[] => [join(workDir, '.z-ai-config')]
 
-const ENV_KEYS = ['ZAI_API_KEY', 'ZAI_BASE_URL', 'ZAI_CHAT_ID', 'ZAI_USER_ID', 'ZAI_TOKEN'] as const
+const ENV_KEYS = ['ZAI_API_KEY', 'ZAI_BASE_URL', 'GLM_API_KEY', 'GLM_BASE_URL', 'ZAI_CHAT_ID', 'ZAI_USER_ID', 'ZAI_TOKEN'] as const
 let savedEnv: Record<string, string | undefined>
 
 beforeEach(() => {
@@ -97,6 +98,21 @@ describe('v57 zai accessor — environment variable configuration', () => {
       caught = e
     }
     expect(caught instanceof ZaiNotConfiguredError).toBe(true)
+  })
+
+  test('GLM_API_KEY aliases ZAI_API_KEY with baseUrl, and stays unconfigured without baseUrl', async () => {
+    expect(resolveGlmKeySource()).toBeNull()
+    process.env.GLM_API_KEY = 'test-glm-alias'
+    expect(resolveGlmKeySource()).toBe('GLM_API_KEY')
+    expect(await isZaiConfigured()).toBe(false)
+
+    process.env.GLM_BASE_URL = 'https://glm.example.com/v1'
+    const inst = await getZai()
+    expect(typeof inst.chat?.completions?.create).toBe('function')
+    expect(await isZaiConfigured()).toBe(true)
+
+    process.env.ZAI_API_KEY = 'test-zai-primary'
+    expect(resolveGlmKeySource()).toBe('ZAI_API_KEY')
   })
 })
 

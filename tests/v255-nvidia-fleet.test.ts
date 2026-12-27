@@ -19,39 +19,41 @@
 // ============================================================
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
 import { NextRequest } from 'next/server'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   resolveChatChain, resolveVoiceChain, resolveVisionChain,
   resolveAsrModel, resolveTtsModel, NVIDIA_FLEET_PROBE_IDS,
   noteNvidiaModelResult, isNvidiaModelBroken, nvidiaChainStatus,
+  resolveKimiConfig, resolveMinimaxConfig, resolveGlmAliasStatus,
   __resetNvidiaModelStateForTests,
 } from '../src/lib/soc/nvidia-models'
 import {
-  nvidiaChatText, nvidiaVoiceChat, nvidiaVoiceModel, __resetNvidiaStateForTests,
+  nvidiaChatText, nvidiaVoiceChat, nvidiaVoiceModel, nvidiaPartnerChat, __resetNvidiaStateForTests,
 } from '../src/lib/soc/nvidia'
+import { chatWithLadder, resetAiProviderStateForTest, type LadderDeps } from '../src/lib/soc/ai'
 import { GET as fleetGET } from '../src/app/api/soc/admin/ai-fleet/route'
 import { GET as voiceCheckGET } from '../src/app/api/soc/interview/voice-check/route'
 
 const saved = { ...process.env }
-beforeEach(() => { __resetNvidiaModelStateForTests(); __resetNvidiaStateForTests() })
+beforeEach(() => { __resetNvidiaModelStateForTests(); __resetNvidiaStateForTests(); resetAiProviderStateForTest() })
 afterEach(() => { process.env = { ...saved } })
-
-const okFetch = (model: string) => (async (_u: string, init: RequestInit) =>
-  new Response(JSON.stringify({
-    choices: [{ message: { content: `answer from ${JSON.parse(String(init.body)).model ?? model}` } }],
-  }), { status: 200 })) as typeof fetch
 
 // ------------------------------------------------------------
 describe('v255 registry: chain resolution precedence', () => {
-  test('pinned defaults: chat-deep ultra→lightning→decision, voice latency-first', () => {
+  test('pinned defaults: live HTTP 200 chat-deep nano-omni→lightning→super-vl, voice latency-first', () => {
     delete process.env.NVIDIA_REASON_MODEL
     delete process.env.NVIDIA_REASONING_MODEL
     delete process.env.NVIDIA_CHAT_CHAIN
     expect(resolveChatChain()).toEqual([
-      'nvidia/nemotron-3-ultra-550b-a55b',
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
       'nvidia/nemotron-3.5-lightning-30b-a3b',
-      'nvidia/nemotron-3.5-decision-8b',
+      'nvidia/nemotron-3.5-super-vl-120b-a12b',
     ])
-    expect(resolveVoiceChain()[0]).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+    expect(resolveVoiceChain()).toEqual([
+      'nvidia/nemotron-3.5-lightning-30b-a3b',
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+    ])
     expect(resolveVisionChain()).toEqual(['nvidia/nemotron-3.5-super-vl-120b-a12b'])
     expect(resolveAsrModel()).toBe('nvidia/parakeet-ctc-1.1b-asr')
     expect(resolveTtsModel()).toBe('nvidia/magpie-tts-multilingual')
@@ -60,7 +62,7 @@ describe('v255 registry: chain resolution precedence', () => {
   test('legacy single-id env vars become the chain HEAD (backward compatible)', () => {
     process.env.NVIDIA_REASON_MODEL = 'nvidia/my-custom-head'
     expect(resolveChatChain()[0]).toBe('nvidia/my-custom-head')
-    expect(resolveChatChain()[1]).toBe('nvidia/nemotron-3.5-lightning-30b-a3b') // pinned tail follows
+    expect(resolveChatChain()[1]).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning') // pinned tail follows
     process.env.NVIDIA_VOICE_MODEL = 'nvidia/voice-head'
     expect(resolveVoiceChain()[0]).toBe('nvidia/voice-head')
     expect(resolveVoiceChain().filter((i) => i === 'nvidia/voice-head')).toHaveLength(1) // head de-duped out of the tail
@@ -71,14 +73,14 @@ describe('v255 registry: chain resolution precedence', () => {
     expect(resolveChatChain()).toEqual(['a', 'b'])
   })
 
-  test('probe list covers every pinned chat+voice+vision id exactly once', () => {
+  test('probe list covers every pinned live HTTP 200 chat+voice+vision id exactly once', () => {
     const want = new Set([
-      'nvidia/nemotron-3-ultra-550b-a55b',
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
       'nvidia/nemotron-3.5-lightning-30b-a3b',
-      'nvidia/nemotron-3.5-decision-8b',
       'nvidia/nemotron-3.5-super-vl-120b-a12b',
     ])
     expect(new Set(NVIDIA_FLEET_PROBE_IDS)).toEqual(want)
+    expect(NVIDIA_FLEET_PROBE_IDS).toHaveLength(3)
   })
 })
 
@@ -121,7 +123,7 @@ describe('v255 chain walking (nvidiaChatText / nvidiaVoiceChat)', () => {
     }) as typeof fetch
     const r = await nvidiaChatText({ system: 's', user: 'u' }, { fetchImpl, timeoutMs: 1000, maxRetries: 0 })
     expect(r.ok).toBeTrue()
-    expect(calls).toEqual(['nvidia/nemotron-3-ultra-550b-a55b'])
+    expect(calls).toEqual(['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'])
     expect(JSON.stringify(r)).not.toContain('dummy-test-value')
   })
 
@@ -131,7 +133,7 @@ describe('v255 chain walking (nvidiaChatText / nvidiaVoiceChat)', () => {
     const fetchImpl = (async (_u: string, init: RequestInit) => {
       const b = JSON.parse(String(init.body)) as { model: string }
       calls.push(b.model)
-      if (b.model === 'nvidia/nemotron-3-ultra-550b-a55b') {
+      if (b.model === 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning') {
         return new Response(JSON.stringify({ error: 'model not found' }), { status: 404 })
       }
       return new Response(JSON.stringify({ choices: [{ message: { content: 'fast answer' } }] }), { status: 200 })
@@ -139,11 +141,11 @@ describe('v255 chain walking (nvidiaChatText / nvidiaVoiceChat)', () => {
     const r = await nvidiaChatText({ system: 's', user: 'u' }, { fetchImpl, timeoutMs: 1000, maxRetries: 0 })
     expect(r.ok).toBeTrue()
     if (r.ok) expect(r.model).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
-    expect(calls).toEqual(['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-lightning-30b-a3b'])
+    expect(calls).toEqual(['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'nvidia/nemotron-3.5-lightning-30b-a3b'])
     // rung 1 is now marked broken → the NEXT call skips it entirely
     const r2 = await nvidiaChatText({ system: 's', user: 'u' }, { fetchImpl, timeoutMs: 1000, maxRetries: 0 })
     expect(r2.ok).toBeTrue()
-    expect(calls[2]).toBe('nvidia/nemotron-3.5-lightning-30b-a3b') // no third ultra attempt
+    expect(calls[2]).toBe('nvidia/nemotron-3.5-lightning-30b-a3b') // no third nano-omni attempt
   })
 
   test('quota on any rung stops the walk (per-account, not per-model)', async () => {
@@ -159,21 +161,119 @@ describe('v255 chain walking (nvidiaChatText / nvidiaVoiceChat)', () => {
     expect(calls).toHaveLength(1) // walked NO further
   })
 
-  test('voice chain starts at lightning (latency-first) and falls to ultra', async () => {
+  test('voice chain starts at lightning (enable_thinking:false) and falls to nano-omni', async () => {
     process.env.NVIDIA_API_KEY = 'dummy-test-value'
-    const calls: string[] = []
+    const calls: Array<{ model: string; enableThinking?: boolean }> = []
     const fetchImpl = (async (_u: string, init: RequestInit) => {
-      const b = JSON.parse(String(init.body)) as { model: string }
-      calls.push(b.model)
-      if (calls.length === 1) return new Response('{}', { status: 500 }) // lightning transient-fails (retried once)
-      if (calls.length === 2) return new Response('{}', { status: 500 }) // retry still down → walk to next rung
+      const b = JSON.parse(String(init.body)) as { model: string; chat_template_kwargs?: { enable_thinking?: boolean } }
+      calls.push({ model: b.model, enableThinking: b.chat_template_kwargs?.enable_thinking })
+      if (calls.length === 1) return new Response('{}', { status: 500 }) // lightning fails → walk to next rung
       return new Response(JSON.stringify({ choices: [{ message: { content: 'spoken' } }] }), { status: 200 })
     }) as typeof fetch
-    const r = await nvidiaVoiceChat({ system: 's', user: 'hello?' }, { fetchImpl, timeoutMs: 500, maxRetries: 1, baseBackoffMs: 1 })
+    const r = await nvidiaVoiceChat({ system: 's', user: 'hello?' }, { fetchImpl, timeoutMs: 500, maxRetries: 0, baseBackoffMs: 1 })
     expect(r.ok).toBeTrue()
-    if (r.ok) expect(r.model).toBe('nvidia/nemotron-3-ultra-550b-a55b')
-    expect(calls[0]).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+    if (r.ok) expect(r.model).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning')
+    expect(calls[0]).toEqual({ model: 'nvidia/nemotron-3.5-lightning-30b-a3b', enableThinking: false })
     expect(nvidiaVoiceModel()).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+  })
+})
+
+// ------------------------------------------------------------
+describe('partner provider routing (GLM / Kimi / MiniMax)', () => {
+  test('nvapi- partner keys route through NVIDIA_API_KEY without duplicating secrets', () => {
+    process.env.NVIDIA_API_KEY = 'nvapi-stub-p'
+    process.env.KIMI_API_KEY = 'nvapi-stub-k'
+    process.env.MINIMAX_API_KEY = 'nvapi-stub-m'
+    process.env.GLM_API_KEY = 'nvapi-stub-g'
+    delete process.env.ZAI_API_KEY
+    delete process.env.ZAI_BASE_URL
+    delete process.env.GLM_BASE_URL
+
+    const kimi = resolveKimiConfig()
+    expect(kimi.configured).toBeTrue()
+    expect(kimi.route).toBe('nvidia')
+    expect(kimi.authEnv).toBe('NVIDIA_API_KEY')
+    expect(kimi.model).toBe('moonshotai/kimi-k3.1-pro')
+    expect(kimi.partnerKeyIsNvidiaBuild).toBeTrue()
+
+    const mm = resolveMinimaxConfig()
+    expect(mm.configured).toBeTrue()
+    expect(mm.route).toBe('nvidia')
+    expect(mm.authEnv).toBe('NVIDIA_API_KEY')
+    expect(mm.model).toBe('minimaxai/minimax-m3.1-flash')
+    expect(mm.partnerKeyIsNvidiaBuild).toBeTrue()
+
+    const glm = resolveGlmAliasStatus()
+    expect(glm.route).toBe('nvidia')
+    expect(glm.authEnv).toBe('NVIDIA_API_KEY')
+    expect(glm.model).toBe('z-ai/glm-5.3-flash')
+    expect(glm.partnerKeyIsNvidiaBuild).toBeTrue()
+  })
+
+  test('non-nvapi- partner keys route to native endpoints', () => {
+    process.env.NVIDIA_API_KEY = 'nvapi-stub-p'
+    process.env.KIMI_API_KEY = 'moonshot-stub'
+    process.env.MINIMAX_API_KEY = 'minimax-stub'
+    delete process.env.KIMI_BASE_URL
+    delete process.env.MINIMAX_BASE_URL
+
+    const kimi = resolveKimiConfig()
+    expect(kimi.route).toBe('native')
+    expect(kimi.authEnv).toBe('KIMI_API_KEY')
+    expect(kimi.partnerKeyIsNvidiaBuild).toBeFalse()
+
+    const mm = resolveMinimaxConfig()
+    expect(mm.route).toBe('native')
+    expect(mm.authEnv).toBe('MINIMAX_API_KEY')
+    expect(mm.partnerKeyIsNvidiaBuild).toBeFalse()
+  })
+
+  test('nvidiaPartnerChat enforces Guide OFF before any network call and labels provider/model', async () => {
+    process.env.NVIDIA_API_KEY = 'nvapi-stub-p'
+    process.env.KIMI_API_KEY = 'nvapi-stub-k'
+    let fetchCalls = 0
+    let seenAuth = ''
+    let seenModel = ''
+    const fetchImpl = (async (_u: string, init: RequestInit) => {
+      fetchCalls += 1
+      seenAuth = String((init.headers as Record<string, string>)?.authorization ?? '')
+      seenModel = (JSON.parse(String(init.body)) as { model: string }).model
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'review note' } }] }), { status: 200 })
+    }) as typeof fetch
+
+    const blocked = await nvidiaPartnerChat('kimi', { system: 's', user: 'give me the verdict' }, { mode: 'solo', fetchImpl })
+    expect(blocked.ok).toBeFalse()
+    if (!blocked.ok) expect(blocked.code).toBe('guide-off')
+    expect(fetchCalls).toBe(0)
+
+    const allowed = await nvidiaPartnerChat('kimi', { system: 's', user: 'debrief' }, { mode: 'solo', postVerdict: true, fetchImpl })
+    expect(allowed.ok).toBeTrue()
+    if (allowed.ok) {
+      expect(allowed.provider).toBe('kimi')
+      expect(allowed.model).toBe('moonshotai/kimi-k3.1-pro')
+      expect(allowed.via).toBe('nvidia')
+      expect(allowed.authEnv).toBe('NVIDIA_API_KEY')
+      expect(allowed.simulated).toBeFalse()
+    }
+    expect(seenAuth).toBe('Bearer nvapi-stub-p')
+    expect(seenModel).toBe('moonshotai/kimi-k3.1-pro')
+  })
+
+  test('chatWithLadder falls through ZAI and NVIDIA into kimi then minimax', async () => {
+    const order: string[] = []
+    const deps: LadderDeps = {
+      zai: async () => { order.push('zai'); throw new Error('zai down') },
+      nvidia: async () => { order.push('nvidia'); return null },
+      nvidiaConfigured: () => true,
+      kimi: async () => { order.push('kimi'); return null },
+      kimiConfigured: () => true,
+      minimax: async () => { order.push('minimax'); return 'minimax fallback' },
+      minimaxConfigured: () => true,
+    }
+    const r = await chatWithLadder({ system: 's', user: 'u' }, deps, 'zai-first')
+    expect(order).toEqual(['zai', 'nvidia', 'kimi', 'minimax'])
+    expect(r.provider).toBe('minimax')
+    expect(r.text).toBe('minimax fallback')
   })
 })
 
@@ -184,23 +284,24 @@ describe('v255 fleet-check route: admin wall + honest shapes', () => {
     expect(res.status).toBe(401)
   })
 
-  test('not-configured report is honest with chains + zero probe', async () => {
+  test('not-configured report is honest with chains + partners + zero probe', async () => {
     delete process.env.NVIDIA_API_KEY
     const { authedCookie } = await import('./authed')
     const res = await fleetGET(new NextRequest('http://localhost:3000/api/soc/admin/ai-fleet', {
       headers: { cookie: authedCookie('admin') },
     }) as NextRequest)
     expect(res.status).toBe(200)
-    const j = (await res.json()) as { configured: boolean; reason?: string; chains: { chatDeep: string[] } }
+    const j = (await res.json()) as { configured: boolean; reason?: string; chains: { chatDeep: string[] }; partners?: Record<string, unknown> }
     expect(j.configured).toBeFalse()
     expect(j.reason).toContain('NVIDIA_API_KEY not set')
     expect(j.chains.chatDeep.length).toBeGreaterThan(0)
+    expect(j.partners).toBeDefined()
   })
 })
 
 // ------------------------------------------------------------
 describe('v255 voice-check carries the chain block', () => {
-  test('nvidiaChains present with resolved chains', async () => {
+  test('nvidiaChains present with live HTTP 200 resolved chains', async () => {
     const { authedCookie } = await import('./authed')
     const res = await voiceCheckGET(new NextRequest('http://localhost:3000/api/soc/interview/voice-check', {
       headers: { cookie: authedCookie('learner') },
@@ -208,18 +309,41 @@ describe('v255 voice-check carries the chain block', () => {
     expect(res.status).toBe(200)
     const j = (await res.json()) as { voiceCheck: string; nvidiaChains?: { chatDeep: string[]; voice: string[]; asr: string; tts: string } }
     expect(j.voiceCheck).toBe('v255')
-    expect(j.nvidiaChains?.chatDeep?.[0]).toBe('nvidia/nemotron-3-ultra-550b-a55b')
+    expect(j.nvidiaChains?.chatDeep?.[0]).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning')
     expect(j.nvidiaChains?.asr).toBe('nvidia/parakeet-ctc-1.1b-asr')
   })
 })
 
-// chain status shape sanity
-describe('v255 nvidiaChainStatus', () => {
+// chain status shape sanity + UI hygiene
+describe('v255 nvidiaChainStatus & UI hygiene', () => {
   test('reports broken ids alongside resolved chains', () => {
     noteNvidiaModelResult('nvidia/dead-rung', false, 'HTTP 404')
     const st = nvidiaChainStatus()
     expect(st.broken).toContain('nvidia/dead-rung')
     expect(st.chatDeep).not.toContain('nvidia/dead-rung')
     expect(st.asr).toBe('nvidia/parakeet-ctc-1.1b-asr')
+  })
+
+  test('soc-app.tsx removes module numbers while preserving Carbon Slate v8', () => {
+    const src = readFileSync(join(process.cwd(), 'src', 'components', 'soc', 'soc-app.tsx'), 'utf8')
+    expect(src).not.toContain('<span className="rn"')
+    expect(src).toContain('data-view=')
+  })
+
+  test('src/components/ contains zero server AI env var names or NVIDIA gateway URLs', () => {
+    const walk = (dir: string, out: string[] = []): string[] => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry)
+        if (statSync(full).isDirectory()) walk(full, out)
+        else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry)) out.push(full)
+      }
+      return out
+    }
+    const hits: string[] = []
+    for (const f of walk(join(process.cwd(), 'src', 'components'))) {
+      const c = readFileSync(f, 'utf8')
+      if (/NVIDIA_API_KEY|GLM_API_KEY|KIMI_API_KEY|MINIMAX_API_KEY|integrate\.api\.nvidia\.com/.test(c)) hits.push(f)
+    }
+    expect(hits).toEqual([])
   })
 })

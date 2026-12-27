@@ -300,36 +300,23 @@ article p, article li { max-width: 70ch; }
   color: var(--sec);
 }
 
-/* --- Sidebar numbered index (Carbon Slate rail) --- */
-.rail-wrap { width: 15.25rem; }
+/* --- Sidebar rail (Carbon Slate — names only, no numbers) --- */
+.rail-wrap { width: 15rem; }
 .rail-btn {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   min-height: 36px;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border-radius: 8px;
   font-size: 13px;
   font-weight: 550;
-}
-.rail-btn .rn {
-  display: inline-block;
-  font-family: var(--font-jetbrains), monospace;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--cobalt);
-  opacity: 0.7;
-  min-width: 18px;
 }
 .rail-btn[aria-current='page'] {
   background: color-mix(in srgb, var(--cobalt) 12%, var(--surface2));
   border-color: color-mix(in srgb, var(--cobalt) 35%, var(--line));
   font-weight: 650;
-}
-.rail-btn[aria-current='page'] .rn {
-  color: var(--orange);
-  opacity: 1;
 }
 .rail-btn > span.rail-label {
   min-width: 0;
@@ -338,7 +325,7 @@ article p, article li { max-width: 70ch; }
   white-space: nowrap;
 }
 .rail-btn .rm, .rail-btn .rm-hint {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 1;
   margin-left: auto;
 }
