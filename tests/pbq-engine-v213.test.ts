@@ -455,21 +455,29 @@ describe('v213 exam route: the learner contract', () => {
       return attemptOptionOrder(q.options.length, g.seed, bankIdx).indexOf(q.answer)
     })
     const servedPbqs = served.pbq.map((pid) => PBQ_BANKS.easy.find((p) => p.id === pid)!)
-    // PBQ section sabotaged: answer perfect PBQs greedily up to strictly
-    // below PBQ_SECTION_PASS_PCT (60%) so the overall score clears PASS_PCT
-    // deterministically on every random seed while the PBQ gate still fails.
+    // PBQ section sabotaged: answer the FIRST k PBQs perfectly, null the
+    // rest, choosing the smallest k whose PROJECTED section score — graded
+    // by the same pure gradePbq the route uses, nulls included (they can
+    // earn partial credit via per-cell defaults) — sits strictly below
+    // PBQ_SECTION_PASS_PCT (60%) while the overall score still clears
+    // PASS_PCT. The projection is the route's own arithmetic, so the C3
+    // gate outcome is deterministic on every random serve. (The naive
+    // greedy-perfect-points version raced the nulls' partial credit and
+    // landed >= 0.6 on unlucky seeds.)
     const pbqTotal = servedPbqs.reduce((s, p) => s + (p.points ?? 1), 0)
-    let pbqEarned = 0
-    const pbq: Record<string, unknown> = {}
-    servedPbqs.forEach((p) => {
-      const pts = p.points ?? 1
-      if ((pbqEarned + pts) / pbqTotal < PBQ_SECTION_PASS_PCT) {
-        pbq[p.id] = perfectAnswer(p)
-        pbqEarned += pts
-      } else {
-        pbq[p.id] = null
+    const projectedGot = (ans: Record<string, unknown>) =>
+      servedPbqs.reduce((s, p) => s + gradePbq(p, (ans[p.id] ?? null) as never).earned, 0)
+    let pbq: Record<string, unknown> | null = null
+    for (let k = 0; k <= servedPbqs.length; k++) {
+      const cand: Record<string, unknown> = {}
+      servedPbqs.forEach((p, i) => { cand[p.id] = i < k ? perfectAnswer(p) : null })
+      const got = projectedGot(cand)
+      if (got / pbqTotal < PBQ_SECTION_PASS_PCT && (60 + got) / (60 + pbqTotal) >= PASS_PCT) {
+        pbq = cand
+        break
       }
-    })
+    }
+    if (!pbq) throw new Error('no deterministic C3 sabotage exists for this serve')
 
     const r = await examPOST(post({ id: 'easy', mode: 'practice', seed: g.seed, attemptId: g.attemptId, answers, pbq }))
     const d = (await r.json()) as { passed: boolean; score: number; total: number; sections: { pbq: { got: number; total: number } } }
