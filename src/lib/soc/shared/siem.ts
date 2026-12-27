@@ -237,7 +237,7 @@ export function entitiesForAlert(a: EntityInput): AlertEntity[] {
 function huntValue(a: EntityInput & { entities?: AlertEntity[] }): { v: string; kind: string } {
   const dom = domainFromLog(a.rawLog)
   if (dom) return { v: dom, kind: 'domain' }
-  const isExternalSrc = !a.srcIP.startsWith('10.') && !a.srcIP.startswith('192.168.') && !a.srcIP.startsWith('172.16')
+  const isExternalSrc = !a.srcIP.startsWith('10.') && !a.srcIP.startsWith('192.168.') && !a.srcIP.startsWith('172.16')
   if (isExternalSrc) return { v: a.srcIP, kind: 'external IP' }
   const hash = a.endpoint?.files?.[0]?.sha256 ?? a.file?.sha256
   if (hash) return { v: hash, kind: 'file hash' }
