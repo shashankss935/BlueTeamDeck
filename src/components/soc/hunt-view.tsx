@@ -26,10 +26,11 @@ import { Crosshair, Loader2, FlaskConical, Ban, CheckCircle2, AlertTriangle, Hel
 import { cn } from '@/lib/utils'
 import type { HuntCandidate, HuntEntityKind, HuntHypothesis, HuntQueryResult, HuntSession, CustomHuntQueryResult } from '@/lib/soc/hunt'
 import { huntReportMd, downloadText } from '@/lib/soc/report-export'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc, type HuntSeed } from '@/store/soc-client'
 import { useWire, wireFailed, WireError } from './wire-gate' // v211: honest error/retry contract
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { HuntHypothesesData, HuntReportData, HuntReportPayload } from '@/lib/soc/ai-tasks'
+import type {  HuntHypothesesData, HuntReportData, HuntReportPayload  } from '@/lib/soc/ai-task-types'
 
 interface HuntWire {
   hypotheses: HuntHypothesis[]
@@ -75,7 +76,7 @@ const ENTITY_LABEL: Record<HuntEntityKind, string> = {
 }
 
 export function HuntView() {
-  const { huntSeed, setHuntSeed, setIoaFocus, setView, selectAlert } = useSoc()
+  const { huntSeed, setHuntSeed, setIoaFocus, setView, selectAlert } = useSoc(useShallow((s) => ({ huntSeed: s.huntSeed, setHuntSeed: s.setHuntSeed, setIoaFocus: s.setIoaFocus, setView: s.setView, selectAlert: s.selectAlert })))
   // v211: the hunt wire moves to the shared useWire gate — the old silent
   // catch left the workbench spinning forever when /api/soc/hunt failed
   // (cold serverless start, 500, dropped request). Same 12 s timeout
