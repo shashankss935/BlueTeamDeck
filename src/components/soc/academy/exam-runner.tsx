@@ -307,7 +307,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             {best != null ? <Badge className="border-sd-cobalt/40 bg-sd-cobalt/10 text-sd-cobalt-text">best {best}%</Badge> : null}
           </div>
           <p className="mt-2 max-w-3xl text-[12px] leading-relaxed text-sd-sec-mid">
-            Practice and certification use separate question banks (0% overlap, limit 10%): performance tasks first ({examId === 'easy' ? 'four' : 'five–six'} hands-on tasks), then 50 scenario MCQs from that mode's own bank. Question and option order change every attempt.
+            Practice and certification draw a fresh paper on every attempt: the certified set (performance tasks first ({examId === 'easy' ? 'four' : 'five–six'} hands-on tasks), then 60 scenario MCQs) served without repeating your previous attempt's questions. On catalogues deep enough to keep that whole contract, the two modes draw from separate question banks (disjoint halves, 0% overlap — engaging automatically as the banks grow); shallower banks serve the full bank, and the seed changes every paper so practice can never memorize a certification paper. Question and option order change every attempt.
             Pass = the paper-level line (L1 70% · L2 60% · L3 50%) AND ≥60% of the performance points. Scaled score 100–900, pass line 750.
           </p>
 
@@ -345,7 +345,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                 <ShieldCheck className="h-4 w-4 text-sd-sevhigh" /> Certification attempt
                 {!user ? <span className="rounded-md bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">sign in required</span> : null}
               </div>
-              <p className="mt-2 text-[11.5px] leading-relaxed text-sd-sec-mid">90 minutes · separate questions · no help. Official attempt for your certificate.</p>
+              <p className="mt-2 text-[11.5px] leading-relaxed text-sd-sec-mid">90 minutes · fresh paper · no help. Official attempt for your certificate.</p>
             </button>
           </div>
 
