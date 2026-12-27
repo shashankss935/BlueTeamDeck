@@ -40,7 +40,7 @@ figure was pre-wave). The 16:
 commits merged into local main as 9ac52d9. Verified the merge is mode-only
 against pre-merge local HEAD b6e53f4 (`git diff b6e53f4 HEAD` = 10 mode
 flips, 0 content bytes). Local main is now 52 commits ahead, 0 behind;
-every divergence point resolved resolved toward the canonical local content.
+every divergence point resolved toward the canonical local content.
 
 ### 3. All CI gates re-run green on the merged tree
 - `node scripts/ensure-seed.mjs` — in sync
@@ -55,8 +55,8 @@ every divergence point resolved resolved toward the canonical local content.
 - `git push --dry-run` → `fatal: could not read Username` (no credential
   helper, no `~/.git-credentials`, no token env vars)
 - `gh` CLI — **not installed**; `hub`, `glab` — not installed
-- `z-ai function -n github_push|github_create_or_update_file|github_commit|
-  github_repo_push` → **400 `Unknown function`** (the functions simply do
+- `z-ai function -n github_push|github_create_or_update_file|github_commit|`
+  `github_repo_push` → **400 `Unknown function`** (the functions simply do
   not exist in this sandbox's SDK build; the 429 on one probe was rate
   limiting, not a working endpoint)
 - No SSH keys, no askpass, remote URL is plain https with no embedded token
