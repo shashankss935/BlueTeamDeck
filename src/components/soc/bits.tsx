@@ -125,24 +125,28 @@ export function Spark({ points, stroke, className }: { points: number[]; stroke:
   const max = Math.max(...points)
   const span = max - min || 1
   const step = w / (points.length - 1)
-  const y = (p: number) => h - 3 - ((p - min) / span) * (h - 6)
-  const d = points.map((p, i) => `${(i * step).toFixed(1)},${y(p).toFixed(1)}`).join(' ')
+  const y = (p: number) => h - 4 - ((p - min) / span) * (h - 8)
+  const coords = points.map((p, i) => `${(i * step).toFixed(1)},${y(p).toFixed(1)}`)
+  const d = coords.join(' ')
+  const areaPath = `M 0,${h} L ${coords.join(' L ')} L ${w},${h} Z`
   const lx = w
   const ly = y(points[points.length - 1])
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={cn('mt-2 h-7 w-full', className)} aria-hidden>
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={cn('mt-2 h-7 w-full overflow-visible', className)} aria-hidden>
+      <path d={areaPath} fill={stroke} fillOpacity={0.1} className="btd-spark-area" />
       <polyline
         points={d}
+        pathLength={1}
         fill="none"
         stroke={stroke}
-        strokeWidth={1.5}
+        strokeWidth={1.65}
         strokeLinejoin="round"
         strokeLinecap="round"
         vectorEffect="non-scaling-stroke"
-        opacity={0.8}
+        className="btd-spark-line"
       />
-      {/* live edge dot — marks the newest sample */}
-      <circle cx={lx} cy={ly} r={2} fill={stroke} />
+      <circle cx={lx} cy={ly} r={2.2} fill={stroke} fillOpacity={0.35} className="btd-spark-ping" />
+      <circle cx={lx} cy={ly} r={2.1} fill={stroke} />
     </svg>
   )
 }
@@ -164,11 +168,11 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
   const numeric = typeof value === 'number' ? value : null
   const counted = useCountUp(numeric ?? 0)
   return (
-    <div className="flex h-full min-h-[128px] flex-col rounded-lg border border-sd-line bg-sd-surface p-3.5 transition-colors hover:border-sd-sec-dim/50 sm:min-h-[164px] sm:p-4">
+    <div data-rim className="kpi-v10 flex h-full min-h-[128px] flex-col rounded-lg border border-sd-line bg-sd-surface p-3.5 sm:min-h-[164px] sm:p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-sd-sec-mid">{label}</div>
         {icon ? (
-          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-sd-sec-mid">{icon}</div>
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-sd-sec-mid transition-transform duration-200 group-hover:scale-105">{icon}</div>
         ) : null}
       </div>
       <div className="mt-2 flex items-baseline gap-2">
@@ -178,7 +182,7 @@ export function KpiCard({ label, value, sub, tone, icon, spark, sparkColor, delt
         {delta ? (
           <span
             className={cn(
-              'inline-flex items-center gap-0.5 rounded px-1.5 py-px align-middle font-mono text-[10px] font-medium tabular-nums',
+              'inline-flex items-center gap-0.5 rounded px-1.5 py-px align-middle font-mono text-[10px] font-medium tabular-nums transition-colors',
               delta.dir === 'flat'
                 ? 'bg-sd-surface2 text-sd-sec'
                 : delta.good

@@ -1534,7 +1534,7 @@ export function TriageView() {
           ))}
         </div>
         <span className="hidden h-4 w-px bg-sd-line md:inline-block" aria-hidden />
-        <div className="min-w-0 flex-1">
+        <div className="w-full sm:w-auto sm:min-w-0 sm:flex-1">
           <TierSwitcher seat={seat} onChange={changeSeat} />
         </div>
         <span className="hidden font-mono text-[10px] text-sd-sec-dim 2xl:inline">j/k · 1/2/3 · e · ?</span>

@@ -889,6 +889,9 @@ html.dark .card-hover:hover {
   z-index: 70;
 }
 .tip:hover::after { opacity: 1; transform: translateX(-50%) scale(1); }
+@media (hover: none), (max-width: 768px) {
+  .tip::after { display: none !important; }
+}
 
 /* ============================================================
    SIGNAL DESK COMPONENT CLASSES — shared primitives (BATCH 12).
@@ -1436,3 +1439,358 @@ button, select, input, textarea { max-width: 100%; }
 }
 
 .rail-btn .rm, .rail-btn .rm-hint { grid-column: 2; grid-row: 1; }
+
+/* ============================================================
+   v10 — ADVANCED DYNAMIC MOTION & PRECISION CRAFT LAYER
+   Zero clutter, zero purple clichés — architectural precision:
+   • Scroll-linked reveals ([data-reveal])
+   • Pointer-tracked hairline rim sheen ([data-rim])
+   • Hairline scroll-progress & route-switch pulse bars
+   • Sliding rail active indicator & icon micro-lift
+   • Animated sparkline draw + live area + pulsing endpoint
+   • Crisp spring view-sweep, popover pop-in, rule draw, sheen
+   • SLA caution/breach subtle bar shimmer
+   • Full prefers-reduced-motion + data-motion="off|reduced" gate
+   ============================================================ */
+
+:root {
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1.08, 0.36, 1);
+  --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---- Hairline scroll progress & route switch pulse ---- */
+.btd-scroll-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--cobalt);
+  transform-origin: left center;
+  pointer-events: none;
+  opacity: 0.9;
+  transition: transform 90ms linear;
+  z-index: 2;
+}
+
+@keyframes btd-route-pulse {
+  0%   { transform: scaleX(0); opacity: 0.95; transform-origin: left center; }
+  55%  { transform: scaleX(0.88); opacity: 0.95; transform-origin: left center; }
+  85%  { transform: scaleX(1); opacity: 0.7; transform-origin: left center; }
+  100% { transform: scaleX(1); opacity: 0; transform-origin: right center; }
+}
+.btd-route-pulse {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cobalt), var(--mint));
+  pointer-events: none;
+  z-index: 50;
+  animation: btd-route-pulse 0.58s var(--ease-expo) both;
+}
+
+/* ---- Upgraded view entrance (crisp lift + subtle settle) ---- */
+@keyframes view-sweep {
+  0%   { opacity: 0; transform: translateY(12px) scale(0.996); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.view-sweep {
+  animation: view-sweep 0.38s var(--ease-expo) both;
+  will-change: transform, opacity;
+}
+
+/* ---- Scroll-linked reveals (driven by ScrollRevealObserver) ---- */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 0.56s var(--ease-expo),
+    transform 0.56s var(--ease-expo);
+  transition-delay: var(--reveal-delay, 0ms);
+  will-change: transform, opacity;
+}
+[data-reveal='left'] {
+  transform: translateX(-16px);
+}
+[data-reveal='scale'] {
+  transform: translateY(10px) scale(0.975);
+}
+[data-reveal][data-revealed='true'] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* ---- Pointer-tracked architectural hairline rim sheen ---- */
+[data-rim] {
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color 200ms var(--ease-expo),
+    transform 220ms var(--ease-spring),
+    box-shadow 220ms var(--ease-expo),
+    background-color 180ms var(--ease-expo);
+}
+[data-rim]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 240ms var(--ease-expo);
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--cobalt) 10%, transparent),
+    transparent 68%
+  );
+  z-index: 0;
+}
+[data-rim][data-rim-active='true']::before {
+  opacity: 1;
+}
+[data-rim] > * {
+  position: relative;
+  z-index: 1;
+}
+@media (hover: hover) {
+  [data-rim]:hover {
+    border-color: color-mix(in srgb, var(--cobalt) 42%, var(--line));
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-elevated);
+  }
+}
+
+/* ---- Animated KPI accent bar + hover elevation ---- */
+.kpi-v10 {
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color 200ms var(--ease-expo),
+    transform 220ms var(--ease-spring),
+    box-shadow 220ms var(--ease-expo);
+}
+.kpi-v10::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--cobalt);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 280ms var(--ease-expo);
+  opacity: 0.85;
+}
+@media (hover: hover) {
+  .kpi-v10:hover {
+    border-color: color-mix(in srgb, var(--cobalt) 40%, var(--line));
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-elevated);
+  }
+  .kpi-v10:hover::after {
+    transform: scaleX(1);
+  }
+}
+
+/* ---- Animated Sparkline (pathLength=1) + live dot ping ---- */
+@keyframes btd-spark-trace {
+  from { stroke-dashoffset: 1; opacity: 0.3; }
+  to   { stroke-dashoffset: 0; opacity: 0.92; }
+}
+.btd-spark-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: btd-spark-trace 0.95s var(--ease-expo) both;
+}
+@keyframes btd-spark-area-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.btd-spark-area {
+  animation: btd-spark-area-in 0.85s var(--ease-expo) 0.15s both;
+}
+@keyframes btd-dot-ping {
+  0%   { r: 2.2px; opacity: 0.85; }
+  75%  { r: 6.2px; opacity: 0; }
+  100% { r: 6.2px; opacity: 0; }
+}
+.btd-spark-ping {
+  animation: btd-dot-ping 2.2s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* ---- Animated module header closing rule draw ---- */
+@keyframes btd-rule-draw {
+  from { transform: scaleX(0); opacity: 0.3; }
+  to   { transform: scaleX(1); opacity: 1; }
+}
+.mod-head-v10 {
+  position: relative;
+  border-bottom-color: transparent;
+}
+.mod-head-v10::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--line);
+  transform-origin: left center;
+  animation: btd-rule-draw 0.55s var(--ease-expo) both;
+}
+.mod-head-v10 .mod-icon-chip {
+  transition: transform 220ms var(--ease-spring), border-color 180ms var(--ease-expo), color 180ms var(--ease-expo);
+}
+.mod-head-v10:hover .mod-icon-chip {
+  transform: scale(1.06);
+  border-color: color-mix(in srgb, var(--cobalt) 45%, var(--line));
+  color: var(--cobalt);
+}
+
+/* ---- Animated active sidebar rail indicator + micro-nudge ---- */
+.rail-btn {
+  transition:
+    background-color 160ms var(--ease-expo),
+    border-color 160ms var(--ease-expo),
+    color 160ms var(--ease-expo),
+    transform 160ms var(--ease-spring);
+}
+.rail-btn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--cobalt);
+  transform: scaleY(0);
+  opacity: 0;
+  transition: transform 220ms var(--ease-spring), opacity 180ms var(--ease-expo);
+}
+.rail-btn[aria-current='page']::before {
+  transform: scaleY(1);
+  opacity: 1;
+}
+.rail-btn svg {
+  transition: transform 180ms var(--ease-spring), color 160ms var(--ease-expo);
+}
+@media (hover: hover) {
+  .rail-btn:hover {
+    transform: translateX(2px);
+  }
+  .rail-btn:hover svg {
+    transform: scale(1.08);
+  }
+}
+
+/* ---- Smooth popover pop-in (NotifBell / menus) ---- */
+@keyframes btd-pop-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-pop-in {
+  transform-origin: top right;
+  animation: btd-pop-in 0.2s var(--ease-spring) both;
+}
+
+/* ---- Theme icon rotational spring swap ---- */
+@keyframes btd-icon-spin-in {
+  from { opacity: 0; transform: rotate(-60deg) scale(0.7); }
+  to   { opacity: 1; transform: rotate(0deg) scale(1); }
+}
+.animate-icon-swap {
+  animation: btd-icon-spin-in 0.32s var(--ease-spring) both;
+}
+
+/* ---- Subtle SLA progress bar shimmer (high-pressure rows only) ---- */
+@keyframes btd-bar-sheen {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+.sla-bar-hot {
+  position: relative;
+  overflow: hidden;
+}
+.sla-bar-hot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+  animation: btd-bar-sheen 2.1s ease-in-out infinite;
+}
+
+/* ---- Staggered button chevron glide ---- */
+.cta-glide svg.cta-arrow {
+  transition: transform 200ms var(--ease-spring);
+}
+.cta-glide:hover svg.cta-arrow {
+  transform: translateX(3px);
+}
+
+/* ---- Interactive card lift for workspace tiles ---- */
+.tile-lift {
+  transition:
+    border-color 180ms var(--ease-expo),
+    background-color 180ms var(--ease-expo),
+    transform 220ms var(--ease-spring),
+    box-shadow 220ms var(--ease-expo);
+}
+@media (hover: hover) {
+  .tile-lift:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--cobalt) 42%, var(--line));
+    box-shadow: var(--shadow-elevated);
+  }
+}
+.tile-lift:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* ---- Subtle shake on invalid form submission ---- */
+@keyframes btd-shake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-6px); }
+  45%      { transform: translateX(5px); }
+  70%      { transform: translateX(-3px); }
+  88%      { transform: translateX(2px); }
+}
+.animate-shake {
+  animation: btd-shake 0.36s var(--ease-expo) both;
+}
+
+/* ---- Reduced-motion & in-app motion-off safety ---- */
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; }
+  [data-rim]::before { display: none !important; }
+  .btd-route-pulse, .btd-spark-line, .btd-spark-area, .btd-spark-ping,
+  .mod-head-v10::after, .animate-pop-in, .animate-icon-swap,
+  .sla-bar-hot::after, .animate-shake { animation: none !important; }
+  .btd-scroll-rail { transition: none !important; }
+}
+html[data-motion='off'] [data-reveal],
+html[data-motion='reduced'] [data-reveal] {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+}
+html[data-motion='off'] [data-rim]::before,
+html[data-motion='reduced'] [data-rim]::before {
+  display: none !important;
+}
+html[data-motion='off'] .btd-route-pulse,
+html[data-motion='reduced'] .btd-route-pulse,
+html[data-motion='off'] .btd-spark-ping,
+html[data-motion='reduced'] .btd-spark-ping,
+html[data-motion='off'] .sla-bar-hot::after,
+html[data-motion='reduced'] .sla-bar-hot::after {
+  animation: none !important;
+}
+

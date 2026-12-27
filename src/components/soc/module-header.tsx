@@ -31,11 +31,11 @@ export function ModuleHeader({ kicker, icon, title, sub, actions, badge, classNa
   className?: string
 }) {
   return (
-    <header className={cn('mod-head mb-5 border-b border-sd-line pb-4', className)}>
+    <header className={cn('mod-head mod-head-v10 mb-5 border-b border-sd-line pb-4', className)}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-3">
           {icon ? (
-            <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface text-sd-sec">
+            <span aria-hidden className="mod-icon-chip flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface text-sd-sec">
               {icon}
             </span>
           ) : null}
@@ -60,9 +60,9 @@ export function ModuleStats({ items, className, cellClassName }: {
   cellClassName?: string
 }) {
   return (
-    <div className={cn('grid grid-cols-2 divide-y divide-sd-line overflow-hidden rounded-lg border border-sd-line bg-sd-surface sm:grid-cols-4 lg:flex lg:divide-x lg:divide-y-0', className)}>
+    <div className={cn('stagger-children grid grid-cols-2 divide-y divide-sd-line overflow-hidden rounded-lg border border-sd-line bg-sd-surface sm:grid-cols-4 lg:flex lg:divide-x lg:divide-y-0', className)}>
       {items.map((s) => (
-        <div key={s.label} className={cn('flex flex-1 flex-col justify-between gap-1 px-4 py-3', cellClassName)} title={s.hint}>
+        <div key={s.label} className={cn('flex flex-1 flex-col justify-between gap-1 px-4 py-3 transition-colors duration-150 hover:bg-sd-surface2/60', cellClassName)} title={s.hint}>
           <div className="line-clamp-2 font-mono text-[10.5px] font-medium uppercase leading-tight tracking-[0.06em] text-sd-sec-dim">{s.label}</div>
           <div className={cn('font-mono text-[20px] font-semibold leading-tight tabular-nums text-sd-ink', s.tone)}>
             {s.value}

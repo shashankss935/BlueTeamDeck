@@ -27,6 +27,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { ThemeToggle } from './theme-toggle'
 
 // ---------------- shared types (server payload shapes) ----------------
 
@@ -311,6 +312,7 @@ export function WorkflowBoard() {
                 aria-current={tab === id ? 'page' : undefined}>{label}</button>
             ))}
           </nav>
+          <ThemeToggle />
           <button onClick={() => void refresh()} className={btnGhost} disabled={busy === 'refresh'}>
             {busy === 'refresh' ? 'Refreshing…' : 'Refresh'}
           </button>

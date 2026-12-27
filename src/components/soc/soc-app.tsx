@@ -66,6 +66,7 @@ import { SignalHeadsUp } from './signal-headsup'
 import { SlaGauge } from './sla-gauge'
 import { MobileTabBar } from './mobile-tab-bar'
 import { CountUp } from './learn-motion'
+import { PointerRimTracker, RoutePulseBar, ScrollProgressBar, ScrollRevealObserver } from './motion-engine'
 
 // ============================================================
 // v211 PERF — lazy module loading (unchanged contract).
@@ -715,6 +716,8 @@ export function SocApp() {
       className="relative flex h-dvh flex-col overflow-hidden bg-transparent font-sans text-sd-ink"
     >
       <div aria-hidden className="hidden" />
+      <PointerRimTracker />
+      <ScrollRevealObserver rootRef={mainRef} watchKey={view} />
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} items={paletteItems} />
       <ShortcutsOverlay />
       {ready ? <CopilotDrawer /> : null}
@@ -745,8 +748,9 @@ export function SocApp() {
         />
       ) : null}
 
-      {/* ---------- Single compact top bar (Graphite & Paper v9 — no double header) ---------- */}
-      <div className="z-30 shrink-0 border-b border-sd-line bg-sd-surface">
+      {/* ---------- Single compact top bar (Graphite & Paper v10 — frosted + scroll/route motion) ---------- */}
+      <div className="relative z-30 shrink-0 border-b border-sd-line bg-sd-surface/95 backdrop-blur-md">
+        <RoutePulseBar routeKey={view} />
         <header className="flex h-12 items-center gap-2 px-3 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
             <RangeMark className="h-6 w-6 shrink-0 text-sd-ink" />
@@ -878,6 +882,7 @@ export function SocApp() {
           density={shellDensity}
           onDensityChange={setDensity}
         />
+        <ScrollProgressBar targetRef={mainRef} />
       </div>
 
       {/* ---------- Mobile bottom tab bar + More sheet ---------- */}
