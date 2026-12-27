@@ -10,9 +10,9 @@ while read -r f; do
   local_sha=$(git hash-object "$f")
   remote_sha=$(git rev-parse -q --verify "origin/main:$f" 2>/dev/null)
   if [ -z "$remote_sha" ]; then
-    echo "$f    $(du -k "$f" | cut -f1)" >> /tmp/delta_new.txt
+    echo "$f	$(du -k "$f" | cut -f1)" >> /tmp/delta_new.txt
   elif [ "$local_sha" != "$remote_sha" ]; then
-    echo "$f    $(du -k "$f" | cut -f1)" >> /tmp/delta_modified.txt
+    echo "$f	$(du -k "$f" | cut -f1)" >> /tmp/delta_modified.txt
   else
     echo "$f" >> /tmp/delta_synced.txt
   fi
