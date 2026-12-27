@@ -678,7 +678,6 @@ function AssignmentsTab({ assignments, reload, post, setMsg }: {
 function Drilldown({ record, onClose }: { record: LearnerRecord; onClose: () => void }) {
   const id = record.identity
   const a = record.academy
-
   return (
     <div className="mb-4 rounded-lg border border-sd-cobalt/50 bg-sd-cobalt/5 p-3" data-testid="learner-drilldown" role="dialog" aria-label={`Full record for ${id.username}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -765,11 +764,11 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Internal reminder" maxLength={400} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-ssd-sec-mid">Max uses (1–100)</span>
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Max uses (1–100)</span>
           <input type="number" min={1} max={100} value={maxUses} onChange={(e) => setMaxUses(e.target.value)} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-ssd-sec-mid">Expires in hours (168 = 7d)</span>
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Expires in hours (168 = 7d)</span>
           <input type="number" min={1} max={720} value={expiresHours} onChange={(e) => setExpiresHours(e.target.value)} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
         </label>
         <label className="block sm:col-span-2">
