@@ -1608,7 +1608,7 @@ export function checkListItem(alertId: string, item: string): ActionResult {
   }
 }
 
-export async function executeContainment(alertId: string, action: string): Promise<ActionResult> {
+export async function executeContainment(alertId: string, action: string, phase?: 'contain' | 'eradicate' | 'recover'): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
   // v75: background shift window — any work action arms it
@@ -1619,7 +1619,7 @@ export async function executeContainment(alertId: string, action: string): Promi
   if (a.containment.includes(action)) return { ok: false, message: 'Action already executed' }
   const now = new Date().toISOString()
   a.containment.push(action)
-  a.timeline.push({ at: now, by: 'you', text: `Containment: ${action}` })
+  a.timeline.push({ at: now, by: 'you', text: `Containment${phase ? ` (${phase})` : ''}: ${action}` })
   touchLiveState()
   // v13: verdict never disclosed pre-classification — disruptive actions on an
   // unverified alert are penalized with process feedback, not the answer.
