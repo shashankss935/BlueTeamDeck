@@ -9,6 +9,7 @@
 // ============================================================
 
 import { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { Panel, KpiCard, SeverityBadge, EmptyState, timeAgo, fmtClock } from './bits'
 import { Button } from '@/components/ui/button'
@@ -22,7 +23,7 @@ import {
 import { HUNT_HYPOTHESES, huntForRule, rulesForHunt } from '@/lib/soc/hunt'
 import { SigmaLab } from './sigma-lab'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { IoaTuningData } from '@/lib/soc/ai-tasks'
+import type {  IoaTuningData  } from '@/lib/soc/ai-task-types'
 import type { IoaFocus } from '@/store/soc-client'
 import {
   ScanSearch, Crosshair, ShieldCheck, X, ChevronDown, ChevronRight, Radar,
@@ -68,7 +69,9 @@ function tacticChipLabel(t: string): string {
 }
 
 export function DetectionsView() {
-  const { alerts, ready, setView, selectAlert, pushNotif, setHuntSeed, ioaFocus, setIoaFocus, act } = useSoc()
+  const { alerts, ready, setView, selectAlert, pushNotif, setHuntSeed, ioaFocus, setIoaFocus, act } = useSoc(
+    useShallow((s) => ({ alerts: s.alerts, ready: s.ready, setView: s.setView, selectAlert: s.selectAlert, pushNotif: s.pushNotif, setHuntSeed: s.setHuntSeed, ioaFocus: s.ioaFocus, setIoaFocus: s.setIoaFocus, act: s.act })),
+  )
   // v42: AI rule-pack tuner — reviews modes + telemetry + confirm rates
   const tuner = useAiTask<IoaTuningData>('ioa-tuning')
 
@@ -351,7 +354,7 @@ export function DetectionsView() {
               <EmptyState icon={<Radar className="h-8 w-8" />} title="Connecting to the correlation engine…" />
             ) : visible.length === 0 ? (
               <EmptyState
-                icon={<ScanSearch className="h-10 w-10" />}
+                icon={<ScanSearch className="h-10 w-10" />} 
                 title="No behavioral detections in the current window"
                 hint="IOA rules need SEQUENCES — a failure burst then a login, a lure then a click. Work a shift at a higher engine intensity (BUSY/STORM) to feed the correlator faster."
               />
