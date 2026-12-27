@@ -921,7 +921,7 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
           <Button
             variant="outline" size="sm"
             disabled={busy || done || !a.classification
-              || (a.classification === 'True Positive' && !!(a.evidence?.response?.closure) && (a.closureChecks ?? []).length < (a.evidence!.response!.closure!.replace(/^Closure requires:?\s*/i, '').split(/, (?=[a-z])|\./).map((s: string) => s.trim()).filter((s: string) => s.length > 3).length)}
+              || (a.classification === 'True Positive' && !!(a.evidence?.response?.closure) && (a.closureChecks ?? []).length < (a.evidence!.response!.closure!.replace(/^Closure requires:?\s*/i, '').split(/, (?=[a-z])|\./).map((s: string) => s.trim()).filter((s: string) => s.length > 3).length))}
             onClick={() => void run({ type: 'resolve', alertId: a.id })}
             className={cn('h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs', !done && 'hover:border-sd-mint/60 hover:text-sd-mint-text')}
           >
