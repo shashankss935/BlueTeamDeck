@@ -574,7 +574,9 @@ export function SocApp() {
     return () => clearTimeout(t)
   }, [ready])
 
-  const groups = Array.from(new Set(navItems.map((n) => n.group)))
+  // Home lives on the brand/logo (top-left), not in the menu.
+  const menuItems = navItems.filter((n) => n.id !== 'home')
+  const groups = Array.from(new Set(menuItems.map((n) => n.group)))
   const currentNav = navItems.find((n) => n.id === view)
   const routeHash = ROUTES[view]
 
@@ -752,10 +754,20 @@ export function SocApp() {
       <div className="relative z-30 shrink-0 border-b border-sd-line bg-sd-surface/95 backdrop-blur-md">
         <RoutePulseBar routeKey={view} />
         <header className="flex h-12 items-center gap-2 px-3 sm:px-4">
-          <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setView('home')}
+            onMouseEnter={() => warmView('home')}
+            onFocus={() => warmView('home')}
+            aria-label="BlueTeamDeck — go to Home"
+            aria-current={view === 'home' ? 'page' : undefined}
+            title="Home"
+            data-testid="brand-home"
+            className="press flex shrink-0 items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:bg-sd-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt"
+          >
             <RangeMark className="h-6 w-6 shrink-0 text-sd-ink" />
             <span className="whitespace-nowrap text-[14px] font-semibold tracking-tight text-sd-ink">BlueTeamDeck</span>
-          </div>
+          </button>
 
           <div className="mx-1 hidden h-4 w-px bg-sd-line md:block" aria-hidden />
 
@@ -864,13 +876,13 @@ export function SocApp() {
       <MobileTabBar
         current={view}
         items={[
-          { id: 'home', label: 'Home', short: 'Home', icon: Home },
+          { id: 'dashboard', label: 'Command Center', short: 'Command', icon: LayoutDashboard },
           { id: 'triage', label: 'Alert Triage', short: 'Triage', icon: Radar },
           { id: 'academy', label: 'Academy', short: 'Learn', icon: GraduationCap },
           { id: 'training', label: 'Training Lab', short: 'Lab', icon: Dumbbell },
         ]}
         moreItems={navItems
-          .filter((n) => !['home', 'triage', 'academy', 'training'].includes(n.id))
+          .filter((n) => !['home', 'dashboard', 'triage', 'academy', 'training'].includes(n.id))
           .map((n) => ({ id: n.id, label: n.label, icon: n.icon, group: n.group }))}
         onNavigate={(v) => setView(v)}
         triageCount={newCount}
@@ -892,7 +904,7 @@ export function SocApp() {
           {groups.map((grp) => (
             <div key={grp} className="mb-0.5">
               <div className="navgroup">{grp}</div>
-              {navItems.filter((n) => n.group === grp).map((n) => (
+              {menuItems.filter((n) => n.group === grp).map((n) => (
                 <button
                   key={n.id}
                   onClick={() => setView(n.id)}
