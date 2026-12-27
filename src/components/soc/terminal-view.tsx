@@ -9,6 +9,7 @@
 // ============================================================
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { MITRE_LOOKUP, IOCS } from '@/lib/soc/intel'
 import { levelFor } from '@/lib/soc/academy'
@@ -23,7 +24,7 @@ import { runSiemQuery, QUERY_LIMITS } from '@/lib/soc/shared/siem-query'
 import { terminalTranscriptTxt, downloadText } from '@/lib/soc/report-export'
 import type { AlertView } from '@/lib/soc/store'
 import { useAiTask } from './ai/ai-kit'
-import type { NlQueryData } from '@/lib/soc/ai-tasks'
+import type {  NlQueryData  } from '@/lib/soc/ai-task-types'
 
 interface Line { kind: 'in' | 'out' | 'err' | 'sys' | 'good'; text: string }
 
@@ -114,7 +115,9 @@ const COMMANDS = [
 const QUICK_CHIPS = ['intel 185.220.101.34', 'vulns --kev', 'alerts --sev Critical', 'query index=* | stats count by severity', 'net', 'playbooks', 'ioa', 'shift', 'stats', 'mitre T1486']
 
 export function TerminalView() {
-  const { alerts, incidents, metrics, progress, shift, vm, logLines, act } = useSoc()
+  const { alerts, incidents, metrics, progress, shift, vm, logLines, act } = useSoc(
+    useShallow((s) => ({ alerts: s.alerts, incidents: s.incidents, metrics: s.metrics, progress: s.progress, shift: s.shift, vm: s.vm, logLines: s.logLines, act: s.act })),
+  )
   const [lines, setLines] = useState<Line[]>(() => loadSession().lines)
   const [input, setInput] = useState('')
   const [history, setHistory] = useState<string[]>(() => loadSession().history)
