@@ -68,6 +68,7 @@ export interface PlatformAlert extends EngineAlert {
   containment: string[]       // containment actions executed in the simulation
   severityAdjust?: SeverityAdjust
   closureSummary?: string
+  closureChecks?: string[]
   investigationScore?: ScoreBreakdown
   classificationCorrect?: boolean  // v13: server-judged — replaces client-side `classification === groundTruth`
   /* v215 BATCH 2 (B5): the guide-mode contract on the alert — hint
@@ -1659,6 +1660,16 @@ export async function adjustSeverity(alertId: string, to: Severity, justificatio
   touchLiveState()
   await persistProfile()
   return { ok: true, kind: 'good', xpDelta: 2, alert: a, message: `Severity adjusted ${from} → ${to} with justification (+2 XP).` }
+}
+
+export function toggleClosureCheck(alertId: string, item: string): ActionResult {
+  const s = store()
+  const a = s.alerts.get(alertId)
+  if (!a) return { ok: false, message: 'Alert not found' }
+  const checks = a.closureChecks ?? []
+  a.closureChecks = checks.includes(item) ? checks.filter((x) => x !== item) : [...checks, item]
+  touchLiveState()
+  return { ok: true, kind: 'info', alert: a, message: '' }
 }
 
 export async function saveClosureSummary(alertId: string, summary: string): Promise<ActionResult> {
