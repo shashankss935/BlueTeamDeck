@@ -52,6 +52,14 @@ import { L1L2_WAVE1_PATTERNS } from './patterns-l1l2-wave1'
 // TP + benign twins), weighted toward the fingerprint report's thinnest
 // lanes (helpdesk/RMM, finance/AML, AI/LLM, supply chain).
 import { L1L2_WAVE2_PATTERNS } from './patterns-l1l2-wave2'
+// v603 wave 3 — the 1000-distinct-types mandate wave: 36 new patterns
+// (18 stories with TP + benign twins) on enterprise sensing surfaces
+// that had NO template lane at all (UC/CDR toll fraud, OT historian
+// writes, DAM, Vault, backup immutability, internal PKI, print, ITSM
+// change integrity, SCIM entitlements, feature flags, PAM break-glass,
+// repo protection, plus voicemail/PIN, restore-to-new-host and DR
+// variants — see the wave file header for all 18).
+import { L1L2_WAVE3_PATTERNS } from './patterns-l1l2-wave3'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -64,6 +72,7 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L2_PATTERNS_B,
   ...L1L2_WAVE1_PATTERNS,
   ...L1L2_WAVE2_PATTERNS,
+  ...L1L2_WAVE3_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]
