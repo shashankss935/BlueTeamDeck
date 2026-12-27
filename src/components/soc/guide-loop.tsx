@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  BookOpen, Compass, Eye, GraduationCap, Lightbulb, ListChecks, Lock,
+  AlertTriangle, BookOpen, CheckCircle2, Compass, Eye, GraduationCap, Lightbulb, ListChecks, Lock,
   MessageCircleQuestion, RotateCcw, SkipForward, Trophy,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -252,6 +252,13 @@ export function GuideLoopPanel({ alert }: { alert: AlertView }) {
   const { guideMode, setView } = useSoc()
   const mode = (guideMode || 'guided') as 'learn' | 'guided' | 'solo' | 'review'
   const [script, setScript] = useState<GuideClientScript | null>(null)
+  // v602: the selected stage drives the stage card (H1/H2/H3 per stage);
+  // the loop chip click both marks visited and selects
+  const [selStage, setSelStage] = useState<number>(() => {
+    const visited = alert.guide?.stagesVisited ?? []
+    for (let n = 1; n <= 8; n++) if (!visited.includes(n)) return n
+    return 6
+  })
   const [hintsOpen, setHintsOpen] = useState<Record<number, { h1?: boolean; h2?: boolean; h3?: boolean }>>({})
   const [revealed, setRevealed] = useState<string | null>(null)
   const [surrendered, setSurrendered] = useState(!!alert.guide?.surrendered)
@@ -274,6 +281,10 @@ export function GuideLoopPanel({ alert }: { alert: AlertView }) {
   const debrief = alert.guideDebrief ?? null
   const stages: number[] = (usage?.stagesVisited ?? [])
 
+  // v602: the stage-aware layer (safe defaults until the script loads)
+  const stageTitle = (n: number) => ['Intake', 'Baseline & business', 'Evidence pivots', 'Enrichment', 'Scope / blast radius', 'Verdict + confidence', 'Containment / escalation', 'Closure notes'][n - 1] ?? ''
+  const stageTrapList = script?.stageTraps?.filter((t) => t.stage === selStage) ?? []
+
   return (
     <div data-soc-guide="triage.guide-loop" data-guide-mode={mode} className="space-y-2">
       {/* the loop bar */}
@@ -286,17 +297,22 @@ export function GuideLoopPanel({ alert }: { alert: AlertView }) {
             {['Intake', 'Baseline', 'Pivots', 'Enrich', 'Scope', 'Verdict', 'Contain', 'Close'].map((t, i) => {
               const n = i + 1
               const visited = stages.includes(n)
+              const selected = selStage === n
               return (
                 <button
                   key={n}
-                  onClick={() => { void guideFetch(alert.id, { kind: 'stage', stage: n }, mode).then(loadScript) }}
-                  title={`Stage ${n}: ${t}`}
+                  onClick={() => {
+                    setSelStage(n)
+                    void guideFetch(alert.id, { kind: 'stage', stage: n }, mode).then(loadScript)
+                  }}
+                  title={`Stage ${n}: ${t} — click to work this stage`}
                   className={cn(
                     'rounded px-1.5 py-0.5 font-mono text-[9px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
                     visited ? 'bg-sd-mint/70 text-sd-base' : n === 6 ? 'bg-sd-sevhigh-btn/20 text-sd-sevhigh' : 'bg-sd-line/70 text-sd-sec-mid hover:text-sd-ink-2',
+                    selected && 'ring-2 ring-sd-cobalt-deep/70',
                   )}
                 >
-                  {n}·{t}
+                  {n}·{t}{visited ? ' ✓' : ''}
                 </button>
               )
             })}
@@ -313,26 +329,37 @@ export function GuideLoopPanel({ alert }: { alert: AlertView }) {
               {Object.keys(script.estateNotes).length ? (
                 <p className="text-[10px] leading-relaxed text-sd-sevhigh/80">{script.estateNotes.lookalike}</p>
               ) : null}
-              {/* stage socratic prompt + ladder */}
-              <div className="rounded border border-sd-mint/20 bg-sd-base/50 px-2.5 py-1.5">
-                <div className="flex items-start gap-1.5">
-                  <MessageCircleQuestion className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint-text" />
-                  <p className="text-[11px] leading-relaxed text-sd-ink-2">{script.socraticPrompt}</p>
+              {/* v602: the STAGE CARD — the selected stage's Socratic prompt,
+                  per-stage H1/H2/H3 ladder, completion contract and traps */}
+              <div className="rounded border border-sd-mint/20 bg-sd-base/50 px-2.5 py-1.5" data-soc-guide-stage={selStage}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-sd-cobalt/15 px-1.5 py-px font-mono text-[9px] font-bold text-sd-cobalt-fixed-text">STAGE {selStage}</span>
+                  <span className="text-[10px] font-bold text-sd-ink-2">{stageTitle(selStage)}</span>
+                  {stages.includes(selStage) ? (
+                    <span className="inline-flex items-center gap-0.5 rounded bg-sd-mint/15 px-1.5 py-px font-mono text-[9px] font-bold text-sd-mint-text"><CheckCircle2 className="h-2.5 w-2.5" />visited</span>
+                  ) : null}
                 </div>
+                <div className="mt-1 flex items-start gap-1.5">
+                  <MessageCircleQuestion className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint-text" />
+                  <p className="text-[11px] leading-relaxed text-sd-ink-2">{script.stagePrompts?.[selStage] ?? script.socraticPrompt}</p>
+                </div>
+                <p className="mt-1 flex items-start gap-1 text-[9.5px] leading-relaxed text-sd-sec-mid">
+                  <ListChecks className="mt-0.5 h-2.5 w-2.5 shrink-0 text-sd-sec-dim" />{script.stageChecklist?.[selStage] ?? ''}
+                </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
                   {([1, 2, 3] as const).map((rung) => {
                     const price = spec.pricedLadder ? [2, 5, 10][rung - 1] : 0
-                    const open = hintsOpen[rung]?.[`h${rung}` as const]
+                    const open = hintsOpen[selStage]?.[`h${rung}` as const]
                     return (
                       <span key={rung} className="inline-flex">
                         <Button
                           size="sm" disabled={!spec.hints}
                           onClick={() => {
-                            setHintsOpen((h) => ({ ...h, [rung]: { ...h[rung], [`h${rung}`]: true } }))
-                            void guideFetch(alert.id, { kind: 'hint', stage: 6, rung }, mode)
+                            setHintsOpen((h) => ({ ...h, [selStage]: { ...h[selStage], [`h${rung}`]: true } }))
+                            void guideFetch(alert.id, { kind: 'hint', stage: selStage, rung }, mode)
                           }}
                           className="h-6 border-sd-mint/30 bg-sd-mint/5 px-1.5 text-[9px] font-bold text-sd-mint-text hover:bg-sd-mint/15"
-                          title={spec.hints ? `H${rung}: ${price ? `${price} XP` : 'free (Learn)'}` : 'No hints in this mode'}
+                          title={spec.hints ? `Stage-${selStage} H${rung}: ${price ? `${price} XP` : 'free (Learn)'}` : 'No hints in this mode'}
                         >
                           <Lightbulb className="mr-0.5 h-2.5 w-2.5" />H{rung}{price ? ` −${price}` : ''}
                         </Button>
@@ -357,11 +384,20 @@ export function GuideLoopPanel({ alert }: { alert: AlertView }) {
                     </Button>
                   ) : null}
                 </div>
-                {([1, 2, 3] as const).filter((r) => hintsOpen[r]?.[`h${r}` as const]).map((r) => (
+                {([1, 2, 3] as const).filter((r) => hintsOpen[selStage]?.[`h${r}` as const]).map((r) => (
                   <p key={r} className="mt-1 rounded bg-sd-mint/[0.06] px-2 py-1 text-[10px] leading-relaxed text-sd-sec-strong">
-                    <span className="font-mono font-bold text-sd-mint">H{r}:</span> {script.hints[r]}
+                    <span className="font-mono font-bold text-sd-mint">S{selStage}·H{r}:</span> {script.stageLadder?.[selStage]?.[r] ?? script.hints[r]}
                   </p>
                 ))}
+                {stageTrapList.length ? (
+                  <div className="mt-1 rounded bg-sd-sevhigh-btn/[0.05] px-2 py-1">
+                    {stageTrapList.map((t, i) => (
+                      <p key={i} className="flex items-start gap-1 text-[10px] leading-snug text-sd-sec">
+                        <AlertTriangle className="mt-0.5 h-2.5 w-2.5 shrink-0 text-sd-sevhigh" /><span><span className="font-semibold text-sd-sevhigh">Trap at this stage:</span> {t.trap}</span>
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
                 {revealed ? (
                   <p className="mt-1 rounded bg-sd-surface px-2 py-1 text-[10px] leading-relaxed text-sd-sec-strong">
                     <span className="font-mono font-bold text-sd-sevhigh">REVEALED (surrender — 0 verdict XP):</span> {revealed}
