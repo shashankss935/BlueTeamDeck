@@ -2532,7 +2532,7 @@ export function vmTick(): void {
         persistFinding(b.findingId, o)
         if (b.fresh && breachToasts < 3) {
           breachToasts += 1
-n          vmEvent('crit', `SLA breach: ${b.label} on ${b.hostname} is ${b.ageDaysRounded}d old (target ${b.slaDays}d) — escalated to the remediation board`)
+          vmEvent('crit', `SLA breach: ${b.label} on ${b.hostname} is ${b.ageDaysRounded}d old (target ${b.slaDays}d) — escalated to the remediation board`)
         }
       }
     }
@@ -3241,10 +3241,10 @@ export async function huntAction(body:
     // inline triage) so triaging them never dies on pool rollover.
     for (const c of result.candidates.slice(0, 6)) {
       const a = s.alerts.get(c.alertId)
-      if (a) adoptHuntCandidate(hunt, a, `custom query hit — "${q}"`)
+      if (a) adoptHuntCandidate(hunt, a, `custom query hit — “${q}”`)
     }
     hunt.customQueries = (hunt.customQueries ?? 0) + 1
-    hunt.steps.push({ at: new Date().toISOString(), kind: 'query', label: `custom query "${q}" — ${result.matched} hit(s), aggregated by ${result.dim}` })
+    hunt.steps.push({ at: new Date().toISOString(), kind: 'query', label: `custom query “${q}” — ${result.matched} hit(s), aggregated by ${result.dim}` })
     touchLiveState()
     return { ok: true, kind: 'info', message: `Custom query executed — ${result.matched} alert(s) matched out of ${result.scanned}.`, hunt, custom: result }
   }
@@ -3259,7 +3259,7 @@ export async function huntAction(body:
     if (!hunt.alternativesConsidered.includes(alt.id)) hunt.alternativesConsidered.push(alt.id)
     hunt.steps.push({ at: new Date().toISOString(), kind: 'note', label: `considered alternative explanation: ${alt.title}` })
     touchLiveState()
-    return { ok: true, kind: 'info', message: `Alternative noted in the journal: "${alt.title}". Ruling alternatives in or out is what makes the conclusion defensible.`, hunt }
+    return { ok: true, kind: 'info', message: `Alternative noted in the journal: “${alt.title}”. Ruling alternatives in or out is what makes the conclusion defensible.`, hunt }
   }
 
   if (body.type === 'abandon') {
