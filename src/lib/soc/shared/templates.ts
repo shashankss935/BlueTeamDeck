@@ -2656,7 +2656,7 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
   // attacker infrastructure are the campaign's continuity (one user, one
   // infra pair across stages). A base variant's entity delta (a different
   // workstation/user) would break the chain story, so entity overrides are
-n  // dropped inside campaigns; detection-source deltas still apply.
+  // dropped inside campaigns; detection-source deltas still apply.
   const v0 = pickVariant(t.key, rand)
   const v = ctx && v0?.entity ? { ...v0, entity: undefined } : v0
   const authored = t.gen(ctx)
