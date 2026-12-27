@@ -38,6 +38,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { Panel, EmptyState } from './bits'
@@ -131,7 +132,7 @@ function queryToOpts(q: string): Record<string, string> {
 }
 
 export function CaseRoom() {
-  const { pushNotif } = useSoc()
+  const { pushNotif } = useSoc(useShallow((s) => ({ pushNotif: s.pushNotif })))
 
   const [scenarios, setScenarios] = useState<ScenarioInfo[]>([])
   const [picked, setPicked] = useState<string>('')
