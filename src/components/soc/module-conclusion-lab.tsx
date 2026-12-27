@@ -82,7 +82,7 @@ export function ModuleConclusionLab({ module, guideMode }: { module: string; gui
           <h3 className="text-[11px] font-bold uppercase tracking-wider text-sd-sec-strong">
             Conclusion lab — prove it before you conclude <span className="font-mono text-[9px] text-sd-sec-dim">Batch {lab.batch} · {lab.seat} seat · {lab.estate} · SIM</span>
           </h3>
-          <p className="text-[10px] text-sd-sec-dim">Conclusion: {std.conclusion}. Standard: {std.standard}.</p>
+          <p className="text-[10px] text-sd-sec-dim">Decide only after you collect proof. Goal: {std.conclusion}.</p>
         </div>
         {labs.length > 1 ? (
           <div className="ml-auto flex flex-wrap gap-1" role="tablist" aria-label="Lab exercises">
@@ -101,12 +101,25 @@ export function ModuleConclusionLab({ module, guideMode }: { module: string; gui
         <p className="text-[12px] font-semibold text-sd-sec-strong">{lab.title}</p>
         <p className="text-[11.5px] leading-snug text-sd-sec">{lab.brief}</p>
         {guideOn ? <p data-guide-help className="rounded border border-sd-cobalt/30 bg-sd-cobalt/[0.04] px-2 py-1 text-[10.5px] leading-snug text-sd-cobalt-text">{lab.teach}</p> : null}
+        {guideOn ? (
+          <details data-guide-help className="rounded border border-sd-line-soft bg-sd-surface px-2.5 py-1.5 text-[11px] leading-snug text-sd-sec">
+            <summary className="cursor-pointer font-bold text-sd-sec-strong">New here? How this works (1 minute)</summary>
+            <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+              <li><b>Check:</b> click the check buttons below (identity, host, network…). Each check shows facts.</li>
+              <li><b>Sort facts:</b> FOR = looks bad. AGAINST = looks safe / normal. UNKNOWN = not sure yet, check more.</li>
+              <li><b>Try to prove yourself wrong:</b> write one safe explanation and check it. This stops guessing.</li>
+              <li><b>Decide:</b> set confidence (how sure you are), then pick your answer. Buttons unlock when proof is enough.</li>
+            </ol>
+            <p className="mt-1.5"><b>Example:</b> login from a new country (FOR) + user on approved travel (AGAINST) + device unknown (UNKNOWN) → check the device before deciding.</p>
+            <p className="mt-1"><b>Common mistakes:</b> deciding from the alert name alone · only collecting FOR facts · 100% confidence with UNKNOWNs left.</p>
+          </details>
+        ) : null}
 
         <ProofBoardPanel alert={lab.record as Record<string, any>} guideMode={guideMode} confidence={confidence} onChange={setProof} disabled={busy} />
         <PivotGraph proof={proof} />
 
         <label className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-sd-sec">
-          Confidence {confidence === null ? '(state it — calibration is graded)' : `${confidence}%`}
+          How sure are you? {confidence === null ? '(move the slider)' : `${confidence}%`}
           <input type="range" min={0} max={100} step={5} value={confidence ?? 50} disabled={busy}
             aria-label="Confidence percent"
             onChange={(e) => setConfidence(Number(e.target.value))} className="w-44 accent-sd-cobalt" />
@@ -115,13 +128,13 @@ export function ModuleConclusionLab({ module, guideMode }: { module: string; gui
         <div className="flex flex-wrap gap-1.5">
           {lab.choices.map((c) => (
             <button key={c} disabled={!gate.ok || busy} onClick={() => void submit(c)}
-              title={gate.ok ? 'Submit this conclusion for server grading' : 'Proof gate not met yet — pin evidence, falsify, state confidence'}
+              title={gate.ok ? 'Submit your answer' : 'Locked: collect proof first'}
               className="rounded border border-sd-line-soft bg-sd-surface px-2.5 py-1.5 text-left text-[11px] font-semibold text-sd-sec-strong hover:border-sd-cobalt/60 disabled:cursor-not-allowed disabled:opacity-45">
               {c}
             </button>
           ))}
         </div>
-        {!gate.ok ? <p className="text-[10px] text-sd-sec-dim">Conclusions unlock when the proof gate is met (server re-checks). No guessing, no answer-first.</p> : null}
+        {!gate.ok ? <p className="text-[10px] text-sd-sec-dim">Answer buttons unlock after enough proof. That is the rule here: proof first, answer second.</p> : null}
 
         {busy ? (
           <div aria-label="Grading in progress" className="space-y-1.5">
@@ -132,7 +145,7 @@ export function ModuleConclusionLab({ module, guideMode }: { module: string; gui
         {grade ? (
           <div role="status" className={cn('rounded border px-2.5 py-2 text-[11.5px] leading-snug', grade.correct ? 'border-sd-mint/50 text-sd-mint-text' : 'border-sd-sevhigh-btn/50 text-sd-sevhigh-text')}>
             <p className="font-bold">{grade.message}{grade.xp ? ` +${grade.xp} XP` : ''}</p>
-            {grade.debrief ? <p className="mt-1 text-sd-sec-strong"><span className="font-bold">Expert proof chain:</span> {grade.debrief}</p> : null}
+            {grade.debrief ? <p className="mt-1 text-sd-sec-strong"><span className="font-bold">Why:</span> {grade.debrief}</p> : null}
             {grade.remediation ? <p className="mt-1 text-sd-sec"><span className="font-bold">Next:</span> {grade.remediation}</p> : null}
           </div>
         ) : null}

@@ -12,9 +12,9 @@ import {
 import { cn } from '@/lib/utils'
 
 const COLS: Array<{ id: ProofColumn; label: string; tone: string }> = [
-  { id: 'for', label: 'FOR malicious', tone: 'border-sd-sevcrit-btn-soft/50 text-sd-sevcrit' },
-  { id: 'against', label: 'AGAINST (benign explanation)', tone: 'border-sd-mint/50 text-sd-mint-text' },
-  { id: 'unknown', label: 'UNKNOWN — needs check', tone: 'border-sd-cobalt/50 text-sd-cobalt-text' },
+  { id: 'for', label: 'FOR — looks bad', tone: 'border-sd-sevcrit-btn-soft/50 text-sd-sevcrit' },
+  { id: 'against', label: 'AGAINST — looks safe', tone: 'border-sd-mint/50 text-sd-mint-text' },
+  { id: 'unknown', label: 'UNKNOWN — not sure yet', tone: 'border-sd-cobalt/50 text-sd-cobalt-text' },
 ]
 
 export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabled }: {
@@ -81,10 +81,10 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
           'ml-auto rounded border px-2 py-0.5 font-mono text-[10px] font-bold transition-colors',
           gate.ok ? 'border-sd-mint/50 bg-sd-mint-wash text-sd-mint-text' : 'border-sd-sevhigh/45 bg-sd-sevhigh/10 text-sd-sevhigh',
         )}>
-          {gate.ok ? 'Proof gate met' : `${gate.items}/${gate.standard.minItems} proof · ${gate.sources}/${gate.standard.minSources} sources`}
+          {gate.ok ? 'Enough proof ✓' : `${gate.items}/${gate.standard.minItems} proof · ${gate.sources}/${gate.standard.minSources} sources`}
         </span>
       </div>
-      <p className="text-[11px] leading-snug text-sd-sec-mid">{gate.standard.label}. Verdict is proof-gated server-side.</p>
+      {guideOn ? <p className="text-[11px] leading-snug text-sd-sec-mid">Run checks, pin facts into FOR / AGAINST / UNKNOWN, then decide. {gate.standard.label}.</p> : null}
 
       {guideOn ? (
         <div data-guide-help className="flex flex-wrap items-center gap-1.5 rounded-md border border-sd-cobalt/25 bg-sd-surface px-2 py-1.5">
@@ -146,14 +146,14 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
               {c.label} ({board.filter((x) => x.column === c.id).length})
             </div>
             {board.filter((x) => x.column === c.id).length === 0 ? (
-              <p className="mt-1.5 text-[11px] italic text-sd-sec-dim">No items pinned.</p>
+              <p className="mt-1.5 text-[11px] italic text-sd-sec-dim">Nothing here yet.</p>
             ) : null}
             {board.filter((x) => x.column === c.id).map((x) => (
               <div key={x.id} className="animate-panel-in mt-2 rounded border border-sd-line/80 bg-sd-surface2/70 p-2">
                 <p className="text-[11.5px] leading-snug text-sd-ink">{x.claim}</p>
                 <p className="mt-0.5 font-mono text-[10px] text-sd-sec-dim">{x.source} · {x.timestamp} · {x.reliability} · SIM</p>
                 <input value={x.why} disabled={disabled} onChange={(e) => setWhy(x.id, e.target.value)}
-                  placeholder="Why this matters (one line)" aria-label="Why this proof matters"
+                  placeholder="Why does this fact matter? (one line)" aria-label="Why this proof matters"
                   className="mt-1.5 h-8 w-full rounded border border-sd-line bg-sd-surface px-2 text-[11.5px] text-sd-ink placeholder:text-sd-sec-dim" />
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {COLS.filter((o) => o.id !== c.id).map((o) => (
@@ -169,16 +169,16 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
 
       <div className="space-y-1.5 border-t border-sd-line/70 pt-2.5">
         <label className="block text-[11.5px] font-semibold text-sd-ink" htmlFor={`falsify-${alert?.id ?? 'x'}`}>
-          Falsification check — what would prove you wrong?
+          Try to prove yourself wrong
         </label>
         <textarea id={`falsify-${alert?.id ?? 'x'}`} value={falsification} disabled={disabled} rows={2}
           onChange={(e) => setFalsification(e.target.value)}
-          placeholder="Strongest opposite explanation, e.g. 'approved scanner in window — checked change pivot, window does not cover this host'"
+          placeholder="Write one safe explanation, e.g. approved scanner — then check it below"
           className="w-full rounded border border-sd-line bg-sd-surface px-2 py-1.5 text-[12px] text-sd-ink placeholder:text-sd-sec-dim" />
         <select value={checkedPivot} disabled={disabled} aria-label="Pivot used for falsification check"
           onChange={(e) => setCheckedPivot(e.target.value as PivotKind | '')}
           className="h-8 w-full rounded border border-sd-line bg-sd-surface px-2 text-[12px] text-sd-ink">
-          <option value="">Pivot I ran to check it…</option>
+          <option value="">Which check did you run to test it?</option>
           {PIVOT_CATALOGUE.map((p) => <option key={p.kind} value={p.kind}>{p.label}</option>)}
         </select>
       </div>
@@ -189,7 +189,7 @@ export function ProofBoardPanel({ alert, guideMode, confidence, onChange, disabl
         </ul>
       ) : (
         <p className="rounded border border-sd-mint/40 bg-sd-mint-wash px-2 py-1.5 text-[11px] font-semibold text-sd-mint-text">
-          Minimum proof met — choose your disposition. FP = rule matched wrongly; Benign TP = detection right, activity authorised.
+          Enough proof — now choose your answer below.
         </p>
       )}
     </div>
