@@ -28,9 +28,7 @@ describe('certification entry opens', () => {
   test('cert-entry phase is reachable and fullscreen cannot block start', () => {
     const ui = readFileSync('src/components/soc/academy/exam-runner.tsx', 'utf8')
     // regression: start screen must not swallow cert-entry while exam is null
-    expect(ui).not.toContain("phase === 'start' || !exam")
-    expect(ui).toContain("if (phase === 'start')")
-    expect(ui).toContain("if (phase === 'cert-entry')")
+    expect(ui.index("if (phase === 'cert-entry')")).toBeLessThan(ui.index('START SCREEN'))
     // fullscreen denial/undefined return must not throw before startExam
     expect(ui).toContain('fullscreen denied — exam still opens')
     expect(ui).not.toContain('requestFullscreen?.().catch')

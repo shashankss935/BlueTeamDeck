@@ -269,8 +269,31 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
   const pbqAnswered = Object.keys(pbqAnswers).length
   const flaggedCount = Object.values(flags).filter(Boolean).length
 
+  if (phase === 'cert-entry') {
+    const ready = certChecks.identity && certChecks.rules && certChecks.noHelp && !!user
+    return (
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-sd-base p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Certification exam entry check">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-sd-sevhigh-btn/40 bg-sd-surface p-6 shadow-2xl">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-sd-ink"><ShieldCheck className="h-5 w-5 text-sd-sevhigh" /> Certification exam — secure entry</h2>
+          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">Timed 90 minutes. Separate questions. No help. Answers autosave.</p>
+          <div className="mt-4 space-y-3 text-[13px] text-sd-sec-strong">
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.identity} onChange={(e) => setCertChecks((c) => ({ ...c, identity: e.target.checked }))} /> This is my account and my attempt.</label>
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.rules} onChange={(e) => setCertChecks((c) => ({ ...c, rules: e.target.checked }))} /> I understand the timer and rules.</label>
+            <label className="flex gap-2"><input type="checkbox" checked={certChecks.noHelp} onChange={(e) => setCertChecks((c) => ({ ...c, noHelp: e.target.checked }))} /> No guide, hints or AI help.</label>
+          </div>
+          {cooldownUntil ? <p className="mt-3 text-[12px] text-sd-sevcrit">On cooldown until {new Date(cooldownUntil).toLocaleString()}. Practice stays open.</p> : loadError ? <p className="mt-3 text-[12px] text-sd-sevcrit">{loadError}</p> : null}
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            <Button disabled={!ready || busy} onClick={() => { try { const fs = document.documentElement.requestFullscreen?.() as Promise<void> | undefined; fs?.catch?.(() => {}) } catch { /* fullscreen denied — exam still opens */ } startExam('cert') }} className="h-10 bg-sd-sevhigh-btn px-5 text-[13px] font-bold text-white hover:opacity-90"><Lock className="mr-1.5 h-4 w-4" /> Begin certification</Button>
+            <Button variant="outline" onClick={() => setPhase('start')} className="h-10 border-sd-line-soft bg-sd-surface px-4 text-[13px]">Cancel</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+
   // ================= START SCREEN =================
-  if (phase === 'start') {
+  if (phase === 'start' || !exam) {
     return (
       <div className="space-y-3">
         <Button size="sm" variant="outline" className="h-8 border-sd-line-soft bg-sd-surface text-xs hover:text-sd-ink" onClick={onBack}>
@@ -361,28 +384,6 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
     )
   }
 
-
-  if (phase === 'cert-entry') {
-    const ready = certChecks.identity && certChecks.rules && certChecks.noHelp && !!user
-    return (
-      <div className="fixed inset-0 z-50 overflow-y-auto bg-sd-base p-4 sm:p-8" role="dialog" aria-modal="true" aria-label="Certification exam entry check">
-        <div className="mx-auto max-w-2xl rounded-2xl border border-sd-sevhigh-btn/40 bg-sd-surface p-6 shadow-2xl">
-          <h2 className="flex items-center gap-2 text-lg font-bold text-sd-ink"><ShieldCheck className="h-5 w-5 text-sd-sevhigh" /> Certification exam — secure entry</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-sd-sec-mid">Timed 90 minutes. Separate questions. No help. Answers autosave.</p>
-          <div className="mt-4 space-y-3 text-[13px] text-sd-sec-strong">
-            <label className="flex gap-2"><input type="checkbox" checked={certChecks.identity} onChange={(e) => setCertChecks((c) => ({ ...c, identity: e.target.checked }))} /> This is my account and my attempt.</label>
-            <label className="flex gap-2"><input type="checkbox" checked={certChecks.rules} onChange={(e) => setCertChecks((c) => ({ ...c, rules: e.target.checked }))} /> I understand the timer and rules.</label>
-            <label className="flex gap-2"><input type="checkbox" checked={certChecks.noHelp} onChange={(e) => setCertChecks((c) => ({ ...c, noHelp: e.target.checked }))} /> No guide, hints or AI help.</label>
-          </div>
-          {cooldownUntil ? <p className="mt-3 text-[12px] text-sd-sevcrit">On cooldown until {new Date(cooldownUntil).toLocaleString()}. Practice stays open.</p> : loadError ? <p className="mt-3 text-[12px] text-sd-sevcrit">{loadError}</p> : null}
-          <div className="mt-6 flex flex-wrap gap-2.5">
-            <Button disabled={!ready || busy} onClick={() => { try { const fs = document.documentElement.requestFullscreen?.() as Promise<void> | undefined; fs?.catch?.(() => {}) } catch { /* fullscreen denied — exam still opens */ } startExam('cert') }} className="h-10 bg-sd-sevhigh-btn px-5 text-[13px] font-bold text-white hover:opacity-90"><Lock className="mr-1.5 h-4 w-4" /> Begin certification</Button>
-            <Button variant="outline" onClick={() => setPhase('start')} className="h-10 border-sd-line-soft bg-sd-surface px-4 text-[13px]">Cancel</Button>
-          </div>
-        </div>
-      </div>
-    )
-  }
 
   // ================= RESULT SCREEN =================
   if (phase === 'result' && result) {
