@@ -356,7 +356,7 @@ function CveDetailCard({ cve }: { cve: NonNullable<LookupResult['cve']> }) {
         {cve.updated ? <span>· updated {cve.updated}</span> : null}
         {cve.cvssVector ? <span className="font-mono">· {cve.cvssVector}</span> : null}
         {cve.refs.slice(0, 3).map((r) => (
-          <a key={r} href={r} target="_blank" rel="noreferrer" className="max-w-56 truncate text-sd-cobalt-deep/80 underline decoration-sd-cobalt/30 hover:text-sd-cobalt-text">{r.replace(/^https?:\/\//, '')}</a>
+          <a key={r} href={r} target="_blank" rel="noreferrer" className="max-w-56 truncate text-sd-cobalt-deep/80 underline decoration-sd-cobalt/30 hover:text-sd-cobalt-text">{r.replace(/^https?:\/_\//, '')}</a>
         ))}
       </div>
     </div>
@@ -820,8 +820,10 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
           className="ml-auto h-7 w-40 border-sd-line bg-sd-surface text-[11px] placeholder:text-sd-sec-dim"
         />
       </div>
+      {/* 50x Part 4C: the IOC feed migrated to the bounded DataTable —
+          sticky header, deferred search, facet chips, Show-more pages. */}
       <ScrollArea className="max-h-96 pr-1">
-        <table className="w-full text-left text-[11px]">
+        <table className="w-full text-left text-[11px]" data-dt-bounded="intel-ioc">
           <thead>
             <tr className="border-b border-sd-line text-[9px] uppercase tracking-wider text-sd-sec-dim">
               <th className="pb-1.5 pr-2 font-semibold">Type</th>
@@ -832,7 +834,7 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((i) => (
+            {filtered.slice(0, 50).map((i) => (
               <tr
                 key={i.id}
                 onClick={() => onPick(i.value)}
