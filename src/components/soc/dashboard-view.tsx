@@ -124,7 +124,7 @@ function DailyChallengeCard({ setView }: { setView: (v: 'training') => void }) {
   // the training programme, not an arcade banner. Same feature, enterprise
   // framing: quiet ink, no emoji, no cyan blast competing with the queue.
   return (
-    <div className="rounded-lg border border-sd-line bg-sd-surface p-4">
+    <div data-rim className="rounded-lg border border-sd-line bg-sd-surface p-4">
       <div className="relative flex flex-wrap items-center gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-sd-line bg-sd-surface2">
           <ClipboardList className="h-4 w-4 text-sd-sec" />
@@ -534,11 +534,14 @@ export function DashboardView() {
                       )}
                       <span className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-sd-surface3 lg:block">
                         <span
-                          className={cn('block h-full rounded-full transition-[width] duration-500', r.breached ? 'bg-sd-sevcrit-btn' : r.pct > 60 ? 'bg-sd-orange-btn' : 'bg-sd-mint')}
+                          className={cn(
+                            'block h-full rounded-full transition-[width] duration-500',
+                            r.breached ? 'sla-bar-hot bg-sd-sevcrit-btn' : r.pct > 70 ? 'sla-bar-hot bg-sd-orange-btn' : r.pct > 60 ? 'bg-sd-orange-btn' : 'bg-sd-mint',
+                          )}
                           style={{ width: `${r.pct}%` }}
                         />
                       </span>
-                      <ChevronRight className="h-3.5 w-3.5 text-sd-cobalt-text opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+                      <ChevronRight className="h-3.5 w-3.5 text-sd-cobalt-text opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden />
                     </span>
                   </span>
                 </button>

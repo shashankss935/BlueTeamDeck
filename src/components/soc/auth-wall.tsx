@@ -17,9 +17,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Eye, EyeOff, Moon, Sun } from 'lucide-react'
+import {
+  Activity, Archive, ArrowRight, Check, Eye, EyeOff,
+  GraduationCap, Mail, Mic, Moon, Network, Radar, ShieldCheck,
+  Sun, Target, Terminal, TrendingUp, Zap,
+} from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { RangeMark } from './logo'
+import { PointerRimTracker, ScrollProgressBar, ScrollRevealObserver } from './motion-engine'
 import { cn } from '@/lib/utils'
 import {
   bindAccountBrowserCache, clearAccountBrowserCache, signedInAsLabel,
@@ -40,27 +45,39 @@ function FrontThemeToggle() {
       aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
       title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
     >
-      {isDark ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
+      <span key={isDark ? 'dark' : 'light'} className="animate-icon-swap inline-flex items-center justify-center">
+        {isDark ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
+      </span>
     </button>
   )
 }
 
 /* ---------------- combined front home + login design ----------------
-   Approved combined demo (Gemini placement + ChatGPT honesty/spacing +
-   Muse minimal/trust direction) implemented full-stack: presentation
-   only — every auth handler, provider gate and return-path below is
-   unchanged. Palette: deep navy trust, cobalt evidence, mint verified,
-   warm paper reading, orange main action only. */
+   v10 Graphite & Paper + Dynamic Motion upgrade:
+   • Frosted sticky header with live hairline scroll progress bar
+   • Staggered headline rise + pointer-tracked architectural rim sheen
+   • Equal-height interactive Proof Board with live verdict fill meter
+   • Interactive 12-workspace explorer with cross-fading live preview
+   • Anchored header and mode-aware copy on /login and /signup */
 
 const ROTATOR_LINES = ['Search the evidence', 'Challenge the story', 'Prove the verdict']
 
+const WORKSPACE_ITEMS = [
+  { label: 'Alert Triage', icon: Radar, group: 'Operations', desc: 'Work realistic queued alerts across 743 templates: gather pivots, check change tickets, pin evidence, and commit calibrated verdicts.' },
+  { label: 'Identity & Entra ID', icon: ShieldCheck, group: 'Operations', desc: 'Inspect sign-in logs, session replays, MFA fatigue, conditional access policies, and risky service principals.' },
+  { label: 'Mail & Malware', icon: Mail, group: 'Intelligence', desc: 'Examine raw RFC 5322 headers, SPF/DKIM/DMARC alignment, thread hijacks, QR lures, and dropped payload hashes.' },
+  { label: 'Network Monitor', icon: Activity, group: 'Operations', desc: 'Spot C2 beacons, QUIC periodicity, DNS anomalies, lateral movement, and east-west baseline deviations.' },
+  { label: 'Threat Hunt', icon: Target, group: 'Intelligence', desc: 'Run hypothesis-driven hunts against live estate telemetry and document cited evidence rows before closing.' },
+  { label: 'Sigma Rules', icon: Zap, group: 'Intelligence', desc: 'Author, validate, and tune detection rules while tracking false-positive rates and MITRE ATT&CK coverage.' },
+  { label: 'Cold Cases', icon: Archive, group: 'Operations', desc: 'Reopen archived investigations, compare historical chains, and uncover missed persistence or scope.' },
+  { label: 'Link Analysis', icon: Network, group: 'Operations', desc: 'Pivot interactively across connected hosts, accounts, IPs, domains, hashes, and multi-stage attack chains.' },
+  { label: 'SIEM Terminal', icon: Terminal, group: 'Process', desc: 'Query raw structured events with SPL/KQL-style workflows to confirm or falsify every claim yourself.' },
+  { label: 'Academy', icon: GraduationCap, group: 'Learn', desc: 'Structured lessons, labs, and certification-mode exams covering core SOC tracks with verifiable credentials.' },
+  { label: 'Interview Room', icon: Mic, group: 'Learn', desc: 'Practice L1, L2, and L3 technical rounds with an interactive AI interviewer and structured feedback.' },
+  { label: 'Career Progress', icon: TrendingUp, group: 'Learn', desc: 'Track XP, rank progression, daily streaks, verdict calibration, and role readiness over time.' },
+] as const
+
 function FrontLoader() {
-  // 50x-upgrade (Part 1.2): the fake progress overlay is retired. It
-  // intercepted the very first tap for up to 1.6 s (full-screen fixed
-  // z-60 over the landing buttons) while pretending to "load" a page
-  // that now paints instantly. Nothing is loading here — the landing is
-  // server-rendered and the split keeps its JS tiny — so an honest
-  // product ships no progress theatre at all.
   return null
 }
 
@@ -80,7 +97,7 @@ function Rotator() {
 
 const PROOF_SAMPLE: { head: string; cls: string; items: [string, string][] }[] = [
   { head: 'FOR', cls: 'for', items: [
-    ['Second sign-in: unmanaged device, MFA not satisfied.', 'Identity log · minutes after the first sign-in'],
+    ['Second sign-in: unmanaged device, MFA not satisfied.', 'Identity log · minutes after first sign-in'],
   ] },
   { head: 'AGAINST', cls: 'against', items: [
     ['No travel record and no VPN exit explains the location.', 'Checked before any verdict is allowed'],
@@ -97,8 +114,10 @@ function ProofPreview() {
     if (next.has(id)) next.delete(id); else next.add(id)
     return next
   })
+  const ratio = Math.min(1, pinned.size / 3)
+  const ready = pinned.size > 0
   return (
-    <div className="btd-front-proof">
+    <div className="btd-front-proof" data-rim>
       <div className="btd-front-proof-head">
         <div>
           <p className="btd-front-proof-kicker">Alert Triage · Live queue · Critical</p>
@@ -116,7 +135,7 @@ function ProofPreview() {
               const on = pinned.has(id)
               return (
                 <button key={id} type="button" className="btd-front-ev" aria-pressed={on} onClick={() => toggle(id)}>
-                  {on ? <span className="btd-front-pin">PINNED</span> : null}
+                  {on ? <span className="btd-front-pin"><Check className="mr-1 inline h-3 w-3" aria-hidden />PINNED</span> : null}
                   <span>{title}</span>
                   <small>{sub}</small>
                 </button>
@@ -125,12 +144,15 @@ function ProofPreview() {
           </div>
         ))}
       </div>
-      <div className="btd-front-verdict">
+      <div className="btd-front-verdict" data-ready={ready ? 'true' : 'false'}>
         <div>
-          <b>{pinned.size === 0 ? 'No evidence pinned yet' : `${pinned.size} piece${pinned.size === 1 ? '' : 's'} of evidence pinned`}</b>
-          <span>Verdict unlocks after proof is pinned — never before.</span>
+          <b>{pinned.size === 0 ? 'No evidence pinned yet' : `${pinned.size} of 3 pieces of evidence pinned`}</b>
+          <span>{pinned.size === 3 ? 'All evidence reviewed — ready to run falsification check.' : 'Click cards above to pin proof and unlock verdict.'}</span>
         </div>
-        <span className="btd-front-lock">{pinned.size === 0 ? 'Prove your verdict · LOCKED' : 'Ready to falsify'}</span>
+        <span className="btd-front-lock">{pinned.size === 0 ? 'Prove your verdict · LOCKED' : pinned.size === 3 ? 'Complete · READY' : 'Ready to falsify'}</span>
+        <div className="btd-front-verdict-meter" aria-hidden>
+          <div className="btd-front-verdict-fill" style={{ transform: `scaleX(${ratio.toFixed(3)})` }} />
+        </div>
       </div>
     </div>
   )
@@ -139,6 +161,7 @@ function ProofPreview() {
 export function LandingView() {
   const router = useRouter()
   const [providers, setProviders] = useState<{ google: boolean; apple: boolean }>({ google: false, apple: false })
+  const [activeWs, setActiveWs] = useState(0)
   useEffect(() => {
     fetch('/api/soc/auth', { cache: 'no-store' })
       .then((r) => r.json())
@@ -146,7 +169,6 @@ export function LandingView() {
       .catch(() => { /* provider buttons stay hidden on a failed probe */ })
   }, [])
   const go = (path: string) => {
-    // remember the deep link so login returns the visitor to it
     try {
       const ret = window.location.hash && window.location.hash.startsWith('#/')
         ? window.location.hash.slice(1)
@@ -156,9 +178,14 @@ export function LandingView() {
     router.push(path)
   }
   const words = ['Learn', 'investigation', 'by', 'proving', 'verdicts,']
+  const selectedWs = WORKSPACE_ITEMS[activeWs] ?? WORKSPACE_ITEMS[0]
+  const SelectedIcon = selectedWs.icon
+
   return (
     <div className="btd-front">
       <FrontLoader />
+      <ScrollRevealObserver />
+      <PointerRimTracker />
       <header className="btd-front-header">
         <div className="btd-front-wrap btd-front-bar">
           <Link href="/" className="btd-front-brand">
@@ -174,6 +201,7 @@ export function LandingView() {
             </button>
           </div>
         </div>
+        <ScrollProgressBar />
       </header>
       <main className="btd-front-wrap">
         <div className="btd-front-hero">
@@ -182,19 +210,21 @@ export function LandingView() {
             <h1 className="btd-front-h1">
               {words.map((w, i) => (
                 <span key={w + i}>
-                  <span className="btd-front-w" style={{ animationDelay: `${i * 0.07}s` }}>{w}</span>{' '}
+                  <span className="btd-front-w" style={{ animationDelay: `${i * 0.055}s` }}>{w}</span>{' '}
                 </span>
               ))}
-              <span className="btd-front-w btd-front-signal" style={{ animationDelay: '0.38s' }}>not guessing them.</span>
+              <span className="btd-front-w btd-front-signal" style={{ animationDelay: '0.3s' }}>not guessing them.</span>
             </h1>
             <p className="btd-front-lede">Work real-style alerts the way a SOC analyst does: search the evidence yourself, pin the proof for and against, then commit your verdict.</p>
             <ul className="btd-front-chips">
-              <li>✓ Guided or solo mode</li>
-              <li>✓ Academy + exams</li>
-              <li>✓ Interview practice</li>
+              <li>Guided or solo mode</li>
+              <li>Academy + exams</li>
+              <li>Interview practice</li>
             </ul>
             <div className="btd-front-cta">
-              <button type="button" className="btd-front-btn-main" onClick={() => go('/signup')}>Start learning →</button>
+              <button type="button" className="btd-front-btn-main cta-glide" onClick={() => go('/signup')}>
+                Start learning <ArrowRight className="cta-arrow h-4 w-4" aria-hidden />
+              </button>
               <button type="button" className="btd-front-btn-alt" onClick={() => go('/login')}>Log in</button>
             </div>
             <p className="btd-front-signin-note">
@@ -205,32 +235,67 @@ export function LandingView() {
           <ProofPreview />
         </div>
 
-        <section className="btd-front-section" aria-labelledby="btd-flow-title">
+        <section className="btd-front-section" aria-labelledby="btd-flow-title" data-reveal>
           <h2 id="btd-flow-title" className="btd-front-h2">Evidence → Proof → Verdict</h2>
           <p className="btd-front-sub">One calm loop, repeated until it becomes instinct. No answer is handed to you — you build the case.</p>
           <div className="btd-front-steps">
-            <article className="btd-front-step"><span className="btd-front-k">01 · Evidence</span><h3>Search it yourself</h3>
-              <p>Search identity, mail, network and logs yourself — like a real shift, not a quiz.</p></article>
-            <article className="btd-front-step"><span className="btd-front-k">02 · Proof</span><h3>Pin for and against</h3>
-              <p>Pin what supports the alert, what argues against it, and what is still unknown.</p></article>
-            <article className="btd-front-step"><span className="btd-front-k">03 · Verdict</span><h3>Commit with confidence</h3>
-              <p>Run the falsification check, set your confidence, then commit. Debrief follows.</p></article>
+            <article className="btd-front-step" data-rim data-reveal style={{ ['--reveal-delay' as string]: '40ms' }}>
+              <span className="btd-front-k">Stage 1 · Evidence</span>
+              <h3>Search it yourself</h3>
+              <p>Search identity, mail, network and logs yourself — like a real shift, not a quiz.</p>
+            </article>
+            <article className="btd-front-step" data-rim data-reveal style={{ ['--reveal-delay' as string]: '120ms' }}>
+              <span className="btd-front-k">Stage 2 · Proof</span>
+              <h3>Pin for and against</h3>
+              <p>Pin what supports the alert, what argues against it, and what is still unknown.</p>
+            </article>
+            <article className="btd-front-step" data-rim data-reveal style={{ ['--reveal-delay' as string]: '200ms' }}>
+              <span className="btd-front-k">Stage 3 · Verdict</span>
+              <h3>Commit with confidence</h3>
+              <p>Run the falsification check, set your confidence, then commit. Debrief follows.</p>
+            </article>
           </div>
         </section>
 
-        <section className="btd-front-section" aria-labelledby="btd-workspaces-title">
+        <section className="btd-front-section" aria-labelledby="btd-workspaces-title" data-reveal>
           <h2 id="btd-workspaces-title" className="btd-front-h2">One workspace, every analyst skill</h2>
-          <p className="btd-front-sub">Alerts, identity, mail, network, detection rules, academy lessons and spoken interview practice — all built around the same evidence-first habit.</p>
+          <p className="btd-front-sub">Select any workspace below to inspect how it fits into the same evidence-first workflow.</p>
           <ul className="btd-front-workspaces">
-            {['Alert Triage','Identity & Entra ID','Mail & Malware','Network Monitor','Threat Hunt','Sigma Rules','Cold Cases','Link Analysis','SIEM Terminal','Academy','Interview Room','Career Progress'].map((w, i) => (
-              <li key={w}>
-                <span className="btd-front-ws-num">{String(i + 1).padStart(2, '0')}</span>
-                <span>{w}</span>
-              </li>
-            ))}
+            {WORKSPACE_ITEMS.map((item, i) => {
+              const Icon = item.icon
+              const isActive = i === activeWs
+              return (
+                <li key={item.label}>
+                  <button
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setActiveWs(i)}
+                    className="btd-front-ws-btn"
+                  >
+                    <span className="btd-front-ws-ico"><Icon className="h-4 w-4" aria-hidden /></span>
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
+          <div key={selectedWs.label} className="btd-front-ws-preview" role="region" aria-live="polite" aria-label={selectedWs.label}>
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="btd-front-ws-ico"><SelectedIcon className="h-4 w-4" aria-hidden /></span>
+              <div className="min-w-0">
+                <div className="font-mono text-[10.5px] font-bold uppercase tracking-[0.14em] text-sd-cobalt">{selectedWs.group}</div>
+                <h3 className="mt-0.5 text-[16px] font-bold">{selectedWs.label}</h3>
+                <p className="mt-1 max-w-[60ch] text-[13.5px] leading-relaxed text-sd-sec-mid">{selectedWs.desc}</p>
+              </div>
+            </div>
+            <button type="button" className="btd-front-btn-alt cta-glide shrink-0" onClick={() => go('/signup')}>
+              Explore in desk <ArrowRight className="cta-arrow ml-1.5 h-3.5 w-3.5" aria-hidden />
+            </button>
+          </div>
           <div className="btd-front-cta">
-            <button type="button" className="btd-front-btn-main" onClick={() => go('/signup')}>Create account</button>
+            <button type="button" className="btd-front-btn-main cta-glide" onClick={() => go('/signup')}>
+              Create account <ArrowRight className="cta-arrow h-4 w-4" aria-hidden />
+            </button>
             <button type="button" className="btd-front-btn-alt" onClick={() => go('/login')}>I already have an account</button>
           </div>
         </section>
@@ -352,27 +417,38 @@ export function LandingShell({ children }: { children: React.ReactNode }) {
 }
 
 function AuthShell({ title, subtitle, mode, children }: { title: string; subtitle: string; mode: 'login' | 'signup'; children: React.ReactNode }) {
+  const isSignup = mode === 'signup'
   return (
     <div className="btd-front btd-front-auth">
+      <PointerRimTracker />
+      <header className="btd-front-header">
+        <div className="btd-front-wrap btd-front-bar">
+          <Link href="/" className="btd-front-brand">
+            <RangeMark className="btd-front-brand-seal" />
+            <span><b>BlueTeamDeck</b><small>SOC analyst training</small></span>
+          </Link>
+          <div className="btd-front-nav-links">
+            <FrontThemeToggle />
+            <Link href="/" className="btd-front-ghost">← Front page</Link>
+          </div>
+        </div>
+      </header>
       <main className="btd-front-auth-main btd-front-auth-grid">
         <section className="btd-front-welcome">
-          <div className="flex items-center justify-between gap-3">
-            <Link href="/" className="btd-front-brand">
-              <RangeMark className="btd-front-brand-seal" />
-              <span><b>BlueTeamDeck</b><small>SOC analyst training</small></span>
-            </Link>
-            <FrontThemeToggle />
-          </div>
-          <h2>Welcome back to the deck.</h2>
-          <p>Your queue, your progress and your next lesson are exactly where you left them.</p>
+          <p className="btd-front-eyebrow">{isSignup ? 'New analyst seat' : 'Analyst desk'}</p>
+          <h2>{isSignup ? 'Start your analyst desk.' : 'Welcome back to the deck.'}</h2>
+          <p>
+            {isSignup
+              ? 'Create your account to work live-style alerts, track Academy progress, and earn verifiable credentials.'
+              : 'Your queue, your progress and your next lesson are exactly where you left them.'}
+          </p>
           <ul>
-            <li>✓ Guide mode helps — solo mode stays silent</li>
-            <li>✓ Progress saved across every module</li>
+            <li><Check className="h-4 w-4 shrink-0 text-sd-mint" aria-hidden /> Guide mode helps — solo mode stays silent</li>
+            <li><Check className="h-4 w-4 shrink-0 text-sd-mint" aria-hidden /> Progress saved across every module</li>
           </ul>
           <Rotator />
-          <p className="btd-front-back"><Link href="/">← Back to front page</Link></p>
         </section>
-        <div className="btd-front-login-card">
+        <div className="btd-front-login-card" data-rim>
           <RangeMark className="btd-front-login-seal" />
           <div className="btd-front-tabs" role="tablist" aria-label="Account">
             <a role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'on' : ''} href="/login">Log in</a>
@@ -381,7 +457,7 @@ function AuthShell({ title, subtitle, mode, children }: { title: string; subtitl
           <h1 className="btd-front-login-title">{title}</h1>
           <p className="btd-front-login-hint">{subtitle}</p>
           {children}
-          <p className="btd-front-invite-note">Seats are invite-only — there is no public try-it button; ask the admin for an expiring link.</p>
+          <p className="btd-front-invite-note">Seats are invite-only — ask the admin for an expiring link if you are evaluating.</p>
         </div>
       </main>
     </div>
@@ -468,20 +544,17 @@ export function LoginView({ currentUser = null }: { currentUser?: AccountIdentit
           {capsOn ? <span role="status" className="mt-1 block font-mono text-[11px] font-semibold btd-front-pw-hint">Caps Lock is on</span> : null}
         </label>
         {msg ? (
-          <p role="alert" className={cn('rounded-lg border px-3 py-2 text-[13px] font-medium', msg.kind === 'ok' && 'btd-front-msg-ok')}>
+          <p role="alert" className={cn('rounded-lg border px-3 py-2 text-[13px] font-medium', msg.kind === 'ok' ? 'btd-front-msg-ok animate-fade-up' : 'animate-shake')}>
             {msg.text}
           </p>
         ) : null}
-        <button type="submit" disabled={busy} className="btd-front-btn-main btd-front-submit">
+        <button type="submit" disabled={busy} className="btd-front-btn-main btd-front-submit cta-glide">
           {busy ? 'Signing in…' : 'Log in'}
         </button>
       </form>
       <div className="mt-5">
         <ProviderButtons providers={providers} />
       </div>
-      <p className="mt-5 border-t border-sd-line/40 pt-3 text-center text-[13px]">
-        New to the range? <a href="/signup">Create an account</a>
-      </p>
       </>)}
     </AuthShell>
   )
@@ -573,20 +646,17 @@ export function SignupView({ currentUser = null }: { currentUser?: AccountIdenti
           <span className="mt-1.5 block font-mono btd-front-pw-hint">At least 10 characters — long passphrases welcome.</span>
         </label>
         {msg ? (
-          <p role="alert" className={cn('rounded-lg border px-3 py-2 text-[13px] font-medium', msg.kind === 'ok' && 'btd-front-msg-ok')}>
+          <p role="alert" className={cn('rounded-lg border px-3 py-2 text-[13px] font-medium', msg.kind === 'ok' ? 'btd-front-msg-ok animate-fade-up' : 'animate-shake')}>
             {msg.text}
           </p>
         ) : null}
-        <button type="submit" disabled={busy} className="btd-front-btn-main btd-front-submit">
+        <button type="submit" disabled={busy} className="btd-front-btn-main btd-front-submit cta-glide">
           {busy ? 'Creating…' : 'Create account'}
         </button>
       </form>
       <div className="mt-5">
         <ProviderButtons providers={providers} />
       </div>
-      <p className="mt-5 border-t border-sd-line/40 pt-3 text-center text-[13px]">
-        Already registered? <a href="/login">Log in</a>
-      </p>
       </>)}
     </AuthShell>
   )

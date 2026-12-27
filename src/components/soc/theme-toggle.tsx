@@ -45,7 +45,9 @@ export function ThemeToggle({ className }: { className?: string }) {
       )}
     >
       {mounted ? (
-        isDark ? <Sun className="h-3.5 w-3.5" aria-hidden /> : <Moon className="h-3.5 w-3.5" aria-hidden />
+        <span key={isDark ? 'dark' : 'light'} className="animate-icon-swap inline-flex items-center justify-center">
+          {isDark ? <Sun className="h-3.5 w-3.5" aria-hidden /> : <Moon className="h-3.5 w-3.5" aria-hidden />}
+        </span>
       ) : (
         <Sun className="h-3.5 w-3.5 opacity-0" aria-hidden />
       )}

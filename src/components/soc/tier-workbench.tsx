@@ -47,14 +47,14 @@ export function TierSwitcher({ seat, onChange }: { seat: TierSeat; onChange: (v:
     { v: 'L3', label: 'L3 Hunter' },
   ]
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5" role="group" aria-label="Operational tier seat">
+    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+      <div className="flex max-w-full flex-wrap items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5" role="group" aria-label="Operational tier seat">
         {seats.map((s) => (
           <button
             key={s.v}
             onClick={() => onChange(s.v)}
             className={cn(
-              'rounded px-2.5 min-h-[26px] text-[11px] font-medium transition-colors whitespace-nowrap',
+              'shrink-0 rounded px-2.5 min-h-[28px] text-[11px] font-medium transition-colors whitespace-nowrap',
               seat === s.v ? 'bg-sd-ink text-sd-base' : 'text-sd-sec-mid hover:text-sd-ink',
             )}
           >

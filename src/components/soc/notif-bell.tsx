@@ -105,7 +105,7 @@ export function NotifBell() {
       >
         <Bell className="h-3.5 w-3.5" aria-hidden />
         {notifUnread > 0 ? (
-          <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sd-sevcrit-btn-soft px-0.5 text-[8px] font-bold leading-none text-sd-base">
+          <span className="pill-live-dot absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sd-sevcrit-btn-soft px-0.5 text-[8px] font-bold leading-none text-sd-base">
             {notifUnread > 9 ? '9+' : notifUnread}
           </span>
         ) : null}
@@ -113,7 +113,7 @@ export function NotifBell() {
 
       {open ? (
         <div
-          className="glass-pop absolute right-0 top-9 z-50 max-h-[min(32rem,calc(100dvh-5rem))] w-[min(20rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-sd-line sm:w-96"
+          className="glass-pop animate-pop-in absolute right-0 top-9 z-50 max-h-[min(32rem,calc(100dvh-5rem))] w-[min(20rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border border-sd-line sm:w-96"
           role="dialog"
           aria-label="Notification Center"
         >
