@@ -14,7 +14,7 @@ import { FileText, Printer, RefreshCw, ShieldCheck, Wrench, Quote, Loader2, Down
 import type { AfterActionReport } from '@/lib/soc/after-action'
 import { aarReportMd, downloadText } from '@/lib/soc/report-export'
 import { AiButton, useAiTask } from './ai/ai-kit'
-import type { IncidentNarrativeData } from '@/lib/soc/ai-tasks'
+import type {  IncidentNarrativeData  } from '@/lib/soc/ai-task-types'
 import { useWire, wireFailed, WireError } from './wire-gate' // v211: honest error/retry contract
 import { RangeMark } from './logo'
 
