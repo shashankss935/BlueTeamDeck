@@ -49,7 +49,7 @@ export const SOC201_UPGRADE: TrackUpgrade = {
     },
     'l2-04': {
       h: '2026 reality check',
-      md: `ATT&CK v20 (October 28 2025) restructured the standard: technique-level detections were replaced by **Detection Strategies (691 in Enterprise) and Analytics (1,739)**, and **Data Sources were deprecated** — any coverage map or Navigator layer parsing those fields silently lost its feed. The identity wave re-tested mapping discipline in the same year: MFA push bombing is **T1621**, session-cookie replay **T1550.004**, cookie theft **T1539**, and device-code phishing rides **T1566.002 Spearphishing Link** — there is no dedicated device-code technique id, so map the behavior honestly. Version churn should change your dashboards, never your conclusions; that is the lesson the migration sprint teaches.`,
+      md: `ATT&CK v18 (October 28, 2025) restructured the standard: technique-level detections were replaced by **Detection Strategies (691 in Enterprise) and Analytics (1,739)**, and **Data Sources were deprecated** — any coverage map or Navigator layer parsing those fields silently lost its feed. The identity wave re-tested mapping discipline in the same year: MFA push bombing is **T1621**, session-cookie replay **T1550.004**, cookie theft **T1539**, and device-code phishing rides **T1566.002 Spearphishing Link** — there is no dedicated device-code technique id, so map the behavior honestly. Version churn should change your dashboards, never your conclusions; that is the lesson the migration sprint teaches.`,
     },
     'l2-05': {
       h: '2026 reality check',

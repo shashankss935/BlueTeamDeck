@@ -47,7 +47,7 @@ export const CTI401_UPGRADE: TrackUpgrade = {
     },
     'cti-04': {
       h: '2026 reality check',
-      md: `The naming maze got two new twists. ATT&CK v20 (October 28, 2025) added six Enterprise groups — Storm-0501, UNC3886, the Contagious Interview activity and others — so your alias tables and Navigator layers need a migration, not just an ingest. And **MaaS brands are not crews**: Lumma's developer is one tracked entity (Microsoft calls it Storm-2477; Trend Micro uses Water Kurita) servicing an unknown number of affiliates whose clusters are yours to build from observed infrastructure and tooling. Ransomware showed why the affiliate is the durable unit: Check Point's Q2 2025 reporting has RansomHub exiting and Qilin roughly doubling monthly victims (~35 to ~70) by absorbing its affiliates. Profile the service, its developer and its customer base as separate records with per-field confidence.`,
+      md: `The naming maze got two new twists. ATT&CK v18 (October 28, 2025) added six Enterprise groups — Storm-0501, UNC3886, the Contagious Interview activity and others — so your alias tables and Navigator layers need a migration, not just an ingest. And **MaaS brands are not crews**: Lumma's developer is one tracked entity (Microsoft calls it Storm-2477; Trend Micro uses Water Kurita) servicing an unknown number of affiliates whose clusters are yours to build from observed infrastructure and tooling. Ransomware showed why the affiliate is the durable unit: Check Point's Q2 2025 reporting has RansomHub exiting and Qilin roughly doubling monthly victims (~35 to ~70) by absorbing its affiliates. Profile the service, its developer and its customer base as separate records with per-field confidence.`,
     },
     'cti-05': {
       h: '2026 reality check',
@@ -55,7 +55,7 @@ export const CTI401_UPGRADE: TrackUpgrade = {
     },
     'cti-06': {
       h: '2026 reality check',
-      md: `ATT&CK v20 (October 28, 2025) is the biggest structural change the standard has shipped in years: technique-page **detection content was replaced by two new object types — Detection Strategies and Analytics** (691 strategies and 1,739 analytics in Enterprise at release), **Data Sources were deprecated** (38 in Enterprise alone) with Data Components reworked, and the machine-readable representation moved to a new data model. Treat it like a schema migration: budget a mapping sprint, re-generate any Navigator layer or pipeline that parsed detections or data-source fields, and re-test downstream tooling before trusting old exports. The standards lesson of cti-06 holds — the transport will deliver whatever the publisher changes; only your mapping discipline decides whether the change reaches your detections silently or in a planned migration.`,
+      md: `ATT&CK v18 (October 28, 2025) is the biggest structural change the standard has shipped in years: technique-page **detection content was replaced by two new object types — Detection Strategies and Analytics** (691 strategies and 1,739 analytics in Enterprise at release), **Data Sources were deprecated** (38 in Enterprise alone) with Data Components reworked, and the machine-readable representation moved to a new data model. Treat it like a schema migration: budget a mapping sprint, re-generate any Navigator layer or pipeline that parsed detections or data-source fields, and re-test downstream tooling before trusting old exports. The standards lesson of cti-06 holds — the transport will deliver whatever the publisher changes; only your mapping discipline decides whether the change reaches your detections silently or in a planned migration.`,
     },
     'cti-09': {
       h: '2026 reality check',
@@ -87,7 +87,7 @@ export const CTI401_UPGRADE: TrackUpgrade = {
     },
     'cti-07': {
       h: '2026 reality check',
-      md: `Two 2025-2026 shifts land on the operationalization desk. First, **disruption events create standing hunt requirements**: when Lumma resurfaced within weeks of its May 2025 takedown (Trend Micro), the teams that already held resurgence tripwires — panel-domain patterns, hosting-provider pivots, ClickFix shapes — resumed coverage in hours, while everyone else started from the news. Make a "post-takedown watch" a standard play in your intel-to-hunt routing. Second, **ATT&CK v20 restructured detection guidance** into Detection Strategies and Analytics objects, so intel-to-detection mapping (the det-08 handoff) must be re-anchored on the new object types. Google/Mandiant's guidance to weight **Indicators of Activity over static IOCs** is the same behavioral-first instinct your routing rules already encode — keep routing to behavior, and treat the new v18 objects as the vocabulary for it.`,
+      md: `Two 2025-2026 shifts land on the operationalization desk. First, **disruption events create standing hunt requirements**: when Lumma resurfaced within weeks of its May 2025 takedown (Trend Micro), the teams that already held resurgence tripwires — panel-domain patterns, hosting-provider pivots, ClickFix shapes — resumed coverage in hours, while everyone else started from the news. Make a "post-takedown watch" a standard play in your intel-to-hunt routing. Second, **ATT&CK v18 restructured detection guidance** into Detection Strategies and Analytics objects, so intel-to-detection mapping (the det-08 handoff) must be re-anchored on the new object types. Google/Mandiant's guidance to weight **Indicators of Activity over static IOCs** is the same behavioral-first instinct your routing rules already encode — keep routing to behavior, and treat the new v18 objects as the vocabulary for it.`,
     },
     'cti-08': {
       h: '2026 reality check',
@@ -179,7 +179,7 @@ export const CTI401_UPGRADE: TrackUpgrade = {
         'Explain where AI demonstrably helps the intelligence cycle — triage, translation, clustering, query and report drafting — and where it is documented attacker infrastructure (persona development, lure drafting, PROMPTFLUX and PROMPTSTEAL-style in-the-loop use).',
         'Grade the human provenance of machine-written sources — synthetic personas, AI-generated documentation, LLM-summarized reporting — by extending the sock-puppet check for machine authorship.',
         'Label machine steps (summarized, translated, clustered) in collection records so downstream consumers know what a person verified.',
-        'Route behavioral indicators (IOA, ATT&CK v20 Detection Strategies and Analytics) above static IOCs that AI-generated infrastructure churns faster.',
+        'Route behavioral indicators (IOA, ATT&CK v18+ Detection Strategies and Analytics) above static IOCs that AI-generated infrastructure churns faster.',
         'Keep the analyst as the decision point: audit products for confidence laundering and record AI assistance in provenance.',
       ],
       sections: [
@@ -197,7 +197,7 @@ export const CTI401_UPGRADE: TrackUpgrade = {
         },
         {
           h: 'From IOC over-reliance to indicators of behavior',
-          md: `AI-generated content churns IOCs faster than blocklists can age them — domain lists, hash sets and README-linked infrastructure now have the shortest half-lives in the field's history. Google/Mandiant's guidance draws the conclusion explicitly: weight **indicators of activity (IOA)** — behaviors, TTPs, detection strategies — over static IOCs, because behavior survives infrastructure churn and machine-generated noise. ATT&CK v20 (October 28, 2025) supplies the vocabulary: technique-page detections were replaced by **Detection Strategies and Analytics** objects (691 strategies and 1,739 analytics in Enterprise at release) and **Data Sources were deprecated**. Your routing rules already favor behavior; the 2026 move is anchoring intel-to-detection handoffs on the new object types and treating IOC-only products as the aging tier of the corpus, not the actionable one.`,
+          md: `AI-generated content churns IOCs faster than blocklists can age them — domain lists, hash sets and README-linked infrastructure now have the shortest half-lives in the field's history. Google/Mandiant's guidance draws the conclusion explicitly: weight **indicators of activity (IOA)** — behaviors, TTPs, detection strategies — over static IOCs, because behavior survives infrastructure churn and machine-generated noise. ATT&CK v18 (October 28, 2025) supplies the vocabulary: technique-page detections were replaced by **Detection Strategies and Analytics** objects (691 strategies and 1,739 analytics in Enterprise at release) and **Data Sources were deprecated**. Your routing rules already favor behavior; the 2026 move is anchoring intel-to-detection handoffs on the new object types and treating IOC-only products as the aging tier of the corpus, not the actionable one.`,
         },
         {
           h: 'The analyst stays the judgment',
@@ -208,7 +208,7 @@ export const CTI401_UPGRADE: TrackUpgrade = {
         'Grade who wrote it before you grade what it says — authorship provenance is now a collection attribute alongside reliability and credibility.',
         'Label every machine step in your records ("machine-summarized from X"); unlabeled machine capture quietly becomes "verified" downstream.',
         'Assume AI-accelerated reconnaissance in mirror-imaging: GTIG found productivity-multiplier use, not autonomous hacking — plan for speed, not autonomy.',
-        'Anchor intel-to-detection handoffs on ATT&CK v20 Detection Strategies and Analytics; IOC-only feeds are the aging tier of the corpus.',
+        'Anchor intel-to-detection handoffs on ATT&CK v18+ Detection Strategies and Analytics; IOC-only feeds are the aging tier of the corpus.',
         'Let the model compress, never decide — the corpus gate, the confidence label and the product judgment stay human.',
       ],
       worked: {
@@ -234,7 +234,7 @@ export const CTI401_UPGRADE: TrackUpgrade = {
         guided: 'Take the last five machine-summarized items your pipeline ingested: grade authorship provenance for each, add the machine-step labels, and mark which one would have reached your report unverified without the check.',
         challenge: 'Write your team\'s AI-use provenance standard: the labels for machine-summarized, machine-translated and machine-clustered capture; the sock-puppet-plus check for synthetic personas; the rule for what an LLM may never decide; and the audit step that catches confidence laundering.',
       },
-      takeaway: 'AI moved the middle of the intelligence cycle: collection is cheaper, summaries are instant, and both defenders and attackers run documented LLM workflows — from GTIG\'s 75-percent Iranian IO share of Gemini abuse to PROMPTSTEAL\'s in-the-loop queries and Lumma\'s AI-written README camouflage. The discipline that survives is the oldest one in the trade, extended by one question: grade who wrote it, label what the machine touched, anchor detections on behavior (IOA and ATT&CK v20 Detection Strategies) rather than churned IOCs, and keep the corpus gate, the confidence label and the product judgment human.',
+      takeaway: 'AI moved the middle of the intelligence cycle: collection is cheaper, summaries are instant, and both defenders and attackers run documented LLM workflows — from GTIG\'s 75-percent Iranian IO share of Gemini abuse to PROMPTSTEAL\'s in-the-loop queries and Lumma\'s AI-written README camouflage. The discipline that survives is the oldest one in the trade, extended by one question: grade who wrote it, label what the machine touched, anchor detections on behavior (IOA and ATT&CK v18+ Detection Strategies) rather than churned IOCs, and keep the corpus gate, the confidence label and the product judgment human.',
       killChain: ['Reconnaissance', 'Weaponization', 'Delivery'],
     },
   ],

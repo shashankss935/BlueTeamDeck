@@ -102,7 +102,7 @@ export const DET_PBQ: PbqBank = [
       { key: 'filter_name', label: 'The exclusion filter identifier' },
       { key: 'level', label: 'The rule level' },
     ],
-    explain: 'Title "Suspicious PowerShell Encoded Command", the CommandLine|contains match on -enc, filter_legit_admin excludes UpdateChecker, level medium. The repair: -enc alone is too broad (JABqAGUAdw… base64 needs a length/content floor) and the "admin scripts" exclusion is unscoped — classic FP factory.',
+    explain: 'Title "Suspicious PowerShell Encoded Command", the CommandLine|contains match on -enc, filter_legit_admin excludes UpdateChecker, level medium. The repair: -enc alone is too broad (real UTF-16LE base64 blobs like JABFA… need a length/content floor) and the "admin scripts" exclusion is unscoped — classic FP factory.',
     rubric: {
       fields: {
         title: ['suspicious powershell encoded command'],
@@ -140,10 +140,10 @@ export const DET_PBQ: PbqBank = [
     fields: [
       { key: 'technique', label: 'The ATT&CK technique ID' },
       { key: 'coverage', label: 'Coverage state (one word)' },
-      { key: 'gap_field', label: 'The 4769 field missing enrichment (three words: encryption type…)' },
+      { key: 'gap_field', label: 'The 4769 field missing enrichment (two words: encryption type)' },
       { key: 'validated', label: 'Year of last validation' },
     ],
-    explain: 'T1558.003 is only PARTIALLY covered: the 4769 encryption-type downgrade alert is missing (RC4 requests are the Kerberoasting tell), ETW is dark, and the rule hasn\'t been validated since September — a partial with a concrete repair path.',
+    explain: 'T1558.003 is only PARTIALLY covered: the 4769 encryption-type downgrade alert is missing (RC4 requests, TicketEncryptionType 0x17, are the Kerberoasting tell), ETW is dark, and the rule hasn\'t been validated since September — a partial with a concrete repair path.',
     rubric: {
       fields: {
         technique: ['t1558.003', 't1558'],
@@ -171,22 +171,22 @@ export const DET_PBQ: PbqBank = [
             'DeviceProcessEvents',
             '| where ProcessCommandLine contains "-enc"',
             '| where not(ProcessCommandLine contains "{{r1}}")',
-            '| where {{r2}} length(ProcessCommandLine) > 200',
-            '| where InitiatingProcessFolderPath {{r3}} in ("C:\\\\Program Files", "C:\\\\Windows")',
+            '| where {{r2}}(ProcessCommandLine) > 200',
+            '| where InitiatingProcessFolderPath {{r3}} ("C:\\\\Program Files\\\\UpdateChecker\\\\", "C:\\\\Program Files (x86)\\\\UpdateChecker\\\\")',
             '| summarize count() by {{r4}}, bin(Timestamp, 1h)',
           ].join('\n'),
         },
       ],
     },
     picks: [
-      { key: 'r1', options: [{ id: 'a', label: 'UpdateChecker' }, { id: 'b', label: 'powershell' }] },
-      { key: 'r2', options: [{ id: 'a', label: 'strlen' }, { id: 'b', label: 'toupper' }] },
-      { key: 'r3', options: [{ id: 'a', label: '!startswith' }, { id: 'b', label: 'startswith' }] },
-      { key: 'r4', options: [{ id: 'a', label: 'DeviceId' }, { id: 'b', label: 'ReportId' }] },
+      { key: 'r1', options: [{ id: 'a', label: 'powershell' }, { id: 'b', label: 'UpdateChecker' }, { id: 'c', label: '-encodedcommand' }] },
+      { key: 'r2', options: [{ id: 'a', label: 'strlen' }, { id: 'b', label: 'toupper' }, { id: 'c', label: 'tolower' }] },
+      { key: 'r3', options: [{ id: 'a', label: 'has_any' }, { id: 'b', label: '==' }, { id: 'c', label: '!has_any' }] },
+      { key: 'r4', options: [{ id: 'a', label: 'ReportId' }, { id: 'b', label: 'DeviceId' }, { id: 'c', label: 'Timestamp' }] },
     ],
-    explain: 'Exclude the named updater, require an encoded-blob-length floor (real -enc payloads are long), drop processes already initiated from trusted system paths, and summarize per device per hour for volume review. Length floors beat keyword-only logic every time.',
+    explain: 'Exclude the named updater, enforce a length floor with strlen(ProcessCommandLine) > 200 (real -enc payloads are long), negate only the specific UpdateChecker folders using !has_any (never exclude all of C:\\Windows or C:\\Program Files, which would blind you to LOLBins and winword.exe), and summarize per DeviceId per hour.',
     rubric: {
-      picks: { r1: 'a', r2: 'a', r3: 'a', r4: 'a' },
+      picks: { r1: 'b', r2: 'a', r3: 'c', r4: 'b' },
     },
   },
 
@@ -218,11 +218,11 @@ export const DET_PBQ: PbqBank = [
       { key: 'rule_b_edge', label: 'The indexable pre-filter fields are port + response code — one keyword: indexed / regex / window' },
       { key: 'latency_b', label: 'RULE-B latency (one number, minutes)' },
     ],
-    explain: 'B is ~100× cheaper (3ms vs 320ms per event), 1.2% vs 18% license share, 6 minutes vs 4.1 HOURS behind real-time. The difference: pre-filtering on indexed fields before any regex work. Detection cost engineering is part of the job.',
+    explain: 'B is ~107× cheaper (3ms vs 320ms per event), 1.2% vs 18% license share, 6 minutes vs 4.1 HOURS behind real-time. The difference: pre-filtering on indexed fields before any regex work. Detection cost engineering is part of the job.',
     rubric: {
       fields: {
         cheaper_rule: ['b'],
-        cost_ratio: ['100', '~100', '106', '100x'],
+        cost_ratio: ['100', '~100', '106', '107', '~106', '~107', '100x', '106x', '107x'],
         rule_b_edge: ['indexed', 'index'],
         latency_b: ['6', '6 min', '6 minutes'],
       },
@@ -356,7 +356,7 @@ export const DET_PBQ: PbqBank = [
       { id: 't4', text: 'T-4 8-char trivial blob' },
       { id: 't5', text: 'T-5 3,100-char blob, parent winword.exe' },
     ],
-    explain: 'T-1, T-3, T-5 alert: long encoded blobs from untrusted origins (T-5 the classic office-macro delivery). T-2 is the excluded updater. T-4 fails the length floor — short blobs are command-line toys, not attacks.',
+    explain: 'T-1, T-3, T-5 alert: long encoded blobs (>200 chars) from untrusted origins (T-5 is the classic Office-macro delivery — winword.exe is NOT excluded by the scoped UpdateChecker path filter). T-2 is the excluded updater. T-4 fails the length floor — short blobs are trivial strings, not typical payloads.',
     rubric: { matching: ['t1', 't3', 't5'] },
   },
 
@@ -368,14 +368,46 @@ export const DET_PBQ: PbqBank = [
     points: 15,
     stem: 'Enforce the pipeline governance that would have prevented the flood. Pick the correct setting for each.',
     picks: [
-      { key: 's1', label: 'Promotion to enforced', options: [{ id: 'a', label: 'Requires a completed shadow cycle with measured FP rate' }, { id: 'b', label: 'Any merged rule may enforce immediately' }] },
-      { key: 's2', label: 'Rule ownership', options: [{ id: 'a', label: 'Catalog entry with named owner + review SLA blocks merge' }, { id: 'b', label: 'Ownership can be filled in later' }] },
-      { key: 's3', label: 'ATT&CK mapping', options: [{ id: 'a', label: 'Required at authoring; unmapped rules cannot merge' }, { id: 'b', label: 'Optional metadata' }] },
-      { key: 's4', label: 'Efficacy tests', options: [{ id: 'a', label: 'TP + FP test cases must pass in CI on every change' }, { id: 'b', label: 'Tests only for Tier-1 rules' }] },
+      {
+        key: 's1',
+        label: 'Promotion to enforced',
+        options: [
+          { id: 'a', label: 'Promote merged rules straight to enforced paging when CI syntax checks pass' },
+          { id: 'b', label: 'Require a completed shadow cycle with measured FP rate before enforcing' },
+          { id: 'c', label: 'Enforce rules immediately and tune noisy detections during monthly reviews' },
+        ],
+      },
+      {
+        key: 's2',
+        label: 'Rule ownership',
+        options: [
+          { id: 'a', label: 'Assign a shared team alias only after a rule generates repeated escalations' },
+          { id: 'b', label: 'Track ownership in a separate spreadsheet updated after quarterly audits' },
+          { id: 'c', label: 'Require a catalog entry with named owner and review SLA before CI merge' },
+        ],
+      },
+      {
+        key: 's3',
+        label: 'ATT&CK mapping',
+        options: [
+          { id: 'a', label: 'Require valid ATT&CK technique tags at authoring; block unmapped rule merges' },
+          { id: 'b', label: 'Tag techniques optionally during annual coverage reviews for Tier-1 rules' },
+          { id: 'c', label: 'Infer ATT&CK tags automatically from rule titles without CI validation checks' },
+        ],
+      },
+      {
+        key: 's4',
+        label: 'Efficacy tests',
+        options: [
+          { id: 'a', label: 'Run unit tests manually only when modifying critical ransomware detections' },
+          { id: 'b', label: 'Require both TP and FP efficacy test cases to pass in CI on every rule change' },
+          { id: 'c', label: 'Validate rules solely via ad-hoc purple-team exercises once per calendar year' },
+        ],
+      },
     ],
     explain: 'Shadow-before-enforce, owned-or-no-merge, mandatory ATT&CK mapping, tests on every change — the four governance gates that keep detection content alive instead of flooding queues and dying of distrust.',
     rubric: {
-      picks: { s1: 'a', s2: 'a', s3: 'a', s4: 'a' },
+      picks: { s1: 'b', s2: 'c', s3: 'a', s4: 'b' },
     },
   },
 
@@ -414,12 +446,12 @@ export const DET_PBQ: PbqBank = [
     explain: 'Symptom: 4,000 alerts/day burying real work. Root: keyword-only logic with an unscoped exclusion. Fix: named updater exclusion + 200-char length floor + trusted-path filter. Evidence: shadow run at 12/day, all TPs. Reach: 95% analyst attention wasted. Guard: CI FP cases + mandatory shadow cycles.',
     rubric: {
       report: {
-        symptom: [['4,000', '4000', '4k'], ['alert', 'day', 'flood']],
-        root: [['keyword'], ['exclusion', 'unscoped', 'logic']],
-        fix: [['exclusion'], ['length', 'floor'], ['trusted', 'path']],
-        evidence: [['12', 'shadow'], ['tp', 'alert', 'valid']],
-        reach: [['95'], ['analyst', 'queue', 'trust']],
-        guard: [['ci', 'test', 'shadow'], ['mandatory', 'cycle']],
+        symptom: [['4,000', '4000', '4k'], ['alert', 'day', 'flood', 'daily']],
+        root: [['keyword', '-enc', 'broad', 'substring'], ['exclusion', 'unscoped', 'logic', 'length', 'floor']],
+        fix: [['exclusion', 'updatechecker', 'updater'], ['length', 'floor', '200'], ['trusted', 'path', 'folder']],
+        evidence: [['12', 'shadow'], ['tp', 'alert', 'valid', 'true positive']],
+        reach: [['95'], ['analyst', 'queue', 'trust', 'attention', 'fp', 'false positive']],
+        guard: [['ci', 'test', 'shadow', 'pipeline'], ['mandatory', 'cycle', 'gate', 'requir']],
       },
     },
   },

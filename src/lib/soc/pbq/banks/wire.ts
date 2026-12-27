@@ -38,11 +38,11 @@ export const WIRE_PBQ: PbqBank = [
       { id: 'r3', label: 'N-3 denied external port scan' },
       { id: 'r4', label: 'N-4 web server beaconing to fresh domain' },
     ],
-    explain: 'N-1 is DNS tunneling/C2 (tp, escalate — exfil channel). N-4 is a compromised web server beaconing (tp, escalate). N-2 matches the approved scan window (fp). N-3 is routine internet background noise, fully denied (fp — benign noise, no escalate).',
+    explain: 'N-1 is DNS tunneling/C2 (tp, escalate — exfil channel). N-4 is a compromised web server beaconing (tp, escalate). N-2 is benign (Benign True Positive — real SMBv1 traffic from the approved scanner segment during the scheduled window, not broken rule logic). N-3 is routine denied internet background noise (fp — no escalate).',
     rubric: {
       triage: {
         r1: { cls: 'tp', escalate: true },
-        r2: { cls: 'fp', escalate: false },
+        r2: { cls: 'benign', escalate: false },
         r3: { cls: 'fp', escalate: false },
         r4: { cls: 'tp', escalate: true },
       },
@@ -57,7 +57,7 @@ export const WIRE_PBQ: PbqBank = [
     points: 15,
     stem: 'Order the wire-side investigation: from alert to reconstructed incident.',
     steps: [
-      { id: 's1', text: 'Anchor the anchor host: full flow history for the alerting conversation' },
+      { id: 's1', text: 'Anchor the host: full flow history for the alerting conversation' },
       { id: 's2', text: 'Pivot on endpoints: what else did the two IPs talk about, on which ports' },
       { id: 's3', text: 'Extract rhythm: inter-arrival times, sizes, and jitter across the window' },
       { id: 's4', text: 'Corroborate: DNS, proxy, and endpoint logs for the same actors' },
@@ -102,7 +102,7 @@ export const WIRE_PBQ: PbqBank = [
         c2_ip: ['198.51.100.77'],
         c2_port: ['8443'],
         sni: ['cmd-srv456.info'],
-        interval: ['62', '62s'],
+        interval: ['62', '62s', '62 sec', '62 seconds'],
       },
     },
   },
@@ -154,16 +154,16 @@ export const WIRE_PBQ: PbqBank = [
     type: 'siem-query',
     topic: 'Flow Analytics',
     points: 15,
-    stem: 'Complete the flow query for long-duration egress candidates.',
+    stem: 'Complete the flow query for long-duration, high-volume HTTPS egress candidates from internal 10.20.x hosts.',
     exhibit: {
-      scenario: 'Finding exfil-shaped flows: sustained, large, one-destination.',
+      scenario: 'Finding exfil-shaped flows: sustained, large, single-destination HTTPS transfers.',
       artifacts: [
         {
           label: 'Flow query skeleton',
           kind: 'query',
           content: [
             'flow',
-            '| where src_ip like "{{r1}}.20.%"',
+            '| where src_ip startswith "{{r1}}.20."',
             '| where bytes > {{r2}}',
             '| where duration > {{r3}}',
             '| where dest_port == {{r4}}',
@@ -173,14 +173,14 @@ export const WIRE_PBQ: PbqBank = [
       ],
     },
     picks: [
-      { key: 'r1', options: [{ id: 'a', label: '10' }, { id: 'b', label: '203' }, { id: 'c', label: '127' }] },
-      { key: 'r2', options: [{ id: 'a', label: '500000000' }, { id: 'b', label: '500' }, { id: 'c', label: '5000' }] },
-      { key: 'r3', options: [{ id: 'a', label: '300' }, { id: 'b', label: '3' }, { id: 'c', label: '0' }] },
-      { key: 'r4', options: [{ id: 'a', label: '443' }, { id: 'b', label: '22' }, { id: 'c', label: '53' }] },
+      { key: 'r1', options: [{ id: 'a', label: '203' }, { id: 'b', label: '10' }, { id: 'c', label: '127' }] },
+      { key: 'r2', options: [{ id: 'a', label: '50000' }, { id: 'b', label: '500000' }, { id: 'c', label: '500000000' }] },
+      { key: 'r3', options: [{ id: 'a', label: '300' }, { id: 'b', label: '30' }, { id: 'c', label: '5' }] },
+      { key: 'r4', options: [{ id: 'a', label: '22' }, { id: 'b', label: '443' }, { id: 'c', label: '53' }] },
     ],
-    explain: 'Internal 10.20.x sources, >500 MB, >5 minutes sustained, to 443 — the exfil shape. Small or short flows are normal traffic noise.',
+    explain: 'Internal 10.20.x sources (RFC 1918), >500 MB (500,000,000 bytes), >5 minutes sustained (300 seconds), to port 443 (HTTPS) — the exfil shape. Small (50–500 KB) or short (5–30s) flows are routine traffic noise.',
     rubric: {
-      picks: { r1: 'a', r2: 'a', r3: 'a', r4: 'a' },
+      picks: { r1: 'b', r2: 'c', r3: 'a', r4: 'b' },
     },
   },
 
@@ -208,7 +208,7 @@ export const WIRE_PBQ: PbqBank = [
       { key: 'src_v6', label: 'Source IPv6 address' },
       { key: 'dst_v6', label: 'Destination IPv6 address' },
       { key: 'dst_port', label: 'Destination port' },
-      { key: 'flag', label: 'The visibility red flag (one keyword: allocation / prefix / table — pick the best one)' },
+      { key: 'flag', label: 'The visibility red flag (one keyword: allocation / prefix)' },
     ],
     explain: '2001:db8:10:20::31 → 2001:db8:dead:beef::77:443 — the destination sits OUTSIDE the corporate IPv6 allocation, which is exactly the dual-stack blind spot: egress that never matches the IPv4 ruleset.',
     rubric: {
@@ -326,7 +326,7 @@ export const WIRE_PBQ: PbqBank = [
     points: 15,
     stem: 'Your Suricata rule alerts on SSH from external ranges. Pick the flows that SHOULD fire it.',
     exhibit: {
-      scenario: 'Rule: alert tcp $EXTERNAL_NET any -> $HOME_NET 22 (msg: "EXT SSH attempt"; sid:2000001; threshold: type both, track by_src, count 5, seconds 60;) — 5+ attempts per minute per source.',
+      scenario: 'Rule: alert tcp $EXTERNAL_NET any -> $HOME_NET 22 (msg: "EXT SSH attempt"; flags:S; sid:2000001; threshold: type both, track by_src, count 5, seconds 60;) — 5+ SYN attempts per minute per source.',
       artifacts: [
         {
           label: 'Candidate flows (synthetic training data)',
@@ -336,7 +336,7 @@ export const WIRE_PBQ: PbqBank = [
             'F-2  10.20.4.9 (internal scanner) -> 10.20.9.31:22 — 12 SYNs in 30s',
             'F-3  198.51.100.7 -> DMZ-bastion:22 — 3 SYNs in 55s',
             'F-4  203.0.113.50 -> DMZ-bastion:3389 — 9 SYNs in 40s',
-            'F-5  198.51.100.7 -> DMZ-bastion:22 — 7 SYNs in 50s',
+            'F-5  192.0.2.44 -> DMZ-bastion:22 — 7 SYNs in 50s',
           ].join('\n'),
         },
       ],
@@ -348,7 +348,7 @@ export const WIRE_PBQ: PbqBank = [
       { id: 'f4', text: 'F-4 external, 9 SYNs/40s to port 3389' },
       { id: 'f5', text: 'F-5 external, 7 SYNs/50s to port 22' },
     ],
-    explain: 'F-1 (9/40s) and F-5 (7/50s) match: external source, port 22, ≥5 in 60s. F-2 is internal ($EXTERNAL_NET doesn\'t match). F-3 misses the threshold. F-4 is port 3389 — not this rule.',
+    explain: 'F-1 (9/40s) and F-5 (7/50s) match: external source, TCP SYN (flags:S), port 22, ≥5 in 60s. F-2 is internal ($EXTERNAL_NET doesn\'t match). F-3 misses the threshold (only 3 SYNs from 198.51.100.7). F-4 is port 3389 — not this rule.',
     rubric: { matching: ['f1', 'f5'] },
   },
 
@@ -360,14 +360,46 @@ export const WIRE_PBQ: PbqBank = [
     points: 15,
     stem: 'Close the network-visibility gaps. Pick the correct setting for each.',
     picks: [
-      { key: 's1', label: 'IPv6 egress policy', options: [{ id: 'a', label: 'Explicit allow-list + default deny + alerts on violations' }, { id: 'b', label: 'Leave IPv6 ungoverned — nothing uses it' }] },
-      { key: 's2', label: 'DNS egress', options: [{ id: 'a', label: 'Force corporate resolvers; alert on direct external DNS' }, { id: 'b', label: 'Any host may resolve anywhere' }] },
-      { key: 's3', label: 'TLS/QUIC metadata', options: [{ id: 'a', label: 'Capture SNI + flow records; flag ECH and missing SNI' }, { id: 'b', label: 'Encrypted traffic is unmonitorable — skip metadata' }] },
-      { key: 's4', label: 'Flow record retention', options: [{ id: 'a', label: '≥90 days netflow for retro-hunting' }, { id: 'b', label: '24 hours is plenty' }] },
+      {
+        key: 's1',
+        label: 'IPv6 egress policy',
+        options: [
+          { id: 'a', label: 'Mirror IPv4 allow-rules only on external web proxies while leaving IPv6 open' },
+          { id: 'b', label: 'Apply an explicit IPv6 allow-list, default deny, and alert on policy violations' },
+          { id: 'c', label: 'Log IPv6 egress totals monthly without enforcing stateful firewall controls' },
+        ],
+      },
+      {
+        key: 's2',
+        label: 'DNS egress',
+        options: [
+          { id: 'a', label: 'Allow hosts to query public DNS resolvers directly if port 53/UDP is used' },
+          { id: 'b', label: 'Permit encrypted DoH to third-party resolvers without endpoint DNS telemetry' },
+          { id: 'c', label: 'Force queries through corporate resolvers and alert on direct external DNS' },
+        ],
+      },
+      {
+        key: 's3',
+        label: 'TLS/QUIC metadata',
+        options: [
+          { id: 'a', label: 'Capture SNI and flow records where visible, and flag ECH or missing SNI' },
+          { id: 'b', label: 'Record byte counts for port 443 TCP only and discard TLS handshake metadata' },
+          { id: 'c', label: 'Inspect certificate subjects only on internal intranet servers, not DMZ egress' },
+        ],
+      },
+      {
+        key: 's4',
+        label: 'Flow record retention',
+        options: [
+          { id: 'a', label: 'Retain 7 days of netflow locally and overwrite older records on rotation' },
+          { id: 'b', label: 'Retain at least 90 days of netflow records to support campaign retro-hunting' },
+          { id: 'c', label: 'Store only aggregated top-talker summaries for 24 hours per DMZ segment' },
+        ],
+      },
     ],
     explain: 'IPv6 allow-listing closes the side channel; resolver pinning makes DNS tunnels visible at one chokepoint; SNI/ECH metadata keeps encrypted traffic attributable; 90-day flow retention is what makes retro-hunts possible.',
     rubric: {
-      picks: { s1: 'a', s2: 'a', s3: 'a', s4: 'a' },
+      picks: { s1: 'b', s2: 'c', s3: 'a', s4: 'b' },
     },
   },
 
@@ -406,12 +438,12 @@ export const WIRE_PBQ: PbqBank = [
     explain: 'Vector: exploit POST to the web server. Channel: 62s beacon to 198.51.100.77:8443 (cmd-srv456.info). Volume: ~1 GB in 2×500 MB flows. Side door: IPv6 egress outside the ruleset. Containment: sinkhole + block + VLAN isolation. Hunt: the JA3 fingerprint across flows.',
     rubric: {
       report: {
-        vector: [['post', 'exploit', 'upload'], ['web']],
+        vector: [['post', 'exploit', 'upload'], ['web', 'server', 'dmz']],
         channel: [['198.51.100.77', 'cmd-srv456', '8443'], ['62', 'beacon']],
-        volume: [['1 gb', '1gb', '2x500', '500 mb', 'gigabyte'], ['exfil', 'transfer', 'left']],
-        sidedoor: [['ipv6']],
-        contain: [['sinkhole', 'block', 'isolat'], ['c2', 'egress', 'vlan']],
-        huntable: [['ja3', 'fingerprint']],
+        volume: [['1 gb', '1gb', '2x500', '2×500', '500 mb', '500mb', '1000 mb', '1024 mb', 'gigabyte'], ['exfil', 'transfer', 'left', 'egress']],
+        sidedoor: [['ipv6', 'v6']],
+        contain: [['sinkhole', 'block', 'isolat', 'deny'], ['c2', 'egress', 'vlan', 'ipv6', '198.51.100.77']],
+        huntable: [['ja3', 'fingerprint', '6734f374']],
       },
     },
   },

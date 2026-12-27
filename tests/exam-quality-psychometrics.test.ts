@@ -1,0 +1,131 @@
+import { describe, expect, test } from 'bun:test'
+import { SOC_EXAMS } from '../src/lib/soc/academy-exams'
+import * as INV_BASE from '../src/lib/soc/academy-exam-investigations'
+import * as INV_V156 from '../src/lib/soc/academy-exam-investigations-v156'
+import { LESSON_QUIZZES, REWIND_QUIZZES } from '../src/lib/soc/academy-quiz-bank'
+import { UPGRADE_QUIZZES, UPGRADE_REWINDS } from '../src/lib/soc/academy-upgrade/quizzes'
+
+interface McqLike {
+  q: string
+  options: string[]
+  answer: number
+  explain?: string
+}
+
+const OPT_REF_RE = /\boptions?\s+[1-4A-D]\b|\([A-D]\)/i
+const ABOVE_RE = /\b(all|none)\s+of\s+the\s+above\b/i
+
+function audit(items: McqLike[], opts?: { allowSingleDLiteral?: boolean }) {
+  let long = 0
+  let over14 = 0
+  let dup = 0
+  let badAns = 0
+  let abv = 0
+  let optRef = 0
+  let t1562 = 0
+  let shortExp = 0
+  let sumA = 0
+  let sumD = 0
+
+  for (const item of items) {
+    if (item.answer < 0 || item.answer >= item.options.length) badAns++
+    if (new Set(item.options).size !== item.options.length) dup++
+    if (item.options.some((o) => ABOVE_RE.test(o))) abv++
+    const exp = item.explain ?? ''
+    if (exp.length < 60) shortExp++
+    if (OPT_REF_RE.test(exp) && !(opts?.allowSingleDLiteral && /\(D\)/.test(exp))) optRef++
+    if (/T1562/.test(JSON.stringify(item))) t1562++
+
+    const ansLen = item.options[item.answer]?.length ?? 0
+    const distLens = item.options.filter((_, idx) => idx !== item.answer).map((o) => o.length)
+    const avgD = distLens.reduce((a, b) => a + b, 0) / Math.max(distLens.length, 1)
+    sumA += ansLen
+    sumD += avgD
+    if (ansLen > Math.max(...distLens)) long++
+    if (ansLen > avgD * 1.4) over14++
+  }
+
+  return {
+    n: items.length,
+    longPct: (100 * long) / Math.max(items.length, 1),
+    over14Pct: (100 * over14) / Math.max(items.length, 1),
+    ratio: sumA / Math.max(sumD, 1),
+    dup,
+    badAns,
+    abv,
+    optRef,
+    t1562,
+    shortExp,
+  }
+}
+
+describe('exam quality & psychometric regression gate', () => {
+  test('all 7 certification exams (780 MCQs) have balanced options and clean ATT&CK v20.2 hygiene', () => {
+    let total = 0
+    for (const exam of SOC_EXAMS) {
+      total += exam.questions.length
+      const s = audit(exam.questions)
+      expect(s.dup).toBe(0)
+      expect(s.badAns).toBe(0)
+      expect(s.abv).toBe(0)
+      expect(s.optRef).toBe(0)
+      expect(s.t1562).toBe(0)
+      expect(s.shortExp).toBe(0)
+      expect(s.longPct).toBeLessThanOrEqual(40)
+      expect(s.over14Pct).toBe(0)
+      expect(s.ratio).toBeGreaterThanOrEqual(0.92)
+      expect(s.ratio).toBeLessThanOrEqual(1.08)
+    }
+    expect(total).toBe(780)
+  })
+
+  test('all 130 investigation case-file questions are balanced and free of retired IDs', () => {
+    const baseCases = Object.values(INV_BASE).flatMap((v) => (Array.isArray(v) ? v : [])) as McqLike[]
+    const v156Cases = Object.values(INV_V156).flatMap((v) => (Array.isArray(v) ? v : [])) as McqLike[]
+    expect(baseCases.length).toBe(70)
+    expect(v156Cases.length).toBe(60)
+    for (const items of [baseCases, v156Cases]) {
+      const s = audit(items)
+      expect(s.dup).toBe(0)
+      expect(s.badAns).toBe(0)
+      expect(s.abv).toBe(0)
+      expect(s.optRef).toBe(0)
+      expect(s.t1562).toBe(0)
+      expect(s.shortExp).toBe(0)
+      expect(s.longPct).toBeLessThanOrEqual(35)
+      expect(s.over14Pct).toBe(0)
+      expect(s.ratio).toBeGreaterThanOrEqual(0.92)
+      expect(s.ratio).toBeLessThanOrEqual(1.08)
+    }
+  })
+
+  test('all 7 upgrade quiz banks (105 MCQs) are balanced and free of shuffled option refs', () => {
+    const items = [...UPGRADE_QUIZZES, ...UPGRADE_REWINDS].flatMap((e) => e.questions) as McqLike[]
+    expect(items.length).toBe(105)
+    const s = audit(items)
+    expect(s.dup).toBe(0)
+    expect(s.badAns).toBe(0)
+    expect(s.abv).toBe(0)
+    expect(s.optRef).toBe(0)
+    expect(s.t1562).toBe(0)
+    expect(s.shortExp).toBe(0)
+    expect(s.longPct).toBeLessThanOrEqual(35)
+    expect(s.over14Pct).toBe(0)
+    expect(s.ratio).toBeGreaterThanOrEqual(0.94)
+    expect(s.ratio).toBeLessThanOrEqual(1.06)
+  })
+
+  test('all practice lesson & rewind quizzes meet psychometric balance and hygiene thresholds', () => {
+    const items = [...LESSON_QUIZZES, ...REWIND_QUIZZES].flatMap((e) => e.questions) as McqLike[]
+    const s = audit(items)
+    expect(s.dup).toBe(0)
+    expect(s.badAns).toBe(0)
+    expect(s.abv).toBe(0)
+    expect(s.optRef).toBe(0)
+    expect(s.t1562).toBe(0)
+    expect(s.longPct).toBeLessThanOrEqual(40)
+    expect(s.over14Pct).toBeLessThanOrEqual(2)
+    expect(s.ratio).toBeGreaterThanOrEqual(0.92)
+    expect(s.ratio).toBeLessThanOrEqual(1.08)
+  })
+})

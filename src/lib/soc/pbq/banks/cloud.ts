@@ -38,13 +38,13 @@ export const CLOUD_PBQ: PbqBank = [
       { id: 'r3', label: 'C-3 unverified app grants Mail.ReadWrite after a link click' },
       { id: 'r4', label: 'C-4 backup volume matching change control' },
     ],
-    explain: 'C-1 is MFA-fatigue-driven account takeover (tp, escalate — the 02:11 approval after 6 pushes is the takeover tell). C-3 is consent-phishing persistence (tp, escalate — revoke the grant now). C-2 is procurement-controlled (benign). C-4 matches its change window (fp noise).',
+    explain: 'C-1 is MFA-fatigue-driven account takeover (tp, escalate — the 02:11 approval after 6 pushes is the takeover tell). C-3 is consent-phishing persistence (tp, escalate — revoke the grant now). C-2 is procurement-controlled (benign). C-4 is benign (Benign True Positive — real backup transfer matching its nightly window and CHG-2291).',
     rubric: {
       triage: {
         r1: { cls: 'tp', escalate: true },
         r2: { cls: 'benign', escalate: false },
         r3: { cls: 'tp', escalate: true },
-        r4: { cls: 'fp', escalate: false },
+        r4: { cls: 'benign', escalate: false },
       },
     },
   },
@@ -122,10 +122,10 @@ export const CLOUD_PBQ: PbqBank = [
           label: 'M365 audit entries (synthetic training data)',
           kind: 'm365',
           content: [
-            '09:58  Set-InboxRule: rule "…" → move mail with subject containing "invoice" to "Conversation History"; MarkAsRead $true; DeleteAndMove...',
+            '09:58  New-InboxRule: subject contains "invoice" -MoveToFolder "Conversation History" -MarkAsRead $true -StopProcessingRules $true',
             '09:59  Send: external recipient wires@vendor-pay456.info, from CFO mailbox, via EWS app id 7c1f…c4d5',
             '10:01  Set-Mailbox: forwarding to an external address BLOCKED by policy (attempt logged)',
-            '10:04  New inbox rule: forward mail with "bank" in subject to RSS Feeds folder',
+            '10:04  New-InboxRule: subject contains "bank" -MoveToFolder "RSS Feeds" -MarkAsRead $true',
             'sign-in behind these: IP 203.0.113.99 hosting ASN, device unregistered, MFA push-approved at 02:11 after 6 prompts',
           ].join('\n'),
         },
@@ -137,7 +137,7 @@ export const CLOUD_PBQ: PbqBank = [
       { key: 'rule_effect', label: 'What the inbox rule does to reply traffic (one keyword: hide / delay / delete / mark)' },
       { key: 'blocked', label: 'Was the direct forwarding attempt blocked? (yes / no)' },
     ],
-    explain: 'The actor used the consent-granted app over EWS to send the wire mail; the inbox rules HIDE the finance team\'s replies so the CFO never sees the questions; direct forwarding was policy-blocked (yes), so the rules + app combo became the exfil path. The 6-push MFA approval at 02:11 opened the door.',
+    explain: 'The actor used the consent-granted app over EWS to send the wire mail; the inbox rules HIDE the finance team\'s replies by moving them to Conversation History/RSS Feeds and marking them read so the CFO never sees the questions; direct forwarding was policy-blocked (yes), so the rules + app combo became the exfil path. The 6-push MFA approval at 02:11 opened the door.',
     rubric: {
       fields: {
         exfil_channel: ['ews'],
@@ -164,23 +164,23 @@ export const CLOUD_PBQ: PbqBank = [
           content: [
             'SigninLogs',
             '| where ResultType == {{r1}}',
-            '| where IPAddress has_any (dynamic(["198.51.100.7", {{r2}}]))',
-            '| where MfaDetail has "{{r3}}"',
-            '| where DeviceDetail.{{r4}} == false',
+            '| where IPAddress in ("198.51.100.7", {{r2}})',
+            '| where tostring(MfaDetail) has "{{r3}}"',
+            '| where tobool(DeviceDetail.{{r4}}) == false',
             '| project TimeGenerated, UserPrincipalName, IPAddress, AppDisplayName',
           ].join('\n'),
         },
       ],
     },
     picks: [
-      { key: 'r1', options: [{ id: 'a', label: '0' }, { id: 'b', label: '50053' }, { id: 'c', label: '50126' }] },
-      { key: 'r2', options: [{ id: 'a', label: '"203.0.113.99"' }, { id: 'b', label: '"10.20.4.9"' }, { id: 'c', label: '"127.0.0.1"' }] },
-      { key: 'r3', options: [{ id: 'a', label: 'satisfied' }, { id: 'b', label: 'failed' }] },
-      { key: 'r4', options: [{ id: 'a', label: 'IsCompliant' }, { id: 'b', label: 'Browser' }] },
+      { key: 'r1', options: [{ id: 'a', label: '50053' }, { id: 'b', label: '0' }, { id: 'c', label: '50126' }] },
+      { key: 'r2', options: [{ id: 'a', label: '"10.20.4.9"' }, { id: 'b', label: '"127.0.0.1"' }, { id: 'c', label: '"203.0.113.99"' }] },
+      { key: 'r3', options: [{ id: 'a', label: 'satisfied' }, { id: 'b', label: 'denied' }, { id: 'c', label: 'timed out' }] },
+      { key: 'r4', options: [{ id: 'a', label: 'isManaged' }, { id: 'b', label: 'isCompliant' }, { id: 'c', label: 'trustType' }] },
     ],
-    explain: 'ResultType 0 = success; include both known hosting IPs; MFA "satisfied" (the fatigue-approved prompts) from NON-compliant devices. That is the session-theft profile — satisfied MFA is exactly what makes it sneaky.',
+    explain: 'ResultType 0 = success (50053 = Smart Lockout, 50126 = bad credentials); match exact known hosting IPs with in(); cast dynamic MfaDetail with tostring() to match "satisfied" (the fatigue-approved prompts); check tobool(DeviceDetail.isCompliant) == false for non-compliant devices. That is the session-theft profile — satisfied MFA is exactly what makes it sneaky.',
     rubric: {
-      picks: { r1: 'a', r2: 'a', r3: 'a', r4: 'a' },
+      picks: { r1: 'b', r2: 'c', r3: 'a', r4: 'b' },
     },
   },
 
@@ -237,12 +237,12 @@ export const CLOUD_PBQ: PbqBank = [
     steps: [
       { id: 't1', text: 'AiTM phishing page harvests the CFO\'s credentials + session token' },
       { id: 't2', text: 'Attacker signs in via token replay (hosting ASN, unregistered device)' },
-      { id: 't3', text: 'MFA-fatigue prompts land on the CFO phone until one is approved' },
+      { id: 't3', text: 'Step-up CA triggers MFA-fatigue prompts on the CFO phone until one is approved' },
       { id: 't4', text: 'Consent grant: "DocuSignReview" app gains Mail.ReadWrite' },
       { id: 't5', text: 'Inbox rules hide replies; wire-fraud mail sent via EWS' },
       { id: 't6', text: 'Finance asks about the wire — SOC triage starts' },
     ],
-    explain: 'AiTM harvest → token replay sign-in → MFA-fatigue approval unlocks the full session → consent grant persists mail access → rules hide evidence + BEC send → finance flags the wire. Token replay precedes the MFA prompt series because the kit relays first.',
+    explain: 'AiTM harvest → token replay sign-in → step-up Conditional Access triggers MFA-fatigue approval unlocking full access → consent grant persists mail access → rules hide evidence + BEC send → finance flags the wire. Token replay precedes the step-up prompt series here because the kit relays the initial session first.',
     rubric: { order: ['t1', 't2', 't3', 't4', 't5', 't6'] },
   },
 
@@ -366,14 +366,46 @@ export const CLOUD_PBQ: PbqBank = [
     points: 15,
     stem: 'Close the identity gaps that made CLOUD-2140 possible. Pick the correct setting for each.',
     picks: [
-      { key: 's1', label: 'OAuth consent for users', options: [{ id: 'a', label: 'Restrict user consent to verified publishers, low-impact scopes only' }, { id: 'b', label: 'Users may consent to anything — productivity first' }] },
-      { key: 's2', label: 'Admin consent workflow', options: [{ id: 'a', label: 'Route any risky grant through admin approval' }, { id: 'b', label: 'Auto-approve after the second request' }] },
-      { key: 's3', label: 'MFA for privileged + finance roles', options: [{ id: 'a', label: 'Phishing-resistant methods only; number matching on' }, { id: 'b', label: 'Push prompts are fine as-is' }] },
-      { key: 's4', label: 'Mailbox forwarding + rules', options: [{ id: 'a', label: 'Block external forwarding; alert on new rules named like hiding patterns' }, { id: 'b', label: 'Users manage their own rules freely' }] },
+      {
+        key: 's1',
+        label: 'OAuth consent for users',
+        options: [
+          { id: 'a', label: 'Allow user consent for any multi-tenant app requesting Mail.ReadWrite scopes' },
+          { id: 'b', label: 'Restrict user consent to verified publishers and low-impact delegated scopes' },
+          { id: 'c', label: 'Review unverified OAuth grants quarterly without restricting initial user consent' },
+        ],
+      },
+      {
+        key: 's2',
+        label: 'Admin consent workflow',
+        options: [
+          { id: 'a', label: 'Route any risky or elevated-permission app grant through admin approval' },
+          { id: 'b', label: 'Auto-approve unverified publisher requests after a second user submits a request' },
+          { id: 'c', label: 'Allow department leads to self-approve Mail.Send grants for external web apps' },
+        ],
+      },
+      {
+        key: 's3',
+        label: 'MFA for privileged + finance roles',
+        options: [
+          { id: 'a', label: 'Keep legacy push-only MFA approvals without number matching or app context' },
+          { id: 'b', label: 'Require SMS one-time codes as the fallback factor for privileged finance roles' },
+          { id: 'c', label: 'Enforce phishing-resistant MFA methods and enable number matching everywhere' },
+        ],
+      },
+      {
+        key: 's4',
+        label: 'Mailbox forwarding + rules',
+        options: [
+          { id: 'a', label: 'Audit forwarding rules monthly while allowing external auto-forward by default' },
+          { id: 'b', label: 'Block external auto-forwarding and alert on inbox rules matching hiding patterns' },
+          { id: 'c', label: 'Restrict forwarding only for IT administrators while exempting executive mailboxes' },
+        ],
+      },
     ],
     explain: 'Verified-publisher consent + admin workflow stops consent phishing at the door; phishing-resistant MFA with number matching kills fatigue attacks; forwarding blocks + rule alerting removes the BEC exfil channel.',
     rubric: {
-      picks: { s1: 'a', s2: 'a', s3: 'a', s4: 'a' },
+      picks: { s1: 'b', s2: 'a', s3: 'c', s4: 'b' },
     },
   },
 
@@ -412,12 +444,12 @@ export const CLOUD_PBQ: PbqBank = [
     explain: 'Entry: AiTM session theft + MFA fatigue. Persistence: the OAuth grant (Mail.ReadWrite). Exfil: wire-fraud mail via EWS (€240k attempt, recalled). Containment: tokens revoked, grant removed, rules purged. Gap: unrestricted user consent + push-only MFA. Hardening: verified-publisher consent, admin workflow, phishing-resistant MFA, forwarding blocks.',
     rubric: {
       report: {
-        entry: [['aitm', 'adversary-in-the-middle', 'in-the-middle'], ['session', 'token', 'mfa']],
-        persist: [['oauth', 'grant', 'app'], ['mail.readwrite', 'readwrite']],
-        exfil: [['wire', '240', 'fraud'], ['ews', 'mail', 'send']],
-        contain: [['revoke', 'remov'], ['grant', 'token', 'session', 'rule']],
-        gap: [['consent'], ['mfa', 'push']],
-        harden: [['consent', 'verified'], ['mfa', 'phishing-resistant', 'forwarding', 'block']],
+        entry: [['aitm', 'adversary-in-the-middle', 'in-the-middle', 'phish'], ['session', 'token', 'mfa', 'replay']],
+        persist: [['oauth', 'grant', 'app', 'consent', 'docusignreview'], ['mail.readwrite', 'readwrite', 'mailbox']],
+        exfil: [['wire', '240', 'fraud', 'bec'], ['ews', 'mail', 'send', 'email']],
+        contain: [['revoke', 'remov', 'purg', 'reset', 'block'], ['grant', 'token', 'session', 'rule', 'app']],
+        gap: [['consent', 'oauth', 'ca', 'conditional access'], ['mfa', 'push', 'fatigue', 'device', 'phishing-resistant']],
+        harden: [['consent', 'verified', 'admin'], ['mfa', 'phishing-resistant', 'fido', 'forwarding', 'block', 'number match']],
       },
     },
   },
