@@ -455,11 +455,12 @@ describe('v213 exam route: the learner contract', () => {
       return attemptOptionOrder(q.options.length, g.seed, bankIdx).indexOf(q.answer)
     })
     const servedPbqs = served.pbq.map((pid) => PBQ_BANKS.easy.find((p) => p.id === pid)!)
-    // PBQ section sabotaged: ONE perfect PBQ, the rest zero — the MCQ
+    // PBQ section sabotaged: HALF the PBQs perfect, half zero — the MCQ
     // side carries the overall percentage above the line while the PBQ
-    // gate fails (robust across every seed's served set)
+    // section stays under its 60% gate (robust across every seed's served
+    // set; with 15-pt PBQs, 2-of-4 = 50% < 60% gate, MCQ side ≥ 70% overall)
     const pbq: Record<string, unknown> = {}
-    servedPbqs.forEach((p, i) => { pbq[p.id] = i === 0 ? perfectAnswer(p) : null })
+    servedPbqs.forEach((p, i) => { pbq[p.id] = i % 2 === 0 ? perfectAnswer(p) : null })
 
     const r = await examPOST(post({ id: 'easy', mode: 'practice', seed: g.seed, attemptId: g.attemptId, answers, pbq }))
     const d = (await r.json()) as { passed: boolean; score: number; total: number; sections: { pbq: { got: number; total: number } } }
