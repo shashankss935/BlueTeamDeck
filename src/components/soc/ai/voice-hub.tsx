@@ -80,7 +80,7 @@ import {
 // browser engine instead of parking every teaching chain on silence.
 import { speakSentenceQueueBrowser, isServerTtsDown, markServerTtsDown, resetServerTtsHealth } from '@/lib/soc/browser-tts'
 import { claimSpeech, stopAllSpeech, shouldDiscardLateAudio, getSpeechSnapshot, subscribeSpeech } from '@/lib/soc/speech-arbiter'
-import { ASSISTANT_MODULES, ASSISTANT_SUGGESTIONS, ASSISTANT_VIEWS } from '@/lib/soc/assistant-router'
+import { ASSISTANT_MODULES, ASSISTANT_VIEWS } from '@/lib/soc/assistant-router'
 import { readAssistantHistory, appendAssistantTurn, readAssistantDialogueState, writeAssistantDialogueState } from '@/lib/soc/assistant-session'
 import {
   matchWalkthroughTopic, alertWalkthroughSteps, mailWalkthroughSteps, malwareWalkthroughSteps, intelWalkthroughSteps, WALKTHROUGH_TOPICS,
@@ -277,6 +277,10 @@ export interface VoiceAssistant {
   /** a pending Tier-2 confirmation card awaiting the human yes/no */
   pendingConfirm: { id: string; tool: string; target: string; prompt: string } | null
   settlePendingConfirm: (confirm: boolean) => Promise<void>
+  nowSpeaking: { text: string; sentence: string; index: number; total: number; paused: boolean } | null
+  pauseSpeech: () => void
+  resumeSpeech: () => void
+  repeatLast: () => void
   /** measured first-spoken latency of the last mentor turn (ms) */
   lastLatencyMs: number | null
 }
@@ -385,6 +389,7 @@ export function useVoiceAssistant(): VoiceAssistant {
   const syncLecture = () => setLectureLive(!!lectureRef.current)
   // v138: live walkthrough progress for the on-screen step tracker
   const [walkState, setWalkState] = useState<{ topicId: string; label: string; stepIdx: number; total: number } | null>(null)
+  const [nowSpeaking, setNowSpeaking] = useState<{ text: string; sentence: string; index: number; total: number; paused: boolean } | null>(null)
   // v146: the lesson the last finished walkthrough offered a graded
   // knowledge check for ('quiz me' runs it)
   const kcOfferRef = useRef<string | null>(null)
@@ -452,6 +457,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     // v138: track what is being said — the barge-in echo filter reads it,
     // and 'repeat' re-speaks it
     lastSpokenRef.current = text
+    setNowSpeaking({ text, sentence: text, index: 0, total: 1, paused: false })
     // v137: the learner's persona + speed ride on EVERY TTS request —
     // changing the settings changes the next sentence, live.
     const vs = voiceRef.current
@@ -467,7 +473,8 @@ export function useVoiceAssistant(): VoiceAssistant {
 
     // v139: sentence chunks — first audio fast, each next chunk prefetches
     const chunks = splitSpokenSentences(text)
-    if (!chunks.length) return true
+    if (!chunks.length) { setNowSpeaking(null); return true }
+    setNowSpeaking({ text, sentence: chunks[0]!, index: 0, total: chunks.length, paused: false })
     let outcome: 'spoken' | 'halted' | 'failed' = 'spoken'
 
     const fetchChunk = async (c: string): Promise<Blob | null> => {
@@ -534,7 +541,7 @@ export function useVoiceAssistant(): VoiceAssistant {
         if (!anyPlayed) {
           // rate: vs.speed is already clamped to [SPEED_FLOOR, SPEED_CAP] by
           // the settings layer; the browser helper clamps again to 0.5–1.6.
-          const r = await speakSentenceQueueBrowser(chunks.slice(i), { rate: vs.speed, isAlive: alive, onStart: () => undefined, claim })
+          const r = await speakSentenceQueueBrowser(chunks.slice(i), { rate: vs.speed, isAlive: alive, onStart: (idx?: number) => setNowSpeaking({ text, sentence: chunks[i + (idx ?? 0)] ?? chunks[i]!, index: i + (idx ?? 0), total: chunks.length, paused: false }), claim })
           outcome = r === 'halted' ? 'halted' : 'spoken'
           if (r === 'spoken') anyPlayed = true
           break
@@ -542,7 +549,9 @@ export function useVoiceAssistant(): VoiceAssistant {
         outcome = 'spoken'
         break
       }
+      setNowSpeaking({ text, sentence: chunks[i]!, index: i, total: chunks.length, paused: false })
       const r = await playBlob(blob)
+      if (r === 'ended' && i + 1 < chunks.length && alive()) await new Promise((res) => setTimeout(res, 140))
       if (r === 'halted') { outcome = 'halted'; break }
       anyPlayed = true
     }
@@ -568,6 +577,7 @@ export function useVoiceAssistant(): VoiceAssistant {
     // must never dead-end just because an answer was playing.
     if (micLiveRef.current && !srRef.current) startLiveRef.current()
     claim.finish()
+    setNowSpeaking(null)
     if (stateRef.current === 'speaking') setState(micLiveRef.current ? 'open' : 'idle')
     return true
   }, [])
@@ -2358,8 +2368,21 @@ export function useVoiceAssistant(): VoiceAssistant {
     }
   }, [stopLive])
 
+  const pauseSpeech = useCallback(() => {
+    try { audioRef.current?.pause() } catch { /* noop */ }
+    try { window.speechSynthesis?.pause() } catch { /* noop */ }
+    setNowSpeaking((n) => (n ? { ...n, paused: true } : n))
+  }, [])
+  const resumeSpeech = useCallback(() => {
+    try { void audioRef.current?.play() } catch { /* noop */ }
+    try { window.speechSynthesis?.resume() } catch { /* noop */ }
+    setNowSpeaking((n) => (n ? { ...n, paused: false } : n))
+  }, [])
+  const repeatLast = useCallback(() => { if (lastSpokenRef.current) void speak(lastSpokenRef.current, { kind: 'lecture', force: true }) }, [speak])
+
   return {
     state, turns, srAvailable, micLive, lastError,
+    nowSpeaking, pauseSpeech, resumeSpeech, repeatLast,
     open, close, setMicLive, press, stopEverything,
     say: (u: string) => { void handleUtterance(u) },
     lectureLive,
@@ -2532,12 +2555,14 @@ export function VoiceHub(): React.ReactElement | null {
   // UP to reread history, an autoscroll would yank them — so follow
   // only while they are already near the bottom.
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const pinnedRef = useRef(true) // at bottom until they scroll away
-  useEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    if (pinnedRef.current) el.scrollTop = el.scrollHeight // follow new turns
-  }, [a.turns])
+  const pinnedRef = useRef(true)
+  const [pinned, setPinned] = useState(true)
+  const scrollToLatest = useCallback((smooth = true) => {
+    const el = scrollRef.current; if (!el) return
+    pinnedRef.current = true; setPinned(true)
+    requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }))
+  }, [])
+  useEffect(() => { if (pinnedRef.current) scrollToLatest() }, [a.turns, a.mentorDisplay, a.state, a.nowSpeaking?.sentence, scrollToLatest])
   // v146 DRAGGABLE + MINIMIZABLE — the hub window is a floating panel,
   // not a corner fixture: pointer-drag it anywhere (position persisted
   // per-browser), and minimize it to a mini-pill while the session keeps
@@ -2737,7 +2762,7 @@ export function VoiceHub(): React.ReactElement | null {
       data-testid="voice-hub"
     >
       {/* transcript panel — v191: phone sheet width 94vw + 55vh cap */}
-      <div className="max-h-[60vh] w-[min(94vw,420px)] overflow-hidden rounded-2xl border border-sd-cobalt/30 bg-sd-base/95 shadow-2xl shadow-sd-cobalt-wash/40 backdrop-blur max-[639px]:max-h-[55vh]">
+      <div className="flex max-h-[82vh] w-[min(94vw,440px)] flex-col overflow-hidden rounded-2xl border border-sd-cobalt/30 bg-sd-base/95 shadow-2xl shadow-sd-cobalt-wash/40 backdrop-blur max-[639px]:max-h-[78vh]">
         <div
           className="flex items-center gap-1.5 border-b border-sd-line/80 px-2.5 py-2 sm:gap-2 sm:px-3.5"
           onPointerDown={onDragStart}
@@ -2967,8 +2992,9 @@ export function VoiceHub(): React.ReactElement | null {
               </button>
             ))}
           </span>
-          <span className="ml-auto flex items-center gap-1 font-mono text-[9px] text-sd-sec-mid" title="The 10-stage investigation methodology — the mentor's current stage">
-            stage {a.mentorStep}/10
+          <span className="ml-auto flex items-center gap-1.5" title="Investigation progress">
+            <span className="flex gap-0.5" aria-hidden>{Array.from({length:10}).map((_,i)=>(<span key={i} className={cn('h-1 w-2.5 rounded-full', i < a.mentorStep ? 'bg-sd-cobalt-mid' : 'bg-sd-line')} />))}</span>
+            <span className="font-mono text-[9px] text-sd-sec-mid">Stage {a.mentorStep} of 10</span>
           </span>
           {a.lastLatencyMs !== null ? (
             <span className="font-mono text-[9px] text-sd-sec-dim" title="Measured: end-of-question → first spoken sentence, last mentor turn" data-testid="mentor-latency">
@@ -3012,8 +3038,8 @@ export function VoiceHub(): React.ReactElement | null {
             (queries, evidence rows, IOCs, checklists) rendered under the
             spoken answer; collapses away when the next turn starts. */}
         {a.mentorDisplay && !pendingCardOpen ? (
-          <div className="max-h-[26vh] overflow-y-auto border-b border-sd-line/80 bg-sd-surface/40 px-3.5 py-2.5">
-            <div className="mb-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-sd-cobalt-text">mentor panel</div>
+          <details className="max-h-[18vh] shrink-0 overflow-y-auto border-b border-sd-line/80 bg-sd-surface/40 px-3.5 py-2" open={a.state !== "speaking"}>
+            <summary className="mb-1 cursor-pointer font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-sd-cobalt-text">Mentor notes — tap to expand</summary>
             <div className="space-y-1 text-[11px] leading-relaxed text-sd-sec-strong">
               {a.mentorDisplay.split('\n').filter((ln) => ln.trim()).slice(0, 40).map((ln, i) => (
                 <p key={i} className={ln.startsWith('**') ? 'font-semibold text-sd-ink-2' : undefined}>
@@ -3021,8 +3047,18 @@ export function VoiceHub(): React.ReactElement | null {
                 </p>
               ))}
             </div>
-          </div>
+          </details>
         ) : null}
+
+        {/* live speaking / listening bar */}
+        <div className="shrink-0 border-b border-sd-line/80 bg-sd-surface/50 px-3.5 py-2" aria-live="polite" data-testid="voice-live-bar">
+          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider">
+            <span className={cn('h-2 w-2 rounded-full', a.state==='speaking' ? 'animate-pulse bg-sd-cobalt-mid' : a.state==='thinking' ? 'animate-pulse bg-sd-sevhigh' : a.micLive ? 'animate-pulse bg-sd-mint' : 'bg-sd-sec-dim')} />
+            <span>{a.nowSpeaking?.paused ? 'Paused' : a.state==='speaking' ? 'Speaking now' : a.state==='thinking' ? 'Thinking…' : a.micLive ? 'Listening — just talk' : 'Ready'}</span>
+            {a.nowSpeaking ? <span className="ml-auto flex gap-1 normal-case tracking-normal">{a.nowSpeaking.paused ? <button type="button" onClick={a.resumeSpeech} className="rounded border border-sd-line px-2 py-0.5 text-[10px]">Resume</button> : <button type="button" onClick={a.pauseSpeech} className="rounded border border-sd-line px-2 py-0.5 text-[10px]">Pause</button>}<button type="button" onClick={a.repeatLast} className="rounded border border-sd-line px-2 py-0.5 text-[10px]">Repeat</button></span> : null}
+          </div>
+          {a.nowSpeaking ? <p className="mt-1 text-[11px] leading-relaxed text-sd-sec-strong"><mark className="rounded bg-sd-cobalt/25 px-1 text-sd-ink-2">{a.nowSpeaking.sentence}</mark> <span className="font-mono text-[9px] text-sd-sec-dim">{a.nowSpeaking.index+1}/{a.nowSpeaking.total}</span></p> : null}
+        </div>
 
         {/* transcript */}
         <div
@@ -3030,20 +3066,25 @@ export function VoiceHub(): React.ReactElement | null {
           onScroll={(e) => {
             const el = e.currentTarget
             // near-bottom (< 40px up) = pinned; deliberate upward scroll unpins
-            pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+            const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80; pinnedRef.current = near; setPinned(near)
           }}
-          className="max-h-[34vh] space-y-2.5 overflow-y-auto px-3.5 py-3"
+          className="min-h-[180px] flex-1 space-y-2.5 overflow-y-auto scroll-smooth px-3.5 py-3"
           data-testid="voice-transcript"
         >
           {a.turns.length === 0 ? (
-            <div className="space-y-1.5 text-[11px] leading-relaxed text-sd-sec-mid">
-              <p className="text-sd-sec-strong">One assistant — ask anything, or tell me where to go. I open every module:</p>
-              <div className="flex flex-wrap gap-1.5 py-1">{ASSISTANT_SUGGESTIONS.map((sug) => <button key={sug} onClick={() => a.say(sug)} className="rounded-md border border-sd-line bg-sd-surface/70 px-2 py-1 text-[10.5px] font-semibold text-sd-sec-strong hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text">{sug}</button>)}</div>
-              <p>&ldquo;Teach me how to investigate an alert&rdquo; &middot; &ldquo;Teach me phishing analysis&rdquo; &middot; &ldquo;Teach me malware&rdquo; &middot; &ldquo;Teach me threat intel&rdquo; — guided walkthroughs on your live queue &middot; &ldquo;Teach me the tier one course&rdquo; &middot; &ldquo;Play the course&rdquo; &middot; &ldquo;What can you do?&rdquo;</p>
-              <p>While I teach, ask questions mid-explanation — I answer, then continue where I stopped.</p>
-              {/* v133: no wake word — the mic is live while the panel is open.
-                  Old "Hey SOC" prefixes still work, nothing waits for them. */}
-              {a.micLive ? <p className="text-sd-sevcrit-soft/90">The mic is live — just talk, no wake word needed. The words appear here as you speak.</p> : !a.srAvailable ? <p>This browser has no speech recognition — hold the orb and talk (works everywhere), or type below.</p> : null}
+            <div className="space-y-3 text-[11px] leading-relaxed text-sd-sec-mid">
+              <div><p className="text-[13px] font-bold text-sd-ink-2">Learn SOC by talking</p><p>Ask anything, or choose a starting point. I teach step by step and open the right module for you.</p></div>
+              {[
+                { title: 'Start as a fresher', items: [['What is SOC?', 'Teach me what SOC is from zero'], ['Start Training Lab', 'Open Training Lab and start from zero']] },
+                { title: 'Investigate an alert', items: [['Investigate L1 alerts', 'Teach me how to investigate L1 alerts'], ['Phishing analysis', 'Teach me phishing analysis']] },
+                { title: 'Learn SOC topics', items: [['Threat intel basics', 'Teach me threat intel'], ['Malware basics', 'Teach me malware']] },
+                { title: 'Open a module', items: [['Academy', 'Open Academy'], ['Alert Triage', 'Open Alert Triage']] },
+              ].map((g) => (
+                <div key={g.title}><p className="mb-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-sd-cobalt-text">{g.title}</p>
+                <div className="flex flex-wrap gap-1.5">{g.items.map(([label, prompt]) => <button key={label} onClick={() => a.say(prompt)} className="rounded-full border border-sd-line bg-sd-surface/70 px-2.5 py-1.5 text-[10.5px] font-semibold text-sd-sec-strong hover:border-sd-cobalt-deep/40 hover:text-sd-cobalt-text">{label}</button>)}</div></div>
+              ))}
+              <p className="text-[10px]">During a lesson, interrupt with a question — I answer, then continue. Say pause, repeat, next, or stop anytime.</p>
+              {a.micLive ? <p className="text-sd-mint-text">Mic is live — just talk, no wake word needed.</p> : !a.srAvailable ? <p>Type below, or use press-to-talk.</p> : null}
             </div>
           ) : (
             a.turns.map((t, i) => (
@@ -3091,6 +3132,7 @@ export function VoiceHub(): React.ReactElement | null {
           {a.lastError ? <p className="text-[10px] text-sd-sevcrit">{a.lastError}</p> : null}
         </div>
 
+        {!pinned ? <button type="button" onClick={() => scrollToLatest()} className="mx-auto -mt-1 mb-1 shrink-0 rounded-full border border-sd-cobalt/50 bg-sd-cobalt/15 px-3 py-1 text-[10px] font-bold text-sd-cobalt-text">↓ Jump to latest</button> : null}
         {/* v133 controls: the mic toggle (the ONLY mode control now —
             hands-free wake + conversation checkboxes are gone with the
             wake word) + a typed fallback for silent environments.
@@ -3098,8 +3140,8 @@ export function VoiceHub(): React.ReactElement | null {
             no-SR browsers) — a quiet room, a shared office or a broken
             mic must never lock the learner out of the assistant. */}
         <div className="flex flex-wrap items-center gap-2 border-t border-sd-line/80 px-3.5 pt-2 text-[9px] font-mono uppercase tracking-wider text-sd-sec-dim">
-          <span>Assistant: Nemotron Lightning · Ultra reasoning · Super VL vision · Voice{speech.source ? ` · ${speech.source === 'magpie' ? 'Magpie' : speech.source === 'browser' ? 'Browser' : '…'}` : ''}{pp?.configured ? ' + PersonaPlex' : ''}</span>
-          {pp && !pp.configured ? <span>PersonaPlex not configured — using Nemotron voice</span> : null}
+          <span>Voice ready · Nemotron{pp?.configured ? ' + PersonaPlex' : ''}</span>
+          
           {pp?.blockedReason === 'guide-off' ? <span>PersonaPlex coaching off (Guide OFF)</span> : null}
           {pp?.sessionUrl ? (
             <button onClick={tryPersonaPlex} className="rounded border border-sd-cobalt/50 bg-sd-cobalt/10 px-2 py-0.5 font-bold text-sd-cobalt-text">
