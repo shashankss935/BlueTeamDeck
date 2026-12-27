@@ -734,6 +734,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
   const [note, setNote] = useState('')
   const [maxUses, setMaxUses] = useState('1')
   const [expiresHours, setExpiresHours] = useState('168')
+  const [limitModules, setLimitModules] = useState('')
   const [creating, setCreating] = useState(false)
   const [createdUrl, setCreatedUrl] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -762,22 +763,28 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
           <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Expires in hours (168 = 7d)</span>
           <input type="number" min={1} max={720} value={expiresHours} onChange={(e) => setExpiresHours(e.target.value)} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
         </label>
+        <label className="block sm:col-span-2">
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Limit modules (optional, empty = ALL modules)</span>
+          <input value={limitModules} onChange={(e) => setLimitModules(e.target.value)} placeholder="e.g. triage, academy, training" maxLength={200} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
+        </label>
         <div className="sm:col-span-2">
           <Button
             size="sm"
             disabled={creating || !label.trim()}
             onClick={async () => {
               setCreating(true); setMsg(null); setCreatedUrl(null)
+              const parsedModules = limitModules.split(',').map((s) => s.trim()).filter(Boolean)
               const { ok, status, j } = await post({
                 action: 'guest-link-create',
                 label: label.trim(),
                 note: note.trim() || null,
                 maxUses: Number(maxUses) || 1,
                 expiresInHours: Number(expiresHours) || 168,
+                ...(parsedModules.length ? { allowedModules: parsedModules } : {}),
               })
               if (ok) {
                 setCreatedUrl(String(j.url ?? ''))
-                setLabel(''); setNote('')
+                setLabel(''); setNote(''); setLimitModules('')
                 await reload()
               } else {
                 setMsg(String(j.message ?? `guest link failed (HTTP ${status})`))
@@ -812,6 +819,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
             const expired = new Date(gl.expiresAt).getTime() <= now
             const exhausted = gl.usesLeft <= 0
             const badge = (gl.status ?? (gl.revokedAt ? 'Revoked' : expired ? 'Expired' : exhausted ? 'Used' : 'Active')).toLowerCase()
+            const allowedMods = (gl as ConsoleGuestLink & { allowedModules?: string[] | null }).allowedModules
             return (
               <li key={gl.id} className="rounded border border-sd-line-soft bg-sd-surface p-2 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">
@@ -820,6 +828,9 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
                   <span className="font-mono text-[9.5px] text-sd-sec-mid">{gl.usesLeft}/{gl.maxUses} left ({gl.usedCount} used)</span>
                   <span className="font-mono text-[9px] text-sd-sec-dim">created {fmtDateTime(gl.createdAt)} · expires {fmtDateTime(gl.expiresAt)}{gl.lastUsedAt ? ` · last used ${fmtDateTime(gl.lastUsedAt)}` : ''} · {gl.connectedSessions ?? 0} connected browser/session{(gl.connectedSessions ?? 0) === 1 ? '' : 's'}</span>
                 </div>
+                {allowedMods?.length ? (
+                  <p className="mt-1 font-mono text-[10px] text-sd-cobalt-text">Limited modules: {allowedMods.join(', ')}</p>
+                ) : null}
                 {gl.note ? <p className="mt-1 text-[10.5px] text-sd-sec-mid">{gl.note}</p> : null}
                 {gl.sessions?.length ? (
                   <ul className="mt-1.5 space-y-1">

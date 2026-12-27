@@ -121,14 +121,15 @@ export function DataTable<T>(props: {
   viewportClass?: string
   /** min width of the table (tailwind class) */
   minWidthClass?: string
-  /** optional bounded row page size with incremental Show more */
+  /** 50x Part 4C: bounded rendering — initial rows kept + Show-more
+   *  pagination (keyboard + SR accessible). Omitted = all rows (the
+   *  historical behaviour, for bounded-at-source lists). */
   pageSize?: number
 }) {
   const {
     rows, columns, getRowId, ariaLabel, search, facets = [], baseSort, defaultSort = null,
     expanded, onRowClick, rowTone, loading, emptyIcon, emptyTitle, emptyHint, footer,
-    viewportClass = 'md:max-h-[64vh]', minWidthClass = 'min-w-[720px] md:min-w-[880px]',
-    pageSize,
+    viewportClass = 'md:max-h-[64vh]', minWidthClass = 'min-w-[720px] md:min-w-[880px]', pageSize,
   } = props
 
   const [query, setQuery] = useState('')
@@ -136,7 +137,8 @@ export function DataTable<T>(props: {
   const [active, setActive] = useState<Record<string, string[]>>({})
   const [sort, setSort] = useState<DtSortState | null>(defaultSort)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [pageLimit, setPageLimit] = useState<number>(pageSize ?? Number.MAX_SAFE_INTEGER)
+  // 50x Part 4C: bounded rendering — the page grows by pageSize on demand
+  const [pageLimit, setPageLimit] = useState(pageSize ?? Number.POSITIVE_INFINITY)
 
   const toggleFacet = (key: string, v: string) => {
     setActive((prev) => {
@@ -378,15 +380,15 @@ export function DataTable<T>(props: {
           ) : null}
         </div>
       </div>
-      {pageSize && visible.length > pageLimit ? (
-        <div className="flex items-center justify-between gap-2 pt-1 text-xs text-sd-sec-mid">
+      {pageSize && Number.isFinite(pageLimit) && visible.length > pageLimit ? (
+        <div className="flex items-center justify-between gap-2 border-t border-sd-line pt-2 text-xs text-sd-sec-mid">
           <span className="font-mono tabular-nums">Showing {Math.min(pageLimit, visible.length)} of {visible.length}</span>
           <button
             type="button"
             onClick={() => setPageLimit((l) => l + pageSize!)}
             className="press rounded-md border border-sd-line bg-sd-surface px-3 py-1.5 text-xs font-medium text-sd-ink hover:bg-sd-surface2"
           >
-            Show {Math.min(pageSize, visible.length - pageLimit)} more
+            Show {Math.min(pageSize, visible.length - pageLimit)} more — {visible.length - pageLimit} row{visible.length - pageLimit === 1 ? '' : 's'} below
           </button>
         </div>
       ) : null}
@@ -394,7 +396,7 @@ export function DataTable<T>(props: {
       <span className="sr-only" aria-live="polite">
         {filtering ? `${visible.length} of ${rows.length} rows shown` : ''}
       </span>
-      {footer ? footer(visible.length, rows.length) : null}
+      {footer ? footer(Math.min(visible.length, pageLimit), rows.length) : null}
     </div>
   )
 }

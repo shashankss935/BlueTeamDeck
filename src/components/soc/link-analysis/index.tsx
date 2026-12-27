@@ -30,7 +30,7 @@ import {
   buildEntityIndex, buildGraphModel, buildInvestigation, findEntityPath,
   type EntityRecord, type PathStep,
 } from '@/lib/soc/entity-graph-model'
-import type { GraphCorrelatorData } from '@/lib/soc/ai-tasks'
+import type {  GraphCorrelatorData  } from '@/lib/soc/ai-task-types'
 import { useAiTask, AiPanel } from '../ai/ai-kit'
 import { GraphCanvas, type Selection } from './graph-canvas'
 import { EntityRail, type RailSort } from './entity-rail'

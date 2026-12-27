@@ -23,7 +23,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVoiceRecorder, type RecorderTake, type RecorderState } from '../interview/voice'
-import type { AskQuestionData } from '@/lib/soc/ai-tasks'
+import type {  AskQuestionData  } from '@/lib/soc/ai-task-types'
 import { readVoiceSettings } from '@/lib/soc/tutor-voice'
 // v206 VOICE-FALLBACK: browser-native speechSynthesis TTS + the server-route
 // health flag — narration must keep SPEAKING when the paid TTS route is not

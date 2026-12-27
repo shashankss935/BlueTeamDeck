@@ -713,6 +713,15 @@ export const EMAIL_V79_KEYS = new Set([
 ])
 
 const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
+  'mail-llm-thread-hijack': {
+    from: 'Accounts Receivable <billing@{d}>',
+    envelopeFrom: 'bounce@{d}',
+    replyTo: 'finance-updates@{d}',
+    subject: 'Re: Updated wire instructions for open invoice',
+    delivery: 'delivered — fluent reply-chain hijack bypassed content filter',
+    auth: { spf: 'fail', dkim: 'fail', dmarc: 'fail' },
+    note: 'Reply-chain hijack mimics the prior thread tone and formatting, while envelope domain, Reply-To, and DMARC/DKIM alignment fail against the known vendor domain.',
+  },
   // v164/RFC 9989: the long-standing vendor whose marketing platform relays
   // mail from a subdomain the corporate DMARC record never authorized —
   // SPF passes for the ENVELOPE domain but alignment fails, DMARC fails,

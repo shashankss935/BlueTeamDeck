@@ -36,7 +36,9 @@ function req(body?: unknown): NextRequest {
 }
 
 function getReq(url: string): NextRequest {
-  return new NextRequest(BASE + url, { method: 'GET' }) as NextRequest
+  // 50x-upgrade (Part 1.6): history is per-account now — the GET carries the
+  // same session cookie as every POST in this suite.
+  return new NextRequest(BASE + url, { method: 'GET', headers: { cookie: TEST_COOKIE } }) as NextRequest
 }
 
 const LEVELS: InterviewLevel[] = ['L1', 'L2', 'L3']

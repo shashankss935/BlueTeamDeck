@@ -22,6 +22,7 @@ const FILES = [
   'src/lib/soc/shared/catalogue-v601-b2.ts',
   'src/lib/soc/shared/catalogue-v601-b3.ts',
   'src/lib/soc/shared/catalogue-v601-b4.ts',
+  'src/lib/soc/shared/catalogue-v602-intelwave.ts',
 ]
 
 const HELPERS = ['ext', 'int', 'host', 'wkst', 'user', 'dom', 'extPick', 'intIp', 'intHost', 'wsHost', 'intUser', 'domPick']

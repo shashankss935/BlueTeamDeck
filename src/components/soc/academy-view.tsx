@@ -41,7 +41,7 @@ import { CourseCard, ExamCenter, Glossary, PathConsole, PathsTab } from './acade
 import { AcademyAccountBar } from './academy/account-bar'
 import { KC_PASS, REWIND_PASS, pathStatus, moduleOfLesson, type PathStatus } from './academy/bits'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { StudyPlanData } from '@/lib/soc/ai-tasks'
+import type {  StudyPlanData  } from '@/lib/soc/ai-task-types'
 import {
   Award, Download, GraduationCap, Play, Route,
 } from 'lucide-react'

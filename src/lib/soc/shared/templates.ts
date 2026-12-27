@@ -36,6 +36,10 @@ import { BATCH215_ENDPOINT_TEMPLATES } from './catalogue-v215-endpoint'
 import './catalogue-v215-meta'
 import './catalogue-v601-b4-meta' // also registers NEW_CHAINS + NEW_BURST_FAMILIES + b4 KEY_META
 import { NEW_CHAINS } from './catalogue-v601-b4-meta'
+// v602: 2025-2026 internet-threat-wave bank (14 templates + 2 chains).
+import { BATCH602_TEMPLATES } from './catalogue-v602-intelwave'
+import './catalogue-v602-meta'
+import { BATCH602_CHAINS } from './catalogue-v602-meta'
 import { productFor, productLabelForEstate, riskScoreFor, entitiesForAlert, huntQueriesFor } from './siem'
 import { levelsForKey } from './level-fit'
 import { tierBandForKey } from './tier-band'
@@ -46,7 +50,7 @@ import type { EstateKey } from './estates'
  *  template's content changes (payload, evidence, ground truth); attempts and
  *  reports carry it so a historical report always names the exact generation
  *  it was graded against. */
-export const TEMPLATE_VERSION = '2026-11-14.2'
+export const TEMPLATE_VERSION = '2026-12-27.1'
 
 export type AlertContent = Omit<EngineAlert, 'id' | 'createdAt'>
 
@@ -2414,6 +2418,8 @@ const TEMPLATE_GROUPS: Array<[AlertTemplate[], TemplateGroup]> = [
   [BATCH215_FINANCE_TEMPLATES, 'catalogue'],
   [BATCH215_APPSEC_TEMPLATES, 'catalogue'],
   [BATCH215_ENDPOINT_TEMPLATES, 'catalogue'],
+  // v602: 2025-2026 internet-threat-wave templates (14 → 743 total).
+  [BATCH602_TEMPLATES, 'catalogue'],
 ]
 
 export const ALERT_TEMPLATES: AlertTemplate[] = (() => {
@@ -2532,6 +2538,7 @@ export const CHAINS: ChainDef[] = [ /* v60.1: core chains; NEW_CHAINS (b4) appen
 // startChain picks them up; definitions live in the b4 meta module
 // (single-sourced, imported once).
 CHAINS.push(...(NEW_CHAINS as unknown as ChainDef[]))
+CHAINS.push(...(BATCH602_CHAINS as unknown as ChainDef[]))
 
 // v215 BATCH 1 (A5): three new campaign chains, seat-budgeted.
 //  (a) exposed API → stolen partner token → whitelisted-server payout

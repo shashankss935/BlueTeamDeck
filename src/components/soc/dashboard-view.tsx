@@ -408,15 +408,15 @@ export function DashboardView() {
       {guideMode !== 'solo' ? (
         <div data-testid="board-guide" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-sd-line bg-sd-surface px-3.5 py-2 text-[11px] text-sd-sec-mid">
           <BookOpen className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" aria-hidden />
-          <span className="font-semibold text-sd-ink">Read the board</span>
+          <span className="font-semibold text-sd-ink">Quick read</span>
           <span>1 · KPI row</span>
           <span className="text-sd-sec-dim">·</span>
-          <span>2 · SLA clock — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP</span>
+          <span>2 · SLA clock — SLA ≠ severity ≠ verdict — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.</span>
           <span className="text-sd-sec-dim">·</span>
           <span>3 · Severity &amp; source mix</span>
           {seatMode !== 'off' || estateMode !== 'off' ? (
-            <span className="ml-auto font-mono text-[10.5px] text-sd-cobalt-text" title="Active lane — the lane you set in Triage">
-              the lane you set in Triage: {seatMode === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 60/40' : seatMode === 'L2_50_50' ? 'L2 50/50' : seatMode === 'L3_20_80' ? 'L3 20/80' : 'Mixed'}
+            <span className="ml-auto font-mono text-[10.5px] text-sd-cobalt-text">
+              {seatMode === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 60/40' : seatMode === 'L2_50_50' ? 'L2 50/50' : seatMode === 'L3_20_80' ? 'L3 20/80' : 'Mixed'}
               {estateMode !== 'off' ? ` · ${estateMode === 'all_rotating' ? 'all estates' : estateMode}` : ''}
             </span>
           ) : null}

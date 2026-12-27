@@ -9,12 +9,13 @@
 // ============================================================
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Panel, SeverityBadge, EmptyState, timeAgo } from './bits'
 import { AiPanel, useAiTask } from './ai/ai-kit'
-import type { ColdcaseReviewData } from '@/lib/soc/ai-tasks'
+import type {  ColdcaseReviewData  } from '@/lib/soc/ai-task-types'
 import { cn } from '@/lib/utils'
 import {
   Archive, RotateCcw, Snowflake, CheckCircle2, Lock, ChevronRight, FileSearch, Search, Sparkles,
@@ -39,7 +40,7 @@ interface ColdCaseDTO {
 }
 
 export function ColdcaseView() {
-  const { setView, pushNotif, selectAlert } = useSoc()
+  const { setView, pushNotif, selectAlert } = useSoc(useShallow((s) => ({ setView: s.setView, pushNotif: s.pushNotif, selectAlert: s.selectAlert })))
   const [cases, setCases] = useState<ColdCaseDTO[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)

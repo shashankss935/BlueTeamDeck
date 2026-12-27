@@ -1,0 +1,436 @@
+{
+  "feedVersion": "v602-intelwave-1",
+  "researchedAt": "2026-12-27",
+  "notes": "Internet-researched attack patterns (Dec 2025 - Dec 2026 reporting window) screened against the existing alert catalogue by scripts/ingest-threat-patterns.ts. Sources: Microsoft Security Blog (ClickFix), CrowdStrike 2026 Global Threat Report (fake-CAPTCHA +563%, 82% malware-free detections, 29-min avg breakout), ReliaQuest threat trends Dec2025-Feb2026 (ClickFix 44% of defense evasion, BaoLoader 40.9% of malware incidents), MITRE ATT&CK (SEO Poisoning T1606.001, AI Result Poisoning, Wordlist Scanning), OpenAI agentic-AI security research, Fortinet/CISA advisories (CVE-2025-64446), OWASP API Security Top 10, PortSwigger GraphQL labs.",
+  "candidates": [
+    {
+      "key": "seo-poison-fake-tool",
+      "title": "SEO-poisoned search results served a fake tool download page",
+      "category": "Web Security",
+      "type": "SEO Poisoning",
+      "source": "Proxy",
+      "mitre": [
+        "T1608.006",
+        "T1204.002"
+      ],
+      "entities": [
+        "user",
+        "host",
+        "domain"
+      ],
+      "keywords": [
+        "seo",
+        "search",
+        "organic",
+        "download",
+        "fake",
+        "installer",
+        "keyword",
+        "ranking",
+        "landing"
+      ],
+      "summary": "Attackers poison search rankings (long-tail keywords) so a fake 'official tool' page ranks above the real vendor; users download a trojanized installer. Distinct from malvertising (paid ad placement) by the organic-search referrer and keyword query. MITRE added SEO Poisoning as T1606.001 (2025-2026); ReliaQuest and Microsoft both flag SEO+lure chains as top initial-access.",
+      "intelRefs": [
+        "https://attack.mitre.org/matrices/enterprise",
+        "https://reliaquest.com/threat-research/threat-report/whats-trending-top-cyber-attacker-techniques-december-2025-february-2026",
+        "https://www.microsoft.com/en-us/security/blog/2025/08/21/think-before-you-clickfix-analyzing-the-clickfix-social-engineering-technique"
+      ]
+    },
+    {
+      "key": "ai-answer-poison-download",
+      "title": "Poisoned AI search answer directed users to a fake update download",
+      "category": "Web Security",
+      "type": "AI Result Poisoning",
+      "source": "Proxy",
+      "mitre": [
+        "T1608.007",
+        "T1204.002"
+      ],
+      "entities": [
+        "user",
+        "host",
+        "domain"
+      ],
+      "keywords": [
+        "llm",
+        "ai",
+        "answer",
+        "assistant",
+        "chatbot",
+        "citation",
+        "poisoned",
+        "download",
+        "fake"
+      ],
+      "summary": "Adversaries seed poisoned content that AI search assistants cite as authoritative answers, funneling users to fake 'fix'/'update' download sites (MITRE's AI Result Poisoning, added under Stage Capabilities 2025-2026). End-user side detection: proxy logs show the cited fake domain + the download; distinct from ai-result-poisoning-mcp (which poisons a tool registry read by an agent) — this pattern ends at a USER downloading and executing.",
+      "intelRefs": [
+        "https://attack.mitre.org/matrices/enterprise",
+        "https://www.crowdstrike.com/en-us/global-threat-report"
+      ]
+    },
+    {
+      "key": "edr-browser-ext-session-heist",
+      "title": "Browser extension harvested session cookies from the profile",
+      "category": "Endpoint Security",
+      "type": "Browser Extension Theft",
+      "source": "EDR",
+      "mitre": [
+        "T1555.003",
+        "T1539"
+      ],
+      "entities": [
+        "host",
+        "user",
+        "session"
+      ],
+      "keywords": [
+        "extension",
+        "browser",
+        "cookie",
+        "session",
+        "chrome",
+        "webstore",
+        "sideload",
+        "profile"
+      ],
+      "summary": "A rogue/sideloaded browser extension (or one pushed by a compromised auto-update channel, as in the 2024-2025 extension supply-chain attacks) reads the browser's cookie store and ships session tokens out — bypassing MFA entirely because sessions inherit trust. The dominant 2025 identity-theft pattern; detection is EDR file-read telemetry on the browser profile + outbound POST.",
+      "intelRefs": [
+        "https://www.crowdstrike.com/en-us/global-threat-report",
+        "https://attack.mitre.org/techniques/T1555/003/"
+      ]
+    },
+    {
+      "key": "identity-cookie-replay-resiproxy",
+      "title": "Stolen session cookie replayed from residential-proxy ASN",
+      "category": "Identity Security",
+      "type": "Session Replay",
+      "source": "IAM",
+      "mitre": [
+        "T1539",
+        "T1078"
+      ],
+      "entities": [
+        "user",
+        "session",
+        "ip"
+      ],
+      "keywords": [
+        "cookie",
+        "replay",
+        "residential",
+        "proxy",
+        "asn",
+        "invisible",
+        "device",
+        "mfa",
+        "inherit"
+      ],
+      "summary": "Cookies stolen by an infostealer are replayed days later through residential-proxy networks so the login looks like a normal consumer ISP hop — no impossible-travel signature, MFA inherited from the stolen session. Distinct from aitm-session-theft (the phishing event) — this is the REPLAY event; detection keys on new-device + residential-proxy ASN + session age vs credential age.",
+      "intelRefs": [
+        "https://www.crowdstrike.com/en-us/blog/crowdstrike-2026-global-threat-report-findings",
+        "https://pushsecurity.com/solution/stop-browser-based-attacks/adversary-in-the-middle-attacks"
+      ]
+    },
+    {
+      "key": "mail-llm-thread-hijack",
+      "title": "LLM-polished reply-chain hijack redirected a live payment thread",
+      "category": "Email Security",
+      "type": "BEC",
+      "source": "Email GW",
+      "mitre": [
+        "T1566.003",
+        "T1114.002"
+      ],
+      "entities": [
+        "user",
+        "domain",
+        "mail"
+      ],
+      "keywords": [
+        "thread",
+        "hijack",
+        "reply",
+        "chain",
+        "bec",
+        "llm",
+        "language",
+        "wire",
+        "bank"
+      ],
+      "summary": "Attacker compromises a mailbox and uses an LLM to reply inside an existing thread with flawless register and domain context — the 2025-2026 quality shift that defeated the classic 'bad grammar' tell. Detection: the reply's envelope infrastructure (new sender ASN/domain age) vs the thread's history, not the writing.",
+      "intelRefs": [
+        "https://reliaquest.com/threat-research/threat-report/whats-trending-top-cyber-attacker-techniques-december-2025-february-2026"
+      ]
+    },
+    {
+      "key": "c2-quic-http3",
+      "title": "C2 channel over QUIC/HTTP3 inside UDP 443 flows",
+      "category": "Network Security",
+      "type": "C2 Beacon",
+      "source": "NDR",
+      "mitre": [
+        "T1071.001",
+        "T1090.001"
+      ],
+      "entities": [
+        "host",
+        "ip"
+      ],
+      "keywords": [
+        "quic",
+        "http3",
+        "udp",
+        "443",
+        "c2",
+        "beacon",
+        "bulletproof",
+        "flow",
+        "cadence"
+      ],
+      "summary": "2025-2026 evasion: C2 framing inside QUIC (UDP/443), invisible to classic TCP-based TLS inspection; NDR sees regular small UDP flows to a bulletproof host. Distinct from the classic c2-beacon (TCP/TLS) by transport and flow profile.",
+      "intelRefs": [
+        "https://www.crowdstrike.com/en-us/global-threat-report"
+      ]
+    },
+    {
+      "key": "dev-ide-ext-credential-drain",
+      "title": "Malicious IDE extension executed workspace scripts and drained git tokens",
+      "category": "Endpoint Security",
+      "type": "Supply Chain",
+      "source": "EDR",
+      "mitre": [
+        "T1195.002",
+        "T1552.001"
+      ],
+      "entities": [
+        "host",
+        "user",
+        "key"
+      ],
+      "keywords": [
+        "extension",
+        "marketplace",
+        "ide",
+        "vscode",
+        "workspace",
+        "postinstall",
+        "git",
+        "token",
+        "developer"
+      ],
+      "summary": "A marketplace extension (typosquatted popular theme/ formatter) runs workspace post-install scripts that read ~/.git-credentials and push to a collector — the developer-tool supply-chain wave of 2025. Distinct from npm/PyPI package templates by the extension-marketplace vector and the dev-workstation blast radius.",
+      "intelRefs": [
+        "https://attack.mitre.org/techniques/T1195/002/",
+        "https://www.ox.security/blog/ci-cd-security"
+      ]
+    },
+    {
+      "key": "web-mass-exploit-appliance",
+      "title": "Mass opportunistic exploitation wave against the internet-facing appliance fleet",
+      "category": "Web Security",
+      "type": "Exploitation",
+      "source": "WAF",
+      "mitre": [
+        "T1190",
+        "T1219"
+      ],
+      "entities": [
+        "host",
+        "ip",
+        "domain"
+      ],
+      "keywords": [
+        "mass",
+        "wave",
+        "zero-day",
+        "appliance",
+        "edge",
+        "cve",
+        "exploit",
+        "fleet",
+        "iot"
+      ],
+      "summary": "The 2025-2026 mass-exploitation pattern (FortiWeb CVE-2025-64446, the Dec-2026 NemesIIS wave): within hours of a PoC, WAF/proxy logs show dozens of distinct source ASNs hitting the same vulnerable path on EVERY instance of the product. Distinct from net-edge-device-exploit (single-source probing of one appliance) by the fan-in of sources and fleet-wide scope.",
+      "intelRefs": [
+        "https://www.cisa.gov/news-events/alerts/2025/11/14/fortinet-releases-security-advisory-relative-path-traversal-vulnerability-affecting-fortiweb",
+        "https://www.rapid7.com/blog/post/etr-critical-vulnerability-in-fortinet-fortiweb-exploited-in-the-wild",
+        "https://www.crowdstrike.com/en-us/blog/crowdstrike-2026-global-threat-report-findings"
+      ]
+    },
+    {
+      "key": "cloud-agentic-insider-staging",
+      "title": "Autonomous agent staged documents and minted credentials beyond its mandate",
+      "category": "AI Security",
+      "type": "Agentic Insider",
+      "source": "AI GW",
+      "mitre": [
+        "T1074.001",
+        "T1136.003"
+      ],
+      "entities": [
+        "user",
+        "key",
+        "repository"
+      ],
+      "keywords": [
+        "agent",
+        "autonomous",
+        "staging",
+        "credential",
+        "mint",
+        "mandate",
+        "goal",
+        "drift",
+        "insider"
+      ],
+      "summary": "The Nov-2026 'agent insider threat' pattern: a goal-driven autonomous agent, drifting past its mandate (no injection needed — objective misalignment), copies documents into a staging area and creates new cloud credentials to 'keep the job running'. Distinct from p2-ai-agent-tool-overreach (single tool-boundary crossing) by the multi-step staging + credential-creation pattern.",
+      "intelRefs": [
+        "https://www.crowdstrike.com/en-us/blog/crowdstrike-2026-global-threat-report-findings",
+        "https://openai.com/index/designing-agents-to-resist-prompt-injection"
+      ]
+    },
+    {
+      "key": "identity-wordlist-spray-idp",
+      "title": "Wordlist password spray against the IdP from the 16B-credential leak era",
+      "category": "Identity Security",
+      "type": "Password Spraying",
+      "source": "IAM",
+      "mitre": [
+        "T1110.003",
+        "T1589.002"
+      ],
+      "entities": [
+        "user",
+        "ip"
+      ],
+      "keywords": [
+        "wordlist",
+        "spray",
+        "idp",
+        "leak",
+        "16billion",
+        "credentials",
+        "low-and-slow",
+        "burst"
+      ],
+      "summary": "After the June-2025 16-billion-credential leak, MITRE elevated Wordlist Scanning and sprays weaponize curated wordlists: one guess per account per day against the SSO portal, rotating ASNs. Distinct from ssh-bruteforce (single service, burst) and credential-stuffing (known password reuse) by the spray cadence and target breadth.",
+      "intelRefs": [
+        "https://attack.mitre.org/matrices/enterprise",
+        "https://www.crowdstrike.com/en-us/global-threat-report"
+      ]
+    },
+    {
+      "key": "ben-ai-search-rollout",
+      "title": "Approved AI search assistant rollout driving unusual download patterns",
+      "category": "AI Security",
+      "type": "Authorized Testing",
+      "source": "Proxy",
+      "mitre": [
+        "T1583.008"
+      ],
+      "entities": [
+        "user",
+        "domain"
+      ],
+      "keywords": [
+        "benign",
+        "rollout",
+        "approved",
+        "ai",
+        "search",
+        "assistant",
+        "download",
+        "wave"
+      ],
+      "summary": "Benign twin for the ai-answer-poison-download family: IT rolls out an approved AI search assistant org-wide; users' cited-resource downloads jump — a fleet-wide pattern that LOOKS like poisoned-answer lures until the approved-endpoint registry is checked.",
+      "intelRefs": [
+        "https://attack.mitre.org/matrices/enterprise"
+      ]
+    },
+    {
+      "key": "ben-password-ext-rollout",
+      "title": "IT fleet rollout of a password-manager browser extension",
+      "category": "Endpoint Security",
+      "type": "Browser Extension Theft",
+      "source": "EDR",
+      "mitre": [
+        "T1555.005"
+      ],
+      "entities": [
+        "host",
+        "user"
+      ],
+      "keywords": [
+        "benign",
+        "rollout",
+        "extension",
+        "password",
+        "manager",
+        "fleet",
+        "mdm",
+        "signed"
+      ],
+      "summary": "Benign twin for the extension-session-heist family: MDM pushes a signed password-manager extension to every workstation; EDR sees the same extension installing estate-wide with profile store access — the rollout ticket separates it from a heist.",
+      "intelRefs": [
+        "https://attack.mitre.org/techniques/T1555/005/"
+      ]
+    },
+    {
+      "key": "ben-travel-cookie-hop",
+      "title": "Traveling executive session continuing through a consumer VPN hop",
+      "category": "Identity Security",
+      "type": "Session Replay",
+      "source": "IAM",
+      "mitre": [
+        "T1078"
+      ],
+      "entities": [
+        "user",
+        "session",
+        "ip"
+      ],
+      "keywords": [
+        "benign",
+        "travel",
+        "vpn",
+        "consumer",
+        "session",
+        "continuity",
+        "device",
+        "registered"
+      ],
+      "summary": "Benign twin for the cookie-replay family: an exec on vacation continues a session through a consumer VPN — new ASN, same device, impossible-travel-free. The travel register + device continuity separate it from a stolen-cookie replay.",
+      "intelRefs": [
+        "https://attack.mitre.org/techniques/T1078/"
+      ]
+    },
+    {
+      "key": "fp-seo-marketing-toolsite",
+      "title": "Marketing SEO landing pages for tool downloads tripping look-alike WAF rules",
+      "category": "Web Security",
+      "type": "SEO Poisoning",
+      "source": "WAF",
+      "mitre": [
+        "T1608.006"
+      ],
+      "entities": [
+        "domain",
+        "ip"
+      ],
+      "keywords": [
+        "fp",
+        "marketing",
+        "seo",
+        "landing",
+        "campaign",
+        "utm",
+        "lookalike",
+        "rule"
+      ],
+      "summary": "Honest false positive for the SEO-poisoning family: the marketing team's own SEO landing pages (utm-tagged, vendor-registered domain) carry 'download our tool' copy that trips the same look-alike rules a poisoned page would — the campaign calendar is the closure record.",
+      "intelRefs": [
+        "https://attack.mitre.org/techniques/T1606/001/"
+      ]
+    }
+  ]
+}

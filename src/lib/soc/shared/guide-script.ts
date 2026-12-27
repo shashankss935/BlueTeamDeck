@@ -63,6 +63,14 @@ export interface GuideClientScript {
   /** the family's honest-capability note (B1.8: guides teach only
    *  what exists on screen) */
   onScreenOnly: string
+  /** v602: per-stage Socratic prompt (stages 1–8) */
+  stagePrompts: Record<number, string>
+  /** v602: per-stage H1/H2/H3 coaching ladder (8 × 3 rungs) */
+  stageLadder: Record<number, Record<1 | 2 | 3, string>>
+  /** v602: per-stage completion contract */
+  stageChecklist: Record<number, string>
+  /** v602: family traps mapped to the stages where analysts hit them */
+  stageTraps: Array<{ stage: 3 | 6 | 7; trap: string }>
 }
 
 export interface GuideServerScript {
@@ -256,6 +264,62 @@ export const TYPE_LADDERS: Record<string, FamilyLadder> = {
     h3: 'Health-check traffic is the most common FP family — close it with a tuning note that EXCLUDES only the registered sources. Is this source on the list?',
     mistakes: ['Silencing the rule instead of scoping the exclusion', 'Closing without the tuning note', 'Excluding the whole path rather than the registered source'],
   },
+  'SEO Poisoning': {
+    mental: 'Search-result trust is not publisher trust — verify the domain age, signer, and download origin before trusting an installer.',
+    h1: 'Open the Proxy and EDR pivots: which search referrer landed the user on the download page, and what domain hosted the binary?',
+    h2: 'Compare three records: the landing domain age and TLS history, the downloaded binary signature, and any marketing/IT change ticket covering the tool.',
+    h3: 'Legitimate vendor mirrors share known signers and old domains; SEO lures ride fresh lookalike domains and unsigned or mismatched installers. Which side does the record support here?',
+    mistakes: ['Blocking only the single URL while leaving sibling lure domains open', 'Trusting search-engine ranking as proof of software legitimacy', 'Closing on the download block without checking whether the binary executed'],
+  },
+  'AI Result Poisoning': {
+    mental: 'Synthesized answers inherit the weakest source cited — always pivot from the summary card back to the actual destination URL and signer.',
+    h1: 'Inspect the Proxy referrer chain and AI gateway citation log: which cited domain redirected the user to the executable?',
+    h2: 'Compare the cited URL against the official vendor domain, check the certificate issuer and domain age, and verify any sanctioned rollout ticket.',
+    h3: 'Sanctioned AI search rollouts link back to documented vendor domains; poisoned citations bounce users through lookalikes or newly registered redirects. Which path appears in the log?',
+    mistakes: ['Treating an AI-generated summary card as an implicit allowlist', 'Ignoring follow-on endpoint execution after the click was logged', 'Tuning the rule globally instead of scoping by official vendor domain'],
+  },
+  'Browser Extension Theft': {
+    mental: 'Extensions run inside the authenticated browser boundary — inspect permission scope, install source, and outbound cookie reads.',
+    h1: 'Check the EDR browser-extension inventory: which extension ID, publisher, and store source installed on the host?',
+    h2: 'Line up three records: the requested permissions (cookies/tabs/webRequest), the outbound host contacted after install, and whether IT policy allowlisted the extension ID.',
+    h3: 'Managed enterprise extensions match an allowlist ID and talk only to vendor endpoints; theft extensions request broad session scopes and beacon to external infrastructure. Which pattern matches here?',
+    mistakes: ['Uninstalling the extension without revoking browser sessions and tokens', 'Assuming store-hosted extensions cannot be compromised or repackaged', 'Checking only one endpoint instead of pivoting on the extension ID fleet-wide'],
+  },
+  'Session Replay': {
+    mental: 'A valid token only proves issuance — compare device fingerprint, ASN, and travel tickets to spot a replayed session.',
+    h1: 'Open the Identity evidence: compare the original token-mint sign-in against the replayed request across IP, ASN, and device ID.',
+    h2: 'Line up the session ID across both locations, the ASN type (corporate/ISP vs residential proxy), and any registered travel or VPN change ticket.',
+    h3: 'Legitimate roaming preserves device continuity or matches a documented VPN/travel record; replay carries the same token onto a foreign device or residential proxy ASN. Which record agrees here?',
+    mistakes: ['Resetting the password without revoking the active refresh and session tokens', 'Trusting the MFA-passed claim on a reused session artifact', 'Closing on geography alone without comparing device continuity'],
+  },
+  'Password Spraying': {
+    mental: 'Low-and-slow beats lockouts — track breadth across usernames and isolate every account that succeeded.',
+    h1: 'In the Identity log, measure distinct accounts targeted per source IP and check whether ANY authentication succeeded.',
+    h2: 'Compare the spray cadence, user-agent uniformity, password-error codes, and any successful sign-in or MFA prompt from the same source set.',
+    h3: 'Failed breadth without a success is active probing to block and monitor; even one success or legacy-auth hit turns it into account exposure. What do the outcome codes show here?',
+    mistakes: ['Ignoring low-volume sprays because no single account locked out', 'Blocking one IP while rotating residential sources continue the spray', 'Checking failure counts without hunting the single successful login'],
+  },
+  'C2 Beacon': {
+    mental: 'Regularity beats volume — look for machine-timed intervals, jitter symmetry, and unusual ALPN/transport choices.',
+    h1: 'Open the Network/NDR pivots: check the destination ASN, transport protocol (e.g. QUIC/HTTP3), and inter-arrival timing.',
+    h2: 'Compare three records: the interval regularity across bursts, the originating process on the host, and whether the destination domain matches an approved SaaS service.',
+    h3: 'Human browsing and SaaS telemetry are bursty and tied to known signed apps; beacons maintain tight periodicity to rare or newly registered destinations. Which rhythm does this flow keep?',
+    mistakes: ['Dismissing low-byte periodic flows as background noise', 'Blocking the destination IP without identifying the local process', 'Forgetting encrypted UDP/QUIC streams bypass legacy HTTP inspection'],
+  },
+  'Supply Chain': {
+    mental: 'Trusted installers and developer extensions inherit full user privileges — verify publisher identity, hash lineage, and secret-store reads.',
+    h1: 'Open the EDR process and file-access timeline: which package, extension, or build step dropped or loaded the suspicious artifact?',
+    h2: 'Compare the publisher signature and version hash against the approved manifest, and check whether credential stores, SSH keys, or CI tokens were read.',
+    h3: 'Sanctioned updates match the pinned version hash and approved repo; supply-chain drains introduce an unpinned artifact followed by immediate secret access or egress. Which lineage is on screen?',
+    mistakes: ['Cleaning a single workstation without auditing shared CI/CD secrets', 'Assuming a blocked upload means local developer credentials stayed safe', 'Updating the package without rotating every token it could read'],
+  },
+  'Agentic Insider': {
+    mental: 'Autonomous agents amplify user scope — judge the action by role boundary, ticket authorization, and staged destination.',
+    h1: 'Open the AI gateway and cloud audit logs: which principal launched the agent workflow, and what repositories or buckets did it read?',
+    h2: 'Line up the user role/HR status, any covering change ticket or project scope, and the destination where data was staged or exported.',
+    h3: 'Authorized automation stays inside an approved ticket scope and sanctioned storage; agentic staging pulls cross-role data into personal or external destinations without authorization. Which boundary broke here?',
+    mistakes: ['Blaming the agent model without reviewing the human principal and permissions', 'Reading raw volume as intent without checking role scope and tickets', 'Disabling the workflow without checking what was already staged outside the boundary'],
+  },
 }
 
 /* category-level ladders (every category resolves even without a type ladder) */
@@ -379,6 +443,76 @@ export function buildGuideClient(a: EngineAlert, mode: GuideMode): GuideClientSc
     estateNotes.normal = `30-day normal: ${ESTATES[estate].normal[0]}`
   }
 
+  const seatKey = a.levels?.[0] === 'L3' ? 'L3' : a.levels?.[0] === 'L1' ? 'L1' : 'L2'
+  const ruleName = packet?.intake?.rule ?? a.detectionRule ?? a.type
+  const assetName = a.hostname ?? 'the affected asset'
+  const estateLabel = a.companyEstate ?? 'this estate'
+  const pivotSummary = firstPivotLabel(packet ?? ({ pivots: [] } as never))
+
+  const stagePrompts: Record<number, string> = {}
+  for (let n = 1; n <= 8; n++) {
+    stagePrompts[n] = GUIDE_LOOP[n - 1]?.question ?? stage6.question
+  }
+
+  const stageChecklist: Record<number, string> = {
+    1: `Done when you can name the rule (${ruleName}), source (${a.source}), asset criticality, and network zone.`,
+    2: `Done when you have checked the 30-day baseline and confirmed whether a change ticket covers this window.`,
+    3: `Done when you have inspected the raw log and at least one adjacent pivot (${pivotSummary}).`,
+    4: `Done when you have verified reputation, signer, domain age, or enrichment lines for the key indicators.`,
+    5: `Done when you have pivoted on the entities and know whether other hosts, users, or sessions share the signal.`,
+    6: `Done when you can state a disposition, set confidence honestly, and name the single deciding record.`,
+    7: `Done when your containment or escalation matches the ${seatKey} seat scope and preserves evidence first.`,
+    8: `Done when your closure note cites the deciding record, actions taken, and any residual risk or tuning follow-up.`,
+  }
+
+  const stageLadder: Record<number, Record<1 | 2 | 3, string>> = {
+    1: {
+      1: `Open the Case File intake block for ${ruleName} and confirm what sensor (${a.source}) raised it.`,
+      2: `Check asset role, criticality, and zone on ${assetName} inside ${estateLabel} before looking at severity alone.`,
+      3: `Queue priority is SLA urgency, not proof of compromise — separate intake facts from assumptions before pivoting.`,
+    },
+    2: {
+      1: `Compare this event against the 30-day normal line in the Case File packet and the Context tab.`,
+      2: `Look up HR status, CMDB ownership, and any change ticket window covering this exact host and timestamp.`,
+      3: `A matching change record only explains the event if the scope, window, and principal all line up — check all three.`,
+    },
+    3: {
+      1: `Start in the Logs tab and read the raw detection record alongside the first adjacent-sensor pivot.`,
+      2: `Correlate ${pivotSummary} with timestamps, parent process or caller identity, and follow-on network or file activity.`,
+      3: `Look for the single concrete mismatch or agreement between the alert trigger and the adjacent telemetry record.`,
+    },
+    4: {
+      1: `Review the enrichment lines in the packet and check indicator reputation, ASN, or signer details.`,
+      2: `Cross-check domain age, certificate/hash lineage, or intel hits against whether the source is known inside ${estateLabel}.`,
+      3: `Clean reputation does not clear suspicious behavior, and noisy scanners do not prove compromise — weigh context with enrichment.`,
+    },
+    5: {
+      1: `Open the Entities tab and inspect every linked host, user, IP, domain, or session attached to this alert.`,
+      2: `Check whether those entities appear in related queue items or repeat across other hosts and time windows.`,
+      3: `Isolated single-host activity scopes differently from shared tokens, spread indicators, or multi-step chain activity.`,
+    },
+    6: {
+      1: family.h1,
+      2: family.h2,
+      3: family.h3,
+    },
+    7: {
+      1: `Check the ${seatKey} tier actions in the Case File before taking disruptive action on ${assetName}.`,
+      2: `Match your step to the evidence: reversible containment, clean escalation with handoff notes, or scoped tuning.`,
+      3: `Preserve volatile evidence and active sessions before cleanup so follow-on investigation and audit stay intact.`,
+    },
+    8: {
+      1: `Draft the Notes tab summary using the facts you observed, not just the rule name or severity label.`,
+      2: `Include three items: the deciding record you checked, the action or escalation performed, and the exact scope.`,
+      3: `Write so the next shift can verify your call in 30 seconds — clear record citation beats long prose.`,
+    },
+  }
+
+  const trapStages: Array<3 | 6 | 7> = [3, 6, 7]
+  const stageTraps: Array<{ stage: 3 | 6 | 7; trap: string }> = family.mistakes
+    .slice(0, 3)
+    .map((trap, i) => ({ stage: trapStages[i] ?? 6, trap }))
+
   return {
     alertId: a.id,
     type: a.type,
@@ -396,6 +530,10 @@ export function buildGuideClient(a: EngineAlert, mode: GuideMode): GuideClientSc
       : { L1: 'Verify baseline + ticket, classify, escalate.', L2: 'Correlate, scope, contain.', L3: 'Chain, eviction, detection gaps.' },
     estateNotes,
     onScreenOnly: 'This guide teaches only what is on screen: the Case File packet, the evidence tabs, the entity pivots and the verdict controls. No external tools are assumed.',
+    stagePrompts,
+    stageLadder,
+    stageChecklist,
+    stageTraps,
   }
 }
 

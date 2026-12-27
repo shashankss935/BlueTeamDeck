@@ -68,6 +68,7 @@ export interface PlatformAlert extends EngineAlert {
   containment: string[]       // containment actions executed in the simulation
   severityAdjust?: SeverityAdjust
   closureSummary?: string
+  closureChecks?: string[]
   investigationScore?: ScoreBreakdown
   classificationCorrect?: boolean  // v13: server-judged — replaces client-side `classification === groundTruth`
   /* v215 BATCH 2 (B5): the guide-mode contract on the alert — hint
@@ -1607,7 +1608,19 @@ export function checkListItem(alertId: string, item: string): ActionResult {
   }
 }
 
-export async function executeContainment(alertId: string, action: string): Promise<ActionResult> {
+export type ResponsePhase = 'contain' | 'eradicate' | 'recover'
+
+const PHASE_LABEL: Record<ResponsePhase, string> = {
+  contain: 'Containment',
+  eradicate: 'Eradication',
+  recover: 'Recovery',
+}
+
+export async function executeContainment(
+  alertId: string,
+  action: string,
+  phase: ResponsePhase = 'contain',
+): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
   // v75: background shift window — any work action arms it
@@ -1616,9 +1629,10 @@ export async function executeContainment(alertId: string, action: string): Promi
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
   if (a.containment.includes(action)) return { ok: false, message: 'Action already executed' }
+  const label = PHASE_LABEL[phase] ?? 'Containment'
   const now = new Date().toISOString()
   a.containment.push(action)
-  a.timeline.push({ at: now, by: 'you', text: `Containment: ${action}` })
+  a.timeline.push({ at: now, by: 'you', text: `${label}: ${action}` })
   touchLiveState()
   // v13: verdict never disclosed pre-classification — disruptive actions on an
   // unverified alert are penalized with process feedback, not the answer.
@@ -1627,19 +1641,48 @@ export async function executeContainment(alertId: string, action: string): Promi
     await persistProfile()
     return {
       ok: true, kind: 'info', xpDelta: -2, alert: a,
-      message: `Containment executed on an UNCLASSIFIED alert (-2 XP). Verify evidence first — disruptive action before verification is a documented SOC process error.`,
+      message: `${label} executed on an UNCLASSIFIED alert (-2 XP). Verify evidence first — disruptive action before verification is a documented SOC process error.`,
     }
   }
   if (a.groundTruth === 'True Positive') {
     s.progress.xp += 5
     await persistProfile()
-    return { ok: true, kind: 'good', xpDelta: 5, alert: a, message: `Containment executed (+5 XP): ${action}` }
+    return { ok: true, kind: 'good', xpDelta: 5, alert: a, message: `${label} executed (+5 XP): ${action}` }
   }
   s.progress.xp = Math.max(0, s.progress.xp - 3)
   await persistProfile()
   return {
     ok: true, kind: 'bad', xpDelta: -3, alert: a,
-    message: `Containment executed but your classification (${a.classification}) says this is ${a.groundTruth} — disruptive action on a non-malicious alert has operational cost. -3 XP`,
+    message: `${label} executed but your classification (${a.classification}) says this is ${a.groundTruth} — disruptive action on a non-malicious alert has operational cost. -3 XP`,
+  }
+}
+
+export async function toggleClosureCheck(alertId: string, item: string): Promise<ActionResult> {
+  await loadPersisted()
+  const s = store()
+  armShiftOnWork(s)
+  const a = s.alerts.get(alertId)
+  if (!a) return { ok: false, message: 'Alert not found' }
+  if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
+  const clean = item.trim()
+  if (!clean) return { ok: false, message: 'Closure requirement cannot be empty' }
+  const list = a.closureChecks ?? []
+  const idx = list.indexOf(clean)
+  const ticked = idx === -1
+  if (ticked) list.push(clean)
+  else list.splice(idx, 1)
+  a.closureChecks = list
+  a.timeline.push({
+    at: new Date().toISOString(),
+    by: 'you',
+    text: ticked ? `Closure requirement ticked: ${clean}` : `Closure requirement unticked: ${clean}`,
+  })
+  touchLiveState()
+  return {
+    ok: true,
+    kind: 'good',
+    alert: a,
+    message: ticked ? `Closure requirement ticked: ${clean}` : `Closure requirement unticked: ${clean}`,
   }
 }
 

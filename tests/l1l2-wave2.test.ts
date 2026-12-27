@@ -2,13 +2,13 @@
 // v50x Part H — the thinnest-lane wave pins (wave 2).
 //
 // 28 new pattern templates (14 stories × TP + benign twin):
-//   1. bank integrity: exactly 729 templates, the 28 wave-2 keys
+//   1. bank integrity: exactly 743 templates, the 28 wave-2 keys
 //      present exactly once, tier-stamped easy|medium (L1/L2 wave —
 //      no hard/L3 content) and level-fit inside L1/L2 (never L3)
 //   2. pairing discipline: each of the 14 stories = exactly 2
 //      templates sharing source + rule + mitre, one TP and one
 //      benign — the same-observable lookalike teaching device
-//   3. THE DISTINCTNESS GATE: across the whole 729-bank, no two
+//   3. THE DISTINCTNESS GATE: across the whole bank, no two
 //      templates share a behaviour fingerprint AND ≥0.50 narrative
 //      overlap — copies-renamed fail the gate
 //   4. severity discipline (the P0): every wave-2 twin fires within
@@ -41,8 +41,8 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 }
 
 describe('v50x Part H — wave-2 bank integrity', () => {
-  test('the bank is exactly 729 templates and the 28 wave-2 keys are unique', () => {
-    expect(ALERT_TEMPLATES.length).toBe(729)
+  test('the bank is exactly 743 templates and the 28 wave-2 keys are unique', () => {
+    expect(ALERT_TEMPLATES.length).toBe(743) // v602: 729 + the 14-template internet threat wave
     expect(WAVE_KEYS.length).toBe(28)
     expect(new Set(WAVE_KEYS).size).toBe(28)
     expect(waveTemplates.length).toBe(28)
@@ -131,7 +131,7 @@ describe('v50x Part H — wave-2 bank integrity', () => {
 })
 
 describe('v50x Part H — THE DISTINCTNESS GATE (whole bank, wave-2 additions)', () => {
-  test('no two of the 729 templates share a fingerprint AND ≥0.50 narrative overlap', () => {
+  test('no two of the 743 templates share a fingerprint AND ≥0.50 narrative overlap', () => {
     const rows = ALERT_TEMPLATES.map((t) => {
       const a = t.gen(undefined)
       const category = metaForKey(t.key)?.category ?? '(unregistered)'

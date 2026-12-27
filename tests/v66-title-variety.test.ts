@@ -98,6 +98,7 @@ describe('v66: alert headline variety (buildAlert level)', () => {
 
   test('TEMPLATE_VERSION bumped for the content change', () => {
     // v68: fact-hoisting changed template content → version .2
-    expect(TEMPLATE_VERSION).toBe('2026-11-14.2')
+    // v602: the internet threat wave changed catalogue content → version bump
+    expect(TEMPLATE_VERSION).toBe('2026-12-27.1')
   })
 })

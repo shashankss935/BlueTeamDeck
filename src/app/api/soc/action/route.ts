@@ -8,7 +8,7 @@ import {
   vmAssign, vmSetStatus, vmNote, vmRiskAccept, vmFalsePositive, vmScanStart, vmScanCancel,
   completeLesson,
   shiftAction, setGuidedMode, resetProgress,
-  trackView, openPeerAlert, checkListItem, executeContainment,
+  trackView, openPeerAlert, checkListItem, executeContainment, toggleClosureCheck,
   adjustSeverity, saveClosureSummary, createCampaignIncident, createManualIncident,
   redactAlert, reportPhishAlert, mailGatewayAction, setTargetTrack,
   newShiftQueue,
@@ -34,7 +34,8 @@ type Action =
   | { type: 'track-view'; alertId: string; tab: string }
   | { type: 'open-peer'; alertId: string }
   | { type: 'check-item'; alertId: string; item: string }
-  | { type: 'contain'; alertId: string; action: string }
+  | { type: 'contain'; alertId: string; action: string; phase?: 'contain' | 'eradicate' | 'recover' }
+  | { type: 'closure-check'; alertId: string; item: string }
   | { type: 'adjust-severity'; alertId: string; severity: string; justification: string }
   | { type: 'closure-summary'; alertId: string; summary: string }
   | { type: 'report-phish'; alertId: string }
@@ -117,7 +118,8 @@ export async function POST(req: NextRequest) {
       case 'track-view': return ship(trackView(body.alertId, body.tab))
       case 'open-peer': return ship(openPeerAlert(body.alertId))
       case 'check-item': return ship(checkListItem(body.alertId, body.item))
-      case 'contain': return ship(await executeContainment(body.alertId, body.action))
+      case 'contain': return ship(await executeContainment(body.alertId, body.action, body.phase))
+      case 'closure-check': return ship(await toggleClosureCheck(body.alertId, body.item))
       case 'adjust-severity': return ship(await adjustSeverity(body.alertId, body.severity as Severity, body.justification))
       case 'closure-summary': return ship(await saveClosureSummary(body.alertId, body.summary))
       case 'report-phish': return ship(await reportPhishAlert(body.alertId))
