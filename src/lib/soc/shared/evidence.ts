@@ -950,7 +950,7 @@ const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'The visible name is the CEO; the reply-to is a freemail drop box. No thread history exists — verify any payment request out-of-band before replying.',
   },
   'p1-extortion-scam-email': {
-    from: 'm.patel@{d}>',
+    from: 'm.patel@{d}',
     subject: 'Your account was accessed — change your password now',
     delivery: 'delivered, then reported — mass extortion wave citing a 2017 breach password',
     auth: { spf: 'none', dkim: 'none', dmarc: 'fail' },
@@ -1173,7 +1173,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
    * For campaign-built alerts ctx.stageEventTs is the canonical time THIS
    * stage's main event happened (the training engine derives it from the
    * chain's step delays). Stage artifacts anchor on it, so every stage of a
-n   * campaign tells the same chronological story. Singles anchor on createdAt
+   * campaign tells the same chronological story. Singles anchor on createdAt
    * exactly as before. evt(sec) = `sec` seconds before the stage event
    * (negative sec = after it). */
   const anchor = ctx?.stageEventTs ?? createdAt
