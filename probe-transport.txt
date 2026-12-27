@@ -1,0 +1,5 @@
+BS1=\ BS2=\\ BS4=\\\\ BS8=\\\\\\\\
+Q1=\" Q2=\\" Q3=\\\" Q4=\\\\"
+N1=\n N2=\\n N3=\\\\n
+PATH=C:\\Users\\test\\Temp\\
+END
