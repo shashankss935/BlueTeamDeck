@@ -40,8 +40,8 @@ everything ships via the push packages below the moment a channel returns.
 Repro on the dev server (localhost:3100, admin fixture session minted into
 sqlite): `ask-question` with NO NVIDIA key returned `provider:"nvidia"` while
 the ladder counters showed `zai:1 ok:1, nvidia:0`. Root cause: with NVIDIA
-unconfigured, `chatWithLadder('nvidia-only')` falls through to the ZAI leg,
-but the voice return site (`ai.ts` ~543) hard-coded `provider:'nvidia'`.
+unconfigured, `chatWithLadder('nvidia-only')` falls through to the ZAI leg, but
+the voice return site (`ai.ts` ~543) hard-coded `provider:'nvidia'`.
 - FIX: both voice + non-voice return sites now label with the ladder's OWN
   `first.provider` verdict. Post-fix repro: `provider:"zai"` ✓.
 - `tests/provider-honesty-v603.test.ts`: 2 regression pins (unconfigured arm:
