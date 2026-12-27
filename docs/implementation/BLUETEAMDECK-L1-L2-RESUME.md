@@ -241,7 +241,7 @@ applies; trailing whitespace exists in voice-hub (1 line).
 ## 8. ADVANCED ADDENDUM — registered requirements (2026-12-26)
 
 The user extended the master prompt with an Advanced Addendum (A-I),
-ccepted this session as a cross-cutting engineering + quality
+accepted this session as a cross-cutting engineering + quality
 extension. It sharpens the master prompt; it does not replace it. All
 locked decisions stand: L1/L2 first with L3 preserved; Guide OFF
 default (zero proactive hints); server-side scoring with raw evidence;
