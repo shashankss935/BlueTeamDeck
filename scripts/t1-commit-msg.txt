@@ -1,0 +1,1 @@
+v603 push wave T1: templates.ts byte-exact — restore the canonical rawLog backslash escapes eaten by the old wave-11 transcription (\"Domain Admins\" and \\ADMIN$ in the lateral-wmi / lateral-psexec templates) + the comment-asterisk leading whitespace on the chainBandOf / weightedTemplate doc blocks; zero functional delta, blob dfea641f8b1faf3d2222fb834ee62f53ee830c49
