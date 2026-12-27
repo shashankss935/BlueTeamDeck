@@ -34,6 +34,13 @@ import { BATCH215_APPSEC_TEMPLATES } from './catalogue-v215-appsec-ai'
 import { BATCH215_ENDPOINT_TEMPLATES } from './catalogue-v215-endpoint'
 // v215: KEY_META + level-fit + email registry for the 66 new templates.
 import './catalogue-v215-meta'
+// v602: the 2025-2026 internet threat wave — 14 templates authored from the
+// researched feed (scripts/threat-pattern-feed.json), every candidate screened
+// by the automatic dedup engine before authoring.
+import { BATCH602_TEMPLATES } from './catalogue-v602-intelwave'
+// v602: KEY_META + level-fit registration for the threat wave.
+import './catalogue-v602-meta'
+import { BATCH602_CHAINS } from './catalogue-v602-meta'
 import './catalogue-v601-b4-meta' // also registers NEW_CHAINS + NEW_BURST_FAMILIES + b4 KEY_META
 import { NEW_CHAINS } from './catalogue-v601-b4-meta'
 import { productFor, productLabelForEstate, riskScoreFor, entitiesForAlert, huntQueriesFor } from './siem'
@@ -46,7 +53,7 @@ import type { EstateKey } from './estates'
  *  template's content changes (payload, evidence, ground truth); attempts and
  *  reports carry it so a historical report always names the exact generation
  *  it was graded against. */
-export const TEMPLATE_VERSION = '2026-11-14.2'
+export const TEMPLATE_VERSION = '2026-12-27.1'
 
 export type AlertContent = Omit<EngineAlert, 'id' | 'createdAt'>
 
@@ -216,7 +223,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `EDR behavioral engine detected a suspicious binary executing from a user-writable path on ${victimHost}. The process injected into explorer.exe, established an outbound connection, and attempted to persist via a Run registry key.`,
       srcIP: int(ctx), dstIP: extIp, srcPort: eport(), dstPort: 443, protocol: 'TCP',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(4)}","host":"${victimHost}","proc":"update.exe","pid":${rr(1000, 9999)},"parent":"winword.exe","path":"C:\\\\Users\\\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\","sha256":"${ctx?.dropperSha ?? hex(64)}","detection":"Trojan.Emotet.Dropper","behaviors":["process_injection:explorer.exe","run_key_persist","https_beacon:${extIp}"],"action":"detected"}`,
+      rawLog: `{"ts":"${logTs(4)}","host":"${victimHost}","proc":"update.exe","pid":${rr(1000, 9999)},"parent":"winword.exe","path":"C:\\\\Users\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\","sha256":"${ctx?.dropperSha ?? hex(64)}","detection":"Trojan.Emotet.Dropper","behaviors":["process_injection:explorer.exe","run_key_persist","https_beacon:${extIp}"],"action":"detected"}`,
       mitreId: 'T1059.001', mitreName: 'Command & Scripting Interpreter: PowerShell', mitreTactic: 'Execution',
       groundTruth: 'True Positive',
       triageGuide: 'Parent process is an Office app — this is a document-triggered execution. Isolate the host NOW, preserve evidence, then hunt for lateral movement. Do NOT just delete the file.',
@@ -314,7 +321,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `WMI event-subscription execution detected from ${wkst(ctx)} targeting ${victimHost} — a workstation initiating management traffic to a production server. The source host has no change ticket and does not belong to any admin jump-host group.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: eport(), dstPort: 135, protocol: 'TCP',
       hostname: victimHost, username: victimUser,
-      rawLog: `${logTs(5)} WMI src=${srcIntIp} dst=${dstIntIp}:135 user=${victimUser} method="Win32_Process.Create" cmdline="cmd.exe /c whoami && net group \\"Domain Admins\\" /domain" lateral=true src_asset_class=workstation dst_asset_class=server ticket=none`,
+      rawLog: `${logTs(5)} WMI src=${srcIntIp} dst=${dstIntIp}:135 user=${victimUser} method="Win32_Process.Create" cmdline="cmd.exe /c whoami && net group \"Domain Admins\" /domain" lateral=true src_asset_class=workstation dst_asset_class=server ticket=none`,
       mitreId: 'T1047', mitreName: 'Windows Management Instrumentation', mitreTactic: 'Execution',
       groundTruth: 'True Positive',
       triageGuide: 'Workstation→server WMI with discovery commands (whoami, net group) is attacker reconnaissance. Check whether the SOURCE workstation is compromised — this alert is usually the second act, not the first.',
@@ -337,7 +344,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `A remote service named PSEXESVC was installed on ${victimHost} by ${victimUser} from ${srcIntIp}, followed by execution of an unsigned binary from an ADMIN$ share drop.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: eport(), dstPort: 445, protocol: 'SMB',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(3)}","host":"${victimHost}","event":"service_install","service":"PSEXESVC","installed_by":"${victimUser}","remote_src":"${srcIntIp}","image":"\\\\\\\\${srcIntIp}\\\\ADMIN$\\\\${hex(6)}.exe","signed":false,"cmdline":"${hex(6)}.exe -i","logon_type":3}`,
+      rawLog: `{"ts":"${logTs(3)}","host":"${victimHost}","event":"service_install","service":"PSEXESVC","installed_by":"${victimUser}","remote_src":"${srcIntIp}","image":"\\\\\\\\${srcIntIp}\\\\\\\\ADMIN$\\\\\\\\${hex(6)}.exe","signed":false,"cmdline":"${hex(6)}.exe -i","logon_type":3}`,
       mitreId: 'T1021.002', mitreName: 'Remote Services: SMB/Windows Admin Shares', mitreTactic: 'Lateral Movement',
       groundTruth: 'True Positive',
       triageGuide: 'Admin-share binary drop + remote service creation is PsExec-style tooling (used by admins AND attackers). Distinguish by context: asset classes, ticket, timing, and what the dropped binary does next.',
@@ -2052,7 +2059,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `EDR observed ${victimUser} on ${victimHost} running account-discovery commands (net user /net group /wmic useraccount) ${smallCount} times in ${rr(2, 10)} minutes from a process tree rooted in the Temp directory.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: 0, dstPort: 0, protocol: 'RPC',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(5)}","host":"${victimHost}","user":"${victimUser}","proc":"cmd.exe","parent":"${pick(['rundll32.exe', 'mshta.exe', 'powershell.exe'])}","cmd":"net user /domain && net group \\"Domain Admins\\" /domain","executions":${smallCount},"tree_root":"C:\\\\Users\\\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\","detection":"account_discovery"}`,
+      rawLog: `{"ts":"${logTs(5)}","host":"${victimHost}","user":"${victimUser}","proc":"cmd.exe","parent":"${pick(['rundll32.exe', 'mshta.exe', 'powershell.exe'])}","cmd":"net user /domain && net group \"Domain Admins\" /domain","executions":${smallCount},"tree_root":"C:\\\\Users\\\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\","detection":"account_discovery"}`,
       mitreId: 'T1087.002', mitreName: 'Account Discovery: Domain Account', mitreTactic: 'Discovery',
       groundTruth: 'True Positive',
       triageGuide: 'Who runs net group "Domain Admins" from a Temp-rooted process tree? Nobody benign. Find the parent process, isolate, and check which groups were enumerated — the answer names the attacker\'s next move.',
@@ -2414,6 +2421,9 @@ const TEMPLATE_GROUPS: Array<[AlertTemplate[], TemplateGroup]> = [
   [BATCH215_FINANCE_TEMPLATES, 'catalogue'],
   [BATCH215_APPSEC_TEMPLATES, 'catalogue'],
   [BATCH215_ENDPOINT_TEMPLATES, 'catalogue'],
+  // v602: the internet threat wave joins the catalogue as its own group so
+  // difficultyFor can stamp its provenance and the dedup gate can audit it.
+  [BATCH602_TEMPLATES, 'catalogue'],
 ]
 
 export const ALERT_TEMPLATES: AlertTemplate[] = (() => {
@@ -2566,9 +2576,14 @@ CHAINS.push(
   },
 )
 
+// v602: the 2025-2026 threat-wave chains — the stolen-session economy
+// (lure → extension heist → cookie replay → thread-hijack BEC) and the
+// AI-lure → QUIC C2 chain. Authored in catalogue-v602-meta with the wave.
+CHAINS.push(...(BATCH602_CHAINS as unknown as ChainDef[]))
+
 /** v215 BATCH 1 (A2): the chain's seat-eligibility band (authored band
- *  wins; fallback = the deepest step tierBand — an L3_DEEP step makes a
- *  chain L3, an L2 step makes it L2). */
+ * wins; fallback = the deepest step tierBand — an L3_DEEP step makes a
+ * chain L3, an L2 step makes it L2). */
 export function chainBandOf(chain: ChainDef): 'L1' | 'L2' | 'L3' {
   if (chain.band) return chain.band
   let sawL2 = false
@@ -2583,12 +2598,12 @@ export function chainBandOf(chain: ChainDef): 'L1' | 'L2' | 'L3' {
 }
 
 /** v60 P1.3 (revised): weighted catalogue pick with anti-repeat
- *  sampling. `recent` is the caller's recent-history window (last K
- *  template keys): items inside it are down-weighted to 1/8 so the
- *  learner meets the whole catalogue, and when every candidate is in
- *  the window the pick falls back to plain weights (never throws).
- *  `rng` optional (module stream when omitted — legacy callers).
- *  Pure + deterministic given the rng and the window contents. */
+ * sampling. `recent` is the caller's recent-history window (last K
+ * template keys): items inside it are down-weighted to 1/8 so the
+ * learner meets the whole catalogue, and when every candidate is in
+ * the window the pick falls back to plain weights (never throws).
+ * `rng` optional (module stream when omitted — legacy callers).
+ * Pure + deterministic given the rng and the window contents. */
 export function weightedTemplate(rng?: Rng | (() => number), recent?: readonly string[]): AlertTemplate {
   const next = typeof rng === 'function' ? rng : rng ? () => rng.next() : rand
   const inWindow = recent?.length ? new Set(recent) : null
@@ -2641,7 +2656,7 @@ export function buildAlert(t: AlertTemplate, ctx?: ChainContext, chainId?: strin
   // attacker infrastructure are the campaign's continuity (one user, one
   // infra pair across stages). A base variant's entity delta (a different
   // workstation/user) would break the chain story, so entity overrides are
-  // dropped inside campaigns; detection-source deltas still apply.
+n  // dropped inside campaigns; detection-source deltas still apply.
   const v0 = pickVariant(t.key, rand)
   const v = ctx && v0?.entity ? { ...v0, entity: undefined } : v0
   const authored = t.gen(ctx)
