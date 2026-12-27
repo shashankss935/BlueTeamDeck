@@ -152,7 +152,7 @@ describe('NVIDIA provider error taxonomy and chain stopping', () => {
     }
   })
 
-  test('HTTP 404 model failure walks to nano-omni reasoning model', async () => {
+  test('HTTP 404 on ultra walks to the lightning rung honestly', async () => {
     process.env.NVIDIA_API_KEY = 'test-key-not-real'
     __resetNvidiaModelStateForTests()
     const models: string[] = []
@@ -165,8 +165,8 @@ describe('NVIDIA provider error taxonomy and chain stopping', () => {
     const r = await nvidiaVoiceChat({ system: 's', user: 'hello' }, { fetchImpl, timeoutMs: 12_000 })
     expect(r.ok).toBe(true)
     expect(models).toEqual([
+      'nvidia/nemotron-3-ultra-550b-a55b',
       'nvidia/nemotron-3.5-lightning-30b-a3b',
-      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
     ])
   })
 })

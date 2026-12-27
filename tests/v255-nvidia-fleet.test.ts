@@ -41,16 +41,18 @@ afterEach(() => { process.env = { ...saved } })
 
 // ------------------------------------------------------------
 describe('v255 registry: chain resolution precedence', () => {
-  test('pinned defaults: live HTTP 200 chat-deep nano-omni→lightning→super-vl, voice latency-first', () => {
+  test('pinned defaults: ultra-first chat-deep ultra→nano-omni→lightning→super-vl, voice ultra-first', () => {
     delete process.env.NVIDIA_REASON_MODEL
     delete process.env.NVIDIA_REASONING_MODEL
     delete process.env.NVIDIA_CHAT_CHAIN
     expect(resolveChatChain()).toEqual([
+      'nvidia/nemotron-3-ultra-550b-a55b',
       'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
       'nvidia/nemotron-3.5-lightning-30b-a3b',
       'nvidia/nemotron-3.5-super-vl-120b-a12b',
     ])
     expect(resolveVoiceChain()).toEqual([
+      'nvidia/nemotron-3-ultra-550b-a55b',
       'nvidia/nemotron-3.5-lightning-30b-a3b',
       'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
     ])
@@ -62,7 +64,7 @@ describe('v255 registry: chain resolution precedence', () => {
   test('legacy single-id env vars become the chain HEAD (backward compatible)', () => {
     process.env.NVIDIA_REASON_MODEL = 'nvidia/my-custom-head'
     expect(resolveChatChain()[0]).toBe('nvidia/my-custom-head')
-    expect(resolveChatChain()[1]).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning') // pinned tail follows
+    expect(resolveChatChain()[1]).toBe('nvidia/nemotron-3-ultra-550b-a55b') // pinned tail follows
     process.env.NVIDIA_VOICE_MODEL = 'nvidia/voice-head'
     expect(resolveVoiceChain()[0]).toBe('nvidia/voice-head')
     expect(resolveVoiceChain().filter((i) => i === 'nvidia/voice-head')).toHaveLength(1) // head de-duped out of the tail
@@ -73,14 +75,15 @@ describe('v255 registry: chain resolution precedence', () => {
     expect(resolveChatChain()).toEqual(['a', 'b'])
   })
 
-  test('probe list covers every pinned live HTTP 200 chat+voice+vision id exactly once', () => {
+  test('probe list covers every pinned ultra+chat+voice+vision id exactly once', () => {
     const want = new Set([
+      'nvidia/nemotron-3-ultra-550b-a55b',
       'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
       'nvidia/nemotron-3.5-lightning-30b-a3b',
       'nvidia/nemotron-3.5-super-vl-120b-a12b',
     ])
     expect(new Set(NVIDIA_FLEET_PROBE_IDS)).toEqual(want)
-    expect(NVIDIA_FLEET_PROBE_IDS).toHaveLength(3)
+    expect(NVIDIA_FLEET_PROBE_IDS).toHaveLength(4)
   })
 })
 
@@ -123,29 +126,29 @@ describe('v255 chain walking (nvidiaChatText / nvidiaVoiceChat)', () => {
     }) as typeof fetch
     const r = await nvidiaChatText({ system: 's', user: 'u' }, { fetchImpl, timeoutMs: 1000, maxRetries: 0 })
     expect(r.ok).toBeTrue()
-    expect(calls).toEqual(['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'])
+    expect(calls).toEqual(['nvidia/nemotron-3-ultra-550b-a55b'])
     expect(JSON.stringify(r)).not.toContain('dummy-test-value')
   })
 
-  test('hard 404 on rung 1 falls to rung 2 (lightning) and answers', async () => {
+  test('hard 404 on ultra (rung 1) falls to rung 2 (nano-omni) and answers', async () => {
     process.env.NVIDIA_API_KEY = 'dummy-test-value'
     const calls: string[] = []
     const fetchImpl = (async (_u: string, init: RequestInit) => {
       const b = JSON.parse(String(init.body)) as { model: string }
       calls.push(b.model)
-      if (b.model === 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning') {
+      if (b.model === 'nvidia/nemotron-3-ultra-550b-a55b') {
         return new Response(JSON.stringify({ error: 'model not found' }), { status: 404 })
       }
       return new Response(JSON.stringify({ choices: [{ message: { content: 'fast answer' } }] }), { status: 200 })
     }) as typeof fetch
     const r = await nvidiaChatText({ system: 's', user: 'u' }, { fetchImpl, timeoutMs: 1000, maxRetries: 0 })
     expect(r.ok).toBeTrue()
-    if (r.ok) expect(r.model).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
-    expect(calls).toEqual(['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'nvidia/nemotron-3.5-lightning-30b-a3b'])
-    // rung 1 is now marked broken → the NEXT call skips it entirely
+    if (r.ok) expect(r.model).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning')
+    expect(calls).toEqual(['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'])
+    // ultra is now marked broken → the NEXT call skips it entirely
     const r2 = await nvidiaChatText({ system: 's', user: 'u' }, { fetchImpl, timeoutMs: 1000, maxRetries: 0 })
     expect(r2.ok).toBeTrue()
-    expect(calls[2]).toBe('nvidia/nemotron-3.5-lightning-30b-a3b') // no third nano-omni attempt
+    expect(calls[2]).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning') // no third ultra attempt
   })
 
   test('quota on any rung stops the walk (per-account, not per-model)', async () => {
@@ -161,20 +164,21 @@ describe('v255 chain walking (nvidiaChatText / nvidiaVoiceChat)', () => {
     expect(calls).toHaveLength(1) // walked NO further
   })
 
-  test('voice chain starts at lightning (enable_thinking:false) and falls to nano-omni', async () => {
+  test('voice chain starts at ultra, falls to lightning (enable_thinking:false) then nano-omni', async () => {
     process.env.NVIDIA_API_KEY = 'dummy-test-value'
     const calls: Array<{ model: string; enableThinking?: boolean }> = []
     const fetchImpl = (async (_u: string, init: RequestInit) => {
       const b = JSON.parse(String(init.body)) as { model: string; chat_template_kwargs?: { enable_thinking?: boolean } }
       calls.push({ model: b.model, enableThinking: b.chat_template_kwargs?.enable_thinking })
-      if (calls.length === 1) return new Response('{}', { status: 500 }) // lightning fails → walk to next rung
+      if (calls.length <= 1) return new Response('{}', { status: 500 }) // ultra fails → walk to next rung
       return new Response(JSON.stringify({ choices: [{ message: { content: 'spoken' } }] }), { status: 200 })
     }) as typeof fetch
     const r = await nvidiaVoiceChat({ system: 's', user: 'hello?' }, { fetchImpl, timeoutMs: 500, maxRetries: 0, baseBackoffMs: 1 })
     expect(r.ok).toBeTrue()
-    if (r.ok) expect(r.model).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning')
-    expect(calls[0]).toEqual({ model: 'nvidia/nemotron-3.5-lightning-30b-a3b', enableThinking: false })
-    expect(nvidiaVoiceModel()).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+    if (r.ok) expect(r.model).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+    expect(calls[0]?.model).toBe('nvidia/nemotron-3-ultra-550b-a55b')
+    expect(calls[1]).toEqual({ model: 'nvidia/nemotron-3.5-lightning-30b-a3b', enableThinking: false })
+    expect(nvidiaVoiceModel()).toBe('nvidia/nemotron-3-ultra-550b-a55b')
   })
 })
 
@@ -309,7 +313,7 @@ describe('v255 voice-check carries the chain block', () => {
     expect(res.status).toBe(200)
     const j = (await res.json()) as { voiceCheck: string; nvidiaChains?: { chatDeep: string[]; voice: string[]; asr: string; tts: string } }
     expect(j.voiceCheck).toBe('v255')
-    expect(j.nvidiaChains?.chatDeep?.[0]).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning')
+    expect(j.nvidiaChains?.chatDeep?.[0]).toBe('nvidia/nemotron-3-ultra-550b-a55b')
     expect(j.nvidiaChains?.asr).toBe('nvidia/parakeet-ctc-1.1b-asr')
   })
 })
