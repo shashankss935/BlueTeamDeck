@@ -24,7 +24,7 @@ import { Progress } from '@/components/ui/progress'
 import { CheckCircle2, HelpCircle, Lightbulb, RefreshCw, RotateCcw, Route, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AiButton, AiPanel, useAiTask } from '../ai/ai-kit'
-import type { QuizCoachData } from '@/lib/soc/ai-tasks'
+import type {  QuizCoachData  } from '@/lib/soc/ai-task-types'
 
 interface QuizPostResponse {
   ok: boolean
