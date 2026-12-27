@@ -182,7 +182,7 @@ export const L1L2_WAVE3_PATTERNS: PatternSpec[] = [
     actions: ['Verify the vendor signature result in the flash record', 'Match ADV-{n3} against the vendor advisory feed', 'Confirm the push came from the OT patch server', 'Close with the MW-{n2} reference'],
   },
 
-  // ---------------- 5. DAM bulk Pii SELECT ----------------
+  // ---------------- 5. DAM bulk PII SELECT ----------------
   {
     key: 'p2-db-bulk-select-pii', type: 'Database Anomaly', source: 'Database Audit', severity: 'Critical', weight: 4,
     levels: ['L1', 'L2'], truth: 'True Positive', intel: 'malicious', frequency: 'rare',
