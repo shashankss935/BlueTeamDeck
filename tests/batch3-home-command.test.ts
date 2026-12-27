@@ -204,13 +204,13 @@ describe('B3.5 — the Command Center board guide (B-spec)', () => {
   })
 
   test('teaches the read order + the SLA/severity/verdict distinction', () => {
-    expect(dash).toContain('Read the board')
-    expect(dash).toContain('SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP')
+    expect(dash).toContain('Quick read')
+    expect(dash).toContain('SLA ≠ severity ≠ verdict — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.')
   })
 
   test('estate/seat context renders only when a lane is set', () => {
     expect(dash).toContain("seatMode !== 'off' || estateMode !== 'off'")
-    expect(dash).toContain('the lane you set in Triage')
+    expect(dash).toContain("seatMode === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 60/40'")
   })
 
   test('no verdict assertions in the guide copy (hint-leak rule B1.3)', () => {
