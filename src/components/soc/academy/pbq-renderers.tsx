@@ -348,7 +348,7 @@ export function PbqCard({
   const meta = PBQ_TYPE_META[view.type] ?? { label: view.type, icon: ClipboardList }
   const Icon = meta.icon
   return (
-    <div className="rounded-2xl border border-sd-line bg-sd-surface/40 p-4">
+    <div className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt/15 font-mono text-[12px] font-bold text-sd-cobalt-fixed-text">P{index + 1}</span>

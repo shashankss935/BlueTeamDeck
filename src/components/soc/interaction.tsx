@@ -128,9 +128,8 @@ export function CommandPalette({ open, setOpen, items }: {
         className="absolute inset-0 cursor-default bg-sd-base/65 backdrop-blur-md"
         onClick={() => setOpen(false)}
       />
-      <div className="glass-pop animate-palette-in relative mx-auto mt-[12vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl border border-sd-line">
-        <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-sd-cobalt via-sd-orange-btn to-sd-cobalt opacity-80" />
-        <div className="flex items-center gap-2.5 border-b border-sd-line/80 px-4">
+      <div className="animate-palette-in relative mx-auto mt-[12vh] w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-lg border border-sd-line bg-sd-surface">
+        <div className="flex items-center gap-2.5 border-b border-sd-line px-4">
           <span className="font-mono text-[11px] font-bold text-sd-cobalt-text">▸</span>
           <input
             ref={inputRef}
@@ -243,7 +242,7 @@ export function Tilt({ children, className }: {
   className?: string
   max?: number
 }) {
-  return <div className={cn('tilt card-spotlight', className)}>{children}</div>
+  return <div className={cn('tilt', className)}>{children}</div>
 }
 
 
@@ -296,11 +295,11 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
   }, [active, options.length])
 
   return (
-    <div ref={wrapRef} className={cn('glass-inset relative flex flex-wrap items-center gap-0.5 rounded-md border border-sd-line p-0.5', className)} role="group">
+    <div ref={wrapRef} className={cn('relative flex flex-wrap items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface2 p-0.5', className)} role="group">
       {pill ? (
         <span
           aria-hidden
-          className="absolute rounded-[4px] bg-sd-cobalt-btn transition-all duration-200 ease-[var(--sd-ease)]"
+          className="absolute rounded-[4px] bg-sd-ink transition-all duration-200 ease-[var(--sd-ease)]"
           style={{ left: pill.left, top: pill.top, width: pill.width, height: pill.height }}
         />
       ) : null}
@@ -315,7 +314,7 @@ export function Segmented<T extends { key: string; label: string; desc?: string 
           className={cn(
             'relative z-10 rounded-[4px] px-2.5 py-1 font-mono text-[10.5px] font-bold uppercase tracking-wide transition-colors duration-150',
             active === o.key
-              ? pill ? 'text-sd-on-cobalt' : 'bg-sd-cobalt-btn text-sd-on-cobalt'
+              ? pill ? 'text-sd-base' : 'bg-sd-ink text-sd-base'
               : 'text-sd-sec-mid hover:text-sd-ink',
           )}
         >

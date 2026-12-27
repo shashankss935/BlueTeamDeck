@@ -9,6 +9,7 @@
 // ============================================================
 
 import { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { SeverityBadge, EmptyState, timeAgo, fmtClock } from './bits'
 import { EvidenceTabStrip } from './triage-tabs'
@@ -122,7 +123,17 @@ const ACTOR_TEXT: Record<string, string> = {
 /* ---------------- incident detail ---------------- */
 
 function IncidentDetail({ inc }: { inc: Incident }) {
-  const { act, alerts, selectAlert, setView, setQueueSearch, setTriageFilter, loadAlertDetail } = useSoc()
+  const { act, alerts, selectAlert, setView, setQueueSearch, setTriageFilter, loadAlertDetail } = useSoc(
+    useShallow((s) => ({
+      act: s.act,
+      alerts: s.alerts,
+      selectAlert: s.selectAlert,
+      setView: s.setView,
+      setQueueSearch: s.setQueueSearch,
+      setTriageFilter: s.setTriageFilter,
+      loadAlertDetail: s.loadAlertDetail,
+    })),
+  )
   const [lessons, setLessons] = useState(inc.lessons)
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
@@ -423,7 +434,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
           <p className="text-[10px] leading-relaxed text-sd-sec-dim">
             Correlated alerts grouped into this incident — in Sentinel these are the incident&apos;s member alerts. Click one to investigate its full evidence in Triage.
           </p>
-          {related.map((a) => (
+          {related.slice(0, 25).map((a) => (
             <button
               key={a.id}
               onClick={() => openInTriage(a.id)}
@@ -595,7 +606,9 @@ function IncidentListItem({ inc, selected, onClick, related }: { inc: Incident; 
 /* ---------------- v33: manual incident creation ---------------- */
 
 function NewIncidentForm({ onDone }: { onDone: () => void }) {
-  const { act, alerts, selectIncident } = useSoc()
+  const { act, alerts, selectIncident } = useSoc(
+    useShallow((s) => ({ act: s.act, alerts: s.alerts, selectIncident: s.selectIncident })),
+  )
   const [title, setTitle] = useState('')
   const [severity, setSeverity] = useState<string>('High')
   const [linkSearch, setLinkSearch] = useState('')
@@ -719,7 +732,18 @@ function NewIncidentForm({ onDone }: { onDone: () => void }) {
 /* ---------------- main view ---------------- */
 
 export function IncidentsView() {
-  const { incidents, selectedIncidentId, selectIncident, alerts, selectAlert, setView, setQueueSearch, setTriageFilter } = useSoc()
+  const { incidents, selectedIncidentId, selectIncident, alerts, selectAlert, setView, setQueueSearch, setTriageFilter } = useSoc(
+    useShallow((s) => ({
+      incidents: s.incidents,
+      selectedIncidentId: s.selectedIncidentId,
+      selectIncident: s.selectIncident,
+      alerts: s.alerts,
+      selectAlert: s.selectAlert,
+      setView: s.setView,
+      setQueueSearch: s.setQueueSearch,
+      setTriageFilter: s.setTriageFilter,
+    })),
+  )
   const [creating, setCreating] = useState(false)
   const selected = incidents.find((i) => i.id === selectedIncidentId) ?? null
 

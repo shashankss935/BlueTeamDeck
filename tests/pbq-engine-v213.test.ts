@@ -455,16 +455,26 @@ describe('v213 exam route: the learner contract', () => {
       return attemptOptionOrder(q.options.length, g.seed, bankIdx).indexOf(q.answer)
     })
     const servedPbqs = served.pbq.map((pid) => PBQ_BANKS.easy.find((p) => p.id === pid)!)
-    // PBQ section sabotaged: ONE perfect PBQ, the rest zero — the MCQ
-    // side carries the overall percentage above the line while the PBQ
-    // gate fails (robust across every seed's served set)
+    // PBQ section sabotaged: answer perfect PBQs greedily up to strictly
+    // below PBQ_SECTION_PASS_PCT (60%) so the overall score clears PASS_PCT
+    // deterministically on every random seed while the PBQ gate still fails.
+    const pbqTotal = servedPbqs.reduce((s, p) => s + (p.points ?? 1), 0)
+    let pbqEarned = 0
     const pbq: Record<string, unknown> = {}
-    servedPbqs.forEach((p, i) => { pbq[p.id] = i === 0 ? perfectAnswer(p) : null })
+    servedPbqs.forEach((p) => {
+      const pts = p.points ?? 1
+      if ((pbqEarned + pts) / pbqTotal < PBQ_SECTION_PASS_PCT) {
+        pbq[p.id] = perfectAnswer(p)
+        pbqEarned += pts
+      } else {
+        pbq[p.id] = null
+      }
+    })
 
     const r = await examPOST(post({ id: 'easy', mode: 'practice', seed: g.seed, attemptId: g.attemptId, answers, pbq }))
     const d = (await r.json()) as { passed: boolean; score: number; total: number; sections: { pbq: { got: number; total: number } } }
     expect(d.sections.pbq.got / d.sections.pbq.total).toBeLessThan(PBQ_SECTION_PASS_PCT)
-    expect(d.score / d.total).toBeGreaterThan(PASS_PCT) // overall above the line…
+    expect(d.score / d.total).toBeGreaterThanOrEqual(PASS_PCT) // overall at/above the line…
     expect(d.passed).toBe(false) // …but the PBQ gate fails it (C3)
   })
 

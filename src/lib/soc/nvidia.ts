@@ -27,7 +27,7 @@ export const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1'
 import {
   resolveChatChain, resolveVoiceChain, resolveVisionChain,
   resolveAsrModel, resolveTtsModel, noteNvidiaModelResult, nvidiaChainStatus,
-  resolveKimiConfig, resolveMinimaxConfig,
+  resolveKimiConfig, resolveMinimaxConfig, resolveActiveNvidiaKey, resolveNvidiaKeyPool,
 } from './nvidia-models'
 
 export type NvidiaFeature = 'reasoning' | 'vision' | 'asr' | 'tts' | 'maxine' | 'pipecat'
@@ -87,10 +87,11 @@ const envFlagEnabled = (name: string, defaultOn = true): boolean => {
 }
 
 export function nvidiaStatus(): NvidiaEnvStatus {
-  const hasKey = Boolean(process.env.NVIDIA_API_KEY?.trim())
+  const active = resolveActiveNvidiaKey()
+  const hasKey = Boolean(active)
   const hasMaxine = Boolean(process.env.NVIDIA_MAXINE_ENDPOINT?.trim())
   const env: Record<string, 'set' | 'unset'> = {
-    NVIDIA_API_KEY: hasKey ? 'set' : 'unset',
+    NVIDIA_API_KEY: process.env.NVIDIA_API_KEY?.trim() ? 'set' : 'unset',
     NVIDIA_BASE_URL: process.env.NVIDIA_BASE_URL?.trim() ? 'set' : 'unset',
     NVIDIA_ENABLE_REASONING: process.env.NVIDIA_ENABLE_REASONING?.trim() ? 'set' : 'unset',
     NVIDIA_ENABLE_VISION: process.env.NVIDIA_ENABLE_VISION?.trim() ? 'set' : 'unset',
@@ -123,7 +124,8 @@ export function nvidiaStatus(): NvidiaEnvStatus {
     if (killVar && !envFlagEnabled(killVar, defaultOn)) {
       return { enabled: false, reason: `disabled via ${killVar}`, model: modelFor(f), fallback: FALLBACKS[f] }
     }
-    return { enabled: true, reason: 'configured', model: modelFor(f), fallback: FALLBACKS[f] }
+    const viaNote = active!.envName === 'NVIDIA_API_KEY' ? 'configured' : `configured via ${active!.envName} (NVIDIA build key)`
+    return { enabled: true, reason: viaNote, model: modelFor(f), fallback: FALLBACKS[f] }
   }
 
   return {
@@ -229,7 +231,7 @@ function checkGate(feature: NvidiaFeature, opts: CallOptions): NvidiaResult<neve
   }
   const st = nvidiaStatus()
   if (!st.features[feature].enabled) {
-    const missingKey = !process.env.NVIDIA_API_KEY?.trim()
+    const missingKey = !resolveActiveNvidiaKey()
     const missingMaxine = feature === 'maxine' && !process.env.NVIDIA_MAXINE_ENDPOINT?.trim()
     return {
       ok: false,
@@ -367,7 +369,7 @@ async function chatCompletionsOnce(
     endpointBase?: string
   },
 ): Promise<{ ok: true; text: string } | { ok: false; code: NvidiaErrorCode; message: string; status?: number; model: string }> {
-  const key = (opts.apiKey ?? process.env.NVIDIA_API_KEY)?.trim()
+  const key = (opts.apiKey ?? resolveActiveNvidiaKey()?.key)?.trim()
   if (!key) return { ok: false, code: 'not-configured', message: 'API key not configured.', model }
   const payload: Record<string, unknown> = {
     model,
@@ -375,7 +377,7 @@ async function chatCompletionsOnce(
     max_tokens: opts.maxTokens ?? 768,
     temperature: opts.temperature ?? 0.3,
   }
-  if (opts.disableThinking && /lightning/i.test(model)) {
+  if (opts.disableThinking && /lightning|nano-omni|super-vl/i.test(model)) {
     payload.chat_template_kwargs = { enable_thinking: false }
   }
   const resp = await fetchWithRetry(
@@ -397,7 +399,9 @@ async function chatCompletionsOnce(
 
 /** Walk an ordered model chain: try each rung once (no per-rung retry
  *  — a dead first rung must fall through FAST to the next, and the
- *  outer fetchWithRetry already handled transient 429/5xx per rung). */
+ *  outer fetchWithRetry already handled transient 429/5xx per rung).
+ *  Rotates through distinct nvapi- keys on 401/429 so all configured
+ *  build keys (NVIDIA_API_KEY, GLM_API_KEY, KIMI_API_KEY) contribute. */
 async function chatChainCall(
   feature: NvidiaFeature,
   chain: string[],
@@ -411,13 +415,15 @@ async function chatChainCall(
   let lastStatus: number | undefined
   let lastModel = chain[chain.length - 1] ?? ''
   let forbiddenCount = 0
+  const keyPool = resolveNvidiaKeyPool()
+  let keyIdx = 0
   for (const model of chain) {
     const modelCapMs = /lightning/i.test(model) ? 7_000
       : /nano-omni/i.test(model) ? 10_000
       : /super-vl/i.test(model) ? 15_000
       : /kimi|minimax|glm/i.test(model) ? 12_000
       : 10_000
-    const attempt = await chatCompletionsOnce(model, messages, {
+    let attempt = await chatCompletionsOnce(model, messages, {
       fetchImpl: opts.fetchImpl,
       timeoutMs: Math.min(opts.timeoutMs ?? 20_000, modelCapMs),
       maxRetries: 0,
@@ -425,7 +431,26 @@ async function chatChainCall(
       maxTokens: opts.maxTokens,
       temperature: opts.temperature,
       disableThinking: opts.disableThinking,
+      apiKey: keyPool[keyIdx]?.key,
     })
+    // Rotate to the next distinct build key once on account-level 401/429
+    while (
+      !attempt.ok &&
+      (attempt.code === 'quota' || attempt.code === 'rate-limited' || attempt.status === 401) &&
+      keyIdx + 1 < keyPool.length
+    ) {
+      keyIdx += 1
+      attempt = await chatCompletionsOnce(model, messages, {
+        fetchImpl: opts.fetchImpl,
+        timeoutMs: Math.min(opts.timeoutMs ?? 20_000, modelCapMs),
+        maxRetries: 0,
+        baseBackoffMs: opts.baseBackoffMs ?? 250,
+        maxTokens: opts.maxTokens,
+        temperature: opts.temperature,
+        disableThinking: opts.disableThinking,
+        apiKey: keyPool[keyIdx]?.key,
+      })
+    }
     if (attempt.ok) {
       noteNvidiaModelResult(model, true)
       recordUsage(feature, model, true)
@@ -507,7 +532,10 @@ export async function nvidiaVisionAnalyze(
     return { ok: false, code: 'invalid-input', message: 'Image exceeds 4 MB limit or is empty.', fallback: FALLBACKS.vision }
   }
   const model = resolveVisionChain()[0] ?? ''
-  const key = process.env.NVIDIA_API_KEY!.trim()
+  const key = resolveActiveNvidiaKey()?.key ?? ''
+  if (!key) {
+    return { ok: false, code: 'not-configured', message: 'NVIDIA_API_KEY not configured', fallback: FALLBACKS.vision, envVars: ['NVIDIA_API_KEY'] }
+  }
   const attemptVision = async (m: string): Promise<NvidiaResult<{ text: string }>> => {
     const resp = await fetchWithRetry(
       `${baseUrl()}/chat/completions`,
@@ -628,7 +656,7 @@ export async function nvidiaChatText(
   return chatChainCall('reasoning', resolveChatChain(), [
     { role: 'system', content: system || 'You are a concise SOC training assistant.' },
     { role: 'user', content: user },
-  ], opts)
+  ], { ...opts, disableThinking: true })
 }
 
 /** Voice/Copilot conversational chat — walks live HTTP 200 voice chain
@@ -781,7 +809,10 @@ export async function nvidiaAsrTranscribe(
     return { ok: false, code: 'invalid-input', message: 'Audio exceeds 8 MB limit or is empty.', fallback: FALLBACKS.asr }
   }
   const model = resolveAsrModel()
-  const key = process.env.NVIDIA_API_KEY!.trim()
+  const key = resolveActiveNvidiaKey()?.key ?? ''
+  if (!key) {
+    return { ok: false, code: 'not-configured', message: 'NVIDIA_API_KEY not configured', fallback: FALLBACKS.asr, envVars: ['NVIDIA_API_KEY'] }
+  }
   // OpenAI-compatible transcriptions: multipart form-data with the blob
   const form = new FormData()
   form.append('model', model)
@@ -871,7 +902,10 @@ export async function nvidiaTtsSynthesize(
     return { ok: false, code: 'invalid-input', message: 'Empty text.', fallback: FALLBACKS.tts }
   }
   const model = resolveTtsModel()
-  const key = process.env.NVIDIA_API_KEY!.trim()
+  const key = resolveActiveNvidiaKey()?.key ?? ''
+  if (!key) {
+    return { ok: false, code: 'not-configured', message: 'NVIDIA_API_KEY not configured', fallback: FALLBACKS.tts, envVars: ['NVIDIA_API_KEY'] }
+  }
   const voice = process.env.NVIDIA_TTS_VOICE?.trim() || input.voice?.trim() || 'default'
   const speed = Math.min(1.6, Math.max(0.5, Number(input.speed) || 1))
   const resp = await fetchBinary(

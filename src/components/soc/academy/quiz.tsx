@@ -116,7 +116,7 @@ export function KnowledgeCheck({ kind, id }: { kind: 'lesson' | 'rewind'; id: st
     : []
 
   return (
-    <div className={cn('rounded-2xl border p-5', isRewind ? 'border-sd-mint/25 bg-sd-mint/[0.04]' : 'border-sd-cobalt/25 bg-sd-cobalt/[0.03]')}>
+    <div className={cn('rounded-lg border p-5', isRewind ? 'border-sd-mint/25 bg-sd-mint/[0.04]' : 'border-sd-cobalt/25 bg-sd-cobalt/[0.03]')}>
       {/* header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">

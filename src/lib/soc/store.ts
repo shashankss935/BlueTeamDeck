@@ -2184,7 +2184,9 @@ interface VmRuntimeFinding {
 /** Resolve catalog + persisted overrides into authoritative runtime findings. */
 function vmRuntime(): VmRuntimeFinding[] {
   const s = store()
-  return buildFindings(new Date()).map((cat) => {
+  const now = new Date()
+  const utcDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  return buildFindings(utcDay).map((cat) => {
     const ini = cat.finding.initial
     const ov = s.vm.findingState[cat.finding.id]
     return {

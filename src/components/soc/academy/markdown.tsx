@@ -157,7 +157,7 @@ function Callout({ lines }: { lines: string[] }) {
 
   if (kind === 'WARNING' || kind === 'CAUTION') {
     return (
-      <blockquote className="my-4 flex gap-2.5 rounded-r-md border border-l-[3px] border-sd-sevhigh/35 border-l-sd-sevhigh bg-sd-sevhigh/10 px-3.5 py-3 text-[13.5px] leading-relaxed text-sd-ink">
+      <blockquote className="my-4 flex gap-2.5 rounded-md border border-sd-sevhigh/35 bg-sd-sevhigh/10 px-3.5 py-3 text-[13.5px] leading-relaxed text-sd-ink">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-sd-sevhigh" aria-hidden />
         <div>
           <span className="mb-0.5 block font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-sd-sevhigh">{kind}</span>
@@ -168,7 +168,7 @@ function Callout({ lines }: { lines: string[] }) {
   }
   if (kind === 'TIP') {
     return (
-      <blockquote className="my-4 flex gap-2.5 rounded-r-md border border-l-[3px] border-sd-mint/35 border-l-sd-mint bg-sd-mint-wash/70 px-3.5 py-3 text-[13.5px] leading-relaxed text-sd-ink">
+      <blockquote className="my-4 flex gap-2.5 rounded-md border border-sd-mint/35 bg-sd-mint-wash/70 px-3.5 py-3 text-[13.5px] leading-relaxed text-sd-ink">
         <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-sd-mint-text" aria-hidden />
         <div>
           <span className="mb-0.5 block font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-sd-mint-text">TIP</span>
@@ -178,7 +178,7 @@ function Callout({ lines }: { lines: string[] }) {
     )
   }
   return (
-    <blockquote className="my-4 flex gap-2.5 rounded-r-md border border-l-[3px] border-sd-cobalt/35 border-l-sd-cobalt bg-sd-surface2 px-3.5 py-3 text-[13.5px] leading-relaxed text-sd-sec-strong">
+    <blockquote className="my-4 flex gap-2.5 rounded-md border border-sd-line bg-sd-surface2 px-3.5 py-3 text-[13.5px] leading-relaxed text-sd-sec-strong">
       {kind === 'NOTE' ? <Info className="mt-0.5 h-4 w-4 shrink-0 text-sd-cobalt-text" aria-hidden /> : null}
       <div>
         {kind === 'NOTE' ? <span className="mb-0.5 block font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-sd-cobalt-text">NOTE</span> : null}

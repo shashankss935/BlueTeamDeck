@@ -278,6 +278,8 @@ let firstRefreshDone = false
 // top of the action patch (it would visually revert the just-completed action
 // for up to one poll interval and let the user double-submit).
 let actionEpoch = 0
+let lastStateEtag: string | null = null
+const inFlightActions = new Set<string>()
 
 function drainVmEvents(vm: VmWireState, pushNotif: (sev: 'ok' | 'info' | 'crit', title: string) => void): void {
   for (const ev of vm.events ?? []) {
@@ -922,9 +924,11 @@ export const useSoc = create<SocState>((set, get) => ({
       const lane = new URLSearchParams()
       lane.set('seat', get().seatMode || 'MIXED')
       lane.set('estate', get().estateMode || 'all_rotating')
+      const stateHeaders: Record<string, string> = { 'x-btd-guide-mode': get().guideMode || 'guided' }
+      if (lastStateEtag) stateHeaders['if-none-match'] = lastStateEtag
       const r = await fetch(`/api/soc/state?${lane.toString()}`, {
         cache: 'no-store', signal: ctrl.signal,
-        headers: { 'x-btd-guide-mode': get().guideMode || 'guided' },
+        headers: stateHeaders,
       })
       clearTimeout(abortTimer)
       // v223 (AUTH WALL): a 401 mid-work means the session ended — save
@@ -940,7 +944,10 @@ export const useSoc = create<SocState>((set, get) => ({
         window.location.assign('/login?error=' + encodeURIComponent('your session ended — sign in to return to the desk'))
         return
       }
+      if (r.status === 304) return
       if (!r.ok) return
+      const nextEtag = r.headers.get('etag')
+      if (nextEtag) lastStateEtag = nextEtag
       const data = (await r.json()) as FullStateResponse
       // zero-popup: alerts discovered by polling (no live websocket) are logged too —
       // first refresh seeds the seen-set silently so the opening queue never floods the bell
@@ -1008,6 +1015,9 @@ export const useSoc = create<SocState>((set, get) => ({
   },
 
   act: async (action) => {
+    const idemKey = JSON.stringify(action)
+    if (inFlightActions.has(idemKey)) return null
+    inFlightActions.add(idemKey)
     try {
       const r = await fetch('/api/soc/action', {
         method: 'POST',
@@ -1054,6 +1064,8 @@ export const useSoc = create<SocState>((set, get) => ({
     } catch {
       get().pushNotif('crit', 'Action failed — is the platform restarting?')
       return null
+    } finally {
+      inFlightActions.delete(idemKey)
     }
   },
 

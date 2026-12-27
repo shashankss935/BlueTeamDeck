@@ -136,6 +136,9 @@ describe('NVIDIA provider error taxonomy and chain stopping', () => {
 
   test('HTTP 401 stops chain and surfaces exact action', async () => {
     process.env.NVIDIA_API_KEY = 'test-key-not-real'
+    delete process.env.GLM_API_KEY
+    delete process.env.KIMI_API_KEY
+    delete process.env.MINIMAX_API_KEY
     __resetNvidiaModelStateForTests()
     let calls = 0
     const fetchImpl = (async () => {

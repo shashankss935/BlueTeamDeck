@@ -1,12 +1,11 @@
-/* BlueTeamDeck — Carbon Slate Dynamic Layer (v8 Unified)
+/* BlueTeamDeck — Graphite & Paper Design System (v9)
    One cohesive visual language across front pages, authenticated
    shell, alert triage, workflow, courses, lessons & all modules.
-   • Light: architectural alabaster (#F8FAFC / #FFFFFF / #E2E8F0 / #0F172A)
-   • Dark:  obsidian slate (#090D16 / #0F1623 / #151E2E / #F1F5F9)
-   • Sky Cyan (#0369A1 / #38BDF8): primary action & focus
-   • Indigo (#4338CA / #818CF8): evidence, links, identity, charts
+   • Light: warm archival paper (#F6F5F1 / #FFFFFF / #DDDAD1 / #14161A)
+   • Dark:  matte graphite (#0C0D10 / #131519 / #1A1D23 / #ECEEF2)
+   • Signal Cobalt (#1D4ED8 / #60A5FA): primary action & focus
    • Emerald (#047857 / #34D399): verified, live & progress
-   • Amber (#B45309 / #FBBF24): High-severity markers */
+   • Amber (#B45309 / #F59E0B): High-severity markers */
 
 /* --- Readability floor for legacy microtext classes --- */
 .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\] {
@@ -332,63 +331,57 @@ article p, article li { max-width: 70ch; }
 
 /* ============================================================
    PUBLIC FRONT & AUTH BOUNDARY (.btd-front)
-   Carbon Slate (dark) & Architectural Alabaster (light)
-   with restrained Indigo & Electric Sky atmospheric mesh.
+   Graphite & Paper Editorial (v9) — calm matte surfaces,
+   crisp hairline rules, single Signal Cobalt accent.
    ============================================================ */
 .btd-front {
-  --bf-bg: #F8FAFC;
-  --bf-bg2: #F1F5F9;
+  --bf-bg: #F6F5F1;
+  --bf-bg2: #EEEDE7;
   --bf-surface: #FFFFFF;
-  --bf-surface2: #F8FAFC;
-  --bf-ink: #0F172A;
-  --bf-muted: #475569;
-  --bf-line: #E2E8F0;
-  --bf-line-soft: #EDF2F7;
-  --bf-cobalt: #4338CA;
-  --bf-cobalt-btn: #4F46E5;
+  --bf-surface2: #F2F1EC;
+  --bf-ink: #14161A;
+  --bf-muted: #585F6B;
+  --bf-line: #DDDAD1;
+  --bf-line-soft: #E8E6DF;
+  --bf-cobalt: #1D4ED8;
+  --bf-cobalt-btn: #1D4ED8;
   --bf-mint: #047857;
   --bf-mint-bg: #ECFDF5;
-  --bf-orange: #0369A1;
-  --bf-orange-hover: #075985;
+  --bf-orange: #1D4ED8;
+  --bf-orange-hover: #1E40AF;
   --bf-on-orange: #FFFFFF;
-  --bf-chip: color-mix(in srgb, #4F46E5 8%, transparent);
-  --bf-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 24px 56px -18px rgba(15, 23, 42, 0.14);
-  --bf-accent: #0369A1;
-  --bf-radar-tint: rgba(79, 70, 229, 0.2);
+  --bf-chip: #EEEDE7;
+  --bf-shadow: 0 1px 3px rgba(20, 22, 26, 0.05), 0 16px 40px -20px rgba(20, 22, 26, 0.14);
+  --bf-accent: #1D4ED8;
+  --bf-radar-tint: rgba(29, 78, 216, 0.12);
 
   min-height: 100dvh;
-  background:
-    radial-gradient(1200px 560px at 82% -8%, rgba(79, 70, 229, 0.08), transparent 62%),
-    radial-gradient(1000px 520px at 10% 10%, rgba(2, 132, 199, 0.06), transparent 60%),
-    linear-gradient(180deg, var(--bf-bg2) 0%, var(--bf-bg) 42%, var(--bf-bg) 100%);
+  background: var(--bf-bg);
   color: var(--bf-ink);
   line-height: 1.55;
   overflow-x: clip;
 }
 html.dark .btd-front {
-  --bf-bg: #090D16;
-  --bf-bg2: #0C1220;
-  --bf-surface: #0F1623;
-  --bf-surface2: #151E2E;
-  --bf-ink: #F1F5F9;
-  --bf-muted: #94A3B8;
-  --bf-line: #1E293B;
-  --bf-line-soft: #172030;
-  --bf-cobalt: #A5B4FC;
-  --bf-cobalt-btn: #4F46E5;
+  --bf-bg: #0C0D10;
+  --bf-bg2: #111318;
+  --bf-surface: #131519;
+  --bf-surface2: #1A1D23;
+  --bf-ink: #ECEEF2;
+  --bf-muted: #8E96A4;
+  --bf-line: #252932;
+  --bf-line-soft: #1E222A;
+  --bf-cobalt: #60A5FA;
+  --bf-cobalt-btn: #2563EB;
   --bf-mint: #34D399;
-  --bf-mint-bg: #0A2920;
-  --bf-orange: #38BDF8;
-  --bf-orange-hover: #7DD3FC;
-  --bf-on-orange: #06111D;
-  --bf-chip: color-mix(in srgb, #818CF8 12%, transparent);
-  --bf-shadow: 0 28px 68px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(148, 163, 184, 0.08);
-  --bf-accent: #38BDF8;
-  --bf-radar-tint: rgba(56, 189, 248, 0.25);
-  background:
-    radial-gradient(1100px 540px at 78% 10%, color-mix(in srgb, #4F46E5 16%, transparent), transparent 60%),
-    radial-gradient(900px 460px at 14% 88%, color-mix(in srgb, #0EA5E9 10%, transparent), transparent 60%),
-    var(--bf-bg);
+  --bf-mint-bg: #0B221B;
+  --bf-orange: #3B82F6;
+  --bf-orange-hover: #60A5FA;
+  --bf-on-orange: #FFFFFF;
+  --bf-chip: #1A1D23;
+  --bf-shadow: 0 20px 56px -16px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --bf-accent: #60A5FA;
+  --bf-radar-tint: rgba(96, 165, 250, 0.15);
+  background: var(--bf-bg);
 }
 
 .btd-front-wrap {
@@ -499,9 +492,9 @@ html.dark .btd-front {
 .btd-front-signal { color: var(--bf-cobalt) !important; }
 .btd-front-w {
   display: inline-block;
-  opacity: 0;
-  transform: translateY(18px);
-  animation: btd-front-rise 0.55s var(--sd-ease) forwards;
+  color: var(--bf-ink);
+  opacity: 1;
+  transform: none;
 }
 @keyframes btd-front-rise { to { opacity: 1; transform: none; } }
 .btd-front-lede {

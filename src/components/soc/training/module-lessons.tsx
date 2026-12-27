@@ -428,7 +428,7 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
   return (
     <div className="space-y-4">
       {/* ============ YOUR TRAINING PATH — the syllabus ============ */}
-      <div className="rounded-lg border border-sd-cobalt/25 bg-gradient-to-br from-sd-cobalt/[0.06] via-transparent to-sd-cobalt/[0.06] p-4">
+      <div className="rounded-lg border border-sd-cobalt/25 bg-sd-surface2/50 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <Compass className="h-4 w-4 text-sd-cobalt-text" />
           <h2 className="text-sm font-black tracking-tight text-sd-ink">Your training path</h2>
@@ -485,7 +485,7 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
                 {pct != null ? (
                   <div className="mt-1.5 flex items-center gap-1.5">
                     <div className="h-1 flex-1 overflow-hidden rounded-full bg-sd-line">
-                      <div className={cn('h-full rounded-full transition-all', finished ? 'bg-sd-mint' : 'bg-gradient-to-r from-sd-cobalt-deep to-sd-cobalt')} style={{ width: `${pct}%` }} />
+                      <div className={cn('h-full rounded-full transition-all', finished ? 'bg-sd-mint' : 'bg-sd-cobalt')} style={{ width: `${pct}%` }} />
                     </div>
                     <span className="font-mono text-[8px] text-sd-sec-dim">{finished ? 'done' : `${st.done}/${st.total}`}</span>
                   </div>
@@ -600,7 +600,7 @@ export function ModuleLessons({ onGoLab, onGoCases, attempts = 0 }: { onGoLab?: 
           <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-text"><Award className="h-3 w-3" /> Modules certified</div>
           <div className="mt-1 text-2xl font-black text-sd-ink">{certifiedCount}<span className="text-sm font-bold text-sd-sec-dim">/{MODULE_LESSONS.length}</span></div>
           <div className="mt-1 h-1 overflow-hidden rounded-full bg-sd-line">
-            <div className="h-full rounded-full bg-gradient-to-r from-sd-cobalt-deep to-sd-cobalt transition-all" style={{ width: `${(certifiedCount / MODULE_LESSONS.length) * 100}%` }} />
+            <div className="h-full rounded-full bg-sd-cobalt transition-all" style={{ width: `${(certifiedCount / MODULE_LESSONS.length) * 100}%` }} />
           </div>
         </div>
         <div className="rounded-lg border border-sd-mint/25 bg-sd-mint/5 p-3">

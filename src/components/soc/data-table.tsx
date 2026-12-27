@@ -121,11 +121,14 @@ export function DataTable<T>(props: {
   viewportClass?: string
   /** min width of the table (tailwind class) */
   minWidthClass?: string
+  /** optional bounded row page size with incremental Show more */
+  pageSize?: number
 }) {
   const {
     rows, columns, getRowId, ariaLabel, search, facets = [], baseSort, defaultSort = null,
     expanded, onRowClick, rowTone, loading, emptyIcon, emptyTitle, emptyHint, footer,
     viewportClass = 'md:max-h-[64vh]', minWidthClass = 'min-w-[720px] md:min-w-[880px]',
+    pageSize,
   } = props
 
   const [query, setQuery] = useState('')
@@ -133,6 +136,7 @@ export function DataTable<T>(props: {
   const [active, setActive] = useState<Record<string, string[]>>({})
   const [sort, setSort] = useState<DtSortState | null>(defaultSort)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [pageLimit, setPageLimit] = useState<number>(pageSize ?? Number.MAX_SAFE_INTEGER)
 
   const toggleFacet = (key: string, v: string) => {
     setActive((prev) => {
@@ -316,7 +320,7 @@ export function DataTable<T>(props: {
                       ))}
                     </tr>
                   ))
-                : visible.map((r) => {
+                : visible.slice(0, pageLimit).map((r) => {
                     const id = getRowId(r)
                     const open = openId === id
                     return (
@@ -374,6 +378,18 @@ export function DataTable<T>(props: {
           ) : null}
         </div>
       </div>
+      {pageSize && visible.length > pageLimit ? (
+        <div className="flex items-center justify-between gap-2 pt-1 text-xs text-sd-sec-mid">
+          <span className="font-mono tabular-nums">Showing {Math.min(pageLimit, visible.length)} of {visible.length}</span>
+          <button
+            type="button"
+            onClick={() => setPageLimit((l) => l + pageSize!)}
+            className="press rounded-md border border-sd-line bg-sd-surface px-3 py-1.5 text-xs font-medium text-sd-ink hover:bg-sd-surface2"
+          >
+            Show {Math.min(pageSize, visible.length - pageLimit)} more
+          </button>
+        </div>
+      ) : null}
       {/* polite count + footer */}
       <span className="sr-only" aria-live="polite">
         {filtering ? `${visible.length} of ${rows.length} rows shown` : ''}

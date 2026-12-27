@@ -188,7 +188,7 @@ export function LevelTracks({
           {/* progress */}
           <div className="mt-3 flex items-center gap-2">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sd-line">
-              <div className={cn('h-full rounded-full bg-gradient-to-r transition-all', complete ? 'bg-sd-mint' : tone.bar)} style={{ width: `${(done / track.steps.length) * 100}%` }} />
+              <div className={cn('h-full rounded-full bg-sd-cobalt transition-all', complete ? 'bg-sd-mint' : tone.bar)} style={{ width: `${(done / track.steps.length) * 100}%` }} />
             </div>
             <span className="font-mono text-[9px] text-sd-sec-mid">{Math.round((done / track.steps.length) * 100)}%</span>
           </div>
@@ -360,7 +360,7 @@ export function LevelTracks({
                 <p className="mt-1 text-[10px] leading-snug text-sd-sec-mid">{lv.tagline}</p>
                 <div className="mt-2 flex items-center gap-2">
                   <div className="h-1 flex-1 overflow-hidden rounded-full bg-sd-line">
-                    <div className={cn('h-full rounded-full bg-gradient-to-r', LEVEL_TONE[lv.id].bar)} style={{ width: `${(lvDone / lvTracks.length) * 100}%` }} />
+                    <div className="h-full rounded-full bg-sd-cobalt" style={{ width: `${(lvDone / lvTracks.length) * 100}%` }} />
                   </div>
                   <span className="font-mono text-[9px] text-sd-sec-mid">{lvDone}/{lvTracks.length}</span>
                 </div>
@@ -399,7 +399,7 @@ export function LevelTracks({
               <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-sd-sec-mid">{t.shift}</p>
               <div className="mt-2 flex items-center gap-2">
                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-sd-line">
-                  <div className={cn('h-full rounded-full bg-gradient-to-r transition-all', complete ? 'bg-sd-mint' : tone.bar)} style={{ width: `${(done / t.steps.length) * 100}%` }} />
+                  <div className={cn('h-full rounded-full bg-sd-cobalt transition-all', complete ? 'bg-sd-mint' : tone.bar)} style={{ width: `${(done / t.steps.length) * 100}%` }} />
                 </div>
                 <span className="flex items-center gap-1 font-mono text-[9px] text-sd-sec-dim"><ListChecks className="h-3 w-3" /> {done}/{t.steps.length}</span>
                 <span className="flex items-center gap-1 font-mono text-[9px] text-sd-sec-dim"><Zap className="h-3 w-3" /> {trackLevelSpec(t.level).stepXp * t.steps.length + trackLevelSpec(t.level).bonusXp}</span>

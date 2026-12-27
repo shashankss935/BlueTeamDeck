@@ -131,7 +131,7 @@ describe('v253 chatWithLadder (dual-provider talk-back)', () => {
 const ENV_KEYS = ['NVIDIA_API_KEY', 'NVIDIA_ENABLE_ASR', 'NVIDIA_ENABLE_TTS', 'NVIDIA_ASR_MODEL', 'NVIDIA_TTS_MODEL', 'NVIDIA_TTS_VOICE'] as const
 const saved: Record<string, string | undefined> = {}
 
-beforeEach(() => {
+beforeEach(() => { delete process.env.NVIDIA_API_KEY; delete process.env.GLM_API_KEY; delete process.env.KIMI_API_KEY; delete process.env.MINIMAX_API_KEY; 
   for (const k of ENV_KEYS) saved[k] = process.env[k]
   __resetNvidiaStateForTests()
 })

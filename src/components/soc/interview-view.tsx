@@ -28,7 +28,7 @@ export function InterviewView() {
   return (
     <div className="space-y-4">
       {/* tab bar */}
-      <div className="glass-card flex flex-wrap items-center gap-2 rounded-xl px-3 py-2">
+      <div className="border border-sd-line bg-sd-surface flex flex-wrap items-center gap-2 rounded-xl px-3 py-2">
         {TABS.map((t) => (
           <button
             key={t.key}

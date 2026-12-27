@@ -832,7 +832,7 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((i) => (
+            {filtered.slice(0, 50).map((i) => (
               <tr
                 key={i.id}
                 onClick={() => onPick(i.value)}

@@ -165,6 +165,34 @@ export function isNvidiaBuildKey(raw: string | undefined): boolean {
   return Boolean(raw?.trim().startsWith('nvapi-'))
 }
 
+export type NvidiaKeyEnvName = 'NVIDIA_API_KEY' | 'GLM_API_KEY' | 'KIMI_API_KEY' | 'MINIMAX_API_KEY'
+
+/** Ordered, value-deduplicated pool of usable NVIDIA gateway credentials.
+ *  Prefers NVIDIA_API_KEY; falls back to partner env vars only when they
+ *  hold genuine `nvapi-` build keys (never prints or returns values outside
+ *  server-side fetch Authorization headers). */
+export function resolveNvidiaKeyPool(): Array<{ envName: NvidiaKeyEnvName; key: string }> {
+  const seen = new Set<string>()
+  const out: Array<{ envName: NvidiaKeyEnvName; key: string }> = []
+  const push = (envName: NvidiaKeyEnvName, raw: string | undefined, requirePrefix: boolean) => {
+    const key = raw?.trim() ?? ''
+    if (!key) return
+    if (requirePrefix && !isNvidiaBuildKey(key)) return
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push({ envName, key })
+  }
+  push('NVIDIA_API_KEY', process.env.NVIDIA_API_KEY, false)
+  push('GLM_API_KEY', process.env.GLM_API_KEY, true)
+  push('KIMI_API_KEY', process.env.KIMI_API_KEY, true)
+  push('MINIMAX_API_KEY', process.env.MINIMAX_API_KEY, true)
+  return out
+}
+
+export function resolveActiveNvidiaKey(): { envName: NvidiaKeyEnvName; key: string } | null {
+  return resolveNvidiaKeyPool()[0] ?? null
+}
+
 export interface PartnerRouteConfig {
   provider: PartnerProviderId
   configured: boolean

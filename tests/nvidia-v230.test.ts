@@ -61,6 +61,9 @@ function collectFiles(dir: string, out: string[] = []): string[] {
 describe('v230 batch-4 NVIDIA AI env-gating, guardrails & mock paths', () => {
   test('returns not-configured honestly when NVIDIA_API_KEY is absent', async () => {
     delete process.env.NVIDIA_API_KEY
+    delete process.env.GLM_API_KEY
+    delete process.env.KIMI_API_KEY
+    delete process.env.MINIMAX_API_KEY
     const st = nvidiaStatus()
     expect(st.configured).toBe(false)
     expect(st.env.NVIDIA_API_KEY).toBe('unset')
@@ -113,6 +116,13 @@ describe('v230 batch-4 NVIDIA AI env-gating, guardrails & mock paths', () => {
   })
 
   test('mocked fetch covers success, 429 quota, timeout, and malformed JSON', async () => {
+    const { __resetNvidiaModelStateForTests } = await import('../src/lib/soc/nvidia-models')
+    __resetNvidiaModelStateForTests()
+    delete process.env.GLM_API_KEY
+    delete process.env.KIMI_API_KEY
+    delete process.env.MINIMAX_API_KEY
+    delete process.env.NVIDIA_CHAT_CHAIN
+    delete process.env.NVIDIA_REASON_MODEL
     process.env.NVIDIA_API_KEY = 'fake-test-key-not-real'
 
     const okFetch = (async () =>

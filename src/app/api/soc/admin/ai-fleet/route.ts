@@ -34,12 +34,14 @@ export async function GET(req: Request) {
   const usage = getNvidiaUsageCounters()
   const ladder = aiProviderStatus()
 
+  const { resolveActiveNvidiaKey } = await import('@/lib/soc/nvidia-models')
+  const activeKey = resolveActiveNvidiaKey()
   // Not configured → the honest report, zero upstream calls
-  if (!nv.configured) {
+  if (!nv.configured || !activeKey) {
     return NextResponse.json({
       ok: true,
       configured: false,
-      reason: 'NVIDIA_API_KEY not set — fleet probe skipped (nothing to test).',
+      reason: 'NVIDIA_API_KEY (or nvapi- partner key) not set — fleet probe skipped.',
       chains,
       partners,
       usage,
@@ -53,7 +55,7 @@ export async function GET(req: Request) {
   const results = await Promise.all(probeIds.map(async (id) => {
     const started = Date.now()
     try {
-      const key = process.env.NVIDIA_API_KEY!.trim()
+      const key = activeKey.key
       const base = process.env.NVIDIA_BASE_URL?.trim().replace(/\/+$/, '') || 'https://integrate.api.nvidia.com/v1'
       const ac = new AbortController()
       const timer = setTimeout(() => ac.abort(), PROBE_TIMEOUT_MS)
@@ -63,7 +65,7 @@ export async function GET(req: Request) {
           messages: [{ role: 'user', content: PROBE_PROMPT }],
           max_tokens: PROBE_MAX_TOKENS,
         }
-        if (/lightning/i.test(id)) body.chat_template_kwargs = { enable_thinking: false }
+        if (/lightning|nano-omni|super-vl/i.test(id)) body.chat_template_kwargs = { enable_thinking: false }
         const res = await fetch(`${base}/chat/completions`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },

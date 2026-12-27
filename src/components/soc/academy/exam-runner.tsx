@@ -296,7 +296,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
 
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             <button onClick={() => startExam('practice')} disabled={busy}
-              className="group rounded-2xl border border-sd-line-soft bg-sd-surface/60 p-4 text-left transition-colors hover:border-sd-cobalt/50">
+              className="group rounded-lg border border-sd-line-soft bg-sd-surface/60 p-4 text-left transition-colors hover:border-sd-cobalt/50">
               <div className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
                 <RefreshCw className="h-4 w-4 text-sd-cobalt-text" /> Practice run
                 <span className="rounded-md bg-sd-line px-1.5 py-px text-[9px] font-bold uppercase text-sd-sec">open to everyone</span>
@@ -309,7 +309,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
               </ul>
             </button>
             <button onClick={() => startExam('cert')} disabled={busy || !user}
-              className={cn('group rounded-2xl border p-4 text-left transition-colors',
+              className={cn('group rounded-lg border p-4 text-left transition-colors',
                 !user ? 'border-sd-line bg-sd-surface/30 opacity-60' : 'border-sd-sevhigh-btn/40 bg-sd-sevhigh-btn/[0.06] hover:border-sd-sevhigh')}>
               <div className="flex items-center gap-2 text-[13px] font-bold text-sd-ink">
                 <ShieldCheck className="h-4 w-4 text-sd-sevhigh" /> Certification attempt
@@ -377,7 +377,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
 
         {/* hero */}
         <Panel>
-          <div className={cn('rounded-2xl border p-5', result.passed ? 'border-sd-mint/40 bg-sd-mint/[0.06]' : 'border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/[0.05]')}>
+          <div className={cn('rounded-lg border p-5', result.passed ? 'border-sd-mint/40 bg-sd-mint/[0.06]' : 'border-sd-sevcrit-btn-soft/40 bg-sd-sevcrit-btn-soft/[0.05]')}>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2.5">
@@ -707,7 +707,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
           {pageQs.map((q, qi) => {
             const i = page * PAGE_SIZE + qi
             return (
-              <div key={i} className="rounded-2xl border border-sd-line bg-sd-surface/40 p-4">
+              <div key={i} className="rounded-lg border border-sd-line bg-sd-surface/40 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt/15 font-mono text-[12px] font-bold text-sd-cobalt-text">{i + 1}</span>
                   <button type="button" onClick={() => setFlags((f) => ({ ...f, [`m${i}`]: !f[`m${i}`] }))}

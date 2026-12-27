@@ -293,7 +293,7 @@ export function TaskRoom({ track, lessonId, onExit, onLessonChange }: {
             {isDone || kcPassed ? (
               <div className="rounded-xl border border-sd-mint/30 bg-sd-mint/[0.06] p-5">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sd-mint/20">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-sd-mint/20">
                     <PartyPopper className="h-5 w-5 text-sd-mint-text" />
                   </span>
                   <div>
@@ -362,7 +362,7 @@ export function TaskRoom({ track, lessonId, onExit, onLessonChange }: {
   return (
     <div className="rise">
       {/* ============ room header ============ */}
-      <header className="g-card overflow-hidden rounded-2xl px-5 py-5 sm:px-7">
+      <header className="border border-sd-line bg-sd-surface overflow-hidden rounded-lg px-5 py-5 sm:px-7">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px] text-sd-sec-mid">
           <span className="rounded-md border border-sd-cobalt/40 bg-sd-cobalt/10 px-1.5 py-px font-mono text-[10px] font-bold text-sd-cobalt-text">{track.code}</span>
           <span aria-hidden className="text-sd-sec-dim dark:text-sd-sec-strong">/</span>
@@ -380,7 +380,7 @@ export function TaskRoom({ track, lessonId, onExit, onLessonChange }: {
           <span className="flex items-center gap-1.5"><HelpCircle className="h-3.5 w-3.5 text-sd-sec-dim" /> {LESSON_KC_QUESTIONS} inline questions</span>
           <div className="flex items-center gap-2">
             <div className="h-1.5 w-36 overflow-hidden rounded-full bg-sd-line">
-              <div className="h-full rounded-full bg-gradient-to-r from-sd-cobalt to-sd-cobalt-deep transition-[width] duration-200" style={{ width: `${roomPct}%` }} />
+              <div className="h-full rounded-full bg-sd-cobalt transition-[width] duration-200" style={{ width: `${roomPct}%` }} />
             </div>
             <span className="font-mono text-[10px] tabular-nums text-sd-sec">{roomPct}%</span>
           </div>
@@ -414,7 +414,7 @@ export function TaskRoom({ track, lessonId, onExit, onLessonChange }: {
       <div className="mt-6 grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
         {/* task rail — the numbered task list with done marks.
             On mobile it collapses into a horizontal chip strip. */}
-        <aside className="g-card rounded-2xl p-2.5 lg:sticky lg:top-[84px]">
+        <aside className="border border-sd-line bg-sd-surface rounded-lg p-2.5 lg:sticky lg:top-[84px]">
           <div className="flex items-center justify-between px-1.5 pb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-sd-sec-dim">
             <span>tasks</span>
             <span className="font-mono tabular-nums">{readSet.size}/{tasks.length} read</span>
@@ -485,7 +485,7 @@ export function TaskRoom({ track, lessonId, onExit, onLessonChange }: {
 
         {/* the task card — reading content + inline questions */}
         <div>
-          <div key={task.n} className="step-card animate-fade-up g-card rounded-2xl p-4 sm:p-7">
+          <div key={task.n} className="step-card animate-fade-up border border-sd-line bg-sd-surface rounded-lg p-4 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sd-line/70 pb-3">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-sd-cobalt/40 bg-sd-cobalt/10 font-mono text-[11px] font-bold text-sd-cobalt-text">

@@ -216,11 +216,15 @@ export async function guard(req: Request, opts: GuardOptions = {}): Promise<Guar
   const auth = opts.auth ?? 'user'
 
   const ip = clientIpFromHeaders(req.headers)
-  if (!throttleOk(route, ip, limit, windowMs)) {
+  // For strict admin routes, apply a generous outer abuse cap first, then apply
+  // the route's tight throttle AFTER auth succeeds so anonymous probes cannot
+  // exhaust an admin's diagnostic quota (e.g. ai-fleet 3/min).
+  const preLimit = auth === 'admin' ? Math.max(limit, 30) : limit
+  if (!throttleOk(auth === 'admin' ? `${route}:pre` : route, ip, preLimit, windowMs)) {
     return {
       ok: false,
       response: Response.json(
-        { ok: false, error: `rate limit: max ${limit} ${route} requests per ${Math.round(windowMs / 1000)}s per client` },
+        { ok: false, error: `rate limit: max ${preLimit} ${route} requests per ${Math.round(windowMs / 1000)}s per client` },
         { status: 429, headers: { 'Retry-After': String(Math.ceil(windowMs / 1000)) } },
       ),
       body: null,
@@ -247,6 +251,17 @@ export async function guard(req: Request, opts: GuardOptions = {}): Promise<Guar
   if (auth === 'admin') {
     if (!actor) return { ok: false, response: respond(401, 'sign in required'), body: null, actor: null }
     if (actor.role !== 'ADMIN') return { ok: false, response: respond(403, 'admin only'), body: null, actor: null }
+    if (!throttleOk(route, ip, limit, windowMs)) {
+      return {
+        ok: false,
+        response: Response.json(
+          { ok: false, error: `rate limit: max ${limit} ${route} requests per ${Math.round(windowMs / 1000)}s per client` },
+          { status: 429, headers: { 'Retry-After': String(Math.ceil(windowMs / 1000)) } },
+        ),
+        body: null,
+        actor: null,
+      }
+    }
   }
 
   // ---- v256: guest module allowlist (only when the admin limited

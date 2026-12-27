@@ -844,6 +844,7 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           severity + KEV facet chips with live counts, click-to-sort
           columns, expandable inspection drawers, 44px touch rows */}
       <DataTable
+        pageSize={40}
         rows={rows}
         columns={columns}
         facets={facets}
