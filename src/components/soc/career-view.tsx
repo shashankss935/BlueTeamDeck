@@ -32,7 +32,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useWire, wireFailed } from './wire-gate'
 import { AiButton, useAiTask } from './ai/ai-kit'
-import type { CareerRoadmapData } from '@/lib/soc/ai-tasks'
+import type {  CareerRoadmapData  } from '@/lib/soc/ai-task-types'
 import type { AttemptSummary, LevelReadiness, SkillId } from '@/lib/soc/training/types'
 import { SKILLS as TRAINING_SKILLS, TRAINING_PATHS, skillName } from '@/lib/soc/training/types'
 import { CAREER_TRACKS, CISO_NOTE, nextActions, reqStage, STAGE_META, trackCourses, trackCerts, trackSkillTargets, type CareerMetricBag, type CareerReq, type CareerCourseRef } from '@/lib/soc/career-paths'

@@ -30,7 +30,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Radar, FileSearch, ArrowUpRight, CheckCircle2, StickyNote, Lightbulb, Crosshair,
   Link2, SearchCheck, BookOpen, Search, ChevronLeft, ChevronDown, ChevronUp, ShieldCheck, SlidersHorizontal,
-  Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame, RotateCcw,
+  Inbox, ArrowLeftRight, X, GraduationCap, Route, Users, Flame, RotateCcw, Circle, ListChecks,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AlertView } from '@/lib/soc/store'
@@ -386,7 +386,11 @@ function DetailPane({ alert: a, guided, level, all, onOpenPeer, onCreateIncident
   onCreateIncident: () => void
   onPivot: (value: string) => void
 }) {
-  const { act, guideMode, pushNotif } = useSoc(useShallow((s) => ({ act: s.act, guideMode: s.guideMode, pushNotif: s.pushNotif })))
+  // Part 1.4: granular per-field selectors — this pane re-renders only when
+  // its own three slices change, never on every unrelated store set().
+  const { act, guideMode, pushNotif } = useSoc(
+    useShallow((s) => ({ act: s.act, guideMode: s.guideMode, pushNotif: s.pushNotif })),
+  )
   const ev = a.evidence
   const hasPeers = !!a.chainId && all.some((x) => x.chainId === a.chainId)
 
@@ -495,6 +499,112 @@ const STEP_TONE: Record<StepState, { ring: string; dot: string; label: string }>
 // of a hardcoded number that skews the calibration report (Career view).
 const confByAlert = new Map<string, number>()
 
+// ---------------- v602 Response Desk: the phased response workflow ----------------
+// The response plan (evidence.response) carries THREE acting phases —
+// contain / eradicate / recover — plus the escalate line and the closure
+// contract. Before v602 the desk rendered only the CONTAIN list as flat
+// buttons. The upgrade:
+//   * three phased blocks in IR order, with doctrine chips
+//     (REVERSIBLE-first actions vs DISRUPTIVE ones) on every action
+//   * phase sequencing: eradicate unlocks after the first containment,
+//     recover after the first eradication — the doctrine taught as
+//     structure, not prose
+//   * a live phase-coverage bar (x/y per phase)
+//   * the same XP rules as before (grading unchanged: containment array
+//     stores every executed response action)
+
+const REVERSIBLE_RE = /block|revoke|rotate|rate.?limit|quarantine|sinkhole|disable|watchlist|reset|purge|remove|untick|restrict|fence|gate|force|suspend|denied|deny/i
+
+function actionDoctrine(action: string): 'reversible' | 'disruptive' {
+  return REVERSIBLE_RE.test(action) ? 'reversible' : 'disruptive'
+}
+
+function ResponseDesk({ a, busy, onRun }: { a: AlertView; busy: boolean; onRun: (action: Record<string, unknown>) => Promise<void> | void }) {
+  const plan = a.evidence?.response
+  const done = a.status === 'Resolved'
+  if (!plan) return null
+
+  const phases = [
+    { key: 'contain' as const, label: 'Contain', list: plan.contain ?? [], blurb: 'Stop the bleeding — reversible actions first.' },
+    { key: 'eradicate' as const, label: 'Eradicate', list: plan.eradicate ?? [], blurb: 'Remove the root cause — after the blast radius is contained.' },
+    { key: 'recover' as const, label: 'Recover', list: plan.recover ?? [], blurb: 'Restore + verify — only after eradication began.' },
+  ]
+
+  // phase sequencing: counts of executed actions per phase
+  const countDone = (list: string[]) => list.filter((c) => a.containment.includes(c)).length
+  const containDone = countDone(plan.contain ?? [])
+  const eradicateDone = countDone(plan.eradicate ?? [])
+
+  return (
+    <div className="mb-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Response Desk (simulated)</span>
+        <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">
+          {phases.map((p) => `${p.label.toLowerCase()} ${countDone(p.list)}/${p.list.length}`).join(' · ')}
+        </span>
+      </div>
+      {phases.map((phase, pi) => {
+        const gated =
+          phase.key === 'eradicate' && containDone === 0 ? 'Contain before you eradicate — stop the active blast radius first.' :
+          phase.key === 'recover' && eradicateDone === 0 ? 'Eradication has not begun — recovery before removal just re-infects.' :
+          null
+        const executed = countDone(phase.list)
+        return (
+          <div key={phase.key} className={cn('rounded border px-2 py-1.5', executed === phase.list.length && phase.list.length ? 'border-sd-mint/25 bg-sd-mint/[0.03]' : 'border-sd-line bg-sd-surface/40')}>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={cn('rounded px-1.5 py-px font-mono text-[9px] font-bold',
+                phase.key === 'contain' ? 'bg-sd-orange-btn/15 text-sd-orange-text' : phase.key === 'eradicate' ? 'bg-sd-sevhigh-btn/15 text-sd-sevhigh-text' : 'bg-sd-mint/15 text-sd-mint-text')}>
+                {pi + 1}·{phase.label.toUpperCase()}
+              </span>
+              <span className="text-[9.5px] text-sd-sec-mid">{phase.blurb}</span>
+              <span className="ml-auto font-mono text-[9px] text-sd-sec-dim">{executed}/{phase.list.length}</span>
+            </div>
+            <div className="mt-1 space-y-1">
+              {phase.list.map((c, i) => {
+                const isDone = a.containment.includes(c)
+                const doctrine = actionDoctrine(c)
+                return (
+                  <button
+                    key={i}
+                    disabled={busy || done || isDone || !!gated}
+                    onClick={() => void onRun({ type: 'contain', alertId: a.id, action: c, phase: phase.key })}
+                    title={gated ?? (doctrine === 'reversible' ? 'Reversible-first doctrine: this action can be undone cleanly' : 'Disruptive action: expect operational impact — verify before executing')}
+                    className={cn(
+                      'flex w-full items-start gap-2 rounded border px-2 py-1.5 text-left text-[11px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+                      isDone ? 'border-sd-mint/30 bg-sd-mint/5 text-sd-mint-text' : gated ? 'border-sd-line/50 bg-sd-surface/30 text-sd-sec-dim' : 'border-sd-line bg-sd-surface/50 text-sd-sec hover:border-sd-orange-btn/50 hover:text-sd-orange-text',
+                    )}
+                  >
+                    {isDone ? <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint" /> : <Crosshair className="mt-0.5 h-3 w-3 shrink-0 text-sd-sec-dim" />}
+                    <span className="min-w-0">{c}</span>
+                    {!isDone ? (
+                      <span className={cn('ml-auto shrink-0 rounded px-1 py-px font-mono text-[8px] font-bold uppercase',
+                        doctrine === 'reversible' ? 'bg-sd-cobalt/10 text-sd-cobalt-fixed-text' : 'bg-sd-sevhigh-btn/10 text-sd-sevhigh-text')}>
+                        {doctrine}
+                      </span>
+                    ) : (
+                      <span className="ml-auto shrink-0 font-mono text-[9px] uppercase">done</span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+            {gated ? (
+              <p className="mt-1 rounded bg-sd-sevhigh-btn/[0.06] px-1.5 py-1 text-[9.5px] leading-snug text-sd-sevhigh">
+                {phase.key === 'eradicate' ? 'Locked' : 'Locked'} — {gated}
+              </p>
+            ) : null}
+          </div>
+        )
+      })}
+      {plan.escalate ? (
+        <p className="rounded bg-sd-surface/60 px-2 py-1 text-[9.5px] leading-relaxed text-sd-sec-mid">
+          <span className="font-bold text-sd-sevhigh-text">Escalation trigger:</span> {plan.escalate}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 function ActionsPane({ alert: a }: { alert: AlertView }) {
   const { act, guideMode } = useSoc(useShallow((s) => ({ act: s.act, guideMode: s.guideMode })))
   const [tier, setTier] = useState('1')
@@ -515,7 +625,6 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
   const checklistDone = a.checklistDone.length
   const containmentDone = a.containment.length
   const containmentTotal = a.evidence?.response?.contain?.length ?? 0
-
   async function run(action: Record<string, unknown>) {
     if (busy) return
     setBusy(true)
@@ -729,29 +838,7 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
         'Containment on a false positive costs XP — verify first, then act. Escalating a Critical TP to IR/CSIRT earns bonus XP; over-escalating benign noise burns emergency capacity.',
         <>
           {a.evidence && !done ? (
-            <div className="mb-3">
-              <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Containment (simulated)</div>
-              <div className="space-y-1">
-                {a.evidence.response.contain.map((c, i) => {
-                  const executed = a.containment.includes(c)
-                  return (
-                    <button
-                      key={i}
-                      disabled={busy || done || executed}
-                      onClick={() => void run({ type: 'contain', alertId: a.id, action: c })}
-                      className={cn(
-                        'flex w-full items-start gap-2 rounded border px-2.5 py-1.5 text-left text-[11px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
-                        executed ? 'border-sd-mint/30 bg-sd-mint/5 text-sd-mint-text' : 'border-sd-line bg-sd-surface/50 text-sd-sec hover:border-sd-orange-btn/50 hover:text-sd-orange-text',
-                      )}
-                    >
-                      {executed ? <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint" /> : <Crosshair className="mt-0.5 h-3 w-3 shrink-0 text-sd-sec-dim" />}
-                      <span>{c}</span>
-                      {executed ? <span className="ml-auto shrink-0 font-mono text-[9px] uppercase">done</span> : null}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
+            <ResponseDesk a={a} busy={busy} onRun={run} />
           ) : null}
           <Select value={tier} onValueChange={setTier} disabled={busy || done}>
             <SelectTrigger className="h-8 w-full border-sd-line-soft bg-sd-surface text-xs"><SelectValue /></SelectTrigger>
@@ -761,6 +848,12 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
               <SelectItem value="3" className="text-xs">CSIRT — Emergency (opens incident)</SelectItem>
             </SelectContent>
           </Select>
+          {/* v602: the handoff preview — what the escalation carries */}
+          {!done ? (
+            <p className="mt-1 rounded bg-sd-surface/60 px-2 py-1 text-[9.5px] leading-relaxed text-sd-sec-mid">
+              Handoff packet: <span className="font-semibold text-sd-sec-strong">{a.classification ?? 'UNCLASSIFIED — classify before escalating'}</span> · {a.severity} · {a.containment.length} response action(s) executed{a.closureSummary ? ' · closure summary attached' : ''}.
+            </p>
+          ) : null}
           <Button
             variant="outline" size="sm" disabled={busy || done} onClick={() => void run({ type: 'escalate', alertId: a.id, tier: parseInt(tier) })}
             className="mt-1.5 h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-orange-btn/60 hover:text-sd-orange-ink"
@@ -770,12 +863,47 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
         </>,
       )}
 
-      {/* 4 · resolve */}
+      {/* 4 · resolve — v602: the closure contract gate */}
       {stepShell(4, 'Resolve', CheckCircle2, steps[3]!.state, steps[3]!.chip,
         'Closures without disposition destroy triage-quality data — classify first.',
         <>
           {!done ? (
             <>
+              {/* v602: the closure contract — the response plan's closure
+                  requirements as checkable items; a TP-classified alert
+                  resolves only when every requirement is ticked */}
+              {a.evidence?.response?.closure && a.classification === 'True Positive' ? (
+                <div className="mb-2 rounded border border-sd-cobalt/20 bg-sd-cobalt/[0.03] px-2 py-1.5">
+                  <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-sd-cobalt-fixed-text">
+                    <ListChecks className="h-3 w-3" /> Closure contract (tick all to resolve)
+                    <span className="ml-auto font-mono">{(a.closureChecks ?? []).length}/{a.evidence.response.closure.split(/: |\. /).length}</span>
+                  </div>
+                  <div className="mt-1 space-y-1">
+                    {a.evidence.response.closure
+                      .replace(/^Closure requires:?\s*/i, '')
+                      .split(/, (?=[a-z])|\./)
+                      .map((s) => s.trim())
+                      .filter((s) => s.length > 3)
+                      .map((req, i) => {
+                        const ticked = (a.closureChecks ?? []).includes(req)
+                        return (
+                          <button
+                            key={i}
+                            disabled={busy}
+                            onClick={() => void run({ type: 'closure-check', alertId: a.id, item: req })}
+                            className={cn(
+                              'flex w-full items-start gap-1.5 rounded px-1.5 py-1 text-left text-[10px] leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+                              ticked ? 'bg-sd-mint/10 text-sd-mint-text' : 'text-sd-sec-mid hover:bg-sd-surface/70 hover:text-sd-sec',
+                            )}
+                          >
+                            {ticked ? <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-sd-mint" /> : <Circle className="mt-0.5 h-3 w-3 shrink-0 text-sd-sec-dim" />}
+                            <span>{req}</span>
+                          </button>
+                        )
+                      })}
+                  </div>
+                </div>
+              ) : null}
               <Textarea
                 value={summary} onChange={(e) => setSummary(e.target.value)} rows={3}
                 placeholder="Closure summary (30+ chars): what happened, what you did, outcome."
@@ -791,13 +919,19 @@ function ActionsPane({ alert: a }: { alert: AlertView }) {
             </>
           ) : null}
           <Button
-            variant="outline" size="sm" disabled={busy || done || !a.classification} onClick={() => void run({ type: 'resolve', alertId: a.id })}
+            variant="outline" size="sm"
+            disabled={busy || done || !a.classification
+              || (a.classification === 'True Positive' && !!(a.evidence?.response?.closure) && (a.closureChecks ?? []).length < (a.evidence!.response!.closure!.replace(/^Closure requires:?\s*/i, '').split(/, (?=[a-z])|\./).map((s: string) => s.trim()).filter((s: string) => s.length > 3).length))}
+            onClick={() => void run({ type: 'resolve', alertId: a.id })}
             className={cn('h-8 w-full justify-start gap-2 border-sd-line-soft bg-sd-surface text-xs', !done && 'hover:border-sd-mint/60 hover:text-sd-mint-text')}
           >
             <CheckCircle2 className="h-3.5 w-3.5" /> {done ? 'Resolved' : 'Mark resolved'}
           </Button>
           {!a.classification && !done ? (
             <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-dim">Requires classification first.</p>
+          ) : null}
+          {a.classification === 'True Positive' && !done && a.evidence?.response?.closure && (a.closureChecks ?? []).length === 0 ? (
+            <p className="mt-1 text-[10px] leading-relaxed text-sd-sec-dim">True-positive closures tick the closure contract above — it is what the next analyst inherits.</p>
           ) : null}
           {done ? <div className="mt-2"><ScoreCard a={a} /></div> : null}
         </>,
@@ -986,26 +1120,17 @@ function PracticeButton({ alertId }: { alertId: string }) {
 // ---------------- main view ----------------
 
 export function TriageView() {
+  // Part 1.4: shallow field pick — the view still sees everything it uses,
+  // but an unrelated store set() (e.g. netHistory ring churn) no longer
+  // re-renders the whole 1,200-line triage tree.
   const { alerts, selectedAlertId, selectAlert, triageFilter, setTriageFilter, progress, act, triageNavStack, pushTriageNav, popTriageNav, queueSearch, setQueueSearch, pushNotif, seatMode, estateMode, autoFeed, refresh, guideMode } = useSoc(
     useShallow((s) => ({
-      alerts: s.alerts,
-      selectedAlertId: s.selectedAlertId,
-      selectAlert: s.selectAlert,
-      triageFilter: s.triageFilter,
-      setTriageFilter: s.setTriageFilter,
-      progress: s.progress,
-      act: s.act,
-      triageNavStack: s.triageNavStack,
-      pushTriageNav: s.pushTriageNav,
-      popTriageNav: s.popTriageNav,
-      queueSearch: s.queueSearch,
-      setQueueSearch: s.setQueueSearch,
-      pushNotif: s.pushNotif,
-      seatMode: s.seatMode,
-      estateMode: s.estateMode,
-      autoFeed: s.autoFeed,
-      refresh: s.refresh,
-      guideMode: s.guideMode,
+      alerts: s.alerts, selectedAlertId: s.selectedAlertId, selectAlert: s.selectAlert,
+      triageFilter: s.triageFilter, setTriageFilter: s.setTriageFilter, progress: s.progress,
+      act: s.act, triageNavStack: s.triageNavStack, pushTriageNav: s.pushTriageNav,
+      popTriageNav: s.popTriageNav, queueSearch: s.queueSearch, setQueueSearch: s.setQueueSearch,
+      pushNotif: s.pushNotif, seatMode: s.seatMode, estateMode: s.estateMode,
+      autoFeed: s.autoFeed, refresh: s.refresh, guideMode: s.guideMode,
     })),
   )
   const search = queueSearch

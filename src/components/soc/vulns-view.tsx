@@ -32,7 +32,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { VulnBriefData } from '@/lib/soc/ai-tasks'
+import type {  VulnBriefData  } from '@/lib/soc/ai-task-types'
 
 type Tab = 'overview' | 'findings' | 'assets' | 'scans'
 
@@ -844,8 +844,8 @@ function FindingsTab({ onOpenFinding }: { onOpenFinding: (id: string) => void })
           severity + KEV facet chips with live counts, click-to-sort
           columns, expandable inspection drawers, 44px touch rows */}
       <DataTable
-        pageSize={40}
         rows={rows}
+        pageSize={40}
         columns={columns}
         facets={facets}
         getRowId={(f) => f.id}

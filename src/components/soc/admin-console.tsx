@@ -55,6 +55,7 @@ interface ConsoleGuestLink {
   id: string; label: string; note: string | null; maxUses: number; usedCount: number; usesLeft: number
   expiresAt: string; revokedAt: string | null; lastUsedAt: string | null; createdAt: string
   status?: string; connectedSessions?: number
+  allowedModules?: string[] | null
   sessions?: Array<{ guestUserId: string; guestName: string; connectedAt: string; lastSeenAt: string; expiresAt: string }>
 }
 
@@ -130,6 +131,7 @@ export function AdminConsole() {
   const [guestLinks, setGuestLinks] = useState<ConsoleGuestLink[] | null>(null)
   const [feedbackItems, setFeedbackItems] = useState<ConsoleFeedbackItem[] | null>(null)
   const [feedbackUnread, setFeedbackUnread] = useState(0)
+  const [fixturesHidden, setFixturesHidden] = useState(0)
   const [analytics, setAnalytics] = useState<ConsoleAnalytics | null>(null)
   const [system, setSystem] = useState<ConsoleSystem | null>(null)
   const [peopleReport, setPeopleReport] = useState<Record<string, unknown> | null>(null)
@@ -154,8 +156,9 @@ export function AdminConsole() {
   const loadLearners = useCallback(async () => {
     setBusy(true); setMsg(null)
     try {
-      const j = (await api('learners')) as { users?: ConsoleUser[] }
+      const j = (await api('learners')) as { users?: ConsoleUser[]; fixturesHidden?: number }
       setUsers(j.users ?? [])
+      setFixturesHidden(typeof j.fixturesHidden === 'number' ? j.fixturesHidden : 0)
     } catch (e) { setMsg(`learner list failed: ${String(e).slice(0, 100)}`) } finally { setBusy(false) }
   }, [api])
 
@@ -375,6 +378,11 @@ export function AdminConsole() {
           <p className="mt-1.5 font-mono text-[9px] text-sd-sec-dim">
             the user-management actions (disable/enable, reset password, promote/demote, revoke sessions) live in the Learners &amp; sessions panel — one surface per concern, all audit-logged
           </p>
+          {fixturesHidden > 0 ? (
+            <p className="mt-1 font-mono text-[9px] text-sd-sec-dim" data-testid="fixtures-hidden-note">
+              {fixturesHidden} test fixture account{fixturesHidden === 1 ? '' : 's'} (@example.test — the authed test harness, never a real operator) hidden from this list and the CSV export
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -674,7 +682,7 @@ function Drilldown({ record, onClose }: { record: LearnerRecord; onClose: () => 
     <div className="mb-4 rounded-lg border border-sd-cobalt/50 bg-sd-cobalt/5 p-3" data-testid="learner-drilldown" role="dialog" aria-label={`Full record for ${id.username}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 bg-sd-cobalt/15 text-[12px] font-extrabold text-sd-cobalt-text" style={{ borderColor: `var(--color-${id.avatar.color})`, color: `var(--color-${id.avatar.color})` }} aria-hidden>{id.avatar.initials}</span>
+          <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-${id.avatar.color} bg-${id.avatar.color}/15 text-[12px] font-extrabold text-${id.avatar.color}`} aria-hidden>{id.avatar.initials}</span>
           <div>
             <div className="flex items-center gap-1.5 text-[13px] font-bold">
               {id.displayName ?? id.username}
@@ -744,7 +752,7 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
   return (
     <div>
       <p className="mb-2 text-[11px] leading-relaxed text-sd-sec">
-        Guest profile links are separate from public profile links. Each guest gets full learner-level access to check all modules/features as an isolated temporary Guest profile/session (never admin; no admin console, certificates, export or public profile), 7-day default expiry, limited uses. End link disconnects connected guest browsers immediately.
+        Guest profile links are separate from public profile links. Each guest gets full learner-level access to check all modules/features as an isolated temporary Guest profile/session (never admin; no admin console, certificates, export or public profile), 7-day default expiry, limited uses. End link disconnects connected guest browsers immediately. Leave “Limit modules” empty for full access — name modules only to restrict a specific link.
       </p>
       <div className="mb-3 grid gap-2 rounded-lg border border-sd-line-soft bg-sd-surface p-3 sm:grid-cols-2">
         <label className="block">
@@ -764,8 +772,9 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
           <input type="number" min={1} max={720} value={expiresHours} onChange={(e) => setExpiresHours(e.target.value)} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
         </label>
         <label className="block sm:col-span-2">
-          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Limit modules (optional, empty = ALL modules)</span>
-          <input value={limitModules} onChange={(e) => setLimitModules(e.target.value)} placeholder="e.g. triage, academy, training" maxLength={200} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
+          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-sd-sec-mid">Limit modules (optional — empty = ALL modules)</span>
+          <input value={limitModules} onChange={(e) => setLimitModules(e.target.value)} placeholder="e.g. academy, triage, training — from: dashboard, triage, incidents, network, intel, vulns, playbooks, terminal, academy, career, training, detections, sigma, frameworks, aar, hunt, mail, coldcase, interview" maxLength={300} className="h-8 w-full rounded-md border border-sd-line-soft bg-sd-base px-2 text-[11.5px]" />
+          <span className="mt-1 block text-[9.5px] text-sd-sec-dim">Server-enforced per request: module APIs and module actions outside the limit answer 403 for guests on this link. Unknown ids are ignored.</span>
         </label>
         <div className="sm:col-span-2">
           <Button
@@ -773,14 +782,13 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
             disabled={creating || !label.trim()}
             onClick={async () => {
               setCreating(true); setMsg(null); setCreatedUrl(null)
-              const parsedModules = limitModules.split(',').map((s) => s.trim()).filter(Boolean)
               const { ok, status, j } = await post({
                 action: 'guest-link-create',
                 label: label.trim(),
                 note: note.trim() || null,
                 maxUses: Number(maxUses) || 1,
                 expiresInHours: Number(expiresHours) || 168,
-                ...(parsedModules.length ? { allowedModules: parsedModules } : {}),
+                allowedModules: limitModules.trim() ? limitModules.split(',').map((s) => s.trim()).filter(Boolean) : null,
               })
               if (ok) {
                 setCreatedUrl(String(j.url ?? ''))
@@ -832,6 +840,9 @@ function GuestLinksTab({ links, reload, post, setMsg }: {
                   <p className="mt-1 font-mono text-[10px] text-sd-cobalt-text">Limited modules: {allowedMods.join(', ')}</p>
                 ) : null}
                 {gl.note ? <p className="mt-1 text-[10.5px] text-sd-sec-mid">{gl.note}</p> : null}
+                {gl.allowedModules?.length
+                  ? <p className="mt-1 font-mono text-[10px] text-sd-orange-ink" data-testid="guest-link-limits">Limited modules: {gl.allowedModules.join(', ')}</p>
+                  : <p className="mt-1 font-mono text-[9.5px] text-sd-sec-dim">module limit: none — full access to check all things</p>}
                 {gl.sessions?.length ? (
                   <ul className="mt-1.5 space-y-1">
                     {gl.sessions.map((s) => (

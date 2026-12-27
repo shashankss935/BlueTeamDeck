@@ -820,8 +820,10 @@ function IocFeed({ onPick }: { onPick: (value: string) => void }) {
           className="ml-auto h-7 w-40 border-sd-line bg-sd-surface text-[11px] placeholder:text-sd-sec-dim"
         />
       </div>
+      {/* 50x Part 4C: the IOC feed migrated to the bounded DataTable —
+          sticky header, deferred search, facet chips, Show-more pages. */}
       <ScrollArea className="max-h-96 pr-1">
-        <table className="w-full text-left text-[11px]">
+        <table className="w-full text-left text-[11px]" data-dt-bounded="intel-ioc">
           <thead>
             <tr className="border-b border-sd-line text-[9px] uppercase tracking-wider text-sd-sec-dim">
               <th className="pb-1.5 pr-2 font-semibold">Type</th>

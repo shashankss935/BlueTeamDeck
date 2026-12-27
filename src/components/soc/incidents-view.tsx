@@ -31,7 +31,7 @@ import type { AlertEntity, TimelineEvent, Severity } from '@/lib/soc/shared/ids'
 import { incidentReportMd, downloadText } from '@/lib/soc/report-export'
 import { incidentSlaState, incidentMttaMin, incidentMttrMin, fmtSlaMin, slaTone } from '@/lib/soc/sla'
 import { useAiTask } from './ai/ai-kit'
-import type { IncidentNarrativeData } from '@/lib/soc/ai-tasks'
+import type {  IncidentNarrativeData  } from '@/lib/soc/ai-task-types'
 
 function PhaseStepper({ inc }: { inc: Incident }) {
   return (

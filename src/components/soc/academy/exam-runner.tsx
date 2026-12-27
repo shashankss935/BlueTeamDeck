@@ -30,7 +30,7 @@ import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
 import { Panel } from '../bits'
 import { AiButton, AiPanel, useAiTask } from '../ai/ai-kit'
-import type { QuizCoachData } from '@/lib/soc/ai-tasks'
+import type {  QuizCoachData  } from '@/lib/soc/ai-task-types'
 import { PbqCard, PBQ_TYPE_META, type PbqAnswers } from './pbq-renderers'
 import { studyPlanFor } from '@/lib/soc/academy-exam-remediation'
 import {

@@ -38,7 +38,7 @@ import {
 import { metaForKey } from '@/lib/soc/shared/evidence'
 import { TollConsole, FrameworkDrill } from './framework-exercises'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { FrameworkTutorData } from '@/lib/soc/ai-tasks'
+import type {  FrameworkTutorData  } from '@/lib/soc/ai-task-types'
 import { TRAINING_CATEGORIES, difficultySpec, lengthSpec, modeSpec } from '@/lib/soc/training/types'
 import { levelsForKey } from '@/lib/soc/shared/level-fit'
 import type { AnalystLevel, TrainingSelection } from '@/lib/soc/training/types'

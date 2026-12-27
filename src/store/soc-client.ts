@@ -70,7 +70,7 @@ export interface IntelSeed { value: string; from: string }
 interface EngineStatus {
   connected: boolean
   /** v65: has EVER connected this page session — distinguishes
-n   *  "engine not running / starting" from "connection dropped, reconnecting" */
+   *  "engine not running / starting" from "connection dropped, reconnecting" */
   everConnected: boolean
   /** v203.3: the /engine/ proxy answered its deliberate serverless
    *  short-circuit (503 + `x-soc-engine: unavailable`) — this host has NO
@@ -278,7 +278,15 @@ let firstRefreshDone = false
 // top of the action patch (it would visually revert the just-completed action
 // for up to one poll interval and let the user double-submit).
 let actionEpoch = 0
+
+// 50x-upgrade (Part 1.5): the last /api/soc/state content tag — powers the
+// conditional 304 poll. Browser-only; cleared on account switch/logout so a
+// new actor can never inherit a stale snapshot tag (the reload below already
+// wipes module state, this covers the same-session re-init path).
 let lastStateEtag: string | null = null
+
+// Part 1.3: in-flight mutation dedup keys (type:target). Bounded by nature —
+// keys live only for the duration of one request.
 const inFlightActions = new Set<string>()
 
 function drainVmEvents(vm: VmWireState, pushNotif: (sev: 'ok' | 'info' | 'crit', title: string) => void): void {
@@ -587,6 +595,7 @@ export const useSoc = create<SocState>((set, get) => ({
         // and reload once so no mounted state from the old account
         // (admin included) can hydrate into this account.
         const switched = bindAccountBrowserCache(d?.user?.id ?? null)
+        if (switched) lastStateEtag = null
         set({ user: d?.user ?? null, authReady: true })
         if (switched && typeof window !== 'undefined') {
           try {
@@ -924,6 +933,11 @@ export const useSoc = create<SocState>((set, get) => ({
       const lane = new URLSearchParams()
       lane.set('seat', get().seatMode || 'MIXED')
       lane.set('estate', get().estateMode || 'all_rotating')
+      // 50x-upgrade (Part 1.5): conditional poll — send the last ETag so an
+      // UNCHANGED snapshot answers 304 (~0 bytes) instead of re-shipping the
+      // full ~171 KB JSON every 10 s. The tag is a content hash minted per
+      // response; it is browser-only state, never a credential, and the
+      // account-switch/logout cache clear resets it.
       const stateHeaders: Record<string, string> = { 'x-btd-guide-mode': get().guideMode || 'guided' }
       if (lastStateEtag) stateHeaders['if-none-match'] = lastStateEtag
       const r = await fetch(`/api/soc/state?${lane.toString()}`, {
@@ -931,6 +945,11 @@ export const useSoc = create<SocState>((set, get) => ({
         headers: stateHeaders,
       })
       clearTimeout(abortTimer)
+      const etag = r.headers.get('etag')
+      if (etag) lastStateEtag = etag
+      // 304 Not Modified: the snapshot is byte-identical to what this browser
+      // already holds — nothing to merge, the poll cost ~headers only.
+      if (r.status === 304) return
       // v223 (AUTH WALL): a 401 mid-work means the session ended — save
       // the current view as the return target and hand the visitor to the
       // login page with a clear message. The next successful login
@@ -1015,7 +1034,15 @@ export const useSoc = create<SocState>((set, get) => ({
   },
 
   act: async (action) => {
-    const idemKey = JSON.stringify(action)
+    // 50x-upgrade (Part 1.3): transport-level duplicate-submit guard —
+    // an IDENTICAL mutation (same type + alert/incident target) already in
+    // flight is dropped instead of double-firing. The caller's own busy
+    // flags stay the first line of defence; this covers the slow-tap /
+    // double-click window and stalled-network re-clicks. The key is
+    // deterministic from the action shape (never a secret, safe to log).
+    const idemKey = typeof action?.type === 'string'
+      ? `${action.type}:${(action as { alertId?: string }).alertId ?? (action as { incidentId?: string }).incidentId ?? ''}`
+      : 'unknown'
     if (inFlightActions.has(idemKey)) return null
     inFlightActions.add(idemKey)
     try {
@@ -1026,6 +1053,12 @@ export const useSoc = create<SocState>((set, get) => ({
           ? { ...action, guideMode: (action as { guideMode?: string }).guideMode ?? get().guideMode }
           : action),
       })
+      if (!r.ok) {
+        // honest rollback path: the server refused (401/403/400/500) — surface
+        // via the bell; the optimistic busy-flags in the UI release on return.
+        get().pushNotif('crit', 'Action was not applied — the platform refused it. Check the alert state.')
+        return null
+      }
       const res = (await r.json()) as ActionResponse
       // merge deltas
       const patch: Partial<SocState> = {}
@@ -1065,6 +1098,8 @@ export const useSoc = create<SocState>((set, get) => ({
       get().pushNotif('crit', 'Action failed — is the platform restarting?')
       return null
     } finally {
+      // Part 1.3: always release the in-flight key — a refused/failed action
+      // must not permanently block the button that sent it.
       inFlightActions.delete(idemKey)
     }
   },

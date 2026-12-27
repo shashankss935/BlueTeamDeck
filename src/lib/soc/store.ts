@@ -66,9 +66,13 @@ export interface PlatformAlert extends EngineAlert {
   peerOpened: boolean         // opened a correlated campaign peer
   checklistDone: string[]     // evidence-collection checklist items ticked
   containment: string[]       // containment actions executed in the simulation
+  /* v602 Response Desk: closure-requirement items the analyst ticked
+   * on the response plan's closure contract (derived server-side from
+   * evidence.response.closure; the resolve gate reads this). Optional:
+   * alerts created before v602 have no field and read as empty. */
+  closureChecks?: string[]
   severityAdjust?: SeverityAdjust
   closureSummary?: string
-  closureChecks?: string[]
   investigationScore?: ScoreBreakdown
   classificationCorrect?: boolean  // v13: server-judged — replaces client-side `classification === groundTruth`
   /* v215 BATCH 2 (B5): the guide-mode contract on the alert — hint
@@ -1608,19 +1612,7 @@ export function checkListItem(alertId: string, item: string): ActionResult {
   }
 }
 
-export type ResponsePhase = 'contain' | 'eradicate' | 'recover'
-
-const PHASE_LABEL: Record<ResponsePhase, string> = {
-  contain: 'Containment',
-  eradicate: 'Eradication',
-  recover: 'Recovery',
-}
-
-export async function executeContainment(
-  alertId: string,
-  action: string,
-  phase: ResponsePhase = 'contain',
-): Promise<ActionResult> {
+export async function executeContainment(alertId: string, action: string, phase: 'contain' | 'eradicate' | 'recover' = 'contain'): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
   // v75: background shift window — any work action arms it
@@ -1629,10 +1621,13 @@ export async function executeContainment(
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
   if (a.containment.includes(action)) return { ok: false, message: 'Action already executed' }
-  const label = PHASE_LABEL[phase] ?? 'Containment'
   const now = new Date().toISOString()
   a.containment.push(action)
-  a.timeline.push({ at: now, by: 'you', text: `${label}: ${action}` })
+  // v602 Response Desk: the phase label rides the timeline (grading reads
+  // a.containment identically for every phase — an eradication on a false
+  // positive is an operational overreaction exactly like a containment).
+  const phaseLabel = phase === 'eradicate' ? 'Eradication' : phase === 'recover' ? 'Recovery' : 'Containment'
+  a.timeline.push({ at: now, by: 'you', text: `${phaseLabel}: ${action}` })
   touchLiveState()
   // v13: verdict never disclosed pre-classification — disruptive actions on an
   // unverified alert are penalized with process feedback, not the answer.
@@ -1641,48 +1636,44 @@ export async function executeContainment(
     await persistProfile()
     return {
       ok: true, kind: 'info', xpDelta: -2, alert: a,
-      message: `${label} executed on an UNCLASSIFIED alert (-2 XP). Verify evidence first — disruptive action before verification is a documented SOC process error.`,
+      message: `Containment executed on an UNCLASSIFIED alert (-2 XP). Verify evidence first — disruptive action before verification is a documented SOC process error.`,
     }
   }
   if (a.groundTruth === 'True Positive') {
     s.progress.xp += 5
     await persistProfile()
-    return { ok: true, kind: 'good', xpDelta: 5, alert: a, message: `${label} executed (+5 XP): ${action}` }
+    return { ok: true, kind: 'good', xpDelta: 5, alert: a, message: `${phaseLabel} executed (+5 XP): ${action}` }
   }
   s.progress.xp = Math.max(0, s.progress.xp - 3)
   await persistProfile()
   return {
     ok: true, kind: 'bad', xpDelta: -3, alert: a,
-    message: `${label} executed but your classification (${a.classification}) says this is ${a.groundTruth} — disruptive action on a non-malicious alert has operational cost. -3 XP`,
+    message: `Response action executed but your classification (${a.classification}) says this is ${a.groundTruth} — disruptive action on a non-malicious alert has operational cost. -3 XP`,
   }
 }
 
+/* v602 Response Desk — the closure gate. The response plan's closure
+ * contract (evidence.response.closure) becomes checkable requirements:
+ * the analyst ticks each one as satisfied, and the resolve gate checks
+ * the ticks before accepting a closure summary. Server-side only bookkeeping
+ * of the learner's own record — no grading impact, no XP cost. */
 export async function toggleClosureCheck(alertId: string, item: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
-  armShiftOnWork(s)
   const a = s.alerts.get(alertId)
   if (!a) return { ok: false, message: 'Alert not found' }
   if (a.status === 'Resolved') return { ok: false, message: 'Alert already resolved' }
-  const clean = item.trim()
-  if (!clean) return { ok: false, message: 'Closure requirement cannot be empty' }
-  const list = a.closureChecks ?? []
-  const idx = list.indexOf(clean)
-  const ticked = idx === -1
-  if (ticked) list.push(clean)
-  else list.splice(idx, 1)
-  a.closureChecks = list
-  a.timeline.push({
-    at: new Date().toISOString(),
-    by: 'you',
-    text: ticked ? `Closure requirement ticked: ${clean}` : `Closure requirement unticked: ${clean}`,
-  })
+  if (!a.closureChecks) a.closureChecks = []
+  const i = a.closureChecks.indexOf(item)
+  if (i >= 0) a.closureChecks.splice(i, 1)
+  else a.closureChecks.push(item)
+  const on = i < 0
+  a.timeline.push({ at: new Date().toISOString(), by: 'you', text: `Closure requirement ${on ? 'ticked' : 'unticked'}: ${item}` })
   touchLiveState()
+  await persistProfile()
   return {
-    ok: true,
-    kind: 'good',
-    alert: a,
-    message: ticked ? `Closure requirement ticked: ${clean}` : `Closure requirement unticked: ${clean}`,
+    ok: true, kind: 'info', xpDelta: 0, alert: a,
+    message: `Closure requirement ${on ? 'ticked' : 'unticked'}: ${item}`,
   }
 }
 
@@ -2224,12 +2215,20 @@ interface VmRuntimeFinding {
   active: boolean
 }
 
-/** Resolve catalog + persisted overrides into authoritative runtime findings. */
+/** Resolve catalog + persisted overrides into authoritative runtime findings.
+ * 50x-upgrade (Part 1.5): `now` anchors to the UTC DAY floor — finding ages
+ * are day-granular by design (ageDays), so second-level wall-clock churn
+ * here made every /api/soc/state snapshot byte-different and defeated the
+ * ETag/304 conditional poll for zero informational gain. Day-anchoring
+ * keeps ages honest across midnight while making consecutive polls within
+ * a day byte-stable. */
+function vmDayAnchor(): Date {
+  const d = new Date()
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+}
 function vmRuntime(): VmRuntimeFinding[] {
   const s = store()
-  const now = new Date()
-  const utcDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-  return buildFindings(utcDay).map((cat) => {
+  return buildFindings(vmDayAnchor()).map((cat) => {
     const ini = cat.finding.initial
     const ov = s.vm.findingState[cat.finding.id]
     return {
@@ -2378,7 +2377,9 @@ function vmToWire(rf: VmRuntimeFinding): VmFindingWire {
   const c = cat.check
   const a = cat.asset
   const firstSeen = rf.discoveredAt ?? cat.finding.firstSeen
-  const ageDays = Math.round(((Date.now() - new Date(firstSeen).getTime()) / 86400000) * 10) / 10
+  // Part 1.5: age derived from the same day anchor as buildFindings — the
+  // value is day-granular, so this keeps vmToWire byte-stable across polls.
+  const ageDays = Math.round(((vmDayAnchor().getTime() - new Date(firstSeen).getTime()) / 86400000) * 10) / 10
   return {
     id: cat.finding.id,
     checkId: c.id,
@@ -2557,7 +2558,7 @@ function seedScanHistory(): void {
   const s = store()
   if (s.vm.scansSeeded) return
   s.vm.scansSeeded = true
-  const cats = buildFindings(new Date())
+  const cats = buildFindings(vmDayAnchor())
   const mk = (id: string, zone: string, type: VmScanType, daysAgo: number): VmScanRun => {
     const targetAssets = VM_ASSETS.filter((a) => a.zone === zone).map((a) => a.id)
     const started = Date.now() - daysAgo * 86400000
@@ -2592,7 +2593,7 @@ async function checkVmAchievements(): Promise<void> {
 export async function vmAssign(findingId: string, team: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
-  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  const cat = buildFindings(vmDayAnchor()).find((c) => c.finding.id === findingId)
   if (!cat) return { ok: false, message: 'Finding not found' }
   const ov = vmOverrideFor(cat)
   if (isResolved(ov.status ?? 'Open')) return { ok: false, kind: 'bad', message: 'This finding is closed — assignment no longer applies.' }
@@ -2612,7 +2613,7 @@ export async function vmAssign(findingId: string, team: string): Promise<ActionR
 export async function vmSetStatus(findingId: string, status: VmStatus): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
-  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  const cat = buildFindings(vmDayAnchor()).find((c) => c.finding.id === findingId)
   if (!cat) return { ok: false, message: 'Finding not found' }
   const ov = vmOverrideFor(cat)
   const cur = ov.status ?? 'Open'
@@ -2643,7 +2644,7 @@ export async function vmSetStatus(findingId: string, status: VmStatus): Promise<
 
 export async function vmNote(findingId: string, text: string): Promise<ActionResult> {
   await loadPersisted()
-  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  const cat = buildFindings(vmDayAnchor()).find((c) => c.finding.id === findingId)
   if (!cat) return { ok: false, message: 'Finding not found' }
   const t = text.trim()
   if (!t) return { ok: false, message: 'Empty note.' }
@@ -2656,7 +2657,7 @@ export async function vmNote(findingId: string, text: string): Promise<ActionRes
 export async function vmRiskAccept(findingId: string, justification: string, days: number, approver: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
-  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  const cat = buildFindings(vmDayAnchor()).find((c) => c.finding.id === findingId)
   if (!cat) return { ok: false, message: 'Finding not found' }
   const ov = vmOverrideFor(cat)
   const cur = ov.status ?? 'Open'
@@ -2678,7 +2679,7 @@ export async function vmRiskAccept(findingId: string, justification: string, day
 export async function vmFalsePositive(findingId: string, justification: string): Promise<ActionResult> {
   await loadPersisted()
   const s = store()
-  const cat = buildFindings(new Date()).find((c) => c.finding.id === findingId)
+  const cat = buildFindings(vmDayAnchor()).find((c) => c.finding.id === findingId)
   if (!cat) return { ok: false, message: 'Finding not found' }
   const ov = vmOverrideFor(cat)
   const cur = ov.status ?? 'Open'

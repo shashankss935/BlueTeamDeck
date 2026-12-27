@@ -32,7 +32,7 @@ import { floorCounts, alertMetrics, metricsDenominator } from '@/lib/soc/shared/
 import { FIELD_GLOSSARY } from '@/lib/soc/academy-glossary'
 import type { TrainingSelection } from '@/lib/soc/training/types'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { BriefingData, HandoverWriterData } from '@/lib/soc/ai-tasks'
+import type {  BriefingData, HandoverWriterData  } from '@/lib/soc/ai-task-types'
 
 const SEV_COLORS: Record<string, string> = {
   Critical: 'var(--sev-critical)', High: 'var(--sev-high)', Medium: 'var(--sev-medium)', Low: 'var(--sev-low)', Info: 'var(--chart-tick)',
@@ -233,24 +233,18 @@ const RAIL: Record<string, string> = {
 }
 
 export function DashboardView() {
+  // Part 1.4: shallow field pick — the Command Center re-renders only when
+  // one of ITS slices changes (alerts/metrics/incidents/net rings...), not
+  // on every unrelated store set() (the 250ms SSE coalescer used to
+  // re-render this tree up to ~144×/min while live).
   const { alerts, metrics, metricsHistory, progress, incidents, netHistory, engine, setView, act, shift, selectAlert, selectIncident, pushNotif, guideMode, seatMode, estateMode } = useSoc(
     useShallow((s) => ({
-      alerts: s.alerts,
-      metrics: s.metrics,
-      metricsHistory: s.metricsHistory,
-      progress: s.progress,
-      incidents: s.incidents,
-      netHistory: s.netHistory,
-      engine: s.engine,
-      setView: s.setView,
-      act: s.act,
-      shift: s.shift,
-      selectAlert: s.selectAlert,
-      selectIncident: s.selectIncident,
-      pushNotif: s.pushNotif,
-      guideMode: s.guideMode,
-      seatMode: s.seatMode,
-      estateMode: s.estateMode,
+      alerts: s.alerts, metrics: s.metrics, metricsHistory: s.metricsHistory,
+      progress: s.progress, incidents: s.incidents, netHistory: s.netHistory,
+      engine: s.engine, setView: s.setView, act: s.act, shift: s.shift,
+      selectAlert: s.selectAlert, selectIncident: s.selectIncident,
+      pushNotif: s.pushNotif, guideMode: s.guideMode,
+      seatMode: s.seatMode, estateMode: s.estateMode,
     })),
   )
   // v47: AI handover writer — the relief-shift note drafted from the live
@@ -504,8 +498,8 @@ export function DashboardView() {
             <div className="hidden md:grid md:grid-cols-[96px_minmax(0,1fr)_120px_96px_204px] items-center gap-x-3 border-b border-sd-line/80 px-3 pb-2 font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-sd-sec-dim">
               <span>Severity</span>
               <span>Detection</span>
-              <span>Asset</span>
-              <span>Owner</span>
+              <span >Asset</span>
+              <span >Owner</span>
               <span className="text-right">Age · SLA</span>
             </div>
             {slaRows.map((r) => {
@@ -513,19 +507,17 @@ export function DashboardView() {
               return (
                 <button
                   key={r.alert.id}
-                  type="button"
                   onClick={() => { selectAlert(r.alert.id); setView('triage') }}
                   title={`Open ${r.alert.id} in the triage workspace`}
                   className="row-enter group relative flex w-full flex-col gap-2 px-3 py-2.5 text-left transition-colors hover:bg-sd-surface2/70 md:grid md:grid-cols-[96px_minmax(0,1fr)_120px_96px_204px] md:items-center md:gap-x-3"
                 >
-                  <span aria-hidden className={cn('absolute inset-y-0 left-0 w-[3px]', RAIL[r.alert.severity] ?? 'bg-sd-sec-dim')} />
-                  <div className="flex items-center justify-between gap-2 md:contents">
-                    <span><SeverityBadge s={r.alert.severity} /></span>
-                    <span className="font-mono text-[10.5px] text-sd-sec-dim md:hidden">{r.alert.hostname} · {r.alert.source}</span>
-                  </div>
+                  {/* severity rail */}
+                  <span aria-hidden className={cn('absolute inset-y-0 left-0 w-0.5', RAIL[r.alert.severity] ?? 'bg-sd-sec-dim')} />
+                  <span><SeverityBadge s={r.alert.severity} /></span>
                   <span className="min-w-0">
-                    <span className="block truncate text-[12.5px] font-semibold text-sd-ink group-hover:text-sd-cobalt-text">{r.alert.title}</span>
-                    <span className="hidden truncate font-mono text-[10.5px] text-sd-sec-dim md:block">{r.alert.source}</span>
+                    <span className="block truncate text-xs font-medium text-sd-ink-2">{r.alert.title}</span>
+                    {/* mobile: asset/sensor ride along under the detection name */}
+                    <span className="block truncate font-mono text-[10px] text-sd-sec-dim">{r.alert.hostname} · {r.alert.source}</span>
                   </span>
                   <span className="hidden truncate font-mono text-[11px] text-sd-sec md:block">{r.alert.hostname}</span>
                   <span className={cn('hidden truncate text-[11.5px] font-medium md:block', owner.tone)}>{owner.label}</span>
@@ -678,7 +670,7 @@ export function DashboardView() {
             </div>
             <div className="mt-0.5 text-sm font-bold text-sd-ink">{intelDrop.term}</div>
             <p className="mt-1 text-[11px] leading-relaxed text-sd-sec">{intelDrop.def}</p>
-            <button onClick={() => setView('academy')} className="press mt-1.5 min-h-[24px] text-[10px] font-semibold text-sd-cobalt-fixed-text transition-colors hover:text-sd-cobalt-text">
+            <button onClick={() => setView('academy')} className="press mt-1.5 min-h-[24px] text-[10px] font-semibold text-sd-cobalt-fixed-text transition-colors hover:text-sd-cobalt-fixed">
               full field glossary in the Academy →
             </button>
           </div>
@@ -789,26 +781,26 @@ export function DashboardView() {
                   mttrSec: s.mttrSec ?? 0,
                   pool: s.pool,
                   xp: s.xp,
-                }))} margin={{ top: 6, right: 8, left: -4, bottom: 0 }}>
+                }))} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
                   <defs>
                     <linearGradient id="gradOpen" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.22} />
-                      <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.25} />
+                      <stop offset="100%" stopColor="var(--color-sd-cobalt-deep)" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="2 4" vertical={false} />
-                  <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval="preserveStartEnd" minTickGap={28} />
-                  <YAxis yAxisId="left" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={34} />
-                  <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={32} />
-                  <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 6, fontSize: 12 }} />
-                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="var(--chart-1)" strokeWidth={1.75} fill="url(#gradOpen)" /> : null}
-                  {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="var(--chart-5)" strokeWidth={1.75} fill="var(--chart-5)" fillOpacity={0.06} /> : null}
-                  {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="var(--chart-3)" strokeWidth={1.75} fill="var(--chart-3)" fillOpacity={0.05} /> : null}
-                  {trendSeries.has('incidents') ? <Area yAxisId="left" type="monotone" dataKey="incidents" name="Active incidents" stroke="var(--chart-4)" strokeWidth={1.75} fill="var(--chart-4)" fillOpacity={0.05} /> : null}
-                  {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" stroke="var(--chart-2)" strokeWidth={1.5} fill="var(--chart-2)" fillOpacity={0.04} /> : null}
-                  {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="var(--sev-low)" strokeWidth={1.5} strokeDasharray="4 3" fill="var(--sev-low)" fillOpacity={0.03} /> : null}
-                  {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="var(--color-sd-cobalt-dim)" strokeWidth={1.5} strokeDasharray="2 3" fill="none" /> : null}
-                  {trendSeries.has('xp') ? <Area yAxisId="left" type="monotone" dataKey="xp" name="XP total" stroke="var(--color-sd-orange-btn)" strokeWidth={1.5} strokeDasharray="6 2" fill="none" /> : null}
+                  <XAxis dataKey="t" tick={{ fill: 'var(--chart-tick)', fontSize: 9 }} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} interval="preserveStartEnd" minTickGap={28} />
+                  <YAxis yAxisId="left" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} />
+                  <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} tickLine={false} axisLine={false} width={30} />
+                  <Tooltip contentStyle={{ background: 'var(--chart-tip-bg)', border: '1px solid var(--chart-tip-border)', color: 'var(--chart-tip-text)', borderRadius: 8, fontSize: 12 }} />
+                  {trendSeries.has('open') ? <Area yAxisId="left" type="monotone" dataKey="open" name="Open alerts" stroke="var(--color-sd-cobalt-deep)" strokeWidth={1.5} fill="url(#gradOpen)" /> : null}
+                  {trendSeries.has('critical') ? <Area yAxisId="left" type="monotone" dataKey="critical" name="Open Criticals" stroke="var(--sev-critical)" strokeWidth={1.5} fill="var(--sev-critical)" fillOpacity={0.05} /> : null}
+                  {trendSeries.has('accuracy') ? <Area yAxisId="right" type="monotone" dataKey="accuracy" name="Accuracy %" stroke="var(--color-sd-cobalt-deep)" strokeWidth={1.5} fill="var(--color-sd-cobalt-deep)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('incidents') ? <Area yAxisId="left" type="monotone" dataKey="incidents" name="Active incidents" stroke="var(--sev-high)" strokeWidth={1.5} fill="var(--sev-high)" fillOpacity={0.05} /> : null}
+                  {trendSeries.has('mttdSec') ? <Area yAxisId="left" type="monotone" dataKey="mttdSec" name="MTTD (s)" stroke="var(--sev-verified)" strokeWidth={1.5} fill="var(--sev-verified)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('mttrSec') ? <Area yAxisId="left" type="monotone" dataKey="mttrSec" name="MTTR (s)" stroke="var(--sev-verified)" strokeWidth={1.5} fill="var(--sev-verified)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('pool') ? <Area yAxisId="left" type="monotone" dataKey="pool" name="Pool size" stroke="var(--color-sd-cobalt-mid)" strokeWidth={1.5} fill="var(--color-sd-cobalt-mid)" fillOpacity={0.04} /> : null}
+                  {trendSeries.has('xp') ? <Area yAxisId="left" type="monotone" dataKey="xp" name="XP total" stroke="var(--color-sd-orange-btn)" strokeWidth={1.5} fill="var(--color-sd-orange-btn)" fillOpacity={0.04} /> : null}
                 </AreaChart>
               </ResponsiveContainer>
             </div>

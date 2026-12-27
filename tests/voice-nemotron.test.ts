@@ -197,8 +197,8 @@ describe('ai route fast 401 + task list sync', () => {
     const fetchImpl = (async () => new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 })) as unknown as typeof fetch
     const r = await nvidiaVoiceChat({ system: 's', user: 'what is phishing' }, { fetchImpl, timeoutMs: 1000, maxRetries: 0 })
     expect(r.ok).toBeFalse()
-    if (!r.ok) { expect(r.status).toBe(401); expect(r.message).toContain('HTTP 401'); expect(r.message).toContain('key rejected'); expect(r.model).toBe('nvidia/nemotron-3.5-lightning-30b-a3b') }
-    expect(nvidiaVoiceModel()).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+    if (!r.ok) { expect(r.status).toBe(401); expect(r.message).toContain('HTTP 401'); expect(r.message).toContain('key rejected'); expect(r.model).toBe('nvidia/nemotron-3-ultra-550b-a55b') }
+    expect(nvidiaVoiceModel()).toBe('nvidia/nemotron-3-ultra-550b-a55b')
   })
   test('unauthenticated ask-question is a fast 401', async () => {
     const started = Date.now()
