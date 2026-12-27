@@ -16,10 +16,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Mail, Bug, Loader2, ShieldAlert, ExternalLink, Paperclip, Link2, Users, Cpu, FileWarning, Braces, Globe, Workflow, Search, Flag, ShieldQuestion, AlignLeft, ShieldBan, Undo2, Trash2, RefreshCw, CheckCircle2, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { useWire, wireFailed, WireError } from './wire-gate' // v211: honest error/retry contract
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { MailAnalystData } from '@/lib/soc/ai-tasks'
+import type {  MailAnalystData  } from '@/lib/soc/ai-task-types'
 import type { MailMessage } from '@/lib/soc/shared/mail-message'
 import { ProofBoardPanel } from './proof-board'
 import { evaluateProofGate, type ProofSubmission } from '@/lib/soc/proof-board'
@@ -108,7 +109,7 @@ function AUTH_ROWS(m: { from: string; replyTo?: string | null; messageId: string
 }
 
 export function MailView() {
-  const { setView, selectAlert, setIntelSeed, alerts, guideMode } = useSoc()
+  const { setView, selectAlert, setIntelSeed, alerts, guideMode } = useSoc(useShallow((s) => ({ setView: s.setView, selectAlert: s.selectAlert, setIntelSeed: s.setIntelSeed, alerts: s.alerts, guideMode: s.guideMode })))
   // v211: the mailbox wire moves to the shared useWire gate — the old code
   // set `wire` only when the response was ok inside a SILENT catch, so any
   // failure (cold serverless start, 500, dropped request) left the view on
