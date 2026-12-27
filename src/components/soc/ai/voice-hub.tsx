@@ -2701,11 +2701,11 @@ export function VoiceHub(): React.ReactElement | null {
           aria-label="Restore the voice assistant panel"
           data-testid="voice-hub-mini"
           className={cn(
-            'group flex h-11 w-11 items-center justify-center rounded-full border shadow-lg transition-all duration-300',
-            listening ? 'border-sd-sevcrit bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft' : 'border-sd-cobalt/40 bg-sd-surface/90 text-sd-cobalt-text hover:border-sd-cobalt-deep',
+            'group flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg transition-all duration-200',
+            listening ? 'border-sd-sevcrit bg-sd-sevcrit-btn/15 text-sd-sevcrit-soft' : 'border-sd-line-soft bg-sd-surface/85 text-sd-cobalt-text opacity-85 hover:opacity-100 hover:border-sd-cobalt/60',
           )}
         >
-          {listening ? <AudioLines className="h-5 w-5 animate-pulse" /> : a.state === 'speaking' ? <Volume2 className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+          {listening ? <AudioLines className="h-4 w-4 animate-pulse" /> : a.state === 'speaking' ? <Volume2 className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
           {listening ? <span className="absolute inset-0 animate-ping rounded-full border-2 border-sd-sevcrit/60" /> : null}
           {a.lectureLive || a.walkthroughLive ? <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-sd-cobalt-mid shadow shadow-sd-cobalt-mid/60" /> : null}
         </button>

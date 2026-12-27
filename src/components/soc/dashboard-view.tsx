@@ -218,7 +218,7 @@ interface SlaRow {
 /** v32: working status → queue-owner readout (who is holding the alert) */
 function ownerOf(a: AlertView): { label: string; tone: string } {
   switch (a.status) {
-    case 'New': return { label: 'unassigned', tone: 'text-sd-sevhigh/90' }
+    case 'New': return { label: 'unassigned', tone: 'text-sd-sec-dim' }
     case 'Investigating': return { label: 'you', tone: 'text-sd-cobalt-text' }
     case 'Classified': return { label: 'tier 2 queue', tone: 'text-sd-sec' }
     case 'Escalated': return { label: 'escalated', tone: 'text-sd-orange-ink' }
@@ -384,57 +384,53 @@ export function DashboardView() {
   return (
     <div className="space-y-4">
       {/* header row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-sd-ink">Command Center</h1>
-          <p className="flex items-center gap-1.5 text-xs text-sd-sec-mid">
+          <h1 className="text-[22px] font-bold tracking-tight text-sd-ink">Command Center</h1>
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-sd-sec-mid">
             <span
               aria-hidden
               className={cn('h-1.5 w-1.5 rounded-full', engine.connected ? 'animate-pulse-soft bg-sd-mint' : 'bg-sd-sevcrit')}
             />
-            {/* v69: show the tier actually driving generation (session
-                override annotated) — not the global baseline */}
-            SOC environment online · engine intensity{' '}
+            SOC environment {engine.connected ? 'online' : 'standby'} · intensity{' '}
             <span className="font-semibold text-sd-sevhigh">{engine.effectiveTier?.label ?? engine.intensityLabel}</span>
-            {engine.effectiveTier?.source === 'session' ? <span className="ml-0.5 text-[10px] text-sd-cobalt-text">(this session)</span> : null}
+            {engine.effectiveTier?.source === 'session' ? <span className="ml-0.5 text-[10px] text-sd-cobalt-text">(session)</span> : null}
           </p>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" className="press h-8 border-sd-line-soft bg-sd-surface text-xs hover:border-sd-cobalt-deep/50 hover:text-sd-cobalt-text" onClick={() => setView('triage')}>
+          <Button size="sm" className="press h-8.5 rounded-lg bg-sd-orange-btn px-3.5 text-xs font-semibold text-sd-on-orange shadow-sm hover:opacity-90" onClick={() => setView('triage')}>
             <Radar className="mr-1.5 h-3.5 w-3.5" /> Open Alert Triage
           </Button>
         </div>
       </div>
 
-      {/* v216 BATCH 3 (B-spec): the board-reading guide — how a SOC lead
-          actually reads this screen. Mode-aware per B3: learn/guided teach,
-          solo hides it entirely; the copy names only elements that exist
-          on screen right now. */}
+      {/* Slim single-line board guide (hidden in solo mode) */}
       {guideMode !== 'solo' ? (
-        <div data-testid="board-guide" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2 text-[11px] text-sd-sec">
-          <BookOpen className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-deep/80" aria-hidden />
-          <span className="font-bold uppercase tracking-wider text-sd-sec-mid">Read the board</span>
-          <span>1 · KPI row — the floor at a glance: critical open, SLA movement, accuracy.</span>
-          {/* v222 P1-10: the long "SLA ≠ severity ≠ verdict" explanation moved
-              into the tooltip on the chip — the strip stays one scannable line. */}
-          <span>2 · SLA watchlist — the clock decides urgency. <span tabIndex={0} className="cursor-help text-sd-sec-strong underline decoration-sd-line decoration-dotted underline-offset-2" title="SLA ≠ severity ≠ verdict — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.">SLA ≠ severity ≠ verdict</span></span>
-          <span>3 · Severity &amp; source mix — what is hitting us, from where.</span>
+        <div data-testid="board-guide" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-sd-line/80 bg-sd-surface/60 px-3.5 py-2 text-[11px] text-sd-sec-mid">
+          <BookOpen className="h-3.5 w-3.5 shrink-0 text-sd-cobalt-text" aria-hidden />
+          <span className="font-semibold text-sd-ink-2">Quick read</span>
+          <span>1 · KPI row</span>
+          <span className="text-sd-sec-dim">·</span>
+          <span>2 · SLA clock <span tabIndex={0} className="cursor-help text-sd-sec-strong underline decoration-sd-line decoration-dotted underline-offset-2" title="SLA ≠ severity ≠ verdict — SLA is how long an alert may wait, severity is queue priority, and only evidence decides TP/BTP/FP.">≠ severity ≠ verdict</span></span>
+          <span className="text-sd-sec-dim">·</span>
+          <span>3 · Severity &amp; source mix</span>
           {seatMode !== 'off' || estateMode !== 'off' ? (
-            <span className="text-sd-cobalt-text">Your queue is seat/estate-shaped{seatMode !== 'off' ? ` (${seatMode === 'MIXED' ? 'Mixed seat' : seatMode === 'L1_60_40' ? 'L1 seat' : seatMode === 'L2_50_50' ? 'L2 seat' : seatMode === 'L3_20_80' ? 'L3 seat' : 'Mixed seat'})` : ''}{estateMode !== 'off' ? ` · ${estateMode === 'all_rotating' ? 'All estates rotating' : `${estateMode} estate`}` : ''} — the mix you see is the lane you set in Triage.</span>
+            <span className="ml-auto font-mono text-[10.5px] text-sd-cobalt-text">
+              {seatMode === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 60/40' : seatMode === 'L2_50_50' ? 'L2 50/50' : seatMode === 'L3_20_80' ? 'L3 20/80' : 'Mixed'}
+              {estateMode !== 'off' ? ` · ${estateMode === 'all_rotating' ? 'all estates' : estateMode}` : ''}
+            </span>
           ) : null}
         </div>
       ) : null}
 
-      {/* KPI row — v32: each tile carries its own trend line, a movement
-          pill vs the ~5-min-ago sample and an explicit target, so the row
-          answers “what is happening / what is getting worse” at a glance. */}
+      {/* KPI row — sleek elevated metric tiles */}
       <div className="stagger-children grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label="Critical open"
           value={critical}
           tone="text-sd-sevcrit"
           sub={critical ? 'act now — top of queue' : 'none open — floor quiet'}
-          icon={<Flame className="h-4 w-4 text-sd-sevcrit-btn-soft/50" />}
+          icon={<Flame className="h-4 w-4 text-sd-sevcrit/60" />}
           spark={sparkOf('critical')}
           sparkColor="var(--sev-critical)"
           delta={deltaOf('critical', false)}
@@ -443,14 +439,14 @@ export function DashboardView() {
         <KpiCard
           label="High open"
           value={high}
-          tone="text-sd-orange-btn"
+          tone="text-sd-sevhigh"
           sub={high ? 'investigate < 4h' : 'none open'}
           target="SLA 4h"
         />
         <KpiCard
-          label="Open alerts"
+          label="Total pool"
           value={metrics?.openAlerts ?? 0}
-          sub={metrics ? `${canonDash.open} open · ${canonDash.totalSeen} total pool` : `${alerts.length} in window`}
+          sub={metrics ? `${canonDash.open} active · ${canonDash.totalSeen} generated` : `${alerts.length} in window`}
           icon={<Radar className="h-4 w-4 text-sd-sec-dim" />}
           spark={sparkOf('open')}
           sparkColor="var(--color-sd-cobalt-mid)"

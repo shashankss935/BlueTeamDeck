@@ -1,13 +1,12 @@
-/* BlueTeamDeck — Signal Desk Dynamic Layer (v7 Unified)
+/* BlueTeamDeck — Carbon Slate Dynamic Layer (v8 Unified)
    One cohesive visual language across front pages, authenticated
-   shell, alert triage, workflow, courses, lessons & all 21 modules.
-   • Light: warm paper (#F6F1E7 / #FBF7EE / #C4B797 / #16130E)
-   • Dark:  stepped warm ink (#12110F / #1B1815 / #24201B / #F5EFE3)
-   • Cobalt (#0047AB / #9DB8FF): evidence, links, identity, charts
-   • Signal Orange (#C2410C / #FF7A29): primary action & focus only
-   • Mint (#065F46 / #5ED6A5): verified & progress only
-   • Amber (#92400E / #F59E0B): High-severity markers only
-   Zero conflicting !important palette hijacks. */
+   shell, alert triage, workflow, courses, lessons & all modules.
+   • Light: architectural alabaster (#F8FAFC / #FFFFFF / #E2E8F0 / #0F172A)
+   • Dark:  obsidian slate (#090D16 / #0F1623 / #151E2E / #F1F5F9)
+   • Sky Cyan (#0369A1 / #38BDF8): primary action & focus
+   • Indigo (#4338CA / #818CF8): evidence, links, identity, charts
+   • Emerald (#047857 / #34D399): verified, live & progress
+   • Amber (#B45309 / #FBBF24): High-severity markers */
 
 /* --- Readability floor for legacy microtext classes --- */
 .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\] {
@@ -287,12 +286,12 @@ article p, article li { max-width: 70ch; }
   animation: crit-edge-pulse 1.8s ease-in-out infinite;
 }
 .crt {
-  background: #16130E;
-  color: #F5EFE3;
+  background: #060A12;
+  color: #E2E8F0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-.crt pre, .crt code { color: #F5EFE3; }
+.crt pre, .crt code { color: #E2E8F0; }
 
 /* --- Empty state honesty --- */
 [data-empty-state] {
@@ -301,25 +300,35 @@ article p, article li { max-width: 70ch; }
   color: var(--sec);
 }
 
-/* --- Sidebar numbered index (Signal Desk 01–21) --- */
-.rail-wrap { width: 15.5rem; }
+/* --- Sidebar numbered index (Carbon Slate rail) --- */
+.rail-wrap { width: 15.25rem; }
 .rail-btn {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 550;
 }
 .rail-btn .rn {
   display: inline-block;
   font-family: var(--font-jetbrains), monospace;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--cobalt);
-  opacity: 0.78;
+  opacity: 0.7;
   min-width: 18px;
 }
+.rail-btn[aria-current='page'] {
+  background: color-mix(in srgb, var(--cobalt) 12%, var(--surface2));
+  border-color: color-mix(in srgb, var(--cobalt) 35%, var(--line));
+  font-weight: 650;
+}
 .rail-btn[aria-current='page'] .rn {
-  color: var(--orange-btn);
+  color: var(--orange);
   opacity: 1;
 }
 .rail-btn > span.rail-label {
@@ -336,62 +345,62 @@ article p, article li { max-width: 70ch; }
 
 /* ============================================================
    PUBLIC FRONT & AUTH BOUNDARY (.btd-front)
-   Fully aligned with Signal Desk warm-paper light / stepped
-   warm-ink dark — crisp editorial authority, subtle motion,
-   zero navy-vs-brown clash, >10:1 contrast in BOTH themes.
+   Carbon Slate (dark) & Architectural Alabaster (light)
+   with restrained Indigo & Electric Sky atmospheric mesh.
    ============================================================ */
 .btd-front {
-  --bf-bg: #F6F1E7;
-  --bf-bg2: #EFE8D9;
-  --bf-surface: #FFFDF7;
-  --bf-surface2: #FBF7EE;
-  --bf-ink: #16130E;
-  --bf-muted: #4A4438;
-  --bf-line: #C4B797;
-  --bf-line-soft: #DCD2BA;
-  --bf-cobalt: #0047AB;
-  --bf-cobalt-btn: #0047AB;
-  --bf-mint: #065F46;
-  --bf-mint-bg: #D9F2E3;
-  --bf-orange: #C2410C;
-  --bf-orange-hover: #9A3412;
+  --bf-bg: #F8FAFC;
+  --bf-bg2: #F1F5F9;
+  --bf-surface: #FFFFFF;
+  --bf-surface2: #F8FAFC;
+  --bf-ink: #0F172A;
+  --bf-muted: #475569;
+  --bf-line: #E2E8F0;
+  --bf-line-soft: #EDF2F7;
+  --bf-cobalt: #4338CA;
+  --bf-cobalt-btn: #4F46E5;
+  --bf-mint: #047857;
+  --bf-mint-bg: #ECFDF5;
+  --bf-orange: #0369A1;
+  --bf-orange-hover: #075985;
   --bf-on-orange: #FFFFFF;
-  --bf-chip: color-mix(in srgb, #0047AB 8%, transparent);
-  --bf-shadow: 0 2px 6px rgba(22, 19, 14, 0.06), 0 24px 56px -18px rgba(22, 19, 14, 0.16);
-  --bf-accent: #0047AB;
-  --bf-radar-tint: rgba(0, 71, 171, 0.22);
+  --bf-chip: color-mix(in srgb, #4F46E5 8%, transparent);
+  --bf-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 24px 56px -18px rgba(15, 23, 42, 0.14);
+  --bf-accent: #0369A1;
+  --bf-radar-tint: rgba(79, 70, 229, 0.2);
 
   min-height: 100dvh;
   background:
-    radial-gradient(1200px 560px at 50% -10%, color-mix(in srgb, #FFFFFF 70%, transparent), transparent 65%),
+    radial-gradient(1200px 560px at 82% -8%, rgba(79, 70, 229, 0.08), transparent 62%),
+    radial-gradient(1000px 520px at 10% 10%, rgba(2, 132, 199, 0.06), transparent 60%),
     linear-gradient(180deg, var(--bf-bg2) 0%, var(--bf-bg) 42%, var(--bf-bg) 100%);
   color: var(--bf-ink);
   line-height: 1.55;
   overflow-x: clip;
 }
 html.dark .btd-front {
-  --bf-bg: #12110F;
-  --bf-bg2: #171512;
-  --bf-surface: #1B1815;
-  --bf-surface2: #24201B;
-  --bf-ink: #F5EFE3;
-  --bf-muted: #C9C0AE;
-  --bf-line: #383229;
-  --bf-line-soft: #2D2821;
-  --bf-cobalt: #9DB8FF;
-  --bf-cobalt-btn: #2F5BFF;
-  --bf-mint: #5ED6A5;
-  --bf-mint-bg: #123528;
-  --bf-orange: #FF7A29;
-  --bf-orange-hover: #FF8F47;
-  --bf-on-orange: #12110F;
-  --bf-chip: color-mix(in srgb, #9DB8FF 11%, transparent);
-  --bf-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
-  --bf-accent: #FF8A3D;
-  --bf-radar-tint: rgba(94, 214, 165, 0.28);
+  --bf-bg: #090D16;
+  --bf-bg2: #0C1220;
+  --bf-surface: #0F1623;
+  --bf-surface2: #151E2E;
+  --bf-ink: #F1F5F9;
+  --bf-muted: #94A3B8;
+  --bf-line: #1E293B;
+  --bf-line-soft: #172030;
+  --bf-cobalt: #A5B4FC;
+  --bf-cobalt-btn: #4F46E5;
+  --bf-mint: #34D399;
+  --bf-mint-bg: #0A2920;
+  --bf-orange: #38BDF8;
+  --bf-orange-hover: #7DD3FC;
+  --bf-on-orange: #06111D;
+  --bf-chip: color-mix(in srgb, #818CF8 12%, transparent);
+  --bf-shadow: 0 28px 68px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(148, 163, 184, 0.08);
+  --bf-accent: #38BDF8;
+  --bf-radar-tint: rgba(56, 189, 248, 0.25);
   background:
-    radial-gradient(1100px 520px at 78% 14%, color-mix(in srgb, #2F5BFF 10%, transparent), transparent 60%),
-    radial-gradient(900px 460px at 14% 88%, color-mix(in srgb, #FF7A29 6%, transparent), transparent 60%),
+    radial-gradient(1100px 540px at 78% 10%, color-mix(in srgb, #4F46E5 16%, transparent), transparent 60%),
+    radial-gradient(900px 460px at 14% 88%, color-mix(in srgb, #0EA5E9 10%, transparent), transparent 60%),
     var(--bf-bg);
 }
 

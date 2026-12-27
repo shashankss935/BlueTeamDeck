@@ -122,7 +122,7 @@ describe('v200: Alert Triage teaches investigation properly (the named gap)', ()
     // the per-alert loop panel + the global mode switcher replace the
     // v200 gated coach; the coach component stays as the checklist skin
     expect(tri).toContain("import { GuideLoopPanel, GuideModeSwitcher } from './guide-loop'")
-    expect(tri).toContain('<GuideModeSwitcher />')
+    expect(tri).toContain('<GuideModeSwitcher')
     expect(tri).toContain('<GuideLoopPanel alert={a} />')
   })
 

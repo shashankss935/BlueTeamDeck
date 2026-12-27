@@ -201,30 +201,31 @@ export function LogsTab({ a }: { a: AlertView }) {
           ) : filteredLogs.map((l, i) => {
             const fields = parseRawLogFields(l.text, 10)
             return (
-              <div key={i} className="animate-panel-in overflow-hidden rounded-md border border-sd-line bg-sd-surface">
-                <div className="flex flex-wrap items-center gap-2 border-b border-sd-line bg-sd-surface2 px-3 py-1.5">
-                  <span className="font-mono text-[10px] font-bold text-sd-sec-dim">#{String(i + 1).padStart(2, '0')}</span>
-                  <span className="rounded border border-sd-cobalt/30 bg-sd-cobalt-wash px-1.5 py-0.5 font-mono text-[10px] font-bold text-sd-cobalt-text">{l.source}</span>
+              <div key={i} className="animate-panel-in overflow-hidden rounded-xl border border-sd-line bg-sd-surface">
+                <div className="flex flex-wrap items-center gap-2 border-b border-sd-line bg-sd-surface2/70 px-3 py-1.5">
+                  <span className="font-mono text-[10px] font-semibold text-sd-sec-dim">#{String(i + 1).padStart(2, '0')}</span>
+                  <span className="rounded-full border border-sd-cobalt/25 bg-sd-cobalt-wash px-2 py-0.5 font-mono text-[10px] font-semibold text-sd-cobalt-text">{l.source}</span>
                   <span className="font-mono text-[10.5px] tabular-nums text-sd-sec-mid">{fmtTs(l.ts)}</span>
                   <button
                     type="button"
                     onClick={() => copyLog(i, l.text)}
                     aria-label="Copy raw log"
-                    className="ml-auto inline-flex items-center gap-1 rounded border border-sd-line bg-sd-surface px-2 py-0.5 font-mono text-[10px] font-semibold text-sd-sec hover:border-sd-cobalt hover:text-sd-cobalt-text"
+                    className="ml-auto inline-flex items-center gap-1 rounded-md border border-sd-line bg-sd-surface px-2 py-0.5 font-mono text-[10px] font-semibold text-sd-sec transition-colors hover:border-sd-cobalt/50 hover:text-sd-ink"
                   >
                     {copiedIdx === i ? <><Check className="h-3 w-3 text-sd-mint-text" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
                   </button>
                 </div>
                 <pre className={cn(
-                  'terminal-sd max-h-64 rounded-none border-0 p-3 text-[11.5px] leading-relaxed',
+                  'terminal-sd max-h-64 rounded-none border-0 p-3.5 text-[11.5px] leading-relaxed',
                   wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre overflow-x-auto',
                 )}>{l.text}</pre>
                 {fields.length ? (
-                  <div className="flex flex-wrap gap-1.5 border-t border-sd-line bg-sd-surface2/55 px-3 py-2">
-                    <span className="self-center font-mono text-[10px] font-bold uppercase tracking-wider text-sd-sec-dim">Parsed:</span>
+                  <div className="flex flex-wrap gap-1.5 border-t border-sd-line bg-sd-surface2/40 px-3 py-2">
+                    <span className="self-center font-mono text-[9.5px] font-semibold uppercase tracking-wider text-sd-sec-dim">Parsed</span>
                     {fields.map((f) => (
-                      <span key={f.key} className="inline-flex max-w-full items-center gap-1 rounded border border-sd-line/80 bg-sd-surface px-1.5 py-0.5 font-mono text-[10.5px]">
-                        <span className="text-sd-cobalt-text font-semibold">{f.key}=</span>
+                      <span key={f.key} className="inline-flex max-w-full items-center gap-1 rounded-md border border-sd-line/80 bg-sd-surface px-1.5 py-0.5 font-mono text-[10.5px]">
+                        <span className="font-medium text-sd-orange-ink">{f.key}</span>
+                        <span className="text-sd-sec-dim">=</span>
                         <span className="truncate text-sd-ink" title={f.value}>{f.value}</span>
                       </span>
                     ))}

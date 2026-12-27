@@ -193,7 +193,7 @@ export function CommandPalette({ open, setOpen, items }: {
 // Confetti — fires a Signal Desk burst under the header
 // whenever `fire` changes to a new id (honors reduced motion).
 // ------------------------------------------------------------
-const CONFETTI_COLORS = ['#0047AB', '#FF7A29', '#5ED6A5', '#F59E0B', '#9DB8FF']
+const CONFETTI_COLORS = ['#38BDF8', '#4F46E5', '#34D399', '#FBBF24', '#818CF8']
 
 export function Confetti({ fire }: { fire: number | null }) {
   const [bits, setBits] = useState<Array<{ id: number; tx: number; ty: number; rot: number; color: string; delay: number }>>([])

@@ -35,22 +35,22 @@ export function GuideModeSwitcher({ compact = false }: { compact?: boolean }) {
   const { guideMode, setGuideMode } = useSoc()
   const active = (guideMode || 'guided') as 'learn' | 'guided' | 'solo' | 'review'
   return (
-    <div className={cn('flex flex-wrap items-center gap-1', compact ? '' : 'rounded-lg border border-sd-mint/25 bg-sd-mint/[0.04] px-2 py-1.5')}>
-      {!compact ? <Compass className="h-3.5 w-3.5 text-sd-mint-text" /> : null}
+    <div className={cn('flex flex-wrap items-center gap-1', compact ? 'rounded-lg border border-sd-line bg-sd-surface2/80 p-0.5' : 'rounded-xl border border-sd-line bg-sd-surface2/60 px-2 py-1')}>
+      {!compact ? <Compass className="mr-0.5 h-3.5 w-3.5 text-sd-mint-text" /> : null}
       {GUIDE_MODES.map((m) => (
         <button
           key={m}
           onClick={() => setGuideMode(m)}
           title={GUIDE_MODE_SPECS[m].blurb}
           className={cn(
-            'rounded px-2 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
-            active === m ? 'bg-sd-mint text-sd-base' : 'bg-sd-line/70 text-sd-sec hover:text-sd-ink-2',
+            'rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sd-cobalt-deep/70',
+            active === m ? 'bg-sd-mint text-sd-on-mint shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink',
           )}
         >
           {GUIDE_MODE_SPECS[m].label}
         </button>
       ))}
-      <span className="ml-1 hidden text-[9px] leading-tight text-sd-sec-dim sm:block">{GUIDE_MODE_SPECS[active].blurb}</span>
+      {!compact ? <span className="ml-1 hidden text-[10.5px] leading-tight text-sd-sec-dim sm:block">{GUIDE_MODE_SPECS[active].blurb}</span> : null}
     </div>
   )
 }

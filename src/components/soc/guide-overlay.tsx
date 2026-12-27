@@ -156,27 +156,27 @@ export function GuideOverlay({ view }: { view: SocView }) {
           — the teaching body (how this module works + the step walkthrough)
           unfolds in place. Every module keeps its guide; the desk stops
           paying 8+ lines of layout for it on every view. */}
-      <div className="flex min-h-9 flex-nowrap items-center gap-1.5 px-2.5 py-1">
-        <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sd-mint-text">
-          <Compass className="h-3.5 w-3.5" /> Guide · {cur.title}
+      <div className="flex min-h-8 flex-nowrap items-center gap-2 px-3 py-0.5">
+        <span className="flex shrink-0 items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sd-mint-text">
+          <Compass className="h-3 w-3" /> Guide · {cur.title}
         </span>
         <button
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           title={open ? 'Fold the guide strip' : 'How this module works — the teaching walkthrough'}
-          className="flex min-h-[24px] min-w-0 flex-1 items-center gap-1.5 rounded text-left"
+          className="flex min-h-[24px] min-w-0 flex-1 items-center gap-1 rounded text-left"
         >
-          {open ? <ChevronDown className="h-3.5 w-3.5 text-sd-mint-text" /> : <ChevronRight className="h-3.5 w-3.5 text-sd-mint-text" />}
-          <span className="truncate text-[11px] font-semibold text-sd-ink-2">How this module works{steps.length ? ` · ${steps.length}-step walkthrough` : ''}</span>
+          {open ? <ChevronDown className="h-3 w-3 shrink-0 text-sd-mint-text" /> : <ChevronRight className="h-3 w-3 shrink-0 text-sd-mint-text" />}
+          <span className="truncate text-[11px] font-medium text-sd-sec-strong">How this module works{steps.length ? ` · ${steps.length}-step walkthrough` : ''}</span>
         </button>
         {open && steps.length ? (
-          <span className="font-mono text-[10px] text-sd-sec-mid">{stepIdx + 1}/{steps.length} steps</span>
+          <span className="font-mono text-[10px] text-sd-sec-mid">{stepIdx + 1}/{steps.length}</span>
         ) : null}
         <button
-            onClick={() => { setOpen(false); dismiss() }}
+          onClick={() => { setOpen(false); dismiss() }}
           aria-label="Dismiss the guide for this module"
           title="Hide the guide for this module (re-open with the header Guide button)"
-          className="ml-auto rounded border border-sd-line-soft/70 p-1.5 text-sd-sec-mid hover:border-sd-sec hover:text-sd-ink-2"
+          className="ml-auto rounded-md p-1 text-sd-sec-dim transition-colors hover:bg-sd-surface2 hover:text-sd-ink"
         >
           <X className="h-3.5 w-3.5" />
         </button>

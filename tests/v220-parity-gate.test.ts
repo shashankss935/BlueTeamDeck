@@ -76,7 +76,7 @@ const row = (id: string, cat: string, label: string, check: () => boolean) =>
   row('S-37', 'shell', 'Palette-remap @theme hack deleted', () => !/--color-zinc-950:|--color-cyan-500:/.test(css))
   row('S-38', 'shell', 'sd-* semantic token vocabulary registered (light+dark)', () => cnt(css, /--color-sd-/g) >= 88)
   row('S-39', 'shell', 'tabular-nums on numeric surfaces', () => has(css, 'tabular-nums') || cnt(css, /font-variant-numeric:\s*tabular-nums/g) >= 3)
-  row('S-40', 'shell', 'Focus ring orange (CSS ring token)', () => has(css, '--ring') && /#B93A08|#C2410C/.test(css))
+  row('S-40', 'shell', 'Focus ring sky cyan (CSS ring token)', () => has(css, '--ring') && /#0284C7|#38BDF8/.test(css))
 }
 
 // ---------- v221 LIVE-OPS LAYER (BATCH 13 — verified keys) ----------

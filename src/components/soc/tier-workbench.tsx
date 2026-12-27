@@ -47,46 +47,42 @@ export function TierSwitcher({ seat, onChange }: { seat: TierSeat; onChange: (v:
     { v: 'L3', label: 'L3 Hunter' },
   ]
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-sec">
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-1 text-[11px] font-semibold text-sd-sec-mid">
         <ShieldAlert className="h-3.5 w-3.5 text-sd-sevhigh" />
-        <span className="uppercase tracking-wider">Operate as</span>
+        <span className="text-[10.5px] uppercase tracking-wider">Seat</span>
       </div>
-      <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5" role="group" aria-label="Operational tier seat">
+      <div className="flex items-center gap-0.5 rounded-lg border border-sd-line bg-sd-surface2/70 p-0.5" role="group" aria-label="Operational tier seat">
         {seats.map((s) => (
           <button
             key={s.v}
             onClick={() => onChange(s.v)}
             className={cn(
-              'rounded px-2.5 min-h-[24px] text-[10px] font-bold uppercase tracking-wide transition-colors',
-              seat === s.v ? 'bg-sd-sevhigh-btn text-sd-on-orange' : 'text-sd-sec-mid hover:text-sd-ink-2',
+              'rounded-md px-2 min-h-[24px] text-[10.5px] font-semibold uppercase tracking-wide transition-colors whitespace-nowrap',
+              seat === s.v ? 'bg-sd-orange-btn text-sd-on-orange shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink',
             )}
           >
             {s.label}
           </button>
         ))}
       </div>
-      {/* live per-tier load — click a chip to sit in that seat */}
-      <div className="flex items-center gap-1">
+      <div className="hidden items-center gap-1 sm:flex">
         {(['L1', 'L2', 'L3'] as const).map((t) => (
           <button
             key={t}
             onClick={() => onChange(t)}
             title={`${TIER_DEFS[t].seat} — ${stats[t].open} open of ${stats[t].total}`}
-            className={cn('rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold transition-opacity', tierBadgeClass(t), seat !== t && 'opacity-50 hover:opacity-100')}
+            className={cn('rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-opacity', tierBadgeClass(t), seat !== t && 'opacity-55 hover:opacity-100')}
           >
             {t} {stats[t].open}/{stats[t].total}
           </button>
         ))}
       </div>
-      <span className="ml-auto hidden font-mono text-[9px] text-sd-sec-dim lg:inline">
-        {seat !== 'off' ? TIER_DEFS[seat].sla : 'no seat selected — the full live queue'}
-        {seat === 'L3' ? (
-          <button onClick={() => setView('terminal')} className="ml-2 rounded border border-sd-line-soft px-1.5 py-0.5 text-[9px] text-sd-cobalt-text hover:border-sd-cobalt-deep/60">
-            <Terminal className="mr-0.5 inline h-2.5 w-2.5" />hunt in SIEM terminal
-          </button>
-        ) : null}
-      </span>
+      {seat === 'L3' ? (
+        <button onClick={() => setView('terminal')} className="ml-auto inline-flex items-center gap-1 rounded-md border border-sd-line bg-sd-surface px-2 py-0.5 font-mono text-[10px] font-semibold text-sd-cobalt-text hover:border-sd-cobalt/60">
+          <Terminal className="h-2.5 w-2.5" /> SIEM Terminal
+        </button>
+      ) : null}
     </div>
   )
 }

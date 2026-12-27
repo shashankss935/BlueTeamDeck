@@ -55,6 +55,7 @@ import { useDeepLinks } from './use-deeplinks'
 import { ShortcutsOverlay } from './shortcuts-overlay'
 import { CopilotDrawer, toggleCopilot } from './ai/copilot'
 import { prefetchTrainingLab } from './training/prefetch'
+import { registerViewWarmers, warmView, warmLikelyViews } from './view-warmer'
 
 /* ---- BATCH 12 · desk-level controls (persisted locally) ----
    Keys + readStored live in shell-prefs.ts (shared with the
@@ -86,6 +87,7 @@ const dynView = <T, K extends keyof T>(load: () => Promise<T>, key: K) =>
 const VoiceHub = dynamic(() => import('./ai/voice-hub').then((m) => ({ default: m.VoiceHub })), { ssr: false })
 const GuidePin = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuidePin })), { ssr: false })
 const GuideOverlay = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuideOverlay })), { ssr: false })
+const GuideHint = dynamic(() => import('./guide-overlay').then((m) => ({ default: m.GuideHint })), { ssr: false })
 
 const DashboardView = dynView(() => import('./dashboard-view'), 'DashboardView')
 const HomeView = dynView(() => import('./home-view'), 'HomeView')
@@ -110,6 +112,30 @@ const ColdcaseView = dynView(() => import('./coldcase-view'), 'ColdcaseView')
 const InterviewView = dynView(() => import('./interview-view'), 'InterviewView')
 const AdminView = dynView(() => import('./admin-view'), 'AdminView')
 const ProfileView = dynView(() => import('./profile-view'), 'ProfileView')
+
+registerViewWarmers({
+  dashboard: () => import('./dashboard-view'),
+  triage: () => import('./triage-view'),
+  incidents: () => import('./incidents-view'),
+  network: () => import('./network-view'),
+  intel: () => import('./intel-view'),
+  vulns: () => import('./vulns-view'),
+  playbooks: () => import('./playbooks-view'),
+  terminal: () => import('./terminal-view'),
+  academy: () => import('./academy-view'),
+  career: () => import('./career-view'),
+  training: () => import('./training-view'),
+  detections: () => import('./detections-view'),
+  sigma: () => import('./sigma-console'),
+  frameworks: () => import('./frameworks-view'),
+  aar: () => import('./aar-view'),
+  hunt: () => import('./hunt-view'),
+  mail: () => import('./mail-view'),
+  coldcase: () => import('./coldcase-view'),
+  interview: () => import('./interview-view'),
+  profile: () => import('./profile-view'),
+  home: () => import('./home-view'),
+})
 // v234 (Batches 5-11): proof-board conclusion lab mounted under each
 // module view; renders nothing for modules without labs.
 const ModuleConclusionLab = dynamic(() => import('./module-conclusion-lab').then((m) => ({ default: m.ModuleConclusionLab })), { ssr: false })
@@ -138,6 +164,16 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
   { id: 'interview', label: 'Interview Room', icon: Mic, group: 'Learn' },
   { id: 'career', label: 'Career Progress', icon: TrendingUp, group: 'Learn' },
 ]
+
+const ROUTES: Record<SocView, string> = {
+  home: '#/home', dashboard: '#/command', triage: '#/triage', incidents: '#/incidents',
+  coldcase: '#/cold-cases', network: '#/network', intel: '#/intel', hunt: '#/hunt',
+  mail: '#/mail', detections: '#/ioa', sigma: '#/sigma', vulns: '#/vuln',
+  playbooks: '#/playbooks', terminal: '#/terminal', aar: '#/aar', admin: '#/admin',
+  frameworks: '#/frameworks', training: '#/training', academy: '#/academy',
+  interview: '#/interview', career: '#/career', investigations: '#/training',
+  profile: '#/profile',
+}
 
 function Clock() {
   const [now, setNow] = useState<string>('')
@@ -311,6 +347,8 @@ export function SocApp() {
   // Administration entry; the server guard is the real boundary, this
   // is presentation. Numbering stays the canonical 01-21 (the admin
   // module keeps its number whether rendered or not).
+  useEffect(() => { warmLikelyViews() }, [])
+
   const navItems = user?.role === 'ADMIN' ? NAV : NAV.filter((n) => n.id !== 'admin')
   const navIndexOf = (id: SocView) => NAV.findIndex((n) => n.id === id)
 
@@ -540,6 +578,7 @@ export function SocApp() {
 
   const groups = Array.from(new Set(navItems.map((n) => n.group)))
   const currentNav = navItems.find((n) => n.id === view)
+  const routeHash = ROUTES[view]
 
   // BlueTeamDeck: seat/estate chips for the contextbar (real store values)
   const seatSpec = SEATS[(seatMode as keyof typeof SEATS) in SEATS ? (seatMode as keyof typeof SEATS) : 'MIXED']
@@ -828,21 +867,19 @@ export function SocApp() {
           onDensityChange={setDensity}
         />
 
-        {/* contextbar — the desk's address bar: crumb · seat/estate · route */}
-        <div className="sd-focus-hide flex flex-wrap items-center gap-2 border-t border-sd-line/70 bg-sd-surface/50 px-3 py-1.5 text-[11.5px] sm:px-4" aria-label="Case context bar">
-          <span className="font-extrabold tracking-tight text-sd-ink-2">{currentNav ? currentNav.label : 'Home'}</span>
-          {/* seat lane — real store value, rides every state request.
-              v222 P1-2/P1-4: THE one seat selector (the triage pills were the
-              duplicate, now retired); the mix teaching tooltips ride the
-              options. */}
+        {/* contextbar — slim desk address bar: crumb · seat/estate · live status */}
+        <div className="sd-focus-hide flex flex-wrap items-center gap-2 border-t border-sd-line/70 bg-sd-surface2/45 px-3 py-1 text-[11.5px] sm:px-4" aria-label="Case context bar">
+          <span className="font-bold tracking-tight text-sd-ink" title={routeHash} data-route-hash={routeHash}>{currentNav ? currentNav.label : 'Home'}</span>
+          <span className="sr-only">Current route {routeHash}</span>
+          <span className="hidden h-3.5 w-px bg-sd-line sm:inline-block" aria-hidden />
           <label className="flex items-center gap-1.5 text-sd-sec-mid" title="Seat mix — the at-level/adjacent training ratio the queue serves">
-            <span className="hidden sm:inline">Seat</span>
+            <span className="hidden text-[11px] sm:inline">Seat</span>
             <span className="font-mono text-sd-sec-dim sm:hidden">S</span>
             <select
               aria-label="Seat mode"
               value={seatMode}
               onChange={(e) => setSeatMode(e.target.value)}
-              className="h-8 max-w-[112px] cursor-pointer rounded border border-sd-line bg-sd-surface px-1.5 text-[12px] font-semibold text-sd-ink-2 sm:max-w-none"
+              className="h-7 max-w-[112px] cursor-pointer rounded-md border border-sd-line bg-sd-surface px-2 text-[11.5px] font-semibold text-sd-ink-2 sm:max-w-none"
             >
               <option value="MIXED" title="Balanced legacy queue">Mixed</option>
               <option value="L1_60_40" title="L1 seat: 60% at-level + 40% adjacent (30% L2 + 10% L3·basic)">L1 · 60/40</option>
@@ -850,29 +887,26 @@ export function SocApp() {
               <option value="L3_20_80" title="L3 seat: 20% escalations + 80% deep/stealth + chains">L3 · 20/80</option>
             </select>
           </label>
-          {/* estate lane — real store value (THE one estate selector) */}
           <label className="flex items-center gap-1.5 text-sd-sec-mid" title="Company estate — pin the queue to one estate, or rotate across all six">
-            <span className="hidden sm:inline">Estate</span>
+            <span className="hidden text-[11px] sm:inline">Estate</span>
             <span className="font-mono text-sd-sec-dim sm:hidden">E</span>
             <select
               aria-label="Company estate"
               value={estateMode}
               onChange={(e) => setEstateMode(e.target.value as EstateMode)}
-              className="h-8 max-w-[132px] cursor-pointer sm:max-w-[180px] rounded border border-sd-line bg-sd-surface px-1.5 text-[11px] font-semibold text-sd-ink-2"
+              className="h-7 max-w-[132px] cursor-pointer rounded-md border border-sd-line bg-sd-surface px-2 text-[11.5px] font-semibold text-sd-ink-2 sm:max-w-[180px]"
             >
               <option value="all_rotating" title="Rotates across all six estates, every alert tagged with its company">All estates · rotating</option>
               {Object.values(ESTATES).map((es) => <option key={es.key} value={es.key} title={`Pin the queue to the ${es.key} company estate`}>{es.key}</option>)}
             </select>
           </label>
-          {/* engine-generated count + estate context (honest, live) */}
           {autoFeed?.active && view !== 'profile' && view !== 'home' ? (
             <span className="sev-chip ok hidden lg:inline-flex" title={`${SHARED_FLOOR_LABEL}. ${metricsDenominator(canon)}`}>Shared floor · {canon.generated} generated</span>
           ) : null}
-          {/* shift window + estate context (honest, live) */}
           {shift?.active && view !== 'profile' ? (
             <span className="sev-chip high hidden lg:inline-flex">◆ shared shift window open</span>
           ) : null}
-          <span className="ml-auto hidden items-center gap-2 text-sd-sec-mid md:flex">
+          <span className="ml-auto hidden items-center gap-2 text-sd-sec-dim md:flex">
             {estateSpec ? <span className="font-mono text-[10.5px]">{estateSpec.domain}</span> : null}
             {seatSpec ? <span className="font-mono text-[10.5px]">{seatSpec.label}</span> : null}
           </span>
@@ -897,68 +931,81 @@ export function SocApp() {
       />
 
       <div className="z-10 flex min-h-0 flex-1">
-        {/* ---------- Desktop rail — numbered 01–21 (Signal Desk) ---------- */}
-        <aside className="sd-focus-hide glass rail-wrap hidden shrink-0 flex-col overflow-y-auto border-r py-3 lg:flex" aria-label="Navigation">
+        {/* ---------- Desktop rail — primary nav at top, clean 01–20 + WF/AD/ME ---------- */}
+        <aside className="sd-focus-hide glass rail-wrap hidden shrink-0 flex-col overflow-y-auto border-r py-2 lg:flex" aria-label="Navigation">
           {view === 'profile' ? (
-            <div className="mx-3 mb-2 rounded-md border border-sd-line bg-sd-surface2/70 px-2.5 py-2 text-[11px] leading-relaxed text-sd-sec-mid">
+            <div className="mx-3 mb-2 rounded-lg border border-sd-line bg-sd-surface2/70 px-2.5 py-2 text-[11px] leading-relaxed text-sd-sec-mid">
               <span className="eyebrow !text-[10px]">Personal profile</span>
-              <p className="mt-1">This page shows only your account. Live queue, SLA and generated counts live on the shared simulation floor.</p>
+              <p className="mt-1">Scoped strictly to your account. Shared queue metrics live on the simulation floor.</p>
             </div>
-          ) : ready ? (
-            <>
-              <div className="mx-3 mb-1 font-mono text-[10.5px] uppercase tracking-wider text-sd-sec-dim" title={SHARED_FLOOR_LABEL}>Simulation floor</div>
-              <RateSpark alerts={alerts} />
-              <SlaGauge />
-            </>
           ) : null}
-          {groups.map((grp) => (
-            <div key={grp} className="mb-0.5">
-              <div className="navgroup">{grp}</div>
-              {navItems.map((n, i) => ({ ...n, n0: i })).filter((n) => n.group === grp).map((n) => (
-                <button
-                  key={n.id}
-                  onClick={() => setView(n.id)}
-                  onMouseEnter={() => { if (n.id === 'training') prefetchTrainingLab() }}
-                  onFocus={() => { if (n.id === 'training') prefetchTrainingLab() }}
-                  data-view={n.id}
-                  aria-current={view === n.id ? 'page' : undefined}
-                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)]"
-                >
-                  <span className="rn" aria-hidden>{String(n.n0 + 1).padStart(2, '0')}</span>
-                  <span className="rail-label">{n.label}</span>
-                  {n.id === 'triage' && newCount > 0 ? (
-                    <span className="rm rm-badge rounded-full bg-sd-sevcrit-btn px-1.5 font-mono text-[10px] font-bold leading-[17px] text-sd-on-sevcrit" title={SHARED_FLOOR_LABEL}>{newCount}</span>
-                  ) : (
-                    <n.icon className="rm rm-ico h-3.5 w-3.5 shrink-0 text-sd-sec-mid" aria-hidden />
-                  )}
-                  {railHints[n.id] ? <span className="rm rm-hint">{railHints[n.id]}</span> : null}
-                </button>
-              ))}
-              {grp === 'Operations' ? (
-                <a
-                  href="/workflow"
-                  className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)] text-sd-sec-mid no-underline hover:text-sd-ink"
-                  title="Open the L1 → L2 → L3 enforced Workflow Desk"
-                >
-                  <span className="rn" aria-hidden>WF</span>
-                  <span className="rail-label">Workflow Desk</span>
-                  <span className="rm font-mono text-[10px] uppercase tracking-wider text-sd-cobalt-text">L1→L3</span>
-                </a>
-              ) : null}
-            </div>
-          ))}
+          {(() => {
+            let coreIdx = 0
+            return groups.map((grp) => (
+              <div key={grp} className="mb-0.5">
+                <div className="navgroup">{grp}</div>
+                {navItems.filter((n) => n.group === grp).map((n) => {
+                  const badge =
+                    n.id === 'admin' ? 'AD'
+                    : n.id === 'profile' ? 'ME'
+                    : String(++coreIdx).padStart(2, '0')
+                  return (
+                    <button
+                      key={n.id}
+                      onClick={() => setView(n.id)}
+                      onMouseEnter={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
+                      onFocus={() => { if (n.id === 'training') prefetchTrainingLab(); warmView(n.id) }}
+                      data-view={n.id}
+                      aria-current={view === n.id ? 'page' : undefined}
+                      className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)]"
+                    >
+                      <span className="rn" aria-hidden>{badge}</span>
+                      <span className="rail-label">{n.label}</span>
+                      {n.id === 'triage' && newCount > 0 ? (
+                        <span className="rm rm-badge rounded-full bg-sd-sevcrit-btn px-1.5 font-mono text-[10px] font-bold leading-[17px] text-white" title={SHARED_FLOOR_LABEL}>{newCount}</span>
+                      ) : (
+                        <n.icon className="rm rm-ico h-3.5 w-3.5 shrink-0 text-sd-sec-dim" aria-hidden />
+                      )}
+                      {railHints[n.id] ? <span className="rm rm-hint">{railHints[n.id]}</span> : null}
+                    </button>
+                  )
+                })}
+                {grp === 'Operations' ? (
+                  <a
+                    href="/workflow"
+                    className="rail-btn mx-2 mb-0.5 w-[calc(100%-1rem)] text-sd-sec-mid no-underline hover:text-sd-ink"
+                    title="Open the L1 → L2 → L3 enforced Workflow Desk"
+                  >
+                    <span className="rn" aria-hidden>WF</span>
+                    <span className="rail-label">Workflow Desk</span>
+                    <span className="rm font-mono text-[10px] uppercase tracking-wider text-sd-cobalt-text">L1→L3</span>
+                  </a>
+                ) : null}
+              </div>
+            ))
+          })()}
 
-          {/* sidefoot — seat · estate · streak + the engine box */}
-          <div className="mt-auto px-3 pb-2 pt-3">
-            <div className="mb-2 border-t border-sd-line/70 pt-2 text-[11px] text-sd-sec-mid">
-              <p className="flex items-center gap-1.5 font-mono">
+          {/* sidefoot — compact telemetry spark/SLA moved below nav so 01 Home sits above the fold */}
+          <div className="mt-auto px-3 pb-2.5 pt-3">
+            {view !== 'profile' && ready ? (
+              <div className="mb-2.5 space-y-1.5 border-t border-sd-line/70 pt-2.5">
+                <div className="px-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-sd-sec-dim" title={SHARED_FLOOR_LABEL}>Simulation floor</div>
+                <RateSpark alerts={alerts} />
+                <SlaGauge />
+              </div>
+            ) : null}
+            <div className="mb-2 rounded-lg border border-sd-line/70 bg-sd-surface2/55 px-2.5 py-2 text-[11px] text-sd-sec-mid">
+              <div className="flex items-center gap-1.5">
                 <Flame
-                  className={cn('h-3 w-3 shrink-0', (progress?.streak ?? 0) >= 3 ? 'flame-flicker text-sd-orange-btn' : 'text-sd-sec-dim')}
+                  className={cn('h-3.5 w-3.5 shrink-0', (progress?.streak ?? 0) >= 3 ? 'flame-flicker text-sd-orange-btn' : 'text-sd-sec-dim')}
                   aria-hidden
                 />
-                Seat <strong className="text-sd-sec-strong">{seatSpec?.label ?? 'Mixed'}</strong> · Estate <strong className="text-sd-sec-strong">{estateSpec ? estateSpec.key.replaceAll('_', ' ') : 'All estates'}</strong>
-              </p>
-              <p>Streak <strong className="text-sd-sec-strong">{progress?.streak ?? 0}</strong> · XP <strong className="font-mono tabular-nums text-sd-sec-strong"><CountUp to={totalXp} /></strong></p>
+                <span className="truncate font-semibold text-sd-ink-2">{seatSpec?.label ?? 'Mixed'} · {estateSpec ? estateSpec.key.replaceAll('_', ' ') : 'All estates'}</span>
+              </div>
+              <div className="mt-1 flex items-center justify-between font-mono text-[10.5px] tabular-nums">
+                <span>Streak <strong className="text-sd-ink">{progress?.streak ?? 0}</strong></span>
+                <span>XP <strong className="text-sd-cobalt-text"><CountUp to={totalXp} /></strong></span>
+              </div>
             </div>
             {view !== 'profile' ? (<>
             <button
@@ -1045,6 +1092,7 @@ export function SocApp() {
           ) : (
             <div key={view} className="view-sweep mx-auto max-w-[1600px] p-3 pb-20 sm:p-4 sm:pb-20 lg:p-5 lg:pb-5">
               {view !== 'investigations' ? <GuideOverlay view={view} /> : null}
+              {view !== 'investigations' && view !== 'home' ? <GuideHint view={view} /> : null}
               <div className="mt-3 space-y-3">
                 <ModuleBoundary view={view}>{view === 'home' ? <HomeView /> : null}
                 {view === 'dashboard' ? <DashboardView /> : null}

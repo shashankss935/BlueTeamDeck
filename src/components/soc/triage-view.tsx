@@ -1336,95 +1336,70 @@ export function TriageView() {
   )
 
   return (
-    <div className="space-y-3">
-      {/* v222 P1-4 DE-DUPLICATION: the seat/estate lane selectors live ONCE
-          — in the desk contextbar above every module. This bar now shows the
-          ACTIVE lane read-only plus the one unique action (New Shift
-          Queue); the seat-mix teaching tooltips moved onto the contextbar
-          selects. */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-line bg-sd-surface/40 px-2.5 py-2">
-        <Users className="h-3.5 w-3.5 text-sd-cobalt-deep/80" />
-        <span className="text-[10px] font-bold uppercase tracking-wider text-sd-sec-mid">Lane</span>
-        <span className="rounded bg-sd-cobalt/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sd-cobalt-text" title="Seat mix — change it in the desk bar (Seat select, above every module)">
-          {(seatMode ?? 'MIXED') === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 · 60/40' : seatMode === 'L2_50_50' ? 'L2 · 50/50' : 'L3 · 20/80'}
-        </span>
-        <span className="text-[10px] text-sd-sec-dim">×</span>
-        <span className="rounded bg-sd-sevhigh-btn/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sd-sevhigh-text" title="Company estate — change it in the desk bar (Estate select, above every module)">
-          {(estateMode ?? 'all_rotating') === 'all_rotating' ? 'all_rotating' : estateMode}
-        </span>
-        <span className="hidden text-[10px] text-sd-sec-dim sm:inline">— switch the lane in the desk bar above</span>
-        <Button
-          variant="outline" size="sm"
-          onClick={() => { void act({ type: 'new-shift-queue' }).then(() => refresh()) }}
-          className="ml-auto h-7 border-sd-line-soft bg-sd-surface text-[11px] hover:border-sd-cobalt/60 hover:text-sd-cobalt-text"
-          title="Clear every unclassified alert and start a fresh queue (classified history, incidents and XP are kept)"
-        >
-          <RotateCcw className="mr-1 h-3 w-3" /> New Shift Queue
-        </Button>
-      </div>
-      {autoFeed && ((autoFeed.seat && autoFeed.seat !== (seatMode || 'MIXED')) || (autoFeed.estate && autoFeed.estate !== (estateMode || 'all_rotating'))) ? (
-        <p className="rounded border border-sd-line bg-sd-surface/50 px-2.5 py-1.5 text-[10px] text-sd-sec-mid">
-          Lane switching… the server is serving <span className="font-mono text-sd-sec-strong">{autoFeed.seat ?? 'MIXED'}</span> / <span className="font-mono text-sd-sec-strong">{autoFeed.estate ?? 'all_rotating'}</span>; the next feed tick lands the new queue.
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold text-sd-ink">Alert Triage</h1>
-          <p className="text-xs text-sd-sec-mid">Evidence-driven investigation workspace: read → enrich → correlate → classify → contain → resolve. Scored on methodology, not clicks.</p>
+    <div className="space-y-2.5">
+      {/* Unified compact workspace bar — frees ~200px vertically over the old 8-bar stack */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-sd-line bg-sd-surface/80 px-3.5 py-2.5 shadow-[var(--glass-shadow)]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-[17px] font-bold tracking-tight text-sd-ink">Alert Triage</h1>
+            <span className="rounded-full border border-sd-line bg-sd-surface2 px-2 py-0.5 font-mono text-[10px] font-semibold text-sd-cobalt-text" title="Active lane — change Seat or Estate in the bar above">
+              {(seatMode ?? 'MIXED') === 'MIXED' ? 'Mixed' : seatMode === 'L1_60_40' ? 'L1 · 60/40' : seatMode === 'L2_50_50' ? 'L2 · 50/50' : 'L3 · 20/80'}
+              {' · '}
+              {(estateMode ?? 'all_rotating') === 'all_rotating' ? 'all estates' : estateMode}
+            </span>
+          </div>
         </div>
-        {/* v215 BATCH 2: the global 4-mode switcher (Learn/Guided/Solo/
-            Review) — the per-alert 8-stage loop panel renders inside the
-            detail pane (GuideLoopPanel). The legacy guided-mode pin stays
-            for the guided/exam visibility contract it already drives. */}
-        <GuideModeSwitcher />
-        {/* v10 toggle; v88: same persisted profile flag as the GuidedPin
-            now pinned in the app-shell header — both stay in sync through
-            act('guided-mode'), either can drive the other. */}
-        <div className="flex items-center gap-2 rounded-md border border-sd-line bg-sd-surface/60 px-3 py-1.5">
-          <Lightbulb className={cn('h-3.5 w-3.5', guided ? 'text-sd-mint' : 'text-sd-sec-dim')} />
-          <span className="text-[11px] text-sd-sec">Guided mode</span>
-          <Switch
-            checked={guided}
-            onCheckedChange={(v) => void act({ type: 'guided-mode', enabled: v })}
-            aria-label="Toggle guided mode"
-            className="h-6 w-10 data-[state=checked]:bg-sd-mint"
-          />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <GuideModeSwitcher compact />
+          <Button
+            variant="outline" size="sm"
+            onClick={() => { void act({ type: 'new-shift-queue' }).then(() => refresh()) }}
+            className="h-8 rounded-lg border-sd-line bg-sd-surface2 text-[11.5px] font-semibold hover:border-sd-cobalt/60 hover:text-sd-cobalt-text"
+            title="Clear every unclassified alert and start a fresh queue (classified history, incidents and XP are kept)"
+          >
+            <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> New Shift
+          </Button>
         </div>
       </div>
 
-      {/* v13: analyst level selector — filters the queue to level-suitable alerts and adapts coaching */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sd-line bg-sd-surface/40 px-3 py-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-sec">
+      {autoFeed && ((autoFeed.seat && autoFeed.seat !== (seatMode || 'MIXED')) || (autoFeed.estate && autoFeed.estate !== (estateMode || 'all_rotating'))) ? (
+        <p className="rounded-lg border border-sd-line bg-sd-surface/60 px-3 py-1.5 text-[11px] text-sd-sec-mid">
+          Lane switching… serving <span className="font-mono text-sd-ink-2">{autoFeed.seat ?? 'MIXED'}</span> / <span className="font-mono text-sd-ink-2">{autoFeed.estate ?? 'all_rotating'}</span> until the next tick.
+        </p>
+      ) : null}
+
+      {/* Single combined scope bar: Train-at-level filter + Operational Seat switcher */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sd-line/80 bg-sd-surface/55 px-3 py-1.5">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sd-sec-mid">
           <GraduationCap className="h-3.5 w-3.5 text-sd-mint" />
-          <span className="uppercase tracking-wider">Train at level</span>
+          <span className="text-[10.5px] uppercase tracking-wider">Level</span>
         </div>
-        <div className="flex items-center gap-0.5 rounded-md border border-sd-line bg-sd-surface p-0.5" role="group" aria-label="Analyst level">
+        <div className="flex items-center gap-0.5 rounded-lg border border-sd-line bg-sd-surface2/70 p-0.5" role="group" aria-label="Analyst level">
           {LEVEL_FOCUS.map((l) => (
             <button
               key={l}
               onClick={() => changeLevel(l)}
               title={l === 'all' ? 'Show the full live queue' : LEVEL_HINTS[l]}
               className={cn(
-                'rounded px-2.5 min-h-[24px] text-[10px] font-bold uppercase tracking-wide transition-colors',
-                level === l ? 'bg-sd-mint text-sd-on-mint' : 'text-sd-sec-mid hover:text-sd-ink-2',
+                'rounded-md px-2 min-h-[24px] text-[10.5px] font-semibold uppercase tracking-wide transition-colors',
+                level === l ? 'bg-sd-mint text-sd-on-mint shadow-sm' : 'text-sd-sec-mid hover:text-sd-ink',
               )}
             >
               {l === 'all' ? 'All' : (
                 <>
                   {l}
-                  <span className="ml-1 font-mono opacity-70" aria-label={`${levelCounts[l] ?? 0} alerts fit ${l}`}>{levelCounts[l] ?? 0}</span>
+                  <span className="ml-1 font-mono opacity-75" aria-label={`${levelCounts[l] ?? 0} alerts fit ${l}`}>{levelCounts[l] ?? 0}</span>
                 </>
               )}
             </button>
           ))}
         </div>
-        <span className="text-[10px] text-sd-sec-dim">{level === 'all' ? 'Full live queue — every level, every source.' : LEVEL_HINTS[level]} Practice any alert at a chosen level with the button in the Actions pane.</span>
-        {/* v33: keyboard lane hint — full sheet under ? */}
-        <span className="ml-auto hidden font-mono text-[9px] text-sd-sec-dim xl:inline">j/k move · 1/2/3 classify · e escalate · ? all shortcuts</span>
+        <span className="hidden h-4 w-px bg-sd-line md:inline-block" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <TierSwitcher seat={seat} onChange={changeSeat} />
+        </div>
+        <span className="hidden font-mono text-[10px] text-sd-sec-dim 2xl:inline">j/k · 1/2/3 · e · ?</span>
       </div>
-
-      {/* v65: operational seat — queue composition + method + boundaries */}
-      <TierSwitcher seat={seat} onChange={changeSeat} />
 
       {/* Desktop 3-pane — widened center pane + container query context */}
       <div className="hidden gap-3 xl:grid xl:grid-cols-[270px_minmax(0,1fr)_310px] 2xl:grid-cols-[300px_minmax(0,1fr)_340px]">

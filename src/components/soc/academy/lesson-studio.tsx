@@ -340,10 +340,10 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
 
             {/* reading progress + label */}
             <div className="hidden w-28 items-center gap-2 sm:flex xl:w-40">
-              <div className="h-1 flex-1 overflow-hidden rounded-full bg-sd-line">
-                <div className="h-full rounded-full bg-gradient-to-r from-sd-cobalt to-sd-cobalt-deep transition-[width] duration-150" style={{ width: `${readPct}%` }} />
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sd-surface2">
+                <div className="h-full rounded-full bg-gradient-to-r from-sd-cobalt to-sd-orange-btn transition-[width] duration-150" style={{ width: `${readPct}%` }} />
               </div>
-              <span className="font-mono text-[9.5px] tabular-nums text-sd-sec-mid">{Math.round(readPct)}%</span>
+              <span className="font-mono text-[10px] tabular-nums text-sd-sec-mid">{Math.round(readPct)}%</span>
             </div>
 
             {/* prev / next */}
@@ -352,7 +352,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                 onClick={() => jump(lessonIdx - 1)} disabled={lessonIdx === 0}
                 title={prevLesson ? `Previous: ${prevLesson.title}` : 'First lesson'}
                 aria-label="Previous lesson (←)"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-sd-line bg-sd-surface/70 text-sd-sec transition-colors hover:border-sd-sec-dim hover:text-sd-ink disabled:opacity-30 disabled:hover:border-sd-line disabled:hover:text-sd-sec"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-sd-line bg-sd-surface/80 text-sd-sec transition-colors hover:border-sd-cobalt/50 hover:text-sd-ink disabled:opacity-30"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
               </button>
@@ -360,7 +360,7 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                 onClick={() => jump(lessonIdx + 1)} disabled={isTrackEnd}
                 title={nextLesson ? `Next: ${nextLesson.title}` : 'Last lesson'}
                 aria-label="Next lesson (→)"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-sd-line bg-sd-surface/70 text-sd-sec transition-colors hover:border-sd-sec-dim hover:text-sd-ink disabled:opacity-30 disabled:hover:border-sd-line disabled:hover:text-sd-sec"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-sd-line bg-sd-surface/80 text-sd-sec transition-colors hover:border-sd-cobalt/50 hover:text-sd-ink disabled:opacity-30"
               >
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
@@ -368,37 +368,37 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
 
             {/* complete CTA */}
             {isDone ? (
-              <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-sd-mint/35 bg-sd-mint-wash px-2.5 text-[11px] font-bold text-sd-mint-text">
+              <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-sd-mint/35 bg-sd-mint-wash px-2.5 text-[11px] font-semibold text-sd-mint-text">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Completed</span>
               </span>
-            ) : (
+            ) : kcPassed ? (
               <Button
                 size="sm"
-                className="h-8 shrink-0 bg-sd-orange-btn px-2.5 text-[11px] font-bold text-sd-on-orange hover:opacity-90 disabled:opacity-55 sm:px-3"
+                className="h-8 shrink-0 rounded-lg bg-sd-orange-btn px-3 text-[11px] font-bold text-sd-on-orange shadow-sm hover:opacity-90"
                 onClick={() => void completeLesson()}
-                disabled={!kcPassed}
-                title={kcPassed ? 'Mark this lesson complete' : `Pass the knowledge check (${KC_PASS}/${LESSON_KC_QUESTIONS}) to complete`}
+                title="Mark this lesson complete"
               >
-                {kcPassed ? (
-                  <>
-                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Complete lesson</span>
-                    <span className="sm:hidden">Complete</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="mr-1 h-3 w-3 opacity-80" />
-                    <span className="hidden sm:inline">Pass checkpoint</span>
-                    <span className="sm:hidden">Locked</span>
-                  </>
-                )}
+                <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Complete lesson</span>
+                <span className="sm:hidden">Complete</span>
               </Button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => scrollToSection('sec-checkpoint')}
+                title={`Jump to checkpoint — pass ${KC_PASS}/${LESSON_KC_QUESTIONS} to complete`}
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-sd-line bg-sd-surface2 px-2.5 text-[11px] font-semibold text-sd-sec transition-colors hover:border-sd-cobalt/50 hover:text-sd-cobalt-text sm:px-3"
+              >
+                <Flag className="h-3 w-3 text-sd-cobalt-text" />
+                <span className="hidden sm:inline">Go to checkpoint</span>
+                <span className="sm:hidden">Quiz</span>
+              </button>
             )}
           </div>
           {/* mobile reading progress */}
-          <div className="h-0.5 w-full overflow-hidden rounded-b-lg bg-sd-line/60 sm:hidden">
-            <div className="h-full bg-sd-mint transition-[width] duration-150" style={{ width: `${readPct}%` }} />
+          <div className="h-0.5 w-full overflow-hidden rounded-b-lg bg-sd-surface2 sm:hidden">
+            <div className="h-full bg-sd-orange-btn transition-[width] duration-150" style={{ width: `${readPct}%` }} />
           </div>
         </div>
       </div>
@@ -499,12 +499,12 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                   <span
                     aria-hidden
                     className={cn(
-                      'absolute left-0 top-[13px] flex h-6 w-6 items-center justify-center rounded-full border-2 font-mono text-[10px] font-bold transition-all duration-300 sm:h-8 sm:w-8 sm:text-[11px]',
+                      'absolute left-0 top-[14px] flex h-6 w-6 items-center justify-center rounded-full border font-mono text-[10px] font-bold transition-all duration-200 sm:h-7 sm:w-7',
                       si === activeSection
-                        ? 'scale-110 border-sd-cobalt-deep bg-sd-cobalt/15 text-sd-cobalt-text shadow-[0_0_0_4px_rgba(99,102,241,0.12)]'
+                        ? 'border-sd-orange-btn bg-sd-orange-btn/15 text-sd-orange-ink'
                         : si < activeSection
-                          ? 'border-sd-cobalt/50 bg-sd-surface text-sd-cobalt-deep'
-                          : 'border-sd-line bg-sd-surface text-sd-sec-mid',
+                          ? 'border-sd-mint/45 bg-sd-mint-wash text-sd-mint-text'
+                          : 'border-sd-line bg-sd-surface text-sd-sec-dim',
                     )}
                   >
                     {si < activeSection ? <CheckCircle2 className="h-3.5 w-3.5" /> : si + 1}
@@ -523,14 +523,14 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                     {sec.kind === 'concepts' ? (
                       <div>
                         <SectionLabel icon={<BookOpen className="h-4 w-4" />} label="Core concepts" sub={`${lesson.sections.length} part${lesson.sections.length > 1 ? 's' : ''}`} />
-                        <div className="mt-4 space-y-7">
+                        <div className="mt-4 space-y-5">
                           {lesson.sections.map((s, csi) => (
-                            <div key={csi} className="rounded-2xl border border-sd-line/80 bg-sd-surface/30 p-4 sm:p-5">
-                              <h4 className="flex items-baseline gap-2.5 text-[15.5px] font-bold text-sd-ink">
-                                <span className="font-mono text-[10.5px] font-bold text-sd-cobalt/80">{String(csi + 1).padStart(2, '0')}</span>
+                            <div key={csi} className="rounded-xl border border-sd-line bg-sd-surface p-5 shadow-[var(--glass-shadow)]">
+                              <h4 className="flex items-baseline gap-2.5 text-[15.5px] font-bold tracking-tight text-sd-ink">
+                                <span className="font-mono text-[10.5px] font-bold text-sd-orange-ink">{String(csi + 1).padStart(2, '0')}</span>
                                 {s.h}
                               </h4>
-                              <div className="mt-2.5">
+                              <div className="mt-3">
                                 <Markdown text={s.md} />
                               </div>
                             </div>
