@@ -223,7 +223,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `EDR behavioral engine detected a suspicious binary executing from a user-writable path on ${victimHost}. The process injected into explorer.exe, established an outbound connection, and attempted to persist via a Run registry key.`,
       srcIP: int(ctx), dstIP: extIp, srcPort: eport(), dstPort: 443, protocol: 'TCP',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(4)}","host":"${victimHost}","proc":"update.exe","pid":${rr(1000, 9999)},"parent":"winword.exe","path":"C:\\\\Users\\\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\","sha256":"${ctx?.dropperSha ?? hex(64)}","detection":"Trojan.Emotet.Dropper","behaviors":["process_injection:explorer.exe","run_key_persist","https_beacon:${extIp}"],"action":"detected"}`,
+      rawLog: `{"ts":"${logTs(4)}","host":"${victimHost}","proc":"update.exe","pid":${rr(1000, 9999)},"parent":"winword.exe","path":"C:\\Users\\${victimUser}\\AppData\\Local\\Temp\\","sha256":"${ctx?.dropperSha ?? hex(64)}","detection":"Trojan.Emotet.Dropper","behaviors":["process_injection:explorer.exe","run_key_persist","https_beacon:${extIp}"],"action":"detected"}`,
       mitreId: 'T1059.001', mitreName: 'Command & Scripting Interpreter: PowerShell', mitreTactic: 'Execution',
       groundTruth: 'True Positive',
       triageGuide: 'Parent process is an Office app — this is a document-triggered execution. Isolate the host NOW, preserve evidence, then hunt for lateral movement. Do NOT just delete the file.',
@@ -298,7 +298,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `EDR detected mass file modification on ${victimHost}: ${eventCount} files renamed with .locked extension in ${rr(60, 400)} seconds, shadow copies deleted (vssadmin), and a ransom note (READ_ME.txt) dropped in multiple shares. Encryption is still in progress.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: null, dstPort: 445, protocol: 'SMB',
       hostname: victimHost, username: user(ctx),
-      rawLog: `{"ts":"${logTs(0)}","host":"${victimHost}","event":"mass_file_encryption","files_affected":${eventCount},"new_extension":".locked","note":"READ_ME.txt","vss_delete":"vssadmin delete shadows /all /quiet","proc":"vssadmin.exe→${hex(8)}.exe","shares_touched":["\\\\file-server-01\\\\public","\\\\file-server-01\\\\finance"],"crypto_wallet":"bc1q${hex(20)}","status":"IN_PROGRESS"}`,
+      rawLog: `{"ts":"${logTs(0)}","host":"${victimHost}","event":"mass_file_encryption","files_affected":${eventCount},"new_extension":".locked","note":"READ_ME.txt","vss_delete":"vssadmin delete shadows /all /quiet","proc":"vssadmin.exe→${hex(8)}.exe","shares_touched":["\\file-server-01\\public","\\file-server-01\\finance"],"crypto_wallet":"bc1q${hex(20)}","status":"IN_PROGRESS"}`,
       mitreId: 'T1486', mitreName: 'Data Encrypted for Impact', mitreTactic: 'Impact',
       groundTruth: 'True Positive',
       triageGuide: 'SEV-1. Isolate the host but DO NOT power off (memory forensics). Kill the encryption process via EDR. Protect backups IMMEDIATELY — ransomware hunts for them next. Notify IR lead + management.',
@@ -344,7 +344,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `A remote service named PSEXESVC was installed on ${victimHost} by ${victimUser} from ${srcIntIp}, followed by execution of an unsigned binary from an ADMIN$ share drop.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: eport(), dstPort: 445, protocol: 'SMB',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(3)}","host":"${victimHost}","event":"service_install","service":"PSEXESVC","installed_by":"${victimUser}","remote_src":"${srcIntIp}","image":"\\\\\\\\${srcIntIp}\\\\\\\\ADMIN$\\\\\\\\${hex(6)}.exe","signed":false,"cmdline":"${hex(6)}.exe -i","logon_type":3}`,
+      rawLog: `{"ts":"${logTs(3)}","host":"${victimHost}","event":"service_install","service":"PSEXESVC","installed_by":"${victimUser}","remote_src":"${srcIntIp}","image":"\\\\${srcIntIp}\\ADMIN$\\${hex(6)}.exe","signed":false,"cmdline":"${hex(6)}.exe -i","logon_type":3}`,
       mitreId: 'T1021.002', mitreName: 'Remote Services: SMB/Windows Admin Shares', mitreTactic: 'Lateral Movement',
       groundTruth: 'True Positive',
       triageGuide: 'Admin-share binary drop + remote service creation is PsExec-style tooling (used by admins AND attackers). Distinguish by context: asset classes, ticket, timing, and what the dropped binary does next.',
@@ -699,10 +699,10 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       return {
       type: 'Resource Hijacking', source: 'EDR', severity: 'Medium',
       title: 'Cryptominer hiding behind "slow PC" complaint — CPU pegged at 97%',
-      description: `Helpdesk ticket escalated: ${victimUser} reported ${victimHost} "extremely slow". EDR telemetry shows a sustained 94-99% CPU load for ${durationH} hours from an unsigned binary (${hex(6)}.exe) running from AppData\\Local\\Temp, with steady stratum traffic to a mining pool on port ${poolPort}. No user application accounts for the load.`,
+      description: `Helpdesk ticket escalated: ${victimUser} reported ${victimHost} "extremely slow". EDR telemetry shows a sustained 94-99% CPU load for ${durationH} hours from an unsigned binary (${hex(6)}.exe) running from AppData\Local\Temp, with steady stratum traffic to a mining pool on port ${poolPort}. No user application accounts for the load.`,
       srcIP: int(ctx), dstIP: c2Ip, srcPort: eport(), dstPort: poolPort, protocol: 'TCP',
       hostname: victimHost, username: victimUser,
-      rawLog: `ts=${logTs(5)} edr host=${victimHost} event=perf_anomaly cpu_avg=97 cpu_peak=99 duration_h=${durationH} proc="${hex(6)}.exe" pid=${rr(1000, 9999)} path="C:\\Users\\${victimUser}\\AppData\\Local\\Temp\\${hex(6)}.exe" signed=false prevalence="1 host" sock=ESTABLISHED dst=${c2Ip}:${poolPort} proto="stratum (mining)" pool="xmr.pool.support" hashrate="1.2 kH/s" autorun="HKCU Run: ${hex(6)}" ticket="HD-${rr(4000, 4999)}"`,
+      rawLog: `ts=${logTs(5)} edr host=${victimHost} event=perf_anomaly cpu_avg=97 cpu_peak=99 duration_h=${durationH} proc="${hex(6)}.exe" pid=${rr(1000, 9999)} path="C:\Users\${victimUser}\AppData\Local\Temp\${hex(6)}.exe" signed=false prevalence="1 host" sock=ESTABLISHED dst=${c2Ip}:${poolPort} proto="stratum (mining)" pool="xmr.pool.support" hashrate="1.2 kH/s" autorun="HKCU Run: ${hex(6)}" ticket="HD-${rr(4000, 4999)}"`,
       mitreId: 'T1496', mitreName: 'Resource Hijacking', mitreTactic: 'Impact',
       groundTruth: 'True Positive',
       triageGuide: 'The complaint is the symptom, not the case: enumerate WHAT consumes the CPU (process name, path, signature), check its network sockets for mining-pool ports (3333/4444/14444), and find how it survives reboots (Run keys, scheduled tasks).',
@@ -796,7 +796,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `VPN gateway logged ${failCount} failed authentication attempts for ${victimUser} within ${windowMin} minutes, followed by a SUCCESSFUL tunnel establishment from the same anonymizer ASN (AS9009 M247, exit ${geo}). The legacy profile this account used has NO MFA enforcement. Post-login, the assigned internal IP began SMB connections toward two file servers.`,
       srcIP: extIp, dstIP: intIp, srcPort: eport(), dstPort: 443, protocol: 'TCP',
       hostname: 'vpn-gateway', username: victimUser,
-      rawLog: `ts=${logTs(4)} vpngw event=tunnel_auth user="${victimUser}" attempts_failed=${failCount} window_min=${windowMin} result=SUCCESS src=${extIp} geo="${geo}" asn="AS9009 M247 (anonymizer)" mfa=NOT_ENFORCED(profile:legacy-split-tunnel) assigned_ip=${intIp} post_auth="SMB → file-server-01, \\\\file-server-01\\finance" client="AnyConnect 4.10 (linux)"`,
+      rawLog: `ts=${logTs(4)} vpngw event=tunnel_auth user="${victimUser}" attempts_failed=${failCount} window_min=${windowMin} result=SUCCESS src=${extIp} geo="${geo}" asn="AS9009 M247 (anonymizer)" mfa=NOT_ENFORCED(profile:legacy-split-tunnel) assigned_ip=${intIp} post_auth="SMB → file-server-01, \\file-server-01\finance" client="AnyConnect 4.10 (linux)"`,
       mitreId: 'T1133', mitreName: 'External Remote Services', mitreTactic: 'Persistence',
       groundTruth: 'True Positive',
       triageGuide: 'Failures-then-success from one source means the guessing worked. Track the assigned internal IP in firewall logs — what did the tunnel touch first? Disconnect the tunnel session server-side, then reset and enforce MFA on the profile.',
@@ -929,10 +929,10 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       return {
       type: 'Persistence', source: 'SIEM', severity: 'High',
       title: 'New service installed from Temp path — SYSTEM persistence (Event 7045)',
-      description: `Event 7045: new service "WinMonSvc" installed on ${victimHost} with ImagePath C:\\Windows\\Temp\\${hex(7)}.exe — an unsigned binary in a user-writable path, running as LOCAL SYSTEM, auto-start. The install command (sc.exe create) traces to a user session, not software deployment, and no change ticket exists. The binary has 0-day prevalence.`,
+      description: `Event 7045: new service "WinMonSvc" installed on ${victimHost} with ImagePath C:\Windows\Temp\${hex(7)}.exe — an unsigned binary in a user-writable path, running as LOCAL SYSTEM, auto-start. The install command (sc.exe create) traces to a user session, not software deployment, and no change ticket exists. The binary has 0-day prevalence.`,
       srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: null, dstPort: null, protocol: 'LOCAL',
       hostname: victimHost, username: victimUser,
-      rawLog: `ts=${logTs(2)} event=7045 host="${victimHost}" service="WinMonSvc" image="C:\\Windows\\Temp\\${hex(7)}.exe" type="own process" start=auto account=LocalSystem installed_by="${victimUser}" via="sc.exe create WinMonSvc binPath=..." signed=false prevalence="0 days (virgin hash)" change_ticket=NONE hash=${hex(64)}`,
+      rawLog: `ts=${logTs(2)} event=7045 host="${victimHost}" service="WinMonSvc" image="C:\Windows\Temp\${hex(7)}.exe" type="own process" start=auto account=LocalSystem installed_by="${victimUser}" via="sc.exe create WinMonSvc binPath=..." signed=false prevalence="0 days (virgin hash)" change_ticket=NONE hash=${hex(64)}`,
       mitreId: 'T1543.003', mitreName: 'Create or Modify System Process: Windows Service', mitreTactic: 'Persistence',
       groundTruth: 'True Positive',
       triageGuide: 'Three checks decide it: ImagePath (Temp/user-writable = bad), signature (unsigned = bad), creator (user session vs deployment tool). Sandbox the binary, check what it does on start, and find what installed it (process 4688 around the event).',
@@ -975,10 +975,10 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       return {
       type: 'Malware', source: 'EDR', severity: 'Critical',
       title: `Same malicious hash executed on ${hostCount} hosts — estate-wide outbreak`,
-      description: `Hash-hunt on SHA256 ${sha.slice(0, 16)}… (Trojan loader, VT ${vtCount}/70, virgin 3 days ago) returned executions on ${hostCount} distinct endpoints within ${windowMin} minutes, always from C:\\Windows\\Temp\\. Execution pattern: all-morning cluster (deployment tool?) then staggered spread — consistent with push-then-worm distribution. Host count is rising; global scoping is required.`,
+      description: `Hash-hunt on SHA256 ${sha.slice(0, 16)}… (Trojan loader, VT ${vtCount}/70, virgin 3 days ago) returned executions on ${hostCount} distinct endpoints within ${windowMin} minutes, always from C:\Windows\Temp\. Execution pattern: all-morning cluster (deployment tool?) then staggered spread — consistent with push-then-worm distribution. Host count is rising; global scoping is required.`,
       srcIP: int(ctx), dstIP: c2Ip, srcPort: eport(), dstPort: 443, protocol: 'TCP',
       hostname: wkst(ctx), username: user(ctx),
-      rawLog: `ts=${logTs(2)} edr hash_hunt sha256=${sha} hosts=${hostCount} window_min=${windowMin} paths_seen=["C:\\Windows\\Temp\\\\"] family="Trojan.Loader (ConfuserEx)" vt=${vtCount}/70 first_seen_globally="3d ago" patient_zero="eng-wks-08 ${logTs(12600)}" spread="staggered — worm-capable" beacons=["${c2Ip}:443"] status=SPREADING`,
+      rawLog: `ts=${logTs(2)} edr hash_hunt sha256=${sha} hosts=${hostCount} window_min=${windowMin} paths_seen=["C:\Windows\Temp\\"] family="Trojan.Loader (ConfuserEx)" vt=${vtCount}/70 first_seen_globally="3d ago" patient_zero="eng-wks-08 ${logTs(12600)}" spread="staggered — worm-capable" beacons=["${c2Ip}:443"] status=SPREADING`,
       mitreId: 'T1204.002', mitreName: 'User Execution: Malicious File', mitreTactic: 'Execution',
       groundTruth: 'True Positive',
       triageGuide: 'One detection is a host; N detections is an outbreak. Run the batch query for the hash across the whole estate, sort executions chronologically to find patient zero and the vector, then push a GLOBAL quarantine — not host-by-host.',
@@ -1090,7 +1090,7 @@ const CATALOGUE_TEMPLATES: AlertTemplate[] = [
       description: `EDR flagged creation of scheduled task "\\Updates\\SysTrim" on ${victimHost} executing an unsigned binary from a user-writable path every 15 minutes. The creating process chain traces back to a script host, not software deployment. No matching change ticket exists.`,
       srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: null, dstPort: null, protocol: 'LOCAL',
       hostname: victimHost, username: victimUser,
-      rawLog: `ts=${logTs(2)} edr host=${victimHost} event=scheduled_task_created task="\\Updates\\SysTrim" action="C:\\Users\\${victimUser}\\AppData\\Roaming\\SysTrim\\updater.exe" trigger="every 15m" creator="${victimUser}" signed=false path_writable=user creator_chain="cscript.exe → schtasks.exe" change_ticket=NONE hash=${hex(64)}`,
+      rawLog: `ts=${logTs(2)} edr host=${victimHost} event=scheduled_task_created task="\\Updates\\SysTrim" action="C:\Users\${victimUser}\AppData\Roaming\SysTrim\updater.exe" trigger="every 15m" creator="${victimUser}" signed=false path_writable=user creator_chain="cscript.exe → schtasks.exe" change_ticket=NONE hash=${hex(64)}`,
       mitreId: 'T1053.005', mitreName: 'Scheduled Task/Job: Scheduled Task', mitreTactic: 'Persistence',
       groundTruth: 'True Positive',
       triageGuide: 'Three red flags compound: unsigned binary, user-writable path, no change ticket. Sandbox the binary, check C2 callbacks from the host, then hunt the task name and binary hash across the estate.',
@@ -1111,10 +1111,10 @@ const CATALOGUE_TEMPLATES: AlertTemplate[] = [
       description: `EDR detected a new autorun value "OneDriveSyncUpdate" under HKCU Run on ${victimHost} pointing to an executable in AppData. The binary is unsigned, has 1-day prevalence (virgin hash), and mimics the naming of legitimate OneDrive components. No prior alerts on this host.`,
       srcIP: int(ctx), dstIP: '10.0.1.15', srcPort: null, dstPort: null, protocol: 'LOCAL',
       hostname: victimHost, username: victimUser,
-      rawLog: `ts=${logTs(2)} edr host=${victimHost} event=registry_runkey_add key="HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" value="OneDriveSyncUpdate" data="C:\\Users\\${victimUser}\\AppData\\Roaming\\Microsoft\\Sync\\onedrivesync.exe" signed=false prevalence=1day hash=${hex(64)} impersonates="Microsoft OneDrive"`,
+      rawLog: `ts=${logTs(2)} edr host=${victimHost} event=registry_runkey_add key="HKCU\Software\Microsoft\Windows\CurrentVersion\Run" value="OneDriveSyncUpdate" data="C:\Users\${victimUser}\AppData\Roaming\Microsoft\Sync\onedrivesync.exe" signed=false prevalence=1day hash=${hex(64)} impersonates="Microsoft OneDrive"`,
       mitreId: 'T1547.001', mitreName: 'Registry Run Keys / Startup Folder', mitreTactic: 'Persistence',
       groundTruth: 'True Positive',
-      triageGuide: 'Run-key masquerading as OneDrive is a known TTP. The virgin hash plus user-writable install path tips this to malicious — but verify: compare the binary against the real OneDrive path (C:\\Program Files\\Microsoft OneDrive) and check for delivery-vector alerts.',
+      triageGuide: 'Run-key masquerading as OneDrive is a known TTP. The virgin hash plus user-writable install path tips this to malicious — but verify: compare the binary against the real OneDrive path (C:\Program Files\Microsoft OneDrive) and check for delivery-vector alerts.',
       why: 'Legitimate OneDrive NEVER autostarts from AppData via HKCU. Virgin prevalence (hash seen nowhere before) plus a mimicking name is deliberate masquerading — T1036 — layered on T1547.001 persistence.',
       actions: ['Sandbox the binary; extract C2 config', 'Remove the Run key + binary AFTER evidence capture', 'Hunt the hash + value name estate-wide', 'Trace the delivery vector (this host had no prior alerts)', 'Block C2 infrastructure extracted from config'],
       enrichment: enrichmentFor('malicious'),
@@ -1228,10 +1228,10 @@ const CATALOGUE_TEMPLATES: AlertTemplate[] = [
       return {
       type: 'Data Security', source: 'DLP', severity: 'Medium',
       title: 'Unusual bulk download from file server — 30x baseline',
-      description: `DLP flagged ${victimUser} on ${victimHost} downloading ${smallCount} GB from \\\\file-server-01\\Finance — ${count}x the user's 30-day baseline. Content mix: payroll exports and M&A drafts (CONFIDENTIAL). Destination: local disk, then a compressed archive upload to an uncategorized cloud host. No HR/role-change signal — investigate before judging.`,
+      description: `DLP flagged ${victimUser} on ${victimHost} downloading ${smallCount} GB from \\file-server-01\Finance — ${count}x the user's 30-day baseline. Content mix: payroll exports and M&A drafts (CONFIDENTIAL). Destination: local disk, then a compressed archive upload to an uncategorized cloud host. No HR/role-change signal — investigate before judging.`,
       srcIP: int(ctx), dstIP: ext(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: victimHost, username: victimUser,
-      rawLog: `ts=${logTs(2)} dlp host=${victimHost} user=${victimUser} action=download src_share="\\\\file-server-01\\Finance" volume=${smallCount}GB baseline_multiple=${count} content="payroll,MA-drafts" class=CONFIDENTIAL stage2="archive → upload to uncategorized host" hr_signal=none policy=DATA-EXFIL-VOL mode=monitor`,
+      rawLog: `ts=${logTs(2)} dlp host=${victimHost} user=${victimUser} action=download src_share="\\file-server-01\Finance" volume=${smallCount}GB baseline_multiple=${count} content="payroll,MA-drafts" class=CONFIDENTIAL stage2="archive → upload to uncategorized host" hr_signal=none policy=DATA-EXFIL-VOL mode=monitor`,
       mitreId: 'T1213', mitreName: 'Data from Information Repositories', mitreTactic: 'Collection',
       groundTruth: 'True Positive',
       triageGuide: 'Volume alone can be legitimate (year-end processing) — the two-stage pattern (copy → archive → external upload) is what makes this suspicious. Verify the destination reputation and the business justification BEFORE engaging HR.',
@@ -1252,7 +1252,7 @@ const CATALOGUE_TEMPLATES: AlertTemplate[] = [
       description: `UEBA correlated: ${victimUser} added themselves to "Domain Admins" from a workstation (tiering violation), then accessed 3 finance shares never before touched in their 18-month history. No change ticket, no approval workflow entry, no on-call justification. HR signal check pending via SOC manager.`,
       srcIP: intIp, dstIP: '10.0.1.10', srcPort: eport(), dstPort: 88, protocol: 'Kerberos',
       hostname: 'dc-01', username: victimUser,
-      rawLog: `ts=${logTs(1)} event=4728 group="Domain Admins" member="${victimUser}" by="${victimUser}" src=${intIp} tiering=violated | share_access=["\\\\fs01\\Finance\\Payroll","\\\\fs01\\Finance\\MA-2026","\\\\fs01\\Finance\\Board"] first_touch=true(18mo history) change_ticket=NONE approval=NONE`,
+      rawLog: `ts=${logTs(1)} event=4728 group="Domain Admins" member="${victimUser}" by="${victimUser}" src=${intIp} tiering=violated | share_access=["\\fs01\Finance\Payroll","\\fs01\Finance\MA-2026","\\fs01\Finance\Board"] first_touch=true(18mo history) change_ticket=NONE approval=NONE`,
       mitreId: 'T1078.002', mitreName: 'Valid Accounts: Domain Accounts', mitreTactic: 'Stealth',
       groundTruth: 'True Positive',
       triageGuide: 'Self-elevation + first-touch access to sensitive shares is either an insider incident or a admin shortcut that violates process. Do NOT confront the user. Coordinate with HR via the SOC manager and preserve evidence first.',
@@ -1466,8 +1466,7 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
       description: `EDR flagged remote service creation (PAExec/PsExec pattern) from ${pickVal} to ${pick(HOSTNAMES)}: an admin-account context deployed a patch service binary. Activity timestamp falls inside change record CHG-${ticketNo} "quarterly server patching".`,
       srcIP: pick(INTERNAL_IPS), dstIP: pick(INTERNAL_IPS), srcPort: eport(), dstPort: 445, protocol: 'SMB',
       hostname: pick(HOSTNAMES), username: 'patch_admin',
-      rawLog: `{"ts":"${logTs(7)}","event":"7045","host":"${pick(HOSTNAMES)}","service":"PAExec-${ticketNo}","image":"\\\\${pickVal}\\\\admin$\\\\paexec.exe","account":"corp\\\\patch_admin","parent":"services.exe","change":"CHG-${ticketNo} quarterly patching","window":"approved 01:00-04:00"}`,
-      mitreId: 'T1021.002', mitreName: 'Remote Services: SMB/Windows Admin Shares', mitreTactic: 'Lateral Movement',
+      rawLog: `{"ts":"${logTs(7)}","event":"7045","host":"${pick(HOSTNAMES)}","service":"PAExec-${ticketNo}","image":"\\${pickVal}\\admin$\\paexec.exe","account":"corp\\patch_admin","parent":"services.exe","change":"CHG-${ticketNo} quarterly patching","window":"approved 01:00-04:00"}`,      mitreId: 'T1021.002', mitreName: 'Remote Services: SMB/Windows Admin Shares', mitreTactic: 'Lateral Movement',
       groundTruth: 'Benign True Positive',
       triageGuide: 'Remote service creation is the classic attacker lateral-movement move AND the classic admin patching tool. Discriminate: source host (jump server or random workstation?), account (patch admin or user?), timing (change window or not?), and the binary path.',
       why: 'Every artifact fits authorized administration: the source is the patching jump host, the account is the dedicated patch service, the timing and target match an approved change record. Real lateral movement rarely walks this cleanly — benign true positive with documentation.',
@@ -1487,8 +1486,7 @@ const NOISE_TEMPLATES: AlertTemplate[] = [
       description: `Identity protection flagged a new OAuth consent: ${pick(['DocuSign', 'Adobe Acrobat Sign', 'Zoom Scheduler'])} granted Mail.ReadWrite + Files.Read by ${count} users. The app publisher is verified and the grant follows a procurement-approved rollout (ticket SD-${ticketNo}).`,
       srcIP: int(), dstIP: int(), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: 'login.microsoftonline.com', username: `${count} users`,
-      rawLog: `{"ts":"${logTs(11)}","event":"consent","app":"${pick(['DocuSign', 'Adobe Acrobat Sign'])}","publisher":"verified","scopes":["Mail.ReadWrite","Files.Read"],"grants":${count},"procurement":"SD-${ticketNo} approved","tenant_restriction":"n/a","risk":"new_grant_pattern"}`,
-      mitreId: 'T1098.001', mitreName: 'Account Manipulation: Additional Cloud Roles', mitreTactic: 'Persistence',
+      rawLog: `{"ts":"${logTs(11)}","event":"consent","app":"${pick(['DocuSign', 'Adobe Acrobat Sign'])}","publisher":"verified","scopes":["Mail.ReadWrite","Files.Read"],"grants":${count},"procurement":"SD-${ticketNo} approved","tenant_restriction":"n/a","risk":"new_grant_pattern"}`,      mitreId: 'T1098.001', mitreName: 'Account Manipulation: Additional Cloud Roles', mitreTactic: 'Persistence',
       groundTruth: 'False Positive',
       triageGuide: 'Illicit OAuth grants are a real persistence vector — the question is whether THIS grant is sanctioned. Check: publisher verification, the procurement/approval ticket, scope necessity, and whether rollout matches the planned user set.',
       why: 'The grant pattern matches the flagged persistence technique, but the publisher is verified, scopes match the product function, and the rollout follows an approved procurement ticket. Sanctioned SaaS rollout — false positive, with the app added to the approved list.',
@@ -1759,7 +1757,7 @@ const PLAYBOOK_V16_TEMPLATES: AlertTemplate[] = [
       description: `EDR flagged ${fname} written to Downloads and executed ${rr(2, 40)} seconds later on ${victimHost} — parent process chrome.exe, no user double-click recorded in the interval (drive-by or blind-run pattern). The binary is UNSIGNED, prevalence ${prevalence}/1,000 hosts, and proxy telemetry shows the GET that fetched it from an uncategorized ad-tech domain. Post-execution: outbound TLS to a fresh domain and a Run-key write attempt.`,
       srcIP: int(ctx), dstIP: extIp, srcPort: eport(), dstPort: 443, protocol: 'TCP',
       hostname: victimHost, username: victimUser,
-      rawLog: `ts=${logTs(3)} edr host=${victimHost} proc="${fname}" pid=${rr(1000, 9999)} parent="chrome.exe" path="C:\\\\Users\\\\${victimUser}\\\\Downloads\\\\" sha256=${sha} signed=false prevalence="${prevalence}/1000" action=executed | proxy: ts=${logTs(3)} GET "hxxp://${dom(ctx)}/dl/${fname}" bytes_out=0 bytes_in=${rr(180000, 900000)} verdict="uncategorized-adtech" | post_exec: tls="${extIp}:443 (fresh domain, ${rr(1, 6)}d)" runkey_write="HKCU\\\\...\\\\Run: FlashHelper"`,
+      rawLog: `ts=${logTs(3)} edr host=${victimHost} proc="${fname}" pid=${rr(1000, 9999)} parent="chrome.exe" path="C:\\Users\\${victimUser}\\Downloads\\" sha256=${sha} signed=false prevalence="${prevalence}/1000" action=executed | proxy: ts=${logTs(3)} GET "hxxp://${dom(ctx)}/dl/${fname}" bytes_out=0 bytes_in=${rr(180000, 900000)} verdict="uncategorized-adtech" | post_exec: tls="${extIp}:443 (fresh domain, ${rr(1, 6)}d)" runkey_write="HKCU\\...\\Run: FlashHelper"`,
       mitreId: 'T1189', mitreName: 'Drive-by Compromise', mitreTactic: 'Initial Access',
       groundTruth: 'True Positive',
       triageGuide: 'Browser-as-parent is the tell: a real installer has setup/authenticode context, not chrome.exe spawning from Downloads. Timeline the chain (proxy GET → file write → execute → post-exec C2), sandbox the hash, and treat the Run-key write as persistence-in-progress. The user may not know anything happened.',
@@ -1990,8 +1988,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `Identity provider logged ${hitCount} authentication probes from one source using ${hitCount2} username guesses with a distinctive error-timing pattern — distinguishing valid from invalid accounts WITHOUT logging in. Valid-account hit rate: ${rr(2, 9)}%.`,
       srcIP: extIp, dstIP: int(ctx), srcPort: 0, dstPort: 443, protocol: 'HTTPS',
       hostname: 'idp-edge', username: `${hitCount2} probes`,
-      rawLog: `{"ts":"${logTs(9)}","event":"auth_probe","src":"${extIp}","probes":${hitCount},"distinct_usernames":${hitCount2},"successful_logins":0,"response_pattern":"user-not-found vs wrong-password differential","user_agent":"python-requests/${rr(2, 3)}.${rr(0, 9)}","policy":"enum-detection"}`,
-      mitreId: 'T1589.003', mitreName: 'Gather Victim Identity Information: Admin Account Enumeration', mitreTactic: 'Reconnaissance',
+      rawLog: `{"ts":"${logTs(9)}","event":"auth_probe","src":"${extIp}","probes":${hitCount},"distinct_usernames":${hitCount2},"successful_logins":0,"response_pattern":"user-not-found vs wrong-password differential","user_agent":"python-requests/${rr(2, 3)}.${rr(0, 9)}","policy":"enum-detection"}`,      mitreId: 'T1589.003', mitreName: 'Gather Victim Identity Information: Admin Account Enumeration', mitreTactic: 'Reconnaissance',
       groundTruth: 'True Positive',
       triageGuide: 'No account was breached — yet. The output is a valid-account list for a later spray: block the source, ensure lockout/smart-lockout policy covers probing, and consider the enumerated names as future target lists.',
       why: 'Enumeration converts a blind password spray into a targeted one with 10× the hit rate. Stopping it early keeps the identity plane boring — and the identity plane is where cloud tenants die.',
@@ -2059,8 +2056,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `EDR observed ${victimUser} on ${victimHost} running account-discovery commands (net user /net group /wmic useraccount) ${smallCount} times in ${rr(2, 10)} minutes from a process tree rooted in the Temp directory.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: 0, dstPort: 0, protocol: 'RPC',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(5)}","host":"${victimHost}","user":"${victimUser}","proc":"cmd.exe","parent":"${pick(['rundll32.exe', 'mshta.exe', 'powershell.exe'])}","cmd":"net user /domain && net group \\"Domain Admins\\" /domain","executions":${smallCount},"tree_root":"C:\\\\Users\\\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\","detection":"account_discovery"}`,
-      mitreId: 'T1087.002', mitreName: 'Account Discovery: Domain Account', mitreTactic: 'Discovery',
+      rawLog: `{"ts":"${logTs(5)}","host":"${victimHost}","user":"${victimUser}","proc":"cmd.exe","parent":"${pick(['rundll32.exe', 'mshta.exe', 'powershell.exe'])}","cmd":"net user /domain && net group \"Domain Admins\" /domain","executions":${smallCount},"tree_root":"C:\\Users\\${victimUser}\\AppData\\Local\\Temp\\","detection":"account_discovery"}`,      mitreId: 'T1087.002', mitreName: 'Account Discovery: Domain Account', mitreTactic: 'Discovery',
       groundTruth: 'True Positive',
       triageGuide: 'Who runs net group "Domain Admins" from a Temp-rooted process tree? Nobody benign. Find the parent process, isolate, and check which groups were enumerated — the answer names the attacker\'s next move.',
       why: 'Enumerating privileged groups tells the attacker who to target for token theft and delegation attacks. It is a pre-escalation step — killing it now prevents the privilege escalation it feeds.',
@@ -2130,8 +2126,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `A mailbox rule was created on ${victimUser}@corp.example auto-forwarding ALL inbound mail to an external address on a freemail domain. The rule name is ${pick(['...', 'svchost', 'OneDrive Sync', 'Update'])} and was created ${rr(1, 12)} hour(s) after an impossible-travel sign-in on the same account.`,
       srcIP: extIp, dstIP: int(ctx), srcPort: 0, dstPort: 443, protocol: 'HTTPS',
       hostname: 'ex01', username: victimUser,
-      rawLog: `{"ts":"${logTs(3)}","operation":"New-InboxRule","mailbox":"${victimUser}@corp.example","rule_name":"${pick(['svchost update', 'OneDrive Sync', '.'])}" , "forward_to":"${pick(['mbox.sync', 'files.archive'])}${rr(11, 99)}@${pick(['proton.me', 'gmail.com', 'mail.ru'])}","redirect_all":true,"created_by_ip":"${extIp}","prior_event":"impossible-travel-signin"}`,
-      mitreId: 'T1114.003', mitreName: 'Email Collection: Email Forwarding Rule', mitreTactic: 'Collection',
+      rawLog: `{"ts":"${logTs(3)}","operation":"New-InboxRule","mailbox":"${victimUser}@corp.example","rule_name":"${pick(['svchost update', 'OneDrive Sync', '.'])}" , "forward_to":"${pick(['mbox.sync', 'files.archive'])}${rr(11, 99)}@${pick(['proton.me', 'gmail.com', 'mail.ru'])}","redirect_all":true,"created_by_ip":"${extIp}","prior_event":"impossible-travel-signin"}`,      mitreId: 'T1114.003', mitreName: 'Email Collection: Email Forwarding Rule', mitreTactic: 'Collection',
       groundTruth: 'True Positive',
       triageGuide: 'A hidden forwarding rule after an anomalous sign-in is data exfiltration in progress — every invoice, MFA code and confidential thread is being copied out. Remove the rule, reset the account, and measure what already left.',
       why: 'Forwarding rules survive password resets on some tenants and silently mirror the mailbox until found. BEC operators live in this exact pattern: sign in once, forward quietly, invoice from the shadows.',
@@ -2154,8 +2149,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `DLP flagged ${victimHost} compressing ${smallCount} GB from Documents, Desktop and a mapped finance share into a single ${pick(['backup_tmp', 'sync_cache', 'outlook_export'])}.zip over ${rr(20, 90)} minutes — staged in a Temp path, no backup job registered, archive not yet transmitted.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: 0, dstPort: 445, protocol: 'SMB',
       hostname: victimHost, username: victimUser,
-      rawLog: `ts=${logTs(30)} DLP host="${victimHost}" user="${victimUser}" proc="${pick(['rar.exe', '7z.exe', 'powershell.exe Compress-Archive'])}" out="C:\\\\Users\\\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\${pick(['backup_tmp', 'sync_cache'])}.zip" size_gb=${smallCount} sources="Documents,Desktop,\\\\\\\\fs-01\\\\finance" scheduled_task="none" uploaded=false`,
-      mitreId: 'T1074.001', mitreName: 'Data Staged: Local Data Staging', mitreTactic: 'Collection',
+      rawLog: `ts=${logTs(30)} DLP host="${victimHost}" user="${victimUser}" proc="${pick(['rar.exe', '7z.exe', 'powershell.exe Compress-Archive'])}" out="C:\\Users\\${victimUser}\\AppData\\Local\\Temp\\${pick(['backup_tmp', 'sync_cache'])}.zip" size_gb=${smallCount} sources="Documents,Desktop,\\\\fs-01\\finance" scheduled_task="none" uploaded=false`,      mitreId: 'T1074.001', mitreName: 'Data Staged: Local Data Staging', mitreTactic: 'Collection',
       groundTruth: 'True Positive',
       triageGuide: 'A zip nobody\'s backup policy owns, in Temp, touching finance data — this is the step right before exfiltration. Kill the process, preserve the archive for the IR team, and find what was going to carry it out.',
       why: 'Staging compresses hours of collection into one portable file — and the exfil channel usually follows within the hour. Interrupting between stage and exfil is the cheapest interception point in the whole chain.',
@@ -2177,8 +2171,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `EDR behavioral rule flagged ${victimHost}: a Temp-path binary is polling the keyboard device buffer and writing to a rolling .dat cache — behavior consistent with a keylogger. The binary arrived ${tinyCount} day(s) ago from an Office child process.`,
       srcIP: int(ctx), dstIP: extIp, srcPort: 0, dstPort: 443, protocol: 'TCP',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(11)}","host":"${victimHost}","user":"${victimUser}","proc":"kbdhelper.exe","path":"C:\\\\Users\\\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\","behaviors":["raw_keyboard_buffer_poll","rolling_dat_writes","periodic_${rr(1, 9)}min_upload:${extIp}"],"arrival":"office-child-${tinyCount}d-ago","detection":"keylogger_behavior"}`,
-      mitreId: 'T1056.001', mitreName: 'Input Capture: Keylogging', mitreTactic: 'Collection',
+      rawLog: `{"ts":"${logTs(11)}","host":"${victimHost}","user":"${victimUser}","proc":"kbdhelper.exe","path":"C:\\Users\\${victimUser}\\AppData\\Local\\Temp\\","behaviors":["raw_keyboard_buffer_poll","rolling_dat_writes","periodic_${rr(1, 9)}min_upload:${extIp}"],"arrival":"office-child-${tinyCount}d-ago","detection":"keylogger_behavior"}`,      mitreId: 'T1056.001', mitreName: 'Input Capture: Keylogging', mitreTactic: 'Collection',
       groundTruth: 'True Positive',
       triageGuide: 'Every keystroke since day one is potentially captured — passwords typed on this host must rotate. Isolate, remove the binary, extract the cache for the IR team, and reset credentials for everything typed since arrival.',
       why: 'Keyloggers harvest MFA tokens, passwords and typed secrets continuously — defeating even careful users. The periodic upload means the data is already leaving; containment must include credential rotation, not just malware removal.',
@@ -2201,8 +2194,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `EDR detected a UAC bypass on ${victimHost}: an auto-elevating binary (eventvwr/fodhelper pattern) was launched with HKCU registry Class overrides pointing at a Temp-path payload — gaining high-integrity execution without any credential prompt.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: 0, dstPort: 0, protocol: 'N/A',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(4)}","host":"${victimHost}","user":"${victimUser}","proc":"eventvwr.exe","parent":"cmd.exe","technique":"uac_bypass","registry":"HKCU\\\\Software\\\\Classes\\\\mscfile\\\\shell\\\\open\\\\command","payload":"C:\\\\Users\\\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\${pick(['update', 'svc', 'helper'])}.exe","integrity":"high (no prompt)","detection":"uac_hijack"}`,
-      mitreId: 'T1548.002', mitreName: 'Abuse Elevation Control Mechanism: Bypass UAC', mitreTactic: 'Privilege Escalation',
+      rawLog: `{"ts":"${logTs(4)}","host":"${victimHost}","user":"${victimUser}","proc":"eventvwr.exe","parent":"cmd.exe","technique":"uac_bypass","registry":"HKCU\\Software\\Classes\\mscfile\\shell\\open\\command","payload":"C:\\Users\\${victimUser}\\AppData\\Local\\Temp\\${pick(['update', 'svc', 'helper'])}.exe","integrity":"high (no prompt)","detection":"uac_hijack"}`,      mitreId: 'T1548.002', mitreName: 'Abuse Elevation Control Mechanism: Bypass UAC', mitreTactic: 'Privilege Escalation',
       groundTruth: 'True Positive',
       triageGuide: 'The attacker just moved from user to high-integrity context without credentials. Trace what the elevated payload did NEXT (service installs? token theft?) — the bypass is the hinge between access and persistence.',
       why: 'UAC bypass means malware-level control of a user session became administrative control of the endpoint. Every action after this runs as admin — the clock to persistence and lateral movement starts here.',
@@ -2224,8 +2216,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `EDR exploit guard blocked a privilege-escalation attempt on ${victimHost} (${pick(['Windows Server 2019', 'Windows Server 2016'])}, missing ${pick(['KB5005', 'KB5010'])}${rr(100, 999)}) — the calling process attempted ${pick(['Print Spooler', 'Win32k', 'Common Log File System'])} driver abuse consistent with a public kernel exploit.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: 0, dstPort: 0, protocol: 'N/A',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(2)}","host":"${victimHost}","user":"${victimUser}","proc":"spoolsv_child.exe","technique":"${pick(['printnightmare', 'cve-2021-1732-style', 'clfdriver'])}","exploit_guard":"blocked_write_to_kernel","missing_kb":"KB${rr(500000, 509999)}","source_process_tree":"winword→cmd→spoolsv_child","detection":"kernel_exploit_attempt"}`,
-      mitreId: 'T1068', mitreName: 'Exploitation for Privilege Escalation', mitreTactic: 'Privilege Escalation',
+      rawLog: `{"ts":"${logTs(2)}","host":"${victimHost}","user":"${victimUser}","proc":"spoolsv_child.exe","technique":"${pick(['printnightmare', 'cve-2021-1732-style', 'clfdriver'])}","exploit_guard":"blocked_write_to_kernel","missing_kb":"KB${rr(500000, 509999)}","source_process_tree":"winword→cmd→spoolsv_child","detection":"kernel_exploit_attempt"}`,      mitreId: 'T1068', mitreName: 'Exploitation for Privilege Escalation', mitreTactic: 'Privilege Escalation',
       groundTruth: 'True Positive',
       triageGuide: 'Blocked ≠ safe: the exploit attempt proves the attacker is ON the box with code execution and the kernel bug is present until patched. Treat the host as compromised: isolate, patch offline, and assume SYSTEM was achieved on prior attempts.',
       why: 'Kernel exploits convert any user session to SYSTEM. A blocked attempt means the capability is deployed and will be retried — the only durable fix is patching, and the only safe assumption is that an earlier attempt succeeded.',
@@ -2247,8 +2238,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `EDR flagged ${victimHost}: a process opened LSASS-adjacent handles and duplicated the token of a ${pick(['SERVICE', 'ADMIN'])}-level process (${pick(['spoolsv.exe', 'winlogon.exe', 'lsass.exe'])}), then spawned a child carrying the stolen token — classic MakeToken/DuplicateTokenEx behavior.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: 0, dstPort: 0, protocol: 'N/A',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(3)}","host":"${victimHost}","user":"${victimUser}","proc":"rundll32.exe","api_calls":["OpenProcess(${pick(['spoolsv', 'winlogon'])})","DuplicateTokenEx","CreateProcessWithTokenW"],"target_token":"NT AUTHORITY\\\\SYSTEM","access_mask":"0x0FFFF","detection":"token_manipulation"}`,
-      mitreId: 'T1134', mitreName: 'Access Token Manipulation', mitreTactic: 'Privilege Escalation',
+      rawLog: `{"ts":"${logTs(3)}","host":"${victimHost}","user":"${victimUser}","proc":"rundll32.exe","api_calls":["OpenProcess(${pick(['spoolsv', 'winlogon'])})","DuplicateTokenEx","CreateProcessWithTokenW"],"target_token":"NT AUTHORITY\\SYSTEM","access_mask":"0x0FFFF","detection":"token_manipulation"}`,      mitreId: 'T1134', mitreName: 'Access Token Manipulation', mitreTactic: 'Privilege Escalation',
       groundTruth: 'True Positive',
       triageGuide: 'Token theft is privilege escalation without a password — the credential story does not matter, the handle story does. Isolate, identify the duping process, and rotate credentials of accounts whose tokens were present.',
       why: 'Stolen tokens inherit full session rights with no logon event to trip on. Attack chains that look clean in auth logs are dirty in handle tables — EDR visibility here is the difference between seeing and missing the escalation.',
@@ -2294,8 +2284,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `${victimHost} executed vssadmin delete shadows /all + wbadmin delete catalog -quiet within ${rr(1, 4)} minutes — recovery infrastructure for this host is now gone. The command came from a script under a Temp path spawned by a ${pick(['GPO-deployed script host', 'wscript.exe', 'cmd.exe'])} process.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: 0, dstPort: 0, protocol: 'N/A',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(1)}","host":"${victimHost}","user":"SYSTEM","proc":"vssadmin.exe","cmd":"vssadmin delete shadows /all /quiet && wbadmin delete catalog -quiet","parent":"cmd.exe","grandparent":"wscript.exe","script_path":"C:\\\\Users\\\\${victimUser}\\\\AppData\\\\Local\\\\Temp\\\\clean.js","shadows_removed":${rr(2, 12)},"detection":"recovery_deletion"}`,
-      mitreId: 'T1490', mitreName: 'Inhibit System Recovery', mitreTactic: 'Impact',
+      rawLog: `{"ts":"${logTs(1)}","host":"${victimHost}","user":"SYSTEM","proc":"vssadmin.exe","cmd":"vssadmin delete shadows /all /quiet && wbadmin delete catalog -quiet","parent":"cmd.exe","grandparent":"wscript.exe","script_path":"C:\\Users\\${victimUser}\\AppData\\Local\\Temp\\clean.js","shadows_removed":${rr(2, 12)},"detection":"recovery_deletion"}`,      mitreId: 'T1490', mitreName: 'Inhibit System Recovery', mitreTactic: 'Impact',
       groundTruth: 'True Positive',
       triageGuide: 'Shadow deletion is the pre-encryption move of ransomware (or destructive wiper). The host is minutes from impact: isolate NOW, check backup job health estate-wide, and hunt the script hash on every endpoint.',
       why: 'Nothing benign deletes all recovery points quietly from Temp. Attackers remove the safety net before pulling the trigger — this alert is the ransomware warning shot, and it is almost always followed by encryption within the hour.',
@@ -2317,8 +2306,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `${victimHost} stopped ${tinyCount} security services (Defender, Sysmon service, EDR auxiliary agent) via sc.exe within ${rr(1, 5)} minutes — process kills came from a PowerShell host running as SYSTEM with a disabled-user context.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: 0, dstPort: 0, protocol: 'N/A',
       hostname: victimHost, username: user(ctx),
-      rawLog: `{"ts":"${logTs(2)}","host":"${victimHost}","proc":"sc.exe","commands":["sc stop WinDefend","sc config WinDefend start=disabled","sc stop Sysmon64","sc stop edrsensor"],"parent":"powershell.exe -nop -w hidden","context":"SYSTEM","detection":"defense_evasion_stop","services_down":${tinyCount}}`,
-      mitreId: 'T1685', mitreName: 'Disable or Modify Tools', mitreTactic: 'Defense Impairment',
+      rawLog: `{"ts":"${logTs(2)}","host":"${victimHost}","proc":"sc.exe","commands":["sc stop WinDefend","sc config WinDefend start=disabled","sc stop Sysmon64","sc stop edrsensor"],"parent":"powershell.exe -nop -w hidden","context":"SYSTEM","detection":"defense_evasion_stop","services_down":${tinyCount}}`,      mitreId: 'T1685', mitreName: 'Disable or Modify Tools', mitreTactic: 'Defense Impairment',
       groundTruth: 'True Positive',
       triageGuide: 'Blinding the sensors precedes the main event. The host is unprotected RIGHT NOW: isolate out-of-band (the EDR agent may be impaired), restore services via GPO, and find what was staged behind the blindness.',
       why: 'Killing security tooling is not the objective — it is the cover. Whatever follows (staging, collection, encryption) happens in the blind spot created here, so the response must reconstruct from off-host telemetry.',
@@ -2343,8 +2331,7 @@ const GAPFILL_V24_TEMPLATES: AlertTemplate[] = [
       description: `EDR caught ${victimHost} renaming ${eventCount} files with a new extension (${pickVal}) and writing ransom notes to every directory — encryption is LIVE at ${hitCount} files/second across user dirs and mapped shares.`,
       srcIP: srcIntIp, dstIP: dstIntIp, srcPort: 0, dstPort: 445, protocol: 'SMB',
       hostname: victimHost, username: victimUser,
-      rawLog: `{"ts":"${logTs(0)}","host":"${victimHost}","user":"${victimUser}","proc":"${pick(['svchost.exe', 'runtimebroker.exe'])}","pattern":"mass-rename+note-drop","files_renamed":${eventCount},"extension":"${pickVal}","rate_per_sec":${hitCount},"mapped_shares_touched":${rr(1, 4)},"note_file":"RESTORE-FILES.txt","detection":"ransomware_behavior"}`,
-      mitreId: 'T1486', mitreName: 'Data Encrypted for Impact', mitreTactic: 'Impact',
+      rawLog: `{"ts":"${logTs(0)}","host":"${victimHost}","user":"${victimUser}","proc":"${pick(['svchost.exe', 'runtimebroker.exe'])}","pattern":"mass-rename+note-drop","files_renamed":${eventCount},"extension":"${pickVal}","rate_per_sec":${hitCount},"mapped_shares_touched":${rr(1, 4)},"note_file":"RESTORE-FILES.txt","detection":"ransomware_behavior"}`,      mitreId: 'T1486', mitreName: 'Data Encrypted for Impact', mitreTactic: 'Impact',
       groundTruth: 'True Positive',
       triageGuide: 'Encryption is ongoing: network-isolate the host FIRST (mapped shares spread it), then kill the process. Do not power off — memory holds the key material and the kill chain. Declare the incident and check every mapped share.',
       why: 'Ransomware spreads through exactly the shares the user could write — every minute of connectivity extends the blast radius. Isolation is the single highest-leverage action in the entire SOC playbook, and it is measured in seconds.',
@@ -2582,8 +2569,8 @@ CHAINS.push(
 CHAINS.push(...(BATCH602_CHAINS as unknown as ChainDef[]))
 
 /** v215 BATCH 1 (A2): the chain's seat-eligibility band (authored band
- * wins; fallback = the deepest step tierBand — an L3_DEEP step makes a
- * chain L3, an L2 step makes it L2). */
+ *  wins; fallback = the deepest step tierBand — an L3_DEEP step makes a
+ *  chain L3, an L2 step makes it L2). */
 export function chainBandOf(chain: ChainDef): 'L1' | 'L2' | 'L3' {
   if (chain.band) return chain.band
   let sawL2 = false
@@ -2598,12 +2585,12 @@ export function chainBandOf(chain: ChainDef): 'L1' | 'L2' | 'L3' {
 }
 
 /** v60 P1.3 (revised): weighted catalogue pick with anti-repeat
- * sampling. `recent` is the caller's recent-history window (last K
- * template keys): items inside it are down-weighted to 1/8 so the
- * learner meets the whole catalogue, and when every candidate is in
- * the window the pick falls back to plain weights (never throws).
- * `rng` optional (module stream when omitted — legacy callers).
- * Pure + deterministic given the rng and the window contents. */
+ *  sampling. `recent` is the caller's recent-history window (last K
+ *  template keys): items inside it are down-weighted to 1/8 so the
+ *  learner meets the whole catalogue, and when every candidate is in
+ *  the window the pick falls back to plain weights (never throws).
+ *  `rng` optional (module stream when omitted — legacy callers).
+ *  Pure + deterministic given the rng and the window contents. */
 export function weightedTemplate(rng?: Rng | (() => number), recent?: readonly string[]): AlertTemplate {
   const next = typeof rng === 'function' ? rng : rng ? () => rng.next() : rand
   const inWindow = recent?.length ? new Set(recent) : null
