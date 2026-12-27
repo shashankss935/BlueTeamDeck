@@ -121,9 +121,9 @@ export const MEDIUM_PBQ: PbqBank = [
           kind: 'entra',
           content: [
             'userPrincipalName: a.moreau@northwind.example',
-            'ipAddress: 185.199.108.153  (ASN: cloud hosting, country: NL)',
+            'ipAddress: 198.51.100.153  (ASN: cloud hosting, country: NL)',
             'userAgent: "Mozilla/5.0 (Windows NT 10.0) python-requests/2.31"',
-            'authenticationRequirement: multiFactorFacade',
+            'authenticationRequirement: multiFactorAuthentication',
             'deviceDetail: unregistered; compliant: False',
             'session theft confirmed: token replayed 42 s after the MFA prompt at a different ASN',
           ].join('\n'),
@@ -134,15 +134,15 @@ export const MEDIUM_PBQ: PbqBank = [
       { key: 'ip', label: 'The replay source IP' },
       { key: 'ua', label: 'The giveaway user-agent (one word — the tool family)', placeholder: 'e.g. curl' },
       { key: 'device', label: 'Is the device registered? (yes / no)' },
-      { key: 'giveaway', label: 'What proves theft rather than a real login? (one keyword: mfa…/replay/geo)', placeholder: 'one keyword' },
+      { key: 'giveaway', label: 'What proves theft rather than a real login? (one keyword, e.g. replay)' },
     ],
-    explain: 'IP 185.199.108.153 on hosting infrastructure, a python-requests user agent, an unregistered non-compliant device, and a token replayed 42 seconds after the MFA prompt at a different ASN — AiTM kits relay auth so SPF/MFA PASS; the session replay is the tell.',
+    explain: 'IP 198.51.100.153 on hosting infrastructure, a python-requests user agent, an unregistered non-compliant device, and a token replayed 42 seconds after the MFA prompt at a different ASN — AiTM kits relay auth so password and MFA PASS; the session replay is the tell.',
     rubric: {
       fields: {
-        ip: ['185.199.108.153'],
+        ip: ['198.51.100.153'],
         ua: ['python', 'python-requests', 'requests'],
         device: ['no', 'unregistered'],
-        giveaway: ['replay', 'mfa', 'geo'],
+        giveaway: ['replay', 'token replay', 'session theft', 'asn', 'mfa', 'geo'],
       },
     },
   },
@@ -153,7 +153,7 @@ export const MEDIUM_PBQ: PbqBank = [
     type: 'siem-query',
     topic: 'Endpoint-Network Correlation',
     points: 15,
-    stem: 'Finish the KQL to list every process the compromised account spawned on FIN-LEG-01, newest first.',
+    stem: 'Finish the KQL to list every psexec execution the compromised account spawned on FIN-LEG-01, newest first.',
     exhibit: {
       scenario: 'Hunting the process tree behind the brute-force success.',
       artifacts: [
@@ -163,7 +163,7 @@ export const MEDIUM_PBQ: PbqBank = [
           content: [
             'DeviceProcessEvents',
             '| where AccountName == {{r1}}',
-            '| where DeviceName == {{r2}}',
+            '| where DeviceName =~ {{r2}}',
             '| where {{r3}} contains "psexec"',
             '| order by Timestamp {{r4}}',
           ].join('\n'),
@@ -171,14 +171,14 @@ export const MEDIUM_PBQ: PbqBank = [
       ],
     },
     picks: [
-      { key: 'r1', options: [{ id: 'a', label: '"svc_backup"' }, { id: 'b', label: '"admin"' }, { id: 'c', label: '"system"' }] },
-      { key: 'r2', options: [{ id: 'a', label: '"fin-leg-01"' }, { id: 'b', label: '"web-prd-02"' }, { id: 'c', label: '"app-srv-04"' }] },
-      { key: 'r3', options: [{ id: 'a', label: 'ProcessCommandLine' }, { id: 'b', label: 'FolderPath' }, { id: 'c', label: 'AccountName' }] },
-      { key: 'r4', options: [{ id: 'a', label: 'desc' }, { id: 'b', label: 'asc' }] },
+      { key: 'r1', options: [{ id: 'a', label: '"administrator"' }, { id: 'b', label: '"svc_backup"' }, { id: 'c', label: '"system"' }] },
+      { key: 'r2', options: [{ id: 'a', label: '"web-prd-02"' }, { id: 'b', label: '"app-srv-04"' }, { id: 'c', label: '"fin-leg-01"' }] },
+      { key: 'r3', options: [{ id: 'a', label: 'ProcessCommandLine' }, { id: 'b', label: 'InitiatingProcessFolderPath' }, { id: 'c', label: 'AccountName' }] },
+      { key: 'r4', options: [{ id: 'a', label: 'asc' }, { id: 'b', label: 'desc' }] },
     ],
-    explain: 'Filter to svc_backup on fin-leg-01, match the psexec command line (the tool that made the hop), newest first — desc — so the analyst reads the latest activity at the top.',
+    explain: 'Filter to svc_backup on fin-leg-01 (using =~ for case-insensitive hostname match), match the psexec command line (the tool that made the hop), newest first — desc — so the analyst reads the latest activity at the top.',
     rubric: {
-      picks: { r1: 'a', r2: 'a', r3: 'a', r4: 'a' },
+      picks: { r1: 'b', r2: 'c', r3: 'a', r4: 'b' },
     },
   },
 
@@ -210,13 +210,13 @@ export const MEDIUM_PBQ: PbqBank = [
       { key: 'port', label: 'C2 port' },
       { key: 'interval', label: 'Beacon interval (seconds)' },
     ],
-    explain: '10.20.4.20 (APP-SRV-04) beacons 203.0.113.90:443 every 60 seconds — machine-timed regularity to fresh infrastructure on an odd port for the asset\'s role is the C2 signature. HTTPS hides content, not rhythm.',
+    explain: '10.20.4.20 (APP-SRV-04) beacons 203.0.113.90:443 every 60 seconds — machine-timed regularity to fresh external infrastructure over standard HTTPS (443) is the C2 signature. TLS hides payload content, not rhythm.',
     rubric: {
       fields: {
         src: ['10.20.4.20', 'app-srv-04'],
         dst: ['203.0.113.90'],
         port: ['443'],
-        interval: ['60', '60s', '60 sec'],
+        interval: ['60', '60s', '60 sec', '60 seconds'],
       },
     },
   },
@@ -231,12 +231,12 @@ export const MEDIUM_PBQ: PbqBank = [
     steps: [
       { id: 't1', text: '03:14 — Brute-force SUCCESS on svc_backup (FIN-LEG-01)' },
       { id: 't2', text: '03:31 — psexec hop from FIN-LEG-01 to APP-SRV-04' },
-      { id: 't3', text: '03:33 — Persistence: Run key + scheduled task TelemetryHelper' },
-      { id: 't4', text: '03:33 — First C2 beacon to 203.0.113.90' },
+      { id: 't3', text: '03:33:02 — Persistence: Run key + scheduled task TelemetryHelper' },
+      { id: 't4', text: '03:33:12 — First C2 beacon to 203.0.113.90' },
       { id: 't5', text: '06:02 — SIEM correlation alerts on the hop' },
       { id: 't6', text: '07:40 — L2 opens IR-2081 and starts the sweep' },
     ],
-    explain: 'Compromise → lateral movement → persistence → C2 → detection → response. The timestamps pin dwell time at ~3 hours and show the alert fired only AFTER persistence+C2 — the coverage gap the AAR will address.',
+    explain: 'Compromise → lateral movement → persistence → C2 → detection → response. The timestamps pin dwell time at 2h 48m to alert (4h 26m to response start) and show the alert fired only AFTER persistence+C2 — the coverage gap the AAR will address.',
     rubric: { order: ['t1', 't2', 't3', 't4', 't5', 't6'] },
   },
 
@@ -255,7 +255,7 @@ export const MEDIUM_PBQ: PbqBank = [
           kind: 'other',
           content: [
             'I-1  Compromised service account with AD-tier access on FIN-LEG-01 (still active)',
-            'I-2  Persistence on APP-SRV-04 (task + Run key, hourly C2 confirmed)',
+            'I-2  Persistence on APP-SRV-04 (hourly task + Run key, 60s C2 beacon confirmed)',
             'I-3  4 finance users received the same phishing lure; no clicks detected',
             'I-4  DC-01 shows one failed logon from the compromised account (denied, no lateral evidence)',
           ].join('\n'),
@@ -264,7 +264,7 @@ export const MEDIUM_PBQ: PbqBank = [
     },
     rows: [
       { id: 'i1', label: 'I-1 active compromised service account' },
-      { id: 'i2', label: 'I-2 persistence + hourly C2 on APP-SRV-04' },
+      { id: 'i2', label: 'I-2 persistence + 60s C2 beacon on APP-SRV-04' },
       { id: 'i3', label: 'I-3 4 lure recipients, no clicks' },
       { id: 'i4', label: 'I-4 denied Tier-0 access attempt from the compromised account' },
     ],
@@ -326,7 +326,7 @@ export const MEDIUM_PBQ: PbqBank = [
     points: 15,
     stem: 'A Sigma rule detects suspicious scheduled-task creation. Pick the event lines that MATCH.',
     exhibit: {
-      scenario: 'Rule (abridged): EventID 4688 schtasks.exe /create AND (binary path contains \\Users\\Public\\ OR user is a service account).',
+      scenario: 'Rule (abridged): EventID 4688 (with command-line auditing) schtasks.exe /create AND (binary path contains \\Users\\Public\\ OR user is a service account).',
       artifacts: [
         {
           label: 'Candidate events (synthetic training data)',
@@ -336,7 +336,7 @@ export const MEDIUM_PBQ: PbqBank = [
             'E2  schtasks /create /tn "BackupV2" — backupadmin — vendor-signed binary in C:\\Program Files\\',
             'E3  schtasks /create /tn "Sync2" — svc_backup — onesync.exe in C:\\Users\\Public\\',
             'E4  schtasks /run /tn "BackupV2" — backupadmin (running an existing task, not creating)',
-            'E5  powershell New-ScheduledTask — svc_backup — onesync.exe in C:\\Users\\Public\\',
+            'E5  powershell Register-ScheduledTask — svc_backup — onesync.exe in C:\\Users\\Public\\',
           ].join('\n'),
         },
       ],
@@ -346,9 +346,9 @@ export const MEDIUM_PBQ: PbqBank = [
       { id: 'e2', text: 'E2 schtasks /create by backupadmin, Program Files binary' },
       { id: 'e3', text: 'E3 schtasks /create by svc_backup, public-folder binary' },
       { id: 'e4', text: 'E4 schtasks /run (no creation)' },
-      { id: 'e5', text: 'E5 powershell New-ScheduledTask by svc_backup, public-folder binary' },
+      { id: 'e5', text: 'E5 powershell Register-ScheduledTask by svc_backup, public-folder binary' },
     ],
-    explain: 'E1 and E3 match every clause. E2 is a benign admin path; E4 runs an existing task (creation is the trigger); E5 creates the task through PowerShell — this 4688-based rule misses it, which is exactly the coverage gap worth reporting to detection engineering.',
+    explain: 'E1 and E3 match every clause. E2 is a benign admin path; E4 runs an existing task (creation is the trigger); E5 registers the task through PowerShell — this 4688-based schtasks.exe rule misses it, which is exactly the coverage gap worth reporting to detection engineering.',
     rubric: { matching: ['e1', 'e3'] },
   },
 
@@ -360,14 +360,46 @@ export const MEDIUM_PBQ: PbqBank = [
     points: 15,
     stem: 'After an AiTM session-theft incident, harden identity. Pick the correct setting for each decision.',
     picks: [
-      { key: 's1', label: 'Session lifetime for risky sign-ins', options: [{ id: 'a', label: 'Re-authenticate + shorten session when risk is high' }, { id: 'b', label: 'Longer sessions reduce complaints' }] },
-      { key: 's2', label: 'Legacy authentication protocols', options: [{ id: 'a', label: 'Block legacy auth outright' }, { id: 'b', label: 'Keep them for the old MFPs' }] },
-      { key: 's3', label: 'MFA coverage', options: [{ id: 'a', label: 'Phishing-resistant MFA for privileged + finance roles' }, { id: 'b', label: 'SMS codes are convenient' }] },
-      { key: 's4', label: 'Token binding / device posture', options: [{ id: 'a', label: 'Require registered, compliant devices for token use' }, { id: 'b', label: 'Any device — tokens are bearer-only anyway' }] },
+      {
+        key: 's1',
+        label: 'Session lifetime for risky sign-ins',
+        options: [
+          { id: 'a', label: 'Extend token lifetime to 30 days to reduce re-authentication ticket volume' },
+          { id: 'b', label: 'Force re-authentication and shorten session lifetime when sign-in risk is high' },
+          { id: 'c', label: 'Keep static 14-day sessions and review risky sign-ins in weekly audit reports' },
+        ],
+      },
+      {
+        key: 's2',
+        label: 'Legacy authentication protocols',
+        options: [
+          { id: 'a', label: 'Allow legacy protocols tenant-wide while alerting on failed IMAP/POP attempts' },
+          { id: 'b', label: 'Require complex passwords without Conditional Access for legacy mail clients' },
+          { id: 'c', label: 'Block legacy authentication protocols outright via Conditional Access policy' },
+        ],
+      },
+      {
+        key: 's3',
+        label: 'MFA coverage',
+        options: [
+          { id: 'a', label: 'Enforce phishing-resistant MFA (FIDO2/WebAuthn) for privileged and finance roles' },
+          { id: 'b', label: 'Deploy SMS one-time passcodes as the primary MFA factor for finance executives' },
+          { id: 'c', label: 'Use standard mobile push notifications without number matching for privileged roles' },
+        ],
+      },
+      {
+        key: 's4',
+        label: 'Token binding / device posture',
+        options: [
+          { id: 'a', label: 'Permit token replay from any browser session if the initial password passed' },
+          { id: 'b', label: 'Require registered, compliant devices and token protection for session use' },
+          { id: 'c', label: 'Trust any unmanaged personal device once a user approves a push notification' },
+        ],
+      },
     ],
     explain: 'Risk-based re-auth kills replayed sessions; legacy auth bypasses MFA entirely; phishing-resistant MFA survives AiTM relays; device-bound tokens make a stolen token worthless off a trusted device.',
     rubric: {
-      picks: { s1: 'a', s2: 'a', s3: 'a', s4: 'a' },
+      picks: { s1: 'b', s2: 'c', s3: 'a', s4: 'b' },
     },
   },
 
@@ -403,15 +435,15 @@ export const MEDIUM_PBQ: PbqBank = [
       { key: 'actions', label: 'ACTIONS' },
       { key: 'gap', label: 'GAP' },
     ],
-    explain: 'Entry: brute-force success on svc_backup. Scope: FIN-LEG-01 + APP-SRV-04. Persistence: Run key + scheduled task. Egress: 203.0.113.90:443 hourly. Actions: account disabled, hosts isolated, C2 blocked. Gap: the alert fired 2.5h after C2 — detection engineering owns that AAR item.',
+    explain: 'Entry: brute-force success on svc_backup. Scope: FIN-LEG-01 + APP-SRV-04. Persistence: Run key + scheduled task. Egress: 203.0.113.90:443 every 60s. Actions: account disabled, hosts isolated, C2 blocked. Gap: the alert fired ~2.5h after C2 started (03:33 to 06:02) — detection engineering owns that AAR item.',
     rubric: {
       report: {
-        entry: [['brute']],
+        entry: [['brute', 'password guess', '41 fail', 'repeated fail', 'credential']],
         scope: [['fin-leg-01', 'finleg01', 'finance'], ['app-srv-04', 'appsrv04']],
-        persist: [['run key', 'runkey', 'registry'], ['task', 'scheduled']],
+        persist: [['run key', 'runkey', 'registry', 'onedrivesync'], ['task', 'scheduled', 'telemetryhelper']],
         egress: [['203.0.113.90', '203.0.113', 'c2', '443']],
-        actions: [['disabl', 'isolat', 'block'], ['account', 'host', 'network', 'egress']],
-        gap: [['alert', 'detect', 'delay'], ['hour', 'late', 'after']],
+        actions: [['disabl', 'isolat', 'block', 'revok'], ['account', 'host', 'server', 'network', 'egress', 'svc_backup', 'c2']],
+        gap: [['alert', 'detect', 'delay', 'dwell', 'miss', 'late'], ['hour', 'late', 'after', '2.5', '3h', '06:02', 'gap']],
       },
     },
   },

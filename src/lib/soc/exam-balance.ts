@@ -130,7 +130,12 @@ export function balanceQuizEntry(entry: QuizBankEntry): QuizBankEntry {
     id: entry.id,
     questions: entry.questions.map((q) => {
       const order = stableShuffle([0, 1, 2, 3], `${entry.id}|${q.q}`)
-      return { ...q, options: order.map((i) => q.options[i]), answer: order.indexOf(q.answer) }
+      return {
+        ...q,
+        options: order.map((i) => q.options[i]),
+        answer: order.indexOf(q.answer),
+        ...(q.optionNotes ? { optionNotes: order.map((i) => q.optionNotes![i]) } : {}),
+      }
     }),
   }
 }

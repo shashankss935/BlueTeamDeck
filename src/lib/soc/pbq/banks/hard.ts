@@ -56,7 +56,7 @@ export const HARD_PBQ: PbqBank = [
     type: 'order-steps',
     topic: 'Hunting Methodology',
     points: 15,
-    stem: 'Order the threat-hunting loop (TAWAKAL-style): from question to operationalized detection.',
+    stem: 'Order the threat-hunting loop (TaHiTI-style): from hypothesis to operationalized detection.',
     steps: [
       { id: 's1', text: 'Form the hypothesis: what behavior, on which telemetry, driven by a threat model or intel' },
       { id: 's2', text: 'Scope the data: which tables/fields, what volume, what baseline looks normal' },
@@ -86,7 +86,7 @@ export const HARD_PBQ: PbqBank = [
             'title: Suspicious Run Key Modification',
             'id: 4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011',
             'status: stable',
-            'logsource: product=windows, service=security, category=registry_set',
+            'logsource: { product: windows, category: registry_set }',
             'detection:',
             '    selection:',
             '        TargetObject|contains: \'\\CurrentVersion\\Run\'',
@@ -103,11 +103,11 @@ export const HARD_PBQ: PbqBank = [
       { key: 'technique', label: 'The ATT&CK technique ID (t-prefixed)' },
       { key: 'level', label: 'The rule level' },
     ],
-    explain: 'Rule id 4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011, ATT&CK T1547.001 (Registry Run Keys / Startup Folder), level high. Persistence-class rule pinned to public + temp binary paths — the review checks field quality and technique tagging.',
+    explain: 'Rule id 4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011, ATT&CK T1547.001 (Registry Run Keys / Startup Folder), level high. Note that category: registry_set maps to Sysmon EID 13 (not Security Event Log). Persistence-class rule pinned to public + temp binary paths — the review checks field quality and technique tagging.',
     rubric: {
       fields: {
         rule_id: ['4f5b2a10-9c33-4c6a-b2d1-e0f7a8c9d011'],
-        technique: ['t1547.001', 't1547', 't1547.001'],
+        technique: ['t1547.001', 't1547'],
         level: ['high'],
       },
     },
@@ -141,12 +141,12 @@ export const HARD_PBQ: PbqBank = [
       { key: 'asn', label: 'The suspicious sign-in ASN type (hosting / residential)' },
       { key: 'mfa', label: 'Did MFA actually block it? (yes / no)' },
     ],
-    explain: 'Auth all passed because the mail came FROM the real mailbox: takeover. Proof: an auto-hide mailbox rule plus hidden external sends seconds after a hosting-ASN sign-in. MFA was satisfied (push fatigue/ AiTM), so it did NOT block. This is an account-compromise case, not a gateway case.',
+    explain: 'Auth all passed because the mail came FROM the real mailbox: takeover. Proof: an auto-hide mailbox rule plus hidden external sends seconds after a hosting-ASN sign-in. MFA was satisfied (push fatigue / AiTM), so it did NOT block. This is an account-compromise case, not a gateway case.',
     rubric: {
       fields: {
         verdict: ['takeover', 'compromise', 'take over'],
         evidence: ['rule'],
-        asn: ['hosting', 'cloud hosting', 'hosting asns'],
+        asn: ['hosting', 'cloud hosting', 'cloud-hosting'],
         mfa: ['no'],
       },
     },
@@ -158,7 +158,7 @@ export const HARD_PBQ: PbqBank = [
     type: 'siem-query',
     topic: 'SPL & KQL',
     points: 15,
-    stem: 'Complete the SPL that finds host-periodic DNS beacons: group by subdomain, flag near-constant counts.',
+    stem: 'Complete the SPL that finds host-periodic DNS beacons: compute inter-arrival time jitter per subdomain and source.',
     exhibit: {
       scenario: 'DNS logs with high-entropy subdomain tunneling suspicion.',
       artifacts: [
@@ -166,8 +166,11 @@ export const HARD_PBQ: PbqBank = [
           label: 'SPL skeleton',
           kind: 'query',
           content: [
-            'dns',
-            '| stats count as n, stdev(count) as jitter by subdomain, src',
+            'index=dns',
+            '| sort 0 _time',
+            '| streamstats current=f last(_time) as prev by subdomain, src',
+            '| eval delta=_time-prev',
+            '| stats count as n, stdev(delta) as jitter by subdomain, src',
             '| where {{r1}} >= 20',
             '| where jitter {{r2}} 2',
             '| eval beacon = if(jitter < 2, {{r3}}, "normal")',
@@ -177,14 +180,14 @@ export const HARD_PBQ: PbqBank = [
       ],
     },
     picks: [
-      { key: 'r1', options: [{ id: 'a', label: 'n' }, { id: 'b', label: 'jitter' }, { id: 'c', label: 'beacon' }] },
-      { key: 'r2', options: [{ id: 'a', label: '<' }, { id: 'b', label: '>' }] },
-      { key: 'r3', options: [{ id: 'a', label: '"periodic"' }, { id: 'b', label: '"random"' }] },
-      { key: 'r4', options: [{ id: 'a', label: 'head' }, { id: 'b', label: 'tail' }] },
+      { key: 'r1', options: [{ id: 'a', label: 'jitter' }, { id: 'b', label: 'n' }, { id: 'c', label: 'delta' }] },
+      { key: 'r2', options: [{ id: 'a', label: '<' }, { id: 'b', label: '>' }, { id: 'c', label: '==' }] },
+      { key: 'r3', options: [{ id: 'a', label: '"random"' }, { id: 'b', label: '"burst"' }, { id: 'c', label: '"periodic"' }] },
+      { key: 'r4', options: [{ id: 'a', label: 'tail' }, { id: 'b', label: 'head' }, { id: 'c', label: 'rare' }] },
     ],
-    explain: 'A beacon has MANY lookups (n ≥ 20) with LOW jitter (< 2) — machine-timed periodicity — labeled "periodic", top 50 first. High jitter is human/random traffic, not a beacon.',
+    explain: 'Compute inter-arrival deltas (delta = _time - prev) with streamstats before taking stdev(delta) — calling stdev(count) directly in stats returns null because count does not exist yet. A beacon has MANY lookups (n ≥ 20) with LOW jitter (< 2 seconds), labeled "periodic", first 50 results via head.',
     rubric: {
-      picks: { r1: 'a', r2: 'a', r3: 'a', r4: 'a' },
+      picks: { r1: 'b', r2: 'a', r3: 'c', r4: 'b' },
     },
   },
 
@@ -204,8 +207,8 @@ export const HARD_PBQ: PbqBank = [
           content: [
             'flow: 10.20.9.31:53111 -> 203.0.113.140:443/udp bytes=104857600 dur=820s',
             'flow: 10.20.9.31:53112 -> 203.0.113.140:443/udp bytes=104838144 dur=815s',
-            'proxy: CONNECT 0 — "QUIC/HTTP3 — no SNI visible (ECH)"',
-            'domain age:cdn-node456.info — registered 4 days ago',
+            'proxy: no HTTP CONNECT (QUIC/HTTP3 over UDP/443 — no SNI visible; ECH)',
+            'domain: cdn-node456.info — registered 4 days ago',
           ].join('\n'),
         },
       ],
@@ -236,10 +239,10 @@ export const HARD_PBQ: PbqBank = [
     stem: 'Order the detection-engineering incident: from missed telemetry to the coverage fix.',
     steps: [
       { id: 't1', text: 'Rule "scheduled task creation" ships — 4688 only, misses PowerShell creation' },
-      { id: 't2', text: 'Actor lands persistence via PowerShell New-ScheduledTask — no alert' },
+      { id: 't2', text: 'Actor lands persistence via PowerShell Register-ScheduledTask — no alert' },
       { id: 't3', text: 'Hunt validates the gap: 3/3 test cases bypass the rule' },
-      { id: 't4', text: 'Coverage map updated: T1053.005 partial — WMI/PS paths dark' },
-      { id: 't5', text: 'New rule v2: EventID 4698 + Sysmon Task Creation + PS module logging' },
+      { id: 't4', text: 'Coverage map updated: T1053.005 partial — PowerShell/WMI persistence paths dark' },
+      { id: 't5', text: 'New rule v2: Security EID 4698 + Sysmon EID 11 (Tasks folder) + PS Script Block (4104)' },
       { id: 't6', text: 'Efficacy re-test: 3/3 cases caught, FP rate within budget' },
     ],
     explain: 'Detection engineering incident chronology: rule ships narrow → real actor bypasses → hunt validates the gap → coverage map updated → v2 engineered → efficacy re-tested. This loop IS the L3 detection lifecycle.',
@@ -274,7 +277,7 @@ export const HARD_PBQ: PbqBank = [
       { id: 'b3', label: 'B-3 cosmetic description batch' },
       { id: 'b4', label: 'B-4 license-burning FP pattern' },
     ],
-    explain: 'B-1 and B-2 are critical + escalate (a proven bypass and an exploited coverage hole are how intrusions become dwell time). B-4 is high + escalate (it starves real detections of license volume). B-3 is low + monitor (cosmetic, batch when convenient).',
+    explain: 'B-1 and B-2 are critical + escalate (a proven bypass and an exploited coverage hole are how intrusions become dwell time). B-4 is high + escalate (it starves real detections of license volume). B-3 is low + close (cosmetic backlog item — close out of the urgent board and batch later).',
     rubric: {
       severity: {
         b1: { sev: 'critical', act: 'escalate' },
@@ -299,8 +302,8 @@ export const HARD_PBQ: PbqBank = [
           label: 'Proposed changes',
           kind: 'other',
           content: [
-            'C1  Add EventID 4698 + Sysmon task-creation events to the scheduled-task rule',
-            'C2  Add PowerShell module-logging source for New-ScheduledTask',
+            'C1  Add Security EID 4698 + Sysmon EID 11 (Tasks folder) events to the scheduled-task rule',
+            'C2  Add PowerShell Script Block Logging (EID 4104) source for Register-ScheduledTask',
             'C3  Rewrite the whole rule family to a new naming convention while we are in there',
             'C4  Unit + efficacy tests: 3 bypass cases must now alert, FP budget verified',
             'C5  Update the ATT&CK coverage map + rule version history',
@@ -311,8 +314,8 @@ export const HARD_PBQ: PbqBank = [
     },
     rows: [{ id: 'changes', label: 'The hotfix set' }],
     choices: [
-      { id: 'C1', text: "Add EventID 4698 + Sysmon task-creation events to the scheduled-task rule" },
-      { id: 'C2', text: "Add PowerShell module-logging source for New-ScheduledTask" },
+      { id: 'C1', text: "Add Security EID 4698 + Sysmon EID 11 (Tasks folder) events to the scheduled-task rule" },
+      { id: 'C2', text: "Add PowerShell Script Block Logging (EID 4104) source for Register-ScheduledTask" },
       { id: 'C3', text: "Rewrite the whole rule family to a new naming convention while we are in there" },
       { id: 'C4', text: "Unit + efficacy tests: 3 bypass cases must now alert, FP budget verified" },
       { id: 'C5', text: "Update the ATT&CK coverage map + rule version history" },
@@ -332,7 +335,7 @@ export const HARD_PBQ: PbqBank = [
     points: 15,
     stem: 'Rule v2 must fire on these efficacy-test cases. Pick the cases that SHOULD alert.',
     exhibit: {
-      scenario: 'Purple-team test matrix for the scheduled-task detection v2 (4688 + 4698 + PS module logging).',
+      scenario: 'Purple-team test matrix for the scheduled-task detection v2 (4688 + 4698 + PS Script Block 4104 + WMI-Activity).',
       artifacts: [
         {
           label: 'Test cases (synthetic training data)',
@@ -354,7 +357,7 @@ export const HARD_PBQ: PbqBank = [
       { id: 't4', text: 'T-4 signed installer task, Program Files' },
       { id: 't5', text: 'T-5 GUI reminder task' },
     ],
-    explain: 'v2 covers schtasks + PowerShell + WMI task creation (T-1, T-2, T-3 alert — though T-3 needs the WMI source present, it is in scope for coverage). Signed installers and user GUI tasks are the FP class v2 must stay quiet on.',
+    explain: 'v2 covers schtasks + PowerShell + WMI task creation (T-1, T-2, T-3 alert because all three event sources are now ingested). Signed installers and user GUI tasks are the FP class v2 must stay quiet on.',
     rubric: { matching: ['t1', 't2', 't3'] },
   },
 
@@ -366,14 +369,46 @@ export const HARD_PBQ: PbqBank = [
     points: 15,
     stem: 'Fix the telemetry gaps behind the missed detections. Pick the correct setting for each.',
     picks: [
-      { key: 's1', label: 'Sysmon Task Creation (EventID 4698/4699)', options: [{ id: 'a', label: 'Enable + forward to the SIEM' }, { id: 'b', label: 'Off — schtasks 4688 covers it' }] },
-      { key: 's2', label: 'PowerShell script-block logging', options: [{ id: 'a', label: 'Enable + capture invocations' }, { id: 'b', label: 'Off — noisy' }] },
-      { key: 's3', label: 'WMI-activity logging (Microsoft-Windows-WMI)', options: [{ id: 'a', label: 'Enable operational + tracing' }, { id: 'b', label: 'WMI is legacy, skip it' }] },
-      { key: 's4', label: 'Egress TLS/QUIC visibility', options: [{ id: 'a', label: 'Proxy + flow records with SNI where visible; ECH flagged' }, { id: 'b', label: 'Encrypted means invisible — accept it' }] },
+      {
+        key: 's1',
+        label: 'Windows Scheduled Task Events (Security EID 4698/4699)',
+        options: [
+          { id: 'a', label: 'Collect only EID 4688 process creation and sample task XML files weekly' },
+          { id: 'b', label: 'Enable Audit Other Object Access Events and forward EID 4698/4699 to SIEM' },
+          { id: 'c', label: 'Disable Security EID 4698/4699 and rely solely on endpoint antivirus scans' },
+        ],
+      },
+      {
+        key: 's2',
+        label: 'PowerShell script-block logging (EID 4104)',
+        options: [
+          { id: 'a', label: 'Enable Script Block Logging (EID 4104) to capture executed script content' },
+          { id: 'b', label: 'Log only interactive console history files without enabling EID 4104 events' },
+          { id: 'c', label: 'Enable only PowerShell v2 compatibility mode and skip script-block auditing' },
+        ],
+      },
+      {
+        key: 's3',
+        label: 'WMI-activity logging (Microsoft-Windows-WMI-Activity/Operational)',
+        options: [
+          { id: 'a', label: 'Monitor only WMI service restarts and drop Operational channel events' },
+          { id: 'b', label: 'Collect only Windows Firewall logs to infer remote WMI execution laterally' },
+          { id: 'c', label: 'Enable and forward WMI-Activity/Operational (EID 5857–5861) to the SIEM' },
+        ],
+      },
+      {
+        key: 's4',
+        label: 'Egress TLS/QUIC visibility',
+        options: [
+          { id: 'a', label: 'Discard UDP/443 flow records since QUIC payloads cannot be parsed as HTTP' },
+          { id: 'b', label: 'Capture proxy + flow metadata with SNI where visible and flag ECH traffic' },
+          { id: 'c', label: 'Log only unencrypted port 80 HTTP transactions and aggregate port 443 totals' },
+        ],
+      },
     ],
-    explain: 'The bypass matrix maps 1:1 to sources: scheduled-task events, PowerShell script blocks, WMI activity, and encrypted-egress metadata. Each is the difference between a dark technique and a covered one.',
+    explain: 'The bypass matrix maps 1:1 to real Windows sources: Security EID 4698/4699 for scheduled tasks (Sysmon lacks a native Task Creation EID and uses EID 11 on Tasks\\), PowerShell Script Block Logging (EID 4104), WMI-Activity/Operational (EID 5857–5861), and encrypted-egress metadata with ECH flagging.',
     rubric: {
-      picks: { s1: 'a', s2: 'a', s3: 'a', s4: 'a' },
+      picks: { s1: 'b', s2: 'a', s3: 'c', s4: 'b' },
     },
   },
 
@@ -409,15 +444,15 @@ export const HARD_PBQ: PbqBank = [
       { key: 'fix', label: 'FIX' },
       { key: 'verify', label: 'VERIFY' },
     ],
-    explain: 'The AAR names the dark paths (PowerShell + WMI task creation = T1053.005/`T1053.002` territory), the root cause (single-source rule), the impact (unseen persistence + C2 dwell), the fix (three sources + exclusions), and the verification (purple-team 3/3 + FP budget).',
+    explain: 'The AAR names the dark paths (PowerShell Register-ScheduledTask = T1053.005, WMI execution/persistence = T1047 / T1546.003), the root cause (single-source 4688-only rule), the impact (unseen persistence + C2 dwell), the fix (Security 4698 + Sysmon EID 11 + PS 4104 + WMI-Activity + exclusions), and the verification (purple-team 3/3 + FP budget).',
     rubric: {
       report: {
         gap: [['powershell', 'ps'], ['wmi']],
-        tech: [['t1053', 'scheduled task/job', 'task creation']],
+        tech: [['t1053', 't1047', 't1546', 'scheduled task', 'task creation', 'wmi']],
         cause: [['4688'], ['single', 'one source', 'only']],
-        impact: [['dwell', 'unseen', 'missed'], ['persistence', 'c2', 'hours']],
-        fix: [['4698', 'sysmon', 'source'], ['powershell', 'wmi', 'module']],
-        verify: [['3/3', 'purple', 'efficacy', 'test']],
+        impact: [['dwell', 'unseen', 'missed', 'blind'], ['persistence', 'c2', 'hours', 'exposure']],
+        fix: [['4698', 'sysmon', '4104', 'source', 'wmi'], ['powershell', 'wmi', 'script block', 'module', 'eid 11']],
+        verify: [['3/3', 'purple', 'efficacy', 'test', 're-test', 'retest']],
       },
     },
   },

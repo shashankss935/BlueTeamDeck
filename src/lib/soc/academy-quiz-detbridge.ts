@@ -13,10 +13,10 @@ export const DET_BRIDGE_QUIZZES: QuizBankEntry[] = [
       {
         q: 'What is the four-line detection hypothesis every rule starts from?',
         options: [
-          'A working query, its index, its schedule and its alert action',
-          'Behaviour, telemetry, benign twins and the logic family',
-          'The ATT&CK technique, the actor, the malware and the kill-chain phase',
-          'The SIEM vendor, the parser, the dashboard and the playbook',
+          'A working SIEM query, its target index, its cron schedule, and its alert action',
+          'Target behaviour, required telemetry, known benign twins, and the logic family',
+          'The ATT&CK technique ID, suspected actor, malware family, and kill-chain phase',
+          'The SIEM vendor name, field parser schema, SOC dashboard, and triage playbook',
         ],
         answer: 1,
         explain: 'The bridge\'s core discipline: behaviour (what the attacker does), telemetry (which log/field set carries it), benign twins (the lookalikes named in advance) and the logic family (threshold/rarity/sequence/correlation) — before any query exists.',
@@ -32,10 +32,10 @@ export const DET_BRIDGE_QUIZZES: QuizBankEntry[] = [
       {
         q: 'Why does query order act as the budget lever in detection authoring?',
         options: [
-          'Because the SIEM caches later stages, so order does not matter',
-          'Because index/sourcetype and time restriction read metadata instead of scanning events, and every row surviving the first pipe costs money at each later stage',
-          'Because regex is not supported before the first pipe in either SPL or KQL',
-          'Because aggregation results are stored permanently once computed',
+          'SIEM engines automatically cache late-stage pipes, so early filter ordering changes nothing',
+          'Index/time filters prune via metadata first, keeping expensive later pipes on far fewer rows',
+          'Regex operators are strictly disallowed before the first pipe in both SPL and KQL engines',
+          'Aggregation outputs persist permanently inside hot tiers once calculated by scheduled rules',
         ],
         answer: 1,
         explain: 'Restricting to index/sourcetype/time first is a metadata read, not an event scan — the first two pipes can remove 99.9% of the data, so expensive logic pushed after the aggregation runs on grouped rows instead of millions of raw events.',
@@ -50,10 +50,10 @@ export const DET_BRIDGE_QUIZZES: QuizBankEntry[] = [
       {
         q: 'A first-seen process-hash rule on a managed fleet fires constantly on new installer hashes. Which logic-family mistake does this represent?',
         options: [
-          'Using rarity logic for constant-volume activity instead of enumerating the benign twins that rarity will surface',
-          'Using threshold logic where sequence logic was required',
-          'Using correlation where a YARA rule was required',
-          'Using KQL where SPL was required',
+          'Deploying rarity logic without pre-enumerating expected benign twins (installers, updaters)',
+          'Choosing simple threshold counting where multi-step sequential correlation was required instead',
+          'Applying streaming SIEM correlation where static YARA file-content matching should have run',
+          'Implementing the detection in Sentinel KQL instead of using Splunk SPL search-time commands',
         ],
         answer: 0,
         explain: 'Rarity (first-seen) is powerful against tradecraft that buys age, but the benign twins — installer staging, dev builds, agent self-updates — must be enumerated and planned for tuning, or the rule fires on every new legitimate hash. The logic family itself was right; the preparation was incomplete.',
@@ -68,10 +68,10 @@ export const DET_BRIDGE_QUIZZES: QuizBankEntry[] = [
       {
         q: 'What does the bridge lesson say a rule\'s silence on a host without Sysmon Event 1 proves?',
         options: [
-          'That the host is clean — the rule would have fired on malicious activity',
-          'Nothing — a rule that does not fire where its telemetry is absent is a coverage gap, not a clearance',
-          'That the rule is broken and should be retired',
-          'That the host is outside the SIEM\'s network segment',
+          'That the host remained clean throughout the window because the detection logic saw no attacks',
+          'Nothing either way — silence without required telemetry marks a coverage gap, not a clearance',
+          'That the detection rule logic contains a syntax defect and should be retired from production',
+          'That the endpoint resides outside the SIEM collector\'s authorized internal network segments',
         ],
         answer: 1,
         explain: '"Absence of evidence is not evidence of absence" carried from SOC-201 into coverage thinking: a telemetry gap means no claim can be made either way — it is a telemetry ticket to open, not a clean estate to report.',
@@ -86,10 +86,10 @@ export const DET_BRIDGE_QUIZZES: QuizBankEntry[] = [
       {
         q: 'For any inherited rule, which pair of questions is the start of every coverage conversation?',
         options: [
-          'Who owns it, and when was it last tuned?',
-          'What it catches, and what it cannot catch',
-          'Which SIEM dialect it uses, and how fast it runs?',
-          'Its alert count last month, and its mean time to acknowledge',
+          'Who currently owns maintenance of the rule, and on what date was it last tuned in production?',
+          'Which concrete behaviors it reliably catches, and which variants or blind spots it cannot see?',
+          'Which SIEM query dialect compiles the rule, and how many milliseconds does each scheduled run take?',
+          'How many total alerts fired last calendar month, and what was the team\'s mean acknowledgement time?',
         ],
         answer: 1,
         explain: 'Reading detections critically: what the behaviours in scope are, what variations fall outside the filter (encoded variants, different parents, uncovered hosts) — plus the guaranteed false positives. Owner and volume matter operationally, but coverage conversations start with scope and limits.',
@@ -111,7 +111,12 @@ export const DET_BRIDGE_REWIND: QuizBankEntry = {
   questions: [
     {
       q: 'The bridging module replaces which DET-401 prerequisite?',
-      options: ['SOC-101', 'SOC-201', 'The SOC-301 dependency (condensed SOC-301 background)', 'The DET-401 capstone'],
+      options: [
+        'The SOC-101 Foundations entry-level prerequisite course',
+        'The SOC-201 Core Investigation prerequisite requirement',
+        'The SOC-301 full-course prerequisite (condensed background)',
+        'The DET-401 hands-on capstone project and final assessment',
+      ],
       answer: 2,
       explain: 'v134: SOC-201 + this bridge admits you to DET-401; the full SOC-301 course is now optional for the specialisation.',
       hint: 'Which course used to be "recommended" and is now optional?',
@@ -119,7 +124,12 @@ export const DET_BRIDGE_REWIND: QuizBankEntry = {
     },
     {
       q: 'In the four-line spec, what does "benign twins" capture?',
-      options: ['The duplicate rules that must be merged', 'The benign activities that will look identical to the attack behaviour', 'The two SIEM dialects the rule ships to', 'The rule\'s two owners'],
+      options: [
+        'Duplicate production detection rules scheduled for consolidation',
+        'Legitimate activities resembling the targeted attack behaviour',
+        'The two SIEM query dialects that receive compiled rule outputs',
+        'The primary and backup engineers accountable for rule ownership',
+      ],
       answer: 1,
       explain: 'Naming the lookalikes in advance — installers, dev builds, agent self-updates — is the FP column; unenumerated twins become queue noise later.',
       hint: 'Twins = lookalikes.',
@@ -127,7 +137,12 @@ export const DET_BRIDGE_REWIND: QuizBankEntry = {
     },
     {
       q: 'Why is the first pipe in a shaped query the budget lever?',
-      options: ['It reads index/sourcetype metadata instead of scanning events, removing most of the data before any scan', 'It caches results for later queries', 'It is the only pipe the SIEM indexes', 'It formats the output columns'],
+      options: [
+        'Metadata filters (index/time) drop most data before costly scans',
+        'Downstream query stages cache full historical outputs between runs',
+        'Only the opening pipe inside SPL/KQL engines accesses hot indexes',
+        'The opening pipe handles column formatting and schema presentation',
+      ],
       answer: 0,
       explain: 'index/sourcetype/time restrictions are metadata reads — the first two pipes can remove 99.9% of the events, so later expensive logic runs on grouped rows.',
       hint: 'Metadata read vs event scan.',
@@ -135,7 +150,12 @@ export const DET_BRIDGE_REWIND: QuizBankEntry = {
     },
     {
       q: 'A rule never fired on a host where Sysmon Event 1 is absent. The correct interpretation is…',
-      options: ['The host is clean', 'A coverage gap — no claim either way; raise a telemetry ticket', 'The rule logic is broken', 'The host must be re-imaged'],
+      options: [
+        'The endpoint remained clean throughout the entire monitoring window',
+        'A telemetry coverage gap requiring logging remediation, not clearance',
+        'The detection rule logic itself is broken and must be removed swiftly',
+        'The endpoint must be isolated and re-imaged from golden disk images',
+      ],
       answer: 1,
       explain: 'Absence of evidence is not evidence of absence: without the telemetry the rule cannot see anything — a coverage gap to remediate, not a verdict.',
       hint: 'What could the rule even see there?',
@@ -143,7 +163,12 @@ export const DET_BRIDGE_REWIND: QuizBankEntry = {
     },
     {
       q: 'Which logic family fits "signed Office app spawning a script interpreter" best, per the lesson?',
-      options: ['Threshold (N events in M minutes)', 'Rarity (first-seen parent-child pair on the host)', 'Correlation across three sources', 'YARA file scanning'],
+      options: [
+        'Threshold counting (alerting after N spawns inside M minutes)',
+        'Rarity matching (first-seen parent-child pair on that endpoint)',
+        'Multi-source correlation spanning three distinct logging planes',
+        'Static YARA file-content scanning over saved disk attachments',
+      ],
       answer: 1,
       explain: 'Execution volume is constant, so threshold drowns; rarity (first-seen pair) targets the tradecraft\'s novelty while naming installer twins as the FP set.',
       hint: 'Constant volume vs novel pairs.',
