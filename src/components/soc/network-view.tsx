@@ -8,10 +8,11 @@
 // ============================================================
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useSoc } from '@/store/soc-client'
 import { KpiCard, Panel, EmptyState } from './bits'
 import { AiButton, AiPanel, useAiTask } from './ai/ai-kit'
-import type { NetworkAnalystData } from '@/lib/soc/ai-tasks'
+import type {  NetworkAnalystData  } from '@/lib/soc/ai-task-types'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts'
@@ -53,7 +54,9 @@ function downloadCsv(name: string, rows: string[][]) {
 }
 
 export function NetworkView() {
-  const { netHistory, logLines, engine, alerts, autoFeed, streamOnline, setView } = useSoc()
+  const { netHistory, logLines, engine, alerts, autoFeed, streamOnline, setView } = useSoc(
+    useShallow((s) => ({ netHistory: s.netHistory, logLines: s.logLines, engine: s.engine, alerts: s.alerts, autoFeed: s.autoFeed, streamOnline: s.streamOnline, setView: s.setView })),
+  )
   const [filter, setFilter] = useState<(typeof LOG_SOURCES)[number]>('all')
   const logRef = useRef<HTMLDivElement>(null)
 
