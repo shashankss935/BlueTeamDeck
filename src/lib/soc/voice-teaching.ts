@@ -81,3 +81,48 @@ export function socTeachingAnswer(raw:string,ctx:VoiceFollowupContext&{topic?:st
  const ask=/\bwhy\b/.test(u)?`Why it matters: ${topic.why}`:/\bhow\b/.test(u)?`How to do it: ${topic.how}`:/\bexample\b/.test(u)?topic.example:/\bproof|evidence\b/.test(u)?`Proof to collect: ${topic.proof}`:`${topic.plain} Why: ${topic.why} How: ${topic.how}`
  return `${topic.name}. ${ask} ${topic.example} Proof: ${topic.proof} Say explain more, briefly, example, quiz, next, or ask why/how about any SOC topic.`
 }
+
+// ---------- Guide Mode v2: the Socratic ladder with help decay ----------
+// Three escalating rungs per investigation stage: a question first, a stronger
+// hint second, a near-answer with a falsification check third. The caller
+// passes how many times the learner has asked (help decays UP the ladder as
+// they struggle; a fresh question starts back at rung 0).
+export const SOCRATIC_LADDER: Record<string,string[]> = {
+ intake:['What exactly fired, when, and on whom? Name the entities before you search.','List the user, host, IP and time from the alert, then say the claim in one sentence.','Rung three: the claim sentence is your search key. If you cannot write it, re-read the rule text, not the title.'],
+ baseline:['Is this normal for THIS user, host and business process?','Compare the user own history, then two peers in the same role, then the change calendar.','Rung three: like with like — same role, same hours, same tool. A patch server at 2am with a ticket is normal; a finance laptop is not.'],
+ pivots:['What single clue can you follow next — user, host, IP, domain or hash?','Follow ONE entity into the SIEM, write what it proved, then choose the next.','Rung three: identity to device, host to process, process to network. Do not pivot twice on the same guess.'],
+ enrichment:['Would asset criticality or intel change how fast you act, or what is true?','Check asset owner, exposure and intel freshness — enrichment reprioritizes, behaviour decides truth.','Rung three: reputation says look here; timeline and behaviour say guilty or not. Never let a feed decide the verdict.'],
+ scope:['Where ELSE does the proven indicator appear? Count the affected users, hosts and sessions.','Search each proven hash, domain and IP across mail, proxy and SIEM, and extend the window backwards.','Rung three: the firing alert is often the second act. Scope backwards before sizing containment.'],
+ falsification:['What evidence would prove you WRONG, and where would it live?','Write the strongest innocent explanation and search for evidence that breaks it.','Rung three: approved travel, VPN exit, shared service account — hunt the one fact that flips you before you commit.'],
+ proof:['What is FOR, what is AGAINST, what is UNKNOWN on your board?','Pin at least one honest AGAINST fact before you look at FOR again.','Rung three: a big UNKNOWN column caps your confidence. Say the unknowns out loud with the verdict.'],
+ verdict:['Which label does the proof board actually support, and how confident is that proof?','Choose TP, FP, BTP, TN or FN from the board, attach confidence from completeness, and state the flip condition.','Rung three: confidence prices your proof, never your severity. High severity with weak proof is low-confidence escalation.'],
+ containment:['What is the smallest reversible action that stops the harm?','Contain identity, host, mailbox or session in proportion to proof; escalate with impact, timeline and exact ask.','Rung three: revoke sessions before wiping hosts when identity compromise is proven — smaller, faster, reversible.'],
+ closure:['Could another analyst reproduce your decision from your note alone?','Write claim, baseline, pivots, proof for and against, verdict, confidence, scope, action, residual risk and one tuning idea.','Rung three: no proof, no closure. If they cannot audit it, you did not finish it.'],
+}
+export function ladderHint(stage:string,tries:number):string{
+ const key=stage.trim().toLowerCase()
+ const rungs=SOCRATIC_LADDER[key]??SOCRATIC_LADDER[Object.keys(SOCRATIC_LADDER).find(k=>key.includes(k))??'intake']!
+ return rungs[Math.max(0,Math.min(tries,rungs.length-1))]
+}
+/** Worked example for a named investigation stage (Guide Mode v2 teaching aid). */
+export function workedExample(stage:string):string{
+ const key=stage.trim().toLowerCase()
+ const s=INVESTIGATION_STAGES.find(x=>x.name.toLowerCase().includes(key))??INVESTIGATION_STAGES[0]
+ return `${s.example} That is a worked example for ${s.name}: say quiz to check yourself, or next to continue.`
+}
+/** The expert mindset vs the classic fresher trap, per domain. */
+export const EXPERT_VS_FRESHER: Array<{re:RegExp;expert:string;fresher:string}> = [
+ {re:/identity|entra|mfa|sign.?in|impossible travel|account/,expert:'Check other recipients, session age and device compliance before naming takeover.',fresher:'Trusts the map dot and escalates impossible travel without the MFA result.'},
+ {re:/phish|email|spf|dkim|dmarc|bec|mail/,expert:'Read headers and the OTHER mailboxes before the polished prose.',fresher:'Reads the body first and replies in the same thread to verify.'},
+ {re:/endpoint|edr|process|malware|hash/,expert:'Rebuild the full chain: parent, command line, persistence, network — then decide.',fresher:'Deletes the file and loses the story the timeline was telling.'},
+ {re:/network|dns|beacon|proxy|flow/,expert:'Measures rhythm and byte counts; a metronome with small payloads is a signature.',fresher:'Treats any unknown external IP as proof of compromise.'},
+ {re:/cloud|aws|azure|iam|bucket/,expert:'Replays the API call order; key creation before mass read is staging.',fresher:'Reads the console alarm and never opens the raw audit trail.'},
+ {re:/siem|hunt|sigma|ioa|detection|tuning/,expert:'Hunts with a written hypothesis and replays old data after every rule change.',fresher:'Searches at random and ships rules that only look quieter.'},
+ {re:/incident|contain|eradicate|recover|ir\b/,expert:'Contains identity before hosts, sizes action to proof, writes the after-action.',fresher:'Rebuilds machines first and ends incidents with no notes.'},
+ {re:/career|interview|soc l1|resume/,expert:'Tells a two-minute investigation story: intake, pivots, proof, verdict, containment.',fresher:'Lists tools instead of proving evidence reasoning.'},
+]
+export function expertVsFresher(topic:string):string{
+ const u=topic.toLowerCase()
+ const e=EXPERT_VS_FRESHER.find(x=>x.re.test(u))??EXPERT_VS_FRESHER[2]
+ return `Expert: ${e.expert} Fresher trap: ${e.fresher} Ask: how do I apply this to my current alert?`
+}
