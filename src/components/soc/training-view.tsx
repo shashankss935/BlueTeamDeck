@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { ScenarioWorkspace } from './training/scenario-workspace'
 import { ModuleLessons } from './training/module-lessons'
 import { CaseRoom } from './case-room'
+import { FresherPath } from './training/fresher-path'
 import type {
   AnalystLevel, AttemptSummary, DecisionDTO, LearningMode, LevelReadiness,
   NextRecommendation, ScenarioInstance, ScenarioLength, SkillId, TrainingSelection,
@@ -173,7 +174,7 @@ export function TrainingView() {
   const [seedText, setSeedText] = useState('')
   const [libSearch, setLibSearch] = useState('')
   const [showLib, setShowLib] = useState(false)
-  const [tab, setTab] = useState<'school' | 'cases' | 'lab'>('school')
+  const [tab, setTab] = useState<'fresher' | 'school' | 'cases' | 'lab'>('fresher')
 
   const loadAll = useCallback(async () => {
     setLoading(true)
@@ -298,7 +299,7 @@ export function TrainingView() {
           <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-sd-ink"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sd-cobalt-deep/15 shadow-sm"><GraduationCap className="h-4 w-4 text-sd-cobalt-text" /></span> Training <span className="text-neon-gradient">Lab</span></h1>
           <p className="mt-0.5 text-xs text-sd-sec">
             {tab === 'school'
-              ? 'One clear path: ① Day-0 basics → ② the investigation method → ③ the L1/L2/L3 ladder → ④ module deep-dives → ⑤ graded scenarios. The green card always shows your next move.'
+              ? 'One clear path: Day-0 basics, investigation method, L1/L2 ladder, module deep-dives, graded scenarios. The green card always shows your next move.'
               : tab === 'cases'
                 ? 'Case Room — the solo checkride: open a scenario case, query telemetry with KQL/SPL, collect citable evidence, climb the handoff ladder, run containment + recovery, file a one-shot verdict. Refresh-safe; the case is yours alone.'
                 : 'Scenario Lab — level, mode, category, difficulty, length and objectives shape the scenario, the decision script and the grading.'}
@@ -307,7 +308,8 @@ export function TrainingView() {
         <div className="flex flex-wrap gap-1 rounded-md border border-sd-line bg-sd-surface2 p-1">
           <button
             type="button"
-            onClick={() => setTab('school')}
+            onClick={() => setTab('fresher')} className={cn('flex items-center gap-1.5 rounded px-3 py-1.5 text-[11.5px] font-semibold transition-colors', tab === 'fresher' ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink')}>Start Here</button>
+          <button onClick={() => setTab('school')}
             className={cn('flex items-center gap-1.5 rounded px-3 py-1.5 text-[11.5px] font-semibold transition-colors', tab === 'school' ? 'bg-sd-cobalt-btn text-sd-on-cobalt' : 'text-sd-sec-mid hover:text-sd-ink')}
           >
             <BookOpen className="h-3.5 w-3.5" /> Investigation School
@@ -329,7 +331,7 @@ export function TrainingView() {
         </div>
       </div>
 
-      {tab === 'school' ? (
+      {tab === 'fresher' ? (<FresherPath />) : tab === 'school' ? (
         <ModuleLessons
           key="school"
           attempts={history.length}
