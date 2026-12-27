@@ -7,8 +7,8 @@
 //                        nvidia/nemotron-3.5-lightning-30b-a3b
 //   • HTTP 200 (1120ms): nvidia/nemotron-3.5-super-vl-120b-a12b
 //
-// REMOVED FROM DEFAULT CHAINS (returned HTTP 404 on live probe):
-//   • nvidia/nemotron-3-ultra-550b-a55b  (HTTP 404, 633ms)
+// Ultra is tried FIRST for deep teaching/reasoning/voice; if the account
+// returns 404/403 it is marked broken for 1h and chain falls back honestly.
 //   • nvidia/nemotron-3.5-decision-8b    (HTTP 404, 322ms)
 //
 // PARTNER / REVIEW FALLBACK MODELS (not in primary chatDeep/voice
@@ -26,13 +26,16 @@ export type NvidiaChainKind = 'chat-deep' | 'voice' | 'vision'
 export type PartnerProviderId = 'glm' | 'kimi' | 'minimax'
 
 /** The live-probe HTTP 200 default ids plus partner fallback ids. */
+export const NEMOTRON_ULTRA_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b'
 export const NVIDIA_PINNED = {
   chatDeep: [
+    NEMOTRON_ULTRA_MODEL,
     'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
     'nvidia/nemotron-3.5-lightning-30b-a3b',
     'nvidia/nemotron-3.5-super-vl-120b-a12b',
   ],
   voice: [
+    NEMOTRON_ULTRA_MODEL,
     'nvidia/nemotron-3.5-lightning-30b-a3b',
     'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
   ],

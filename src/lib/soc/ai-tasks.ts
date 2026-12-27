@@ -2260,7 +2260,7 @@ ${JSON.stringify(d)}`,
           // never a dead end, labelled with the real provider error.
           return { ok: true, source: 'fallback', data: { reply: deterministicAssistantAnswer(clean.question, { view: clean.view, guideMode: guide.mode, seat: clean.seat, dialogueState: clean.dialogueState, history: clean.history }).slice(0, 4000), provider: 'deterministic', intent: route.intent, providerError: r.providerError?.message, dialogueState: route.dialogueState } }
         }
-        return { ok: true, source: 'ai', data: { reply: r.text.slice(0, 4000), provider: r.provider ?? undefined, intent: route.intent, model: r.provider === 'nvidia' ? 'Nemotron' : undefined, dialogueState: route.dialogueState } }
+        return { ok: true, source: 'ai', data: { reply: r.text.slice(0, 4000), provider: r.provider ?? undefined, intent: route.intent, model: r.model ?? undefined, dialogueState: route.dialogueState } }
       }
 
       /* ---------- v129: ask-question (voice tutor Q&A) ---------- */
@@ -2323,7 +2323,7 @@ ${JSON.stringify(d)}`,
           `Study grounding (REAL courses — cite only these): ${JSON.stringify({ courses: study.courses.slice(0, 3).map((c) => ({ code: c.code, lessons: c.lessons.slice(0, 6).map((l) => l.title) })), glossary: study.glossary.slice(0, 6), relevantLessons: rankedForPrompt })}`,
           'Answer in 2-4 plain spoken sentences (no markdown, no lists), Socratically where it helps. Only list study picks and glossary terms that are genuinely relevant to the question; use empty arrays otherwise.',
         ].filter(Boolean).join('\n')
-        const { data: res, provider, providerError } = await aiJsonDetailed<AskQuestionData>({
+        const { data: res, provider, model: servedModel, providerError } = await aiJsonDetailed<AskQuestionData>({
           system: 'You are the ONE BlueTeamDeck assistant (voice + Copilot, same brain). Answer anything asked within SOC/cyber/IT learning and this project, and name the module to open when useful. Guide rules apply: concise Socratic help, evidence pivots, never reveal or imply a verdict/disposition before submission. You are AI enrichment only, not ground truth. Output JSON: {"answer": string, "study": [{course, lesson}], "terms": [{term, def}]}.',
           user: prompt,
           prefer: 'nvidia-voice', timeoutMs: 15_000,
@@ -2340,7 +2340,7 @@ ${JSON.stringify(d)}`,
               ? (res.terms as Array<{ term?: unknown; def?: unknown }>).filter((t) => typeof t?.term === 'string' && typeof t?.def === 'string').slice(0, 6)
                   .map((t) => ({ term: String(t.term).slice(0, 60), def: String(t.def).slice(0, 200) }))
               : undefined,
-            provider: provider ?? undefined, intent: route.intent, model: provider === 'nvidia' ? 'Nemotron Lightning' : undefined, dialogueState: route.dialogueState,
+            provider: provider ?? undefined, intent: route.intent, model: servedModel ?? undefined, dialogueState: route.dialogueState,
           }
           return { ok: true, source: 'ai', data }
         }
