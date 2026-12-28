@@ -80,6 +80,16 @@ export const SOURCE_PRODUCT: Record<string, SourceProduct> = {
   'Fleet Telematics': { vendor: 'Geotab', product: 'Fleet telematics (OBD/GPS) anomaly watch', short: 'Fleet', siem: 'vendor' },
   'Medical Devices': { vendor: 'Clinical', product: 'Clinical device telemetry + config watch (RTM/PACS)', short: 'Clinical', siem: 'vendor' },
   'Payment/HSM': { vendor: 'Thales', product: 'Payment terminal + HSM audit (payShield)', short: 'PayHSM', siem: 'vendor' },
+  // ---- v603 wave 6 (the 1000-distinct-types mandate): four new
+  // enterprise sensing surfaces with no template lane, plus honest
+  // attribution for the returning Vulnerability Management lane (the
+  // evidence builder has emitted Tenable-shaped queries for it since
+  // wave 1 — the product map now says so too).
+  'Patch Management': { vendor: 'Microsoft', product: 'WSUS/SCCM update channel integrity watch', short: 'Patch', siem: 'vendor' },
+  'Wireless LAN': { vendor: 'Cisco', product: 'WLC + WIPS (rogue AP, evil twin) watch', short: 'WLAN', siem: 'vendor' },
+  'Data Warehouse': { vendor: 'Snowflake', product: 'Warehouse query-history + access audit', short: 'DWH', siem: 'vendor' },
+  'HRIS/Payroll': { vendor: 'Workday', product: 'HR + payroll self-service audit', short: 'HRIS', siem: 'vendor' },
+  'Vulnerability Management': { vendor: 'Tenable', product: 'Tenable.sc vulnerability + probe correlation watch', short: 'VM', siem: 'vendor' },
 }
 
 export function productFor(source: string): SourceProduct {

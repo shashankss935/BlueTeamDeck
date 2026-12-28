@@ -159,6 +159,15 @@ function profileKeyOf(inp: {
   if (has('reply-all') || has('townhall') || has('town hall')) return 'p1-mailflood-reply-all'
   if (has('undelivered mail') || has('returned to sender')) return 'p1-bounce-backscatter'
   if (has('open-relay') || has('relay probe')) return 'p1-smtp-open-relay-test'
+  // ---------- v603 wave 6: the mail-flow lane + the DL-abuse pair ----------
+  // order still matters; these live on their own subjects/attachments and
+  // are checked before the generic relay/volume rules.
+  if (has('unpaid invoice') && att('remittance')) return 'p2-mtx-relay-connector-abuse'
+  if (has('outstanding invoice') && att('statement')) return 'p2-egw-dl-abuse'
+  if (has('product update') && has('release is live')) return 'p1-egw-dl-planned-announce'
+  if (has('product digest')) return 'p1-mtx-relay-campaign-registered'
+  if (has('settlement file')) return 'p2-mtx-transport-bcc-exfil'
+  if (has('treasury summary')) return 'p1-mtx-transport-journal-rule'
   if (has('relay volume') || has('internal relay')) return 'p1-mail-relay-internal-open'
   if (has('quota warning') || has('monitoring digest')) return 'p1-newsletter-rss-overquota'
   if (has('backlog') || has('deferred')) return 'p1-mail-delayed-backlog'
@@ -514,6 +523,46 @@ function profileFor(key: string, d: string, first: string, rand: () => number, c
         NOTE('Correlated incident — phish → click → payload → callback (blocked at stage 3)'),
         P('The original phish was delivered 31 minutes before the click. The user clicked the link from fin-ws-14; the EDR behavior-blocked the payload execution and the firewall dropped the follow-up callback. Credential reset and host persistence sweep are pending.'),
         S('soc — mail+EDR correlation (automated)'),
+      ] }
+    // ---------- v603 wave 6: the mail-flow lane + the DL-abuse pair ----------
+    case 'p2-mtx-relay-connector-abuse':
+      return { blocks: [
+        P('Our records show invoice INV-8821 remains unpaid past its agreed window. To avoid late charges and escalation to our collections partner, settle the outstanding balance within 24 hours.'),
+        P('The remittance advice workbook is attached (open and enable content to view the account details). Payment confirmation can be sent by replying to this message.'),
+        NOTE('This message left through the corporate relay connector with valid authentication — the transport record, not the headers, carries the volume and spamtrap evidence.'),
+        S('Billing Team — accounts receivable'),
+      ] }
+    case 'p1-mtx-relay-campaign-registered':
+      return { blocks: [
+        P('What shipped this quarter: the new bulk-export guard for analytics, the partner API v3 health routes, and the redesigned alert triage board.'),
+        P('Read the two-minute digest, then tell us what you want covered next quarter — the survey link is at the end.'),
+        S('Product Digest — you are receiving this because you subscribed to the quarterly product newsletter. Unsubscribe | Preferences'),
+      ] }
+    case 'p2-mtx-transport-bcc-exfil':
+      return { blocks: [
+        P('Please find attached the Q4 settlement statement covering the December account position. Kindly confirm receipt and flag any discrepancy before the books close on the 5th.'),
+        P('The statement is also available in the supplier portal if the attachment does not come through.'),
+        NOTE('An ordinary supplier mail — the blind copy riding it to an external archive domain is the alert, and that fact lives in the transport rule record, not in this message.'),
+        S('Meridian Supplier AP — ap@supplier-meridian.example'),
+      ] }
+    case 'p1-mtx-transport-journal-rule':
+      return { blocks: [
+        P('Weekly treasury summary attached: cash position, forward commitments, FX exposure by currency, and the funding ladder for the next 30 days.'),
+        P('No action required — this summary is journaled to the compliance archive under the retention program.'),
+        S('Finance Operations — internal distribution'),
+      ] }
+    case 'p2-egw-dl-abuse':
+      return { blocks: [
+        P('Our records show a balance remains outstanding on your account with us. To avoid service interruption, kindly review the attached statement and arrange settlement at your earliest convenience.'),
+        P('Open the attached statement (enable editing if prompted by your security settings) and follow the remittance instructions on the final page.'),
+        NOTE('This copy went to the customer-announcements list — the shared mailbox, the 03:xx send hour and the DL policy change are in the mail flow record, not in this message.'),
+        S('Billing Team — accounts receivable'),
+      ] }
+    case 'p1-egw-dl-planned-announce':
+      return { blocks: [
+        P('The March release is now live for all customers: the redesigned dashboard, faster exports, and two new integrations.'),
+        P('The full release notes are in the customer portal — no action needed, and your existing settings carry over unchanged.'),
+        S('Product Team — you are receiving this because you subscribed to product announcements. Unsubscribe | Preferences'),
       ] }
     default:
       // unknown template: a generic but neutral message — subject + a line
