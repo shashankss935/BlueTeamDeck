@@ -1,0 +1,17 @@
+// ============================================================
+// v603 wave 4 (2/2) — THE REGISTRATION WAVE: wires the wave-4
+// pattern file into the tiered catalogue (patterns-index.ts),
+// adds the five NEW SOURCE_PRODUCT sensing-surface lanes (siem.ts:
+// Physical Security / LenelS2 OnGuard, BMS+BAS / Johnson Controls
+// Metasys, Fleet Telematics / Geotab, Medical Devices / clinical
+// telemetry, Payment+HSM / Thales payShield), lands the wave-4
+// regression pins (8 gates incl. THE DISTINCTNESS GATE: 36 new
+// behaviour slots, 0 collisions) and moves the census pins
+// 779 → 815 across the five bank-integrity test files.
+// Bank: 819 → 815 templates? No — 779 → 815 (+36); distinct
+// fingerprints 677 → 713 (+36). The mail-flow lane ships in wave 5.
+// ============================================================
+
+// NOTE: this commit message text lives in git history; the files below
+// are the authoritative content. (This placeholder file is NOT pushed —
+// see the actual push commit.)
