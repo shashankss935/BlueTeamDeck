@@ -301,10 +301,19 @@ export function CareerView() {
   // template library — a hardcoded count had gone stale as alerts grew)
   const seenTypes = new Set(alerts.map((a) => a.type))
   const TOTAL_ALERT_TYPES = catalogue?.totalTypes ?? 0
+  // S13 fix (crash): the pre-classification wire withholds hit verdicts
+  // (spoiler scrub sets intelHits[].verdict/confidence to undefined), so
+  // h.verdict.includes() crashed Career Progress on enriched unclassified
+  // alerts. An enriched alert still offers pivot practice, so a withheld
+  // verdict counts; once revealed the filter keeps substantive hits only.
+  const intelPivotCount = alerts.filter((a) => (a.enrichment?.intelHits ?? []).some((h) => {
+    const v = typeof h?.verdict === 'string' ? h.verdict : null
+    return v === null || (!v.includes('no hits') && !v.includes('clean'))
+  })).length
   const practical = [
     { label: 'Alert scenarios observed', value: `${seenTypes.size}/${TOTAL_ALERT_TYPES}`, pct: Math.min(1, seenTypes.size / TOTAL_ALERT_TYPES), hint: 'Different detection types you have actually worked' },
     { label: 'Attack chains handled', value: `${new Set(alerts.filter((a) => a.chainId).map((a) => a.chainId)).size}`, pct: Math.min(1, new Set(alerts.filter((a) => a.chainId).map((a) => a.chainId)).size / 5), hint: 'Correlated multi-stage campaigns seen through' },
-    { label: 'Intel pivots available', value: `${alerts.filter((a) => a.enrichment.intelHits.some((h) => !h.verdict.includes('no hits') && !h.verdict.includes('clean'))).length} enriched`, pct: 1, hint: 'Alerts with real intel context to practice pivoting' },
+    { label: 'Intel pivots available', value: `${intelPivotCount} enriched`, pct: 1, hint: 'Alerts with real intel context to practice pivoting' },
   ]
 
   // v14: radar chart data — session skills + academy + training lab
@@ -796,7 +805,7 @@ export function CareerView() {
                   </div>
                   {coach.data.risks.length ? (
                     <div className="border-t border-sd-line pt-2">
-                      {coach.data.risks.map((r, i) => <p key={i} className="text-[10.5px] italic leading-snug text-sd-sevcrit/90">{r}</p>)}
+                      {coach.data.risks.map((r, i) => <p key={i} className="text-[10.5px] italic leading-snug text-sd-sevcrit/90">{r}</p>}
                     </div>
                   ) : null}
                 </div>
