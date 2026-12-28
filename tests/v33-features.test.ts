@@ -46,6 +46,31 @@ describe('v33: deep-link routing', () => {
     expect(hashFor('incidents', null, 'INC/7')).toBe('#/incidents/incident/INC%2F7')
   })
 
+  // v310 (S100 site test): the four historically-advertised slugs must
+  // deep-link exactly like the canonical ids — a shared or bookmarked
+  // '#/command' (the old header-tooltip route for Command Center) may
+  // not dump the visitor on Home. Aliases are read-only: hashFor keeps
+  // writing the canonical form.
+  test('advertised URL aliases parse to their canonical views (v310)', () => {
+    expect(parseHash('#/command')).toEqual({ view: 'dashboard' })
+    expect(parseHash('#/cold-cases')).toEqual({ view: 'coldcase' })
+    expect(parseHash('#/ioa')).toEqual({ view: 'detections' })
+    expect(parseHash('#/vuln')).toEqual({ view: 'vulns' })
+    // without the leading # too, like the canonical ids
+    expect(parseHash('/command')).toEqual({ view: 'dashboard' })
+    // alias + selection segments compose
+    expect(parseHash('#/vuln/alert/ALT-1')).toEqual({ view: 'vulns', alertId: 'ALT-1' })
+    // alias with an unknown trailing segment is still a bad link
+    expect(parseHash('#/command/nope/X')).toBeNull()
+  })
+
+  test('hashFor still writes the canonical slugs, never the aliases (v310)', () => {
+    expect(hashFor('dashboard', null, null)).toBe('#/dashboard')
+    expect(hashFor('coldcase', null, null)).toBe('#/coldcase')
+    expect(hashFor('detections', null, null)).toBe('#/detections')
+    expect(hashFor('vulns', null, null)).toBe('#/vulns')
+  })
+
   test('isDeepView guards unknown values', () => {
     expect(isDeepView('triage')).toBe(true)
     expect(isDeepView('garage')).toBe(false)
