@@ -3,7 +3,8 @@
 //
 // 36 new pattern templates (18 stories × TP + benign twin) on
 // enterprise sensing surfaces that had no lane before. Pins:
-//   1. bank census: exactly 779 templates, the 36 wave-3 keys
+//   1. bank census: exactly 815 templates (779 + the 36 wave-4
+//      additions), the 36 wave-3 keys
 //      present exactly once, all new sources registered
 //   2. pairing discipline: each story = exactly 2 templates
 //      sharing source + rule + mitre, one TP and one benign
@@ -26,7 +27,7 @@ const waveTemplates = ALERT_TEMPLATES.filter((t) => WAVE_KEYS.includes(t.key))
 
 // the 18 story rules (each shared by exactly one TP + one benign twin)
 const STORY_RULES = [
-  'UC-TOLLFRAID-INTL-PREMIUM', 'UC-VM-PIN-BRUTE',
+  'UC-TOLLFRAUD-INTL-PREMIUM', 'UC-VM-PIN-BRUTE',
   'OT-HIST-WRITE-NONSCADA', 'OT-GW-FIRMWARE-UNSIGNED',
   'DAM-BULK-SELECT-PII-OFFHOURS', 'DAM-DDL-HUMAN-AFTERHOURS',
   'VAULT-READ-FLOOD-NAMESPACE', 'VAULT-POLICY-DELETE-TOKENMINT',
@@ -63,8 +64,8 @@ function fpOf(a: AlertLike, category: string): string {
 }
 
 describe('v603 wave 3 — the 1000-distinct-types mandate', () => {
-  test('the bank is exactly 779 templates and the 36 wave-3 keys are unique', () => {
-    expect(ALERT_TEMPLATES.length).toBe(779)
+  test('the bank is exactly 815 templates and the 36 wave-3 keys are unique', () => {
+    expect(ALERT_TEMPLATES.length).toBe(815) // v603: 779 + the 36-template wave 4
     expect(WAVE_KEYS.length).toBe(36)
     expect(new Set(WAVE_KEYS).size).toBe(36)
     expect(waveTemplates.length).toBe(36)
