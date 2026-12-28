@@ -3,7 +3,7 @@
 //
 // 36 new pattern templates (18 stories × TP + benign twin) on
 // enterprise sensing surfaces that had no lane before. Pins:
-//   1. bank census: exactly 815 templates (779 + the 36 wave-4
+//   1. bank census: exactly 839 templates (815 + 24 wave-5; earlier 779 + 36 wave-4
 //      additions), the 36 wave-3 keys
 //      present exactly once, all new sources registered
 //   2. pairing discipline: each story = exactly 2 templates
@@ -64,8 +64,8 @@ function fpOf(a: AlertLike, category: string): string {
 }
 
 describe('v603 wave 3 — the 1000-distinct-types mandate', () => {
-  test('the bank is exactly 815 templates and the 36 wave-3 keys are unique', () => {
-    expect(ALERT_TEMPLATES.length).toBe(815) // v603: 779 + the 36-template wave 4
+  test('the bank is exactly 839 templates and the 36 wave-3 keys are unique', () => {
+    expect(ALERT_TEMPLATES.length).toBe(839) // v603: 815 + the 24-template wave 5
     expect(WAVE_KEYS.length).toBe(36)
     expect(new Set(WAVE_KEYS).size).toBe(36)
     expect(waveTemplates.length).toBe(36)

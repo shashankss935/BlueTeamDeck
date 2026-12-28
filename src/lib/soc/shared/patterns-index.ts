@@ -69,6 +69,16 @@ import { L1L2_WAVE3_PATTERNS } from './patterns-l1l2-wave3'
 // (the mail-flow lane ships in wave 5 with the v79/v80 email
 // evidence package).
 import { L1L2_WAVE4_PATTERNS } from './patterns-l1l2-wave4'
+// v603 wave 5 — the 1000-distinct-types mandate continues: 24 new
+// patterns (12 stories with TP + benign twins) on EXISTING sensing
+// surfaces: workspace channel guest harvests, Entra PIM activations
+// off-window, conditional-access carve-outs, EDR quarantine restores,
+// K8s prod drains, EBS snapshot shares, eDiscovery harvests, GraphQL
+// depth abuse, mass assignment, ATM jackpotting, dependency
+// confusion and Vault wide grants. The mail-flow lane + new-surface
+// stories (WSUS, WIPS, warehouse, HRIS) are designed and deferred to
+// wave 6 with their evidence/registration surface.
+import { L1L2_WAVE5_PATTERNS } from './patterns-l1l2-wave5'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -83,6 +93,7 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L1L2_WAVE2_PATTERNS,
   ...L1L2_WAVE3_PATTERNS,
   ...L1L2_WAVE4_PATTERNS,
+  ...L1L2_WAVE5_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]

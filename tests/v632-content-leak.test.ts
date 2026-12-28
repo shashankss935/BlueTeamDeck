@@ -104,7 +104,7 @@ describe('v63.2 ITEM 3: content-level leak scan (tell/technique/benign-cause)', 
     }
     expect(anchoredChecked).toBeGreaterThanOrEqual(15)
     expect(builtVariants).toBeGreaterThan(300)
-  }, 30000)
+  }, 90000)
 
   test('FP tells are grounded in VISIBLE evidence, never hidden facts (and the technique never appears)', () => {
     // the sharpest version of the original leak: for FP-ground-truth

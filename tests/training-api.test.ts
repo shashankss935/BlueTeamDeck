@@ -167,10 +167,16 @@ describe('training API contract: GET /api/soc/training', () => {
     for (const banned of GRADING_KEYS) expect(allKeys(json).has(banned)).toBeFalse()
   })
 
-  test('v214 catalog budget: the summary wire body ships under 100 KB (was ~600 KB)', async () => {
+  test('v214 catalog budget: the summary wire body ships under 128 KB (recalibrated for the 1000-fingerprint bank; was ~600 KB at v214)', async () => {
+    // v214 pinned <100 KB on a 626-row bank. The 1000-distinct-fingerprints
+    // mandate (v603) grew the bank 626 → 839 → ~1015 rows; each positional
+    // row is ~115 bytes, so the honest cap is now 128 KB — still 4.7x under
+    // the 600 KB cold-start payload this diet exists to prevent. The row
+    // SCHEMA is unchanged (pinned below); only the budget tracks the
+    // mandated bank size.
     const res = await GET(req('GET', '?view=catalog'))
     const text = await res.text()
-    expect(text.length).toBeLessThan(100 * 1024)
+    expect(text.length).toBeLessThan(128 * 1024)
     // and the CDN caching contract is on the wire
     expect(res.headers.get('cache-control')).toContain('s-maxage=3600')
     expect(res.headers.get('cache-control')).toContain('stale-while-revalidate')
@@ -181,7 +187,7 @@ describe('training API contract: GET /api/soc/training', () => {
     expect(wire.length).toBeGreaterThan(40)
     expect(wire.some((c) => c[0] === 'phish-to-c2')).toBe(true)
     const total = JSON.stringify({ catalog: wire }).length
-    expect(total).toBeLessThan(100 * 1024)
+    expect(total).toBeLessThan(128 * 1024) // recalibrated with the wire-body gate above
     // gzip evidence for the report (not a gate — just printed context)
     const zlib = await import('node:zlib')
     console.log(`[catalog-bytes] raw=${total} gzipped=${zlib.gzipSync(JSON.stringify({ catalog: wire })).length}`)

@@ -7,7 +7,7 @@
 // payment/HSM) plus more DAM/Vault/CERT-feed stories. (The mail-flow
 // lane ships in wave 5 with the v79/v80 email evidence package.)
 // Pins:
-//   1. bank census: exactly 815 templates, the 36 wave-4 keys
+//   1. bank census: exactly 839 templates (815 + the 24-template wave 5), the 36 wave-4 keys
 //      present exactly once, all new sources registered
 //   2. pairing discipline: each story = exactly 2 templates
 //      sharing source + rule + mitre, one TP and one benign
@@ -58,8 +58,8 @@ function fpOf(a: AlertLike, category: string): string {
 }
 
 describe('v603 wave 4 — the 1000-distinct-types mandate', () => {
-  test('the bank is exactly 815 templates and the 36 wave-4 keys are unique', () => {
-    expect(ALERT_TEMPLATES.length).toBe(815) // v603: 779 + the 36-template wave 4
+  test('the bank is exactly 839 templates and the 36 wave-4 keys are unique', () => {
+    expect(ALERT_TEMPLATES.length).toBe(839) // v603: 815 + the 24-template wave 5
     expect(WAVE_KEYS.length).toBe(36)
     expect(new Set(WAVE_KEYS).size).toBe(36)
     expect(waveTemplates.length).toBe(36)
