@@ -805,7 +805,7 @@ export function CareerView() {
                   </div>
                   {coach.data.risks.length ? (
                     <div className="border-t border-sd-line pt-2">
-                      {coach.data.risks.map((r, i) => <p key={i} className="text-[10.5px] italic leading-snug text-sd-sevcrit/90">{r}</p>}
+                      {coach.data.risks.map((r, i) => <p key={i} className="text-[10.5px] italic leading-snug text-sd-sevcrit/90">{r}</p>)}
                     </div>
                   ) : null}
                 </div>
