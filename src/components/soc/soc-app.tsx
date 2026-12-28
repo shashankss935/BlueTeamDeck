@@ -167,9 +167,9 @@ const NAV: Array<{ id: SocView; label: string; icon: typeof LayoutDashboard; gro
 ]
 
 const ROUTES: Record<SocView, string> = {
-  home: '#/home', dashboard: '#/command', triage: '#/triage', incidents: '#/incidents',
-  coldcase: '#/cold-cases', network: '#/network', intel: '#/intel', hunt: '#/hunt',
-  mail: '#/mail', detections: '#/ioa', sigma: '#/sigma', vulns: '#/vuln',
+  home: '#/home', dashboard: '#/dashboard', triage: '#/triage', incidents: '#/incidents',
+  coldcase: '#/coldcase', network: '#/network', intel: '#/intel', hunt: '#/hunt',
+  mail: '#/mail', detections: '#/detections', sigma: '#/sigma', vulns: '#/vulns',
   playbooks: '#/playbooks', terminal: '#/terminal', aar: '#/aar', admin: '#/admin',
   frameworks: '#/frameworks', training: '#/training', academy: '#/academy',
   interview: '#/interview', career: '#/career', investigations: '#/training',
