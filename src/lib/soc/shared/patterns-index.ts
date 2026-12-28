@@ -60,6 +60,15 @@ import { L1L2_WAVE2_PATTERNS } from './patterns-l1l2-wave2'
 // repo protection, plus voicemail/PIN, restore-to-new-host and DR
 // variants — see the wave file header for all 18).
 import { L1L2_WAVE3_PATTERNS } from './patterns-l1l2-wave3'
+// v603 wave 4 — the 1000-distinct-types mandate continues: 36 new
+// patterns (18 stories with TP + benign twins) on sensing surfaces
+// that had NO template lane at all (physical access control / badge
+// systems, BMS + elevator groups, fleet telematics, medical devices
+// / clinical engineering, payment terminals + HSM), plus more
+// DAM/Vault/CERT-feed stories — see the wave file header for all 18
+// (the mail-flow lane ships in wave 5 with the v79/v80 email
+// evidence package).
+import { L1L2_WAVE4_PATTERNS } from './patterns-l1l2-wave4'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -73,6 +82,7 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L1L2_WAVE1_PATTERNS,
   ...L1L2_WAVE2_PATTERNS,
   ...L1L2_WAVE3_PATTERNS,
+  ...L1L2_WAVE4_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]

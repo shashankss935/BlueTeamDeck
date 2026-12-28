@@ -70,6 +70,16 @@ export const SOURCE_PRODUCT: Record<string, SourceProduct> = {
   'IoT Telemetry': { vendor: 'IoT hub', product: 'Device management + anomaly watch', short: 'IoT', siem: 'vendor' },
   'DR/Replication': { vendor: 'Zerto', product: 'DR replication + failover monitor', short: 'DR', siem: 'vendor' },
   'Audit Board': { vendor: 'GRC', product: 'Governance/risk/compliance workflow audit', short: 'GRC', siem: 'vendor' },
+  // ---- v603 wave 4 (the 1000-distinct-types mandate): five more
+  // enterprise sensing surfaces with no template lane at all — physical
+  // access control, building systems, fleet telematics, clinical
+  // devices and the payment/HSM core. Same contract as wave 3: honest
+  // product attribution, not gate satisfaction.
+  'Physical Security': { vendor: 'LenelS2', product: 'OnGuard access control (badge + door events)', short: 'ACS', siem: 'vendor' },
+  'BMS/BAS': { vendor: 'Johnson Controls', product: 'Metasys BMS + elevator group watch', short: 'BMS', siem: 'vendor' },
+  'Fleet Telematics': { vendor: 'Geotab', product: 'Fleet telematics (OBD/GPS) anomaly watch', short: 'Fleet', siem: 'vendor' },
+  'Medical Devices': { vendor: 'Clinical', product: 'Clinical device telemetry + config watch (RTM/PACS)', short: 'Clinical', siem: 'vendor' },
+  'Payment/HSM': { vendor: 'Thales', product: 'Payment terminal + HSM audit (payShield)', short: 'PayHSM', siem: 'vendor' },
 }
 
 export function productFor(source: string): SourceProduct {
