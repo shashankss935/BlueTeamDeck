@@ -26,6 +26,33 @@ export function isDeepView(v: unknown): v is DeepView {
   return typeof v === 'string' && (DEEPLINK_VIEWS as readonly string[]).includes(v)
 }
 
+// ============================================================
+// v310 (S100 site test): URL ALIASES — parseHash accepts BOTH
+// vocabularies. The shell header tooltip (ROUTES in soc-app.tsx)
+// historically advertised friendlier slugs for four modules
+// ('#/command', '#/cold-cases', '#/ioa', '#/vuln') while the
+// canonical hashFor() URLs use the store ids ('#/dashboard',
+// '#/coldcase', '#/detections', '#/vulns'). Users copy the
+// advertised slug, share it, or hand-type it — those links must
+// deep-link exactly like the canonical ones instead of dumping
+// the visitor on Home. hashFor() keeps writing the canonical
+// form (pinned by tests since v33); the aliases are read-only
+// compatibility + parity with the advertised tooltip.
+// ============================================================
+export const HASH_ALIASES: Record<string, DeepView> = {
+  command: 'dashboard',
+  'cold-cases': 'coldcase',
+  ioa: 'detections',
+  vuln: 'vulns',
+}
+
+/** Resolve a hash slug (canonical id or advertised alias) to a view. */
+export function resolveDeepView(slug: string): DeepView | null {
+  if (isDeepView(slug)) return slug
+  const alias = HASH_ALIASES[slug]
+  return alias ?? null
+}
+
 export interface DeepLink {
   view: DeepView
   /** selected alert (triage workspace target) */
@@ -49,11 +76,14 @@ export function parseHash(hash: string): DeepLink | null {
   const parts = raw.split('/').filter(Boolean).map((p) => decodeURIComponent(p))
   if (!parts.length) return null
   const [view, kind, id] = parts
-  if (!isDeepView(view)) return null
-  if (kind === 'alert' && id) return { view, alertId: id }
-  if (kind === 'incident' && id) return { view, incidentId: id }
+  // v310: canonical ids resolve directly; advertised aliases (command /
+  // cold-cases / ioa / vuln) resolve through HASH_ALIASES. Unknown → null.
+  const resolved = resolveDeepView(view)
+  if (!resolved) return null
+  if (kind === 'alert' && id) return { view: resolved, alertId: id }
+  if (kind === 'incident' && id) return { view: resolved, incidentId: id }
   if (kind) return null // known view, unknown trailing segment — treat as bad link
-  return { view }
+  return { view: resolved }
 }
 
 /**

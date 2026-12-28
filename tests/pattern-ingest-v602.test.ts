@@ -122,6 +122,12 @@ describe('v602: catalogue self-audit — no accidental duplicates anywhere', () 
     ['p3-hunt-hypothesis-confirmed', 'p3-hunt-hypothesis-unconfirmed'],
   ].map(([x, y]) => norm(x, y)))
 
+  // v310 (S100 site test): the self-audit digests ALL 815 catalogue
+  // templates then compares every pair (~330k similarity scores) — a
+  // growing-catalogue test (wave 4 took the bank 779 → 815 and pushed
+  // this past bun's 5000ms default on loaded machines). The audit is
+  // valuable exactly as-is; it just needs an honest budget. 30s is
+  // >5x the observed wall time and still fails fast if it ever hangs.
   test('zero duplicate pairs outside the documented family variants', () => {
     const audit = selfAudit(catalogueDigests())
     for (const p of audit.duplicatePairs) {
@@ -129,5 +135,5 @@ describe('v602: catalogue self-audit — no accidental duplicates anywhere', () 
       const known = KNOWN_FAMILY_PAIRS.has(id)
       expect(known, `undocumented duplicate pair: ${p.a} ↔ ${p.b} (${p.score}) — dedupe or document as a family variant`).toBe(true)
     }
-  })
+  }, 30_000)
 })
