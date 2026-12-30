@@ -79,6 +79,19 @@ import { L1L2_WAVE4_PATTERNS } from './patterns-l1l2-wave4'
 // stories (WSUS, WIPS, warehouse, HRIS) are designed and deferred to
 // wave 6 with their evidence/registration surface.
 import { L1L2_WAVE5_PATTERNS } from './patterns-l1l2-wave5'
+// v603 wave 6 — the 1000-distinct-types mandate continues: 48 new
+// patterns (24 stories with TP + benign twins) — the lanes designed in
+// session 15 and deferred from the wave-5 core: the mail-flow lane
+// (outbound relay abuse + transport-rule BCC exfil + EGW DL abuse, WITH
+// the v79/v80 email evidence package), four new sensing surfaces
+// (Patch Management/WSUS, Wireless LAN/WIPS, Data Warehouse, HRIS/
+// Payroll) and the remaining slots (stale SP secrets, rogue device
+// enrolment, BYOVD, HID injection, fragment-evasion scans, NTP time
+// shifts, workspace app scopes, shadow APIs, MCP tool poisoning, eval
+// rigging, wire-recall fraud, clipboard sync, wormable-CVE probe
+// joins, PLC firmware, DC tailgate clusters, SIP hijack, reefer cold
+// chain). Honest Tenable attribution lands for Vulnerability Management.
+import { L1L2_WAVE6_PATTERNS } from './patterns-l1l2-wave6'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -94,6 +107,7 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L1L2_WAVE3_PATTERNS,
   ...L1L2_WAVE4_PATTERNS,
   ...L1L2_WAVE5_PATTERNS,
+  ...L1L2_WAVE6_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]
