@@ -40,8 +40,8 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 }
 
 describe('v50x Part D — wave-1 bank integrity', () => {
-  test('the bank is exactly 839 templates and the 26 wave-1 keys are unique', () => {
-    expect(ALERT_TEMPLATES.length).toBe(839) // v603: 815 + 24 wave 5 (1000-distinct-types mandate)
+  test('the bank is exactly 887 templates and the 26 wave-1 keys are unique', () => {
+    expect(ALERT_TEMPLATES.length).toBe(887) // v603: 839 + 48 wave 6 (1000-distinct-types mandate)
     expect(WAVE_KEYS.length).toBe(26)
     expect(new Set(WAVE_KEYS).size).toBe(26)
     expect(waveTemplates.length).toBe(26)
@@ -98,7 +98,7 @@ describe('v50x Part D — wave-1 bank integrity', () => {
 })
 
 describe('v50x Part D — THE DISTINCTNESS GATE (whole bank)', () => {
-  test('no two of the 839 templates share a fingerprint AND ≥0.50 narrative overlap', () => {
+  test('no two of the 887 templates share a fingerprint AND ≥0.50 narrative overlap', () => {
     const rows = ALERT_TEMPLATES.map((t) => {
       const a = t.gen(undefined)
       const category = metaForKey(t.key)?.category ?? '(unregistered)'
