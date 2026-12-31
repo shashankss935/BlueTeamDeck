@@ -69,7 +69,7 @@ export const MAX_REPAIR_HOLD_STRIDES = 5
  *  (English + Mandarin). The user is about to correct themselves;
  *  do not close the turn on the pause before "…the C2 is 10.2 not 10.3". */
 const REPAIR_TAIL =
-  /(?:\bactually\b|\bcorrection\b|改成|改为|换成|换为|不对)[,，。.!！]?$/iu
+  /(?:\bactually\b|\bcorrection\b|\bno\s+wait\b|\bwait\s+no\b|\bi\s+mean\b|\bscratch\s+that\b|\blet\s+me\s+rephrase\b|改成|改为|换成|换为|不对)[,，。.!！]?$/iu
 export function isRepairUtterance(text: string): boolean {
   return REPAIR_TAIL.test((text ?? '').trim())
 }

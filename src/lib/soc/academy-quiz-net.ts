@@ -1886,7 +1886,7 @@ export const NET_REWIND_QUIZZES: QuizBankEntry[] = [
         hint: 'How many channels can data leave through, and did you check each?',
       },
       {
-        q: 'What closes the loop after a successful network hunt?',
+        q: 'Which deliverable closes the loop after a successful network hunt produces validated findings?',
         options: [
           'Closing the hunting ticket swiftly with a brief resolution note confirming the anomaly appeared handled',
           'Turning findings into durable detections or watchlists, visibility-gap tickets, and an extensible timeline',

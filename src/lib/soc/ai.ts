@@ -553,13 +553,18 @@ export async function aiChatDetailed(call: AiCall): Promise<AiChatResult> {
     if (!gotSlot) return { text: null, provider: null, model: null, providerError: providerState().lastError }
     try {
       const r = await withTimeout(
-        chatWithLadder({ ...call, timeoutMs: remaining }, { ...realLadderDeps, nvidiaConfigured: () => false, kimiConfigured: () => false, minimaxConfigured: () => false }),
+        chatWithLadder({ ...call, timeoutMs: remaining }, { ...realLadderDeps, nvidiaConfigured: () => false }),
         remaining, clock,
       )
       if (r?.text?.trim()) {
         aiQuotaReportOk(clock)
         cachePut(key, r.text, clock)
-        return { text: r.text, provider: 'zai', model: partnerProvidersStatus().glm.model }
+        const servedProvider = r.provider ?? 'zai'
+        const servedModel =
+          servedProvider === 'zai'
+            ? partnerProvidersStatus().glm.model
+            : providerState().lastModel ?? partnerProvidersStatus()[servedProvider === 'kimi' ? 'kimi' : 'minimax'].model
+        return { text: r.text, provider: servedProvider, model: servedModel }
       }
       if (r?.err && /429|rate/i.test(r.err instanceof Error ? r.err.message : String(r.err))) aiQuotaReportRateLimited(clock)
     } catch { /* bounded fallback exhausted */ }

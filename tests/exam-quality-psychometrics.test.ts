@@ -4,6 +4,9 @@ import * as INV_BASE from '../src/lib/soc/academy-exam-investigations'
 import * as INV_V156 from '../src/lib/soc/academy-exam-investigations-v156'
 import { LESSON_QUIZZES, REWIND_QUIZZES } from '../src/lib/soc/academy-quiz-bank'
 import { UPGRADE_QUIZZES, UPGRADE_REWINDS } from '../src/lib/soc/academy-upgrade/quizzes'
+import { V197_KC } from '../src/lib/soc/academy-quiz-v197'
+import { SCRIPTING_QUIZZES, SCRIPTING_REWINDS } from '../src/lib/soc/academy-quiz-scripting'
+import { GCP_REWIND, M0_REWIND, M17_REWIND } from '../src/lib/soc/academy-quiz-m0-rewind'
 
 interface McqLike {
   q: string
@@ -127,5 +130,41 @@ describe('exam quality & psychometric regression gate', () => {
     expect(s.over14Pct).toBeLessThanOrEqual(2)
     expect(s.ratio).toBeGreaterThanOrEqual(0.92)
     expect(s.ratio).toBeLessThanOrEqual(1.08)
+  })
+
+  test('v197 KC (150), scripting (20), and m0/m17/gcp rewind (15) banks meet psychometric balance and optionNotes parity', () => {
+    const groups: Array<{ name: string; entries: Array<{ questions: Array<McqLike & { optionNotes?: Array<string | undefined> }> }>; expected: number; maxLong: number }> = [
+      { name: 'V197_KC', entries: V197_KC, expected: 150, maxLong: 40 },
+      { name: 'SCRIPTING', entries: [...SCRIPTING_QUIZZES, ...SCRIPTING_REWINDS], expected: 20, maxLong: 40 },
+      { name: 'M0_M17_GCP', entries: [M0_REWIND, M17_REWIND, GCP_REWIND], expected: 15, maxLong: 35 },
+    ]
+    for (const g of groups) {
+      const items = g.entries.flatMap((e) => e.questions)
+      expect(items.length).toBe(g.expected)
+      const s = audit(items)
+      expect(s.dup).toBe(0)
+      expect(s.badAns).toBe(0)
+      expect(s.abv).toBe(0)
+      expect(s.optRef).toBe(0)
+      expect(s.t1562).toBe(0)
+      expect(s.shortExp).toBe(0)
+      expect(s.longPct).toBeLessThanOrEqual(g.maxLong)
+      expect(s.over14Pct).toBe(0)
+      expect(s.ratio).toBeGreaterThanOrEqual(0.92)
+      expect(s.ratio).toBeLessThanOrEqual(1.08)
+      for (const item of items) {
+        expect(item.q.length).toBeGreaterThanOrEqual(55)
+        if (item.optionNotes) {
+          expect(item.optionNotes.length).toBe(item.options.length)
+          expect(item.optionNotes[item.answer]).toBeUndefined()
+        }
+      }
+    }
+    // Check answer-index distribution is balanced across V197_KC (no single index > 35%)
+    const v197Items = V197_KC.flatMap((e) => e.questions)
+    for (let idx = 0; idx < 4; idx++) {
+      const count = v197Items.filter((q) => q.answer === idx).length
+      expect(count / v197Items.length).toBeLessThanOrEqual(0.35)
+    }
   })
 })

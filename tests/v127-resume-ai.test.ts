@@ -150,6 +150,7 @@ function extractUser(body: any): string {
 }
 
 beforeEach(() => {
+  process.env.SOC_INTERVIEW_AI_TEST = '1'
   createMock.mockReset()
   fakeReply(replyFor)
   // hermetic config: a temp .z-ai-config file (the SDK's own convention)
@@ -160,6 +161,7 @@ beforeEach(() => {
 })
 
 afterAll(() => {
+  delete process.env.SOC_INTERVIEW_AI_TEST
   rmSync(FAKE_CONFIG_DIR, { recursive: true, force: true })
   setZaiConfigPathsForTest(null)
   resetZaiForTest()

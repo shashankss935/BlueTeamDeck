@@ -143,7 +143,6 @@ const ASR_REPAIRS: Array<[RegExp, string]> = [
   [/\bfishing\b/gi, 'phishing'], // "fishing"/"phishing" are homophones
   [/\bin\s+alex(?:i|is|ia|a)\b/gi, 'analysis'], // "in Alexis/alexia" ← "analysis"
   [/\balex(?:i|is|ia|a)\b/gi, 'analysis'],
-  [/\banalysis?\s+in\b(?=\s+\w)/gi, 'analysis'], // trailing garbles like "analysis in depth" keep meaning
   [/\bstock analyst\b/gi, 'SOC analyst'],
   [/\bhow to investment\b/gi, 'how to investigate'],
   [/\bteach me investment\b/gi, 'teach me investigation'],
@@ -151,6 +150,25 @@ const ASR_REPAIRS: Array<[RegExp, string]> = [
   [/\bs\s+o\s+c\s+l\s+m\b/gi, 'soclm'],
   [/\bs\s+o\s+c\s+l\s+1\b/gi, 'SOC L1'],
   [/\bsoc l one\b/gi, 'SOC L1'],
+  // 2026 SOC / SC-200 / ATT&CK v20.2 speech vocabulary repairs
+  [/\benter(?:a)?\s+(?:i\s*d|eye\s*dee)\b/gi, 'Entra ID'],
+  [/\bdefender\s+x\s*d\s*r\b/gi, 'Defender XDR'],
+  [/\bclick\s+fix\b/gi, 'ClickFix'],
+  [/\bquish(?:ing)?\b/gi, 'quishing'],
+  [/\ba\s*i\s*t\s*m\b/gi, 'AiTM'],
+  [/\bd\s*c\s*sync\b/gi, 'DCSync'],
+  [/\bkerb(?:ero|era)\s*roasting\b/gi, 'Kerberoasting'],
+  [/\bj\s*a\s*4(?:\s*plus)?\b/gi, 'JA4+'],
+  [/\byara\s*(?:ex|x)\b/gi, 'YARA-X'],
+  [/\bk\s*q\s*l\b/gi, 'KQL'],
+  [/\bs\s*p\s*l\b/gi, 'SPL'],
+  [/\bcloud\s+trail\b/gi, 'CloudTrail'],
+  [/\bsys\s+mon\b/gi, 'Sysmon'],
+  [/\bblood\s+hound\b/gi, 'BloodHound'],
+  [/\bsuri\s+cata\b/gi, 'Suricata'],
+  [/\bzeek\s+log\b/gi, 'Zeek log'],
+  [/\bmitre\s+attack\b/gi, 'MITRE ATT&CK'],
+  [/\btlp\s+amber\s+strict\b/gi, 'TLP:AMBER+STRICT'],
 ]
 
 /** Apply ASR repairs (accuracy pass). Returns the cleaned utterance. */

@@ -7,6 +7,7 @@ import { guard } from '@/lib/soc/request-guard'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { personaPlexStatus, personaPlexSessionUrl } from '@/lib/soc/personaplex'
 import { nvidiaStatus } from '@/lib/soc/nvidia'
+import { resolveChatChain, resolveVoiceChain } from '@/lib/soc/nvidia-models'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +39,8 @@ export async function GET(req: Request) {
       vision: nv.features.vision,
       asr: nv.features.asr,
       tts: nv.features.tts,
-      voiceModel: process.env.NVIDIA_VOICE_MODEL?.trim() || 'nvidia/nemotron-3.5-lightning-30b-a3b',
+      chatModel: resolveChatChain()[0] ?? '',
+      voiceModel: resolveVoiceChain()[0] ?? 'nvidia/nemotron-3.5-lightning-30b-a3b',
     },
   })
 }
