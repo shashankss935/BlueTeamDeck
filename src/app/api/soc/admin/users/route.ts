@@ -28,11 +28,10 @@ export const dynamic = 'force-dynamic'
 // POST { action: 'reset-password', userId }
 //        — mints a TEMPORARY password, returns it ONCE (stored
 //          hashed), the learner must change it at next login.
-// POST { action: 'promote' | 'demote' | 'transfer-admin', userId }
-//        — role changes; the platform runs exactly ONE administrator
-//          (AUDIT 2026-12-31 MUST 6): promote is refused while an admin
-//          exists, transfer-admin hands the role over atomically, and
-//          the LAST admin can never be demoted or disabled.
+// POST { action: 'promote' | 'demote', userId }
+//        — role changes; the LAST admin can never be demoted or
+//          disabled (including self-action) — the site can never
+//          lock itself out of administration.
 //
 // Every action writes an AdminAudit row (who, what, target, when);
 // no passwords or tokens in the ledger.
