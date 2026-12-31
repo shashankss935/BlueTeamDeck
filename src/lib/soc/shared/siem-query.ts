@@ -101,7 +101,7 @@ const FIELD_ALIASES: Record<string, keyof QueryRow> = {
   source: 'source', sensor: 'source',
   category: 'category', cat: 'category',
   proto: 'protocol', protocol: 'protocol',
-  mitre: 'mitre_id', mitre_id: 'mitre_id', technique: 'mitre_id',
+  mitre: 'mitre_id', mitre_id: 'mitre_id', technique: 'mitre_id', technique_id: 'mitre_id',
   tactic: 'mitre_tactic',
   chain: 'chain', campaign: 'chain',
   class: 'classification', classification: 'classification',
@@ -109,25 +109,41 @@ const FIELD_ALIASES: Record<string, keyof QueryRow> = {
   template: 'template', rule: 'template',
   id: 'id', alert_id: 'id',
   title: 'title',
-  time: '_time', _time: '_time', created: '_time',
+  time: '_time', _time: '_time', created: '_time', event_time: '_time', eventtime: '_time',
 }
 
-// index= is the SIEM index metaphor — mapped onto the alert SOURCE
-const INDEX_ALIASES: Record<string, string> = {
-  edr: 'EDR', endpoint: 'EDR',
-  ndr: 'NDR', network: 'NDR', ids: 'NDR', ips: 'NDR',
+// index= is the SIEM index metaphor — mapped onto the alert SOURCE (one or more exact source strings)
+const INDEX_ALIASES: Record<string, string | string[]> = {
+  edr: 'EDR', endpoint: 'EDR', defender: 'EDR', mde: 'EDR', sysmon: 'EDR', crowdstrike: 'EDR',
+  ndr: 'NDR', network: 'NDR', ids: ['NDR', 'IDS/IPS'], ips: ['NDR', 'IDS/IPS'],
+  firewall: 'Firewall', fw: 'Firewall',
+  vpn: ['VPN', 'VPN Gateway'],
+  wifi: 'Wireless LAN', wlan: 'Wireless LAN',
   dns: 'DNS Security',
-  email: 'Email Gateway', mail: 'Email Gateway', seg: 'Email Gateway',
-  iam: 'IAM', identity: 'IAM', idp: 'IAM',
-  proxy: 'Web Proxy',
-  siem: 'SIEM', auth: 'SIEM',
-  cloud: 'CloudTrail',
-  dlp: 'DLP',
-  waf: 'WAF',
+  email: ['Email Gateway', 'Email GW', 'Mail Transport'], mail: ['Email Gateway', 'Email GW', 'Mail Transport'], seg: 'Email Gateway',
+  iam: 'IAM', identity: 'IAM', idp: 'IAM', entra: 'IAM', azuread: 'IAM', aad: 'IAM', okta: 'IAM', scim: 'SCIM/Directory Sync',
+  proxy: ['Web Proxy', 'Proxy'], web: ['Web Proxy', 'Proxy'],
+  siem: 'SIEM', auth: 'SIEM', sentinel: 'SIEM', splunk: 'SIEM',
+  cloud: ['CloudTrail', 'Cloud Security'], cloudtrail: 'CloudTrail', gcp: 'Cloud Security', azure: 'Cloud Security',
+  dlp: 'DLP', purview: 'DLP', data: ['Data Security', 'Data Warehouse'],
+  waf: 'WAF', appsec: 'AppSec/RASP', rasp: 'AppSec/RASP',
+  api: 'API Gateway',
+  ai: ['AI Gateway', 'AI GW'],
   k8s: 'K8s Audit', kubernetes: 'K8s Audit',
   ueba: 'UEBA',
   cspm: 'CSPM',
   sca: 'SCA',
+  collab: 'Collaboration', m365: ['Collaboration', 'Email Gateway'], o365: ['Collaboration', 'Email Gateway'],
+  saas: ['SaaS', 'SaaS Security'],
+  pam: 'PAM Vault', vault: ['PAM Vault', 'Secrets Vault'],
+  backup: 'Backup Platform',
+  db: ['Database Audit', 'Data Warehouse'],
+  ot: ['OT/Historian', 'BMS/BAS'],
+  vuln: 'Vulnerability Management', patch: 'Patch Management',
+  pki: 'Internal PKI',
+  code: 'Code Hosting', github: 'Code Hosting',
+  ti: ['Threat Intel', 'AbuseIPDB', 'AlienVault OTX', 'GreyNoise', 'EmergingThreats'],
+  banking: 'Core Banking', payment: 'Payment/HSM',
 }
 
 const NUMERIC_FIELDS = new Set<keyof QueryRow>(['risk', 'dst_port'])
@@ -202,16 +218,30 @@ function cmp(a: number, b: number, op: Term['op']): boolean {
   }
 }
 
-function matchTerm(r: QueryRow, logText: string, t: Term, indexSource?: string): boolean {
+/** ReDoS-safe linear-time wildcard glob matcher (* and ?, case-insensitive). */
+function wildcardMatch(text: string, pattern: string): boolean {
+  const s = text.toLowerCase()
+  const p = pattern.toLowerCase()
+  let si = 0, pi = 0, star = -1, match = 0
+  while (si < s.length) {
+    if (pi < p.length && (p[pi] === '?' || p[pi] === s[si])) { si++; pi++ }
+    else if (pi < p.length && p[pi] === '*') { star = pi++; match = si }
+    else if (star !== -1) { pi = star + 1; si = ++match }
+    else return false
+  }
+  while (pi < p.length && p[pi] === '*') pi++
+  return pi === p.length
+}
+
+function matchTerm(r: QueryRow, logText: string, t: Term): boolean {
   if (t.raw.toLowerCase().startsWith('index=') || t.raw.toLowerCase().startsWith('index!=')) {
-    // v67: slice AFTER the operator — `index!=edr` previously sliced `'=edr'`,
-    // matched no alias, and silently returned zero rows for every negation
     const neg = t.raw.toLowerCase().startsWith('index!=')
     const want = t.raw.slice(neg ? 7 : 6).toLowerCase()
     if (want === '*') return true
     const mapped = INDEX_ALIASES[want]
     if (!mapped) return false // unknown index matches nothing (documented)
-    return neg ? r.source !== mapped : r.source === mapped
+    const matched = Array.isArray(mapped) ? mapped.includes(r.source) : r.source === mapped
+    return neg ? !matched : matched
   }
   if (!t.field) {
     // keyword: scan machine-readable surfaces of the generated event
@@ -219,8 +249,16 @@ function matchTerm(r: QueryRow, logText: string, t: Term, indexSource?: string):
     return hay.includes(t.value.toLowerCase())
   }
   const actual = r[t.field]
-  if (t.op === '=') return t.value === '*' ? String(actual).length > 0 : String(actual).toLowerCase() === t.value.toLowerCase()
-  if (t.op === '!=') return String(actual).toLowerCase() !== t.value.toLowerCase()
+  const actualStr = String(actual)
+  if (t.op === '=') {
+    if (t.value === '*') return actualStr.length > 0
+    if (t.value.includes('*') || t.value.includes('?')) return wildcardMatch(actualStr, t.value)
+    return actualStr.toLowerCase() === t.value.toLowerCase()
+  }
+  if (t.op === '!=') {
+    if (t.value.includes('*') || t.value.includes('?')) return !wildcardMatch(actualStr, t.value)
+    return actualStr.toLowerCase() !== t.value.toLowerCase()
+  }
   const an = Number(actual), bn = Number(t.value)
   if (Number.isNaN(an) || Number.isNaN(bn)) return false
   return cmp(an, bn, t.op)
@@ -230,14 +268,14 @@ function matchTerm(r: QueryRow, logText: string, t: Term, indexSource?: string):
 
 type Row = Record<string, string | number>
 
-const AGGS = ['count', 'dc', 'sum', 'avg', 'min', 'max'] as const
+const AGGS = ['count', 'dc', 'sum', 'avg', 'min', 'max', 'values'] as const
 type Agg = (typeof AGGS)[number]
 
 interface StatsSpec { agg: Agg; field?: string; as: string; by: string[] }
 
 function parseStatsAgg(spec: string, by: string[]): StatsSpec {
-  const m = /^(count|dc|sum|avg|min|max)(?:\s*\(\s*([a-zA-Z_]+|\*)?\s*\))?(?:\s+as\s+([a-zA-Z_0-9]+))?$/i.exec(spec.trim())
-  if (!m) throw new Error(`stats: expected count/dc/sum/avg/min/max(field) [as alias] in "${spec.trim()}"`)
+  const m = /^(count|dc|sum|avg|min|max|values)(?:\s*\(\s*([a-zA-Z_]+|\*)?\s*\))?(?:\s+as\s+([a-zA-Z_0-9]+))?$/i.exec(spec.trim())
+  if (!m) throw new Error(`stats: expected count/dc/sum/avg/min/max/values(field) [as alias] in "${spec.trim()}"`)
   const agg = m[1].toLowerCase() as Agg
   const rawField = m[2] && m[2] !== '*' ? m[2].toLowerCase() : undefined
   let field: string | undefined
@@ -251,7 +289,6 @@ function parseStatsAgg(spec: string, by: string[]): StatsSpec {
 }
 
 function parseStats(args: string): { specs: StatsSpec[]; by: string[] } {
-  // stats count | stats count by sev | stats sum(risk) as total, dc(host) as hosts by host
   const [aggPart, byPart] = args.split(/\s+by\s+/i)
   const by = (byPart ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean).map((f) => {
     if (!(f in FIELD_ALIASES) && f !== 'index') throw new Error(`stats: unknown field "${f}"`)
@@ -272,7 +309,7 @@ function computeStats(rows: Row[], specs: StatsSpec[], by: string[]): Row[] {
     for (const spec of specs) {
       if (spec.field) {
         const arr = e.vals.get(spec.as) ?? []
-        arr.push(r[spec.field]) // raw values — dc needs strings, sums need numbers
+        arr.push(r[spec.field]) // raw values — dc/values need strings, sums need numbers
         e.vals.set(spec.as, arr)
       }
     }
@@ -285,7 +322,10 @@ function computeStats(rows: Row[], specs: StatsSpec[], by: string[]): Row[] {
       if (spec.agg !== 'count') {
         const raw = spec.field ? vals.get(spec.as) ?? [] : []
         if (spec.agg === 'dc') v = new Set(raw.map((x) => String(x))).size
-        else {
+        else if (spec.agg === 'values') {
+          const uniq = [...new Set(raw.map((x) => String(x)).filter(Boolean))].sort()
+          v = uniq.length > 10 ? `${uniq.slice(0, 10).join(', ')} (+${uniq.length - 10})` : uniq.join(', ')
+        } else {
           const arr = raw.map((x) => Number(x)).filter((x) => !Number.isNaN(x))
           if (spec.agg === 'sum') v = arr.reduce((s, x) => s + x, 0)
           else if (spec.agg === 'avg') v = arr.length ? Math.round((arr.reduce((s, x) => s + x, 0) / arr.length) * 10) / 10 : 0
@@ -297,6 +337,28 @@ function computeStats(rows: Row[], specs: StatsSpec[], by: string[]): Row[] {
     }
     return out
   })
+}
+
+function computeTopRare(rows: Row[], args: string, mode: 'top' | 'rare'): Row[] {
+  const m = /^(?:limit=(\d+)\s+|(\d+)\s+)?([a-zA-Z_]+)$/i.exec(args.trim())
+  if (!m) throw new Error(`${mode}: expected "${mode} [limit] <field>"`)
+  const limit = Math.max(1, Math.min(QUERY_LIMITS.maxGroups, parseInt(m[1] ?? m[2] ?? '10', 10) || 10))
+  const rawField = m[3]!.toLowerCase()
+  const field = rawField === 'index' ? 'source' : FIELD_ALIASES[rawField] ? String(FIELD_ALIASES[rawField]) : null
+  if (!field) throw new Error(`${mode}: unknown field "${rawField}"`)
+  const counts = new Map<string, number>()
+  let total = 0
+  for (const r of rows) {
+    const val = String(r[field] ?? '')
+    counts.set(val, (counts.get(val) ?? 0) + 1)
+    total += 1
+  }
+  const sorted = [...counts.entries()].sort((a, b) => mode === 'top' ? b[1] - a[1] : a[1] - b[1])
+  return sorted.slice(0, limit).map(([val, count]) => ({
+    [field]: val,
+    count,
+    percent: total > 0 ? Math.round((count / total) * 1000) / 10 : 0,
+  }))
 }
 
 /* ---------------- main entry ---------------- */
@@ -340,6 +402,11 @@ export function runSiemQuery(alerts: QueryableAlert[], rawQuery: string): QueryR
         case 'stats': {
           const { specs, by } = parseStats(args)
           rows = computeStats(rows, specs, by)
+          break
+        }
+        case 'top':
+        case 'rare': {
+          rows = computeTopRare(rows, args, name)
           break
         }
         case 'where': {
@@ -409,7 +476,7 @@ export function runSiemQuery(alerts: QueryableAlert[], rawQuery: string): QueryR
           break
         }
         default:
-          throw new Error(`unknown command "| ${name}" — allowed: stats, where, sort, head, tail, dedup, table, fields`)
+          throw new Error(`unknown command "| ${name}" — allowed: stats, top, rare, where, sort, head, tail, dedup, table, fields`)
       }
     }
   } catch (e) {
@@ -451,16 +518,18 @@ export function exportQuerySyntax(raw: string): { ok: true; variants: QueryDiale
   const stageSrc = pipeIdx === -1 ? '' : q.slice(pipeIdx)
   const stages = stageSrc.split('|').map((s) => s.trim()).filter(Boolean)
 
-  // ---- base terms: index=, key=value, key>=value, "free text" ----
+  // ---- base terms: index=, index!=, key=value, key>=value, "free text" ----
   const terms: Array<{ k: string; op: string; v: string } | { phrase: string }> = []
   let index = '*'
-  const baseRe = /(index=\S+)|([A-Za-z_][\w.-]*\s*(?:>=|<=|!=|=|>|<)\s*"[^"]*"|[A-Za-z_][\w.-]*\s*(?:>=|<=|!=|=|>|<)\s*[^\s]+)|("[^"]*")/g
+  let negIndex: string | null = null
+  const baseRe = /(index!=\S+)|(index=\S+)|([A-Za-z_][\w.-]*\s*(?:>=|<=|!=|=|>|<)\s*"[^"]*"|[A-Za-z_][\w.-]*\s*(?:>=|<=|!=|=|>|<)\s*[^\s]+)|("[^"]*")/g
   for (const m of base.matchAll(baseRe)) {
-    if (m[1]) index = m[1].slice('index='.length)
-    else if (m[2]) {
-      const kv = m[2].match(/^([A-Za-z_][\w.-]*)\s*(>=|<=|!=|=|>|<)\s*"?([^"]*)"?\s*$/)
+    if (m[1]) negIndex = m[1].slice('index!='.length)
+    else if (m[2]) index = m[2].slice('index='.length)
+    else if (m[3]) {
+      const kv = m[3].match(/^([A-Za-z_][\w.-]*)\s*(>=|<=|!=|=|>|<)\s*"?([^"]*)"?\s*$/)
       if (kv) terms.push({ k: kv[1]!, op: kv[2]!, v: kv[3]! })
-    } else if (m[3]) terms.push({ phrase: m[3]!.slice(1, -1) })
+    } else if (m[4]) terms.push({ phrase: m[4]!.slice(1, -1) })
   }
 
   // ---- table name per dialect ----
@@ -469,40 +538,46 @@ export function exportQuerySyntax(raw: string): { ok: true; variants: QueryDiale
   // ---- KQL where-chain from the base terms ----
   const whereParts: string[] = []
   const phrases: string[] = []
+  if (negIndex) whereParts.push(`source != "${negIndex}"`)
   for (const t of terms) {
     if ('phrase' in t) { phrases.push(t.phrase); continue }
     const opMap: Record<string, string> = { '=': '==', '!=': '!=', '>=': '>=', '<=': '<=', '>': '>', '<': '<' }
     const ko = opMap[t.op] ?? '=='
-    const quoted = t.op === '=' || t.op === '!=' || t.op === '>=' || t.op === '<=' ? `"${t.v}"` : t.v
+    const isNum = /^\d+(?:\.\d+)?$/.test(t.v)
+    const quoted = !isNum && (t.op === '=' || t.op === '!=' || t.op === '>=' || t.op === '<=') ? `"${t.v}"` : t.v
     whereParts.push(`${t.k} ${ko} ${quoted}`)
   }
 
   // ---- translate pipeline stages ----
   const kqlLines: string[] = []
   const esLines: string[] = []
-  let unknownStage = false
-  let dedupNote = false
   for (const st of stages) {
     const name = st.split(/\s+/)[0]!.toLowerCase()
     const rest = st.slice(name.length).trim()
     if (name === 'stats') {
       const by = /by\s+(.+)$/.exec(rest)?.[1]?.trim() ?? ''
       const agg = rest.replace(/\s*by\s+.+$/, '').trim() || 'count()'
-      kqlLines.push(`| summarize ${agg.includes('count') ? 'count()' : agg} by ${by}`)
-      esLines.push(`| STATS count() BY ${by}`)
+      kqlLines.push(`| summarize ${agg.includes('count') ? 'count()' : agg}${by ? ` by ${by}` : ''}`)
+      esLines.push(`| STATS count()${by ? ` BY ${by}` : ''}`)
+    } else if (name === 'top' || name === 'rare') {
+      const m = /^(?:limit=(\d+)\s+|(\d+)\s+)?([a-zA-Z_]+)$/i.exec(rest)
+      const n = m?.[1] ?? m?.[2] ?? '10'
+      const field = m?.[3] ?? rest
+      const dir = name === 'top' ? 'desc' : 'asc'
+      kqlLines.push(`| summarize count() by ${field} | order by count_ ${dir} | limit ${n}`)
+      esLines.push(`| STATS count = COUNT(*) BY ${field} | SORT count ${dir.toUpperCase()} | LIMIT ${n}`)
     } else if (name === 'sort') {
       const desc = rest.startsWith('-')
-      const field = rest.replace(/^-/, '').trim()
+      const field = rest.replace(/^[-+]/, '').trim()
       kqlLines.push(`| order by ${field} ${desc ? 'desc' : 'asc'}`)
       esLines.push(`| SORT ${field} ${desc ? 'DESC' : 'ASC'}`)
-    } else if (name === 'head' || name === 'top') {
+    } else if (name === 'head') {
       kqlLines.push(`| limit ${rest || '10'}`)
       esLines.push(`| LIMIT ${rest || '10'}`)
     } else if (name === 'tail') {
       kqlLines.push(`| tail ${rest || '10'} (no direct KQL equivalent — sort desc + limit instead)`)
       esLines.push(`| (no direct ES|QL equivalent — SORT DESC + LIMIT instead)`)
     } else if (name === 'dedup') {
-      dedupNote = true
       const field = rest || 'host'
       kqlLines.push(`| summarize arg_max(TimeGenerated, *) by ${field}  // distinct ${field}: dedup keeps the newest row, summarize arg_max keeps every column of it`)
       esLines.push(`| STATS ... BY ${field}  // dedup keeps the newest row — ES|QL needs LIMIT BY + SORT`)
@@ -513,7 +588,6 @@ export function exportQuerySyntax(raw: string): { ok: true; variants: QueryDiale
       kqlLines.push(`| where ${rest}`)
       esLines.push(`| WHERE ${rest}`)
     } else {
-      unknownStage = true
       kqlLines.push(`| ${st}   // no direct KQL equivalent`)
       esLines.push(`| ${st}   // no direct ES|QL equivalent`)
     }
@@ -529,9 +603,7 @@ export function exportQuerySyntax(raw: string): { ok: true; variants: QueryDiale
   }
   let esql = [
     `FROM ${table}`,
-    ...(whereParts.length
-      ? [`| WHERE ${whereParts.map((w) => w.replace(/ == /g, ' == ')).join(' AND ')}`]
-      : []),
+    ...(whereParts.length ? [`| WHERE ${whereParts.join(' AND ')}`] : []),
     ...esLines,
   ].join('\n')
   if (phrases.length && !whereParts.length) {

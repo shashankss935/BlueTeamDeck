@@ -100,6 +100,8 @@ const g = globalThis as unknown as {
     /** alerts in the current derived window */
     generated: number
     mix: { noise: number; attack: number; campaign: number }
+    queueMix: { noise: number; attackSingle: number; campaign: number; burst: number; duplicate: number }
+    levelMix: { L1: number; L2: number; L3: number }
     severityCounts: Record<string, number>
     ticking: boolean
   }
@@ -134,6 +136,8 @@ function state() {
       memoKey: -1,
       generated: 0,
       mix: { noise: 0, attack: 0, campaign: 0 },
+      queueMix: { noise: 0, attackSingle: 0, campaign: 0, burst: 0, duplicate: 0 },
+      levelMix: { L1: 0, L2: 0, L3: 0 },
       severityCounts: { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0 },
       ticking: false,
     }
@@ -156,13 +160,26 @@ export interface ServerlessFeedStatus {
    * renders the truth, not its own wish */
   seat?: string
   estate?: string
+  queueMix?: { noise: number; attackSingle: number; campaign: number; burst: number; duplicate: number }
+  levelMix?: { L1: number; L2: number; L3: number }
+  severityCounts?: Record<string, number>
 }
 
 export function feedStatus(): ServerlessFeedStatus | null {
   if (!FEED_ENABLED) return null
   const st = state()
   const fl = feedLane()
-  return { active: true, generated: st.generated, sinceBoot: st.sinceBoot, intensity: lane.key, seat: fl.seat, estate: fl.estate }
+  return {
+    active: true,
+    generated: st.generated,
+    sinceBoot: st.sinceBoot,
+    intensity: lane.key,
+    seat: fl.seat,
+    estate: fl.estate,
+    queueMix: { ...st.queueMix },
+    levelMix: { ...st.levelMix },
+    severityCounts: { ...st.severityCounts },
+  }
 }
 
 // ---------------- deterministic helpers ----------------
@@ -245,6 +262,8 @@ function deriveWindow(lastSlot: number): DerivedItem[] {
   // same (seed, seat, estate, grid) replay reproduces the same quota
   // cycle position, recent list and cooldown on every isolate.
   const sampler = freshSamplerState()
+  const noiseTemplates = allNoiseTemplates()
+  const noiseSet = new Set(noiseTemplates)
   let ord = 0
 
   /** estate-pooled ChainContext for the slot's concrete estate: hosts,
@@ -361,12 +380,12 @@ function deriveWindow(lastSlot: number): DerivedItem[] {
         seed: SESSION_SEED,
         slotIndex: slot,
         noiseShare: lane.noiseShare,
-        noiseTemplates: allNoiseTemplates(),
+        noiseTemplates,
         state: sampler,
         rng,
       })
       const t = draw.template
-      const isNoise = allNoiseTemplates().includes(t)
+      const isNoise = noiseSet.has(t)
       const estate = draw.estate
       const at = slotAt + Math.floor(rng.next() * SLOT_MS)
       const alert = stamp(buildAlert(t, ctxFor(estate, rng)), at, slot, n++)
@@ -392,6 +411,10 @@ export function maybeAutoFeedTick(): void {
     const lastSlot = Math.floor((Date.now() - TAIL_MS) / SLOT_MS)
     if (st.memoKey === lastSlot) return // grid unchanged — nothing new
     const items = deriveWindow(lastSlot)
+    const mix = { noise: 0, attack: 0, campaign: 0 }
+    const queueMix = { noise: 0, attackSingle: 0, campaign: 0, burst: 0, duplicate: 0 }
+    const levelMix = { L1: 0, L2: 0, L3: 0 }
+    const severityCounts: Record<string, number> = { Critical: 0, High: 0, Medium: 0, Low: 0, Info: 0 }
     // oldest-first ingest → the store's newest-first order comes out
     // right; already-known ids bounce off ingestAlert's dedupe.
     for (const it of items) {
@@ -405,12 +428,21 @@ export function maybeAutoFeedTick(): void {
           seed: SESSION_SEED, ordinal: it.ordinal, eventKind: it.eventKind,
         })
         ingestAlert(it.alert, grading)
-        if (it.alert.chainId) st.mix.campaign += 1
-        else if (it.alert.groundTruth === 'True Positive') st.mix.attack += 1
-        else st.mix.noise += 1
-        st.severityCounts[it.alert.severity] = (st.severityCounts[it.alert.severity] ?? 0) + 1
+        if (it.alert.chainId) mix.campaign += 1
+        else if (it.alert.groundTruth === 'True Positive') mix.attack += 1
+        else mix.noise += 1
+        const laneKey = it.eventKind === 'attack-single' ? 'attackSingle' : it.eventKind
+        if (laneKey in queueMix) queueMix[laneKey as keyof typeof queueMix] += 1
+        for (const lv of it.alert.levels ?? []) {
+          if (lv === 'L1' || lv === 'L2' || lv === 'L3') levelMix[lv] += 1
+        }
+        severityCounts[it.alert.severity] = (severityCounts[it.alert.severity] ?? 0) + 1
       } catch { /* one bad alert never breaks the feed */ }
     }
+    st.mix = mix
+    st.queueMix = queueMix
+    st.levelMix = levelMix
+    st.severityCounts = severityCounts
     st.memoKey = lastSlot
     st.generated = items.length
   } catch (e) {

@@ -26,10 +26,17 @@ export function throttleOk(route: string, ip: string, limit: number, windowMs: n
   }
   hits.push(now)
   buckets.set(key, { hits })
-  // opportunistic prune: the map must not grow unbounded under key spray
+  // opportunistic prune: expired first, then hard FIFO cap so active IP spray
+  // inside a single window can never grow the map unboundedly
   if (buckets.size > MAX_KEYS) {
     for (const [k, v] of buckets) {
       if (!v.hits.some((t) => now - t < windowMs)) buckets.delete(k)
+    }
+    if (buckets.size > MAX_KEYS) {
+      for (const k of buckets.keys()) {
+        buckets.delete(k)
+        if (buckets.size <= MAX_KEYS) break
+      }
     }
   }
   return true
@@ -39,9 +46,9 @@ export function throttleOk(route: string, ip: string, limit: number, windowMs: n
  *  'local' (same-box dev — everyone shares one bucket, which is fine). */
 export function clientIp(req: Request): string {
   const xf = req.headers.get('x-forwarded-for')
-  if (xf) return xf.split(',')[0]!.trim()
+  if (xf) return xf.split(',')[0]!.trim().slice(0, 64) || 'local'
   const real = req.headers.get('x-real-ip')
-  return real?.trim() || 'local'
+  return real?.trim().slice(0, 64) || 'local'
 }
 
 export function tooMany(route: string, limit: number, windowSec: number): Response {

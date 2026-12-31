@@ -97,24 +97,32 @@ export async function searchAlerts(
   }
   const f = opts.fetchImpl ?? fetch
   const timeoutMs = opts.timeoutMs ?? 2500
+  const ctrl = new AbortController()
+  const t = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
-    const ctrl = new AbortController()
-    const t = setTimeout(() => ctrl.abort(), timeoutMs)
     const res = await f(`${opts.url.replace(/\/$/, '')}/${opts.index ?? 'soc-alerts'}/_search`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(opensearchBody(q)),
       signal: ctrl.signal,
     })
-    clearTimeout(t)
     if (!res.ok) throw new Error(`opensearch ${res.status}`)
-    const json = (await res.json()) as { hits: { hits: Array<{ _source: SearchHit }> } }
+    const json = (await res.json()) as {
+      hits: {
+        total?: number | { value?: number }
+        hits: Array<{ _source: SearchHit }>
+      }
+    }
     const hits = json.hits.hits.map((h) => h._source)
-    return { backend: 'opensearch', degraded: false, total: hits.length, hits: hits.slice(0, q.limit) }
+    const rawTotal = typeof json.hits.total === 'number' ? json.hits.total : json.hits.total?.value
+    const total = typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : hits.length
+    return { backend: 'opensearch', degraded: false, total, hits: hits.slice(0, q.limit) }
   } catch (e) {
     // graceful degradation: the index is an accelerator, not a dependency
     const fb = memorySearch(alerts, q)
     return { ...fb, degraded: true, error: e instanceof Error ? e.message : 'opensearch unreachable' }
+  } finally {
+    clearTimeout(t)
   }
 }
 
