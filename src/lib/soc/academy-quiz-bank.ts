@@ -22,6 +22,7 @@ import { CLOUDX_KC, CLOUDX_REWIND } from './academy-quiz-cloudx'
 import { DETX_KC, DETX_REWIND } from './academy-quiz-detx'
 import { DET_BRIDGE_QUIZZES, DET_BRIDGE_REWIND } from './academy-quiz-detbridge'
 import { M0_QUIZZES } from './academy-m0'
+import { M0_REWIND } from './academy-quiz-m0-rewind'
 import { CTIX_KC, CTIX_REWIND } from './academy-quiz-ctix'
 import { UPGRADE_QUIZZES, UPGRADE_REWINDS } from './academy-upgrade/quizzes'
 
@@ -42,7 +43,7 @@ export const REWIND_QUIZZES: QuizBankEntry[] = [
   ...L1_REWIND_QUIZZES, ...L2_REWIND_QUIZZES, ...L3_REWIND_QUIZZES, ...NET_REWIND_QUIZZES,
   ...CLOUD_REWIND_QUIZZES, ...DET_REWIND_QUIZZES, ...CTI_REWIND_QUIZZES,
   ...L1X_REWIND, ...L2X_REWIND, ...L3X_REWIND, ...NETX_REWIND, ...CLOUDX_REWIND, ...DETX_REWIND, ...CTIX_REWIND,
-  ...[DET_BRIDGE_REWIND],
+  ...[DET_BRIDGE_REWIND, M0_REWIND],
   ...UPGRADE_REWINDS,
 ].map(balanceQuizEntry)
 

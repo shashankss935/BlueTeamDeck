@@ -151,7 +151,7 @@ RECOMMENDED ACTION: close as benign true positive, reason
       'How do L1 and L2 accountability differ on the same incident?',
     ],
     refs: [
-      { label: 'NIST SP 800-61 Computer Security Incident Handling Guide (Rev. 2, 2012; check CSRC for newer revisions) — sections on incident handling staff structure', note: 'the classic mapping of roles, authority and escalation in incident response' },
+      { label: 'NIST SP 800-61 Rev. 3 — Incident Response Recommendations and Considerations for Cybersecurity Risk Management (2025)', note: 'CSF 2.0-aligned mapping of roles, authority and escalation in incident response (replaces legacy 2012 Rev. 2)' },
     ],
     summary: {
       keyPoints: [
@@ -1561,7 +1561,7 @@ footholds stay live.`,
       'What does "credentials used on that host are burned" mean operationally?',
     ],
     refs: [
-      { label: 'NIST SP 800-61 — Computer Security Incident Handling Guide (Rev. 2, 2012; check CSRC for newer revisions)', note: 'the lifecycle from the source — read sections 2 and 3 at minimum' },
+      { label: 'NIST SP 800-61 Rev. 3 — Incident Response Recommendations (2025)', note: 'the CSF 2.0-aligned incident response model — replaces the legacy 2012 Rev. 2 four-phase guide' },
       { label: 'NIST SP 800-86 — Guide to Integrating Forensic Techniques into Incident Response', note: 'why evidence sequencing matters, in depth' },
     ],
     summary: {

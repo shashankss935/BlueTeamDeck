@@ -263,14 +263,11 @@ for (const e of REWIND_QUIZZES) {
     check(!!q.hint && q.hint.length > 10, `module assessment ${e.id} q${i + 1}: missing hint`)
   }
 }
-// BATCH 9 audit sync: the m0 ORIENTATION module has no module
-// assessment BY DESIGN — it is the entry module (its lessons' own
-// knowledge checks are the completion path, and the test-out door is
-// meaningless for the one module nothing precedes). Every other
-// module in every course has an assessment.
-const NO_REWIND_MODULES = new Set(['soc101-m0'])
+// All 92 modules across all 7 courses (including soc101-m0 via hardened
+// M0_REWIND) carry a live module assessment — zero exemptions.
+const NO_REWIND_MODULES = new Set<string>()
 const rewindExpectedIds = allModuleIds.filter((id) => !NO_REWIND_MODULES.has(id))
-check(REWIND_QUIZZES.length === rewindExpectedIds.length, `module assessments: ${REWIND_QUIZZES.length} vs ${rewindExpectedIds.length} modules (exempt: ${[...NO_REWIND_MODULES].join(', ')})`)
+check(REWIND_QUIZZES.length === rewindExpectedIds.length, `module assessments: ${REWIND_QUIZZES.length} vs ${rewindExpectedIds.length} modules`)
 const missingRewinds = rewindExpectedIds.filter((id) => !REWIND_QUIZZES.some((e) => e.id === id))
 check(missingRewinds.length === 0, `missing module assessments: ${missingRewinds.join(', ')}`)
 const staleRewinds = REWIND_QUIZZES.filter((e) => !allModuleIds.includes(e.id)).map((e) => e.id)

@@ -29,6 +29,8 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Input } from '@/components/ui/input'
 import { pathStatus, Ring } from './bits'
+import { CertBenchmarkPanel } from './panels'
+import { CERT_BENCHMARKS, benchmarkForTrack } from '@/lib/soc/academy-cert-benchmarks'
 import {
   ArrowRight, Award, BookOpen, CheckCircle2, ChevronRight,
   FileSignature, Medal, Milestone, Search, Trophy,
@@ -290,6 +292,23 @@ export function PathConsole({ path, onBack, onOpenCourse, onOpenExam }: {
           </div>
         </aside>
       </div>
+
+      {(() => {
+        const trackCodes = [...new Set(path.steps.filter((s) => s.kind === 'course' && s.ref).map((s) => s.ref!))]
+        const benches = trackCodes.map((c) => benchmarkForTrack(c)).filter((b): b is NonNullable<typeof b> => !!b)
+        if (!benches.length) return null
+        return (
+          <section className="space-y-2.5 border-t border-sd-line pt-5">
+            <h3 className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-sd-ink">
+              <FileSignature className="h-4 w-4 text-sd-cobalt-text" /> Exam learning blueprints & high-yield traps
+              <span className="font-mono text-[10.5px] font-normal text-sd-sec-dim">SC-200 · CySA+ V4 · Security+ · GIAC</span>
+            </h3>
+            {benches.map((b) => (
+              <CertBenchmarkPanel key={b.trackCode} benchmark={b} />
+            ))}
+          </section>
+        )
+      })()}
     </div>
   )
 }
@@ -500,7 +519,7 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
           </div>
         ) : (
           <p className="mt-3 text-[12.5px] leading-relaxed text-sd-sec-mid">
-            No certificates yet. Pass any exam below at 70% and the credential lands here permanently.
+            No certificates yet. Pass any exam below (L1 70% / L2 60% / L3 50% plus ≥60% on hands-on PBQs) and the credential lands here permanently.
           </p>
         )}
         <MyCertificates />
@@ -509,7 +528,7 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
       <div>
         <h2 className="mb-3 flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-sd-ink">
           <Trophy className="h-4 w-4 text-sd-cobalt-text" /> Certification exams
-          <span className="font-mono text-[11px] font-normal text-sd-sec-dim">7 programs · server-graded · 70% to pass</span>
+          <span className="font-mono text-[11px] font-normal text-sd-sec-dim">7 programs · server-graded · L1 70% / L2 60% / L3 50% + PBQ ≥60%</span>
         </h2>
         <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
           {EXAMS_BY_TIER.map((exam) => (
@@ -517,6 +536,16 @@ export function ExamCenter({ done, scores, onOpenExam }: { done: string[]; score
           ))}
         </div>
       </div>
+
+      <section className="space-y-2.5 border-t border-sd-line pt-5">
+        <h2 className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-sd-ink">
+          <FileSignature className="h-4 w-4 text-sd-cobalt-text" /> Market certification blueprints & high-yield traps
+          <span className="font-mono text-[11px] font-normal text-sd-sec-dim">Microsoft SC-200 (Oct 2026) · CySA+ V4 · Security+ · GIAC</span>
+        </h2>
+        {CERT_BENCHMARKS.map((b) => (
+          <CertBenchmarkPanel key={b.trackCode} benchmark={b} />
+        ))}
+      </section>
     </div>
   )
 }
