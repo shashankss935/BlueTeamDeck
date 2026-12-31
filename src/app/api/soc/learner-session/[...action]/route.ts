@@ -54,25 +54,35 @@ export async function POST(req: NextRequest) {
   // v211.1: platform guard — per-IP throttle (60/min: pin/ticket/action/chat
   // at human pace) + 512 KiB body cap before parsing (the guard's 400 on
   // invalid JSON replaces the old inline catch — same shape, stricter cap).
-  const gate = await guard(req, { route: 'learner-session', limit: 60, windowMs: 60_000, maxBodyBytes: 524_288 })
+  // AUDIT 2026-12-31 (MUST 8): signed-in required, and every persisted
+  // artifact is namespaced by the actor — the client-supplied
+  // (sessionId, scenarioId, attemptId) triple alone can never reach
+  // another account's session, even with identical values.
+  const gate = await guard(req, { route: 'learner-session', auth: 'user', limit: 60, windowMs: 60_000, maxBodyBytes: 524_288 })
   if (!gate.ok) return gate.response!
+  const actorId = gate.actor?.id ?? null
+  if (!actorId) return NextResponse.json({ error: 'sign in required' }, { status: 401 })
   const b: Record<string, unknown> = (gate.body ?? {}) as Record<string, unknown>
   const action = typeof b.action === 'string' ? b.action : ''
   if (action === 'authority') return NextResponse.json({ matrix: AUTHORITY_MATRIX })
 
   const scope = scopeOf(b)
   if (!scope) return NextResponse.json({ error: 'sessionId, scenarioId and attemptId are required' }, { status: 400 })
+  // the persisted key is actor-scoped: another account presenting the same
+  // triple addresses a DIFFERENT namespace (reads find nothing, writes
+  // land in their own namespace)
+  const persisted: SessionScope = { ...scope, sessionId: `${actorId}:${scope.sessionId}` }
 
   try {
     switch (action) {
       case 'open': {
-        await openSessionPersisted(scope)
+        await openSessionPersisted(persisted)
         return NextResponse.json({ ok: true, scope })
       }
       case 'export-md':
       case 'export-json': {
         // v173 (P5): case-study export from the hydrated persisted attempt
-        const snap = await hydrateSession(scope)
+        const snap = await hydrateSession(persisted)
         if (!snap) return NextResponse.json({ error: 'nothing recorded for this attempt' }, { status: 404 })
         const { buildCaseStudyMarkdown, buildCaseStudyJson } = await import('@/lib/soc/case-study')
         const input = {
@@ -98,7 +108,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: 'pin.kind and pin.label are required' }, { status: 400 })
         }
         const relevance = pin.relevance === 'core' || pin.relevance === 'supporting' ? pin.relevance : 'noise'
-        const p = await pinEvidencePersisted(scope, {
+        const p = await pinEvidencePersisted(persisted, {
           kind: pin.kind as PinnedEvidence['kind'],
           label: pin.label.slice(0, 120),
           detail: String(pin.detail ?? '').slice(0, 400),
@@ -118,7 +128,7 @@ export async function POST(req: NextRequest) {
           iocs: Array.isArray(t.iocs) ? (t.iocs as unknown[]).slice(0, 10).map(String) : [],
           nextAction: String(t.nextAction ?? '').slice(0, 120),
         }
-        await saveTicketPersisted(scope, ticket)
+        await saveTicketPersisted(persisted, ticket)
         return NextResponse.json({ ok: true, ticket })
       }
       case 'action': {
@@ -127,18 +137,18 @@ export async function POST(req: NextRequest) {
         const auth = authorityOf(a)
         // over-authority actions are RECORDED (they feed the grader's
         // over-containment penalty) but flagged back to the learner
-        await recordActivityPersisted(scope, 'action', a)
+        await recordActivityPersisted(persisted, 'action', a)
         return NextResponse.json({ ok: true, authority: auth ?? null, warning: auth?.cls === 'escalate-only' ? 'escalate-only action recorded — expect an over-containment penalty at grading' : null })
       }
       case 'chat': {
         const qid = typeof b.questionId === 'string' ? b.questionId : ''
         const q = verificationReply(qid)
         if (!q) return NextResponse.json({ error: 'unknown questionId' }, { status: 400 })
-        await recordActivityPersisted(scope, 'chat', qid)
+        await recordActivityPersisted(persisted, 'chat', qid)
         return NextResponse.json({ ok: true, asker: q.asker, text: q.text, reply: q.reply })
       }
       case 'grade': {
-        const snap = await hydrateSession(scope)
+        const snap = await hydrateSession(persisted)
         const blueprint = b.blueprint as GraderBlueprint | undefined
         if (!blueprint || !Array.isArray(blueprint.coreEvidenceKinds)) {
           return NextResponse.json({ error: 'blueprint (expectedVerdict + evidence kinds) is required' }, { status: 400 })
@@ -152,18 +162,18 @@ export async function POST(req: NextRequest) {
           actions: snap?.actions ?? [],
           blueprint,
         })
-        await closeSessionPersisted(scope, grade)
+        await closeSessionPersisted(persisted, grade)
         return NextResponse.json({ ok: true, grade })
       }
       case 'snapshot': {
-        const snap = await hydrateSession(scope)
+        const snap = await hydrateSession(persisted)
         return NextResponse.json({ ok: true, snapshot: snap })
       }
       case 'reset': {
         // replay: same learner+scenario, caller mints a NEW attemptId;
         // this drops only the current attempt's artifacts
         const { resetAttempt } = await import('@/lib/soc/investigation-session')
-        return NextResponse.json({ ok: resetAttempt(scope) })
+        return NextResponse.json({ ok: resetAttempt(persisted) })
       }
       default:
         return NextResponse.json({ error: 'unknown action' }, { status: 400 })
