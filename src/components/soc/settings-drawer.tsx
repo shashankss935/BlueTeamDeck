@@ -396,7 +396,7 @@ export function SettingsDrawer({ open, onClose, density, onDensityChange }: {
                 notifyShellPrefsChanged()
                 onDensityChange('comfort')
               }}
-              className="press min-h-[32px] rounded-md border border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 px-2.5 text-[11px] font-bold text-sd-sevcrit-btn hover:bg-sd-sevcrit-btn/20"
+              className="press min-h-[32px] rounded-md border border-sd-sevcrit-btn/50 bg-sd-sevcrit-btn/10 px-2.5 text-[11px] font-bold text-sd-sevcrit hover:bg-sd-sevcrit-btn/20"
             >
               Reset desk prefs
             </button>

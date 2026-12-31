@@ -978,7 +978,7 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
   'p1-spam-burst-newsletter': {
     from: 'updates@{d}',
     subject: 'SharePoint-DocSync weekly digest',
-    delivery: 'delivered — bulk sender, authenticated, list-unsubscribe present (false positive on burst heuristics)',
+    delivery: 'delivered — bulk sender, authenticated, list-unsubscribe present',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     urls: [{ url: 'https://{d}/unsubscribe', verdict: 'legitimate unsubscribe endpoint (List-Unsubscribe header verified)' }],
     note: 'Genuine bulk mail caught by the burst-volume rule: 14 copies in 10 minutes tripped a spam heuristic meant for snowshoe campaigns. Auth triad passes and precedence is bulk — release and tune the rule threshold.',
@@ -1052,7 +1052,7 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
   'p1-mailflood-reply-all': {
     from: 'townhall-planning@corp.example (thread storm)',
     subject: 'RE: All-staff town hall — logistics',
-    delivery: 'delivered — 216 replies in 15 minutes across 49 senders (benign storm)',
+    delivery: 'delivered — 216 replies in 15 minutes across 49 senders',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
     urls: [],
     note: 'Classic reply-all cascade: an all-staff thread, one "reply-all" answer, 49 participants piling on. Two unsubscribe replies confirm nobody is malicious. Benign — close as noise; consider a transport rule capping all-staff reply-all.',
@@ -1153,7 +1153,7 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'A 44-minute upstream outage deferred 222 messages; the queue flushed as a burst when service returned. Original timestamps predate the flush — the burst shape is the outage, not a campaign. Benign; verify queue drains to zero.',
   },
   'p1-holiday-card-vendor': {
-    from: 'cards@{d} (real partner domain)',
+    from: 'cards@{d}',
     subject: 'Season\'s greetings from the Meridian team',
     delivery: 'released — recurring seasonal wave from verified partners',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },
@@ -1169,7 +1169,7 @@ export const EMAIL_V79_PROFILES: Record<string, EmailV79Profile> = {
     note: 'A spammer probed for open-relay: 160 RCPT TO attempts for external domains, all denied. The gateway is NOT an open relay — this is the proof. Source blacklisted; watch for follow-on from adjacent IPs.',
   },
   'p1-mail-relay-internal-open': {
-    from: 'build-fleet-11@corp.example (internal relay abuse)',
+    from: 'build-fleet-11@corp.example',
     subject: 'Internal relay volume: 190 msgs/hour of marketing-shaped content',
     delivery: 'restricted + host scanning — service credential used to relay marketing',
     auth: { spf: 'pass', dkim: 'pass', dmarc: 'pass' },

@@ -490,7 +490,7 @@ export function NetworkView() {
               <div className="space-y-1">
                 {idsHits.slice(-20).reverse().map((h, i) => (
                   <div key={`${h.t}-${i}`} className="flex items-center gap-2 rounded border border-sd-line/70 bg-sd-surface/50 px-2 py-1.5 font-mono text-[10px]">
-                    <span className="rounded bg-sd-line px-1 py-px text-[9px] font-bold text-sd-sevhigh">{h.sigId}</span>
+                    <span className="rounded bg-sd-line px-1 py-px text-[9px] font-bold text-sd-sevhigh-text">{h.sigId}</span>
                     <span className="min-w-0 flex-1 truncate text-sd-sec">{h.msg}</span>
                     <span className="shrink-0 text-sd-sec-dim">{h.extIp} → {h.intIp}</span>
                   </div>

@@ -139,14 +139,14 @@ describe('wave 7 — modern 2025-2026 SOC & severity-balance bank', () => {
     }
   })
 
-  test('registration completeness and real SOURCE_PRODUCT vendors (zero Internal fallback)', () => {
-    const sources = [...new Set(L1L2_WAVE7_PATTERNS.map((p) => p.source))]
+  test('registration completeness and real SOURCE_PRODUCT vendors (zero Internal fallback bank-wide)', () => {
+    const allSources = [...new Set(ALERT_TEMPLATES.map((t) => t.source))]
     for (const p of L1L2_WAVE7_PATTERNS) {
       const meta = metaForKey(p.key)
       expect(meta?.rule, p.key).toBe(p.meta.rule)
       expect(meta?.category, p.key).toBe(p.meta.category)
     }
-    for (const s of sources) {
+    for (const s of allSources) {
       const prod = productFor(s)
       expect(prod.vendor, `${s} must resolve a real vendor`).not.toBe('Internal')
       expect(prod.product.length, s).toBeGreaterThan(3)

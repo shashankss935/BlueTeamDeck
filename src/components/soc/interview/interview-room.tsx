@@ -403,8 +403,8 @@ export function InterviewRoom() {
   // v38: while the candidate reads the idle screen, pre-render the chosen
   // interviewer's welcome audio — pressing Begin speaks instantly
   useEffect(() => {
-    if (phase === 'idle') voice.prefetch(PERSONA_COPY[level].intro, level)
-  }, [level, phase, voice])
+    if (phase === 'idle' && voiceCheck?.aiConfigured) voice.prefetch(PERSONA_COPY[level].intro, level)
+  }, [level, phase, voice, voiceCheck?.aiConfigured])
 
   // session timer
   useEffect(() => {

@@ -211,7 +211,7 @@ export function CopilotDrawer() {
       <button
         onClick={() => setOpen(true)}
         aria-label="Open AI copilot (Ctrl+J)"
-        className="group press fixed bottom-[calc(max(env(safe-area-inset-bottom),4.75rem)+0.25rem)] right-4 z-40 flex h-9 w-9 items-center justify-center rounded-full border border-sd-line bg-sd-surface text-sd-sec-mid shadow-sm transition-colors hover:border-sd-sec-dim hover:text-sd-ink sm:bottom-[4.75rem] sm:right-5"
+        className="group press fixed bottom-[calc(max(env(safe-area-inset-bottom),4.75rem)+0.25rem)] right-4 z-40 flex h-9 w-9 items-center justify-center rounded-full border border-sd-line bg-sd-surface text-sd-sec-mid shadow-sm transition-colors hover:border-sd-sec-dim hover:text-sd-ink sm:bottom-[5.5rem] sm:right-[1.35rem]"
         title="AI Copilot — ⌘J"
       >
         <Sparkles className="h-4 w-4" />
