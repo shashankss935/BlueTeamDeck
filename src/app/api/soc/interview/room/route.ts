@@ -790,7 +790,15 @@ export async function DELETE(req: NextRequest) {
   // v223 AUTH WALL: session required even for teardown.
   const wall = await userForRequest(req)
   if (!wall) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
+  // AUDIT 2026-12-31 (MUST 8): only the room OWNER may abort it — the old
+  // handler deleted ANY session id.
   const id = req.nextUrl.searchParams.get('session')
-  if (id) rooms().delete(id)
+  if (id) {
+    const s = rooms().get(id)
+    if (s && s.ownerId !== wall.id) {
+      return NextResponse.json({ ok: false, message: 'This interview room belongs to another account.' }, { status: 403 })
+    }
+    rooms().delete(id)
+  }
   return NextResponse.json({ ok: true })
 }
