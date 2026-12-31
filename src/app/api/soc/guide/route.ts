@@ -6,6 +6,11 @@ import {
 } from '@/lib/soc/store'
 import { redactAlert } from '@/lib/soc/store'
 import { buildGuideClient } from '@/lib/soc/shared/guide-script'
+// AUDIT 2026-12-31 (MUST 4): the fail-closed server gate — an explicit
+// OFF signal (off / certification / exam / solo) or an open cert attempt
+// now yields the SOLO contract (no script, no hints, no reveal); a
+// missing/unknown value keeps the learner default (guided).
+import { serverGuideGate } from '@/lib/soc/server-guide-gate'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,9 +27,13 @@ export const dynamic = 'force-dynamic'
  * (rule 8: stateless requests carry the lane).
  */
 
-function modeOf(req: NextRequest): GuideMode {
+function rawModeOf(req: NextRequest): string | null {
   const url = req.nextUrl
-  return resolveGuideMode(url.searchParams.get('guideMode') ?? req.headers.get(GUIDE_MODE_HEADER))
+  return url.searchParams.get('guideMode') ?? req.headers.get(GUIDE_MODE_HEADER)
+}
+
+function modeOf(req: NextRequest): GuideMode {
+  return resolveGuideMode(rawModeOf(req))
 }
 
 export async function GET(req: NextRequest) {
@@ -35,8 +44,12 @@ export async function GET(req: NextRequest) {
   try {
     const a = await getAlertById(alertId)
     if (!a) return NextResponse.json({ error: 'alert not found' }, { status: 404 })
-    const mode = modeOf(req)
-    if (mode === 'solo') {
+    // AUDIT 2026-12-31 (MUST 4): fail-closed — OFF signals and open cert
+    // attempts get the SOLO contract; only a genuine learner default or
+    // an explicit learn/guided mode sees the script.
+    const gate = await serverGuideGate({ clientMode: rawModeOf(req), actor: g.actor, alertId })
+    const mode: GuideMode = gate.off ? 'solo' : modeOf(req)
+    if (gate.off) {
       return NextResponse.json({
         ok: true,
         mode,
@@ -83,8 +96,12 @@ export async function POST(req: NextRequest) {
     confidence?: number | null
   }
   const mode = modeOf(req)
-  if (mode === 'solo' && (body.kind === 'hint' || body.kind === 'reveal')) {
-    return NextResponse.json({ ok: false, error: 'guide is off in solo mode' }, { status: 403 })
+  // AUDIT 2026-12-31 (MUST 4): fail-closed — the same gate guards the
+  // event handlers (hint / reveal). The client cannot assert its way
+  // past an OFF signal or an open certification attempt.
+  const gate = await serverGuideGate({ clientMode: rawModeOf(req), actor: g.actor, alertId: body.alertId ?? null })
+  if (gate.off && (body.kind === 'hint' || body.kind === 'reveal')) {
+    return NextResponse.json({ ok: false, error: 'guide is off — no hints or reveal before the verdict' }, { status: 403 })
   }
   try {
     if (!body.alertId) return NextResponse.json({ error: 'alertId required' }, { status: 400 })

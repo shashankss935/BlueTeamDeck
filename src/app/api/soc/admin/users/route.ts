@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
 import { guard } from '@/lib/soc/request-guard'
 import {
-  hashPassword, revokeUserSessions, isLastAdmin, authEvent, ipHashFor,
+  hashPassword, revokeUserSessions, isLastAdmin, adminCount, authEvent, ipHashFor,
 } from '@/lib/soc/auth'
 
 export const dynamic = 'force-dynamic'
@@ -28,10 +28,11 @@ export const dynamic = 'force-dynamic'
 // POST { action: 'reset-password', userId }
 //        — mints a TEMPORARY password, returns it ONCE (stored
 //          hashed), the learner must change it at next login.
-// POST { action: 'promote' | 'demote', userId }
-//        — role changes; the LAST admin can never be demoted or
-//          disabled (including self-action) — the site can never
-//          lock itself out of administration.
+// POST { action: 'promote' | 'demote' | 'transfer-admin', userId }
+//        — role changes; the platform runs exactly ONE administrator
+//          (AUDIT 2026-12-31 MUST 6): promote is refused while an admin
+//          exists, transfer-admin hands the role over atomically, and
+//          the LAST admin can never be demoted or disabled.
 //
 // Every action writes an AdminAudit row (who, what, target, when);
 // no passwords or tokens in the ledger.
@@ -162,25 +163,49 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  if (b.action === 'promote' || b.action === 'demote') {
+  if (b.action === 'promote' || b.action === 'demote' || b.action === 'transfer-admin') {
     if (typeof b.userId !== 'string' || !b.userId) return NextResponse.json({ error: 'userId required' }, { status: 400 })
     const target = await db.user.findUnique({ where: { id: b.userId } })
     if (!target) return NextResponse.json({ error: 'user not found' }, { status: 404 })
     if (b.action === 'promote') {
-      // the exactly-one-bootstrap is over: promotion is an explicit
-      // admin action now. Guard: promoting an already-admin is a no-op;
-      // disabled or email-less (guest) accounts cannot be promoted.
+      // AUDIT 2026-12-31 (MUST 6 — sole-admin invariant): this platform
+      // runs exactly ONE administrator. Promotion is refused while an
+      // admin exists — use `transfer-admin` to hand the role over
+      // atomically (it demotes every other admin in the same
+      // transaction). Disabled or email-less (guest) accounts cannot be
+      // promoted.
       if (target.role === 'ADMIN') return NextResponse.json({ ok: true, role: 'ADMIN' })
       if (target.disabled || !target.email) {
         return NextResponse.json({ error: 'cannot promote a disabled or guest/email-less account' }, { status: 409 })
       }
+      if ((await adminCount()) > 0) {
+        return NextResponse.json({ error: 'the platform runs a single administrator — transfer the role with the transfer-admin action instead of creating a second admin' }, { status: 409 })
+      }
       await db.user.update({ where: { id: target.id }, data: { role: 'ADMIN' } })
-      await audit(actor.id, 'promote', target.id, 'promoted to ADMIN')
+      await audit(actor.id, 'promote', target.id, 'promoted to ADMIN (sole admin)')
       return NextResponse.json({ ok: true, role: 'ADMIN' })
+    }
+    if (b.action === 'transfer-admin') {
+      // AUDIT 2026-12-31 (MUST 6): the only sanctioned way to move the
+      // admin role — one transaction: the target becomes the sole ADMIN,
+      // every other admin (including the actor) becomes LEARNER. The
+      // site never holds two admins, not even transiently.
+      if (target.disabled || !target.email) {
+        return NextResponse.json({ error: 'cannot transfer administration to a disabled or guest/email-less account' }, { status: 409 })
+      }
+      if (target.role === 'ADMIN' && !(await isLastAdmin(target.id))) {
+        return NextResponse.json({ ok: true, role: 'ADMIN', transferred: false, message: 'target is already the sole administrator' })
+      }
+      await db.$transaction([
+        db.user.updateMany({ where: { role: 'ADMIN', id: { not: target.id } }, data: { role: 'LEARNER' } }),
+        db.user.update({ where: { id: target.id }, data: { role: 'ADMIN' } }),
+      ])
+      await audit(actor.id, 'transfer-admin', target.id, 'administration transferred — target is now the sole ADMIN')
+      return NextResponse.json({ ok: true, role: 'ADMIN', transferred: true })
     }
     // demote — last-admin protection, including self-demote
     if (target.role === 'ADMIN' && await isLastAdmin(target.id)) {
-      return NextResponse.json({ error: 'the last admin cannot be demoted — promote another admin first' }, { status: 409 })
+      return NextResponse.json({ error: 'the last admin cannot be demoted — use transfer-admin to hand the role to another account' }, { status: 409 })
     }
     if (target.role !== 'ADMIN') return NextResponse.json({ ok: true, role: 'LEARNER' })
     await db.user.update({ where: { id: target.id }, data: { role: 'LEARNER' } })
