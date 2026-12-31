@@ -46,13 +46,19 @@ export async function GET(req: NextRequest) {
     const now = Date.now()
     for (const [id, s] of map) if (now - s.createdAt > SESSION_TTL_MS) map.delete(id)
 
+    // AUDIT 2026-12-31 (MUST 8 — ownership): sessions are scoped to the
+    // signed-in account that started them. A caller only ever sees their
+    // own sessions; unowned legacy rows are invisible.
+    const actorId = g.actor?.id ?? null
+    const owned = (s: InterviewSession) => !!actorId && s.ownerId === actorId
+
     if (wanted) {
       const s = map.get(wanted)
-      if (s) return NextResponse.json({ session: publicSession(s) })
-    } else if (map.size) {
-      // most recent live session
-      const live = [...map.values()].sort((a, b) => b.createdAt - a.createdAt)[0]!
-      return NextResponse.json({ session: publicSession(live) })
+      if (s && owned(s)) return NextResponse.json({ session: publicSession(s) })
+      if (s && !owned(s)) return NextResponse.json({ ok: false, message: 'This interview session belongs to another account.' }, { status: 403 })
+    } else {
+      const mine = [...map.values()].filter(owned).sort((a, b) => b.createdAt - a.createdAt)
+      if (mine.length) return NextResponse.json({ session: publicSession(mine[0]!) })
     }
 
     const ctx = await interviewContext()
@@ -67,6 +73,7 @@ export async function GET(req: NextRequest) {
       createdAt: Date.now(),
       questions: buildQuestions(ctx),
       answers: [],
+      ownerId: actorId ?? undefined,
     }
     if (map.size >= SESSION_CAP) {
       const oldest = [...map.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0]!
@@ -84,7 +91,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
   // v223 AUTH WALL: the session gate is the default path.
-  const g = await guard(req, { route: 'interview-post' })
+  // AUDIT 2026-12-31 (MUST 8): signed-in required — answers are scoped to
+  // the session OWNER (a session belongs to the account that started it).
+  const g = await guard(req, { route: 'interview-post', auth: 'user' })
   if (!g.ok) return g.response!
     const body = g.body as { sessionId: string; questionId: string; answer: string }
     if (!body?.sessionId || !body?.questionId || typeof body.answer !== 'string') {
@@ -93,6 +102,9 @@ export async function POST(req: NextRequest) {
     const map = sessions()
     const session = map.get(body.sessionId)
     if (!session) return NextResponse.json({ ok: false, message: 'Session expired — start a new interview.' }, { status: 404 })
+    if (session.ownerId !== g.actor?.id) {
+      return NextResponse.json({ ok: false, message: 'This interview session belongs to another account.' }, { status: 403 })
+    }
     if (session.answers.some((a) => a.questionId === body.questionId)) {
       return NextResponse.json({ ok: false, message: 'Already answered — move to the next question.' })
     }
@@ -157,7 +169,14 @@ export async function DELETE(req: NextRequest) {
   // v223 AUTH WALL: session required even for teardown.
   const wall = await userForRequest(req)
   if (!wall) return NextResponse.json({ ok: false, message: 'sign in required' }, { status: 401 })
+  // AUDIT 2026-12-31 (MUST 8): only the OWNER may drop a session.
   const id = req.nextUrl.searchParams.get('session')
-  if (id) sessions().delete(id)
+  if (id) {
+    const s = sessions().get(id)
+    if (s && s.ownerId !== wall.id) {
+      return NextResponse.json({ ok: false, message: 'This interview session belongs to another account.' }, { status: 403 })
+    }
+    sessions().delete(id)
+  }
   return NextResponse.json({ ok: true })
 }

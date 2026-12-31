@@ -126,8 +126,12 @@ export async function createGuestLink(adminId: string, input: CreateGuestLinkInp
   const label = typeof input.label === 'string' && input.label.trim() ? input.label.trim().slice(0, 80) : ''
   if (!label) return { ok: false as const, error: 'label is required (max 80 chars)' }
   const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 400) : null
+  // AUDIT 2026-12-31 (MUST 10 — spec clamp): a guest link lives at most
+  // SEVEN days, total, from creation. The old clamp allowed 30 days and
+  // the extend action could push expiry out repeatedly past that.
+  const GUEST_LINK_MAX_HOURS = 24 * 7
   const rawHours = Number(input.expiresInHours ?? 168) // default 7 days
-  const hours = Number.isFinite(rawHours) ? Math.min(24 * 30, Math.max(1, Math.round(rawHours))) : 168
+  const hours = Number.isFinite(rawHours) ? Math.min(GUEST_LINK_MAX_HOURS, Math.max(1, Math.round(rawHours))) : 168
   const rawUses = Number(input.maxUses ?? 1)
   const maxUses = Number.isFinite(rawUses) ? Math.min(100, Math.max(1, Math.round(rawUses))) : 1
 
@@ -227,10 +231,18 @@ export async function revokeGuestLink(id: string) {
 export async function extendGuestLink(id: string, extraHoursRaw: unknown) {
   const row = await db.guestLink.findUnique({ where: { id } })
   if (!row || row.revokedAt) return { ok: false as const, error: 'active guest link not found' }
+  // AUDIT 2026-12-31 (MUST 10 — spec clamp): extension can never push a
+  // link past SEVEN days from its creation — the total lifetime cap holds
+  // no matter how many times the admin extends.
+  const GUEST_LINK_MAX_MS = 24 * 7 * 3600 * 1000
   const h = Number(extraHoursRaw ?? 168)
-  const addHours = Number.isFinite(h) ? Math.min(24 * 30, Math.max(1, Math.round(h))) : 168
+  const addHours = Number.isFinite(h) ? Math.min(24 * 7, Math.max(1, Math.round(h))) : 168
   const base = Math.max(Date.now(), row.expiresAt.getTime())
-  const expiresAt = new Date(base + addHours * 3600 * 1000)
+  const cap = row.createdAt.getTime() + GUEST_LINK_MAX_MS
+  const expiresAt = new Date(Math.min(base + addHours * 3600 * 1000, cap))
+  if (expiresAt.getTime() <= row.expiresAt.getTime()) {
+    return { ok: false as const, error: 'this link has reached its 7-day maximum lifetime — create a new link instead' }
+  }
   await db.guestLink.update({ where: { id }, data: { expiresAt } })
   return { ok: true as const, expiresAt: expiresAt.toISOString() }
 }
@@ -243,6 +255,19 @@ export async function deleteGuestLink(id: string) {
 }
 
 // ---------------- guest token redemption ----------------
+
+/** AUDIT 2026-12-31 (MUST 10): READ-ONLY link check for the GET
+ *  interstitial — same validation as redeemGuestLink but consumes NO
+ *  use and writes nothing (a prefetch/scanner/embedded image cannot
+ *  burn the link). */
+export async function guestLinkPeek(token: string): Promise<boolean> {
+  if (!token || token.length < 24 || token.length > 128) return false
+  const row = await db.guestLink.findUnique({ where: { tokenHash: sha256Hex(token) } }).catch(() => null)
+  if (!row || row.revokedAt) return false
+  if (row.expiresAt.getTime() <= Date.now()) return false
+  if (row.usedCount >= row.maxUses) return false
+  return true
+}
 
 export async function redeemGuestLink(token: string, ipHash: string | null) {
   await purgeExpiredOrRevokedGuests().catch(() => {})

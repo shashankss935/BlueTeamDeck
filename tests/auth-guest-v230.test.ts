@@ -177,21 +177,37 @@ describe('v230 batch-3 sole-admin invariant & guest invite lifecycle', () => {
     const dbRow = await db.guestLink.findUnique({ where: { id: link.id } })
     expect(dbRow?.tokenHash).not.toBe(plaintextToken)
 
-    // First redeem succeeds and strips token via 302 redirect to /
+    // AUDIT 2026-12-31 (MUST 10): GET is a NO-STATE interstitial — it
+    // renders the confirmation page (no cookies, no redemption); the
+    // actual redemption is the visitor's POST. A prefetch or embedded
+    // image can no longer consume the link.
     const okRes = await guestGet(cookieReq(`http://localhost${link.url}`, { ip: '198.51.100.234' }))
-    expect(okRes.status).toBe(302)
+    expect(okRes.status).toBe(200)
     expect(okRes.headers.get('referrer-policy')).toBe('no-referrer')
-    const loc = okRes.headers.get('location') ?? ''
-    expect(loc.endsWith('/')).toBe(true)
-    expect(loc).not.toContain(plaintextToken)
+    expect(okRes.headers.get('set-cookie')).toBeNull()
+    const interHtml = await okRes.text()
+    expect(interHtml).toContain('Continue to the simulator')
+    expect(interHtml).not.toContain('awarded to') // never a certificate page
+    // the visitor confirms → POST redeems and sets the guest cookies
+    const redeemRes = await guestPost(cookieReq('http://localhost/api/soc/guest', {
+      method: 'POST', body: { action: 'redeem', token: plaintextToken }, ip: '198.51.100.234',
+    }))
+    expect(redeemRes.status).toBe(200)
+    const redeemJson = (await redeemRes.json()) as { ok?: boolean; redirect?: string }
+    expect(redeemJson.ok).toBe(true)
+    expect(redeemJson.redirect).toBe('/')
+    expect(redeemRes.headers.get('referrer-policy')).toBe('no-referrer')
 
     // Second redeem fails with IDENTICAL generic 403 body (maxUses=1)
-    const overRes = await guestGet(cookieReq(`http://localhost${link.url}`, { ip: '198.51.100.235' }))
+    const overRes = await guestPost(cookieReq('http://localhost/api/soc/guest', {
+      method: 'POST', body: { action: 'redeem', token: plaintextToken }, ip: '198.51.100.235',
+    }))
     expect(overRes.status).toBe(403)
-    expect(await overRes.text()).toBe(badHtml)
+    const overJson = (await overRes.json()) as { ok?: boolean }
+    expect(overJson.ok).toBe(false)
 
     // Extract guest user cookie and verify guest isolation (403 on admin routes)
-    const setCookies = okRes.headers.getSetCookie()
+    const setCookies = redeemRes.headers.getSetCookie()
     const guestTok = setCookies.find((c) => c.startsWith(`${SESSION_COOKIE}=`))?.split(';')[0]?.split('=')[1] ?? ''
     expect(guestTok.length).toBeGreaterThanOrEqual(32)
     const guestActor = await userForRequest(cookieReq('http://localhost/api/soc/auth', { token: guestTok }))

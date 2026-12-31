@@ -86,6 +86,14 @@ export async function POST(req: NextRequest) {
   if (actor?.isGuest && !guestModuleAllowed(actor, guestActionModule(String((body as { type?: unknown }).type ?? '')))) {
     return NextResponse.json({ ok: false, kind: 'bad', message: `This guest link is limited to: ${actor.guestAllowedModules!.join(', ')} — that action belongs to a module outside the limit. Ask the admin who shared it to widen the limit.` }, { status: 403 })
   }
+  // AUDIT 2026-12-31 (MUST 8 — shared simulation floor): guests are
+  // temporary visitors; they never mutate the shared floor destructively.
+  // Deleting alerts, purging mail, closing incidents and deleting
+  // playbooks affect every account on the floor — learner workflows keep
+  // them, guests do not.
+  if (actor?.isGuest && ['alert-delete', 'mail-gw', 'incident-close', 'playbook-delete', 'playbook-remove-step'].includes(String((body as { type?: unknown }).type ?? ''))) {
+    return NextResponse.json({ ok: false, kind: 'bad', message: 'Guest links cannot delete shared-floor content (alerts, mail, incidents, playbooks). Ask the admin who shared the link for a learner account.' }, { status: 403 })
+  }
   try {
     // v13: every action result that carries an alert goes through redactAlert —
     // hidden grading truth never leaves the server pre-classification.

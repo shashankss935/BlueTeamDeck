@@ -1,4 +1,4 @@
-import { NextRequest } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { recordMentorTurn } from '@/lib/soc/mentor/tutor-session'
 import { getFullState, redactAlert, type PlatformAlert } from '@/lib/soc/store'
 import { runMentorTurn, type MentorInput } from '@/lib/soc/mentor/mentor-turn'
@@ -9,6 +9,8 @@ import { createPending, executeConfirmation } from '@/lib/soc/mentor/confirmatio
 import { frame, clampSpokenWords, wantsDeepExplanation, SPOKEN_MAX_WORDS, type SseEvent, type ToolCallEvent, type ToolResultEvent } from '@/lib/soc/voice/sse-protocol'
 import { splitSpokenSentences } from '@/lib/soc/voice-pipeline'
 import { runSiemQuery } from '@/lib/soc/shared/siem-query'
+import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
+import { serverGuideGate } from '@/lib/soc/server-guide-gate'
 // v211.1: platform guard — per-IP throttle (20 mentor turns/min) + a
 // 64 KiB body cap. An SSE route: the guard runs BEFORE the stream is
 // created, so a throttled client never opens a long-lived connection
@@ -129,6 +131,15 @@ export async function POST(req: NextRequest) {
   const body: StreamBody = (gate.body ?? {}) as StreamBody
   const question = typeof body.question === 'string' ? body.question.slice(0, 600).trim() : ''
   const sessionId = typeof body.sessionId === 'string' ? body.sessionId.slice(0, 80) : 'anon'
+
+  // AUDIT 2026-12-31 (MUST 4): the tutor stream is AI coaching — it now
+  // obeys the fail-closed server gate. An explicit OFF signal or an open
+  // certification attempt refuses the stream BEFORE any model turn (the
+  // audit found this surface had no guide check at all).
+  const guideGate = await serverGuideGate({ clientMode: req.headers.get(GUIDE_MODE_HEADER), actor: gate.actor ?? null })
+  if (guideGate.off) {
+    return NextResponse.json({ ok: false, code: 'guide-off', error: 'Guide is OFF — the tutor is unavailable before you submit your verdict.' }, { status: 403 })
+  }
 
   const encoder = new TextEncoder()
   const startedAt = Date.now()

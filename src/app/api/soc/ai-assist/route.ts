@@ -3,6 +3,10 @@ import { getZai } from '@/lib/soc/zai'
 import { aiChatDetailed, isGuideOff } from '@/lib/soc/ai'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { getAlertById } from '@/lib/soc/store'
+// AUDIT 2026-12-31 (MUST 4): the fail-closed server guide gate — OFF
+// signals and open certification attempts block this surface server-side;
+// postVerdict is a server fact (classified alert), never a client flag.
+import { serverGuideGate } from '@/lib/soc/server-guide-gate'
 // v211: the v153 offline-rules fallback for BOTH modes this route serves —
 // written + unit-tested, never connected (see ai-assist-fallback.ts).
 import { aiAssistFallback } from '@/lib/soc/ai-assist-fallback'
@@ -44,6 +48,18 @@ export async function POST(req: Request) {
     if (body.mode === 'landscape') {
       const question = (body.question ?? '').trim()
       if (!question) return NextResponse.json({ error: 'question required' }, { status: 400 })
+
+      // AUDIT 2026-12-31 (MUST 4): the landscape analyst is AI coaching —
+      // it obeys the same fail-closed gate (OFF signal or an open
+      // certification attempt → refused). Landscape is not alert-scoped,
+      // so no postVerdict bypass exists here.
+      const gate = await serverGuideGate({ clientMode: req.headers.get(GUIDE_MODE_HEADER), actor: g.actor ?? null })
+      if (gate.off) {
+        return NextResponse.json({
+          error: 'Guide is OFF — the AI Threat Radar analyst is unavailable before you submit your verdict.',
+          code: 'guide-off',
+        }, { status: 403 })
+      }
 
       interface WebSrc { title: string; url: string; host: string; date: string; snippet: string }
       const sources: WebSrc[] = []
@@ -175,7 +191,19 @@ Rules:
       : `Alert context:\n${JSON.stringify(ctx)}\n\nGive your triage coaching for this alert.`
 
     const guideMode = req.headers.get(GUIDE_MODE_HEADER) ?? undefined
-    if (isGuideOff(guideMode)) {
+    // AUDIT 2026-12-31 (MUST 4): the gate is SERVER-side — an OFF signal
+    // or an open certification attempt blocks pre-verdict coaching, and
+    // postVerdict is accepted only when the alert row is classified.
+    const gate = await serverGuideGate({
+      clientMode: guideMode,
+      actor: g.actor ?? null,
+      alertId: body.alertId,
+      alertClassified: async (id) => {
+        const row = await getAlertById(id).catch(() => null)
+        return !!(row && (row as { classification?: unknown }).classification)
+      },
+    })
+    if (gate.off || isGuideOff(guideMode)) {
       return NextResponse.json({
         reply: 'Guide is off, so I cannot give hints, suggested actions, or coaching before you submit your verdict. Work the evidence yourself; after submission I can debrief your reasoning.',
         provider: 'guide-off',

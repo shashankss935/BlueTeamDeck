@@ -35,6 +35,10 @@ export interface InterviewSession {
   createdAt: number
   questions: InterviewQuestion[]
   answers: Array<{ questionId: string; answer: string; score: number; feedback: string; aiScored: boolean }>
+  /** AUDIT 2026-12-31 (MUST 8): the account that started this session —
+   *  every read/mutate verifies the caller is the owner. Legacy rows
+   *  without an owner are treated as unowned (never returned to anyone). */
+  ownerId?: string
 }
 
 export interface InterviewAttemptCtx {

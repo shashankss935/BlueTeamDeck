@@ -12,7 +12,7 @@ import { createExamAttempt, finishExamAttempt, examAttemptsFor, academySliceOf, 
 // v213 (A1): the PBQ engine + the exam shape
 import { pbqBankFor } from '@/lib/soc/pbq'
 import { pbqToView, gradePbq } from '@/lib/soc/pbq/engine'
-import { buildServedPaper, mcqWire, mcqCanonical, type ServedPaper } from '@/lib/soc/pbq/serve'
+import { buildServedPaper, mcqWire, mcqCanonical, modeSeparation, type ServedPaper } from '@/lib/soc/pbq/serve'
 import { passedExam, scaledScoreOf, cooldownState, CERT_TIME_LIMIT_SEC, PBQ_SECTION_PASS_PCT, passPctForLevel, paperLevel } from '@/lib/soc/pbq/exam-shape'
 import type { PbqGrade } from '@/lib/soc/pbq/types'
 // v213 (G3 + C6): certificate issuance — course complete + capstone + exam pass
@@ -22,6 +22,11 @@ import { courseStatus } from '@/lib/soc/academy-progress'
 import { guard } from '@/lib/soc/request-guard'
 
 export const dynamic = 'force-dynamic'
+
+/** AUDIT 2026-12-31 (MUST 3): network grace on top of the cert time
+ *  limit — a submission a few seconds late (slow uplink) is graded, a
+ *  submission past the grace window is a timeout. */
+const CERT_DEADLINE_GRACE_SEC = 60
 
 /**
  * Certification-exam delivery + grading (SERVER-SIDE ONLY).
@@ -139,8 +144,44 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const seed = newAttemptSeed()
-  const served = buildServedPaper(exam.questions, pbqPool, exam.tier, lvl, seed, previous, mode)
+  // AUDIT 2026-12-31 (MUST 3 — locked window): a refresh must NEVER
+  // reset the certification clock or mint a fresh paper. While the
+  // learner's open cert attempt is inside the time limit, GET hands
+  // back the SAME attempt (same seed, same pinned served set); once it
+  // is past the deadline the attempt is closed as a timeout and a new
+  // one may start.
+  let seed = newAttemptSeed()
+  let served: ServedPaper | null = null
+  let attemptId: string | null = null
+  let reused = false
+  if (actor && mode === 'cert') {
+    const open = (await examAttemptsFor(actor, exam.id)).find((r) => r.mode === 'cert' && r.status === 'open')
+    if (open) {
+      const elapsedSec = (Date.now() - open.startedAt.getTime()) / 1000
+      if (elapsedSec <= CERT_TIME_LIMIT_SEC + CERT_DEADLINE_GRACE_SEC) {
+        try {
+          const pinned = JSON.parse(open.served) as ServedPaper
+          if (Array.isArray(pinned.mcq) && Array.isArray(pinned.pbq)) {
+            served = pinned
+            seed = open.seed
+            attemptId = open.id
+            reused = true
+          }
+        } catch { /* corrupt row — fall through to a fresh attempt */ }
+      } else {
+        // past the deadline: close it as a timeout so it cannot be
+        // submitted later or reused as an open window
+        await finishExamAttempt(actor, open.id, {
+          score: 0, total: 0, pbqScore: 0, pbqTotal: 0, passed: false, scaledScore: 0,
+          sections: { mcq: { got: 0, total: 0 }, pbq: { got: 0, total: 0 } },
+          topicBreakdown: [], durationSec: Math.round(elapsedSec),
+        }).catch(() => null)
+      }
+    }
+  }
+  if (!served) {
+    served = buildServedPaper(exam.questions, pbqPool, exam.tier, lvl, seed, previous, mode)
+  }
   const questions = mcqWire(exam.questions, served, seed)
   const servedPbqs = served.pbq.map((pid) => pbqPool.find((p) => p.id === pid)!).filter(Boolean)
   const pbqPoints = servedPbqs.reduce((s, p) => s + p.points, 0)
@@ -149,8 +190,7 @@ export async function GET(req: NextRequest) {
   const paperLvl = paperLevel(exam.tier, lvl)
   const passPctLvl = passPctForLevel(paperLvl)
 
-  let attemptId: string | null = null
-  if (actor) {
+  if (actor && !reused) {
     // the attempt row is the autosave target + the history entry (G4);
     // it pins the served set so POST grades EXACTLY what was served
     attemptId = await createExamAttempt(actor, exam.id, mode, seed, served).catch(() => null)
@@ -165,6 +205,10 @@ export async function GET(req: NextRequest) {
     mode,
     paperLevel: paperLvl,
     attemptId,
+    // AUDIT 2026-12-31 (MUST 2): the truth about mode separation at this
+    // catalogue depth — the UI must not claim disjoint banks when the
+    // flag is false (real banks today: mcq false / pbq false).
+    modeSeparated: modeSeparation(exam.questions.length, pbqPool.length),
     timeLimitSec: mode === 'cert' ? CERT_TIME_LIMIT_SEC : null,
     blurb: exam.blurb,
     passPct: passPctLvl,
@@ -259,6 +303,26 @@ export async function POST(req: NextRequest) {
     if (!attemptRow) return NextResponse.json({ ok: false, message: 'attempt not found or already submitted' }, { status: 404 })
     if (attemptRow.mode !== mode || attemptRow.seed !== seed) {
       return NextResponse.json({ ok: false, message: 'attempt mode or seed mismatch' }, { status: 400 })
+    }
+    // AUDIT 2026-12-31 (MUST 3 — server-side deadline): the certification
+    // window is enforced HERE from the attempt row's startedAt — never
+    // from client state. A submission past the limit (+ network grace)
+    // closes the attempt as a timeout: nothing is graded, nothing is
+    // banked, no certificate can issue.
+    if (mode === 'cert') {
+      const elapsedSec = (Date.now() - attemptRow.startedAt.getTime()) / 1000
+      if (elapsedSec > CERT_TIME_LIMIT_SEC + CERT_DEADLINE_GRACE_SEC) {
+        await finishExamAttempt(actor, attemptRow.id, {
+          score: 0, total: 0, pbqScore: 0, pbqTotal: 0, passed: false, scaledScore: 0,
+          sections: { mcq: { got: 0, total: 0 }, pbq: { got: 0, total: 0 } },
+          topicBreakdown: [], durationSec: Math.round(elapsedSec),
+        }).catch(() => null)
+        return NextResponse.json({
+          ok: false,
+          code: 'cert-deadline',
+          message: `Certification time limit exceeded — the ${Math.round(CERT_TIME_LIMIT_SEC / 60)}-minute window is enforced server-side. This attempt is recorded as a timeout; start a new attempt.`,
+        }, { status: 409 })
+      }
     }
     try { served = JSON.parse(attemptRow.served) as ServedPaper } catch { served = null }
   }
