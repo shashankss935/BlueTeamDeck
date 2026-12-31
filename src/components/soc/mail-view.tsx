@@ -338,7 +338,7 @@ export function MailView() {
       `Subject: ${m.subject}`,
       `Message-ID: ${m.messageId}`,
       `Date: ${new Date(m.receivedAt).toUTCString()}`,
-      `X-SEG-Verdict: ${m.deliveryStatus}`,
+      `X-SEG-Disposition: ${m.deliveryStatus}`,
       m.attachments.length ? `X-Attachments: ${m.attachments.map((a) => a.name).join(', ')}` : null,
     ].filter(Boolean).join('\n')
   }

@@ -176,6 +176,12 @@ function profileKeyOf(inp: {
   if (has('bank change') || has('vendor-14')) return 'p2-bec-vendor-bank-change'
   if (has('callback verification') || has('approved by phone')) return 'p2-bec-deepfake-call'
   if (has('clickchain') || has('c2') || /correlated/.test(inp.deliveryStatus)) return 'p2-mail-endpoint-clickchain'
+  // ---------- 2025-2026 modern mail/malware lure classifiers ----------
+  if (has('verify you are human') || has('browser check') || has('captcha') || has('press win')) return 'clickfix-captcha-lure'
+  if (has('device code') || has('one-time device') || has('devicelogin')) return 'aitm-device-code-lure'
+  if (att('.svg') || (has('statement') && att('.htm'))) return 'svg-html-smuggling-lure'
+  if (att('.one') || att('.iso') || att('.img')) return 'onenote-iso-lure'
+  if ((has('teams') || has('zoom') || has('recording')) && /call|dial|\+1-|support/.test(subj + ' ' + inp.deliveryStatus)) return 'teams-callback-lure'
   return 'generic'
 }
 
@@ -236,6 +242,39 @@ function profileFor(key: string, d: string, first: string, rand: () => number, c
         P(`Your shipment DHL-${n(700000, 999999)} is on its way and scheduled for delivery within 2 business days.`),
         P('Track your parcel and confirm delivery preferences by opening the attached shipment details (shipment.html). Opening the file is enough — tracking opens automatically in your browser.'),
         S('DHL Express — do not reply to this automated message'),
+      ] }
+    case 'clickfix-captcha-lure':
+      return { blocks: [
+        P(`Hi ${first}, — automated browser verification paused access to the shared quarterly file until your session is confirmed.`),
+        P('Open the verification prompt, press Win+R, paste the confirmation command copied by the check box, and press Enter to finish browser verification.'),
+        L('Complete browser check', `https://${d}/human-check`),
+        NOTE('This check expires in 15 minutes. Keep the browser window open until confirmation finishes.'),
+        S('Document Access Desk — automated security gate'),
+      ] }
+    case 'aitm-device-code-lure':
+      return { blocks: [
+        P(`Hi ${first}, — your organization SSO sign-in requires a one-time device code before viewing the shared board folder.`),
+        L('Enter code Q7M4-K9P2 at the sign-in page to continue.', `https://${d}/devicelogin`),
+        NOTE('If you did not open the board folder on another device, wait for the code to expire in 10 minutes.'),
+        S('Identity & Access Notifications'),
+      ] }
+    case 'svg-html-smuggling-lure':
+      return { blocks: [
+        P('Please review the attached billing statement rendered in portable vector format for browser viewing.'),
+        P('If your preview pane stays blank, download the attached file and open it directly in Edge or Chrome to display the embedded invoice table.'),
+        S('Accounts Payable Notifications'),
+      ] }
+    case 'onenote-iso-lure':
+      return { blocks: [
+        P(`Hi ${first}, — the updated vendor remittance package is bundled in the attached archive for offline review.`),
+        P('Double-click the attached file to mount or view the contents, then open the included launch item to display the full worksheet.'),
+        S('Vendor Operations — document delivery'),
+      ] }
+    case 'teams-callback-lure':
+      return { blocks: [
+        P('A recorded Teams meeting summary and annual seat adjustment receipt are ready for review.'),
+        P(`If this seat adjustment looks unexpected, dial the conference billing desk at +1-555-01${n(10, 99)} with reference TM-${n(1000, 9999)}.`),
+        S('Collaboration Billing Support'),
       ] }
     case 'callback-phishing':
       return { blocks: [
@@ -601,17 +640,19 @@ function rawSource(msg: Omit<MailMessage, 'rawSource'> & { messageId?: string },
     return b.text
   }).join('\n\n')
 
+  const envFrom = e.envelopeFrom ? e.envelopeFrom.replace(/^.*</, '').replace(/>.*$/, '') : msg.from.replace(/^.*</, '').replace(/>.*$/, '')
+  const mailFromDom = /@([a-z0-9.-]+)/i.exec(envFrom)?.[1] ?? fromDom
   const head = [
-    `Return-Path: <${msg.from.replace(/^.*</, '').replace(/>.*$/, '')}>`,
+    `Return-Path: <${envFrom}>`,
     `Delivered-To: ${msg.to[0] ?? 'user@corp.example'}`,
-    `Received: from mail-out.${fromDom} (mail-out.${fromDom} [${srcIP ?? '203.0.113.' + (10 + Math.floor(rand() * 200))}])`,
-    `\tby mx-relay-2.corp.example with ESMTPS id ${qid};`,
-    `\t${date}`,
     `Received: from mx-relay-2.corp.example (mx-relay-2.corp.example [10.0.1.5])`,
     `\tby seg01.corp.example with ESMTP id ${qid}A;`,
+    `\t${date}`,
+    `Received: from mail-out.${mailFromDom} (mail-out.${mailFromDom} [${srcIP ?? '203.0.113.' + (10 + Math.floor(rand() * 200))}])`,
+    `\tby mx-relay-2.corp.example with ESMTPS id ${qid};`,
     `\t${dateMinus(1)}`,
     `Authentication-Results: seg01.corp.example;`,
-    `\tspf=${authTok(e.spf)} smtp.mailfrom=${fromDom};`,
+    `\tspf=${authTok(e.spf)} smtp.mailfrom=${mailFromDom};`,
     `\tdkim=${authTok(e.dkim)}${/^pass/i.test(e.dkim.trim()) ? ` header.d=${fromDom}` : ''};`,
     `\tdmarc=${authTok(e.dmarc)} header.from=${fromDom} policy.dmarc=${/p=(reject|quarantine|none)/i.exec(e.dmarc)?.[1] ?? 'none'}`,
     `X-Originating-IP: [${srcIP ?? 'unresolved'}]`,
@@ -623,7 +664,7 @@ function rawSource(msg: Omit<MailMessage, 'rawSource'> & { messageId?: string },
     `Date: ${dateMinus(2)}`,
     `Message-ID: ${msg.messageId ?? `<${qid}.${qid}@${fromDom}>`}`,
     `MIME-Version: 1.0`,
-    `X-SEG-Verdict: ${e.deliveryStatus}`,
+    `X-SEG-Disposition: ${e.deliveryStatus}`,
     msg.attachments.length ? `X-Attachments: ${msg.attachments.map((a) => a.name).join(', ')}` : null,
   ].filter(Boolean).join('\n')
 

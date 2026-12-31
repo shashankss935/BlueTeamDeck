@@ -45,11 +45,11 @@ export interface IntensitySpec {
 }
 
 export const INTENSITIES: Record<string, IntensitySpec> = {
-  calm:    { key: 'calm',    label: 'Calm',    desc: 'Quiet shift — mostly automation noise, rare campaigns',     alertEvery: [14000, 26000], noiseShare: 0.70, campaignChance: 0.045, burstChance: 0.030, repeatChance: 0.22, activityBias: 0.5 },
-  normal:  { key: 'normal',  label: 'Normal',  desc: 'Standard operations tempo — noise-heavy queue',             alertEvery: [7000, 14000],  noiseShare: 0.64, campaignChance: 0.060, burstChance: 0.050, repeatChance: 0.20, activityBias: 0.6 },
-  busy:    { key: 'busy',    label: 'Busy',    desc: 'High volume — prioritize ruthlessly through the noise',     alertEvery: [3500, 7000],   noiseShare: 0.56, campaignChance: 0.075, burstChance: 0.060, repeatChance: 0.18, activityBias: 0.7 },
-  advance: { key: 'advance', label: 'Advance', desc: 'Advanced adversaries hiding in a company-realistic queue', alertEvery: [2600, 5200],  noiseShare: 0.52, campaignChance: 0.045, burstChance: 0.035, repeatChance: 0.16, activityBias: 0.8 },
-  storm:   { key: 'storm',   label: 'Storm',   desc: 'Alert flood — incident-day conditions',                     alertEvery: [1600, 3600],   noiseShare: 0.40, campaignChance: 0.050, burstChance: 0.050, repeatChance: 0.14, activityBias: 0.4 },
+  calm:    { key: 'calm',    label: 'Calm',    desc: 'Quiet shift — mostly automation noise, rare campaigns',     alertEvery: [14000, 26000], noiseShare: 0.70, campaignChance: 0.045, burstChance: 0.030, repeatChance: 0.09, activityBias: 0.5 },
+  normal:  { key: 'normal',  label: 'Normal',  desc: 'Standard operations tempo — noise-heavy queue',             alertEvery: [7000, 14000],  noiseShare: 0.64, campaignChance: 0.060, burstChance: 0.050, repeatChance: 0.08, activityBias: 0.6 },
+  busy:    { key: 'busy',    label: 'Busy',    desc: 'High volume — prioritize ruthlessly through the noise',     alertEvery: [3500, 7000],   noiseShare: 0.56, campaignChance: 0.075, burstChance: 0.060, repeatChance: 0.07, activityBias: 0.7 },
+  advance: { key: 'advance', label: 'Advance', desc: 'Advanced adversaries hiding in a company-realistic queue', alertEvery: [2600, 5200],  noiseShare: 0.52, campaignChance: 0.045, burstChance: 0.035, repeatChance: 0.06, activityBias: 0.8 },
+  storm:   { key: 'storm',   label: 'Storm',   desc: 'Alert flood — incident-day conditions',                     alertEvery: [1600, 3600],   noiseShare: 0.40, campaignChance: 0.050, burstChance: 0.050, repeatChance: 0.05, activityBias: 0.4 },
 }
 
 /** v58: the tier a fresh installation trains at (unchanged by v59). */

@@ -148,52 +148,106 @@ function tickHex(kind: number, tickIndex: number, salt: number, len: number): st
 
 // ---------------- anomaly windows (time-derived) ----------------
 
-/** Is `t` inside a deterministic anomaly window? One window per
- *  ANOMALY_EVERY_MS of wall time, ANOMALY_LEN_MS long. Derived from
- *  the absolute wall clock, so every isolate agrees. */
-function inAnomalyWindow(t: number): boolean {
-  const phase = t % ANOMALY_EVERY_MS
-  return phase < ANOMALY_LEN_MS
+type AnomalyFlavor = 'ddos-syn' | 'egress-exfil' | 'beacon-pulse'
+
+/** Hash-jittered anomaly window inside each 6-minute bucket, cycling 3
+ *  distinct network anomaly behaviors so graphs aren't robotic clocks. */
+function anomalyAt(t: number): { active: boolean; flavor: AnomalyFlavor } {
+  const bucket = Math.floor(t / ANOMALY_EVERY_MS)
+  const startOffset = tickRR(3, bucket, 7, 30_000, ANOMALY_EVERY_MS - ANOMALY_LEN_MS - 15_000)
+  const phase = t - bucket * ANOMALY_EVERY_MS
+  const active = phase >= startOffset && phase < startOffset + ANOMALY_LEN_MS
+  const flavor: AnomalyFlavor = (['ddos-syn', 'egress-exfil', 'beacon-pulse'] as const)[bucket % 3]
+  return { active, flavor }
 }
 
 // ---------------- log lines (engine formats, deterministic) ----------------
 
 const LOG_SOURCES = ['firewall', 'dns', 'proxy', 'windows', 'edr', 'ids'] as const
+const CORP_DNS = [
+  'cdn.jsdelivr.net', 'fonts.gstatic.com', 'api.github.com', 's3.amazonaws.com',
+  'update.microsoft.com', 'login.microsoftonline.com', 'graph.microsoft.com',
+  'ocsp.digicert.com', 'ntp.ubuntu.com', 'api.datadoghq.com', 'slack.com',
+  'okta.corp.example', 'confluence.corp.example', 'git.corp.example', 'artifacts.corp.example',
+] as const
+const EDR_PROCS = [
+  'chrome.exe', 'msedge.exe', 'Code.exe', 'outlook.exe', 'OneDrive.exe',
+  'node.exe', 'python3', 'git.exe', 'svchost.exe', 'conhost.exe', 'Teams.exe',
+] as const
 
-/** Deterministic log line for a tick slot — the ENGINE's makeLogLine
- *  shapes verbatim (network-view's parsers regex-match them). */
+/** Deterministic log line for a tick slot — preserves the ENGINE's exact
+ *  parser shapes (`src=…dst=…`, `qname=`, `[1:…:…] … -> …`) with realistic
+ *  corporate baseline ratios (97% benign DNS, varied egress/east-west). */
 function logLineAt(tickIndex: number, t: number): LogLineWire {
   const src = tickPick(2, tickIndex, 21, LOG_SOURCES)
   const ts = new Date(t).toISOString().replace('T', ' ').substring(11, 19)
+  const anom = anomalyAt(t)
   let text = ''
   let level = 'info'
   switch (src) {
-    case 'firewall':
-      text = `${ts} fw-edge-${tickRR(2, tickIndex, 22, 1, 2)} DENY src=${tickPick(2, tickIndex, 23, EXTERNAL_IPS)}:${tickRR(2, tickIndex, 24, 40000, 65000)} dst=${tickPick(2, tickIndex, 25, INTERNAL_IPS)}:${tickPick(2, tickIndex, 26, [22, 23, 445, 3389, 5900])} proto=tcp rule=BLOCK-INBOUND-BAD-GEO count=${tickRR(2, tickIndex, 27, 1, 30)}`
-      break
-    case 'dns': {
-      const qnames = ['cdn.jsdelivr.net', 'fonts.gstatic.com', 'api.github.com', 's3.amazonaws.com', 'update.microsoft.com', 'ocsp.digicert.com', 'ntp.ubuntu.com', ...MALICIOUS_DOMAINS]
-      text = `${ts} resolver qname=${tickPick(2, tickIndex, 28, qnames)} qtype=${tickPick(2, tickIndex, 29, ['A', 'AAAA', 'HTTPS'])} rcode=NOERROR client=${tickPick(2, tickIndex, 30, INTERNAL_IPS)}`
+    case 'firewall': {
+      const mode = tickRR(2, tickIndex, 22, 1, 10)
+      if (mode <= 4 || (anom.active && anom.flavor === 'ddos-syn' && mode <= 7)) {
+        text = `${ts} fw-edge-${tickRR(2, tickIndex, 220, 1, 2)} DENY src=${tickPick(2, tickIndex, 23, EXTERNAL_IPS)}:${tickRR(2, tickIndex, 24, 40000, 65000)} dst=${tickPick(2, tickIndex, 25, INTERNAL_IPS)}:${tickPick(2, tickIndex, 26, [22, 23, 445, 3389, 5900, 8443])} proto=tcp rule=${tickPick(2, tickIndex, 260, ['BLOCK-INBOUND-SCAN', 'BLOCK-INBOUND-BAD-GEO', 'DENY-EDGE-ADMIN'])} count=${anom.active && anom.flavor === 'ddos-syn' ? tickRR(2, tickIndex, 27, 45, 220) : tickRR(2, tickIndex, 27, 1, 30)}`
+      } else if (mode <= 8) {
+        const port = tickPick(2, tickIndex, 261, [443, 53, 123, 587])
+        const proto = port === 443 ? tickPick(2, tickIndex, 262, ['tcp', 'udp']) : port === 587 ? 'tcp' : 'udp'
+        text = `${ts} fw-edge-${tickRR(2, tickIndex, 220, 1, 2)} ALLOW src=${tickPick(2, tickIndex, 25, INTERNAL_IPS)}:${tickRR(2, tickIndex, 24, 40000, 65000)} dst=${tickPick(2, tickIndex, 23, EXTERNAL_IPS)}:${port} proto=${proto} rule=ALLOW-CORP-EGRESS count=${tickRR(2, tickIndex, 27, 1, 12)}`
+      } else {
+        const act = tickRR(2, tickIndex, 263, 1, 4) === 1 ? 'DENY' : 'ALLOW'
+        text = `${ts} fw-core-1 ${act} src=${tickPick(2, tickIndex, 25, INTERNAL_IPS)}:${tickRR(2, tickIndex, 24, 49152, 65000)} dst=${tickPick(2, tickIndex, 250, INTERNAL_IPS)}:${tickPick(2, tickIndex, 264, [445, 5985, 3389, 22, 5432, 6379])} proto=tcp rule=EAST-WEST-SEG count=${tickRR(2, tickIndex, 27, 1, 8)}`
+      }
       break
     }
-    case 'proxy':
-      text = `${ts} proxy ALLOW user=${tickPick(2, tickIndex, 31, USERNAMES)} host=${tickPick(2, tickIndex, 32, WORKSTATIONS)} url=https://${tickPick(2, tickIndex, 33, ['teams.microsoft.com', 'slack.com', 'figma.com', 'confluence.corp.example', 'jenkins.corp.example', 'cloud.example'])}/${tickHex(2, tickIndex, 34, 4)} cat=productive risk=low bytes=${tickRR(2, tickIndex, 35, 2000, 900000)}`
+    case 'dns': {
+      const suspiciousPct = anom.active && anom.flavor !== 'ddos-syn' ? 18 : 3
+      const suspicious = tickRR(2, tickIndex, 280, 1, 100) <= suspiciousPct
+      const qname = suspicious ? tickPick(2, tickIndex, 28, MALICIOUS_DOMAINS) : tickPick(2, tickIndex, 28, CORP_DNS)
+      const qtype = suspicious ? tickPick(2, tickIndex, 29, ['A', 'TXT', 'AAAA']) : tickPick(2, tickIndex, 29, ['A', 'AAAA', 'HTTPS', 'SRV', 'PTR', 'TXT'])
+      const rcode = suspicious ? tickPick(2, tickIndex, 290, ['NOERROR', 'NXDOMAIN']) : (tickRR(2, tickIndex, 291, 1, 100) <= 6 ? 'NXDOMAIN' : 'NOERROR')
+      if (suspicious) level = 'warn'
+      text = `${ts} resolver qname=${qname} qtype=${qtype} rcode=${rcode} client=${tickPick(2, tickIndex, 30, INTERNAL_IPS)}`
       break
+    }
+    case 'proxy': {
+      const cat = anom.active && anom.flavor === 'egress-exfil' && tickRR(2, tickIndex, 330, 1, 10) <= 3
+        ? tickPick(2, tickIndex, 331, ['newly-registered-domain', 'cloud-storage'])
+        : tickPick(2, tickIndex, 332, ['productive', 'cdn', 'software-update', 'ai-assistant', 'cloud-storage'])
+      const action = cat === 'newly-registered-domain' ? 'DENY' : 'ALLOW'
+      const status = action === 'DENY' ? 403 : tickPick(2, tickIndex, 333, [200, 200, 204, 302, 429])
+      const risk = cat === 'newly-registered-domain' ? 'high' : cat === 'ai-assistant' || cat === 'cloud-storage' ? 'medium' : 'low'
+      const method = tickPick(2, tickIndex, 334, ['GET', 'GET', 'POST', 'PUT', 'CONNECT'])
+      const host = cat === 'newly-registered-domain'
+        ? tickPick(2, tickIndex, 33, MALICIOUS_DOMAINS)
+        : tickPick(2, tickIndex, 33, ['teams.microsoft.com', 'slack.com', 'figma.com', 'confluence.corp.example', 'jenkins.corp.example', 'api.github.com', 'chatgpt.com'])
+      const bytes = anom.active && anom.flavor === 'egress-exfil' && method === 'POST'
+        ? tickRR(2, tickIndex, 35, 8_000_000, 65_000_000)
+        : tickRR(2, tickIndex, 35, 1200, 950000)
+      if (risk === 'high') level = 'warn'
+      text = `${ts} proxy ${action} method=${method} status=${status} user=${tickPick(2, tickIndex, 31, USERNAMES)} host=${tickPick(2, tickIndex, 32, WORKSTATIONS)} url=https://${host}/${tickHex(2, tickIndex, 34, 4)} cat=${cat} risk=${risk} bytes=${bytes}`
+      break
+    }
     case 'windows': {
       const variants = [
-        `${ts} 4624 An account logged on: ${tickPick(2, tickIndex, 36, USERNAMES)} logon=Interactive src=${tickPick(2, tickIndex, 37, INTERNAL_IPS)} proc=winlogon.exe`,
+        `${ts} 4624 An account logged on: ${tickPick(2, tickIndex, 36, USERNAMES)} logon=${tickPick(2, tickIndex, 360, ['Interactive', 'Network', 'RemoteInteractive', 'Unlock'])} src=${tickPick(2, tickIndex, 37, INTERNAL_IPS)} proc=winlogon.exe`,
         `${ts} 4634 Logoff: ${tickPick(2, tickIndex, 38, USERNAMES)}`,
-        `${ts} 4688 New process: C:\\Windows\\System32\\svchost.exe -k netsvcs by SYSTEM`,
+        `${ts} 4688 New process: C:\\Windows\\System32\\${tickPick(2, tickIndex, 380, ['svchost.exe -k netsvcs', 'conhost.exe 0xffffffff', 'taskhostw.exe', 'backgroundTaskHost.exe'])} by ${tickPick(2, tickIndex, 381, ['SYSTEM', tickPick(2, tickIndex, 382, USERNAMES)])}`,
         `${ts} 4776 Computer attempted to validate credentials ${tickPick(2, tickIndex, 39, USERNAMES)} NTLM`,
+        `${ts} 4769 Kerberos service ticket requested: ${tickPick(2, tickIndex, 390, USERNAMES)} enc=${tickPick(2, tickIndex, 391, ['0x12', '0x17'])}`,
       ]
       text = tickPick(2, tickIndex, 40, variants)
       break
     }
-    case 'edr':
-      text = `${ts} edr host=${tickPick(2, tickIndex, 41, WORKSTATIONS)} sig= BehavioralIdle low-risk hash=${tickHex(2, tickIndex, 42, 32)} proc=chrome.exe action=allow score=${tickRR(2, tickIndex, 43, 1, 29)}`
+    case 'edr': {
+      const proc = tickPick(2, tickIndex, 410, EDR_PROCS)
+      const isAudit = tickRR(2, tickIndex, 411, 1, 20) === 1
+      const action = isAudit ? 'audit' : 'allow'
+      const sig = isAudit ? 'ScriptPolicyCheck' : 'BehavioralIdle'
+      text = `${ts} edr host=${tickPick(2, tickIndex, 41, WORKSTATIONS)} sig=${sig} risk=${isAudit ? 'medium' : 'low'} hash=${tickHex(2, tickIndex, 42, 32)} proc=${proc} action=${action} score=${isAudit ? tickRR(2, tickIndex, 43, 30, 58) : tickRR(2, tickIndex, 43, 1, 24)}`
       break
+    }
     case 'ids':
-      text = `${ts} ids [1:${tickRR(2, tickIndex, 44, 2000000, 2300000)}:${tickRR(2, tickIndex, 45, 1, 9)}] ET INFO ${tickPick(2, tickIndex, 46, ['TLS SNI observed', 'JA3 hash observed', 'User-Agent observed'])} ${tickPick(2, tickIndex, 47, EXTERNAL_IPS)} -> ${tickPick(2, tickIndex, 48, INTERNAL_IPS)}`
+      text = `${ts} ids [1:${tickRR(2, tickIndex, 44, 2000000, 2300000)}:${tickRR(2, tickIndex, 45, 1, 9)}] ET INFO ${tickPick(2, tickIndex, 46, ['TLS SNI observed', 'JA3 hash observed', 'User-Agent observed', 'QUIC initial packet'])} ${tickPick(2, tickIndex, 47, EXTERNAL_IPS)} -> ${tickPick(2, tickIndex, 48, INTERNAL_IPS)}`
       level = 'info'
       break
   }
@@ -205,29 +259,29 @@ function logLineAt(tickIndex: number, t: number): LogLineWire {
 /** The walk is ANCHORED to the absolute tick grid: tick i's sample is
  *  always "baseline advanced WALK_ANCHOR deterministic steps keyed to
  *  i" — a pure function of the tick index, never of when the caller
- *  asked. Consequences: any isolate (or a cold-booted one) computes
- *  bit-identical values for the same tick; overlapping regions of
- *  consecutive snapshots match exactly (no visual jumps between
- *  polls); and no per-instance state exists at all. WALK_ANCHOR is
- *  large enough that the mean-reverting walk has settled near its
- *  long-run distribution, so a fresh window mid-history looks lived-in
- *  instead of starting from the baseline. */
+ *  asked. */
 const WALK_ANCHOR = 240
 
 /** Pure: the net sample + conns for absolute tick index i. */
 function netTickAt(i: number): NetTickWire {
   const t = i * NET_TICK_MS
-  const anomaly = inAnomalyWindow(t)
+  const anom = anomalyAt(t)
+  const anomaly = anom.active
   const profile = anomaly
-    ? { ...LAB_TRAFFIC_PROFILE, attackMultiplier: 6 }
+    ? {
+        ...LAB_TRAFFIC_PROFILE,
+        attackMultiplier: anom.flavor === 'ddos-syn' ? 6 : anom.flavor === 'egress-exfil' ? 3 : 2,
+      }
     : LAB_TRAFFIC_PROFILE
   let cur = baselineSample(LAB_TRAFFIC_PROFILE)
-  let conns = 1800
+  let conns = anomaly && anom.flavor === 'ddos-syn' ? 3600 : anomaly && anom.flavor === 'egress-exfil' ? 2150 : 1800
   for (let k = 0; k < WALK_ANCHOR; k++) {
-    const driftIn = tickRR(1, i, 100 + k, -80, 80)
-    const driftOut = tickRR(1, i, 200 + k, -60, 60)
+    const driftIn = anomaly && anom.flavor === 'egress-exfil' ? tickRR(1, i, 100 + k, -40, 40) : tickRR(1, i, 100 + k, -80, 80)
+    const driftOut = anomaly && anom.flavor === 'egress-exfil' ? tickRR(1, i, 200 + k, 20, 140) : tickRR(1, i, 200 + k, -60, 60)
     cur = stepTraffic(cur, profile, anomaly, { in: driftIn, out: driftOut })
-    conns = Math.max(900, Math.min(2400, Math.round(conns + tickRR(1, i, 300 + k, -140, 140))))
+    const cap = anomaly && anom.flavor === 'ddos-syn' ? 6200 : 2600
+    const floor = anomaly && anom.flavor === 'ddos-syn' ? 2400 : 900
+    conns = Math.max(floor, Math.min(cap, Math.round(conns + tickRR(1, i, 300 + k, -140, 140))))
   }
   return { t, inMbps: cur.inMbps, outMbps: cur.outMbps, pps: cur.pps, conns, anomaly }
 }

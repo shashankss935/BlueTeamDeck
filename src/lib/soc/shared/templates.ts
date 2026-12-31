@@ -886,7 +886,7 @@ const ATTACK_TEMPLATES: AlertTemplate[] = [
       description: `Gateway retrospective sweep identified a credential-phishing campaign ("Urgent: verify your mailbox") delivered to ${recipientCount} internal mailboxes from a single sender infrastructure. Web proxy correlation shows ${clickCount} users actually navigated to the credential page, and 1 user's session submitted a POST (likely credentials) to the look-alike domain ${d} before the block.`,
       srcIP: ext(ctx), dstIP: int(ctx), srcPort: eport(), dstPort: 443, protocol: 'HTTPS',
       hostname: 'mail-gateway', username: victimUser,
-      rawLog: `ts=${logTs(4)} seg campaign_sweep sender="it-notifications@${d}" subject="Urgent: verify your mailbox" recipients=${recipientCount} delivered_before_verdict=true | proxy_clicks=${clickCount} users cred_submit=1 user=${victimUser} url="https://${d}/login" ti=[OpenPhish:credential harvesting] spf=fail dmarc=fail purge="in progress (policies)"`,
+      rawLog: `ts=${logTs(4)} seg campaign_sweep sender="it-notifications@${d}" subject="Urgent: verify your mailbox" recipients=${recipientCount} delivered_pre_quarantine=true | proxy_clicks=${clickCount} users cred_submit=1 user=${victimUser} url="https://${d}/login" ti=[OpenPhish:credential harvesting] spf=fail dmarc=fail purge="in progress (policies)"`,
       mitreId: 'T1566', mitreName: 'Phishing', mitreTactic: 'Initial Access',
       groundTruth: 'True Positive',
       triageGuide: 'L1 blocks the link; the real work is the blast radius: enumerate every recipient (gateway trace), every clicker (proxy logs for the URL), and — critical — the cred submitter, whose password must be treated as burned. Purge the mail and watch those accounts for foreign sign-ins.',

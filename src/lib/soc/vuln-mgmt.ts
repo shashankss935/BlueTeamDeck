@@ -167,6 +167,31 @@ export const VM_ASSETS: VmAsset[] = [
     kind: 'Forward proxy', zone: 'external', tier: 'Tier-1', ownerTeam: 'Infra & Network',
     internetFacing: true, credential: 'agent', tags: ['proxy', 'perimeter', 'egress'], lastScanDaysAgo: 1,
   },
+  {
+    id: 'ai-inference-01', hostname: 'ai-inference-01', ip: '10.40.8.20', os: 'Ubuntu 22.04 / vLLM + MCP gateway', osFamily: 'linux',
+    kind: 'AI inference / MCP server', zone: 'infra', tier: 'Tier-1', ownerTeam: 'Cloud Platform',
+    internetFacing: false, credential: 'credentialed', tags: ['ai', 'mcp', 'llm'], lastScanDaysAgo: 3,
+  },
+  {
+    id: 'k8s-api-01', hostname: 'k8s-api-01', ip: '10.40.1.5', os: 'Ubuntu 22.04 / kube-apiserver + ingress-nginx', osFamily: 'linux',
+    kind: 'Kubernetes control plane / ingress', zone: 'infra', tier: 'Tier-0', ownerTeam: 'Cloud Platform',
+    internetFacing: true, credential: 'credentialed', tags: ['k8s', 'ingress', 'tier0'], lastScanDaysAgo: 4,
+  },
+  {
+    id: 'idp-connector-01', hostname: 'idp-connector-01', ip: '10.20.1.18', os: 'Windows Server 2022 / Entra Connect', osFamily: 'windows',
+    kind: 'Identity federation / RMM relay', zone: 'core', tier: 'Tier-0', ownerTeam: 'Infra & Network',
+    internetFacing: true, credential: 'agent', tags: ['identity', 'rmm', 'tier0'], lastScanDaysAgo: 6,
+  },
+  {
+    id: 'cicd-registry-01', hostname: 'cicd-registry-01', ip: '10.30.3.20', os: 'Ubuntu 22.04 / Harbor + Actions runner', osFamily: 'linux',
+    kind: 'Artifact registry / CI runner', zone: 'devops', tier: 'Tier-1', ownerTeam: 'AppSec Engineering',
+    internetFacing: false, credential: 'credentialed', tags: ['ci', 'supply-chain'], lastScanDaysAgo: 8,
+  },
+  {
+    id: 'ot-hmi-01', hostname: 'ot-hmi-01', ip: '10.60.2.15', os: 'Linux / Modbus gateway (SCADA HMI)', osFamily: 'appliance',
+    kind: 'OT / ICS HMI gateway', zone: 'core', tier: 'Tier-1', ownerTeam: 'Infra & Network',
+    internetFacing: false, credential: 'uncredentialed', tags: ['ot', 'ics', 'modbus'], lastScanDaysAgo: 19,
+  },
 ]
 
 export const VM_SCANNERS: VmScanner[] = [
@@ -545,6 +570,71 @@ export const VM_CHECKS: VmCheck[] = [
     references: ['https://httpd.apache.org/security/vulnerabilities.html'],
     pluginOutput: ['Plugin 197652 (family: Web Server)', 'Detected on : {host} ({ip})', 'Evidence    : httpd 2.4.62, mod_rewrite loaded', 'Risk        : RCE via crafted rewrite patterns'],
   },
+  // ---- 2024-2026 enterprise / AI / K8s / OT additions ----
+  {
+    id: 'openssh-regresshion', family: 'Remote Access', cve: 'CVE-2024-6387',
+    title: 'OpenSSH regreSSHion signal handler race (unauthenticated root RCE)',
+    description: 'Race condition in OpenSSH sshd SIGALRM handler on glibc Linux systems allows unauthenticated remote code execution as root over TCP/22.',
+    solution: 'Upgrade OpenSSH to 9.8p1+ (or vendor backport) and restrict SSH ingress to the bastion/VPN subnet.', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H', epss: 67, epssTrend: 'stable', exploitMaturity: 'POC', cwe: 'CWE-362', publishedDaysAgo: 185,
+    references: ['https://nvd.nist.gov/vuln/detail/CVE-2024-6387'],
+    pluginOutput: ['Plugin 201304 (family: SSH)', 'Detected on : {host} ({ip}:{port})', 'Installed   : OpenSSH 8.9p1', 'Fixed in    : 9.8p1 / vendor backport', 'Evidence    : vulnerable sshd banner exposed to network'],
+  },
+  {
+    id: 'xz-utils-backdoor', family: 'Supply Chain', cve: 'CVE-2024-3094',
+    title: 'XZ Utils compromised liblzma SSH backdoor (supply chain)',
+    description: 'Malicious code inserted into upstream xz/liblzma 5.6.0–5.6.1 hooks OpenSSH authentication via systemd linkage. Credentialed package inventory required to confirm build.',
+    solution: 'Downgrade/rebuild xz-utils to clean 5.4.x or verified distro package, rotate SSH host keys and admin credentials, and audit CI build provenance.', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H', epss: 88, epssTrend: 'stable', kev: false, exploitMaturity: 'Weaponized', cwe: 'CWE-506', publishedDaysAgo: 260,
+    credentialedOnly: true,
+    references: ['https://nvd.nist.gov/vuln/detail/CVE-2024-3094'],
+    pluginOutput: ['Plugin 193888 (family: Supply Chain)', 'Detected on : {host} ({ip})', 'Evidence    : liblzma 5.6.0 package signature mismatch (local RPM/dpkg audit)', 'Risk        : pre-auth remote SSH authentication bypass'],
+  },
+  {
+    id: 'screenconnect-authbypass', family: 'RMM & Identity', cve: 'CVE-2024-1709',
+    title: 'ConnectWise ScreenConnect SetupWizard authentication bypass',
+    description: 'Path-traversal authentication bypass lets remote unauthenticated attackers re-run SetupWizard and create a new administrator account on the RMM relay.',
+    solution: 'Upgrade ScreenConnect to 23.9.8+ immediately, audit User.xml for rogue admins, and inspect recent remote sessions.', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H', epss: 97, epssTrend: 'stable', kev: true, kevSince: '2024-02-22', exploitMaturity: 'Weaponized', cwe: 'CWE-288', publishedDaysAgo: 310,
+    references: ['https://nvd.nist.gov/vuln/detail/CVE-2024-1709'],
+    pluginOutput: ['Plugin 192441 (family: RMM)', 'Detected on : {host} ({ip}:{port})', 'Installed   : ScreenConnect 23.9.7', 'Fixed in    : 23.9.8', 'Evidence    : /SetupWizard.aspx/ trailing-slash bypass accepted'],
+  },
+  {
+    id: 'ivanti-csa-2025', family: 'VPN & Firewall', cve: 'CVE-2025-0282',
+    title: 'Ivanti Connect Secure stack-based buffer overflow (unauthenticated RCE)',
+    description: 'Pre-auth stack buffer overflow exploited in the wild for initial access and persistent webshell deployment on VPN gateways.',
+    solution: 'Apply fixed Ivanti Connect Secure build and run external Integrity Checker Tool plus full credential rotation.', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H', epss: 95, epssTrend: 'rising', kev: true, kevSince: '2025-01-08', exploitMaturity: 'Weaponized', cwe: 'CWE-121', publishedDaysAgo: 120,
+    references: ['https://nvd.nist.gov/vuln/detail/CVE-2025-0282'],
+    pluginOutput: ['Plugin 214011 (family: Firewalls)', 'Detected on : {host} ({ip}:{port})', 'Evidence    : vulnerable Connect Secure version header + ICT recommended', 'Notes       : active exploitation reported in the wild'],
+  },
+  {
+    id: 'ingress-nginx-nightmare', family: 'Container & Kernel', cve: 'CVE-2025-1974',
+    title: 'Kubernetes ingress-nginx admission controller RCE (IngressNightmare)',
+    description: 'Unauthenticated admission-review request injection into ingress-nginx allows arbitrary code execution with cluster-wide Secret read permissions.',
+    solution: 'Upgrade ingress-nginx to 1.11.5 / 1.12.1+, block external reachability to the validating admission webhook port 8443, and rotate cluster Secrets.', solutionType: 'patch',
+    vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H', epss: 91, epssTrend: 'rising', exploitMaturity: 'Weaponized', cwe: 'CWE-94', publishedDaysAgo: 60,
+    references: ['https://nvd.nist.gov/vuln/detail/CVE-2025-1974'],
+    pluginOutput: ['Plugin 219402 (family: Kubernetes)', 'Detected on : {host} ({ip}:{port})', 'Installed   : ingress-nginx v1.11.2', 'Fixed in    : v1.11.5 / v1.12.1', 'Evidence    : admission webhook reachable without mTLS restriction'],
+  },
+  {
+    id: 'mcp-unauth-tool-server', family: 'AI Infrastructure',
+    title: 'Unauthenticated AI MCP tool gateway exposes internal tool execution',
+    description: 'Policy finding: internal Model Context Protocol (MCP) server binds to all interfaces without OAuth/mTLS token validation, exposing shell and repo-read tools to any lateral host.',
+    solution: 'Require per-client bearer tokens or mTLS, restrict tool allowlists to least privilege, and isolate ai-inference-01 behind the internal API gateway.', solutionType: 'config',
+    policy: { cvss: 9.1, severity: 'Critical' }, epss: 74, epssTrend: 'rising', exploitMaturity: 'POC', cwe: 'CWE-306', publishedDaysAgo: 28,
+    references: ['https://owasp.org/www-project-top-10-for-large-language-model-applications/'],
+    pluginOutput: ['Plugin 900412 (family: AI Policy)', 'Detected on : {host} ({ip}:{port})', 'Evidence    : GET /mcp/tools/list returned 200 without Authorization header', 'Risk        : prompt-injection or lateral pivot invokes privileged tools'],
+  },
+  {
+    id: 'ot-modbus-unauth-write', family: 'OT / ICS',
+    title: 'Modbus TCP write commands reachable without gateway allowlist',
+    description: 'Policy finding: OT HMI gateway accepts Modbus TCP function codes 0x05/0x06/0x10 (coil/register write) from the corporate VLAN without engineering-station IP allowlisting.',
+    solution: 'Segment TCP/502 into the OT Purdue cell zone, allowlist only approved engineering stations, and set read-only proxy rules for historians.', solutionType: 'config',
+    policy: { cvss: 8.6, severity: 'High' }, exploitMaturity: 'POC', cwe: 'CWE-284', publishedDaysAgo: 45,
+    references: ['https://www.cisa.gov/topics/industrial-control-systems'],
+    pluginOutput: ['Plugin 900518 (family: OT Policy)', 'Detected on : {host} ({ip}:{port})', 'Evidence    : TCP/502 reachable from corporate VLAN; write-filter policy absent', 'Risk        : unauthorized PLC setpoint or firmware manipulation'],
+  },
 ]
 
 // ---------------- finding matrix ----------------
@@ -661,6 +751,20 @@ const MATRIX: MatrixEntry[] = [
     credentialedOnly: true },
   { asset: 'k8s-node-01', check: 'arctic-lan-authbypass', port: 'n/a', proto: '—', ageDays: 0, status: 'Open', dormant: true,
     credentialedOnly: true },
+  // ---- 2024-2026 AI / K8s / Supply-Chain / RMM / OT findings ----
+  { asset: 'bastion-01', check: 'openssh-regresshion', port: '22', proto: 'tcp', ageDays: 14, status: 'Open',
+    activity: [[14, 'system', 'Discovered by perimeter-scanner-01 — verify whether distro backport applied before escalating']] },
+  { asset: 'cicd-registry-01', check: 'xz-utils-backdoor', port: '22', proto: 'tcp', ageDays: 0, status: 'Open', dormant: true, credentialedOnly: true },
+  { asset: 'idp-connector-01', check: 'screenconnect-authbypass', port: '8040', proto: 'tcp', ageDays: 3, status: 'Open',
+    activity: [[3, 'system', 'Discovered by core-scanner-02 — CRITICAL KEV: internet-facing RMM relay']] },
+  { asset: 'vpn-gateway-02', check: 'ivanti-csa-2025', port: '443', proto: 'tcp', ageDays: 5, status: 'Open',
+    activity: [[5, 'system', 'Discovered by perimeter-scanner-01 — KEV active exploitation reported']] },
+  { asset: 'k8s-api-01', check: 'ingress-nginx-nightmare', port: '8443', proto: 'tcp', ageDays: 6, status: 'Open',
+    activity: [[6, 'system', 'Discovered by core-scanner-02 — admission webhook reachable outside control plane']] },
+  { asset: 'ai-inference-01', check: 'mcp-unauth-tool-server', port: '8765', proto: 'tcp', ageDays: 2, status: 'Open',
+    activity: [[2, 'system', 'Discovered by core-scanner-02 policy check — MCP tool list exposed without auth']] },
+  { asset: 'ot-hmi-01', check: 'ot-modbus-unauth-write', port: '502', proto: 'tcp', ageDays: 18, status: 'Assigned', assignedTo: 'Infra & Network',
+    activity: [[18, 'system', 'Discovered by core-scanner-02 OT policy audit'], [16, 'automation', 'Assigned to Infra & Network (OT segmentation review)']] },
 ]
 
 // ---------------- generated finding model ----------------

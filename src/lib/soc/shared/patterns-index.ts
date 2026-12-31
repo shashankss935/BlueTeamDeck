@@ -92,6 +92,9 @@ import { L1L2_WAVE5_PATTERNS } from './patterns-l1l2-wave5'
 // joins, PLC firmware, DC tailgate clusters, SIP hijack, reefer cold
 // chain). Honest Tenable attribution lands for Vulnerability Management.
 import { L1L2_WAVE6_PATTERNS } from './patterns-l1l2-wave6'
+// Wave 7 — 2025-2026 modern SOC & severity-truth balancing wave: 36 new
+// patterns (18 stories × TP + benign twin). Bank: 887 -> 923 templates.
+import { L1L2_WAVE7_PATTERNS } from './patterns-l1l2-wave7'
 
 /** the complete v104 tiered pattern catalogue, in tier order */
 export const TIERED_PATTERN_SPECS: PatternSpec[] = [
@@ -108,6 +111,7 @@ export const TIERED_PATTERN_SPECS: PatternSpec[] = [
   ...L1L2_WAVE4_PATTERNS,
   ...L1L2_WAVE5_PATTERNS,
   ...L1L2_WAVE6_PATTERNS,
+  ...L1L2_WAVE7_PATTERNS,
   ...L3_PATTERNS_A,
   ...L3_PATTERNS_B,
 ]

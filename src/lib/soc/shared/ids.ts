@@ -892,36 +892,58 @@ export function isoMinus(iso: string, sec: number): string {
 
 // ---------- realistic address pools (strictly RFC 5737 documentation ranges) ----------
 export const INTERNAL_IPS = [
-  '10.0.1.15', '10.0.1.22', '10.0.2.10', '10.0.2.55', '10.0.3.100',
-  '192.168.1.10', '192.168.1.50', '192.168.2.25', '172.16.0.10', '172.16.0.55',
+  '10.0.1.15', '10.0.1.22', '10.0.1.48', '10.0.1.87', '10.0.2.10', '10.0.2.55',
+  '10.0.2.114', '10.0.3.100', '10.0.3.142', '10.0.4.19', '10.0.4.63', '10.10.1.12',
+  '10.10.2.34', '10.10.5.78', '10.20.1.10', '10.20.2.21', '10.20.4.5', '10.20.8.13',
+  '10.30.2.4', '10.30.3.12', '10.40.1.11', '10.40.1.12', '10.50.1.44', '10.50.2.88',
+  '192.168.1.10', '192.168.1.50', '192.168.2.25', '192.168.10.14', '172.16.0.10', '172.16.0.55',
 ] as const
 
 export const EXTERNAL_IPS = [
   '203.0.113.45', '198.51.100.22', '192.0.2.34', '203.0.113.99', '198.51.100.17',
   '192.0.2.66', '203.0.113.15', '198.51.100.91', '192.0.2.201', '203.0.113.103',
   '203.0.113.88', '192.0.2.77', '198.51.100.201', '203.0.113.54', '192.0.2.107',
+  '203.0.113.12', '203.0.113.28', '203.0.113.67', '203.0.113.118', '203.0.113.144',
+  '203.0.113.176', '203.0.113.209', '198.51.100.8', '198.51.100.41', '198.51.100.63',
+  '198.51.100.119', '198.51.100.148', '198.51.100.174', '198.51.100.233', '192.0.2.19',
+  '192.0.2.52', '192.0.2.89', '192.0.2.131', '192.0.2.164', '192.0.2.188', '192.0.2.240',
 ] as const
 
 export const HOSTNAMES = [
   'prod-web-01', 'prod-web-02', 'db-server-01', 'db-server-02', 'mail-gateway',
   'dc-01', 'dc-02', 'vpn-gateway', 'file-server-01', 'app-server-03',
   'bastion-host', 'monitoring-01', 'ci-runner-02', 'k8s-node-05', 'api-gateway-01',
-  'hr-wks-12', 'fin-wks-04', 'sales-wks-21',
+  'ai-inference-01', 'k8s-api-01', 'idp-proxy-01', 'backup-vault-01', 'siem-hf-02',
+  'pay-switch-01', 'ot-hmi-02', 'branch-fw-02', 'proxy-01', 'hr-wks-12', 'fin-wks-04',
+  'sales-wks-21', 'eng-wks-08', 'mkt-wks-15', 'sec-wks-03', 'ops-mbp-19', 'dev-mbp-42',
+  'treasury-wks-07', 'ap-wks-11', 'exec-mbp-02', 'helpdesk-wks-09',
 ] as const
 
 export const WORKSTATIONS = [
   'hr-wks-12', 'fin-wks-04', 'sales-wks-21', 'eng-wks-08', 'mkt-wks-15',
+  'sec-wks-03', 'ops-mbp-19', 'dev-mbp-42', 'treasury-wks-07', 'ap-wks-11',
+  'exec-mbp-02', 'helpdesk-wks-09', 'legal-wks-05', 'proc-wks-14', 'data-lnx-06',
+  'qa-wks-18', 'soc-wks-01', 'branch-teller-04', 'branch-teller-11', 'ux-mbp-27',
+  'support-wks-31', 'payroll-wks-02', 'audit-wks-06', 'cloud-mbp-16',
 ] as const
 
 export const USERNAMES = [
   'admin', 'jsmith', 'mrodriguez', 'svc_backup', 'deploy', 'root', 'awilson',
   'svc_ldap', 'operator', 'svc_monitor', 'kchen', 'svc_cicd', 'npatel', 'rwong',
+  'psharma', 'ekowalski', 'dnguyen', 'hbennett', 'alopez', 'tsato', 'mgarcia',
+  'cokafor', 'vdesai', 'ljohnson', 'bkim', 'sfischer', 'rfernandez', 'jbrooks',
+  'svc_siem', 'svc_payroll', 'svc_idp_sync', 'svc_mcp_gw', 'svc_deploy_ro', 'svc_scan',
 ] as const
 
 export const MALICIOUS_DOMAINS = [
   'secure-bank-login.com', 'micros0ft-update.net', 'amaz0n-secure.org',
   'g00gle-analytics.xyz', 'sharep0int-docs.com', 'dropbox-secure.net',
   'cdn-metrics-js.top', 'teamviewer-support.info', 'sharepoint-docsync.com',
+  'okta-verify-sso.xyz', 'login-m365-portal.top', 'd0cusign-envelope.net',
+  'payroll-direct-update.info', 'cloudflare-human-check.click', 'teams-call-join.org',
+  'github-actions-cache.top', 'invoices-remittance.biz', 'corp-vpn-renew.net',
+  'adp-benefits-confirm.info', 'api-telemetry-sync.xyz', 'sso-device-code.live',
+  'pdf-viewer-cdn.top', 'helpdesk-session-id.net', 'ai-copilot-plugin.click',
 ] as const
 
 export const GEO_LOCATIONS = [

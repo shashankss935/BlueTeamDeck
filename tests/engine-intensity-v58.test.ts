@@ -106,7 +106,7 @@ describe('v59: the queue decision model', () => {
     for (const spec of intensityLadder()) {
       const rng = mulberry32(20261113)
       let noise = 0, atk = 0
-      for (let n = 0; n < 600; n++) {
+      for (let n = 0; n < 2000; n++) {
         const d = decideNextAlert(spec, open, rng)
         if (d.kind === 'noise-single') noise += 1
         if (d.kind === 'attack-single') atk += 1
@@ -151,8 +151,8 @@ describe('v59: the queue decision model', () => {
       const d = decideNextAlert(INTENSITIES.normal, open)
       if ((d.kind === 'noise-single' || d.kind === 'attack-single') && d.repeats > 0) withRepeats += 1
     }
-    expect(withRepeats).toBeGreaterThan(100) // ~20% at normal
-    expect(withRepeats).toBeLessThan(350)
+    expect(withRepeats).toBeGreaterThan(30) // ~8% at normal (tuned down to cut near-duplicate floods)
+    expect(withRepeats).toBeLessThan(150)
   })
 })
 

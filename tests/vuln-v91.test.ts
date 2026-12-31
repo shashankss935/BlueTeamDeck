@@ -35,7 +35,7 @@ describe('v91 catalog refresh', () => {
     expect(cats[34].check.id).toBe('unsupported-os')
     // new rows append after FND-0035
     expect(cats[35].check.id).toBe('slaughter-fixadmin')
-    expect(cats).toHaveLength(43)
+    expect(cats).toHaveLength(50) // +7 modern CVE/policy checks (wave 7)
   })
 
   test('new findings carry sensible severity from the CVSS engine', () => {
@@ -71,7 +71,7 @@ describe('v91 assets', () => {
     expect(px).toBeDefined()
     expect(px!.zone).toBe('external')
     expect(px!.tags).toContain('proxy')
-    expect(VM_ASSETS.length).toBe(24)
+    expect(VM_ASSETS.length).toBe(29) // +5 modern AI/K8s/IdP/CI/OT assets (wave 7)
   })
 
   test('the v91 dormant rows exist and stay hidden until a credentialed scan', () => {

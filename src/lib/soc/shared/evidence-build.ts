@@ -930,7 +930,7 @@ export function buildEvidence(inp: EvidenceInput): AlertEvidence {
       urls: [{ url: `https://${d}/login`, verdict: 'credential harvesting (OpenPhish-listed)' }],
     }
     logs.push(
-      log('Email Gateway', 2, createdAt, `${isoMinus(createdAt, 2)} SEG campaign_sweep sender=<it-notifications@${d}> subject="Urgent: verify your mailbox" recipients=${n} delivered_before_verdict=true spf=fail dmarc=fail purge="in progress" queue_ids=${rr(20, 40)}`),
+      log('Email Gateway', 2, createdAt, `${isoMinus(createdAt, 2)} SEG campaign_sweep sender=<it-notifications@${d}> subject="Urgent: verify your mailbox" recipients=${n} delivered_pre_quarantine=true spf=fail dmarc=fail purge="in progress" queue_ids=${rr(20, 40)}`),
       log('Web Proxy', 3, createdAt, `${isoMinus(createdAt, 3)} proxy url="https://${d}/login" clickers=${clickers.length} cred_submit=1 (user=${u}) verdict="credential harvesting — page rendered, POST captured"`),
     )
     events.push(

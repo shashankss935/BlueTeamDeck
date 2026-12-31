@@ -26,10 +26,11 @@ import {
 } from '../../src/lib/soc/shared/campaign-plan'
 import {
   INTENSITIES, DEFAULT_INTENSITY, resolveIntensityKey, resolveLaneTier,
-  advanceChainPick, ADVANCE_RETURN_CHANCE,
+  advanceChainPick, ADVANCE_RETURN_CHANCE, allNoiseTemplates,
   decideNextAlert, pickNoiseTemplate, companyClock, resolveRhythm, withRhythm, REPEAT_EVERY_MS,
   type IntensitySpec, type BurstFamily,
 } from '../../src/lib/soc/shared/intensity'
+import { LAB_TRAFFIC_PROFILE, baselineSample, stepTraffic } from '../../src/lib/soc/traffic-profile'
 // v215 BATCH 1 (A2/A3): the SAME shared sampler/estate modules as the
 // serverless feed — engine parity for seat-based queues.
 import {
@@ -283,14 +284,14 @@ const ESTATE_LANE_RAW = (process.env.SOC_ESTATE ?? 'all_rotating').trim().toLowe
 const ESTATE_LANE = ['bfsi', 'bigtech', 'startup', 'scaleup', 'mnc', 'legacy_ot', 'all_rotating'].includes(ESTATE_LANE_RAW)
   ? (ESTATE_LANE_RAW as 'bfsi' | 'bigtech' | 'startup' | 'scaleup' | 'mnc' | 'legacy_ot' | 'all_rotating')
   : 'all_rotating'
-let seatSampler = freshSamplerState()
+const seatSampler = freshSamplerState()
 // estate-pooled ctx helper (mirrors the feed's ctxFor)
 function estateCtx(): ChainContext | undefined {
   if (ESTATE_LANE === 'all_rotating') return undefined
   const p = ESTATES[ESTATE_LANE]
   return {
     extIP: pick(EXTERNAL_IPS), intIP: pick(INTERNAL_IPS),
-    host: pick(p.hosts as unknown as string[]), user: Math.random() < 0.2 ? pick(p.serviceAccounts) : pick(p.users),
+    host: pick(p.hosts as unknown as string[]), user: sessionRng.next() < 0.2 ? pick(p.serviceAccounts) : pick(p.users),
     domain: pick(MALICIOUS_DOMAINS), estate: ESTATE_LANE,
   }
 }
@@ -354,8 +355,7 @@ let forceReturnNext = false
 // ------------------------------------------------------------
 // Network telemetry state (smoothed random walk)
 // ------------------------------------------------------------
-let netIn = 420
-let netOut = 210
+let netSample = baselineSample(LAB_TRAFFIC_PROFILE)
 let netConns = 1840
 let anomalyUntil = 0
 
@@ -363,17 +363,18 @@ function netTick() {
   // telemetry draws use telRR/telPick (Math.random, NEVER the seeded stream)
   // — see the determinism note in shared/ids.ts
   const now = Date.now()
-  const hourWave = Math.sin(now / 60000) * 60
-  netIn = Math.max(120, netIn + telRR(-45, 45) + hourWave * 0.05)
-  netOut = Math.max(80, netOut + telRR(-30, 30))
-  netConns = Math.max(900, netConns + telRR(-140, 140))
   const anomaly = now < anomalyUntil
-  if (anomaly) { netIn += telRR(180, 420); netOut += telRR(60, 160) }
+  const profile = anomaly
+    ? { ...LAB_TRAFFIC_PROFILE, attackMultiplier: 5 }
+    : LAB_TRAFFIC_PROFILE
+  netSample = stepTraffic(netSample, profile, anomaly, { in: telRR(-80, 80), out: telRR(-60, 60) })
+  const targetConns = anomaly ? 3400 : 1840
+  netConns = Math.max(900, Math.min(6500, Math.round(netConns + (targetConns - netConns) * 0.15 + telRR(-120, 120))))
   io.emit('net:tick', {
     t: now,
-    inMbps: Math.round(netIn),
-    outMbps: Math.round(netOut),
-    pps: Math.round((netIn + netOut) * 1024 / 8),
+    inMbps: netSample.inMbps,
+    outMbps: netSample.outMbps,
+    pps: netSample.pps,
     conns: netConns,
     anomaly,
   })
@@ -383,6 +384,16 @@ function netTick() {
 // Log stream lines (firewall / dns / proxy / windows / edr / ids)
 // ------------------------------------------------------------
 const LOG_SOURCES = ['firewall', 'dns', 'proxy', 'windows', 'edr', 'ids'] as const
+const CORP_DNS = [
+  'cdn.jsdelivr.net', 'fonts.gstatic.com', 'api.github.com', 's3.amazonaws.com',
+  'update.microsoft.com', 'login.microsoftonline.com', 'graph.microsoft.com',
+  'ocsp.digicert.com', 'ntp.ubuntu.com', 'api.datadoghq.com', 'slack.com',
+  'okta.corp.example', 'confluence.corp.example', 'git.corp.example', 'artifacts.corp.example',
+] as const
+const EDR_PROCS = [
+  'chrome.exe', 'msedge.exe', 'Code.exe', 'outlook.exe', 'OneDrive.exe',
+  'node.exe', 'python3', 'git.exe', 'svchost.exe', 'conhost.exe', 'Teams.exe',
+] as const
 
 function makeLogLine(): { t: number; source: string; level: string; text: string } {
   // telemetry draws use telRR/telPick/telHex (Math.random, NEVER the
@@ -390,31 +401,62 @@ function makeLogLine(): { t: number; source: string; level: string; text: string
   const src = telPick(LOG_SOURCES)
   const t = Date.now()
   const ts = new Date(t).toISOString().replace('T', ' ').substring(11, 19)
+  const anomaly = t < anomalyUntil
   let text = ''
   let level = 'info'
   switch (src) {
-    case 'firewall':
-      text = `${ts} fw-edge-${telRR(1, 2)} DENY src=${telPick(EXTERNAL_IPS)}:${telRR(40000, 65000)} dst=${telPick(INTERNAL_IPS)}:${telPick([22, 23, 445, 3389, 5900])} proto=tcp rule=BLOCK-INBOUND-BAD-GEO count=${telRR(1, 30)}`
+    case 'firewall': {
+      const mode = telRR(1, 10)
+      if (mode <= 4) {
+        text = `${ts} fw-edge-${telRR(1, 2)} DENY src=${telPick(EXTERNAL_IPS)}:${telRR(40000, 65000)} dst=${telPick(INTERNAL_IPS)}:${telPick([22, 23, 445, 3389, 5900, 8443])} proto=tcp rule=${telPick(['BLOCK-INBOUND-SCAN', 'BLOCK-INBOUND-BAD-GEO', 'DENY-EDGE-ADMIN'])} count=${telRR(1, 30)}`
+      } else if (mode <= 8) {
+        const port = telPick([443, 53, 123, 587])
+        const proto = port === 443 ? telPick(['tcp', 'udp']) : port === 587 ? 'tcp' : 'udp'
+        text = `${ts} fw-edge-${telRR(1, 2)} ALLOW src=${telPick(INTERNAL_IPS)}:${telRR(40000, 65000)} dst=${telPick(EXTERNAL_IPS)}:${port} proto=${proto} rule=ALLOW-CORP-EGRESS count=${telRR(1, 12)}`
+      } else {
+        text = `${ts} fw-core-1 ${telRR(1, 4) === 1 ? 'DENY' : 'ALLOW'} src=${telPick(INTERNAL_IPS)}:${telRR(49152, 65000)} dst=${telPick(INTERNAL_IPS)}:${telPick([445, 5985, 3389, 22, 5432, 6379])} proto=tcp rule=EAST-WEST-SEG count=${telRR(1, 8)}`
+      }
       break
-    case 'dns':
-      text = `${ts} resolver qname=${telPick(['cdn.jsdelivr.net', 'fonts.gstatic.com', 'api.github.com', 's3.amazonaws.com', 'update.microsoft.com', 'ocsp.digicert.com', 'ntp.ubuntu.com', telPick(MALICIOUS_DOMAINS)])} qtype=${telPick(['A', 'AAAA', 'HTTPS'])} rcode=NOERROR client=${telPick(INTERNAL_IPS)}`
+    }
+    case 'dns': {
+      const suspicious = anomaly ? telRR(1, 100) <= 18 : telRR(1, 100) <= 3
+      const qname = suspicious ? telPick(MALICIOUS_DOMAINS) : telPick(CORP_DNS)
+      const qtype = suspicious ? telPick(['A', 'TXT', 'AAAA']) : telPick(['A', 'AAAA', 'HTTPS', 'SRV', 'PTR', 'TXT'])
+      const rcode = suspicious ? telPick(['NOERROR', 'NXDOMAIN']) : (telRR(1, 100) <= 6 ? 'NXDOMAIN' : 'NOERROR')
+      if (suspicious) level = 'warn'
+      text = `${ts} resolver qname=${qname} qtype=${qtype} rcode=${rcode} client=${telPick(INTERNAL_IPS)}`
       break
-    case 'proxy':
-      text = `${ts} proxy ALLOW user=${telPick(USERNAMES)} host=${telPick(WORKSTATIONS)} url=https://${telPick(['teams.microsoft.com', 'slack.com', 'figma.com', 'confluence.corp.example', 'jenkins.corp.example', 'cloud.example'])}/${telHex(4)} cat=productive risk=low bytes=${telRR(2000, 900000)}`
+    }
+    case 'proxy': {
+      const cat = anomaly && telRR(1, 10) <= 2 ? telPick(['newly-registered-domain', 'cloud-storage']) : telPick(['productive', 'cdn', 'software-update', 'ai-assistant', 'cloud-storage'])
+      const action = cat === 'newly-registered-domain' ? 'DENY' : 'ALLOW'
+      const status = action === 'DENY' ? 403 : telPick([200, 200, 204, 302, 429])
+      const risk = cat === 'newly-registered-domain' ? 'high' : cat === 'ai-assistant' || cat === 'cloud-storage' ? 'medium' : 'low'
+      const method = telPick(['GET', 'GET', 'POST', 'PUT', 'CONNECT'])
+      const host = cat === 'newly-registered-domain' ? telPick(MALICIOUS_DOMAINS) : telPick(['teams.microsoft.com', 'slack.com', 'figma.com', 'confluence.corp.example', 'jenkins.corp.example', 'api.github.com', 'chatgpt.com'])
+      if (risk === 'high') level = 'warn'
+      text = `${ts} proxy ${action} method=${method} status=${status} user=${telPick(USERNAMES)} host=${telPick(WORKSTATIONS)} url=https://${host}/${telHex(4)} cat=${cat} risk=${risk} bytes=${telRR(1200, 950000)}`
       break
-    case 'windows':
+    }
+    case 'windows': {
       text = telPick([
-        `${ts} 4624 An account logged on: ${telPick(USERNAMES)} logon=Interactive src=${telPick(INTERNAL_IPS)} proc=winlogon.exe`,
+        `${ts} 4624 An account logged on: ${telPick(USERNAMES)} logon=${telPick(['Interactive', 'Network', 'RemoteInteractive', 'Unlock'])} src=${telPick(INTERNAL_IPS)} proc=winlogon.exe`,
         `${ts} 4634 Logoff: ${telPick(USERNAMES)}`,
-        `${ts} 4688 New process: C:\\Windows\\System32\\svchost.exe -k netsvcs by SYSTEM`,
+        `${ts} 4688 New process: C:\\Windows\\System32\\${telPick(['svchost.exe -k netsvcs', 'conhost.exe 0xffffffff', 'taskhostw.exe', 'backgroundTaskHost.exe'])} by ${telPick(['SYSTEM', telPick(USERNAMES)])}`,
         `${ts} 4776 Computer attempted to validate credentials ${telPick(USERNAMES)} NTLM`,
+        `${ts} 4769 Kerberos service ticket requested: ${telPick(USERNAMES)} enc=${telPick(['0x12', '0x17'])}`,
       ])
       break
-    case 'edr':
-      text = `${ts} edr host=${telPick(WORKSTATIONS)} sig= BehavioralIdle low-risk hash=${telHex(32)} proc=chrome.exe action=allow score=${telRR(1, 29)}`
+    }
+    case 'edr': {
+      const proc = telPick(EDR_PROCS)
+      const action = telRR(1, 20) === 1 ? 'audit' : 'allow'
+      const sig = action === 'audit' ? 'ScriptPolicyCheck' : 'BehavioralIdle'
+      text = `${ts} edr host=${telPick(WORKSTATIONS)} sig=${sig} risk=${action === 'audit' ? 'medium' : 'low'} hash=${telHex(32)} proc=${proc} action=${action} score=${action === 'audit' ? telRR(30, 58) : telRR(1, 24)}`
       break
+    }
     case 'ids':
-      text = `${ts} ids [1:${telRR(2000000, 2300000)}:${telRR(1, 9)}] ET INFO ${telPick(['TLS SNI observed', 'JA3 hash observed', 'User-Agent observed'])} ${telPick(EXTERNAL_IPS)} -> ${telPick(INTERNAL_IPS)}`
+      text = `${ts} ids [1:${telRR(2000000, 2300000)}:${telRR(1, 9)}] ET INFO ${telPick(['TLS SNI observed', 'JA3 hash observed', 'User-Agent observed', 'QUIC initial packet'])} ${telPick(EXTERNAL_IPS)} -> ${telPick(INTERNAL_IPS)}`
       level = 'info'
       break
   }
@@ -752,18 +794,21 @@ function scheduleNextAlert() {
         emitAlert(a, { eventKind: 'noise' })
         if (decision.repeats) scheduleRefires(a, decision.repeats)
       } else {
-        // v215 (A2): the seat lane draws through the shared sampler
-        let t = weightedTemplate(sessionRng, recentKeys)
-        let a = buildAlert(t)
+        // v215 (A2): the seat lane draws through the shared sampler directly
+        // (avoids wasting RNG/buildAlert work when SEAT_LANE !== 'MIXED').
+        let t: ReturnType<typeof weightedTemplate>
+        let a: EngineAlert
         if (SEAT_LANE !== 'MIXED') {
           const draw = drawSeatTemplate({
             seat: SEAT_LANE, estateMode: ESTATE_LANE, seed: SESSION_SEED,
-            slotIndex: Date.now(), noiseShare: 0.52, noiseTemplates: [],
+            slotIndex: generated, noiseShare: active.noiseShare, noiseTemplates: allNoiseTemplates(),
             state: seatSampler, rng: sessionRng,
           })
-          seatSampler = draw.template.key === t.key ? seatSampler : seatSampler
           t = draw.template
           a = buildAlert(t, estateCtx())
+        } else {
+          t = weightedTemplate(sessionRng, recentKeys)
+          a = buildAlert(t)
         }
         rememberKey(t.key)
         emitAlert(a, { eventKind: 'attack-single' })

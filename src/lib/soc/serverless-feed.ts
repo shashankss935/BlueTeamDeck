@@ -85,12 +85,10 @@ const TAIL_MS = 90_000
 /** narrative pacing per window (close to the v204 backfill mix) */
 const P_CAMPAIGN = 0.015 // ~1 campaign start per window
 const P_BURST = 0.015    // ~1 burst start per window
-const P_REFIRE = 0.08    // near-duplicate refires of earlier singles
+const P_REFIRE = 0.03    // restrained near-duplicate refires of recent singles
 /** chain/burst cost valve — same serverless budget as v204 */
 const BURST_COUNT_CAP = 8
-/** anti-repeat window — engine parity, K=8 */
-const RECENT_KEYS = 8
-/** refires clone one of the last N singles in the window */
+/** refires clone one of the newest N singles in the window */
 const REFIRE_POOL = 12
 
 // ---------------- per-instance state (module-global) ----------------
@@ -183,7 +181,7 @@ function rrR(rng: Rng, min: number, max: number): number {
  *  versa; within a day the (HHMM, slot-salt) pair is unique. */
 function slotId(slot: number, n: number): string {
   const at = new Date(slot * SLOT_MS)
-  const ymd = `${String(at.getFullYear()).slice(2)}${String(at.getMonth() + 1).padStart(2, '0')}${String(at.getDate()).padStart(2, '0')}`
+  const ymd = `${String(at.getUTCFullYear()).slice(2)}${String(at.getUTCMonth() + 1).padStart(2, '0')}${String(at.getUTCDate()).padStart(2, '0')}`
   const hm = `${String(at.getUTCHours()).padStart(2, '0')}${String(at.getUTCMinutes()).padStart(2, '0')}`
   const salt = hash32(SESSION_SEED ^ 0xA5A5A5A5, Math.imul(slot, 131) + n).toString(16).slice(-3).padStart(3, '0')
   return `ALR-${ymd}-${hm}-${salt}`
@@ -242,7 +240,6 @@ function deriveWindow(lastSlot: number): DerivedItem[] {
   const firstSlot = lastSlot - Math.floor((WINDOW_MS - TAIL_MS) / SLOT_MS)
   const endAt = (lastSlot + 1) * SLOT_MS
   const items: DerivedItem[] = []
-  const recent: string[] = []
   const singles: Array<{ at: number; alert: EngineAlert }> = []
   // v215: the seat sampler state is reconstructed with the window — the
   // same (seed, seat, estate, grid) replay reproduces the same quota
@@ -255,6 +252,7 @@ function deriveWindow(lastSlot: number): DerivedItem[] {
    * profile (A3), attacker infrastructure keeps the shared pools. */
   const ctxFor = (estate: EstateKey, rng: Rng): ChainContext => {
     const p = ESTATES[estate]
+    const infra = p.attackerInfra[Math.floor(rng.next() * p.attackerInfra.length)]
     return {
       extIP: pick(EXTERNAL_IPS),
       intIP: pick(INTERNAL_IPS),
@@ -262,7 +260,7 @@ function deriveWindow(lastSlot: number): DerivedItem[] {
       user: rng.next() < 0.2
         ? p.serviceAccounts[Math.floor(rng.next() * p.serviceAccounts.length)]
         : p.users[Math.floor(rng.next() * p.users.length)],
-      domain: rng.next() < 0.5 ? MALICIOUS_DOMAINS[Math.floor(rng.next() * MALICIOUS_DOMAINS.length)] : (p.attackerInfra[0].asn.split(' ')[0].toLowerCase() + '.example'),
+      domain: rng.next() < 0.5 ? MALICIOUS_DOMAINS[Math.floor(rng.next() * MALICIOUS_DOMAINS.length)] : (infra.asn.split(' ')[0].toLowerCase() + '.example'),
       estate,
     }
   }
@@ -323,28 +321,36 @@ function deriveWindow(lastSlot: number): DerivedItem[] {
         ? { extIP: pick(EXTERNAL_IPS), domain: pick(MALICIOUS_DOMAINS) }
         : null
       const estateCtx = ctxFor(estate, rng)
+      // Draw without replacement first so burst members cover distinct templates before repeating.
+      const deck = [...keys]
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(rng.next() * (i + 1))
+        ;[deck[i], deck[j]] = [deck[j]!, deck[i]!]
+      }
       for (let i = 0; i < count; i++) {
-        const tmplKey = keys[Math.floor(rng.next() * keys.length)]!
+        const tmplKey = i < deck.length ? deck[i]! : keys[Math.floor(rng.next() * keys.length)]!
         const tmpl = templateByKey(tmplKey)
         if (!tmpl) continue
         const at = Math.min(slotAt + rng.next() * windowMs, endAt)
         const ctx: ChainContext | undefined = shared
-          ? { ...estateCtx, extIP: shared.extIP, domain: shared.domain }
-          : estateCtx
+          ? { ...estateCtx, extIP: shared.extIP, domain: shared.domain, host: ESTATES[estate].hosts[Math.floor(rng.next() * ESTATES[estate].hosts.length)] }
+          : { ...estateCtx, host: ESTATES[estate].hosts[Math.floor(rng.next() * ESTATES[estate].hosts.length)] }
         const alert = stamp(buildAlert(tmpl, ctx), at, slot, n++)
         items.push({ alert, eventKind: 'burst', burstId, ordinal: ord++ })
       }
     } else if (kind === 'refire') {
       // ---- near-duplicate refire: the same rule re-triggering on the
-      // same entity (SOC's classic "the same alert, again"). Refires are
-      // duplicates by construction: they NEVER count against seat ratio
-      // accounting (the sampler never sees them).
-      const base = singles[Math.floor(rng.next() * Math.min(singles.length, REFIRE_POOL))]!
+      // same entity shortly after a RECENT single (never stale start-of-window
+      // singles, and skipped rather than piled at endAt).
+      const recentSingles = singles.slice(-REFIRE_POOL)
+      const base = recentSingles[Math.floor(rng.next() * recentSingles.length)]!
       const gap = rrR(rng, REPEAT_EVERY_MS[0], REPEAT_EVERY_MS[1])
-      const at = Math.min(base.at + gap, endAt)
-      const iso = new Date(at).toISOString()
-      const alert = { ...base.alert, id: slotId(slot, n++), createdAt: iso, lastUpdated: iso }
-      items.push({ alert, eventKind: 'duplicate', duplicateOf: base.alert.id, ordinal: ord++ })
+      const at = base.at + gap
+      if (at <= endAt) {
+        const iso = new Date(at).toISOString()
+        const alert = { ...base.alert, id: slotId(slot, n++), createdAt: iso, lastUpdated: iso }
+        items.push({ alert, eventKind: 'duplicate', duplicateOf: base.alert.id, ordinal: ord++ })
+      }
     } else {
       // ---- single: v215 (A2) the SeatRatioSampler draws the band for
       // this unique single (quota cycle pinned to the seed), then the
@@ -362,8 +368,6 @@ function deriveWindow(lastSlot: number): DerivedItem[] {
       const t = draw.template
       const isNoise = allNoiseTemplates().includes(t)
       const estate = draw.estate
-      recent.unshift(t.key)
-      if (recent.length > RECENT_KEYS) recent.length = RECENT_KEYS
       const at = slotAt + Math.floor(rng.next() * SLOT_MS)
       const alert = stamp(buildAlert(t, ctxFor(estate, rng)), at, slot, n++)
       items.push({ alert, eventKind: isNoise ? 'noise' : 'attack-single', ordinal: ord++ })

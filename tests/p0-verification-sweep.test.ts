@@ -87,7 +87,7 @@ describe('v50x P0 — the L2 queue benign share ≥ 35% (draw level)', () => {
 // part2-events-stats.
 
 describe('v50x P0 — severity must not predict truth (the structural half, bank-wide)', () => {
-  const ORDER: Record<string, number> = { Low: 0, Medium: 1, High: 2, Critical: 3 }
+  const ORDER: Record<string, number> = { Info: 0, Low: 0, Medium: 1, High: 2, Critical: 3 }
   const byRuleAll = new Map<string, Array<{ key: string; sev: string; cls: string }>>()
   for (const t of ALERT_TEMPLATES) {
     const rule = metaForKey(t.key)?.rule
