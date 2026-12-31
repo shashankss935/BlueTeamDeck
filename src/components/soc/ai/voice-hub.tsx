@@ -2468,7 +2468,7 @@ function PhoneFabChooser({
   }, [open])
 
   return (
-    <div id="phone-fab-root" className="relative ml-3 flex w-fit justify-start sm:hidden">
+    <div id="phone-fab-root" className="relative ml-auto mr-3 flex w-fit justify-end sm:hidden">
       {/* v158: the chooser sheet is a fixed-position overlay OUTSIDE the
           FloatSlot geometry — it must not inherit the slot's click-through
           band semantics; it is fully interactive on its own. */}

@@ -135,3 +135,8 @@ overlay-v224/
 
 # 50x-upgrade: agent resume state — never committed, never traced
 .agent-state/
+
+# Verification screenshots & scratch probes (keep referenced doc assets under scripts/{assets,book,doc-build,docpdf}/)
+scripts/v*-*.png
+scripts/vm-*.png
+scripts/scratch-*.cjs
