@@ -157,7 +157,7 @@ function anomalyAt(t: number): { active: boolean; flavor: AnomalyFlavor } {
   const startOffset = tickRR(3, bucket, 7, 30_000, ANOMALY_EVERY_MS - ANOMALY_LEN_MS - 15_000)
   const phase = t - bucket * ANOMALY_EVERY_MS
   const active = phase >= startOffset && phase < startOffset + ANOMALY_LEN_MS
-  const flavor: AnomalyFlavor = (['ddos-syn', 'egress-exfil', 'beacon-pulse'] as const)[bucket % 3]
+  const flavor: AnomalyFlavor = (['ddos-syn', 'egress-exfil', 'beacon-pulse'] as const)[((bucket % 3) + 3) % 3]
   return { active, flavor }
 }
 

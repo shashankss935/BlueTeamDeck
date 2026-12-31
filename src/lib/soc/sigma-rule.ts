@@ -71,11 +71,26 @@ export function parseSigmaYaml(text: string): ParseResult {
     if (!raw.trim() || raw.trim().startsWith('#')) continue
     const indent = raw.length - raw.trimStart().length
     const trimmed = raw.trim()
-    // block-list item under falsepositives/tags
-    if (trimmed.startsWith('- ') && lastListKey && indent > 0) {
+    // block-list item under falsepositives/tags OR inside a detection selection field
+    if (trimmed.startsWith('- ') && indent > 0) {
       const item = stripQuotes(trimmed.slice(2))
-      if (lastListKey === 'falsepositives') rule.falsepositives = [...(rule.falsepositives ?? []), item]
-      else rule.tags = [...(rule.tags ?? []), item]
+      if (inDetection && currentSelection && currentSelectionField) {
+        const sel = selections[currentSelection]
+        if (sel && !Array.isArray(sel) && typeof sel === 'object') {
+          const prev = sel[currentSelectionField]
+          sel[currentSelectionField] = Array.isArray(prev) ? [...prev, item] : prev ? [prev, item] : [item]
+          continue
+        }
+      }
+      if (lastListKey === 'falsepositives') {
+        rule.falsepositives = [...(rule.falsepositives ?? []), item]
+        continue
+      }
+      if (lastListKey === 'tags') {
+        rule.tags = [...(rule.tags ?? []), item]
+        continue
+      }
+      pushError(ln, `list item "${trimmed}" has no parent list key (falsepositives/tags) or selection field`)
       continue
     }
     if (trimmed.startsWith('- ')) { pushError(ln, `list item "${trimmed}" has no parent list key (falsepositives/tags)`); continue }
@@ -99,7 +114,7 @@ export function parseSigmaYaml(text: string): ParseResult {
       else if (key === 'description') rule.description = stripQuotes(rest)
       else if (key === 'level') rule.level = stripQuotes(rest)
       else if (key === 'falsepositives') rule.falsepositives = rest.startsWith('[') ? parseValueList(rest) : rest ? [stripQuotes(rest)] : []
-      else if (key === 'tags') rule.tags = rest.startsWith('[') ? parseValueList(rest) : undefined
+      else if (key === 'tags') rule.tags = rest.startsWith('[') ? parseValueList(rest) : rest ? [stripQuotes(rest)] : []
       else if (key === 'logsource' || key === 'detection') { /* container — handled above */ }
       else { pushError(ln, `unknown top-level key "${key}" (Sigma allows title, id, status, description, logsource, detection, falsepositives, level, tags)`) }
       continue
@@ -126,7 +141,7 @@ export function parseSigmaYaml(text: string): ParseResult {
           pushError(ln, `field "${key}" inside keyword-list selection "${currentSelection}" — convert the selection to a field map`)
           continue
         }
-        sel[key] = parseValueList(rest)
+        sel[key] = rest ? parseValueList(rest) : []
         currentSelectionField = key
         continue
       }
@@ -169,19 +184,72 @@ export function parseSigmaYaml(text: string): ParseResult {
 
 /* ---------------- Sigma evaluation engine ---------------- */
 
-const MODIFIER_RE = /^(.*?)\s*\|\s*(contains|startswith|endswith|re|lt|gt|lte|gte)\s*$/i
+const SUPPORTED_MODIFIERS = new Set(['contains', 'startswith', 'endswith', 're', 'lt', 'gt', 'lte', 'gte', 'all', 'cidr', 'exists'])
+
+function parseFieldAndModifiers(rawField: string): { field: string; mods: string[] } {
+  const parts = rawField.split('|').map((s) => s.trim()).filter(Boolean)
+  if (parts.length <= 1) return { field: rawField.trim(), mods: [] }
+  const field = parts[0]!
+  const candidateMods = parts.slice(1).map((m) => m.toLowerCase())
+  if (candidateMods.every((m) => SUPPORTED_MODIFIERS.has(m))) {
+    return { field, mods: candidateMods }
+  }
+  return { field: rawField.trim(), mods: [] }
+}
+
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.trim().split('.')
+  if (parts.length !== 4) return null
+  let n = 0
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null
+    const octet = Number(p)
+    if (octet < 0 || octet > 255) return null
+    n = ((n << 8) | octet) >>> 0
+  }
+  return n
+}
+
+function matchCidr(actual: string, cidr: string): boolean {
+  const [netStr, prefixStr] = cidr.trim().split('/')
+  if (!netStr) return false
+  const ip = ipv4ToInt(actual)
+  const net = ipv4ToInt(netStr)
+  if (ip === null || net === null) return false
+  const prefix = prefixStr === undefined ? 32 : Number(prefixStr)
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false
+  if (prefix === 0) return true
+  const mask = (0xffffffff << (32 - prefix)) >>> 0
+  return (ip & mask) === (net & mask)
+}
+
+function lookupEventField(ev: Record<string, string | number>, field: string): string | number | undefined {
+  if (field in ev) return ev[field]
+  const lower = field.toLowerCase()
+  for (const k of Object.keys(ev)) {
+    if (k.toLowerCase() === lower) return ev[k]
+  }
+  return undefined
+}
 
 export function matchFieldValue(actual: string | number | undefined | null, expected: string, modifiers: string[]): boolean {
   const a = String(actual ?? '').toLowerCase()
   let e = expected.toLowerCase()
-  let m = [...modifiers]
-  // shorthand: value already ends with * → prefix match
+  let m = modifiers.filter((mod) => mod !== 'all')
+  // shorthand: value already wrapped in * or ends with * → substring / prefix match
   if (!m.length && e.startsWith('*') && e.endsWith('*') && e.length > 2) { m = ['contains']; e = e.slice(1, -1) }
   else if (!m.length && e.endsWith('*') && !e.startsWith('*')) { m = ['startswith']; e = e.slice(0, -1) }
+  else if (!m.length && e.startsWith('*') && !e.endsWith('*')) { m = ['endswith']; e = e.slice(1) }
   for (const mod of m) {
     if (mod === 'contains') { if (!a.includes(e)) return false }
     else if (mod === 'startswith') { if (!a.startsWith(e)) return false }
     else if (mod === 'endswith') { if (!a.endsWith(e)) return false }
+    else if (mod === 'cidr') { if (!matchCidr(String(actual ?? ''), expected)) return false }
+    else if (mod === 'exists') {
+      const wantExists = e === 'true' || e === '1' || e === 'yes'
+      const present = actual !== undefined && actual !== null && String(actual).length > 0
+      if (present !== wantExists) return false
+    }
     else if (mod === 're') {
       if (expected.length > 200 || /(\([^)]*[+*][^)]*\))[+*]|\(\?<=|\(\?<!|\.\*\.\*/.test(expected)) return false
       try { if (!(new RegExp(expected, 'i')).test(String(actual ?? '').slice(0, 4000))) return false } catch { return false }
@@ -210,12 +278,14 @@ export function matchSelection(sel: SigmaSelection | string[] | string, ev: Reco
   const matched: string[] = []
   let hit = true
   for (const [rawField, expected] of Object.entries(sel)) {
-    const m = MODIFIER_RE.exec(rawField)
-    const field = (m ? m[1] : rawField).trim()
-    const mods = m ? [m[2].toLowerCase()] : []
+    const { field, mods } = parseFieldAndModifiers(rawField)
     const values = Array.isArray(expected) ? expected : [expected]
-    // a field with a list of values = OR across the values, AND across fields
-    const fieldHit = values.some((v) => matchFieldValue(ev[field], v, mods))
+    const actual = lookupEventField(ev, field)
+    // |all requires EVERY value in the list to match; default is OR across values, AND across fields
+    const requireAll = mods.includes('all')
+    const fieldHit = values.length > 0 && (requireAll
+      ? values.every((v) => matchFieldValue(actual, v, mods))
+      : values.some((v) => matchFieldValue(actual, v, mods)))
     if (fieldHit) matched.push(field)
     else hit = false
   }
@@ -223,59 +293,123 @@ export function matchSelection(sel: SigmaSelection | string[] | string, ev: Reco
 }
 
 /** Evaluate the condition against named selection results. Supports:
- *  single selection, "A and B", "A or B", "not A", "1 of X*", "all of X*",
- *  "1 of them", "all of them", "X of them". */
+ *  single selection, "A and B", "A or B", "not A", parenthesized groups
+ *  "(sel_a or sel_b) and not filter", "1 of X*", "all of X*", "1 of them",
+ *  "all of them", and compound expressions mixing "N of X*" with boolean ops. */
 export function evalCondition(condition: string, results: Record<string, boolean>): { hit: boolean; error?: string } {
   const cond = condition.trim()
+  if (!cond) return { hit: false, error: 'empty condition' }
+  const lowerResults: Record<string, boolean> = {}
   const names = Object.keys(results)
-  const ofMatch = /^(\d+|all)\s+of\s+(\*|them|[\w*]+)$/i.exec(cond)
-  if (ofMatch) {
-    const n = ofMatch[1].toLowerCase()
-    const target = ofMatch[2].toLowerCase()
-    const pool = target === 'them' || target === '*'
+  for (const k of names) lowerResults[k.toLowerCase()] = !!results[k]
+
+  const evalQuantifier = (quant: string, target: string): { hit: boolean; error?: string } => {
+    const q = quant.toLowerCase()
+    const t = target.toLowerCase()
+    const pool = t === 'them' || t === '*'
       ? names
-      : target.endsWith('*')
-        ? names.filter((x) => x.toLowerCase().startsWith(target.slice(0, -1)))
-        : [ofMatch[2]]
-    if (!pool.length) return { hit: false, error: `condition references no selections ("${cond}")` }
+      : t.endsWith('*')
+        ? names.filter((x) => x.toLowerCase().startsWith(t.slice(0, -1)))
+        : names.filter((x) => x.toLowerCase() === t)
+    if (!pool.length) return { hit: false, error: `condition references no selections ("${quant} of ${target}")` }
     const hits = pool.filter((x) => results[x]).length
-    if (n === 'all') return { hit: hits === pool.length }
-    return { hit: hits >= Number(n) }
+    if (q === 'all') return { hit: hits === pool.length }
+    const n = Number(q)
+    if (!Number.isFinite(n) || n < 0) return { hit: false, error: `invalid quantifier "${quant}"` }
+    return { hit: hits >= n }
   }
-  // boolean grammar over selection names — tokenize and evaluate
-  const tokens = cond.split(/\s+/)
-  // handle NOT prefix
-  let negate = false
-  const evalToken = (t: string): boolean | null => {
-    const clean = t.toLowerCase()
-    if (clean === 'and' || clean === 'or' || clean === 'not') return null
-    if (!(clean in results)) return null
-    return results[clean]
+
+  // tokenize preserving parentheses
+  const rawTokens: string[] = cond.match(/\(|\)|[^\s()]+/g) ?? []
+  if (!rawTokens.length) return { hit: false, error: 'empty condition' }
+
+  // preserve ambiguity check: ungrouped mixed "and" and "or" at top-level without parens
+  const hasParens = rawTokens.includes('(') || rawTokens.includes(')')
+  if (!hasParens) {
+    const hasAnd = rawTokens.some((t) => t.toLowerCase() === 'and')
+    const hasOr = rawTokens.some((t) => t.toLowerCase() === 'or')
+    if (hasAnd && hasOr) return { hit: false, error: 'mixed "and"/"or" without grouping is ambiguous — split into two selections' }
   }
-  if (/^not\s/i.test(cond)) {
-    negate = true
-    tokens.shift()
+
+  let pos = 0
+  let err: string | undefined
+
+  const peek = () => rawTokens[pos]
+  const next = () => rawTokens[pos++]
+
+  const parseOr = (): boolean => {
+    let left = parseAnd()
+    while (peek()?.toLowerCase() === 'or') {
+      next()
+      const right = parseAnd()
+      left = left || right
+    }
+    return left
   }
-  if (tokens.length === 1) {
-    const v = evalToken(tokens[0])
-    if (v === null) return { hit: false, error: `condition references unknown selection "${tokens[0]}"` }
-    return { hit: negate ? !v : v }
+
+  const parseAnd = (): boolean => {
+    let left = parseNot()
+    while (peek()?.toLowerCase() === 'and') {
+      next()
+      const right = parseNot()
+      left = left && right
+    }
+    return left
   }
-  // left-to-right and/or (no precedence mixing in the teaching subset — a
-  // mixed and/or without parentheses surfaces as an error, like real backends)
-  const hasAnd = tokens.some((t) => t.toLowerCase() === 'and')
-  const hasOr = tokens.some((t) => t.toLowerCase() === 'or')
-  if (hasAnd && hasOr) return { hit: false, error: 'mixed "and"/"or" without grouping is ambiguous — split into two selections' }
-  let acc: boolean | null = null
-  let op: 'and' | 'or' | null = null
-  for (const t of tokens) {
-    const lower = t.toLowerCase()
-    if (lower === 'and' || lower === 'or') { op = lower as 'and' | 'or'; continue }
-    const v = evalToken(t)
-    if (v === null) return { hit: false, error: `condition references unknown selection "${t}"` }
-    if (acc === null) acc = v
-    else acc = op === 'or' ? (acc || v) : (acc && v)
+
+  const parseNot = (): boolean => {
+    if (peek()?.toLowerCase() === 'not') {
+      next()
+      return !parseNot()
+    }
+    return parsePrimary()
   }
-  const hit = acc ?? false
-  return { hit: negate ? !hit : hit }
+
+  const parsePrimary = (): boolean => {
+    const tok = peek()
+    if (!tok) {
+      if (!err) err = 'unexpected end of condition'
+      return false
+    }
+    if (tok === '(') {
+      next()
+      const val = parseOr()
+      if (peek() !== ')') {
+        if (!err) err = 'unbalanced parentheses in condition'
+        return false
+      }
+      next()
+      return val
+    }
+    if (tok === ')') {
+      if (!err) err = 'unexpected ")" in condition'
+      return false
+    }
+    // Check "N of <target>" / "all of <target>"
+    const tokLower = tok.toLowerCase()
+    if ((tokLower === 'all' || /^\d+$/.test(tok)) && rawTokens[pos + 1]?.toLowerCase() === 'of' && rawTokens[pos + 2]) {
+      const quant = next()!
+      next() // 'of'
+      const target = next()!
+      const q = evalQuantifier(quant, target)
+      if (q.error && !err) err = q.error
+      return q.hit
+    }
+    next()
+    if (tokLower === 'and' || tokLower === 'or' || tokLower === 'not') {
+      if (!err) err = `unexpected operator "${tok}" in condition`
+      return false
+    }
+    if (!(tokLower in lowerResults)) {
+      if (!err) err = `condition references unknown selection "${tok}"`
+      return false
+    }
+    return lowerResults[tokLower]!
+  }
+
+  const hit = parseOr()
+  if (pos < rawTokens.length && !err) {
+    err = `unexpected token "${rawTokens[pos]}" in condition`
+  }
+  return err ? { hit: false, error: err } : { hit }
 }

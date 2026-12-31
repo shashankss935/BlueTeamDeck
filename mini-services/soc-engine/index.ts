@@ -4,7 +4,7 @@
 // generated alerts into the Next.js platform ingest API.
 // ============================================================
 import { createServer } from 'http'
-import { readFileSync, writeFileSync, existsSync } from 'fs'
+import { readFileSync, writeFileSync, renameSync, existsSync } from 'fs'
 import { Server } from 'socket.io'
 import {
   rr, pick, hex, makeAlertId, mulberry32, setSeed,
@@ -99,11 +99,47 @@ const io = new Server(httpServer, {
 // runs — /metrics got "Transport unknown"). The fix: AFTER io attaches,
 // swap in a metrics-first listener that defers everything else to the
 // listeners socket.io installed. Socket handshake + polling stay intact.
+let shuttingDown = false
+function escapePromLabel(v: string): string {
+  return String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')
+}
+function writeJsonAtomic(file: string, data: unknown): void {
+  const tmp = `${file}.tmp`
+  writeFileSync(tmp, JSON.stringify(data))
+  renameSync(tmp, file)
+}
+
 {
   const stored = httpServer.listeners('request').slice()
   httpServer.removeAllListeners('request')
   httpServer.on('request', (req, res) => {
     const url = (req.url ?? '').split('?')[0]
+    if (req.method === 'GET' && (url === '/health' || url === '/health/' || url === '/healthz')) {
+      try {
+        const s = statusPayload()
+        const body = {
+          status: shuttingDown ? 'shutting_down' : 'ok',
+          service: 'soc-engine',
+          uptimeSec: s.uptimeSec,
+          intensity: s.intensity,
+          effectiveTier: s.effectiveTier,
+          generated: s.generated,
+          pendingSteps: s.pendingSteps,
+          activeChains: s.activeChains,
+          resumedPlans: s.resumedPlans,
+          clients: s.clients,
+          sessions: s.sessions,
+          delivery: s.delivery,
+        }
+        res.writeHead(shuttingDown ? 503 : 200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+        res.end(JSON.stringify(body))
+      } catch (err) {
+        console.error('[engine] /health error (suppressed):', err)
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ status: 'error', service: 'soc-engine' }))
+      }
+      return
+    }
     if (req.method === 'GET' && (url === '/metrics' || url === '/metrics/')) {
       try {
         const s = statusPayload()
@@ -120,15 +156,24 @@ const io = new Server(httpServer, {
           '# HELP soc_engine_sessions_active Distinct analyst sessions.',
           '# TYPE soc_engine_sessions_active gauge',
           `soc_engine_sessions_active ${s.sessions}`,
+          '# HELP soc_engine_pending_chain_steps Scheduled campaign steps awaiting emission.',
+          '# TYPE soc_engine_pending_chain_steps gauge',
+          `soc_engine_pending_chain_steps ${s.pendingSteps}`,
+          '# HELP soc_engine_active_chains Campaigns with active metadata tracked in memory.',
+          '# TYPE soc_engine_active_chains gauge',
+          `soc_engine_active_chains ${s.activeChains}`,
+          '# HELP soc_engine_resumed_plans_pending Durable multi-day campaign plans waiting to resume.',
+          '# TYPE soc_engine_resumed_plans_pending gauge',
+          `soc_engine_resumed_plans_pending ${s.resumedPlans}`,
           '# HELP soc_engine_alerts_by_lane Alerts generated per queue lane.',
           '# TYPE soc_engine_alerts_by_lane counter',
-          ...Object.entries(s.queueMix).map(([lane, n]) => `soc_engine_alerts_by_lane{lane="${lane}"} ${n}`),
+          ...Object.entries(s.queueMix).map(([lane, n]) => `soc_engine_alerts_by_lane{lane="${escapePromLabel(lane)}"} ${n}`),
           '# HELP soc_engine_alerts_by_severity Alerts generated per severity.',
           '# TYPE soc_engine_alerts_by_severity counter',
-          ...Object.entries(s.severityCounts).map(([sev, n]) => `soc_engine_alerts_by_severity{severity="${sev}"} ${n}`),
+          ...Object.entries(s.severityCounts).map(([sev, n]) => `soc_engine_alerts_by_severity{severity="${escapePromLabel(sev)}"} ${n}`),
           '# HELP soc_engine_tier_fit Alerts suitable per analyst tier.',
           '# TYPE soc_engine_tier_fit counter',
-          ...Object.entries(s.levelMix).map(([tier, n]) => `soc_engine_tier_fit{tier="${tier}"} ${n}`),
+          ...Object.entries(s.levelMix).map(([tier, n]) => `soc_engine_tier_fit{tier="${escapePromLabel(tier)}"} ${n}`),
           '# HELP soc_engine_intensity_tier Effective intensity tier (calm=0..storm=4).',
           '# TYPE soc_engine_intensity_tier gauge',
           `soc_engine_intensity_tier ${['calm', 'normal', 'busy', 'advance', 'storm'].indexOf(s.effectiveTier.key)}`,
@@ -138,6 +183,12 @@ const io = new Server(httpServer, {
           '# HELP soc_engine_outbox_dead Dead-lettered ingest records.',
           '# TYPE soc_engine_outbox_dead gauge',
           `soc_engine_outbox_dead ${s.delivery.deadLettered}`,
+          '# HELP soc_engine_outbox_dropped_total Oldest pending records shed after maxPending cap.',
+          '# TYPE soc_engine_outbox_dropped_total counter',
+          `soc_engine_outbox_dropped_total ${s.delivery.dropped}`,
+          '# HELP soc_engine_outbox_oldest_age_seconds Age in seconds of the oldest pending outbox record.',
+          '# TYPE soc_engine_outbox_oldest_age_seconds gauge',
+          `soc_engine_outbox_oldest_age_seconds ${(s.delivery.oldestPendingAgeMs / 1000).toFixed(2)}`,
           '# HELP soc_engine_outbox_delivered_total Ingest records delivered.',
           '# TYPE soc_engine_outbox_delivered_total counter',
           `soc_engine_outbox_delivered_total ${s.delivery.delivered}`,
@@ -348,7 +399,7 @@ try {
 // v64-D: the durable campaign plans ride in the SAME file (plans key)
 let plans: CampaignPlan[] = readExtension(memory as never).plans
 function saveMemory() {
-  try { writeFileSync(MEMORY_FILE, JSON.stringify(writeExtension(memory, { plans }))) } catch { /* transient */ }
+  try { writeJsonAtomic(MEMORY_FILE, writeExtension(memory, { plans })) } catch { /* transient */ }
 }
 let forceReturnNext = false
 
@@ -701,6 +752,8 @@ function applyContainment(kind: 'isolate-host' | 'block-ip', target: string): { 
  *  storm). Alerts spread over a window; shared-infrastructure families
  *  pin extIP + domain so link-analysis clusters the storm like one
  *  campaign — the analyst sees a wave, not N unrelated alerts. */
+const ephemeralTimers = new Set<ReturnType<typeof setTimeout>>()
+
 function startBurst(family: BurstFamily) {
   const count = rr(family.count[0], family.count[1])
   const windowMs = rr(family.windowSec[0], family.windowSec[1]) * 1000
@@ -715,22 +768,18 @@ function startBurst(family: BurstFamily) {
     const tmpl = templateByKey(tmplKey)
     if (!tmpl) continue
     const at = sessionRng.next() * windowMs
-    // v60 P1.10 determinism: draw ALL seeded randomness at SCHEDULING time.
-    // Building the alert inside the timer callback made the draw order
-    // depend on wall-clock interleaving between the burst timers, chain
-    // steps, refires and the main loop — two boots of the same
-    // SOC_SESSION_SEED diverged. Prebuilding the alert pins the draw order
-    // to the scheduling order, which the seed fully determines.
     const ctx = shared
       ? { extIP: shared.extIP, intIP: pick(INTERNAL_IPS), host: pick(WORKSTATIONS), user: pick(USERNAMES), domain: shared.domain }
       : undefined
     const alert = buildAlert(tmpl, ctx)
-    setTimeout(() => {
-      // guarded: the live feed outlives any single bad alert
+    const handle = setTimeout(() => {
+      ephemeralTimers.delete(handle)
+      if (shuttingDown) return
       try {
         emitAlert(alert, { eventKind: 'burst', burstId })
       } catch (err) { console.error('[engine] burst alert generation failed (suppressed):', err) }
     }, at)
+    ephemeralTimers.add(handle)
   }
 }
 
@@ -738,11 +787,11 @@ function startBurst(family: BurstFamily) {
  *  entity minutes later — the most recognizable trait of a real queue. */
 function scheduleRefires(alert: EngineAlert, repeats: number) {
   for (let i = 1; i <= repeats; i++) {
-    // v60 P1.10 determinism: mint the refire id + delay at SCHEDULING time
-    // so timer interleaving cannot reorder seeded draws (see startBurst note)
     const refireId = `${makeAlertId()}-${hex(3)}`
     const gap = rr(REPEAT_EVERY_MS[0], REPEAT_EVERY_MS[1])
-    setTimeout(() => {
+    const handle = setTimeout(() => {
+      ephemeralTimers.delete(handle)
+      if (shuttingDown) return
       try {
         emitAlert(
           { ...alert, id: refireId, createdAt: new Date().toISOString() },
@@ -750,6 +799,7 @@ function scheduleRefires(alert: EngineAlert, repeats: number) {
         )
       } catch (err) { console.error('[engine] refire generation failed (suppressed):', err) }
     }, i * gap)
+    ephemeralTimers.add(handle)
   }
 }
 
@@ -817,9 +867,9 @@ function scheduleNextAlert() {
     } catch (err) {
       console.error('[engine] alert scheduling error (suppressed):', err)
     } finally {
-      scheduleNextAlert()
+      if (!shuttingDown) scheduleNextAlert()
     }
-  }, rr(min, max) / activityFactorNow())
+  }, Math.max(50, Math.round(rr(min, max) / activityFactorNow())))
 }
 
 /** current activity factor for the re-arm delay — 1.0 unless the
@@ -833,8 +883,8 @@ function setIntensity(key: string): boolean {
   const spec = INTENSITIES[key]
   if (!spec) return false
   intensity = spec
-  // v58: persist the choice — "advance from now" survives restarts
-  try { writeFileSync(INTENSITY_FILE, JSON.stringify({ key: spec.key, at: new Date().toISOString() })) } catch { /* transient */ }
+  // v58: persist the choice — "advance from now" survives restarts (atomic)
+  try { writeJsonAtomic(INTENSITY_FILE, { key: spec.key, at: new Date().toISOString() }) } catch { /* transient */ }
   // v69: an admin global set is the latest write — the lane follows the
   // global tier again (any session tiers stay stored but stop driving)
   laneSessionId = null
@@ -883,9 +933,6 @@ function setSessionTier(sessionId: string, key: string): boolean {
 }
 
 function statusPayload() {
-  const active = effectiveIntensity()
-  // v69: the honest resolved lane (last tier write owns it) — the UI
-  // selector highlights effectiveTier, not the global baseline
   const lane = resolveLaneTier(intensity.key, laneSessionId, sessionTierMap())
   return {
     intensity: intensity.key,
@@ -903,6 +950,9 @@ function statusPayload() {
     // tier write owns the lane — session or global)
     effectiveTier: { key: lane.key, label: INTENSITIES[lane.key].label, source: lane.source },
     sessions: sessions.size,
+    pendingSteps: pendingSteps.size,
+    activeChains: activeChainMeta.size,
+    resumedPlans: plans.length,
     // v60 P1.6: durable delivery health (pending / dead-lettered / delivered)
     delivery: outbox.health(),
     // v60 P1.10: the difficulty policy shaping the live feed (guidance /
@@ -1005,28 +1055,41 @@ const guarded = (fn: () => void) => () => {
   try { fn() } catch (err) { console.error('[engine] tick error (suppressed):', err) }
 }
 netTick()
-setInterval(guarded(netTick), 1000)
-setInterval(guarded(logTick), 1100)
+const netTimer = setInterval(guarded(netTick), 1000)
+const logTimer = setInterval(guarded(logTick), 1100)
 outbox.start() // v60 P1.6: durable delivery loop
 scheduleNextAlert()
 
-// v202 security: bind the loopback ONLY. The engine used to bind all
-// interfaces (default host) — in the cloud stage that would expose the
-// socket + /metrics on the container's external address. The web app is
-// its only legitimate client, via the same-origin /engine/ proxy.
-// SOC_ENGINE_BIND can override (a multi-box dev topology), default 127.0.0.1.
-const BIND_HOST = process.env.SOC_ENGINE_BIND ?? '127.0.0.1'
-httpServer.listen(PORT, BIND_HOST, () => {
-  console.log(`[engine] SOC detection engine listening on ${BIND_HOST}:${PORT}`)
-// v64-D: a restart mid-chain is ALSO an interruption — unfired steps
-// become durable plans so the campaign continues on a later day.
-for (const sig of ['SIGTERM', 'SIGINT'] as const) {
-  process.on(sig, () => {
-    const byChain = new Map<string, number>()
-    for (const m of pendingSteps.values()) byChain.set(m.chainId, (byChain.get(m.chainId) ?? 0) + 1)
-    for (const [chainId, n] of byChain) recordCampaignInterruption(chainId, 'containment:engine-restart', n)
+// Graceful shutdown: persist unfired campaign steps as durable day-2+ plans,
+// clear timers, drain outbox, close Socket.IO and HTTP server cleanly.
+function gracefulShutdown(signal: string): void {
+  if (shuttingDown) return
+  shuttingDown = true
+  console.log(`[engine] ${signal} received — shutting down gracefully`)
+  clearInterval(netTimer)
+  clearInterval(logTimer)
+  if (alertTimer) { clearTimeout(alertTimer); alertTimer = null }
+  for (const h of ephemeralTimers) clearTimeout(h)
+  ephemeralTimers.clear()
+  const byChain = new Map<string, number>()
+  for (const m of pendingSteps.values()) byChain.set(m.chainId, (byChain.get(m.chainId) ?? 0) + 1)
+  for (const [chainId, n] of byChain) recordCampaignInterruption(chainId, 'containment:engine-restart', n)
+  for (const h of pendingSteps.keys()) clearTimeout(h)
+  pendingSteps.clear()
+  saveMemory()
+  const forceExit = setTimeout(() => {
+    console.warn('[engine] forced exit after shutdown timeout')
     process.exit(0)
+  }, 4_000)
+  forceExit.unref?.()
+  void outbox.drain(2_500).finally(() => {
+    io.close(() => {
+      httpServer.close(() => process.exit(0))
+    })
   })
+}
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => gracefulShutdown(sig))
 }
 
 // v64-D MULTI-DAY: resume campaigns whose plans came due (>= 1 day since
@@ -1044,24 +1107,38 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     const chainId = `DAY${plan.day + 1}-${plan.id.replace(/^(CHAIN|RETURN|DAY\d+)-/, '')}`
     const label = `${plan.label} — day ${plan.day + 1} (resumed campaign)`
     console.log(`[engine] multi-day: resuming ${plan.id} as ${chainId} (${label}) — ${plan.steps.length} step(s)`)
-    let d = 0
+    const stepTemplates: string[] = []
+    const stepDelays: number[] = []
     for (const step of plan.steps) {
-      d = step.delaySec * 1000
+      const d = Math.max(0, step.delaySec * 1000)
       const tmpl = templateByKey(step.template)
       if (!tmpl) continue
+      stepTemplates.push(step.template)
+      stepDelays.push(step.delaySec)
       const stepAlert = buildAlert(tmpl, ctx, chainId, label)
       const handle = setTimeout(() => {
-        try { emitAlert(stepAlert, { eventKind: 'campaign' }) }
+        try { if (!shuttingDown) emitAlert(stepAlert, { eventKind: 'campaign' }) }
         catch (err) { console.error('[engine] alert generation failed (suppressed):', err) }
-        finally { pendingSteps.delete(handle) }
+        finally { pendingSteps.delete(handle); pruneChainMeta(chainId) }
       }, d)
-      pendingSteps.set(handle, { chainId, host: ctx.host, extIP: ctx.extIP, firesAt: Date.now() + d, template: step.template, firesInSec: d / 1000 })
+      pendingSteps.set(handle, { chainId, host: ctx.host, extIP: ctx.extIP, firesAt: Date.now() + d, template: step.template, firesInSec: step.delaySec })
     }
-    activeChainMeta.set(chainId, { chainKey: plan.chainKey, label, ctx: plan.ctx, stepTemplates: plan.steps.map((x) => x.template), stepDelays: plan.steps.map((x) => x.delaySec) })
+    if (stepTemplates.length) {
+      activeChainMeta.set(chainId, { chainKey: plan.chainKey, label, ctx: plan.ctx, stepTemplates, stepDelays })
+      resumedPlans.set(chainId, { planId: plan.id, day: plan.day + 1 })
+    }
     plans = consumePlan(plans, plan.id)
   }
   if (due.length) saveMemory()
 }
 
+// v202 security: bind the loopback ONLY. The engine used to bind all
+// interfaces (default host) — in the cloud stage that would expose the
+// socket + /metrics on the container's external address. The web app is
+// its only legitimate client, via the same-origin /engine/ proxy.
+// SOC_ENGINE_BIND can override (a multi-box dev topology), default 127.0.0.1.
+const BIND_HOST = process.env.SOC_ENGINE_BIND ?? '127.0.0.1'
+httpServer.listen(PORT, BIND_HOST, () => {
+  console.log(`[engine] SOC detection engine listening on ${BIND_HOST}:${PORT}`)
   console.log(`[engine] intensity=${intensity.key} pushing alerts to ${NEXT_INGEST}`)
 })
