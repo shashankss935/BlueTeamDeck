@@ -17,13 +17,7 @@
 // ============================================================
 import type { SocExam, ExamQuestion } from './academy-types'
 import type { ExamLevel } from './academy-exam-level'
-import { EASY_EXAM } from './academy-exam-easy'
-import { MEDIUM_EXAM } from './academy-exam-medium'
-import { HARD_EXAM } from './academy-exam-hard'
-import { WIRE_EXAM } from './academy-exam-wire'
-import { CLOUD_EXAM } from './academy-exam-cloud'
-import { DET_EXAM } from './academy-exam-det'
-import { CTI_EXAM } from './academy-exam-cti'
+import { SOC_EXAMS } from './academy-exams'
 import {
   EXAM_LEVEL_CHOICES, EXAM_LEVEL_CASES, EXAM_LEVEL_XP, TOPIC_LEVELS,
 } from './academy-exam-level'
@@ -34,10 +28,9 @@ import {
   INV_CTI_L2X, INV_CTI_L3X,
 } from './academy-exam-investigations-v156'
 
-const BASE_EXAMS: Record<string, SocExam> = {
-  easy: EASY_EXAM, medium: MEDIUM_EXAM, hard: HARD_EXAM,
-  wire: WIRE_EXAM, cloud: CLOUD_EXAM, det: DET_EXAM, cti: CTI_EXAM,
-}
+const BASE_EXAMS: Record<string, SocExam> = Object.fromEntries(
+  SOC_EXAMS.map((exam) => [exam.id, exam]),
+)
 
 const LEVEL_RANK: Record<ExamLevel, number> = { L1: 0, L2: 1, L3: 2 }
 

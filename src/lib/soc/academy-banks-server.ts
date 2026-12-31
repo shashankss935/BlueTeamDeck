@@ -8,15 +8,8 @@
 // ============================================================
 
 import type { SocExam } from './academy-types'
-import { EASY_EXAM } from './academy-exam-easy'
-import { MEDIUM_EXAM } from './academy-exam-medium'
-import { HARD_EXAM } from './academy-exam-hard'
-import { WIRE_EXAM } from './academy-exam-wire'
-import { CLOUD_EXAM } from './academy-exam-cloud'
-import { DET_EXAM } from './academy-exam-det'
-import { CTI_EXAM } from './academy-exam-cti'
+import { SOC_EXAMS } from './academy-exams'
 
-export const BASE_BANKS: Record<string, SocExam> = {
-  easy: EASY_EXAM, medium: MEDIUM_EXAM, hard: HARD_EXAM,
-  wire: WIRE_EXAM, cloud: CLOUD_EXAM, det: DET_EXAM, cti: CTI_EXAM,
-}
+export const BASE_BANKS: Record<string, SocExam> = Object.fromEntries(
+  SOC_EXAMS.map((exam) => [exam.id, exam]),
+)

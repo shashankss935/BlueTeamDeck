@@ -33,6 +33,8 @@ import { AiButton, AiPanel, useAiTask } from '../ai/ai-kit'
 import type {  QuizCoachData  } from '@/lib/soc/ai-task-types'
 import { PbqCard, PBQ_TYPE_META, type PbqAnswers } from './pbq-renderers'
 import { studyPlanFor } from '@/lib/soc/academy-exam-remediation'
+import { benchmarkForExam } from '@/lib/soc/academy-cert-benchmarks'
+import { CertBenchmarkPanel } from './panels'
 import {
   AlertTriangle, Award, CheckCircle2, ChevronLeft, ClipboardCheck, Clock, FileSearch,
   Flag, FolderOpen, ListChecks, Lock, RefreshCw, RotateCcw, ShieldCheck, Target, Timer,
@@ -42,6 +44,39 @@ import { cn } from '@/lib/utils'
 const PAGE_SIZE = 10
 
 /** v53 — the case file an investigation question is answered from. */
+/** Renders prose + optional fenced code/log exhibit blocks cleanly inside MCQ stems (SC-200 / CySA+ style). */
+function QuestionStem({ text, className }: { text: string; className?: string }) {
+  if (!text.includes('```')) {
+    return <p className={cn('leading-relaxed', className)}>{text}</p>
+  }
+  const parts = text.split(/(```[\s\S]*?```)/g).filter(Boolean)
+  return (
+    <div className={cn('space-y-2', className)}>
+      {parts.map((part, idx) => {
+        if (part.startsWith('```') && part.endsWith('```')) {
+          const inner = part.slice(3, -3).replace(/^\n/, '')
+          const nl = inner.indexOf('\n')
+          const firstLine = nl >= 0 ? inner.slice(0, nl).trim() : ''
+          const hasLang = /^[a-z0-9_+-]{1,18}$/i.test(firstLine)
+          const lang = hasLang ? firstLine.toUpperCase() : 'EXHIBIT'
+          const code = hasLang ? inner.slice(nl + 1).replace(/\n$/, '') : inner.replace(/\n$/, '')
+          return (
+            <div key={idx} className="overflow-hidden rounded-lg border border-sd-line bg-sd-base/80">
+              <div className="flex items-center justify-between border-b border-sd-line/80 bg-sd-surface/60 px-3 py-1 text-[9.5px] font-bold uppercase tracking-[0.12em] text-sd-sec-mid">
+                <span>{lang}</span>
+                <span>synthetic exhibit</span>
+              </div>
+              <pre className="overflow-x-auto px-3 py-2 font-mono text-[11.5px] font-normal leading-relaxed text-sd-ink">{code}</pre>
+            </div>
+          )
+        }
+        const trimmed = part.trim()
+        return trimmed ? <p key={idx} className="leading-relaxed">{trimmed}</p> : null
+      })}
+    </div>
+  )
+}
+
 function CaseFileBlock({ caseFile }: { caseFile: ExamCaseFile }) {
   return (
     <div className="mt-2.5 rounded-xl border border-sd-cobalt/25 bg-sd-cobalt/[0.04] p-3">
@@ -584,7 +619,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
             <div className="mt-3 space-y-2.5">
               {reviewList.slice(0, 12).map(({ r, i }) => (
                 <div key={i} className="rounded-xl border border-sd-line bg-sd-base/50 p-3">
-                  <p className="text-[12px] leading-relaxed text-sd-sec-strong">{exam.questions[i]?.q ?? 'question'}</p>
+                  <QuestionStem text={exam.questions[i]?.q ?? 'question'} className="text-[12px] text-sd-sec-strong" />
                   {exam.questions[i]?.caseFile ? <CaseFileBlock caseFile={exam.questions[i]!.caseFile!} /> : null}
                   <p className="mt-2 text-[11.5px] leading-relaxed text-sd-mint-text/90">{r.explain}</p>
                 </div>
@@ -604,6 +639,10 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
         ) : (
           <Panel><p className="py-4 text-center text-[13px] text-sd-mint">Every MCQ correct — perfect knowledge run.</p></Panel>
         )}
+
+        {benchmarkForExam(examId) ? (
+          <CertBenchmarkPanel benchmark={benchmarkForExam(examId)!} defaultOpen={!result.passed} />
+        ) : null}
 
         <div className="flex flex-wrap gap-2.5">
           <Button onClick={retake} className="h-9 bg-sd-cobalt-btn px-4 text-[12.5px] font-bold text-sd-on-cobalt hover:bg-sd-cobalt-btn-deep">
@@ -743,7 +782,7 @@ export function ExamRunner({ examId, onBack }: { examId: ExamId; onBack: () => v
                     <Flag className="h-3.5 w-3.5" /> {flags[`m${i}`] ? 'Flagged' : 'Flag'}
                   </button>
                 </div>
-                <p className="mt-2.5 text-[13.5px] font-semibold leading-relaxed text-sd-ink">{q.q}</p>
+                <QuestionStem text={q.q} className="mt-2.5 text-[13.5px] font-semibold text-sd-ink" />
                 {q.caseFile ? <CaseFileBlock caseFile={q.caseFile} /> : null}
                 <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
                   {q.options.map((opt, oi) => (

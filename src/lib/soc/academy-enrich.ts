@@ -29,6 +29,11 @@ import { NET_ENRICH } from './academy-enrich-net'
 import { CLOUD_ENRICH } from './academy-enrich-cloud'
 import { DET_ENRICH } from './academy-enrich-det'
 import { CTI_ENRICH } from './academy-enrich-cti'
+import { M0_ENRICH } from './academy-enrich-m0'
+import {
+  SOC101_WAVE_ENRICH, SOC201_WAVE_ENRICH, SOC301_WAVE_ENRICH,
+  NET401_WAVE_ENRICH, CLOUD401_WAVE_ENRICH, DET401_WAVE_ENRICH, CTI401_WAVE_ENRICH,
+} from './academy-enrich-wave'
 
 /** The seven enrichment dimensions, authored per lesson. */
 export interface LessonEnrichment {
@@ -93,11 +98,40 @@ function pickEnrichFields(e: LessonEnrichment): Partial<TrackLesson> {
   return out as Partial<TrackLesson>
 }
 
+export const LATE_ENRICHMENTS: Record<string, TrackEnrichment> = {
+  'SOC-101': { ...M0_ENRICH, ...SOC101_WAVE_ENRICH },
+  'SOC-201': SOC201_WAVE_ENRICH,
+  'SOC-301': SOC301_WAVE_ENRICH,
+  'NET-401': NET401_WAVE_ENRICH,
+  'CLOUD-401': CLOUD401_WAVE_ENRICH,
+  'DET-401': DET401_WAVE_ENRICH,
+  'CTI-401': CTI401_WAVE_ENRICH,
+}
+
 /** Apply every authored overlay. Used by the curriculum barrel. */
 export function enrichAll(tracks: AcademyTrack[]): AcademyTrack[] {
   return tracks.map((t) => {
     const en = TRACK_ENRICHMENTS[t.code]
     return en ? enrichTrack(t, en) : t
+  })
+}
+
+/**
+ * Apply M0 and 2026-wave overlays AFTER applyUpgrades() so spliced
+ * lessons (m0-01..m0-08, l1u/l2u/l3u/netu/cloudu/detu/ctiu, det-bridge-01)
+ * receive their full intro/baseline/evidence/interview/refs/summary panels.
+ * Skips consolidated legacy keys (e.g. l1x-script / l3x-script) cleanly.
+ */
+export function enrichLateAdditions(tracks: AcademyTrack[]): AcademyTrack[] {
+  return tracks.map((t) => {
+    const late = LATE_ENRICHMENTS[t.code]
+    if (!late) return t
+    const lessons = t.lessons.map((l): TrackLesson => {
+      const e = late[l.id]
+      if (!e || l.intro) return l
+      return { ...l, ...pickEnrichFields(e) }
+    })
+    return { ...t, lessons }
   })
 }
 

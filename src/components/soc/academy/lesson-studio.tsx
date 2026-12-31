@@ -48,10 +48,11 @@ import { Confetti } from '../interaction'
 import { CourseNavigator } from './navigator'
 import { KnowledgeCheck } from './quiz'
 import {
-  BaselinePanel, CapstoneCard, EvidencePanel, InterviewPanel,
+  BaselinePanel, CapstoneCard, CertBenchmarkPanel, EvidencePanel, InterviewPanel,
   KillChainChips, LessonIntro, MistakesPanel, ModuleRewind, ObjectivesPanel,
   PracticePanel, ReferencesPanel, SummaryPanel, TakeawayBlock, TipsPanel, WorkedPanel,
 } from './panels'
+import { benchmarkForTrack } from '@/lib/soc/academy-cert-benchmarks'
 import { Markdown } from './markdown'
 import { KC_PASS, pathStatus } from './bits'
 import {
@@ -521,6 +522,9 @@ export function LessonStudio({ track, onBack, onOpenExam, initialLessonId, backL
                         {lesson.refs?.length ? <ReferencesPanel refs={lesson.refs} /> : null}
                         {lesson.takeaway ? <TakeawayBlock takeaway={lesson.takeaway} /> : null}
                         {lesson.killChain?.length ? <KillChainChips stages={lesson.killChain} /> : null}
+                        {benchmarkForTrack(track.code) ? (
+                          <CertBenchmarkPanel benchmark={benchmarkForTrack(track.code)!} />
+                        ) : null}
                       </div>
                     ) : null}
 

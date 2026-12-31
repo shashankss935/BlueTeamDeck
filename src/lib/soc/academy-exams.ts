@@ -12,8 +12,11 @@ import { WIRE_EXAM } from './academy-exam-wire'
 import { CLOUD_EXAM } from './academy-exam-cloud'
 import { DET_EXAM } from './academy-exam-det'
 import { CTI_EXAM } from './academy-exam-cti'
+import { applySc200ExamUpgrades } from './academy-exam-sc200-upgrades'
 
-export const SOC_EXAMS: SocExam[] = [EASY_EXAM, MEDIUM_EXAM, HARD_EXAM, WIRE_EXAM, CLOUD_EXAM, DET_EXAM, CTI_EXAM]
+export const SOC_EXAMS: SocExam[] = applySc200ExamUpgrades([
+  EASY_EXAM, MEDIUM_EXAM, HARD_EXAM, WIRE_EXAM, CLOUD_EXAM, DET_EXAM, CTI_EXAM,
+])
 
 export const TOTAL_EXAM_QUESTIONS = SOC_EXAMS.reduce((s, e) => s + e.questions.length, 0)
 

@@ -123,7 +123,7 @@ KEV beats raw score: the medium bug is being exploited TODAY
 An IOC is a fingerprint — a known-bad address, hash or domai
 Evidence before containment: volatile things — memory, conne
 Shared attacker-controlled infrastructure plus time compress
-A SOC exists primarily to compress the gap between intrusion
+SC-200 / BTL1 L1 discipline: triage always verifies evidence
 MTTD measures the elapsed time between compromise occurring 
 L1 analysts handle first-line triage: validating alerts, enr
 L1 determines whether an alert warrants action and collects 
@@ -133,7 +133,7 @@ Dwell time is the duration an attacker remains active in an
 Effective handovers transfer live incident state so the inco
 An MSSP delivers outsourced SOC monitoring and triage across
 You cannot detect what you do not collect. Missing telemetry
-RFC 1918 defines 10.0.0.0/8, 172.16.0.0/12 (172.16.0.0–172.3
+Ephemeral source ports (54812–54827) targeting TCP/443 confi
 TCP port 22 is SSH, widely targeted by automated brute-force
 TCP 445 carries SMB, enabling administrative shares (ADMIN$,
 TCP 3389 is RDP, consistently one of the top initial-access 
@@ -148,7 +148,7 @@ The /12 prefix spans exactly 172.16.0.0 through 172.31.255.2
 High-volume SYNs lacking completed handshakes indicate half-
 Regular machine-timed callbacks with minor jitter to newly r
 DNS is critical infrastructure so egress is rarely blocked o
-Event ID 4624 records a successful logon and includes critic
+Classic SC-200 / Security+ Windows telemetry rule: System Ev
 Event ID 4688 logs process creation, but command-line argume
 System Event ID 7045 logs new service installation—a common 
 Normal log rollover never emits Event ID 1102. Explicit clea
@@ -156,14 +156,14 @@ Logon Type 3 is a Network logon—the hallmark of SMB, WinRM,
 Logon Type 10 indicates RemoteInteractive access (RDP). Type
 Office applications like winword.exe or excel.exe spawning i
 Run and RunOnce registry keys automatically launch reference
-On Debian-family hosts, SSH and sudo authentication live in 
+A zero-byte history file with a fresh modification timestamp
 Adding a key to authorized_keys grants durable key-based SSH
 Attackers routinely place watchdog entries in user/system cr
 World-writable temporary directories (/tmp, /var/tmp) and RA
 The f flag formats processes as a hierarchy (forest), making
 ss -tulpn (and lsof -i -P) map network sockets directly to t
 Linux attackers set the immutable bit (`chattr +i`) so even 
-SPL, KQL, and Elastic queries share the same analytical pipe
+SC-200 core KQL skill: process creation telemetry (FileName,
 SIEMs partition and index events primarily by timestamp. Nar
 The raw log line is ground truth; extraction rules break aft
 SIEMs ingest and store events in UTC while GUIs often render
@@ -173,7 +173,7 @@ Dashboards answer predefined recurring questions efficiently
 A detection rule encodes an analyst hypothesis as repeatable
 Real-world pipelines add seconds to minutes of ingest delay 
 Syslog (text), CEF (structured key-value), and JSON (nested 
-First understand what the rule actually detects, then enrich
+The rule worked correctly (it truly detected port sweeps), A
 Severity reflects potential impact if true; priority ranks u
 A Benign True Positive (BTP) means the detection fired accur
 Structured FP/BTP reason codes tell detection engineers exac
@@ -183,7 +183,7 @@ Every closure is an auditable engineering decision. Blank no
 Documenting honest uncertainty alongside concrete evidence a
 When confirmed malicious activity exceeds L1 containment aut
 Sound triage prioritizes active attacker behavior and high-v
-Phishing (including credential harvesting, attachments, BEC,
+ClickFix lures trick users into manually pasting and executi
 Password spraying goes wide-and-shallow (few guesses × many 
 High failed-attempt volume concentrated on one specific acco
 Modern infostealers harvest saved credentials, browser cooki
@@ -193,7 +193,7 @@ HTTP/S represents the largest share of legitimate corporate
 External internet scanning is constant background noise. An 
 Attacks unfold in chains; confirming one stage obligates sco
 BEC relies on impersonation and urgency—often with zero malw
-SPF checks whether the connecting SMTP client IP is authoriz
+A classic Security+ / SC-200 email-auth trap: SPF passed for
 DKIM signs selected headers and body hashes using a domain p
 DMARC requires identifier alignment—the visible `From:` doma
 Your receiving gateway stamps `Authentication-Results:` summ
@@ -201,7 +201,7 @@ The `From:` header (RFC 5322) is sender-supplied text and tr
 Setting `Reply-To:` to an external address lets attackers im
 Supplying an archive password inside the email body serves m
 Standard forwarding replaces original transport headers with
-NIST SP 800-61 Rev. 3 (April 2025) integrates incident respo
+Stolen session cookies and refresh tokens survive password r
 L1 sits at the Detection & Analysis front line (aligned with
 Containment stops the bleeding (host isolation, account disa
 Always contain first (isolate), capture volatile/forensic ev
@@ -209,7 +209,7 @@ Eradication succeeds only when the attacker mechanism of ret
 Recovery validates integrity and brings services back under 
 Blameless reviews encourage honest reporting of friction and
 Preparation builds readiness before incidents hit—playbooks,
-VirusTotal aggregates engine votes, not absolute truth. Nove
+OPSEC and data-protection rule (CySA+ V4 Obj 1.6 / Security+
 Newly registered domains are one of the highest-signal cheap
 Country alone misses context. Hosting/VPS ASNs strongly corr
 Never visit unknown phishing links directly from corporate o
@@ -233,7 +233,7 @@ Beaconing is identified by regularity, not volume. HOST-FIN-
 Long, unique, high-entropy subdomain labels queried via A an
 The payload genuinely executed on disk, so it is not a false
 Ticket SOC-14012 is already present, yet the draft gives onl
-Sysmon Event ID 1 captures process creation with CommandLine
+Windows aggressively recycles numeric ProcessIds (PIDs). Sys
 Windows quickly reuses numeric PIDs after processes exit, cr
 GrantedAccess 0x1010 grants PROCESS_QUERY_LIMITED_INFORMATIO
 Abusing signed built-in utilities (LOLBins) to download remo
@@ -245,7 +245,7 @@ ShimCache and AmCache track binary metadata (and SHA-1/times
 Burst EID 4769 TGS requests using RC4 (0x17) across multiple
 Services running from user-writable folders violate standard
 Confirming one persistence artifact requires sweeping the sa
-Web service accounts should never initiate interactive outbo
+Service account www-data (uid 33) rarely invokes curl intera
 HTTP access logs capture the attacker requests (unusual POST
 An empty history file on an active interactive account signa
 Authorized timers invoke binaries under managed paths like /
@@ -253,7 +253,7 @@ Attackers plant redundant persistence across cron, systemd u
 Order of volatility prioritizes ephemeral data: memory, live
 The systemd journal retains structured fields (_SYSTEMD_UNIT
 Modern macOS infostealers target browser session cookies and
-Only full packet capture (with TLS decryption when traffic i
+SC-200 Advanced Hunting table discipline: outbound socket te
 SYN set without ACK marks the initial step of TCP handshakes
 Follow TCP Stream reassembles ordered payload bytes from bot
 JA4 builds a structured, sortable fingerprint (a_b_c) over T
@@ -265,7 +265,7 @@ In domain fronting, unencrypted SNI shows an allowed CDN hos
 Low-and-slow egress stays below per-session thresholds on pu
 QUIC encapsulates HTTP/3 over UDP/443, blinding TCP-oriented
 Strong C2 determinations require independent corroboration a
-Separate observable actions map to separate techniques: runn
+ATT&CK v20.2 moved defense-impairment behaviors into the Def
 T1021 covers Remote Services used for lateral movement (RDP,
 T1053.005 specifically represents Windows Scheduled Tasks. T
 Coverage heatmaps turn abstract readiness questions into thr
@@ -277,7 +277,7 @@ Pairing technique IDs with concise behavioral descriptions a
 Collection staging strongly precedes exfiltration. Identifyi
 Every exercised-but-missed technique represents actionable e
 ATT&CK IDs categorize findings; they never replace underlyin
-Strategic intel covers who/why/trends for executives; operat
+Stale (>2 years old), low-confidence IP indicators sitting o
 Recompiling a binary or leasing a new VPS IP takes minutes, 
 Indicators age rapidly as attackers abandon infrastructure a
 Aged IP indicators frequently belong to new innocent owners.
@@ -287,7 +287,7 @@ Under TLP 2.0, TLP:AMBER+STRICT restricts sharing strictly t
 First-party incident artifacts deliver direct ground truth o
 Operational intelligence earns value by changing decisions: 
 Reliable confidence scoring weighs multi-source corroboratio
-L2 triage focuses on rapid operational answers that drive co
+Classic SC-200 exam trap: ASR rules in Audit mode ONLY log t
 A single hash represents one exact build of one stage. Attac
 Fileless execution keeps payloads in memory to avoid static 
 Evasion-aware malware checks VM artifacts, sleeps past short
@@ -297,7 +297,7 @@ When destructive encryption is actively spreading, speed of
 Double extortion combines encryption with prior data theft f
 High section entropy plus minimal imports (typically GetProc
 Extracted C2 configuration and protocol grammar (URI pattern
-By protocol design, any authenticated principal can request 
+Device-code phishing tricks a user into approving an attacke
 Golden Tickets are signed using the KRBTGT hash. Because AD 
 DCSync impersonates a domain controller via DRSUAPI replicat
 In pass-the-hash, NTLM uses the NT hash directly as the proo
@@ -309,7 +309,7 @@ Illicit OAuth consent phishing abuses legitimate delegated/a
 Privileged sign-in from a hosting ASN on an unmanaged device
 The compromised identity unified audit log defines breach im
 AS-REP roasting requests TGTs (AS-REQ, EID 4768) for account
-CloudTrail records control-plane API activity (who, source I
+SC-200 Domain 2 core fact: M365 mailbox, SharePoint, OneDriv
 Halting CloudTrail blinds the audit camera before follow-on 
 Cloud breaches overwhelmingly stem from identity abuse: leak
 Dormant accounts suddenly minting new long-term access keys 
@@ -319,7 +319,7 @@ Application (daemon) permissions act without a signed-in use
 Cloud cryptojacking rapidly burns compute budget across unus
 Effective cloud triage diffs policy-vs-activity: establish w
 The provider secures the cloud infrastructure (physical, hyp
-CISA KEV proves active exploitation right now; EPSS forecast
+CVSS measures theoretical severity alone. Combining CISA KEV
 Active exploitation in the wild (KEV) on an internet-facing 
 EPSS predicts the 30-day likelihood of real-world exploitati
 CVSS Base scores capture static intrinsic vulnerability trai
@@ -327,7 +327,7 @@ Patching closes the entry flaw for future attempts; it never
 Zero-day response combines rapid exposure inventory, layered
 Answering "if someone exploits this today, will we detect it
 Credentialed (authenticated) scans inspect local package inv
-Network isolation halts C2 and lateral propagation while lea
+CySA+ V4 Domain 4 / GCIH executive communication norm: provi
 Once an adversary gains SYSTEM privileges, residual stealth 
 Eradication succeeds only when persistence, stolen keys/toke
 Service restoration marks the beginning of recovery, not clo
@@ -348,7 +348,7 @@ A defensible first-fact entry requires corroboration and cau
 Event 4769 (TGS-REQ) shows one workstation (WS-FIN-114) requ
 WS-HQ-217 saw an interactive logon (Type 2) for j.mensah at 
 Network isolation halts the active transfer immediately whil
-Hypothesis-driven hunting starts with a testable behavioral 
+SC-200 Oct 2026 Domain 3 blueprint explicitly tests Sentinel
 Every completed hunt yields value through a new/improved ana
 Intelligence-led hypotheses translate adversary behavior int
 HM2 marks repeatable, structured hunting backed by accessibl
@@ -360,7 +360,7 @@ Situation-led hunts derive from internal reality—past incide
 Documented benign-pattern rationale (why hits were expected)
 Post-incident recurrence hunts pivot on durable tradecraft, 
 Anomaly-first hunting inverts the workflow: identify rare or
-Volatile artifacts (memory, sockets, runtime namespace state
+When EDR goes blind (often BYOVD / T1685), senior responders
 A hash mismatch invalidates bit-for-bit integrity claims req
 Chain of custody preserves admissibility by proving continuo
 `malfind` focuses on suspicious VAD entries—typically privat
@@ -372,7 +372,7 @@ Both formats are forensically sound and widely accepted. E01
 When filesystem pointers are gone, carving scans raw unalloc
 Shimcache can include files touched by Explorer or installer
 On Linux, an unlinked running binary stays pinned in memory 
-Very high entropy combined with minimal dynamic-resolution i
+Private, unbacked Read-Write-Execute (RWX) memory carrying a
 Letting the packer unpack itself in isolation while stopping
 Operational config and protocol extraction converts directly
 Robust YARA rules target stable code idioms (wildcarded opco
@@ -382,7 +382,7 @@ Double-extortion exfiltration introduces statutory notificat
 Malware intelligence matters when it operationalizes into du
 Process hollowing creates a benign host process suspended an
 Under ATT&CK v20.2, indirect prompt injection (`T1698`), AI-
-Persistence in APT describes strategic staying power—patienc
+Port 443 and domain length are ubiquitous weak signals. Rare
 In the Pyramid of Pain / clustering discipline, TTPs are har
 Volatile infrastructure is gold for immediate sweeps, enrich
 Signed native tools deny defenders easy static hash signatur
@@ -392,7 +392,7 @@ Supply-chain compromises exploit established software trust,
 Objective patterns reshape defensive emphasis: espionage clu
 Industry dwell-time medians contextualize maturity (hours vs
 Like watering holes, `T1608.007` borrows trust—here, the AI 
-A detection is an ongoing claim about attacker behavior; eng
+Famous SC-200 exam trap: Near-Real-Time (NRT) analytics rule
 Sigma gives portable, reviewable intent, but backend convert
 In KQL, `has` uses token boundaries (fast, indexed) and will
 `kind=leftanti` outputs rows from the left table that have z
@@ -404,7 +404,7 @@ Coverage maps must reflect verified live telemetry, not stat
 Field renames, casing shifts, or parser regressions keep que
 At 12% precision, paging fatigue destroys effective recall i
 If an attacker logs on anomalously at 10:02 and the user per
-Purple teams optimize learning velocity—open collaboration, 
+Honest validation reports variant-level truth: 2/3 coverage 
 Credible emulation starts from threat-informed TTPs relevant
 Without pre-committed targets, teams drift into unfalsifiabl
 PARTIAL outcomes prove the hardest prerequisite—telemetry in
@@ -412,7 +412,7 @@ Unverified fixes are theater. True closure closes the loop:
 Production emulation must never exceed the blast radius of a
 Overfit detections pass textbook atomic checks yet miss real
 A 36-hour alert for a minutes-long identity attack is archae
-The IC leads the response rather than executing keyboard for
+Restoring backups taken inside the intrusion window re-intro
 NIST SP 800-61 Rev. 3 (2025) embeds IR inside the continuous
 Dedicated single-owner roles prevent dropped handoffs; a ded
 Good IC governance distinguishes fast-and-reversible moves f
@@ -422,7 +422,7 @@ De-escalation is a governed decision, not exhaustion or a qu
 Regulatory deadlines (e.g., GDPR, SEC/sector rules) start at
 Blame drives concealment of mistakes and brittle workarounds
 Indirect prompt injection (`T1698`) cannot be solved merely 
-Rare alone isn’t evil, and high volume is usually legitimate
+Network egress and process counts are heavily right-skewed (
 Stack counting flips volume sorting upside down: rare outlie
 Novelty is meaningful strictly relative to stability. A SQL 
 Z-scores assume roughly normal, stationary distributions. Bi
@@ -432,7 +432,7 @@ Rate-of-change captures transitions relative to local histor
 Rare execution + external egress + young domain is a classic
 `streamstats` computes running/sliding statistics across ord
 Predictable business cycles should be modeled, not silenced.
-Intent separates response: negligence dominates volume (fix 
+Insider investigations demand strict privacy, HR, and Legal 
 Insider monitoring carries strict employment, privacy, and e
 Archive staging plus anomalous personal-cloud upload combine
 Normal operations read thousands of benign files daily. Corr
@@ -440,7 +440,7 @@ Offboarding compresses motive and urgency—if revocation lags
 Payload encryption doesn’t hide operational metadata: endpoi
 Separation of duties preserves impartiality and case defensi
 Metadata-first analytics (upload size, frequency, destinatio
-SIEM economics hinge on detection value per GB: hot tiers po
+Core SC-200 Domain 1 architecture rule: Automation Rules han
 Enrichment (TI, asset criticality, owner, recent auths) elim
 Analysts spend most triage minutes pivoting across tools for
 Dead pipelines and broken parsers don’t alert security queue
@@ -463,48 +463,48 @@ All ~400 daily firings across Mon–Thu come from 11 hosts in
 Hex 0x1a4c equals decimal 6732, so both tables hold the exac
 Prioritize gaps by threat prevalence multiplied by implement
 PowerShell accepts unambiguous prefixes of `-EncodedCommand`
-Encapsulation is a division of labor: each layer reads its o
+Same-VLAN communication stays on the local access switch at 
 A SPAN sees only what crosses the monitored ports; same-VLAN
 A MAC pins activity to an L2 broadcast domain — genuinely us
 Legitimate mapping changes follow planned gateway failover (
 A firewall ALLOW proves the 5-tuple was permitted by policy,
-The RFC 1918 /12 block covers exactly 172.16.0.0 through 172
+Seeing outbound SYNs with zero SYN-ACKs while another NDR se
 Every host behind PAT shares 198.51.100.7, so the public IP 
 DHCP recycles addresses: the IP held by WS-0142 today may ha
 "Internal" is not a policy boundary. Cross-subnet traffic ro
 High-availability firewall failovers shift egress to the pee
-QUIC carries HTTP/3 over UDP/443, so TCP-only sensors and ru
+Rapid bursts of TGS-REQ requests asking for RC4-HMAC (etype 
 Each mail relay prepends its own Received header, so reading
 TLS protects payload content, not all metadata: ClientHello 
 The envelope sender (MAIL FROM) uses a lookalike domain (mer
 VPN pools recycle addresses like DHCP: a pool IP identifies 
 Kerberos follows a strict three-stage order: the client acqu
-Aggregate first, drill down second: Conversations identifies
+BPF capture filters execute in kernel space and discard irre
 Capture filters use libpcap BPF syntax (`tcp port 443`, `tsh
 Without session keys (note: ECDHE forward secrecy prevents e
 The asymmetry between connection attempts and completions is
-High query volume, high-entropy labels, and a ~96% NXDOMAIN 
+Long, high-entropy hex-encoded labels under a single parent 
 Tunneling is conjunctive: long labels (RFC 1035 allows up to
 DoH rides HTTPS (TCP/443) and DoT rides TCP/853 directly to 
 Blocking only A records (or running v4-only RPZ/logging) lea
-CoV (std/mean ≈ 15/60 = 0.25) below 0.3 sits in the machine-
+Low-and-slow beacons send small regular packets (40–80 bytes
 Beacons occur across repeated new connections (connect, exch
 Exfiltration reveals itself in flow shape: few long sessions
 One port swept across many hosts defines blast radius (40 ta
-Normal SMB runs client-to-fileserver; workstation-to-worksta
+In dual-stack networks, Happy Eyeballs (RFC 8305) races IPv4
 When a client queries a mistyped or unresolved name, Windows
 One principal requesting dozens of distinct SPNs in seconds 
 SSH administration is interactive and target-poor; six hours
-Retention forces a funnel: NetFlow/IPFIX covers the full 30 
+Without TLS termination/decryption, payload content-match ru
 ZTNA builds per-application encrypted tunnels to a broker, s
 Inside a tuned, micro-segmented estate, workloads do not acc
 Cloud flow logging is opt-in per VPC/subnet (and can filter 
-Modern dual-stack clients prefer IPv6 (via Happy Eyeballs/RF
+IPv6 privacy extensions (RFC 8981) intentionally randomize t
 Removing only the A record leaves AAAA live; dual-stack clie
 With privacy extensions and vast /64 address space, a single
 ICMPv6 Neighbor Discovery (NS/NA) replaces ARP without built
 Modern OSes ship with IPv6 enabled out of the box, so realit
-A self-signed or mismatched captive portal produces the exac
+Under split tunneling, only corporate RFC 1918/internal rout
 WPA3-SAE (Dragonfly handshake) defeats passive offline hands
 800 meters in five minutes (~9.6 km/h brisk run or drive) is
 Karma tricks clients that trust networks solely by matching 
@@ -573,13 +573,13 @@ The six-hour gap (03:10–09:04Z) aligns directly with endpoin
 34 distinct SPNs requested by svc-fin-reporting from WS-0142
 Silence means different things per row: subnet-b has logging
 Endpoint telemetry proves collection (rar.exe wrote 212 MB q
-In SaaS, the customer retains responsibility for data, ident
+Core cloud & SC-200 plane rule: management-plane logs captur
 Control-plane audit logs (Entra ID audit logs, Azure Activit
 Stolen tokens, phished sessions, and leaked keys invoke the 
 SigninLogs covers interactive user prompts only. NonInteract
 Default cloud audit retention is typically 30 to 90 days—far
 Cloud investigations align three planes: identity telemetry 
-Password spraying flips brute force horizontally: many disti
+SC-200 Domain 2 / Cloud identity trap: standard `SigninLogs`
 Entra ID error 500121 means authentication failed during str
 Error 53003 indicates a Conditional Access policy blocked th
 An MFA-satisfied flag proves only that a registered factor p
@@ -594,42 +594,42 @@ Appending a new secret or certificate to an existing high-pr
 In device-code phishing, the adversary initiates the flow on
 Tracking session IDs (OriginalTransferMethod, UniqueTokenId,
 MFA fatigue relies on reflexive or accidental taps during re
-MailItemsAccessed logs Bind (individual reads) and Sync (fol
+Hidden inbox rules (MoveToFolder "RSS Feeds" / "Conversation
 Attack-created inbox rules (logged as New-InboxRule or Updat
 UAL ClientIPAddress can contain Microsoft datacenter relay I
 Sending from the authentic tenant account while accurately r
 Cleaning up persistence while the adversary still holds a li
 BEC recovery is time-critical: while the SOC handles technic
 Microsoft 365 BEC persistence spans four surfaces: inbox rul
-The RoleSessionName segment (alice-cli) anchors attribution 
+In AWS IAM evaluation logic, an explicit Deny anywhere — inc
 Creating long-lived access keys for a different IAM user or 
 Default CloudTrail trails record control-plane management ev
 Managed threat-detection findings from GuardDuty or GCP SCC 
 Calling StopLogging, DeleteTrail, or UpdateTrail (for instan
 Instance-role STS credentials are intended for use from the 
-Exposure is a configuration state; exfiltration is an access
+GCP Admin Activity logs are always-on (free, 400 days), wher
 Automated scanners spray opportunistic GET/HEAD probes for g
 Because CloudTrail data events focus on authenticated AWS AP
-Entra Connect / AD Sync bridges on-premises Active Directory
+Compromising the hybrid identity bridge (Entra Connect/Sync 
 Golden SAML uses a stolen ADFS/IdP token-signing private key
 Because forged SAML tokens are signed cryptographically with
-Conditional Access coverage equals policy inclusions minus e
+SC-200 / SC-300 best practice: always deploy Conditional Acc
 Conditional Access blocks intersect all matching policies—an
 Privileged Identity Management replaces always-on standing p
 Report-only evaluates conditions and logs the simulated verd
 Automated drift happens when Infrastructure-as-Code pipeline
-Individual weak signals can have high standalone false-posit
+SC-200 Domain 1 & 2 highlight Defender XDR Automatic Attack 
 An alert from an unknown host flags an inventory blind spot 
 Cloud identity, email, endpoint, and network streams experie
 Alert-tuning and suppression rules are negative detection co
 When post-containment activity continues, check access paths
-Running privileged strips container isolation boundaries—exp
+A service account scoped to `dev` performing `pods/exec` ins
 Workloads should use dedicated, least-privilege service acco
 Deprecated kubelet port 10255 serves unauthenticated pod spe
 Tags like `:latest` or `:v1.2` are mutable pointers; digests
 Because virtually all modern command-and-control and exfiltr
 CI/CD pipelines concentrate trust: they build artifacts and 
-Automated bots scrape public CI logs and commits within seco
+`pull_request_target` runs in the privileged base-repo conte
 Lockfiles exist to ensure deterministic, reproducible builds
 If a package manager checks both private and public registri
 When an adversary takes over an upstream maintainer identity
@@ -683,52 +683,52 @@ Control-plane events (UpdateAssumeRolePolicy on role ci-depl
 New-InboxRule does log full parameters in the M365 Unified A
 Audit logs prove visibility exists (27 grants, 3 unverified 
 Service account svc-aadsync logging on interactively via RDP
-Treating detections as products enforces specs, peer review,
+Silence and safety look identical on a fire-rate chart. A su
 Enumerating expected false positives tests whether the autho
 A single weekday misses periodic admin jobs, backups, and bi
 Zero-precision rules without a tuning path tax every shift w
 Rule counts and ingest volume measure effort and cost, not r
 Each lifecycle stage yields a concrete artifact. Peer review
-Missing enrichment produces silence rather than a runtime er
+SC-200 Domain 1 core objective: AMA uses Data Collection Rul
 Supported-but-undetected cells require authoring work only, 
 Unsynchronized clocks corrupt sequence correlations and time
 Platform teams need concrete scope to price cost against ret
 A silent collector looks identical to an absence of attacker
 No DNS logs means no DNS-tunneling detection regardless of q
-Rule filenames, titles, and compiled queries evolve over tim
+Raw `-enc` catches legitimate admin scripts; adding contextu
 Substring matching triggers on unrelated binaries and paths 
 Behavioral detections pair a trigger with context using logi
 Core Sigma rules match single events statelessly. Aggregatio
 Field translations, logsource bindings, and case rules live 
 Positives prove the rule fires; negatives prove it stays sil
 In Base64, a substring shifts across three byte alignments m
-Console-only management produces duplicate logic, stale refe
+Strong detection CI runs BOTH positive tests (emulating atta
 Negative events turn the spec’s benign-twin assumptions into
 Canaries exist to fire on schedule. Silence indicates a brok
 Version-controlled rollback restores the last known good sta
 Freezing the console prevents parallel editing paths, and st
-Plaintext literals churn quickly across builds. Two or three
+Common ASCII strings like "http" or "cmd" combined with `or`
 Most files in an estate corpus are not PE executables. Short
 Malware corpora measure recall; benign corpora measure preci
 High-precision retrohunts answer historical presence questio
 Broadening a tight family rule just to match a vendor label 
-Offline fixtures test logic against idealized JSON. Atomic v
+Field-population gate discipline: >95% ship; 70–95% scope ex
 Purple drills test operational detection capability, not jus
 Registry tags are hypotheses until exercised. Tracking the g
 Precision comes from zero legitimate overlap. Because benign
-Comparing observed activity against the expected FP set sepa
+Unbounded exclusions accumulate silent blind spots ("exclusi
 Exclude by narrow benign shape, never by broad tool family. 
 A high-value threat-model rule may justify measured FP hours
 Human approval misses subtle logic holes. Retaining atomic a
-Indicators decay in days as actors rotate domains and IPs. S
+Per the Pyramid of Pain, IPs and hashes rotate quickly; turn
 Unobservable behaviors are telemetry problems, not rule-auth
 Mature intel rules evolve away from brittle campaign artifac
-Magic thresholds without explicit windows or baselines behav
+SC-200 Sentinel rule craft: real-world ingestion lag (often 
 Schema contracts isolate rules from source churn. Paying the
 KQL `has` leverages the term index on non-alphanumeric bound
 Query-time subsearches re-pay join costs every run and silen
 Unreviewed console edits fork production behavior from repo 
-ETW is a tracing framework, not guaranteed coverage. Two ETW
+eBPF instruments kernel events directly (process execution, 
 Individually, spawning a shell or making a DNS lookup is noi
 eBPF improves safety and agility over kernel modules via ver
 Deploying a rule whose required field does not exist creates
@@ -793,41 +793,41 @@ Of 54 techniques with telemetry and rules, 31 fired in 90 da
 True positives hit 5–15 events from interactive hosts to fir
 The condition `$a and $b` failed solely because `$a` hard-co
 Effective efficacy testing is targeted and governed: rotate 
-Finished intelligence requires information, structured analy
+A strong PIR is specific, decision-linked, time-bounded, and
 Strong PIRs specify an adversary behavior, the relevant targ
 Evaluation and feedback close the intelligence cycle by link
 Operational intelligence serves leads, IR, and detection eng
 The collector fallacy produces dashboards, archives, and sch
 Collection management treats budget and analyst attention as
-External sources describe threats facing others; internal in
+Admiralty Scale (NATO): A–F grades source reliability (E = u
 Source evaluation relies on measurable operational fitness: 
 On Bianco's Pyramid of Pain, hash values sit at the base (tr
 The first analytic question is always "were we touched?" Swe
 Corroboration depends on source independence: three feeds re
 Brief sampling prevents year-long ingestion debt. Sources th
-In F3EAD, Finish represents decisive containment/remediation
+ACH fights confirmation bias by prioritizing *diagnosticity*
 ACH counters confirmation bias by testing every evidence ite
 The Admiralty Code grades source reliability (A=completely r
 Mirror-imaging assumes adversaries share your norms, risk ap
 Assessments without falsifiers are unfalsifiable narratives.
 Diagnostic evidence discriminates between hypotheses. Ubiqui
-Cluster boundaries reflect each collector's sensor visibilit
+Vendor naming schemes diverge and change frequently. Mature 
 Activity clusters and malware families are observable techni
 Canonical internal cluster IDs decouple your defensive knowl
-Consistent operational behavior is hardest to disguise susta
+Rigorous CTI never collapses observed telemetry, assessed at
 Code sharing across underground markets or public leaks dest
 Containment, blocking, and detection run effectively on beha
-STIX 2.1 links Domain Objects (SDOs like intrusion-set, malw
+TLP 2.0 (FIRST) distinction: `TLP:AMBER` allows sharing with
 TAXII 2.1 is strictly an HTTPS transport protocol (Discovery
 In TLP 2.0 (RED, AMBER+STRICT, AMBER, GREEN, CLEAR), tags en
 Sinkholes represent controlled research or takedown infrastr
 Blind auto-blocking turns feed contamination (CDNs, shared S
-Disciplined hypotheses translate threat behavior into a fals
+Bare indicators with no expiration (`valid_until`), confiden
 Explicit routing assigns the right work artifact: hunts prob
 ATT&CK v20.2 splits concealment/blending in Stealth (TA0005,
 Outcome KPIs track defensive movement: concluded hunts, depl
 Documented absence—explicitly stating timeframe, telemetry c
-Sherman Kent and ICD 203 standardize estimative probability 
+Executive CTI products lead with BLUF (Bottom Line Up Front)
 BLUF puts the core judgment, confidence, decision impact, an
 A flash requires explicit, pre-agreed thresholds—active esta
 TLP 2.0 defines TLP:RED as restricted to the eyes and ears o
@@ -838,9 +838,9 @@ Demographics (sector and vintage) never generate detections.
 Off-the-shelf loaders, cracked Cobalt Strike, and shared RMM
 Actors rotate tooling, hosting, and access brokers over 14 m
 Clustering stays grounded in technical observables (infrastr
-Domains burn in days and mutexes rotate per build, whereas c
+Stealer-log monitoring catches credential *harvest/listing* 
 Stealer logs expose active compromise inside your own user p
-Pivoting across passive DNS, JARM/TLS SAN/SPKI hashes, ASN h
+Major takedowns (e.g. Lumma-class disruptions) raise adversa
 Trusted-service fronting neutralizes simple IP/domain reputa
 Brands drive stable response attributes (encryptor, leak sit
 Any crossover—reused handles, corporate/home IP leakage, bro
