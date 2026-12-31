@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getZai } from '@/lib/soc/zai'
-import { withModel } from '@/lib/soc/ai-model'
+import { aiChatDetailed } from '@/lib/soc/ai'
 import { db } from '@/lib/db'
 import {
   LEVEL_PERSONA, TRACK_PROBES, TRACK_META, bankStats, buildProcess, mergeResumeQuestions, processLength, rubricScore,
@@ -244,7 +243,6 @@ async function aiPanelTurn(
 ): Promise<PanelVerdict | null> {
   if (AI_FORCED_OFF) return null
   try {
-    const zai = await getZai()
     const persona = LEVEL_PERSONA[level]
     const directive = kind === 'capstone' ? CAPSTONE_GRADE_DIRECTIVE : kind === 'hands-on' ? HANDS_ON_GRADE_DIRECTIVE : ''
     const secondTurn = opts?.followUp
@@ -258,6 +256,7 @@ async function aiPanelTurn(
       : ''
     const system = `${persona.gradeStyle}
 ${SEMANTIC_GRADING_DIRECTIVE}
+2026 STANDARDS: Recognize current canon — MITRE ATT&CK v20.2 (15 tactics: Stealth TA0005, Defense Impairment TA0112; T1685/T1686.002 replacing retired T1562/T1562.013; Detection Strategies DETxxxx & Analytics ANxxxx; T1682-T1684, T1698-T1700), NIST SP 800-61 Rev. 3 + CSF 2.0, TLP 2.0 (AMBER vs AMBER+STRICT), Microsoft Entra ID (crediting the concept even if candidate slips legacy name, gently noting Entra ID in NOTE), Defender XDR/Sentinel, ClickFix/device-code/AiTM revocation-before-reset, Event 7045 (System) vs 4697 (Security), PowerShell 4104, and JA4+.
 ${directive}
 ${resumeCtx}${resumeTag}${secondTurn ? "This is the candidate's SECOND TURN — they answered a follow-up after an imperfect first answer. Judge whether the follow-up shows genuine depth or just recovery. " : ''}You are ${persona.name}, speaking OUT LOUD to the candidate in a voice interview. Respond with EXACTLY five lines and nothing else:
 SCORE: <integer 0-100>
@@ -276,16 +275,15 @@ Key concepts (match them semantically, any phrasing counts):
 ${concepts}
 
 ${secondTurn ? `Follow-up you asked: ${secondTurn}\nCandidate's follow-up answer:\n${answer.slice(0, 3000)}\n\n(Their first answer scored low; judge the recovery.)` : `Candidate answer (spoken, ASR-transcribed — read for meaning, ignore transcript artifacts):\n${answer.slice(0, 4000)}`}`
-    const completion = await zai.chat.completions.create(withModel({
-      messages: [
-        { role: 'assistant', content: system },
-        { role: 'user', content: user },
-      ],
-      thinking: { type: 'disabled' },
-      // v203: grading is a TEACH-tier call — the flagship model serves it
-      // (glm-5.3, probe-verified 2026-12-18; auto-degrades via the ladder)
-    }, 'teach') as never)
-    const reply = completion.choices[0]?.message?.content ?? ''
+    const { text } = await aiChatDetailed({
+      system,
+      user,
+      tier: 'teach',
+      prefer: 'nvidia',
+      postVerdict: true,
+      timeoutMs: 35_000,
+    })
+    const reply = text ?? ''
     const m = /SCORE:\s*(\d{1,3})/i.exec(reply)
     const v = /VERDICT:\s*(.+)/i.exec(reply)
     const note = /NOTE:\s*(.+)/i.exec(reply)

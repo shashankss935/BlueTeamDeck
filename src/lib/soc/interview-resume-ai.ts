@@ -40,8 +40,8 @@
 //     generators fill the same slots offline.
 // ============================================================
 
+import { aiChatDetailed } from './ai'
 import { getZai, isZaiConfigured } from './zai'
-import { withModel } from './ai-model'
 import type { InterviewLevelId as InterviewLevel } from './interview-persona'
 import type { BankQuestion } from './interview-bank'
 import { parseResume, resumeContextLine, type ResumeProfile } from './interview-resume'
@@ -127,23 +127,37 @@ function parseAiJson<T>(raw: string): T | null {
   }
 }
 
-/** Shared LLM call discipline: one completion, thinking disabled,
- *  never throws, null on any failure. */
+/** Shared LLM call discipline: full multi-provider ladder (Nemotron →
+ *  GLM → Kimi → MiniMax) in production; mocked ZAI SDK strictly in
+ *  hermetic unit tests (NODE_ENV=test && SOC_INTERVIEW_AI_TEST=1). */
 async function zaiChat(system: string, user: string): Promise<string | null> {
-  try {
-    if (!(await isZaiConfigured())) return null
-    const zai = await getZai()
-    // v147: resume reads feed interview prep — top model tier.
-    const completion = await zai.chat.completions.create(
-      withModel({
+  if (process.env.NODE_ENV === 'test' && process.env.SOC_INTERVIEW_AI_TEST === '1') {
+    if (!isZaiConfigured()) return null
+    try {
+      const zai = await getZai()
+      const completion = await zai.chat.completions.create({
         messages: [
-          { role: 'assistant', content: system },
+          { role: 'system', content: system },
           { role: 'user', content: user },
         ],
         thinking: { type: 'disabled' },
-      }, 'teach') as Parameters<typeof zai.chat.completions.create>[0],
-    )
-    return completion.choices[0]?.message?.content ?? ''
+      })
+      const text = completion?.choices?.[0]?.message?.content
+      return typeof text === 'string' && text.trim() ? text : null
+    } catch {
+      return null
+    }
+  }
+  try {
+    const { text } = await aiChatDetailed({
+      system,
+      user,
+      tier: 'teach',
+      prefer: 'nvidia',
+      postVerdict: true,
+      timeoutMs: 30_000,
+    })
+    return text ?? null
   } catch {
     return null
   }
