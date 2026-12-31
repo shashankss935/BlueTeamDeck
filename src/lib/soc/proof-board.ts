@@ -81,9 +81,28 @@ export const MODULE_PROOF_STANDARDS: Record<string, { conclusion: string; standa
 }
 
 export interface GateResult { ok: boolean; missing: string[]; items: number; sources: number; standard: ProofStandard }
+
+/** AUDIT 2026-12-31 (MUST 12 — pin validation hardened): a proof item
+ *  only counts when its claim is a real sentence (12+ chars, was 4),
+ *  its source is named, and its sourceKind is a KNOWN pivot kind — a
+ *  self-declared arbitrary string no longer manufactures "independent
+ *  sources". Falsification statements must be 20+ chars (was 12). */
+const KNOWN_SOURCE_KINDS = new Set<string>([
+  'identity', 'ip', 'domain', 'hash', 'host', 'endpoint', 'email',
+  'siem', 'network', 'cloud', 'cmdb', 'change', 'intel', 'vuln',
+  'vpn', 'prior-cases', 'scope', 'baseline',
+])
+const MIN_CLAIM_CHARS = 12
+const MIN_FALSIFICATION_CHARS = 20
+
 export function evaluateProofGate(sub: Partial<ProofSubmission> | null | undefined, severity: string, seat?: string): GateResult {
   const standard = proofStandard(severity, seat)
-  const board = Array.isArray(sub?.board) ? sub!.board.filter((p) => p && typeof p.claim === 'string' && p.claim.trim().length >= 4) : []
+  const board = Array.isArray(sub?.board)
+    ? sub!.board.filter((p) => p
+      && typeof p.claim === 'string' && p.claim.trim().length >= MIN_CLAIM_CHARS
+      && typeof (p.source ?? '') === 'string' && String(p.source ?? '').trim().length >= 2
+      && KNOWN_SOURCE_KINDS.has(String(p.sourceKind ?? '')))
+    : []
   const sources = new Set(board.map((p) => String(p.sourceKind || p.source || ''))).size
   const pivots = new Set(Array.isArray(sub?.pivotsRun) ? sub!.pivotsRun : [])
   const missing: string[] = []
@@ -98,7 +117,7 @@ export function evaluateProofGate(sub: Partial<ProofSubmission> | null | undefin
   if (standard.needBusiness && !pivots.has('change') && !pivots.has('cmdb') && !board.some((p) => p.sourceKind === 'change' || p.sourceKind === 'cmdb'))
     missing.push('run a business-context pivot (change ticket or CMDB)')
   const f = sub?.falsification
-  if (!f || String(f.statement || '').trim().length < 12) missing.push('falsification check: state what would prove you wrong (12+ chars)')
+  if (!f || String(f.statement || '').trim().length < MIN_FALSIFICATION_CHARS) missing.push(`falsification check: state what would prove you wrong (${MIN_FALSIFICATION_CHARS}+ chars)`)
   else if (!f.checkedPivot) missing.push('falsification check: name the pivot you ran to check it')
   else if (!pivots.has(f.checkedPivot as PivotKind) && !board.some((p) => p.sourceKind === f.checkedPivot))
     missing.push(`falsification check claims the ${f.checkedPivot} pivot — run it (or pin its evidence) first`)
