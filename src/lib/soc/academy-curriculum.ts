@@ -15,7 +15,7 @@ import { NET_TRACK } from './academy-curriculum-net'
 import { CLOUD_TRACK } from './academy-curriculum-cloud'
 import { DET_TRACK } from './academy-curriculum-det'
 import { CTI_TRACK } from './academy-curriculum-cti'
-import { enrichAll } from './academy-enrich'
+import { enrichAll, enrichLateAdditions } from './academy-enrich'
 import { attachLessonGlossary } from './academy-glossary-terms'
 import { applyUpgrades } from './academy-upgrade'
 
@@ -23,13 +23,13 @@ import { applyUpgrades } from './academy-upgrade'
 // evidence artifacts, interview prep, references, summary) is merged
 // here — the app and the PDF export read the SAME enriched tracks.
 // v56: the 2026 currency upgrade (web-researched reality-check sections
-// on every lesson + new gap lessons) is spliced on top of that.
+// on every lesson + new gap lessons) is spliced on top of that, followed
+// by the M0 + 2026-wave overlays so all 175 lessons share one complete structure.
 export const ACADEMY_TRACKS: AcademyTrack[] = (() => {
-  // v152: attach per-lesson glossary metadata in place (idempotent) on the
-  // enriched tracks — one source of truth for lesson-studio + decorators.
   const enriched = enrichAll([L1_TRACK, L2_TRACK, L3_TRACK, NET_TRACK, CLOUD_TRACK, DET_TRACK, CTI_TRACK])
-  for (const t of enriched) attachLessonGlossary(t.lessons)
-  return applyUpgrades(enriched)
+  const upgraded = enrichLateAdditions(applyUpgrades(enriched))
+  for (const t of upgraded) attachLessonGlossary(t.lessons)
+  return upgraded
 })()
 
 export const TOTAL_LESSONS = ACADEMY_TRACKS.reduce((s, t) => s + t.lessons.length, 0)

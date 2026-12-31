@@ -7,6 +7,9 @@ import { UPGRADE_QUIZZES, UPGRADE_REWINDS } from '../src/lib/soc/academy-upgrade
 import { V197_KC } from '../src/lib/soc/academy-quiz-v197'
 import { SCRIPTING_QUIZZES, SCRIPTING_REWINDS } from '../src/lib/soc/academy-quiz-scripting'
 import { GCP_REWIND, M0_REWIND, M17_REWIND } from '../src/lib/soc/academy-quiz-m0-rewind'
+import { ACADEMY_TRACKS } from '../src/lib/soc/academy-curriculum'
+import { CERT_BENCHMARKS } from '../src/lib/soc/academy-cert-benchmarks'
+import { SC200_EXAM_UPGRADES } from '../src/lib/soc/academy-exam-sc200-upgrades'
 
 interface McqLike {
   q: string
@@ -166,5 +169,53 @@ describe('exam quality & psychometric regression gate', () => {
       const count = v197Items.filter((q) => q.answer === idx).length
       expect(count / v197Items.length).toBeLessThanOrEqual(0.35)
     }
+  })
+
+  test('all 175 academy lessons across 7 tracks carry 100% Academy 5.0/6.0 study dimensions', () => {
+    expect(ACADEMY_TRACKS.length).toBe(7)
+    let total = 0
+    for (const track of ACADEMY_TRACKS) {
+      for (const lesson of track.lessons) {
+        total++
+        expect(lesson.intro?.length).toBeGreaterThan(20)
+        expect(lesson.objectives.length).toBeGreaterThan(0)
+        expect(lesson.baseline?.length).toBeGreaterThan(0)
+        expect(lesson.evidence?.length).toBeGreaterThan(0)
+        expect(lesson.worked).toBeDefined()
+        expect(lesson.practice).toBeDefined()
+        expect(lesson.interview?.length).toBeGreaterThan(0)
+        expect(lesson.refs?.length).toBeGreaterThan(0)
+        expect(lesson.summary?.keyPoints.length).toBeGreaterThan(0)
+        expect(lesson.takeaway?.length).toBeGreaterThan(20)
+      }
+    }
+    expect(total).toBe(175)
+  })
+
+  test('all 7 market cert benchmarks and 70 SC-200 / CySA+ V4 exam upgrades are wired cleanly', () => {
+    expect(CERT_BENCHMARKS.length).toBe(7)
+    for (const track of ACADEMY_TRACKS) {
+      const b = CERT_BENCHMARKS.find((x) => x.trackCode === track.code)
+      expect(b).toBeDefined()
+      expect(b!.domains.length).toBeGreaterThanOrEqual(3)
+      expect(b!.examTraps.length).toBeGreaterThanOrEqual(4)
+      expect(b!.cheatSheet.length).toBeGreaterThanOrEqual(4)
+    }
+    let upgraded = 0
+    for (const exam of SOC_EXAMS) {
+      const patches = SC200_EXAM_UPGRADES[exam.id]
+      expect(patches.length).toBe(10)
+      upgraded += patches.length
+      const answerDist = [0, 0, 0, 0]
+      for (const p of patches) {
+        const live = exam.questions[p.index]!
+        expect(live.topic).toBe(p.topic)
+        expect(live.q).toBe(p.q)
+        answerDist[live.answer]++
+      }
+      // Every exam's 10 upgraded items span at least 3 distinct answer positions
+      expect(answerDist.filter((c) => c > 0).length).toBeGreaterThanOrEqual(3)
+    }
+    expect(upgraded).toBe(70)
   })
 })

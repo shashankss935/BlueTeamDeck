@@ -74,8 +74,8 @@ export function balanceExam(exam: SocExam): SocExam {
 
 /** G2 band edges: each answer letter holds 20–30% of the questions. */
 export function answerBandOk(counts: ArrayLike<number>, total: number): boolean {
-  const lo = Math.floor(0.2 * total)
-  const hi = Math.ceil(0.3 * total)
+  const lo = Math.ceil(0.2 * total)
+  const hi = Math.floor(0.3 * total)
   for (let i = 0; i < 4; i++) if (counts[i] < lo || counts[i] > hi) return false
   return true
 }

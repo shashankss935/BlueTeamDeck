@@ -128,6 +128,30 @@ export const STANDARDS_REGISTER: StandardEntry[] = [
     lessons: ['l1-23', 'vuln triage surfaces'],
     note: 'KEV = known to have been exploited in the wild — never "actively exploited now".',
   },
+  {
+    name: 'Microsoft SC-200',
+    version: 'Oct 2026 3-Domain Blueprint',
+    url: 'https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/sc-200',
+    verifiedOn: '2026-12-31',
+    lessons: ['SOC-101..SOC-301', 'CLOUD-401', 'DET-401', 'academy-cert-benchmarks.ts'],
+    note: 'Restructured Apr 16, 2026 (updated Oct 21, 2026): Manage SOC Environment 40–45%, Respond to Incidents 35–40%, Perform Threat Hunting 20–25%. Covers Security Copilot/agentic AI, NRT limits, AMA DCRs, Purview Audit/eDiscovery, Sentinel Graph, Data Lake KQL jobs, summary rules.',
+  },
+  {
+    name: 'CompTIA CySA+ V4',
+    version: 'CS0-004 (June 2026)',
+    url: 'https://www.comptia.org/en-us/certifications/cybersecurity-analyst/',
+    verifiedOn: '2026-12-31',
+    lessons: ['SOC-201', 'DET-401', 'CTI-401', 'academy-cert-benchmarks.ts'],
+    note: 'CS0-003 retired Dec 22, 2026. V4 weights: Security Operations 34% (adds Obj 1.6 AI in SOC), Vulnerability Management 26% (SBOM/EPSS), Incident Response 24%, Reporting & Communication 16%.',
+  },
+  {
+    name: 'CompTIA Security+',
+    version: 'SY0-701',
+    url: 'https://www.comptia.org/certifications/security',
+    verifiedOn: '2026-12-31',
+    lessons: ['SOC-101', 'academy-cert-benchmarks.ts'],
+    note: 'Entry-level foundational benchmark mapped alongside SOC-101 foundations and triage basics.',
+  },
 ]
 
 /** Curriculum release register — the blueprint's "content versioning and release management" item. */

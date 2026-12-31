@@ -29,6 +29,7 @@ import type {
 import type { AcademyModule, TrackExtras } from '@/lib/soc/academy-modules'
 import type { ExamId } from '@/lib/soc/academy-exam-registry'
 import { examMetaById, passMarkById } from '@/lib/soc/academy-exam-registry'
+import type { TrackBenchmark } from '@/lib/soc/academy-cert-benchmarks'
 import { modeSpec } from '@/lib/soc/training/types'
 import { REWIND_QUESTIONS } from '@/lib/soc/academy-quiz-types'
 import { Button } from '@/components/ui/button'
@@ -570,6 +571,80 @@ export function CapstoneCard({ capstone, onOpenExam }: { capstone: TrackExtras['
         </div>
       ) : null}
     </div>
+  )
+}
+
+// ---------- market certification blueprint & exam traps (collapsible) ----------
+
+export function CertBenchmarkPanel({ benchmark, defaultOpen = false }: { benchmark: TrackBenchmark; defaultOpen?: boolean }) {
+  return (
+    <details open={defaultOpen} className="group rounded-lg border border-sd-line bg-sd-surface">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-sd-surface2/60">
+        <div className="flex items-center gap-2">
+          <Scale className="h-3.5 w-3.5 text-sd-cobalt-text" />
+          <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-sd-ink">
+            Market cert blueprint & exam traps · {benchmark.trackCode}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {benchmark.primaryEquivalents.slice(0, 2).map((eq) => (
+            <span key={eq} className="rounded border border-sd-line-soft bg-sd-base/60 px-1.5 py-0.5 font-mono text-[9.5px] text-sd-sec-mid">
+              {eq}
+            </span>
+          ))}
+          <ChevronRight className="h-3.5 w-3.5 text-sd-sec-dim transition-transform group-open:rotate-90" />
+        </div>
+      </summary>
+      <div className="space-y-4 border-t border-sd-line px-4 py-4">
+        <div className="grid gap-2 sm:grid-cols-2">
+          {benchmark.domains.map((d) => (
+            <div key={d.name} className="rounded-md border border-sd-line bg-sd-base/50 p-2.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[12px] font-semibold text-sd-ink">{d.name}</span>
+                <span className="font-mono text-[10px] font-bold text-sd-cobalt-text">{d.weight}</span>
+              </div>
+              <p className="mt-1 text-[11px] leading-snug text-sd-sec-mid">{d.focus}</p>
+            </div>
+          ))}
+        </div>
+
+        <div>
+          <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-sd-sevhigh">
+            High-yield exam traps
+          </div>
+          <ul className="space-y-1.5">
+            {benchmark.examTraps.map((trap, i) => (
+              <li key={i} className="flex items-start gap-2 text-[12px] leading-relaxed text-sd-sec-strong">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sd-sevhigh" />
+                <span>{trap}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <div className="mb-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-sd-cobalt-text">
+            Quick-reference cheat sheet
+          </div>
+          <div className="overflow-hidden rounded-md border border-sd-line">
+            <table className="w-full text-left text-[11.5px]">
+              <tbody className="divide-y divide-sd-line">
+                {benchmark.cheatSheet.map((row) => (
+                  <tr key={row.key} className="bg-sd-base/40">
+                    <td className="w-[34%] px-3 py-2 align-top font-mono text-[10.5px] font-semibold text-sd-ink">{row.key}</td>
+                    <td className="px-3 py-2 font-mono text-[10.5px] leading-relaxed text-sd-sec">{row.value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <p className="rounded-md border border-sd-line bg-sd-surface2/50 px-3 py-2 text-[11.5px] leading-relaxed text-sd-sec-strong">
+          <strong className="text-sd-ink">Study method:</strong> {benchmark.studyMethod}
+        </p>
+      </div>
+    </details>
   )
 }
 
