@@ -21,6 +21,7 @@ import { ArrowUp, GraduationCap, Loader2, Mic, Sparkles, Users, X } from 'lucide
 import { cn } from '@/lib/utils'
 import { useSoc, type SocView } from '@/store/soc-client'
 import { GLOBAL_KEYBINDS } from '@/lib/soc/shared/shortcuts'
+import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
 import { callAi } from './ai-kit'
 import { ASSISTANT_SUGGESTIONS, routeAssistant } from '@/lib/soc/assistant-router'
 import { readAssistantHistory, appendAssistantTurn, readAssistantDialogueState, writeAssistantDialogueState } from '@/lib/soc/assistant-session'
@@ -28,6 +29,30 @@ import type { AssistantDialogueState } from '@/lib/soc/assistant-dialogue'
 import { stopAllSpeech } from '@/lib/soc/speech-arbiter'
 
 const COPILOT_TOGGLE = 'soc:copilot-toggle'
+
+type CopilotProvider = 'auto' | 'kimi' | 'minimax' | 'glm'
+
+const PROVIDER_OPTIONS: ReadonlyArray<{ id: CopilotProvider; label: string; hint: string }> = [
+  { id: 'auto', label: 'Auto', hint: 'Live Nemotron primary with GLM/Kimi/MiniMax fallback' },
+  { id: 'kimi', label: 'Kimi', hint: 'Moonshot Kimi K3.1 Pro second-opinion review' },
+  { id: 'minimax', label: 'MiniMax', hint: 'MiniMax M3.1 Flash second-opinion review' },
+  { id: 'glm', label: 'GLM', hint: 'GLM / ZAI route with honest fallback' },
+]
+
+function formatProviderBadge(provider?: string, model?: string): string {
+  const shortModel = model ? model.split('/').pop() ?? '' : ''
+  const label =
+    provider === 'nvidia' ? 'Nemotron'
+    : provider === 'kimi' ? 'Kimi'
+    : provider === 'minimax' ? 'MiniMax'
+    : provider === 'glm' || provider === 'zai' ? 'GLM'
+    : provider === 'cache' ? 'cached AI'
+    : provider === 'deterministic' ? 'offline rules'
+    : provider === 'guide-off' ? 'guide off'
+    : provider ?? 'AI'
+  const showModel = Boolean(shortModel) && shortModel.toLowerCase() !== label.toLowerCase() && provider !== 'deterministic' && provider !== 'guide-off'
+  return showModel ? `${label} · ${shortModel}` : label
+}
 
 export function toggleCopilot(): void {
   window.dispatchEvent(new CustomEvent(COPILOT_TOGGLE))
@@ -72,6 +97,7 @@ export function CopilotDrawer() {
   const [open, setOpen] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>(() => typeof window === 'undefined' ? [] : readAssistantHistory())
   const [input, setInput] = useState('')
+  const [provider, setProvider] = useState<CopilotProvider>('auto')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -131,6 +157,31 @@ export function CopilotDrawer() {
         setMsgs((m) => [...m, { role: 'assistant', content: route.ack, provider: 'deterministic' }])
         return
       }
+      if (provider !== 'auto') {
+        const res = await fetch('/api/soc/reason', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', [GUIDE_MODE_HEADER]: guideMode },
+          body: JSON.stringify({
+            prompt: `[view:${view}${selectedAlertId ? ` alert:${selectedAlertId}` : ''} seat:${seatMode}] ${q}`,
+            kind: 'guide',
+            mode: guideMode,
+            alertId: view === 'triage' || view === 'mail' ? selectedAlertId ?? undefined : undefined,
+            provider,
+          }),
+        })
+        const data = (await res.json()) as { ok?: boolean; text?: string; provider?: string; model?: string; code?: string; error?: string }
+        if (data.ok && data.text) {
+          appendAssistantTurn({ role: 'assistant', content: data.text, provider: data.provider })
+          setMsgs((m) => [...m, { role: 'assistant', content: data.text!, provider: data.provider, model: data.model }])
+        } else if (data.code === 'guide-off') {
+          const msg = data.error ?? 'Guide is OFF — zero AI coaching until after verdict submission.'
+          appendAssistantTurn({ role: 'assistant', content: msg, provider: 'guide-off' })
+          setMsgs((m) => [...m, { role: 'assistant', content: msg, provider: 'guide-off' }])
+        } else {
+          setError(data.error ?? `${provider} is unavailable right now — try Auto.`)
+        }
+        return
+      }
       const out = await callAi<{ reply: string; provider?: string; navigate?: string; model?: string; dialogueState?: AssistantDialogueState }>('copilot', {
         view,
         question: q,
@@ -153,7 +204,7 @@ export function CopilotDrawer() {
       setBusy(false)
       inputRef.current?.focus()
     }
-  }, [view, selectedAlertId, seatMode, guideMode])
+  }, [view, selectedAlertId, seatMode, guideMode, provider])
 
   if (!open) {
     return (
@@ -214,7 +265,7 @@ export function CopilotDrawer() {
                 {m.content}
                 {m.role === 'assistant' && m.provider ? (
                   <div className="mt-1 font-mono text-[9.5px] text-sd-sec-dim">
-                    {m.provider === 'deterministic' ? 'offline answer' : m.provider === 'guide-off' ? 'guide off' : m.model ? `${m.provider} · ${m.model}` : m.provider}
+                    {formatProviderBadge(m.provider, m.model)}
                   </div>
                 ) : null}
               </div>
@@ -281,6 +332,27 @@ export function CopilotDrawer() {
 
       {/* input */}
       <div className="border-t border-sd-line p-3">
+        <div className="mb-2 flex items-center gap-1" role="radiogroup" aria-label="AI model provider">
+          <span className="mr-1 text-[9.5px] font-semibold uppercase tracking-wider text-sd-sec-dim">Model</span>
+          {PROVIDER_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              role="radio"
+              aria-checked={provider === opt.id}
+              title={opt.hint}
+              onClick={() => setProvider(opt.id)}
+              className={cn(
+                'press rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors',
+                provider === opt.id
+                  ? 'border-sd-orange-btn bg-sd-orange-btn text-sd-on-orange'
+                  : 'border-sd-line bg-sd-surface text-sd-sec-mid hover:border-sd-sec-dim hover:text-sd-ink',
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => { e.preventDefault(); void send(input) }}

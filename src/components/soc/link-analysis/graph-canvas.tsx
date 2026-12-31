@@ -457,12 +457,6 @@ export function GraphCanvas({
         onPointerLeave={() => { dragRef.current.mode = null; setPanning(false); setHover(null) }}
         onDoubleClick={onDoubleClick}
       >
-        <defs>
-          <pattern id="la-dots" width="22" height="22" patternUnits="userSpaceOnUse">
-            <circle cx="1.2" cy="1.2" r="1" fill="var(--la-dot)" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#la-dots)" />
         <g transform={`translate(${cam.x} ${cam.y}) scale(${k})`}>
           {/* ---- edges ---- */}
           {edges.map((e, i) => {
