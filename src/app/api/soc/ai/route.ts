@@ -17,6 +17,8 @@
 import { NextResponse } from 'next/server'
 import { guard } from '@/lib/soc/request-guard'
 import { GUIDE_MODE_HEADER } from '@/lib/soc/shared/guide-modes'
+import { serverGuideGate } from '@/lib/soc/server-guide-gate'
+import { getAlertById } from '@/lib/soc/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,9 +43,29 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: `unknown task — expected one of: ${AI_ROUTE_TASKS.join(', ')}` }, { status: 400 })
   }
   const { runAiTask } = await import('@/lib/soc/ai-tasks')
-  const outcome = await runAiTask(task as never, body.payload, {
+  // AUDIT 2026-12-31 (MUST 4): the guide gate is computed SERVER-side —
+  // an OFF signal or an open certification attempt forces 'off'. The
+  // payload's client-asserted postVerdict / verdictSubmitted flags are
+  // STRIPPED before dispatch, and the server-derived postVerdict (the
+  // alert row carries a classification) is the only value the task
+  // engine sees — a client cannot assert its own way past the gate.
+  const rawPayload = (body.payload ?? {}) as Record<string, unknown>
+  const payload: Record<string, unknown> = { ...rawPayload }
+  delete payload.postVerdict
+  delete payload.verdictSubmitted
+  const guideGate = await serverGuideGate({
+    clientMode: req.headers.get(GUIDE_MODE_HEADER),
+    actor: g.actor ?? null,
+    alertId: typeof payload.alertId === 'string' ? payload.alertId : null,
+    alertClassified: async (id) => {
+      const row = await getAlertById(id).catch(() => null)
+      return !!(row && (row as { classification?: unknown }).classification)
+    },
+  })
+  const outcome = await runAiTask(task as never, payload, {
     actorId: g.actor?.id,
-    guideMode: req.headers.get(GUIDE_MODE_HEADER) ?? undefined,
+    guideMode: guideGate.off ? 'off' : (req.headers.get(GUIDE_MODE_HEADER) ?? undefined),
+    postVerdict: guideGate.postVerdict,
   })
   const status = outcome.source === 'error' ? 400 : 200
   return NextResponse.json(outcome, { status })
