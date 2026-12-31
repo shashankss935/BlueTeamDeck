@@ -25,7 +25,7 @@ import { toPublicAlert, visibilityPolicy, type EngineAlert } from '../src/lib/so
 
 describe('v120 resolver: full catalog coverage', () => {
   test('every one of the 729 template keys resolves to a REGISTERED type', () => {
-    expect(ALL_TEMPLATES.length).toBe(839) // v603: 815 + 24 wave 5
+    expect(ALL_TEMPLATES.length).toBe(887) // v603: 839 + 48 wave 6
     const unresolved: string[] = []
     for (const t of ALL_TEMPLATES) {
       const ty = typeIdFor(t.key, t.type, undefined)
